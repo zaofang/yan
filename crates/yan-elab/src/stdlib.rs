@@ -611,6 +611,7 @@ const CLASS_RETURNED_BY: &[(&str, &str)] = &[
     ("TraceEntry", "trace"),
     ("TraceEntry", "Trace"),
     ("TraceHeader", "trace"),
+    ("TraceHeader", "Trace"),
 ];
 
 /// Std sums named only by the signature of the method that returns them.
