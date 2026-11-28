@@ -6179,6 +6179,25 @@
    ]
   },
   {
+   "path": "yag/fail/types/e283_type_function_defined.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R941"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E283",
+     "line": 9,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e908_non_integer_field.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -16480,6 +16499,25 @@
      "code": "E263",
      "line": 12,
      "col": 28
+    }
+   ]
+  },
+  {
+   "path": "yir/opt/e275_polymorphic_recursion.yir",
+   "kind": "opt",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R772"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E275",
+     "line": 10,
+     "col": 19
     }
    ]
   },

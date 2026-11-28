@@ -1,0 +1,17 @@
+-- spec: 3.5
+-- rows: R772
+-- note: f[T] instantiates f[List[T]], so the instances never stop
+-- expect: E275 at 10:19
+
+module conf.e275
+
+fn f[T: Type](let x: T) -> Unit {
+    let l: List[T] = std.list.new[T]()
+    let u: Unit = f[List[T]](let l)
+    ret ()
+}
+
+fn main() -> Unit {
+    let u: Unit = f[i64](let 1)
+    ret ()
+}
