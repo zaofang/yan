@@ -1,0 +1,91 @@
+diff --git a/bench/r567/grammar.py b/bench/r567/grammar.py
+index e72d699..ed6b70d 100644
+--- a/bench/r567/grammar.py
++++ b/bench/r567/grammar.py
+@@ -46,12 +46,13 @@ TERMINALS: dict[str, tuple[str, str]] = {
+     "TSTRING": (r""""t" dq""", r"""/t"([^"\\\n]|\\.)*"/"""),
+     "CHAR": (r'''"'" ([^'\\\n] | "\\" [^\n]) "'"''', r"/'([^'\\\n]|\\.)'/"),
+     "NEWLINE": (
+-        r"""sp ("#" [^\n]*)? "\n" (sp ("#" [^\n]*)? "\n")*""",
++        r"""sp ("#" [^\n]*)? "\n" (sp "\n"){0,2}""",  # one comment per newline: an open loop ran to the token cap
+         r"/[ \t]*(#[^\n]*)?\n([ \t]*(#[^\n]*)?\n)*/",
+     ),
+ }
+ GBNF_HELPERS = (
+     'sp ::= [ \\t]*\n'
++    'sp1 ::= [ \\t]+\n'
+     'dq ::= "\\"" ([^"\\\\\\n] | "\\\\" [^\\n])* "\\""\n'
+     'tq ::= "\\"\\"\\"" ([^"] | "\\"" [^"] | "\\"\\"" [^"])* "\\"\\"\\""\n'
+ )  # fmt: skip
+@@ -61,7 +62,7 @@ GBNF_HELPERS = (
+ # a docstring may open a body that has contract lines, and a module may open with comments.
+ OVERRIDES = {
+     "fbody": "NEWLINE [STRING NEWLINE] {contract} {stmt}",
+-    "module": "[NEWLINE] {modattr} [docstring] {item}",
++    "module": "[NEWLINE] {modattr} [docstring] item {item}",  # at least one item: an empty module is no answer
+ }
+ 
+ 
+@@ -168,6 +169,28 @@ def gbnf_name(n: str) -> str:
+     return n.replace("_", "-")
+ 
+ 
++RULES: dict[str, Node] = {}
++WORD_FIRST, WORD_LAST = {"NAME", "TYPENAME", "INT", "FLOAT", "STRING", "BYTES", "FSTRING", "TSTRING"}, {
++    "NAME", "TYPENAME", "INT", "FLOAT"
++}
++
++
++def word_edge(n: Node, last: bool, seen: frozenset[str] = frozenset()) -> bool:
++    """Whether n can begin (or end) with a word character, so that two tokens would fuse without a
++    space ("and" "ash" reading as "andash")."""
++    match n.kind:
++        case "lit":
++            return bool(n.text) and (n.text[-1] if last else n.text[0]).isalnum()
++        case "ref":
++            if n.text in TERMINALS:
++                return n.text in (WORD_LAST if last else WORD_FIRST)
++            return n.text not in seen and word_edge(RULES[n.text], last, seen | {n.text})
++        case "seq":
++            return word_edge(n.kids[-1 if last else 0], last, seen)
++        case _:
++            return any(word_edge(k, last, seen) for k in n.kids)
++
++
+ def gbnf(n: Node, top: bool = False) -> str:
+     match n.kind:
+         case "lit":
+@@ -175,7 +198,11 @@ def gbnf(n: Node, top: bool = False) -> str:
+         case "ref":
+             return gbnf_name(n.text.lower()) if n.text not in TERMINALS else "t-" + n.text.lower()
+         case "seq":
+-            return " sp ".join(gbnf(k) for k in n.kids)
++            out = gbnf(n.kids[0])
++            for left, right in zip(n.kids, n.kids[1:]):
++                fuses = word_edge(left, True) and word_edge(right, False)
++                out += (" sp1 " if fuses else " sp ") + gbnf(right)
++            return out
+         case "alt":
+             text = " | ".join(gbnf(k) for k in n.kids)
+             return text if top else f"({text})"
+@@ -208,6 +235,7 @@ def refs(n: Node) -> set[str]:
+ 
+ def export(text: str) -> tuple[str, str]:
+     rules = {k: Parser(tokenize(v)).alt() for k, v in {**productions(text), **OVERRIDES}.items()}
++    RULES.update(rules)
+     undefined = {r for n in rules.values() for r in refs(n)} - rules.keys() - TERMINALS.keys()
+     if undefined:
+         raise SystemExit(f"undefined symbols: {sorted(undefined)}")
+@@ -216,9 +244,9 @@ def export(text: str) -> tuple[str, str]:
+     for name, node in rules.items():
+         rhs = gbnf(node, True)
+         if name == "pattern":  # Fireworks rejects left recursion: `pattern as x` becomes a suffix loop
+-            alt = ' | pattern sp "as" sp t-name'
+-            assert rhs.endswith(alt)
+-            rhs = f'({rhs[: -len(alt)]}) (sp "as" sp t-name)*'
++            m = re.search(r' \| pattern sp1? "as" sp1? t-name$', rhs)
++            assert m
++            rhs = f'({rhs[: m.start()]}) (sp1 "as" sp1 t-name)*'
+         g.append(f"{gbnf_name(name)} ::= {rhs}")
+         lk.append(f"{name}: {lark(node, True)}")
+     for name, (gb, lr) in TERMINALS.items():
