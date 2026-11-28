@@ -176,6 +176,16 @@ fn register(seed: u64, pcg: bool) -> i64 {
     hs.len() as i64
 }
 
+/// The seed of handler `h`; none for the OS generator.
+pub fn seed_of(h: i64) -> Option<i64> {
+    if h <= 0 {
+        return None;
+    }
+    let hs = HANDLERS.lock().expect("the rand handlers");
+    hs.get(h as usize - 1)
+        .and_then(|e| i64::try_from(e.seed).ok())
+}
+
 /// A `seeded(seed)` handler (`pcg`: `seeded(seed, Pcg64Dxsm())`).
 pub fn seeded(seed: u64, pcg: bool) -> i64 {
     register(seed, pcg)

@@ -52,7 +52,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             Some((_, _, efs)) if matches!(&efs[0].1, Shape::Rec(n, _) if n == "ReplayDiverged") => {
                 let e = efs[0].1.clone();
                 let ev: Vec<Operand> = (0..4)
-                    .map(|part| self.rt(RtFn::ReplayDiv, I64, vec![Operand::Int(part)]))
+                    .map(|part| {
+                        let ty = if part == 1 { I64 } else { Ty::Ptr };
+                        self.rt(RtFn::ReplayDiv, ty, vec![Operand::Int(part)])
+                    })
                     .collect();
                 self.unwind(&[], Some((&e, &ev)));
                 self.ret(Self::variant_value(&mine, "Err", ev));
