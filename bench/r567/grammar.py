@@ -215,7 +215,7 @@ def export(text: str) -> tuple[str, str]:
     lk = [f'start: "{FENCE.strip()}" "\\n" module "```"', "%ignore /[ \\t]+/"]
     for name, node in rules.items():
         rhs = gbnf(node, True)
-        if name == "pattern":  # Fireworks rejects left recursion: `pattern as x` becomes a suffix loop
+        if name == "pattern":  # Fireworks rejects left recursion: `as x` becomes a suffix loop
             alt = ' | pattern sp "as" sp t-name'
             assert rhs.endswith(alt)
             rhs = f'({rhs[: -len(alt)]}) (sp "as" sp t-name)*'

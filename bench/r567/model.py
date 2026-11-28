@@ -10,7 +10,7 @@ Models (the SPEC argument):
   anthropic:MODEL     the Messages API with ANTHROPIC_API_KEY; usage is the provider's own count
   compat:URL#MODEL    an OpenAI-compatible server (llama.cpp, vLLM); applies the GBNF grammar in
                       $R567_GRAMMAR, which the harness sets for constrained runs
-  fireworks:accounts/fireworks/models/M  Fireworks with FIREWORKS_API_KEY; same ledger as openrouter.
+  fireworks:accounts/fireworks/models/M  Fireworks (FIREWORKS_API_KEY); same ledger as openrouter.
   openrouter:VENDOR/MODEL  OpenRouter with OPENROUTER_API_KEY. Each call appends its cost to
                       $R567_LEDGER; calls stop once the ledger reaches $R567_CAP_USD (default 19).
                       Applies $R567_GRAMMAR through response_format type grammar (Fireworks models)
@@ -246,7 +246,7 @@ class Fireworks(OpenRouter):
             "model": self.model, "max_tokens": max_tokens, "temperature": self.temperature,
             "messages": [{"role": "system", "content": system}, *msgs],
         }  # fmt: skip
-        body["reasoning_effort"] = "none"  # a thinking channel would take the grammar instead of the reply
+        body["reasoning_effort"] = "none"  # else the grammar binds the thinking channel
         if self.grammar:
             body["response_format"] = {"type": "grammar", "grammar": self.grammar}
         r = self.post_retry(
@@ -272,7 +272,8 @@ class Fireworks(OpenRouter):
 def make(spec: str, grammar_file: str | None = None):
     vendor, _, rest = spec.partition(":")
     if vendor in ("compat", "openrouter", "fireworks"):
-        return {"compat": Compat, "openrouter": OpenRouter, "fireworks": Fireworks}[vendor](rest, grammar_file)
+        classes = {"compat": Compat, "openrouter": OpenRouter, "fireworks": Fireworks}
+        return classes[vendor](rest, grammar_file)
     return {
         "claude": ClaudeCode,
         "anthropic": Anthropic,
