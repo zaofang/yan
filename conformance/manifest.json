@@ -15688,6 +15688,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_result.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\n1\nTrue\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/stage0/ffi/extern_scalar_calls.yn",
    "kind": "run",
    "milestone": "M3",
