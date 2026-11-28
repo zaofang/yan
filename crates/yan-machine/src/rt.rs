@@ -1140,6 +1140,26 @@ impl Machine<'_> {
                 yan_rt::loghandler::event(a[0].int() as u64, a[1].int() as i64, &msg, &fields);
                 Val::U
             }
+            RtFn::MetricsCounter => {
+                let name = self.str_of(a[1].addr())?;
+                yan_rt::metricshandler::record(
+                    a[0].int() as i64,
+                    yan_rt::metricshandler::COUNTER,
+                    &name,
+                    &(a[2].int() as i64).to_string(),
+                );
+                Val::U
+            }
+            RtFn::MetricsFloat => {
+                let name = self.str_of(a[2].addr())?;
+                yan_rt::metricshandler::record(
+                    a[0].int() as i64,
+                    a[1].int() as i64,
+                    &name,
+                    &format!("{:?}", a[3].float()),
+                );
+                Val::U
+            }
             RtFn::StrEq => Val::B(self.str_of(a[0].addr())? == self.str_of(a[1].addr())?),
             RtFn::StrFree => {
                 // literals are static (R561)

@@ -26,6 +26,7 @@ mod jsonvalue;
 mod knot;
 mod log;
 mod math;
+mod metrics;
 mod moves;
 mod mutex;
 mod once;
@@ -360,6 +361,7 @@ fn handler_cap(p: &y::Param) -> Option<(&str, &'static str)> {
         y::Param::Cap { name, ty } if ty.path == ["Rand"] => Some((name, "Rand")),
         y::Param::Cap { name, ty } if ty.path == ["Fs"] => Some((name, "Fs")),
         y::Param::Cap { name, ty } if ty.path == ["Log"] => Some((name, "Log")),
+        y::Param::Cap { name, ty } if ty.path == ["Metrics"] => Some((name, "Metrics")),
         y::Param::Cap { name, ty } if ty.path == ["Env"] => Some((name, "Env")),
         y::Param::Cap { name, ty } if ty.path == ["Time"] => Some((name, "Time")),
         y::Param::Cap { name, ty } if ty.path == ["Proc"] => Some((name, "Proc")),
@@ -1303,7 +1305,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         for (p, n) in caps.zip(given) {
             match handler_cap(p) {
                 // An unbound `Fs`, `Log` or `Env` is the ambient one.
-                Some((_, "Fs" | "Log" | "Env" | "Time" | "Proc"))
+                Some((_, "Fs" | "Log" | "Metrics" | "Env" | "Time" | "Proc"))
                     if !self.names.contains_key(n) =>
                 {
                     out.push(Operand::Int(0))

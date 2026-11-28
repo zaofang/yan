@@ -52,6 +52,8 @@ pub mod loghandler;
 #[allow(unsafe_code)]
 pub mod map;
 pub mod math;
+#[allow(unsafe_code)]
+pub mod metricshandler;
 pub mod num;
 pub mod path;
 #[allow(unsafe_code)]
