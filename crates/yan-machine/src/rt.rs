@@ -1148,7 +1148,7 @@ impl Machine<'_> {
                     &name,
                     &(a[2].int() as i64).to_string(),
                 );
-                Val::U
+                Val::I(0)
             }
             RtFn::MetricsFloat => {
                 let name = self.str_of(a[2].addr())?;
@@ -1158,7 +1158,7 @@ impl Machine<'_> {
                     &name,
                     &format!("{:?}", a[3].float()),
                 );
-                Val::U
+                Val::I(0)
             }
             RtFn::StrEq => Val::B(self.str_of(a[0].addr())? == self.str_of(a[1].addr())?),
             RtFn::StrFree => {

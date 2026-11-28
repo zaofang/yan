@@ -315,10 +315,22 @@ pub enum RtFn {
     LogSpan,
     /// `(handler, level, Str, list[tuple[str, str]])`
     LogEvent,
-    /// `(handler, Str, delta)`
+    /// `(handler, Str, delta) -> status` (1: the replay diverged)
     MetricsCounter,
-    /// `(handler, kind (gauge 1, histogram 2), Str, float)`
+    /// `(handler, kind (gauge 1, histogram 2), Str, float) -> status`
     MetricsFloat,
+    /// `() -> recorder`: starts the recorder of `record()` (R305).
+    RecStart,
+    /// `(part) -> block`: a part of the `Trace` of `trace()`: 0 toolchain, 1 bindings, 2 seeds,
+    /// 3 entries.
+    RecPart,
+    /// `(entries) -> handler`: the handler of `replay(trace)`.
+    ReplayNew,
+    /// `(part) -> word`: a field of the last `ReplayDiverged` (0 task, 1 index, 2 expected,
+    /// 3 got); 4 is 1 when the last replayed operation diverged.
+    ReplayDiv,
+    /// `(handler) -> word`: `rand.next_u64`, hooked for record and replay.
+    RandNextOp,
     /// `(op name, 10 words) -> status`: a civil time operation (`yan_rt::civil`).
     Civil,
     /// `(i) -> word i` of the last civil result.

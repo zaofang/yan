@@ -2,6 +2,7 @@
 //! discard 2. Each record is one `metric=KIND name=NAME value=V` line.
 
 use crate::abi::yan_rt_print;
+use crate::replay::{Run, Slot, begin, end};
 use std::io::Write as _;
 
 const STDOUT: i64 = 1;
@@ -25,12 +26,38 @@ pub fn record(sink: i64, kind: i64, name: &str, value: &str) {
     }
 }
 
+/// The sink's name as a trace binds it.
+fn sink(h: i64) -> &'static str {
+    ["stderr", "stdout", "discard"][h.clamp(0, 2) as usize]
+}
+
+/// One hooked sample: the live record, or the recorded one under `replay`. 1 when the replay
+/// diverged.
+fn op(h: i64, name: &str, op: &str, kind: i64, arg: Slot, value: &str) -> i64 {
+    match begin(h, "metrics", op, &[Slot::Str(name), arg]) {
+        Run::Live(digest) => {
+            record(h, kind, name, value);
+            end(h, digest, "metrics", op, sink(h), Slot::Unit);
+            0
+        }
+        Run::Replayed(..) => 0,
+        Run::Diverged => 1,
+    }
+}
+
 /// # Safety
 /// `name` is a `Str` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_metrics_counter(h: i64, name: *const String, delta: i64) {
+pub unsafe extern "C" fn yan_rt_metrics_counter(h: i64, name: *const String, delta: i64) -> i64 {
     // SAFETY: the caller's contract.
-    record(h, COUNTER, unsafe { &*name }, &delta.to_string());
+    op(
+        h,
+        unsafe { &*name },
+        "counter",
+        COUNTER,
+        Slot::Int(delta),
+        &delta.to_string(),
+    )
 }
 
 /// A gauge (`kind` 1) or histogram (`kind` 2) sample.
@@ -38,7 +65,20 @@ pub unsafe extern "C" fn yan_rt_metrics_counter(h: i64, name: *const String, del
 /// # Safety
 /// `name` is a `Str` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_metrics_float(h: i64, kind: i64, name: *const String, v: f64) {
+pub unsafe extern "C" fn yan_rt_metrics_float(
+    h: i64,
+    kind: i64,
+    name: *const String,
+    v: f64,
+) -> i64 {
+    let o = ["counter", "gauge", "histogram"][kind.clamp(0, 2) as usize];
     // SAFETY: the caller's contract.
-    record(h, kind, unsafe { &*name }, &format!("{v:?}"));
+    op(
+        h,
+        unsafe { &*name },
+        o,
+        kind,
+        Slot::Float(v),
+        &format!("{v:?}"),
+    )
 }

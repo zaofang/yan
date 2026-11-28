@@ -1,116 +1,12 @@
-//! The canonical `Wire` bytes of a trace (7.6, R305): a capability result as an `Outcome`, and a
-//! whole trace file. Both use fixed schemas, so a result decodes without knowing its type.
+//! The `Value` side of the trace codec (7.6, R305): a capability result or argument as a `Dyn`.
+//! The schemas, the digest and the file are `yan_rt::tracewire`, which native code shares.
 
 use std::rc::Rc;
 
-use yan_rt::wire::{Def, Limits, Schema, Schemas, Val, decode, encode};
+use yan_rt::tracewire::*;
+use yan_rt::wire::Val;
 
 use super::{Key, Value};
-
-fn dyn_() -> Schema {
-    Schema::Named("Dyn".into())
-}
-
-fn list_of_dyn() -> Schema {
-    Schema::List(Box::new(dyn_()))
-}
-
-/// Variant indices of `Dyn`, in declaration order.
-const UNIT: usize = 0;
-const BOOL: usize = 1;
-const INT: usize = 2;
-const FLOAT: usize = 3;
-const CHAR: usize = 4;
-const STR: usize = 5;
-const BYTES: usize = 6;
-const LIST: usize = 7;
-const TUPLE: usize = 8;
-const SET: usize = 9;
-const DICT: usize = 10;
-const DATA: usize = 11;
-const SECRET: usize = 12;
-const WIDE: usize = 13;
-const DURATION: usize = 14;
-const INSTANT: usize = 15;
-const MONO: usize = 16;
-const OPAQUE: usize = 17;
-
-fn field(n: &str, t: Schema) -> (String, Schema) {
-    (n.into(), t)
-}
-
-fn schemas(root: &str) -> Schemas {
-    let v = |n: &str, f: Vec<(String, Schema)>| (n.to_owned(), f);
-    let dyn_def = Def::Sum(vec![
-        v("Unit", vec![]),
-        v("Bool", vec![field("value", Schema::Bool)]),
-        v("Int", vec![field("value", Schema::Int)]),
-        v("Float", vec![field("value", Schema::Float)]),
-        v("Char", vec![field("value", Schema::Char)]),
-        v("Str", vec![field("value", Schema::Str)]),
-        v("Bytes", vec![field("value", Schema::Bytes)]),
-        v("List", vec![field("items", list_of_dyn())]),
-        v("Tuple", vec![field("items", list_of_dyn())]),
-        v("Set", vec![field("items", list_of_dyn())]),
-        v(
-            "Dict",
-            vec![field(
-                "items",
-                Schema::List(Box::new(Schema::Tuple(vec![dyn_(), dyn_()]))),
-            )],
-        ),
-        v(
-            "Data",
-            vec![
-                field("name", Schema::Str),
-                field(
-                    "fields",
-                    Schema::List(Box::new(Schema::Tuple(vec![Schema::Str, dyn_()]))),
-                ),
-            ],
-        ),
-        // A `Secret[T]` is recorded without its content (the redaction hook).
-        v("Secret", vec![]),
-        // An integer beyond 64 bits, in decimal.
-        v("Wide", vec![field("value", Schema::Str)]),
-        v("Duration", vec![field("nanos", Schema::Int)]),
-        v("Instant", vec![field("nanos", Schema::Int)]),
-        v("Mono", vec![field("nanos", Schema::Int)]),
-        // A value with no recorded form; replay of it is refused.
-        v("Opaque", vec![field("kind", Schema::Str)]),
-    ]);
-    let outcome = Def::Sum(vec![
-        v("Ok", vec![field("value", dyn_())]),
-        v("Fail", vec![field("value", dyn_())]),
-    ]);
-    let entry = Def::Record(vec![
-        field("task", Schema::Str),
-        field("index", Schema::Int),
-        field("capability", Schema::Str),
-        field("op", Schema::Str),
-        field("args", Schema::Int),
-        field("result", Schema::Bytes),
-    ]);
-    let file = Def::Record(vec![
-        field("toolchain", Schema::Str),
-        field("bindings", Schema::List(Box::new(Schema::Str))),
-        field("seeds", Schema::List(Box::new(Schema::Int))),
-        field(
-            "entries",
-            Schema::List(Box::new(Schema::Named("Entry".into()))),
-        ),
-    ]);
-    Schemas {
-        root: root.into(),
-        defs: [
-            ("Dyn".to_owned(), dyn_def),
-            ("Outcome".to_owned(), outcome),
-            ("Entry".to_owned(), entry),
-            ("File".to_owned(), file),
-        ]
-        .into(),
-    }
-}
 
 fn items(xs: impl Iterator<Item = Val>) -> Vec<Val> {
     xs.collect()
@@ -123,7 +19,7 @@ fn nanos(n: i128, kind: usize) -> Val {
     }
 }
 
-fn to_dyn(v: &Value) -> Val {
+pub(crate) fn to_dyn(v: &Value) -> Val {
     let opaque = |k: &str| Val::Variant(OPAQUE, vec![Val::Str(k.into())]);
     match v {
         Value::Unit => Val::Variant(UNIT, vec![]),
@@ -170,12 +66,10 @@ fn to_dyn(v: &Value) -> Val {
 
 /// The recorded outcome of an operation: its value, or the failure it returned.
 pub(crate) fn outcome(r: &Result<Value, Value>) -> Vec<u8> {
-    let (k, v) = match r {
-        Ok(v) => (0, v),
-        Err(v) => (1, v),
-    };
-    encode(&schemas("Outcome"), &Val::Variant(k, vec![to_dyn(v)]))
-        .expect("a value of the fixed schema")
+    match r {
+        Ok(v) => yan_rt::tracewire::outcome(true, to_dyn(v)),
+        Err(v) => yan_rt::tracewire::outcome(false, to_dyn(v)),
+    }
 }
 
 fn str_of(v: &Val) -> Option<&str> {
@@ -282,48 +176,10 @@ fn from_dyn(v: Val) -> Option<Value> {
 
 /// What a recorded result decodes to; `Err` names a result that cannot be fed back.
 pub(crate) fn from_outcome(bytes: &[u8]) -> Result<Result<Value, Value>, String> {
-    let bad = || "a result that is not canonical Wire bytes".to_owned();
-    let Val::Variant(k, mut f) =
-        decode(&schemas("Outcome"), bytes, Limits::default()).map_err(|_| bad())?
-    else {
-        return Err(bad());
-    };
-    let v = from_dyn(f.pop().ok_or_else(bad)?)
-        .ok_or("a result with no recorded form (an opaque value)".to_owned())?;
-    Ok(if k == 0 { Ok(v) } else { Err(v) })
-}
-
-/// A trace file: the header and each entry, as `Wire` bytes.
-pub(crate) struct File<'a> {
-    pub toolchain: &'a str,
-    pub bindings: &'a [String],
-    pub seeds: &'a [i64],
-    /// Each entry's task path, index, capability, operation, argument digest and result.
-    pub entries: Vec<(String, i128, String, String, i128, Vec<u8>)>,
-}
-
-pub(crate) fn file(f: &File) -> Vec<u8> {
-    let entries = f
-        .entries
-        .iter()
-        .map(|(task, index, capability, op, args, result)| {
-            Val::Record(vec![
-                Val::Str(task.clone()),
-                Val::Int(*index as i64),
-                Val::Str(capability.clone()),
-                Val::Str(op.clone()),
-                Val::Int(*args as i64),
-                Val::Bytes(result.clone()),
-            ])
-        })
-        .collect();
-    let v = Val::Record(vec![
-        Val::Str(f.toolchain.into()),
-        Val::List(f.bindings.iter().map(|b| Val::Str(b.clone())).collect()),
-        Val::List(f.seeds.iter().map(|s| Val::Int(*s)).collect()),
-        Val::List(entries),
-    ]);
-    encode(&schemas("File"), &v).expect("a value of the fixed schema")
+    let (ok, v) = yan_rt::tracewire::from_outcome(bytes)
+        .ok_or_else(|| "a result that is not canonical Wire bytes".to_owned())?;
+    let v = from_dyn(v).ok_or("a result with no recorded form (an opaque value)".to_owned())?;
+    Ok(if ok { Ok(v) } else { Err(v) })
 }
 
 #[cfg(test)]

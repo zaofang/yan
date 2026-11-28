@@ -38,6 +38,7 @@ mod proc;
 mod ptr;
 mod rand;
 mod regex;
+mod replay;
 mod scope;
 mod sets;
 mod shape;
