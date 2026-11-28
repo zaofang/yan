@@ -46,6 +46,7 @@ mod ptr;
 mod rand;
 mod record;
 mod regex;
+mod replay;
 mod scope;
 mod simcheck;
 mod simfault;
@@ -296,6 +297,7 @@ fn stage0_here(m: &Module, f: &str, limits: Limits) -> R<Stage0> {
             placed: None,
             sim: None,
             rec: None,
+            replays: Vec::new(),
             pct: None,
             monitors: Vec::new(),
             groups: Vec::new(),
@@ -473,6 +475,8 @@ pub(crate) struct Interp<'o> {
     sim: Option<Value>,
     /// The operations `record()` is logging, none until it is called (7.6, R305).
     rec: Option<record::Rec>,
+    /// Each `replay(trace)` handler, by handler (7.6, R305).
+    replays: Vec<replay::Replay>,
     /// The PCT scheduler last built, which chooses the next task of a `par concurrent` (R999).
     pct: Option<yan_rt::pct::Pct>,
     /// Each monitored actor, the channel its `Down` goes to and the node of the watcher (RFC 0063 D7).
@@ -940,6 +944,7 @@ fn entry(
         placed: None,
         sim: None,
         rec: None,
+        replays: Vec::new(),
         pct: None,
         monitors: Vec::new(),
         groups: Vec::new(),

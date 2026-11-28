@@ -1,0 +1,155 @@
+//! The replay handler (7.6, R305): `replay(trace)` feeds a `Trace` back to the capability
+//! operations of a run and fails `ReplayDiverged` at the first one that differs.
+
+use std::collections::HashMap;
+
+use yan_std::registry::{Id, entry, id::*};
+
+use super::bind::{Bind, bad_args};
+use super::{Interp, R, Value, unsupported};
+
+struct Entry {
+    capability: String,
+    op: String,
+    args: i128,
+    result: Vec<u8>,
+}
+
+/// One `replay(trace)` handler: each task's entries and how many of them it has consumed.
+pub(crate) struct Replay {
+    streams: HashMap<Vec<usize>, Vec<Entry>>,
+    cursor: HashMap<Vec<usize>, usize>,
+}
+
+const HANDLER: &str = "ReplayHandler";
+
+fn parse(trace: &Value) -> Option<Replay> {
+    let Value::Data { fields, .. } = trace else {
+        return None;
+    };
+    let [(_, Value::List(entries))] = &fields[..] else {
+        return None;
+    };
+    let mut streams: HashMap<Vec<usize>, Vec<Entry>> = HashMap::new();
+    for e in entries.iter() {
+        let Value::Data { fields, .. } = e else {
+            return None;
+        };
+        let [
+            (_, Value::Str(task)),
+            _,
+            (_, Value::Str(capability)),
+            (_, Value::Str(op)),
+            (_, Value::Int(args)),
+            (_, Value::Bytes(result)),
+        ] = &fields[..]
+        else {
+            return None;
+        };
+        let task = if task.is_empty() {
+            Vec::new()
+        } else {
+            task.split('.')
+                .map(|i| i.parse().ok())
+                .collect::<Option<_>>()?
+        };
+        streams.entry(task).or_default().push(Entry {
+            capability: capability.to_string(),
+            op: op.to_string(),
+            args: *args,
+            result: result.to_vec(),
+        });
+    }
+    Some(Replay {
+        streams,
+        cursor: HashMap::new(),
+    })
+}
+
+/// The replay a call's handler argument names, if it is one.
+pub(crate) fn handler(args: &[Value]) -> Option<usize> {
+    match args.first() {
+        Some(Value::Data { name, fields }) if name == HANDLER => match &fields[..] {
+            [(_, Value::Int(i))] => Some(*i as usize),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn diverged(task: &[usize], index: usize, expected: String, got: String) -> Value {
+    let task = task
+        .iter()
+        .map(usize::to_string)
+        .collect::<Vec<_>>()
+        .join(".");
+    Value::Data {
+        name: "ReplayDiverged".into(),
+        fields: vec![
+            ("task".into(), Value::Str(task.into())),
+            ("index".into(), Value::Int(index as i128)),
+            ("expected".into(), Value::Str(expected.into())),
+            ("got".into(), Value::Str(got.into())),
+        ],
+    }
+}
+
+/// The operation as a trace entry names it: `capability.op(args digest)`.
+fn describe(capability: &str, op: &str, args: i128) -> String {
+    format!("{capability}.{op}({args})")
+}
+
+impl Replay {
+    /// The recorded outcome of the next operation of `task`, which must be `id` with `args`.
+    fn step(&mut self, id: Id, task: &[usize], args: i128) -> R<Result<Value, Value>> {
+        let path = entry(id).path;
+        let mut parts = path.splitn(3, '.').skip(1);
+        let (capability, op) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        let got = describe(capability, op, args);
+        let next = self.cursor.entry(task.to_vec()).or_default();
+        let index = *next;
+        let Some(e) = self.streams.get(task).and_then(|s| s.get(index)) else {
+            return Ok(Err(diverged(task, index, "end of trace".into(), got)));
+        };
+        if (e.capability.as_str(), e.op.as_str(), e.args) != (capability, op, args) {
+            let expected = describe(&e.capability, &e.op, e.args);
+            return Ok(Err(diverged(task, index, expected, got)));
+        }
+        *next += 1;
+        // Results are the recorder's debug text until they are `Wire` bytes (#1972); only the
+        // result of an operation that returns nothing can be fed back.
+        match &e.result[..] {
+            b"Unit" => Ok(Ok(Value::Unit)),
+            _ => unsupported(format!("replay of the result of `{path}`")),
+        }
+    }
+}
+
+impl Interp<'_> {
+    pub(crate) fn replay_step(
+        &mut self,
+        handler: usize,
+        id: Id,
+        task: &[usize],
+        args: i128,
+    ) -> R<Result<Value, Value>> {
+        self.replays[handler].step(id, task, args)
+    }
+}
+
+pub(super) static BINDS: &[(Id, Bind)] = &[(
+    STD_TEST_REPLAY,
+    Bind::Cap(|it, a| match a {
+        [trace, ..] => match parse(trace) {
+            Some(r) => {
+                it.replays.push(r);
+                Ok(Value::Data {
+                    name: HANDLER.into(),
+                    fields: vec![("id".into(), Value::Int(it.replays.len() as i128 - 1))],
+                })
+            }
+            None => bad_args(STD_TEST_REPLAY),
+        },
+        _ => bad_args(STD_TEST_REPLAY),
+    }),
+)];
