@@ -15643,6 +15643,36 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_diverged.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "diverged at 0 in task ''\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_handler.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "replayed\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/replay_recorder.yn",
    "kind": "run",
    "milestone": "M3",
