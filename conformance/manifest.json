@@ -10448,6 +10448,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/metrics_records.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R342"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "metric=counter name=jobs value=3\nmetric=gauge name=depth value=1.5\nmetric=histogram name=latency value=0.25\nmetric=counter name=done value=1\nend\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/min_max_key.yag",
    "kind": "run",
    "milestone": "M1",
