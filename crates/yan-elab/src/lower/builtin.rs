@@ -301,7 +301,7 @@ impl Lower<'_, '_, '_> {
             // std.test is in scope without an import (assumption A7).
             // A handler constructor is chosen by the capability it is bound to, so `sim` in
             // `with cluster = sim(n, seed)` is `std.sim.sim`, not the fault handler (R417).
-            _ if let Some((path, p)) = ["prelude", "test", "sim", "sched"]
+            _ if let Some((path, mut p)) = ["prelude", "test", "sim", "sched"]
                 .iter()
                 .filter_map(|m| {
                     let path = format!("std.{m}.{n}");
@@ -315,6 +315,13 @@ impl Lower<'_, '_, '_> {
             {
                 if p.fail.is_some() {
                     return unsupported(format!("`{path}`, a std function that can fail"));
+                }
+                // `replay` returns the handler of the capability its `with` binds (7.6).
+                if path == "std.test.replay"
+                    && let Some(Ty::Data(g)) = want
+                    && crate::stdlib::STD.caps.contains(g)
+                {
+                    p.ret = Ty::Data(g.clone());
                 }
                 self.civil_literal(n, args, at);
                 let (r, t, _) = self.std_call(&path, p, Vec::new(), args, n, at)?;
