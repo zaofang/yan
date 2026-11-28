@@ -405,13 +405,15 @@ impl Lower<'_, '_, '_> {
                         ),
                     );
                 }
-                for (cap, at) in super::replay::live_non_output(h) {
+                for (cap, at) in super::replay::live_non_output(h, |c| {
+                    self.g.is_output_only(&self.sig.cap_trait(c))
+                }) {
                     self.err(
                         "E316",
                         at,
                         format!(
                             "`live:` names `{cap}`, whose operations return values the program \
-                             reads; only `log` and `metrics` may run live under replay"
+                             reads; only `@output_only` capabilities may run live under replay"
                         ),
                     );
                 }

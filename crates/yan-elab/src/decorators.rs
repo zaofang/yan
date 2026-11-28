@@ -259,6 +259,7 @@ pub(crate) fn check(
             "wire" => {}
             "deprecated" | "inline" | "limit" | "test_support" => {}
             "capability" if matches!(it.kind, j::ItemKind::Trait(_)) => {}
+            "output_only" => output_only(it, cx),
             // Read with `@derive(Cli)` (RFC 0019 D14).
             "help" if g.clis.contains_key(&item) => {}
             "help" => cx.err(
@@ -802,5 +803,41 @@ fn has_capability(t: &Ty) -> bool {
         Ty::Dict(k, v) => has_capability(k) || has_capability(v),
         Ty::Tuple(ts) => ts.iter().any(has_capability),
         _ => false,
+    }
+}
+
+/// `@output_only` on a capability trait: no operation returns a value or declares `fail` (RFC 0101 D2).
+fn output_only(it: &j::Item, cx: &mut Cx) {
+    let j::ItemKind::Trait(t) = &it.kind else {
+        return cx.err(
+            "E338",
+            it.span,
+            it.kind.name(),
+            "`@output_only` marks a `@capability` trait".into(),
+        );
+    };
+    if !it.decorators.iter().any(|d| d.path == ["capability"]) {
+        return cx.err(
+            "E338",
+            it.span,
+            &t.name,
+            "`@output_only` marks a `@capability` trait".into(),
+        );
+    }
+    for (_, f) in &t.sigs {
+        let returns = f.ret.as_ref().is_some_and(|r| {
+            !r.fail.is_empty() || r.ty.as_ref().is_some_and(|ty| *ty != j::Type::None)
+        });
+        if returns {
+            cx.err(
+                "E338",
+                f.name_span,
+                &t.name,
+                format!(
+                    "`{}` is in `@output_only` trait `{}` but returns a value or declares `fail`",
+                    f.name, t.name
+                ),
+            );
+        }
     }
 }
