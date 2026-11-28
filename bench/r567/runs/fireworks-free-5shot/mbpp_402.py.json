@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 759,
+   "out": 335,
+   "reasoning": 0,
+   "out_bytes": 836
+  },
+  "body": {
+   "in": 1134,
+   "out": 459,
+   "reasoning": 0,
+   "out_bytes": 1156
+  }
+ },
+ "final": "import pytest\n\n\ndef ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Return C(n, r) mod p, where p is prime and 0 <= r <= n.\n\n    Uses multiplicative formula with modular inverse via Fermat's little\n    theorem: C(n, r) = n! / (r! (n-r)!) mod p.\n    \"\"\"\n    if n < 0 or r < 0 or r > n:\n        raise ValueError(\"require 0 <= r <= n\")\n    if p <= 1:\n        raise ValueError(\"p must be prime > 1\")\n    r = min(r, n - r)\n    num = 1\n    den = 1\n    for i in range(r):\n        num = num * ((n - i) % p) % p\n        den = den * ((i + 1) % p) % p\n    return num * pow(den, p - 2, p) % p\n\n\ndef test_ncr_modp_basic() -> None:\n    assert ncr_modp(5, 2, 1000000007) == 10\n    assert ncr_modp(10, 3, 1000000007) == 120\n    assert ncr_modp(0, 0, 7) == 1\n\n\ndef test_ncr_modp_edges() -> None:\n    assert ncr_modp(5, 0, 13) == 1\n    assert ncr_modp(5, 5, 13) == 1\n    assert ncr_modp(7, 3, 5) == 35 % 5\n\n\ndef test_ncr_modp_large() -> None:\n    assert ncr_modp(100, 50, 1000000007) == 538992043\n\n\ndef test_ncr_modp_invalid() -> None:\n    with pytest.raises(ValueError):\n        ncr_modp(3, 5, 7)\n    with pytest.raises(ValueError):\n        ncr_modp(-1, 0, 7)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 759,
+    "out": 335,
+    "reasoning": 0
+   },
+   "out_bytes": 836,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1134,
+    "out": 459,
+    "reasoning": 0
+   },
+   "out_bytes": 1156,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/402",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Return C(n, r) mod p, where p is prime and 0 <= r <= n.\n\n    Uses multiplicative formula with modular inverse via Fermat's little\n    theorem: C(n, r) = n! / (r! (n-r)!) mod p.\n    \"\"\"\n    if n < 0 or r < 0 or r > n:\n        raise ValueError(\"require 0 <= r <= n\")\n    if p <= 1:\n        raise ValueError(\"p must be prime > 1\")\n    r = min(r, n - r)\n    num = 1\n    den = 1\n    for i in range(r):\n        num = num * ((n - i) % p) % p\n        den = den * ((i + 1) % p) % p\n    return num * pow(den, p - 2, p) % p\n\n\ndef test_ncr_modp_basic() -> None:\n    assert ncr_modp(5, 2, 1000000007) == 10\n    assert ncr_modp(10, 3, 1000000007) == 120\n    assert ncr_modp(0, 0, 7) == 1\n\n\ndef test_ncr_modp_edges() -> None:\n    assert ncr_modp(5, 0, 13) == 1\n    assert ncr_modp(5, 5, 13) == 1\n    assert ncr_modp(7, 3, 5) == 35 % 5\n\n\ndef test_ncr_modp_large() -> None:\n    assert ncr_modp(100, 50, 1000000007) == 538992043\n\n\ndef test_ncr_modp_invalid() -> None:\n    with pytest.raises(ValueError):\n        ncr_modp(3, 5, 7)\n    with pytest.raises(ValueError):\n        ncr_modp(-1, 0, 7)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

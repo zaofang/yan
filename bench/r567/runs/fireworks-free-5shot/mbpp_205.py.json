@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2135,
+   "out": 560,
+   "reasoning": 0,
+   "out_bytes": 1560
+  },
+  "body": {
+   "in": 1673,
+   "out": 323,
+   "reasoning": 0,
+   "out_bytes": 924
+  }
+ },
+ "final": "def inversion_elements(\n    test_tup: tuple[int, int, int, int, int, int],\n) -> tuple[int, ...]:\n    \"\"\"Return the elements of test_tup that are inverted relative to their index.\n\n    An element at index i is \"inverted\" when it is smaller than the element\n    that precedes it, i.e. test_tup[i] < test_tup[i - 1]. The first element\n    is never inverted. The result preserves the original order.\n    \"\"\"\n    out: list[int] = []\n    for i in range(1, len(test_tup)):\n        if test_tup[i] < test_tup[i - 1]:\n            out.append(test_tup[i])\n    return tuple(out)\n\n\ndef test_inversion_elements() -> None:\n    assert inversion_elements((1, 2, 3, 4, 5, 6)) == ()\n    assert inversion_elements((6, 5, 4, 3, 2, 1)) == (5, 4, 3, 2, 1)\n    assert inversion_elements((1, 3, 2, 5, 4, 6)) == (2, 4)\n    assert inversion_elements((4, 4, 4, 4, 4, 4)) == ()\n    assert inversion_elements((2, 1, 3, 2, 5, 4)) == (1, 2, 4)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 778,
+    "out": 284,
+    "reasoning": 0
+   },
+   "out_bytes": 790,
+   "ok": false,
+   "report": "test_task.py:14: error: Non-overlapping equality check (left operand type: \"tuple[int, int, int, int, int, int]\", right operand type: \"tuple[()]\")  [comparison-overlap]\ntest_task.py:15: error: Non-overlapping equality check (left operand type: \"tuple[int, int, int, int, int, int]\", right operand type: \"tuple[int, int, int, int, int]\")  [comparison-overlap]\ntest_task.py:16: error: Non-overlapping equality check (left operand type: \"tuple[int, int, int, int, int, int]\", right operand type: \"tuple[int, int]\")  [comparison-overlap]\ntest_task.py:17: error: Non-overlapping equality check (left operand type: \"tuple[int, int, int, int, int, int]\", right operand type: \"tuple[()]\")  [comparison-overlap]\ntest_task.py:18: error: Non-overlapping equality check (left operand type: \"tuple[int, int, int, int, int, int]\", right operand type: \"tuple[int, int, int]\")  [comparison-overlap]\nFound 5 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1357,
+    "out": 276,
+    "reasoning": 0
+   },
+   "out_bytes": 770,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1673,
+    "out": 323,
+    "reasoning": 0
+   },
+   "out_bytes": 924,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/205",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def inversion_elements(\n    test_tup: tuple[int, int, int, int, int, int],\n) -> tuple[int, ...]:\n    \"\"\"Return the elements of test_tup that are inverted relative to their index.\n\n    An element at index i is \"inverted\" when it is smaller than the element\n    that precedes it, i.e. test_tup[i] < test_tup[i - 1]. The first element\n    is never inverted. The result preserves the original order.\n    \"\"\"\n    out: list[int] = []\n    for i in range(1, len(test_tup)):\n        if test_tup[i] < test_tup[i - 1]:\n            out.append(test_tup[i])\n    return tuple(out)\n\n\ndef test_inversion_elements() -> None:\n    assert inversion_elements((1, 2, 3, 4, 5, 6)) == ()\n    assert inversion_elements((6, 5, 4, 3, 2, 1)) == (5, 4, 3, 2, 1)\n    assert inversion_elements((1, 3, 2, 5, 4, 6)) == (2, 4)\n    assert inversion_elements((4, 4, 4, 4, 4, 4)) == ()\n    assert inversion_elements((2, 1, 3, 2, 5, 4)) == (1, 2, 4)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

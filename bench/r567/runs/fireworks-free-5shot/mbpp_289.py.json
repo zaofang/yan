@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 753,
+   "out": 182,
+   "reasoning": 0,
+   "out_bytes": 535
+  },
+  "body": {
+   "in": 975,
+   "out": 216,
+   "reasoning": 0,
+   "out_bytes": 611
+  }
+ },
+ "final": "import pytest\n\n\ndef odd_days(n: int) -> int:\n    \"\"\"Number of odd days in year n (days beyond whole weeks).\n\n    A common year has 365 days = 52 weeks + 1 odd day.\n    A leap year has 366 days = 52 weeks + 2 odd days.\n    \"\"\"\n    if n % 4 == 0 and (n % 100 != 0 or n % 400 == 0):\n        return 2\n    return 1\n\n\ndef test_common_year() -> None:\n    assert odd_days(2021) == 1\n    assert odd_days(1900) == 1\n\n\ndef test_leap_year() -> None:\n    assert odd_days(2020) == 2\n    assert odd_days(2000) == 2\n\n\ndef test_century_years() -> None:\n    assert odd_days(1800) == 1\n    assert odd_days(1600) == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 753,
+    "out": 182,
+    "reasoning": 0
+   },
+   "out_bytes": 535,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 975,
+    "out": 216,
+    "reasoning": 0
+   },
+   "out_bytes": 611,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/289",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef odd_days(n: int) -> int:\n    \"\"\"Number of odd days in year n (days beyond whole weeks).\n\n    A common year has 365 days = 52 weeks + 1 odd day.\n    A leap year has 366 days = 52 weeks + 2 odd days.\n    \"\"\"\n    if n % 4 == 0 and (n % 100 != 0 or n % 400 == 0):\n        return 2\n    return 1\n\n\ndef test_common_year() -> None:\n    assert odd_days(2021) == 1\n    assert odd_days(1900) == 1\n\n\ndef test_leap_year() -> None:\n    assert odd_days(2020) == 2\n    assert odd_days(2000) == 2\n\n\ndef test_century_years() -> None:\n    assert odd_days(1800) == 1\n    assert odd_days(1600) == 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

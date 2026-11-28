@@ -1,0 +1,157 @@
+{
+ "final": "def power_base_sum(base: int, power: int) -> int:\n    \"\"\"Sum of all decimal digits of base raised to power.\n\n    pre base >= 0\n    pre power >= 0\n    ex power_base_sum(2, 15) == 26\n    ex power_base_sum(10, 3) == 1\n    ex power_base_sum(0, 0) == 1\n    ex power_base_sum(9, 1) == 9\n    \"\"\"\n    value = bigint(base)\n    for _ in range(power):\n        value = value * bigint(base)\n    total = 0\n    for ch in str(value).chars():\n        d = ch.parse_int() else 0\n        total += d\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1867,
+    "out": 112,
+    "reasoning": 0
+   },
+   "out_bytes": 307
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpg0utz3lb/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpg0utz3lb/work/task.yag:11:13 power_base_sum: `= bigint(base)` `**` between `bigint` and `bigint`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2048,
+    "out": 159,
+    "reasoning": 0
+   },
+   "out_bytes": 463
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpg0utz3lb/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpg0utz3lb/work/task.yag:15:21 power_base_sum: `to_str` `bigint` has no method `to_str`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2305,
+    "out": 170,
+    "reasoning": 0
+   },
+   "out_bytes": 510
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2569,
+    "out": 169,
+    "reasoning": 0
+   },
+   "out_bytes": 506
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/724",
+ "tokens": {
+  "body": {
+   "in": 6922,
+   "out": 498,
+   "reasoning": 0,
+   "out_bytes": 1479
+  },
+  "spec": {
+   "in": 1867,
+   "out": 112,
+   "reasoning": 0,
+   "out_bytes": 307
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:f2e5ab9bbf154b88bddbce97924ea883e5951ed64e050b88b11c834011cb91f0",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpg0utz3lb/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpg0utz3lb/work/task.yag:11:13 power_base_sum: `= bigint(base)` `**` between `bigint` and `bigint`"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpg0utz3lb/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpg0utz3lb/work/task.yag:15:21 power_base_sum: `to_str` `bigint` has no method `to_str`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def power_base_sum(base: int, power: int) -> int:\n    \"\"\"Sum of all decimal digits of base raised to power.\n\n    pre base >= 0\n    pre power >= 0\n    ex power_base_sum(2, 15) == 26\n    ex power_base_sum(10, 3) == 1\n    ex power_base_sum(0, 0) == 1\n    ex power_base_sum(9, 1) == 9\n    \"\"\"\n    value = bigint(base) ** bigint(power)\n    total = 0\n    for ch in value.to_str().chars():\n        d = ch.parse_int() else 0\n        total += d\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:11:13 power_base_sum: `bigint` `**` between `bigint` and `bigint`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

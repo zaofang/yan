@@ -1,0 +1,126 @@
+{
+ "final": "def max_sum_increasing_subsequence(arr: list[int], n: int) -> int:\n    \"\"\"Sum of the maximum-sum strictly increasing subsequence of arr[:n].\n\n    A subsequence keeps the original order but may skip elements; it must be\n    strictly increasing. The empty subsequence has sum 0, so the result is\n    never negative when all values are negative.\n    \"\"\"\n    pre n >= 0\n    pre n <= arr.len()\n    ex max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 7) == 106\n    ex max_sum_increasing_subsequence([3, 4, 5, 10], 4) == 22\n    ex max_sum_increasing_subsequence([10, 5, 4, 3], 4) == 10\n    ex max_sum_increasing_subsequence([], 0) == 0\n    ex max_sum_increasing_subsequence([-3, -2, -1], 3) == 0\n    best: list[int] = []\n    for i in range(n):\n        cur = arr[i]\n        for j in range(i):\n            if arr[j] < arr[i] and best[j] + arr[i] > cur:\n                cur = best[j] + arr[i]\n        best.append(cur)\n    out = 0\n    for v in best:\n        if v > out:\n            out = v\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1870,
+    "out": 235,
+    "reasoning": 0
+   },
+   "out_bytes": 716
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.max_sum_increasing_subsequence#ex1 (proposed) failed: `max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 7) == 106` does not hold | repro: yan test --only task.max_sum_increasing_subsequence#ex1\nFAIL task.max_sum_increasing_subsequence#ex2 (proposed) failed: `max_sum_increasing_subsequence([3, 4, 5, 10], 4) == 22` does not hold | repro: yan test --only task.max_sum_increasing_subsequence#ex2\n3 of 5 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.max_sum_increasing_subsequence#ex1",
+      "task.max_sum_increasing_subsequence#ex2"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2174,
+    "out": 315,
+    "reasoning": 0
+   },
+   "out_bytes": 995
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2658,
+    "out": 323,
+    "reasoning": 0
+   },
+   "out_bytes": 1013
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/524",
+ "tokens": {
+  "body": {
+   "in": 4832,
+   "out": 638,
+   "reasoning": 0,
+   "out_bytes": 2008
+  },
+  "spec": {
+   "in": 1870,
+   "out": 235,
+   "reasoning": 0,
+   "out_bytes": 716
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:f2e5ab9bbf154b88bddbce97924ea883e5951ed64e050b88b11c834011cb91f0",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_increasing_subsequence(arr: list[int], n: int) -> int:\n    \"\"\"Sum of the maximum-sum strictly increasing subsequence of arr[:n].\n\n    A subsequence keeps the original order but may skip elements; it must be\n    strictly increasing. The empty subsequence has sum 0, so the result is\n    never negative when all values are negative.\n    \"\"\"\n    pre n >= 0\n    pre n <= arr.len()\n    ex max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 7) == 106\n    ex max_sum_increasing_subsequence([3, 4, 5, 10], 4) == 22\n    ex max_sum_increasing_subsequence([10, 5, 4, 3], 4) == 10\n    ex max_sum_increasing_subsequence([], 0) == 0\n    ex max_sum_increasing_subsequence([-3, -2, -1], 3) == 0\n    best: list[int] = []\n    for i in range(n):\n        cur = arr[i]\n        for j in range(i):\n            if arr[j] < arr[i] and best[j] > cur:\n                cur = best[j]\n        best.append(cur)\n    out = 0\n    for v in best:\n        if v > out:\n            out = v\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,126 @@
+{
+ "final": "def is_sorted(xs: list[int]) -> bool:\n    \"\"\"True when xs is in non-decreasing order.\"\"\"\n    ex is_sorted([1, 2, 2]) == True\n    ex is_sorted([2, 1]) == False\n    for a, b in zip(xs, xs[1:]):\n        if a > b:\n            return False\n    return True\n\ndef small_nnum(list1: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest items of list1, in non-decreasing order.\n\n    When n is larger than the number of items, all items are returned.\n    When n is zero or negative, the result is empty.\n    \"\"\"\n    pre n >= 0\n    post out.len() == min(n, list1.len())\n    post is_sorted(out)\n    post all([x in list1 for x in out])\n    ex small_nnum([5, 1, 4, 2, 3], 3) == [1, 2, 3]\n    ex small_nnum([5, 1, 4, 2, 3], 0) == []\n    ex small_nnum([5, 1, 4, 2, 3], 9) == [1, 2, 3, 4, 5]\n    ex small_nnum([2, 2, 1], 2) == [1, 2]\n    if n == 0:\n        return []\n    ordered = sorted(list1)\n    return ordered[:n]\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E200 /tmp/tmp834od1cs/work/task.yag:9:10 small_nnum: `is_sorted` cannot find function `is_sorted`\n#2 N18 /tmp/tmp834od1cs/work/task.yag:10:14 `(x in list1 for x in out)` generator argument normalized to a list comprehension",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E200",
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1865,
+    "out": 234,
+    "reasoning": 0
+   },
+   "out_bytes": 589
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2199,
+    "out": 320,
+    "reasoning": 0
+   },
+   "out_bytes": 844
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2588,
+    "out": 341,
+    "reasoning": 0
+   },
+   "out_bytes": 920
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/10",
+ "tokens": {
+  "body": {
+   "in": 2588,
+   "out": 341,
+   "reasoning": 0,
+   "out_bytes": 920
+  },
+  "spec": {
+   "in": 4064,
+   "out": 554,
+   "reasoning": 0,
+   "out_bytes": 1433
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:f2e5ab9bbf154b88bddbce97924ea883e5951ed64e050b88b11c834011cb91f0",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E200",
+    "N18"
+   ],
+   "report": "#1 E200 /tmp/tmp834od1cs/work/task.yag:9:10 small_nnum: `is_sorted` cannot find function `is_sorted`\n#2 N18 /tmp/tmp834od1cs/work/task.yag:10:14 `(x in list1 for x in out)` generator argument normalized to a list comprehension"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_sorted(xs: list[int]) -> bool:\n    \"\"\"True when xs is in non-decreasing order.\"\"\"\n    ex is_sorted([1, 2, 2]) == True\n    ex is_sorted([2, 1]) == False\n    for a, b in zip(xs, xs[1:]):\n        if a > b:\n            return False\n    return True\n\n\ndef small_nnum(list1: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest items of list1, in non-decreasing order.\n\n    When n is larger than the number of items, all items are returned.\n    When n is zero or negative, the result is empty.\n    \"\"\"\n    pre n >= 0\n    post out.len() == min(n, list1.len())\n    post is_sorted(out)\n    post all([x in list1 for x in out])\n    ex small_nnum([5, 1, 4, 2, 3], 3) == [1, 2, 3]\n    ex small_nnum([5, 1, 4, 2, 3], 0) == []\n    ex small_nnum([5, 1, 4, 2, 3], 9) == [1, 2, 3, 4, 5]\n    ex small_nnum([2, 2, 1], 2) == [1, 2]\n    if n == 0:\n        return []\n    ordered = sorted(list1)\n    return ordered[:n]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

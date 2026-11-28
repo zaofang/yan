@@ -1,0 +1,92 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 750,
+   "out": 334,
+   "reasoning": 0,
+   "out_bytes": 1036
+  },
+  "body": {
+   "in": 5102,
+   "out": 1195,
+   "reasoning": 0,
+   "out_bytes": 3514
+  }
+ },
+ "final": "def wind_chill(v: int, t: int) -> int:\n    \"\"\"Wind chill index for wind speed v (km/h) and temperature t (\u00b0C).\n\n    Uses the standard formula:\n        13.12 + 0.6215*t - 11.37*v**0.16 + 0.3965*t*v**0.16\n    rounded to the nearest integer. Only valid for v > 4.8 km/h and\n    t <= 10 \u00b0C; otherwise the actual temperature is returned.\n    \"\"\"\n    if v <= 4.8 or t > 10:\n        return t\n    vf = float(v) ** 0.16\n    result = 13.12 + 0.6215 * t - 11.37 * vf + 0.3965 * t * vf\n    return int(round(result))\n\n\ndef test_wind_chill_returns_int() -> None:\n    assert isinstance(wind_chill(20, -10), int)\n\n\ndef test_wind_chill_known_value() -> None:\n    # v = 20 km/h, t = -10 \u00b0C -> about -18\n    assert wind_chill(20, -10) == -18\n\n\ndef test_wind_chill_cold_and_windy() -> None:\n    # v = 50 km/h, t = -20 \u00b0C -> about -35\n    assert wind_chill(50, -20) == -35\n\n\ndef test_wind_chill_low_wind_returns_temperature() -> None:\n    # Below the valid wind speed threshold, return t unchanged.\n    assert wind_chill(4, -10) == -10\n\n\ndef test_wind_chill_warm_returns_temperature() -> None:\n    # Above the valid temperature threshold, return t unchanged.\n    assert wind_chill(20, 15) == 15\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 750,
+    "out": 334,
+    "reasoning": 0
+   },
+   "out_bytes": 1036,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1124,
+    "out": 394,
+    "reasoning": 0
+   },
+   "out_bytes": 1157,
+   "ok": false,
+   "report": "test_task.py:12: error: Returning Any from function declared to return \"int\"  [no-any-return]\nFound 1 error in 1 file (checked 1 source file)\n\n..F\n=================================== FAILURES ===================================\n________________________ test_wind_chill_cold_and_windy ________________________\n\n    def test_wind_chill_cold_and_windy() -> None:\n        # v = 50 km/h, t = -20 \u00b0C -> about -33\n>       assert wind_chill(50, -20) == -33\nE       assert -35 == -33\nE        +  where -35 = wind_chill(50, -20)\n\ntest_task.py:26: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_wind_chill_cold_and_windy - assert -35 == -33\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 2 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1758,
+    "out": 397,
+    "reasoning": 0
+   },
+   "out_bytes": 1166,
+   "ok": false,
+   "report": "test_task.py:12: error: Returning Any from function declared to return \"int\"  [no-any-return]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 2220,
+    "out": 404,
+    "reasoning": 0
+   },
+   "out_bytes": 1191,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/638",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def wind_chill(v: int, t: int) -> int:\n    \"\"\"Wind chill index for wind speed v (km/h) and temperature t (\u00b0C).\n\n    Uses the standard formula:\n        13.12 + 0.6215*t - 11.37*v**0.16 + 0.3965*t*v**0.16\n    rounded to the nearest integer. Only valid for v > 4.8 km/h and\n    t <= 10 \u00b0C; otherwise the actual temperature is returned.\n    \"\"\"\n    if v <= 4.8 or t > 10:\n        return t\n    vf = v**0.16\n    return round(13.12 + 0.6215 * t - 11.37 * vf + 0.3965 * t * vf)\n\n\ndef test_wind_chill_returns_int() -> None:\n    assert isinstance(wind_chill(20, -10), int)\n\n\ndef test_wind_chill_known_value() -> None:\n    # v = 20 km/h, t = -10 \u00b0C -> about -18\n    assert wind_chill(20, -10) == -18\n\n\ndef test_wind_chill_cold_and_windy() -> None:\n    # v = 50 km/h, t = -20 \u00b0C -> about -33\n    assert wind_chill(50, -20) == -33\n\n\ndef test_wind_chill_low_wind_returns_temperature() -> None:\n    # Below the valid wind speed threshold, return t unchanged.\n    assert wind_chill(4, -10) == -10\n\n\ndef test_wind_chill_warm_returns_temperature() -> None:\n    # Above the valid temperature threshold, return t unchanged.\n    assert wind_chill(20, 15) == 15\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

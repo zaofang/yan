@@ -1,0 +1,158 @@
+{
+ "final": "def parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Focus of the parabola y = a*x^2 + b*x + c.\n\n    The vertex is at x = -b/(2a), y = c - b^2/(4a); the focus lies\n    distance 1/(4a) above the vertex along the axis of symmetry.\n    \"\"\"\n    pre a != 0\n    ex parabola_focus(1, 0, 0) == (0.0, 0.25)\n    ex parabola_focus(1, -2, 1) == (1.0, 0.25)\n    ex parabola_focus(2, 4, 1) == (-1.0, -0.875)\n    af = float(a)\n    bf = float(b)\n    cf = float(c)\n    hx = -bf / (2.0 * af)\n    hy = cf - bf * bf / (4.0 * af)\n    fy = hy + 1.0 / (4.0 * af)\n    return (hx, fy)\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1868,
+    "out": 178,
+    "reasoning": 0
+   },
+   "out_bytes": 432
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.parabola_focus#ex2 (proposed) failed: `parabola_focus(1, -2, 1) == (1.0, 1.25)` does not hold | repro: yan test --only task.parabola_focus#ex2\nFAIL task.parabola_focus#ex3 (proposed) failed: `parabola_focus(2, 4, 1) == (-1.0, 0.875)` does not hold | repro: yan test --only task.parabola_focus#ex3\n1 of 3 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.parabola_focus#ex2",
+      "task.parabola_focus#ex3"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2115,
+    "out": 253,
+    "reasoning": 0
+   },
+   "out_bytes": 592
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "stop": "ex2 and ex3 are wrong: for y = x^2 - 2x + 1 the vertex is (1, 0) and the focus is (1, 0.25), not (1.0, 1.25); for y = 2x^2 + 4x + 1 the vertex is (-1, -1) and the focus is (-1, -0.875), not (-1.0, 0.875).",
+   "tools": [],
+   "usage": {
+    "in": 2528,
+    "out": 104,
+    "reasoning": 0
+   },
+   "out_bytes": 210
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2840,
+    "out": 178,
+    "reasoning": 0
+   },
+   "out_bytes": 433
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3087,
+    "out": 253,
+    "reasoning": 0
+   },
+   "out_bytes": 593
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/185",
+ "tokens": {
+  "body": {
+   "in": 7730,
+   "out": 610,
+   "reasoning": 0,
+   "out_bytes": 1395
+  },
+  "spec": {
+   "in": 4708,
+   "out": 356,
+   "reasoning": 0,
+   "out_bytes": 865
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:f2e5ab9bbf154b88bddbce97924ea883e5951ed64e050b88b11c834011cb91f0",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Focus of the parabola y = a*x^2 + b*x + c.\n\n    The vertex is at x = -b/(2a), y = c - b^2/(4a); the focus lies\n    distance 1/(4a) above the vertex along the axis of symmetry.\n    \"\"\"\n    pre a != 0\n    ex parabola_focus(1, 0, 0) == (0.0, 0.25)\n    ex parabola_focus(1, -2, 1) == (1.0, 1.25)\n    ex parabola_focus(2, 4, 1) == (-1.0, 0.875)\n    af = float(a)\n    bf = float(b)\n    cf = float(c)\n    hx = -bf / (2.0 * af)\n    hy = cf - (bf * bf) / (4.0 * af)\n    fy = hy + 1.0 / (4.0 * af)\n    return (hx, fy)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

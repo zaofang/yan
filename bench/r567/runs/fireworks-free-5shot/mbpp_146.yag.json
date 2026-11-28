@@ -1,0 +1,157 @@
+{
+ "final": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Sum of the ASCII values of all characters in str1.\"\"\"\n    ex ascii_value_string(\"abc\") == 294\n    ex ascii_value_string(\"\") == 0\n    total = 0\n    for ch in str1.chars():\n        total += ord(ch)\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1863,
+    "out": 60,
+    "reasoning": 0
+   },
+   "out_bytes": 196
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpy88z59d4/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpy88z59d4/work/task.yag:7:22 ascii_value_string: `(ch)` `int` does not take a `char`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 1992,
+    "out": 83,
+    "reasoning": 0
+   },
+   "out_bytes": 272
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpy88z59d4/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpy88z59d4/work/task.yag:7:21 ascii_value_string: `code_point` `char` has no method `code_point`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2171,
+    "out": 84,
+    "reasoning": 0
+   },
+   "out_bytes": 280
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2351,
+    "out": 83,
+    "reasoning": 0
+   },
+   "out_bytes": 272
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/146",
+ "tokens": {
+  "body": {
+   "in": 6514,
+   "out": 250,
+   "reasoning": 0,
+   "out_bytes": 824
+  },
+  "spec": {
+   "in": 1863,
+   "out": 60,
+   "reasoning": 0,
+   "out_bytes": 196
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:f2e5ab9bbf154b88bddbce97924ea883e5951ed64e050b88b11c834011cb91f0",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpy88z59d4/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpy88z59d4/work/task.yag:7:22 ascii_value_string: `(ch)` `int` does not take a `char`"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpy88z59d4/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpy88z59d4/work/task.yag:7:21 ascii_value_string: `code_point` `char` has no method `code_point`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Sum of the ASCII values of all characters in str1.\"\"\"\n    ex ascii_value_string(\"abc\") == 294\n    ex ascii_value_string(\"\") == 0\n    total = 0\n    for ch in str1.chars():\n        total += int(ch)\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:7:22 ascii_value_string: `ch` `int` does not take a `char`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

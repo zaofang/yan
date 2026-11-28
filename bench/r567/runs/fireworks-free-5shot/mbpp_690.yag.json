@@ -1,0 +1,95 @@
+{
+ "final": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Multiply each pair of consecutive numbers in nums.\n\n    Returns a list of length max(0, nums.len() - 1) where element i is\n    nums[i] * nums[i + 1].\n    \"\"\"\n    ex mul_consecutive_nums([1, 2, 3, 4]) == [2, 6, 12]\n    ex mul_consecutive_nums([5]) == []\n    ex mul_consecutive_nums([]) == []\n    out: list[int] = []\n    for i in range(1, nums.len()):\n        out.append(nums[i - 1] * nums[i])\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1862,
+    "out": 125,
+    "reasoning": 0
+   },
+   "out_bytes": 372
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2056,
+    "out": 160,
+    "reasoning": 0
+   },
+   "out_bytes": 480
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/690",
+ "tokens": {
+  "body": {
+   "in": 2056,
+   "out": 160,
+   "reasoning": 0,
+   "out_bytes": 480
+  },
+  "spec": {
+   "in": 1862,
+   "out": 125,
+   "reasoning": 0,
+   "out_bytes": 372
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:f2e5ab9bbf154b88bddbce97924ea883e5951ed64e050b88b11c834011cb91f0",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Multiply each pair of consecutive numbers in nums.\n\n    Returns a list of length max(0, nums.len() - 1) where element i is\n    nums[i] * nums[i + 1].\n    \"\"\"\n    ex mul_consecutive_nums([1, 2, 3, 4]) == [2, 6, 12]\n    ex mul_consecutive_nums([5]) == []\n    ex mul_consecutive_nums([]) == []\n    out: list[int] = []\n    for i in range(1, nums.len()):\n        out.append(nums[i - 1] * nums[i])\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

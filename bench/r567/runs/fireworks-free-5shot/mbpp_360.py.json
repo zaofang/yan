@@ -1,0 +1,104 @@
+{
+ "status": "body_failed",
+ "rounds_to_green": null,
+ "tokens": {
+  "spec": {
+   "in": 751,
+   "out": 173,
+   "reasoning": 0,
+   "out_bytes": 499
+  },
+  "body": {
+   "in": 6124,
+   "out": 819,
+   "reasoning": 0,
+   "out_bytes": 2363
+  }
+ },
+ "final": "def get_carol(n: int) -> int:\n    \"\"\"Return the n'th Carol number (0-indexed).\n\n    The n'th Carol number is (2**n - 1)**2 - 2.\n\n    Raises ValueError if n is negative.\n    \"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    return int((2**n - 1) ** 2 - 2)\n\n\ndef test_get_carol() -> None:\n    assert get_carol(0) == -1\n    assert get_carol(1) == 7\n    assert get_carol(2) == 47\n    assert get_carol(3) == 223\n    assert get_carol(4) == 959\n\n\ndef test_get_carol_negative() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        get_carol(-1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 751,
+    "out": 173,
+    "reasoning": 0
+   },
+   "out_bytes": 499,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 964,
+    "out": 204,
+    "reasoning": 0
+   },
+   "out_bytes": 587,
+   "ok": false,
+   "report": "test_task.py:10: error: Returning Any from function declared to return \"int\"  [no-any-return]\nFound 1 error in 1 file (checked 1 source file)\n\nF\n=================================== FAILURES ===================================\n________________________________ test_get_carol ________________________________\n\n    def test_get_carol() -> None:\n>       assert get_carol(0) == -1\nE       assert -2 == -1\nE        +  where -2 = get_carol(0)\n\ntest_task.py:14: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_get_carol - assert -2 == -1\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1362,
+    "out": 205,
+    "reasoning": 0
+   },
+   "out_bytes": 592,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n________________________________ test_get_carol ________________________________\n\n    def test_get_carol() -> None:\n>       assert get_carol(0) == -1\nE       assert -2 == -1\nE        +  where -2 = get_carol(0)\n\ntest_task.py:14: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_get_carol - assert -2 == -1\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 1720,
+    "out": 205,
+    "reasoning": 0
+   },
+   "out_bytes": 592,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n________________________________ test_get_carol ________________________________\n\n    def test_get_carol() -> None:\n>       assert get_carol(0) == -1\nE       assert -2 == -1\nE        +  where -2 = get_carol(0)\n\ntest_task.py:14: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_get_carol - assert -2 == -1\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 3,
+   "usage": {
+    "in": 2078,
+    "out": 205,
+    "reasoning": 0
+   },
+   "out_bytes": 592,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n________________________________ test_get_carol ________________________________\n\n    def test_get_carol() -> None:\n>       assert get_carol(0) == -1\nE       assert -2 == -1\nE        +  where -2 = get_carol(0)\n\ntest_task.py:14: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_get_carol - assert -2 == -1\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/360",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_carol(n: int) -> int:\n    \"\"\"Return the n'th Carol number (0-indexed).\n\n    The n'th Carol number is (2**n - 1)**2 - 2.\n\n    Raises ValueError if n is negative.\n    \"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    return (2**n - 1) ** 2 - 2\n\n\ndef test_get_carol() -> None:\n    assert get_carol(0) == -1\n    assert get_carol(1) == 7\n    assert get_carol(2) == 47\n    assert get_carol(3) == 223\n    assert get_carol(4) == 959\n\n\ndef test_get_carol_negative() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        get_carol(-1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,160 @@
+{
+ "final": "def get_carol(n: int) -> int:\n    \"\"\"Return the n'th Carol number, where Carol(k) = (2^k - 1)^2 - 2.\n\n    Carol numbers are indexed from 1: Carol(1) = -1, Carol(2) = 7,\n    Carol(3) = 47, Carol(4) = 223, ...\n    \"\"\"\n    pre n >= 1\n    ex get_carol(1) == -1\n    ex get_carol(2) == 7\n    ex get_carol(3) == 47\n    ex get_carol(4) == 223\n    m = (1 << n) - 1\n    return m * m - 2\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1859,
+    "out": 150,
+    "reasoning": 0
+   },
+   "out_bytes": 353
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.get_carol#ex1 (proposed) failed: `get_carol(0) == -1` does not hold | repro: yan test --only task.get_carol#ex1\nFAIL task.get_carol#ex2 (proposed) failed: `get_carol(1) == 7` does not hold | repro: yan test --only task.get_carol#ex2\nFAIL task.get_carol#ex3 (proposed) failed: `get_carol(2) == 47` does not hold | repro: yan test --only task.get_carol#ex3\nFAIL task.get_carol#ex4 (proposed) failed: `get_carol(3) == 223` does not hold | repro: yan test --only task.get_carol#ex4\n0 of 4 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.get_carol#ex1",
+      "task.get_carol#ex2",
+      "task.get_carol#ex3",
+      "task.get_carol#ex4"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2078,
+    "out": 169,
+    "reasoning": 0
+   },
+   "out_bytes": 387
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "stop": "the frozen ex lines are wrong \u2014 Carol numbers are indexed from 1: Carol(1) = -1, Carol(2) = 7, Carol(3) = 47, Carol(4) = 223, so `get_carol(0) == -1` cannot hold for the standard definition.",
+   "tools": [],
+   "usage": {
+    "in": 2465,
+    "out": 71,
+    "reasoning": 0
+   },
+   "out_bytes": 198
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2702,
+    "out": 150,
+    "reasoning": 0
+   },
+   "out_bytes": 353
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2921,
+    "out": 169,
+    "reasoning": 0
+   },
+   "out_bytes": 387
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/360",
+ "tokens": {
+  "body": {
+   "in": 7464,
+   "out": 409,
+   "reasoning": 0,
+   "out_bytes": 972
+  },
+  "spec": {
+   "in": 4561,
+   "out": 300,
+   "reasoning": 0,
+   "out_bytes": 706
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:f2e5ab9bbf154b88bddbce97924ea883e5951ed64e050b88b11c834011cb91f0",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_carol(n: int) -> int:\n    \"\"\"Return the n'th Carol number, where Carol(k) = (2^k - 1)^2 - 2.\n\n    Carol numbers are indexed from 0: Carol(0) = -1, Carol(1) = 7,\n    Carol(2) = 47, Carol(3) = 223, ...\n    \"\"\"\n    pre n >= 0\n    ex get_carol(0) == -1\n    ex get_carol(1) == 7\n    ex get_carol(2) == 47\n    ex get_carol(3) == 223\n    m = (1 << n) - 1\n    return m * m - 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def sort_string(str: str) -> str:\n    \"\"\"Return the characters of str sorted in ascending order.\"\"\"\n    ex sort_string(\"cba\") == \"abc\"\n    ex sort_string(\"hello\") == \"ehllo\"\n    ex sort_string(\"\") == \"\"\n    chars = [c for c in str.chars()]\n    chars.sort()\n    return \"\".join(chars)\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1854,
+    "out": 62,
+    "reasoning": 0
+   },
+   "out_bytes": 221
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 1985,
+    "out": 84,
+    "reasoning": 0
+   },
+   "out_bytes": 293
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/877",
+ "tokens": {
+  "body": {
+   "in": 1985,
+   "out": 84,
+   "reasoning": 0,
+   "out_bytes": 293
+  },
+  "spec": {
+   "in": 1854,
+   "out": 62,
+   "reasoning": 0,
+   "out_bytes": 221
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:f2e5ab9bbf154b88bddbce97924ea883e5951ed64e050b88b11c834011cb91f0",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sort_string(str: str) -> str:\n    \"\"\"Return the characters of str sorted in ascending order.\"\"\"\n    ex sort_string(\"cba\") == \"abc\"\n    ex sort_string(\"hello\") == \"ehllo\"\n    ex sort_string(\"\") == \"\"\n    chars = [c for c in str.chars()]\n    chars.sort()\n    return \"\".join(chars)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

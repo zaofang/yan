@@ -1,0 +1,95 @@
+{
+ "final": "def count_list(input_list: list[list[int]]) -> int:\n    \"\"\"Count the number of lists in the given list of lists.\"\"\"\n    ex count_list([[1, 2], [3], []]) == 3\n    ex count_list([]) == 0\n    n = 0\n    for _ in input_list:\n        n += 1\n    return n\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1865,
+    "out": 65,
+    "reasoning": 0
+   },
+   "out_bytes": 203
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 1999,
+    "out": 86,
+    "reasoning": 0
+   },
+   "out_bytes": 258
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/792",
+ "tokens": {
+  "body": {
+   "in": 1999,
+   "out": 86,
+   "reasoning": 0,
+   "out_bytes": 258
+  },
+  "spec": {
+   "in": 1865,
+   "out": 65,
+   "reasoning": 0,
+   "out_bytes": 203
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:f2e5ab9bbf154b88bddbce97924ea883e5951ed64e050b88b11c834011cb91f0",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_list(input_list: list[list[int]]) -> int:\n    \"\"\"Count the number of lists in the given list of lists.\"\"\"\n    ex count_list([[1, 2], [3], []]) == 3\n    ex count_list([]) == 0\n    n = 0\n    for _ in input_list:\n        n += 1\n    return n\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

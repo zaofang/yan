@@ -1,0 +1,95 @@
+{
+ "final": "def count_vowels(test_str: str) -> int:\n    \"\"\"Count characters that have vowels as both their neighbors.\n\n    A character at index i (0 < i < len-1) counts when test_str[i-1] and\n    test_str[i+1] are both vowels (a, e, i, o, u, case-insensitive).\n    \"\"\"\n    ex count_vowels(\"babebibobu\") == 4\n    ex count_vowels(\"aeiou\") == 3\n    ex count_vowels(\"ab\") == 0\n    ex count_vowels(\"\") == 0\n    vowels = \"aeiou\"\n    chars = test_str.lower().chars()\n    n = chars.len()\n    count = 0\n    for i in range(1, n - 1):\n        if vowels.contains(chars[i - 1]) and vowels.contains(chars[i + 1]):\n            count += 1\n    return count\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1864,
+    "out": 135,
+    "reasoning": 0
+   },
+   "out_bytes": 408
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2068,
+    "out": 205,
+    "reasoning": 0
+   },
+   "out_bytes": 638
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/776",
+ "tokens": {
+  "body": {
+   "in": 2068,
+   "out": 205,
+   "reasoning": 0,
+   "out_bytes": 638
+  },
+  "spec": {
+   "in": 1864,
+   "out": 135,
+   "reasoning": 0,
+   "out_bytes": 408
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:f2e5ab9bbf154b88bddbce97924ea883e5951ed64e050b88b11c834011cb91f0",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_vowels(test_str: str) -> int:\n    \"\"\"Count characters that have vowels as both their neighbors.\n\n    A character at index i (0 < i < len-1) counts when test_str[i-1] and\n    test_str[i+1] are both vowels (a, e, i, o, u, case-insensitive).\n    \"\"\"\n    ex count_vowels(\"babebibobu\") == 4\n    ex count_vowels(\"aeiou\") == 3\n    ex count_vowels(\"ab\") == 0\n    ex count_vowels(\"\") == 0\n    vowels = \"aeiou\"\n    chars = test_str.lower().chars()\n    n = chars.len()\n    count = 0\n    for i in range(1, n - 1):\n        if vowels.contains(chars[i - 1]) and vowels.contains(chars[i + 1]):\n            count += 1\n    return count\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}
