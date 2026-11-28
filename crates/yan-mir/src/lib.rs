@@ -315,6 +315,10 @@ pub enum RtFn {
     LogSpan,
     /// `(handler, level, Str, list[tuple[str, str]])`
     LogEvent,
+    /// `(handler, Str, delta)`
+    MetricsCounter,
+    /// `(handler, kind (gauge 1, histogram 2), Str, float)`
+    MetricsFloat,
     /// `(op name, 10 words) -> status`: a civil time operation (`yan_rt::civil`).
     Civil,
     /// `(i) -> word i` of the last civil result.

@@ -3,11 +3,12 @@
 use yan_diag::Span;
 use yan_hir as j;
 
-/// Capabilities whose operations return nothing the program reads (7.6).
-const OUTPUT_ONLY: [&str; 2] = ["log", "metrics"];
-
-/// The `live:` entries of a `replay(...)` call that are not output-only capabilities.
-pub(super) fn live_non_output(h: &j::Expr) -> Vec<(String, Span)> {
+/// The `live:` entries of a `replay(...)` call whose capability is not `@output_only`, by the
+/// `output_only` test on the capability name.
+pub(super) fn live_non_output(
+    h: &j::Expr,
+    output_only: impl Fn(&str) -> bool,
+) -> Vec<(String, Span)> {
     let j::ExprKind::Call(f, args) = &h.kind else {
         return Vec::new();
     };
@@ -31,6 +32,6 @@ pub(super) fn live_non_output(h: &j::Expr) -> Vec<(String, Span)> {
             j::ExprKind::Lit(j::Lit::Str { value, .. }) => Some((value.clone(), e.span)),
             _ => None,
         })
-        .filter(|(n, _)| !OUTPUT_ONLY.contains(&n.as_str()))
+        .filter(|(n, _)| !output_only(n))
         .collect()
 }

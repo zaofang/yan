@@ -561,6 +561,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             } if name == "rand"
                 || name == "fs"
                 || name == "log"
+                || name == "metrics"
                 || name == "env"
                 || name == "time" =>
             {

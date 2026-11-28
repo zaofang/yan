@@ -24,7 +24,8 @@ mod debug;
 use yan_mir::{AtomicOp, Func, Inst, IntTy, Operand, Program, RtFn, ScalarOp, Term, Ty};
 use yan_rt::{
     abi, actor, bigint, bytes, chan, chars, civil, cluster, deadline, dq, envhandler, ffi,
-    fshandler, futex, loghandler, map, pathabi, pool, pq, regexabi, sched, select, slice, timeabi,
+    fshandler, futex, loghandler, map, metricshandler, pathabi, pool, pq, regexabi, sched, select,
+    slice, timeabi,
 };
 
 type R<T> = Result<T, String>;
@@ -675,6 +676,8 @@ const RT: &[RtFn] = &[
     RtFn::LogNew,
     RtFn::LogSpan,
     RtFn::LogEvent,
+    RtFn::MetricsCounter,
+    RtFn::MetricsFloat,
     RtFn::Civil,
     RtFn::CivilOut,
     RtFn::CivilOutF,
@@ -1075,6 +1078,18 @@ fn rt_fn(
             "yan_rt_log_event",
             loghandler::yan_rt_log_event as *const u8,
             &[I64, I64, I64, I64],
+            None,
+        ),
+        RtFn::MetricsCounter => (
+            "yan_rt_metrics_counter",
+            metricshandler::yan_rt_metrics_counter as *const u8,
+            &[I64, I64, I64],
+            None,
+        ),
+        RtFn::MetricsFloat => (
+            "yan_rt_metrics_float",
+            metricshandler::yan_rt_metrics_float as *const u8,
+            &[I64, I64, I64, F64],
             None,
         ),
         RtFn::FsFake => (

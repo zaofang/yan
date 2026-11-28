@@ -144,6 +144,11 @@ fn check_wire_names(owner: &str, fs: &[Field], at: Span, cx: &mut Cx) {
 }
 
 impl Globals {
+    /// Whether capability trait `t`, std or declared here, is marked `@output_only` (7.6).
+    pub(crate) fn is_output_only(&self, t: &str) -> bool {
+        self.output_only.contains(t) || stdlib::STD.output_only.contains(t)
+    }
+
     /// A record's field types or a sum's variant payload types, for the auto traits (6.4).
     pub(crate) fn components(&self, name: &str) -> Option<Vec<yan_core::ast::Type>> {
         if let Some(fs) = self.records.get(name) {
@@ -307,6 +312,8 @@ pub(crate) struct Globals {
     pub derived: HashSet<(String, String)>,
     /// Functions marked `@deprecated`, for W815.
     pub deprecated: HashSet<String>,
+    /// Capability traits marked `@output_only` (7.6, E316).
+    pub output_only: HashSet<String>,
     /// Functions marked `@reentrant` (9.6).
     pub reentrant: HashSet<String>,
     /// Functions marked `@remote`, which an off-node start may name (R407, E721).
@@ -1386,6 +1393,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     ms.push((f.name.clone(), sig(g, f, cx)?));
                 }
                 g.scope.borrow_mut().clear();
+                if it.decorators.iter().any(|d| d.path == ["output_only"]) {
+                    g.output_only.insert(t.name.clone());
+                }
                 g.traits.insert(t.name.clone(), ms);
             }
             _ => {}

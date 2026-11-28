@@ -121,6 +121,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         if self.log_call(id, c, dst.clone())? {
             return Ok(());
         }
+        if self.metrics_call(id, c, dst.clone())? {
+            return Ok(());
+        }
         if self.time_call(id, c, dst.clone())? {
             return Ok(());
         }
