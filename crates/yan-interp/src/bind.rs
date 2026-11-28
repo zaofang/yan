@@ -63,6 +63,7 @@ static TABLE: LazyLock<Vec<Option<Bind>>> = LazyLock::new(|| {
         .chain(crate::log::BINDS)
         .chain(crate::metrics::BINDS)
         .chain(crate::record::BINDS)
+        .chain(crate::replay::BINDS)
         .chain(crate::proc::BINDS)
         .chain(crate::net::BINDS)
         .chain(crate::cli::BINDS)

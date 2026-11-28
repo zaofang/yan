@@ -80,6 +80,14 @@ pub class Trace:
     entries: list[TraceEntry]
 
 @since("1.0")
+pub class ReplayDiverged:
+    """A replayed operation differs from the next recorded one (7.6, R305)."""
+    task: str
+    index: int
+    expected: str
+    got: str
+
+@since("1.0")
 pub class Recorder:
     """The recording of the current run, begun by `record()`."""
     id: int
@@ -92,5 +100,6 @@ pub def record() -> Recorder: ...
 @since("1.0")
 pub def trace(self: Recorder) -> Trace: ...
 
+@intrinsic
 @since("1.0")
 pub def replay(trace: Trace, live: list[str] = []) -> std.log.Log: ...

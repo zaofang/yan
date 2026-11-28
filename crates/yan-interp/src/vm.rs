@@ -1386,7 +1386,12 @@ impl<'o> Vm<'o> {
                     .rec
                     .is_some()
                     .then(|| crate::record::digest(id, &self.stack[new_base..]));
+                let replayed = crate::replay::handler(&self.stack[new_base..])
+                    .zip(crate::record::digest(id, &self.stack[new_base..]));
                 let r = match b {
+                    _ if let Some((h, args)) = replayed => {
+                        self.it.replay_step(h, id, &self.task_path, args)?
+                    }
                     Bind::Plain(f) => Ok(f(&mut self.stack[new_base..])?),
                     Bind::Cap(f) => Ok(f(&mut self.it, &mut self.stack[new_base..])?),
                     Bind::CapFallible(f) => f(&mut self.it, &mut self.stack[new_base..])?,
