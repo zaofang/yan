@@ -10,6 +10,7 @@ Models (the SPEC argument):
   anthropic:MODEL     the Messages API with ANTHROPIC_API_KEY; usage is the provider's own count
   compat:URL#MODEL    an OpenAI-compatible server (llama.cpp, vLLM); applies the GBNF grammar in
                       $R567_GRAMMAR, which the harness sets for constrained runs
+  fireworks:accounts/fireworks/models/M  Fireworks with FIREWORKS_API_KEY; same ledger as openrouter.
   openrouter:VENDOR/MODEL  OpenRouter with OPENROUTER_API_KEY. Each call appends its cost to
                       $R567_LEDGER; calls stop once the ledger reaches $R567_CAP_USD (default 19).
                       Applies $R567_GRAMMAR through response_format type grammar (Fireworks models)
@@ -227,10 +228,51 @@ class Oracle:
         return {"text": f"```{fence}\n{reply}```", "usage": usage, "model": "oracle"}
 
 
+class Fireworks(OpenRouter):
+    """Fireworks' own API, which applies response_format grammar. Cost is estimated from list prices
+    ($R567_PRICE_IN, $R567_PRICE_OUT per token) because the response carries none."""
+
+    def __init__(self, model: str, grammar_file: str | None = None):
+        super().__init__(model, grammar_file)
+        self.key = os.environ["FIREWORKS_API_KEY"]
+        self.price_in = float(os.environ.get("R567_PRICE_IN", "3e-7"))
+        self.price_out = float(os.environ.get("R567_PRICE_OUT", "1.2e-6"))
+
+    def __call__(self, system: str, msgs: list[dict], max_tokens: int) -> dict:
+        if self.spent() >= self.cap:
+            raise RuntimeError(f"spend cap ${self.cap} reached")
+        t0 = time.time()
+        body: dict = {
+            "model": self.model, "max_tokens": max_tokens, "temperature": self.temperature,
+            "messages": [{"role": "system", "content": system}, *msgs],
+        }  # fmt: skip
+        body["reasoning_effort"] = "none"  # a thinking channel would take the grammar instead of the reply
+        if self.grammar:
+            body["response_format"] = {"type": "grammar", "grammar": self.grammar}
+        r = self.post_retry(
+            "https://api.fireworks.ai/inference/v1/chat/completions",
+            body,
+            {"authorization": f"Bearer {self.key}"},
+        )
+        if "choices" not in r:
+            raise RuntimeError(f"fireworks: {json.dumps(r.get('error', r))[:300]}")
+        u = r["usage"]
+        reasoning = (u.get("completion_tokens_details") or {}).get("reasoning_tokens", 0)
+        cost = u["prompt_tokens"] * self.price_in + u["completion_tokens"] * self.price_out
+        row = {"model": self.model, "in": u["prompt_tokens"], "out": u["completion_tokens"],
+               "reasoning": reasoning, "cost": cost, "secs": round(time.time() - t0, 2),
+               "finish": r["choices"][0].get("finish_reason")}  # fmt: skip
+        with self.ledger.open("a") as f:
+            f.write(json.dumps(row) + "\n")
+        text = r["choices"][0]["message"].get("content") or ""
+        return {"text": text, "usage": {"in": row["in"], "out": row["out"], "reasoning": reasoning},
+                "model": self.model}  # fmt: skip
+
+
 def make(spec: str, grammar_file: str | None = None):
     vendor, _, rest = spec.partition(":")
-    if vendor in ("compat", "openrouter"):
-        return {"compat": Compat, "openrouter": OpenRouter}[vendor](rest, grammar_file)
+    if vendor in ("compat", "openrouter", "fireworks"):
+        return {"compat": Compat, "openrouter": OpenRouter, "fireworks": Fireworks}[vendor](rest, grammar_file)
     return {
         "claude": ClaudeCode,
         "anthropic": Anthropic,
