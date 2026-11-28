@@ -1386,6 +1386,9 @@ impl<'o> Vm<'o> {
                     .rec
                     .is_some()
                     .then(|| crate::record::digest(id, &self.stack[new_base..]));
+                let handler = digest
+                    .is_some()
+                    .then(|| self.stack.get(new_base).cloned().unwrap_or_default());
                 let replayed = crate::replay::handler(&self.stack[new_base..])
                     .zip(crate::record::digest(id, &self.stack[new_base..]));
                 let r = match b {
@@ -1399,8 +1402,10 @@ impl<'o> Vm<'o> {
                     Bind::Vm(f) => Ok(self.native_vm(new_base, |vm, a| f(vm, id, a))?),
                     Bind::VmFallible(f) => self.native_vm(new_base, f)?,
                 };
-                if let (Some(args), Some(rec)) = (digest.flatten(), &mut self.it.rec) {
-                    rec.log(id, &self.task_path, args, &r);
+                if let (Some(args), Some(h), Some(rec)) =
+                    (digest.flatten(), &handler, &mut self.it.rec)
+                {
+                    rec.log(id, h, &self.task_path, args, &r);
                 }
                 if let Some(before) = before {
                     self.count_allocs(s, new_base, &before, &r)?;

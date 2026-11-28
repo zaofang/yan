@@ -75,8 +75,16 @@ pub class TraceEntry:
     result: bytes
 
 @since("1.0")
+pub class TraceHeader:
+    """What a trace was recorded under: the toolchain minor (a trace replays on the minor that wrote it), each `capability=handler` binding an operation ran under, and the seeds of the seeded handlers."""
+    toolchain: str
+    bindings: list[str]
+    seeds: list[int]
+
+@since("1.0")
 pub class Trace:
-    """A recorded run: its entries in the order the operations ran."""
+    """A recorded run: its header and its entries in the order the operations ran. Each entry's `result` is the canonical `Wire` bytes of the outcome."""
+    header: TraceHeader
     entries: list[TraceEntry]
 
 @since("1.0")
