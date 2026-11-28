@@ -68,6 +68,8 @@ pub mod regex;
 #[allow(unsafe_code)]
 pub mod regexabi;
 #[allow(unsafe_code)]
+pub mod replay;
+#[allow(unsafe_code)]
 pub mod sched;
 #[allow(unsafe_code)]
 pub mod scope;
@@ -82,6 +84,7 @@ pub mod text;
 pub mod time;
 #[allow(unsafe_code)]
 pub mod timeabi;
+pub mod tracewire;
 pub mod wire;
 #[allow(unsafe_code)]
 pub mod wireslots;

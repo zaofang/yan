@@ -2,12 +2,11 @@
 //! performs, and `trace()` returns the log as a `Trace`.
 
 use std::collections::HashMap;
-use std::hash::Hasher as _;
 
 use yan_std::registry::{Effect, Id, entry, id::*};
 
 use super::bind::{Bind, bad_args};
-use super::{Fnv, Value, tracewire};
+use super::{Value, tracewire};
 
 /// A task path as a trace names it: indices joined by `.`.
 pub(crate) fn task_path(task: &[usize]) -> String {
@@ -56,9 +55,10 @@ pub(crate) fn digest(id: Id, args: &[Value]) -> Option<i128> {
     if entry(id).effect != Effect::Cap {
         return None;
     }
-    let mut h = Fnv::default();
-    h.write(format!("{:?}", args.get(1..).unwrap_or_default()).as_bytes());
-    Some(i128::from(h.finish() >> 1))
+    let args = args.get(1..).unwrap_or_default();
+    Some(yan_rt::tracewire::digest(
+        args.iter().map(tracewire::to_dyn).collect(),
+    ))
 }
 
 impl Rec {
@@ -111,7 +111,7 @@ impl Rec {
 
     /// The trace file `yan run --record` writes (7.6): header, then every entry.
     pub(crate) fn file(&self) -> Vec<u8> {
-        tracewire::file(&tracewire::File {
+        yan_rt::tracewire::file(&yan_rt::tracewire::File {
             toolchain: &toolchain(),
             bindings: &self.bindings,
             seeds: &self.seeds,
@@ -195,3 +195,17 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         }),
     ),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_digest_of_a_counter_matches_the_native_runtime() {
+        let args = [Value::Int(0), Value::Str("hits".into()), Value::Int(2)];
+        assert_eq!(
+            digest(STD_METRICS_COUNTER, &args),
+            Some(7_801_101_558_306_293_586)
+        );
+    }
+}

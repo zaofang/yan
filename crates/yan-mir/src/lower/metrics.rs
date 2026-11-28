@@ -24,21 +24,19 @@ impl<'a, 'm> Fn<'a, 'm> {
             (id::STD_METRICS_COUNTER, [(_, name), (_, delta)]) => {
                 let h = handler(self);
                 let (name, delta) = (self.scalar1(name)?, self.scalar1(delta)?);
-                self.emit(Inst::Rt {
-                    dst: None,
-                    f: RtFn::MetricsCounter,
-                    args: vec![h, name, delta],
-                });
+                let status = self.rt(RtFn::MetricsCounter, I64, vec![h, name, delta]);
+                self.replay_check(status);
             }
             (id::STD_METRICS_GAUGE | id::STD_METRICS_HISTOGRAM, [(_, name), (_, value)]) => {
                 let h = handler(self);
                 let kind = i128::from(id == id::STD_METRICS_HISTOGRAM) + 1;
                 let (name, value) = (self.scalar1(name)?, self.scalar1(value)?);
-                self.emit(Inst::Rt {
-                    dst: None,
-                    f: RtFn::MetricsFloat,
-                    args: vec![h, Operand::Int(kind), name, value],
-                });
+                let status = self.rt(
+                    RtFn::MetricsFloat,
+                    I64,
+                    vec![h, Operand::Int(kind), name, value],
+                );
+                self.replay_check(status);
             }
             (
                 id::STD_TEST_METRICS_STDERR

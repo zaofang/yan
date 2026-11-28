@@ -100,6 +100,11 @@ mnemonics!(RtFn {
     LogEvent = "log_event",
     MetricsCounter = "metrics_counter",
     MetricsFloat = "metrics_float",
+    RecStart = "rec_start",
+    RecPart = "rec_part",
+    ReplayNew = "replay_new",
+    ReplayDiv = "replay_div",
+    RandNextOp = "rand_next_op",
     Civil = "civil",
     CivilOut = "civil_out",
     CivilOutF = "civil_out_f",
@@ -449,7 +454,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 276, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 281, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]
