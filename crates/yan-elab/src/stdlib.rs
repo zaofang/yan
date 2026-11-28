@@ -604,7 +604,13 @@ fn declare_classes(g: &mut Globals, m: &j::Module) -> Vec<(&'static String, &'st
 }
 
 /// Std classes named only by the signature of the method whose failure they are.
-const CLASS_RETURNED_BY: &[(&str, &str)] = &[("Full", "try_send")];
+const CLASS_RETURNED_BY: &[(&str, &str)] = &[
+    ("Full", "try_send"),
+    ("Recorder", "record"),
+    ("Trace", "trace"),
+    ("TraceEntry", "trace"),
+    ("TraceEntry", "Trace"),
+];
 
 /// Std sums named only by the signature of the method that returns them.
 const RETURNED_BY: &[(&str, &str)] = &[("TryRecv", "try_recv")];

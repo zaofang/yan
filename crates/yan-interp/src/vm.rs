@@ -1381,6 +1381,11 @@ impl<'o> Vm<'o> {
                 let before = self
                     .counting_allocs()
                     .then(|| self.inout_sizes(s, new_base));
+                let digest = self
+                    .it
+                    .rec
+                    .is_some()
+                    .then(|| crate::record::digest(id, &self.stack[new_base..]));
                 let r = match b {
                     Bind::Plain(f) => Ok(f(&mut self.stack[new_base..])?),
                     Bind::Cap(f) => Ok(f(&mut self.it, &mut self.stack[new_base..])?),
@@ -1389,6 +1394,9 @@ impl<'o> Vm<'o> {
                     Bind::Vm(f) => Ok(self.native_vm(new_base, |vm, a| f(vm, id, a))?),
                     Bind::VmFallible(f) => self.native_vm(new_base, f)?,
                 };
+                if let (Some(args), Some(rec)) = (digest.flatten(), &mut self.it.rec) {
+                    rec.log(id, &self.task_path, args, &r);
+                }
                 if let Some(before) = before {
                     self.count_allocs(s, new_base, &before, &r)?;
                 }

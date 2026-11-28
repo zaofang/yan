@@ -65,4 +65,32 @@ pub def mem_net() -> std.net.Net: ...
 pub def fake_crypto_rand(data: bytes) -> std.crypto_rand.CryptoRand: ...
 
 @since("1.0")
-pub def replay(trace: bytes, live: list[str] = []) -> std.log.Log: ...
+pub class TraceEntry:
+    """One recorded capability operation (7.6, R305); `task` is its task path, indices joined by `.`."""
+    task: str
+    index: int
+    capability: str
+    op: str
+    args: int
+    result: bytes
+
+@since("1.0")
+pub class Trace:
+    """A recorded run: its entries in the order the operations ran."""
+    entries: list[TraceEntry]
+
+@since("1.0")
+pub class Recorder:
+    """The recording of the current run, begun by `record()`."""
+    id: int
+
+@intrinsic
+@since("1.0")
+pub def record() -> Recorder: ...
+
+@intrinsic
+@since("1.0")
+pub def trace(self: Recorder) -> Trace: ...
+
+@since("1.0")
+pub def replay(trace: Trace, live: list[str] = []) -> std.log.Log: ...
