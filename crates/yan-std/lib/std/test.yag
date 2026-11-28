@@ -34,6 +34,18 @@ pub def discard_log() -> std.log.Log: ...
 
 @intrinsic
 @since("1.0")
+pub def metrics_stderr() -> std.metrics.Metrics: ...
+
+@intrinsic
+@since("1.0")
+pub def metrics_stdout() -> std.metrics.Metrics: ...
+
+@intrinsic
+@since("1.0")
+pub def discard_metrics() -> std.metrics.Metrics: ...
+
+@intrinsic
+@since("1.0")
 pub def fake_proc(outputs: dict[str, Output] = {}) -> std.proc.Proc: ...
 
 @intrinsic

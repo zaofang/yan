@@ -35,6 +35,7 @@ mod keyed;
 mod log;
 mod math;
 mod meta;
+mod metrics;
 mod native;
 mod net;
 mod once;
