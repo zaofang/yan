@@ -7,6 +7,6 @@
 trait Audit
   record(self, msg: str)
 
-pass(t: Bytes) -> int uses log =
+pass(t: Trace) -> int uses log =
   with log = replay(t, live: ["audit"])
     1
