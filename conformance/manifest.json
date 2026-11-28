@@ -11969,6 +11969,20 @@
    "exit": 0
   },
   {
+   "path": "yn/pass/caps/output_only_live.yn",
+   "kind": "pass",
+   "milestone": "M3",
+   "spec": [
+    "7.6",
+    "10.5"
+   ],
+   "rows": [
+    "R1148"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yn/pass/caps/renamed_user_capability.yn",
    "kind": "pass",
    "milestone": "M3",
@@ -12328,6 +12342,46 @@
      "code": "E316",
      "line": 11,
      "col": 31
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/caps/e316_replay_live_unmarked_user.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "7.6",
+    "10.5"
+   ],
+   "rows": [
+    "R1148"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E316",
+     "line": 11,
+     "col": 31
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/caps/e338_output_only_returning_op.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "7.6",
+    "10.5"
+   ],
+   "rows": [
+    "R1149"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E338",
+     "line": 9,
+     "col": 3
     }
    ]
   },

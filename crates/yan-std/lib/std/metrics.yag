@@ -2,6 +2,7 @@
 so a trace never needs a metrics result and `replay(trace, live: ["metrics"])` is allowed."""
 
 @capability
+@output_only
 @since("1.0")
 pub trait Metrics:
     def counter(self: Self, name: str, delta: int) -> None: ...

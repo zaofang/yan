@@ -36,6 +36,8 @@ pub(crate) struct Std {
     /// By bare name; std class names do not repeat across modules.
     classes: HashMap<String, Class>,
     pub(crate) caps: HashSet<String>,
+    /// The `@output_only` capability traits (7.6, E316).
+    pub(crate) output_only: HashSet<String>,
     /// Sum types by bare name, as classes.
     sums: HashMap<String, (&'static str, j::TypeDef)>,
     /// `@non_exhaustive` sums: a match outside std needs a wildcard (20.6).
@@ -101,6 +103,9 @@ pub(crate) static STD: LazyLock<Std> = LazyLock::new(|| {
                     out.fns.insert(path, decl(def, has("intrinsic"), false));
                 }
                 j::ItemKind::Trait(t) if has("capability") => {
+                    if has("output_only") {
+                        out.output_only.insert(t.name.clone());
+                    }
                     out.caps.insert(t.name);
                     for (_, def) in t.sigs {
                         let path = format!("std.{module}.{}", def.name);
