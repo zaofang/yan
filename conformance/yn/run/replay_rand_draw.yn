@@ -1,0 +1,14 @@
+-- spec: 7.6
+-- rows: R305
+-- note: a recorded next_u64 draw is replayed as the same word, so replay(trace) hands back what the seeded stream produced
+-- stdout:
+-- True
+
+main() uses io, rand =
+  with rand = seeded(7)
+    r = record()
+    a = rand.next_u64()
+    t = trace(r)
+    with rand = replay(t)
+      b = rand.next_u64()
+      io.print("\(a == b)")
