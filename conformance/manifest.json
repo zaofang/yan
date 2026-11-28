@@ -10940,6 +10940,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/replay_recorder_result.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\nTrue\nTrue\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/scope_drain_root.yag",
    "kind": "run",
    "milestone": "M1",
@@ -15625,6 +15640,21 @@
    "flags": [],
    "expect": [],
    "stdout": "15\n25\n5\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_recorder.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n:0:metrics:counter\n:1:metrics:counter\n",
    "exit": 0
   },
   {
