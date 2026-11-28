@@ -69,6 +69,7 @@ struct Entry {
 struct Rec {
     entries: Vec<Entry>,
     bindings: Vec<String>,
+    seeds: Vec<i64>,
 }
 
 struct Table {
@@ -160,7 +161,11 @@ pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &s
     if !rec.bindings.contains(&b) {
         rec.bindings.push(b);
     }
-    let _ = h;
+    if let Some(seed) = crate::rand::seed_of(h).filter(|_| capability == "rand")
+        && !rec.seeds.contains(&seed)
+    {
+        rec.seeds.push(seed);
+    }
     rec.entries.push(Entry {
         capability: capability.into(),
         op: op.into(),
@@ -206,7 +211,7 @@ pub extern "C" fn yan_rt_rec_part(part: i64) -> i64 {
         1 => strs(&rec.bindings),
         2 => leak(List {
             words: 1,
-            data: Vec::new(),
+            data: rec.seeds.iter().map(|s| *s as u64).collect(),
             limit: -1,
         }) as i64,
         _ => {
