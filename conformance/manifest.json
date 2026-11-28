@@ -11997,6 +11997,19 @@
    "expect": []
   },
   {
+   "path": "yn/pass/caps/replay_typed_return.yn",
+   "kind": "pass",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yn/pass/concurrency/mutex_of_int_send_sync.yn",
    "kind": "pass",
    "milestone": "M3",
