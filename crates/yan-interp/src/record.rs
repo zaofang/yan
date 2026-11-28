@@ -7,20 +7,47 @@ use std::hash::Hasher as _;
 use yan_std::registry::{Effect, Id, entry, id::*};
 
 use super::bind::{Bind, bad_args};
-use super::{Fnv, Value};
+use super::{Fnv, Value, tracewire};
+
+/// A task path as a trace names it: indices joined by `.`.
+pub(crate) fn task_path(task: &[usize]) -> String {
+    task.iter()
+        .map(usize::to_string)
+        .collect::<Vec<_>>()
+        .join(".")
+}
 
 struct Entry {
     task: Vec<usize>,
     index: i128,
     id: Id,
     args: i128,
-    result: String,
+    /// The `Outcome` as canonical `Wire` bytes (`tracewire`).
+    result: Vec<u8>,
 }
 
 #[derive(Default)]
 pub(crate) struct Rec {
     entries: Vec<Entry>,
     next: HashMap<Vec<usize>, i128>,
+    /// `capability=handler` for each handler an operation ran under, in first-use order.
+    bindings: Vec<String>,
+    seeds: Vec<i64>,
+}
+
+/// `std.<module>.<op>` as its capability and operation.
+fn split(id: Id) -> (&'static str, &'static str) {
+    let mut parts = entry(id).path.splitn(3, '.').skip(1);
+    (parts.next().unwrap_or(""), parts.next().unwrap_or(""))
+}
+
+/// The toolchain minor that writes a trace; a trace replays on the minor that wrote it (20.2).
+fn toolchain() -> String {
+    format!(
+        "{}.{}",
+        env!("CARGO_PKG_VERSION_MAJOR"),
+        env!("CARGO_PKG_VERSION_MINOR")
+    )
 }
 
 /// The digest of a capability operation's arguments, without its handler; none for a call that
@@ -35,16 +62,21 @@ pub(crate) fn digest(id: Id, args: &[Value]) -> Option<i128> {
 }
 
 impl Rec {
-    pub(crate) fn log(&mut self, id: Id, task: &[usize], args: i128, r: &Result<Value, Value>) {
+    /// Logs one operation run under `handler`. The redaction hook is the codec's: a `Secret`
+    /// is recorded without its content.
+    pub(crate) fn log(
+        &mut self,
+        id: Id,
+        handler: &Value,
+        task: &[usize],
+        args: i128,
+        r: &Result<Value, Value>,
+    ) {
+        self.bind(split(id).0, handler);
         let next = self.next.entry(task.to_vec()).or_default();
         let index = *next;
         *next += 1;
-        // The canonical `Wire` encoding of the result is a later slice (#1965); until then it is
-        // the result's debug text.
-        let result = match r {
-            Ok(v) => format!("{v:?}"),
-            Err(v) => format!("fail {v:?}"),
-        };
+        let result = tracewire::outcome(r);
         self.entries.push(Entry {
             task: task.to_vec(),
             index,
@@ -54,21 +86,60 @@ impl Rec {
         });
     }
 
+    fn bind(&mut self, capability: &str, handler: &Value) {
+        let (name, seed) = match handler {
+            Value::Cap(_) => ("live", None),
+            Value::Data { name, fields } => (
+                name.as_str(),
+                fields.iter().find_map(|(n, v)| match (n.as_str(), v) {
+                    ("seed", Value::Int(s)) => i64::try_from(*s).ok(),
+                    _ => None,
+                }),
+            ),
+            _ => ("handler", None),
+        };
+        let b = format!("{capability}={name}");
+        if !self.bindings.contains(&b) {
+            self.bindings.push(b);
+        }
+        if let Some(s) = seed
+            && !self.seeds.contains(&s)
+        {
+            self.seeds.push(s);
+        }
+    }
+
+    /// The trace file `yan run --record` writes (7.6): header, then every entry.
+    pub(crate) fn file(&self) -> Vec<u8> {
+        tracewire::file(&tracewire::File {
+            toolchain: &toolchain(),
+            bindings: &self.bindings,
+            seeds: &self.seeds,
+            entries: self
+                .entries
+                .iter()
+                .map(|e| {
+                    let (capability, op) = split(e.id);
+                    (
+                        task_path(&e.task),
+                        e.index,
+                        capability.into(),
+                        op.into(),
+                        e.args,
+                        e.result.clone(),
+                    )
+                })
+                .collect(),
+        })
+    }
+
     fn trace(&self) -> Value {
         let entries = self
             .entries
             .iter()
             .map(|e| {
-                // `std.<module>.<op>`
-                let path = entry(e.id).path;
-                let mut parts = path.splitn(3, '.').skip(1);
-                let (capability, op) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-                let task = e
-                    .task
-                    .iter()
-                    .map(usize::to_string)
-                    .collect::<Vec<_>>()
-                    .join(".");
+                let (capability, op) = split(e.id);
+                let task = task_path(&e.task);
                 Value::Data {
                     name: "TraceEntry".into(),
                     fields: vec![
@@ -77,14 +148,30 @@ impl Rec {
                         ("capability".into(), Value::Str(capability.into())),
                         ("op".into(), Value::Str(op.into())),
                         ("args".into(), Value::Int(e.args)),
-                        ("result".into(), Value::Bytes(e.result.as_bytes().into())),
+                        ("result".into(), Value::Bytes(e.result.as_slice().into())),
                     ],
                 }
             })
             .collect();
+        let strs =
+            |xs: &[String]| Value::List(xs.iter().map(|x| Value::Str(x.as_str().into())).collect());
+        let header = Value::Data {
+            name: "TraceHeader".into(),
+            fields: vec![
+                ("toolchain".into(), Value::Str(toolchain().into())),
+                ("bindings".into(), strs(&self.bindings)),
+                (
+                    "seeds".into(),
+                    Value::List(self.seeds.iter().map(|s| Value::Int((*s).into())).collect()),
+                ),
+            ],
+        };
         Value::Data {
             name: "Trace".into(),
-            fields: vec![("entries".into(), Value::List(entries))],
+            fields: vec![
+                ("header".into(), header),
+                ("entries".into(), Value::List(entries)),
+            ],
         }
     }
 }

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use yan_std::registry::{Id, entry, id::*};
 
 use super::bind::{Bind, bad_args};
-use super::{Interp, R, Value, unsupported};
+use super::{Interp, R, Value, tracewire, unsupported};
 
 struct Entry {
     capability: String,
@@ -27,7 +27,7 @@ fn parse(trace: &Value) -> Option<Replay> {
     let Value::Data { fields, .. } = trace else {
         return None;
     };
-    let [(_, Value::List(entries))] = &fields[..] else {
+    let [_, (_, Value::List(entries))] = &fields[..] else {
         return None;
     };
     let mut streams: HashMap<Vec<usize>, Vec<Entry>> = HashMap::new();
@@ -116,11 +116,9 @@ impl Replay {
             return Ok(Err(diverged(task, index, expected, got)));
         }
         *next += 1;
-        // Results are the recorder's debug text until they are `Wire` bytes (#1972); only the
-        // result of an operation that returns nothing can be fed back.
-        match &e.result[..] {
-            b"Unit" => Ok(Ok(Value::Unit)),
-            _ => unsupported(format!("replay of the result of `{path}`")),
+        match tracewire::from_outcome(&e.result) {
+            Ok(r) => Ok(r),
+            Err(why) => unsupported(format!("replay of `{path}`: {why}")),
         }
     }
 }
