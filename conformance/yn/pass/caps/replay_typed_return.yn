@@ -1,0 +1,7 @@
+-- spec: 7.6
+-- rows: R305
+-- note: replay returns the handler of the capability its with binds
+
+f(t: Bytes) -> int uses metrics =
+  with metrics = replay(t)
+    1
