@@ -1,5 +1,5 @@
 -- spec: 17.3
--- rows: R1168
+-- rows: R1170
 -- note: FieldInfo.vis is the declared level of the field, and a reifier declares each field at the level it is given (RFC 0103 D5)
 -- stdout:
 -- a:pub b:pkg c:private

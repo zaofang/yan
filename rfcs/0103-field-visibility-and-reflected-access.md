@@ -114,7 +114,7 @@ Options weighed:
    later without breaking option 1.
 
 - Decision: accepted, option 1 (Antonio, "Accept all", cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
-- Row: R1166
+- Row: R1168
 
 ### D4: what `info` leaves out, and that it says so
 
@@ -137,7 +137,7 @@ Options weighed:
    on the first type with a private field, and a library cannot handle the case itself.
 
 - Decision: accepted, option 1 (Antonio, "Accept all", cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
-- Row: R1167
+- Row: R1169
 
 ### D5: `FieldInfo` reports the three levels
 
@@ -155,7 +155,7 @@ Options weighed:
 3. Keep `public` and add `vis`. Two representations of one fact.
 
 - Decision: accepted, option 1 (Antonio, "Accept all", cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
-- Row: R1168
+- Row: R1170
 
 ### D6: `x.(f)` is a field place named at stage 0
 

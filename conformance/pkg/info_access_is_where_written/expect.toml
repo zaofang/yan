@@ -1,4 +1,4 @@
 spec = "10.4"
-rows = "R1166"
+rows = "R1168"
 note = "the access module of info is the module whose source holds the call, not the one that applies the function: a stage-0 function of shapes sees every field of shapes.Rect when main applies it, and not the private field of main's own record"
 command = ["check"]

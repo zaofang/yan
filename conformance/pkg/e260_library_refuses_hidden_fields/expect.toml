@@ -1,5 +1,5 @@
 spec = "17.3"
-rows = "R1167"
+rows = "R1169"
 note = "hidden lets a library fail loud instead of silently dropping fields: a dependency's stage-0 function that asserts hidden == 0 stops on the dependent's pub record with fields that are not pub, and runs on the one whose fields are all pub"
 command = ["check"]
 code = "E260"
