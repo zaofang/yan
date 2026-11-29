@@ -1,6 +1,6 @@
 //! Module-level checks on what a package exposes: E909 (12.8) and W834 (8.1, R432).
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 
 use yan_hir as j;
 
@@ -24,21 +24,28 @@ fn symbol(it: &j::Item, fallback: &str) -> Option<String> {
     Some(named.unwrap_or_else(|| fallback.to_string()))
 }
 
+/// The `@export` functions of `items` with their symbol, name and name span.
+pub fn export_symbols(items: &[j::Item]) -> Vec<(String, String, yan_diag::Span)> {
+    items
+        .iter()
+        .filter_map(|it| {
+            let j::ItemKind::Func(f) = &it.kind else {
+                return None;
+            };
+            Some((symbol(it, &f.name)?, f.name.clone(), it.name_span))
+        })
+        .collect()
+}
+
 /// E909: two `@export` items of the module have the same symbol.
 pub(crate) fn duplicates(items: &[j::Item], cx: &mut Cx) {
-    let mut seen: HashMap<String, ()> = HashMap::new();
-    for it in items {
-        let j::ItemKind::Func(f) = &it.kind else {
-            continue;
-        };
-        let Some(sym) = symbol(it, &f.name) else {
-            continue;
-        };
-        if seen.insert(sym.clone(), ()).is_some() {
+    let mut seen: HashSet<String> = HashSet::new();
+    for (sym, name, span) in export_symbols(items) {
+        if !seen.insert(sym.clone()) {
             cx.err(
                 "E909",
-                it.name_span,
-                &f.name,
+                span,
+                &name,
                 format!("export name `{sym}` is already exported by this module"),
             );
         }

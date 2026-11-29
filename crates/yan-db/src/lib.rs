@@ -8,6 +8,7 @@ mod docs;
 mod foreign;
 mod graph;
 mod layout;
+mod link;
 #[cfg(test)]
 use foreign::is_ffi_module;
 pub use foreign::{ForeignLib, ForeignSet, foreign_set};
@@ -19,6 +20,7 @@ pub use layout::{
     Issue as LayoutIssue, Located, Module as PackageModule, Root, dependency_issues,
     diagnostics as layout_diagnostics, locate, path_issue, scan as scan_layout,
 };
+pub use link::export_collisions;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -431,12 +433,21 @@ fn elaborate(db: &dyn Db, file: SourceFile, m: &yan_hir::Module, diags: Vec<Diag
 /// step 3).
 pub fn dependency_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
     let packages = PackageGraph::get(db).packages(db);
-    let index = FileIndex::get(db).by_path(db);
     let Some(home) = owner(packages, file.path(db)) else {
         return Vec::new();
     };
+    linked_modules(db, file)
+        .into_iter()
+        .skip(1)
+        .filter(|sf| owner(packages, sf.path(db)).is_some_and(|o| o.root != home.root))
+        .collect()
+}
+
+/// `file` and every module of any package it names, directly or through each other.
+pub(crate) fn linked_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
+    let packages = PackageGraph::get(db).packages(db);
+    let index = FileIndex::get(db).by_path(db);
     let mut seen: Vec<SourceFile> = vec![file];
-    let mut out = Vec::new();
     let mut work = vec![file];
     while let Some(f) = work.pop() {
         let path = f.path(db);
@@ -456,17 +467,13 @@ pub fn dependency_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
             else {
                 continue;
             };
-            if seen.contains(sf) {
-                continue;
-            }
-            seen.push(*sf);
-            work.push(*sf);
-            if owner(packages, sf.path(db)).is_some_and(|o| o.root != home.root) {
-                out.push(*sf);
+            if !seen.contains(sf) {
+                seen.push(*sf);
+                work.push(*sf);
             }
         }
     }
-    out
+    seen
 }
 
 /// The modules of the package's `src/` root as (dotted path, file).

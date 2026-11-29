@@ -1226,6 +1226,7 @@ fn checked<'a>(db: &'a mut Database, file: &Path) -> Result<&'a yan_core::ast::M
         Ok(Loaded::Ready(m, _, _)) => {
             let mut diags = yan_ide::diagnostics(db, f).expect("a ready module checks");
             diags.extend(db.graph_diagnostics());
+            diags.extend(yan_db::export_collisions(db, f));
             for dep in yan_db::dependency_modules(db, f) {
                 diags.extend(
                     yan_ide::diagnostics(db, dep)
