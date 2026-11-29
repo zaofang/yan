@@ -1,7 +1,8 @@
 //! Fail-transparent closures (4.6): a closure literal without `fail` whose body fails or
 //! propagates takes the `fail` type of the function around it, and each function it is passed to
 //! is instantiated with that parameter failing: the instance has `fail E`, calls the parameter
-//! with `?` and is itself called with `?`. Instances are keyed by the function types of their
+//! with `?` and is itself called with `?`. A function that already fails with members of `E` has
+//! its instance fail with `E`. Instances are keyed by the function types of their
 //! function-valued parameters, so `apply[Fn(let i64) -> i64 fail Bad]` names one.
 
 use std::collections::{HashMap, HashSet};
@@ -124,7 +125,7 @@ impl Pass<'_> {
         }
         match &def.fail {
             None => def.fail = Some(e.clone()),
-            Some(t) if type_text(t) == type_text(e) => {}
+            Some(t) if admits(e, t) => def.fail = Some(e.clone()),
             Some(t) => {
                 return unsupported(format!(
                     "a closure failing with `{}` passed to `{name}`, which fails with `{}`",
@@ -153,6 +154,19 @@ impl Pass<'_> {
         }
         Ok(args)
     }
+}
+
+/// Whether every member of the `fail` type `inner` is a member of `outer`, so a function that
+/// failed with `inner` can fail with `outer` instead.
+fn admits(outer: &Type, inner: &Type) -> bool {
+    fn members(t: &Type) -> Vec<String> {
+        match t {
+            Type::Union(ts) => ts.iter().map(type_text).collect(),
+            t => vec![type_text(t)],
+        }
+    }
+    let outer = members(outer);
+    members(inner).iter().all(|t| outer.contains(t))
 }
 
 /// Whether `b` fails or propagates outside a closure of its own.
@@ -443,6 +457,47 @@ mod tests {
         assert!(text.contains("let r: i64 = f(let x)\n"), "{text}");
         let again = yan_core::parse("t.yir", &text).0.expect("parses");
         assert_eq!(yan_core::print(&again), text);
+    }
+
+    const GUARDED: &str = "record Worse { code: i64 }\n\
+        fn guarded(let f: Fn(let i64) -> i64, let x: i64) -> i64 fail Worse {\n\
+         let r: i64 = f(let x)\n ret r\n}\n";
+
+    #[test]
+    fn widens_the_fail_type_of_a_function_that_already_fails() {
+        let text = opt(&format!(
+            "{GUARDED}fn go(let x: i64) -> i64 fail Bad | Worse {{\n\
+             let f: Fn(let i64) -> i64 = {FAILING}\n\
+             let r: i64 = guarded(let f, let x)?\n ret r\n}}\n"
+        ))
+        .expect("instantiates");
+        let ty = "Fn(let i64) -> i64 fail Bad | Worse";
+        assert!(
+            text.contains(&format!(
+                "inst fn guarded[{ty}](let f: {ty}, let x: i64) -> i64 fail Bad | Worse {{"
+            )),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!("let r: i64 = guarded[{ty}](let f, let x)?")),
+            "{text}"
+        );
+        assert!(
+            text.contains("fn guarded(let f: Fn(let i64) -> i64, let x: i64) -> i64 fail Worse {"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn refuses_a_fail_type_the_closure_does_not_admit() {
+        assert_eq!(
+            what(&format!(
+                "{GUARDED}fn go(let x: i64) -> i64 fail Bad {{\n\
+                 let f: Fn(let i64) -> i64 = {FAILING}\n\
+                 let r: i64 = guarded(let f, let x)?\n ret r\n}}\n"
+            )),
+            "a closure failing with `Bad` passed to `guarded`, which fails with `Worse`"
+        );
     }
 
     #[test]
