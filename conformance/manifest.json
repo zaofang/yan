@@ -15971,7 +15971,7 @@
     "17.3"
    ],
    "rows": [
-    "R1167"
+    "R1168"
    ],
    "flags": [],
    "expect": [],
@@ -18299,6 +18299,25 @@
    }
   },
   {
+   "path": "semver/add_first_private_record_field",
+   "kind": "semver",
+   "milestone": "M2a",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1165"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": "R1165",
+    "bump": "major",
+    "note": "the first field that is not pub, even with a default, takes the record's literal away from dependents: major, where a later one is a patch"
+   }
+  },
+  {
    "path": "semver/add_item",
    "kind": "semver",
    "milestone": "M2a",
@@ -19782,13 +19801,13 @@
     "17.3"
    ],
    "rows": [
-    "R1166"
+    "R1167"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "17.3",
-    "rows": "R1166",
+    "rows": "R1167",
     "note": "hidden lets a library fail loud instead of silently dropping fields: a dependency's stage-0 function that asserts hidden == 0 stops on the dependent's pub record with fields that are not pub, and runs on the one whose fields are all pub",
     "command": [
      "check"
@@ -20744,13 +20763,13 @@
     "10.4"
    ],
    "rows": [
-    "R1165"
+    "R1166"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "10.4",
-    "rows": "R1165",
+    "rows": "R1166",
     "note": "the access module of info is the module whose source holds the call, not the one that applies the function: a stage-0 function of shapes sees every field of shapes.Rect when main applies it, and not the private field of main's own record",
     "command": [
      "check"
@@ -20765,13 +20784,13 @@
     "17.3"
    ],
    "rows": [
-    "R1166"
+    "R1167"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "17.3",
-    "rows": "R1166",
+    "rows": "R1167",
     "note": "info(T) lists the fields visible from the module where the call is written and counts the rest in hidden: all of its own record, pkg and pub of a sibling module's, pub only of a dependency's; it never fails on visibility",
     "command": [
      "check"
