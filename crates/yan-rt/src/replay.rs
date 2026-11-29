@@ -6,10 +6,12 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use crate::abi::{List, leak, str_block};
+use crate::abi::{List, leak, str_block, str_list};
 use crate::actor::unsupported;
+use crate::map::{Map, yan_rt_map_push};
 use crate::tracewire::{
-    BOOL, BYTES, DATA, FLOAT, INT, STR, UNIT, WIDE, digest, from_outcome, outcome,
+    BOOL, BYTES, DATA, DICT, DURATION, FLOAT, INSTANT, INT, LIST, MONO, STR, UNIT, WIDE, digest,
+    from_outcome, outcome,
 };
 use crate::wire::Val;
 
@@ -27,6 +29,12 @@ pub enum Slot<'a> {
     Float(f64),
     Str(&'a str),
     Bytes(&'a [u8]),
+    Duration(i64),
+    Instant(i64),
+    Mono(i64),
+    StrList(Vec<&'a str>),
+    /// The pairs of a `dict[str, str]`, in insertion order.
+    StrDict(Vec<(&'a str, &'a str)>),
     /// `Option`: `Some(str)`, or `None` for no text.
     OptStr(Option<&'a str>),
 }
@@ -59,6 +67,25 @@ impl Slot<'_> {
             Slot::Float(x) => Val::Variant(FLOAT, vec![Val::Float(*x)]),
             Slot::Str(s) => Val::Variant(STR, vec![Val::Str((*s).to_owned())]),
             Slot::Bytes(b) => Val::Variant(BYTES, vec![Val::Bytes(b.to_vec())]),
+            Slot::Duration(n) => Val::Variant(DURATION, vec![Val::Int(*n)]),
+            Slot::Instant(n) => Val::Variant(INSTANT, vec![Val::Int(*n)]),
+            Slot::Mono(n) => Val::Variant(MONO, vec![Val::Int(*n)]),
+            Slot::StrList(xs) => Val::Variant(
+                LIST,
+                vec![Val::List(
+                    xs.iter().map(|x| Slot::Str(x).to_dyn()).collect(),
+                )],
+            ),
+            Slot::StrDict(kv) => Val::Variant(
+                DICT,
+                vec![Val::List(
+                    kv.iter()
+                        .map(|(k, v)| {
+                            Val::Tuple(vec![Slot::Str(k).to_dyn(), Slot::Str(v).to_dyn()])
+                        })
+                        .collect(),
+                )],
+            ),
             Slot::OptStr(None) => data("None", vec![]),
             Slot::OptStr(Some(s)) => data("Some", vec![("value", Slot::Str(s).to_dyn())]),
         }
@@ -423,10 +450,26 @@ fn recording(h: i64) -> bool {
     h >= REPLAY_BASE || state().rec.is_some()
 }
 
-/// A hooked operation's argument, in order: kind 0 an int, 1 a `Str` block.
+/// A hooked operation's argument, in order: kind 0 an int, 1 a `Str` block, 2 a `Duration` or
+/// 3 a `Mono` by its low word. Kind 4 follows a time argument with its high word, which must be
+/// the sign of the low one: the codec records 64-bit nanoseconds.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_arg(kind: i64, word: i64) {
-    HOOK.with(|h| h.borrow_mut().args.push((kind, word)));
+    HOOK.with(|h| {
+        let mut h = h.borrow_mut();
+        if kind == 4 {
+            let lo = h.args.last().map_or(0, |a| a.1);
+            check_wide(word, lo);
+        } else {
+            h.args.push((kind, word));
+        }
+    });
+}
+
+fn check_wide(hi: i64, lo: i64) {
+    if hi != lo >> 63 {
+        unsupported("record or replay of a time beyond 64 bits of nanoseconds");
+    }
 }
 
 fn name<'a>(p: *const String) -> &'a str {
@@ -443,14 +486,14 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
     if !recording(h) {
         return 0;
     }
-    let strs: Vec<Option<&str>> = args
-        .iter()
-        .map(|&(k, w)| (k == 1).then(|| name(w as *const String)))
-        .collect();
     let slots: Vec<Slot> = args
         .iter()
-        .zip(&strs)
-        .map(|(&(_, w), s)| s.map_or(Slot::Int(w), Slot::Str))
+        .map(|&(k, w)| match k {
+            1 => Slot::Str(name(w as *const String)),
+            2 => Slot::Duration(w),
+            3 => Slot::Mono(w),
+            _ => Slot::Int(w),
+        })
         .collect();
     match begin(h, capability, op, &slots) {
         Run::Live(d) => {
@@ -481,7 +524,8 @@ fn finish(h: i64, capability: *const String, op: *const String, r: Slot) {
 }
 
 /// The end of a live hooked operation whose result is `kind` 0 unit, 1 int, 2 bool, 3 `str`
-/// (`a` the block), 4 `str | None` (`a` the tag, `b` the block).
+/// (`a` the block), 4 `str | None` (`a` the tag, `b` the block), 5 `Instant` or 6 `Mono` (`a` the
+/// low word, `b` the high), 7 `list[str]` (`a` the block), 8 `dict[str, str]` (`a` the block).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_end(
     h: i64,
@@ -496,6 +540,32 @@ pub extern "C" fn yan_rt_hook_end(
         1 => Slot::Int(a),
         2 => Slot::Bool(a != 0),
         3 => Slot::Str(name(a as *const String)),
+        5 | 6 => {
+            check_wide(b, a);
+            if kind == 5 {
+                Slot::Instant(a)
+            } else {
+                Slot::Mono(a)
+            }
+        }
+        7 => {
+            // SAFETY: the lowering passes a `list[str]` block.
+            let l = unsafe { &*(a as *const List) };
+            let xs: Vec<&str> = l.data.iter().map(|&p| name(p as *const String)).collect();
+            finish(h, capability, op, Slot::StrList(xs));
+            return;
+        }
+        8 => {
+            // SAFETY: the lowering passes a `dict[str, str]` block.
+            let m = unsafe { &*(a as *const Map) };
+            let kv: Vec<(&str, &str)> = m
+                .slots()
+                .chunks(2)
+                .map(|e| (name(e[0] as *const String), name(e[1] as *const String)))
+                .collect();
+            finish(h, capability, op, Slot::StrDict(kv));
+            return;
+        }
         _ => Slot::OptStr((a != 0).then(|| name(b as *const String))),
     };
     finish(h, capability, op, r);
@@ -526,7 +596,8 @@ fn str_field(v: &Val) -> Option<&str> {
 }
 
 /// The replayed result as a word: an int or bool as is, a `str` as a new block; kind 4 reads a
-/// `str | None`, as 0 for `None`.
+/// `str | None`, as 0 for `None`; 5 and 6 the low word of an `Instant` or `Mono`; 7 and 8 a new
+/// `list[str]` or `dict[str, str]` block.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
     let v = out();
@@ -538,6 +609,39 @@ pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
             _ => bad(),
         },
         (3, _) => str_block(str_field(&v).unwrap_or_else(bad)) as i64,
+        (5 | 6, Val::Variant(k, f)) if *k == if kind == 5 { INSTANT } else { MONO } => {
+            match f[..] {
+                [Val::Int(n)] => n,
+                _ => bad(),
+            }
+        }
+        (7, Val::Variant(LIST, f)) => match &f[..] {
+            [Val::List(xs)] => {
+                let xs: Vec<&str> = xs
+                    .iter()
+                    .map(|x| str_field(x).unwrap_or_else(bad))
+                    .collect();
+                str_list(xs.into_iter()) as i64
+            }
+            _ => bad(),
+        },
+        (8, Val::Variant(DICT, f)) => match &f[..] {
+            [Val::List(kv)] => {
+                let m = Map::new("s", 1, 1);
+                for e in kv {
+                    let Val::Tuple(p) = e else { bad() };
+                    let [k, v] = &p[..] else { bad() };
+                    let key = [str_block(str_field(k).unwrap_or_else(bad)) as u64];
+                    // SAFETY: `m` is fresh; the value slot is valid until the next push.
+                    unsafe {
+                        *yan_rt_map_push(m, key.as_ptr()) =
+                            str_block(str_field(v).unwrap_or_else(bad)) as u64
+                    };
+                }
+                m as i64
+            }
+            _ => bad(),
+        },
         (4, Val::Variant(DATA, f)) => match &f[..] {
             [Val::Str(n), Val::List(fs)] if n == "None" && fs.is_empty() => 0,
             [Val::Str(n), Val::List(fs)] if n == "Some" => match &fs[..] {
@@ -600,6 +704,26 @@ mod tests {
         assert!(matches!(v, Val::Variant(WIDE, _)));
         assert_eq!(uint_of(&v), Some(-1));
         assert_eq!(uint_of(&Slot::Uint(7).to_dyn()), Some(7));
+    }
+
+    #[test]
+    fn times_and_text_collections_are_recorded_as_the_codec_values() {
+        for (slot, kind) in [
+            (Slot::Duration(7), DURATION),
+            (Slot::Instant(7), INSTANT),
+            (Slot::Mono(7), MONO),
+        ] {
+            assert!(matches!(slot.to_dyn(), Val::Variant(k, _) if k == kind));
+        }
+        let d = Slot::StrDict(vec![("A", "1")]).to_dyn();
+        assert!(
+            matches!(&d, Val::Variant(DICT, f) if matches!(&f[0], Val::List(kv) if kv.len() == 1))
+        );
+        let l = outcome(true, Slot::StrList(vec!["x", "y"]).to_dyn());
+        assert_eq!(
+            from_outcome(&l).unwrap().1,
+            Slot::StrList(vec!["x", "y"]).to_dyn()
+        );
     }
 
     #[test]
