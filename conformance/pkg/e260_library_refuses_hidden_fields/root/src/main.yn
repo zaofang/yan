@@ -1,0 +1,8 @@
+pub type Open = { pub a: int, pub b: int }
+pub type Mine = { pub a: int, pkg b: int, c: int }
+
+let open: int = #lib.width(Open)
+let mine: int = #lib.width(Mine)
+
+pub main() uses io =
+  io.print("\(open) \(mine)")

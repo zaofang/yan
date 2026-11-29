@@ -15,16 +15,27 @@ use yan_std::registry::{
 use crate::bind::Bind;
 use crate::{R, Value, panic_with, unsupported};
 
+/// Reflection's question to the elaborator, which owns the visibility predicate (RFC 0103 D2,
+/// D3): is a field declared `vis` in `record` visible from the module where `item` is written?
+/// `reified_in` is the item whose reifier call declared `record`, for a reified one.
+pub type Access<'a> = dyn Fn(&str, &str, Option<&str>, Vis) -> bool + Sync + 'a;
+
 pub(super) static BINDS: &[(Id, Bind)] = &[
-    (STD_META_INFO, Bind::Plain(|a| info(a))),
+    (
+        STD_META_INFO,
+        Bind::Site(|vm, item, a| info(vm.access, item, a)),
+    ),
     (
         STD_META_RECORD_TYPE,
-        Bind::Plain(|a| reify(a, Reifier::Record)),
+        Bind::Site(|_, item, a| reify(item, a, Reifier::Record)),
     ),
-    (STD_META_SUM_TYPE, Bind::Plain(|a| reify(a, Reifier::Sum))),
+    (
+        STD_META_SUM_TYPE,
+        Bind::Site(|_, item, a| reify(item, a, Reifier::Sum)),
+    ),
     (
         STD_META_NEWTYPE,
-        Bind::Plain(|a| reify(a, Reifier::Newtype)),
+        Bind::Site(|_, item, a| reify(item, a, Reifier::Newtype)),
     ),
     (
         STD_META_TYPE_ITEM,
@@ -44,8 +55,18 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
 #[derive(Debug, Default)]
 pub(crate) struct Types {
     decls: HashMap<Name, (Vec<Attr>, ItemKind)>,
-    /// The declarations `record_type`, `sum_type` and `newtype` made, in dependency order.
-    reified: Vec<Name>,
+    /// The declarations `record_type`, `sum_type` and `newtype` made, in dependency order, each
+    /// with the item its reifier call is written in (RFC 0103 D3.4).
+    reified: Vec<(Name, String)>,
+}
+
+impl Types {
+    fn reified_in(&self, name: &str) -> Option<&str> {
+        self.reified
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, item)| item.as_str())
+    }
 }
 
 impl Types {
@@ -103,8 +124,8 @@ fn s(x: &str) -> Value {
     Value::Str(x.into())
 }
 
-/// `std.meta.info(t)`.
-fn info(args: &[Value]) -> R<Value> {
+/// `std.meta.info(t)`, written in `item`.
+fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
     let [Value::Type(h)] = args else {
         return unsupported("`std.meta.info` without a type");
     };
@@ -158,7 +179,11 @@ fn info(args: &[Value]) -> R<Value> {
                         vec![("name", s(&name)), ("methods", Value::List(methods))],
                     ));
                 }
-                Some((attrs, kind)) => return declared(&name, &args, attrs, kind, &h.types),
+                Some((attrs, kind)) => {
+                    let visible =
+                        |vis| access.is_none_or(|a| a(item, &name, h.types.reified_in(&name), vis));
+                    return declared(&name, &args, attrs, kind, &h.types, &visible);
+                }
                 None => {}
             }
             if let Some((bits, signed, float)) = scalar(&name) {
@@ -288,9 +313,10 @@ fn declared(
     attrs: &[Attr],
     kind: &ItemKind,
     types: &Rc<Types>,
+    visible: &dyn Fn(Vis) -> bool,
 ) -> R<Value> {
     let params = || Value::List(args.iter().map(|a| handle(a.clone(), types)).collect());
-    let fields = |ps: &[TParam], fs: &[Field]| {
+    let fields = |ps: &[TParam], fs: &[&Field]| {
         Value::List(
             fs.iter()
                 .map(|f| {
@@ -299,7 +325,7 @@ fn declared(
                         vec![
                             ("name", s(&f.name)),
                             ("ty", handle(subst(&f.ty, ps, args), types)),
-                            ("public", Value::Bool(f.vis.is_pub())),
+                            ("vis", data(vis_name(f.vis), Vec::new())),
                             ("annotations", annotations(&f.attrs)),
                         ],
                     )
@@ -332,18 +358,22 @@ fn declared(
                 ],
             )
         }
-        ItemKind::Record(r) => wrap(
-            "Record",
-            "RecordInfo",
-            vec![
-                ("name", s(name)),
-                ("params", params()),
-                ("fields", fields(&r.tparams, &r.fields)),
-                ("annotations", annotations(attrs)),
-                // Absent for default layout (RFC 0083 D3); `@layout` types report theirs from L1.
-                ("layout", data("None", Vec::new())),
-            ],
-        ),
+        ItemKind::Record(r) => {
+            let seen: Vec<&Field> = r.fields.iter().filter(|f| visible(f.vis)).collect();
+            wrap(
+                "Record",
+                "RecordInfo",
+                vec![
+                    ("name", s(name)),
+                    ("params", params()),
+                    ("fields", fields(&r.tparams, &seen)),
+                    ("annotations", annotations(attrs)),
+                    // Absent for default layout (RFC 0083 D3); `@layout` types report theirs from L1.
+                    ("layout", data("None", Vec::new())),
+                    ("hidden", Value::Int((r.fields.len() - seen.len()) as i128)),
+                ],
+            )
+        }
         ItemKind::Sum(su) => wrap(
             "Sum",
             "SumInfo",
@@ -362,7 +392,10 @@ fn declared(
                                         ("name", s(&v.name)),
                                         (
                                             "fields",
-                                            fields(&su.tparams, v.fields.as_deref().unwrap_or(&[])),
+                                            fields(
+                                                &su.tparams,
+                                                &v.fields.iter().flatten().collect::<Vec<_>>(),
+                                            ),
                                         ),
                                     ],
                                 )
@@ -396,14 +429,40 @@ pub(crate) fn reified(v: &Value) -> Option<crate::Reified> {
             .types
             .reified
             .iter()
-            .map(|n| h.types.decls[n].clone())
+            .map(|(n, _)| h.types.decls[n].clone())
             .map(|(attrs, kind)| Item {
                 attrs,
                 kind,
                 span: yan_diag::Span::default(),
             })
             .collect(),
+        written_in: h
+            .types
+            .reified
+            .iter()
+            .map(|(_, item)| item.clone())
+            .collect(),
     })
+}
+
+const VIS: [(&str, Vis); 3] = [
+    ("Private", Vis::Private),
+    ("Pkg", Vis::Pkg),
+    ("Pub", Vis::Pub),
+];
+
+fn vis_name(vis: Vis) -> &'static str {
+    VIS.iter()
+        .find(|(_, v)| *v == vis)
+        .expect("every level is listed")
+        .0
+}
+
+fn vis_of(v: Option<&Value>) -> Option<Vis> {
+    let Some(Value::Data { name, .. }) = v else {
+        return None;
+    };
+    VIS.iter().find(|(n, _)| *n == &**name).map(|(_, v)| *v)
 }
 
 #[derive(Clone, Copy)]
@@ -437,10 +496,10 @@ fn items(v: Option<&Value>) -> Option<&[Value]> {
 /// The handles inside `v`'s declarations are merged into `into`, so a reified type keeps the
 /// declarations of the reified types it mentions.
 fn merge(into: &mut Types, from: &Types) {
-    for n in &from.reified {
+    for (n, item) in &from.reified {
         if !into.decls.contains_key(n) {
             into.decls.insert(n.clone(), from.decls[n].clone());
-            into.reified.push(n.clone());
+            into.reified.push((n.clone(), item.clone()));
         }
     }
     for (n, d) in &from.decls {
@@ -456,10 +515,12 @@ fn fields_of(
 ) -> R<Vec<yan_core::ast::Field>> {
     let mut out: Vec<yan_core::ast::Field> = Vec::new();
     for f in list {
-        let (Some(name), Some(Value::Type(h)), Some(Value::Bool(public))) =
-            (text(field(f, "name")), field(f, "ty"), field(f, "public"))
-        else {
-            return unsupported("a `FieldInfo` that is not name, ty, public and annotations");
+        let (Some(name), Some(Value::Type(h)), Some(vis)) = (
+            text(field(f, "name")),
+            field(f, "ty"),
+            vis_of(field(f, "vis")),
+        ) else {
+            return unsupported("a `FieldInfo` that is not name, ty, vis and annotations");
         };
         if out.iter().any(|g| g.name == name) {
             return panic_with(
@@ -470,7 +531,7 @@ fn fields_of(
         merge(into, &h.types);
         out.push(yan_core::ast::Field {
             attrs: attrs_of(field(f, "annotations")),
-            vis: if *public { Vis::Pub } else { Vis::Private },
+            vis,
             name,
             ty: h.ty.clone(),
             default: None,
@@ -490,7 +551,7 @@ fn attrs_of(v: Option<&Value>) -> Vec<Attr> {
 
 /// `record_type`, `sum_type` and `newtype` (RFC 0051 D3): a nominal type named after the
 /// reflection record. Its checking is the elaborator's, which declares it like a written type.
-fn reify(args: &[Value], how: Reifier) -> R<Value> {
+fn reify(item: &str, args: &[Value], how: Reifier) -> R<Value> {
     let [info] = args else {
         return unsupported("a reifier without one reflection record");
     };
@@ -560,7 +621,7 @@ fn reify(args: &[Value], how: Reifier) -> R<Value> {
         args: Vec::new(),
     });
     types.decls.insert(name.clone(), (attrs, kind));
-    types.reified.push(name);
+    types.reified.push((name, item.to_owned()));
     Ok(Value::Type(Rc::new(Handle {
         ty,
         types: Rc::new(types),

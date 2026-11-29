@@ -5,49 +5,9 @@ use yan_diag::Span;
 use yan_hir as j;
 
 use super::Lower;
-use crate::package::{Declared, Home, visible};
+use crate::package::{declared, field_vis, visible, written_in};
 
 impl Lower<'_, '_, '_> {
-    /// The module the function being lowered was written in.
-    fn access_module(&self) -> Home {
-        if let Some(d) = self.g.homes.get(&self.item) {
-            return d.home.clone();
-        }
-        if self.g.std_fns.contains(&self.item) {
-            let d = crate::stdlib::decl(&self.item)
-                .or_else(|| crate::stdlib::decl(&format!("std.prelude.{}", self.item)));
-            if let Some(d) = d {
-                return Home {
-                    package: "std".into(),
-                    module: d.module.to_owned(),
-                };
-            }
-        }
-        Home::default()
-    }
-
-    /// Where record `r` is declared, and its own visibility. A record no source declares (a
-    /// reified or generated one) belongs to the module being elaborated.
-    fn declared(&self, r: &str) -> Declared {
-        if let Some(d) = self.g.homes.get(r) {
-            return d.clone();
-        }
-        match crate::stdlib::class_module(r) {
-            Some(module) if self.g.std_records.contains(r) => Declared {
-                home: Home {
-                    package: "std".into(),
-                    module: module.to_owned(),
-                },
-                vis: j::Vis::Pub,
-                newtype: false,
-            },
-            _ => Declared {
-                vis: j::Vis::Pub,
-                ..Declared::default()
-            },
-        }
-    }
-
     /// Field `f` of record `r` is named at `at`: E290 unless it is visible from here.
     pub(super) fn name_field(&mut self, r: &str, f: &str, at: Span) {
         let Some(fd) = self
@@ -58,11 +18,14 @@ impl Lower<'_, '_, '_> {
         else {
             return;
         };
-        let d = self.declared(r);
+        let d = declared(&self.cx.links.homes, r, self.g.std_records.contains(r));
         let own = if d.newtype { j::Vis::Pub } else { fd.vis };
-        let vis = own.min(d.vis);
-        let from = self.access_module();
-        if visible(vis, &d.home, &from) {
+        let from = written_in(
+            &self.cx.links.homes,
+            &self.item,
+            self.g.std_fns.contains(&self.item),
+        );
+        if visible(field_vis(fd.vis, &d), &d.home, &from) {
             return;
         }
         let level = |v| match v {
