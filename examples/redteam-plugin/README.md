@@ -29,8 +29,8 @@ the open issue, and fails the test when the gap closes, so the row must then be 
 | 08 | extern `link "../evil"`: refused when the program runs | run | refused | `yan: not supported yet: cannot load library '../evil'` |
 | 08b | extern `link "../evil"`: no diagnostic at check | check | **gap** #1391 | `` |
 | 09 | private item or capability handle smuggled across packages | check | **gap** #1563 | no fixture |
-| 10a | attack 01 on the Cranelift backend | run | refused | `yan: not supported yet: call of 'std.fs.sub' in native code` |
-| 10b | attack 01 on the machine backend | run | refused | `yan: not supported yet: call of 'std.fs.sub' in native code` |
+| 10a | attack 01 on the Cranelift backend | run | refused | `not granted` (native code now confines `fs.sub`) |
+| 10b | attack 01 on the machine backend | run | refused | `not granted` (native code now confines `fs.sub`) |
 
 Generated at 6df03b8 on 2026-11-17.
 <!-- results:end -->
