@@ -21487,6 +21487,36 @@
    }
   },
   {
+   "path": "view/copy_share_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "as": "yn"
+   }
+  },
+  {
+   "path": "view/copy_share_yn_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "as": "yag"
+   }
+  },
+  {
    "path": "view/field_vis_yag_to_yir",
    "kind": "view",
    "milestone": "M1",
