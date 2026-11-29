@@ -13,11 +13,11 @@ entity(d: DeclInfo, prefix: str = "id") -> List[Decl] =
     Type(ty:) ->
       let key = meta.newtype(NewtypeInfo(name: d.name + "Id", inner: int, annotations: []))
       [
-        meta.type_item(key),
-        meta.const_item("user_fields", count(ty)),
-        meta.const_item("user_prefix", prefix),
-        meta.derived_impl(Eq, ty),
-        meta.derived_impl(Show, key),
+          meta.type_item(key),
+          meta.const_item("user_fields", count(ty)),
+          meta.const_item("user_prefix", prefix),
+          meta.derived_impl(Eq, ty),
+          meta.derived_impl(Show, key),
       ]
     _ -> []
 

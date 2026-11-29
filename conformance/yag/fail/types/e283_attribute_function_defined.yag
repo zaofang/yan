@@ -7,5 +7,5 @@
 def tag(d: DeclInfo) -> list[Decl]:
     return [meta.const_item(d.name, 1)]
 
-def main() -> None:
+def main():
     pass

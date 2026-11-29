@@ -10,8 +10,10 @@ grow(d: DeclInfo) -> List[Decl] =
   match d.subject
     Type(ty:) ->
       [
-        meta.type_item(meta.newtype(NewtypeInfo(name: d.name + "Id", inner: int, annotations: []))),
-        meta.derived_impl(Eq, ty),
+          meta.type_item(
+              meta.newtype(NewtypeInfo(name: d.name + "Id", inner: int, annotations: [])),
+          ),
+          meta.derived_impl(Eq, ty),
       ]
     _ -> []
 

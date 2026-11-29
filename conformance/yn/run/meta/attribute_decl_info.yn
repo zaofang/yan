@@ -10,8 +10,10 @@
 describe(d: DeclInfo, key: str) -> List[Decl] =
   match d.subject
     Type(ty:) -> [meta.const_item(key, "\(d.name) \(d.module) \(count(ty))")]
-    Fn(sig:) -> [meta.const_item(key, "\(d.name) \(d.module) \(sig.params.len()) \(sig.uses.len())")]
+    Fn(sig:) -> [meta.const_item(key, "\(d.name) \(d.module) \(shape(sig))")]
     _ -> []
+
+shape(sig: FnInfo) -> str = "\(sig.params.len()) \(sig.uses.len())"
 
 count(t: Type) -> int =
   match meta.info(t)
