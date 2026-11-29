@@ -1140,6 +1140,9 @@ impl Machine<'_> {
                 yan_rt::loghandler::event(a[0].int() as u64, a[1].int() as i64, &msg, &fields);
                 Val::U
             }
+            // The machine neither records nor replays: every hooked operation runs live.
+            RtFn::HookBegin => Val::I(0),
+            RtFn::HookArg | RtFn::HookEnd | RtFn::HookEndF | RtFn::HookRefuse => Val::U,
             RtFn::MetricsCounter => {
                 let name = self.str_of(a[1].addr())?;
                 yan_rt::metricshandler::record(

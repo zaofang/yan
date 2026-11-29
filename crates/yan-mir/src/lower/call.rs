@@ -74,6 +74,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         let Some(id) = registry::id(&name) else {
             return unsupported(format!("call of `{name}`"));
         };
+        if self.hooked_call(id, c, dst.clone())? {
+            return Ok(());
+        }
         let args = Self::value_args(c)?;
         if [
             id::STD_ITER_OPS_DONE,
