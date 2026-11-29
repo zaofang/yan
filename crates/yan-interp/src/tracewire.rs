@@ -78,7 +78,10 @@ pub(crate) fn outcome(r: &Result<Value, Value>) -> Vec<u8> {
 
 /// The operations whose result is a handler: it has no recorded form, only the kind.
 pub(crate) fn is_handler_op(id: Id) -> bool {
-    matches!(id, STD_RAND_SPLIT | STD_LOG_SPAN | STD_ENV_ONLY)
+    matches!(
+        id,
+        STD_RAND_SPLIT | STD_LOG_SPAN | STD_ENV_ONLY | STD_FS_ONLY | STD_FS_SUB
+    )
 }
 
 /// The recorded result of a handler operation; replay hands back the replay handler instead.

@@ -95,6 +95,9 @@ mnemonics!(RtFn {
     FsRead = "fs_read",
     FsListDir = "fs_list_dir",
     FsFake = "fs_fake",
+    FsFailedAt = "fs_failed_at",
+    FsOnly = "fs_only",
+    FsSub = "fs_sub",
     LogNew = "log_new",
     LogSpan = "log_span",
     LogEvent = "log_event",
@@ -464,7 +467,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 291, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 294, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]
