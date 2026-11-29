@@ -651,6 +651,16 @@ impl<'a, 'm> Fn<'a, 'm> {
         want: &Shape,
     ) -> R<Vec<Operand>> {
         let mine = self.sig(self.me as FuncId).ret.clone();
+        if self.callee(c)?.is_none() && Self::replay_failure(&mine) && Self::is_cap_op(c) {
+            // The operation's own replay check fails `ReplayDiverged` with these drops.
+            let v = self.var(want.clone());
+            let ops = Self::ops(&v);
+            self.replay_drops = drops.to_vec();
+            let done = self.call(c, Some(v));
+            self.replay_drops.clear();
+            done?;
+            return Ok(ops);
+        }
         let theirs = match self.callee(c)? {
             Some(func) => self.sig(func).ret.clone(),
             // `fs.read` and `fs.list_dir` fail with the `FsError` the caller propagates; their
@@ -669,9 +679,13 @@ impl<'a, 'm> Fn<'a, 'm> {
                 };
                 result(ok, mine_e[0].1.clone())
             }
-            None => match self.intrinsic_result(c)? {
-                Some(s) => s,
-                None => return unsupported(format!("`?` on `{}`", c.path.join("."))),
+            None => match self.names.get(&c.path.join(".")).map(|v| &v.shape) {
+                // A closure value whose type has `fail` returns a `Result`.
+                Some(Shape::Fn(_, ret)) => (**ret).clone(),
+                _ => match self.intrinsic_result(c)? {
+                    Some(s) => s,
+                    None => return unsupported(format!("`?` on `{}`", c.path.join("."))),
+                },
             },
         };
         let (Some((_, ok_at, okfs)), Some((_, err_at, efs)), Some((_, _, mine_e))) = (

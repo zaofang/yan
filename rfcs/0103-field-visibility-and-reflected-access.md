@@ -65,6 +65,7 @@ Options weighed:
 
 - Decision: accepted, option 1 (Antonio, "Accept all", cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
 - Row: R1151, R1152, R1159 to R1164; code E290
+- Amended 2026-11-29 (#2026, Antonio, card cmsg_014jqsmRQfVdtFkGwF8cBScEMUEgGNczy9x2nf9TpHCk8S, "Make it a major change"): consequence 5 has one exception. Adding the first field that is not `pub` to a `pub` record whose fields were all `pub` is a major change, because consequence 1 takes the record's literal away from dependents. Row: R1165
 
 ### D2: one visibility predicate
 

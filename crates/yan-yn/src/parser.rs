@@ -375,13 +375,20 @@ impl<'a> Parser<'a> {
     fn attr_(&mut self) -> P<Attr> {
         let start = self.span();
         self.bump();
-        let attr = self.attr_body(start)?;
+        let attr = self.attr_body(start, true)?;
         self.newline()?;
         Ok(attr)
     }
 
-    fn attr_body(&mut self, start: Span) -> P<Attr> {
-        let (name, _) = self.name()?;
+    /// `dotted`: an item's attribute may be a path, which names an attribute function of another
+    /// module (15.2); a field's or variant's is one name.
+    fn attr_body(&mut self, start: Span, dotted: bool) -> P<Attr> {
+        let (mut name, _) = self.name()?;
+        while dotted && self.is_p(".") {
+            self.bump();
+            name.push('.');
+            name.push_str(&self.name()?.0);
+        }
         let args = if self.is_p("(") {
             self.bump();
             self.args()?
@@ -758,7 +765,7 @@ impl<'a> Parser<'a> {
         let mut out = Vec::new();
         while self.is_p("@") {
             let start = self.bump().span;
-            out.push(self.attr_body(start)?);
+            out.push(self.attr_body(start, false)?);
         }
         Ok(out)
     }
