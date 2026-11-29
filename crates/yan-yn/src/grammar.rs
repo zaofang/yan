@@ -32,7 +32,18 @@ fn tokens(src: &str) -> Option<Vec<Tk>> {
             .iter()
             .map(|t| &t.tok)
             .take_while(|t| !matches!(t, Tok::Eof))
-            .map(classify)
+            .scan(false, |after_dot, t| {
+                // The parser takes a reserved word after `.` as a field name (`env.var`).
+                let tk = match t {
+                    Tok::Kw(k) if *after_dot => Tk {
+                        lit: Some((*k).to_owned()),
+                        terms: vec![Term::Name],
+                    },
+                    _ => classify(t),
+                };
+                *after_dot = matches!(t, Tok::Punct("."));
+                Some(tk)
+            })
             .collect(),
     )
 }
@@ -277,6 +288,13 @@ mod tests {
             disagree.len(),
             disagree.join("\n---\n")
         );
+    }
+
+    #[test]
+    fn reserved_word_after_dot_is_a_field_name() {
+        let src = "main() uses env =\n  v = env.var(\"X\")\n";
+        assert!(parses(src));
+        assert!(grammar().accepts(src));
     }
 
     #[test]
