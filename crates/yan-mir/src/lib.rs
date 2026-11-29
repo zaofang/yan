@@ -346,6 +346,8 @@ pub enum RtFn {
     /// `(handler, capability, op)`: fails when a recorder or `replay` is on, for an operation no
     /// hook records yet.
     HookRefuse,
+    /// `(bytes)`: the replayed `bytes` result into a `bytearray` block of the same length.
+    HookFill,
     /// `(bytes)`: fills a `bytearray` block from the OS generator.
     CryptoFill,
     /// `(n) -> bytes`: a new `bytes` block of `n` OS-random bytes.

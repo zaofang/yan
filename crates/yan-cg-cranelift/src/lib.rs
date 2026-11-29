@@ -690,6 +690,7 @@ const RT: &[RtFn] = &[
     RtFn::HookOut,
     RtFn::HookOutF,
     RtFn::HookRefuse,
+    RtFn::HookFill,
     RtFn::CryptoFill,
     RtFn::CryptoBytes,
     RtFn::Civil,
@@ -1170,6 +1171,12 @@ fn rt_fn(
             "yan_rt_hook_refuse",
             yan_rt::replay::yan_rt_hook_refuse as *const u8,
             &[I64, I64, I64],
+            None,
+        ),
+        RtFn::HookFill => (
+            "yan_rt_hook_fill",
+            yan_rt::replay::yan_rt_hook_fill as *const u8,
+            &[I64],
             None,
         ),
         RtFn::CryptoFill => (

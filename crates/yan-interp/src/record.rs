@@ -76,7 +76,10 @@ impl Rec {
         let next = self.next.entry(task.to_vec()).or_default();
         let index = *next;
         *next += 1;
-        let result = tracewire::outcome(r);
+        let result = match r {
+            Ok(_) if tracewire::is_handler_op(id) => tracewire::handler_outcome(),
+            _ => tracewire::outcome(r),
+        };
         self.entries.push(Entry {
             task: task.to_vec(),
             index,
