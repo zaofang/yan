@@ -669,9 +669,13 @@ impl<'a, 'm> Fn<'a, 'm> {
                 };
                 result(ok, mine_e[0].1.clone())
             }
-            None => match self.intrinsic_result(c)? {
-                Some(s) => s,
-                None => return unsupported(format!("`?` on `{}`", c.path.join("."))),
+            None => match self.names.get(&c.path.join(".")).map(|v| &v.shape) {
+                // A closure value whose type has `fail` returns a `Result`.
+                Some(Shape::Fn(_, ret)) => (**ret).clone(),
+                _ => match self.intrinsic_result(c)? {
+                    Some(s) => s,
+                    None => return unsupported(format!("`?` on `{}`", c.path.join("."))),
+                },
             },
         };
         let (Some((_, ok_at, okfs)), Some((_, err_at, efs)), Some((_, _, mine_e))) = (
