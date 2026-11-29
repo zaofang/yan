@@ -2398,5 +2398,5 @@ sections = "10.5, 25"
 
 [[entry]]
 rows = "R1150"
-topic = "`replay(trace, live: [h, ...])` names capability handles in scope; an operation of a named capability runs on its own handler and the trace's entries of that capability are skipped, so the other operations replay in order, on both backends (RFC 0102 D1, D2)"
+topic = "`replay(trace, live: [h, ...])` names capability handles in scope; an operation of a named capability runs on its own handler and the trace's entries of that capability are skipped, so the other operations replay in order, on both backends; a text element is E201 (RFC 0102 D1, D2)"
 sections = "7.6, 10.5"

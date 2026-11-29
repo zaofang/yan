@@ -326,7 +326,15 @@ impl Lower<'_, '_, '_> {
                 self.civil_literal(n, args, at);
                 let named;
                 let args = if path == "std.test.replay" {
-                    named = super::replay::live_handles_as_names(args);
+                    let texts;
+                    (named, texts) = super::replay::live_handles_as_names(args);
+                    for at in texts {
+                        self.err(
+                            "E201",
+                            at,
+                            "`live:` takes capability handles such as `[metrics]`, not text".into(),
+                        );
+                    }
                     &named[..]
                 } else {
                     args
