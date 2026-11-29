@@ -15688,6 +15688,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_live_handle.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1150"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\nb\ndone\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/replay_rand_draw.yn",
    "kind": "run",
    "milestone": "M3",

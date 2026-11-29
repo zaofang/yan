@@ -324,6 +324,13 @@ impl Lower<'_, '_, '_> {
                     p.ret = Ty::Data(g.clone());
                 }
                 self.civil_literal(n, args, at);
+                let named;
+                let args = if path == "std.test.replay" {
+                    named = super::replay::live_handles_as_names(args);
+                    &named[..]
+                } else {
+                    args
+                };
                 let (r, t, _) = self.std_call(&path, p, Vec::new(), args, n, at)?;
                 Ok((r, t))
             }

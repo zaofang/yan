@@ -23,7 +23,8 @@ pub(crate) struct Replay {
 
 const HANDLER: &str = "ReplayHandler";
 
-fn parse(trace: &Value) -> Option<Replay> {
+/// `live` names the capabilities whose entries `replay` skips: they run on their own handlers.
+fn parse(trace: &Value, live: &[String]) -> Option<Replay> {
     let Value::Data { fields, .. } = trace else {
         return None;
     };
@@ -46,6 +47,9 @@ fn parse(trace: &Value) -> Option<Replay> {
         else {
             return None;
         };
+        if live.iter().any(|l| l == capability.as_ref()) {
+            continue;
+        }
         let task = if task.is_empty() {
             Vec::new()
         } else {
@@ -135,10 +139,24 @@ impl Interp<'_> {
     }
 }
 
+/// The strings of the `live` list argument, when `replay` was given one.
+fn live_names(rest: &[Value]) -> Vec<String> {
+    match rest.first() {
+        Some(Value::List(xs)) => xs
+            .iter()
+            .filter_map(|x| match x {
+                Value::Str(s) => Some(s.to_string()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 pub(super) static BINDS: &[(Id, Bind)] = &[(
     STD_TEST_REPLAY,
     Bind::Cap(|it, a| match a {
-        [trace, ..] => match parse(trace) {
+        [trace, rest @ ..] => match parse(trace, &live_names(rest)) {
             Some(r) => {
                 it.replays.push(r);
                 Ok(Value::Data {
