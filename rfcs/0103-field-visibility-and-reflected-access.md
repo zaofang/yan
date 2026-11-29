@@ -87,8 +87,8 @@ module:
 2. In a `derived` body it is the module of the type that carries `@derive`, which 10.4 already states ("with
    the defining module's access"). Writing `@derive(Tr)` on a declaration is the grant.
 3. Items returned by an `@attribute` function are checked as if written in the module of the annotated
-   declaration, and its `DeclInfo` is built with that module's access. An `info(...)` call inside the
-   attribute function's own body follows rule 1. The shape of `DeclInfo` belongs to the RFC for #1969.
+   declaration. An `info(...)` call inside the attribute function's own body follows rule 1. `DeclInfo`
+   carries no field data, so nothing in it is filtered; its shape belongs to RFC 0104 (#1969).
 4. A type reified by `record_type`, `sum_type` or `newtype` is declared, for visibility, in the module that
    contains the reifier call, not in the module that applies the type function.
 
