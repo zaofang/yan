@@ -56,6 +56,8 @@ pub(crate) fn to_dyn(v: &Value) -> Val {
             ],
         ),
         Value::Secret(_) => Val::Variant(SECRET, vec![]),
+        // A zone is recorded as its ID; `env.local_zone` replay restores it.
+        Value::Zone(z) => Val::Variant(STR, vec![Val::Str(z.id().to_owned())]),
         Value::Duration(n) => nanos(*n, DURATION),
         Value::Instant(n) => nanos(*n, INSTANT),
         Value::Mono(n) => nanos(*n, MONO),
@@ -76,7 +78,7 @@ pub(crate) fn outcome(r: &Result<Value, Value>) -> Vec<u8> {
 
 /// The operations whose result is a handler: it has no recorded form, only the kind.
 pub(crate) fn is_handler_op(id: Id) -> bool {
-    matches!(id, STD_RAND_SPLIT | STD_LOG_SPAN)
+    matches!(id, STD_RAND_SPLIT | STD_LOG_SPAN | STD_ENV_ONLY)
 }
 
 /// The recorded result of a handler operation; replay hands back the replay handler instead.

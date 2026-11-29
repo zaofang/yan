@@ -37,6 +37,8 @@ pub enum Slot<'a> {
     StrDict(Vec<(&'a str, &'a str)>),
     /// `Option`: `Some(str)`, or `None` for no text.
     OptStr(Option<&'a str>),
+    /// `Option[Secret[str]]`: whether a secret is present; its content is never recorded.
+    OptSecret(bool),
     /// A failing `fs` operation: the `FsError` with its path and reason.
     FsErr(&'a str, &'a str),
     /// A `log` `Level` by its rank: `DebugLevel` to `ErrorLevel`.
@@ -99,6 +101,11 @@ impl Slot<'_> {
                         })
                         .collect(),
                 )],
+            ),
+            Slot::OptSecret(false) => data("None", vec![]),
+            Slot::OptSecret(true) => data(
+                "Some",
+                vec![("value", Val::Variant(crate::tracewire::SECRET, vec![]))],
             ),
             Slot::OptStr(None) => data("None", vec![]),
             Slot::OptStr(Some(s)) => data("Some", vec![("value", Slot::Str(s).to_dyn())]),
@@ -500,7 +507,7 @@ fn recording(h: i64) -> bool {
 }
 
 /// A hooked operation's argument, in order: kind 0 an int, 1 a `Str` block, 2 a `Duration` or
-/// 3 a `Mono` by its low word, 5 a `log` level's rank, 6 a `list[tuple[str, str]]` block, 7 a `list[int]` block, 8 a `bytearray` (recorded as the opaque `value`). Kind 4 follows a time argument with its high word, which must be
+/// 3 a `Mono` by its low word, 5 a `log` level's rank, 6 a `list[tuple[str, str]]` block, 7 a `list[int]` block, 8 a `bytearray` (recorded as the opaque `value`), 9 a `list[str]` block. Kind 4 follows a time argument with its high word, which must be
 /// the sign of the low one: the codec records 64-bit nanoseconds.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_arg(kind: i64, word: i64) {
@@ -546,6 +553,14 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
             5 => Slot::Level(w),
             // A `bytearray` argument: the codec records it as the opaque `value`.
             8 => Slot::Opaque,
+            // SAFETY: the lowering passes a `list[str]` block for kind 9.
+            9 => Slot::StrList(
+                unsafe { &*(w as *const List) }
+                    .data
+                    .iter()
+                    .map(|&p| name(p as *const String))
+                    .collect(),
+            ),
             // SAFETY: the lowering passes a `list[int]` block for kind 7.
             7 => Slot::IntList(
                 unsafe { &*(w as *const List) }
@@ -593,7 +608,7 @@ fn finish(h: i64, capability: *const String, op: *const String, r: Slot) {
 /// (`a` the block), 4 `str | None` (`a` the tag, `b` the block), 5 `Instant` or 6 `Mono` (`a` the
 /// low word, `b` the high), 7 `list[str]` (`a` the block), 8 `dict[str, str]` (`a` the block),
 /// 9 a failing `fs` operation (`a` the path block, `b` the reason block), 11 `bytes` (`a` the block),
-/// 12 a handler.
+/// 12 a handler, 13 `Secret[str] | None` (`a` whether present).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_end(
     h: i64,
@@ -611,6 +626,7 @@ pub extern "C" fn yan_rt_hook_end(
         // SAFETY: the lowering passes a `bytes` block.
         11 => Slot::Bytes(unsafe { &*(a as *const Vec<u8>) }),
         12 => Slot::Handler,
+        13 => Slot::OptSecret(a != 0),
         5 | 6 => {
             check_wide(b, a);
             if kind == 5 {
@@ -739,6 +755,12 @@ pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
                 }
                 _ => bad(),
             },
+            _ => bad(),
+        },
+        (12, Val::Variant(DATA, f)) => match &f[..] {
+            [Val::Str(n), Val::List(fs)] if n == "None" && fs.is_empty() => 0,
+            // A secret has no recorded content: a present one replays as the empty text.
+            [Val::Str(n), Val::List(_)] if n == "Some" => str_block("") as i64,
             _ => bad(),
         },
         _ => bad(),

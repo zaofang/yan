@@ -13,6 +13,7 @@ enum Arg {
     Level,
     StrPairs,
     IntList,
+    StrList,
     /// A `bytearray`: the codec records any non-scalar argument as the opaque `value`.
     Opaque,
 }
@@ -41,6 +42,11 @@ enum Res {
     /// `crypto_rand.fill_bytes`: unit, with the filled buffer recorded as the result and
     /// restored on replay.
     Fill,
+    /// `env.secret`: whether the secret is present; its content is never recorded, and replay
+    /// gives the empty text.
+    OptSecret,
+    /// `env.local_zone`: recorded as the zone's ID.
+    Zone,
 }
 
 /// Operations that carry their own hook (`metrics.*`, `rand.next_u64`).
@@ -62,6 +68,9 @@ fn table(id: registry::Id) -> Option<(&'static [Arg], Res)> {
         id::STD_IO_READ_ALL => (&[], Res::Str),
         id::STD_IO_READ_LINE => (&[], Res::OptStr),
         id::STD_ENV_VAR => (&[Str], Res::OptStr),
+        id::STD_ENV_SECRET => (&[Str], Res::OptSecret),
+        id::STD_ENV_LOCAL_ZONE => (&[], Res::Zone),
+        id::STD_ENV_ONLY => (&[StrList], Res::Handler),
         id::STD_FS_READ => (&[Str], Res::FsRead),
         id::STD_FS_LIST_DIR => (&[Str], Res::FsList),
         id::STD_LOG_EVENT => (&[Level, Str, StrPairs], Res::Unit),
@@ -146,6 +155,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Arg::Level => (5, vec![self.level(a)?]),
                 Arg::StrPairs => (6, vec![self.scalar1(a)?]),
                 Arg::IntList => (7, vec![self.scalar1(a)?]),
+                Arg::StrList => (9, vec![self.scalar1(a)?]),
                 Arg::Opaque => (8, vec![Operand::Int(0)]),
                 Arg::Int => (0, vec![self.scalar1(a)?]),
                 Arg::Str => (1, vec![self.scalar1(a)?]),
@@ -238,6 +248,16 @@ impl<'a, 'm> Fn<'a, 'm> {
                 });
                 return Ok(());
             }
+            Res::Zone => {
+                let Some(dst) = dst else {
+                    return unsupported("a replayed zone without a result");
+                };
+                let id = word(self, Ty::Ptr, 3);
+                let z = self.rt(RtFn::ZoneLookup, I64, vec![id.clone()]);
+                self.free(RtFn::StrFree, id);
+                self.copy_to(&dst.locals.clone(), vec![z]);
+                return Ok(());
+            }
             Res::Instant | Res::Mono => {
                 let Some(dst) = dst else {
                     return unsupported("a replayed time without a result");
@@ -284,11 +304,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.cur = join;
                 return Ok(());
             }
-            Res::OptStr => {
+            Res::OptStr | Res::OptSecret => {
                 let Some(dst) = dst else {
                     return unsupported("a replayed `str | None` without a result");
                 };
-                let p = word(self, Ty::Ptr, 4);
+                let p = word(self, Ty::Ptr, if res == Res::OptStr { 4 } else { 12 });
                 let none = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
                 let (e, o) = self.branch(none);
                 let join = self.block_new();
@@ -343,6 +363,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             (Res::Bytes, Some(d)) => (11, Operand::Local(d.locals[0]), zero),
             (Res::Fill, _) => (11, subject.expect("`fill_bytes` has its buffer"), zero),
             (Res::Handler, _) => (12, zero.clone(), zero),
+            (Res::Zone, Some(d)) => (3, Operand::Local(d.locals[0]), zero),
             (Res::Instant | Res::Mono, Some(d)) => (
                 if res == Res::Instant { 5 } else { 6 },
                 Operand::Local(d.locals[1]),
@@ -422,7 +443,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.cur = join;
                 return Ok(());
             }
-            (Res::OptStr, Some(d)) => {
+            (Res::OptStr | Res::OptSecret, Some(d)) => {
                 let (tag, at, _) = d.shape.variant("Some").expect("a variant of the sum");
                 let some = self.scalar_op(
                     ScalarOp::Eq,
@@ -431,7 +452,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                 );
                 let some =
                     self.scalar_op(ScalarOp::CtSelect, I64, vec![some, Operand::Int(1), zero]);
-                (4, some, Operand::Local(d.locals[at]))
+                if res == Res::OptSecret {
+                    (13, some, Operand::Int(0))
+                } else {
+                    (4, some, Operand::Local(d.locals[at]))
+                }
             }
             _ => return unsupported("a hooked operation without its result"),
         };
