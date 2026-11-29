@@ -6,7 +6,10 @@ use std::rc::Rc;
 use yan_core::ast::*;
 use yan_std::registry::{
     Id,
-    id::{STD_META_INFO, STD_META_NEWTYPE, STD_META_RECORD_TYPE, STD_META_SUM_TYPE},
+    id::{
+        STD_META_CONST_ITEM, STD_META_DERIVED_IMPL, STD_META_INFO, STD_META_NEWTYPE,
+        STD_META_RECORD_TYPE, STD_META_SUM_TYPE, STD_META_TYPE_ITEM,
+    },
 };
 
 use crate::bind::Bind;
@@ -22,6 +25,18 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_META_NEWTYPE,
         Bind::Plain(|a| reify(a, Reifier::Newtype)),
+    ),
+    (
+        STD_META_TYPE_ITEM,
+        Bind::Plain(|a| decl("type", &["ty"], a)),
+    ),
+    (
+        STD_META_CONST_ITEM,
+        Bind::Plain(|a| decl("const", &["name", "value", "ty"], a)),
+    ),
+    (
+        STD_META_DERIVED_IMPL,
+        Bind::Plain(|a| decl("impl", &["tr", "ty"], a)),
     ),
 ];
 
@@ -550,4 +565,66 @@ fn reify(args: &[Value], how: Reifier) -> R<Value> {
         ty,
         types: Rc::new(types),
     })))
+}
+
+/// A `Decl` (RFC 0104 D3): its kind and the constructor's arguments. `const_item` gets the
+/// handle of its type argument as a last argument from the compiler.
+fn decl(kind: &str, names: &[&str], args: &[Value]) -> R<Value> {
+    if args.len() != names.len() {
+        return unsupported(format!("a `{kind}` `Decl` without its arguments"));
+    }
+    let mut fields = vec![("kind", s(kind))];
+    fields.extend(names.iter().copied().zip(args.iter().cloned()));
+    Ok(data("Decl", fields))
+}
+
+/// The items a stage-0 `list[Decl]` adds, in order; none when `v` is not such a list. A `Decl`
+/// that no constructor built is `Forged`.
+pub(crate) fn decls(v: &Value) -> Option<Vec<crate::DeclOut>> {
+    let Value::List(xs) = v else { return None };
+    if xs.is_empty()
+        || !xs
+            .iter()
+            .all(|x| matches!(x, Value::Data { name, .. } if &**name == "Decl"))
+    {
+        return None;
+    }
+    let handle = |x: &Value, f: &str| match field(x, f) {
+        Some(Value::Type(h)) => Some(h.clone()),
+        _ => None,
+    };
+    Some(
+        xs.iter()
+            .map(|x| {
+                let kind = text(field(x, "kind"));
+                match kind.as_deref() {
+                    Some("type") => handle(x, "ty")
+                        .and_then(|h| reified(&Value::Type(h)))
+                        .map(crate::DeclOut::Type),
+                    Some("impl") => {
+                        handle(x, "tr")
+                            .zip(handle(x, "ty"))
+                            .map(|(tr, ty)| crate::DeclOut::Impl {
+                                tr: tr.ty.clone(),
+                                ty: ty.ty.clone(),
+                            })
+                    }
+                    Some("const") => text(field(x, "name"))
+                        .zip(handle(x, "ty"))
+                        .zip(field(x, "value"))
+                        .map(|((name, ty), value)| crate::DeclOut::Const {
+                            name,
+                            ty: ty.ty.clone(),
+                            value: match crate::materialize(value) {
+                                crate::Stage0::Value(c) => Ok(c),
+                                crate::Stage0::NotMaterializable(k) => Err(k),
+                                _ => Err("this value"),
+                            },
+                        }),
+                    _ => None,
+                }
+                .unwrap_or(crate::DeclOut::Forged)
+            })
+            .collect(),
+    )
 }

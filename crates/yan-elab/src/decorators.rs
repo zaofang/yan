@@ -10,7 +10,7 @@ use crate::ty::Ty;
 use crate::{Cx, Globals, R, ffi, lower, unsupported};
 
 /// std traits with a `derived` body (10.4); `From` derives on sums (R432).
-const DERIVABLE: [&str; 9] = [
+pub(crate) const DERIVABLE: [&str; 9] = [
     "Eq", "Ord", "Hash", "Show", "Default", "Wire", "Num", "From", "Cli",
 ];
 /// Derives whose fields must implement the trait too (E282).
@@ -260,6 +260,8 @@ pub(crate) fn check(
             "deprecated" | "inline" | "limit" | "test_support" => {}
             "capability" if matches!(it.kind, j::ItemKind::Trait(_)) => {}
             "output_only" => output_only(it, cx),
+            // Read when attribute functions are applied (`attrfn`).
+            "attribute" if matches!(it.kind, j::ItemKind::Func(_)) => {}
             // Read with `@derive(Cli)` (RFC 0019 D14).
             "help" if g.clis.contains_key(&item) => {}
             "help" => cx.err(
@@ -570,8 +572,13 @@ fn reentrant(it: &j::Item, cx: &mut Cx) {
 }
 
 /// Decorators sit on the lines just above their item, one per line.
-fn decorator_span(it: &j::Item, k: usize) -> Span {
-    let line = it.span.line - (it.decorators.len() - k) as u32;
+pub(crate) fn decorator_span(it: &j::Item, k: usize) -> Span {
+    // A Yan item's span starts at its first attribute; a Yan Agent item's at the declaration.
+    let line = if it.span.line < it.name_span.line {
+        it.span.line + k as u32
+    } else {
+        it.name_span.line - (it.decorators.len() - k) as u32
+    };
     Span {
         line,
         col: 1,

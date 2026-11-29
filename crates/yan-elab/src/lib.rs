@@ -7,6 +7,7 @@
 mod access;
 mod accuracy;
 mod affine;
+mod attrfn;
 mod bounds;
 mod calls;
 mod chan_names;
@@ -499,11 +500,18 @@ impl Globals {
     }
 
     /// A type expression read as a stage-0 handle (10.4): a type, or a trait of the module.
+    /// Whether `f` gives a `Type` or `Decl`s, so it runs only at stage 0 (10.4, RFC 0104).
+    pub(crate) fn stage0_fn(&self, f: &str) -> bool {
+        self.fns.get(f).is_some_and(|s| {
+            s.ret == Ty::Type || s.ret == Ty::List(Box::new(Ty::Data("Decl".into())))
+        })
+    }
+
     pub(crate) fn handle(&self, t: &j::Type, cx: &mut Cx, span: Span) -> R<y::TArg> {
         if let j::Type::Named { path, args } = t
             && let [n] = path.as_slice()
             && args.is_empty()
-            && self.traits.contains_key(n)
+            && (self.traits.contains_key(n) || decorators::DERIVABLE.contains(&n.as_str()))
         {
             return Ok(y::TArg::Type(y::Type::Named(y::Named {
                 path: path.clone(),
@@ -756,6 +764,8 @@ pub fn elaborate_pkg(
     let reified_broken = reify::expand(&mut m, &mut cx)?;
     let mut expanded = typefn::expand(&mut m, &mut cx)?;
     expanded.broken.extend(reified_broken);
+    attrfn::surface(&m, &mut cx);
+    attrfn::expand(&mut m, &mut cx)?;
     if let Some(caps) = manifest.as_ref().and_then(|p| p.capabilities.as_ref()) {
         desugar::ceiling(&m, caps, &mut cx);
     }

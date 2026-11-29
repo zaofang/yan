@@ -489,6 +489,12 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1150 | `replay(trace, live: [h, ...])` names capability handles in scope; an operation of a named capability runs on its own handler and the trace's entries of that capability are skipped, so the other operations replay in order, on both backends; a text element is E201 (RFC 0102 D1, D2) | 7.6, 10.5 |
 | R1151 | field modifier: a field of a Yan Agent class or of a Yan declared record may be written `pub` or `pkg` before its name, `pkg` soft as in R1069; a variant field, and in Yan a field of a record type in type position, takes none and writing one is E100 (RFC 0103 D1, stage 1a, #2015) | 13.2, 14.1, 15.2, 15.3 |
 | R1152 | a field modifier is the `Vis` of the Yan Core field and an unmarked field has none; both canonical forms print it as written and projection between Yan Agent and Yan keeps it in both directions (RFC 0103 D1, stage 1a, #2015) | 14.1, 15.3, 16.3 |
+| R1153 | `Decl` is opaque, built by `type_item`, `const_item` and `derived_impl`; an impl's bodies come only from a `derived` body, and no value denotes an extern item, export, removal or rewrite (RFC 0104 D3) | 10.4, 17.3 |
+| R1154 | an attribute application is one stage-0 call on the declaration as written; results are the union over applications, order-independent; no attribute function runs on a generated item; generated items join the declaration's module with its visibility and are checked like written ones (E265, E220 at the application); `info` in the function has its own module's access (RFC 0104 D4) | 10.4 |
+| R1155 | E266 at the application: an item named as the declaration, a `derived_impl` for a type that is neither the declaration nor one the call reified, a reified type carrying a built-in attribute or an attribute function (RFC 0104 D5) | 10.4, 25 |
+| R1156 | attribute functions are defined in Yan Core and Yan and applied in every surface; a Yan Agent function marked `@attribute` is E283 (RFC 0104 D6) | 10.4, 14, 25 |
+| R1157 | `DeclInfo` is `name`, `module` and `subject`; `Subject` is `Type(ty)` for a record, sum, newtype or trait and `Fn(sig)` for a function, reusing `Type` and `FnInfo`; an attribute function applied to any other declaration is E289 (RFC 0104 D1) | 10.4, 17.3, 25 |
+| R1158 | attribute arguments are the parameters after `DeclInfo`: `@f(args)` calls `f(d, args)` at stage 0, checked as any call, defaults included; a function marked `@attribute` that is not `Fn(DeclInfo, ...) -> List[Decl]` is E288 (RFC 0104 D2) | 10.4, 25 |
 
 <!-- /rows -->
 

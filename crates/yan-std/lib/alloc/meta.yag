@@ -106,3 +106,31 @@ pub def sum_type(s: SumInfo) -> Type: ...
 @intrinsic
 @since("1.0")
 pub def newtype(n: NewtypeInfo) -> Type: ...
+
+@since("1.0")
+@non_exhaustive
+pub type Subject = Type(ty: Type) | Fn(sig: FnInfo)
+
+@since("1.0")
+pub class DeclInfo:
+    name: str
+    module: str
+    subject: Subject
+
+@since("1.0")
+pub class Decl:
+    """An item an attribute function adds (10.4, RFC 0104 D3). Opaque: built by `type_item`,
+    `const_item` and `derived_impl` only."""
+    kind: str
+
+@intrinsic
+@since("1.0")
+pub def type_item(t: Type) -> Decl: ...
+
+@intrinsic
+@since("1.0")
+pub def const_item[T](name: str, value: T) -> Decl: ...
+
+@intrinsic
+@since("1.0")
+pub def derived_impl(tr: Type, ty: Type) -> Decl: ...

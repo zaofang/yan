@@ -2410,3 +2410,33 @@ sections = "13.2, 14.1, 15.2, 15.3"
 rows = "R1152"
 topic = "a field modifier is the `Vis` of the Yan Core field and an unmarked field has none; both canonical forms print it as written and projection between Yan Agent and Yan keeps it in both directions (RFC 0103 D1, stage 1a, #2015)"
 sections = "14.1, 15.3, 16.3"
+
+[[entry]]
+rows = "R1153"
+topic = "`Decl` is opaque, built by `type_item`, `const_item` and `derived_impl`; an impl's bodies come only from a `derived` body, and no value denotes an extern item, export, removal or rewrite (RFC 0104 D3)"
+sections = "10.4, 17.3"
+
+[[entry]]
+rows = "R1154"
+topic = "an attribute application is one stage-0 call on the declaration as written; results are the union over applications, order-independent; no attribute function runs on a generated item; generated items join the declaration's module with its visibility and are checked like written ones (E265, E220 at the application); `info` in the function has its own module's access (RFC 0104 D4)"
+sections = "10.4"
+
+[[entry]]
+rows = "R1155"
+topic = "E266 at the application: an item named as the declaration, a `derived_impl` for a type that is neither the declaration nor one the call reified, a reified type carrying a built-in attribute or an attribute function (RFC 0104 D5)"
+sections = "10.4, 25"
+
+[[entry]]
+rows = "R1156"
+topic = "attribute functions are defined in Yan Core and Yan and applied in every surface; a Yan Agent function marked `@attribute` is E283 (RFC 0104 D6)"
+sections = "10.4, 14, 25"
+
+[[entry]]
+rows = "R1157"
+topic = "`DeclInfo` is `name`, `module` and `subject`; `Subject` is `Type(ty)` for a record, sum, newtype or trait and `Fn(sig)` for a function, reusing `Type` and `FnInfo`; an attribute function applied to any other declaration is E289 (RFC 0104 D1)"
+sections = "10.4, 17.3, 25"
+
+[[entry]]
+rows = "R1158"
+topic = "attribute arguments are the parameters after `DeclInfo`: `@f(args)` calls `f(d, args)` at stage 0, checked as any call, defaults included; a function marked `@attribute` that is not `Fn(DeclInfo, ...) -> List[Decl]` is E288 (RFC 0104 D2)"
+sections = "10.4, 25"

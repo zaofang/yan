@@ -465,6 +465,10 @@ fn words(m: &j::Module) -> HashSet<String> {
     if w.contains("Remote") || w.contains("RemoteError") || w.contains("Group") {
         w.insert("cluster".into());
     }
+    // A `DeclInfo` reaches the reflection records through `Subject` (RFC 0104 D1).
+    if w.contains("DeclInfo") {
+        w.insert("meta".into());
+    }
     // A std alias names its members.
     for (name, ts) in &STD.aliases {
         if w.contains(name) {
