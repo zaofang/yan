@@ -18284,6 +18284,25 @@
    }
   },
   {
+   "path": "semver/add_first_private_record_field",
+   "kind": "semver",
+   "milestone": "M2a",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1165"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": "R1165",
+    "bump": "major",
+    "note": "the first field that is not pub, even with a default, takes the record's literal away from dependents: major, where a later one is a patch"
+   }
+  },
+  {
    "path": "semver/add_item",
    "kind": "semver",
    "milestone": "M2a",
@@ -19001,13 +19020,13 @@
     "10.4"
    ],
    "rows": [
-    "R1165"
+    "R1166"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "10.4",
-    "rows": "R1165",
+    "rows": "R1166",
     "note": "a Yan Agent module applies attribute functions a Yan sibling defines, by path and through a pub use: the constants, the newtype and the Eq impls they add are the module's own (RFC 0104 D6)",
     "command": [
      "check"
@@ -19022,13 +19041,13 @@
     "10.4"
    ],
    "rows": [
-    "R1166"
+    "R1167"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "10.4",
-    "rows": "R1166",
+    "rows": "R1167",
     "note": "what an application adds beside a declaration is named from another module through the declaration's module: the constant, the newtype and the Eq impl of shapes.Rect (RFC 0104 D4)",
     "command": [
      "check"
@@ -19809,13 +19828,13 @@
     "10.4"
    ],
    "rows": [
-    "R1165"
+    "R1166"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "10.4",
-    "rows": "R1165",
+    "rows": "R1166",
     "note": "an attribute function is named under the visibility rules: applying a private one of a sibling module is E287 at the application",
     "command": [
      "check"
@@ -19832,13 +19851,13 @@
     "10.4"
    ],
    "rows": [
-    "R1166"
+    "R1167"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "10.4",
-    "rows": "R1166",
+    "rows": "R1167",
     "note": "a generated item has its declaration's visibility: the constant an application adds beside a private type of a sibling module is E287 where it is named",
     "command": [
      "check"

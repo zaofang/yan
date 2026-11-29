@@ -2468,8 +2468,13 @@ sections = "3.5"
 
 [[entry]]
 rows = "R1164"
-topic = "a record field that is not `pub` is outside the exported API: adding, removing or retyping one is a patch, and R1134 binds only the `pub` fields of a `pub` record (RFC 0103 D1.5, #2016)"
+topic = "a record field that is not `pub` is outside the exported API: adding, removing or retyping one is a patch, the first one aside (R1165), and R1134 binds only the `pub` fields of a `pub` record (RFC 0103 D1.5, #2016)"
 sections = "3.5, 20.6"
+
+[[entry]]
+rows = "R1165"
+topic = "adding a field that is not `pub` to a `pub` record all of whose fields were `pub` is major, with or without a default or `@non_exhaustive`: a literal names every field (R1160), so dependents lose the record's literal; later fields that are not `pub` stay a patch (amends RFC 0103 D1.5, lead decision 2026-11-29, #2026)"
+sections = "20.6"
 
 [[entry]]
 rows = "R1166"
