@@ -10,6 +10,9 @@ enum Arg {
     Str,
     Duration,
     Mono,
+    Level,
+    StrPairs,
+    IntList,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -52,6 +55,7 @@ fn table(id: registry::Id) -> Option<(&'static [Arg], Res)> {
         id::STD_ENV_VAR => (&[Str], Res::OptStr),
         id::STD_FS_READ => (&[Str], Res::FsRead),
         id::STD_FS_LIST_DIR => (&[Str], Res::FsList),
+        id::STD_LOG_EVENT => (&[Level, Str, StrPairs], Res::Unit),
         id::STD_ENV_ARGS => (&[], Res::StrList),
         id::STD_ENV_VARS => (&[], Res::StrDict),
         id::STD_TIME_NOW => (&[], Res::Instant),
@@ -88,7 +92,21 @@ impl<'a, 'm> Fn<'a, 'm> {
             None => Operand::Int(0),
         };
         let args = Self::value_args(c)?;
-        let hook = table(id).filter(|(k, res)| {
+        let listed = match (id, args.as_slice()) {
+            (id::STD_RAND_CHOICE | id::STD_RAND_SHUFFLE, [(_, xs)]) => {
+                let (_, shape) = self.atom_any(xs)?;
+                matches!(&shape, Shape::List(e) if matches!(**e, Shape::Scalar(I64))).then_some((
+                    &[Arg::IntList][..],
+                    if id == id::STD_RAND_CHOICE {
+                        Res::Int
+                    } else {
+                        Res::Unit
+                    },
+                ))
+            }
+            _ => None,
+        };
+        let hook = listed.or_else(|| table(id)).filter(|(k, res)| {
             k.len() == args.len()
                 && (dst.is_some() || matches!(res, Res::Unit | Res::Int | Res::Bool | Res::Float))
         });
@@ -106,6 +124,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         for ((_, a), k) in args.iter().zip(kinds) {
             let (kind, words) = match k {
+                Arg::Level => (5, vec![self.level(a)?]),
+                Arg::StrPairs => (6, vec![self.scalar1(a)?]),
+                Arg::IntList => (7, vec![self.scalar1(a)?]),
                 Arg::Int => (0, vec![self.scalar1(a)?]),
                 Arg::Str => (1, vec![self.scalar1(a)?]),
                 Arg::Duration => (2, self.time_words(a)?),

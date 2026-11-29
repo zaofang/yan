@@ -10,8 +10,8 @@ use crate::abi::{List, leak, str_block, str_list};
 use crate::actor::unsupported;
 use crate::map::{Map, yan_rt_map_push};
 use crate::tracewire::{
-    BOOL, BYTES, DATA, DICT, DURATION, FLOAT, INSTANT, INT, LIST, MONO, STR, UNIT, WIDE, digest,
-    from_outcome, outcome,
+    BOOL, BYTES, DATA, DICT, DURATION, FLOAT, INSTANT, INT, LIST, MONO, STR, TUPLE, UNIT, WIDE,
+    digest, from_outcome, outcome,
 };
 use crate::wire::Val;
 
@@ -39,7 +39,15 @@ pub enum Slot<'a> {
     OptStr(Option<&'a str>),
     /// A failing `fs` operation: the `FsError` with its path and reason.
     FsErr(&'a str, &'a str),
+    /// A `log` `Level` by its rank: `DebugLevel` to `ErrorLevel`.
+    Level(i64),
+    /// A `list[tuple[str, str]]`.
+    StrPairs(Vec<(String, String)>),
+    /// A `list[int]`.
+    IntList(Vec<i64>),
 }
+
+const LEVELS: [&str; 4] = ["DebugLevel", "InfoLevel", "WarnLevel", "ErrorLevel"];
 
 fn data(name: &str, fields: Vec<(&str, Val)>) -> Val {
     Val::Variant(
@@ -90,6 +98,29 @@ impl Slot<'_> {
             ),
             Slot::OptStr(None) => data("None", vec![]),
             Slot::OptStr(Some(s)) => data("Some", vec![("value", Slot::Str(s).to_dyn())]),
+            Slot::IntList(xs) => Val::Variant(
+                LIST,
+                vec![Val::List(
+                    xs.iter().map(|x| Slot::Int(*x).to_dyn()).collect(),
+                )],
+            ),
+            Slot::Level(r) => data(LEVELS[(*r as usize).min(3)], vec![]),
+            Slot::StrPairs(kv) => Val::Variant(
+                LIST,
+                vec![Val::List(
+                    kv.iter()
+                        .map(|(k, v)| {
+                            Val::Variant(
+                                TUPLE,
+                                vec![Val::List(vec![
+                                    Slot::Str(k).to_dyn(),
+                                    Slot::Str(v).to_dyn(),
+                                ])],
+                            )
+                        })
+                        .collect(),
+                )],
+            ),
             Slot::FsErr(path, reason) => data(
                 "FsError",
                 vec![
@@ -463,7 +494,7 @@ fn recording(h: i64) -> bool {
 }
 
 /// A hooked operation's argument, in order: kind 0 an int, 1 a `Str` block, 2 a `Duration` or
-/// 3 a `Mono` by its low word. Kind 4 follows a time argument with its high word, which must be
+/// 3 a `Mono` by its low word, 5 a `log` level's rank, 6 a `list[tuple[str, str]]` block, 7 a `list[int]` block. Kind 4 follows a time argument with its high word, which must be
 /// the sign of the low one: the codec records 64-bit nanoseconds.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_arg(kind: i64, word: i64) {
@@ -504,6 +535,17 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
             1 => Slot::Str(name(w as *const String)),
             2 => Slot::Duration(w),
             3 => Slot::Mono(w),
+            // SAFETY: the lowering passes a `list[tuple[str, str]]` block for kind 6.
+            6 => Slot::StrPairs(unsafe { crate::loghandler::pairs(w as *const List) }),
+            5 => Slot::Level(w),
+            // SAFETY: the lowering passes a `list[int]` block for kind 7.
+            7 => Slot::IntList(
+                unsafe { &*(w as *const List) }
+                    .data
+                    .iter()
+                    .map(|&x| x as i64)
+                    .collect(),
+            ),
             _ => Slot::Int(w),
         })
         .collect();
