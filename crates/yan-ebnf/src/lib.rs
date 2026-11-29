@@ -2,7 +2,9 @@
 //! text emitters for constrained decoding (21.3): GBNF, XGrammar EBNF and llguidance Lark. Each
 //! surface (Yan Agent, Yan) supplies its EBNF text, its token classes and its lexical rules.
 
+pub mod chart;
 pub mod checks;
+pub use chart::{Chart, Table};
 use std::collections::{HashMap, HashSet};
 
 /// Indentation levels the text grammars unroll; deeper nesting is not generatable.
@@ -48,6 +50,7 @@ pub enum Expr {
 
 /// One lexer token as the recognizer sees it: its literal spelling, if it has one, and the
 /// terminal classes it belongs to.
+#[derive(Clone)]
 pub struct Tk {
     pub lit: Option<String>,
     pub terms: Vec<Term>,
@@ -392,65 +395,12 @@ impl Recognizer {
 
     fn check(&self, src: &str, tokens: fn(&str) -> Option<Vec<Tk>>) -> Result<(), usize> {
         let toks = tokens(src).ok_or(0usize)?;
-        type Item = (usize, usize, usize);
-        let mut sets: Vec<Vec<Item>> = Vec::with_capacity(toks.len() + 1);
-        let mut seen: Vec<HashSet<Item>> = Vec::new();
-        let add = |sets: &mut Vec<Vec<Item>>, seen: &mut Vec<HashSet<Item>>, k: usize, it: Item| {
-            if seen[k].insert(it) {
-                sets[k].push(it);
-            }
-        };
-        sets.push(Vec::new());
-        seen.push(HashSet::new());
-        for &p in &self.by_lhs[0] {
-            add(&mut sets, &mut seen, 0, (p, 0, 0));
+        let mut chart = Chart::new(self);
+        match toks.iter().position(|t| !chart.push(t)) {
+            Some(k) => Err(k),
+            None if chart.complete() => Ok(()),
+            None => Err(toks.len()),
         }
-        for k in 0..=toks.len() {
-            let mut j = 0;
-            while j < sets[k].len() {
-                let (p, dot, origin) = sets[k][j];
-                j += 1;
-                match self.prods[p].rhs.get(dot) {
-                    Some(Sym::N(x)) => {
-                        for &q in &self.by_lhs[*x] {
-                            add(&mut sets, &mut seen, k, (q, 0, k));
-                        }
-                        if self.nullable[*x] {
-                            add(&mut sets, &mut seen, k, (p, dot + 1, origin));
-                        }
-                    }
-                    Some(sym) => {
-                        if let Some(t) = toks.get(k)
-                            && matches(sym, t)
-                        {
-                            if sets.len() == k + 1 {
-                                sets.push(Vec::new());
-                                seen.push(HashSet::new());
-                            }
-                            add(&mut sets, &mut seen, k + 1, (p, dot + 1, origin));
-                        }
-                    }
-                    None => {
-                        let lhs = self.prods[p].lhs;
-                        let mut m = 0;
-                        while m < sets[origin].len() {
-                            let (p2, d2, o2) = sets[origin][m];
-                            m += 1;
-                            if self.prods[p2].rhs.get(d2) == Some(&Sym::N(lhs)) {
-                                add(&mut sets, &mut seen, k, (p2, d2 + 1, o2));
-                            }
-                        }
-                    }
-                }
-            }
-            if sets.len() == k + 1 && k < toks.len() {
-                return Err(k);
-            }
-        }
-        let done = sets[toks.len()].iter().any(|&(p, dot, origin)| {
-            origin == 0 && self.prods[p].lhs == 0 && dot == self.prods[p].rhs.len()
-        });
-        if done { Ok(()) } else { Err(toks.len()) }
     }
 }
 
