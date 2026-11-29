@@ -457,9 +457,12 @@ pub(crate) fn compile(m: &Module) -> Program {
             ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => {
                 let id = g.codes.len();
                 g.codes.push(None);
-                g.fns.insert(f.path.join("."), id);
                 if let ItemKind::Inst(i) = &item.kind {
                     g.fns.insert(instance_key(&f.path, &i.args), id);
+                    // An instance beside its own function (4.6) does not take its name.
+                    g.fns.entry(f.path.join(".")).or_insert(id);
+                } else {
+                    g.fns.insert(f.path.join("."), id);
                 }
                 g.pending.push((id, f.path.join("."), f, ih));
             }

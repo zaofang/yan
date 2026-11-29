@@ -50,6 +50,15 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(true)
     }
 
+    pub(super) fn replay_failure(ret: &Shape) -> bool {
+        matches!(ret.variant("Err"), Some((_, _, efs)) if matches!(&efs[0].1, Shape::Rec(n, _) if n == "ReplayDiverged"))
+    }
+
+    pub(super) fn is_cap_op(c: &y::Call) -> bool {
+        registry::id(&c.path.join("."))
+            .is_some_and(|id| registry::entry(id).effect == registry::Effect::Cap)
+    }
+
     /// After a hooked operation: when `status` says that the replay diverged, fail
     /// `ReplayDiverged` from a function that declares it, else panic.
     pub(super) fn replay_check(&mut self, status: Operand) {
@@ -58,7 +67,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.cur = bad;
         let mine = self.sig(self.me as FuncId).ret.clone();
         match mine.variant("Err") {
-            Some((_, _, efs)) if matches!(&efs[0].1, Shape::Rec(n, _) if n == "ReplayDiverged") => {
+            Some((_, _, efs)) if Self::replay_failure(&mine) => {
                 let e = efs[0].1.clone();
                 let ev: Vec<Operand> = (0..4)
                     .map(|part| {
@@ -66,7 +75,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                         self.rt(RtFn::ReplayDiv, ty, vec![Operand::Int(part)])
                     })
                     .collect();
-                self.unwind(&[], Some((&e, &ev)));
+                let drops = self.replay_drops.clone();
+                self.unwind(&drops, Some((&e, &ev)));
                 self.ret(Self::variant_value(&mine, "Err", ev));
             }
             _ => self.finish(Term::Panic("diverged")),

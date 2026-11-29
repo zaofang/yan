@@ -488,6 +488,14 @@ impl Lower<'_, '_, '_> {
             K::Call(f, args) => {
                 let (r, t, fail) = self.call_expr(f, args, at, want)?;
                 match (fail, r) {
+                    (None, Rhs::Call(c)) if self.replay_hook(&c) => (
+                        Rhs::Propagate {
+                            call: c,
+                            via: None,
+                            drops: Vec::new(),
+                        },
+                        t,
+                    ),
                     (None, r) => (r, t),
                     (Some(fl), Rhs::Call(c)) => match want {
                         Some(w @ Ty::Result(..)) => {

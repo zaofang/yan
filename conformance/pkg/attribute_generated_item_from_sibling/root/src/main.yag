@@ -1,0 +1,4 @@
+pub def main() -> None uses io:
+    io.print(shapes.rect_tag)
+    io.print(str(shapes.Rect(w=1, h=2) == shapes.Rect(w=1, h=3)))
+    io.print(str(shapes.RectId(7) == shapes.RectId(7)))
