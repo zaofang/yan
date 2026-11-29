@@ -308,6 +308,23 @@ fn load_ordered(db: &dyn Db, file: SourceFile, reverse: bool) -> Result<Loaded, 
     })
 }
 
+/// Whether `path` is a `src/` module of a library package: one with a `lib` module and neither a
+/// `main` module nor a `bin/` root (8.1, W834).
+fn is_library(p: &Package, path: &std::path::Path) -> bool {
+    use layout::Root;
+    let has = |name: &str| {
+        p.modules
+            .iter()
+            .any(|m| m.root == Root::Src && m.path == [name])
+    };
+    has("lib")
+        && !has("main")
+        && p.modules.iter().all(|m| m.root != Root::Bin)
+        && p.modules
+            .iter()
+            .any(|m| m.root == Root::Src && m.file == path)
+}
+
 /// The shared IR to Yan Core, for both surfaces; `diags` are the front end's warnings.
 fn elaborate(db: &dyn Db, file: SourceFile, m: &yan_hir::Module, diags: Vec<Diagnostic>) -> Loaded {
     let path = file.path(db);
@@ -326,6 +343,7 @@ fn elaborate(db: &dyn Db, file: SourceFile, m: &yan_hir::Module, diags: Vec<Diag
         ),
         untrusted: settings.untrusted(db),
         tools: settings.tools(db),
+        library: pkg.is_some_and(|p| is_library(p, path)),
     };
     let name = path.display().to_string();
     let modules = pkg

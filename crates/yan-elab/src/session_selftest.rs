@@ -14,6 +14,7 @@ fn diags(src: &str) -> (Globals, Vec<Diagnostic>) {
         release: false,
         yn: false,
         ffi: false,
+        library: false,
         untrusted: false,
         previews: Vec::new(),
         diags: Vec::new(),

@@ -203,7 +203,7 @@ E905 = "crates/yan-elab/src/lower/calls.rs"
 E906 = "crates/yan-elab/src/ffi.rs"
 E907 = "crates/yan-elab/src/ffi.rs"
 E908 = "crates/yan-elab/src/decorators.rs"
-E909 = { unimplemented = "#825" }
+E909 = "crates/yan-elab/src/exports.rs"
 E910 = "crates/yan-elab/src/lower/calls.rs"
 E911 = "crates/yan-elab/src/lower/calls.rs"
 E912 = "crates/yan-elab/src/lower/rhs.rs"
@@ -220,7 +220,7 @@ V402 = { unimplemented = "#825" }
 W014 = "crates/yan-cli/src/semver.rs"
 W111 = "crates/yan-yag/src/parser.rs"
 W420 = { unimplemented = "#825" }
-W801 = { unimplemented = "#825" }
+W801 = "crates/yan-elab/src/confusable.rs"
 W803 = "crates/yan-elab/src/lower/std_calls.rs"
 W805 = "crates/yan-elab/src/lib.rs"
 W806 = "crates/yan-cli/src/mcp.rs"
@@ -230,7 +230,7 @@ W810 = "crates/yan-elab/src/decorators.rs"
 W811 = "crates/yan-elab/src/lower/matching.rs"
 W812 = "crates/yan-elab/src/lower.rs"
 W813 = "crates/yan-elab/src/lib.rs"
-W814 = { unimplemented = "#825" }
+W814 = "crates/yan-elab/src/spin.rs"
 W815 = "crates/yan-elab/src/lower/calls.rs"
 W816 = "crates/yan-elab/src/lower/stmt_form.rs"
 W817 = "crates/yan-elab/src/lower/arith.rs"
@@ -245,7 +245,7 @@ W830 = "crates/yan-elab/src/lib.rs"
 W831 = "crates/yan-db/src/docs.rs"
 W832 = "crates/yan-db/src/docs.rs"
 W833 = "crates/yan-db/src/docs.rs"
-W834 = { unimplemented = "#825" }
+W834 = "crates/yan-elab/src/exports.rs"
 W840 = "crates/yan-elab/src/lower/rhs.rs"
 W841 = { unimplemented = "#825" }
 W843 = { unimplemented = "#825" }

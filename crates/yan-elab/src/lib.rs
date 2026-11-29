@@ -8,10 +8,12 @@ mod access;
 mod accuracy;
 mod affine;
 mod attrfn;
+mod blocks;
 mod bounds;
 mod calls;
 mod chan_names;
 mod cli;
+mod confusable;
 mod consttime;
 mod copy_out;
 mod cost;
@@ -22,6 +24,7 @@ mod coverage;
 mod csvwire;
 mod decorators;
 mod desugar;
+mod exports;
 mod ffi;
 mod guard;
 mod jsonwire;
@@ -33,6 +36,7 @@ mod profile;
 mod reify;
 mod s0caps;
 mod session;
+mod spin;
 mod stage0;
 mod stdlib;
 mod tools;
@@ -71,6 +75,8 @@ pub struct Options {
     /// The module is served by `yan mcp package`: its public functions carry tool schemas
     /// (RFC 0062).
     pub tools: bool,
+    /// The module belongs to a library package (W834).
+    pub library: bool,
 }
 
 /// A construct the elaborator does not lower yet, at the innermost statement or expression
@@ -358,6 +364,7 @@ pub(crate) struct Cx<'s> {
     pub release: bool,
     pub yn: bool,
     pub ffi: bool,
+    pub library: bool,
     pub untrusted: bool,
     /// The previews the package opts into (20.6).
     pub previews: Vec<String>,
@@ -748,6 +755,7 @@ pub fn elaborate_pkg(
         release: opts.release,
         yn: opts.yn,
         ffi: opts.ffi,
+        library: opts.library,
         untrusted: opts.untrusted,
         previews: Vec::new(),
         diags: Vec::new(),
@@ -1019,6 +1027,10 @@ pub fn elaborate_pkg(
         }
     }
     profile::check(&m.items, profile.as_deref(), &mut cx);
+    exports::duplicates(&m.items, &mut cx);
+    exports::library_error(&m.items, &mut cx);
+    confusable::check(&m.items, &mut cx);
+    spin::check(&m.items, &mut cx);
     items.extend(stdlib::lower(&g, &std_fns)?);
     items.extend(g.generated.take());
     for it in &m.items {
@@ -2046,6 +2058,8 @@ mod auto_traits_selftest;
 #[cfg(test)]
 mod supervisor_selftest;
 
+#[cfg(test)]
+mod lints_selftest;
 #[cfg(test)]
 mod selftest;
 

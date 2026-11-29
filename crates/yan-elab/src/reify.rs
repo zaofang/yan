@@ -324,6 +324,7 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         ffi: cx.ffi,
         untrusted: cx.untrusted,
         tools: false,
+        library: cx.library,
     };
     let (core, _, diags) = crate::elaborate_in(cx.file, cx.src, &pre, opts, None)?;
     let errors: Vec<_> = diags
