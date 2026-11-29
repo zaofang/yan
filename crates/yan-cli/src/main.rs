@@ -1417,6 +1417,16 @@ fn check(
     // A module of another package that a checked file names is judged by its own package's
     // manifest and ceiling; only its errors are reported here.
     let opened: Vec<_> = files.iter().filter_map(|f| db.open(f).ok()).collect();
+    for f in &opened {
+        for d in yan_db::export_collisions(&db, *f) {
+            if !diags
+                .iter()
+                .any(|x| x.code == d.code && x.file == d.file && x.span == d.span)
+            {
+                diags.push(d);
+            }
+        }
+    }
     let named: Vec<_> = opened
         .iter()
         .flat_map(|f| yan_db::dependency_modules(&db, *f))
