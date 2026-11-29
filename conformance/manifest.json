@@ -15527,6 +15527,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_proc_run.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0 b'git 2' 3 99 b'not in fake_proc'\n0 b'git 2' 3 99 b'not in fake_proc'\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/stage0/ffi/extern_scalar_calls.yn",
    "kind": "run",
    "milestone": "M3",
