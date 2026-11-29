@@ -309,6 +309,10 @@ pub enum RtFn {
     FsListDir,
     /// `(dict[str, str]) -> handler`
     FsFake,
+    /// `(handler, list[str]) -> handler`: `fs.only` over the read grants.
+    FsOnly,
+    /// `(handler, Str) -> handler`
+    FsSub,
     /// `(sink, min level) -> handler`
     LogNew,
     /// `(handler, Str, list[tuple[str, str]]) -> handler`
@@ -374,6 +378,8 @@ pub enum RtFn {
     EnvVars,
     /// `env` handler or zone function.
     EnvZone,
+    /// `() -> Str`, the path the last failed `FsRead` or `FsListDir` reached
+    FsFailedAt,
     /// `() -> Str`, why the last `FsRead` failed
     FsReason,
     /// `(Str, Str) -> Str`
@@ -1062,6 +1068,7 @@ impl RtFn {
                 | RtFn::FsRead
                 | RtFn::FsListDir
                 | RtFn::FsReason
+                | RtFn::FsFailedAt
                 | RtFn::ShowI64
                 | RtFn::ShowU64
                 | RtFn::ShowF64

@@ -71,6 +71,8 @@ fn table(id: registry::Id) -> Option<(&'static [Arg], Res)> {
         id::STD_ENV_SECRET => (&[Str], Res::OptSecret),
         id::STD_ENV_LOCAL_ZONE => (&[], Res::Zone),
         id::STD_ENV_ONLY => (&[StrList], Res::Handler),
+        id::STD_FS_ONLY => (&[StrList, StrList], Res::Handler),
+        id::STD_FS_SUB => (&[Str], Res::Handler),
         id::STD_FS_READ => (&[Str], Res::FsRead),
         id::STD_FS_LIST_DIR => (&[Str], Res::FsList),
         id::STD_LOG_EVENT => (&[Level, Str, StrPairs], Res::Unit),
