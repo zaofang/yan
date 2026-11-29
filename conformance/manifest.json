@@ -10006,6 +10006,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/fs_derived_handlers.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.6"
+   ],
+   "rows": [
+    "R674"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "X\nX\n../b/y.txt: not granted\n/r/b/y.txt: not granted\n/r/a/nope.txt: not found\nd/z.txt\n./d,./x.txt\nY\n/r/b/../a/x.txt: not granted\nZ\n/r/a/x.txt: not granted\n/r/a/d/z.txt\n\nY\n../a/d/z.txt: not granted\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/fs_list_dir.yag",
    "kind": "run",
    "milestone": "M1",
@@ -16041,6 +16056,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_fs_derived.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "X not granted X not granted\nX not granted X not granted\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/replay_fs_ops.yn",
    "kind": "run",
    "milestone": "M3",
@@ -21030,6 +21060,36 @@
      "R1113"
     ],
     "as": "mir"
+   }
+  },
+  {
+   "path": "view/projection_table_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "as": "yn"
+   }
+  },
+  {
+   "path": "view/projection_table_yn_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "as": "yag"
    }
   },
   {
