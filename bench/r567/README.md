@@ -95,7 +95,7 @@ been generated, not served.
 
 ### Layout-aware engine (`--decoding engine`, #1954)
 
-The GBNF arm failed (0 of 49, `results/fireworks-deepseek-v4p1-flash-2026-11-28/`) because a text
+The GBNF arm passed no task (`results/fireworks-deepseek-v4p1-flash-2026-11-28/`) because a text
 grammar cannot follow INDENT and DEDENT. The engine in `crates/yan-yag/src/decode.rs` can: it
 resumes the real lexer at a token boundary and feeds an incremental Earley chart of the 13.2 grammar
 (`yan-ebnf`), so it knows for any text whether some module starts with it. From that it gives a
@@ -113,7 +113,7 @@ uv run python bench/r567/run.py ... --model fireworks:accounts/fireworks/models/
 
 - `constrain.py check` walks the shots and oracle solutions token by token and fails if a mask lacks
   the next token. With DeepSeek-V3's `tokenizer.json` (128,000 ids): 15 files, 1,419 tokens, all
-  inside; 56 ms per mask (2d20402 plus #1954's PR, 2026-11-29).
+  inside; 56 ms per mask (1aac5f7, 2026-11-29).
 - A sampler that sees logits applies `Engine.mask` directly. Fireworks does not take a mask, so
   `model.py` (`FireworksEngine`) emulates one: the chat endpoint renders the prompt to token ids
   once, each continuation is a streamed completions call on token ids with the five likeliest
@@ -122,7 +122,7 @@ uv run python bench/r567/run.py ... --model fireworks:accounts/fireworks/models/
   most, then the call fails). `tokens.in` is the rendered prompt, read once; the ledger has every call.
 - Not covered: the Python arm, f-string interpolations (one token, as in the recognizer) and the
   mixes that need parentheses (E101).
-- Smoke run: `results/fireworks-deepseek-v4p1-flash-engine-smoke-2026-11-29/`.
+- Result and its caveats (runaway replies): `results/fireworks-deepseek-v4p1-flash-engine-2026-11-29/`.
 
 ## Inputs to review before the gate runs
 
