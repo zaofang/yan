@@ -1,0 +1,14 @@
+-- spec: 10.4
+-- rows: R1155
+-- note: a reified type an attribute function returns carries an attribute function, which would not run
+-- expect: E266 at 10:1
+
+@attribute
+nested(d: DeclInfo) -> List[Decl] =
+  [meta.type_item(meta.newtype(NewtypeInfo(name: d.name + "Id", inner: int, annotations: [Annotation(name: "nested")])))]
+
+@nested
+type User = { name: str }
+
+main() uses io =
+  io.print("")

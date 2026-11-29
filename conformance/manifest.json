@@ -6213,6 +6213,26 @@
    ]
   },
   {
+   "path": "yag/fail/types/e283_attribute_function_defined.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.4",
+    "14"
+   ],
+   "rows": [
+    "R1156"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E283",
+     "line": 7,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e283_type_function_defined.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -14405,6 +14425,44 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e201_attribute_argument.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1152"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 10,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e220_attribute_second_impl.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1154"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E220",
+     "line": 12,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e260_panic.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14456,6 +14514,25 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e265_attribute_name_taken.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1154"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E265",
+     "line": 12,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e265_reified_name_taken.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14468,6 +14545,101 @@
     {
      "code": "E265",
      "line": 20,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e266_attribute_export_on_reified.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1155"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E266",
+     "line": 10,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e266_attribute_foreign_impl.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1155"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E266",
+     "line": 12,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e266_attribute_function_on_reified.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1155"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E266",
+     "line": 10,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e266_attribute_layout_on_reified.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1155"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E266",
+     "line": 10,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e266_attribute_rewrite.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1155"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E266",
+     "line": 10,
      "col": 1
     }
    ]
@@ -14539,6 +14711,44 @@
      "code": "E272",
      "line": 8,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e288_attribute_signature.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1152"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E288",
+     "line": 7,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e289_attribute_on_constant.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1151"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E289",
+     "line": 10,
+     "col": 1
     }
    ]
   },
@@ -15558,6 +15768,67 @@
    "flags": [],
    "expect": [],
    "stdout": "3.0 7.5 13.5 13.5\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/attribute_arguments.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1152"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a_tag 1\nb_tag 7\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/attribute_as_written.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1154"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 1\nTrue True\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/attribute_decl_info.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1151"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Point attribute_decl_info 2\nadd attribute_decl_info 2 1\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/attribute_decls.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "17.3"
+   ],
+   "rows": [
+    "R1153"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\n2\nusr\nUserId(value=7)\n",
    "exit": 0
   },
   {

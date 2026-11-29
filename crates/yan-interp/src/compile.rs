@@ -1756,6 +1756,13 @@ impl<'g, 'm> FnC<'g, 'm> {
         let Some(site) = self.site(c, mode) else {
             return;
         };
+        // `const_item[T]` takes `T` as a handle after its written arguments (RFC 0104 D3).
+        if c.path == ["std", "meta", "const_item"]
+            && let [TArg::Type(t)] = c.targs.as_slice()
+        {
+            let h = self.konst(crate::meta::handle(t.clone(), &self.g.types));
+            self.code.sites[site as usize].args.push(ArgC::Val(h));
+        }
         let s = &self.code.sites[site as usize];
         if typed
             && matches!(s.callee, Callee::Native)

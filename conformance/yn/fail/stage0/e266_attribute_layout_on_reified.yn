@@ -1,0 +1,14 @@
+-- spec: 10.4
+-- rows: R1155
+-- note: a reified type an attribute function returns carries the built-in attribute layout
+-- expect: E266 at 10:1
+
+@attribute
+packed(d: DeclInfo) -> List[Decl] =
+  [meta.type_item(meta.newtype(NewtypeInfo(name: d.name + "Id", inner: int, annotations: [Annotation(name: "layout")])))]
+
+@packed
+type User = { name: str }
+
+main() uses io =
+  io.print("")

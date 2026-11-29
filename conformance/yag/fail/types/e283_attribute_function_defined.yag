@@ -1,0 +1,11 @@
+# spec: 10.4, 14
+# rows: R1156
+# note: Yan Agent applies attribute functions but does not define them (RFC 0104 D6)
+# expect: E283 at 7:5
+
+@attribute
+def tag(d: DeclInfo) -> list[Decl]:
+    return [meta.const_item(d.name, 1)]
+
+def main() -> None:
+    pass

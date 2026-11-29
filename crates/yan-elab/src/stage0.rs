@@ -87,6 +87,10 @@ pub(crate) fn constant(
             "E262",
             "a `Type` cannot cross into run time; only data is materialized".into(),
         ),
+        Ok(Stage0::Decls(_)) => (
+            "E262",
+            "a `Decl` cannot cross into run time; only data is materialized".into(),
+        ),
         Ok(Stage0::NotMaterializable(what)) => (
             "E262",
             format!("{what} cannot cross into run time; only data is materialized"),

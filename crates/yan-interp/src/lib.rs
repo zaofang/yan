@@ -239,6 +239,28 @@ pub enum Stage0 {
     NotMaterializable(&'static str),
     /// A `Type` made by `record_type`, `sum_type` or `newtype` (RFC 0051 D3).
     Type(Reified),
+    /// The `list[Decl]` of an attribute function (RFC 0104 D3).
+    Decls(Vec<DeclOut>),
+}
+
+/// One item an attribute function returned.
+#[derive(Debug)]
+pub enum DeclOut {
+    /// `type_item`: the reified type and what reification declared.
+    Type(Reified),
+    /// `const_item`: the value, or why it cannot cross into run time.
+    Const {
+        name: String,
+        ty: yan_core::ast::Type,
+        value: Result<yan_core::ast::ConstVal, &'static str>,
+    },
+    /// `derived_impl`.
+    Impl {
+        tr: yan_core::ast::Type,
+        ty: yan_core::ast::Type,
+    },
+    /// A `Decl` value no constructor built.
+    Forged,
 }
 
 /// A stage-0 `Type` result: the resolved type, and the declarations that reification made, each
@@ -329,7 +351,11 @@ fn stage0_here(m: &Module, f: &str, limits: Limits) -> R<Stage0> {
     );
     vm.limit(limits);
     match vm.call(code, Vec::new())?.0 {
-        Ok(v) => Ok(meta::reified(&v).map_or_else(|| materialize(&v), Stage0::Type)),
+        Ok(v) => Ok(match (meta::reified(&v), meta::decls(&v)) {
+            (Some(r), _) => Stage0::Type(r),
+            (None, Some(ds)) => Stage0::Decls(ds),
+            (None, None) => materialize(&v),
+        }),
         Err(_) => unsupported("a failing stage-0 call"),
     }
 }

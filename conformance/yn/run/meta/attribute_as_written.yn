@@ -1,0 +1,39 @@
+-- spec: 10.4
+-- rows: R1154
+-- note: each application sees the declaration as written, so the order of attributes does not matter (RFC 0104 D4)
+-- stdout:
+-- 1 1
+-- True True
+
+@attribute
+grow(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) ->
+      [
+        meta.type_item(meta.newtype(NewtypeInfo(name: d.name + "Id", inner: int, annotations: []))),
+        meta.derived_impl(Eq, ty),
+      ]
+    _ -> []
+
+@attribute
+count(d: DeclInfo, key: str) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item(key, fields(ty))]
+    _ -> []
+
+fields(t: Type) -> int =
+  match meta.info(t)
+    Record(info:) -> info.fields.len()
+    _ -> 0
+
+@grow
+@count(key: "p_fields")
+type P = { x: int }
+
+@count(key: "q_fields")
+@grow
+type Q = { x: int }
+
+main() uses io =
+  io.print("\(p_fields) \(q_fields)")
+  io.print("\(P(x: 1) == P(x: 1)) \(Q(x: 1) == Q(x: 1))")

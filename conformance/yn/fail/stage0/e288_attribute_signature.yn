@@ -1,0 +1,11 @@
+-- spec: 10.4
+-- rows: R1152
+-- note: a function marked @attribute whose first parameter is not DeclInfo
+-- expect: E288 at 7:1
+
+@attribute
+tag(name: str) -> List[Decl] =
+  [meta.const_item(name, 1)]
+
+main() uses io =
+  io.print("")

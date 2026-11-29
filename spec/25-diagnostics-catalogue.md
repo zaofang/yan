@@ -103,7 +103,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E263 | compile-time function parameter not specialized away *new* | 10.4 |
 | E264 | reflection access to an item or field not visible at the call site *new* | 10.4 |
 | E265 | reified name collides with an existing name *new* | 10.4 |
-| E266 | attribute function output not allowed (rewrite, removal, extern, export or built-in attribute) *new* | 10.4 |
+| E266 | attribute function output not allowed: an item named as the declaration (rewrite), an impl for a type that is neither the declaration nor one the call reified, a reified type carrying a built-in attribute (export included) or an attribute function, or a `Decl` that `std.meta` did not build; removal and extern items have no `Decl` (R1155) *new* | 10.4 |
 | E267 | `embed` path outside the package root *new* | 10.4 |
 | E268 | construct not allowed at stage 0 (`unsafe`, `Ptr`, `extern`, `asm`, atomics, `Vec`) *new* | 10.4 |
 | E269 | derive of a trait without a `derived` body, or of an auto trait; a `derive(Cli)` field the mapping cannot parse, or an `@help` key that names nothing or appears without `derive(Cli)` (R694) *new* | 10.4, 17.3 |
@@ -121,11 +121,13 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E280 | one parameter documented both in an `Args:` section and above the parameter (R846) *new* | 18.9 |
 | E281 | a type written in a parameter doc disagrees with the signature (R849) *new* | 14.4 |
 | E282 | a derived trait (`Eq`, `Ord`, `Hash`, `Show`, `Wire`) has a field whose type does not implement it; one diagnostic per field, at the field's type annotation (RFC 0040, R872, R873) *new* | 10.4, 17.4 |
-| E283 | a Yan Agent function returns `Type`: Yan Agent applies type functions but does not define them (RFC 0051 D6, R941) *new* | 10.4, 14 |
+| E283 | a Yan Agent function returns `Type` or is marked `@attribute`: Yan Agent applies type functions and attribute functions but does not define them (RFC 0051 D6, R941; RFC 0104 D6, R1156) *new* | 10.4, 14 |
 | E284 | malformed `@access` claim: an operand missing, repeated, unknown or a non-array parameter, an axis not below the operand's rank, or a non-positive tile size (RFC 0052 D1, R952) *new* | 11.2 |
 | E285 | malformed `@kernel` declaration: a decorator other than `@kernel(tile: M, N)` with positive constants, not exactly one `TileOrigin` parameter, or no `@access` claim (RFC 0061 D2, R983) *new* | 11.2 |
 | E286 | a `@kernel` function called or a `TileOrigin` built outside `gpu.launch`, or `gpu.launch` of anything but a `@kernel` function by name (RFC 0061 D2, R983) *new* | 11.2 |
 | E287 | a path names a private item of another module of its package; `pkg` shares it within the package and `pub` exports it; a path from a dependent to a non-`pub` item of a dependency is the same error (RFC 0084 D3, R1069, R1075) | 3.5, 19.1 |
+| E288 | a function marked `@attribute` is not `Fn(DeclInfo, ...) -> List[Decl]` (RFC 0104 D2, D5, R1152) | 10.4 |
+| E289 | an attribute function applied to a declaration that is not a record, sum, newtype, trait or function (RFC 0104 D1, D5, R1151) | 10.4 |
 | E233 | str or f-string where a Template is expected (R452) new | 13.1 |
 
 ### 25.5 Capabilities, handlers and failure

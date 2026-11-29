@@ -1,0 +1,16 @@
+-- spec: 10.4
+-- rows: R1154
+-- note: an item an attribute function adds is checked like a written one: its name is taken
+-- expect: E265 at 12:1
+
+type Point = { x: int, y: float }
+
+@attribute
+shadow(d: DeclInfo) -> List[Decl] =
+  [meta.type_item(meta.newtype(NewtypeInfo(name: "Point", inner: int, annotations: []))), meta.const_item(d.name.lower(), 1)]
+
+@shadow
+type User = { name: str }
+
+main() uses io =
+  io.print("")

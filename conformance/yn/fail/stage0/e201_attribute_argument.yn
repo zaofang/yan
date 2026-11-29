@@ -1,0 +1,14 @@
+-- spec: 10.4
+-- rows: R1152
+-- note: an attribute argument is checked against the parameter as in any call
+-- expect: E201 at 10:1
+
+@attribute
+tag(d: DeclInfo, n: int) -> List[Decl] =
+  [meta.const_item(d.name.lower(), n)]
+
+@tag(n: "seven")
+type User = { name: str }
+
+main() uses io =
+  io.print("")

@@ -1,0 +1,38 @@
+-- spec: 10.4, 17.3
+-- rows: R1153
+-- note: type_item, const_item and derived_impl each add an item beside the declaration (RFC 0104 D3)
+-- stdout:
+-- True
+-- 2
+-- usr
+-- UserId(value=7)
+
+@attribute
+entity(d: DeclInfo, prefix: str = "id") -> List[Decl] =
+  match d.subject
+    Type(ty:) ->
+      let key = meta.newtype(NewtypeInfo(name: d.name + "Id", inner: int, annotations: []))
+      [
+        meta.type_item(key),
+        meta.const_item("user_fields", count(ty)),
+        meta.const_item("user_prefix", prefix),
+        meta.derived_impl(Eq, ty),
+        meta.derived_impl(Show, key),
+      ]
+    _ -> []
+
+count(t: Type) -> int =
+  match meta.info(t)
+    Record(info:) -> info.fields.len()
+    _ -> 0
+
+@entity(prefix: "usr")
+type User = { name: str, age: int }
+
+main() uses io =
+  let a = User(name: "a", age: 1)
+  let b = User(name: "a", age: 1)
+  io.print("\(a == b)")
+  io.print("\(user_fields)")
+  io.print(user_prefix)
+  io.print("\(UserId(7))")

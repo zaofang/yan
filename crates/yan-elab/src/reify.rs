@@ -76,20 +76,24 @@ fn words(s: &str) -> impl Iterator<Item = &str> {
         .filter(|w| !w.is_empty())
 }
 
-/// The items the application at `at` can reach by name, through the type function: what the
-/// stage-0 run needs, and none of the aliases still waiting to be applied.
-fn reachable(m: &j::Module, at: usize) -> Vec<j::Item> {
+/// The items of `m` that the texts `seeds` reach by name, leaving out those `skip` names and
+/// the aliases still waiting to be applied: what a stage-0 run needs.
+pub(crate) fn reachable(
+    m: &j::Module,
+    seeds: &[String],
+    skip: impl Fn(usize) -> bool,
+) -> Vec<j::Item> {
     let by_name: HashMap<&str, Vec<usize>> = {
         let mut h: HashMap<&str, Vec<usize>> = HashMap::new();
         for (i, it) in m.items.iter().enumerate() {
-            if i != at && application(m, it).is_none() && !is_pending(it) {
+            if !skip(i) && !is_pending(it) {
                 h.entry(it.kind.name()).or_default().push(i);
             }
         }
         h
     };
     let mut seen: HashSet<usize> = HashSet::new();
-    let mut todo = vec![format!("{:?}", m.items[at])];
+    let mut todo = seeds.to_vec();
     while let Some(text) = todo.pop() {
         for w in words(&text) {
             for &i in by_name.get(w).into_iter().flatten() {
@@ -109,7 +113,7 @@ fn is_pending(it: &j::Item) -> bool {
         if matches!(ts.as_slice(), [j::Type::Call { .. }]))
 }
 
-fn core_type(t: &y::Type) -> R<j::Type> {
+pub(crate) fn core_type(t: &y::Type) -> R<j::Type> {
     let arg = |a: &y::TArg| {
         Ok(match a {
             y::TArg::Type(t) => j::TArg::Type(core_type(t)?),
@@ -154,7 +158,7 @@ fn hir_fields(fs: &[y::Field], at: Span) -> R<Vec<j::Field>> {
 }
 
 /// A reified declaration as the item a written one would be.
-fn hir_item(d: &y::Item, from: &j::Item) -> R<j::Item> {
+pub(crate) fn hir_item(d: &y::Item, from: &j::Item) -> R<j::Item> {
     let at = from.span;
     let kind = match &d.kind {
         y::ItemKind::Record(r) => j::ItemKind::Record(j::Record {
@@ -219,7 +223,7 @@ fn hir_item(d: &y::Item, from: &j::Item) -> R<j::Item> {
     })
 }
 
-fn names(it: &j::Item) -> Vec<String> {
+pub(crate) fn names(it: &j::Item) -> Vec<String> {
     let mut ns = vec![it.kind.name().to_owned()];
     if let j::ItemKind::Type(j::TypeDef {
         rhs: j::TypeRhs::Sum(vs),
@@ -231,50 +235,50 @@ fn names(it: &j::Item) -> Vec<String> {
     ns
 }
 
-/// Run `path(args)` on the stage-0 interpreter against the items `items` and give the type it
-/// reifies, or none after reporting why there is none.
-fn run(
-    m: &j::Module,
-    at: usize,
-    path: &[String],
-    args: &[j::Arg],
-    cx: &mut Cx,
-) -> R<Option<yan_interp::Reified>> {
-    let it = &m.items[at];
+/// A stage-0 run of one call for the item `it`: the call, the type it gives, the items it may
+/// name, and how diagnostics name the callee.
+pub(crate) struct Run<'a> {
+    pub it: &'a j::Item,
+    pub at: Span,
+    pub call: j::Expr,
+    pub ret: j::Type,
+    pub items: Vec<j::Item>,
+    pub callee: String,
+    /// Report the call's own errors at `at`; a type application's are its function's.
+    pub call_errors: bool,
+}
+
+/// Run `r.call` on the stage-0 interpreter against `r.items`, or give none after reporting why
+/// there is no result.
+pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
+    let Run {
+        it,
+        at,
+        call,
+        ret,
+        items,
+        callee,
+        call_errors,
+    } = r;
     let name = it.kind.name().to_owned();
     if cx.untrusted {
         cx.err(
             "E261",
-            it.span,
+            at,
             &name,
             "stage 0 has no budget in a repository that is not trusted; run `yan trust`".into(),
         );
         return Ok(None);
     }
-    let call = j::Expr {
-        kind: j::ExprKind::Call(
-            Box::new(j::Expr {
-                kind: j::ExprKind::Name(path[0].clone()),
-                span: it.span,
-                paren: false,
-            }),
-            args.to_vec(),
-        ),
-        span: it.span,
-        paren: false,
-    };
-    let fname = "__stage0_type_application".to_owned();
+    let fname = "__stage0_application".to_owned();
     let driver = j::FuncDef {
         unsafe_at: None,
         name: fname.clone(),
-        name_span: it.span,
+        name_span: at,
         tparams: Vec::new(),
         params: Vec::new(),
         ret: Some(j::RetType {
-            ty: Some(j::Type::Named {
-                path: vec!["Type".into()],
-                args: Vec::new(),
-            }),
+            ty: Some(ret),
             fail: Vec::new(),
             from: Vec::new(),
         }),
@@ -284,7 +288,7 @@ fn run(
             contracts: Vec::new(),
             stmts: vec![j::Stmt {
                 kind: j::StmtKind::Return(Some(call)),
-                span: it.span,
+                span: at,
             }],
         }),
     };
@@ -292,15 +296,15 @@ fn run(
         header: Vec::new(),
         attrs: m.attrs.clone(),
         doc: None,
-        items: reachable(m, at),
+        items,
         reexports: Vec::new(),
     };
     if let Some(what) = crate::s0caps::violation(&pre.items) {
         cx.err(
             "E268",
-            it.span,
+            at,
             &name,
-            format!("stage 0 does not allow this: {what}; a type function may use only `alloc`, `embed` and `diag`"),
+            format!("stage 0 does not allow this: {what}; {callee} may use only `alloc`, `embed` and `diag`"),
         );
         return Ok(None);
     }
@@ -308,8 +312,8 @@ fn run(
         decorators: Vec::new(),
         vis: j::Vis::Private,
         kind: j::ItemKind::Func(driver),
-        span: it.span,
-        name_span: it.span,
+        span: at,
+        name_span: at,
     });
     let opts = crate::Options {
         strict: cx.strict,
@@ -320,23 +324,25 @@ fn run(
         tools: false,
     };
     let (core, _, diags) = crate::elaborate_in(cx.file, cx.src, &pre, opts, None)?;
-    if diags
-        .iter()
-        .any(|d| d.severity == yan_diag::Severity::Error)
-    {
-        // The function's own errors are reported where it is defined.
+    let errors: Vec<_> = diags
+        .into_iter()
+        .filter(|d| d.severity == yan_diag::Severity::Error)
+        .collect();
+    if !errors.is_empty() {
+        // The callee's own errors are reported where it is defined.
+        if call_errors {
+            for d in errors.into_iter().filter(|d| d.item == fname) {
+                cx.err(&d.code, at, &name, d.message);
+            }
+        }
         return Ok(None);
     }
     let (code, msg) = match yan_interp::stage0(&core, &fname, stage0::limits(it)?) {
-        Ok(Stage0::Type(r)) => return Ok(Some(r)),
-        Ok(Stage0::Value(_) | Stage0::NotMaterializable(_)) => (
-            "E262",
-            format!("`{}` did not give a `Type`", path.join(".")),
-        ),
+        Ok(v) => return Ok(Some(v)),
         Err(yan_interp::Stop::Panic(p)) if p.kind == "compile_error" => {
-            cx.err("E270", it.span, &name, p.message.clone());
+            cx.err("E270", at, &name, p.message.clone());
             let notes = cx.diags.last_mut().map(|d| &mut d.notes).expect("pushed");
-            notes.push(format!("raised in type function `{}`", path.join(".")));
+            notes.push(format!("raised in {callee}"));
             notes.extend(p.trace.iter().filter(|f| f.item != fname).map(|f| {
                 format!(
                     "stage-0 backtrace: at {} {}:{}",
@@ -357,8 +363,56 @@ fn run(
             return unsupported(format!("at stage 0: {what}"));
         }
     };
-    cx.err(code, it.span, &name, msg);
+    cx.err(code, at, &name, msg);
     Ok(None)
+}
+
+/// Run `path(args)` at stage 0 and give the type it reifies, or none after reporting why there
+/// is none.
+fn run(
+    m: &j::Module,
+    at: usize,
+    path: &[String],
+    args: &[j::Arg],
+    cx: &mut Cx,
+) -> R<Option<yan_interp::Reified>> {
+    let it = &m.items[at];
+    let call = j::Expr {
+        kind: j::ExprKind::Call(
+            Box::new(j::Expr {
+                kind: j::ExprKind::Name(path[0].clone()),
+                span: it.span,
+                paren: false,
+            }),
+            args.to_vec(),
+        ),
+        span: it.span,
+        paren: false,
+    };
+    let r = Run {
+        it,
+        at: it.span,
+        call,
+        ret: j::Type::Named {
+            path: vec!["Type".into()],
+            args: Vec::new(),
+        },
+        items: reachable(m, &[format!("{it:?}")], |i| {
+            i == at || application(m, &m.items[i]).is_some()
+        }),
+        callee: format!("type function `{}`", path.join(".")),
+        call_errors: false,
+    };
+    match eval(m, r, cx)? {
+        Some(Stage0::Type(r)) => Ok(Some(r)),
+        Some(_) => {
+            let name = it.kind.name().to_owned();
+            let msg = format!("`{}` did not give a `Type`", path.join("."));
+            cx.err("E262", it.span, &name, msg);
+            Ok(None)
+        }
+        None => Ok(None),
+    }
 }
 
 /// Apply each `type X = f(args)` of `m` whose `f` is one of its type functions, in source
@@ -502,14 +556,17 @@ fn order(m: &mut j::Module, cx: &mut Cx) -> Vec<String> {
 
 /// D5: a function returning `Type` is called only at stage 0, from another one or under `#`.
 pub(crate) fn stage0_only(g: &crate::Globals, item: &str, callee: &str, at: Span, cx: &mut Cx) {
-    let stage0 =
-        item.starts_with("__stage0_") || g.fns.get(item).is_some_and(|s| s.ret == crate::Ty::Type);
+    let stage0 = item.starts_with("__stage0_") || g.stage0_fn(item);
     if !stage0 {
         cx.err(
             "E262",
             at,
             item,
-            format!("`{callee}` returns a `Type`, which exists only at stage 0; call it in a type position or under `#`"),
+            if g.fns[callee].ret == crate::Ty::Type {
+                format!("`{callee}` returns a `Type`, which exists only at stage 0; call it in a type position or under `#`")
+            } else {
+                format!("`{callee}` returns `Decl`s, which exist only at stage 0; apply it as `@{callee}`")
+            },
         );
     }
 }
