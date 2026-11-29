@@ -1,0 +1,6 @@
+spec = "3.5"
+rows = "R1163"
+note = "a newtype's value has the newtype's visibility: a private newtype that a pkg function hands to a sibling module is not unwrapped there"
+command = ["check"]
+code = "E290"
+at = "src/main.yag:4:20"

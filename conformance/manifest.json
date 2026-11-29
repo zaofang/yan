@@ -415,6 +415,33 @@
    "expect": []
   },
   {
+   "path": "yag/pass/syntax/field_modifier.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "13.2",
+    "14.1"
+   ],
+   "rows": [
+    "R1151"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yag/pass/syntax/pkg_item.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "13.2"
+   ],
+   "rows": [
+    "R1069"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/pass/syntax/soft_keyword_next_token.yag",
    "kind": "pass",
    "milestone": "M1",
@@ -1988,6 +2015,40 @@
    ]
   },
   {
+   "path": "yag/fail/failure/e310_closure_fail_in_non_failing_caller.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E310",
+     "line": 17,
+     "col": 28
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/failure/e310_closure_fail_other_type.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E310",
+     "line": 20,
+     "col": 28
+    }
+   ]
+  },
+  {
    "path": "yag/fail/failure/e310_missing_from.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -3328,6 +3389,23 @@
    ]
   },
   {
+   "path": "yag/fail/lints/e909_duplicate_export_name.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "12.8"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E909",
+     "line": 10,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lints/fstring_unsupported_spec.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -3343,6 +3421,23 @@
      "code": "E017",
      "line": 6,
      "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/w801_confusable_names.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W801",
+     "line": 4,
+     "col": 16
     }
    ]
   },
@@ -3468,6 +3563,23 @@
      "code": "W812",
      "line": 5,
      "col": 7
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/w814_spin_on_shared_atomic.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.5"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W814",
+     "line": 5,
+     "col": 5
     }
    ]
   },
@@ -5191,6 +5303,25 @@
    ]
   },
   {
+   "path": "yag/fail/syntax/e100_variant_field_modifier.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.2"
+   ],
+   "rows": [
+    "R1151"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 5,
+     "col": 21
+    }
+   ]
+  },
+  {
    "path": "yag/fail/syntax/e101_and_or_mix.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -6175,6 +6306,45 @@
      "code": "E276",
      "line": 7,
      "col": 10
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e283_attribute_function_defined.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.4",
+    "14"
+   ],
+   "rows": [
+    "R1156"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E283",
+     "line": 7,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e283_type_function_defined.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R941"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E283",
+     "line": 9,
+     "col": 5
     }
    ]
   },
@@ -7900,6 +8070,19 @@
    "exit": 0
   },
   {
+   "path": "yag/run/failure/closure_fail_transparent.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "4 -2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/failure/context.yag",
    "kind": "run",
    "milestone": "M1",
@@ -8063,6 +8246,22 @@
    "flags": [],
    "expect": [],
    "stdout": "hi!\nnone\nTrue\nJust(value=['x', 'y'])\nJust(value=Just(value=3))\nP(a='k', b=Just(value='v'))\nkv\n7:seven\n0:none\nseven!\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/items/field_modifier.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1151",
+    "R1152"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "ACME 7\n3\n",
    "exit": 0
   },
   {
@@ -9920,6 +10119,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/fs_derived_handlers.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.6"
+   ],
+   "rows": [
+    "R674"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "X\nX\n../b/y.txt: not granted\n/r/b/y.txt: not granted\n/r/a/nope.txt: not found\nd/z.txt\n./d,./x.txt\nY\n/r/b/../a/x.txt: not granted\nZ\n/r/a/x.txt: not granted\n/r/a/d/z.txt\n\nY\n../a/d/z.txt: not granted\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/fs_list_dir.yag",
    "kind": "run",
    "milestone": "M1",
@@ -10429,6 +10643,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/metrics_records.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R342"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "metric=counter name=jobs value=3\nmetric=gauge name=depth value=1.5\nmetric=histogram name=latency value=0.25\nmetric=counter name=done value=1\nend\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/min_max_key.yag",
    "kind": "run",
    "milestone": "M1",
@@ -10903,6 +11132,21 @@
    "flags": [],
    "expect": [],
    "stdout": "h\u00e9llo 2 7\n\u8a00 1 2\nABC\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/replay_recorder_result.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\nTrue\nTrue\n",
    "exit": 0
   },
   {
@@ -11935,6 +12179,20 @@
    "exit": 0
   },
   {
+   "path": "yn/pass/caps/output_only_live.yn",
+   "kind": "pass",
+   "milestone": "M3",
+   "spec": [
+    "7.6",
+    "10.5"
+   ],
+   "rows": [
+    "R1148"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yn/pass/caps/renamed_user_capability.yn",
    "kind": "pass",
    "milestone": "M3",
@@ -11944,6 +12202,19 @@
    ],
    "rows": [
     "R461"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yn/pass/caps/replay_typed_return.yn",
+   "kind": "pass",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
    ],
    "flags": [],
    "expect": []
@@ -12181,6 +12452,33 @@
    "expect": []
   },
   {
+   "path": "yn/pass/syntax/field_modifier.yn",
+   "kind": "pass",
+   "milestone": "M3",
+   "spec": [
+    "15.2",
+    "15.3"
+   ],
+   "rows": [
+    "R1151"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yn/pass/syntax/pkg_item.yn",
+   "kind": "pass",
+   "milestone": "M3",
+   "spec": [
+    "15.2"
+   ],
+   "rows": [
+    "R1069"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yn/pass/types/records_sums_aliases.yn",
    "kind": "pass",
    "milestone": "M3",
@@ -12235,6 +12533,25 @@
      "code": "E501",
      "line": 8,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/caps/e201_replay_live_text.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1150"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 7,
+     "col": 31
     }
    ]
   },
@@ -12294,6 +12611,46 @@
      "code": "E316",
      "line": 11,
      "col": 31
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/caps/e316_replay_live_unmarked_user.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "7.6",
+    "10.5"
+   ],
+   "rows": [
+    "R1148"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E316",
+     "line": 11,
+     "col": 31
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/caps/e338_output_only_returning_op.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "7.6",
+    "10.5"
+   ],
+   "rows": [
+    "R1149"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E338",
+     "line": 9,
+     "col": 3
     }
    ]
   },
@@ -14223,6 +14580,44 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e201_attribute_argument.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1158"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 10,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e220_attribute_second_impl.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1154"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E220",
+     "line": 12,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e260_panic.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14274,6 +14669,25 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e265_attribute_name_taken.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1154"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E265",
+     "line": 15,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e265_reified_name_taken.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14286,6 +14700,101 @@
     {
      "code": "E265",
      "line": 20,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e266_attribute_export_on_reified.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1155"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E266",
+     "line": 20,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e266_attribute_foreign_impl.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1155"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E266",
+     "line": 12,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e266_attribute_function_on_reified.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1155"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E266",
+     "line": 20,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e266_attribute_layout_on_reified.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1155"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E266",
+     "line": 20,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e266_attribute_rewrite.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1155"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E266",
+     "line": 10,
      "col": 1
     }
    ]
@@ -14357,6 +14866,44 @@
      "code": "E272",
      "line": 8,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e288_attribute_signature.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1158"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E288",
+     "line": 7,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e289_attribute_on_constant.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1157"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E289",
+     "line": 10,
+     "col": 1
     }
    ]
   },
@@ -14531,6 +15078,25 @@
    ]
   },
   {
+   "path": "yn/fail/syntax/e100_record_type_field_modifier.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "15.2"
+   ],
+   "rows": [
+    "R1151"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 5,
+     "col": 8
+    }
+   ]
+  },
+  {
    "path": "yn/fail/syntax/e100_unexpected_token.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14546,6 +15112,25 @@
      "code": "E100",
      "line": 5,
      "col": 17
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/syntax/e100_variant_field_modifier.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "15.2"
+   ],
+   "rows": [
+    "R1151"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 5,
+     "col": 21
     }
    ]
   },
@@ -15280,6 +15865,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/field_modifier.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "15.3"
+   ],
+   "rows": [
+    "R1151",
+    "R1152"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "ACME 7\n3\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/module_constants.yn",
    "kind": "run",
    "milestone": "M3",
@@ -15376,6 +15977,82 @@
    "flags": [],
    "expect": [],
    "stdout": "3.0 7.5 13.5 13.5\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/attribute_arguments.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1158"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a_tag 1\nb_tag 7\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/attribute_as_written.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1154"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 1\nTrue True\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/attribute_decl_info.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1157"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Point attribute_decl_info 2\nadd attribute_decl_info 2 1\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/attribute_decls.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "17.3"
+   ],
+   "rows": [
+    "R1153"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\n2\nusr\nUserId(value=7)\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/info_field_vis.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1170"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a:pub b:pkg c:private\na2:pub b2:pkg c2:private\n7\n",
    "exit": 0
   },
   {
@@ -15527,6 +16204,174 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_crypto_rand.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6",
+    "7.1"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "crypto_rand:random_bytes\ncrypto_rand:fill_bytes\ncrypto_rand:random_bytes\nTrue True 16 4\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_diverged.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "diverged at 0 in task ''\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_env_derived.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True False Europe/Lisbon 2\nTrue False Europe/Lisbon 2\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_env_ops.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "['x', 'y'] {'A': '1', 'B': '2'}\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_fs_derived.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "X not granted X not granted\nX not granted X not granted\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_fs_ops.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a-text d/a.txt,d/b.txt not found\na-text d/a.txt,d/b.txt not found\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_handler.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "replayed\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_handlers.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6",
+    "7.1",
+    "17.3"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "rand:split rand:below\nTrue\nlevel=info msg=parsed span=load k=v\nlog:span log:event\nTrue\ncrypto_rand:fill_bytes\nTrue 4\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_io_print.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "hello\ndone\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_live_handle.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1150"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\nb\ndone\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_log_event.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "live\nlog:event\nreplayed 1\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/replay_proc_run.yn",
    "kind": "run",
    "milestone": "M3",
@@ -15539,6 +16384,126 @@
    "flags": [],
    "expect": [],
    "stdout": "0 b'git 2' 3 99 b'not in fake_proc'\n0 b'git 2' 3 99 b'not in fake_proc'\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_rand_draw.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_rand_list_ops.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True True\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_rand_ops.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True True True True\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_recorder.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n:0:metrics:counter\n:1:metrics:counter\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_result.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\n1\nTrue\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_task_diverged.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "diverged at 0 in task '1'\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_tasks.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\nb\n2\n0:0:print\n1:0:print\ndone\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_time_ops.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True True 3\ntime:now\ntime:monotonic\ntime:sleep\n",
    "exit": 0
   },
   {
@@ -15749,6 +16714,25 @@
      "code": "E100",
      "line": 8,
      "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e100_modifier_on_variant_field.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1163"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 8,
+     "col": 26
     }
    ]
   },
@@ -16495,6 +17479,25 @@
      "code": "E263",
      "line": 12,
      "col": 28
+    }
+   ]
+  },
+  {
+   "path": "yir/opt/e275_polymorphic_recursion.yir",
+   "kind": "opt",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R772"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E275",
+     "line": 10,
+     "col": 19
     }
    ]
   },
@@ -17388,6 +18391,25 @@
    }
   },
   {
+   "path": "semver/add_first_private_record_field",
+   "kind": "semver",
+   "milestone": "M2a",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1165"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": "R1165",
+    "bump": "major",
+    "note": "the first field that is not pub, even with a default, takes the record's literal away from dependents: major, where a later one is a patch"
+   }
+  },
+  {
    "path": "semver/add_item",
    "kind": "semver",
    "milestone": "M2a",
@@ -17430,6 +18452,25 @@
    "expect_toml": {
     "spec": "20.6",
     "bump": "major"
+   }
+  },
+  {
+   "path": "semver/add_private_record_field",
+   "kind": "semver",
+   "milestone": "M2a",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1164"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": "R1164",
+    "bump": "patch",
+    "note": "a record field that is not pub is outside the exported API: adding one and retyping one are not breaking"
    }
   },
   {
@@ -18075,6 +19116,48 @@
      "semver",
      "--base",
      "../base"
+    ]
+   }
+  },
+  {
+   "path": "pkg/attribute_function_of_sibling_module",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1166"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R1166",
+    "note": "a Yan Agent module applies attribute functions a Yan sibling defines, by path and through a pub use: the constants, the newtype and the Eq impls they add are the module's own (RFC 0104 D6)",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
+   "path": "pkg/attribute_generated_item_from_sibling",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1167"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R1167",
+    "note": "what an application adds beside a declaration is named from another module through the declaration's module: the constant, the newtype and the Eq impl of shapes.Rect (RFC 0104 D4)",
+    "command": [
+     "check"
     ]
    }
   },
@@ -18845,6 +19928,75 @@
    }
   },
   {
+   "path": "pkg/e260_library_refuses_hidden_fields",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1169"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.3",
+    "rows": "R1169",
+    "note": "hidden lets a library fail loud instead of silently dropping fields: a dependency's stage-0 function that asserts hidden == 0 stops on the dependent's pub record with fields that are not pub, and runs on the one whose fields are all pub",
+    "command": [
+     "check"
+    ],
+    "code": "E260",
+    "at": "src/main.yn:5:17"
+   }
+  },
+  {
+   "path": "pkg/e287_attribute_function_private",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1166"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R1166",
+    "note": "an attribute function is named under the visibility rules: applying a private one of a sibling module is E287 at the application",
+    "command": [
+     "check"
+    ],
+    "code": "E287",
+    "at": "src/main.yag:1:1"
+   }
+  },
+  {
+   "path": "pkg/e287_attribute_generated_item_of_private_declaration",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1167"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R1167",
+    "note": "a generated item has its declaration's visibility: the constant an application adds beside a private type of a sibling module is E287 where it is named",
+    "command": [
+     "check"
+    ],
+    "code": "E287",
+    "at": "src/main.yag:2:14"
+   }
+  },
+  {
    "path": "pkg/e287_pkg_item_from_dependency",
    "kind": "pkg",
    "milestone": "M1",
@@ -18957,6 +20109,213 @@
     ],
     "code": "E287",
     "at": "tests/api.yag:2:12"
+   }
+  },
+  {
+   "path": "pkg/e290_evolve_private_field_from_sibling",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1159"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1159",
+    "note": "an update names the fields it sets: evolve of a private field of a sibling module's record is E290",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:4:19"
+   }
+  },
+  {
+   "path": "pkg/e290_impl_in_another_module",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1162"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1162",
+    "note": "access is by module, never by type: an impl for a record written in another module does not name the record's private fields",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:6:30"
+   }
+  },
+  {
+   "path": "pkg/e290_pattern_names_hidden_field",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1161"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1161",
+    "note": "a pattern names the fields it matches, by keyword or by position: one that reaches a field not visible at the site is E290",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yn:2:3"
+   }
+  },
+  {
+   "path": "pkg/e290_pkg_field_from_dependent",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1159"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1159",
+    "note": "a pkg field is named in its package only: a dependent that reads it gets E290, and reads the pub field beside it",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:5:20"
+   }
+  },
+  {
+   "path": "pkg/e290_private_field_assigned_from_sibling",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1159"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1159",
+    "note": "assignment names a field as a read does: writing a private field of a sibling module's record is E290",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:4:7"
+   }
+  },
+  {
+   "path": "pkg/e290_private_field_from_sibling",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1159"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1159",
+    "note": "a field with no modifier is named in the module that declares its record only: a sibling that reads it gets E290, which proposes pkg or pub; the pkg field beside it is read",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:4:20"
+   }
+  },
+  {
+   "path": "pkg/e290_private_newtype_value_from_sibling",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1163"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1163",
+    "note": "a newtype's value has the newtype's visibility: a private newtype that a pkg function hands to a sibling module is not unwrapped there",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:4:20"
+   }
+  },
+  {
+   "path": "pkg/e290_pub_field_of_private_record",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1159"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1159",
+    "note": "a field is reachable only where its record is: a pub field of a private record, whose value a pkg function returns, is not named from a sibling module",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:3:20"
+   }
+  },
+  {
+   "path": "pkg/e290_record_literal_with_hidden_field",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1160"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1160",
+    "note": "a record literal names every field of the record, a field with a default included: a module that cannot see one cannot build the record and calls the function its module offers",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:3:9"
    }
   },
   {
@@ -19556,6 +20915,69 @@
    }
   },
   {
+   "path": "pkg/field_visibility_pkg_in_package_pub_from_dependent",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1159"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1159",
+    "note": "a pkg field is read, assigned and updated by every module of its package in either surface, a pub field also by a dependent, and a private field by its own module, whose functions the others call",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
+   "path": "pkg/info_access_is_where_written",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1168"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R1168",
+    "note": "the access module of info is the module whose source holds the call, not the one that applies the function: a stage-0 function of shapes sees every field of shapes.Rect when main applies it, and not the private field of main's own record",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
+   "path": "pkg/info_lists_visible_fields",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1169"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.3",
+    "rows": "R1169",
+    "note": "info(T) lists the fields visible from the module where the call is written and counts the rest in hidden: all of its own record, pkg and pub of a sibling module's, pub only of a dependency's; it never fails on visibility",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
    "path": "pkg/layout_sibling_file_and_directory",
    "kind": "pkg",
    "milestone": "M1",
@@ -19666,6 +21088,27 @@
    }
   },
   {
+   "path": "pkg/pattern_leaves_hidden_field_out",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1161"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1161",
+    "note": "a pattern on a record with a field not visible at the site leaves it out: with .. in Yan, and by naming only the visible fields in Yan Agent",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
    "path": "pkg/pkg_visibility_shared_in_package",
    "kind": "pkg",
    "milestone": "M1",
@@ -19767,6 +21210,28 @@
     "command": [
      "test",
      "--gate"
+    ]
+   }
+  },
+  {
+   "path": "pkg/pub_record_private_field_names_pkg_type",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5",
+    "20.6"
+   ],
+   "rows": [
+    "R1164"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5, 20.6",
+    "rows": "R1164",
+    "note": "a field that is not pub is outside the exported API, so R1134 binds only the pub fields of a pub record: a private field of a pub record may have a pkg type",
+    "command": [
+     "check"
     ]
    }
   },
@@ -19963,6 +21428,52 @@
     "command": [
      "toolchain"
     ]
+   }
+  },
+  {
+   "path": "pkg/variant_field_and_newtype_value_follow_their_type",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1163"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1163",
+    "note": "a variant field has the visibility of its sum and a newtype's value that of the newtype: a sibling module builds, matches and unwraps a pkg sum and a pkg newtype with no field modifier anywhere",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
+   "path": "pkg/w834_pub_fn_fails_with_error",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "8.1"
+   ],
+   "rows": [
+    "R432"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.1",
+    "rows": "R432",
+    "note": "a pub function of a library package whose fail type is Error is W834",
+    "command": [
+     "check",
+     "--level",
+     "release"
+    ],
+    "code": "W834",
+    "at": "src/lib.yag:1:9"
    }
   },
   {
@@ -20261,6 +21772,96 @@
    }
   },
   {
+   "path": "view/copy_share_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "as": "yn"
+   }
+  },
+  {
+   "path": "view/copy_share_yn_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "as": "yag"
+   }
+  },
+  {
+   "path": "view/field_vis_yag_to_yir",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1152"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "14.1",
+    "rows": [
+     "R1152"
+    ],
+    "as": "yir"
+   }
+  },
+  {
+   "path": "view/field_vis_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [
+    "R1152"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "rows": [
+     "R1152"
+    ],
+    "as": "yn"
+   }
+  },
+  {
+   "path": "view/field_vis_yn_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [
+    "R1152"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "rows": [
+     "R1152"
+    ],
+    "as": "yag"
+   }
+  },
+  {
    "path": "view/mir_arith",
    "kind": "view",
    "milestone": "M1",
@@ -20300,6 +21901,36 @@
      "R1113"
     ],
     "as": "mir"
+   }
+  },
+  {
+   "path": "view/projection_table_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "as": "yn"
+   }
+  },
+  {
+   "path": "view/projection_table_yn_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "as": "yag"
    }
   },
   {
@@ -21126,6 +22757,34 @@
     "files": [
      "m.yag"
     ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/view-strict-unused-mark",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R841"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R841"
+    ],
+    "command": [
+     "view",
+     "--as",
+     "yag",
+     "--strict",
+     "m.yag"
+    ],
+    "code": "E279",
     "milestone": "M1"
    }
   }

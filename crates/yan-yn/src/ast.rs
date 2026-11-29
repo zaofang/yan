@@ -196,6 +196,7 @@ pub enum TypeRhs {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Field {
     pub attrs: Vec<Attr>,
+    pub vis: Vis,
     pub name: Name,
     pub ty: Type,
     pub default: Option<Expr>,

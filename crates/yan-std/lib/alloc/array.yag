@@ -19,10 +19,10 @@ pub def filled[T](x: T, n: int) -> list[T]:
 pub class KernelFault:
     """A failed bounds check in a `@kernel` body (17.1): the program instance's tile origin and
     the line and column of the access."""
-    i0: int
-    i1: int
-    line: int
-    col: int
+    pub i0: int
+    pub i1: int
+    pub line: int
+    pub col: int
 
 @since("1.0")
 pub def checked2(row: int, i: int, rows: int, cols: int, i0: int, i1: int, line: int, col: int) -> int fail KernelFault:

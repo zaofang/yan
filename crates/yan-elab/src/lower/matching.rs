@@ -380,6 +380,11 @@ impl Lower<'_, '_, '_> {
                                 );
                                 continue;
                             };
+                            if let Ty::Data(r) | Ty::Inst(r, _) = ty
+                                && r == n
+                            {
+                                self.name_field(r, fname, at);
+                            }
                             let (sp, mut b) = self.pat(sub, fty, at)?;
                             pairs.push((fname.clone(), sp));
                             binds.append(&mut b);

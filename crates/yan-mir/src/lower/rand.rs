@@ -65,7 +65,9 @@ impl<'m> Fn<'_, 'm> {
             }
             (id::STD_RAND_NEXT_U64, []) => {
                 let h = self.rand_handler(c)?;
-                let x = self.rt(RtFn::RandNext, I64, vec![h]);
+                let x = self.rt(RtFn::RandNextOp, I64, vec![h]);
+                let status = self.rt(RtFn::ReplayDiv, I64, vec![Operand::Int(4)]);
+                self.replay_check(status);
                 set(self, vec![x]);
             }
             (id::STD_RAND_NEXT_F64, []) => {

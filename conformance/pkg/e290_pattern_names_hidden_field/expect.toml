@@ -1,0 +1,6 @@
+spec = "3.5"
+rows = "R1161"
+note = "a pattern names the fields it matches, by keyword or by position: one that reaches a field not visible at the site is E290"
+command = ["check"]
+code = "E290"
+at = "src/main.yn:2:3"

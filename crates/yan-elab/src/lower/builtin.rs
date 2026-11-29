@@ -198,6 +198,7 @@ impl Lower<'_, '_, '_> {
                         self.err_near("E203", a.span, msg, name, names);
                         continue;
                     };
+                    self.name_field(r, name, a.span);
                     let (x, xt) = self.atom(e, Some(ft))?;
                     if self.bits_record(&t).is_some() {
                         let place = Place {
@@ -301,7 +302,7 @@ impl Lower<'_, '_, '_> {
             // std.test is in scope without an import (assumption A7).
             // A handler constructor is chosen by the capability it is bound to, so `sim` in
             // `with cluster = sim(n, seed)` is `std.sim.sim`, not the fault handler (R417).
-            _ if let Some((path, p)) = ["prelude", "test", "sim", "sched"]
+            _ if let Some((path, mut p)) = ["prelude", "test", "sim", "sched"]
                 .iter()
                 .filter_map(|m| {
                     let path = format!("std.{m}.{n}");
@@ -316,7 +317,29 @@ impl Lower<'_, '_, '_> {
                 if p.fail.is_some() {
                     return unsupported(format!("`{path}`, a std function that can fail"));
                 }
+                // `replay` returns the handler of the capability its `with` binds (7.6).
+                if path == "std.test.replay"
+                    && let Some(Ty::Data(g)) = want
+                    && crate::stdlib::STD.caps.contains(g)
+                {
+                    p.ret = Ty::Data(g.clone());
+                }
                 self.civil_literal(n, args, at);
+                let named;
+                let args = if path == "std.test.replay" {
+                    let texts;
+                    (named, texts) = super::replay::live_handles_as_names(args);
+                    for at in texts {
+                        self.err(
+                            "E201",
+                            at,
+                            "`live:` takes capability handles such as `[metrics]`, not text".into(),
+                        );
+                    }
+                    &named[..]
+                } else {
+                    args
+                };
                 let (r, t, _) = self.std_call(&path, p, Vec::new(), args, n, at)?;
                 Ok((r, t))
             }

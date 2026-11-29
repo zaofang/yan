@@ -12,6 +12,9 @@ An executor is any command that implements:
     CMD patch --format json [FLAGS] PATCH -> applies PATCH in its directory; JSON records on refusal
     CMD semver --format json --base OLD NEW -> JSON object with "bump"
     CMD ARGS... --format json             -> run in a pkg/ case's copied root; JSON records
+    CMD ARGS...                           -> run in a cli/ case's copied root; stdout, stderr and
+                                             exit status; a `code` in expect.toml needs exit 1
+                                             and that code on stderr (E279)
     CMD fmt FILE                          -> rewrites FILE in place; exit 1 if it does not load
     CMD view --as T FILE                  -> stdout is the text of FILE in form T (a view/ case)
     CMD view --as mir --check FILE.mir    -> exit 0 and the canonical text on stdout, or exit 1
@@ -164,7 +167,7 @@ class Executor(Protocol):
         self, root: Path, flags: list[str], session: str, server: str = "package"
     ) -> tuple[str, str, int]: ...
 
-    def cli(self, workdir: Path, args: list[str]) -> tuple[str, int]: ...
+    def cli(self, workdir: Path, args: list[str]) -> tuple[str, str, int]: ...
 
 
 @dataclass(frozen=True)
@@ -303,11 +306,11 @@ class CommandExecutor:
             raise ToolFailure(out.stderr.strip())
         return out.stdout, out.stderr, out.returncode
 
-    def cli(self, workdir: Path, args: list[str]) -> tuple[str, int]:
+    def cli(self, workdir: Path, args: list[str]) -> tuple[str, str, int]:
         out = subprocess.run([*self.argv, *args], capture_output=True, text=True, cwd=workdir)
         if out.returncode >= TOOL_FAILURE:
             raise ToolFailure(out.stderr.strip())
-        return out.stdout, out.returncode
+        return out.stdout, out.stderr, out.returncode
 
     def mcp(
         self, root: Path, flags: list[str], session: str, server: str = "package"
@@ -718,10 +721,15 @@ def _judge_cli(case: Case, ex: Executor) -> Result:
         shutil.copytree(case.path, tmp, dirs_exist_ok=True)
         root = Path(tmp) / "root"
         for i, args in enumerate(commands):
-            stdout, code = ex.cli(root, [str(a) for a in args])
+            stdout, stderr, code = ex.cli(root, [str(a) for a in args])
             if i < len(commands) - 1 and code != 0:
                 return Result(name, ex.name, "fail", f"{args} exit {code}")
-        want = case.meta.get("exit", 0)
+        want_code = case.meta.get("code")
+        if want_code is not None and (code != 1 or not re.search(rf"\b{want_code}\b", stderr)):
+            return Result(
+                name, ex.name, "fail", f"expected {want_code}, exit {code}: {stderr.strip()}"
+            )
+        want = case.meta.get("exit", 0 if want_code is None else 1)
         if code != want:
             return Result(name, ex.name, "fail", f"exit {code}, expected {want}")
         expected = case.path / "expect.stdout"

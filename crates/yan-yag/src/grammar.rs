@@ -69,59 +69,86 @@ fn is_typename(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_uppercase()) && !matches!(s, "True" | "False" | "None")
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Head {
+    Def,
+    Loop,
+    Other,
+}
+
 /// Marks the contract words that 13.1 makes keywords: those opening a line of a body's contract region
 /// (the lines before its first other statement) unless `=` or an augmented assignment follows (R462).
 /// A context-free rule cannot say that a name is excluded there, so the recognizer does.
-fn contract_keywords(toks: &[&Tok]) -> Vec<bool> {
-    let mut out = vec![false; toks.len()];
-    let (mut head, mut last_head): (Option<&str>, Option<&str>) = (None, None);
-    let mut region: &[&str] = &[];
-    let mut bol = true;
-    for (i, t) in toks.iter().enumerate() {
+#[derive(Clone, Copy)]
+pub(crate) struct Contract {
+    head: Option<Head>,
+    last_head: Option<Head>,
+    region: &'static [&'static str],
+    bol: bool,
+}
+
+impl Contract {
+    pub(crate) fn new() -> Contract {
+        Contract {
+            head: None,
+            last_head: None,
+            region: &[],
+            bol: true,
+        }
+    }
+
+    /// Whether `t` is a contract keyword, given the token after it.
+    pub(crate) fn step(&mut self, t: &Tok, next: Option<&Tok>) -> bool {
         match t {
             Tok::Newline => {
-                last_head = head.take();
-                bol = true;
-                continue;
+                self.last_head = self.head.take();
+                self.bol = true;
+                return false;
             }
             Tok::Indent => {
-                region = match last_head {
-                    Some("def" | "lemma") => &["pre", "post", "ex", "decreases", "cost"],
-                    Some("while" | "for") => &["invariant", "decreases"],
+                self.region = match self.last_head {
+                    Some(Head::Def) => &["pre", "post", "ex", "decreases", "cost"],
+                    Some(Head::Loop) => &["invariant", "decreases"],
                     _ => &[],
                 };
-                continue;
+                return false;
             }
             Tok::Dedent => {
-                region = &[];
-                bol = true;
-                continue;
+                self.region = &[];
+                self.bol = true;
+                return false;
             }
             _ => {}
         }
-        if head.is_none() && !matches!(t, Tok::Name(n) if n == "pub") {
-            head = Some(match t {
-                Tok::Name(n) => n,
-                _ => "",
+        if self.head.is_none() && !matches!(t, Tok::Name(n) if n == "pub") {
+            self.head = Some(match t {
+                Tok::Name(n) if n == "def" || n == "lemma" => Head::Def,
+                Tok::Name(n) if n == "while" || n == "for" => Head::Loop,
+                _ => Head::Other,
             });
         }
-        if bol && !region.is_empty() {
+        let mut keyword = false;
+        if self.bol && !self.region.is_empty() {
             let word = match t {
                 Tok::Name(n) => Some(n.as_str()),
                 _ => None,
             };
-            let assigned =
-                matches!(toks.get(i + 1), Some(Tok::Op(o)) if *o == "=" || AUGOPS.contains(o));
+            let assigned = matches!(next, Some(Tok::Op(o)) if *o == "=" || AUGOPS.contains(o));
             match word {
-                Some(w) if region.contains(&w) && !assigned => out[i] = true,
-                _ if matches!(t, Tok::Str { .. })
-                    && matches!(toks.get(i + 1), Some(Tok::Newline)) => {}
-                _ => region = &[],
+                Some(w) if self.region.contains(&w) && !assigned => keyword = true,
+                _ if matches!(t, Tok::Str { .. }) && matches!(next, Some(Tok::Newline)) => {}
+                _ => self.region = &[],
             }
         }
-        bol = false;
+        self.bol = false;
+        keyword
     }
-    out
+}
+
+fn contract_keywords(toks: &[&Tok]) -> Vec<bool> {
+    let mut c = Contract::new();
+    let step = |(i, t): (usize, &&Tok)| c.step(t, toks.get(i + 1).copied());
+    toks.iter().enumerate().map(step).collect()
 }
 
 fn tokens(src: &str) -> Option<Vec<Tk>> {
@@ -144,7 +171,7 @@ fn tokens(src: &str) -> Option<Vec<Tk>> {
     )
 }
 
-fn classify(tok: &Tok, keyword: bool) -> Tk {
+pub(crate) fn classify(tok: &Tok, keyword: bool) -> Tk {
     let (lit, terms) = match tok {
         Tok::Op(o) => (Some((*o).to_owned()), vec![]),
         Tok::Name(n) => {

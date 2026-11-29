@@ -1,0 +1,22 @@
+-- spec: 7.6
+-- rows: R305
+-- note: recorded now, monotonic and sleep results are replayed as the same readings on both backends, and a replayed sleep does not wait
+-- stdout:
+-- True True 3
+-- time:now
+-- time:monotonic
+-- time:sleep
+
+main() fail Cancelled | Timeout uses io, time =
+  r = record()
+  a = time.now()
+  b = time.monotonic()
+  time.sleep(Duration.millis(1))?
+  t = trace(r)
+  with time = replay(t)
+    a2 = time.now()
+    b2 = time.monotonic()
+    time.sleep(Duration.millis(1))?
+    io.print("\(a == a2) \(b == b2) \(t.entries.len())")
+    for e in t.entries
+      io.print("\(e.capability):\(e.op)")

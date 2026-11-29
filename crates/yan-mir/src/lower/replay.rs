@@ -1,0 +1,86 @@
+//! `record()`, `trace()` and `replay()` (7.6, R305) in native code, over `yan_rt::replay`. The
+//! runtime builds the `Trace` blocks, so no list-of-record builder is needed here.
+
+use super::*;
+
+impl<'a, 'm> Fn<'a, 'm> {
+    /// Lowers the record and replay calls of `std.test`; false for any other call.
+    pub(super) fn replay_call(
+        &mut self,
+        id: registry::Id,
+        c: &y::Call,
+        dst: Option<Var>,
+    ) -> R<bool> {
+        let args = Self::value_args(c)?;
+        let result = match (id, args.as_slice()) {
+            (id::STD_TEST_RECORD, []) => vec![self.rt(RtFn::RecStart, I64, vec![])],
+            (id::STD_TEST_TRACE, [(_, r)]) => {
+                self.atom_any(r)?;
+                (0..4)
+                    .map(|part| self.rt(RtFn::RecPart, Ty::Ptr, vec![Operand::Int(part)]))
+                    .collect()
+            }
+            (id::STD_TEST_REPLAY, [(_, t), rest @ ..]) => {
+                let trace = self.atom_any(t)?.0;
+                let [.., entries] = trace.as_slice() else {
+                    return unsupported("`replay` of a trace that is not a `Trace`");
+                };
+                let live = match rest {
+                    [(_, l)] => self
+                        .atom_any(l)?
+                        .0
+                        .first()
+                        .cloned()
+                        .unwrap_or(Operand::Int(0)),
+                    _ => Operand::Int(0),
+                };
+                vec![self.rt(RtFn::ReplayNew, I64, vec![entries.clone(), live])]
+            }
+            (id::STD_TEST_RECORD | id::STD_TEST_TRACE | id::STD_TEST_REPLAY, _) => {
+                return unsupported(format!(
+                    "call of `{}` with these arguments",
+                    c.path.join(".")
+                ));
+            }
+            _ => return Ok(false),
+        };
+        if let Some(d) = &dst {
+            self.copy_to(&d.locals.clone(), result);
+        }
+        Ok(true)
+    }
+
+    pub(super) fn replay_failure(ret: &Shape) -> bool {
+        matches!(ret.variant("Err"), Some((_, _, efs)) if matches!(&efs[0].1, Shape::Rec(n, _) if n == "ReplayDiverged"))
+    }
+
+    pub(super) fn is_cap_op(c: &y::Call) -> bool {
+        registry::id(&c.path.join("."))
+            .is_some_and(|id| registry::entry(id).effect == registry::Effect::Cap)
+    }
+
+    /// After a hooked operation: when `status` says that the replay diverged, fail
+    /// `ReplayDiverged` from a function that declares it, else panic.
+    pub(super) fn replay_check(&mut self, status: Operand) {
+        let ok = self.scalar_op(ScalarOp::Eq, I64, vec![status, Operand::Int(0)]);
+        let (good, bad) = self.branch(ok);
+        self.cur = bad;
+        let mine = self.sig(self.me as FuncId).ret.clone();
+        match mine.variant("Err") {
+            Some((_, _, efs)) if Self::replay_failure(&mine) => {
+                let e = efs[0].1.clone();
+                let ev: Vec<Operand> = (0..4)
+                    .map(|part| {
+                        let ty = if part == 1 { I64 } else { Ty::Ptr };
+                        self.rt(RtFn::ReplayDiv, ty, vec![Operand::Int(part)])
+                    })
+                    .collect();
+                let drops = self.replay_drops.clone();
+                self.unwind(&drops, Some((&e, &ev)));
+                self.ret(Self::variant_value(&mine, "Err", ev));
+            }
+            _ => self.finish(Term::Panic("diverged")),
+        }
+        self.cur = good;
+    }
+}

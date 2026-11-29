@@ -1,0 +1,1 @@
+package: Package = Package(name="@conf/variant_field_and_newtype_value_follow_their_type", version="1.0.0", yan="1.x", platform="cli", edition="next", capabilities=["io"])

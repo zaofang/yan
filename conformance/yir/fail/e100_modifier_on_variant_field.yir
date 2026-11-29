@@ -1,0 +1,8 @@
+-- spec: 3.5
+-- rows: R1163
+-- note: a variant field takes no modifier: it has the visibility of its sum
+-- expect: E100 at 8:26
+
+module conf.e100_modifier_on_variant_field
+
+pub sum Shape { Square { pub side: i64 } }

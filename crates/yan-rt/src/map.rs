@@ -604,10 +604,19 @@ pub unsafe extern "C" fn yan_rt_map_remove(m: *mut Map, key: *const u64, out: *m
     1
 }
 
+/// Whether `m` is a `replay` handler id, which stands in for the dict of a `Proc` handler (the
+/// handler of `std.proc` is that dict) and so reaches the drop of a map as an empty one.
+fn is_replay(m: *const Map) -> bool {
+    m as u64 >= crate::replay::REPLAY_BASE as u64
+}
+
 /// # Safety
-/// `m` is a `Map` block.
+/// `m` is a `Map` block, or a `replay` handler id.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_map_len(m: *const Map) -> i64 {
+    if is_replay(m) {
+        return 0;
+    }
     // SAFETY: the caller's contract.
     unsafe { (*m).len() as i64 }
 }
@@ -644,9 +653,12 @@ pub unsafe extern "C" fn yan_rt_map_copy(m: *const Map) -> *mut Map {
 /// Free a `Map` block, not the blocks its slots hold.
 ///
 /// # Safety
-/// `m` is a `Map` block that nothing uses afterwards.
+/// `m` is a `Map` block that nothing uses afterwards, or a `replay` handler id.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_map_free(m: *mut Map) {
+    if is_replay(m) {
+        return;
+    }
     crate::heap::block_freed(m as usize);
     // SAFETY: the caller's contract; the block came from `Box::into_raw`.
     drop(unsafe { Box::from_raw(m) });

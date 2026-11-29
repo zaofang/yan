@@ -1,0 +1,4 @@
+spec = "17.3"
+rows = "R1169"
+note = "info(T) lists the fields visible from the module where the call is written and counts the rest in hidden: all of its own record, pkg and pub of a sibling module's, pub only of a dependency's; it never fails on visibility"
+command = ["check"]

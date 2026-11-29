@@ -32,6 +32,7 @@ mod cluster;
 mod consume;
 mod conv;
 mod fallback;
+mod field_vis;
 mod fmtspec;
 mod generic_sum;
 mod last_use;

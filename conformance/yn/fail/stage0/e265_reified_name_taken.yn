@@ -8,7 +8,7 @@ mirror(t: Type) -> Type =
   match meta.info(t)
     Record(info:) ->
       let fields = info.fields.map(
-          f -> FieldInfo(name: f.name + "2", ty: f.ty, public: True, annotations: []),
+          f -> FieldInfo(name: f.name + "2", ty: f.ty, vis: Pub(), annotations: []),
       )
       meta.record_type(
           RecordInfo(name: "Mirror", params: [], fields: fields, annotations: [], layout: None),

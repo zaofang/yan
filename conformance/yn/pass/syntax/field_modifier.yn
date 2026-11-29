@@ -1,0 +1,12 @@
+-- spec: 15.2, 15.3
+-- rows: R1151
+
+type Pos = { pub sym: str, pkg qty: int = 0, note: str = "" }
+
+type Flags = { pkg: int, pub pkg2: bool }
+
+type V2 = { pub x: float, pub y: float, / }
+
+qty(p: Pos) -> int = p.qty
+
+flag(f: Flags) -> int = f.pkg

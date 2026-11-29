@@ -730,7 +730,7 @@ fn field(f: &Field) -> String {
         .as_ref()
         .map(|d| format!(" = {}", expr(d)))
         .unwrap_or_default();
-    format!("{attrs}{}: {}{d}", f.name, type_(&f.ty))
+    format!("{attrs}{}{}: {}{d}", f.vis.prefix(), f.name, type_(&f.ty))
 }
 
 fn record(fs: &[Field], positional: Option<usize>) -> String {

@@ -1,0 +1,6 @@
+spec = "3.5"
+rows = "R1159"
+note = "a pkg field is named in its package only: a dependent that reads it gets E290, and reads the pub field beside it"
+command = ["check"]
+code = "E290"
+at = "src/main.yag:5:20"
