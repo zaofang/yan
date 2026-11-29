@@ -1,0 +1,4 @@
+spec = "3.5"
+rows = "R1159"
+note = "a pkg field is read, assigned and updated by every module of its package in either surface, a pub field also by a dependent, and a private field by its own module, whose functions the others call"
+command = ["check"]

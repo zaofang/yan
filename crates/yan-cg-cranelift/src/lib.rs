@@ -3791,7 +3791,7 @@ mod selftest {
     #[test]
     fn runs_sums_lists_inout_and_show() {
         let src = "module t\n\
-            sum S { A { pub x: i64 }, B { pub w: i64, pub h: bool }, C }\n\
+            sum S { A { x: i64 }, B { w: i64, h: bool }, C }\n\
             record P { pub s: S, pub t: Tuple(f64, Str) }\n\
             fn bump(inout n: i64, let by: i64) -> Unit {\n n = add_checked_i64(let n, let by)\n ret ()\n}\n\
             fn main() -> Unit {\n var xs: List[S] = std.list.new[S]()\n let a: S = A { x: 7 }\n\

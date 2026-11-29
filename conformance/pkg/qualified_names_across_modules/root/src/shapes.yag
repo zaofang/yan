@@ -1,6 +1,6 @@
 pub class Rect:
-    w: int
-    h: int
+    pub w: int
+    pub h: int
 
 pub type Shape = Square(side: int) | Wide(rect: Rect)
 

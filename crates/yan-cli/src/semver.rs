@@ -278,7 +278,11 @@ fn item(old: &Item, new: &Item, possible: &mut Vec<String>) -> (Bump, String) {
     let (bump, why) = match (&old.kind, &new.kind) {
         (ItemKind::Func(a), ItemKind::Func(b)) => func(a, b, possible),
         (ItemKind::Record(a), ItemKind::Record(b)) => {
-            match grown(&fields(&a.fields), &fields(&b.fields)) {
+            // A field that is not `pub` is outside the exported API (RFC 0103 D1.5).
+            let public = |fs: &[yan_hir::Field]| -> Vec<yan_hir::Field> {
+                fs.iter().filter(|f| f.vis.is_pub()).cloned().collect()
+            };
+            match grown(&fields(&public(&a.fields)), &fields(&public(&b.fields))) {
                 Some([]) => (Bump::None, String::new()),
                 Some(_) => (grow, "record field added".into()),
                 None => (Bump::Major, "record fields changed".into()),

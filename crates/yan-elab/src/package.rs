@@ -43,6 +43,36 @@ impl DepScope {
     }
 }
 
+/// Where a thing is declared or named: a module of a package. The package is "" for the one being
+/// elaborated, a dependency's local name, or `std`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Home {
+    pub package: String,
+    pub module: String,
+}
+
+/// An item the linker saw, by the name it has in the linked module: where it is declared and with
+/// which visibility, which the copy no longer carries.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Declared {
+    pub home: Home,
+    pub vis: j::Vis,
+    /// A newtype, whose `value` takes the newtype's visibility (RFC 0103 D1.4).
+    pub newtype: bool,
+}
+
+pub(crate) type Homes = HashMap<String, Declared>;
+
+/// Whether a thing declared `vis` in `decl` may be named from `from` (R1069). The one visibility
+/// predicate: item paths, field naming and reflection all ask it (RFC 0103 D2).
+pub(crate) fn visible(vis: j::Vis, decl: &Home, from: &Home) -> bool {
+    match vis {
+        j::Vis::Pub => true,
+        j::Vis::Pkg => decl.package == from.package,
+        j::Vis::Private => decl == from,
+    }
+}
+
 pub(crate) struct LinkError {
     pub what: String,
     pub code: Option<&'static str>,
@@ -63,8 +93,9 @@ pub fn referenced(m: &j::Module, modules: &[String]) -> Vec<String> {
     l.used.into_iter().collect()
 }
 
-/// Copy into `m` the items of the sibling modules it references.
-pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<(), LinkError> {
+/// Copy into `m` the items of the sibling modules it references. Returns where each record and
+/// function of the linked module is declared.
+pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Homes, LinkError> {
     let mut l = Linker::new(env);
     let own: HashSet<&str> = m
         .items
@@ -83,6 +114,16 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<(), LinkError>
         .map(|v| (v.to_owned(), String::new()))
         .collect();
     l.own_items = m.items.clone();
+    for it in &m.items {
+        l.homes.insert(
+            it.kind.name().to_owned(),
+            Declared {
+                home: Home::default(),
+                vis: it.vis,
+                newtype: false,
+            },
+        );
+    }
     l.items(&mut m.items);
     let mut pulled = Vec::new();
     while let Some((module, name)) = l.queue.pop() {
@@ -95,7 +136,7 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<(), LinkError>
     }
     pulled.append(&mut m.items);
     m.items = pulled;
-    Ok(())
+    Ok(l.homes)
 }
 
 /// The visibility of the type, record, function or constant `item` (or sum variant) of `items`.
@@ -152,6 +193,7 @@ struct Linker<'a> {
     error: Option<LinkError>,
     /// The statement or item being walked, where a type or pattern has no span of its own.
     site: Span,
+    homes: Homes,
 }
 
 impl<'a> Linker<'a> {
@@ -179,6 +221,21 @@ impl<'a> Linker<'a> {
             shift: false,
             error: None,
             site: Span::default(),
+            homes: Homes::new(),
+        }
+    }
+
+    fn home(&self, module: &str) -> Home {
+        Home {
+            package: self
+                .dep_of(module)
+                .map(|d| d.local.clone())
+                .unwrap_or_default(),
+            module: if module == self.env.this {
+                String::new()
+            } else {
+                module.to_owned()
+            },
         }
     }
 
@@ -204,25 +261,27 @@ impl<'a> Linker<'a> {
         if self.at.is_some() || module == self.env.this {
             return;
         }
-        let vis = self.module(module).and_then(|m| item_vis(&m.items, item));
-        let foreign = self.dep_of(module).is_some();
-        if foreign && vis.is_some_and(|v| v != j::Vis::Pub) {
-            self.error.get_or_insert(LinkError {
-                what: format!(
-                    "`{module}.{item}` is not `pub` in its package; only `pub` items are reachable from a dependent"
-                ),
-                code: Some("E287"),
-                at: Some(at),
-            });
-        } else if vis == Some(j::Vis::Private) {
-            self.error.get_or_insert(LinkError {
-                what: format!(
-                    "`{module}.{item}` is private to module `{module}`; declare it `pkg` to share it within the package or `pub` to export it"
-                ),
-                code: Some("E287"),
-                at: Some(at),
-            });
+        let Some(vis) = self.module(module).and_then(|m| item_vis(&m.items, item)) else {
+            return;
+        };
+        let (decl, from) = (self.home(module), Home::default());
+        if visible(vis, &decl, &from) {
+            return;
         }
+        let what = if decl.package == from.package {
+            format!(
+                "`{module}.{item}` is private to module `{module}`; declare it `pkg` to share it within the package or `pub` to export it"
+            )
+        } else {
+            format!(
+                "`{module}.{item}` is not `pub` in its package; only `pub` items are reachable from a dependent"
+            )
+        };
+        self.error.get_or_insert(LinkError {
+            what,
+            code: Some("E287"),
+            at: Some(at),
+        });
     }
 
     /// E336 when a `pub` item's signature names an item that is not `pub` (RFC 0084 D3): a
@@ -456,6 +515,14 @@ impl<'a> Linker<'a> {
             }
         }
         let mut it = found;
+        self.homes.insert(
+            format!("{module}.{item}"),
+            Declared {
+                home: self.home(module),
+                vis: it.vis,
+                newtype: matches!(&it.kind, j::ItemKind::Type(t) if matches!(t.rhs, j::TypeRhs::Newtype(_))),
+            },
+        );
         self.at = Some(module.to_owned());
         self.own = own;
         self.own_types = own_types;
@@ -525,7 +592,7 @@ impl<'a> Linker<'a> {
                 j::ItemKind::Record(r) => {
                     self.tps(&r.tparams);
                     for f in &mut r.fields {
-                        self.field(f);
+                        self.record_field(f);
                     }
                 }
                 j::ItemKind::Type(t) => {
@@ -605,6 +672,16 @@ impl<'a> Linker<'a> {
         for p in ps {
             let (j::TParam::Type { name, .. } | j::TParam::Value { name, .. }) = p;
             self.tparams.insert(name.clone());
+        }
+    }
+
+    /// A record field that is not `pub` is outside the exported API, so R1134 does not bind its
+    /// type (RFC 0103 D1.5); a variant field has its sum's visibility.
+    fn record_field(&mut self, f: &mut j::Field) {
+        let exported = self.exported.take_if(|_| f.vis != j::Vis::Pub);
+        self.field(f);
+        if exported.is_some() {
+            self.exported = exported;
         }
     }
 

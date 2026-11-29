@@ -495,6 +495,12 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1156 | attribute functions are defined in Yan Core and Yan and applied in every surface; a Yan Agent function marked `@attribute` is E283 (RFC 0104 D6) | 10.4, 14, 25 |
 | R1157 | `DeclInfo` is `name`, `module` and `subject`; `Subject` is `Type(ty)` for a record, sum, newtype or trait and `Fn(sig)` for a function, reusing `Type` and `FnInfo`; an attribute function applied to any other declaration is E289 (RFC 0104 D1) | 10.4, 17.3, 25 |
 | R1158 | attribute arguments are the parameters after `DeclInfo`: `@f(args)` calls `f(d, args)` at stage 0, checked as any call, defaults included; a function marked `@attribute` that is not `Fn(DeclInfo, ...) -> List[Decl]` is E288 (RFC 0104 D2) | 10.4, 25 |
+| R1159 | field visibility: R1069 holds for record fields, a field with no modifier named only in the module that declares its record, `pkg` in its package, `pub` also by dependents, capped by its record's visibility; a read, an assignment or `&`, a literal, an `evolve` update and a pattern each name a field, and naming one that is not visible is E290 (RFC 0103 D1, #2016) | 3.5, 25 |
+| R1160 | a record literal names every field of its record, a field with a default included, so a module that cannot see one cannot build the record (RFC 0103 D1.1, #2016) | 3.5 |
+| R1161 | a pattern names the fields it matches, by name or by position; on a record with a field not visible at the site it leaves that field out, with `..` in Yan and by naming the others in Yan Agent, and a pattern that reaches it is E290 (RFC 0103 D1.2, #2016) | 3.5, 20.6 |
+| R1162 | field access is by module, never by type: an `impl` for `T` written in another module does not name the private fields of `T` (RFC 0103 D1.3, #2016) | 3.5 |
+| R1163 | a field of a sum variant has the visibility of its sum and takes no modifier in Yan Core either (E100); the `value` of a newtype has the visibility of the newtype; a tuple has no field visibility (RFC 0103 D1.4, #2016) | 3.5 |
+| R1164 | a record field that is not `pub` is outside the exported API: adding, removing or retyping one is a patch, and R1134 binds only the `pub` fields of a `pub` record (RFC 0103 D1.5, #2016) | 3.5, 20.6 |
 
 <!-- /rows -->
 

@@ -9,7 +9,7 @@ pub type Name = String;
 pub type Path = Vec<Name>;
 
 /// Who may name an item: its module, its package, or dependents too (RFC 0084 D3).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Vis {
     #[default]
     Private,

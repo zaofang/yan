@@ -272,6 +272,8 @@ pub(crate) struct Globals {
     /// Subscript inlinings so far, to stop a recursive one.
     pub sub_n: std::cell::Cell<u32>,
     pub records: HashMap<String, Vec<Field>>,
+    /// Where the package linker found each record and function, and its declared visibility.
+    pub homes: package::Homes,
     /// Leading positional-only fields per record (R437).
     pub record_positional: HashMap<String, usize>,
     pub sums: HashMap<String, Vec<(String, Vec<Field>)>>,
@@ -725,10 +727,11 @@ pub fn elaborate_pkg(
     env: Option<&PackageEnv>,
 ) -> Result<(y::Module, TriviaTable, Vec<Diagnostic>), Unsupported> {
     let linked;
+    let mut homes = package::Homes::new();
     let m = match env {
         Some(env) => {
             let mut c = m.clone();
-            package::link(&mut c, env).map_err(|e| Unsupported {
+            homes = package::link(&mut c, env).map_err(|e| Unsupported {
                 what: e.what,
                 at: e.at,
                 code: e.code,
@@ -799,6 +802,7 @@ pub fn elaborate_pkg(
         protocols: expanded.protocols,
         endpoints: expanded.endpoints,
         broken: expanded.broken,
+        homes,
         ..Globals::default()
     };
     let std_sums = stdlib::sums(&mut g, m)?;

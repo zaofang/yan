@@ -1,5 +1,5 @@
 pub class Req:
-    n: int
+    pub n: int
 
 pub def open(n: int) -> int:
     return n * 10
