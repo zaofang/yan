@@ -1,0 +1,480 @@
+//! Fail-transparent closures (4.6): a closure literal without `fail` whose body fails or
+//! propagates takes the `fail` type of the function around it, and each function it is passed to
+//! is instantiated with that parameter failing: the instance has `fail E`, calls the parameter
+//! with `?` and is itself called with `?`. Instances are keyed by the function types of their
+//! function-valued parameters, so `apply[Fn(let i64) -> i64 fail Bad]` names one.
+
+use std::collections::{HashMap, HashSet};
+
+use yan_core::ast::*;
+use yan_core::type_text;
+
+use crate::Error;
+
+/// The failing function values in scope, to their `fail` type.
+type Failing = HashMap<Name, Type>;
+
+pub fn instantiate(m: &Module) -> Result<Module, Error> {
+    let by_key = m
+        .items
+        .iter()
+        .enumerate()
+        .filter_map(|(i, it)| match &it.kind {
+            ItemKind::Fn(f) if f.body.is_some() => Some((key(&f.path, &[]), i)),
+            ItemKind::Inst(inst) => Some((key(&inst.def.path, &inst.args), i)),
+            _ => None,
+        })
+        .collect();
+    let mut p = Pass {
+        m,
+        by_key,
+        made: HashSet::new(),
+        todo: Vec::new(),
+    };
+    let mut items = Vec::with_capacity(m.items.len());
+    for it in &m.items {
+        let mut it = it.clone();
+        match &mut it.kind {
+            ItemKind::Fn(f) | ItemKind::Gen(f) | ItemKind::Inst(Inst { def: f, .. }) => {
+                p.func(f, Failing::new())?
+            }
+            ItemKind::Impl(i) => {
+                for f in &mut i.fns {
+                    p.func(f, Failing::new())?;
+                }
+            }
+            ItemKind::Test(t) => Walk::new(&mut p, None, Failing::new()).block(&mut t.body)?,
+            _ => {}
+        }
+        items.push(it);
+    }
+    // Walking an instance can ask for more.
+    while let Some((mut it, failing)) = p.todo.pop() {
+        let ItemKind::Inst(inst) = &mut it.kind else {
+            unreachable!("only instances are queued")
+        };
+        p.func(&mut inst.def, failing)?;
+        items.push(it);
+    }
+    Ok(Module {
+        header: m.header.clone(),
+        path: m.path.clone(),
+        items,
+    })
+}
+
+fn key(path: &[String], args: &[TArg]) -> String {
+    let args: Vec<String> = args
+        .iter()
+        .map(|a| match a {
+            TArg::Type(t) => type_text(t),
+            TArg::Nat(n) => n.clone(),
+        })
+        .collect();
+    format!("{}[{}]", path.join("."), args.join(", "))
+}
+
+fn unsupported<T>(what: impl Into<String>) -> Result<T, Error> {
+    Err(Error::Unsupported(what.into()))
+}
+
+struct Pass<'a> {
+    m: &'a Module,
+    by_key: HashMap<String, usize>,
+    made: HashSet<String>,
+    /// Instances not walked yet, with their failing parameters.
+    todo: Vec<(Item, Failing)>,
+}
+
+impl Pass<'_> {
+    fn func(&mut self, f: &mut FnDef, failing: Failing) -> Result<(), Error> {
+        match &mut f.body {
+            Some(b) => Walk::new(self, f.fail.clone(), failing).block(b),
+            None => Ok(()),
+        }
+    }
+
+    /// The type arguments that name the instance of `call`'s callee whose parameters at `at`
+    /// fail with `e`.
+    fn request(&mut self, call: &Call, at: &[usize], e: &Type) -> Result<Vec<TArg>, Error> {
+        let name = call.path.join(".");
+        let Some(&ix) = self.by_key.get(&key(&call.path, &call.targs)) else {
+            return unsupported(format!("a failing closure passed to `{name}`"));
+        };
+        let it = &self.m.items[ix];
+        let (f, mut args) = match &it.kind {
+            ItemKind::Fn(f) => (f, Vec::new()),
+            ItemKind::Inst(i) => (&i.def, i.args.clone()),
+            _ => unreachable!("`by_key` holds fns and instances"),
+        };
+        let mut def = f.clone();
+        let mut failing = Failing::new();
+        for &i in at {
+            let Some(Param::Value {
+                conv: Conv::Let,
+                name: p,
+                ty: Type::Fn(ft),
+                ..
+            }) = def.params.get_mut(i)
+            else {
+                return unsupported(format!("a failing closure passed to `{name}` by `sink`"));
+            };
+            ft.fail = Some(Box::new(e.clone()));
+            failing.insert(p.clone(), e.clone());
+        }
+        match &def.fail {
+            None => def.fail = Some(e.clone()),
+            Some(t) if type_text(t) == type_text(e) => {}
+            Some(t) => {
+                return unsupported(format!(
+                    "a closure failing with `{}` passed to `{name}`, which fails with `{}`",
+                    type_text(e),
+                    type_text(t)
+                ));
+            }
+        }
+        args.extend(def.params.iter().filter_map(|p| match p {
+            Param::Value {
+                ty: ty @ Type::Fn(_),
+                ..
+            } => Some(TArg::Type(ty.clone())),
+            _ => None,
+        }));
+        if self.made.insert(key(&def.path, &args)) {
+            let item = Item {
+                attrs: it.attrs.clone(),
+                kind: ItemKind::Inst(Inst {
+                    args: args.clone(),
+                    def,
+                }),
+                span: it.span,
+            };
+            self.todo.push((item, failing));
+        }
+        Ok(args)
+    }
+}
+
+/// Whether `b` fails or propagates outside a closure of its own.
+fn raises(b: &Block) -> bool {
+    b.stmts.iter().any(|s| match &s.kind {
+        StmtKind::Fail(_) => true,
+        StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => {
+            matches!(rhs, Rhs::Propagate { .. })
+        }
+        StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
+            raises(then) || els.as_ref().is_some_and(raises)
+        }
+        StmtKind::Match { arms, .. } => arms.iter().any(|(_, b)| raises(b)),
+        StmtKind::Par { blocks, .. } => blocks.iter().any(raises),
+        StmtKind::Loop { body, .. }
+        | StmtKind::Jp { body, .. }
+        | StmtKind::With { body, .. }
+        | StmtKind::Deadline { body, .. }
+        | StmtKind::ComptimeFor { body, .. }
+        | StmtKind::Unsafe(body) => raises(body),
+        _ => false,
+    })
+}
+
+struct Walk<'p, 'a> {
+    pass: &'p mut Pass<'a>,
+    /// The `fail` type of the function or closure around the statements walked.
+    fail: Option<Type>,
+    failing: Failing,
+}
+
+impl<'p, 'a> Walk<'p, 'a> {
+    fn new(pass: &'p mut Pass<'a>, fail: Option<Type>, failing: Failing) -> Self {
+        Walk {
+            pass,
+            fail,
+            failing,
+        }
+    }
+
+    fn block(&mut self, b: &mut Block) -> Result<(), Error> {
+        let outer = self.failing.clone();
+        let r = b.stmts.iter_mut().try_for_each(|s| self.stmt(s));
+        self.failing = outer;
+        r
+    }
+
+    fn stmt(&mut self, s: &mut Stmt) -> Result<(), Error> {
+        match &mut s.kind {
+            StmtKind::Let {
+                pat,
+                ty,
+                rhs: Rhs::Closure(c),
+                ..
+            } => {
+                let made = self.closure(c)?;
+                match (pat, ty, made) {
+                    (Pat::Bind(n), _, None) => {
+                        self.failing.remove(n);
+                    }
+                    (Pat::Bind(n), Type::Fn(ft), Some(e)) => {
+                        ft.fail = Some(Box::new(e.clone()));
+                        self.failing.insert(n.clone(), e);
+                    }
+                    (_, _, None) => {}
+                    (_, _, Some(_)) => return unsupported("a failing closure bound by a pattern"),
+                }
+            }
+            StmtKind::Let { pat, rhs, .. } => {
+                self.rhs(rhs)?;
+                if let Pat::Bind(n) = pat {
+                    self.failing.remove(n);
+                }
+            }
+            StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => self.rhs(rhs)?,
+            StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
+                self.block(then)?;
+                if let Some(b) = els {
+                    self.block(b)?;
+                }
+            }
+            StmtKind::Match { arms, .. } => {
+                for (_, b) in arms {
+                    self.block(b)?;
+                }
+            }
+            StmtKind::Par { blocks, .. } => {
+                for b in blocks {
+                    self.block(b)?;
+                }
+            }
+            StmtKind::Loop { body, .. }
+            | StmtKind::Jp { body, .. }
+            | StmtKind::With { body, .. }
+            | StmtKind::Deadline { body, .. }
+            | StmtKind::ComptimeFor { body, .. }
+            | StmtKind::Unsafe(body) => self.block(body)?,
+            StmtKind::Ret(a) | StmtKind::Fail(a) | StmtKind::Yield(a) => self.stays(a)?,
+            StmtKind::Break { value: Some(a), .. } => self.stays(a)?,
+            StmtKind::Jump { args, .. } => args.iter().try_for_each(|a| self.stays(a))?,
+            StmtKind::Become(c) if self.touches(c) => {
+                return unsupported("a failing closure in a `become` call");
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Walks `c`'s body. A closure without `fail` that raises takes the `fail` type around it,
+    /// which is returned.
+    fn closure(&mut self, c: &mut Closure) -> Result<Option<Type>, Error> {
+        let around = self.fail.clone();
+        if c.fail.is_some() {
+            self.fail = c.fail.clone();
+        }
+        let r = self.block(&mut c.body);
+        self.fail = around;
+        r?;
+        if c.fail.is_some() || !raises(&c.body) {
+            return Ok(None);
+        }
+        let Some(e) = self.fail.clone() else {
+            return unsupported("a failing closure in a function without `fail`");
+        };
+        c.fail = Some(e.clone());
+        Ok(Some(e))
+    }
+
+    fn rhs(&mut self, r: &mut Rhs) -> Result<(), Error> {
+        match r {
+            Rhs::Call(c) => {
+                if self.call(c)? {
+                    let Rhs::Call(call) = std::mem::replace(r, Rhs::Atom(unit())) else {
+                        unreachable!("matched above")
+                    };
+                    *r = Rhs::Propagate {
+                        call,
+                        via: None,
+                        drops: Vec::new(),
+                    };
+                }
+            }
+            Rhs::Propagate { call, .. } => {
+                self.call(call)?;
+            }
+            Rhs::Try(c) if self.touches(c) => {
+                return unsupported("a failing closure in a `try` call");
+            }
+            Rhs::Try(_) => {}
+            Rhs::Closure(c) => {
+                if self.closure(c)?.is_some() {
+                    return unsupported("a failing closure that is not bound by `let`");
+                }
+            }
+            Rhs::Atom(a) => self.stays(a)?,
+            Rhs::Ctor(Ctor::Named { fields, .. }) => {
+                fields.iter().try_for_each(|(_, a)| self.stays(a))?
+            }
+            Rhs::Ctor(Ctor::Tuple(xs)) => xs.iter().try_for_each(|a| self.stays(a))?,
+            Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) => self.stays_name(&p.root)?,
+            Rhs::Rest { .. } => {}
+        }
+        Ok(())
+    }
+
+    /// Rewrites a call that calls or passes a failing function value; whether it fails now.
+    fn call(&mut self, c: &mut Call) -> Result<bool, Error> {
+        if let [n] = c.path.as_slice()
+            && self.failing.contains_key(n)
+        {
+            for a in &c.args {
+                if let Arg::Value(_, a, _) = a {
+                    self.stays(a)?;
+                }
+            }
+            return Ok(true);
+        }
+        let mut at = Vec::new();
+        let mut e: Option<&Type> = None;
+        for (i, a) in c.args.iter().enumerate() {
+            let Arg::Value(_, Atom::Name(n, _), _) = a else {
+                continue;
+            };
+            let Some(t) = self.failing.get(n) else {
+                continue;
+            };
+            if e.is_some_and(|e| type_text(e) != type_text(t)) {
+                return unsupported(format!(
+                    "closures with different `fail` types passed to `{}`",
+                    c.path.join(".")
+                ));
+            }
+            e = Some(t);
+            at.push(i);
+        }
+        let Some(e) = e.cloned() else {
+            return Ok(false);
+        };
+        c.targs = self.pass.request(c, &at, &e)?;
+        Ok(true)
+    }
+
+    fn touches(&self, c: &Call) -> bool {
+        matches!(c.path.as_slice(), [n] if self.failing.contains_key(n))
+            || c.args.iter().any(
+                |a| matches!(a, Arg::Value(_, Atom::Name(n, _), _) if self.failing.contains_key(n)),
+            )
+    }
+
+    /// A failing function value may only be called or passed on by `let`.
+    fn stays(&self, a: &Atom) -> Result<(), Error> {
+        match a {
+            Atom::Name(n, _) => self.stays_name(n),
+            Atom::Lit(..) => Ok(()),
+        }
+    }
+
+    fn stays_name(&self, n: &Name) -> Result<(), Error> {
+        if self.failing.contains_key(n) {
+            return unsupported(format!("the failing closure `{n}` used as a value"));
+        }
+        Ok(())
+    }
+}
+
+fn unit() -> Atom {
+    Atom::Lit(Literal::Unit, yan_diag::Span::default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEAD: &str = "module t\n\
+        record Bad { code: i64 }\n\
+        fn check(let x: i64) -> i64 fail Bad {\n ret x\n}\n\
+        fn apply(let f: Fn(let i64) -> i64, let x: i64) -> i64 {\n let r: i64 = f(let x)\n ret r\n}\n\
+        fn twice(let f: Fn(let i64) -> i64, let x: i64) -> i64 {\n let a: i64 = apply(let f, let x)\n\
+         let b: i64 = apply(let f, let a)\n ret b\n}\n";
+
+    fn opt(body: &str) -> Result<String, Error> {
+        let (m, d) = yan_core::parse("t.yir", &format!("{HEAD}{body}"));
+        assert!(d.is_empty(), "{d:?}");
+        instantiate(&m.expect("parses")).map(|m| yan_core::print(&m))
+    }
+
+    fn what(body: &str) -> String {
+        match opt(body) {
+            Err(Error::Unsupported(what)) => what,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    const FAILING: &str = "fn [](let v: i64) -> i64 {\n let r: i64 = check(let v)?\n ret r\n }";
+
+    #[test]
+    fn instantiates_each_function_the_closure_reaches() {
+        let text = opt(&format!(
+            "fn go(let x: i64) -> i64 fail Bad {{\n let f: Fn(let i64) -> i64 = {FAILING}\n\
+             let r: i64 = twice(let f, let x)\n ret r\n}}\n"
+        ))
+        .expect("instantiates");
+        let ty = "Fn(let i64) -> i64 fail Bad";
+        assert!(
+            text.contains(&format!(
+                "let f: {ty} = fn [](let v: i64) -> i64 fail Bad {{"
+            )),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!("let r: i64 = twice[{ty}](let f, let x)?")),
+            "{text}"
+        );
+        let insts: Vec<&str> = text.lines().filter(|l| l.starts_with("inst fn")).collect();
+        assert_eq!(
+            insts,
+            [
+                format!("inst fn twice[{ty}](let f: {ty}, let x: i64) -> i64 fail Bad {{"),
+                format!("inst fn apply[{ty}](let f: {ty}, let x: i64) -> i64 fail Bad {{"),
+            ]
+        );
+        assert!(
+            text.contains(&format!("let a: i64 = apply[{ty}](let f, let x)?")),
+            "{text}"
+        );
+        assert!(text.contains("let r: i64 = f(let x)?"), "{text}");
+        // The functions themselves stay for callers whose closures do not fail.
+        assert!(text.contains("let r: i64 = f(let x)\n"), "{text}");
+        let again = yan_core::parse("t.yir", &text).0.expect("parses");
+        assert_eq!(yan_core::print(&again), text);
+    }
+
+    #[test]
+    fn leaves_a_module_without_failing_closures_alone() {
+        let body = "fn go(let x: i64) -> i64 {\n let f: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {\n\
+             ret v\n }\n let r: i64 = twice(let f, let x)\n ret r\n}\n";
+        let (m, _) = yan_core::parse("t.yir", &format!("{HEAD}{body}"));
+        let m = m.expect("parses");
+        assert_eq!(instantiate(&m).expect("runs"), m);
+    }
+
+    #[test]
+    fn refuses_what_it_cannot_instantiate() {
+        assert_eq!(
+            what(&format!(
+                "fn go(let x: i64) -> i64 {{\n let f: Fn(let i64) -> i64 = {FAILING}\n ret x\n}}\n"
+            )),
+            "a failing closure in a function without `fail`"
+        );
+        assert_eq!(
+            what(&format!(
+                "fn go(let x: i64) -> i64 fail Bad {{\n let f: Fn(let i64) -> i64 = {FAILING}\n\
+                 let g: Fn(let i64) -> i64 = f\n ret x\n}}\n"
+            )),
+            "the failing closure `f` used as a value"
+        );
+        assert_eq!(
+            what(&format!(
+                "fn go(let x: i64) -> i64 fail Bad {{\n let f: Fn(let i64) -> i64 = {FAILING}\n\
+                 let r: i64 = std.missing(let f, let x)\n ret r\n}}\n"
+            )),
+            "a failing closure passed to `std.missing`"
+        );
+    }
+}
