@@ -211,4 +211,16 @@ mod tests {
             Some(7_801_101_558_306_293_586)
         );
     }
+
+    #[test]
+    fn the_digest_of_a_command_matches_the_native_runtime() {
+        let cmd = crate::proc::command(
+            Value::Str("git".into()),
+            Value::List([Value::Str("--version".into())].into_iter().collect()),
+        );
+        assert_eq!(
+            digest(STD_PROC_RUN, &[Value::Unit, cmd]),
+            Some(1_127_572_574_985_189_565)
+        );
+    }
 }
