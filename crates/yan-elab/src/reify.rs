@@ -148,6 +148,7 @@ fn hir_fields(fs: &[y::Field], at: Span) -> R<Vec<j::Field>> {
                         args: None,
                     })
                     .collect(),
+                vis: f.vis,
                 name: f.name.clone(),
                 ty: core_type(&f.ty)?,
                 ty_span: at,
@@ -194,6 +195,7 @@ pub(crate) fn hir_item(d: &y::Item, from: &j::Item) -> R<j::Item> {
             doc: None,
             fields: vec![j::Field {
                 decorators: Vec::new(),
+                vis: n.vis,
                 name: "value".into(),
                 ty: core_type(&n.ty)?,
                 ty_span: at,
