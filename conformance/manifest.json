@@ -15752,6 +15752,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_log_event.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "live\nlog:event\nreplayed 1\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/replay_rand_draw.yn",
    "kind": "run",
    "milestone": "M3",
@@ -15764,6 +15779,21 @@
    "flags": [],
    "expect": [],
    "stdout": "True\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_rand_list_ops.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True True\n",
    "exit": 0
   },
   {
