@@ -47,10 +47,26 @@ pub enum Slot<'a> {
     StrPairs(Vec<(String, String)>),
     /// A `list[int]`.
     IntList(Vec<i64>),
+    /// A `Command`: its program and arguments, every other field at its default.
+    Command(&'a str, Vec<&'a str>),
+    /// A finished `proc.run`: the `Output` with its exit code, signal, stdout and stderr.
+    ProcOut(Option<i64>, Option<i64>, &'a [u8], &'a [u8]),
+    /// A failing `proc.run`: the `ProcError` with its program, reason tag and message.
+    ProcErr(&'a str, usize, &'a str),
     /// A value the codec records as the opaque `value`.
     Opaque,
     /// A handler, which the codec records by its kind only.
     Handler,
+}
+
+/// The `ProcReason` variants, by tag.
+const REASONS: [&str; 4] = ["NotFound", "PermissionDenied", "OsError", "Unconfined"];
+
+fn opt_int(v: Option<i64>) -> Val {
+    match v {
+        None => data("None", vec![]),
+        Some(n) => data("Some", vec![("value", Slot::Int(n).to_dyn())]),
+    }
 }
 
 const LEVELS: [&str; 4] = ["DebugLevel", "InfoLevel", "WarnLevel", "ErrorLevel"];
@@ -133,6 +149,35 @@ impl Slot<'_> {
                         })
                         .collect(),
                 )],
+            ),
+            Slot::Command(program, args) => data(
+                "proc.Command",
+                vec![
+                    ("program", Slot::Str(program).to_dyn()),
+                    ("args", Slot::StrList(args.clone()).to_dyn()),
+                    ("vars", Val::Variant(LIST, vec![Val::List(vec![])])),
+                    ("clear_env", Slot::Bool(false).to_dyn()),
+                    ("cwd", Slot::Unit.to_dyn()),
+                    ("input", Slot::Unit.to_dyn()),
+                    ("unconfined", Slot::Bool(false).to_dyn()),
+                ],
+            ),
+            Slot::ProcOut(code, signal, stdout, stderr) => data(
+                "Output",
+                vec![
+                    ("code", opt_int(*code)),
+                    ("signal", opt_int(*signal)),
+                    ("stdout", Slot::Bytes(stdout).to_dyn()),
+                    ("stderr", Slot::Bytes(stderr).to_dyn()),
+                ],
+            ),
+            Slot::ProcErr(program, reason, message) => data(
+                "ProcError",
+                vec![
+                    ("program", Slot::Str(program).to_dyn()),
+                    ("reason", data(REASONS[(*reason).min(3)], vec![])),
+                    ("message", Slot::Str(message).to_dyn()),
+                ],
             ),
             Slot::FsErr(path, reason) => data(
                 "FsError",
@@ -293,7 +338,10 @@ pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &s
         capability: capability.into(),
         op: op.into(),
         args,
-        result: outcome(!matches!(r, Slot::FsErr(..)), r.to_dyn()),
+        result: outcome(
+            !matches!(r, Slot::FsErr(..) | Slot::ProcErr(..)),
+            r.to_dyn(),
+        ),
     };
     *index += 1;
     rec.entries.push(entry);
@@ -544,7 +592,19 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
     }
     let slots: Vec<Slot> = args
         .iter()
-        .map(|&(k, w)| match k {
+        .enumerate()
+        .filter(|(_, a)| a.0 != 11)
+        .map(|(i, &(k, w))| match k {
+            // A `Command`: its program, with its argument list (kind 11) right after.
+            10 => Slot::Command(
+                name(w as *const String),
+                // SAFETY: the lowering passes the `list[str]` block of the command as kind 11.
+                unsafe { &*(args[i + 1].1 as *const List) }
+                    .data
+                    .iter()
+                    .map(|&p| name(p as *const String))
+                    .collect(),
+            ),
             1 => Slot::Str(name(w as *const String)),
             2 => Slot::Duration(w),
             3 => Slot::Mono(w),
@@ -577,7 +637,7 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
             HOOK.with(|k| k.borrow_mut().digest = d);
             0
         }
-        Run::Replayed(ok, v) if ok || capability == "fs" => {
+        Run::Replayed(ok, v) if ok || matches!(capability, "fs" | "proc") => {
             HOOK.with(|k| {
                 let mut k = k.borrow_mut();
                 k.out = Some(v);
@@ -636,6 +696,24 @@ pub extern "C" fn yan_rt_hook_end(
             }
         }
         9 => Slot::FsErr(name(a as *const String), name(b as *const String)),
+        14 => {
+            let w = HOOK.with(|k| std::mem::take(&mut k.borrow_mut().args));
+            let word = |kind: i64| w.iter().find(|x| x.0 == kind).map_or(0, |x| x.1);
+            let opt = |present: i64, v: i64| (word(present) != 0).then(|| word(v));
+            // SAFETY: the lowering stages `bytes` blocks for the output kinds 24 and 25.
+            let bytes = |kind: i64| unsafe { &*(word(kind) as *const Vec<u8>) };
+            let r = if a != 0 {
+                Slot::ProcOut(opt(20, 21), opt(22, 23), bytes(24), bytes(25))
+            } else {
+                Slot::ProcErr(
+                    name(word(26) as *const String),
+                    word(27) as usize,
+                    name(word(28) as *const String),
+                )
+            };
+            finish(h, capability, op, r);
+            return;
+        }
         7 => {
             // SAFETY: the lowering passes a `list[str]` block.
             let l = unsafe { &*(a as *const List) };
@@ -691,6 +769,9 @@ fn str_field(v: &Val) -> Option<&str> {
 pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
     if kind == 9 {
         return i64::from(HOOK.with(|k| k.borrow().failed));
+    }
+    if (20..=28).contains(&kind) {
+        return proc_word(kind);
     }
     let v = out();
     match (kind, &v) {
@@ -767,6 +848,56 @@ pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
     }
 }
 
+/// One word of a replayed `proc.run` outcome, read without consuming it: 20 and 22 whether the
+/// exit code or the signal is present, 21 and 23 its value, 24 and 25 stdout and stderr as new
+/// `bytes` blocks, 26 and 28 a `ProcError`'s program and message as new blocks, 27 its reason tag.
+fn proc_word(kind: i64) -> i64 {
+    let v = HOOK.with(|k| k.borrow().out.clone()).unwrap_or_else(bad);
+    let Val::Variant(DATA, f) = &v else { bad() };
+    let [Val::Str(_), Val::List(fs)] = &f[..] else {
+        bad()
+    };
+    let field = |n: usize| match fs.get(n) {
+        Some(Val::Tuple(p)) => p.get(1).unwrap_or_else(bad),
+        _ => bad(),
+    };
+    let opt = |v: &Val| match v {
+        Val::Variant(DATA, f) => match &f[..] {
+            [Val::Str(n), Val::List(fs)] if n == "None" && fs.is_empty() => None,
+            [Val::Str(n), Val::List(fs)] if n == "Some" => match &fs[..] {
+                [Val::Tuple(p)] => p.get(1).and_then(uint_of),
+                _ => bad(),
+            },
+            _ => bad(),
+        },
+        _ => bad(),
+    };
+    let blob = |v: &Val| match v {
+        Val::Variant(BYTES, f) => match &f[..] {
+            [Val::Bytes(b)] => crate::abi::leak(b.clone()) as i64,
+            _ => bad(),
+        },
+        _ => bad(),
+    };
+    match kind {
+        20 => i64::from(opt(field(0)).is_some()),
+        21 => opt(field(0)).unwrap_or(0),
+        22 => i64::from(opt(field(1)).is_some()),
+        23 => opt(field(1)).unwrap_or(0),
+        24 => blob(field(2)),
+        25 => blob(field(3)),
+        26 => str_block(str_field(field(0)).unwrap_or_else(bad)) as i64,
+        27 => match field(1) {
+            Val::Variant(DATA, f) => match &f[..] {
+                [Val::Str(n), _] => REASONS.iter().position(|r| r == n).unwrap_or_else(bad) as i64,
+                _ => bad(),
+            },
+            _ => bad(),
+        },
+        _ => str_block(str_field(field(2)).unwrap_or_else(bad)) as i64,
+    }
+}
+
 /// The replayed `bytes` result into the `bytearray` block `buf`, which must have its length.
 ///
 /// # Safety
@@ -827,6 +958,16 @@ mod tests {
                 .collect(),
         );
         assert_eq!(d, COUNTER_DIGEST);
+    }
+
+    /// The digest of `proc.run(Command("git", ["--version"]))`, pinned: the interpreter asserts
+    /// the same number.
+    pub const COMMAND_DIGEST: i128 = 1_127_572_574_985_189_565;
+
+    #[test]
+    fn a_command_digests_as_the_interpreter_command_record() {
+        let d = digest(vec![Slot::Command("git", vec!["--version"]).to_dyn()]);
+        assert_eq!(d, COMMAND_DIGEST);
     }
 
     #[test]

@@ -16,6 +16,8 @@ enum Arg {
     StrList,
     /// A `bytearray`: the codec records any non-scalar argument as the opaque `value`.
     Opaque,
+    /// A `Command`: the program, then the argument list, as kinds 10 and 11.
+    Command,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -47,6 +49,8 @@ enum Res {
     OptSecret,
     /// `env.local_zone`: recorded as the zone's ID.
     Zone,
+    /// `proc.run`: `Ok` as the `Output`, `Err` as the `ProcError`.
+    Proc,
 }
 
 /// Operations that carry their own hook (`metrics.*`, `rand.next_u64`).
@@ -80,6 +84,7 @@ fn table(id: registry::Id) -> Option<(&'static [Arg], Res)> {
         id::STD_RAND_SPLIT => (&[Int], Res::Handler),
         id::STD_LOG_SPAN => (&[Str, StrPairs], Res::Handler),
         id::STD_CRYPTO_RAND_RANDOM_BYTES => (&[Int], Res::Bytes),
+        id::STD_PROC_RUN => (&[Command], Res::Proc),
         id::STD_ENV_ARGS => (&[], Res::StrList),
         id::STD_ENV_VARS => (&[], Res::StrDict),
         id::STD_TIME_NOW => (&[], Res::Instant),
@@ -153,6 +158,13 @@ impl<'a, 'm> Fn<'a, 'm> {
             _ => None,
         };
         for ((_, a), k) in args.iter().zip(kinds) {
+            if let Arg::Command = k {
+                let w = self.atom_any(a)?.0;
+                for (kind, w) in [(10, w[0].clone()), (11, w[1].clone())] {
+                    self.hook_stage(kind, w);
+                }
+                continue;
+            }
             let (kind, words) = match k {
                 Arg::Level => (5, vec![self.level(a)?]),
                 Arg::StrPairs => (6, vec![self.scalar1(a)?]),
@@ -163,6 +175,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Arg::Str => (1, vec![self.scalar1(a)?]),
                 Arg::Duration => (2, self.time_words(a)?),
                 Arg::Mono => (3, self.time_words(a)?),
+                Arg::Command => unreachable!("staged above"),
             };
             // A time argument is its low word, then the high word as kind 4.
             let mut pushes = vec![(kind, words[words.len() - 1].clone())];
@@ -170,11 +183,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 pushes.push((4, words[0].clone()));
             }
             for (kind, w) in pushes {
-                self.emit(Inst::Rt {
-                    dst: None,
-                    f: RtFn::HookArg,
-                    args: vec![Operand::Int(kind), w],
-                });
+                self.hook_stage(kind, w);
             }
         }
         let dst = match (dst, res) {
@@ -208,6 +217,29 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.goto(join);
         self.cur = join;
         Ok(true)
+    }
+
+    /// Stages one word for the next hook call: an argument before `HookBegin`, or a part of a
+    /// result before `HookEnd`.
+    fn hook_stage(&mut self, kind: i128, w: Operand) {
+        self.emit(Inst::Rt {
+            dst: None,
+            f: RtFn::HookArg,
+            args: vec![Operand::Int(kind), w],
+        });
+    }
+
+    /// Whether the option words at `at` of `v` are `Some`, as 0 or 1.
+    fn is_some_word(&mut self, shape: &Shape, v: Operand) -> R<Operand> {
+        let Some((tag, _, _)) = shape.variant("Some") else {
+            return unsupported("an option that has no `Some`");
+        };
+        let some = self.scalar_op(ScalarOp::Eq, I64, vec![v, Operand::Int(tag)]);
+        Ok(self.scalar_op(
+            ScalarOp::CtSelect,
+            I64,
+            vec![some, Operand::Int(1), Operand::Int(0)],
+        ))
     }
 
     /// The replayed result into `dst`; `subject` is the `fs` path or the `fill_bytes` buffer, `h`
@@ -301,6 +333,57 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.cur = o;
                 let p = word(self, Ty::Ptr, if res == Res::FsRead { 3 } else { 7 });
                 let ok = Self::variant_value(&dst.shape, "Ok", vec![p]);
+                self.copy_to(&dst.locals.clone(), ok);
+                self.goto(join);
+                self.cur = join;
+                return Ok(());
+            }
+            Res::Proc => {
+                let Some(dst) = dst else {
+                    return unsupported("a replayed `proc.run` without a result");
+                };
+                let Some((_, _, ok)) = dst.shape.variant("Ok") else {
+                    return unsupported("`proc.run` that is not a `Result`");
+                };
+                let Some(fs) = ok[0].1.fields() else {
+                    return unsupported("`proc.run` whose output is not an `Output`");
+                };
+                let (code, signal) = (fs[0].2.clone(), fs[1].2.clone());
+                let failed = word(self, I64, 9);
+                let failed = self.scalar_op(ScalarOp::Ne, I64, vec![failed, Operand::Int(0)]);
+                let (e, o) = self.branch(failed);
+                let join = self.block_new();
+                self.cur = e;
+                let program = word(self, Ty::Ptr, 26);
+                let reason = word(self, I64, 27);
+                let message = word(self, Ty::Ptr, 28);
+                word(self, I64, 0);
+                let err = Self::variant_value(&dst.shape, "Err", vec![program, reason, message]);
+                self.copy_to(&dst.locals.clone(), err);
+                self.goto(join);
+                self.cur = o;
+                let mut words = Vec::new();
+                for (shape, present, value) in [(&code, 20, 21), (&signal, 22, 23)] {
+                    let p = word(self, I64, present);
+                    let Some((some, _, _)) = shape.variant("Some") else {
+                        return unsupported("an option that has no `Some`");
+                    };
+                    let Some((none, _, _)) = shape.variant("None") else {
+                        return unsupported("an option that has no `None`");
+                    };
+                    let p = self.scalar_op(ScalarOp::Ne, I64, vec![p, Operand::Int(0)]);
+                    let p = self.scalar_op(
+                        ScalarOp::CtSelect,
+                        I64,
+                        vec![p, Operand::Int(some), Operand::Int(none)],
+                    );
+                    words.push(p);
+                    words.push(word(self, I64, value));
+                }
+                words.push(word(self, Ty::Ptr, 24));
+                words.push(word(self, Ty::Ptr, 25));
+                word(self, I64, 0);
+                let ok = Self::variant_value(&dst.shape, "Ok", words);
                 self.copy_to(&dst.locals.clone(), ok);
                 self.goto(join);
                 self.cur = join;
@@ -440,6 +523,56 @@ impl<'a, 'm> Fn<'a, 'm> {
                         Operand::Local(d.locals[err_at]),
                         Operand::Local(d.locals[err_at + 1]),
                     ],
+                });
+                self.goto(join);
+                self.cur = join;
+                return Ok(());
+            }
+            (Res::Proc, Some(d)) => {
+                let (ok_tag, ok_at, ok) = d.shape.variant("Ok").expect("a variant of the sum");
+                let (_, err_at, _) = d.shape.variant("Err").expect("a variant of the sum");
+                let Some(fs) = ok[0].1.fields() else {
+                    return unsupported("`proc.run` whose output is not an `Output`");
+                };
+                let (code, signal) = (fs[0].2.clone(), fs[1].2.clone());
+                let is_ok = self.scalar_op(
+                    ScalarOp::Eq,
+                    I64,
+                    vec![Operand::Local(d.locals[0]), Operand::Int(ok_tag)],
+                );
+                let (y, n) = self.branch(is_ok);
+                let join = self.block_new();
+                let at = |i: usize| Operand::Local(d.locals[ok_at + i]);
+                self.cur = y;
+                let c = self.is_some_word(&code, at(0))?;
+                self.hook_stage(20, c);
+                self.hook_stage(21, at(1));
+                let g = self.is_some_word(&signal, at(2))?;
+                self.hook_stage(22, g);
+                self.hook_stage(23, at(3));
+                self.hook_stage(24, at(4));
+                self.hook_stage(25, at(5));
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::HookEnd,
+                    args: vec![
+                        h.clone(),
+                        cap.clone(),
+                        op.clone(),
+                        Operand::Int(14),
+                        Operand::Int(1),
+                        zero.clone(),
+                    ],
+                });
+                self.goto(join);
+                self.cur = n;
+                for (kind, i) in [(26, 0), (27, 1), (28, 2)] {
+                    self.hook_stage(kind, Operand::Local(d.locals[err_at + i]));
+                }
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::HookEnd,
+                    args: vec![h, cap, op, Operand::Int(14), zero.clone(), zero],
                 });
                 self.goto(join);
                 self.cur = join;
