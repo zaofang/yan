@@ -15692,6 +15692,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_fs_ops.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a-text d/a.txt,d/b.txt not found\na-text d/a.txt,d/b.txt not found\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/replay_handler.yn",
    "kind": "run",
    "milestone": "M3",
