@@ -15662,6 +15662,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_crypto_rand.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6",
+    "7.1"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "crypto_rand:random_bytes\ncrypto_rand:fill_bytes\ncrypto_rand:random_bytes\nTrue True 16 4\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/replay_diverged.yn",
    "kind": "run",
    "milestone": "M3",
