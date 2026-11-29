@@ -272,8 +272,6 @@ pub(crate) struct Globals {
     /// Subscript inlinings so far, to stop a recursive one.
     pub sub_n: std::cell::Cell<u32>,
     pub records: HashMap<String, Vec<Field>>,
-    /// Where the package linker found each record and function, and its declared visibility.
-    pub homes: package::Homes,
     /// Leading positional-only fields per record (R437).
     pub record_positional: HashMap<String, usize>,
     pub sums: HashMap<String, Vec<(String, Vec<Field>)>>,
@@ -371,6 +369,9 @@ pub(crate) struct Cx<'s> {
     /// Operations that depend on other tasks seen so far (E709), so a closure can tell whether its
     /// body used one (R1025).
     pub nondet_ops: usize,
+    /// Where the package linker found each record and function, and its declared visibility;
+    /// reification adds the types it declares in another module (RFC 0103 D3.4).
+    pub homes: package::Homes,
 }
 
 impl<'s> Cx<'s> {
@@ -755,6 +756,7 @@ pub fn elaborate_pkg(
         lits: Vec::new(),
         origins: Vec::new(),
         nondet_ops: 0,
+        homes,
     };
     let manifest = manifest.or_else(|| desugar::manifest(m));
     desugar::edition(m, &mut cx);
@@ -802,7 +804,6 @@ pub fn elaborate_pkg(
         protocols: expanded.protocols,
         endpoints: expanded.endpoints,
         broken: expanded.broken,
-        homes,
         ..Globals::default()
     };
     let std_sums = stdlib::sums(&mut g, m)?;

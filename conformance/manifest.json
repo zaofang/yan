@@ -15964,6 +15964,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/info_field_vis.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1167"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a:pub b:pkg c:private\na2:pub b2:pkg c2:private\n7\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/info_layout_none.yn",
    "kind": "run",
    "milestone": "M3",
@@ -19760,6 +19775,29 @@
    }
   },
   {
+   "path": "pkg/e260_library_refuses_hidden_fields",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1166"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.3",
+    "rows": "R1166",
+    "note": "hidden lets a library fail loud instead of silently dropping fields: a dependency's stage-0 function that asserts hidden == 0 stops on the dependent's pub record with fields that are not pub, and runs on the one whose fields are all pub",
+    "command": [
+     "check"
+    ],
+    "code": "E260",
+    "at": "src/main.yn:5:17"
+   }
+  },
+  {
    "path": "pkg/e287_pkg_item_from_dependency",
    "kind": "pkg",
    "milestone": "M1",
@@ -20693,6 +20731,48 @@
     "spec": "3.5",
     "rows": "R1159",
     "note": "a pkg field is read, assigned and updated by every module of its package in either surface, a pub field also by a dependent, and a private field by its own module, whose functions the others call",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
+   "path": "pkg/info_access_is_where_written",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1165"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R1165",
+    "note": "the access module of info is the module whose source holds the call, not the one that applies the function: a stage-0 function of shapes sees every field of shapes.Rect when main applies it, and not the private field of main's own record",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
+   "path": "pkg/info_lists_visible_fields",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1166"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.3",
+    "rows": "R1166",
+    "note": "info(T) lists the fields visible from the module where the call is written and counts the rest in hidden: all of its own record, pkg and pub of a sibling module's, pub only of a dependency's; it never fails on visibility",
     "command": [
      "check"
     ]

@@ -81,7 +81,16 @@ pub(crate) fn constant(
         );
         return Ok(None);
     }
-    let (code, msg) = match yan_interp::stage0(&module, &fname, limits(it)?) {
+    let (std_fns, std_records) = (&g.std_fns, &g.std_records);
+    let (std_fn, std_record) = (
+        |n: &str| std_fns.contains(n),
+        |n: &str| std_records.contains(n),
+    );
+    let ran = {
+        let access = crate::package::reflects(&cx.homes, &std_fn, &std_record);
+        yan_interp::stage0(&module, &fname, limits(it)?, &access)
+    };
+    let (code, msg) = match ran {
         Ok(Stage0::Value(v)) => return Ok(Some(v)),
         Ok(Stage0::Type(_)) => (
             "E262",

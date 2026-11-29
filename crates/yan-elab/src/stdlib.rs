@@ -960,6 +960,7 @@ fn std_cx(module: &str) -> Cx<'static> {
         lits: Vec::new(),
         origins: Vec::new(),
         nondet_ops: 0,
+        homes: Default::default(),
     }
 }
 

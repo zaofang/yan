@@ -24,6 +24,8 @@ pub(crate) enum Bind {
     Fallible(fn(&[Value]) -> R<Result<Value, Value>>),
     /// Runs in the VM, which it may call back into for closures.
     Vm(fn(&mut Vm, Id, &mut [Value]) -> R<Value>),
+    /// Runs in the VM and is told the item its call is written in.
+    Site(fn(&mut Vm, &str, &mut [Value]) -> R<Value>),
     /// Runs in the VM and may fail; `Err` is the failure value.
     VmFallible(VmFn),
 }
@@ -117,7 +119,7 @@ pub(crate) fn call(path: &str, args: &mut [Value]) -> R<Result<Value, Value>> {
     match get(id).expect("bound") {
         Bind::Plain(f) => f(args).map(Ok),
         Bind::Fallible(f) => f(args),
-        Bind::Cap(_) | Bind::CapFallible(_) | Bind::Vm(_) | Bind::VmFallible(_) => {
+        Bind::Cap(_) | Bind::CapFallible(_) | Bind::Vm(_) | Bind::Site(_) | Bind::VmFallible(_) => {
             unreachable!("selftests call neither")
         }
     }

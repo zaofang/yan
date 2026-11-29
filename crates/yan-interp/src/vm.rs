@@ -37,6 +37,8 @@ pub(crate) struct Vm<'o> {
     chain: bool,
     /// The called frames of a parking task, innermost first, while the park unwinds.
     unwinding: Vec<Saved>,
+    /// What reflection may see, at stage 0; everything where none is given.
+    pub(crate) access: Option<&'o crate::meta::Access<'o>>,
     /// Steps taken and allocations made, counted at run time too, for `cost` counters (R610).
     counts: [u64; 2],
     /// The running `cost` counters, outermost first.
@@ -364,6 +366,7 @@ impl<'o> Vm<'o> {
             suspended: HashMap::new(),
             chain: false,
             unwinding: Vec::new(),
+            access: None,
             counts: [0; 2],
             costs: Vec::new(),
             cost_next: [u64::MAX; 2],
@@ -1402,6 +1405,11 @@ impl<'o> Vm<'o> {
                     Bind::CapFallible(f) => f(&mut self.it, &mut self.stack[new_base..])?,
                     Bind::Fallible(f) => f(&self.stack[new_base..])?,
                     Bind::Vm(f) => Ok(self.native_vm(new_base, |vm, a| f(vm, id, a))?),
+                    Bind::Site(f) => {
+                        // A closure reflects with the access of the item it is written in.
+                        let item = code.name.rsplit("closure in ").next().unwrap_or_default();
+                        Ok(self.native_vm(new_base, |vm, a| f(vm, item, a))?)
+                    }
                     Bind::VmFallible(f) => self.native_vm(new_base, f)?,
                 };
                 if let (Some(args), Some(h), Some(rec)) =

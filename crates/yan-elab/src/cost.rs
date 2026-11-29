@@ -158,7 +158,16 @@ fn refute(
             steps: RUN_STEPS,
             ..Limits::default()
         };
-        match yan_interp::stage0(&module, PROBE, limits) {
+        let (std_fns, std_records) = (&g.std_fns, &g.std_records);
+        let (std_fn, std_record) = (
+            |n: &str| std_fns.contains(n),
+            |n: &str| std_records.contains(n),
+        );
+        let ran = {
+            let access = crate::package::reflects(&cx.homes, &std_fn, &std_record);
+            yan_interp::stage0(&module, PROBE, limits, &access)
+        };
+        match ran {
             Err(Stop::Panic(p))
                 if p.kind == "contract" && p.fields.iter().any(|(n, _)| n == resource) =>
             {

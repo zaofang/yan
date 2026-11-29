@@ -501,6 +501,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1162 | field access is by module, never by type: an `impl` for `T` written in another module does not name the private fields of `T` (RFC 0103 D1.3, #2016) | 3.5 |
 | R1163 | a field of a sum variant has the visibility of its sum and takes no modifier in Yan Core either (E100); the `value` of a newtype has the visibility of the newtype; a tuple has no field visibility (RFC 0103 D1.4, #2016) | 3.5 |
 | R1164 | a record field that is not `pub` is outside the exported API: adding, removing or retyping one is a patch, and R1134 binds only the `pub` fields of a `pub` record (RFC 0103 D1.5, #2016) | 3.5, 20.6 |
+| R1165 | the access module of a reflection request is the module whose source holds the `info(...)` call, not the module that applies the stage-0 function or type function; in a `derived` body it is the module of the type carrying `@derive`, and a reified type is declared in the module that holds the reifier call (RFC 0103 D3, #2017) | 10.4 |
+| R1166 | `info` of a record lists the fields visible from the access module by the field rule of R1159, in declaration order, and never fails on visibility; `RecordInfo.hidden: int` counts the fields left out, and the reifiers ignore it (RFC 0103 D4, #2017) | 17.3, 10.4 |
+| R1167 | `FieldInfo.vis: Vis` replaces `public: bool`: `Vis` is the `std.meta` sum `Private() | Pkg() | Pub()`, the level the field is declared with, and a reifier declares each field at the level it is given (RFC 0103 D5, #2017) | 17.3 |
 
 <!-- /rows -->
 

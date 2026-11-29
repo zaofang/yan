@@ -1,0 +1,12 @@
+pub class Rect:
+    pub w: int
+    pkg h: int
+    area: int
+
+pkg def all_seen(t: Type) -> bool:
+    match meta.info(t):
+        case Record(info=i):
+            assert i.hidden == 0
+            return len(i.fields) == 3
+        case _:
+            return False

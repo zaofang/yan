@@ -12,10 +12,13 @@ pub class Layout:
     pub align: int
 
 @since("1.0")
+pub type Vis = Private() | Pkg() | Pub()
+
+@since("1.0")
 pub class FieldInfo:
     pub name: str
     pub ty: Type
-    pub public: bool
+    pub vis: Vis
     pub annotations: list[Annotation]
 
 @since("1.0")
@@ -25,6 +28,7 @@ pub class RecordInfo:
     pub fields: list[FieldInfo]
     pub annotations: list[Annotation]
     pub layout: Layout | None
+    pub hidden: int = 0
 
 @since("1.0")
 pub class VariantInfo:
