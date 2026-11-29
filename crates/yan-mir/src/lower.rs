@@ -21,6 +21,7 @@ mod entry;
 mod env;
 mod error;
 mod extern_call;
+mod hook;
 mod iter;
 mod jsonvalue;
 mod knot;
@@ -366,6 +367,7 @@ fn handler_cap(p: &y::Param) -> Option<(&str, &'static str)> {
         y::Param::Cap { name, ty } if ty.path == ["Env"] => Some((name, "Env")),
         y::Param::Cap { name, ty } if ty.path == ["Time"] => Some((name, "Time")),
         y::Param::Cap { name, ty } if ty.path == ["Proc"] => Some((name, "Proc")),
+        y::Param::Cap { name, ty } if ty.path == ["Io"] => Some((name, "Io")),
         _ => None,
     }
 }
@@ -674,6 +676,8 @@ struct Fn<'a, 'm> {
     /// The names of `Rand` handlers, which a `par` splits per branch.
     rands: Vec<String>,
     /// Whether the codec rejected a value of the call through `Remote` being made (`cluster.rs`).
+    /// Set while a hooked capability operation lowers its live path (`hook.rs`).
+    hooking: bool,
     mismatch: Option<Local>,
 }
 
@@ -716,6 +720,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             shields: 0,
             os_rand: Vec::new(),
             rands: Vec::new(),
+            hooking: false,
             mismatch: None,
         }
     }
@@ -1096,7 +1101,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             ) => Ty::Bool,
             (ScalarOp::AddChecked | ScalarOp::SubChecked | ScalarOp::MulChecked, _) => I64,
             (ScalarOp::Add, _) => Ty::F64,
-            (ScalarOp::FloorDiv | ScalarOp::Shr, _) => I64,
+            (ScalarOp::FloorDiv | ScalarOp::Shr | ScalarOp::CtSelect, _) => I64,
             _ => unreachable!("only used for these"),
         };
         let d = self.local(out);
@@ -1306,7 +1311,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         for (p, n) in caps.zip(given) {
             match handler_cap(p) {
                 // An unbound `Fs`, `Log` or `Env` is the ambient one.
-                Some((_, "Fs" | "Log" | "Metrics" | "Env" | "Time" | "Proc"))
+                Some((_, "Fs" | "Log" | "Metrics" | "Env" | "Time" | "Proc" | "Io"))
                     if !self.names.contains_key(n) =>
                 {
                     out.push(Operand::Int(0))

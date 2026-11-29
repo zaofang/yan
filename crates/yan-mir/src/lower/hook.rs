@@ -1,0 +1,211 @@
+//! Record and replay hooks of capability operations (7.6, R305): before the operation a replay
+//! branch, after it the record call, both keyed on the registry's `Effect::Cap`. Operations with
+//! no hook fail loudly when a recorder or `replay` is on.
+
+use super::*;
+
+#[derive(Clone, Copy)]
+enum Arg {
+    Int,
+    Str,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Res {
+    Unit,
+    Int,
+    Bool,
+    Float,
+    Str,
+    OptStr,
+}
+
+/// Operations that carry their own hook (`metrics.*`, `rand.next_u64`).
+const OWN: &[registry::Id] = &[
+    id::STD_METRICS_COUNTER,
+    id::STD_METRICS_GAUGE,
+    id::STD_METRICS_HISTOGRAM,
+    id::STD_RAND_NEXT_U64,
+];
+
+fn table(id: registry::Id) -> Option<(&'static [Arg], Res)> {
+    use Arg::*;
+    Some(match id {
+        id::STD_RAND_NEXT_F64 => (&[], Res::Float),
+        id::STD_RAND_BOOL => (&[], Res::Bool),
+        id::STD_RAND_BELOW => (&[Int], Res::Int),
+        id::STD_RAND_RANGE => (&[Int, Int], Res::Int),
+        id::STD_IO_PRINT | id::STD_IO_EPRINT => (&[Str], Res::Unit),
+        id::STD_IO_READ_ALL => (&[], Res::Str),
+        id::STD_IO_READ_LINE => (&[], Res::OptStr),
+        id::STD_ENV_VAR => (&[Str], Res::OptStr),
+        _ => return None,
+    })
+}
+
+impl<'a, 'm> Fn<'a, 'm> {
+    /// Wraps a capability operation in its replay branch and record call; false when the call
+    /// is not one (or has its own hook) and the caller lowers it as usual.
+    pub(super) fn hooked_call(
+        &mut self,
+        id: registry::Id,
+        c: &y::Call,
+        dst: Option<Var>,
+    ) -> R<bool> {
+        if self.hooking || OWN.contains(&id) || registry::entry(id).effect != registry::Effect::Cap
+        {
+            return Ok(false);
+        }
+        let path = registry::entry(id).path;
+        let mut parts = path.splitn(3, '.').skip(1);
+        let (cap, op) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        let (cap, op) = (self.lit(cap), self.lit(op));
+        // An unbound handler is the ambient one (0).
+        let h = match c.args.iter().find_map(|a| match a {
+            y::Arg::Cap(n, _) => self.names.get(n),
+            y::Arg::Value(..) => None,
+        }) {
+            Some(v) => Self::ops(v)[0].clone(),
+            None => Operand::Int(0),
+        };
+        let args = Self::value_args(c)?;
+        let hook = table(id).filter(|(k, res)| {
+            k.len() == args.len() && (dst.is_some() || !matches!(res, Res::Str | Res::OptStr))
+        });
+        let Some((kinds, res)) = hook else {
+            self.emit(Inst::Rt {
+                dst: None,
+                f: RtFn::HookRefuse,
+                args: vec![h, cap, op],
+            });
+            return Ok(false);
+        };
+        for ((_, a), k) in args.iter().zip(kinds) {
+            let w = self.scalar1(a)?;
+            let kind = i128::from(matches!(k, Arg::Str));
+            self.emit(Inst::Rt {
+                dst: None,
+                f: RtFn::HookArg,
+                args: vec![Operand::Int(kind), w],
+            });
+        }
+        let dst = match (dst, res) {
+            (Some(d), _) => Some(d),
+            (None, Res::Int) => Some(self.var(Shape::Scalar(I64))),
+            (None, Res::Bool) => Some(self.var(Shape::Scalar(Ty::Bool))),
+            (None, Res::Float) => Some(self.var(Shape::Scalar(Ty::F64))),
+            (None, _) => None,
+        };
+        let mode = self.rt(
+            RtFn::HookBegin,
+            I64,
+            vec![h.clone(), cap.clone(), op.clone()],
+        );
+        let live = self.scalar_op(ScalarOp::Eq, I64, vec![mode, Operand::Int(0)]);
+        let (live, other) = self.branch(live);
+        let join = self.block_new();
+
+        self.cur = other;
+        let status = self.rt(RtFn::ReplayDiv, I64, vec![Operand::Int(4)]);
+        self.replay_check(status);
+        self.hook_replayed(res, dst.as_ref())?;
+        self.goto(join);
+
+        self.cur = live;
+        self.hooking = true;
+        let done = self.call(c, dst.clone());
+        self.hooking = false;
+        done?;
+        self.hook_recorded(res, dst.as_ref(), [h, cap, op])?;
+        self.goto(join);
+        self.cur = join;
+        Ok(true)
+    }
+
+    /// The replayed result into `dst`.
+    fn hook_replayed(&mut self, res: Res, dst: Option<&Var>) -> R<()> {
+        let word =
+            |me: &mut Self, ty: Ty, kind: i128| me.rt(RtFn::HookOut, ty, vec![Operand::Int(kind)]);
+        let out = match res {
+            Res::Unit => {
+                word(self, I64, 0);
+                return Ok(());
+            }
+            Res::Int => word(self, I64, 1),
+            Res::Bool => {
+                let w = word(self, I64, 2);
+                self.scalar_op(ScalarOp::Ne, I64, vec![w, Operand::Int(0)])
+            }
+            Res::Float => self.rt(RtFn::HookOutF, Ty::F64, vec![]),
+            Res::Str => word(self, Ty::Ptr, 3),
+            Res::OptStr => {
+                let Some(dst) = dst else {
+                    return unsupported("a replayed `str | None` without a result");
+                };
+                let p = word(self, Ty::Ptr, 4);
+                let none = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
+                let (e, o) = self.branch(none);
+                let join = self.block_new();
+                self.cur = e;
+                let v = Self::variant_value(&dst.shape, "None", Vec::new());
+                self.copy_to(&dst.locals, v);
+                self.goto(join);
+                self.cur = o;
+                let v = Self::variant_value(&dst.shape, "Some", vec![p]);
+                self.copy_to(&dst.locals, v);
+                self.goto(join);
+                self.cur = join;
+                return Ok(());
+            }
+        };
+        if let Some(d) = dst {
+            self.copy_to(&d.locals.clone(), vec![out]);
+        }
+        Ok(())
+    }
+
+    /// The live result to the recorder.
+    fn hook_recorded(&mut self, res: Res, dst: Option<&Var>, [h, cap, op]: [Operand; 3]) -> R<()> {
+        let zero = Operand::Int(0);
+        let (kind, a, b) = match (res, dst) {
+            (Res::Unit, _) => (0, zero.clone(), zero),
+            (Res::Int, Some(d)) => (1, Operand::Local(d.locals[0]), zero),
+            (Res::Bool, Some(d)) => {
+                let one = Operand::Int(1);
+                let w = self.scalar_op(
+                    ScalarOp::CtSelect,
+                    I64,
+                    vec![Operand::Local(d.locals[0]), one, zero.clone()],
+                );
+                (2, w, zero)
+            }
+            (Res::Float, Some(d)) => {
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::HookEndF,
+                    args: vec![h, cap, op, Operand::Local(d.locals[0])],
+                });
+                return Ok(());
+            }
+            (Res::Str, Some(d)) => (3, Operand::Local(d.locals[0]), zero),
+            (Res::OptStr, Some(d)) => {
+                let (tag, at, _) = d.shape.variant("Some").expect("a variant of the sum");
+                let some = self.scalar_op(
+                    ScalarOp::Eq,
+                    I64,
+                    vec![Operand::Local(d.locals[0]), Operand::Int(tag)],
+                );
+                let some =
+                    self.scalar_op(ScalarOp::CtSelect, I64, vec![some, Operand::Int(1), zero]);
+                (4, some, Operand::Local(d.locals[at]))
+            }
+            _ => return unsupported("a hooked operation without its result"),
+        };
+        self.emit(Inst::Rt {
+            dst: None,
+            f: RtFn::HookEnd,
+            args: vec![h, cap, op, Operand::Int(kind), a, b],
+        });
+        Ok(())
+    }
+}

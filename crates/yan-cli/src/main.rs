@@ -1268,12 +1268,12 @@ fn run_program(
         Ok(m) => m,
         Err(code) => return code,
     };
-    if record.is_some() && backend != Backend::Interp {
-        return tool_failure("not supported yet: `--record` on the native backends (#1973)");
+    if record.is_some() && !matches!(backend, Backend::Interp | Backend::Cranelift) {
+        return tool_failure("not supported yet: `--record` on the machine backend (#1973)");
     }
     yan_rt::signal::yan_rt_signals();
     if backend == Backend::Cranelift {
-        return native(&file.display().to_string(), module, jit);
+        return native(&file.display().to_string(), module, jit, record);
     }
     let name = file.display().to_string();
     if backend == Backend::Machine || ub.is_some() {
@@ -1611,7 +1611,7 @@ fn machine(p: &yan_mir::Program, ub: Option<UbRun>) -> ExitCode {
     }
 }
 
-fn native(file: &str, m: &yan_core::ast::Module, jit: Jit) -> ExitCode {
+fn native(file: &str, m: &yan_core::ast::Module, jit: Jit, record: Option<&Path>) -> ExitCode {
     let jit = match jit {
         Jit::Lazy => yan_cg_cranelift::Jit::Lazy,
         Jit::Eager => yan_cg_cranelift::Jit::Eager,
@@ -1623,7 +1623,15 @@ fn native(file: &str, m: &yan_core::ast::Module, jit: Jit) -> ExitCode {
     let compiled = yan_cg_cranelift::compile_with(&program, jit);
     match compiled {
         Ok(c) => {
+            if record.is_some() {
+                yan_rt::replay::record_run();
+            }
             c.run();
+            if let Some(path) = record
+                && let Err(e) = std::fs::write(path, yan_rt::replay::record_file())
+            {
+                return tool_failure(&format!("cannot write `{}`: {e}", path.display()));
+            }
             ExitCode::SUCCESS
         }
         Err(what) => tool_failure(&format!("not supported yet: {what}")),

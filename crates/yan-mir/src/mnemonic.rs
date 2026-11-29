@@ -105,6 +105,13 @@ mnemonics!(RtFn {
     ReplayNew = "replay_new",
     ReplayDiv = "replay_div",
     RandNextOp = "rand_next_op",
+    HookArg = "hook_arg",
+    HookBegin = "hook_begin",
+    HookEnd = "hook_end",
+    HookEndF = "hook_end_f",
+    HookOut = "hook_out",
+    HookOutF = "hook_out_f",
+    HookRefuse = "hook_refuse",
     Civil = "civil",
     CivilOut = "civil_out",
     CivilOutF = "civil_out_f",
@@ -454,7 +461,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 281, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 288, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

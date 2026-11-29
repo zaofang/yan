@@ -7,7 +7,9 @@ use std::sync::Mutex;
 
 use crate::abi::{List, leak, str_block};
 use crate::actor::unsupported;
-use crate::tracewire::{BOOL, BYTES, FLOAT, INT, STR, UNIT, WIDE, digest, from_outcome, outcome};
+use crate::tracewire::{
+    BOOL, BYTES, DATA, FLOAT, INT, STR, UNIT, WIDE, digest, from_outcome, outcome,
+};
 use crate::wire::Val;
 
 pub const REPLAY_BASE: i64 = 1 << 40;
@@ -24,6 +26,23 @@ pub enum Slot<'a> {
     Float(f64),
     Str(&'a str),
     Bytes(&'a [u8]),
+    /// `Option`: `Some(str)`, or `None` for no text.
+    OptStr(Option<&'a str>),
+}
+
+fn data(name: &str, fields: Vec<(&str, Val)>) -> Val {
+    Val::Variant(
+        DATA,
+        vec![
+            Val::Str(name.into()),
+            Val::List(
+                fields
+                    .into_iter()
+                    .map(|(n, v)| Val::Tuple(vec![Val::Str(n.into()), v]))
+                    .collect(),
+            ),
+        ],
+    )
 }
 
 impl Slot<'_> {
@@ -39,6 +58,8 @@ impl Slot<'_> {
             Slot::Float(x) => Val::Variant(FLOAT, vec![Val::Float(*x)]),
             Slot::Str(s) => Val::Variant(STR, vec![Val::Str((*s).to_owned())]),
             Slot::Bytes(b) => Val::Variant(BYTES, vec![Val::Bytes(b.to_vec())]),
+            Slot::OptStr(None) => data("None", vec![]),
+            Slot::OptStr(Some(s)) => data("Some", vec![("value", Slot::Str(s).to_dyn())]),
         }
     }
 }
@@ -185,8 +206,40 @@ fn toolchain() -> String {
 /// `record()`: a fresh recorder.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_rec_start() -> i64 {
+    root();
     state().rec = Some(Rec::default());
     0
+}
+
+/// `yan run --record`: records from the start of the run.
+pub fn record_run() {
+    yan_rt_rec_start();
+}
+
+/// The trace file of the recording (7.6): header, then every entry of the root task.
+pub fn record_file() -> Vec<u8> {
+    let st = state();
+    let rec = st.rec.as_ref().expect("a recording");
+    crate::tracewire::file(&crate::tracewire::File {
+        toolchain: &toolchain(),
+        bindings: &rec.bindings,
+        seeds: &rec.seeds,
+        entries: rec
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(i, e)| {
+                (
+                    String::new(),
+                    i as i128,
+                    e.capability.clone(),
+                    e.op.clone(),
+                    e.args,
+                    e.result.clone(),
+                )
+            })
+            .collect(),
+    })
 }
 
 fn strs(xs: &[String]) -> i64 {
@@ -264,6 +317,7 @@ pub unsafe extern "C" fn yan_rt_replay_new(entries: *const List) -> i64 {
             result: result.clone(),
         });
     }
+    root();
     let mut st = state();
     st.tables.push(Table {
         entries: out,
@@ -288,6 +342,202 @@ pub extern "C" fn yan_rt_replay_div(part: i64) -> i64 {
         1 => d.index as i64,
         2 => str_block(&d.expected) as i64,
         _ => str_block(&d.got) as i64,
+    }
+}
+
+thread_local! {
+    /// The arguments pushed for the next hooked operation, and its digest while it runs live.
+    static HOOK: std::cell::RefCell<Hook> = const { std::cell::RefCell::new(Hook::new()) };
+}
+
+struct Hook {
+    args: Vec<(i64, i64)>,
+    digest: Option<i128>,
+    out: Option<Val>,
+}
+
+impl Hook {
+    const fn new() -> Self {
+        Self {
+            args: Vec::new(),
+            digest: None,
+            out: None,
+        }
+    }
+}
+
+/// The thread of `record()` or of the first `replay(..)`: the root task, whose entries have the
+/// empty task path. Entries of other tasks need task paths, which native code does not have.
+static ROOT: Mutex<Option<std::thread::ThreadId>> = Mutex::new(None);
+
+fn root() {
+    ROOT.lock()
+        .expect("the replay root")
+        .get_or_insert_with(|| std::thread::current().id());
+}
+
+fn on_root(what: &str) {
+    if *ROOT.lock().expect("the replay root") != Some(std::thread::current().id()) {
+        unsupported(&format!(
+            "record or replay of `{what}` inside a spawned task (task paths, #1979)"
+        ));
+    }
+}
+
+fn recording(h: i64) -> bool {
+    h >= REPLAY_BASE || state().rec.is_some()
+}
+
+/// A hooked operation's argument, in order: kind 0 an int, 1 a `Str` block.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_hook_arg(kind: i64, word: i64) {
+    HOOK.with(|h| h.borrow_mut().args.push((kind, word)));
+}
+
+fn name<'a>(p: *const String) -> &'a str {
+    // SAFETY: the lowering passes a `Str` block literal.
+    unsafe { &*p }
+}
+
+/// The start of a hooked operation: 0 runs it live, 1 means `yan_rt_hook_out` holds the recorded
+/// result, 2 that the replay diverged.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *const String) -> i64 {
+    let args = HOOK.with(|k| std::mem::take(&mut k.borrow_mut().args));
+    let (capability, op) = (name(capability), name(op));
+    if !recording(h) {
+        return 0;
+    }
+    on_root(&format!("{capability}.{op}"));
+    let strs: Vec<Option<&str>> = args
+        .iter()
+        .map(|&(k, w)| (k == 1).then(|| name(w as *const String)))
+        .collect();
+    let slots: Vec<Slot> = args
+        .iter()
+        .zip(&strs)
+        .map(|(&(_, w), s)| s.map_or(Slot::Int(w), Slot::Str))
+        .collect();
+    match begin(h, capability, op, &slots) {
+        Run::Live(d) => {
+            HOOK.with(|k| k.borrow_mut().digest = d);
+            0
+        }
+        Run::Replayed(true, v) => {
+            HOOK.with(|k| k.borrow_mut().out = Some(v));
+            1
+        }
+        Run::Replayed(false, _) => unsupported(&format!("replay of a failing `{op}`")),
+        Run::Diverged => 2,
+    }
+}
+
+fn binding(h: i64, capability: &str) -> &'static str {
+    if capability == "rand" && crate::rand::seed_of(h).is_some() {
+        "Seeded"
+    } else {
+        "live"
+    }
+}
+
+fn finish(h: i64, capability: *const String, op: *const String, r: Slot) {
+    let digest = HOOK.with(|k| k.borrow_mut().digest.take());
+    let (capability, op) = (name(capability), name(op));
+    end(h, digest, capability, op, binding(h, capability), r);
+}
+
+/// The end of a live hooked operation whose result is `kind` 0 unit, 1 int, 2 bool, 3 `str`
+/// (`a` the block), 4 `str | None` (`a` the tag, `b` the block).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_hook_end(
+    h: i64,
+    capability: *const String,
+    op: *const String,
+    kind: i64,
+    a: i64,
+    b: i64,
+) {
+    let r = match kind {
+        0 => Slot::Unit,
+        1 => Slot::Int(a),
+        2 => Slot::Bool(a != 0),
+        3 => Slot::Str(name(a as *const String)),
+        _ => Slot::OptStr((a != 0).then(|| name(b as *const String))),
+    };
+    finish(h, capability, op, r);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_hook_end_f(h: i64, capability: *const String, op: *const String, x: f64) {
+    finish(h, capability, op, Slot::Float(x));
+}
+
+fn bad<T>() -> T {
+    unsupported("replay of a result of another type")
+}
+
+fn out() -> Val {
+    HOOK.with(|k| k.borrow_mut().out.take())
+        .unwrap_or_else(|| unsupported("a replayed result that is missing"))
+}
+
+fn str_field(v: &Val) -> Option<&str> {
+    match v {
+        Val::Variant(STR, f) => match &f[..] {
+            [Val::Str(s)] => Some(s),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The replayed result as a word: an int or bool as is, a `str` as a new block; kind 4 reads a
+/// `str | None`, as 0 for `None`.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
+    let v = out();
+    match (kind, &v) {
+        (0, _) => 0,
+        (1, _) => uint_of(&v).unwrap_or_else(bad),
+        (2, Val::Variant(BOOL, f)) => match f[..] {
+            [Val::Bool(b)] => i64::from(b),
+            _ => bad(),
+        },
+        (3, _) => str_block(str_field(&v).unwrap_or_else(bad)) as i64,
+        (4, Val::Variant(DATA, f)) => match &f[..] {
+            [Val::Str(n), Val::List(fs)] if n == "None" && fs.is_empty() => 0,
+            [Val::Str(n), Val::List(fs)] if n == "Some" => match &fs[..] {
+                [Val::Tuple(p)] => {
+                    str_block(p.get(1).and_then(str_field).unwrap_or_else(bad)) as i64
+                }
+                _ => bad(),
+            },
+            _ => bad(),
+        },
+        _ => bad(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_hook_out_f() -> f64 {
+    match out() {
+        Val::Variant(FLOAT, f) => match f[..] {
+            [Val::Float(x)] => x,
+            _ => bad(),
+        },
+        _ => bad(),
+    }
+}
+
+/// An operation that no hook records yet: fails loudly when a recorder or `replay` is on.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_hook_refuse(h: i64, capability: *const String, op: *const String) {
+    if recording(h) {
+        unsupported(&format!(
+            "record or replay of `{}.{}` (#1979)",
+            name(capability),
+            name(op)
+        ));
     }
 }
 
@@ -316,6 +566,14 @@ mod tests {
         assert!(matches!(v, Val::Variant(WIDE, _)));
         assert_eq!(uint_of(&v), Some(-1));
         assert_eq!(uint_of(&Slot::Uint(7).to_dyn()), Some(7));
+    }
+
+    #[test]
+    fn an_optional_text_is_recorded_as_the_option_data() {
+        assert!(matches!(Slot::OptStr(None).to_dyn(), Val::Variant(DATA, _)));
+        let some = outcome(true, Slot::OptStr(Some("x")).to_dyn());
+        let (_, v) = from_outcome(&some).unwrap();
+        assert_eq!(v, Slot::OptStr(Some("x")).to_dyn());
     }
 
     #[test]
