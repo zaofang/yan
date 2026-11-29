@@ -249,6 +249,7 @@ fn caps(cs: &[h::CapRef]) -> Vec<CapItem> {
 fn field(f: &h::Field) -> R<Field> {
     Ok(Field {
         attrs: f.decorators.iter().map(attr).collect::<R<_>>()?,
+        vis: f.vis,
         name: f.name.clone(),
         ty: ty(&f.ty)?,
         default: f.default.as_ref().map(expr).transpose()?,
@@ -1337,6 +1338,16 @@ pub fn expr(e: &h::Expr) -> R<Expr> {
                 Vec::new(),
             )
         }
+        // `x.copy()` and `x.share()` are `copy x` and `share x` (16.3).
+        K::Call(f, args)
+            if args.is_empty()
+                && matches!(&f.kind, K::Attr(_, n, _) if n == "copy" || n == "share") =>
+        {
+            let K::Attr(x, n, _) = &f.kind else {
+                unreachable!("matched")
+            };
+            ExprKind::Unary(if n == "copy" { UnOp::Copy } else { UnOp::Share }, bx(x)?)
+        }
         K::Call(f, args) => ExprKind::Call(bx(f)?, args.iter().map(args_one).collect::<R<_>>()?),
         K::Index(x, i) => ExprKind::Index(bx(x)?, vec![IxArg::Expr(expr(i)?)]),
         K::Slice(x, [lo, hi, None], false) => ExprKind::Index(
@@ -1422,6 +1433,16 @@ mod tests {
         assert_eq!(
             yn(src),
             "f(xs: List[int]) -> int =\n  var n = 0\n  for x in xs\n    n += x\n  let k = xs.len()\n  n + k\n"
+        );
+    }
+
+    #[test]
+    fn copy_and_share_are_prefix_forms() {
+        let src = "def f(xs: list[int], r: Rc[int]) -> int:\n    a = xs.copy()\n    b = r.share()\n    return len(a)\n";
+        let out = yn(src);
+        assert!(
+            out.contains("let a = copy xs\n  let b = share r\n"),
+            "{out}"
         );
     }
 

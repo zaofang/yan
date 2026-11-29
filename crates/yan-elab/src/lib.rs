@@ -7,10 +7,13 @@
 mod access;
 mod accuracy;
 mod affine;
+mod attrfn;
+mod blocks;
 mod bounds;
 mod calls;
 mod chan_names;
 mod cli;
+mod confusable;
 mod consttime;
 mod copy_out;
 mod cost;
@@ -21,6 +24,7 @@ mod coverage;
 mod csvwire;
 mod decorators;
 mod desugar;
+mod exports;
 mod ffi;
 mod guard;
 mod jsonwire;
@@ -32,6 +36,7 @@ mod profile;
 mod reify;
 mod s0caps;
 mod session;
+mod spin;
 mod stage0;
 mod stdlib;
 mod tools;
@@ -70,6 +75,8 @@ pub struct Options {
     /// The module is served by `yan mcp package`: its public functions carry tool schemas
     /// (RFC 0062).
     pub tools: bool,
+    /// The module belongs to a library package (W834).
+    pub library: bool,
 }
 
 /// A construct the elaborator does not lower yet, at the innermost statement or expression
@@ -115,6 +122,7 @@ pub fn unsupported_message(what: &str) -> String {
 }
 
 pub(crate) struct Field {
+    pub vis: j::Vis,
     pub name: String,
     pub ty: Ty,
     pub ty_span: Span,
@@ -144,6 +152,11 @@ fn check_wire_names(owner: &str, fs: &[Field], at: Span, cx: &mut Cx) {
 }
 
 impl Globals {
+    /// Whether capability trait `t`, std or declared here, is marked `@output_only` (7.6).
+    pub(crate) fn is_output_only(&self, t: &str) -> bool {
+        self.output_only.contains(t) || stdlib::STD.output_only.contains(t)
+    }
+
     /// A record's field types or a sum's variant payload types, for the auto traits (6.4).
     pub(crate) fn components(&self, name: &str) -> Option<Vec<yan_core::ast::Type>> {
         if let Some(fs) = self.records.get(name) {
@@ -265,6 +278,8 @@ pub(crate) struct Globals {
     /// Subscript inlinings so far, to stop a recursive one.
     pub sub_n: std::cell::Cell<u32>,
     pub records: HashMap<String, Vec<Field>>,
+    /// Where the package linker found each record and function, and its declared visibility.
+    pub homes: package::Homes,
     /// Leading positional-only fields per record (R437).
     pub record_positional: HashMap<String, usize>,
     pub sums: HashMap<String, Vec<(String, Vec<Field>)>>,
@@ -307,6 +322,8 @@ pub(crate) struct Globals {
     pub derived: HashSet<(String, String)>,
     /// Functions marked `@deprecated`, for W815.
     pub deprecated: HashSet<String>,
+    /// Capability traits marked `@output_only` (7.6, E316).
+    pub output_only: HashSet<String>,
     /// Functions marked `@reentrant` (9.6).
     pub reentrant: HashSet<String>,
     /// Functions marked `@remote`, which an off-node start may name (R407, E721).
@@ -347,6 +364,7 @@ pub(crate) struct Cx<'s> {
     pub release: bool,
     pub yn: bool,
     pub ffi: bool,
+    pub library: bool,
     pub untrusted: bool,
     /// The previews the package opts into (20.6).
     pub previews: Vec<String>,
@@ -360,6 +378,8 @@ pub(crate) struct Cx<'s> {
     /// Operations that depend on other tasks seen so far (E709), so a closure can tell whether its
     /// body used one (R1025).
     pub nondet_ops: usize,
+    /// What the package linker left for the attribute pass.
+    pub links: package::Linked,
 }
 
 impl<'s> Cx<'s> {
@@ -491,11 +511,18 @@ impl Globals {
     }
 
     /// A type expression read as a stage-0 handle (10.4): a type, or a trait of the module.
+    /// Whether `f` gives a `Type` or `Decl`s, so it runs only at stage 0 (10.4, RFC 0104).
+    pub(crate) fn stage0_fn(&self, f: &str) -> bool {
+        self.fns.get(f).is_some_and(|s| {
+            s.ret == Ty::Type || s.ret == Ty::List(Box::new(Ty::Data("Decl".into())))
+        })
+    }
+
     pub(crate) fn handle(&self, t: &j::Type, cx: &mut Cx, span: Span) -> R<y::TArg> {
         if let j::Type::Named { path, args } = t
             && let [n] = path.as_slice()
             && args.is_empty()
-            && self.traits.contains_key(n)
+            && (self.traits.contains_key(n) || decorators::DERIVABLE.contains(&n.as_str()))
         {
             return Ok(y::TArg::Type(y::Type::Named(y::Named {
                 path: path.clone(),
@@ -709,10 +736,11 @@ pub fn elaborate_pkg(
     env: Option<&PackageEnv>,
 ) -> Result<(y::Module, TriviaTable, Vec<Diagnostic>), Unsupported> {
     let linked;
+    let mut links = package::Linked::default();
     let m = match env {
         Some(env) => {
             let mut c = m.clone();
-            package::link(&mut c, env).map_err(|e| Unsupported {
+            links = package::link(&mut c, env).map_err(|e| Unsupported {
                 what: e.what,
                 at: e.at,
                 code: e.code,
@@ -729,6 +757,7 @@ pub fn elaborate_pkg(
         release: opts.release,
         yn: opts.yn,
         ffi: opts.ffi,
+        library: opts.library,
         untrusted: opts.untrusted,
         previews: Vec::new(),
         diags: Vec::new(),
@@ -736,6 +765,7 @@ pub fn elaborate_pkg(
         lits: Vec::new(),
         origins: Vec::new(),
         nondet_ops: 0,
+        links,
     };
     let manifest = manifest.or_else(|| desugar::manifest(m));
     desugar::edition(m, &mut cx);
@@ -748,6 +778,8 @@ pub fn elaborate_pkg(
     let reified_broken = reify::expand(&mut m, &mut cx)?;
     let mut expanded = typefn::expand(&mut m, &mut cx)?;
     expanded.broken.extend(reified_broken);
+    attrfn::surface(&m, &mut cx);
+    attrfn::expand(&mut m, &mut cx)?;
     if let Some(caps) = manifest.as_ref().and_then(|p| p.capabilities.as_ref()) {
         desugar::ceiling(&m, caps, &mut cx);
     }
@@ -781,6 +813,7 @@ pub fn elaborate_pkg(
         protocols: expanded.protocols,
         endpoints: expanded.endpoints,
         broken: expanded.broken,
+        homes: std::mem::take(&mut cx.links.homes),
         ..Globals::default()
     };
     let std_sums = stdlib::sums(&mut g, m)?;
@@ -997,6 +1030,10 @@ pub fn elaborate_pkg(
         }
     }
     profile::check(&m.items, profile.as_deref(), &mut cx);
+    exports::duplicates(&m.items, &mut cx);
+    exports::library_error(&m.items, &mut cx);
+    confusable::check(&m.items, &mut cx);
+    spin::check(&m.items, &mut cx);
     items.extend(stdlib::lower(&g, &std_fns)?);
     items.extend(g.generated.take());
     for it in &m.items {
@@ -1157,6 +1194,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
         fs.iter()
             .map(|f| {
                 Ok(Field {
+                    vis: f.vis,
                     name: f.name.clone(),
                     ty: g.ty(&f.ty, cx, at)?,
                     ty_span: f.ty_span,
@@ -1386,6 +1424,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     ms.push((f.name.clone(), sig(g, f, cx)?));
                 }
                 g.scope.borrow_mut().clear();
+                if it.decorators.iter().any(|d| d.path == ["output_only"]) {
+                    g.output_only.insert(t.name.clone());
+                }
                 g.traits.insert(t.name.clone(), ms);
             }
             _ => {}
@@ -1752,7 +1793,7 @@ fn core_fields(fs: &[Field]) -> R<Vec<y::Field>> {
         .map(|f| {
             Ok(y::Field {
                 attrs: f.attrs.clone(),
-                vis: j::Vis::Pub,
+                vis: f.vis,
                 name: f.name.clone(),
                 ty: f.ty.core(),
                 default: f.default.as_ref().map(const_val).transpose()?,
@@ -2020,6 +2061,8 @@ mod auto_traits_selftest;
 #[cfg(test)]
 mod supervisor_selftest;
 
+#[cfg(test)]
+mod lints_selftest;
 #[cfg(test)]
 mod selftest;
 

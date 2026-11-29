@@ -95,6 +95,9 @@ E284 = { section = "11.2", status = "active", meaning = "malformed @access claim
 E285 = { section = "11.2", status = "active", meaning = "malformed @kernel declaration: a decorator other than @kernel(tile: M, N) with positive constants, not exactly one TileOrigin parameter, or no @access claim (RFC 0061 D2, R983)" }
 E286 = { section = "11.2", status = "active", meaning = "a @kernel function called or a TileOrigin built outside gpu.launch, or gpu.launch of anything but a @kernel function by name (RFC 0061 D2, R983)" }
 E287 = { section = "3.5", status = "active", meaning = "a path names a private item of another module of its package; pkg shares it within the package and pub exports it (R1068)" }
+E288 = { section = "10.4", status = "active", meaning = "a function marked @attribute is not Fn(DeclInfo, ...) -> List[Decl] (R1158)" }
+E289 = { section = "10.4", status = "active", meaning = "an attribute function applied to a declaration that is not a record, sum, newtype, trait or function (R1157)" }
+E290 = { section = "3.5", status = "active", meaning = "a field is named where it is not visible: private outside its module, pkg outside its package, or a field of a record not reachable there; pkg shares it within the package and pub exports it (R1159)" }
 E301 = { section = "7.2", status = "active", meaning = "missing capability (fix inserts uses)" }
 E306 = { section = "7.2", status = "active", meaning = "capability stored, returned or captured by an escaping closure" }
 E307 = { section = "7.3", status = "active", meaning = "dynamic handler for a capability that must be static" }
@@ -125,6 +128,7 @@ E334 = { section = "19.1", status = "active", meaning = "dev_dependencies of a p
 E335 = { section = "19.1", status = "active", meaning = "a requirement names a package and major a workspace member has, but the member's version is below its minimum (R1077)" }
 E336 = { section = "3.5", status = "active", meaning = "a pub function, record, constant or type declaration names a pkg or private item in its signature; a public signature may only name pub items (R1134)" }
 E337 = { section = "19.1", status = "active", meaning = "a pub use names a target that is no item of the package (R1137)" }
+E338 = { section = "10.5", status = "active", meaning = "an operation of an @output_only capability trait returns a value or declares fail, or @output_only marks an item that is not a @capability trait (R1149)" }
 E401 = { section = "4.1", status = "active", meaning = "use after move" }
 E402 = { section = "4.3", status = "active", meaning = "exclusivity violation" }
 E403 = { section = "4.1", status = "active", meaning = "assignment to an immutable binding" }

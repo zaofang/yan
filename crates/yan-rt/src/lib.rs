@@ -23,6 +23,7 @@ pub mod cli;
 #[allow(unsafe_code)]
 pub mod cluster;
 pub mod collections;
+#[allow(unsafe_code)]
 pub mod crypto_rand;
 pub mod csv;
 #[allow(unsafe_code)]
@@ -52,6 +53,8 @@ pub mod loghandler;
 #[allow(unsafe_code)]
 pub mod map;
 pub mod math;
+#[allow(unsafe_code)]
+pub mod metricshandler;
 pub mod num;
 pub mod path;
 #[allow(unsafe_code)]
@@ -65,6 +68,8 @@ pub mod rand;
 pub mod regex;
 #[allow(unsafe_code)]
 pub mod regexabi;
+#[allow(unsafe_code)]
+pub mod replay;
 #[allow(unsafe_code)]
 pub mod sched;
 #[allow(unsafe_code)]
@@ -80,6 +85,7 @@ pub mod text;
 pub mod time;
 #[allow(unsafe_code)]
 pub mod timeabi;
+pub mod tracewire;
 pub mod wire;
 #[allow(unsafe_code)]
 pub mod wireslots;

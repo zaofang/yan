@@ -375,13 +375,20 @@ impl<'a> Parser<'a> {
     fn attr_(&mut self) -> P<Attr> {
         let start = self.span();
         self.bump();
-        let attr = self.attr_body(start)?;
+        let attr = self.attr_body(start, true)?;
         self.newline()?;
         Ok(attr)
     }
 
-    fn attr_body(&mut self, start: Span) -> P<Attr> {
-        let (name, _) = self.name()?;
+    /// `dotted`: an item's attribute may be a path, which names an attribute function of another
+    /// module (15.2); a field's or variant's is one name.
+    fn attr_body(&mut self, start: Span, dotted: bool) -> P<Attr> {
+        let (mut name, _) = self.name()?;
+        while dotted && self.is_p(".") {
+            self.bump();
+            name.push('.');
+            name.push_str(&self.name()?.0);
+        }
         let args = if self.is_p("(") {
             self.bump();
             self.args()?
@@ -758,7 +765,7 @@ impl<'a> Parser<'a> {
         let mut out = Vec::new();
         while self.is_p("@") {
             let start = self.bump().span;
-            out.push(self.attr_body(start)?);
+            out.push(self.attr_body(start, false)?);
         }
         Ok(out)
     }
@@ -770,7 +777,7 @@ impl<'a> Parser<'a> {
         self.expect_p("(")?;
         let mut fields = Vec::new();
         while !self.is_p(")") {
-            fields.push(self.field()?);
+            fields.push(self.field(false)?);
             if !self.eat_p(",") {
                 break;
             }
@@ -784,9 +791,28 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn field(&mut self) -> P<Field> {
+    fn field_vis(&mut self) -> Vis {
+        if self.eat_kw("pub") {
+            Vis::Pub
+        } else if self.is_word("pkg") && matches!(self.peek_n(1), Tok::Name(_)) {
+            self.bump();
+            Vis::Pkg
+        } else {
+            Vis::Private
+        }
+    }
+
+    /// `declared`: a field of a record declaration, the only place a modifier is written.
+    fn field(&mut self, declared: bool) -> P<Field> {
         let start = self.span();
         let attrs = self.inline_attrs()?;
+        let at = self.pos;
+        let vis = self.field_vis();
+        if vis != Vis::Private && !declared {
+            self.pos = at;
+            return self
+                .fail("a field name; only a field of a record declaration takes `pub` or `pkg`");
+        }
         let (name, _) = self.name()?;
         self.expect_p(":")?;
         let ty = self.ty()?;
@@ -797,6 +823,7 @@ impl<'a> Parser<'a> {
         };
         Ok(Field {
             attrs,
+            vis,
             name,
             ty,
             default,
@@ -813,7 +840,7 @@ impl<'a> Parser<'a> {
                 self.bump();
                 positional = Some(fields.len());
             } else {
-                fields.push(self.field()?);
+                fields.push(self.field(true)?);
             }
             if !self.eat_p(",") {
                 break;
@@ -2832,7 +2859,7 @@ impl<'a> Parser<'a> {
                 self.bump();
                 let mut fields = Vec::new();
                 while !self.is_p("}") {
-                    fields.push(self.field()?);
+                    fields.push(self.field(false)?);
                     if !self.eat_p(",") {
                         break;
                     }

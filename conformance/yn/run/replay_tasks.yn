@@ -1,0 +1,27 @@
+-- spec: 7.6
+-- rows: R305
+-- note: entries of par concurrent tasks carry task paths; replay hands each task its own stream
+-- stdout:
+-- a
+-- b
+-- 2
+-- 0:0:print
+-- 1:0:print
+-- done
+
+main() fail Cancelled uses io, nondet =
+  r = record()
+  with sched = sequential()
+    par concurrent
+      io.print("a")
+      io.print("b")
+  t = trace(r)
+  io.print("\(t.entries.len())")
+  for e in t.entries
+    io.print("\(e.task):\(e.index):\(e.op)")
+  with io = replay(t)
+    with sched = sequential()
+      par concurrent
+        io.print("a")
+        io.print("b")
+  io.print("done")

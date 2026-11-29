@@ -502,6 +502,9 @@ enum Command {
         /// With `--ub`, the seed of the run's nondeterministic choices (default 0).
         #[arg(long, requires = "ub", default_value_t = 0)]
         seed: u64,
+        /// Write a trace of every capability operation and its result to this file (7.6, R305).
+        #[arg(long, value_name = "FILE", conflicts_with = "ub")]
+        record: Option<PathBuf>,
         file: PathBuf,
         /// The program's arguments, after `--`.
         #[arg(last = true)]
@@ -646,6 +649,7 @@ fn main() -> ExitCode {
             opt,
             ub,
             seed,
+            record,
             args,
         } => {
             let db = Database::new(strict, level.as_deref() == Some("release"));
@@ -657,6 +661,7 @@ fn main() -> ExitCode {
                 args,
                 opt,
                 ub.map(|mode| UbRun { mode, seed }),
+                record.as_deref(),
             );
             if report_live {
                 eprintln!("live: {}", yan_rt::heap::live_blocks());
@@ -770,6 +775,7 @@ fn main() -> ExitCode {
                 cli.jit,
                 args,
                 false,
+                None,
                 None,
             ),
             Err(msg) => tool_failure(&msg),
@@ -1247,6 +1253,7 @@ fn checked<'a>(db: &'a mut Database, file: &Path) -> Result<&'a yan_core::ast::M
     Ok(module)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_program(
     file: &Path,
     mut db: Database,
@@ -1255,14 +1262,19 @@ fn run_program(
     args: Vec<String>,
     opt: bool,
     ub: Option<UbRun>,
+    record: Option<&Path>,
 ) -> ExitCode {
     let module = match checked(&mut db, file) {
         Ok(m) => m,
         Err(code) => return code,
     };
+    if record.is_some() && !matches!(backend, Backend::Interp | Backend::Cranelift) {
+        return tool_failure("not supported yet: `--record` on the machine backend (#1973)");
+    }
     yan_rt::signal::yan_rt_signals();
+    yan_rt::envhandler::set_program_args(args.clone());
     if backend == Backend::Cranelift {
-        return native(&file.display().to_string(), module, jit);
+        return native(&file.display().to_string(), module, jit, record);
     }
     let name = file.display().to_string();
     if backend == Backend::Machine || ub.is_some() {
@@ -1275,6 +1287,7 @@ fn run_program(
     if let Ok(m) = yan_opt::optimize(&name, module)
         && let Ok(p) = yan_mir::lower(&m)
         && touches_raw_memory(&p)
+        && record.is_none()
     {
         return machine(&p, None);
     }
@@ -1309,7 +1322,17 @@ fn run_program(
         }
     };
     let mut out = std::io::stdout().lock();
-    match yan_interp::run_reporting(module, &mut out, args) {
+    let run = match record {
+        Some(path) => {
+            let (run, trace) = yan_interp::run_recording(module, &mut out, args);
+            if let Err(e) = std::fs::write(path, trace) {
+                return tool_failure(&format!("cannot write `{}`: {e}", path.display()));
+            }
+            run
+        }
+        None => yan_interp::run_reporting(module, &mut out, args),
+    };
+    match run {
         Ok((status, failure)) => {
             if let Some(f) = failure {
                 eprintln!("{f}");
@@ -1589,7 +1612,7 @@ fn machine(p: &yan_mir::Program, ub: Option<UbRun>) -> ExitCode {
     }
 }
 
-fn native(file: &str, m: &yan_core::ast::Module, jit: Jit) -> ExitCode {
+fn native(file: &str, m: &yan_core::ast::Module, jit: Jit, record: Option<&Path>) -> ExitCode {
     let jit = match jit {
         Jit::Lazy => yan_cg_cranelift::Jit::Lazy,
         Jit::Eager => yan_cg_cranelift::Jit::Eager,
@@ -1601,6 +1624,9 @@ fn native(file: &str, m: &yan_core::ast::Module, jit: Jit) -> ExitCode {
     let compiled = yan_cg_cranelift::compile_with(&program, jit);
     match compiled {
         Ok(c) => {
+            if let Some(path) = record {
+                yan_rt::replay::record_run(path.to_path_buf());
+            }
             c.run();
             ExitCode::SUCCESS
         }

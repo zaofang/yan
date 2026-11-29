@@ -2385,3 +2385,103 @@ sections = "18, 20.3, 25"
 rows = "R1142 to R1147"
 topic = "test isolation: each test file runs in its own process (R1142); env is the empty fake_env (R1143); no real working directory, relative paths stay inside the in-memory file system (R1144); a fake_fs binding is scoped (R1145); capabilities stop at the package ceiling and no binding crosses tests (R1146); a verdict is independent of which other tests ran (R1147) (#1916, #1911)"
 sections = "18.4"
+
+[[entry]]
+rows = "R1148"
+topic = "`@output_only` marks a `@capability` trait none of whose operations returns a value the program reads; `replay(trace, live=[...])` may name a capability only when its trait carries it, std `Log` and `Metrics` carry it, and E316 reads the marker with no list in the checker (RFC 0101 D1)"
+sections = "7.1, 7.6, 10.5"
+
+[[entry]]
+rows = "R1149"
+topic = "an `@output_only` trait with an operation that returns a value or declares `fail`, or `@output_only` on an item that is not a `@capability` trait, is E338 at the declaration (RFC 0101 D2)"
+sections = "10.5, 25"
+
+[[entry]]
+rows = "R1150"
+topic = "`replay(trace, live: [h, ...])` names capability handles in scope; an operation of a named capability runs on its own handler and the trace's entries of that capability are skipped, so the other operations replay in order, on both backends; a text element is E201 (RFC 0102 D1, D2)"
+sections = "7.6, 10.5"
+
+[[entry]]
+rows = "R1151"
+topic = "field modifier: a field of a Yan Agent class or of a Yan declared record may be written `pub` or `pkg` before its name, `pkg` soft as in R1069; a variant field, and in Yan a field of a record type in type position, takes none and writing one is E100 (RFC 0103 D1, stage 1a, #2015)"
+sections = "13.2, 14.1, 15.2, 15.3"
+
+[[entry]]
+rows = "R1152"
+topic = "a field modifier is the `Vis` of the Yan Core field and an unmarked field has none; both canonical forms print it as written and projection between Yan Agent and Yan keeps it in both directions (RFC 0103 D1, stage 1a, #2015)"
+sections = "14.1, 15.3, 16.3"
+
+[[entry]]
+rows = "R1153"
+topic = "`Decl` is opaque, built by `type_item`, `const_item` and `derived_impl`; an impl's bodies come only from a `derived` body, and no value denotes an extern item, export, removal or rewrite (RFC 0104 D3)"
+sections = "10.4, 17.3"
+
+[[entry]]
+rows = "R1154"
+topic = "an attribute application is one stage-0 call on the declaration as written; results are the union over applications, order-independent; no attribute function runs on a generated item; generated items join the declaration's module with its visibility and are checked like written ones (E265, E220 at the application); `info` in the function has its own module's access (RFC 0104 D4)"
+sections = "10.4"
+
+[[entry]]
+rows = "R1155"
+topic = "E266 at the application: an item named as the declaration, a `derived_impl` for a type that is neither the declaration nor one the call reified, a reified type carrying a built-in attribute or an attribute function (RFC 0104 D5)"
+sections = "10.4, 25"
+
+[[entry]]
+rows = "R1156"
+topic = "attribute functions are defined in Yan Core and Yan and applied in every surface; a Yan Agent function marked `@attribute` is E283 (RFC 0104 D6)"
+sections = "10.4, 14, 25"
+
+[[entry]]
+rows = "R1157"
+topic = "`DeclInfo` is `name`, `module` and `subject`; `Subject` is `Type(ty)` for a record, sum, newtype or trait and `Fn(sig)` for a function, reusing `Type` and `FnInfo`; an attribute function applied to any other declaration is E289 (RFC 0104 D1)"
+sections = "10.4, 17.3, 25"
+
+[[entry]]
+rows = "R1158"
+topic = "attribute arguments are the parameters after `DeclInfo`: `@f(args)` calls `f(d, args)` at stage 0, checked as any call, defaults included; a function marked `@attribute` that is not `Fn(DeclInfo, ...) -> List[Decl]` is E288 (RFC 0104 D2)"
+sections = "10.4, 25"
+
+[[entry]]
+rows = "R1159"
+topic = "field visibility: R1069 holds for record fields, a field with no modifier named only in the module that declares its record, `pkg` in its package, `pub` also by dependents, capped by its record's visibility; a read, an assignment or `&`, a literal, an `evolve` update and a pattern each name a field, and naming one that is not visible is E290 (RFC 0103 D1, #2016)"
+sections = "3.5, 25"
+
+[[entry]]
+rows = "R1160"
+topic = "a record literal names every field of its record, a field with a default included, so a module that cannot see one cannot build the record (RFC 0103 D1.1, #2016)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1161"
+topic = "a pattern names the fields it matches, by name or by position; on a record with a field not visible at the site it leaves that field out, with `..` in Yan and by naming the others in Yan Agent, and a pattern that reaches it is E290 (RFC 0103 D1.2, #2016)"
+sections = "3.5, 20.6"
+
+[[entry]]
+rows = "R1162"
+topic = "field access is by module, never by type: an `impl` for `T` written in another module does not name the private fields of `T` (RFC 0103 D1.3, #2016)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1163"
+topic = "a field of a sum variant has the visibility of its sum and takes no modifier in Yan Core either (E100); the `value` of a newtype has the visibility of the newtype; a tuple has no field visibility (RFC 0103 D1.4, #2016)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1164"
+topic = "a record field that is not `pub` is outside the exported API: adding, removing or retyping one is a patch, the first one aside (R1165), and R1134 binds only the `pub` fields of a `pub` record (RFC 0103 D1.5, #2016)"
+sections = "3.5, 20.6"
+
+[[entry]]
+rows = "R1165"
+topic = "adding a field that is not `pub` to a `pub` record all of whose fields were `pub` is major, with or without a default or `@non_exhaustive`: a literal names every field (R1160), so dependents lose the record's literal; later fields that are not `pub` stay a patch (amends RFC 0103 D1.5, lead decision 2026-11-29, #2026)"
+sections = "20.6"
+
+[[entry]]
+rows = "R1166"
+topic = "an application names its attribute function by path: `@f` of the module, `@m.f` of a sibling or dependency module, through `pub use` too, under the visibility rules (E287 at the application); Yan's `attr` takes a path as Yan Agent's `decorator` does (RFC 0104 D6)"
+sections = "10.4, 15.2"
+
+[[entry]]
+rows = "R1167"
+topic = "another module names a generated item through the declaration's module (`m.x`) wherever it could name the declaration; where it could not, the name is E287 (RFC 0104 D4)"
+sections = "10.4"

@@ -2,8 +2,8 @@
 
 @since("1.0")
 pub class LocaleError:
-    tag: str
-    reason: str
+    pub tag: str
+    pub reason: str
 
 @intrinsic
 @since("1.0")

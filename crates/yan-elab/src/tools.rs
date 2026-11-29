@@ -45,6 +45,7 @@ pub(crate) fn attach(g: &Globals, m: &j::Module, items: &mut [y::Item], cx: &mut
             .params
             .iter()
             .map(|p| Field {
+                vis: j::Vis::Private,
                 name: p.name.clone(),
                 ty: p.ty.clone(),
                 ty_span: p.span,

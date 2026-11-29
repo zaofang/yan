@@ -1,0 +1,4 @@
+pub def main() -> None uses io:
+    i = ids.make(2)
+    io.print(ids.show(i))
+    io.print(str(i.value))

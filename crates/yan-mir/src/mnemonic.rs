@@ -95,9 +95,29 @@ mnemonics!(RtFn {
     FsRead = "fs_read",
     FsListDir = "fs_list_dir",
     FsFake = "fs_fake",
+    FsFailedAt = "fs_failed_at",
+    FsOnly = "fs_only",
+    FsSub = "fs_sub",
     LogNew = "log_new",
     LogSpan = "log_span",
     LogEvent = "log_event",
+    MetricsCounter = "metrics_counter",
+    MetricsFloat = "metrics_float",
+    RecStart = "rec_start",
+    RecPart = "rec_part",
+    ReplayNew = "replay_new",
+    ReplayDiv = "replay_div",
+    RandNextOp = "rand_next_op",
+    HookArg = "hook_arg",
+    HookBegin = "hook_begin",
+    HookEnd = "hook_end",
+    HookEndF = "hook_end_f",
+    HookOut = "hook_out",
+    HookOutF = "hook_out_f",
+    HookRefuse = "hook_refuse",
+    HookFill = "hook_fill",
+    CryptoFill = "crypto_fill",
+    CryptoBytes = "crypto_bytes",
     Civil = "civil",
     CivilOut = "civil_out",
     CivilOutF = "civil_out_f",
@@ -447,7 +467,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 274, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 294, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

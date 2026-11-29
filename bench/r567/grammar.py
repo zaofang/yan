@@ -214,7 +214,12 @@ def export(text: str) -> tuple[str, str]:
     g = [f'root ::= "{FENCE.strip()}" "\\n" module sp "```"', GBNF_HELPERS.rstrip()]
     lk = [f'start: "{FENCE.strip()}" "\\n" module "```"', "%ignore /[ \\t]+/"]
     for name, node in rules.items():
-        g.append(f"{gbnf_name(name)} ::= {gbnf(node, True)}")
+        rhs = gbnf(node, True)
+        if name == "pattern":  # Fireworks rejects left recursion: `as x` becomes a suffix loop
+            alt = ' | pattern sp "as" sp t-name'
+            assert rhs.endswith(alt)
+            rhs = f'({rhs[: -len(alt)]}) (sp "as" sp t-name)*'
+        g.append(f"{gbnf_name(name)} ::= {rhs}")
         lk.append(f"{name}: {lark(node, True)}")
     for name, (gb, lr) in TERMINALS.items():
         g.append(f"t-{name.lower()} ::= {gb}")

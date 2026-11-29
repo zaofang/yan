@@ -5,9 +5,9 @@
 
 module    = {modattr} {item} ;
 modattr   = BOL "@@" NAME ["(" [args] ")"] NEWLINE ;
-item      = {attr} BOL ["pub"] (["unsafe"] fundef | gendef | subdef | lemmadef | typedef | traitdef | impldef | constdef | externdef)
+item      = {attr} BOL ["pub" | "pkg"] (["unsafe"] fundef | gendef | subdef | lemmadef | typedef | traitdef | impldef | constdef | externdef)
           | BOL usedecl ;
-attr      = BOL "@" NAME ["(" [args] ")"] NEWLINE ;
+attr      = BOL "@" NAME {"." NAME} ["(" [args] ")"] NEWLINE ;
 usedecl   = "use" ["."] NAME {"." NAME} ["as" NAME] NEWLINE ;
 
 fundef    = sig "=" body ;
@@ -31,7 +31,7 @@ param     = ["var" | "take" | "ghost"] (NAME | "self") [":" type] ["=" expr] | "
 
 typedef   = "type" TYPENAME [tparams] "=" (record | variant {"|" variant} | atype | "newtype" "[" type "]" | "uses" capitem {"," capitem}) ["where" expr] NEWLINE ;
 record    = "{" rfield {"," rfield} [","] "}" ;
-rfield    = field | "/" ;
+rfield    = {attr} ["pub" | "pkg"] NAME ":" type ["=" expr] | "/" ;
 field     = {attr} NAME ":" type ["=" expr] ;
 variant   = attr variant | TYPENAME "(" [field {"," field}] ")" ;
 traitdef  = "trait" TYPENAME [tparams] NEWLINE INDENT {BOL "type" TYPENAME NEWLINE}

@@ -46,13 +46,21 @@ Indexing a user type, `x[k]` and `x[k] = v`, resolves to `Index[K]`, whose `at` 
 
 **Derives.** A trait may define one `derived` body over reflection. `@derive(Tr)` instantiates it for the type with the defining module's access, then specializes it. `Eq`, `Ord`, `Hash`, `Show`, `Default`, `Wire`, `Num` (for newtypes over numeric types) and `Cli` (R694) are std traits with `derived` bodies. Deriving a trait without a `derived` body, or an auto trait, is E269. Deriving `Eq`, `Ord`, `Hash`, `Show` or `Wire` on a record or sum with a field whose type does not implement the trait is E282 (R872), reported once per offending field at the field's type annotation (R873); a field of a user class reads "does not derive `Tr`".
 
-**Attributes.** A user attribute is either a typed annotation (an inert materializable value read through reflection) or an `@attribute` function `Fn(DeclInfo) -> List[Decl]` that may only add impls, reified types and const items, which are then checked like any others. It never rewrites or removes the declaration and cannot emit extern items, exports or built-in attributes (E266).
+**Attributes.** A user attribute is either a typed annotation (an inert materializable value read through reflection) or an `@attribute` function `Fn(DeclInfo, ...) -> List[Decl]` that may only add impls, reified types and const items, which are then checked like any others. It never rewrites or removes the declaration and cannot emit extern items, exports or built-in attributes (E266). A function marked `@attribute` with another type is E288.
 
-**Hygiene.** Names in `derived` bodies and attribute functions resolve where they are written. Reified names are collision-checked (E265). Generated items have stable paths (`Point.derived.Eq`); `yan expand` and the MCP `query` tool print them.
+`@f(args)` on a record, sum, newtype, trait or function applies the attribute function `f` to it; on any other declaration it is E289. `DeclInfo` (17.3) gives the declaration's name, its module and a `Subject`: the `Type` of a type declaration, read with `info`, or the `FnInfo` of a function (R1157). Fields and variants take typed annotations only. The parameters after the first are the attribute's arguments: `@f(args)` calls `f(d, args)` at stage 0, the arguments are stage-0 constant expressions checked as for any call, defaults included, and `@f` alone passes none (R1158). The function is named as any item is: `@f` is one of the module's own, and `@m.f` is the attribute function `f` of module `m`, a sibling's or a dependency's, through a `pub use` as well, under the visibility rules of 3.5 (E287 at the application) (R1166).
+
+A `Decl` is an opaque stage-0 value that only `std.meta` builds: `type_item` declares a reified type under the name in its reflection record, `const_item` a constant whose value must be materializable (E262), and `derived_impl(tr, ty)` the impl that `@derive(tr)` on `ty` gives (E269 when `tr` has no `derived` body). An impl's bodies come only from a `derived` body; no stage-0 value denotes an extern item, an export, a removal or a rewrite (R1153).
+
+Each application runs once, as one stage-0 call under the stage-0 limits (`@limit` on the declaration raises them), after the module's declarations resolve. It sees the declaration as written and no item that an application generated, so the result is the union over applications and their order does not matter. Attribute functions do not run on generated items. Generated items join the declaration's module with its visibility and are checked like written ones: a taken name is E265 and a second impl of a trait for a type is E220, each at the application. `info` inside an attribute function is access-checked against the function's own module (E264), while the `derived` body behind `derived_impl` has the access `@derive` gives it (R1154). Another module names a generated item through the declaration's module, as `m.x`, wherever it could name the declaration; where it could not, the name is E287 (R1167).
+
+E266, at the application, rejects what remains writable: a `type_item` or `const_item` named as the declaration (a rewrite, before E265); a `derived_impl` for a type that is neither the declaration nor a type the same call reified; and a reified type whose annotations name a built-in attribute of 10.6 or an `@attribute` function (R1155).
+
+**Hygiene.** Names in `derived` bodies and attribute functions resolve where they are written. Reified names are collision-checked (E265). Generated items have stable paths (`Point.derived.Eq`, and `Point.attr.f.Name` for the item `Name` that `@f` on `Point` added, R1154); `yan expand` and the MCP `query` tool print them.
 
 **Incremental evaluation.** Each stage-0 call is a query keyed by the callee body hash, argument hashes, embedded file hashes and the hash of every `TypeInfo` field read, with early cutoff and local and remote caching. The 0.1.0 evaluator is a bytecode interpreter; `yan check --stage0-profile` reports steps and cache hits.
 
-**Surfaces.** Yan Core spells stage 0 `comptime`; Yan writes `#for`, `#if` and `#expr` (L5). Yan Agent has compile-time parameters in generic brackets and may apply derives, annotations and attribute functions, but cannot define reflective code.
+**Surfaces.** Yan Core spells stage 0 `comptime`; Yan writes `#for`, `#if` and `#expr` (L5). Yan Agent has compile-time parameters in generic brackets and may apply derives, annotations and attribute functions, but cannot define reflective code; a Yan Agent function marked `@attribute` is E283 (R1156).
 
 ### 10.5 Generators
 
@@ -68,6 +76,7 @@ Generators are the only control handlers. A generator (Yan L5 `gen name(params) 
 | `@weak` | weak import, gives `Option[fn ...]` (12.8) | L6 |
 | `@capability` | the trait may appear in `uses` | L2 |
 | `@splittable` | capability splits per `par` branch | L3 |
+| `@output_only` | every operation of the capability trait returns `None` and declares no `fail`; the capability may run live under `replay` (7.6, R1148); an operation that returns a value or declares `fail` is E338 (R1149) | L3 |
 | `@shared` | capability is used by concurrent branches at once, by let access (7.1) | L3 |
 | `@linear` | values must be consumed exactly once by a `sink` function such as `close` (E412), except on a path already propagating a failure, where the handler's release intrinsic frees them (R443) | L4 |
 | `@non_exhaustive` | outside the package, matches need a wildcard and literals and destructuring need `..` (20.6) | L1 |
@@ -88,5 +97,5 @@ Generators are the only control handlers. A generator (Yan L5 `gen name(params) 
 | `@preview("name")` | unstable; use needs opt-in (20.6) | L0 |
 | `@since("0.1.x")` | std API version (20.3) | std |
 | `@derivative(f)` | custom differentiation rule (11.5) | L1 |
-| `@attribute` | the function is an attribute function | L5 |
+| `@attribute` | the function is an attribute function, applied as `@f(args)` to a record, sum, newtype, trait or function (10.4) | L5 |
 | other std attributes | @kernel, @interrupt, @task, @stack (17.1); @cases, @test\_support, @trace, @schedule (18.4); @plan (11.9); @messages, @mf2\_function (17.9); @diagnostic, @trusted\_input, @wire, @cli, @durable, @remote and @fip are each defined in the section that introduces them (R377) | as defined there |

@@ -10,9 +10,12 @@ Models (the SPEC argument):
   anthropic:MODEL     the Messages API with ANTHROPIC_API_KEY; usage is the provider's own count
   compat:URL#MODEL    an OpenAI-compatible server (llama.cpp, vLLM); applies the GBNF grammar in
                       $R567_GRAMMAR, which the harness sets for constrained runs
+  fireworks:accounts/fireworks/models/M  Fireworks (FIREWORKS_API_KEY); same ledger as openrouter.
   openrouter:VENDOR/MODEL  OpenRouter with OPENROUTER_API_KEY. Each call appends its cost to
                       $R567_LEDGER; calls stop once the ledger reaches $R567_CAP_USD (default 19).
                       Applies $R567_GRAMMAR through response_format type grammar (Fireworks models)
+  With $R567_ENGINE (the yag_decode server), fireworks: masks each token with the layout-aware
+  engine instead (constrain.py); the harness sets it for --decoding engine.
   oracle:DIR[?wrong]  scripted replies from DIR/NAME.yag and DIR/NAME.py, for dry runs (no network)
 
 usage: python model.py SPEC
@@ -29,6 +32,8 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+
+import constrain
 
 Usage = dict[str, int]
 SEP = "    # ---\n"  # in an oracle file: the spec part above, the body part below
@@ -227,10 +232,129 @@ class Oracle:
         return {"text": f"```{fence}\n{reply}```", "usage": usage, "model": "oracle"}
 
 
+class Fireworks(OpenRouter):
+    """Fireworks' own API, which applies response_format grammar. Cost is estimated from list prices
+    ($R567_PRICE_IN, $R567_PRICE_OUT per token) because the response carries none."""
+
+    def __init__(self, model: str, grammar_file: str | None = None):
+        super().__init__(model, grammar_file)
+        self.key = os.environ["FIREWORKS_API_KEY"]
+        self.price_in = float(os.environ.get("R567_PRICE_IN", "3e-7"))
+        self.price_out = float(os.environ.get("R567_PRICE_OUT", "1.2e-6"))
+
+    def __call__(self, system: str, msgs: list[dict], max_tokens: int) -> dict:
+        if self.spent() >= self.cap:
+            raise RuntimeError(f"spend cap ${self.cap} reached")
+        t0 = time.time()
+        body: dict = {
+            "model": self.model, "max_tokens": max_tokens, "temperature": self.temperature,
+            "messages": [{"role": "system", "content": system}, *msgs],
+        }  # fmt: skip
+        body["reasoning_effort"] = "none"  # else the grammar binds the thinking channel
+        if self.grammar:
+            body["response_format"] = {"type": "grammar", "grammar": self.grammar}
+        r = self.post_retry(
+            "https://api.fireworks.ai/inference/v1/chat/completions",
+            body,
+            {"authorization": f"Bearer {self.key}"},
+        )
+        if "choices" not in r:
+            raise RuntimeError(f"fireworks: {json.dumps(r.get('error', r))[:300]}")
+        u = r["usage"]
+        reasoning = (u.get("completion_tokens_details") or {}).get("reasoning_tokens", 0)
+        cost = u["prompt_tokens"] * self.price_in + u["completion_tokens"] * self.price_out
+        row = {"model": self.model, "in": u["prompt_tokens"], "out": u["completion_tokens"],
+               "reasoning": reasoning, "cost": cost, "secs": round(time.time() - t0, 2),
+               "finish": r["choices"][0].get("finish_reason")}  # fmt: skip
+        with self.ledger.open("a") as f:
+            f.write(json.dumps(row) + "\n")
+        text = r["choices"][0]["message"].get("content") or ""
+        return {"text": text, "usage": {"in": row["in"], "out": row["out"], "reasoning": reasoning},
+                "model": self.model}  # fmt: skip
+
+
+class FireworksEngine(Fireworks):
+    """Fireworks with the layout-aware engine as the sampler's mask (constrain.py). The chat
+    endpoint renders the prompt once; every continuation is a completions call on token ids, so a
+    token the engine rejects is replaced and the reply goes on from there. `usage.in` is the
+    rendered prompt, what a server applying the mask itself would read; the ledger has every
+    call."""
+
+    API = "https://api.fireworks.ai/inference/v1/"
+
+    def __init__(self, model: str, engine: str):
+        super().__init__(model, None)
+        self.engine = constrain.Engine(engine)
+
+    def log(self, tin: int, tout: int, t0: float, finish: str | None, **more: int) -> None:
+        cost = tin * self.price_in + tout * self.price_out
+        row = {"model": self.model, "in": tin, "out": tout, "reasoning": 0, "cost": cost,
+               "secs": round(time.time() - t0, 2), "finish": finish, **more}  # fmt: skip
+        with self.ledger.open("a") as f:
+            f.write(json.dumps(row) + "\n")
+
+    def stream(self, prompt: list[int], limit: int, banned: list[int]) -> constrain.Tokens:
+        """The model's next tokens after `prompt`, each with its five likeliest alternatives."""
+        if self.spent() >= self.cap:
+            raise RuntimeError(f"spend cap ${self.cap} reached")
+        body = {"model": self.model, "prompt": prompt, "max_tokens": limit, "stream": True,
+                "temperature": self.temperature, "logprobs": True, "top_logprobs": 5,
+                "logit_bias": {str(i): -100 for i in banned}}  # fmt: skip
+        headers = {"authorization": f"Bearer {self.key}", "content-type": "application/json"}
+        req = urllib.request.Request(self.API + "completions", json.dumps(body).encode(), headers)
+        t0, seen, usage, finish = time.time(), 0, None, None
+
+        def text(e: dict) -> str:
+            return bytes(e.get("bytes") or []).decode("utf-8", "replace")
+
+        try:
+            with urllib.request.urlopen(req, timeout=900) as r:
+                for line in r:
+                    if not line.startswith(b"data: {"):
+                        continue
+                    chunk = json.loads(line[6:])
+                    usage = chunk.get("usage") or usage
+                    for choice in chunk["choices"]:
+                        finish = choice.get("finish_reason") or finish
+                        for e in (choice.get("logprobs") or {}).get("content") or []:
+                            seen += 1
+                            alts = [(a["token_id"], text(a)) for a in e["top_logprobs"]]
+                            yield e["token_id"], text(e), alts
+        finally:  # a stream cut at a rejected token carries no usage
+            u = usage or {"prompt_tokens": len(prompt), "completion_tokens": seen}
+            self.log(u["prompt_tokens"], u["completion_tokens"], t0, finish or "cut")
+
+    def __call__(self, system: str, msgs: list[dict], max_tokens: int) -> dict:
+        if self.spent() >= self.cap:
+            raise RuntimeError(f"spend cap ${self.cap} reached")
+        t0 = time.time()
+        body = {"model": self.model, "max_tokens": 1, "reasoning_effort": "none",
+                "messages": [{"role": "system", "content": system}, *msgs],
+                "raw_output": True}  # fmt: skip
+        r = self.post_retry(
+            self.API + "chat/completions", body, {"authorization": f"Bearer {self.key}"}
+        )
+        if "choices" not in r:
+            raise RuntimeError(f"fireworks: {json.dumps(r.get('error', r))[:300]}")
+        prompt = r["choices"][0]["raw_output"]["prompt_token_ids"]
+        self.log(r["usage"]["prompt_tokens"], r["usage"]["completion_tokens"], t0, "render")
+        reply, ids, replaced = constrain.guided(
+            self.engine,
+            lambda ids, banned: self.stream(prompt + ids, max_tokens, banned),
+            max_tokens,
+        )
+        self.log(0, 0, t0, "reply", tokens=len(ids), replaced=replaced)  # no cost: a summary row
+        return {"text": reply, "usage": {"in": len(prompt), "out": len(ids), "reasoning": 0},
+                "model": self.model}  # fmt: skip
+
+
 def make(spec: str, grammar_file: str | None = None):
     vendor, _, rest = spec.partition(":")
-    if vendor in ("compat", "openrouter"):
-        return {"compat": Compat, "openrouter": OpenRouter}[vendor](rest, grammar_file)
+    if vendor == "fireworks" and os.environ.get("R567_ENGINE"):
+        return FireworksEngine(rest, os.environ["R567_ENGINE"])
+    if vendor in ("compat", "openrouter", "fireworks"):
+        classes = {"compat": Compat, "openrouter": OpenRouter, "fireworks": Fireworks}
+        return classes[vendor](rest, grammar_file)
     return {
         "claude": ClaudeCode,
         "anthropic": Anthropic,

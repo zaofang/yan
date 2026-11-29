@@ -67,6 +67,7 @@ pub(crate) fn module(m: &j::Module, cx: &mut Cx) -> j::Module {
                         doc: None,
                         fields: vec![j::Field {
                             decorators: Vec::new(),
+                            vis: it.vis,
                             name: "value".into(),
                             ty: ty.clone(),
                             ty_span: Span::default(),

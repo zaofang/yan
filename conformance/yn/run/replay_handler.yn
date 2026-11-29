@@ -1,0 +1,14 @@
+-- spec: 7.6
+-- rows: R305
+-- note: operations that match the trace run under replay(trace) and return the recorded result
+-- stdout:
+-- replayed
+
+main() uses io, metrics =
+  with metrics = discard_metrics()
+    r = record()
+    metrics.counter("hits", 2)
+    t = trace(r)
+    with metrics = replay(t)
+      metrics.counter("hits", 2)
+      io.print("replayed")

@@ -1,0 +1,61 @@
+//! The Yan Agent decoder as a line server, for samplers outside Rust (bench/r567/constrain.py).
+//! One JSON request per line on stdin, one reply per line on stdout:
+//!   {"op":"vocab","tokens":[..]}   the tokenizer's entries as text, indexed by token id
+//!   {"op":"start","strict":bool}   a new fenced reply
+//!   {"op":"feed","text":".."}      -> {"taken":chars,"done":bool}; the longest viable part is kept
+//!   {"op":"viable","text":".."}    -> {"viable":bool}
+//!   {"op":"mask"}                  -> {"allowed":[ids],"done":bool}
+//!   {"op":"chars"}                 -> {"chars":"..","done":bool}; viable printable ASCII and newline
+
+use serde_json::{Value, json};
+use std::io::{BufRead, Write};
+use yan_yag::decode::{Decoder, Fenced};
+
+fn main() {
+    let (strict, loose) = (Decoder::new(true), Decoder::new(false));
+    let ascii: Vec<String> = (' '..='~').chain(['\n']).map(String::from).collect();
+    let mut vocab: Vec<String> = Vec::new();
+    let mut reply = Fenced::new(strict.start());
+    let mut out = std::io::stdout().lock();
+    for line in std::io::stdin().lock().lines() {
+        let req: Value = serde_json::from_str(&line.expect("stdin")).expect("a JSON request");
+        let ids =
+            |mask: Vec<bool>| -> Vec<usize> { (0..mask.len()).filter(|i| mask[*i]).collect() };
+        let res = match req["op"].as_str() {
+            Some("vocab") => {
+                let tokens = req["tokens"].as_array().expect("tokens");
+                vocab = tokens
+                    .iter()
+                    .map(|t| t.as_str().unwrap_or("").to_owned())
+                    .collect();
+                json!({"size": vocab.len()})
+            }
+            Some("start") => {
+                let d = if req["strict"] == false {
+                    &loose
+                } else {
+                    &strict
+                };
+                reply = Fenced::new(d.start());
+                json!({})
+            }
+            Some("feed") => {
+                let text = req["text"].as_str().expect("text");
+                let taken = text[..reply.feed(text)].chars().count();
+                json!({"taken": taken, "done": reply.done()})
+            }
+            Some("viable") => json!({"viable": reply.viable(req["text"].as_str().expect("text"))}),
+            Some("mask") => json!({"allowed": ids(reply.mask(&vocab)), "done": reply.done()}),
+            Some("chars") => {
+                let chars: String = ids(reply.mask(&ascii))
+                    .iter()
+                    .map(|i| ascii[*i].as_str())
+                    .collect();
+                json!({"chars": chars, "done": reply.done()})
+            }
+            _ => json!({"error": "unknown op"}),
+        };
+        writeln!(out, "{res}").expect("stdout");
+        out.flush().expect("stdout");
+    }
+}
