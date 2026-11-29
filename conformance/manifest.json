@@ -3328,6 +3328,23 @@
    ]
   },
   {
+   "path": "yag/fail/lints/e909_duplicate_export_name.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "12.8"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E909",
+     "line": 9,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lints/fstring_unsupported_spec.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -3343,6 +3360,23 @@
      "code": "E017",
      "line": 6,
      "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/w801_confusable_names.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W801",
+     "line": 4,
+     "col": 16
     }
    ]
   },
@@ -3468,6 +3502,23 @@
      "code": "W812",
      "line": 5,
      "col": 7
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/w814_spin_on_shared_atomic.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.5"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W814",
+     "line": 5,
+     "col": 5
     }
    ]
   },
@@ -19951,6 +20002,53 @@
    }
   },
   {
+<<<<<<< Updated upstream
+=======
+   "path": "pkg/variant_field_and_newtype_value_follow_their_type",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1163"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1163",
+    "note": "a variant field has the visibility of its sum and a newtype's value that of the newtype: a sibling module builds, matches and unwraps a pkg sum and a pkg newtype with no field modifier anywhere",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
+   "path": "pkg/w834_pub_fn_fails_with_error",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "8.1"
+   ],
+   "rows": [
+    "R432"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.1",
+    "rows": "R432",
+    "note": "a pub function of a library package whose fail type is Error is W834",
+    "command": [
+     "check"
+    ],
+    "code": "W834",
+    "at": "src/lib.yag:1:9"
+   }
+  },
+  {
+>>>>>>> Stashed changes
    "path": "pkg/why_capability_chain",
    "kind": "pkg",
    "milestone": "M1",

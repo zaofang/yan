@@ -1,0 +1,2 @@
+pub def load(path: str) -> int fail Error:
+    return 1
