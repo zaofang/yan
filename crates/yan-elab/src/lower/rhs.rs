@@ -66,6 +66,7 @@ impl Lower<'_, '_, '_> {
                 (Rhs::Atom(Atom::Name(v, at)), t)
             }
             K::Reflect(_, f) => {
+                self.last_use.mark_read(f);
                 self.err(
                     "E291",
                     at,
