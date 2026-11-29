@@ -1,5 +1,5 @@
 """The metrics capability: counters, gauges and histograms (17.3, 7.1). Operations return nothing,
-so a trace never needs a metrics result and `replay(trace, live: ["metrics"])` is allowed."""
+so a trace never needs a metrics result and `replay(trace, live: [metrics])` is allowed."""
 
 @capability
 @output_only

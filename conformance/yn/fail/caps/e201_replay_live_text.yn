@@ -1,0 +1,8 @@
+-- spec: 7.6
+-- rows: R1150
+-- note: replay(t, live: [...]) takes capability handles; a text element is E201
+-- expect: E201 at 7:31
+
+pass(t: Trace) -> int uses log =
+  with log = replay(t, live: ["metrics"])
+    1

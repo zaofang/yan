@@ -486,6 +486,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1142 to R1147 | test isolation: each test file runs in its own process (R1142); env is the empty fake_env (R1143); no real working directory, relative paths stay inside the in-memory file system (R1144); a fake_fs binding is scoped (R1145); capabilities stop at the package ceiling and no binding crosses tests (R1146); a verdict is independent of which other tests ran (R1147) (#1916, #1911) | 18.4 |
 | R1148 | `@output_only` marks a `@capability` trait none of whose operations returns a value the program reads; `replay(trace, live=[...])` may name a capability only when its trait carries it, std `Log` and `Metrics` carry it, and E316 reads the marker with no list in the checker (RFC 0101 D1) | 7.1, 7.6, 10.5 |
 | R1149 | an `@output_only` trait with an operation that returns a value or declares `fail`, or `@output_only` on an item that is not a `@capability` trait, is E338 at the declaration (RFC 0101 D2) | 10.5, 25 |
+| R1150 | `replay(trace, live: [h, ...])` names capability handles in scope; an operation of a named capability runs on its own handler and the trace's entries of that capability are skipped, so the other operations replay in order, on both backends; a text element is E201 (RFC 0102 D1, D2) | 7.6, 10.5 |
 
 <!-- /rows -->
 

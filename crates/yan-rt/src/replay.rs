@@ -353,12 +353,21 @@ pub extern "C" fn yan_rt_rec_part(part: i64) -> i64 {
 
 /// `replay(trace)`: a handler for the trace's entries, given as the native `list[TraceEntry]`.
 ///
+/// `live` is a `List` of `Str` blocks naming the capabilities whose entries are skipped, or null.
+///
 /// # Safety
 /// `entries` is a `List` of `TraceEntry` blocks.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_replay_new(entries: *const List) -> i64 {
+pub unsafe extern "C" fn yan_rt_replay_new(entries: *const List, live: *const List) -> i64 {
     // SAFETY: the caller's contract.
     let l = unsafe { &*entries };
+    // SAFETY: a non-null `live` is a `List` of `Str` blocks.
+    let live: Vec<&String> = unsafe { live.as_ref() }.map_or_else(Vec::new, |l| {
+        l.data
+            .iter()
+            .map(|w| unsafe { &*(*w as *const String) })
+            .collect()
+    });
     let mut streams: HashMap<String, Vec<Entry>> = HashMap::new();
     for e in l.data.chunks(ENTRY_WORDS) {
         // SAFETY: each pointer word of an entry is a live `Str` or `Bytes` block.
@@ -370,6 +379,9 @@ pub unsafe extern "C" fn yan_rt_replay_new(entries: *const List) -> i64 {
                 &*(e[5] as *const Vec<u8>),
             )
         };
+        if live.contains(&capability) {
+            continue;
+        }
         streams.entry(task.clone()).or_default().push(Entry {
             task: task.clone(),
             index: e[1] as i64 as i128,

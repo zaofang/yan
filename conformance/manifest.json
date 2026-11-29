@@ -12315,6 +12315,25 @@
    ]
   },
   {
+   "path": "yn/fail/caps/e201_replay_live_text.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1150"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 7,
+     "col": 31
+    }
+   ]
+  },
+  {
    "path": "yn/fail/caps/e301_pub_missing_uses.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -15700,6 +15719,21 @@
    "flags": [],
    "expect": [],
    "stdout": "hello\ndone\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_live_handle.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1150"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\nb\ndone\n",
    "exit": 0
   },
   {
