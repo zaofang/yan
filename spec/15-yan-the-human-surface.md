@@ -21,7 +21,7 @@ module    = {modattr} {item}
 modattr   = "@@" NAME ["(" [args] ")"] NEWLINE                 -- module attribute, as @@prove (R466)
 item      = {attr} [vis] (["unsafe"] fundef | gendef | subdef | lemmadef | typedef | traitdef | impldef | constdef | externdef)   -- unsafe fn (R1010); never in impldef
           | usedecl
-attr      = "@" NAME ["(" [args] ")"] NEWLINE
+attr      = "@" NAME {"." NAME} ["(" [args] ")"] NEWLINE          -- a path names an attribute function of another module (10.4)
 vis       = "pub" | "pkg"                                      -- pkg is soft: the modifier only before a name or keyword (R1069)
 usedecl   = ["pub"] "use" ["."] NAME {"." NAME} ["as" NAME] NEWLINE   -- private: aliases only; pub: one re-export (R1135)
 
