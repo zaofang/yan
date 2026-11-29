@@ -8,6 +8,8 @@ use super::*;
 enum Arg {
     Int,
     Str,
+    Duration,
+    Mono,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -18,6 +20,12 @@ enum Res {
     Float,
     Str,
     OptStr,
+    Instant,
+    Mono,
+    StrList,
+    StrDict,
+    /// A `Result[(), Cancelled | Timeout]`: only the `Ok` is recorded.
+    Sleep,
 }
 
 /// Operations that carry their own hook (`metrics.*`, `rand.next_u64`).
@@ -39,6 +47,12 @@ fn table(id: registry::Id) -> Option<(&'static [Arg], Res)> {
         id::STD_IO_READ_ALL => (&[], Res::Str),
         id::STD_IO_READ_LINE => (&[], Res::OptStr),
         id::STD_ENV_VAR => (&[Str], Res::OptStr),
+        id::STD_ENV_ARGS => (&[], Res::StrList),
+        id::STD_ENV_VARS => (&[], Res::StrDict),
+        id::STD_TIME_NOW => (&[], Res::Instant),
+        id::STD_TIME_MONOTONIC => (&[], Res::Mono),
+        id::STD_TIME_SLEEP => (&[Duration], Res::Sleep),
+        id::STD_TIME_SLEEP_UNTIL => (&[Mono], Res::Sleep),
         _ => return None,
     })
 }
@@ -70,7 +84,8 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         let args = Self::value_args(c)?;
         let hook = table(id).filter(|(k, res)| {
-            k.len() == args.len() && (dst.is_some() || !matches!(res, Res::Str | Res::OptStr))
+            k.len() == args.len()
+                && (dst.is_some() || matches!(res, Res::Unit | Res::Int | Res::Bool | Res::Float))
         });
         let Some((kinds, res)) = hook else {
             self.emit(Inst::Rt {
@@ -81,13 +96,24 @@ impl<'a, 'm> Fn<'a, 'm> {
             return Ok(false);
         };
         for ((_, a), k) in args.iter().zip(kinds) {
-            let w = self.scalar1(a)?;
-            let kind = i128::from(matches!(k, Arg::Str));
-            self.emit(Inst::Rt {
-                dst: None,
-                f: RtFn::HookArg,
-                args: vec![Operand::Int(kind), w],
-            });
+            let (kind, words) = match k {
+                Arg::Int => (0, vec![self.scalar1(a)?]),
+                Arg::Str => (1, vec![self.scalar1(a)?]),
+                Arg::Duration => (2, self.time_words(a)?),
+                Arg::Mono => (3, self.time_words(a)?),
+            };
+            // A time argument is its low word, then the high word as kind 4.
+            let mut pushes = vec![(kind, words[words.len() - 1].clone())];
+            if words.len() == 2 {
+                pushes.push((4, words[0].clone()));
+            }
+            for (kind, w) in pushes {
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::HookArg,
+                    args: vec![Operand::Int(kind), w],
+                });
+            }
         }
         let dst = match (dst, res) {
             (Some(d), _) => Some(d),
@@ -138,6 +164,28 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             Res::Float => self.rt(RtFn::HookOutF, Ty::F64, vec![]),
             Res::Str => word(self, Ty::Ptr, 3),
+            Res::Instant | Res::Mono => {
+                let Some(dst) = dst else {
+                    return unsupported("a replayed time without a result");
+                };
+                let kind = if res == Res::Instant { 5 } else { 6 };
+                let lo = word(self, I64, kind);
+                let hi = self.scalar_op(ScalarOp::Shr, I64, vec![lo.clone(), Operand::Int(63)]);
+                self.copy_to(&dst.locals.clone(), vec![hi, lo]);
+                return Ok(());
+            }
+            Res::StrList | Res::StrDict => {
+                word(self, Ty::Ptr, if res == Res::StrList { 7 } else { 8 })
+            }
+            Res::Sleep => {
+                let Some(dst) = dst else {
+                    return unsupported("a replayed sleep without a result");
+                };
+                word(self, I64, 0);
+                let ok = Self::variant_value(&dst.shape, "Ok", vec![Operand::Unit]);
+                self.copy_to(&dst.locals.clone(), ok);
+                return Ok(());
+            }
             Res::OptStr => {
                 let Some(dst) = dst else {
                     return unsupported("a replayed `str | None` without a result");
@@ -188,6 +236,43 @@ impl<'a, 'm> Fn<'a, 'm> {
                 return Ok(());
             }
             (Res::Str, Some(d)) => (3, Operand::Local(d.locals[0]), zero),
+            (Res::Instant | Res::Mono, Some(d)) => (
+                if res == Res::Instant { 5 } else { 6 },
+                Operand::Local(d.locals[1]),
+                Operand::Local(d.locals[0]),
+            ),
+            (Res::StrList | Res::StrDict, Some(d)) => (
+                if res == Res::StrList { 7 } else { 8 },
+                Operand::Local(d.locals[0]),
+                zero,
+            ),
+            (Res::Sleep, Some(d)) => {
+                // A sleep cut short by a deadline has no recorded form: it refuses.
+                let (tag, _, _) = d.shape.variant("Ok").expect("a variant of the sum");
+                let ok = self.scalar_op(
+                    ScalarOp::Eq,
+                    I64,
+                    vec![Operand::Local(d.locals[0]), Operand::Int(tag)],
+                );
+                let (y, n) = self.branch(ok);
+                let join = self.block_new();
+                self.cur = n;
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::HookRefuse,
+                    args: vec![h.clone(), cap.clone(), op.clone()],
+                });
+                self.goto(join);
+                self.cur = y;
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::HookEnd,
+                    args: vec![h, cap, op, Operand::Int(0), zero.clone(), zero],
+                });
+                self.goto(join);
+                self.cur = join;
+                return Ok(());
+            }
             (Res::OptStr, Some(d)) => {
                 let (tag, at, _) = d.shape.variant("Some").expect("a variant of the sum");
                 let some = self.scalar_op(
