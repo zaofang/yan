@@ -15704,7 +15704,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "true false Europe/Lisbon 2 None\ntrue false Europe/Lisbon 2 None\n",
+   "stdout": "True False Europe/Lisbon 2\nTrue False Europe/Lisbon 2\n",
    "exit": 0
   },
   {
