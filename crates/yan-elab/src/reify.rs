@@ -344,7 +344,14 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         }
         return Ok(None);
     }
-    let (code, msg) = match yan_interp::stage0(&core, &fname, stage0::limits(it)?) {
+    // The reduced module holds the package's items and, by other names, the std ones.
+    let own: HashSet<&str> = pre.items.iter().map(|i| i.kind.name()).collect();
+    let std = |n: &str| !own.contains(n);
+    let ran = {
+        let access = crate::package::reflects(&cx.links.homes, &std, &std);
+        yan_interp::stage0(&core, &fname, stage0::limits(it)?, &access)
+    };
+    let (code, msg) = match ran {
         Ok(v) => return Ok(Some(v)),
         Err(yan_interp::Stop::Panic(p)) if p.kind == "compile_error" => {
             cx.err("E270", at, &name, p.message.clone());
@@ -478,6 +485,19 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<Vec<String>> {
                     broken.push(alias);
                     m.items.remove(at);
                     continue;
+                }
+                // A reified type is declared where its reifier call is written (RFC 0103 D3.4).
+                for (g, by) in generated.iter().zip(&r.written_in) {
+                    let std = !m.items.iter().any(|it| it.kind.name() == by);
+                    let home = crate::package::written_in(&cx.links.homes, by, std);
+                    if home != crate::package::Home::default() {
+                        let d = crate::package::Declared {
+                            home,
+                            vis: g.vis,
+                            newtype: false,
+                        };
+                        cx.links.homes.insert(g.kind.name().to_owned(), d);
+                    }
                 }
                 let new: Vec<j::Item> = generated
                     .into_iter()

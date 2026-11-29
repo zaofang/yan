@@ -73,6 +73,71 @@ pub(crate) fn visible(vis: j::Vis, decl: &Home, from: &Home) -> bool {
     }
 }
 
+/// The module the item `item` was written in; `std` tells a std function from one of the package.
+pub(crate) fn written_in(homes: &Homes, item: &str, std: bool) -> Home {
+    if let Some(d) = homes.get(item) {
+        return d.home.clone();
+    }
+    let d = std
+        .then(|| {
+            crate::stdlib::decl(item)
+                .or_else(|| crate::stdlib::decl(&format!("std.prelude.{item}")))
+        })
+        .flatten();
+    match d {
+        Some(d) => Home {
+            package: "std".into(),
+            module: d.module.to_owned(),
+        },
+        None => Home::default(),
+    }
+}
+
+/// Where record `r` is declared, and its own visibility; `std` tells a std class from a record of
+/// the package. A record no source declares (a generated one) belongs to the module being
+/// elaborated.
+pub(crate) fn declared(homes: &Homes, r: &str, std: bool) -> Declared {
+    if let Some(d) = homes.get(r) {
+        return d.clone();
+    }
+    let module = std.then(|| crate::stdlib::class_module(r)).flatten();
+    Declared {
+        home: module.map_or_else(Home::default, |m| Home {
+            package: "std".into(),
+            module: m.to_owned(),
+        }),
+        vis: j::Vis::Pub,
+        newtype: false,
+    }
+}
+
+/// The visibility a field declared `own` has in the record `d`: capped by the record's, and a
+/// newtype's `value` takes the newtype's (RFC 0103 D1.4).
+pub(crate) fn field_vis(own: j::Vis, d: &Declared) -> j::Vis {
+    if d.newtype { d.vis } else { own.min(d.vis) }
+}
+
+/// What reflection may see (RFC 0103 D3, D4): the answer to `yan_interp::Access`, from the one
+/// predicate. `std_fn` and `std_record` tell std's items from the package's.
+pub(crate) fn reflects<'a>(
+    homes: &'a Homes,
+    std_fn: &'a (dyn Fn(&str) -> bool + Sync),
+    std_record: &'a (dyn Fn(&str) -> bool + Sync),
+) -> impl Fn(&str, &str, Option<&str>, j::Vis) -> bool + Sync + 'a {
+    move |item, record, reified_in, own| {
+        let d = match reified_in {
+            Some(by) => Declared {
+                home: written_in(homes, by, std_fn(by)),
+                vis: j::Vis::Pub,
+                newtype: false,
+            },
+            None => declared(homes, record, std_record(record)),
+        };
+        let from = written_in(homes, item, std_fn(item));
+        visible(field_vis(own, &d), &d.home, &from)
+    }
+}
+
 /// What linking leaves for the attribute pass (RFC 0104 D4): an item an application adds has the
 /// visibility of its declaration, which only the run of the application can tell.
 #[derive(Default)]
@@ -1151,7 +1216,17 @@ impl<'a> Linker<'a> {
                 fail.iter_mut().for_each(|t| self.ty(t));
             }
             j::Type::Dyn { args, .. } => self.targs(args),
-            j::Type::Call { args, .. } => {
+            j::Type::Call { path, args } => {
+                // `m.f(args)` applies the type function `f` of module `m`, copied in under
+                // that name as any function is.
+                if let Some((module, [item])) = self.split(path)
+                    && module != self.env.this
+                {
+                    self.check_visible(&module, &item.clone(), self.site);
+                    self.used.insert(module.clone());
+                    self.need(&module, item);
+                    *path = vec![format!("{module}.{item}")];
+                }
                 for a in args {
                     self.arg(a);
                 }

@@ -35,6 +35,7 @@ mod keyed;
 mod log;
 mod math;
 mod meta;
+pub use meta::Access;
 mod metrics;
 mod native;
 mod net;
@@ -269,15 +270,17 @@ pub enum DeclOut {
 pub struct Reified {
     pub ty: yan_core::ast::Type,
     pub decls: Vec<yan_core::ast::Item>,
+    /// For each of `decls`, the item its reifier call is written in (RFC 0103 D3.4).
+    pub written_in: Vec<String>,
 }
 
 /// Evaluate nullary `fn f` of `m` at stage 0, on a thread with room for deep recursion.
 #[cfg(not(target_family = "wasm"))]
-pub fn stage0(m: &Module, f: &str, limits: Limits) -> R<Stage0> {
+pub fn stage0(m: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0> {
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
-            .spawn_scoped(s, || stage0_here(m, f, limits))
+            .spawn_scoped(s, || stage0_here(m, f, limits, access))
             .expect("spawn the stage-0 thread")
             .join()
             .unwrap_or_else(|_| unsupported("the stage-0 evaluator crashed"))
@@ -286,11 +289,11 @@ pub fn stage0(m: &Module, f: &str, limits: Limits) -> R<Stage0> {
 
 /// WebAssembly in the browser has no threads; the playground links a large stack instead.
 #[cfg(target_family = "wasm")]
-pub fn stage0(m: &Module, f: &str, limits: Limits) -> R<Stage0> {
-    stage0_here(m, f, limits)
+pub fn stage0(m: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0> {
+    stage0_here(m, f, limits, access)
 }
 
-fn stage0_here(m: &Module, f: &str, limits: Limits) -> R<Stage0> {
+fn stage0_here(m: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0> {
     let program = compile::compile(m);
     let Some(code) = program.fns.get(f).copied() else {
         return unsupported(format!("no `fn {f}` to evaluate"));
@@ -350,6 +353,7 @@ fn stage0_here(m: &Module, f: &str, limits: Limits) -> R<Stage0> {
         },
     );
     vm.limit(limits);
+    vm.access = Some(access);
     match vm.call(code, Vec::new())?.0 {
         Ok(v) => Ok(match (meta::reified(&v), meta::decls(&v)) {
             (Some(r), _) => Stage0::Type(r),

@@ -504,6 +504,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1165 | adding a field that is not `pub` to a `pub` record all of whose fields were `pub` is major, with or without a default or `@non_exhaustive`: a literal names every field (R1160), so dependents lose the record's literal; later fields that are not `pub` stay a patch (amends RFC 0103 D1.5, lead decision 2026-11-29, #2026) | 20.6 |
 | R1166 | an application names its attribute function by path: `@f` of the module, `@m.f` of a sibling or dependency module, through `pub use` too, under the visibility rules (E287 at the application); Yan's `attr` takes a path as Yan Agent's `decorator` does (RFC 0104 D6) | 10.4, 15.2 |
 | R1167 | another module names a generated item through the declaration's module (`m.x`) wherever it could name the declaration; where it could not, the name is E287 (RFC 0104 D4) | 10.4 |
+| R1168 | the access module of a reflection request is the module whose source holds the `info(...)` call, not the module that applies the stage-0 function or type function; in a `derived` body it is the module of the type carrying `@derive`, and a reified type is declared in the module that holds the reifier call (RFC 0103 D3, #2017) | 10.4 |
+| R1169 | `info` of a record lists the fields visible from the access module by the field rule of R1159, in declaration order, and never fails on visibility; `RecordInfo.hidden: int` counts the fields left out, and the reifiers ignore it (RFC 0103 D4, #2017) | 17.3, 10.4 |
+| R1170 | `FieldInfo.vis: Vis` replaces `public: bool`: `Vis` is the `std.meta` sum `Private() | Pkg() | Pub()`, the level the field is declared with, and a reifier declares each field at the level it is given (RFC 0103 D5, #2017) | 17.3 |
 
 <!-- /rows -->
 

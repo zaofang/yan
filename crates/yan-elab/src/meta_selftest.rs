@@ -117,7 +117,7 @@ const MIRROR: &str = "type Point = { x: int, y: float }\n\n\
                       mirror(t: Type) -> Type =\n\
                       \x20 match meta.info(t)\n\
                       \x20   Record(info:) ->\n\
-                      \x20     let fields = info.fields.map(f -> FieldInfo(name: f.name + \"2\", ty: f.ty, public: True, annotations: []))\n\
+                      \x20     let fields = info.fields.map(f -> FieldInfo(name: f.name + \"2\", ty: f.ty, vis: Pub(), annotations: []))\n\
                       \x20     meta.record_type(RecordInfo(name: \"Mirror\", params: [], fields: fields, annotations: [], layout: None))\n\
                       \x20   _ -> t\n\n";
 
