@@ -1,5 +1,5 @@
 -- spec: 10.4
--- rows: R1152
+-- rows: R1158
 -- note: a function marked @attribute whose first parameter is not DeclInfo
 -- expect: E288 at 7:1
 

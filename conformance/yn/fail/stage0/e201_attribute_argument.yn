@@ -1,5 +1,5 @@
 -- spec: 10.4
--- rows: R1152
+-- rows: R1158
 -- note: an attribute argument is checked against the parameter as in any call
 -- expect: E201 at 10:1
 

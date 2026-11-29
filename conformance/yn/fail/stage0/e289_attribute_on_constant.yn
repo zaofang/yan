@@ -1,5 +1,5 @@
 -- spec: 10.4
--- rows: R1151
+-- rows: R1157
 -- note: an attribute function applied to a constant
 -- expect: E289 at 10:1
 

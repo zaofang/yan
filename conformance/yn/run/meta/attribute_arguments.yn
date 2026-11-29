@@ -1,5 +1,5 @@
 -- spec: 10.4
--- rows: R1152
+-- rows: R1158
 -- note: the parameters after DeclInfo are the attribute's arguments, defaults included (RFC 0104 D2)
 -- stdout:
 -- a_tag 1

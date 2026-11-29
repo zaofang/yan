@@ -2402,12 +2402,12 @@ topic = "`replay(trace, live: [h, ...])` names capability handles in scope; an o
 sections = "7.6, 10.5"
 
 [[entry]]
-rows = "R1151"
+rows = "R1157"
 topic = "`DeclInfo` is `name`, `module` and `subject`; `Subject` is `Type(ty)` for a record, sum, newtype or trait and `Fn(sig)` for a function, reusing `Type` and `FnInfo`; an attribute function applied to any other declaration is E289 (RFC 0104 D1)"
 sections = "10.4, 17.3, 25"
 
 [[entry]]
-rows = "R1152"
+rows = "R1158"
 topic = "attribute arguments are the parameters after `DeclInfo`: `@f(args)` calls `f(d, args)` at stage 0, checked as any call, defaults included; a function marked `@attribute` that is not `Fn(DeclInfo, ...) -> List[Decl]` is E288 (RFC 0104 D2)"
 sections = "10.4, 25"
 
