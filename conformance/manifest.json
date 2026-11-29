@@ -429,6 +429,19 @@
    "expect": []
   },
   {
+   "path": "yag/pass/syntax/pkg_item.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "13.2"
+   ],
+   "rows": [
+    "R1069"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/pass/syntax/soft_keyword_next_token.yag",
    "kind": "pass",
    "milestone": "M1",
@@ -12397,6 +12410,19 @@
    ],
    "rows": [
     "R1151"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yn/pass/syntax/pkg_item.yn",
+   "kind": "pass",
+   "milestone": "M3",
+   "spec": [
+    "15.2"
+   ],
+   "rows": [
+    "R1069"
    ],
    "flags": [],
    "expect": []
