@@ -1,4 +1,4 @@
 spec = "10.4"
-rows = "R1159"
+rows = "R1165"
 note = "a Yan Agent module applies attribute functions a Yan sibling defines, by path and through a pub use: the constants, the newtype and the Eq impls they add are the module's own (RFC 0104 D6)"
 command = ["check"]

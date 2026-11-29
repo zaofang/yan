@@ -1,5 +1,5 @@
 spec = "10.4"
-rows = "R1159"
+rows = "R1165"
 note = "an attribute function is named under the visibility rules: applying a private one of a sibling module is E287 at the application"
 command = ["check"]
 code = "E287"

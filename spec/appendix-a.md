@@ -495,8 +495,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1156 | attribute functions are defined in Yan Core and Yan and applied in every surface; a Yan Agent function marked `@attribute` is E283 (RFC 0104 D6) | 10.4, 14, 25 |
 | R1157 | `DeclInfo` is `name`, `module` and `subject`; `Subject` is `Type(ty)` for a record, sum, newtype or trait and `Fn(sig)` for a function, reusing `Type` and `FnInfo`; an attribute function applied to any other declaration is E289 (RFC 0104 D1) | 10.4, 17.3, 25 |
 | R1158 | attribute arguments are the parameters after `DeclInfo`: `@f(args)` calls `f(d, args)` at stage 0, checked as any call, defaults included; a function marked `@attribute` that is not `Fn(DeclInfo, ...) -> List[Decl]` is E288 (RFC 0104 D2) | 10.4, 25 |
-| R1159 | an application names its attribute function by path: `@f` of the module, `@m.f` of a sibling or dependency module, through `pub use` too, under the visibility rules (E287 at the application); Yan's `attr` takes a path as Yan Agent's `decorator` does (RFC 0104 D6) | 10.4, 15.2 |
-| R1160 | another module names a generated item through the declaration's module (`m.x`) wherever it could name the declaration; where it could not, the name is E287 (RFC 0104 D4) | 10.4 |
+| R1165 | an application names its attribute function by path: `@f` of the module, `@m.f` of a sibling or dependency module, through `pub use` too, under the visibility rules (E287 at the application); Yan's `attr` takes a path as Yan Agent's `decorator` does (RFC 0104 D6) | 10.4, 15.2 |
+| R1166 | another module names a generated item through the declaration's module (`m.x`) wherever it could name the declaration; where it could not, the name is E287 (RFC 0104 D4) | 10.4 |
 
 <!-- /rows -->
 

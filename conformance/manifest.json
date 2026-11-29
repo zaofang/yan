@@ -18963,13 +18963,13 @@
     "10.4"
    ],
    "rows": [
-    "R1159"
+    "R1165"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "10.4",
-    "rows": "R1159",
+    "rows": "R1165",
     "note": "a Yan Agent module applies attribute functions a Yan sibling defines, by path and through a pub use: the constants, the newtype and the Eq impls they add are the module's own (RFC 0104 D6)",
     "command": [
      "check"
@@ -18984,13 +18984,13 @@
     "10.4"
    ],
    "rows": [
-    "R1160"
+    "R1166"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "10.4",
-    "rows": "R1160",
+    "rows": "R1166",
     "note": "what an application adds beside a declaration is named from another module through the declaration's module: the constant, the newtype and the Eq impl of shapes.Rect (RFC 0104 D4)",
     "command": [
      "check"
@@ -19771,13 +19771,13 @@
     "10.4"
    ],
    "rows": [
-    "R1159"
+    "R1165"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "10.4",
-    "rows": "R1159",
+    "rows": "R1165",
     "note": "an attribute function is named under the visibility rules: applying a private one of a sibling module is E287 at the application",
     "command": [
      "check"
@@ -19794,13 +19794,13 @@
     "10.4"
    ],
    "rows": [
-    "R1160"
+    "R1166"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "10.4",
-    "rows": "R1160",
+    "rows": "R1166",
     "note": "a generated item has its declaration's visibility: the constant an application adds beside a private type of a sibling module is E287 where it is named",
     "command": [
      "check"

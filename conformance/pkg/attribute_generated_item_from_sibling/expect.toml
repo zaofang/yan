@@ -1,4 +1,4 @@
 spec = "10.4"
-rows = "R1160"
+rows = "R1166"
 note = "what an application adds beside a declaration is named from another module through the declaration's module: the constant, the newtype and the Eq impl of shapes.Rect (RFC 0104 D4)"
 command = ["check"]

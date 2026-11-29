@@ -1,5 +1,5 @@
 spec = "10.4"
-rows = "R1160"
+rows = "R1166"
 note = "a generated item has its declaration's visibility: the constant an application adds beside a private type of a sibling module is E287 where it is named"
 command = ["check"]
 code = "E287"
