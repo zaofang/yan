@@ -925,16 +925,19 @@ impl Machine<'_> {
                     .chunks(2)
                     .map(|e| Ok((self.str_of(e[0])?, self.str_of(e[1])?)))
                     .collect::<Result<_, Stop>>()?;
-                self.fs_fakes.push(files);
-                Val::I(self.fs_fakes.len() as i128)
+                Val::I(i128::from(yan_rt::fshandler::fake(files)))
+            }
+            RtFn::FsOnly => {
+                let read = self.strs(a[1])?;
+                Val::I(i128::from(yan_rt::fshandler::only(a[0].int() as u64, read)))
+            }
+            RtFn::FsSub => {
+                let dir = self.str_of(a[1].addr())?;
+                Val::I(i128::from(yan_rt::fshandler::sub(a[0].int() as u64, dir)))
             }
             RtFn::FsRead => {
                 let path = self.str_of(a[1].addr())?;
-                let read = match a[0].int() {
-                    0 => yan_rt::abi::fs_read(&path),
-                    h => yan_rt::fshandler::fake_read(&self.fs_fakes[h as usize - 1], &path),
-                };
-                match read {
+                match yan_rt::fshandler::read(a[0].int() as u64, &path) {
                     Ok(text) => Val::I(i128::from(self.new_str(&text))),
                     Err(reason) => {
                         self.fs_reason = reason;
@@ -944,14 +947,7 @@ impl Machine<'_> {
             }
             RtFn::FsListDir => {
                 let path = self.str_of(a[1].addr())?;
-                let names = match a[0].int() {
-                    0 => yan_rt::abi::fs_list_dir(&path),
-                    h => yan_rt::fshandler::fake_list(
-                        self.fs_fakes[h as usize - 1].keys().map(String::as_str),
-                        &path,
-                    ),
-                };
-                match names {
+                match yan_rt::fshandler::list(a[0].int() as u64, &path) {
                     Ok(names) => {
                         let ws: Vec<u64> = yan_rt::abi::list_entries(&path, names)
                             .iter()
@@ -964,6 +960,10 @@ impl Machine<'_> {
                         Val::I(0)
                     }
                 }
+            }
+            RtFn::FsFailedAt => {
+                let at = yan_rt::fshandler::failed_at();
+                Val::I(i128::from(self.new_str(&at)))
             }
             RtFn::FsReason => {
                 let reason = self.fs_reason.clone();
