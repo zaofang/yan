@@ -93,6 +93,37 @@ The Python arm takes `--grammar-py FILE` (llama.cpp's `python.gbnf`); `run.py` f
 **Not run yet**: no such server is available in the cloud environment, and the fenced grammar has only
 been generated, not served.
 
+### Layout-aware engine (`--decoding engine`, #1954)
+
+The GBNF arm failed (0 of 49, `results/fireworks-deepseek-v4p1-flash-2026-11-28/`) because a text
+grammar cannot follow INDENT and DEDENT. The engine in `crates/yan-yag/src/decode.rs` can: it
+resumes the real lexer at a token boundary and feeds an incremental Earley chart of the 13.2 grammar
+(`yan-ebnf`), so it knows for any text whether some module starts with it. From that it gives a
+mask over a tokenizer's vocabulary. The strict mask also holds the text to canonical layout
+(four-space indents, no tabs, at most two spaces between tokens and two blank lines, double
+quotes), which every module has. A reply is the opening fence, a module with at least one token,
+and the closing fence at a line start.
+
+```sh
+cargo build --release -p yan-yag --example yag_decode   # the engine as a line server
+uv run --with tokenizers python bench/r567/constrain.py check TOKENIZER_JSON
+uv run python bench/r567/run.py ... --model fireworks:accounts/fireworks/models/M \
+    --arms yag --decoding engine
+```
+
+- `constrain.py check` walks the shots and oracle solutions token by token and fails if a mask lacks
+  the next token. With DeepSeek-V3's `tokenizer.json` (128,000 ids): 15 files, 1,419 tokens, all
+  inside; 56 ms per mask (2d20402 plus #1954's PR, 2026-11-29).
+- A sampler that sees logits applies `Engine.mask` directly. Fireworks does not take a mask, so
+  `model.py` (`FireworksEngine`) emulates one: the chat endpoint renders the prompt to token ids
+  once, each continuation is a streamed completions call on token ids with the five likeliest
+  alternatives per position, and a token outside the mask is replaced by the likeliest alternative
+  inside it (asking again without the rejected ones when none of the five fits, six times at
+  most, then the call fails). `tokens.in` is the rendered prompt, read once; the ledger has every call.
+- Not covered: the Python arm, f-string interpolations (one token, as in the recognizer) and the
+  mixes that need parentheses (E101).
+- Smoke run: `results/fireworks-deepseek-v4p1-flash-engine-smoke-2026-11-29/`.
+
 ## Inputs to review before the gate runs
 
 - `primer.md` is the earlier Xin primer renamed, 451 o200k tokens. Check it against main.

@@ -317,7 +317,11 @@ def run_yan(task: taskset.Task, a: argparse.Namespace) -> dict:
         ]  # fmt: skip
         if a.shots:
             cmd += ["--shots", str(HERE / "shots")]
-        env = {**os.environ, **({"R567_GRAMMAR": a.grammar_yag} if a.decoding == "grammar" else {})}
+        constraint = {
+            "grammar": {"R567_GRAMMAR": a.grammar_yag},
+            "engine": {"R567_ENGINE": a.engine},
+        }
+        env = {**os.environ, **constraint.get(a.decoding, {})}
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=3600, check=False, env=env)
     if p.returncode == 2 or not p.stdout.strip():
         raise RuntimeError(p.stderr.strip()[:300])
@@ -392,7 +396,12 @@ def main() -> None:
     ap.add_argument("--only", default="", help="comma-separated task function names")
     ap.add_argument("--shots", type=int, choices=[0, 5], default=5)
     ap.add_argument("--arms", default="yag,py", help="yag, yn (hard suite only) and py")
-    ap.add_argument("--decoding", choices=["free", "grammar"], default="free")
+    ap.add_argument("--decoding", choices=["free", "grammar", "engine"], default="free")
+    ap.add_argument(
+        "--engine",
+        default=str(HERE.parents[1] / "target/release/examples/yag_decode"),
+        help="the layout-aware mask server: cargo build --release -p yan-yag --example yag_decode",
+    )
     ap.add_argument("--grammar-yag", default=str(HERE / "out" / "yag.gbnf"))
     ap.add_argument("--grammar-py", default=None, help="GBNF for Python; its root is fenced here")
     ap.add_argument(
@@ -419,6 +428,10 @@ def main() -> None:
     a.grammar_py_fenced = fence_python_grammar(a.grammar_py) if a.grammar_py else None
     if a.decoding == "grammar" and "py" in a.arms.split(",") and not a.grammar_py:
         sys.exit("--decoding grammar with the py arm needs --grammar-py")
+    if a.decoding == "engine" and (a.arms != "yag" or not a.model.startswith("fireworks:")):
+        sys.exit(
+            "--decoding engine masks Yan Agent replies on Fireworks: --arms yag --model fireworks:M"
+        )
     if a.decoding == "grammar" and not a.model.startswith(("compat:", "openrouter:", "fireworks:")):
         sys.exit(
             "constrained decoding needs a grammar-capable endpoint: use --model compat:URL#MODEL "

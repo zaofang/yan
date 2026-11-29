@@ -1,6 +1,7 @@
 //! Yan Agent: lexer (INDENT/DEDENT), parser, syntactic lenient normalizations and canonical printer.
 
 pub use yan_hir as ast;
+pub mod decode;
 mod grammar;
 mod lexer;
 mod nested;
