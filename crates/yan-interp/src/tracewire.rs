@@ -30,7 +30,8 @@ pub(crate) fn to_dyn(v: &Value) -> Val {
         },
         Value::Float(f) => Val::Variant(FLOAT, vec![Val::Float(*f)]),
         Value::Char(c) => Val::Variant(CHAR, vec![Val::Char(*c)]),
-        Value::Str(s) => Val::Variant(STR, vec![Val::Str(s.to_string())]),
+        // A path is recorded as its text; `fs.list_dir` replay restores the `Path`.
+        Value::Str(s) | Value::Path(s) => Val::Variant(STR, vec![Val::Str(s.to_string())]),
         Value::Bytes(b) => Val::Variant(BYTES, vec![Val::Bytes(b.to_vec())]),
         Value::List(xs) => Val::Variant(LIST, vec![Val::List(items(xs.iter().map(to_dyn)))]),
         Value::Tuple(xs) => Val::Variant(TUPLE, vec![Val::List(items(xs.iter().map(to_dyn)))]),

@@ -1272,6 +1272,7 @@ fn run_program(
         return tool_failure("not supported yet: `--record` on the machine backend (#1973)");
     }
     yan_rt::signal::yan_rt_signals();
+    yan_rt::envhandler::set_program_args(args.clone());
     if backend == Backend::Cranelift {
         return native(&file.display().to_string(), module, jit, record);
     }

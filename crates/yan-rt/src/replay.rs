@@ -37,6 +37,8 @@ pub enum Slot<'a> {
     StrDict(Vec<(&'a str, &'a str)>),
     /// `Option`: `Some(str)`, or `None` for no text.
     OptStr(Option<&'a str>),
+    /// A failing `fs` operation: the `FsError` with its path and reason.
+    FsErr(&'a str, &'a str),
 }
 
 fn data(name: &str, fields: Vec<(&str, Val)>) -> Val {
@@ -88,6 +90,13 @@ impl Slot<'_> {
             ),
             Slot::OptStr(None) => data("None", vec![]),
             Slot::OptStr(Some(s)) => data("Some", vec![("value", Slot::Str(s).to_dyn())]),
+            Slot::FsErr(path, reason) => data(
+                "FsError",
+                vec![
+                    ("path", Slot::Str(path).to_dyn()),
+                    ("reason", Slot::Str(reason).to_dyn()),
+                ],
+            ),
         }
     }
 }
@@ -240,7 +249,7 @@ pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &s
         capability: capability.into(),
         op: op.into(),
         args,
-        result: outcome(true, r.to_dyn()),
+        result: outcome(!matches!(r, Slot::FsErr(..)), r.to_dyn()),
     };
     *index += 1;
     rec.entries.push(entry);
@@ -427,6 +436,8 @@ struct Hook {
     args: Vec<(i64, i64)>,
     digest: Option<i128>,
     out: Option<Val>,
+    /// The replayed outcome is a failure (only an `fs` operation records one).
+    failed: bool,
 }
 
 impl Hook {
@@ -435,6 +446,7 @@ impl Hook {
             args: Vec::new(),
             digest: None,
             out: None,
+            failed: false,
         }
     }
 }
@@ -500,11 +512,15 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
             HOOK.with(|k| k.borrow_mut().digest = d);
             0
         }
-        Run::Replayed(true, v) => {
-            HOOK.with(|k| k.borrow_mut().out = Some(v));
+        Run::Replayed(ok, v) if ok || capability == "fs" => {
+            HOOK.with(|k| {
+                let mut k = k.borrow_mut();
+                k.out = Some(v);
+                k.failed = !ok;
+            });
             1
         }
-        Run::Replayed(false, _) => unsupported(&format!("replay of a failing `{op}`")),
+        Run::Replayed(..) => unsupported(&format!("replay of a failing `{op}`")),
         Run::Diverged => 2,
     }
 }
@@ -525,7 +541,8 @@ fn finish(h: i64, capability: *const String, op: *const String, r: Slot) {
 
 /// The end of a live hooked operation whose result is `kind` 0 unit, 1 int, 2 bool, 3 `str`
 /// (`a` the block), 4 `str | None` (`a` the tag, `b` the block), 5 `Instant` or 6 `Mono` (`a` the
-/// low word, `b` the high), 7 `list[str]` (`a` the block), 8 `dict[str, str]` (`a` the block).
+/// low word, `b` the high), 7 `list[str]` (`a` the block), 8 `dict[str, str]` (`a` the block),
+/// 9 a failing `fs` operation (`a` the path block, `b` the reason block).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_end(
     h: i64,
@@ -548,6 +565,7 @@ pub extern "C" fn yan_rt_hook_end(
                 Slot::Mono(a)
             }
         }
+        9 => Slot::FsErr(name(a as *const String), name(b as *const String)),
         7 => {
             // SAFETY: the lowering passes a `list[str]` block.
             let l = unsafe { &*(a as *const List) };
@@ -597,9 +615,13 @@ fn str_field(v: &Val) -> Option<&str> {
 
 /// The replayed result as a word: an int or bool as is, a `str` as a new block; kind 4 reads a
 /// `str | None`, as 0 for `None`; 5 and 6 the low word of an `Instant` or `Mono`; 7 and 8 a new
-/// `list[str]` or `dict[str, str]` block.
+/// `list[str]` or `dict[str, str]` block; 9 whether the replayed outcome is a failing `fs` one
+/// (read without consuming it), 10 its reason as a new block.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
+    if kind == 9 {
+        return i64::from(HOOK.with(|k| k.borrow().failed));
+    }
     let v = out();
     match (kind, &v) {
         (0, _) => 0,
@@ -609,6 +631,15 @@ pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
             _ => bad(),
         },
         (3, _) => str_block(str_field(&v).unwrap_or_else(bad)) as i64,
+        (10, Val::Variant(DATA, f)) => match &f[..] {
+            [Val::Str(n), Val::List(fs)] if n == "FsError" => match fs.get(1) {
+                Some(Val::Tuple(p)) => {
+                    str_block(p.get(1).and_then(str_field).unwrap_or_else(bad)) as i64
+                }
+                _ => bad(),
+            },
+            _ => bad(),
+        },
         (5 | 6, Val::Variant(k, f)) if *k == if kind == 5 { INSTANT } else { MONO } => {
             match f[..] {
                 [Val::Int(n)] => n,
