@@ -1623,15 +1623,10 @@ fn native(file: &str, m: &yan_core::ast::Module, jit: Jit, record: Option<&Path>
     let compiled = yan_cg_cranelift::compile_with(&program, jit);
     match compiled {
         Ok(c) => {
-            if record.is_some() {
-                yan_rt::replay::record_run();
+            if let Some(path) = record {
+                yan_rt::replay::record_run(path.to_path_buf());
             }
             c.run();
-            if let Some(path) = record
-                && let Err(e) = std::fs::write(path, yan_rt::replay::record_file())
-            {
-                return tool_failure(&format!("cannot write `{}`: {e}", path.display()));
-            }
             ExitCode::SUCCESS
         }
         Err(what) => tool_failure(&format!("not supported yet: {what}")),
