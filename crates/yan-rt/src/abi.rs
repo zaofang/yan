@@ -1474,7 +1474,7 @@ pub extern "C" fn yan_rt_rand_next_op(h: i64) -> i64 {
                 digest,
                 "rand",
                 "next_u64",
-                "seeded",
+                "Seeded",
                 Slot::Uint(x as u64),
             );
             x

@@ -331,6 +331,21 @@ pub enum RtFn {
     ReplayDiv,
     /// `(handler) -> word`: `rand.next_u64`, hooked for record and replay.
     RandNextOp,
+    /// `(kind, word)`: the next argument of a hooked operation (0 int, 1 `Str`).
+    HookArg,
+    /// `(handler, capability, op) -> mode`: 0 run live, 1 replayed (`HookOut`), 2 diverged.
+    HookBegin,
+    /// `(handler, capability, op, kind, a, b)`: a live operation's result, for the recorder.
+    HookEnd,
+    /// `(handler, capability, op, float)`: `HookEnd` of a float.
+    HookEndF,
+    /// `(kind) -> word`: the replayed result.
+    HookOut,
+    /// `() -> float`: the replayed float result.
+    HookOutF,
+    /// `(handler, capability, op)`: fails when a recorder or `replay` is on, for an operation no
+    /// hook records yet.
+    HookRefuse,
     /// `(op name, 10 words) -> status`: a civil time operation (`yan_rt::civil`).
     Civil,
     /// `(i) -> word i` of the last civil result.
