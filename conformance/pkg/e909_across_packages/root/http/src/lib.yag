@@ -1,0 +1,8 @@
+@export(name="add")
+pub def get(n: int) -> int:
+    """Gets."""
+    return n + 1
+
+pub def helper(n: int) -> int:
+    """Helps."""
+    return n * 2

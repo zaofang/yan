@@ -20799,6 +20799,26 @@
    }
   },
   {
+   "path": "pkg/e909_across_packages",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "12.8"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.8",
+    "note": "two modules linked in one program, here the entry and a dependency, export the same symbol: E909 at link time",
+    "command": [
+     "run",
+     "src/main.yag"
+    ],
+    "code": "E909"
+   }
+  },
+  {
    "path": "pkg/edition_named_year",
    "kind": "pkg",
    "milestone": "M1",
