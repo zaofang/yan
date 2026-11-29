@@ -132,6 +132,10 @@ impl Replay {
                     })
                     .collect(),
             ))),
+            Ok(Ok(Value::Str(z))) if id == STD_ENV_LOCAL_ZONE => match crate::civil::lookup(&z) {
+                Some(v) => Ok(Ok(v)),
+                None => unsupported(format!("replay of `{path}`: zone `{z}`")),
+            },
             Ok(r) => Ok(r),
             Err(why) => unsupported(format!("replay of `{path}`: {why}")),
         }
