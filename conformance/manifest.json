@@ -15748,6 +15748,36 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_task_diverged.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "diverged at 0 in task '1'\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_tasks.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\nb\n2\n0:0:print\n1:0:print\ndone\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/stage0/ffi/extern_scalar_calls.yn",
    "kind": "run",
    "milestone": "M3",
