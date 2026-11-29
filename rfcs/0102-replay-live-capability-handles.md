@@ -1,6 +1,6 @@
 # 0102: `replay(..., live:)` names capability handles
 
-- Status: draft
+- Status: accepted
 - Research: #1985 (item 3, native record/replay slice B gaps); builds on RFC 0101
 - Rows: pending
 
@@ -20,14 +20,14 @@ Options weighed:
 2. Keep `list[str]` and resolve names at run time. A typo is a run-time failure, the checker needs a name table, and a handle cannot be shadowed correctly.
 3. A marker per `replay` call site. A second representation of the same fact.
 
-- Decision: pending (lead)
+- Decision: accepted (Antonio, card cmsg_014jqsmRQfVdtFkGwF8cBScEFV7Kd5u2AsCoYyhrwkvSNS, option A, 2026-11-29)
 - Row: pending
 
 ### D2: live semantics under `replay`
 
 An operation of a capability named in `live` runs on that handle and consumes no trace entry; the trace holds none for it either, because the recorder logs an operation once, under the handler that ran it. A capability not named in `live` replays from the trace as today. Both backends apply the same rule per operation, so a trace that replays on one replays on the other.
 
-- Decision: pending (lead)
+- Decision: accepted (Antonio, card cmsg_014jqsmRQfVdtFkGwF8cBScEFV7Kd5u2AsCoYyhrwkvSNS, option A, 2026-11-29)
 - Row: pending
 
 ## Spec changes
