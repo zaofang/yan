@@ -97,15 +97,15 @@ classdef-d4 ::= "class" sp typename ws (tparams)? ":" ws nl (docstring-d5)? (fie
 classdef-d5 ::= "class" sp typename ws (tparams)? ":" ws nl (docstring-d6)? (field-d6 (field-d6)* | "                        " "pass" ws nl)
 classdef-d6 ::= "class" sp typename ws (tparams)? ":" ws nl (docstring-d7)? (field-d7 (field-d7)* | "                            " "pass" ws nl)
 classdef-d7 ::= "class" sp typename ws (tparams)? ":" ws nl (docstring-d8)? (field-d8 (field-d8)* | "                                " "pass" ws nl)
-field-d0 ::= name ws ":" ws type ("=" ws expr)? nl
-field-d1 ::= "    " name ws ":" ws type ("=" ws expr)? nl
-field-d2 ::= "        " name ws ":" ws type ("=" ws expr)? nl
-field-d3 ::= "            " name ws ":" ws type ("=" ws expr)? nl
-field-d4 ::= "                " name ws ":" ws type ("=" ws expr)? nl
-field-d5 ::= "                    " name ws ":" ws type ("=" ws expr)? nl
-field-d6 ::= "                        " name ws ":" ws type ("=" ws expr)? nl
-field-d7 ::= "                            " name ws ":" ws type ("=" ws expr)? nl
-field-d8 ::= "                                " name ws ":" ws type ("=" ws expr)? nl
+field-d0 ::= (("pub" | "pkg"))? name ws ":" ws type ("=" ws expr)? nl
+field-d1 ::= "    " (("pub" | "pkg"))? name ws ":" ws type ("=" ws expr)? nl
+field-d2 ::= "        " (("pub" | "pkg"))? name ws ":" ws type ("=" ws expr)? nl
+field-d3 ::= "            " (("pub" | "pkg"))? name ws ":" ws type ("=" ws expr)? nl
+field-d4 ::= "                " (("pub" | "pkg"))? name ws ":" ws type ("=" ws expr)? nl
+field-d5 ::= "                    " (("pub" | "pkg"))? name ws ":" ws type ("=" ws expr)? nl
+field-d6 ::= "                        " (("pub" | "pkg"))? name ws ":" ws type ("=" ws expr)? nl
+field-d7 ::= "                            " (("pub" | "pkg"))? name ws ":" ws type ("=" ws expr)? nl
+field-d8 ::= "                                " (("pub" | "pkg"))? name ws ":" ws type ("=" ws expr)? nl
 typedef ::= "type" sp typename ws (tparams)? "=" ws (variant ("|" ws variant)* | base ("|" ws base)* | "uses" sp capref ("," ws capref)* | "newtype" ws "[" ws type "]" ws) ("where" ws expr)? nl
 variant ::= typename ws "(" ws (ifield ("," ws ifield)*)? ")" ws
 ifield ::= name ws ":" ws type ("=" ws expr)?

@@ -31,7 +31,7 @@ param     = ["var" | "take" | "ghost"] (NAME | "self") [":" type] ["=" expr] | "
 
 typedef   = "type" TYPENAME [tparams] "=" (record | variant {"|" variant} | atype | "newtype" "[" type "]" | "uses" capitem {"," capitem}) ["where" expr] NEWLINE ;
 record    = "{" rfield {"," rfield} [","] "}" ;
-rfield    = field | "/" ;
+rfield    = {attr} ["pub" | "pkg"] NAME ":" type ["=" expr] | "/" ;
 field     = {attr} NAME ":" type ["=" expr] ;
 variant   = attr variant | TYPENAME "(" [field {"," field}] ")" ;
 traitdef  = "trait" TYPENAME [tparams] NEWLINE INDENT {BOL "type" TYPENAME NEWLINE}

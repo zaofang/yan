@@ -487,6 +487,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1148 | `@output_only` marks a `@capability` trait none of whose operations returns a value the program reads; `replay(trace, live=[...])` may name a capability only when its trait carries it, std `Log` and `Metrics` carry it, and E316 reads the marker with no list in the checker (RFC 0101 D1) | 7.1, 7.6, 10.5 |
 | R1149 | an `@output_only` trait with an operation that returns a value or declares `fail`, or `@output_only` on an item that is not a `@capability` trait, is E338 at the declaration (RFC 0101 D2) | 10.5, 25 |
 | R1150 | `replay(trace, live: [h, ...])` names capability handles in scope; an operation of a named capability runs on its own handler and the trace's entries of that capability are skipped, so the other operations replay in order, on both backends; a text element is E201 (RFC 0102 D1, D2) | 7.6, 10.5 |
+| R1151 | field modifier: a field of a Yan Agent class or of a Yan declared record may be written `pub` or `pkg` before its name, `pkg` soft as in R1069; a variant field, and in Yan a field of a record type in type position, takes none and writing one is E100 (RFC 0103 D1, stage 1a, #2015) | 13.2, 14.1, 15.2, 15.3 |
+| R1152 | a field modifier is the `Vis` of the Yan Core field and an unmarked field has none; both canonical forms print it as written and projection between Yan Agent and Yan keeps it in both directions (RFC 0103 D1, stage 1a, #2015) | 14.1, 15.3, 16.3 |
 
 <!-- /rows -->
 

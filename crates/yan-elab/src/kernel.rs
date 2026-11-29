@@ -621,6 +621,7 @@ pub(crate) fn origin_fields() -> Vec<crate::Field> {
     };
     ["i0", "i1"]
         .map(|n| crate::Field {
+            vis: j::Vis::Pub,
             name: n.into(),
             ty: Ty::Int,
             ty_span: at,

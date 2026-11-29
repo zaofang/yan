@@ -234,6 +234,7 @@ pub struct Record {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Field {
     pub decorators: Vec<Decorator>,
+    pub vis: Vis,
     pub name: Name,
     pub ty: Type,
     /// The type annotation as written; the default span when the field has no source.

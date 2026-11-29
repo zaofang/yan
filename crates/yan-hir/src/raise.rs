@@ -866,6 +866,7 @@ fn field(f: &y::Field) -> R<Field> {
         .collect::<R<_>>()?;
     Ok(Field {
         decorators,
+        vis: f.vis,
         name: f.name.clone(),
         ty: ty(&f.ty)?,
         ty_span: Span::default(),

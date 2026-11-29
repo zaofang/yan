@@ -1,0 +1,15 @@
+-- spec: 15.3
+-- rows: R1151, R1152
+-- stdout:
+-- ACME 7
+-- 3
+
+type Pos = { pub sym: str, pkg qty: int = 0, note: str = "" }
+
+type Flags = { pkg: int, pub on: bool }
+
+main() =
+  let p = Pos(sym: "ACME", qty: 7)
+  let f = Flags(pkg: 3, on: True)
+  io.print("\(p.sym) \(p.qty)")
+  io.print(str(f.pkg))

@@ -115,6 +115,7 @@ pub fn unsupported_message(what: &str) -> String {
 }
 
 pub(crate) struct Field {
+    pub vis: j::Vis,
     pub name: String,
     pub ty: Ty,
     pub ty_span: Span,
@@ -1164,6 +1165,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
         fs.iter()
             .map(|f| {
                 Ok(Field {
+                    vis: f.vis,
                     name: f.name.clone(),
                     ty: g.ty(&f.ty, cx, at)?,
                     ty_span: f.ty_span,
@@ -1762,7 +1764,7 @@ fn core_fields(fs: &[Field]) -> R<Vec<y::Field>> {
         .map(|f| {
             Ok(y::Field {
                 attrs: f.attrs.clone(),
-                vis: j::Vis::Pub,
+                vis: f.vis,
                 name: f.name.clone(),
                 ty: f.ty.core(),
                 default: f.default.as_ref().map(const_val).transpose()?,

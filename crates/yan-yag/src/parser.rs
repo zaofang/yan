@@ -1391,7 +1391,7 @@ impl Parser {
                     self.bump();
                     continue;
                 }
-                fields.push(self.field()?);
+                fields.push(self.field(true)?);
                 self.expect_newline()?;
             }
         }
@@ -1464,7 +1464,23 @@ impl Parser {
         Ok(())
     }
 
-    fn field(&mut self) -> P<Field> {
+    /// `declared`: a field of a class, the only place a modifier is written.
+    fn field(&mut self, declared: bool) -> P<Field> {
+        let named = matches!(self.tok_at(1), Tok::Name(_));
+        let vis = if named && self.is_kw("pub") {
+            Vis::Pub
+        } else if named && self.is_kw("pkg") {
+            Vis::Pkg
+        } else {
+            Vis::Private
+        };
+        if vis != Vis::Private {
+            if !declared {
+                return self
+                    .unexpected("a field name; only a field of a class takes `pub` or `pkg`");
+            }
+            self.bump();
+        }
         let name = self.name()?;
         self.expect_op(":")?;
         let start = self.span();
@@ -1481,6 +1497,7 @@ impl Parser {
         };
         Ok(Field {
             decorators: Vec::new(),
+            vis,
             name,
             ty,
             ty_span,
@@ -1511,7 +1528,7 @@ impl Parser {
                     self.bump();
                     let mut fields = Vec::new();
                     while !self.is_op(")") {
-                        fields.push(self.field()?);
+                        fields.push(self.field(false)?);
                         if !self.eat_op(",") {
                             break;
                         }
@@ -3187,6 +3204,7 @@ fn init_fields(f: &FuncDef) -> Option<Vec<Field>> {
         };
         out.push(Field {
             decorators: Vec::new(),
+            vis: Vis::Private,
             name: fname.clone(),
             ty,
             ty_span: target.span,

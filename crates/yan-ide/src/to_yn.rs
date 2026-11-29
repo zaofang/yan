@@ -249,6 +249,7 @@ fn caps(cs: &[h::CapRef]) -> Vec<CapItem> {
 fn field(f: &h::Field) -> R<Field> {
     Ok(Field {
         attrs: f.decorators.iter().map(attr).collect::<R<_>>()?,
+        vis: f.vis,
         name: f.name.clone(),
         ty: ty(&f.ty)?,
         default: f.default.as_ref().map(expr).transpose()?,

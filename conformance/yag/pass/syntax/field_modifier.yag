@@ -1,0 +1,17 @@
+# spec: 13.2, 14.1
+# rows: R1151
+
+class Pos:
+    pub sym: str
+    pkg qty: int = 0
+    note: str = ""
+
+class Flags:
+    pkg: int
+    pub on: bool
+
+def qty(p: Pos) -> int:
+    return p.qty
+
+def flag(f: Flags) -> int:
+    return f.pkg

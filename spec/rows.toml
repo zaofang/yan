@@ -2400,3 +2400,13 @@ sections = "10.5, 25"
 rows = "R1150"
 topic = "`replay(trace, live: [h, ...])` names capability handles in scope; an operation of a named capability runs on its own handler and the trace's entries of that capability are skipped, so the other operations replay in order, on both backends; a text element is E201 (RFC 0102 D1, D2)"
 sections = "7.6, 10.5"
+
+[[entry]]
+rows = "R1151"
+topic = "field modifier: a field of a Yan Agent class or of a Yan declared record may be written `pub` or `pkg` before its name, `pkg` soft as in R1069; a variant field, and in Yan a field of a record type in type position, takes none and writing one is E100 (RFC 0103 D1, stage 1a, #2015)"
+sections = "13.2, 14.1, 15.2, 15.3"
+
+[[entry]]
+rows = "R1152"
+topic = "a field modifier is the `Vis` of the Yan Core field and an unmarked field has none; both canonical forms print it as written and projection between Yan Agent and Yan keeps it in both directions (RFC 0103 D1, stage 1a, #2015)"
+sections = "14.1, 15.3, 16.3"

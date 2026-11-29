@@ -57,10 +57,10 @@ lemmadef  = "lemma" NAME [tparams] "(" [params] ")" ":" fbody   # pre and post a
 
 classdef  = "class" TYPENAME [tparams] ":" NEWLINE INDENT [docstring]
             (field {field} | "pass" NEWLINE) DEDENT
-field     = NAME ":" type ["=" expr] NEWLINE
+field     = [vis] NAME ":" type ["=" expr] NEWLINE          # field modifier; pkg soft as for an item (R1151)
 typedef   = "type" TYPENAME [tparams] "=" (variant {"|" variant} | base {"|" base} | "uses" capref {"," capref} | "newtype" "[" type "]") ["where" expr] NEWLINE   # sum iff every alternative is a variant (R423)
 variant   = TYPENAME "(" [ifield {"," ifield}] ")"          # inline variant; Name() when field-less (R214, R423)
-ifield    = NAME ":" type ["=" expr]
+ifield    = NAME ":" type ["=" expr]                        # no modifier: a variant field has its sum's visibility (R1151)
 traitdef  = "trait" TYPENAME [tparams] ":" NEWLINE INDENT [docstring] {assoc} {{decorator} sigdef} DEDENT   # no sigdef: a marker trait (R1003)
 assoc     = "type" TYPENAME NEWLINE
 sigdef    = "def" NAME [tparams] "(" [params] ")" ["->" rettype] [uses] ":" ("..." NEWLINE | fbody)
