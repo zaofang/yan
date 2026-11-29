@@ -1,0 +1,15 @@
+# spec: 6.5
+# expect: W814 at 5:5
+
+def waiter(flag: Atomic[int]) -> None uses nondet:
+    while flag.load(LoadOrdering.Acquire()) == 0:
+        pass
+
+def setter(flag: Atomic[int]) -> None uses nondet:
+    flag.store(1, StoreOrdering.Release())
+
+def main() uses nondet:
+    flag = Atomic[int](0)
+    par:
+        waiter(flag)
+        setter(flag)

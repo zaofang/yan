@@ -3389,6 +3389,23 @@
    ]
   },
   {
+   "path": "yag/fail/lints/e909_duplicate_export_name.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "12.8"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E909",
+     "line": 10,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lints/fstring_unsupported_spec.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -3404,6 +3421,23 @@
      "code": "E017",
      "line": 6,
      "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/w801_confusable_names.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W801",
+     "line": 4,
+     "col": 16
     }
    ]
   },
@@ -3529,6 +3563,23 @@
      "code": "W812",
      "line": 5,
      "col": 7
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/w814_spin_on_shared_atomic.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.5"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W814",
+     "line": 5,
+     "col": 5
     }
    ]
   },
@@ -8029,6 +8080,19 @@
    "flags": [],
    "expect": [],
    "stdout": "4 -2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/failure/closure_fail_widens.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "ok 4\nBad(code=-2)\nWorse(why='big')\n",
    "exit": 0
   },
   {
@@ -16374,6 +16438,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_proc_run.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0 b'git 2' 3 99 b'not in fake_proc'\n0 b'git 2' 3 99 b'not in fake_proc'\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/replay_rand_draw.yn",
    "kind": "run",
    "milestone": "M3",
@@ -21459,6 +21538,31 @@
     "command": [
      "check"
     ]
+   }
+  },
+  {
+   "path": "pkg/w834_pub_fn_fails_with_error",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "8.1"
+   ],
+   "rows": [
+    "R432"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.1",
+    "rows": "R432",
+    "note": "a pub function of a library package whose fail type is Error is W834",
+    "command": [
+     "check",
+     "--level",
+     "release"
+    ],
+    "code": "W834",
+    "at": "src/lib.yag:1:9"
    }
   },
   {
