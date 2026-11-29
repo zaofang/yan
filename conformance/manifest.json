@@ -15658,6 +15658,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_env_ops.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "['x', 'y'] {'A': '1', 'B': '2'}\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/replay_handler.yn",
    "kind": "run",
    "milestone": "M3",
@@ -15775,6 +15790,21 @@
    "flags": [],
    "expect": [],
    "stdout": "a\nb\n2\n0:0:print\n1:0:print\ndone\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_time_ops.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True True 3\ntime:now\ntime:monotonic\ntime:sleep\n",
    "exit": 0
   },
   {
