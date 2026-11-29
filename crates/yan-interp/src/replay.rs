@@ -117,6 +117,14 @@ impl Replay {
         }
         *next += 1;
         match tracewire::from_outcome(&e.result) {
+            Ok(Ok(Value::List(xs))) if id == STD_FS_LIST_DIR => Ok(Ok(Value::List(
+                xs.iter()
+                    .map(|x| match x {
+                        Value::Str(s) => Value::Path(s.clone()),
+                        x => x.clone(),
+                    })
+                    .collect(),
+            ))),
             Ok(r) => Ok(r),
             Err(why) => unsupported(format!("replay of `{path}`: {why}")),
         }
