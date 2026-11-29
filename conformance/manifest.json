@@ -15738,6 +15738,23 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_handlers.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6",
+    "7.1",
+    "17.3"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "rand:split rand:below\nTrue\nlevel=info msg=parsed span=load k=v\nlog:span log:event\nTrue\ncrypto_rand:fill_bytes\nTrue 4\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/replay_io_print.yn",
    "kind": "run",
    "milestone": "M3",
