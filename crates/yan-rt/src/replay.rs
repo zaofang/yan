@@ -12,7 +12,7 @@ use crate::tracewire::{
 };
 use crate::wire::Val;
 
-pub const REPLAY_BASE: i64 = 1 << 40;
+pub const REPLAY_BASE: i64 = 1 << 62;
 /// Words of a `TraceEntry`: task, index, capability, operation, argument digest, result.
 const ENTRY_WORDS: usize = 6;
 
