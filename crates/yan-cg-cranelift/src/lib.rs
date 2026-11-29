@@ -1119,7 +1119,7 @@ fn rt_fn(
         RtFn::ReplayNew => (
             "yan_rt_replay_new",
             yan_rt::replay::yan_rt_replay_new as *const u8,
-            &[I64],
+            &[I64, I64],
             Some(I64),
         ),
         RtFn::ReplayDiv => (

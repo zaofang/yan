@@ -24,6 +24,9 @@ enum Res {
     Mono,
     StrList,
     StrDict,
+    /// `fs.read` and `fs.list_dir`: `Ok` as the text or the list of paths, `Err` as the `FsError`.
+    FsRead,
+    FsList,
     /// A `Result[(), Cancelled | Timeout]`: only the `Ok` is recorded.
     Sleep,
 }
@@ -47,6 +50,8 @@ fn table(id: registry::Id) -> Option<(&'static [Arg], Res)> {
         id::STD_IO_READ_ALL => (&[], Res::Str),
         id::STD_IO_READ_LINE => (&[], Res::OptStr),
         id::STD_ENV_VAR => (&[Str], Res::OptStr),
+        id::STD_FS_READ => (&[Str], Res::FsRead),
+        id::STD_FS_LIST_DIR => (&[Str], Res::FsList),
         id::STD_ENV_ARGS => (&[], Res::StrList),
         id::STD_ENV_VARS => (&[], Res::StrDict),
         id::STD_TIME_NOW => (&[], Res::Instant),
@@ -95,6 +100,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             });
             return Ok(false);
         };
+        let path_arg = match (res, args.first()) {
+            (Res::FsRead | Res::FsList, Some((_, a))) => Some(self.scalar1(a)?),
+            _ => None,
+        };
         for ((_, a), k) in args.iter().zip(kinds) {
             let (kind, words) = match k {
                 Arg::Int => (0, vec![self.scalar1(a)?]),
@@ -134,7 +143,10 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.cur = other;
         let status = self.rt(RtFn::ReplayDiv, I64, vec![Operand::Int(4)]);
         self.replay_check(status);
-        self.hook_replayed(res, dst.as_ref())?;
+        let path = matches!(res, Res::FsRead | Res::FsList)
+            .then(|| path_arg.clone())
+            .flatten();
+        self.hook_replayed(res, dst.as_ref(), path)?;
         self.goto(join);
 
         self.cur = live;
@@ -149,7 +161,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     /// The replayed result into `dst`.
-    fn hook_replayed(&mut self, res: Res, dst: Option<&Var>) -> R<()> {
+    fn hook_replayed(&mut self, res: Res, dst: Option<&Var>, path: Option<Operand>) -> R<()> {
         let word =
             |me: &mut Self, ty: Ty, kind: i128| me.rt(RtFn::HookOut, ty, vec![Operand::Int(kind)]);
         let out = match res {
@@ -184,6 +196,30 @@ impl<'a, 'm> Fn<'a, 'm> {
                 word(self, I64, 0);
                 let ok = Self::variant_value(&dst.shape, "Ok", vec![Operand::Unit]);
                 self.copy_to(&dst.locals.clone(), ok);
+                return Ok(());
+            }
+            Res::FsRead | Res::FsList => {
+                let Some(dst) = dst else {
+                    return unsupported("a replayed `fs` operation without a result");
+                };
+                let failed = word(self, I64, 9);
+                let failed = self.scalar_op(ScalarOp::Ne, I64, vec![failed, Operand::Int(0)]);
+                let (e, o) = self.branch(failed);
+                let join = self.block_new();
+                self.cur = e;
+                let reason = word(self, Ty::Ptr, 10);
+                let at = path.expect("an `fs` operation has its path");
+                let empty = self.lit("");
+                let at = self.rt(RtFn::Concat, Ty::Ptr, vec![at, empty]);
+                let err = Self::variant_value(&dst.shape, "Err", vec![at, reason]);
+                self.copy_to(&dst.locals.clone(), err);
+                self.goto(join);
+                self.cur = o;
+                let p = word(self, Ty::Ptr, if res == Res::FsRead { 3 } else { 7 });
+                let ok = Self::variant_value(&dst.shape, "Ok", vec![p]);
+                self.copy_to(&dst.locals.clone(), ok);
+                self.goto(join);
+                self.cur = join;
                 return Ok(());
             }
             Res::OptStr => {
@@ -268,6 +304,48 @@ impl<'a, 'm> Fn<'a, 'm> {
                     dst: None,
                     f: RtFn::HookEnd,
                     args: vec![h, cap, op, Operand::Int(0), zero.clone(), zero],
+                });
+                self.goto(join);
+                self.cur = join;
+                return Ok(());
+            }
+            (Res::FsRead | Res::FsList, Some(d)) => {
+                let (ok_tag, ok_at, _) = d.shape.variant("Ok").expect("a variant of the sum");
+                let (_, err_at, _) = d.shape.variant("Err").expect("a variant of the sum");
+                let is_ok = self.scalar_op(
+                    ScalarOp::Eq,
+                    I64,
+                    vec![Operand::Local(d.locals[0]), Operand::Int(ok_tag)],
+                );
+                let (y, n) = self.branch(is_ok);
+                let join = self.block_new();
+                let ok_kind = if res == Res::FsRead { 3 } else { 7 };
+                self.cur = y;
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::HookEnd,
+                    args: vec![
+                        h.clone(),
+                        cap.clone(),
+                        op.clone(),
+                        Operand::Int(ok_kind),
+                        Operand::Local(d.locals[ok_at]),
+                        zero.clone(),
+                    ],
+                });
+                self.goto(join);
+                self.cur = n;
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::HookEnd,
+                    args: vec![
+                        h,
+                        cap,
+                        op,
+                        Operand::Int(9),
+                        Operand::Local(d.locals[err_at]),
+                        Operand::Local(d.locals[err_at + 1]),
+                    ],
                 });
                 self.goto(join);
                 self.cur = join;

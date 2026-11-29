@@ -8,5 +8,5 @@ trait Audit
   record(self, msg: str)
 
 pass(t: Trace) -> int uses log =
-  with log = replay(t, live: ["audit"])
+  with log = replay(t, live: [audit])
     1

@@ -20,12 +20,21 @@ impl<'a, 'm> Fn<'a, 'm> {
                     .map(|part| self.rt(RtFn::RecPart, Ty::Ptr, vec![Operand::Int(part)]))
                     .collect()
             }
-            (id::STD_TEST_REPLAY, [(_, t), ..]) => {
+            (id::STD_TEST_REPLAY, [(_, t), rest @ ..]) => {
                 let trace = self.atom_any(t)?.0;
                 let [.., entries] = trace.as_slice() else {
                     return unsupported("`replay` of a trace that is not a `Trace`");
                 };
-                vec![self.rt(RtFn::ReplayNew, I64, vec![entries.clone()])]
+                let live = match rest {
+                    [(_, l)] => self
+                        .atom_any(l)?
+                        .0
+                        .first()
+                        .cloned()
+                        .unwrap_or(Operand::Int(0)),
+                    _ => Operand::Int(0),
+                };
+                vec![self.rt(RtFn::ReplayNew, I64, vec![entries.clone(), live])]
             }
             (id::STD_TEST_RECORD | id::STD_TEST_TRACE | id::STD_TEST_REPLAY, _) => {
                 return unsupported(format!(
