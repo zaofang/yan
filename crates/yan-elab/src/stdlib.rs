@@ -962,6 +962,7 @@ fn std_cx(module: &str) -> Cx<'static> {
         origins: Vec::new(),
         nondet_ops: 0,
         links: Default::default(),
+        reflected: Default::default(),
     }
 }
 

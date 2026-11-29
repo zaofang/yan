@@ -581,6 +581,14 @@ impl Lower<'_, '_, '_> {
                     (false, None) => {}
                 }
             }
+            K::StageFor { target, iter, body } if self.cx.reflected.contains_key(&iter.span) => {
+                for name in self.cx.reflected[&iter.span].clone() {
+                    self.reflect.push((target.clone(), name));
+                    let r = self.stmts(body);
+                    self.reflect.pop();
+                    r?;
+                }
+            }
             K::StageFor { target, iter, body } => {
                 let j::ExprKind::List(xs) = &iter.kind else {
                     return unsupported("`#for` over a sequence other than a list literal");

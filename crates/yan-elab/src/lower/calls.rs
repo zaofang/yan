@@ -156,7 +156,9 @@ impl Lower<'_, '_, '_> {
         let fd = function_body(self.g, &f, &sig, false, vec![(param, v)], self.cx)?;
         let site = format!("in `{n}[{shown}]`, instantiated at {}:{}", at.line, at.col);
         for d in &mut self.cx.diags[start..] {
-            if d.severity == yan_diag::Severity::Error && d.code != "E270" {
+            if d.severity == yan_diag::Severity::Error
+                && !matches!(d.code.as_str(), "E270" | "E264")
+            {
                 d.code = "E272".into();
             }
             d.item = n.to_owned();

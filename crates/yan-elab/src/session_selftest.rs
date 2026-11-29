@@ -23,6 +23,7 @@ fn diags(src: &str) -> (Globals, Vec<Diagnostic>) {
         origins: Vec::new(),
         nondet_ops: 0,
         links: Default::default(),
+        reflected: Default::default(),
     };
     let e = typefn::expand(&mut m, &mut cx).expect("supported");
     let mut g = Globals {

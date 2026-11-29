@@ -2164,7 +2164,7 @@ impl Lower<'_> {
                 };
                 K::Attr(b(self.expr(x)?), n.clone(), at)
             }
-            ExprKind::Reflect(..) => return unsupported("reflection"),
+            ExprKind::Reflect(x, f) => K::Reflect(b(self.expr(x)?), f.clone()),
             ExprKind::Block(_) | ExprKind::ParFor { .. } => {
                 return unsupported("block and `par for` values");
             }

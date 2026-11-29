@@ -1,0 +1,6 @@
+spec = "10.4"
+rows = "R1171"
+note = "access does not travel with a FieldInfo: shapes reads its own private field through x.(f), and main, handed the same FieldInfo values, gets E264 at x.(f) for the field it cannot name"
+command = ["check"]
+code = "E264"
+at = "src/main.yn:6:13"

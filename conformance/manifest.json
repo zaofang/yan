@@ -14548,6 +14548,25 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e203_reflected_no_such_field.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1171"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E203",
+     "line": 18,
+     "col": 14
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e220_attribute_second_impl.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14853,6 +14872,25 @@
      "code": "E289",
      "line": 10,
      "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e291_reflected_name_not_stage0.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1172"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E291",
+     "line": 16,
+     "col": 3
     }
    ]
   },
@@ -16017,6 +16055,21 @@
    "flags": [],
    "expect": [],
    "stdout": "none\nnone\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/reflected_field_access.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1171"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n10 20 p\n10\n20\np\n",
    "exit": 0
   },
   {
@@ -19882,6 +19935,29 @@
     ],
     "code": "E260",
     "at": "src/main.yn:5:17"
+   }
+  },
+  {
+   "path": "pkg/e264_reflected_field_not_visible",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1171"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R1171",
+    "note": "access does not travel with a FieldInfo: shapes reads its own private field through x.(f), and main, handed the same FieldInfo values, gets E264 at x.(f) for the field it cannot name",
+    "command": [
+     "check"
+    ],
+    "code": "E264",
+    "at": "src/main.yn:6:13"
    }
   },
   {

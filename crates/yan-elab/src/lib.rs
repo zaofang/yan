@@ -33,6 +33,7 @@ mod lower;
 pub mod marks;
 mod package;
 mod profile;
+mod reflect;
 mod reify;
 mod s0caps;
 mod session;
@@ -378,6 +379,8 @@ pub(crate) struct Cx<'s> {
     pub nondet_ops: usize,
     /// What the package linker left for the attribute pass.
     pub links: package::Linked,
+    /// The field names a reflecting `#for` unrolls over, by the span of its sequence (RFC 0103 D6).
+    pub reflected: std::collections::HashMap<Span, Vec<String>>,
 }
 
 impl<'s> Cx<'s> {
@@ -764,6 +767,7 @@ pub fn elaborate_pkg(
         origins: Vec::new(),
         nondet_ops: 0,
         links,
+        reflected: Default::default(),
     };
     let manifest = manifest.or_else(|| desugar::manifest(m));
     desugar::edition(m, &mut cx);
@@ -778,6 +782,7 @@ pub fn elaborate_pkg(
     expanded.broken.extend(reified_broken);
     attrfn::surface(&m, &mut cx);
     attrfn::expand(&mut m, &mut cx)?;
+    reflect::expand(&m, &mut cx)?;
     if let Some(caps) = manifest.as_ref().and_then(|p| p.capabilities.as_ref()) {
         desugar::ceiling(&m, caps, &mut cx);
     }

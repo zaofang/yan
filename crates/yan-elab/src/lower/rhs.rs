@@ -34,6 +34,9 @@ impl Lower<'_, '_, '_> {
         if let Some(a) = self.get_mut_alias(e) {
             return self.rhs_inner(&a, want);
         }
+        if let Some(a) = self.unreflect(e) {
+            return self.rhs_inner(&a, want);
+        }
         Ok(match &e.kind {
             K::Name(n) if self.stage.iter().any(|(m, _)| m == n) => {
                 let v = self
@@ -61,6 +64,16 @@ impl Lower<'_, '_, '_> {
                 let v = v.clone();
                 let t = self.locals[&v].ty.clone();
                 (Rhs::Atom(Atom::Name(v, at)), t)
+            }
+            K::Reflect(_, f) => {
+                self.err(
+                    "E291",
+                    at,
+                    format!(
+                        "`{f}` is not a `FieldInfo` known at stage 0; `x.(f)` needs `f` bound by a `#for` over reflected fields"
+                    ),
+                );
+                (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)
             }
             K::Stage(x) => match fold(x, &self.stage) {
                 Some(v) => {

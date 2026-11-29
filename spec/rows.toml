@@ -2500,3 +2500,13 @@ sections = "17.3, 10.4"
 rows = "R1170"
 topic = "`FieldInfo.vis: Vis` replaces `public: bool`: `Vis` is the `std.meta` sum `Private() | Pkg() | Pub()`, the level the field is declared with, and a reifier declares each field at the level it is given (RFC 0103 D5, #2017)"
 sections = "17.3"
+
+[[entry]]
+rows = "R1171"
+topic = "`x.(f)` is a field place named at stage 0: `f` is a stage-0 `FieldInfo` bound by a `#for` over a `List[FieldInfo]`, elaboration reads only its `name` and rewrites to `x.name` before type and ownership checking; no such field is E203 and a field not visible from the access module is E264, both at `x.(f)` (RFC 0103 D6, #2018)"
+sections = "10.4"
+
+[[entry]]
+rows = "R1172"
+topic = "an `f` in `x.(f)` that is not a `FieldInfo` known at stage 0, or a reflecting `#for` over a sequence that is not a `List[FieldInfo]` known at stage 0, is E291 (RFC 0103 D6, #2018)"
+sections = "10.4, 25"

@@ -134,6 +134,10 @@ struct Lower<'a, 'c, 's> {
     sent_through: Option<String>,
     /// Stage-0 names: an instance's `Nat` parameters and `#for` targets (10.4).
     stage: Vec<(String, Sv)>,
+    /// `#for` targets that hold a `FieldInfo`, with the field each names in this iteration, and
+    /// the `x.(f)` rewritten so far (RFC 0103 D6).
+    reflect: Vec<(String, String)>,
+    rewritten: crate::reflect::Rewritten,
     /// Optional locals narrowed by an `is None` test (R285): the source name, the local
     /// holding the unwrapped value, and the scope depth the narrowing ends with.
     narrow: Vec<(String, String, usize)>,
@@ -290,6 +294,7 @@ pub(crate) fn walk<'e>(e: &'e j::Expr, f: &mut impl FnMut(&'e j::Expr)) {
             cond.iter().for_each(|c| walk(c, f));
         }
         K::Attr(b, ..)
+        | K::Reflect(b, _)
         | K::Try(b)
         | K::Unary(_, b)
         | K::Not(b)
@@ -866,6 +871,8 @@ fn function_body_with(
         in_unsafe: false,
         blocking_seen: false,
         stage,
+        reflect: Vec::new(),
+        rewritten: Default::default(),
         narrow: Vec::new(),
         posts: Vec::new(),
         olds: Vec::new(),
