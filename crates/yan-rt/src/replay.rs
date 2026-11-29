@@ -10,8 +10,8 @@ use crate::abi::{List, leak, str_block, str_list};
 use crate::actor::unsupported;
 use crate::map::{Map, yan_rt_map_push};
 use crate::tracewire::{
-    BOOL, BYTES, DATA, DICT, DURATION, FLOAT, INSTANT, INT, LIST, MONO, STR, TUPLE, UNIT, WIDE,
-    digest, from_outcome, outcome,
+    BOOL, BYTES, DATA, DICT, DURATION, FLOAT, INSTANT, INT, LIST, MONO, OPAQUE, STR, TUPLE, UNIT,
+    WIDE, digest, from_outcome, outcome,
 };
 use crate::wire::Val;
 
@@ -45,6 +45,8 @@ pub enum Slot<'a> {
     StrPairs(Vec<(String, String)>),
     /// A `list[int]`.
     IntList(Vec<i64>),
+    /// A value the codec records as the opaque `value`.
+    Opaque,
 }
 
 const LEVELS: [&str; 4] = ["DebugLevel", "InfoLevel", "WarnLevel", "ErrorLevel"];
@@ -104,6 +106,7 @@ impl Slot<'_> {
                     xs.iter().map(|x| Slot::Int(*x).to_dyn()).collect(),
                 )],
             ),
+            Slot::Opaque => Val::Variant(OPAQUE, vec![Val::Str("value".into())]),
             Slot::Level(r) => data(LEVELS[(*r as usize).min(3)], vec![]),
             Slot::StrPairs(kv) => Val::Variant(
                 LIST,
@@ -494,7 +497,7 @@ fn recording(h: i64) -> bool {
 }
 
 /// A hooked operation's argument, in order: kind 0 an int, 1 a `Str` block, 2 a `Duration` or
-/// 3 a `Mono` by its low word, 5 a `log` level's rank, 6 a `list[tuple[str, str]]` block, 7 a `list[int]` block. Kind 4 follows a time argument with its high word, which must be
+/// 3 a `Mono` by its low word, 5 a `log` level's rank, 6 a `list[tuple[str, str]]` block, 7 a `list[int]` block, 8 a `bytearray` (recorded as the opaque `value`). Kind 4 follows a time argument with its high word, which must be
 /// the sign of the low one: the codec records 64-bit nanoseconds.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_arg(kind: i64, word: i64) {
@@ -538,6 +541,8 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
             // SAFETY: the lowering passes a `list[tuple[str, str]]` block for kind 6.
             6 => Slot::StrPairs(unsafe { crate::loghandler::pairs(w as *const List) }),
             5 => Slot::Level(w),
+            // A `bytearray` argument: the codec records it as the opaque `value`.
+            8 => Slot::Opaque,
             // SAFETY: the lowering passes a `list[int]` block for kind 7.
             7 => Slot::IntList(
                 unsafe { &*(w as *const List) }
@@ -584,7 +589,7 @@ fn finish(h: i64, capability: *const String, op: *const String, r: Slot) {
 /// The end of a live hooked operation whose result is `kind` 0 unit, 1 int, 2 bool, 3 `str`
 /// (`a` the block), 4 `str | None` (`a` the tag, `b` the block), 5 `Instant` or 6 `Mono` (`a` the
 /// low word, `b` the high), 7 `list[str]` (`a` the block), 8 `dict[str, str]` (`a` the block),
-/// 9 a failing `fs` operation (`a` the path block, `b` the reason block).
+/// 9 a failing `fs` operation (`a` the path block, `b` the reason block), 11 `bytes` (`a` the block).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_end(
     h: i64,
@@ -599,6 +604,8 @@ pub extern "C" fn yan_rt_hook_end(
         1 => Slot::Int(a),
         2 => Slot::Bool(a != 0),
         3 => Slot::Str(name(a as *const String)),
+        // SAFETY: the lowering passes a `bytes` block.
+        11 => Slot::Bytes(unsafe { &*(a as *const Vec<u8>) }),
         5 | 6 => {
             check_wide(b, a);
             if kind == 5 {
@@ -658,7 +665,7 @@ fn str_field(v: &Val) -> Option<&str> {
 /// The replayed result as a word: an int or bool as is, a `str` as a new block; kind 4 reads a
 /// `str | None`, as 0 for `None`; 5 and 6 the low word of an `Instant` or `Mono`; 7 and 8 a new
 /// `list[str]` or `dict[str, str]` block; 9 whether the replayed outcome is a failing `fs` one
-/// (read without consuming it), 10 its reason as a new block.
+/// (read without consuming it), 10 its reason as a new block, 11 a new `bytes` block.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
     if kind == 9 {
@@ -673,6 +680,10 @@ pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
             _ => bad(),
         },
         (3, _) => str_block(str_field(&v).unwrap_or_else(bad)) as i64,
+        (11, Val::Variant(BYTES, f)) => match &f[..] {
+            [Val::Bytes(b)] => crate::abi::leak(b.clone()) as i64,
+            _ => bad(),
+        },
         (10, Val::Variant(DATA, f)) => match &f[..] {
             [Val::Str(n), Val::List(fs)] if n == "FsError" => match fs.get(1) {
                 Some(Val::Tuple(p)) => {

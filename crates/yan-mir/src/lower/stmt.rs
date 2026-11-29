@@ -564,7 +564,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                 || name == "metrics"
                 || name == "env"
                 || name == "io"
-                || name == "time" =>
+                || name == "time"
+                || name == "crypto_rand" =>
             {
                 self.with_rand(name, handler, body)
             }

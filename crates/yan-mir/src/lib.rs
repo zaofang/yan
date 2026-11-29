@@ -346,6 +346,10 @@ pub enum RtFn {
     /// `(handler, capability, op)`: fails when a recorder or `replay` is on, for an operation no
     /// hook records yet.
     HookRefuse,
+    /// `(bytes)`: fills a `bytearray` block from the OS generator.
+    CryptoFill,
+    /// `(n) -> bytes`: a new `bytes` block of `n` OS-random bytes.
+    CryptoBytes,
     /// `(op name, 10 words) -> status`: a civil time operation (`yan_rt::civil`).
     Civil,
     /// `(i) -> word i` of the last civil result.

@@ -734,6 +734,20 @@ impl Machine<'_> {
                 a[1].int() == 1,
             ))),
             RtFn::RandNext => Val::I(i128::from(yan_rt::rand::next(a[0].int() as i64) as i64)),
+            RtFn::CryptoFill => {
+                if !yan_rt::crypto_rand::fill_bytes(self.bytes_mut(a[0])?) {
+                    return Err(Stop::Panic("crypto_rand"));
+                }
+                Val::U
+            }
+            RtFn::CryptoBytes => {
+                let n = usize::try_from(a[0].int() as i64).map_err(|_| Stop::Panic("value"))?;
+                let mut buf = vec![0u8; n];
+                if !yan_rt::crypto_rand::fill_bytes(&mut buf) {
+                    return Err(Stop::Panic("crypto_rand"));
+                }
+                self.new_bytes(buf)
+            }
             RtFn::RandF64 => Val::F(yan_rt::rand::f64_from(
                 yan_rt::rand::next(a[0].int() as i64),
             )),

@@ -13,6 +13,8 @@ enum Arg {
     Level,
     StrPairs,
     IntList,
+    /// A `bytearray`: the codec records any non-scalar argument as the opaque `value`.
+    Opaque,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -22,6 +24,7 @@ enum Res {
     Bool,
     Float,
     Str,
+    Bytes,
     OptStr,
     Instant,
     Mono,
@@ -56,6 +59,8 @@ fn table(id: registry::Id) -> Option<(&'static [Arg], Res)> {
         id::STD_FS_READ => (&[Str], Res::FsRead),
         id::STD_FS_LIST_DIR => (&[Str], Res::FsList),
         id::STD_LOG_EVENT => (&[Level, Str, StrPairs], Res::Unit),
+        id::STD_CRYPTO_RAND_FILL_BYTES => (&[Opaque], Res::Unit),
+        id::STD_CRYPTO_RAND_RANDOM_BYTES => (&[Int], Res::Bytes),
         id::STD_ENV_ARGS => (&[], Res::StrList),
         id::STD_ENV_VARS => (&[], Res::StrDict),
         id::STD_TIME_NOW => (&[], Res::Instant),
@@ -127,6 +132,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Arg::Level => (5, vec![self.level(a)?]),
                 Arg::StrPairs => (6, vec![self.scalar1(a)?]),
                 Arg::IntList => (7, vec![self.scalar1(a)?]),
+                Arg::Opaque => (8, vec![Operand::Int(0)]),
                 Arg::Int => (0, vec![self.scalar1(a)?]),
                 Arg::Str => (1, vec![self.scalar1(a)?]),
                 Arg::Duration => (2, self.time_words(a)?),
@@ -197,6 +203,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             Res::Float => self.rt(RtFn::HookOutF, Ty::F64, vec![]),
             Res::Str => word(self, Ty::Ptr, 3),
+            Res::Bytes => word(self, Ty::Ptr, 11),
             Res::Instant | Res::Mono => {
                 let Some(dst) = dst else {
                     return unsupported("a replayed time without a result");
@@ -293,6 +300,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 return Ok(());
             }
             (Res::Str, Some(d)) => (3, Operand::Local(d.locals[0]), zero),
+            (Res::Bytes, Some(d)) => (11, Operand::Local(d.locals[0]), zero),
             (Res::Instant | Res::Mono, Some(d)) => (
                 if res == Res::Instant { 5 } else { 6 },
                 Operand::Local(d.locals[1]),
