@@ -369,9 +369,8 @@ pub(crate) struct Cx<'s> {
     /// Operations that depend on other tasks seen so far (E709), so a closure can tell whether its
     /// body used one (R1025).
     pub nondet_ops: usize,
-    /// Where the package linker found each record and function, and its declared visibility;
-    /// reification adds the types it declares in another module (RFC 0103 D3.4).
-    pub homes: package::Homes,
+    /// What the package linker left for the attribute pass.
+    pub links: package::Linked,
 }
 
 impl<'s> Cx<'s> {
@@ -728,11 +727,11 @@ pub fn elaborate_pkg(
     env: Option<&PackageEnv>,
 ) -> Result<(y::Module, TriviaTable, Vec<Diagnostic>), Unsupported> {
     let linked;
-    let mut homes = package::Homes::new();
+    let mut links = package::Linked::default();
     let m = match env {
         Some(env) => {
             let mut c = m.clone();
-            homes = package::link(&mut c, env).map_err(|e| Unsupported {
+            links = package::link(&mut c, env).map_err(|e| Unsupported {
                 what: e.what,
                 at: e.at,
                 code: e.code,
@@ -756,7 +755,7 @@ pub fn elaborate_pkg(
         lits: Vec::new(),
         origins: Vec::new(),
         nondet_ops: 0,
-        homes,
+        links,
     };
     let manifest = manifest.or_else(|| desugar::manifest(m));
     desugar::edition(m, &mut cx);

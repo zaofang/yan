@@ -18,10 +18,10 @@ impl Lower<'_, '_, '_> {
         else {
             return;
         };
-        let d = declared(&self.cx.homes, r, self.g.std_records.contains(r));
+        let d = declared(&self.cx.links.homes, r, self.g.std_records.contains(r));
         let own = if d.newtype { j::Vis::Pub } else { fd.vis };
         let from = written_in(
-            &self.cx.homes,
+            &self.cx.links.homes,
             &self.item,
             self.g.std_fns.contains(&self.item),
         );

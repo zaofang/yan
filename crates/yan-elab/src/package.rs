@@ -138,6 +138,18 @@ pub(crate) fn reflects<'a>(
     }
 }
 
+/// What linking leaves for the attribute pass (RFC 0104 D4): an item an application adds has the
+/// visibility of its declaration, which only the run of the application can tell.
+#[derive(Default)]
+pub(crate) struct Linked {
+    /// The module being elaborated, when it is one of a package.
+    pub this: Option<String>,
+    /// Qualified names the module wrote that no written item of their module has.
+    pub unwritten: Vec<(String, Span)>,
+    /// Where each record and function of the linked module is declared.
+    pub homes: Homes,
+}
+
 pub(crate) struct LinkError {
     pub what: String,
     pub code: Option<&'static str>,
@@ -158,9 +170,8 @@ pub fn referenced(m: &j::Module, modules: &[String]) -> Vec<String> {
     l.used.into_iter().collect()
 }
 
-/// Copy into `m` the items of the sibling modules it references. Returns where each record and
-/// function of the linked module is declared.
-pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Homes, LinkError> {
+/// Copy into `m` the items of the sibling modules it references.
+pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkError> {
     let mut l = Linker::new(env);
     let own: HashSet<&str> = m
         .items
@@ -201,7 +212,11 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Homes, LinkErr
     }
     pulled.append(&mut m.items);
     m.items = pulled;
-    Ok(l.homes)
+    Ok(Linked {
+        this: Some(env.this.clone()),
+        unwritten: l.unwritten,
+        homes: l.homes,
+    })
 }
 
 /// The visibility of the type, record, function or constant `item` (or sum variant) of `items`.
@@ -223,6 +238,11 @@ fn item_vis(items: &[j::Item], item: &str) -> Option<j::Vis> {
         }
         _ => None,
     })
+}
+
+/// A function marked `@attribute` (10.4).
+pub(crate) fn is_attribute(it: &j::Item) -> bool {
+    matches!(it.kind, j::ItemKind::Func(_)) && it.decorators.iter().any(|d| d.path == ["attribute"])
 }
 
 fn ty_name(t: &j::Type) -> String {
@@ -258,6 +278,7 @@ struct Linker<'a> {
     error: Option<LinkError>,
     /// The statement or item being walked, where a type or pattern has no span of its own.
     site: Span,
+    unwritten: Vec<(String, Span)>,
     homes: Homes,
 }
 
@@ -286,6 +307,7 @@ impl<'a> Linker<'a> {
             shift: false,
             error: None,
             site: Span::default(),
+            unwritten: Vec::new(),
             homes: Homes::new(),
         }
     }
@@ -482,6 +504,13 @@ impl<'a> Linker<'a> {
             self.need(module, &sum);
             return item.to_owned();
         }
+        if self.at.is_none()
+            && self
+                .module(module)
+                .is_some_and(|m| item_vis(&m.items, item).is_none())
+        {
+            self.unwritten.push((format!("{module}.{item}"), at));
+        }
         self.need(module, item);
         format!("{module}.{item}")
     }
@@ -557,8 +586,31 @@ impl<'a> Linker<'a> {
             })
             .cloned()
         else {
+            // A name no written item has may be one an attribute application adds (RFC 0104 D4):
+            // the declarations that carry one are copied, and their applications run here.
+            let fns: HashSet<&str> = m
+                .items
+                .iter()
+                .filter(|it| is_attribute(it))
+                .map(|it| it.kind.name())
+                .collect();
+            let applied: Vec<String> = m
+                .items
+                .iter()
+                .filter(|it| {
+                    it.decorators.iter().any(|d| match d.path.as_slice() {
+                        [f] => fns.contains(f.as_str()),
+                        _ => true,
+                    })
+                })
+                .map(|it| it.kind.name().to_owned())
+                .collect();
+            for name in applied {
+                self.need(module, &name);
+            }
             return Ok(None);
         };
+        let m = self.module(module).expect("loaded above");
         let mut own = HashSet::new();
         let mut own_types = HashSet::new();
         for it in &m.items {
@@ -640,6 +692,12 @@ impl<'a> Linker<'a> {
             self.site = it.name_span;
             self.locals.clear();
             self.tparams.clear();
+            self.exported = None;
+            for k in 0..it.decorators.len() {
+                self.site = crate::decorators::decorator_span(it, k);
+                self.decorator(&mut it.decorators[k]);
+            }
+            self.site = it.name_span;
             self.exported = (it.vis == j::Vis::Pub
                 && self.at.is_none()
                 && matches!(
@@ -707,6 +765,56 @@ impl<'a> Linker<'a> {
                 _ => {}
             }
         }
+    }
+
+    /// An application of an attribute function (RFC 0104 D6): `@m.f` names the function `f` of
+    /// module `m`, and a bare `@f` on a copied item names one of the item's own module. The path
+    /// becomes the one qualified name the function is copied in under. Other decorators stay.
+    fn decorator(&mut self, d: &mut j::Decorator) {
+        let target = match self.split(&d.path) {
+            Some((module, [item])) => Some((module, item.clone())),
+            Some(_) => None,
+            None => match (&self.at, d.path.as_slice()) {
+                (Some(m), [f]) => Some((m.clone(), f.clone())),
+                _ => None,
+            },
+        };
+        let Some((module, item)) = target else { return };
+        let Some((module, item)) = self.attribute_fn(&module, &item) else {
+            return;
+        };
+        d.path = if module == self.env.this {
+            vec![item]
+        } else {
+            self.check_visible(&module, &item, self.site);
+            self.used.insert(module.clone());
+            self.need(&module, &item);
+            vec![format!("{module}.{item}")]
+        };
+        for a in d.args.iter_mut().flatten() {
+            self.arg(a);
+        }
+    }
+
+    /// The module and name of the `@attribute` function that `item` of `module` is, through any
+    /// `pub use`.
+    fn attribute_fn(&mut self, module: &str, item: &str) -> Option<(String, String)> {
+        let (mut module, mut item) = (module.to_owned(), item.to_owned());
+        for _ in 0..16 {
+            match self.reexported(&module, &item, self.site) {
+                Some(t) => (module, item) = t,
+                None => break,
+            }
+        }
+        let items = if module == self.env.this {
+            &self.own_items[..]
+        } else {
+            &self.module(&module)?.items[..]
+        };
+        items
+            .iter()
+            .any(|it| it.kind.name() == item && is_attribute(it))
+            .then_some((module, item))
     }
 
     /// Whether the trait or the type of an `impl` in the module being elaborated is `pub`.

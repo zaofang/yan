@@ -15971,7 +15971,7 @@
     "17.3"
    ],
    "rows": [
-    "R1168"
+    "R1170"
    ],
    "flags": [],
    "expect": [],
@@ -19028,6 +19028,48 @@
    }
   },
   {
+   "path": "pkg/attribute_function_of_sibling_module",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1166"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R1166",
+    "note": "a Yan Agent module applies attribute functions a Yan sibling defines, by path and through a pub use: the constants, the newtype and the Eq impls they add are the module's own (RFC 0104 D6)",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
+   "path": "pkg/attribute_generated_item_from_sibling",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1167"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R1167",
+    "note": "what an application adds beside a declaration is named from another module through the declaration's module: the constant, the newtype and the Eq impl of shapes.Rect (RFC 0104 D4)",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
    "path": "pkg/dependency_qualified_names",
    "kind": "pkg",
    "milestone": "M1",
@@ -19801,19 +19843,65 @@
     "17.3"
    ],
    "rows": [
-    "R1167"
+    "R1169"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "17.3",
-    "rows": "R1167",
+    "rows": "R1169",
     "note": "hidden lets a library fail loud instead of silently dropping fields: a dependency's stage-0 function that asserts hidden == 0 stops on the dependent's pub record with fields that are not pub, and runs on the one whose fields are all pub",
     "command": [
      "check"
     ],
     "code": "E260",
     "at": "src/main.yn:5:17"
+   }
+  },
+  {
+   "path": "pkg/e287_attribute_function_private",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1166"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R1166",
+    "note": "an attribute function is named under the visibility rules: applying a private one of a sibling module is E287 at the application",
+    "command": [
+     "check"
+    ],
+    "code": "E287",
+    "at": "src/main.yag:1:1"
+   }
+  },
+  {
+   "path": "pkg/e287_attribute_generated_item_of_private_declaration",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1167"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R1167",
+    "note": "a generated item has its declaration's visibility: the constant an application adds beside a private type of a sibling module is E287 where it is named",
+    "command": [
+     "check"
+    ],
+    "code": "E287",
+    "at": "src/main.yag:2:14"
    }
   },
   {
@@ -20763,13 +20851,13 @@
     "10.4"
    ],
    "rows": [
-    "R1166"
+    "R1168"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "10.4",
-    "rows": "R1166",
+    "rows": "R1168",
     "note": "the access module of info is the module whose source holds the call, not the one that applies the function: a stage-0 function of shapes sees every field of shapes.Rect when main applies it, and not the private field of main's own record",
     "command": [
      "check"
@@ -20784,13 +20872,13 @@
     "17.3"
    ],
    "rows": [
-    "R1167"
+    "R1169"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "17.3",
-    "rows": "R1167",
+    "rows": "R1169",
     "note": "info(T) lists the fields visible from the module where the call is written and counts the rest in hidden: all of its own record, pkg and pub of a sibling module's, pub only of a dependency's; it never fails on visibility",
     "command": [
      "check"

@@ -71,8 +71,12 @@ fn key(path: &[String], args: &[j::Arg]) -> R<String> {
     Ok(format!("{}({})", path.join("."), parts.join(",")))
 }
 
+/// The names in `s`: each word, and each dotted run of words, which is how an item copied from
+/// another module is named.
 fn words(s: &str) -> impl Iterator<Item = &str> {
-    s.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    s.split(move |c: char| !(word(c) || c == '.'))
+        .flat_map(move |run| std::iter::once(run).chain(run.split('.')))
         .filter(|w| !w.is_empty())
 }
 
@@ -343,7 +347,7 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
     let own: HashSet<&str> = pre.items.iter().map(|i| i.kind.name()).collect();
     let std = |n: &str| !own.contains(n);
     let ran = {
-        let access = crate::package::reflects(&cx.homes, &std, &std);
+        let access = crate::package::reflects(&cx.links.homes, &std, &std);
         yan_interp::stage0(&core, &fname, stage0::limits(it)?, &access)
     };
     let (code, msg) = match ran {
@@ -484,14 +488,14 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<Vec<String>> {
                 // A reified type is declared where its reifier call is written (RFC 0103 D3.4).
                 for (g, by) in generated.iter().zip(&r.written_in) {
                     let std = !m.items.iter().any(|it| it.kind.name() == by);
-                    let home = crate::package::written_in(&cx.homes, by, std);
+                    let home = crate::package::written_in(&cx.links.homes, by, std);
                     if home != crate::package::Home::default() {
                         let d = crate::package::Declared {
                             home,
                             vis: g.vis,
                             newtype: false,
                         };
-                        cx.homes.insert(g.kind.name().to_owned(), d);
+                        cx.links.homes.insert(g.kind.name().to_owned(), d);
                     }
                 }
                 let new: Vec<j::Item> = generated
@@ -598,7 +602,11 @@ pub(crate) fn surface(m: &j::Module, cx: &mut Cx) {
     if cx.yn {
         return;
     }
-    for it in &m.items {
+    for it in m
+        .items
+        .iter()
+        .filter(|it| it.span.line < crate::package::PULLED)
+    {
         if let j::ItemKind::Func(f) = &it.kind
             && type_fn(m, std::slice::from_ref(&f.name)).is_some()
         {

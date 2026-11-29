@@ -116,7 +116,7 @@ pub fn lower_in(
         attrs: m.attrs.iter().map(|a| l.attr(a)).collect::<R<_>>()?,
         doc: None,
         items,
-        reexports: Vec::new(),
+        reexports,
     };
     Ok((module, l.diags))
 }
@@ -416,7 +416,7 @@ impl Lower<'_> {
 
     fn attr(&mut self, a: &Attr) -> R<h::Decorator> {
         Ok(h::Decorator {
-            path: vec![a.name.clone()],
+            path: a.name.split('.').map(str::to_owned).collect(),
             args: if a.args.is_empty() {
                 None
             } else {

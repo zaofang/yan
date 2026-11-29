@@ -660,6 +660,8 @@ struct Fn<'a, 'm> {
     rests: HashMap<String, Vec<Vec<String>>>,
     /// Names of an enclosing frame whose `drop` in a branch waits for the exit that follows.
     deferred: Vec<String>,
+    /// The drop list of the `?` being lowered, for a capability operation whose replay can diverge.
+    replay_drops: Vec<String>,
     /// Each flagged local to its drop flag (5.3).
     flags: HashMap<String, String>,
     /// Whether the program counts steps and allocations for `cost` bounds (R610).
@@ -713,6 +715,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             pipes: HashMap::new(),
             rests: HashMap::new(),
             deferred: Vec::new(),
+            replay_drops: Vec::new(),
             flags: HashMap::new(),
             costing: mono.borrow().costing,
             cost_tokens: Vec::new(),
