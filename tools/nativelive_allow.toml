@@ -4,3 +4,7 @@
 [[allow]]
 program = "conformance/yn/run/replay_diverged.yn"
 issue = "#1984"
+
+[[allow]]
+program = "conformance/yn/run/replay_task_diverged.yn"
+issue = "#1984"
