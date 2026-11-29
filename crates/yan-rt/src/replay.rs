@@ -3,6 +3,7 @@
 //! stands in for a handler, whose id is `REPLAY_BASE` plus the table index. Results are `Dyn`
 //! slots (`tracewire`), so a trace replays on either backend.
 
+use std::collections::HashMap;
 use std::sync::Mutex;
 
 use crate::abi::{List, leak, str_block};
@@ -79,7 +80,19 @@ pub fn uint_of(v: &Val) -> Option<i64> {
     }
 }
 
+/// The running task's path as a trace names it: the indices of `par concurrent` tasks joined
+/// by `.`, empty for the root task (R398).
+fn task_path() -> String {
+    crate::sched::path()
+        .iter()
+        .map(usize::to_string)
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
 struct Entry {
+    task: String,
+    index: i128,
     capability: String,
     op: String,
     args: i128,
@@ -89,16 +102,19 @@ struct Entry {
 #[derive(Default)]
 struct Rec {
     entries: Vec<Entry>,
+    next: HashMap<String, i128>,
     bindings: Vec<String>,
     seeds: Vec<i64>,
 }
 
+/// One `replay(trace)` handler: each task's entries and how many of them it has consumed.
 struct Table {
-    entries: Vec<Entry>,
-    cursor: usize,
+    streams: HashMap<String, Vec<Entry>>,
+    cursor: HashMap<String, usize>,
 }
 
 struct Divergence {
+    task: String,
     index: usize,
     expected: String,
     got: String,
@@ -150,8 +166,9 @@ pub fn begin(h: i64, capability: &str, op: &str, args: &[Slot]) -> Run {
     let Some(t) = st.tables.get_mut((h - REPLAY_BASE) as usize) else {
         unsupported("replay of a handler that is not a trace");
     };
-    let index = t.cursor;
-    let divergence = match t.entries.get(index) {
+    let task = task_path();
+    let index = *t.cursor.entry(task.clone()).or_default();
+    let divergence = match t.streams.get(&task).and_then(|s| s.get(index)) {
         None => Some(("end of trace".to_owned(), got)),
         Some(e) if (e.capability.as_str(), e.op.as_str(), e.args) != (capability, op, args) => {
             Some((describe(&e.capability, &e.op, e.args), got))
@@ -160,14 +177,15 @@ pub fn begin(h: i64, capability: &str, op: &str, args: &[Slot]) -> Run {
     };
     if let Some((expected, got)) = divergence {
         st.diverged = Some(Divergence {
+            task,
             index,
             expected,
             got,
         });
         return Run::Diverged;
     }
-    t.cursor += 1;
-    match from_outcome(&t.entries[index].result) {
+    *t.cursor.entry(task.clone()).or_default() += 1;
+    match from_outcome(&t.streams[&task][index].result) {
         Some((ok, v)) => Run::Replayed(ok, v),
         None => unsupported("replay of a result that is not canonical Wire bytes"),
     }
@@ -187,12 +205,18 @@ pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &s
     {
         rec.seeds.push(seed);
     }
-    rec.entries.push(Entry {
+    let task = task_path();
+    let index = rec.next.entry(task.clone()).or_default();
+    let entry = Entry {
+        task,
+        index: *index,
         capability: capability.into(),
         op: op.into(),
         args,
         result: outcome(true, r.to_dyn()),
-    });
+    };
+    *index += 1;
+    rec.entries.push(entry);
 }
 
 fn toolchain() -> String {
@@ -206,7 +230,6 @@ fn toolchain() -> String {
 /// `record()`: a fresh recorder.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_rec_start() -> i64 {
-    root();
     state().rec = Some(Rec::default());
     0
 }
@@ -227,11 +250,10 @@ pub fn record_file() -> Vec<u8> {
         entries: rec
             .entries
             .iter()
-            .enumerate()
-            .map(|(i, e)| {
+            .map(|e| {
                 (
-                    String::new(),
-                    i as i128,
+                    e.task.clone(),
+                    e.index,
                     e.capability.clone(),
                     e.op.clone(),
                     e.args,
@@ -269,10 +291,10 @@ pub extern "C" fn yan_rt_rec_part(part: i64) -> i64 {
         }) as i64,
         _ => {
             let mut data = Vec::new();
-            for (i, e) in rec.entries.iter().enumerate() {
+            for e in &rec.entries {
                 data.extend([
-                    str_block("") as u64,
-                    i as u64,
+                    str_block(&e.task) as u64,
+                    e.index as u64,
                     str_block(&e.capability) as u64,
                     str_block(&e.op) as u64,
                     e.args as u64,
@@ -296,7 +318,7 @@ pub extern "C" fn yan_rt_rec_part(part: i64) -> i64 {
 pub unsafe extern "C" fn yan_rt_replay_new(entries: *const List) -> i64 {
     // SAFETY: the caller's contract.
     let l = unsafe { &*entries };
-    let mut out = Vec::new();
+    let mut streams: HashMap<String, Vec<Entry>> = HashMap::new();
     for e in l.data.chunks(ENTRY_WORDS) {
         // SAFETY: each pointer word of an entry is a live `Str` or `Bytes` block.
         let (task, capability, op, result) = unsafe {
@@ -307,21 +329,19 @@ pub unsafe extern "C" fn yan_rt_replay_new(entries: *const List) -> i64 {
                 &*(e[5] as *const Vec<u8>),
             )
         };
-        if !task.is_empty() {
-            unsupported("replay of a trace with task paths");
-        }
-        out.push(Entry {
+        streams.entry(task.clone()).or_default().push(Entry {
+            task: task.clone(),
+            index: e[1] as i64 as i128,
             capability: capability.clone(),
             op: op.clone(),
             args: i128::from(e[4] as i64),
             result: result.clone(),
         });
     }
-    root();
     let mut st = state();
     st.tables.push(Table {
-        entries: out,
-        cursor: 0,
+        streams,
+        cursor: HashMap::new(),
     });
     REPLAY_BASE + st.tables.len() as i64 - 1
 }
@@ -338,7 +358,7 @@ pub extern "C" fn yan_rt_replay_div(part: i64) -> i64 {
         unsupported("`ReplayDiverged` without a divergence");
     };
     match part {
-        0 => str_block("") as i64,
+        0 => str_block(&d.task) as i64,
         1 => d.index as i64,
         2 => str_block(&d.expected) as i64,
         _ => str_block(&d.got) as i64,
@@ -366,22 +386,11 @@ impl Hook {
     }
 }
 
-/// The thread of `record()` or of the first `replay(..)`: the root task, whose entries have the
-/// empty task path. Entries of other tasks need task paths, which native code does not have.
-static ROOT: Mutex<Option<std::thread::ThreadId>> = Mutex::new(None);
-
-fn root() {
-    ROOT.lock()
-        .expect("the replay root")
-        .get_or_insert_with(|| std::thread::current().id());
-}
-
-fn on_root(what: &str) {
-    if *ROOT.lock().expect("the replay root") != Some(std::thread::current().id()) {
-        unsupported(&format!(
-            "record or replay of `{what}` inside a spawned task (task paths, #1979)"
-        ));
-    }
+/// A recorder is on or a `replay` was made: plain `par` then runs its arms inline, so the
+/// entries of one task keep their order and arms need no path of their own.
+pub fn active() -> bool {
+    let st = state();
+    st.rec.is_some() || !st.tables.is_empty()
 }
 
 fn recording(h: i64) -> bool {
@@ -408,7 +417,6 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
     if !recording(h) {
         return 0;
     }
-    on_root(&format!("{capability}.{op}"));
     let strs: Vec<Option<&str>> = args
         .iter()
         .map(|&(k, w)| (k == 1).then(|| name(w as *const String)))

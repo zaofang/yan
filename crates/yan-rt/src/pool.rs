@@ -102,7 +102,13 @@ thread_local! {
 /// arm, and this is not a worker (arms of a nested `par` run inline) nor a `pct` scheduler.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_pool_begin(n: u64) -> u64 {
-    u64::from(n > 1 && threads() > 1 && ARM.with(Cell::get).is_none() && !crate::sched::pct_bound())
+    u64::from(
+        n > 1
+            && threads() > 1
+            && ARM.with(Cell::get).is_none()
+            && !crate::sched::pct_bound()
+            && !crate::replay::active(),
+    )
 }
 
 fn work(r: &Arms) {
