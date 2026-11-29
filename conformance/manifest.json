@@ -20002,29 +20002,6 @@
    }
   },
   {
-<<<<<<< Updated upstream
-=======
-   "path": "pkg/variant_field_and_newtype_value_follow_their_type",
-   "kind": "pkg",
-   "milestone": "M1",
-   "spec": [
-    "3.5"
-   ],
-   "rows": [
-    "R1163"
-   ],
-   "flags": [],
-   "expect": [],
-   "expect_toml": {
-    "spec": "3.5",
-    "rows": "R1163",
-    "note": "a variant field has the visibility of its sum and a newtype's value that of the newtype: a sibling module builds, matches and unwraps a pkg sum and a pkg newtype with no field modifier anywhere",
-    "command": [
-     "check"
-    ]
-   }
-  },
-  {
    "path": "pkg/w834_pub_fn_fails_with_error",
    "kind": "pkg",
    "milestone": "M1",
@@ -20048,7 +20025,6 @@
    }
   },
   {
->>>>>>> Stashed changes
    "path": "pkg/why_capability_chain",
    "kind": "pkg",
    "milestone": "M1",
