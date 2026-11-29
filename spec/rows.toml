@@ -2440,3 +2440,13 @@ sections = "10.4, 17.3, 25"
 rows = "R1158"
 topic = "attribute arguments are the parameters after `DeclInfo`: `@f(args)` calls `f(d, args)` at stage 0, checked as any call, defaults included; a function marked `@attribute` that is not `Fn(DeclInfo, ...) -> List[Decl]` is E288 (RFC 0104 D2)"
 sections = "10.4, 25"
+
+[[entry]]
+rows = "R1159"
+topic = "an application names its attribute function by path: `@f` of the module, `@m.f` of a sibling or dependency module, through `pub use` too, under the visibility rules (E287 at the application); Yan's `attr` takes a path as Yan Agent's `decorator` does (RFC 0104 D6)"
+sections = "10.4, 15.2"
+
+[[entry]]
+rows = "R1160"
+topic = "another module names a generated item through the declaration's module (`m.x`) wherever it could name the declaration; where it could not, the name is E287 (RFC 0104 D4)"
+sections = "10.4"

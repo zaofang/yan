@@ -1,0 +1,16 @@
+@attrs.tag(key="point_tag", n=2)
+@attrs.keyed
+class Point:
+    x: int
+    y: int
+
+@facade.mark(key="line_tag")
+class Line:
+    a: Point
+    b: Point
+
+pub def main() -> None uses io:
+    io.print(point_tag)
+    io.print(line_tag)
+    io.print(str(Point(x=1, y=2) == Point(x=1, y=2)))
+    io.print(str(PointId(7) == PointId(8)))

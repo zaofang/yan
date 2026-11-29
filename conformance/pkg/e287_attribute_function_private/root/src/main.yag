@@ -1,0 +1,6 @@
+@attrs.secret
+class Point:
+    x: int
+
+pub def main() -> None uses io:
+    io.print("ok")
