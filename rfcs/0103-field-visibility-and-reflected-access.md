@@ -1,11 +1,11 @@
 # 0103: Field visibility and reflected field access
 
-- Status: draft
+- Status: accepted
 - Research: none; source reading at main 2d20402 (2026-11-29) of `crates/yan-elab/src/package.rs`
   (`check_visible`), `crates/yan-interp/src/meta.rs` (`declared`), `crates/yan-yn/src/lower.rs`
   (`ExprKind::Reflect`), against 3.5 (R1069, R1134), 10.4 and `std.meta` in 17 (R939, R941), RFC 0051 D2 and RFC 0084 D3.
   Issue #1968; blocks E264 in #1957; parent #825 item 1.
-- Rows: filled in when accepted
+- Rows: pending (numbered in the implementation PRs, one per stage)
 
 ## Summary
 
@@ -63,8 +63,8 @@ Options weighed:
    remains only as an item check. Cheapest, and it gives up encapsulation for good: adding it after 0.1.0 is
    a breaking change for every package.
 
-- Decision:
-- Row:
+- Decision: accepted, option 1 (Antonio, "Accept all", cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
+- Row: pending
 
 ### D2: one visibility predicate
 
@@ -74,7 +74,7 @@ computed in one place. `check_visible` in `yan-elab` is that place today for ite
 the same function, extended, not a copy (development law: one fact, one representation). This item is a
 constraint on the implementation and takes no spec row of its own.
 
-- Decision:
+- Decision: accepted (Antonio, "Accept all", cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
 - Row: none
 
 ### D3: the access module of a reflection request is where it is written
@@ -112,8 +112,8 @@ Options weighed:
    stage-0 type and a forgeable-token question for something rules 2 and 3 already cover. Can be added
    later without breaking option 1.
 
-- Decision:
-- Row:
+- Decision: accepted, option 1 (Antonio, "Accept all", cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
+- Row: pending
 
 ### D4: what `info` leaves out, and that it says so
 
@@ -135,8 +135,8 @@ Options weighed:
 3. `info` fails with E264 when any field is hidden. A generic walk over `info(T).fields[i].ty` then fails
    on the first type with a private field, and a library cannot handle the case itself.
 
-- Decision:
-- Row:
+- Decision: accepted, option 1 (Antonio, "Accept all", cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
+- Row: pending
 
 ### D5: `FieldInfo` reports the three levels
 
@@ -153,8 +153,8 @@ Options weighed:
 2. Keep `public: bool`. No rename. A `pkg` field cannot be told from a private one and reifies as private.
 3. Keep `public` and add `vis`. Two representations of one fact.
 
-- Decision:
-- Row:
+- Decision: accepted, option 1 (Antonio, "Accept all", cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
+- Row: pending
 
 ### D6: `x.(f)` is a field place named at stage 0
 
@@ -185,8 +185,8 @@ Options weighed:
    reifiers take from user code (RFC 0051 D3), so it would need a second, opaque type, and access would then
    widen to whoever is handed one.
 
-- Decision:
-- Row:
+- Decision: accepted, option 1 (Antonio, "Accept all", cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
+- Row: pending
 
 ## Stages
 
