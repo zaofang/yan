@@ -47,6 +47,8 @@ pub enum Slot<'a> {
     IntList(Vec<i64>),
     /// A value the codec records as the opaque `value`.
     Opaque,
+    /// A handler, which the codec records by its kind only.
+    Handler,
 }
 
 const LEVELS: [&str; 4] = ["DebugLevel", "InfoLevel", "WarnLevel", "ErrorLevel"];
@@ -107,6 +109,7 @@ impl Slot<'_> {
                 )],
             ),
             Slot::Opaque => Val::Variant(OPAQUE, vec![Val::Str("value".into())]),
+            Slot::Handler => Val::Variant(OPAQUE, vec![Val::Str("handler".into())]),
             Slot::Level(r) => data(LEVELS[(*r as usize).min(3)], vec![]),
             Slot::StrPairs(kv) => Val::Variant(
                 LIST,
@@ -589,7 +592,8 @@ fn finish(h: i64, capability: *const String, op: *const String, r: Slot) {
 /// The end of a live hooked operation whose result is `kind` 0 unit, 1 int, 2 bool, 3 `str`
 /// (`a` the block), 4 `str | None` (`a` the tag, `b` the block), 5 `Instant` or 6 `Mono` (`a` the
 /// low word, `b` the high), 7 `list[str]` (`a` the block), 8 `dict[str, str]` (`a` the block),
-/// 9 a failing `fs` operation (`a` the path block, `b` the reason block), 11 `bytes` (`a` the block).
+/// 9 a failing `fs` operation (`a` the path block, `b` the reason block), 11 `bytes` (`a` the block),
+/// 12 a handler.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_end(
     h: i64,
@@ -606,6 +610,7 @@ pub extern "C" fn yan_rt_hook_end(
         3 => Slot::Str(name(a as *const String)),
         // SAFETY: the lowering passes a `bytes` block.
         11 => Slot::Bytes(unsafe { &*(a as *const Vec<u8>) }),
+        12 => Slot::Handler,
         5 | 6 => {
             check_wide(b, a);
             if kind == 5 {
@@ -738,6 +743,26 @@ pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
         },
         _ => bad(),
     }
+}
+
+/// The replayed `bytes` result into the `bytearray` block `buf`, which must have its length.
+///
+/// # Safety
+/// `buf` is a `bytearray` block.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_hook_fill(buf: *mut Vec<u8>) {
+    let Val::Variant(BYTES, f) = out() else { bad() };
+    let [Val::Bytes(b)] = &f[..] else { bad() };
+    // SAFETY: the caller's contract.
+    let buf = unsafe { &mut *buf };
+    if b.len() != buf.len() {
+        unsupported(&format!(
+            "replay of `crypto_rand.fill_bytes`: the buffer holds {} bytes, the trace {}",
+            buf.len(),
+            b.len()
+        ));
+    }
+    buf.copy_from_slice(b);
 }
 
 #[unsafe(no_mangle)]

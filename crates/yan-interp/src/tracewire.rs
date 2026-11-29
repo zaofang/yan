@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use yan_rt::tracewire::*;
 use yan_rt::wire::Val;
+use yan_std::registry::{Id, id::*};
 
 use super::{Key, Value};
 
@@ -71,6 +72,16 @@ pub(crate) fn outcome(r: &Result<Value, Value>) -> Vec<u8> {
         Ok(v) => yan_rt::tracewire::outcome(true, to_dyn(v)),
         Err(v) => yan_rt::tracewire::outcome(false, to_dyn(v)),
     }
+}
+
+/// The operations whose result is a handler: it has no recorded form, only the kind.
+pub(crate) fn is_handler_op(id: Id) -> bool {
+    matches!(id, STD_RAND_SPLIT | STD_LOG_SPAN)
+}
+
+/// The recorded result of a handler operation; replay hands back the replay handler instead.
+pub(crate) fn handler_outcome() -> Vec<u8> {
+    yan_rt::tracewire::outcome(true, Val::Variant(OPAQUE, vec![Val::Str("handler".into())]))
 }
 
 fn str_of(v: &Val) -> Option<&str> {

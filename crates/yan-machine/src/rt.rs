@@ -1156,7 +1156,9 @@ impl Machine<'_> {
             }
             // The machine neither records nor replays: every hooked operation runs live.
             RtFn::HookBegin => Val::I(0),
-            RtFn::HookArg | RtFn::HookEnd | RtFn::HookEndF | RtFn::HookRefuse => Val::U,
+            RtFn::HookArg | RtFn::HookEnd | RtFn::HookEndF | RtFn::HookRefuse | RtFn::HookFill => {
+                Val::U
+            }
             RtFn::MetricsCounter => {
                 let name = self.str_of(a[1].addr())?;
                 yan_rt::metricshandler::record(

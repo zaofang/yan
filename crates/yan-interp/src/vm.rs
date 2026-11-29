@@ -1393,7 +1393,9 @@ impl<'o> Vm<'o> {
                     .zip(crate::record::digest(id, &self.stack[new_base..]));
                 let r = match b {
                     _ if let Some((h, args)) = replayed => {
-                        self.it.replay_step(h, id, &self.task_path, args)?
+                        let mut r = self.it.replay_step(h, id, &self.task_path, args)?;
+                        crate::crypto_rand::restore(id, &mut self.stack[new_base..], &mut r)?;
+                        r
                     }
                     Bind::Plain(f) => Ok(f(&mut self.stack[new_base..])?),
                     Bind::Cap(f) => Ok(f(&mut self.it, &mut self.stack[new_base..])?),
@@ -1405,7 +1407,8 @@ impl<'o> Vm<'o> {
                 if let (Some(args), Some(h), Some(rec)) =
                     (digest.flatten(), &handler, &mut self.it.rec)
                 {
-                    rec.log(id, h, &self.task_path, args, &r);
+                    let logged = crate::crypto_rand::filled(id, &self.stack[new_base..], &r);
+                    rec.log(id, h, &self.task_path, args, logged.as_ref().unwrap_or(&r));
                 }
                 if let Some(before) = before {
                     self.count_allocs(s, new_base, &before, &r)?;

@@ -35,6 +35,12 @@ enum Res {
     FsList,
     /// A `Result[(), Cancelled | Timeout]`: only the `Ok` is recorded.
     Sleep,
+    /// `rand.split` and `log.span`: a handler, recorded by its kind only. Replay hands back the
+    /// handler the operation ran under, so the child's own operations replay from the trace.
+    Handler,
+    /// `crypto_rand.fill_bytes`: unit, with the filled buffer recorded as the result and
+    /// restored on replay.
+    Fill,
 }
 
 /// Operations that carry their own hook (`metrics.*`, `rand.next_u64`).
@@ -59,7 +65,9 @@ fn table(id: registry::Id) -> Option<(&'static [Arg], Res)> {
         id::STD_FS_READ => (&[Str], Res::FsRead),
         id::STD_FS_LIST_DIR => (&[Str], Res::FsList),
         id::STD_LOG_EVENT => (&[Level, Str, StrPairs], Res::Unit),
-        id::STD_CRYPTO_RAND_FILL_BYTES => (&[Opaque], Res::Unit),
+        id::STD_CRYPTO_RAND_FILL_BYTES => (&[Opaque], Res::Fill),
+        id::STD_RAND_SPLIT => (&[Int], Res::Handler),
+        id::STD_LOG_SPAN => (&[Str, StrPairs], Res::Handler),
         id::STD_CRYPTO_RAND_RANDOM_BYTES => (&[Int], Res::Bytes),
         id::STD_ENV_ARGS => (&[], Res::StrList),
         id::STD_ENV_VARS => (&[], Res::StrDict),
@@ -113,7 +121,11 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         let hook = listed.or_else(|| table(id)).filter(|(k, res)| {
             k.len() == args.len()
-                && (dst.is_some() || matches!(res, Res::Unit | Res::Int | Res::Bool | Res::Float))
+                && (dst.is_some()
+                    || matches!(
+                        res,
+                        Res::Unit | Res::Int | Res::Bool | Res::Float | Res::Handler | Res::Fill
+                    ))
         });
         let Some((kinds, res)) = hook else {
             self.emit(Inst::Rt {
@@ -123,8 +135,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             });
             return Ok(false);
         };
-        let path_arg = match (res, args.first()) {
+        // The path of an `fs` operation, or the buffer `fill_bytes` fills.
+        let subject = match (res, args.first()) {
             (Res::FsRead | Res::FsList, Some((_, a))) => Some(self.scalar1(a)?),
+            (Res::Fill, Some((_, a))) => Some(self.atom_any(a)?.0[0].clone()),
             _ => None,
         };
         for ((_, a), k) in args.iter().zip(kinds) {
@@ -170,10 +184,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.cur = other;
         let status = self.rt(RtFn::ReplayDiv, I64, vec![Operand::Int(4)]);
         self.replay_check(status);
-        let path = matches!(res, Res::FsRead | Res::FsList)
-            .then(|| path_arg.clone())
-            .flatten();
-        self.hook_replayed(res, dst.as_ref(), path)?;
+        self.hook_replayed(res, dst.as_ref(), subject.clone(), &h)?;
         self.goto(join);
 
         self.cur = live;
@@ -181,14 +192,21 @@ impl<'a, 'm> Fn<'a, 'm> {
         let done = self.call(c, dst.clone());
         self.hooking = false;
         done?;
-        self.hook_recorded(res, dst.as_ref(), [h, cap, op])?;
+        self.hook_recorded(res, dst.as_ref(), subject, [h, cap, op])?;
         self.goto(join);
         self.cur = join;
         Ok(true)
     }
 
-    /// The replayed result into `dst`.
-    fn hook_replayed(&mut self, res: Res, dst: Option<&Var>, path: Option<Operand>) -> R<()> {
+    /// The replayed result into `dst`; `subject` is the `fs` path or the `fill_bytes` buffer, `h`
+    /// the handler the operation ran under.
+    fn hook_replayed(
+        &mut self,
+        res: Res,
+        dst: Option<&Var>,
+        subject: Option<Operand>,
+        h: &Operand,
+    ) -> R<()> {
         let word =
             |me: &mut Self, ty: Ty, kind: i128| me.rt(RtFn::HookOut, ty, vec![Operand::Int(kind)]);
         let out = match res {
@@ -204,6 +222,22 @@ impl<'a, 'm> Fn<'a, 'm> {
             Res::Float => self.rt(RtFn::HookOutF, Ty::F64, vec![]),
             Res::Str => word(self, Ty::Ptr, 3),
             Res::Bytes => word(self, Ty::Ptr, 11),
+            Res::Handler => {
+                word(self, I64, 0);
+                if let Some(d) = dst {
+                    self.copy_to(&d.locals.clone(), vec![h.clone()]);
+                }
+                return Ok(());
+            }
+            Res::Fill => {
+                let buf = subject.expect("`fill_bytes` has its buffer");
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::HookFill,
+                    args: vec![buf],
+                });
+                return Ok(());
+            }
             Res::Instant | Res::Mono => {
                 let Some(dst) = dst else {
                     return unsupported("a replayed time without a result");
@@ -236,7 +270,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let join = self.block_new();
                 self.cur = e;
                 let reason = word(self, Ty::Ptr, 10);
-                let at = path.expect("an `fs` operation has its path");
+                let at = subject.expect("an `fs` operation has its path");
                 let empty = self.lit("");
                 let at = self.rt(RtFn::Concat, Ty::Ptr, vec![at, empty]);
                 let err = Self::variant_value(&dst.shape, "Err", vec![at, reason]);
@@ -277,7 +311,13 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     /// The live result to the recorder.
-    fn hook_recorded(&mut self, res: Res, dst: Option<&Var>, [h, cap, op]: [Operand; 3]) -> R<()> {
+    fn hook_recorded(
+        &mut self,
+        res: Res,
+        dst: Option<&Var>,
+        subject: Option<Operand>,
+        [h, cap, op]: [Operand; 3],
+    ) -> R<()> {
         let zero = Operand::Int(0);
         let (kind, a, b) = match (res, dst) {
             (Res::Unit, _) => (0, zero.clone(), zero),
@@ -301,6 +341,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             (Res::Str, Some(d)) => (3, Operand::Local(d.locals[0]), zero),
             (Res::Bytes, Some(d)) => (11, Operand::Local(d.locals[0]), zero),
+            (Res::Fill, _) => (11, subject.expect("`fill_bytes` has its buffer"), zero),
+            (Res::Handler, _) => (12, zero.clone(), zero),
             (Res::Instant | Res::Mono, Some(d)) => (
                 if res == Res::Instant { 5 } else { 6 },
                 Operand::Local(d.locals[1]),

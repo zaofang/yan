@@ -120,6 +120,9 @@ impl Replay {
             return Ok(Err(diverged(task, index, expected, got)));
         }
         *next += 1;
+        if tracewire::is_handler_op(id) {
+            return Ok(Ok(Value::Unit));
+        }
         match tracewire::from_outcome(&e.result) {
             Ok(Ok(Value::List(xs))) if id == STD_FS_LIST_DIR => Ok(Ok(Value::List(
                 xs.iter()
@@ -143,7 +146,15 @@ impl Interp<'_> {
         task: &[usize],
         args: i128,
     ) -> R<Result<Value, Value>> {
-        self.replays[handler].step(id, task, args)
+        let r = self.replays[handler].step(id, task, args)?;
+        // A derived handler replays from the same trace, so its own operations are fed too.
+        Ok(match r {
+            Ok(_) if tracewire::is_handler_op(id) => Ok(Value::Data {
+                name: HANDLER.into(),
+                fields: vec![("id".into(), Value::Int(handler as i128))],
+            }),
+            r => r,
+        })
     }
 }
 
