@@ -5,7 +5,7 @@
   (`check_visible`), `crates/yan-interp/src/meta.rs` (`declared`), `crates/yan-yn/src/lower.rs`
   (`ExprKind::Reflect`), against 3.5 (R1069, R1134), 10.4 and `std.meta` in 17 (R939, R941), RFC 0051 D2 and RFC 0084 D3.
   Issue #1968; blocks E264 in #1957; parent #825 item 1.
-- Rows: pending (numbered in the implementation PRs, one per stage)
+- Rows: D1 R1151, R1152 (stage 1a), R1159 to R1164 (stage 1b); the rest pending (numbered in the implementation PRs, one per stage)
 
 ## Summary
 
@@ -64,7 +64,7 @@ Options weighed:
    a breaking change for every package.
 
 - Decision: accepted, option 1 (Antonio, "Accept all", cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
-- Row: pending
+- Row: R1151, R1152, R1159 to R1164; code E290
 
 ### D2: one visibility predicate
 

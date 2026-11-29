@@ -16611,6 +16611,25 @@
    ]
   },
   {
+   "path": "yir/fail/e100_modifier_on_variant_field.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1163"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 8,
+     "col": 26
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e141_yield_in_fn.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -18310,6 +18329,25 @@
    }
   },
   {
+   "path": "semver/add_private_record_field",
+   "kind": "semver",
+   "milestone": "M2a",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1164"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": "R1164",
+    "bump": "patch",
+    "note": "a record field that is not pub is outside the exported API: adding one and retyping one are not breaking"
+   }
+  },
+  {
    "path": "semver/add_record_field",
    "kind": "semver",
    "milestone": "M2a",
@@ -19925,6 +19963,213 @@
    }
   },
   {
+   "path": "pkg/e290_evolve_private_field_from_sibling",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1159"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1159",
+    "note": "an update names the fields it sets: evolve of a private field of a sibling module's record is E290",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:4:19"
+   }
+  },
+  {
+   "path": "pkg/e290_impl_in_another_module",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1162"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1162",
+    "note": "access is by module, never by type: an impl for a record written in another module does not name the record's private fields",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:6:30"
+   }
+  },
+  {
+   "path": "pkg/e290_pattern_names_hidden_field",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1161"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1161",
+    "note": "a pattern names the fields it matches, by keyword or by position: one that reaches a field not visible at the site is E290",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yn:2:3"
+   }
+  },
+  {
+   "path": "pkg/e290_pkg_field_from_dependent",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1159"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1159",
+    "note": "a pkg field is named in its package only: a dependent that reads it gets E290, and reads the pub field beside it",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:5:20"
+   }
+  },
+  {
+   "path": "pkg/e290_private_field_assigned_from_sibling",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1159"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1159",
+    "note": "assignment names a field as a read does: writing a private field of a sibling module's record is E290",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:4:7"
+   }
+  },
+  {
+   "path": "pkg/e290_private_field_from_sibling",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1159"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1159",
+    "note": "a field with no modifier is named in the module that declares its record only: a sibling that reads it gets E290, which proposes pkg or pub; the pkg field beside it is read",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:4:20"
+   }
+  },
+  {
+   "path": "pkg/e290_private_newtype_value_from_sibling",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1163"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1163",
+    "note": "a newtype's value has the newtype's visibility: a private newtype that a pkg function hands to a sibling module is not unwrapped there",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:4:20"
+   }
+  },
+  {
+   "path": "pkg/e290_pub_field_of_private_record",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1159"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1159",
+    "note": "a field is reachable only where its record is: a pub field of a private record, whose value a pkg function returns, is not named from a sibling module",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:3:20"
+   }
+  },
+  {
+   "path": "pkg/e290_record_literal_with_hidden_field",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1160"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1160",
+    "note": "a record literal names every field of the record, a field with a default included: a module that cannot see one cannot build the record and calls the function its module offers",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:3:9"
+   }
+  },
+  {
    "path": "pkg/e314_dep_lib_missing_from_intermediate_ceiling",
    "kind": "pkg",
    "milestone": "M1",
@@ -20521,6 +20766,27 @@
    }
   },
   {
+   "path": "pkg/field_visibility_pkg_in_package_pub_from_dependent",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1159"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1159",
+    "note": "a pkg field is read, assigned and updated by every module of its package in either surface, a pub field also by a dependent, and a private field by its own module, whose functions the others call",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
    "path": "pkg/layout_sibling_file_and_directory",
    "kind": "pkg",
    "milestone": "M1",
@@ -20631,6 +20897,27 @@
    }
   },
   {
+   "path": "pkg/pattern_leaves_hidden_field_out",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1161"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1161",
+    "note": "a pattern on a record with a field not visible at the site leaves it out: with .. in Yan, and by naming only the visible fields in Yan Agent",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
    "path": "pkg/pkg_visibility_shared_in_package",
    "kind": "pkg",
    "milestone": "M1",
@@ -20732,6 +21019,28 @@
     "command": [
      "test",
      "--gate"
+    ]
+   }
+  },
+  {
+   "path": "pkg/pub_record_private_field_names_pkg_type",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5",
+    "20.6"
+   ],
+   "rows": [
+    "R1164"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5, 20.6",
+    "rows": "R1164",
+    "note": "a field that is not pub is outside the exported API, so R1134 binds only the pub fields of a pub record: a private field of a pub record may have a pkg type",
+    "command": [
+     "check"
     ]
    }
   },
@@ -20927,6 +21236,27 @@
     "note": "yan toolchain reports no error when the installed toolchain meets the package's yan requirement",
     "command": [
      "toolchain"
+    ]
+   }
+  },
+  {
+   "path": "pkg/variant_field_and_newtype_value_follow_their_type",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1163"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1163",
+    "note": "a variant field has the visibility of its sum and a newtype's value that of the newtype: a sibling module builds, matches and unwraps a pkg sum and a pkg newtype with no field modifier anywhere",
+    "command": [
+     "check"
     ]
    }
   },

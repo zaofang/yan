@@ -1,0 +1,5 @@
+pub def main() -> None uses io:
+    r = lib.req(1)
+    io.print(str(r.n))
+    io.print(str(lib.tries(r)))
+    io.print(str(r.retries))

@@ -1,0 +1,9 @@
+trait Sized:
+    def size(self: Self) -> int: ...
+
+impl Sized for shapes.Rect:
+    def size(self: Self) -> int:
+        return self.w * self.h
+
+pub def main() -> None uses io:
+    io.print(str(shapes.make(3).size()))

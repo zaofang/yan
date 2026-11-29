@@ -1,0 +1,6 @@
+spec = "3.5"
+rows = "R1162"
+note = "access is by module, never by type: an impl for a record written in another module does not name the record's private fields"
+command = ["check"]
+code = "E290"
+at = "src/main.yag:6:30"

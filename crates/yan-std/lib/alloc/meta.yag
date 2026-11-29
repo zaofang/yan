@@ -4,88 +4,88 @@ on it needs a wildcard arm."""
 
 @since("1.0")
 pub class Annotation:
-    name: str
+    pub name: str
 
 @since("1.0")
 pub class Layout:
-    size: int
-    align: int
+    pub size: int
+    pub align: int
 
 @since("1.0")
 pub class FieldInfo:
-    name: str
-    ty: Type
-    public: bool
-    annotations: list[Annotation]
+    pub name: str
+    pub ty: Type
+    pub public: bool
+    pub annotations: list[Annotation]
 
 @since("1.0")
 pub class RecordInfo:
-    name: str
-    params: list[Type]
-    fields: list[FieldInfo]
-    annotations: list[Annotation]
-    layout: Layout | None
+    pub name: str
+    pub params: list[Type]
+    pub fields: list[FieldInfo]
+    pub annotations: list[Annotation]
+    pub layout: Layout | None
 
 @since("1.0")
 pub class VariantInfo:
-    name: str
-    fields: list[FieldInfo]
+    pub name: str
+    pub fields: list[FieldInfo]
 
 @since("1.0")
 pub class SumInfo:
-    name: str
-    params: list[Type]
-    variants: list[VariantInfo]
-    annotations: list[Annotation]
-    layout: Layout | None
+    pub name: str
+    pub params: list[Type]
+    pub variants: list[VariantInfo]
+    pub annotations: list[Annotation]
+    pub layout: Layout | None
 
 @since("1.0")
 pub class NewtypeInfo:
-    name: str
-    inner: Type
-    annotations: list[Annotation]
+    pub name: str
+    pub inner: Type
+    pub annotations: list[Annotation]
 
 @since("1.0")
 pub class ScalarInfo:
-    name: str
-    bits: int
-    signed: bool
-    float: bool
+    pub name: str
+    pub bits: int
+    pub signed: bool
+    pub float: bool
 
 @since("1.0")
 pub class FnInfo:
-    params: list[Type]
-    ret: Type
-    fails: list[Type]
-    uses: list[str]
+    pub params: list[Type]
+    pub ret: Type
+    pub fails: list[Type]
+    pub uses: list[str]
 
 @since("1.0")
 pub type Axis = Positional(size: int) | Variable(name: str) | Labelled(label: Type)
 
 @since("1.0")
 pub class ArrayInfo:
-    elem: Type
-    axes: list[Axis]
+    pub elem: Type
+    pub axes: list[Axis]
 
 @since("1.0")
 pub class ViewInfo:
-    elem: Type
-    mutable: bool
+    pub elem: Type
+    pub mutable: bool
 
 @since("1.0")
 pub class MethodInfo:
-    name: str
-    sig: FnInfo
+    pub name: str
+    pub sig: FnInfo
 
 @since("1.0")
 pub class TraitInfo:
-    name: str
-    methods: list[MethodInfo]
+    pub name: str
+    pub methods: list[MethodInfo]
 
 @since("1.0")
 pub class BuiltinInfo:
-    name: str
-    args: list[Type]
+    pub name: str
+    pub args: list[Type]
 
 @since("1.0")
 @non_exhaustive
@@ -113,15 +113,15 @@ pub type Subject = Type(ty: Type) | Fn(sig: FnInfo)
 
 @since("1.0")
 pub class DeclInfo:
-    name: str
-    module: str
-    subject: Subject
+    pub name: str
+    pub module: str
+    pub subject: Subject
 
 @since("1.0")
 pub class Decl:
     """An item an attribute function adds (10.4, RFC 0104 D3). Opaque: built by `type_item`,
     `const_item` and `derived_impl` only."""
-    kind: str
+    pub kind: str
 
 @intrinsic
 @since("1.0")

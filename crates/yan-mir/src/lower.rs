@@ -1383,7 +1383,7 @@ mod selftest {
         );
         let (m, _) = yan_core::parse(
             "t.yir",
-            "module t\nsum T { Leaf, Node { pub l: T } }\nfn main() -> Unit {\n let t: T = Leaf\n ret ()\n}\n",
+            "module t\nsum T { Leaf, Node { l: T } }\nfn main() -> Unit {\n let t: T = Leaf\n ret ()\n}\n",
         );
         // A recurrence in the type's own slots is boxed (5.1).
         lower(&m.unwrap()).expect("a boxed recurrence lowers");
@@ -1426,7 +1426,7 @@ mod selftest {
 
     #[test]
     fn a_binder_under_a_sum_variant_moves_its_field() {
-        let src = "module t\nsum S { A { pub s: Str, pub t: Str }, B { pub u: Str } }\nfn main() -> Unit {\n let v: S = A { s: \"x\", t: \"y\" }\n match v {\n  A { s: x, t: y } => {\n   let w: Str = move y\n  }\n  B { u: z } => {\n   let w: Str = move z\n  }\n }\n ret ()\n}\n";
+        let src = "module t\nsum S { A { s: Str, t: Str }, B { u: Str } }\nfn main() -> Unit {\n let v: S = A { s: \"x\", t: \"y\" }\n match v {\n  A { s: x, t: y } => {\n   let w: Str = move y\n  }\n  B { u: z } => {\n   let w: Str = move z\n  }\n }\n ret ()\n}\n";
         let m = moves(src);
         assert_eq!(m.len(), 2, "{m:?}");
         assert_eq!(m, [[Loc::Local(2)], [Loc::Local(3)]]);
@@ -1518,7 +1518,7 @@ mod selftest {
     fn splits_sums_into_a_tag_and_variant_slots() {
         let (m, d) = yan_core::parse(
             "t.yir",
-            "module t\nsum S { A { pub x: i64 }, B { pub y: f64, pub z: bool }, C }\n\
+            "module t\nsum S { A { x: i64 }, B { y: f64, z: bool }, C }\n\
              fn main() -> Unit {\n let s: S = B { y: 1.0, z: true }\n ret ()\n}\n",
         );
         assert!(d.is_empty(), "{d:?}");

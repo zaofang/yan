@@ -492,6 +492,9 @@ impl Lower<'_, '_, '_> {
         args: &[j::Arg],
         at: Span,
     ) -> R<Rhs> {
+        if sum.is_none_or(|s| s == name) {
+            self.name_all_fields(name, at);
+        }
         let before = self.cx.marks.len();
         let Some(vals) = self.args(ps, None, args, at)? else {
             return Ok(Rhs::Atom(Atom::Lit(Literal::Unit, at)));

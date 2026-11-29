@@ -1826,8 +1826,9 @@ impl Lower<'_> {
                         let mut out = Vec::new();
                         for a in args {
                             if matches!(a, PPat::Rest) {
+                                // A pattern on another module's record names only what it writes.
                                 let Some(fields) = self.ctors.get(&path[path.len() - 1]) else {
-                                    return unsupported("`..` on a constructor declared elsewhere");
+                                    continue;
                                 };
                                 let positional =
                                     args.iter().filter(|a| matches!(a, PPat::Pos(_))).count();

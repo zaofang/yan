@@ -464,7 +464,12 @@ fn check(
     if let Some(module) = module {
         qualify(&mut out, module);
         // D4: what an application adds has its declaration's visibility.
-        if cx.links.hidden.contains(qualified) {
+        let hidden = cx
+            .links
+            .homes
+            .get(qualified)
+            .is_some_and(|d| !crate::package::visible(d.vis, &d.home, &Default::default()));
+        if hidden {
             let refs: Vec<(String, Span)> = cx
                 .links
                 .unwritten

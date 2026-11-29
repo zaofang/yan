@@ -6,11 +6,11 @@ pub type CsvReason = Syntax(msg: str) | Header(msg: str) | Mismatch(expected: st
 @since("1.0")
 pub class CsvError:
     """A rejected document: `line` and `col` start at 1 and `col` counts chars; `row` 1 is the first data row and 0 the header."""
-    line: int
-    col: int
-    row: int
-    column: str
-    reason: CsvReason
+    pub line: int
+    pub col: int
+    pub row: int
+    pub column: str
+    pub reason: CsvReason
 
 @intrinsic
 @since("1.0")

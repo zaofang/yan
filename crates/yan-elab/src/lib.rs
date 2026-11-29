@@ -272,6 +272,8 @@ pub(crate) struct Globals {
     /// Subscript inlinings so far, to stop a recursive one.
     pub sub_n: std::cell::Cell<u32>,
     pub records: HashMap<String, Vec<Field>>,
+    /// Where the package linker found each record and function, and its declared visibility.
+    pub homes: package::Homes,
     /// Leading positional-only fields per record (R437).
     pub record_positional: HashMap<String, usize>,
     pub sums: HashMap<String, Vec<(String, Vec<Field>)>>,
@@ -803,6 +805,7 @@ pub fn elaborate_pkg(
         protocols: expanded.protocols,
         endpoints: expanded.endpoints,
         broken: expanded.broken,
+        homes: std::mem::take(&mut cx.links.homes),
         ..Globals::default()
     };
     let std_sums = stdlib::sums(&mut g, m)?;
