@@ -1,8 +1,8 @@
 # 0104: Attribute functions, `DeclInfo` and `Decl`
 
-- Status: draft
+- Status: accepted
 - Research: #1969 (decision issue), found under #1957; the compile-time study behind R130 to R144 (docs/research, 2026-10-31)
-- Rows: filled in when accepted
+- Rows: pending
 
 ## Summary
 
@@ -20,8 +20,8 @@ Options weighed:
 2. `DeclInfo` as its own sum with a full copy of the declaration (`Record(fields: ...)`, `Fn(params: ...)`). A second representation of type shape that must track `TypeInfo` forever.
 3. `DeclInfo` is `Type` alone. Smallest, but functions have no `Type` handle for a declaration and the name and module are lost.
 
-- Decision:
-- Row:
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
+- Row: pending
 
 ### D2: attribute arguments are further parameters of the function
 
@@ -33,8 +33,8 @@ Options weighed:
 2. `DeclInfo.args`, a list of untyped constant values. Needs a dynamic constant type that stage 0 does not have, and moves checking into each author's code.
 3. No arguments. Every variant of an attribute becomes its own function.
 
-- Decision:
-- Row:
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
+- Row: pending
 
 ### D3: `Decl` is an opaque stage-0 value with three constructors
 
@@ -54,8 +54,8 @@ Options weighed:
 
 Consequence of the recommendation: an attribute function's argument cannot reach a `derived` body. Per-type or per-field configuration of the generated impl goes in typed annotations, which the body reads through `info`. Elaboration on main instantiates only the std traits' `derived` bodies (`crates/yan-elab/src/decorators.rs`); user traits with a `derived` body are a prerequisite for `derived_impl` on anything but a std trait.
 
-- Decision:
-- Row:
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
+- Row: pending
 
 ### D4: one stage-0 call per application, on the declaration as written
 
@@ -72,8 +72,8 @@ Options weighed:
 2. Sequential: each attribute sees the outputs of those above it. Lets attributes compose, but makes order significant and invalidates every later application's cache when an earlier one changes.
 3. Grant the attribute function the annotated module's access. Convenient for the author, but applying a third-party attribute would then expose private fields to code outside the module, which is the widening E264 exists to stop.
 
-- Decision:
-- Row:
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
+- Row: pending
 
 ### D5: what E266 rejects
 
@@ -91,15 +91,15 @@ Options weighed:
 2. Drop rule 2 and allow an impl for any type the orphan rule accepts. An attribute on `A` could then give `B` an impl, which the reader of `B` cannot find from `B`.
 3. Report rule 1 as E265. One code fewer to test, but the diagnostic would say "name taken" for what 10.4 calls a rewrite.
 
-- Decision:
-- Row:
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
+- Row: pending
 
 ### D6: surfaces
 
 Yan Core and Yan define attribute functions with `@attribute` on a function (L5). Yan Agent applies them and cannot define one (E283), as 10.4 and 14 already say. The Yan Meta form `attr name(d: DeclInfo) := body` (RFC 0001 S2, RFC 0029) lowers to the same function and stays in that lab track; nothing here changes it.
 
-- Decision:
-- Row:
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEKnJ1kVawqpBdckf1bm5HyV, 2026-11-29)
+- Row: pending
 
 ## Spec changes
 

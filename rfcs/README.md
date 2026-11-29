@@ -126,4 +126,4 @@ conformance case in the same PR set.
 | [0100](0100-yan-x-and-toolchain.md) | `yan x` tool entry points and `yan toolchain` at M1 | accepted | R1140, R1141 |
 | [0101](0101-output-only-capability-marker.md) | The `@output_only` capability marker | accepted | pending |
 | [0102](0102-replay-live-capability-handles.md) | `replay(..., live:)` names capability handles | accepted | pending |
-| [0104](0104-attribute-functions-and-declinfo.md) | Attribute functions, `DeclInfo` and `Decl` | draft | |
+| [0104](0104-attribute-functions-and-declinfo.md) | Attribute functions, `DeclInfo` and `Decl` | accepted | pending |
