@@ -1,0 +1,5 @@
+pub def main() -> None uses io:
+    r = lib.req(1)
+    r.n = 2
+    s = evolve(r, n=3)
+    io.print(str(s.n + lib.tries(r)))

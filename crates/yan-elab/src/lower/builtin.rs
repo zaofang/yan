@@ -198,6 +198,7 @@ impl Lower<'_, '_, '_> {
                         self.err_near("E203", a.span, msg, name, names);
                         continue;
                     };
+                    self.name_field(r, name, a.span);
                     let (x, xt) = self.atom(e, Some(ft))?;
                     if self.bits_record(&t).is_some() {
                         let place = Place {

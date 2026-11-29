@@ -7,7 +7,7 @@
 @derive(Wire)
 pub class Node:
     """A node (R403): its id, shown as 32 hex digits."""
-    id: str
+    pub id: str
 
 @since("1.0")
 pub type Placement = Local() | On(node: Node) | Spread() | ByKey(key: bytes) | Near(node: Node)

@@ -2440,3 +2440,33 @@ sections = "10.4, 17.3, 25"
 rows = "R1158"
 topic = "attribute arguments are the parameters after `DeclInfo`: `@f(args)` calls `f(d, args)` at stage 0, checked as any call, defaults included; a function marked `@attribute` that is not `Fn(DeclInfo, ...) -> List[Decl]` is E288 (RFC 0104 D2)"
 sections = "10.4, 25"
+
+[[entry]]
+rows = "R1159"
+topic = "field visibility: R1069 holds for record fields, a field with no modifier named only in the module that declares its record, `pkg` in its package, `pub` also by dependents, capped by its record's visibility; a read, an assignment or `&`, a literal, an `evolve` update and a pattern each name a field, and naming one that is not visible is E290 (RFC 0103 D1, #2016)"
+sections = "3.5, 25"
+
+[[entry]]
+rows = "R1160"
+topic = "a record literal names every field of its record, a field with a default included, so a module that cannot see one cannot build the record (RFC 0103 D1.1, #2016)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1161"
+topic = "a pattern names the fields it matches, by name or by position; on a record with a field not visible at the site it leaves that field out, with `..` in Yan and by naming the others in Yan Agent, and a pattern that reaches it is E290 (RFC 0103 D1.2, #2016)"
+sections = "3.5, 20.6"
+
+[[entry]]
+rows = "R1162"
+topic = "field access is by module, never by type: an `impl` for `T` written in another module does not name the private fields of `T` (RFC 0103 D1.3, #2016)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1163"
+topic = "a field of a sum variant has the visibility of its sum and takes no modifier in Yan Core either (E100); the `value` of a newtype has the visibility of the newtype; a tuple has no field visibility (RFC 0103 D1.4, #2016)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1164"
+topic = "a record field that is not `pub` is outside the exported API: adding, removing or retyping one is a patch, and R1134 binds only the `pub` fields of a `pub` record (RFC 0103 D1.5, #2016)"
+sections = "3.5, 20.6"

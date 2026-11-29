@@ -593,7 +593,11 @@ impl Lower<'_, '_, '_> {
                     .zip(targs.iter().cloned())
                     .collect();
                 match self.g.records[r].iter().find(|fd| fd.name == *f) {
-                    Some(fd) => fd.ty.subst(&map),
+                    Some(fd) => {
+                        let ft = fd.ty.subst(&map);
+                        self.name_field(r, f, fsp);
+                        ft
+                    }
                     None => {
                         let names = self.g.records[r].iter().map(|fd| fd.name.as_str());
                         let msg = format!("`{r}` has no field `{f}`");
@@ -604,7 +608,11 @@ impl Lower<'_, '_, '_> {
             }
             Ty::Data(r) if self.g.records.contains_key(r) => {
                 match self.g.records[r].iter().find(|fd| fd.name == *f) {
-                    Some(fd) => fd.ty.clone(),
+                    Some(fd) => {
+                        let ft = fd.ty.clone();
+                        self.name_field(r, f, fsp);
+                        ft
+                    }
                     None => {
                         let names = self.g.records[r].iter().map(|fd| fd.name.as_str());
                         let msg = format!("`{r}` has no field `{f}`");

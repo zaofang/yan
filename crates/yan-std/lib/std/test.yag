@@ -67,38 +67,38 @@ pub def fake_crypto_rand(data: bytes) -> std.crypto_rand.CryptoRand: ...
 @since("1.0")
 pub class TraceEntry:
     """One recorded capability operation (7.6, R305); `task` is its task path, indices joined by `.`."""
-    task: str
-    index: int
-    capability: str
-    op: str
-    args: int
-    result: bytes
+    pub task: str
+    pub index: int
+    pub capability: str
+    pub op: str
+    pub args: int
+    pub result: bytes
 
 @since("1.0")
 pub class TraceHeader:
     """What a trace was recorded under: the toolchain minor (a trace replays on the minor that wrote it), each `capability=handler` binding an operation ran under, and the seeds of the seeded handlers."""
-    toolchain: str
-    bindings: list[str]
-    seeds: list[int]
+    pub toolchain: str
+    pub bindings: list[str]
+    pub seeds: list[int]
 
 @since("1.0")
 pub class Trace:
     """A recorded run: its header and its entries in the order the operations ran. Each entry's `result` is the canonical `Wire` bytes of the outcome."""
-    header: TraceHeader
-    entries: list[TraceEntry]
+    pub header: TraceHeader
+    pub entries: list[TraceEntry]
 
 @since("1.0")
 pub class ReplayDiverged:
     """A replayed operation differs from the next recorded one (7.6, R305)."""
-    task: str
-    index: int
-    expected: str
-    got: str
+    pub task: str
+    pub index: int
+    pub expected: str
+    pub got: str
 
 @since("1.0")
 pub class Recorder:
     """The recording of the current run, begun by `record()`."""
-    id: int
+    pub id: int
 
 @intrinsic
 @since("1.0")

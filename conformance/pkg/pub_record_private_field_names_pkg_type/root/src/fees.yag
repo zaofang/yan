@@ -1,0 +1,12 @@
+pkg class Table:
+    pkg rows: int
+
+pub class Fee:
+    pub bps: int
+    table: Table
+
+pub def fee(n: int) -> Fee:
+    return Fee(bps=n, table=Table(rows=2))
+
+pub def scaled(f: Fee) -> int:
+    return f.bps * f.table.rows

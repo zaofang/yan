@@ -1,0 +1,1 @@
+package: Package = Package(name="@conf/e290_pkg_field_from_dependent", version="1.0.0", yan="1.x", platform="cli", edition="next", capabilities=["io"], members=["lib"], dependencies={"lib": "@t/lib 1.0"})
