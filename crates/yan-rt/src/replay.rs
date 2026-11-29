@@ -234,9 +234,23 @@ pub extern "C" fn yan_rt_rec_start() -> i64 {
     0
 }
 
-/// `yan run --record`: records from the start of the run.
-pub fn record_run() {
+static RECORD_TO: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+extern "C" fn write_record() {
+    if let Some(path) = RECORD_TO.get()
+        && let Err(e) = std::fs::write(path, record_file())
+    {
+        eprintln!("cannot write `{}`: {e}", path.display());
+    }
+}
+
+/// `yan run --record`: records from the start of the run and writes the trace to `path` when
+/// the process ends, however it ends (normal exit, `exit`, a panic's exit).
+pub fn record_run(path: std::path::PathBuf) {
     yan_rt_rec_start();
+    RECORD_TO.get_or_init(|| path);
+    // SAFETY: `write_record` is a plain `extern "C"` function with no arguments.
+    unsafe { libc::atexit(write_record) };
 }
 
 /// The trace file of the recording (7.6): header, then every entry of the root task.
