@@ -5,7 +5,7 @@
 
 module    = {modattr} [docstring] {item} ;
 modattr   = BOL "@@" path ["(" [args] ")"] NEWLINE ;
-item      = {decorator} (BOL ["pub"] (funcdef | classdef | typedef | traitdef | impldef | constdef | lemmadef)) ;
+item      = {decorator} (BOL ["pub" | "pkg"] (funcdef | classdef | typedef | traitdef | impldef | constdef | lemmadef)) ;
 decorator = BOL "@" path ["(" [args] ")"] NEWLINE ;
 docstring = BOL STRING NEWLINE ;
 

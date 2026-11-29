@@ -953,6 +953,7 @@ fn std_cx(module: &str) -> Cx<'static> {
         yn: false,
         // `core.ptr` names `Ptr`, a `core.ffi` type.
         ffi: module.ends_with("ptr"),
+        library: false,
         untrusted: false,
         previews: Vec::new(),
         diags: Vec::new(),

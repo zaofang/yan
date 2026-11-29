@@ -467,6 +467,15 @@ enum Edge {
     Punct,
 }
 
+/// Whether `e` is made only of word literals, such as `"pub"` or `("pub" | "pkg")`.
+fn word_lits(e: &Expr) -> bool {
+    match e {
+        Expr::Lit(l) => l.starts_with(|c: char| c.is_ascii_alphabetic()),
+        Expr::Alt(v) | Expr::Seq(v) => !v.is_empty() && v.iter().all(word_lits),
+        _ => false,
+    }
+}
+
 fn first_of<'a>(
     e: &'a Expr,
     known: &HashMap<&'a str, (HashSet<Edge>, bool)>,
@@ -720,6 +729,19 @@ impl<'a> Gbnf<'a> {
                 _ => {}
             }
             let mut s = self.render(e, d, viable)?;
+            if let Expr::Opt(x) = e
+                && word_lits(x)
+            {
+                // The separator belongs inside the option: absent, nothing precedes the next symbol.
+                let inner = self.render(x, d, viable)?;
+                let sep = if self.word_next(&items[i + 1..]) {
+                    "sp"
+                } else {
+                    "ws"
+                };
+                out.push(format!("({inner} {sep})?"));
+                continue;
+            }
             let spaced = match e {
                 Expr::Lit(l) => Some(l.starts_with(|c: char| c.is_ascii_alphabetic())),
                 Expr::Term(
