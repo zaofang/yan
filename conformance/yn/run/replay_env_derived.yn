@@ -1,0 +1,26 @@
+-- spec: 7.6
+-- rows: R305
+-- note: recorded env.secret, env.local_zone and env.only replay as the same presence, zone and attenuated reads on both backends; a secret's content is not recorded
+-- stdout:
+-- true false Europe/Lisbon 2 None
+-- true false Europe/Lisbon 2 None
+
+main() uses io, env =
+  with env = fake_env(args: [], vars: {"TOKEN": "t", "A": "1", "B": "2"}, zone: TimeZone("Europe/Lisbon"))
+    r = record()
+    s1 = env.secret("TOKEN")
+    s2 = env.secret("NOPE")
+    z1 = env.local_zone()
+    with env = env.only(vars: ["A", "B"])
+      n1 = env.vars().len()
+      c1 = env.var("TOKEN")
+      t = trace(r)
+      io.print("\(s1 != None) \(s2 != None) \(z1) \(n1) \(c1)")
+      with env = replay(t)
+        s3 = env.secret("TOKEN")
+        s4 = env.secret("NOPE")
+        z2 = env.local_zone()
+        with env = env.only(vars: ["A", "B"])
+          n2 = env.vars().len()
+          c2 = env.var("TOKEN")
+          io.print("\(s3 != None) \(s4 != None) \(z2) \(n2) \(c2)")

@@ -15527,6 +15527,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_env_derived.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "true false Europe/Lisbon 2 None\ntrue false Europe/Lisbon 2 None\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/stage0/ffi/extern_scalar_calls.yn",
    "kind": "run",
    "milestone": "M3",
