@@ -500,7 +500,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1161 | a pattern names the fields it matches, by name or by position; on a record with a field not visible at the site it leaves that field out, with `..` in Yan and by naming the others in Yan Agent, and a pattern that reaches it is E290 (RFC 0103 D1.2, #2016) | 3.5, 20.6 |
 | R1162 | field access is by module, never by type: an `impl` for `T` written in another module does not name the private fields of `T` (RFC 0103 D1.3, #2016) | 3.5 |
 | R1163 | a field of a sum variant has the visibility of its sum and takes no modifier in Yan Core either (E100); the `value` of a newtype has the visibility of the newtype; a tuple has no field visibility (RFC 0103 D1.4, #2016) | 3.5 |
-| R1164 | a record field that is not `pub` is outside the exported API: adding, removing or retyping one is a patch, and R1134 binds only the `pub` fields of a `pub` record (RFC 0103 D1.5, #2016) | 3.5, 20.6 |
+| R1164 | a record field that is not `pub` is outside the exported API: adding, removing or retyping one is a patch, the first one aside (R1165), and R1134 binds only the `pub` fields of a `pub` record (RFC 0103 D1.5, #2016) | 3.5, 20.6 |
+| R1165 | adding a field that is not `pub` to a `pub` record all of whose fields were `pub` is major, with or without a default or `@non_exhaustive`: a literal names every field (R1160), so dependents lose the record's literal; later fields that are not `pub` stay a patch (amends RFC 0103 D1.5, lead decision 2026-11-29, #2026) | 20.6 |
 
 <!-- /rows -->
 

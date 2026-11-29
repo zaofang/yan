@@ -18284,6 +18284,25 @@
    }
   },
   {
+   "path": "semver/add_first_private_record_field",
+   "kind": "semver",
+   "milestone": "M2a",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1165"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": "R1165",
+    "bump": "major",
+    "note": "the first field that is not pub, even with a default, takes the record's literal away from dependents: major, where a later one is a patch"
+   }
+  },
+  {
    "path": "semver/add_item",
    "kind": "semver",
    "milestone": "M2a",

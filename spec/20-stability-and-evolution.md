@@ -51,12 +51,13 @@ A package that builds and passes its tests on toolchain 1.a MUST build, pass and
 | become `nondet` or `@unordered` | major |
 | lose Send, Sync or Freeze | major |
 | add a sum variant or a `pub` record field (without `@non_exhaustive`) | major |
+| add a field that is not `pub` to a record all of whose fields were `pub`, with or without a default or `@non_exhaustive`: dependents lose its literal (R1165) | major |
 | add a field without default to a `Wire` type | major |
 | change an exported C layout or export signature | major |
 | bump a public dependency's major | major |
 | add a method to a trait without a default | major |
 | add an item or module | minor |
-| add, remove or retype a record field that is not `pub` (R1164) | patch |
+| add, remove or retype a record field that is not `pub`, other than the first one (R1164) | patch |
 | add a sum variant or record field to a `@non_exhaustive` type | minor |
 | add a parameter with default; add a trait method with a default | minor |
 | remove a capability from `uses`; shrink a `fail` union | minor |
