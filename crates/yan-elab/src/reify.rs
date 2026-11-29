@@ -71,8 +71,12 @@ fn key(path: &[String], args: &[j::Arg]) -> R<String> {
     Ok(format!("{}({})", path.join("."), parts.join(",")))
 }
 
+/// The names in `s`: each word, and each dotted run of words, which is how an item copied from
+/// another module is named.
 fn words(s: &str) -> impl Iterator<Item = &str> {
-    s.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    s.split(move |c: char| !(word(c) || c == '.'))
+        .flat_map(move |run| std::iter::once(run).chain(run.split('.')))
         .filter(|w| !w.is_empty())
 }
 
@@ -578,7 +582,11 @@ pub(crate) fn surface(m: &j::Module, cx: &mut Cx) {
     if cx.yn {
         return;
     }
-    for it in &m.items {
+    for it in m
+        .items
+        .iter()
+        .filter(|it| it.span.line < crate::package::PULLED)
+    {
         if let j::ItemKind::Func(f) = &it.kind
             && type_fn(m, std::slice::from_ref(&f.name)).is_some()
         {
