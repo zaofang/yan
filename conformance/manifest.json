@@ -1988,6 +1988,40 @@
    ]
   },
   {
+   "path": "yag/fail/failure/e310_closure_fail_in_non_failing_caller.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E310",
+     "line": 17,
+     "col": 28
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/failure/e310_closure_fail_other_type.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E310",
+     "line": 20,
+     "col": 28
+    }
+   ]
+  },
+  {
    "path": "yag/fail/failure/e310_missing_from.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -7916,6 +7950,19 @@
    "flags": [],
    "expect": [],
    "stdout": "15 1\nTrue True True\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/failure/closure_fail_transparent.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "4 -2\n",
    "exit": 0
   },
   {
