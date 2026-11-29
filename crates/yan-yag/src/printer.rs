@@ -837,8 +837,14 @@ impl Printer {
 
 fn field(f: &Field) -> String {
     match &f.default {
-        Some(e) => format!("{}: {} = {}", f.name, ty(&f.ty), expr(e, 0)),
-        None => format!("{}: {}", f.name, ty(&f.ty)),
+        Some(e) => format!(
+            "{}{}: {} = {}",
+            f.vis.prefix(),
+            f.name,
+            ty(&f.ty),
+            expr(e, 0)
+        ),
+        None => format!("{}{}: {}", f.vis.prefix(), f.name, ty(&f.ty)),
     }
 }
 

@@ -701,6 +701,7 @@ fn fields(g: &Globals, it: &j::Item, item: &str, tr: &str, cx: &mut Cx) {
                 Some(ps) => {
                     let map: Vec<_> = ps.iter().map(|p| (p.clone(), Ty::Int)).collect();
                     probe = crate::Field {
+                        vis: f.vis,
                         name: f.name.clone(),
                         ty: f.ty.subst(&map),
                         ty_span: f.ty_span,
@@ -738,6 +739,7 @@ pub(crate) fn instance(g: &Globals, sum: &str, args: &[Ty], span: Span, cx: &mut
         }
         for (p, t) in ps.iter().zip(args) {
             let f = crate::Field {
+                vis: j::Vis::Private,
                 name: p.clone(),
                 ty: t.clone(),
                 ty_span: span,

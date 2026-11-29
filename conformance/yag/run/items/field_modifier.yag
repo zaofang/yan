@@ -1,0 +1,20 @@
+# spec: 14.1
+# rows: R1151, R1152
+# stdout:
+# ACME 7
+# 3
+
+class Pos:
+    pub sym: str
+    pkg qty: int = 0
+    note: str = ""
+
+class Flags:
+    pkg: int
+    pub on: bool
+
+pub def main() uses io:
+    p = Pos(sym="ACME", qty=7)
+    f = Flags(pkg=3, on=True)
+    io.print(f"{p.sym} {p.qty}")
+    io.print(f"{f.pkg}")

@@ -415,6 +415,20 @@
    "expect": []
   },
   {
+   "path": "yag/pass/syntax/field_modifier.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "13.2",
+    "14.1"
+   ],
+   "rows": [
+    "R1151"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/pass/syntax/soft_keyword_next_token.yag",
    "kind": "pass",
    "milestone": "M1",
@@ -5225,6 +5239,25 @@
    ]
   },
   {
+   "path": "yag/fail/syntax/e100_variant_field_modifier.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.2"
+   ],
+   "rows": [
+    "R1151"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 5,
+     "col": 21
+    }
+   ]
+  },
+  {
    "path": "yag/fail/syntax/e101_and_or_mix.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -8129,6 +8162,22 @@
    "flags": [],
    "expect": [],
    "stdout": "hi!\nnone\nTrue\nJust(value=['x', 'y'])\nJust(value=Just(value=3))\nP(a='k', b=Just(value='v'))\nkv\n7:seven\n0:none\nseven!\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/items/field_modifier.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1151",
+    "R1152"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "ACME 7\n3\n",
    "exit": 0
   },
   {
@@ -12304,6 +12353,20 @@
    "expect": []
   },
   {
+   "path": "yn/pass/syntax/field_modifier.yn",
+   "kind": "pass",
+   "milestone": "M3",
+   "spec": [
+    "15.2",
+    "15.3"
+   ],
+   "rows": [
+    "R1151"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yn/pass/types/records_sums_aliases.yn",
    "kind": "pass",
    "milestone": "M3",
@@ -14713,6 +14776,25 @@
    ]
   },
   {
+   "path": "yn/fail/syntax/e100_record_type_field_modifier.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "15.2"
+   ],
+   "rows": [
+    "R1151"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 5,
+     "col": 8
+    }
+   ]
+  },
+  {
    "path": "yn/fail/syntax/e100_unexpected_token.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14728,6 +14810,25 @@
      "code": "E100",
      "line": 5,
      "col": 17
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/syntax/e100_variant_field_modifier.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "15.2"
+   ],
+   "rows": [
+    "R1151"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 5,
+     "col": 21
     }
    ]
   },
@@ -15459,6 +15560,22 @@
    "flags": [],
    "expect": [],
    "stdout": "out\n7\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/field_modifier.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "15.3"
+   ],
+   "rows": [
+    "R1151",
+    "R1152"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "ACME 7\n3\n",
    "exit": 0
   },
   {
@@ -20717,6 +20834,66 @@
    "expect": [],
    "expect_toml": {
     "spec": "15.4"
+   }
+  },
+  {
+   "path": "view/field_vis_yag_to_yir",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1152"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "14.1",
+    "rows": [
+     "R1152"
+    ],
+    "as": "yir"
+   }
+  },
+  {
+   "path": "view/field_vis_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [
+    "R1152"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "rows": [
+     "R1152"
+    ],
+    "as": "yn"
+   }
+  },
+  {
+   "path": "view/field_vis_yn_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [
+    "R1152"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "rows": [
+     "R1152"
+    ],
+    "as": "yag"
    }
   },
   {

@@ -1,0 +1,7 @@
+class Pos:
+    pub sym: str
+    pkg qty: int
+    note: str
+
+def qty(p: Pos) -> int:
+    return p.qty

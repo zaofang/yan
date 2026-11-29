@@ -702,6 +702,7 @@ impl Lower<'_> {
     fn field(&mut self, f: &Field) -> R<h::Field> {
         Ok(h::Field {
             decorators: f.attrs.iter().map(|a| self.attr(a)).collect::<R<_>>()?,
+            vis: f.vis,
             name: f.name.clone(),
             ty: self.ty(&f.ty)?,
             ty_span: f.ty.span,
