@@ -1,0 +1,4 @@
+spec = "10.4"
+rows = "R942"
+note = "a module applies a type function of a sibling module, `type X = m.f(args)`, and names the type it reifies"
+command = ["check"]

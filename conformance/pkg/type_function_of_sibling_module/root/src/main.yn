@@ -1,0 +1,8 @@
+type Point = { x: int }
+
+type Twin = shapes.mirror(Point)
+
+total(m: Twin) -> int = m.x2
+
+main() uses io =
+  io.print("\(total(Mirror(x2: 3)))")

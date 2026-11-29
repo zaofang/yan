@@ -1,0 +1,6 @@
+spec = "10.4"
+rows = "R942"
+note = "applying a private type function of a sibling module is E287 at the alias"
+command = ["check"]
+code = "E287"
+at = "src/main.yn:3:6"
