@@ -1151,7 +1151,17 @@ impl<'a> Linker<'a> {
                 fail.iter_mut().for_each(|t| self.ty(t));
             }
             j::Type::Dyn { args, .. } => self.targs(args),
-            j::Type::Call { args, .. } => {
+            j::Type::Call { path, args } => {
+                // `m.f(args)` applies the type function `f` of module `m`, copied in under
+                // that name as any function is.
+                if let Some((module, [item])) = self.split(path)
+                    && module != self.env.this
+                {
+                    self.check_visible(&module, &item.clone(), self.site);
+                    self.used.insert(module.clone());
+                    self.need(&module, item);
+                    *path = vec![format!("{module}.{item}")];
+                }
                 for a in args {
                     self.arg(a);
                 }
