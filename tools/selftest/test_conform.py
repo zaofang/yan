@@ -80,13 +80,14 @@ class Fake:
     seen_session: list[str] = field(default_factory=list)
 
     cli_result: tuple[str, int] = ("", 0)
+    cli_stderr: str = ""
     cli_writes: dict[str, str] = field(default_factory=dict)
 
-    def cli(self, workdir: Path, args: list[str]) -> tuple[str, int]:
+    def cli(self, workdir: Path, args: list[str]) -> tuple[str, str, int]:
         self.seen_args.append(args)
         for rel, text in self.cli_writes.items():
             (workdir / rel).write_text(text)
-        return self.cli_result
+        return self.cli_result[0], self.cli_stderr, self.cli_result[1]
 
     seen_servers: list[str] = field(default_factory=list)
 

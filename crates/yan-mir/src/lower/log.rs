@@ -4,7 +4,7 @@ use super::*;
 
 impl<'a, 'm> Fn<'a, 'm> {
     /// A `Level` as its rank: a variant name, or the tag of a value.
-    fn level(&mut self, a: &y::Atom) -> R<Operand> {
+    pub(super) fn level(&mut self, a: &y::Atom) -> R<Operand> {
         if let y::Atom::Name(n, _) = a
             && !self.names.contains_key(n)
             && let Some(rank) = ["DebugLevel", "InfoLevel", "WarnLevel", "ErrorLevel"]

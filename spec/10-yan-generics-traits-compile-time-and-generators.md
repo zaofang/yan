@@ -68,6 +68,7 @@ Generators are the only control handlers. A generator (Yan L5 `gen name(params) 
 | `@weak` | weak import, gives `Option[fn ...]` (12.8) | L6 |
 | `@capability` | the trait may appear in `uses` | L2 |
 | `@splittable` | capability splits per `par` branch | L3 |
+| `@output_only` | every operation of the capability trait returns `None` and declares no `fail`; the capability may run live under `replay` (7.6, R1148); an operation that returns a value or declares `fail` is E338 (R1149) | L3 |
 | `@shared` | capability is used by concurrent branches at once, by let access (7.1) | L3 |
 | `@linear` | values must be consumed exactly once by a `sink` function such as `close` (E412), except on a path already propagating a failure, where the handler's release intrinsic frees them (R443) | L4 |
 | `@non_exhaustive` | outside the package, matches need a wildcard and literals and destructuring need `..` (20.6) | L1 |

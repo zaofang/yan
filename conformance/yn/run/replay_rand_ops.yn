@@ -1,0 +1,20 @@
+-- spec: 7.6
+-- rows: R305
+-- note: recorded below, range, bool and next_f64 draws are replayed as the same values on both backends
+-- stdout:
+-- True True True True
+
+main() uses io, rand =
+  with rand = seeded(7)
+    r = record()
+    a = rand.below(100)
+    b = rand.range(5, 10)
+    c = rand.bool()
+    d = rand.next_f64()
+    t = trace(r)
+    with rand = replay(t)
+      a2 = rand.below(100)
+      b2 = rand.range(5, 10)
+      c2 = rand.bool()
+      d2 = rand.next_f64()
+      io.print("\(a == a2) \(b == b2) \(c == c2) \(d == d2)")

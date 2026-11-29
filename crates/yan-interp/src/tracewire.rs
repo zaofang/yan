@@ -1,0 +1,243 @@
+//! The `Value` side of the trace codec (7.6, R305): a capability result or argument as a `Dyn`.
+//! The schemas, the digest and the file are `yan_rt::tracewire`, which native code shares.
+
+use std::rc::Rc;
+
+use yan_rt::tracewire::*;
+use yan_rt::wire::Val;
+use yan_std::registry::{Id, id::*};
+
+use super::{Key, Value};
+
+fn items(xs: impl Iterator<Item = Val>) -> Vec<Val> {
+    xs.collect()
+}
+
+fn nanos(n: i128, kind: usize) -> Val {
+    match i64::try_from(n) {
+        Ok(n) => Val::Variant(kind, vec![Val::Int(n)]),
+        Err(_) => Val::Variant(OPAQUE, vec![Val::Str("time beyond 64 bits".into())]),
+    }
+}
+
+pub(crate) fn to_dyn(v: &Value) -> Val {
+    let opaque = |k: &str| Val::Variant(OPAQUE, vec![Val::Str(k.into())]);
+    match v {
+        Value::Unit => Val::Variant(UNIT, vec![]),
+        Value::Bool(b) => Val::Variant(BOOL, vec![Val::Bool(*b)]),
+        Value::Int(i) => match i64::try_from(*i) {
+            Ok(n) => Val::Variant(INT, vec![Val::Int(n)]),
+            Err(_) => Val::Variant(WIDE, vec![Val::Str(i.to_string())]),
+        },
+        Value::Float(f) => Val::Variant(FLOAT, vec![Val::Float(*f)]),
+        Value::Char(c) => Val::Variant(CHAR, vec![Val::Char(*c)]),
+        // A path is recorded as its text; `fs.list_dir` replay restores the `Path`.
+        Value::Str(s) | Value::Path(s) => Val::Variant(STR, vec![Val::Str(s.to_string())]),
+        Value::Bytes(b) => Val::Variant(BYTES, vec![Val::Bytes(b.to_vec())]),
+        Value::List(xs) => Val::Variant(LIST, vec![Val::List(items(xs.iter().map(to_dyn)))]),
+        Value::Tuple(xs) => Val::Variant(TUPLE, vec![Val::List(items(xs.iter().map(to_dyn)))]),
+        Value::Set(xs) => {
+            Val::Variant(SET, vec![Val::List(items(xs.iter().map(|k| to_dyn(&k.0))))])
+        }
+        Value::Dict(d) => Val::Variant(
+            DICT,
+            vec![Val::List(items(
+                d.iter()
+                    .map(|(k, v)| Val::Tuple(vec![to_dyn(&k.0), to_dyn(v)])),
+            ))],
+        ),
+        Value::Data { name, fields } => Val::Variant(
+            DATA,
+            vec![
+                Val::Str(name.to_string()),
+                Val::List(items(fields.iter().map(|(n, v)| {
+                    Val::Tuple(vec![Val::Str(n.to_string()), to_dyn(v)])
+                }))),
+            ],
+        ),
+        Value::Secret(_) => Val::Variant(SECRET, vec![]),
+        // A zone is recorded as its ID; `env.local_zone` replay restores it.
+        Value::Zone(z) => Val::Variant(STR, vec![Val::Str(z.id().to_owned())]),
+        Value::Duration(n) => nanos(*n, DURATION),
+        Value::Instant(n) => nanos(*n, INSTANT),
+        Value::Mono(n) => nanos(*n, MONO),
+        Value::Cap(_) => opaque("capability"),
+        Value::Closure(_) => opaque("closure"),
+        Value::Iter(_) => opaque("iterator"),
+        _ => opaque("value"),
+    }
+}
+
+/// The recorded outcome of an operation: its value, or the failure it returned.
+pub(crate) fn outcome(r: &Result<Value, Value>) -> Vec<u8> {
+    match r {
+        Ok(v) => yan_rt::tracewire::outcome(true, to_dyn(v)),
+        Err(v) => yan_rt::tracewire::outcome(false, to_dyn(v)),
+    }
+}
+
+/// The operations whose result is a handler: it has no recorded form, only the kind.
+pub(crate) fn is_handler_op(id: Id) -> bool {
+    matches!(id, STD_RAND_SPLIT | STD_LOG_SPAN | STD_ENV_ONLY)
+}
+
+/// The recorded result of a handler operation; replay hands back the replay handler instead.
+pub(crate) fn handler_outcome() -> Vec<u8> {
+    yan_rt::tracewire::outcome(true, Val::Variant(OPAQUE, vec![Val::Str("handler".into())]))
+}
+
+fn str_of(v: &Val) -> Option<&str> {
+    match v {
+        Val::Str(s) => Some(s),
+        _ => None,
+    }
+}
+
+fn from_dyn(v: Val) -> Option<Value> {
+    let Val::Variant(k, mut f) = v else {
+        return None;
+    };
+    let list = |v: Val| match v {
+        Val::List(xs) => Some(xs),
+        _ => None,
+    };
+    let one = |f: &mut Vec<Val>| (!f.is_empty()).then(|| f.remove(0));
+    Some(match k {
+        UNIT => Value::Unit,
+        BOOL => match one(&mut f)? {
+            Val::Bool(b) => Value::Bool(b),
+            _ => return None,
+        },
+        INT => match one(&mut f)? {
+            Val::Int(n) => Value::Int(n.into()),
+            _ => return None,
+        },
+        FLOAT => match one(&mut f)? {
+            Val::Float(x) => Value::Float(x),
+            _ => return None,
+        },
+        CHAR => match one(&mut f)? {
+            Val::Char(c) => Value::Char(c),
+            _ => return None,
+        },
+        STR => Value::Str(str_of(&one(&mut f)?)?.into()),
+        BYTES => match one(&mut f)? {
+            Val::Bytes(b) => Value::Bytes(b.into()),
+            _ => return None,
+        },
+        LIST => Value::List(
+            list(one(&mut f)?)?
+                .into_iter()
+                .map(from_dyn)
+                .collect::<Option<_>>()?,
+        ),
+        TUPLE => Value::Tuple(
+            list(one(&mut f)?)?
+                .into_iter()
+                .map(from_dyn)
+                .collect::<Option<_>>()?,
+        ),
+        SET => Value::Set(
+            list(one(&mut f)?)?
+                .into_iter()
+                .map(|x| from_dyn(x).map(Key))
+                .collect::<Option<_>>()?,
+        ),
+        DICT => Value::Dict(
+            list(one(&mut f)?)?
+                .into_iter()
+                .map(|p| match p {
+                    Val::Tuple(mut p) if p.len() == 2 => {
+                        let v = from_dyn(p.pop()?)?;
+                        Some((Key(from_dyn(p.pop()?)?), v))
+                    }
+                    _ => None,
+                })
+                .collect::<Option<_>>()?,
+        ),
+        DATA => {
+            let name = str_of(&one(&mut f)?)?.to_owned();
+            let fields = list(one(&mut f)?)?
+                .into_iter()
+                .map(|p| match p {
+                    Val::Tuple(mut p) if p.len() == 2 => {
+                        let v = from_dyn(p.pop()?)?;
+                        Some((str_of(&p[0])?.into(), v))
+                    }
+                    _ => None,
+                })
+                .collect::<Option<_>>()?;
+            Value::Data {
+                name: name.as_str().into(),
+                fields,
+            }
+        }
+        SECRET => Value::Secret(Rc::new(Value::Unit)),
+        WIDE => Value::Int(str_of(&one(&mut f)?)?.parse().ok()?),
+        DURATION | INSTANT | MONO => {
+            let Val::Int(n) = one(&mut f)? else {
+                return None;
+            };
+            match k {
+                DURATION => Value::Duration(n.into()),
+                INSTANT => Value::Instant(n.into()),
+                _ => Value::Mono(n.into()),
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// What a recorded result decodes to; `Err` names a result that cannot be fed back.
+pub(crate) fn from_outcome(bytes: &[u8]) -> Result<Result<Value, Value>, String> {
+    let (ok, v) = yan_rt::tracewire::from_outcome(bytes)
+        .ok_or_else(|| "a result that is not canonical Wire bytes".to_owned())?;
+    let v = from_dyn(v).ok_or("a result with no recorded form (an opaque value)".to_owned())?;
+    Ok(if ok { Ok(v) } else { Err(v) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn data(name: &str, fields: Vec<(&str, Value)>) -> Value {
+        Value::Data {
+            name: name.into(),
+            fields: fields.into_iter().map(|(n, v)| (n.into(), v)).collect(),
+        }
+    }
+
+    #[test]
+    fn an_outcome_decodes_to_the_value_it_encoded() {
+        let ok = Ok(Value::Tuple(vec![
+            Value::Int(-3),
+            Value::Int(i128::MAX),
+            Value::Str("a".into()),
+            Value::List(vec![Value::Bool(true), Value::Unit]),
+            data("Some", vec![("value", Value::Float(1.5))]),
+            Value::Duration(7),
+        ]));
+        assert_eq!(from_outcome(&outcome(&ok)), Ok(ok));
+        let fail = Err(data("Closed", vec![]));
+        assert_eq!(from_outcome(&outcome(&fail)), Ok(fail));
+    }
+
+    #[test]
+    fn equal_results_give_equal_bytes() {
+        let r = Ok(data("P", vec![("x", Value::Float(f64::NAN))]));
+        assert_eq!(outcome(&r), outcome(&r.clone()));
+    }
+
+    #[test]
+    fn a_secret_is_recorded_without_its_content() {
+        let r = Ok(Value::Secret(Rc::new(Value::Str("hunter2".into()))));
+        let bytes = outcome(&r);
+        assert!(!bytes.windows(7).any(|w| w == b"hunter2"));
+    }
+
+    #[test]
+    fn a_value_with_no_recorded_form_cannot_be_fed_back() {
+        let r = Ok(Value::Cap("fs".into()));
+        assert!(from_outcome(&outcome(&r)).is_err());
+    }
+}

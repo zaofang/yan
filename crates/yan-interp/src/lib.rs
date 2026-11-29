@@ -35,6 +35,7 @@ mod keyed;
 mod log;
 mod math;
 mod meta;
+mod metrics;
 mod native;
 mod net;
 mod once;
@@ -43,7 +44,9 @@ mod prelude;
 mod proc;
 mod ptr;
 mod rand;
+mod record;
 mod regex;
+mod replay;
 mod scope;
 mod simcheck;
 mod simfault;
@@ -55,6 +58,7 @@ mod supervise;
 mod sync;
 mod time;
 mod toolchain;
+mod tracewire;
 mod vm;
 
 pub const EXIT_FAILURE: i32 = 1;
@@ -293,6 +297,8 @@ fn stage0_here(m: &Module, f: &str, limits: Limits) -> R<Stage0> {
             nodes: Vec::new(),
             placed: None,
             sim: None,
+            rec: None,
+            replays: Vec::new(),
             pct: None,
             monitors: Vec::new(),
             groups: Vec::new(),
@@ -468,6 +474,10 @@ pub(crate) struct Interp<'o> {
     placed: Option<usize>,
     /// The `sim` handler last built: nodes, faults, seed and the clock at its binding (RFC 0063 D3).
     sim: Option<Value>,
+    /// The operations `record()` is logging, none until it is called (7.6, R305).
+    rec: Option<record::Rec>,
+    /// Each `replay(trace)` handler, by handler (7.6, R305).
+    replays: Vec<replay::Replay>,
     /// The PCT scheduler last built, which chooses the next task of a `par concurrent` (R999).
     pct: Option<yan_rt::pct::Pct>,
     /// Each monitored actor, the channel its `Down` goes to and the node of the watcher (RFC 0063 D7).
@@ -639,6 +649,32 @@ pub fn run(m: &Module, out: &mut dyn Write) -> R<i32> {
 /// [`run`] with the program arguments `env.args()` returns.
 pub fn run_with(m: &Module, out: &mut dyn Write, args: Vec<String>) -> R<i32> {
     run_reporting(m, out, args).map(|(status, _)| status)
+}
+
+/// [`run_reporting`], also returning the trace file of the run (7.6, R305): the header and every
+/// capability operation with its result, as `Wire` bytes. Written even when `main` fails.
+pub fn run_recording(
+    m: &Module,
+    out: &mut dyn Write,
+    args: Vec<String>,
+) -> (R<(i32, Option<String>)>, Vec<u8>) {
+    let mut code = None;
+    let mut trace = Vec::new();
+    let r = entry(
+        m,
+        "main",
+        out,
+        None,
+        args,
+        &mut 0,
+        Mode::Record(&mut trace),
+        &mut code,
+    )
+    .map(|r| match r {
+        Ok(_) => (0, None),
+        Err(v) => (code.unwrap_or(EXIT_FAILURE), Some(prelude::show(&v, false))),
+    });
+    (r, trace)
 }
 
 /// [`run_with`], also giving the shown failure value when `main` failed.
@@ -831,6 +867,8 @@ fn tool_schema(m: &Module, f: &str) -> Option<serde_json::Value> {
 /// What `entry` runs: a program or test, a toolchain query, or a served tool call.
 enum Mode<'a> {
     Run,
+    /// Run `main` recording every capability operation; the trace file is written to the buffer.
+    Record(&'a mut Vec<u8>),
     Query(&'a dyn Host),
     Tool(ToolCall),
 }
@@ -866,10 +904,11 @@ fn entry(
     mode: Mode,
     exit: &mut Option<i32>,
 ) -> R<Result<Value, Value>> {
-    let (host, tool) = match mode {
-        Mode::Run => (None, None),
-        Mode::Query(h) => (Some(h), None),
-        Mode::Tool(t) => (None, Some(t)),
+    let (host, tool, record) = match mode {
+        Mode::Run => (None, None, None),
+        Mode::Record(buf) => (None, None, Some(buf)),
+        Mode::Query(h) => (Some(h), None, None),
+        Mode::Tool(t) => (None, Some(t), None),
     };
     let program = compile::compile(m);
     let methods = program.methods.clone();
@@ -934,6 +973,8 @@ fn entry(
         nodes: Vec::new(),
         placed: None,
         sim: None,
+        rec: record.is_some().then(record::Rec::default),
+        replays: Vec::new(),
         pct: None,
         monitors: Vec::new(),
         groups: Vec::new(),
@@ -978,6 +1019,9 @@ fn entry(
     }
     let r = vm.call(code, args);
     *spent += vm.steps();
+    if let (Some(buf), Some(rec)) = (record, &vm.it.rec) {
+        *buf = rec.file();
+    }
     let r = r?.0;
     // A failing `main` exits with the `code` of its error's `Exit` impl (8.1, R430).
     if let (Err(Value::Data { name, .. }), true) = (&r, f == "main")

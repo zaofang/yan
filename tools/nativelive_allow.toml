@@ -1,2 +1,10 @@
 # Programs that leak runtime blocks on native today (#1500). Each entry needs the issue that owns
 # the fix; an entry that no longer leaks fails tools/nativelive.py as stale, so the list only shrinks.
+
+[[allow]]
+program = "conformance/yn/run/replay_diverged.yn"
+issue = "#1984"
+
+[[allow]]
+program = "conformance/yn/run/replay_task_diverged.yn"
+issue = "#1984"

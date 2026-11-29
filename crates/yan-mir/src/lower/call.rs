@@ -74,6 +74,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         let Some(id) = registry::id(&name) else {
             return unsupported(format!("call of `{name}`"));
         };
+        if self.hooked_call(id, c, dst.clone())? {
+            return Ok(());
+        }
         let args = Self::value_args(c)?;
         if [
             id::STD_ITER_OPS_DONE,
@@ -119,6 +122,12 @@ impl<'a, 'm> Fn<'a, 'm> {
             return Ok(());
         }
         if self.log_call(id, c, dst.clone())? {
+            return Ok(());
+        }
+        if self.metrics_call(id, c, dst.clone())? {
+            return Ok(());
+        }
+        if self.replay_call(id, c, dst.clone())? {
             return Ok(());
         }
         if self.time_call(id, c, dst.clone())? {
@@ -327,6 +336,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
         if super::ptr::PTR_IDS.contains(&id) {
             return self.ptr_call(id, c, dst);
+        }
+        if super::crypto_rand::CRYPTO_RAND_IDS.contains(&id) {
+            return self.crypto_rand_call(id, c, dst);
         }
         if super::rand::RAND_IDS.contains(&id) {
             return self.rand_call(id, c, dst);

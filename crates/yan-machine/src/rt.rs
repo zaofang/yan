@@ -734,6 +734,20 @@ impl Machine<'_> {
                 a[1].int() == 1,
             ))),
             RtFn::RandNext => Val::I(i128::from(yan_rt::rand::next(a[0].int() as i64) as i64)),
+            RtFn::CryptoFill => {
+                if !yan_rt::crypto_rand::fill_bytes(self.bytes_mut(a[0])?) {
+                    return Err(Stop::Panic("crypto_rand"));
+                }
+                Val::U
+            }
+            RtFn::CryptoBytes => {
+                let n = usize::try_from(a[0].int() as i64).map_err(|_| Stop::Panic("value"))?;
+                let mut buf = vec![0u8; n];
+                if !yan_rt::crypto_rand::fill_bytes(&mut buf) {
+                    return Err(Stop::Panic("crypto_rand"));
+                }
+                self.new_bytes(buf)
+            }
             RtFn::RandF64 => Val::F(yan_rt::rand::f64_from(
                 yan_rt::rand::next(a[0].int() as i64),
             )),
@@ -1139,6 +1153,31 @@ impl Machine<'_> {
                 let fields = self.log_fields(a[3])?;
                 yan_rt::loghandler::event(a[0].int() as u64, a[1].int() as i64, &msg, &fields);
                 Val::U
+            }
+            // The machine neither records nor replays: every hooked operation runs live.
+            RtFn::HookBegin => Val::I(0),
+            RtFn::HookArg | RtFn::HookEnd | RtFn::HookEndF | RtFn::HookRefuse | RtFn::HookFill => {
+                Val::U
+            }
+            RtFn::MetricsCounter => {
+                let name = self.str_of(a[1].addr())?;
+                yan_rt::metricshandler::record(
+                    a[0].int() as i64,
+                    yan_rt::metricshandler::COUNTER,
+                    &name,
+                    &(a[2].int() as i64).to_string(),
+                );
+                Val::I(0)
+            }
+            RtFn::MetricsFloat => {
+                let name = self.str_of(a[2].addr())?;
+                yan_rt::metricshandler::record(
+                    a[0].int() as i64,
+                    a[1].int() as i64,
+                    &name,
+                    &format!("{:?}", a[3].float()),
+                );
+                Val::I(0)
             }
             RtFn::StrEq => Val::B(self.str_of(a[0].addr())? == self.str_of(a[1].addr())?),
             RtFn::StrFree => {

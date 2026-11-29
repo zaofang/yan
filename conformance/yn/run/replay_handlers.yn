@@ -1,0 +1,46 @@
+-- spec: 7.6, 7.1, 17.3
+-- rows: R305
+-- note: rand.split and log.span record as handlers and replay as the replay handler, so the child's own operations replay too; fill_bytes records its buffer and replay restores it, on both backends
+-- stdout:
+-- rand:split rand:below
+-- True
+-- level=info msg=parsed span=load k=v
+-- log:span log:event
+-- True
+-- crypto_rand:fill_bytes
+-- True 4
+
+
+
+main() uses io, rand, log, crypto_rand =
+  with rand = seeded(7)
+    r = record()
+    var x = 0
+    with rand = rand.split(3)
+      x = rand.below(1000)
+    t = trace(r)
+    io.print(" ".join(t.entries.map(e -> "\(e.capability):\(e.op)")))
+    with rand = replay(t)
+      var y = 0
+      with rand = rand.split(3)
+        y = rand.below(1000)
+      io.print("\(x == y)")
+  with log = log_stdout()
+    r = record()
+    with log = log.span("load", k: "v")
+      log.event(InfoLevel(), "parsed", [])
+    t = trace(r)
+    io.print(" ".join(t.entries.map(e -> "\(e.capability):\(e.op)")))
+    with log = replay(t)
+      with log = log.span("load", k: "v")
+        log.event(InfoLevel(), "parsed", [])
+      io.print("True")
+  r = record()
+  var buf = bytearray.from_bytes(bytes.from_list([0, 0, 0, 0]))
+  crypto_rand.fill_bytes(&buf)
+  t = trace(r)
+  io.print(" ".join(t.entries.map(e -> "\(e.capability):\(e.op)")))
+  with crypto_rand = replay(t)
+    var buf2 = bytearray.from_bytes(bytes.from_list([0, 0, 0, 0]))
+    crypto_rand.fill_bytes(&buf2)
+    io.print("\(buf == buf2) \(buf2.len())")

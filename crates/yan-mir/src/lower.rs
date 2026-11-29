@@ -15,17 +15,20 @@ mod collections;
 mod compare;
 mod consts;
 mod contracts;
+mod crypto_rand;
 mod deadline;
 mod encoding;
 mod entry;
 mod env;
 mod error;
 mod extern_call;
+mod hook;
 mod iter;
 mod jsonvalue;
 mod knot;
 mod log;
 mod math;
+mod metrics;
 mod moves;
 mod mutex;
 mod once;
@@ -37,6 +40,7 @@ mod proc;
 mod ptr;
 mod rand;
 mod regex;
+mod replay;
 mod scope;
 mod sets;
 mod shape;
@@ -360,9 +364,12 @@ fn handler_cap(p: &y::Param) -> Option<(&str, &'static str)> {
         y::Param::Cap { name, ty } if ty.path == ["Rand"] => Some((name, "Rand")),
         y::Param::Cap { name, ty } if ty.path == ["Fs"] => Some((name, "Fs")),
         y::Param::Cap { name, ty } if ty.path == ["Log"] => Some((name, "Log")),
+        y::Param::Cap { name, ty } if ty.path == ["Metrics"] => Some((name, "Metrics")),
         y::Param::Cap { name, ty } if ty.path == ["Env"] => Some((name, "Env")),
         y::Param::Cap { name, ty } if ty.path == ["Time"] => Some((name, "Time")),
         y::Param::Cap { name, ty } if ty.path == ["Proc"] => Some((name, "Proc")),
+        y::Param::Cap { name, ty } if ty.path == ["Io"] => Some((name, "Io")),
+        y::Param::Cap { name, ty } if ty.path == ["CryptoRand"] => Some((name, "CryptoRand")),
         _ => None,
     }
 }
@@ -671,6 +678,8 @@ struct Fn<'a, 'm> {
     /// The names of `Rand` handlers, which a `par` splits per branch.
     rands: Vec<String>,
     /// Whether the codec rejected a value of the call through `Remote` being made (`cluster.rs`).
+    /// Set while a hooked capability operation lowers its live path (`hook.rs`).
+    hooking: bool,
     mismatch: Option<Local>,
 }
 
@@ -713,6 +722,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             shields: 0,
             os_rand: Vec::new(),
             rands: Vec::new(),
+            hooking: false,
             mismatch: None,
         }
     }
@@ -1093,7 +1103,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             ) => Ty::Bool,
             (ScalarOp::AddChecked | ScalarOp::SubChecked | ScalarOp::MulChecked, _) => I64,
             (ScalarOp::Add, _) => Ty::F64,
-            (ScalarOp::FloorDiv | ScalarOp::Shr, _) => I64,
+            (ScalarOp::FloorDiv | ScalarOp::Shr | ScalarOp::CtSelect, _) => I64,
             _ => unreachable!("only used for these"),
         };
         let d = self.local(out);
@@ -1303,11 +1313,10 @@ impl<'a, 'm> Fn<'a, 'm> {
         for (p, n) in caps.zip(given) {
             match handler_cap(p) {
                 // An unbound `Fs`, `Log` or `Env` is the ambient one.
-                Some((_, "Fs" | "Log" | "Env" | "Time" | "Proc"))
-                    if !self.names.contains_key(n) =>
-                {
-                    out.push(Operand::Int(0))
-                }
+                Some((
+                    _,
+                    "Fs" | "Log" | "Metrics" | "Env" | "Time" | "Proc" | "Io" | "CryptoRand",
+                )) if !self.names.contains_key(n) => out.push(Operand::Int(0)),
                 Some(_) if def.path != ["main"] => out.extend(Self::ops(self.name(n)?)),
                 _ => {}
             }
