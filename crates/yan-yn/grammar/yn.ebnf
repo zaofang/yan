@@ -7,7 +7,7 @@ module    = {modattr} {item} ;
 modattr   = BOL "@@" NAME ["(" [args] ")"] NEWLINE ;
 item      = {attr} BOL ["pub"] (["unsafe"] fundef | gendef | subdef | lemmadef | typedef | traitdef | impldef | constdef | externdef)
           | BOL usedecl ;
-attr      = BOL "@" NAME ["(" [args] ")"] NEWLINE ;
+attr      = BOL "@" NAME {"." NAME} ["(" [args] ")"] NEWLINE ;
 usedecl   = "use" ["."] NAME {"." NAME} ["as" NAME] NEWLINE ;
 
 fundef    = sig "=" body ;

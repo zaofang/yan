@@ -1,6 +1,9 @@
-//! Attribute functions (10.4, RFC 0104): `@f(args)` on a declaration, where `f` is a function of
-//! this module marked `@attribute`. Each application runs once at stage 0 on the declaration as
-//! written; the items it returns join the module and are checked like written ones.
+//! Attribute functions (10.4, RFC 0104): `@f(args)` on a declaration, where `f` is a function
+//! marked `@attribute`, of this module or, as `@m.f`, of another (the package linker copies it in
+//! under that name). Each application runs once at stage 0 on the declaration as written; the
+//! items it returns join the declaration's module and are checked like written ones. An
+//! application on a declaration copied from another module runs here too, so what it adds exists
+//! where the copy does, under that module's name.
 
 use std::collections::HashSet;
 
@@ -9,6 +12,7 @@ use yan_diag::Span;
 use yan_hir as j;
 use yan_interp::{DeclOut, Stage0};
 
+use crate::package::{PULLED, is_attribute};
 use crate::{Cx, R, decorators, reify, unsupported};
 
 /// The built-in attributes of the 10.6 table: a reified type an attribute function returns may
@@ -46,10 +50,6 @@ const BUILTIN: &[&str] = &[
     "wire",
 ];
 
-fn is_attribute(it: &j::Item) -> bool {
-    matches!(it.kind, j::ItemKind::Func(_)) && it.decorators.iter().any(|d| d.path == ["attribute"])
-}
-
 fn named(t: &j::Type, name: &str) -> bool {
     matches!(t, j::Type::Named { path, args } if args.is_empty()
         && path.last().is_some_and(|p| p == name))
@@ -73,7 +73,8 @@ pub(crate) fn surface(m: &j::Module, cx: &mut Cx) {
     if cx.yn {
         return;
     }
-    for it in m.items.iter().filter(|it| is_attribute(it)) {
+    let own = |it: &&j::Item| is_attribute(it) && it.span.line < PULLED;
+    for it in m.items.iter().filter(own) {
         let name = it.kind.name();
         cx.err(
             "E283",
@@ -266,6 +267,65 @@ fn value_expr(v: &y::ConstVal, span: Span) -> R<j::Expr> {
     })
 }
 
+/// The module a copied declaration is from, and its name there; the linker names the copy
+/// `module.name`.
+fn written(it: &j::Item) -> (Option<&str>, &str) {
+    let name = it.kind.name();
+    match name.rsplit_once('.') {
+        Some((module, n)) if it.span.line >= PULLED => (Some(module), n),
+        _ => (None, name),
+    }
+}
+
+fn rename_types(t: &mut j::Type, made: &HashSet<String>, module: &str) {
+    if let j::Type::Named { path, args } = t {
+        if let [n] = path.as_slice()
+            && made.contains(n)
+        {
+            *path = vec![format!("{module}.{n}")];
+        }
+        for a in args {
+            if let j::TArg::Type(t) = a {
+                rename_types(t, made, module);
+            }
+        }
+    }
+}
+
+/// What an application on a declaration copied from `module` adds, under that module's name.
+fn qualify(a: &mut Added, module: &str) {
+    let made: HashSet<String> = a.items.iter().map(|i| i.kind.name().to_owned()).collect();
+    let q = |n: &mut String| *n = format!("{module}.{n}");
+    for it in &mut a.items {
+        match &mut it.kind {
+            j::ItemKind::Record(r) => {
+                q(&mut r.name);
+                for f in &mut r.fields {
+                    rename_types(&mut f.ty, &made, module);
+                }
+            }
+            j::ItemKind::Type(t) => {
+                q(&mut t.name);
+                if let j::TypeRhs::Sum(vs) = &mut t.rhs {
+                    for f in vs.iter_mut().flat_map(|v| &mut v.fields) {
+                        rename_types(&mut f.ty, &made, module);
+                    }
+                }
+            }
+            j::ItemKind::Const { name, ty, .. } => {
+                q(name);
+                rename_types(ty, &made, module);
+            }
+            _ => {}
+        }
+    }
+    for (ty, _) in &mut a.derives {
+        if made.contains(ty) {
+            q(ty);
+        }
+    }
+}
+
 fn strip(it: &mut j::Item, fns: &HashSet<String>) {
     it.decorators
         .retain(|d| !matches!(d.path.as_slice(), [n] if fns.contains(n)));
@@ -297,7 +357,8 @@ fn check(
     fns: &HashSet<String>,
     cx: &mut Cx,
 ) -> R<Option<Added>> {
-    let target = from.kind.name().to_owned();
+    let (module, target) = written(from);
+    let (qualified, target) = (from.kind.name(), target.to_owned());
     let is_type = !matches!(from.kind, j::ItemKind::Func(_));
     let before = cx.diags.len();
     let mut out = Added::default();
@@ -371,7 +432,7 @@ fn check(
         );
     }
     for (ty, tr) in &out.derives {
-        if !(made.contains(ty) || is_type && *ty == target) {
+        if !(made.contains(ty) || is_type && ty == qualified) {
             e266(
                 cx,
                 format!(
@@ -383,7 +444,14 @@ fn check(
     let taken: HashSet<String> = m.items.iter().flat_map(reify::names).collect();
     let mut seen = HashSet::new();
     for n in out.items.iter().flat_map(reify::names) {
-        if n != target && (taken.contains(&n) || !seen.insert(n.clone())) {
+        // A variant is a wire tag and keeps its bare name in every module.
+        let there = match module {
+            Some(module) if out.items.iter().any(|i| i.kind.name() == n) => {
+                format!("{module}.{n}")
+            }
+            _ => n.clone(),
+        };
+        if n != target && (taken.contains(&there) || !seen.insert(n.clone())) {
             cx.err(
                 "E265",
                 span,
@@ -392,16 +460,40 @@ fn check(
             );
         }
     }
-    Ok((cx.diags.len() == before).then_some(out))
+    let ok = cx.diags.len() == before;
+    if let Some(module) = module {
+        qualify(&mut out, module);
+        // D4: what an application adds has its declaration's visibility.
+        if cx.links.hidden.contains(qualified) {
+            let refs: Vec<(String, Span)> = cx
+                .links
+                .unwritten
+                .iter()
+                .filter(|(n, _)| out.items.iter().any(|i| i.kind.name() == n))
+                .cloned()
+                .collect();
+            for (n, at) in refs {
+                cx.err(
+                    "E287",
+                    at,
+                    &n,
+                    format!("`{n}` is added by `@{f}` on `{qualified}`, which this module cannot name; an added item has the visibility of its declaration"),
+                );
+            }
+        }
+    }
+    Ok(ok.then_some(out))
 }
 
 /// Run every application of an attribute function in `m` (D4) and add what they return.
 pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
     let mut fns: HashSet<String> = HashSet::new();
+    let mut marked: HashSet<String> = HashSet::new();
     for it in m.items.iter().filter(|it| is_attribute(it)) {
         let j::ItemKind::Func(f) = &it.kind else {
             continue;
         };
+        marked.insert(f.name.clone());
         if well_typed(f) {
             fns.insert(f.name.clone());
         } else {
@@ -417,13 +509,19 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
         }
     }
     if fns.is_empty() {
+        // An application of a function that is E288 has nothing to run.
+        for it in &mut m.items {
+            strip(it, &marked);
+        }
         return Ok(());
     }
-    let module = std::path::Path::new(cx.file)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("main")
-        .to_owned();
+    let this = cx.links.this.clone().unwrap_or_else(|| {
+        std::path::Path::new(cx.file)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("main")
+            .to_owned()
+    });
     let mut added: Vec<Added> = Vec::new();
     for at in 0..m.items.len() {
         let it = &m.items[at];
@@ -433,7 +531,8 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                 continue;
             }
             let span = decorators::decorator_span(it, k);
-            let name = it.kind.name().to_owned();
+            let (module, name) = written(it);
+            let (module, name) = (module.unwrap_or(&this).to_owned(), name.to_owned());
             let Some(subject) = subject(it, span).map_err(|u| u.at(span))? else {
                 cx.err(
                     "E289",
@@ -523,7 +622,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
         }
     }
     for it in &mut m.items {
-        strip(it, &fns);
+        strip(it, &marked);
     }
     for a in added {
         m.items.extend(a.items);
