@@ -112,6 +112,8 @@ mnemonics!(RtFn {
     HookOut = "hook_out",
     HookOutF = "hook_out_f",
     HookRefuse = "hook_refuse",
+    CryptoFill = "crypto_fill",
+    CryptoBytes = "crypto_bytes",
     Civil = "civil",
     CivilOut = "civil_out",
     CivilOutF = "civil_out_f",
@@ -461,7 +463,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 288, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 290, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

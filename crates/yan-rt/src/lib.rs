@@ -23,6 +23,7 @@ pub mod cli;
 #[allow(unsafe_code)]
 pub mod cluster;
 pub mod collections;
+#[allow(unsafe_code)]
 pub mod crypto_rand;
 pub mod csv;
 #[allow(unsafe_code)]
