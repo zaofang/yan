@@ -15693,6 +15693,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_env_derived.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True False Europe/Lisbon 2\nTrue False Europe/Lisbon 2\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/replay_env_ops.yn",
    "kind": "run",
    "milestone": "M3",
