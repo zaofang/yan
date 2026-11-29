@@ -50,6 +50,14 @@ def test_renumbering_moves_only_colliding_new_entries() -> None:
     assert renumbering(base, [*base, {"rows": "R4", "topic": "c"}]) == {}
 
 
+def test_renumbering_keeps_main_entries_main_reworded_after_merge() -> None:
+    old = [{"rows": "R1", "topic": "a"}, {"rows": "R2", "topic": "b"}]
+    base = [old[0], {"rows": "R2", "topic": "b, see R3"}, {"rows": "R3", "topic": "m"}]
+    head = [*old, {"rows": "R3", "topic": "mine"}]
+    assert renumbering(base, head) == {"R2": "R4", "R3": "R5"}
+    assert renumbering(base, head, old) == {"R3": "R4"}
+
+
 def test_code_map_agrees_with_spec_and_catalogue() -> None:
     assert code_map_errors() == []
 
