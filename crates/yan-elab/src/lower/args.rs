@@ -108,11 +108,7 @@ impl Lower<'_, '_, '_> {
                     ),
                 );
             } else {
-                self.lenient(
-                    "N49",
-                    sp,
-                    "positional arguments for parameters that share a type normalized to keywords",
-                );
+                self.lenient("N49", sp, &yan_diag::message("N49", &[]));
                 // A positional argument cannot follow a keyword one, so every later one is
                 // named too.
                 for (k, slot) in slots.iter_mut().enumerate().skip(first) {

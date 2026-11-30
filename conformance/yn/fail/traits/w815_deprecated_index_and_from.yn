@@ -1,0 +1,27 @@
+-- spec: 10.2, 20.5
+-- rows: R1239
+-- note: a use of a `@deprecated` `sub at` of an `impl Index[K]` and a `?` that calls a `@deprecated` `convert` of an `impl From[E]` are W815 naming the definition (RFC 0111, #2243 item 3)
+-- expect: W815 at 22:25
+-- expect: W815 at 26:15
+
+type Grid = { w: int }
+type Oops = { code: int }
+type Bad = { msg: str }
+
+impl Index[int] for Grid
+  @deprecated
+  sub at(self, k: int) -> int =
+    yield self.w + k
+
+impl From[Oops] for Bad
+  @deprecated
+  convert(e: Oops) -> Bad = Bad(msg: "\(e.code)")
+
+step(s: str) -> int fail Oops = s.parse_int() else fail Oops(code: 1)
+
+run() -> int fail Bad = step("7")?
+
+main() uses io =
+  let g = Grid(w: 1)
+  io.print("\(g[2])")
+  io.print("\(run() else 0)")

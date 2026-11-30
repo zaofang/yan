@@ -117,6 +117,8 @@ pub(crate) enum Value {
     Ptr(ptr::PtrVal),
     /// An `Arena` (4.7); the last drop of the value ends the arena's slots.
     Arena(Rc<ArenaToken>),
+    /// A `dyn Trait` value (R1004): the datum and the type whose impl its calls dispatch to.
+    Dyn(Rc<str>, Box<Value>),
 }
 
 /// Held by the arena value alone: dropping it marks the arena dead for every `Ref` into it.
@@ -1370,6 +1372,40 @@ mod selftest {
             Err(Stop::Limit(w)) => panic!("limit: {w}"),
         };
         (status, String::from_utf8(out).unwrap())
+    }
+
+    /// R1004: a call through a `dyn` value runs its type's method, an `inout` receiver goes back
+    /// into the box, and generic code runs at a `dyn` type.
+    #[test]
+    fn dyn_calls_dispatch_on_the_boxed_type() {
+        let (s, out) = run_src(
+            "\nrecord P { x: i64 }\nrecord Q { y: i64 }\n\ntrait Area {\n    fn area(let self: Self) -> i64\n    fn grow(inout self: Self) -> Unit\n}\n\nimpl Area for P {\n    fn area(let self: P) -> i64 {\n        let t: i64 = self.x\n        ret t\n    }\n    fn grow(inout self: P) -> Unit {\n        let x: i64 = self.x\n        let t: i64 = add_checked_i64(let x, let 1)\n        self.x = t\n        ret ()\n    }\n}\n\nimpl Area for Q {\n    fn area(let self: Q) -> i64 {\n        let y: i64 = self.y\n        let t: i64 = mul_checked_i64(let y, let 10)\n        ret t\n    }\n    fn grow(inout self: Q) -> Unit {\n        ret ()\n    }\n}\n\nfn total[T: Type is Area](let a: T) -> i64 {\n    let t: i64 = area(let a)\n    ret t\n}\n\nfn main(cap io: Io) -> Unit {\n    let p: P = P { x: 4 }\n    var d: dyn Area = dyn move p\n    grow(inout d)\n    let a: i64 = area(let d)\n    let s: Str = std.fmt.show[i64](let a)\n    std.io.print(cap io, let s)\n    let q: Q = Q { y: 2 }\n    let e: dyn Area = dyn move q\n    let b: i64 = total[dyn Area](let e)\n    let s2: Str = std.fmt.show[i64](let b)\n    std.io.print(cap io, let s2)\n    ret ()\n}\n",
+        );
+        assert_eq!(
+            (s, out.as_str()),
+            (
+                0, "5
+20
+"
+            )
+        );
+    }
+
+    /// A supertrait method through `dyn Sub`, and an upcast to `dyn Super` (RFC 0123 D2, D6).
+    #[test]
+    fn dyn_supertraits_and_upcasts() {
+        let (s, out) = run_src(
+            "\nrecord P { x: i64 }\n\ntrait Area {\n    fn area(let self: Self) -> i64\n}\n\ntrait Big is Area {\n    fn big(let self: Self) -> bool\n}\n\nimpl Area for P {\n    fn area(let self: P) -> i64 {\n        let t: i64 = self.x\n        ret t\n    }\n}\n\nimpl Big for P {\n    fn big(let self: P) -> bool {\n        ret true\n    }\n}\n\nfn main(cap io: Io) -> Unit {\n    let p: P = P { x: 7 }\n    let d: dyn Big = dyn move p\n    let a: i64 = area(let d)\n    let s: Str = std.fmt.show[i64](let a)\n    std.io.print(cap io, let s)\n    let u: dyn Area = dyn move d\n    let b: i64 = area(let u)\n    let s2: Str = std.fmt.show[i64](let b)\n    std.io.print(cap io, let s2)\n    std.io.print(cap io, let \"end\")\n    ret ()\n}\n",
+        );
+        assert_eq!(
+            (s, out.as_str()),
+            (
+                0, "7
+7
+end
+"
+            )
+        );
     }
 
     #[test]

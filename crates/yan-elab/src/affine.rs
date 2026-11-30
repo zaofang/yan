@@ -118,21 +118,30 @@ impl Prover<'_> {
         let (tile, claim) = (self.k.tile.len(), self.k.claim);
         for o in &self.k.operands {
             let msg = match &o.region {
-                Region::Elementwise if o.rank != tile => Some(format!(
-                    "`{}` has rank {} but the tile has rank {tile}; `elementwise` needs equal ranks",
-                    o.name, o.rank
+                Region::Elementwise if o.rank != tile => Some(yan_diag::message(
+                    "affine.rank_but_tile",
+                    &[
+                        ("name", &o.name.to_string()),
+                        ("rank", &o.rank.to_string()),
+                        ("tile", &tile.to_string()),
+                    ],
                 )),
                 Region::Rows { axis, .. } | Region::Cols { axis, .. }
                     if *axis >= tile || *axis >= o.rank =>
                 {
-                    Some(format!(
-                        "axis {axis} of `{}` is outside the tile (rank {tile}) or the operand (rank {})",
-                        o.name, o.rank
+                    Some(yan_diag::message(
+                        "affine.axis_outside_tile",
+                        &[
+                            ("axis", &axis.to_string()),
+                            ("name", &o.name.to_string()),
+                            ("tile", &tile.to_string()),
+                            ("rank", &o.rank.to_string()),
+                        ],
                     ))
                 }
-                Region::Tile { .. } if tile < 2 || o.rank < 2 => Some(format!(
-                    "`tile(M, N)` on `{}` needs a tile and an operand of rank 2 or more",
-                    o.name
+                Region::Tile { .. } if tile < 2 || o.rank < 2 => Some(yan_diag::message(
+                    "affine.tile_m_n",
+                    &[("name", &o.name.to_string())],
                 )),
                 _ => None,
             };
@@ -149,10 +158,7 @@ impl Prover<'_> {
                 self.out.push(fail(
                     "E284",
                     claim,
-                    format!(
-                        "`{}` is written, and a write halo would let two tiles write one element",
-                        o.name
-                    ),
+                    yan_diag::message("E284", &[("name", &o.name.to_string())]),
                 ));
             }
         }
@@ -188,7 +194,9 @@ impl Prover<'_> {
         env: &mut Env,
     ) {
         let bounds = [lo, hi].map(|b| match self.eval(b, env) {
-            Ok(l) => is_const(&l).ok_or_else(|| "a loop bound that is not a literal".to_owned()),
+            Ok(l) => {
+                is_const(&l).ok_or_else(|| yan_diag::message("affine.loop_bound_literal", &[]))
+            }
             Err(why) => Err(why),
         });
         let term = match bounds {
@@ -203,9 +211,12 @@ impl Prover<'_> {
                 self.out.push(fail(
                     "E274",
                     span,
-                    format!("loop over `{var}` has bounds that are not affine literals: {why}"),
+                    yan_diag::message("E274", &[("var", var), ("why", &why.to_string())]),
                 ));
-                Err(format!("loop variable `{var}` has data-dependent bounds"))
+                Err(yan_diag::message(
+                    "affine.loop_variable_data",
+                    &[("var", var)],
+                ))
             }
         };
         let saved = env.insert(var.to_owned(), term);
@@ -220,10 +231,20 @@ impl Prover<'_> {
         Ok(match e {
             Idx::Const(c) => Lin::konst(*c),
             Idx::Origin(a) if *a < self.k.tile.len() => Lin::term(format!("at.i{a}")),
-            Idx::Origin(a) => return Err(format!("`at.i{a}` is not an axis of the tile")),
+            Idx::Origin(a) => {
+                return Err(yan_diag::message(
+                    "affine.i_axis_tile",
+                    &[("a", &a.to_string())],
+                ));
+            }
             Idx::Var(n) => match env.get(n) {
                 Some(t) => t.clone()?,
-                None => return Err(format!("`{n}` is not a loop variable or a constant")),
+                None => {
+                    return Err(yan_diag::message(
+                        "affine.loop_variable_constant",
+                        &[("n", &n.to_string())],
+                    ));
+                }
             },
             Idx::Add(a, b) => self.eval(a, env)?.add(&self.eval(b, env)?),
             Idx::Sub(a, b) => self.eval(a, env)?.sub(&self.eval(b, env)?),
@@ -232,14 +253,14 @@ impl Prover<'_> {
                 match (is_const(&a), is_const(&b)) {
                     (Some(c), _) => b.scale(c),
                     (_, Some(c)) => a.scale(c),
-                    _ => return Err("a product of two variables".to_owned()),
+                    _ => return Err(yan_diag::message("affine.product_two_variables", &[])),
                 }
             }
             Idx::Div(a, c) | Idx::Mod(a, c) => {
                 let (x, c_l) = (self.eval(a, env)?, self.eval(c, env)?);
                 let c = match is_const(&c_l) {
                     Some(c) if c > 0 => c,
-                    _ => return Err("a divisor that is not a positive literal".to_owned()),
+                    _ => return Err(yan_diag::message("affine.divisor_positive_literal", &[])),
                 };
                 let q = match is_const(&x) {
                     Some(k) => Lin::konst(k.div_euclid(c)),
@@ -272,14 +293,21 @@ impl Prover<'_> {
         let verb = if write { "write" } else { "read" };
         if o.write != write {
             let why = if write {
-                "is not the output"
+                &yan_diag::message("affine.output", &[])
             } else {
-                "is the output, which is write-only"
+                &yan_diag::message("affine.output_which_write", &[])
             };
             self.out.push(fail(
                 "E274",
                 span,
-                format!("cannot {verb} `{}`: it {why}", o.name),
+                yan_diag::message(
+                    "E274.message",
+                    &[
+                        ("verb", verb),
+                        ("name", &o.name.to_string()),
+                        ("why", &why.to_string()),
+                    ],
+                ),
             ));
             return;
         }
@@ -291,9 +319,13 @@ impl Prover<'_> {
                     self.out.push(fail(
                         "E274",
                         span,
-                        format!(
-                            "index on axis {axis} of `{}` is not affine: {why}; there is no run-time check",
-                            o.name
+                        yan_diag::message(
+                            "E274.index_axis_affine",
+                            &[
+                                ("axis", &axis.to_string()),
+                                ("name", &o.name.to_string()),
+                                ("why", &why.to_string()),
+                            ],
                         ),
                     ));
                     return;
@@ -310,12 +342,17 @@ impl Prover<'_> {
                     self.out.push(fail(
                         "E274",
                         span,
-                        format!(
-                            "{verb} of `{}` on axis {axis} may fall {side} region `{}`: cannot prove {} <= {}",
-                            o.name,
-                            region_text(&o.region),
-                            show(a),
-                            show(b),
+                        yan_diag::message(
+                            "E274.axis_may_fall",
+                            &[
+                                ("verb", verb),
+                                ("name", &o.name.to_string()),
+                                ("axis", &axis.to_string()),
+                                ("side", side),
+                                ("region_text", &region_text(&o.region).to_string()),
+                                ("show", &show(a).to_string()),
+                                ("show2", &show(b).to_string()),
+                            ],
                         ),
                     ));
                     return;

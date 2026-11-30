@@ -65,7 +65,10 @@ impl From<h::doc::Doc> for Doc {
                     entries: s
                         .entries
                         .into_iter()
-                        .map(|(name, text)| Entry { name, text })
+                        .map(|e| Entry {
+                            name: e.name,
+                            text: e.text,
+                        })
                         .collect(),
                 })
                 .collect(),

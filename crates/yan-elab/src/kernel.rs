@@ -86,10 +86,7 @@ fn tile(d: &j::Decorator, consts: &Consts) -> R<Vec<i128>> {
         .is_some_and(|a| a.name.as_deref() == Some("tile"));
     let unnamed_rest = args.iter().skip(1).all(|a| a.name.is_none());
     if !named_tile || !unnamed_rest {
-        return refuse(
-            DECL,
-            "`@kernel` takes `tile:` and one size per axis: `@kernel(tile: M, N)`",
-        );
+        return refuse(DECL, yan_diag::message("kernel.kernel_takes_tile", &[]));
     }
     let shape: Option<Vec<i128>> = args
         .iter()
@@ -100,7 +97,7 @@ fn tile(d: &j::Decorator, consts: &Consts) -> R<Vec<i128>> {
         })
         .collect();
     shape.map_or_else(
-        || refuse(DECL, "a `@kernel` tile size is a positive integer constant"),
+        || refuse(DECL, yan_diag::message("kernel.kernel_tile_size", &[])),
         Ok,
     )
 }
@@ -148,7 +145,7 @@ impl Lowering<'_> {
         let bin = |a: &j::Expr, b: &j::Expr| (Box::new(self.idx(a)), Box::new(self.idx(b)));
         match &e.kind {
             K::Lit(j::Lit::Int(_)) => literal(e, self.consts).map_or_else(
-                || Idx::Opaque("an integer literal out of range".into()),
+                || Idx::Opaque(yan_diag::message("kernel.integer_literal_out", &[])),
                 Idx::Const,
             ),
             K::Name(n) => self
@@ -180,9 +177,9 @@ impl Lowering<'_> {
                 Idx::Mod(a, b)
             }
             K::Unary("-", a) => Idx::Sub(Box::new(Idx::Const(0)), Box::new(self.idx(a))),
-            K::Index(..) => Idx::Opaque("a loaded value".into()),
+            K::Index(..) => Idx::Opaque(yan_diag::message("kernel.loaded_value", &[])),
             K::Call(..) => Idx::Opaque("a call".into()),
-            _ => Idx::Opaque("an expression the prover cannot read".into()),
+            _ => Idx::Opaque(yan_diag::message("kernel.expression_prover_read", &[])),
         }
     }
 
@@ -330,10 +327,7 @@ pub(crate) fn check(g: &Globals, it: &j::Item, consts: &Consts, cx: &mut Cx) -> 
         .map(|p| p.name.as_str())
         .collect();
     let [at] = origins.as_slice() else {
-        return refuse(
-            DECL,
-            "a `@kernel` function takes exactly one `TileOrigin` parameter",
-        );
+        return refuse(DECL, yan_diag::message("kernel.kernel_function_takes", &[]));
     };
     let Some((a_at, ad)) = it
         .decorators
@@ -341,7 +335,10 @@ pub(crate) fn check(g: &Globals, it: &j::Item, consts: &Consts, cx: &mut Cx) -> 
         .enumerate()
         .find(|(_, d)| d.path == ["access"])
     else {
-        return refuse(DECL, "a `@kernel` function needs an `@access` claim");
+        return refuse(
+            DECL,
+            yan_diag::message("kernel.kernel_function_access", &[]),
+        );
     };
     let claim = line_of(a_at);
 
@@ -647,7 +644,7 @@ impl Grid {
             self.tile
                 .get(a)
                 .map(|&t| Step::By(t))
-                .ok_or_else(|| "a `@kernel` result with more axes than its tile".to_string())
+                .ok_or_else(|| yan_diag::message("kernel.kernel_result_more", &[]))
         };
         match self.out {
             Region::Elementwise => (0..rank).map(tile).collect(),
@@ -657,9 +654,7 @@ impl Grid {
             Region::Tile { m, n, .. } if rank == 2 => {
                 Ok(vec![Step::By(m as i64), Step::By(n as i64)])
             }
-            Region::Tile { .. } => {
-                Err("`tile(M, N)` on a result that is not two-dimensional".into())
-            }
+            Region::Tile { .. } => Err(yan_diag::message("kernel.tile_m_n", &[])),
             Region::Whole => Ok(vec![Step::Once; rank]),
         }
     }
