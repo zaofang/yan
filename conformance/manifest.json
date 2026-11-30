@@ -18551,6 +18551,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/info_std_trait.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1261"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Ord 0 Eq|Eq 0\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/info_type_parameter.yn",
    "kind": "run",
    "milestone": "M3",

@@ -583,6 +583,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1247 | a type parameter that only a bound's arguments name is the argument at which the type given for the bounded parameter implements the trait, when exactly one impl or one bound says so (RFC 0126 D3) | 10.2 |
 | R1248 | in Yan Core a bound of a type parameter is the trait at its arguments, `T: Type is Into[str]`, as an impl's trait is (RFC 0126 D4) | 3.5, 10.2 |
 | R1260 | a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0137 D1, #2023 item 24) | 10.1 |
+| R1261 | `info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0138, #2023 item 22 of #2117) | 17.3 |
 
 <!-- /rows -->
 

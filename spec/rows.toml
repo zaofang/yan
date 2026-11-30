@@ -2881,3 +2881,8 @@ sections = "3.5, 10.2"
 rows = "R1260"
 topic = "a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0137 D1, #2023 item 24)"
 sections = "10.1"
+
+[[entry]]
+rows = "R1261"
+topic = "`info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0138, #2023 item 22 of #2117)"
+sections = "17.3"
