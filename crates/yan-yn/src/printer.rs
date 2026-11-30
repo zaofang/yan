@@ -249,13 +249,22 @@ impl Printer {
                     if *safe { "safe" } else { "unsafe" },
                     comma(params, |p| match p {
                         XParam::Variadic => "...".to_owned(),
-                        XParam::Typed { name, callback, ty } => {
+                        XParam::Typed {
+                            name,
+                            callback,
+                            ty,
+                            default,
+                        } => {
                             let cb = match callback {
                                 Some(Callback::Scoped) => "scoped ",
                                 Some(Callback::Escaping) => "escaping ",
                                 None => "",
                             };
-                            format!("{name}: {cb}{}", type_(ty))
+                            let d = default
+                                .as_ref()
+                                .map(|d| format!(" = {}", expr(d)))
+                                .unwrap_or_default();
+                            format!("{name}: {cb}{}{d}", type_(ty))
                         }
                     })
                 );

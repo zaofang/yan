@@ -1,10 +1,17 @@
-//! Extern functions (12.1) that both backends can call: integer, `f64`, `Ptr[T]` and `CStr`
-//! parameters, integer, `f64` and `Ptr[T]` results, bound to the symbol of the declaring block's
-//! library.
+//! Extern functions (12.1) that both backends can call: integer, `f64`, `Ptr[T]`, `CStr`,
+//! `View[T]` and `MutView[T]` parameters, integer, `f64` and `Ptr[T]` results, bound to the
+//! symbol of the declaring block's library.
+//!
+//! A view crosses as one C argument, its data pointer; its length crosses only through a count
+//! parameter bound to it with `= len(v, ...)`, which the call never passes (12.5, #2191 D1). The
+//! binding is read here once, into the [`views::Plan`] both backends hand to `yan_rt::ffi`.
 
 use std::collections::HashMap;
 
 use yan_core::ast as y;
+use yan_core::facts::{self, Base, Body, Decl};
+use yan_core::target::Target;
+use yan_rt::ffi::views;
 use yan_rt::ffi::{FLOATS, INTS};
 
 use crate::IntTy;
@@ -17,6 +24,11 @@ pub enum Scalar {
     Ptr,
     /// `CStr` (12.3), a parameter only: a NUL-terminated copy of the text lives for the call.
     CStr,
+    /// `View[T]` (false) or `MutView[T]` (true), a parameter only: the address of a C array of
+    /// the elements crosses (12.5); its element is in [`ExternFn::plan`].
+    View(bool),
+    /// A C integer bound to views' common length (`= len(v, ...)`): filled, never passed.
+    Count(IntTy),
 }
 
 impl Scalar {
@@ -32,9 +44,12 @@ pub struct ExternFn {
     /// The C symbol: the declared name, without the module path that a package link qualifies a
     /// copied declaration with (`ffi.c.abs` binds `abs`).
     pub symbol: String,
+    /// The C parameters in order; a call passes an argument for each but a [`Scalar::Count`].
     pub params: Vec<Scalar>,
     /// `None` for a function with no result.
     pub ret: Option<Scalar>,
+    /// The views and counts by integer slot, when a view crosses (12.5).
+    pub plan: Option<views::Plan>,
 }
 
 impl ExternFn {
@@ -53,6 +68,27 @@ impl ExternFn {
             .filter(|(_, p)| **p == Scalar::CStr)
             .fold(0, |m, (i, _)| m | 1 << i)
     }
+
+    /// The arguments a call passes: every parameter but a bound count.
+    pub fn args(&self) -> usize {
+        let counts = self.params.iter().filter(|p| matches!(p, Scalar::Count(_)));
+        self.params.len() - counts.count()
+    }
+}
+
+fn int(name: &str) -> Option<IntTy> {
+    let (bits, signed) = match name {
+        "i8" => (8, true),
+        "i16" => (16, true),
+        "i32" => (32, true),
+        "i64" | "int" => (64, true),
+        "u8" => (8, false),
+        "u16" => (16, false),
+        "u32" => (32, false),
+        "u64" => (64, false),
+        _ => return None,
+    };
+    Some(IntTy { bits, signed })
 }
 
 fn scalar(t: &y::Type) -> Result<Scalar, String> {
@@ -62,23 +98,18 @@ fn scalar(t: &y::Type) -> Result<Scalar, String> {
         match (name.as_str(), n.args.as_slice()) {
             ("Ptr", [_]) => return Ok(Scalar::Ptr),
             ("CStr", []) => return Ok(Scalar::CStr),
+            ("View", [_]) => return Ok(Scalar::View(false)),
+            ("MutView", [_]) => return Ok(Scalar::View(true)),
             _ if !n.args.is_empty() => {
                 return Err(format!("extern type `{}`", yan_core::type_text(t)));
             }
             _ => {}
         }
-        let int = |bits, signed| Ok(Scalar::Int(IntTy { bits, signed }));
-        match name.as_str() {
-            "i8" => return int(8, true),
-            "i16" => return int(16, true),
-            "i32" => return int(32, true),
-            "i64" | "int" => return int(64, true),
-            "u8" => return int(8, false),
-            "u16" => return int(16, false),
-            "u32" => return int(32, false),
-            "u64" => return int(64, false),
-            "f64" | "float" => return Ok(Scalar::F64),
-            _ => {}
+        if let Some(t) = int(name) {
+            return Ok(Scalar::Int(t));
+        }
+        if matches!(name.as_str(), "f64" | "float") {
+            return Ok(Scalar::F64);
         }
     }
     Err(format!("extern type `{}`", yan_core::type_text(t)))
@@ -86,6 +117,7 @@ fn scalar(t: &y::Type) -> Result<Scalar, String> {
 
 /// The callable externs of `m` by name, or why one cannot be called yet on either backend.
 pub fn collect(m: &y::Module) -> HashMap<String, Result<ExternFn, String>> {
+    let decls = facts::decls(&m.items);
     let mut out = HashMap::new();
     for it in &m.items {
         let y::ItemKind::Extern(x) = &it.kind else {
@@ -103,13 +135,17 @@ pub fn collect(m: &y::Module) -> HashMap<String, Result<ExternFn, String>> {
                 continue;
             };
             let symbol = name.rsplit('.').next().unwrap_or(name);
-            out.insert(name.clone(), signature(x, symbol, params, *variadic, ret));
+            out.insert(
+                name.clone(),
+                signature(&decls, x, symbol, params, *variadic, ret),
+            );
         }
     }
     out
 }
 
 fn signature(
+    decls: &HashMap<String, Decl>,
     x: &y::Extern,
     symbol: &str,
     params: &[y::XParam],
@@ -123,6 +159,10 @@ fn signature(
         .iter()
         .map(|p| match p {
             y::XParam::Value { ty, .. } => scalar(ty),
+            y::XParam::Count { ty, .. } => match scalar(ty)? {
+                Scalar::Int(t) => Ok(Scalar::Count(t)),
+                _ => Err(format!("a count of type `{}`", yan_core::type_text(ty))),
+            },
             y::XParam::Callback { .. } => Err("an extern callback".into()),
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -135,15 +175,163 @@ fn signature(
         y::Type::Named(n) if n.path == ["Unit"] => None,
         t => match scalar(t)? {
             Scalar::CStr => return Err("a `CStr` result".into()),
+            Scalar::View(_) => return Err("a view result".into()),
             s => Some(s),
         },
     };
+    let plan = plan(decls, params, &ps)?;
+    if plan.is_some() && ret == Some(Scalar::F64) {
+        return Err("an extern with view parameters and an `f64` result".into());
+    }
     Ok(ExternFn {
         link: x.link.clone().unwrap_or_else(|| x.lib.clone()),
         symbol: symbol.to_owned(),
         params: ps,
         ret,
+        plan,
     })
+}
+
+/// The views and bound counts of an extern, by integer slot; `None` when nothing is a view.
+fn plan(
+    decls: &HashMap<String, Decl>,
+    params: &[y::XParam],
+    ps: &[Scalar],
+) -> Result<Option<views::Plan>, String> {
+    let mut slot = HashMap::new();
+    let mut next = 0;
+    for (p, s) in params.iter().zip(ps) {
+        if s.is_int_class() {
+            let name = match p {
+                y::XParam::Value { name, .. }
+                | y::XParam::Count { name, .. }
+                | y::XParam::Callback { name, .. } => name,
+            };
+            slot.insert(name.as_str(), next);
+            next += 1;
+        }
+    }
+    let mut out = views::Plan::default();
+    for (p, s) in params.iter().zip(ps) {
+        match (p, s) {
+            (y::XParam::Value { name, ty }, Scalar::View(mutable)) => {
+                let y::Type::Named(n) = ty else {
+                    unreachable!("a view is a named type")
+                };
+                let [y::TArg::Type(t)] = n.args.as_slice() else {
+                    return Err(format!("extern type `{}`", yan_core::type_text(ty)));
+                };
+                out.slots.push((
+                    slot[name.as_str()],
+                    views::Slot::View {
+                        elem: elem(decls, t)?,
+                        mutable: *mutable,
+                    },
+                ));
+            }
+            (
+                y::XParam::Count {
+                    name, views: vs, ..
+                },
+                Scalar::Count(t),
+            ) => {
+                let mut bound = Vec::new();
+                for v in vs {
+                    let is_view = params.iter().zip(ps).any(|(q, s)| {
+                        matches!((q, s), (y::XParam::Value { name, .. }, Scalar::View(_)) if name == v)
+                    });
+                    if !is_view {
+                        return Err(format!("`{name}` bound to `{v}`, which is not a view"));
+                    }
+                    bound.push(slot[v.as_str()]);
+                }
+                out.slots.push((
+                    slot[name.as_str()],
+                    views::Slot::Count {
+                        kind: yan_rt::ffi::int_kind(t.bits, t.signed),
+                        views: bound,
+                    },
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(out
+        .slots
+        .iter()
+        .any(|(_, s)| matches!(s, views::Slot::View { .. }))
+        .then_some(out))
+}
+
+/// The element of a view as C lays it out (12.5): a C integer, `f64`, `Ptr[T]`, or a
+/// `@layout(c)` record of those, at the offsets `crate::layout::fixed` gives.
+fn elem(decls: &HashMap<String, Decl>, t: &y::Type) -> Result<views::Elem, String> {
+    let mut fields = Vec::new();
+    let (words, size, align) = flat(decls, t, 0, 0, &mut Vec::new(), &mut fields)?;
+    if align > 8 {
+        return Err(format!(
+            "a view of `{}`, aligned to {align} bytes",
+            yan_core::type_text(t)
+        ));
+    }
+    Ok(views::Elem {
+        words,
+        size,
+        fields,
+    })
+}
+
+/// Appends the C scalars of `t`, at Yan word `word` and C byte `offset`, to `out`; returns its
+/// Yan words, C size and C alignment.
+fn flat(
+    decls: &HashMap<String, Decl>,
+    t: &y::Type,
+    word: usize,
+    offset: usize,
+    path: &mut Vec<String>,
+    out: &mut Vec<views::Field>,
+) -> Result<(usize, usize, usize), String> {
+    let no = || format!("extern view element `{}`", yan_core::type_text(t));
+    if let y::Type::Named(n) = t
+        && let Some(d) = decls.get(&n.path.join("."))
+    {
+        let Body::Record(fs) = d.at(&n.args) else {
+            return Err(no());
+        };
+        if !d.repr.as_ref().is_some_and(|r| matches!(r.base, Base::C)) {
+            return Err(no());
+        }
+        let lookup = |name: &str| decls.get(name).cloned();
+        let lay = crate::layout::fixed(&lookup, Target::host(), t).map_err(|_| no())?;
+        let mut words = 0;
+        for ((f, ft), off) in fs.iter().zip(&lay.offsets) {
+            path.push(f.clone());
+            let (w, ..) = flat(decls, ft, word + words, offset + *off as usize, path, out)?;
+            path.pop();
+            words += w;
+        }
+        return Ok((words, lay.size as usize, lay.align as usize));
+    }
+    let (c, words, bytes) = match scalar(t).map_err(|_| no())? {
+        Scalar::Int(i) => {
+            let bytes = i.storage_bytes() as u8;
+            let c = views::CScalar::Int {
+                bytes,
+                signed: i.signed,
+            };
+            (c, 1, usize::from(bytes))
+        }
+        Scalar::F64 => (views::CScalar::F64, 1, 8),
+        Scalar::Ptr => (views::CScalar::Ptr, 2, 8),
+        _ => return Err(no()),
+    };
+    out.push(views::Field {
+        word,
+        offset,
+        c,
+        path: path.clone(),
+    });
+    Ok((words, bytes, bytes))
 }
 
 #[cfg(test)]
@@ -169,5 +357,148 @@ mod tests {
         let copied = collect(&m);
         let abs = copied["ffi.c.abs"].as_ref().expect("callable");
         assert_eq!((abs.symbol.as_str(), abs.link.as_str()), ("abs", "c"));
+    }
+
+    fn one(decl: &str) -> Result<ExternFn, String> {
+        let src = format!(
+            "module m\n\n@layout(c)\nrecord Pair {{ a: i8, b: Ptr[i8], c: i32 }}\n\nunsafe extern \"C\" lib c link \"c\" {{\n    {decl}\n}}\n"
+        );
+        let (m, d) = yan_core::parse("m.yir", &src);
+        let m = m.unwrap_or_else(|| panic!("{d:?}"));
+        collect(&m).remove("f").expect("declared")
+    }
+
+    /// A view takes one integer slot, a bound count another that the call never passes, and the
+    /// plan names both (#2191 D1).
+    #[test]
+    fn a_bound_count_fills_its_slot_and_takes_no_argument() {
+        let f = one("unsafe fn f(x: f64, d: MutView[u8], s: View[u8], n: u32 = len(d, s)) -> i32")
+            .expect("callable");
+        assert_eq!(
+            f.params,
+            [
+                Scalar::F64,
+                Scalar::View(true),
+                Scalar::View(false),
+                Scalar::Count(IntTy {
+                    bits: 32,
+                    signed: false
+                })
+            ]
+        );
+        assert_eq!(f.args(), 3);
+        let plan = f.plan.expect("a plan");
+        let byte = views::Elem {
+            words: 1,
+            size: 1,
+            fields: vec![views::Field {
+                word: 0,
+                offset: 0,
+                c: views::CScalar::Int {
+                    bytes: 1,
+                    signed: false,
+                },
+                path: vec![],
+            }],
+        };
+        assert_eq!(
+            plan.slots,
+            [
+                (
+                    0,
+                    views::Slot::View {
+                        elem: byte.clone(),
+                        mutable: true
+                    }
+                ),
+                (
+                    1,
+                    views::Slot::View {
+                        elem: byte,
+                        mutable: false
+                    }
+                ),
+                (
+                    2,
+                    views::Slot::Count {
+                        kind: yan_rt::ffi::int_kind(32, false),
+                        views: vec![0, 1]
+                    }
+                ),
+            ]
+        );
+        assert_eq!(views::Plan::decode(&plan.encode()), Ok(plan));
+    }
+
+    /// A `@layout(c)` record element is flattened at its C offsets; a pointer field takes two Yan
+    /// words, its address and its provenance.
+    #[test]
+    fn a_record_element_is_laid_out_as_c_lays_it_out() {
+        let f = one("unsafe fn f(p: MutView[Pair]) -> i32").expect("callable");
+        let plan = f.plan.expect("a plan");
+        let [
+            (
+                0,
+                views::Slot::View {
+                    elem,
+                    mutable: true,
+                },
+            ),
+        ] = plan.slots.as_slice()
+        else {
+            panic!("{plan:?}");
+        };
+        assert_eq!((elem.words, elem.size), (4, 24));
+        let at: Vec<_> = elem
+            .fields
+            .iter()
+            .map(|f| (f.word, f.offset, f.c, f.path.join(".")))
+            .collect();
+        assert_eq!(
+            at,
+            [
+                (
+                    0,
+                    0,
+                    views::CScalar::Int {
+                        bytes: 1,
+                        signed: true
+                    },
+                    "a".to_owned()
+                ),
+                (1, 8, views::CScalar::Ptr, "b".to_owned()),
+                (
+                    3,
+                    16,
+                    views::CScalar::Int {
+                        bytes: 4,
+                        signed: true
+                    },
+                    "c".to_owned()
+                ),
+            ]
+        );
+        // An unbound view crosses as a bare pointer: a plan with no count.
+        assert!(
+            !plan
+                .slots
+                .iter()
+                .any(|(_, s)| matches!(s, views::Slot::Count { .. }))
+        );
+    }
+
+    /// What neither backend can pass is refused by name, never passed some other way (13).
+    #[test]
+    fn an_uncrossable_view_signature_names_its_reason() {
+        let why = |decl: &str| one(decl).expect_err("refused");
+        assert_eq!(
+            why("unsafe fn f(s: View[u8]) -> f64"),
+            "an extern with view parameters and an `f64` result"
+        );
+        assert_eq!(
+            why("unsafe fn f(s: Ptr[u8], n: u64 = len(s)) -> i32"),
+            "`n` bound to `s`, which is not a view"
+        );
+        assert!(why("unsafe fn f(s: View[str]) -> i32").contains("extern view element"));
     }
 }

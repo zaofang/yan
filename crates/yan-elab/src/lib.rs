@@ -355,6 +355,9 @@ pub(crate) struct Globals {
     pub generated: RefCell<Vec<y::Item>>,
     /// Extern functions: whether each is `safe` and variadic (12.1).
     pub externs: HashMap<String, (bool, bool)>,
+    /// The counts of each extern function bound to its views with `= len(v, ...)` (12.5); they
+    /// are not in its `Sig`, since a call never passes them.
+    pub extern_counts: HashMap<String, Vec<ffi::Bound>>,
     /// The `@layout` of each record and sum that has one (5.2, RFC 0083 D5).
     pub layouts: HashMap<String, yan_core::facts::Repr>,
     /// Records marked `@derive(Cli)`, with their `@help` texts (RFC 0019 D14).
@@ -2487,6 +2490,9 @@ mod meta_selftest;
 
 #[cfg(test)]
 mod subscript_selftest;
+
+#[cfg(test)]
+mod ffi_selftest;
 
 /// The rest of the line from the start of `span`: an `ex` expression runs to the end of its line.
 fn source_text(src: &str, span: yan_diag::Span) -> Option<String> {

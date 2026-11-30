@@ -155,4 +155,5 @@ conformance case in the same PR set.
 | [0145](0145-par-callables-and-par-for-in-yan-core.md) | `par` callables and `par for` in Yan Core | accepted | pending |
 | [0134](0134-variance-of-refinements-and-generics.md) | Variance of refinements and generics: erasure, invariance, `widen()` | accepted | R1264 to R1266 |
 | [0147](0147-prove-level-goals.md) | The goals of the `prove` level | accepted | R1277 |
+| [0148](0148-extern-views-across-the-c-boundary.md) | Extern views across the C boundary | accepted | pending |
 | [0150](0150-the-allocator-trait.md) | The Allocator trait and unsafe traits | accepted | R1283 to R1289 |
