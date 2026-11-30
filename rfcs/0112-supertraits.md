@@ -14,7 +14,7 @@ Traits have no supertrait syntax, so `implements(T, Tr)` (10.4) has no implicati
 
 Options:
 - A (recommended): `trait Ord: Eq` lists supertraits. An impl of `Ord` for `T` requires an impl of `Eq` for `T` (new E code). A bound `T: Ord` also satisfies `Eq`; `implements(p, Eq)` of such a parameter is true; `info(p).bounds` lists written bounds only, in written order.
-- B: no supertraits; `implements` stays exact membership, as R1190 and R1191 say today.
+- B: no supertraits; `implements` stays exact membership, as R1190 and R1196 say today.
 
 Consequence of A: grammar change in both parsers (`crates/yan-yn/grammar/yn.ebnf`, Yan Core `selfhost/s0/core_parse.yn`, `core_print.yn`, `parse_edge/all_forms.yir`), a `TraitInfo` field `supers: list[Type]`, and cycle detection.
 
