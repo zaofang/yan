@@ -56,7 +56,7 @@ This is the complete grammar of `.yir` files. `{X}` is zero or more, `[X]` optio
 
 ```
 Module   ::= "module" Path {Item}
-Item     ::= {Attr} (Fn | Gen | Record | Sum | Newtype | Trait | Impl | Const | Test | Extern | Inst)
+Item     ::= {Attr} (Fn | Gen | Record | Sum | Newtype | Trait | Impl | Const | Lazy | Test | Extern | Inst)
 Inst     ::= "inst" (Fn | Gen)                            -- only after optimization (R772)
 Attr     ::= "@" Name ["(" AttrArg {"," AttrArg} ")"]
 Vis      ::= "pub" | "pkg"                                -- R1069
@@ -86,6 +86,7 @@ Sig      ::= "fn" Name [TParams] "(" [Param {"," Param}] ")" "->" Type [From] ["
 Impl     ::= ["unsafe"] "impl" [TParams] Path ["[" TArg {"," TArg} "]"] "for" Type
              "{" {"type" Name "=" Type} {Fn} "}"
 Const    ::= [Vis] "const" Path ":" Type "=" ConstVal
+Lazy     ::= [Vis] "lazy" Path ":" Type "=" Path            -- top-level `Lazy`, read by calling it, `Path()` (R1264)
 Test     ::= "test" Path Block
 Extern   ::= "unsafe" "extern" String "lib" Name ["link" String] "{" {XItem} "}"
 XItem    ::= ("safe" | "unsafe") "fn" Name "(" [XParam {"," XParam}] ["," "..."] ")" "->" Type

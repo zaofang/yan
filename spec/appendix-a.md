@@ -582,6 +582,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1246 | a bound at type arguments, `T: Into[str]`, holds of a type with an impl of the trait at equal arguments and of a type parameter with the same bound, E221 otherwise; the arguments may name other type parameters, and a value of the parameter calls the trait's functions at the bound's arguments (RFC 0126 D2) | 10.2 |
 | R1247 | a type parameter that only a bound's arguments name is the argument at which the type given for the bounded parameter implements the trait, when exactly one impl or one bound says so (RFC 0126 D3) | 10.2 |
 | R1248 | in Yan Core a bound of a type parameter is the trait at its arguments, `T: Type is Into[str]`, as an impl's trait is (RFC 0126 D4) | 3.5, 10.2 |
+| R1262 | No mutable globals: a top-level `let` whose type reaches a `RawCell` (`Cell`, `Atomic`, `Mutex`, `RwLock`, `Once`, or a record holding one) is E344 in every surface; recorded as a non-goal (RFC 0139 D1, #2206) | 6.3, 26.2 |
+| R1263 | A top-level `let name: Lazy[T] = Lazy(f)`, `f` a function with no parameters, is the one top-level value that is not a stage-0 constant: `f` runs once at the first `force()` from any task, uses no capability but `alloc` (E714), `T` is `Sync` (E344), and the value lives until `main` returns (RFC 0139 D2) | 6.3, 15.2 |
+| R1264 | In Yan Core a top-level `Lazy` is the item `lazy Path: Type = Path`, read by calling it, `Path()`, which returns a `let` view valid for the whole run; allocations reachable from it are not leaks (R1100) (RFC 0139 D3) | 3.5, 6.3, 6.9 |
 
 <!-- /rows -->
 

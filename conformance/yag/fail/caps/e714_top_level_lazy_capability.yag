@@ -1,0 +1,16 @@
+# spec: 6.3
+# rows: R1263
+# note: the initializer of a top-level Lazy is reachable from every task, so one that prints is E714 (RFC 0139 D2)
+# expect: E714 at 12:1
+
+
+def make_primes() -> list[int] uses io:
+    print("init")
+    return [1, 2, 3]
+
+
+primes: Lazy[list[int]] = Lazy[list[int]](make_primes)
+
+
+def main() uses io:
+    print(len(primes.force()))

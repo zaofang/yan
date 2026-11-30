@@ -1,0 +1,11 @@
+# spec: 6.3, 26.2
+# rows: R1262
+# note: a top-level value with interior mutability is E344, here a Once (RFC 0139 D1)
+# expect: E344 at 7:1
+
+
+slot: Once[int] = Once[int]()
+
+
+def main() uses io:
+    print(slot.get_or_init(lambda: 1))

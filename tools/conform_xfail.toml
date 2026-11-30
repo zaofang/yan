@@ -7,3 +7,27 @@ case = "conformance/golden/g3_portfolio.yag"
 executor = "interp"
 issue = "#1527"
 reason = "M2b std (`http`, `json.parse_float`, `sim_net`) is not implemented; fails loud (E017)."
+
+[[fail]]
+case = "conformance/yag/fail/caps/e344_mutable_global.yag"
+executor = "interp"
+issue = "#2326"
+reason = "E344 (R1262) is not emitted yet; a non-literal top-level `let` fails loud (E017)."
+
+[[fail]]
+case = "conformance/yag/fail/caps/e714_top_level_lazy_capability.yag"
+executor = "interp"
+issue = "#2326"
+reason = "A top-level `Lazy` (R1263) is not implemented; fails loud (E017)."
+
+[[fail]]
+case = "conformance/yag/run/concurrency/top_level_lazy.yag"
+executor = "interp"
+issue = "#2326"
+reason = "A top-level `Lazy` (R1263) is not implemented; fails loud (E017)."
+
+[[fail]]
+case = "conformance/yir/pass/top_level_lazy.yir"
+executor = "interp"
+issue = "#2326"
+reason = "The Yan Core `lazy` item (R1264) is not parsed yet; fails loud (E100)."
