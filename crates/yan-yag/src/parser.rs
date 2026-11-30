@@ -301,15 +301,15 @@ impl Parser {
 
     fn unexpected<T>(&self, wanted: &str) -> P<T> {
         let found = match self.tok() {
-            Tok::Name(n) => format!("`{n}`"),
-            Tok::Int(s) | Tok::Float(s) => format!("`{s}`"),
-            Tok::Str { .. } | Tok::FStr { .. } => "a string".into(),
-            Tok::Char(_) => "a char".into(),
-            Tok::Op(o) => format!("`{o}`"),
-            Tok::Newline => "end of line".into(),
-            Tok::Indent => "an indented block".into(),
-            Tok::Dedent => "the end of the block".into(),
-            Tok::Eof => "end of file".into(),
+            Tok::Name(n) => yan_diag::message("parse.quoted", &[("text", n)]),
+            Tok::Int(s) | Tok::Float(s) => yan_diag::message("parse.quoted", &[("text", s)]),
+            Tok::Str { .. } | Tok::FStr { .. } => yan_diag::message("parse.string", &[]),
+            Tok::Char(_) => yan_diag::message("parse.char", &[]),
+            Tok::Op(o) => yan_diag::message("parse.quoted", &[("text", o)]),
+            Tok::Newline => yan_diag::message("parse.end_of_line", &[]),
+            Tok::Indent => yan_diag::message("parse.indented_block", &[]),
+            Tok::Dedent => yan_diag::message("parse.end_of_the_block", &[]),
+            Tok::Eof => yan_diag::message("parse.end_of_file", &[]),
         };
         self.err(
             "E100",
@@ -321,7 +321,7 @@ impl Parser {
         if self.eat_op(op) {
             Ok(())
         } else {
-            self.unexpected(&format!("`{op}`"))
+            self.unexpected(&yan_diag::message("parse.quoted", &[("text", op)]))
         }
     }
 
@@ -329,7 +329,7 @@ impl Parser {
         if self.eat_kw(kw) {
             Ok(())
         } else {
-            self.unexpected(&format!("`{kw}`"))
+            self.unexpected(&yan_diag::message("parse.quoted", &[("text", kw)]))
         }
     }
 
@@ -340,7 +340,7 @@ impl Parser {
         } else if matches!(self.tok(), Tok::Dedent | Tok::Eof) {
             Ok(())
         } else {
-            self.unexpected("end of line")
+            self.unexpected(&yan_diag::message("parse.end_of_line", &[]))
         }
     }
 
@@ -351,7 +351,7 @@ impl Parser {
                 self.bump();
                 Ok(n)
             }
-            _ => self.unexpected("a name"),
+            _ => self.unexpected(&yan_diag::message("parse.name", &[])),
         }
     }
 
@@ -437,17 +437,14 @@ impl Parser {
             let (sev, msg) = match code {
                 "E110" => (
                     Severity::Error,
-                    format!("`{n}` is not a lowercase snake_case name"),
+                    yan_diag::message("E110.not_snake", &[("n", &n)]),
                 ),
-                "W111" => (
-                    Severity::Warning,
-                    format!("`{n}` is longer than 32 characters"),
+                "W111" => (Severity::Warning, yan_diag::message("W111", &[("n", &n)])),
+                "E112" => (
+                    Severity::Error,
+                    yan_diag::message("E112.name", &[("n", &n)]),
                 ),
-                "E112" => (Severity::Error, format!("`{n}` has consecutive capitals")),
-                _ => (
-                    Severity::Note,
-                    format!("`{n}` has consecutive capitals; renamed throughout the module"),
-                ),
+                _ => (Severity::Note, yan_diag::message("N07", &[("n", &n)])),
             };
             // A rename is offered when the snake_case spelling is free; it is automatic unless
             // the name is also written as an attribute, which may belong to another module.
@@ -834,7 +831,7 @@ impl Parser {
             self.expect_newline()?;
             (ItemKind::Const { name, ty, value }, ns)
         } else {
-            return self.unexpected("an item");
+            return self.unexpected(&yan_diag::message("parse.item", &[]));
         };
         Ok(Item {
             decorators,
@@ -1149,7 +1146,7 @@ impl Parser {
                     return Err(PErr {
                         code: "E240",
                         span,
-                        message: format!("parameter `{name}` needs a type annotation"),
+                        message: yan_diag::message("E240.name", &[("name", &name)]),
                     });
                 }
                 self.bump();
@@ -1194,7 +1191,7 @@ impl Parser {
             });
         }
         if !matches!(self.tok(), Tok::Dedent) {
-            return self.unexpected("`case`");
+            return self.unexpected(&yan_diag::message("parse.case", &[]));
         }
         self.bump();
         Ok(cases)
@@ -1290,9 +1287,10 @@ impl Parser {
                 if matches!(self.tok(), Tok::Name(n) if n == "fail" || n == "raises")
                     || matches!(self.tok(), Tok::Op(o) if *o == "->")
                 {
-                    return self.unexpected(
-                        "end of line; an `ex` states a failure as `ex f(x) == fail e`",
-                    );
+                    return self.unexpected(&yan_diag::message(
+                        "parse.end_of_line_ex_states_failure",
+                        &[],
+                    ));
                 }
                 Contract::Ex { expr: e, with }
             }
@@ -1310,7 +1308,7 @@ impl Parser {
         let (mut steps, mut alloc) = (None, None);
         loop {
             if !self.cost_bound_at(0) {
-                return self.unexpected("`steps` or `alloc`");
+                return self.unexpected(&yan_diag::message("parse.steps_or_alloc", &[]));
             }
             let w = self.name()?;
             self.expect_op("<=")?;
@@ -1329,11 +1327,11 @@ impl Parser {
 
     fn expect_newline_then_indent(&mut self) -> P<()> {
         if !matches!(self.tok(), Tok::Newline) {
-            return self.unexpected("end of line");
+            return self.unexpected(&yan_diag::message("parse.end_of_line", &[]));
         }
         self.bump();
         if !matches!(self.tok(), Tok::Indent) {
-            return self.unexpected("an indented block");
+            return self.unexpected(&yan_diag::message("parse.indented_block", &[]));
         }
         self.bump();
         Ok(())
@@ -1465,8 +1463,10 @@ impl Parser {
         };
         if vis != Vis::Private {
             if !declared {
-                return self
-                    .unexpected("a field name; only a field of a class takes `pub` or `pkg`");
+                return self.unexpected(&yan_diag::message(
+                    "parse.field_name_only_field_of_class",
+                    &[],
+                ));
             }
             self.bump();
         }
@@ -1835,7 +1835,7 @@ impl Parser {
                 let rhs = match self.bump() {
                     Tok::Name(n) => n,
                     Tok::Int(n) => n,
-                    _ => return self.unexpected("a name"),
+                    _ => return self.unexpected(&yan_diag::message("parse.name", &[])),
                 };
                 if o == "**" {
                     text.push_str(&format!("**{rhs}"));
@@ -2691,7 +2691,7 @@ impl Parser {
         let first = opt(self)?;
         if !self.is_op(":") {
             let Some(idx) = first else {
-                return self.unexpected("an index");
+                return self.unexpected(&yan_diag::message("parse.index", &[]));
             };
             let idx = *idx;
             if !self.strict
@@ -2746,7 +2746,7 @@ impl Parser {
                         self.note("N18", span, yan_diag::message("N18", &[]));
                     }
                     if !self.is_op(")") {
-                        return self.unexpected("`)`");
+                        return self.unexpected(&yan_diag::message("parse.close_paren", &[]));
                     }
                     ArgKind::Expr(c)
                 } else {
@@ -2972,7 +2972,7 @@ impl Parser {
                     } else if self.is_op("{") {
                         self.brace_like(Some(concurrent), span)
                     } else {
-                        self.unexpected("a comprehension")
+                        self.unexpected(&yan_diag::message("parse.comprehension", &[]))
                     };
                 }
                 _ => {
@@ -2980,7 +2980,7 @@ impl Parser {
                     return Ok(mk(ExprKind::Name(n)));
                 }
             },
-            _ => return self.unexpected("an expression"),
+            _ => return self.unexpected(&yan_diag::message("parse.expression", &[])),
         };
         self.bump();
         Ok(mk(kind))
@@ -3112,7 +3112,7 @@ impl Parser {
             return Err(PErr {
                 code: "E100",
                 span: sub.span(),
-                message: "unexpected text in an f-string interpolation".into(),
+                message: yan_diag::message("E100.interpolation_text", &[]),
             });
         }
         Ok(e)
