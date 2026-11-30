@@ -7,6 +7,7 @@ use yan_diag::Diagnostic;
 
 use crate::lock::{self, fail, identity};
 use crate::registry::{self, Registries};
+use crate::toolchain;
 
 #[derive(Debug)]
 pub enum Failure {
@@ -137,6 +138,21 @@ fn local_name(name: &str) -> &str {
     name.rsplit('/').next().unwrap_or(name)
 }
 
+/// The toolchain a new requirement must run on: the root's `yan` requirement, or the installed
+/// toolchain when it names none (R1275).
+fn toolchain_bound(m: &yan_elab::Manifest) -> String {
+    m.yan
+        .clone()
+        .filter(|y| toolchain::parse(y).is_some())
+        .unwrap_or_else(|| toolchain::INSTALLED.to_owned())
+}
+
+/// The version's `yan` requirement when it is above `bound`.
+fn too_new<'a>(info: &'a registry::Info, bound: &str) -> Option<&'a str> {
+    let req = info.yan.as_deref()?;
+    (toolchain::parse(req)? > toolchain::parse(bound)?).then_some(req)
+}
+
 /// Who adds: a human at a terminal, or an agent through the `toolchain` capability (R947).
 #[derive(Clone, Copy, PartialEq)]
 pub enum Caller {
@@ -206,6 +222,15 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
             "no version of `{name}` satisfies `{want}` outside the 7-day cool-off"
         )));
     }
+    // Versions the root's toolchain admits come first; the rest stay as a fallback (R1275).
+    let bound = toolchain_bound(&m);
+    let (fits, above): (Vec<_>, Vec<_>) = cands
+        .into_iter()
+        .partition(|i| too_new(i, &bound).is_none());
+    let newest_above = above
+        .first()
+        .map(|n| (n.version.clone(), n.yan.clone().unwrap_or_default()));
+    let cands = fits.into_iter().chain(above);
     // Newest first; a version whose closure breaks a ceiling is skipped for the next older one (R1033).
     let mut refused: Option<Box<Diagnostic>> = None;
     for info in cands {
@@ -238,7 +263,16 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
         )
         .map_err(|e| Failure::Msg(format!("cannot write package.yag: {e}")))?;
         match lock::write(root) {
-            Ok(_) => return Ok(format!("added {req}")),
+            Ok(_) => {
+                let note = match (too_new(&info, &bound), &newest_above) {
+                    (Some(y), _) => format!(" (requires yan {y}, above {bound})"),
+                    (None, Some((v, y))) if lock::parts(v) > lock::parts(&info.version) => {
+                        format!(" (available: {v}, requires yan {y})")
+                    }
+                    _ => String::new(),
+                };
+                return Ok(format!("added {req}{note}"));
+            }
             Err(e) if e.code == "E314" => {
                 std::fs::write(root.join("package.yag"), &src)
                     .map_err(|e| Failure::Msg(format!("cannot write package.yag: {e}")))?;
@@ -288,6 +322,17 @@ pub fn update(root: &Path, only: Option<&str>, now: i64) -> Result<Vec<String>, 
             .collect();
         let base = src.clone();
         let mut held = Vec::new();
+        let bound = toolchain_bound(&m);
+        let (newer, above): (Vec<_>, Vec<_>) = newer
+            .into_iter()
+            .partition(|i| too_new(i, &bound).is_none());
+        if let Some(n) = above.first() {
+            let y = too_new(n, &bound).unwrap_or_default();
+            held.push(format!(
+                "held back: {name} {}: requires yan {y}, above {bound}",
+                n.version
+            ));
+        }
         for info in newer {
             if lock::locked_publisher(root, name, current).is_some_and(|p| p != info.publisher) {
                 return Err(fail(
@@ -540,6 +585,49 @@ mod tests {
         let lock = std::fs::read_to_string(dir.join("yan.lock")).unwrap();
         assert!(lock.contains("name = \"@a/b\"\nversion = \"1.2.0\""));
         assert!(lock.contains("name = \"@a/c\"\nversion = \"1.0.0\""));
+    }
+
+    #[test]
+    fn add_and_update_prefer_versions_the_root_toolchain_admits() {
+        let newer = |dir: &std::path::Path, n: &str, vs: &str| {
+            let d = dir.join("index/@a").join(n).join("@v");
+            std::fs::create_dir_all(&d).unwrap();
+            let body = info("1.4.0", "2020-03-01T00:00:00Z", "pub", "");
+            put_info(&d, "1.4.0", body.replacen('{', "{\"yan\":\"9.x\",", 1));
+            std::fs::write(d.join("list"), vs).unwrap();
+        };
+        let app = |dir: &std::path::Path, extra: &str| {
+            std::fs::write(
+                dir.join("package.yag"),
+                format!("package: Package = Package(name=\"@a/app\", version=\"0.1.0\", yan=\"1.x\"{extra})\n"),
+            )
+            .unwrap();
+        };
+        let now = registry::now();
+        let dir = world("toolchain-add");
+        newer(&dir, "b", "1.0.0\n1.2.0\n1.3.0\n1.4.0\n");
+        app(&dir, "");
+        assert_eq!(
+            add(&dir, "@a/b", now, Caller::Human).ok().unwrap(),
+            "added @a/b 1.2.0 (available: 1.4.0, requires yan 9.x)"
+        );
+        let dir = world("toolchain-only");
+        newer(&dir, "d", "1.4.0\n");
+        app(&dir, "");
+        assert_eq!(
+            add(&dir, "@a/d", now, Caller::Human).ok().unwrap(),
+            "added @a/d 1.4.0 (requires yan 9.x, above 1.x)"
+        );
+        let dir = world("toolchain-update");
+        newer(&dir, "b", "1.0.0\n1.2.0\n1.3.0\n1.4.0\n");
+        app(&dir, ", dependencies=[\"@a/b 1.0.0\"]");
+        assert_eq!(
+            update(&dir, None, now).ok().unwrap(),
+            [
+                "@a/b 1.0.0 -> 1.2.0",
+                "held back: @a/b 1.4.0: requires yan 9.x, above 1.x"
+            ]
+        );
     }
 
     #[test]

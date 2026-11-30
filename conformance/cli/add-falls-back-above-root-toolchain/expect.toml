@@ -1,0 +1,6 @@
+spec = "19.4"
+rows = ["R1275"]
+note = "when no version is within the root's `yan` requirement, `yan add` writes the newest and says it needs a newer toolchain (RFC 0144 D1)"
+command = ["add", "@r/lib"]
+files = ["package.yag"]
+milestone = "M2b"
