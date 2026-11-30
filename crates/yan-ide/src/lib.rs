@@ -2,6 +2,7 @@
 //! view-as. `yan-cli` and `yan mcp` use it, and the language server will.
 
 mod context;
+pub mod docs;
 mod hole;
 mod to_yn;
 
@@ -319,6 +320,12 @@ fn is_contract(t: &str) -> bool {
         .any(|k| t.starts_with(k))
 }
 
+/// Whether a line indented `indent` continues a contract indented `at`: deeper, or its closing
+/// bracket as the printer wraps it.
+fn continues(t: &str, indent: usize, at: usize) -> bool {
+    indent > at || (indent == at && t.starts_with([')', ']', '}']))
+}
+
 /// Splits a Yan Agent header into its decorator and `def` lines and its contract lines, dropping
 /// the docstring between them.
 fn split_header(h: &str) -> (String, Vec<String>) {
@@ -331,10 +338,17 @@ fn split_header(h: &str) -> (String, Vec<String>) {
             break;
         }
     }
+    let mut indent = 0;
     for l in lines {
         let t = l.trim_start();
         if is_contract(t) {
+            indent = l.len() - t.len();
             contracts.push(t.to_owned());
+        } else if let Some(c) = contracts.last_mut()
+            && continues(t, l.len() - t.len(), indent)
+        {
+            c.push('\n');
+            c.push_str(&l[indent..]);
         }
     }
     (sig.join("\n"), contracts)
@@ -770,15 +784,19 @@ fn header(item: &str) -> String {
         }
     }
     let mut in_doc = false;
+    let mut contract_indent = None;
     for l in lines {
         let t = l.trim_start();
-        let contract = is_contract(t);
+        let indent = l.len() - t.len();
         if in_doc || t.starts_with("\"\"\"") {
             let opens = t.starts_with("\"\"\"") && !in_doc;
             out.push(l);
             let closes = t.ends_with("\"\"\"") && (!opens || t.len() >= 6);
             in_doc = !closes;
-        } else if contract {
+        } else if is_contract(t) {
+            out.push(l);
+            contract_indent = Some(indent);
+        } else if contract_indent.is_some_and(|c| continues(t, indent, c)) {
             out.push(l);
         } else {
             break;
@@ -840,6 +858,11 @@ mod tests {
             header(f),
             "@inline\ndef f(x: int) -> int:\n    \"\"\"Doc\n    more.\"\"\"\n    pre x > 0\n    ex f(1) == 2"
         );
+        let wrapped =
+            "def f(x: int) -> int:\n    ex f(\n        1,\n    ) == 2\n    return x + 1\n";
+        let (sig, contracts) = split_header(&header(wrapped));
+        assert_eq!(sig, "def f(x: int) -> int:");
+        assert_eq!(contracts, ["ex f(\n    1,\n) == 2"]);
     }
 
     #[test]

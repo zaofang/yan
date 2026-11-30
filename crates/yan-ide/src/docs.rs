@@ -1,0 +1,264 @@
+//! The doc index of one module (18.9, R312, R314, R317): what `yan doc` renders as JSON, as the
+//! agent view and as coverage. Signatures are Yan Agent text whatever the source surface (R312).
+
+use serde::Serialize;
+use yan_db::{Db, Front, SourceFile};
+use yan_hir as h;
+
+/// Bumped on any change to the JSON shape (R312).
+pub const SCHEMA: u32 = 1;
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ModuleDocs {
+    /// The module's dotted path under `src/`.
+    pub module: String,
+    pub file: String,
+    pub doc: Option<Doc>,
+    pub items: Vec<ItemDocs>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ItemDocs {
+    pub name: String,
+    pub kind: &'static str,
+    #[serde(rename = "pub")]
+    pub public: bool,
+    pub line: u32,
+    /// The decorator and `def` lines, or the first line of any other item.
+    pub signature: String,
+    /// `pre`, `post`, `ex`, `decreases` and `cost` lines, in order.
+    pub contracts: Vec<String>,
+    pub doc: Option<Doc>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Doc {
+    pub summary: String,
+    pub body: String,
+    pub sections: Vec<Section>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Section {
+    pub tag: &'static str,
+    pub text: String,
+    pub entries: Vec<Entry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Entry {
+    pub name: String,
+    pub text: String,
+}
+
+impl From<h::doc::Doc> for Doc {
+    fn from(d: h::doc::Doc) -> Self {
+        Doc {
+            summary: d.summary,
+            body: d.body,
+            sections: d
+                .sections
+                .into_iter()
+                .map(|s| Section {
+                    tag: s.tag,
+                    text: s.text,
+                    entries: s
+                        .entries
+                        .into_iter()
+                        .map(|(name, text)| Entry { name, text })
+                        .collect(),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// The doc index of `file`, a Yan Agent or Yan module named `module`.
+pub fn index(db: &dyn Db, file: SourceFile, module: &str) -> Result<ModuleDocs, String> {
+    let path = file.path(db).display().to_string();
+    let m = match yan_db::front(db, file).as_ref().map_err(Clone::clone)? {
+        Front::Hir(m, _) => m,
+        Front::Stopped(_) => return Err(format!("{path} has errors; run `yan check`")),
+        Front::Yir(_) => return Err(format!("{path}: `yan doc` reads Yan Agent and Yan")),
+    };
+    Ok(ModuleDocs {
+        module: module.to_owned(),
+        file: path,
+        doc: m.doc.as_deref().map(|d| h::doc::parse(d).into()),
+        items: m.items.iter().filter_map(item).collect(),
+    })
+}
+
+fn item(it: &h::Item) -> Option<ItemDocs> {
+    use h::ItemKind as K;
+    let kind = match &it.kind {
+        K::Func(_) => "function",
+        K::Lemma(_) => "lemma",
+        K::Sub(_) => "subscript",
+        K::Record(_) => "record",
+        K::Type(_) => "type",
+        K::Trait(_) => "trait",
+        K::Impl(_) => "impl",
+        K::Const { .. } => "const",
+        K::Extern(_) => "extern",
+        K::Verbatim(_) => return None,
+    };
+    let printed = yan_yag::print(&crate::single(&head(it)));
+    let (mut signature, contracts) = crate::split_header(&crate::header(&printed));
+    if matches!(it.kind, K::Record(_) | K::Trait(_)) {
+        signature = members(&printed);
+    }
+    Some(ItemDocs {
+        name: it.kind.name().to_owned(),
+        kind,
+        public: it.vis.is_pub(),
+        line: it.span.line,
+        signature,
+        contracts,
+        doc: crate::item_doc(it).map(|d| h::doc::parse(d).into()),
+    })
+}
+
+/// `it` without body statements: the header is all the index prints, and a Yan body may hold
+/// statements Yan Agent cannot spell.
+fn head(it: &h::Item) -> h::Item {
+    let mut it = it.clone();
+    if let h::ItemKind::Func(f) | h::ItemKind::Lemma(f) | h::ItemKind::Sub(f) = &mut it.kind
+        && let Some(b) = &mut f.body
+    {
+        b.stmts.clear();
+    }
+    it
+}
+
+/// A class or trait without its docs: the header, then each field and each method's `def` line.
+fn members(printed: &str) -> String {
+    let mut out = Vec::new();
+    let mut in_doc = false;
+    for l in printed.lines() {
+        let t = l.trim_start();
+        let indent = l.len() - t.len();
+        if in_doc || t.starts_with("\"\"\"") || t.starts_with("#:") {
+            let opens = t.starts_with("\"\"\"") && !in_doc;
+            let closes = t.ends_with("\"\"\"") && (!opens || t.len() >= 6);
+            in_doc = (in_doc || opens) && !closes;
+        } else if indent == 0 && !t.is_empty() {
+            out.push(l.to_owned());
+        } else if indent == 4 {
+            out.push(match l.strip_suffix(':') {
+                Some(def) if t.starts_with("def ") => format!("{def}: ..."),
+                _ => l.to_owned(),
+            });
+        }
+    }
+    out.join("\n")
+}
+
+/// The agent view (R312): each `pub` item's signature, summary and `ex` lines as Yan Agent text.
+pub fn agent_view(modules: &[ModuleDocs]) -> String {
+    let mut out = Vec::new();
+    for m in modules {
+        let items: Vec<&ItemDocs> = m.items.iter().filter(|i| i.public).collect();
+        if items.is_empty() {
+            continue;
+        }
+        let mut block = vec![format!("# module {}", m.module)];
+        if let Some(d) = &m.doc {
+            block.push(format!("# {}", d.summary));
+        }
+        for i in items {
+            let mut lines: Vec<String> = i.signature.lines().map(str::to_owned).collect();
+            let head = lines.iter().position(|l| !l.starts_with('@')).unwrap_or(0);
+            let opens_block = lines[head].ends_with(':');
+            if let Some(d) = i.doc.as_ref().filter(|d| !d.summary.is_empty()) {
+                if opens_block {
+                    let quoted = d.summary.replace("\"\"\"", "\\\"\\\"\\\"");
+                    lines.insert(head + 1, format!("    \"\"\"{quoted}\"\"\""));
+                } else {
+                    lines.insert(0, format!("# {}", d.summary));
+                }
+            }
+            for c in i.contracts.iter().filter(|c| c.starts_with("ex ")) {
+                lines.extend(c.lines().map(|l| format!("    {l}")));
+            }
+            if opens_block && i.signature.lines().count() == head + 1 {
+                lines.push("    ...".to_owned());
+            }
+            block.push(lines.join("\n"));
+        }
+        out.push(block.join("\n\n"));
+    }
+    out.join("\n\n\n") + "\n"
+}
+
+/// `pub` items without a doc, as `module.name` in source order (R317).
+pub fn undocumented(modules: &[ModuleDocs]) -> Vec<String> {
+    modules
+        .iter()
+        .flat_map(|m| {
+            m.items
+                .iter()
+                .filter(|i| i.public && i.kind != "impl")
+                .filter(|i| i.doc.as_ref().is_none_or(|d| d.summary.is_empty()))
+                .map(move |i| format!("{}.{}", m.module, i.name))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use crate::Database;
+
+    const SRC: &str = "\"\"\"Points.\"\"\"\n\npub def shift(p: int, d: int) -> int:\n    \"\"\"Moves a point. More.\n\n    Args:\n        p: the point\n    \"\"\"\n    ex shift(1, 2) == 3\n    return p + d\n\npub def bare() -> int:\n    return 1\n\ndef hidden() -> int:\n    return 2\n";
+
+    fn docs() -> ModuleDocs {
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("pts.yag"), SRC);
+        index(&db, file, "pts").unwrap()
+    }
+
+    #[test]
+    fn index_holds_signature_contracts_and_parsed_doc() {
+        let m = docs();
+        assert_eq!(m.doc.as_ref().unwrap().summary, "Points.");
+        let f = &m.items[0];
+        assert_eq!(f.signature, "pub def shift(p: int, d: int) -> int:");
+        assert_eq!(f.contracts, ["ex shift(1, 2) == 3"]);
+        let d = f.doc.as_ref().unwrap();
+        assert_eq!(d.summary, "Moves a point.");
+        assert_eq!(d.sections[0].entries[0].name, "p");
+        assert!(!m.items[2].public);
+    }
+
+    #[test]
+    fn agent_view_and_coverage() {
+        let m = [docs()];
+        assert_eq!(
+            agent_view(&m),
+            "# module pts\n\n# Points.\n\npub def shift(p: int, d: int) -> int:\n    \"\"\"Moves a point.\"\"\"\n    ex shift(1, 2) == 3\n    ...\n\npub def bare() -> int:\n    ...\n"
+        );
+        assert_eq!(undocumented(&m), ["pts.bare"]);
+    }
+
+    #[test]
+    fn agent_view_lists_fields_and_wrapped_examples() {
+        let src = "pub class P:\n    \"\"\"A point.\"\"\"\n    x: int\n\npub type T = A() | B()\n\npub def f(p: P, q: P, r: P, s: P, t: P, u: P) -> int:\n    ex f(\n        P(x=1111111111), P(x=1111111111), P(x=1111111111), P(x=1111111111), P(x=1111111111), P(x=1111111111),\n    ) == 1\n    return p.x\n";
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("p.yag"), src);
+        let m = index(&db, file, "p").unwrap();
+        assert_eq!(m.items[0].signature, "pub class P:\n    x: int");
+        let view = agent_view(&[m]);
+        assert!(
+            view.contains("pub class P:\n    \"\"\"A point.\"\"\"\n    x: int\n\npub type T"),
+            "{view}"
+        );
+        assert!(
+            view.contains("    ex f(\n        P(x=1111111111),\n"),
+            "{view}"
+        );
+        assert!(view.contains("    ) == 1\n    ...\n"), "{view}");
+    }
+}
