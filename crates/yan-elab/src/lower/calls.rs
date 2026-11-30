@@ -18,7 +18,7 @@ impl Lower<'_, '_, '_> {
             );
         }
         let Some(sig) = self.g.fns.get(name) else {
-            return unsupported(format!("`{name}`"));
+            return unsupported(yan_diag::message("E017.message", &[("name", name)]));
         };
         if self.g.stage0_fn(name) && sig.params.iter().all(|p| p.ty != Ty::Type) {
             crate::reify::stage0_only(self.g, &self.item, name, at, self.cx);
@@ -195,7 +195,7 @@ impl Lower<'_, '_, '_> {
         };
         for a in &args[n..] {
             let j::ArgKind::Expr(e) = &a.kind else {
-                return unsupported("`&` arguments to a C variadic");
+                return unsupported(yan_diag::message("E017.arguments_c_variadic", &[]));
             };
             let (v, vt) = self.atom(e, None)?;
             if matches!(
@@ -266,11 +266,18 @@ impl Lower<'_, '_, '_> {
                         "out" => y::AsmDir::Out,
                         "inout" => y::AsmDir::Inout,
                         "lateout" => y::AsmDir::Lateout,
-                        d => return unsupported(format!("`asm` operand direction `{d}`")),
+                        d => {
+                            return unsupported(yan_diag::message(
+                                "E017.asm_operand_direction",
+                                &[("d", d)],
+                            ));
+                        }
                     };
                     y::AsmOperand::Reg { dir, reg, value: v }
                 }
-                j::AsmArg::Typed { .. } => return unsupported("typed `asm` outputs"),
+                j::AsmArg::Typed { .. } => {
+                    return unsupported(yan_diag::message("E017.typed_asm_outputs", &[]));
+                }
                 j::AsmArg::ClobberAbi(s) => y::AsmOperand::ClobberAbi(s.clone()),
                 j::AsmArg::Option(n) => y::AsmOperand::Options(vec![n.clone()]),
             });

@@ -20,7 +20,10 @@ impl Lower<'_, '_, '_> {
             return None;
         }
         if !matches!(op, "+" | "-") {
-            return Some(unsupported(format!("`{op}` on quantities")));
+            return Some(unsupported(yan_diag::message(
+                "E017.quantities",
+                &[("op", op)],
+            )));
         }
         if dx != dy {
             let show = |d: Option<String>| d.unwrap_or_else(|| "a plain number".into());
@@ -370,15 +373,21 @@ impl Lower<'_, '_, '_> {
             (Ty::Err, _) | (_, Ty::Err) => return Ok((Rhs::Atom(x), Ty::Err)),
             (Ty::Int, Ty::Int) => match int_op(op) {
                 Some((p, t)) => (p.to_owned(), t, vec![]),
-                None => return unsupported(format!("`{op}` on `int`")),
+                None => {
+                    return unsupported(yan_diag::message("E017.int", &[("op", op)]));
+                }
             },
             (Ty::Float, Ty::Float) => match float_op(op) {
                 Some(p) => (p.to_owned(), Ty::Float, vec![]),
-                None => return unsupported(format!("`{op}` on `float`")),
+                None => {
+                    return unsupported(yan_diag::message("E017.float", &[("op", op)]));
+                }
             },
             (Ty::BigInt, Ty::BigInt) => match bigint_op(op) {
                 Some(p) => (p.to_owned(), Ty::BigInt, vec![]),
-                None => return unsupported(format!("`{op}` on `bigint`")),
+                None => {
+                    return unsupported(yan_diag::message("E017.bigint", &[("op", op)]));
+                }
             },
             (Ty::Fixed(n), Ty::Fixed(m)) if n == m && op != "/" => {
                 let p = if n.starts_with('f') {
@@ -389,7 +398,10 @@ impl Lower<'_, '_, '_> {
                 match p {
                     Some(p) => (p, tx.clone(), vec![]),
                     None => {
-                        return unsupported(format!("`{op}` on `{tx}`", tx = self.ty_text(&tx)));
+                        return unsupported(yan_diag::message(
+                            "E017.message_3",
+                            &[("op", op), ("tx", &self.ty_text(&tx).to_string())],
+                        ));
                     }
                 }
             }
@@ -474,7 +486,10 @@ impl Lower<'_, '_, '_> {
             Ty::Int => "pown",
             Ty::Float => "pow",
             _ if is_integer(&nt) => {
-                return unsupported(format!("`**` with a `{}` exponent", self.ty_text(&nt)));
+                return unsupported(yan_diag::message(
+                    "E017.exponent",
+                    &[("ty_text", &self.ty_text(&nt).to_string())],
+                ));
             }
             _ => {
                 let msg = format!("`**` between `float` and `{}`", self.ty_text(&nt));

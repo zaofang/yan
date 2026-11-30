@@ -43,7 +43,10 @@ impl Lower<'_, '_, '_> {
             .rev()
             .find(|(f, _)| crate::reflect::read_of(e, f) == Some("ty"))
         {
-            return unsupported(format!("`{f}.ty` in the body of a reflecting `#for`"));
+            return unsupported(yan_diag::message(
+                "E017.ty_body_reflecting",
+                &[("f", &f.to_string())],
+            ));
         }
         Ok(match &e.kind {
             K::Name(n) if self.stage.iter().any(|(m, _)| m == n) => {
@@ -84,7 +87,7 @@ impl Lower<'_, '_, '_> {
                     (Rhs::Atom(a), t)
                 }
                 None => {
-                    return unsupported("stage-0 expressions in a function body beyond constants");
+                    return unsupported(yan_diag::message("E017.stage_expressions_function", &[]));
                 }
             },
             K::Name(n) if self.narrowed(n).is_some() => {
@@ -122,7 +125,7 @@ impl Lower<'_, '_, '_> {
                         (r, t)
                     }
                 } else if self.pending.contains_key(n) {
-                    return unsupported("a lambda with no expected type used before a call");
+                    return unsupported(yan_diag::message("E017.lambda_expected_type", &[]));
                 } else if let Some(sig) = self.g.fns.get(n)
                     && sig.tparams.is_empty()
                     && sig.caps.is_empty()
@@ -197,7 +200,7 @@ impl Lower<'_, '_, '_> {
                             .entry(n.clone())
                             .or_insert(t.clone());
                     }
-                    return unsupported("a binding used after the block that made it");
+                    return unsupported(yan_diag::message("E017.binding_used_after", &[]));
                 } else if self.ghosts.contains(n) {
                     self.err("E604", at, yan_diag::message("E604", &[("n", n)]));
                     (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)
@@ -564,7 +567,7 @@ impl Lower<'_, '_, '_> {
                     }
                     // The call was reported; what it fails with is unknown.
                     (Some(Ty::Err), r) => (r, t),
-                    _ => return unsupported("`?` on an optional or on a call that cannot fail"),
+                    _ => return unsupported(yan_diag::message("E017.optional_call_fail", &[])),
                 }
             }
             K::Unary(op, x) => match (*op, &x.kind) {
@@ -656,7 +659,9 @@ impl Lower<'_, '_, '_> {
                     let p = format!("not_{}", t.scalar().expect("an integer"));
                     (Rhs::Call(call(&p, vec![], vec![let_arg(a)], at)), t)
                 }
-                _ => return unsupported(format!("unary `{op}`")),
+                _ => {
+                    return unsupported(yan_diag::message("E017.unary", &[("op", op)]));
+                }
             },
             K::Not(x) => {
                 let a = self.cond(x)?;
@@ -737,8 +742,8 @@ impl Lower<'_, '_, '_> {
                 (Rhs::Atom(v), t)
             }
             K::Fallback(x, fb) => self.fallback(x, fb, at, want)?,
-            K::FStr { .. } => return unsupported("t-strings"),
-            K::Hole => return unsupported("typed holes"),
+            K::FStr { .. } => return unsupported(yan_diag::message("E017.t_strings", &[])),
+            K::Hole => return unsupported(yan_diag::message("E017.typed_holes", &[])),
             K::Comp { .. } => self.comprehension(e, want)?,
             K::Slice(b, bounds, _) => {
                 let (xs, t) = self.atom(b, None)?;
@@ -810,12 +815,12 @@ impl Lower<'_, '_, '_> {
                     .int_conv("checked_as", &path[0], x, at)
                     .map(|(r, t, _)| (r, t));
             }
-            K::Cast(..) => return unsupported("`as` to a fixed-width type"),
+            K::Cast(..) => return unsupported(yan_diag::message("E017.fixed_width_type", &[])),
             // Yan's `try f(x)`: the call's failure as a `Result` value, as Yan Agent reifies a failing
             // call bound at a `Result` type.
             K::Reify(x) => {
                 let j::ExprKind::Call(f, args) = &x.kind else {
-                    return unsupported("`try` of anything but a call");
+                    return unsupported(yan_diag::message("E017.try_anything_but", &[]));
                 };
                 let want = match want {
                     Some(Ty::Result(ok, _)) => Some(ok.as_ref().clone()),
@@ -837,11 +842,11 @@ impl Lower<'_, '_, '_> {
                         );
                         (r, t)
                     }
-                    _ => return unsupported("`try` of this call"),
+                    _ => return unsupported(yan_diag::message("E017.try_call", &[])),
                 }
             }
-            K::Set(_) => return unsupported("set literals"),
-            K::Wild => return unsupported("`_` as a value"),
+            K::Set(_) => return unsupported(yan_diag::message("E017.set_literals", &[])),
+            K::Wild => return unsupported(yan_diag::message("E017.value", &[])),
         })
     }
 }

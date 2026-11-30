@@ -265,8 +265,8 @@ pub fn lower(m: &y::Module) -> R<Program> {
                 let item = mono.borrow().item_hashes[def].clone();
                 Fn::new(&mono, &types, &mut prog.strings, me).func(f, item)?
             }
-            Todo::Closure(c, caps) => {
-                Fn::new(&mono, &types, &mut prog.strings, me).closure(c, caps)?
+            Todo::Closure(c, caps, tys) => {
+                Fn::new(&mono, &types, &mut prog.strings, me).closure(c, caps, tys)?
             }
             Todo::Thunk(k, s) => Fn::new(&mono, &types, &mut prog.strings, me).thunk(k, &s),
             Todo::Walk(w, s) => Fn::new(&mono, &types, &mut prog.strings, me).walk(w, &s)?,
@@ -319,8 +319,8 @@ struct Mono<'m> {
 enum Todo<'m> {
     Def(usize),
     /// A closure body with its captures' names and types, read from the block in its first
-    /// parameter.
-    Closure(&'m y::Closure, Vec<(String, Shape)>),
+    /// parameter, and the captures' declared types where known.
+    Closure(&'m y::Closure, Vec<(String, Shape)>, Tys<'m>),
     /// An actor thunk (`actor.rs`).
     Thunk(actor::Thunk, Shape),
     /// A walk over a recursive type (`knot.rs`).
@@ -383,6 +383,15 @@ fn handler_type(kind: &str) -> y::Type {
         path: vec![kind.to_owned()],
         args: Vec::new(),
     })
+}
+
+fn value_tys(ps: &[y::Param]) -> Tys<'_> {
+    ps.iter()
+        .filter_map(|p| match p {
+            y::Param::Value { name, ty, .. } => Some((name.clone(), ty)),
+            y::Param::Cap { .. } => None,
+        })
+        .collect()
 }
 
 fn params(f: &y::FnDef) -> R<Vec<(&str, y::Conv, y::Type)>> {
@@ -622,6 +631,8 @@ enum Scope {
     },
 }
 
+type Tys<'m> = HashMap<String, &'m y::Type>;
+
 struct Fn<'a, 'm> {
     mono: &'a RefCell<Mono<'m>>,
     types: &'a Types<'m>,
@@ -636,6 +647,9 @@ struct Fn<'a, 'm> {
     projected: HashMap<String, y::Place>,
     /// What names bound by a projection stand for (`yan_check::own`), for `Inst::Move`.
     views: yan_check::own::Views,
+    /// Declared types of parameters, captures and `let` names, to resolve a generic payload's
+    /// copy-ness in a pattern (`own::pat_views`).
+    tys: Tys<'m>,
     /// The hex identity hash of the function's item, for `contract` panics.
     item: Option<String>,
     /// `ensures` predicates with their clause position, checked at every normal return (R882).
@@ -702,6 +716,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             cmps: HashMap::new(),
             projected: HashMap::new(),
             views: HashMap::new(),
+            tys: HashMap::new(),
             item: None,
             ensures: Vec::new(),
             inout: Vec::new(),
@@ -773,6 +788,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.item = item;
         let names: Vec<&str> = params(f)?.into_iter().map(|(n, ..)| n).collect();
         let body = f.body.as_ref().expect("filtered on body");
+        self.tys = value_tys(&f.params);
         self.rands = f
             .params
             .iter()
@@ -793,7 +809,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(out)
     }
 
-    fn closure(mut self, c: &'m y::Closure, caps: Vec<(String, Shape)>) -> R<Func> {
+    fn closure(mut self, c: &'m y::Closure, caps: Vec<(String, Shape)>, tys: Tys<'m>) -> R<Func> {
+        self.tys = tys;
+        self.tys.extend(value_tys(&c.params));
         let mut names = vec![""];
         for p in &c.params {
             let y::Param::Value { name, .. } = p else {

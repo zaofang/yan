@@ -228,7 +228,7 @@ fn check(it: &j::Item, t: &j::Trait, fns: &[j::FuncDef], cx: &mut Cx) -> bool {
             CODE,
             it.name_span,
             name,
-            format!("`{name}` has an associated type, so it cannot have a `derived` block"),
+            yan_diag::message("E293", &[("name", &name.to_string())]),
         );
     }
     for (k, f) in fns.iter().enumerate() {
@@ -238,7 +238,10 @@ fn check(it: &j::Item, t: &j::Trait, fns: &[j::FuncDef], cx: &mut Cx) -> bool {
                 CODE,
                 f.name_span,
                 name,
-                format!("`derived` defines `{m}`, which is not a method of `{name}`"),
+                yan_diag::message(
+                    "E293.derived_defines_which",
+                    &[("m", &m.to_string()), ("name", &name.to_string())],
+                ),
             );
             continue;
         };
@@ -247,7 +250,7 @@ fn check(it: &j::Item, t: &j::Trait, fns: &[j::FuncDef], cx: &mut Cx) -> bool {
                 CODE,
                 f.name_span,
                 name,
-                format!("`derived` defines `{m}` a second time"),
+                yan_diag::message("E293.derived_defines_second", &[("m", &m.to_string())]),
             );
             cx.label(first.name_span, "first defined");
         } else if !same_signature(sig, f) {
@@ -255,7 +258,10 @@ fn check(it: &j::Item, t: &j::Trait, fns: &[j::FuncDef], cx: &mut Cx) -> bool {
                 CODE,
                 f.name_span,
                 name,
-                format!("`{m}` in `derived` does not have the signature `{name}` declares for it"),
+                yan_diag::message(
+                    "E293.derived_does_signature",
+                    &[("m", &m.to_string()), ("name", &name.to_string())],
+                ),
             );
             cx.label(sig.name_span, "declared");
         }
@@ -266,9 +272,9 @@ fn check(it: &j::Item, t: &j::Trait, fns: &[j::FuncDef], cx: &mut Cx) -> bool {
                 CODE,
                 it.name_span,
                 name,
-                format!(
-                    "the `derived` block of `{name}` does not define `{}`, a method with no default",
-                    s.name
+                yan_diag::message(
+                    "E293.derived_block_does",
+                    &[("name", &name.to_string()), ("name2", &s.name.to_string())],
                 ),
             );
         }
@@ -312,7 +318,7 @@ pub(crate) fn report_cycle(derive: Span, ty: &str, from: Span, callee: &str, cx:
         CYCLE,
         derive,
         ty,
-        format!("the derive of `{tr}` is reached from its own expansion: {callee} calls a method of the impl being derived"),
+        yan_diag::message("E339", &[("tr", &tr.to_string()), ("callee", callee)]),
     );
     cx.label(from, "reached from here");
 }

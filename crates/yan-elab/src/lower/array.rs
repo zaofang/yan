@@ -14,7 +14,7 @@ impl Lower<'_, '_, '_> {
             unreachable!("an array")
         };
         let Some(dims) = t.dims() else {
-            return unsupported("an element of an `Array` whose sizes are not literals");
+            return unsupported(yan_diag::message("E017.element_array_whose", &[]));
         };
         let parts: Vec<&j::Expr> = match &i.kind {
             j::ExprKind::Tuple(xs) => xs.iter().collect(),
@@ -106,7 +106,7 @@ impl Lower<'_, '_, '_> {
             unreachable!("an array")
         };
         let Some(dims) = want.dims() else {
-            return unsupported("an `Array` literal whose sizes are not literals");
+            return unsupported(yan_diag::message("E017.array_literal_whose", &[]));
         };
         let mut flat = Vec::new();
         if let Err(span) = flatten(xs, &dims, at, &mut flat) {
@@ -134,10 +134,7 @@ impl Lower<'_, '_, '_> {
     /// each writing its disjoint part of a zeroed `out`, which is the result.
     pub(super) fn launch(&mut self, args: &[j::Arg], at: Span) -> R<(Rhs, Ty, Option<Ty>)> {
         let Some((k, rest)) = args.split_first() else {
-            return crate::refuse(
-                kernel::MISUSE,
-                "`gpu.launch` takes a `@kernel` function first",
-            );
+            return crate::refuse(kernel::MISUSE, yan_diag::message("E286", &[]));
         };
         let name = match &k.kind {
             j::ArgKind::Expr(j::Expr {
@@ -158,7 +155,7 @@ impl Lower<'_, '_, '_> {
             _ => {
                 return crate::refuse(
                     kernel::MISUSE,
-                    "`gpu.launch` takes a `@kernel` function by name first",
+                    yan_diag::message("E286.gpu_launch_takes", &[]),
                 );
             }
         };
