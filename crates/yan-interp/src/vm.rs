@@ -875,6 +875,11 @@ impl<'o> Vm<'o> {
                     };
                     self.stack[base + dst as usize] = v;
                 }
+                Op::Widen { dst, src, plan } => {
+                    let v = self.val(code, base, src).clone();
+                    let v = crate::widen::apply(v, &code.widens[plan as usize]);
+                    self.stack[base + dst as usize] = v;
+                }
                 Op::Move { dst, src } => {
                     let v = match *self.val(code, base, src) {
                         Value::Int(n) => Scalar::I(n),

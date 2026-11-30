@@ -442,6 +442,9 @@ fn rhs(r: &Rhs) -> String {
         Rhs::Dyn { copy, place: p } => {
             node(if *copy { "dyn_copy" } else { "dyn_move" }, &[place(p)])
         }
+        Rhs::Widen { copy, place: p } => {
+            node(if *copy { "widen_copy" } else { "widen_move" }, &[place(p)])
+        }
         Rhs::Closure(c) => node(
             "closure",
             &[

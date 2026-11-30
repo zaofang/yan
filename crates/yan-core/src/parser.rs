@@ -1285,6 +1285,19 @@ impl Parser<'_> {
                 place: self.place()?,
             });
         }
+        if self.is_kw("widen")
+            && matches!(self.peek_at(1), Tok::Name(n) if n == "copy" || n == "move")
+        {
+            self.bump();
+            let copy = self.eat_kw("copy");
+            if !copy {
+                self.expect_kw("move")?;
+            }
+            return Ok(Rhs::Widen {
+                copy,
+                place: self.place()?,
+            });
+        }
         if self.is_kw("rest") && matches!(self.peek_at(2), Tok::Name(n) if n == "except") {
             self.bump();
             let root = self.name()?;

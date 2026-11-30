@@ -450,6 +450,12 @@ pub enum Rhs {
         copy: bool,
         place: Place,
     },
+    /// `widen copy p` or `widen move p`: the value at the type the `let` declares, which differs
+    /// from the place's only where a newtype stands for its base (R1266, RFC 0134 D3).
+    Widen {
+        copy: bool,
+        place: Place,
+    },
     Closure(Box<Closure>),
 }
 

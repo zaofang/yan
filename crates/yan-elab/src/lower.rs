@@ -56,6 +56,7 @@ mod sched;
 mod std_calls;
 mod stmt_form;
 pub(crate) mod subscript;
+mod widen;
 
 /// List and dict methods whose receiver is `var` (R421).
 const MUTATING: [&str; 11] = [
@@ -1532,6 +1533,7 @@ impl Lower<'_, '_, '_> {
                     ],
                 ),
             );
+            self.widen_fix(got, want, at);
         }
     }
 
