@@ -399,7 +399,8 @@ struct Globals<'m> {
     pending: Vec<(usize, Name, &'m FnDef, Option<[u8; 32]>)>,
     hashes: Option<Vec<yan_core::hash::Hashed>>,
     types: Rc<crate::meta::Types>,
-    externs: crate::HashMap<String, Rc<yan_mir::ffi::ExternFn>>,
+    /// Extern functions by name, or why one cannot be called yet (practice 13: the call reports it).
+    externs: crate::HashMap<String, Result<Rc<yan_mir::ffi::ExternFn>, String>>,
 }
 
 fn const_value(c: &ConstVal) -> Option<Value> {
@@ -453,7 +454,7 @@ pub(crate) fn compile_for(m: &Module, entry: Option<&str>) -> Program {
         types: Rc::new(crate::meta::Types::of(m, entry)),
         externs: yan_mir::ffi::collect(m)
             .into_iter()
-            .filter_map(|(n, e)| Some((n, Rc::new(e.ok()?))))
+            .map(|(n, e)| (n, e.map(Rc::new)))
             .collect(),
     };
     for (ix, item) in m.items.iter().enumerate() {
@@ -1710,7 +1711,14 @@ impl<'g, 'm> FnC<'g, 'm> {
         {
             Callee::Item(*f)
         } else if let Some(e) = self.g.externs.get(&name) {
-            Callee::Extern(e.clone())
+            match e {
+                Ok(e) => Callee::Extern(e.clone()),
+                Err(why) => {
+                    let why = format!("{why}, in the call of `{name}`");
+                    self.unsupported(why);
+                    return None;
+                }
+            }
         } else {
             let suffix = format!(".{name}");
             let methods: Vec<(Rc<str>, usize)> = self
