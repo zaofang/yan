@@ -1,0 +1,35 @@
+-- spec: 10.4, 25
+-- rows: R1176
+-- note: a `derived` block is checked at its trait, whether or not a type derives it: a method without a default that the block leaves out, a second definition of one method, a definition of something the trait does not declare, a definition whose signature differs and a block on a trait with an associated type are each E292 (RFC 0106 D2)
+-- expect: E292 at 10:1
+-- expect: E292 at 16:5
+-- expect: E292 at 18:5
+-- expect: E292 at 19:5
+-- expect: E292 at 21:1
+
+trait Shape
+  area(self) -> int
+  name(self) -> str
+  scale(var self, by: int)
+  sides(self) -> int = 0
+  derived
+    area(self) -> str = ""
+    name(self) -> str = "a"
+    name(self) -> str = "b"
+    extra(self) -> int = 1
+
+trait Sized
+  type Unit
+  size(self) -> int
+  derived
+    size(self) -> int = 0
+
+trait Whole
+  size(self) -> int
+  kind(self) -> str = "whole"
+  derived
+    size(self) -> int = 0
+    kind(self) -> str = "derived"
+
+main() uses io =
+  io.print("ok")

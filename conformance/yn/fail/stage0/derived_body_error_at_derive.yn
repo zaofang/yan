@@ -1,0 +1,34 @@
+-- spec: 10.4
+-- rows: R1177, R1178
+-- note: the impl a derive produces is checked like a written one, and what is wrong in it is reported at the @derive argument, once per derive, with the place in the `derived` block as a label: a body that adds a str field to an int, and a second impl of the trait for the type (RFC 0106 D3, D4)
+-- expect: E201 at 24:13
+-- expect: E220 at 27:9
+
+fields(t: Type) -> List[FieldInfo] =
+  match meta.info(t)
+    Record(info:) -> info.fields
+    _ -> []
+
+trait Tally
+  tally(self) -> int
+  derived
+    tally(self) -> int =
+      var total = 0
+      #for f in fields(Self)
+        total += self.(f)
+      total
+
+@derive(Tally)
+type Ints = { x: int, y: int }
+
+@derive(Eq, Tally)
+type Mixed = { x: int, label: str, note: str }
+
+@derive(Tally)
+type Twice = { x: int }
+
+impl Tally for Twice
+  tally(self) -> int = 0
+
+main() uses io =
+  io.print("\(Ints(x: 1, y: 2).tally())")

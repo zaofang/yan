@@ -14650,6 +14650,31 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/derived_body_error_at_derive.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1177",
+    "R1178"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 24,
+     "col": 13
+    },
+    {
+     "code": "E220",
+     "line": 27,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e201_attribute_argument.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14923,6 +14948,25 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e269_trait_without_derived_block.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1180"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E269",
+     "line": 14,
+     "col": 20
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e270_compile_error.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -15012,6 +15056,46 @@
      "code": "E291",
      "line": 16,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e292_derived_block_malformed.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "25"
+   ],
+   "rows": [
+    "R1176"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E292",
+     "line": 10,
+     "col": 1
+    },
+    {
+     "code": "E292",
+     "line": 16,
+     "col": 5
+    },
+    {
+     "code": "E292",
+     "line": 18,
+     "col": 5
+    },
+    {
+     "code": "E292",
+     "line": 19,
+     "col": 5
+    },
+    {
+     "code": "E292",
+     "line": 21,
+     "col": 1
     }
    ]
   },
@@ -16194,6 +16278,24 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/derived_block_impl.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "15"
+   ],
+   "rows": [
+    "R1175",
+    "R1177",
+    "R1178"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "x y label\nderived\n6\n2 4 p\nname\nderived unit\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/info_field_vis.yn",
    "kind": "run",
    "milestone": "M3",
@@ -16841,6 +16943,19 @@
    ],
    "rows": [
     "SQ3"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yir/pass/derived_block.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3"
+   ],
+   "rows": [
+    "R1175"
    ],
    "flags": [],
    "expect": []
@@ -22074,6 +22189,25 @@
    }
   },
   {
+   "path": "fmt/yn_derived_block",
+   "kind": "fmt",
+   "milestone": "M1",
+   "spec": [
+    "15"
+   ],
+   "rows": [
+    "R1175"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "15",
+    "rows": [
+     "R1175"
+    ]
+   }
+  },
+  {
    "path": "view/copy_share_yag_to_yn",
    "kind": "view",
    "milestone": "M1",
@@ -22718,6 +22852,34 @@
     ],
     "exit": 1,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/derived-block-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1177",
+    "R1179"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": [
+     "R1177",
+     "R1179"
+    ],
+    "note": "a type derives a trait of a sibling module through its `derived` block: info(Self) in the block lists the private field of the deriving type, which the trait's module could not name, and `prefix` in the block is the function of the trait's module, not the one the deriving module declares (RFC 0106 D3, D5)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ]
    }
   },
   {

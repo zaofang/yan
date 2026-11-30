@@ -1,0 +1,19 @@
+-- spec: 10.4
+-- rows: R1180
+-- note: a trait is derivable when it has a `derived` block or is one of the std derivable traits, whose derives stay the toolchain's: on one type the derive of a std trait and of a trait with a block are accepted and the derive of a trait without a block is E269 (RFC 0106 D6)
+-- expect: E269 at 14:20
+
+trait Plain
+  show(self) -> str
+
+trait Named
+  name(self) -> str
+  derived
+    name(self) -> str = "named"
+
+@derive(Eq, Named, Plain)
+type Point = { x: int, y: int }
+
+main() uses io =
+  let p = Point(x: 1, y: 2)
+  io.print("\(p == p) \(p.name())")

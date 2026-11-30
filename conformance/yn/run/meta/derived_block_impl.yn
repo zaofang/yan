@@ -1,0 +1,66 @@
+-- spec: 10.4, 15
+-- rows: R1175, R1177, R1178
+-- note: a `derived` block is method definitions; each @derive and each derived_impl of the trait gives the type the impl made of them with Self bound, the stage-0 forms run once per deriving type, a default the block leaves out is kept and one it defines is replaced (RFC 0106 D1, D3, D4)
+-- stdout:
+-- x y label
+-- derived
+-- 6
+-- 2 4 p
+-- name
+-- derived unit
+
+fields(t: Type) -> List[FieldInfo] =
+  match meta.info(t)
+    Record(info:) -> info.fields
+    _ -> []
+
+ints(t: Type) -> List[FieldInfo] =
+  fields(t).filter(f -> f.name != "label" and f.name != "name")
+
+trait Describe
+  names(self) -> str
+  origin(self) -> str = "written"
+  unit(self) -> str = "unit"
+  derived
+    names(self) -> str =
+      var out = ""
+      #for f in fields(Self)
+        out = out + " " + f.name
+      out.strip()
+    origin(self) -> str = "derived"
+
+trait Tally
+  tally(self) -> int
+  double(var self)
+  derived
+    tally(self) -> int =
+      var total = 0
+      #for f in ints(Self)
+        total += self.(f)
+      total
+    double(var self) =
+      #for f in ints(Self)
+        self.(f) = self.(f) * 2
+
+@attribute
+described(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.derived_impl(Describe, ty)]
+    _ -> []
+
+@derive(Describe, Tally)
+type Point = { x: int, y: int, label: str }
+
+@described
+type Tag = { name: str }
+
+main() uses io =
+  var p = Point(x: 1, y: 2, label: "p")
+  io.print(p.names())
+  io.print(p.origin())
+  p.double()
+  io.print("\(p.tally())")
+  io.print("\(p.x) \(p.y) \(p.label)")
+  let t = Tag(name: "t")
+  io.print(t.names())
+  io.print("\(t.origin()) \(t.unit())")
