@@ -15031,6 +15031,44 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e292_reified_field_parameter_not_in_params.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1180"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E292",
+     "line": 25,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e292_reified_params_mixed.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1180"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E292",
+     "line": 25,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/w816_compile_warn.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16239,6 +16277,36 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/info_type_parameter.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1178"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "param T type 0 param U type 0 builtin List\nparam T type 0\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/parameter_handle_identity.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1179"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True False True False\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/reflected_field_access.yn",
    "kind": "run",
    "milestone": "M3",
@@ -16281,6 +16349,21 @@
    "flags": [],
    "expect": [],
    "stdout": "x private 1\ny pub 2\nx, y\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/reified_generic_type.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1180"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 x y True True\nkept 7\n",
    "exit": 0
   },
   {

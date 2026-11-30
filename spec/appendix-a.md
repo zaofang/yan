@@ -514,6 +514,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1175 | `Module` is an opaque stage-0 handle to a resolved module, written as a module path where a `Module` is expected, a module alias denoting its target; `info(m: Module) -> ModuleInfo`, so `info` takes a `Type` or a `Module` (RFC 0105 D1, #2035) | 17.3, 10.4 |
 | R1176 | `ModuleInfo` is `path`, `items: list[DeclInfo]` and `aliases`: the functions, records, sums, newtypes, traits and constants the access module can name, each with `DeclInfo.vis`, a constant as `Subject.Const`; sorted by name, never failing on visibility and with no count of what is left out (RFC 0105 D2, D3, D5, D6, #2035) | 17.3 |
 | R1177 | an alias is listed in `ModuleInfo.aliases`, not in `items`: `AliasInfo` is `name`, `vis` and `target: Subject`, a type for a type alias, the item's subject for a `pub use` of an item, `Module(m)` for a `pub use` of a module (RFC 0105 D3, #2035) | 17.3 |
+| R1178 | `TypeInfo` has `Param(info: ParamInfo)`, with `ParamInfo` `name`, `kind: ParamKind` (`Type() | Nat() | Dim()`, `@non_exhaustive`) and `bounds: list[Type]`; `info` of a parameter handle is `Param`, never `Builtin` (RFC 0107 D1, #2023 item 14) | 17.3 |
+| R1179 | a parameter handle is identified by its declaration and position: the handle in `params` and the one a field's `ty` names are the same, and parameter handles appear only in the reflection of a declaration over its own parameters (RFC 0107 D3, #2023 item 14) | 10.4 |
+| R1180 | `record_type` and `sum_type` given a `params` list of parameter handles declare a generic type whose fields name its parameters; a `params` that mixes parameter handles with other types or repeats one, or a field naming a parameter handle not in `params`, is E292, and `newtype` stays non-generic (RFC 0107 D4, #2023 item 15) | 17.3, 25 |
 
 <!-- /rows -->
 
