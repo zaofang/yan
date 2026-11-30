@@ -261,6 +261,22 @@ impl Lower<'_, '_, '_> {
         self.dict_places.clear();
         let (p, t) = self.place(b)?;
         let mut stores = mem::take(&mut self.dict_places);
+        // `place` already lowered a non-place receiver into a temporary; pass that, not `b`.
+        let bound;
+        let b = if !matches!(
+            b.kind,
+            j::ExprKind::Name(_) | j::ExprKind::Attr(..) | j::ExprKind::Index(..)
+        ) && p.projs.is_empty()
+        {
+            bound = j::Expr {
+                kind: j::ExprKind::Name(p.root.clone()),
+                span: b.span,
+                paren: false,
+            };
+            &bound
+        } else {
+            b
+        };
         if let Some(sig) = self.trait_method(&t, m) {
             if let Some(name) = self.g.deprecated_method(&t, m) {
                 let item = self.item.clone();
