@@ -42,16 +42,8 @@ pub fn bind(m: &Module, p: &Pat, t: &Type, out: &mut dyn FnMut(&Name, &Type)) {
 /// The type of field `f` of constructor `ctor` in a value of type `n`.
 fn field(m: &Module, n: &Named, ctor: &str, f: &str) -> Option<Type> {
     let head = n.path.last()?;
-    let arg = |k: usize| match n.args.get(k) {
-        Some(TArg::Type(t)) => Some(t.clone()),
-        _ => None,
-    };
-    match (head.as_str(), ctor, f) {
-        ("Option", "Some", "value") | ("Result", "Ok", "value") => return arg(0),
-        ("Result", "Err", "error") => return arg(1),
-        _ => {}
-    }
-    let (tparams, fields) = m.items.iter().find_map(|it| match &it.kind {
+    let mut items = crate::prelude::items().iter().chain(&m.items);
+    let (tparams, fields) = items.find_map(|it| match &it.kind {
         ItemKind::Record(r) if r.path.last() == Some(head) => Some((&r.tparams, &r.fields)),
         ItemKind::Sum(s) if s.path.last() == Some(head) => {
             let v = s.variants.iter().find(|v| v.name == ctor)?;
