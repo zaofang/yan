@@ -1,5 +1,7 @@
 use super::*;
 
+static EMPTY: Vec<Ty> = Vec::new();
+
 impl Lower<'_, '_, '_> {
     pub(super) fn user_call(
         &mut self,
@@ -403,12 +405,26 @@ impl Lower<'_, '_, '_> {
                 Some(_) => {}
             }
         }
+        // A parameter only a bound's arguments name is what the type's impl gives there (RFC 0126 D3).
+        for (n, bounds) in &sig.tparams {
+            let Some(t) = map.iter().find(|(m, _)| m == n).map(|(_, t)| t.clone()) else {
+                continue;
+            };
+            for b in bounds.iter().filter(|b| !b.args.is_empty()) {
+                if let Some(given) = self.g.bound_args(&t, &b.tr, &self.sig.tparams) {
+                    for (w, a) in b.args.iter().zip(given) {
+                        w.unify(a, &mut map);
+                    }
+                }
+            }
+        }
         for (n, bounds) in &sig.tparams {
             let Some((_, t)) = map.iter().find(|(m, _)| m == n) else {
                 continue;
             };
-            for b in bounds {
-                if !self.implements(t, b) {
+            for b in bounds.iter().map(|b| b.subst(&map)) {
+                if !self.g.holds(t, &b, &self.sig.tparams) {
+                    let b = b.text(self.cx.yn);
                     let sp = got
                         .iter()
                         .find(|(w, _, _)| w.mentions(n))
@@ -416,7 +432,10 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E221",
                         sp,
-                        yan_diag::message("E221", &[("t", &self.ty_text(t).to_string()), ("b", b)]),
+                        yan_diag::message(
+                            "E221",
+                            &[("t", &self.ty_text(t).to_string()), ("b", &b)],
+                        ),
                     );
                 }
             }
@@ -463,14 +482,24 @@ impl Lower<'_, '_, '_> {
         if let Some(s) = self.g.methods.get(&(t.to_string(), m.to_owned())) {
             return Some(s.clone());
         }
-        let Ty::Param(p) = t else {
-            return self.g.generic_method(t, m);
+        let bounds = match t {
+            Ty::Param(p) => &self.sig.tparams.iter().find(|(n, _)| n == p)?.1,
+            // A method of `dyn Trait` is one of the trait or its supertraits (RFC 0127 D2).
+            Ty::Dyn(tr, _) => &vec![crate::tybounds::Bound::plain(tr.clone())],
+            _ => return self.g.generic_method(t, m),
         };
-        let (_, bounds) = self.sig.tparams.iter().find(|(n, _)| n == p)?;
-        let map = [("Self".to_owned(), t.clone())];
-        let bounds = bounds.iter().flat_map(|b| self.g.with_supers(b));
-        bounds.into_iter().find_map(|b| {
+        // Supertraits take no arguments yet, so only the bound's own trait has any to bind.
+        let bounds = bounds.iter().flat_map(|b| {
+            let supers = self.g.with_supers(&b.tr);
+            supers
+                .into_iter()
+                .zip(std::iter::once(&b.args).chain(std::iter::repeat(&EMPTY)))
+        });
+        bounds.into_iter().find_map(|(b, args)| {
             let (_, s) = self.g.traits.get(&b)?.iter().find(|(n, _)| n == m)?;
+            let mut map = vec![("Self".to_owned(), t.clone())];
+            let ps = self.g.trait_params.get(&b).into_iter().flatten();
+            map.extend(ps.cloned().zip(args.iter().cloned()));
             let mut s = s.clone();
             for q in &mut s.params {
                 q.ty = q.ty.subst(&map);

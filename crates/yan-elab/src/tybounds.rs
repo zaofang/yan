@@ -8,21 +8,67 @@ use yan_hir as j;
 use crate::ty::Ty;
 use crate::{Cx, Globals};
 
-/// The type parameters in scope with the traits that bound each.
-pub(crate) type Scope = [(String, Vec<String>)];
+/// A trait at its type arguments, as a bound names it: `Ord`, `Into[str]` (10.1, RFC 0126).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Bound {
+    pub tr: String,
+    pub args: Vec<Ty>,
+}
+
+impl Bound {
+    pub(crate) fn plain(tr: impl Into<String>) -> Self {
+        Self {
+            tr: tr.into(),
+            args: Vec::new(),
+        }
+    }
+
+    pub(crate) fn subst(&self, map: &[(String, Ty)]) -> Self {
+        Self {
+            tr: self.tr.clone(),
+            args: self.args.iter().map(|a| a.subst(map)).collect(),
+        }
+    }
+
+    pub(crate) fn text(&self, yn: bool) -> String {
+        if self.args.is_empty() {
+            return self.tr.clone();
+        }
+        let args: Vec<String> = self
+            .args
+            .iter()
+            .map(|a| if yn { a.yn() } else { a.to_string() })
+            .collect();
+        format!("{}[{}]", self.tr, args.join(", "))
+    }
+
+    pub(crate) fn core(&self) -> yan_core::ast::Named {
+        yan_core::ast::Named {
+            path: vec![self.tr.clone()],
+            args: self
+                .args
+                .iter()
+                .map(|a| yan_core::ast::TArg::Type(a.core()))
+                .collect(),
+        }
+    }
+}
+
+/// The type parameters in scope with the bounds on each.
+pub(crate) type Scope = [(String, Vec<Bound>)];
 
 impl Globals {
     pub(crate) fn declare_tparams(
         &mut self,
         name: &str,
-        ps: Vec<(String, Vec<String>)>,
+        ps: Vec<(String, Vec<Bound>)>,
         values: Option<Vec<bool>>,
     ) {
         if let Some(v) = values {
             self.value_params.insert(name.to_owned(), v);
         }
         let (names, bounds): (Vec<_>, Vec<_>) = ps.into_iter().unzip();
-        if bounds.iter().any(|b: &Vec<String>| !b.is_empty()) {
+        if bounds.iter().any(|b: &Vec<Bound>| !b.is_empty()) {
             self.type_bounds.insert(name.to_owned(), bounds);
         }
         self.type_params.insert(name.to_owned(), names);
@@ -41,7 +87,7 @@ impl Globals {
     }
 
     /// The parameters of generic type `name` as a scope.
-    fn tparam_scope(&self, name: &str) -> Vec<(String, Vec<String>)> {
+    fn tparam_scope(&self, name: &str) -> Vec<(String, Vec<Bound>)> {
         let ps = self.type_params.get(name).into_iter().flatten();
         ps.enumerate()
             .map(|(k, p)| {
@@ -51,13 +97,48 @@ impl Globals {
             .collect()
     }
 
-    /// `t` implements trait `b`: an `impl`, or a type parameter of `scope` bounded by it.
+    /// `t` meets bound `b`: an impl of the trait at the bound's arguments, or a type parameter
+    /// of `scope` with a bound that satisfies it (RFC 0126 D2).
+    pub(crate) fn holds(&self, t: &Ty, b: &Bound, scope: &Scope) -> bool {
+        if b.args.is_empty() {
+            return self.implements(t, &b.tr, scope);
+        }
+        match t {
+            Ty::Err => true,
+            Ty::Param(p) => scope.iter().any(|(n, bs)| n == p && bs.contains(b)),
+            t => self.impls.get(&(b.tr.clone(), t.to_string())) == Some(&b.args),
+        }
+    }
+
+    /// The arguments at which `t` implements the trait `tr`, when one impl or one bound of
+    /// `scope` says so.
+    pub(crate) fn bound_args<'a>(&'a self, t: &Ty, tr: &str, scope: &'a Scope) -> Option<&'a [Ty]> {
+        match t {
+            Ty::Param(p) => {
+                let (_, bs) = scope.iter().find(|(n, _)| n == p)?;
+                let mut at = bs.iter().filter(|b| b.tr == tr);
+                match (at.next(), at.next()) {
+                    (Some(b), None) => Some(&b.args),
+                    _ => None,
+                }
+            }
+            t => self
+                .impls
+                .get(&(tr.to_owned(), t.to_string()))
+                .map(Vec::as_slice),
+        }
+    }
+
+    /// `t` implements the trait `b`, one without parameters: an `impl`, or a type parameter of
+    /// `scope` bounded by it.
     pub(crate) fn implements(&self, t: &Ty, b: &str, scope: &Scope) -> bool {
         match t {
             Ty::Err => true,
             Ty::Param(p) => scope
                 .iter()
-                .any(|(n, bs)| n == p && bs.iter().any(|x| self.implies(x, b))),
+                .any(|(n, bs)| n == p && bs.iter().any(|x| self.implies(&x.tr, b))),
+            // `dyn Trait` implements its trait and every supertrait (RFC 0127 D2).
+            Ty::Dyn(tr, _) => self.implies(tr, b),
             Ty::Int | Ty::Float | Ty::BigInt | Ty::Fixed(_) if b == "Num" => true,
             Ty::Int | Ty::Float | Ty::BigInt | Ty::Fixed(_) | Ty::Str | Ty::Char | Ty::Bool
                 if matches!(b, "Eq" | "Ord" | "Hash") =>
@@ -80,7 +161,7 @@ impl Globals {
             }
             Ty::Coll("Period" | "TimeZone", _) => matches!(b, "Eq" | "Hash"),
             t => {
-                self.impls.contains(&(b.to_owned(), t.to_string()))
+                self.impls.contains_key(&(b.to_owned(), t.to_string()))
                     || matches!(t, Ty::Data(n) | Ty::Inst(n, _) if self.derived.contains(&(b.to_owned(), n.clone())))
                     || self.generic_implements(t, b, scope)
             }
@@ -89,12 +170,12 @@ impl Globals {
 
     /// Each `(argument, trait, type)` where an instance inside `t` gives generic `type` an
     /// argument that does not implement a bound of its parameter.
-    pub(crate) fn unmet(&self, t: &Ty, scope: &Scope, out: &mut Vec<(Ty, String, String)>) {
+    pub(crate) fn unmet(&self, t: &Ty, scope: &Scope, out: &mut Vec<(Ty, Bound, String)>) {
         match t {
             Ty::Inst(n, args) => {
                 if let Some(bounds) = self.type_bounds.get(n) {
                     for (a, bs) in args.iter().zip(bounds) {
-                        for b in bs.iter().filter(|b| !self.implements(a, b, scope)) {
+                        for b in bs.iter().filter(|b| !self.holds(a, b, scope)) {
                             out.push((a.clone(), b.clone(), n.clone()));
                         }
                     }
@@ -127,6 +208,7 @@ pub(crate) fn check(g: &Globals, t: &Ty, scope: &Scope, at: Span, item: &str, cx
     g.unmet(t, scope, &mut out);
     for (a, tr, ty) in out {
         let a = if cx.yn { a.yn() } else { a.to_string() };
+        let tr = tr.text(cx.yn);
         cx.err(
             "E221",
             at,

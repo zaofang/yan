@@ -1,7 +1,9 @@
 //! RFC 0094: the channel-constructor names models write instead of `Channel[T](capacity)`.
 
-pub(crate) const CHANNEL_HINT: &str = "channels are built with `Channel[T](capacity)`, which \
-                                       returns `(Sender[T], Receiver[T])`";
+/// The E200 hint for a channel-constructor habit name.
+pub(crate) fn channel_hint() -> String {
+    yan_diag::message("E200.channel_hint", &[])
+}
 
 pub(crate) const HABIT_NAMES: [&str; 7] = [
     "Chan",

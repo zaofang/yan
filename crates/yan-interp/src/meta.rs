@@ -132,6 +132,12 @@ impl Types {
                     continue;
                 };
                 for b in &p.bounds {
+                    // The impls are known by trait and type alone: a bound with arguments
+                    // is not decided here.
+                    if !b.args.is_empty() {
+                        return None;
+                    }
+                    let b = &b.path;
                     let written = || {
                         self.impls
                             .iter()
@@ -340,7 +346,7 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                 Kind::Nat => "Nat",
                 Kind::Dim => "Dim",
             };
-            let bounds: Vec<Type> = p.bounds.iter().map(trait_ty).collect();
+            let bounds: Vec<Type> = p.bounds.iter().cloned().map(Type::Named).collect();
             one(
                 "Param",
                 "ParamInfo",
@@ -998,9 +1004,9 @@ fn implements(args: &mut [Value]) -> R<Value> {
         return unsupported("`std.meta.implements` of a trait that is not a named type");
     };
     if let Some(param) = p.types.param(&p.ty) {
-        return Ok(Value::Bool(
-            param.bounds.iter().any(|b| p.types.implies(b, &t.path)),
-        ));
+        return Ok(Value::Bool(param.bounds.iter().any(|b| {
+            p.types.implies(&b.path, &t.path) && (b.path != t.path || b.args == t.args)
+        })));
     }
     match p.types.conforms(&p.ty, &t.path) {
         Some(b) => Ok(Value::Bool(b)),

@@ -9,12 +9,22 @@ const CODE: &str = "E295";
 /// The attributes a method may carry, each with the meaning it has on a function.
 const ALLOWED: [&str; 2] = ["deprecated", "inline"];
 
+/// The attributes a method of a written impl may also carry, each ranging over that method
+/// (RFC 0125); `decorators::check` applies them.
+const SCOPED: [&str; 4] = ["constant_time", "deny", "expect", "forbid"];
+
 /// Reports every attribute on a method of `fns` that a method may not carry, at the attribute.
-pub(crate) fn check(fns: &[(Vec<j::Decorator>, j::FuncDef)], item: &str, cx: &mut Cx) {
+/// `scoped`: the methods are those of a written impl whose bodies are lowered as methods.
+pub(crate) fn check(
+    fns: &[(Vec<j::Decorator>, j::FuncDef)],
+    item: &str,
+    scoped: bool,
+    cx: &mut Cx,
+) {
     for (decs, f) in fns {
         for d in decs {
             let attr = d.path.join(".");
-            if ALLOWED.contains(&attr.as_str()) {
+            if ALLOWED.contains(&attr.as_str()) || scoped && SCOPED.contains(&attr.as_str()) {
                 continue;
             }
             let msg = yan_diag::message(CODE, &[("attr", &attr), ("method", &f.name)]);

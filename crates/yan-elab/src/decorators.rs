@@ -2,6 +2,8 @@
 //! (20.5), `@messages` (17.5), `@export` and `@layout(c)` (12), `@forbid(alloc)` (5.7),
 //! `@limit` (10.4) and `@inline`.
 
+use std::ops::Range;
+
 use yan_diag::Span;
 use yan_hir as j;
 
@@ -151,14 +153,20 @@ pub(crate) fn check(
     cx: &mut Cx,
 ) -> R<()> {
     let item = it.kind.name().to_owned();
-    // A derived impl's methods are the block's, checked at the trait.
-    if let j::ItemKind::Impl(i) = &it.kind
-        && cx.site.is_none()
-    {
-        crate::method_attrs::check(&i.fns, &item, cx);
-        crate::method_attrs::check(&i.subs, &item, cx);
+    if let j::ItemKind::Impl(i) = &it.kind {
+        // A derived impl's methods are the block's, checked at the trait.
+        if cx.site.is_none() {
+            crate::method_attrs::check(&i.fns, &item, !crate::is_index_impl(i), cx);
+            crate::method_attrs::check(&i.subs, &item, false, cx);
+        }
+        let outer: Vec<_> = it.decorators.iter().chain(module).cloned().collect();
+        methods(i, &outer, &item, cx)?;
     }
-    deny(it, module, &item, start, cx);
+    let func = match &it.kind {
+        j::ItemKind::Func(f) => Some(f),
+        _ => None,
+    };
+    deny(&it.decorators, module, &item, start..cx.diags.len(), cx);
     for (k, d) in it.decorators.iter().enumerate() {
         let args = d.args.as_deref().unwrap_or_default();
         match d.path.join(".").as_str() {
@@ -197,29 +205,7 @@ pub(crate) fn check(
                 }
             }
             "expect" => {
-                let Some(j::ArgKind::Expr(j::Expr {
-                    kind: j::ExprKind::Name(code),
-                    ..
-                })) = args.first().map(|a| &a.kind)
-                else {
-                    return unsupported(yan_diag::message("E017.expect_without_code", &[]));
-                };
-                let before = cx.diags.len();
-                let mut k0 = 0;
-                cx.diags.retain(|d| {
-                    k0 += 1;
-                    k0 <= start || d.code != *code
-                });
-                let at = decorator_span(it, k);
-                let denied = cx.diags.iter().any(|d| d.code == "E277" && d.span == at);
-                if cx.diags.len() == before && !denied {
-                    cx.warn(
-                        "W810",
-                        decorator_span(it, k),
-                        &item,
-                        yan_diag::message("W810", &[("code", code)]),
-                    );
-                }
+                expect(d, &item, start..cx.diags.len(), cx)?;
             }
             "messages" => {
                 let j::ItemKind::Record(c) = &it.kind else {
@@ -244,21 +230,7 @@ pub(crate) fn check(
                 }
             }
             "export" => ffi::export(g, it, cx)?,
-            "forbid" => {
-                for a in args {
-                    match &a.kind {
-                        j::ArgKind::Expr(j::Expr {
-                            kind: j::ExprKind::Name(n),
-                            ..
-                        }) if n == "alloc" => forbid_alloc(it, cx),
-                        j::ArgKind::Expr(j::Expr {
-                            kind: j::ExprKind::Name(n),
-                            ..
-                        }) if n == "rc" => forbid_rc(it, cx),
-                        _ => return unsupported(yan_diag::message("E017.forbid_other_than", &[])),
-                    }
-                }
-            }
+            "forbid" => forbids(func, args, cx)?,
             "layout" => layout(g, it, args, &item, decorator_span(it, k), cx),
             "linear" | "newtype" if matches!(it.kind, j::ItemKind::Record(_)) => {}
             "reentrant" => reentrant(it, cx),
@@ -267,7 +239,11 @@ pub(crate) fn check(
             "remote" => return unsupported(yan_diag::message("E017.remote_item_function", &[])),
             // Read by the profile check (E321).
             "stack" => {}
-            "constant_time" => crate::consttime::check(it, cx),
+            "constant_time" => {
+                if let Some(f) = func {
+                    crate::consttime::check(f, cx);
+                }
+            }
             "deny" => {}
             // Read when the type is declared (`item_wire`).
             "wire" => {}
@@ -275,9 +251,7 @@ pub(crate) fn check(
             // Carried to Core, where `yan test` reads it (R301).
             "cases" if cases(it).is_some() => {}
             "cases" => {
-                return unsupported(
-                    "`@cases` other than one positive integer on a `test_` function",
-                );
+                return unsupported(yan_diag::message("decorators.cases_other_than", &[]));
             }
             "capability" if matches!(it.kind, j::ItemKind::Trait(_)) => {}
             "output_only" => output_only(it, cx),
@@ -536,7 +510,7 @@ fn bits_layout(it: &j::Item, args: &[j::Arg], item: &str, cx: &mut Cx) {
 }
 
 /// The code named by decorator argument `a`, if it is a bare name.
-fn code_of(a: &j::Arg) -> Option<&str> {
+pub(crate) fn code_of(a: &j::Arg) -> Option<&str> {
     match &a.kind {
         j::ArgKind::Expr(j::Expr {
             kind: j::ExprKind::Name(n),
@@ -551,18 +525,89 @@ fn is_lint(code: &str) -> bool {
     code.len() == 4 && code.starts_with("W8") && code[2..].bytes().all(|b| b.is_ascii_digit())
 }
 
-/// `@deny(code)` (18.2, R797): the lint is an error in the item; E277 for an `@expect` of the
-/// same code, E278 for a code that is not a W8xx lint.
-fn deny(it: &j::Item, module: &[j::Decorator], item: &str, start: usize, cx: &mut Cx) {
-    // A module's `@@deny` encloses every item (Yan Agent has no attribute on a nested item).
-    let denials = it
-        .decorators
+/// The scoped and checking attributes of each method of a written impl (RFC 0125): `@expect`
+/// and `@deny` range over the method's own diagnostics, `@forbid` and `@constant_time` check its
+/// body. `outer` is the impl's and the module's attributes.
+fn methods(i: &j::Impl, outer: &[j::Decorator], item: &str, cx: &mut Cx) -> R<()> {
+    let ranges = std::mem::take(&mut cx.method_ranges);
+    // An impl that was refused, or whose methods lower elsewhere, has no ranges.
+    if ranges.len() != i.fns.len() {
+        return Ok(());
+    }
+    // Last method first: dropping a diagnostic moves only the ranges after it.
+    for ((decs, f), range) in i.fns.iter().zip(ranges).rev() {
+        for d in decs {
+            match d.path.join(".").as_str() {
+                "forbid" => forbids(Some(f), d.args.as_deref().unwrap_or_default(), cx)?,
+                "constant_time" => crate::consttime::check(f, cx),
+                _ => {}
+            }
+        }
+        deny(decs, outer, item, range.clone(), cx);
+        let mut end = range.end;
+        for d in decs.iter().filter(|d| d.path == ["expect"]) {
+            end -= expect(d, item, range.start..end, cx)?;
+        }
+    }
+    Ok(())
+}
+
+/// `@expect(code)` (18.2) over the diagnostics in `range`: drops those of `code`, W810 when
+/// there is none. Returns how many it dropped.
+fn expect(d: &j::Decorator, item: &str, range: Range<usize>, cx: &mut Cx) -> R<usize> {
+    let Some(code) = d
+        .args
+        .as_deref()
+        .unwrap_or_default()
+        .first()
+        .and_then(code_of)
+    else {
+        return unsupported(yan_diag::message("E017.expect_without_code", &[]));
+    };
+    let before = cx.diags.len();
+    let mut k = 0;
+    cx.diags.retain(|x| {
+        k += 1;
+        !range.contains(&(k - 1)) || *x.code != *code
+    });
+    let dropped = before - cx.diags.len();
+    let denied = cx
+        .diags
         .iter()
-        .enumerate()
-        .map(|(k, d)| (Some(k), d))
-        .chain(module.iter().map(|d| (None, d)))
+        .any(|x| x.code == "E277" && x.span == d.span);
+    if cx.site.is_some() {
+        // Counted over every impl the block produced; W810 is raised at the trait.
+        if let Some((_, _, n)) = cx.derived_expects.get_mut(&d.span) {
+            *n += dropped + usize::from(denied);
+        }
+    } else if dropped == 0 && !denied {
+        cx.warn(
+            "W810",
+            d.span,
+            item,
+            yan_diag::message("W810", &[("code", code)]),
+        );
+    }
+    Ok(dropped)
+}
+
+/// `@deny(code)` (18.2, R797) on `own`, or enclosing it on `outer`: the lint is an error in
+/// `range`; E277 for an `@expect` of the same code on `own`, E278 for a code that is not a W8xx
+/// lint.
+fn deny(
+    own: &[j::Decorator],
+    outer: &[j::Decorator],
+    item: &str,
+    range: Range<usize>,
+    cx: &mut Cx,
+) {
+    // A module's `@@deny` encloses every item (Yan Agent has no attribute on a nested item).
+    let denials = own
+        .iter()
+        .map(|d| (true, d))
+        .chain(outer.iter().map(|d| (false, d)))
         .filter(|(_, d)| d.path == ["deny"]);
-    for (k, d) in denials {
+    for (is_own, d) in denials {
         for code in d
             .args
             .as_deref()
@@ -571,18 +616,17 @@ fn deny(it: &j::Item, module: &[j::Decorator], item: &str, start: usize, cx: &mu
             .filter_map(code_of)
         {
             if !is_lint(code) {
-                if let Some(k) = k {
-                    let at = decorator_span(it, k);
+                if is_own {
                     cx.err(
                         "E278",
-                        at,
+                        d.span,
                         item,
                         yan_diag::message("E278", &[("code", code)]),
                     );
                 }
                 continue;
             }
-            for (j, e) in it.decorators.iter().enumerate() {
+            for e in own {
                 let expects = e.path == ["expect"]
                     && e.args
                         .as_deref()
@@ -591,16 +635,15 @@ fn deny(it: &j::Item, module: &[j::Decorator], item: &str, start: usize, cx: &mu
                         .and_then(code_of)
                         == Some(code);
                 if expects {
-                    let at = decorator_span(it, j);
                     cx.err(
                         "E277",
-                        at,
+                        e.span,
                         item,
                         yan_diag::message("E277", &[("code", code)]),
                     );
                 }
             }
-            for dg in cx.diags.iter_mut().skip(start) {
+            for dg in &mut cx.diags[range.clone()] {
                 if dg.code == code && dg.severity == yan_diag::Severity::Warning {
                     dg.severity = yan_diag::Severity::Error;
                 }
@@ -633,15 +676,18 @@ pub(crate) fn counts_rc(x: &j::Expr) -> bool {
     }
 }
 
-/// E900: every expression that allocates in a function marked `@forbid(alloc)`. Not transitive;
-/// the profile check owns the call graph.
-fn forbid_alloc(it: &j::Item, cx: &mut Cx) {
-    forbid(it, cx, "alloc", allocates);
-}
-
-/// E900: every `Rc` or `Arc` count operation in a function marked `@forbid(rc)`.
-fn forbid_rc(it: &j::Item, cx: &mut Cx) {
-    forbid(it, cx, "rc", counts_rc);
+/// `@forbid(...)` on the function `f` (5.7). E900 for every expression that allocates under
+/// `alloc`, and every `Rc` or `Arc` count operation under `rc`. Not transitive; the profile check
+/// owns the call graph.
+fn forbids(f: Option<&j::FuncDef>, args: &[j::Arg], cx: &mut Cx) -> R<()> {
+    for a in args {
+        match code_of(a) {
+            Some("alloc") => forbid(f, cx, "alloc", allocates),
+            Some("rc") => forbid(f, cx, "rc", counts_rc),
+            _ => return unsupported(yan_diag::message("E017.forbid_other_than", &[])),
+        }
+    }
+    Ok(())
 }
 
 /// Every expression of `f`'s body satisfying `hit`, in source order.
@@ -664,8 +710,8 @@ pub(crate) fn find(f: &j::FuncDef, hit: impl Fn(&j::Expr) -> bool) -> Vec<&j::Ex
     found
 }
 
-fn forbid(it: &j::Item, cx: &mut Cx, what: &str, hit: impl Fn(&j::Expr) -> bool) {
-    let j::ItemKind::Func(f) = &it.kind else {
+fn forbid(f: Option<&j::FuncDef>, cx: &mut Cx, what: &str, hit: impl Fn(&j::Expr) -> bool) {
+    let Some(f) = f else {
         return;
     };
     let found: Vec<Span> = find(f, hit).into_iter().map(|x| x.span).collect();
@@ -964,7 +1010,7 @@ fn offender<'a>(g: &Globals, t: &'a Ty, tr: &str) -> Option<&'a Ty> {
         Ty::Data(n) if STD.caps.contains(n) => Some(t),
         Ty::Data(n) if g.std_records.contains(n) || g.std_sums.contains(n) => None,
         Ty::Data(n) => (!g.derived.contains(&(tr.to_owned(), n.clone()))
-            && !g.impls.contains(&(tr.to_owned(), n.clone())))
+            && !g.impls.contains_key(&(tr.to_owned(), n.clone())))
         .then_some(t),
         Ty::Float | Ty::Fixed("f32" | "f64") if tr == "Hash" => Some(t),
         Ty::Set(_) | Ty::Dict(..) if matches!(tr, "Ord" | "Hash") => Some(t),

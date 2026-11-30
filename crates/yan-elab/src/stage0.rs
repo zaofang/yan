@@ -91,7 +91,7 @@ pub(crate) fn constant(
         Ok(Stage0::Decls(_)) => ("E262", yan_diag::message("stage0.decl_cross_into", &[])),
         Ok(Stage0::NotMaterializable(what)) => (
             "E262",
-            format!("{what} cannot cross into run time; only data is materialized"),
+            yan_diag::message("stage0.not_materializable", &[("what", what)]),
         ),
         // A layout query with no answer (RFC 0083 D3).
         Err(Stop::Panic(p)) if p.kind == yan_interp::LAYOUT_DEFAULT && (cx.ffi || cx.std) => {
