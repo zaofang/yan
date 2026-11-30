@@ -110,12 +110,14 @@ fn std_conform(i: &j::Impl, tr: String, at: yan_diag::Span, cx: &mut Cx) {
     };
     for f in i.fns.iter().chain(&i.subs).map(|(_, f)| f) {
         if f.unsafe_at.is_some() {
-            let args = [("name", f.name.as_str()), ("tr", tr.as_str())];
             cx.err(
                 CODE,
                 f.name_span,
                 &tr,
-                yan_diag::message("E298.safe_method", &args),
+                yan_diag::message(
+                    "E298.safe_method",
+                    &[("name", f.name.as_str()), ("tr", tr.as_str())],
+                ),
             );
         }
     }
@@ -266,8 +268,8 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
             } else {
                 "E298.safe_method"
             };
-            let args = [("name", f.name.as_str()), ("tr", tr.as_str())];
-            cx.err(CODE, f.name_span, tr, yan_diag::message(key, &args));
+            let msg = yan_diag::message(key, &[("name", f.name.as_str()), ("tr", tr.as_str())]);
+            cx.err(CODE, f.name_span, tr, msg);
             cx.label(
                 sig.name_span,
                 &yan_diag::message("E298.label_declared", &[]),
