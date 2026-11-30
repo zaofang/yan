@@ -1,0 +1,21 @@
+-- spec: 12.1, 25
+-- rows: R1262
+-- note: a condition that does not fit the result, a marker on an item with no result, and two markers on one item
+-- expect: E920 at 11:3
+-- expect: E920 at 13:3
+-- expect: E920 at 15:3
+-- expect: E920 at 17:3
+-- expect: E920 at 20:3
+
+unsafe extern "C" lib c link "c"
+  @errno(null)
+  safe abs(x: c_int) -> c_int uses none
+  @errno(-1)
+  safe free(p: Ptr[c_void]) uses none
+  @errno("x")
+  safe labs(x: c_long) -> c_long uses none
+  @errno(-1)
+  safe getuid() -> c_uint uses none
+  @errno(-1)
+  @errno
+  safe atoi(s: CStr) -> c_int uses none

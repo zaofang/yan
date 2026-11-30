@@ -352,6 +352,7 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | E916 | field of a fixed layout whose type has default layout or none (R1235) *new* | 5.2 |
 | E917 | inout argument of a `packed` field the packing under-aligns (R1236) *new* | 5.2 |
 | E918 | `@layout` arguments that name no layout (R1237) *new* | 5.2 |
+| E920 | `@errno` or `@last_error` that is malformed, does not fit the result, is doubled, or is `@last_error` off Windows (R1262, R1263) *new* | 12.1 |
 
 ### 25.12 Patches, notes, internal errors and panics
 

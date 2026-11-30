@@ -26,6 +26,24 @@ impl Scalar {
     }
 }
 
+/// When an `@errno` or `@last_error` call failed (RFC 0135 D1, D2).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fails {
+    /// `@errno(v)`: the result is `v`.
+    When(i64),
+    /// `@errno(null)`: the result is NULL.
+    Null,
+    /// `@errno`: the slot, cleared before the call, is set after it.
+    Set,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Check {
+    pub fails: Fails,
+    /// `GetLastError`, not `errno`.
+    pub last_error: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct ExternFn {
     pub link: String,
@@ -35,6 +53,8 @@ pub struct ExternFn {
     pub params: Vec<Scalar>,
     /// `None` for a function with no result.
     pub ret: Option<Scalar>,
+    /// The error slot the call reads; such a call fails with `SysError`.
+    pub check: Option<Check>,
 }
 
 impl ExternFn {
@@ -44,6 +64,15 @@ impl ExternFn {
             Some(Scalar::Int(t)) => yan_rt::ffi::int_kind(t.bits, t.signed),
             _ => 0,
         }
+    }
+
+    /// The `check` bits of `yan_rt::ffi::call`.
+    pub fn check_bits(&self) -> i64 {
+        use yan_rt::ffi::{CLEAR, LAST_ERROR, SAVE};
+        self.check.map_or(0, |c| {
+            SAVE | if c.fails == Fails::Set { CLEAR } else { 0 }
+                | if c.last_error { LAST_ERROR } else { 0 }
+        })
     }
 
     /// The integer-register slots that hold a `CStr` argument.
@@ -93,6 +122,7 @@ pub fn collect(m: &y::Module) -> HashMap<String, Result<ExternFn, String>> {
         };
         for xi in &x.items {
             let y::XItem::Fn {
+                attrs,
                 name,
                 params,
                 variadic,
@@ -103,10 +133,41 @@ pub fn collect(m: &y::Module) -> HashMap<String, Result<ExternFn, String>> {
                 continue;
             };
             let symbol = name.rsplit('.').next().unwrap_or(name);
-            out.insert(name.clone(), signature(x, symbol, params, *variadic, ret));
+            let f = signature(x, symbol, params, *variadic, ret).and_then(|mut f| {
+                f.check = check(attrs)?;
+                Ok(f)
+            });
+            out.insert(name.clone(), f);
         }
     }
     out
+}
+
+/// The `@errno` or `@last_error` marker among `attrs`, which elaboration checked (D6).
+fn check(attrs: &[y::Attr]) -> Result<Option<Check>, String> {
+    let Some(a) = attrs
+        .iter()
+        .find(|a| a.name == "errno" || a.name == "last_error")
+    else {
+        return Ok(None);
+    };
+    let fails = match a.args.as_deref() {
+        None | Some([]) => Fails::Set,
+        Some([y::AttrArg { name: None, value }]) => match value {
+            y::ConstVal::Lit(y::Literal::Int(v)) => Fails::When(
+                crate::lower::parse_int(v)?
+                    .try_into()
+                    .map_err(|_| format!("`@{}({v})`", a.name))?,
+            ),
+            y::ConstVal::Path { path, fields: None } if path == &["null"] => Fails::Null,
+            _ => return Err(format!("a malformed `@{}`", a.name)),
+        },
+        Some(_) => return Err(format!("a malformed `@{}`", a.name)),
+    };
+    Ok(Some(Check {
+        fails,
+        last_error: a.name == "last_error",
+    }))
 }
 
 fn signature(
@@ -143,6 +204,7 @@ fn signature(
         symbol: symbol.to_owned(),
         params: ps,
         ret,
+        check: None,
     })
 }
 

@@ -975,6 +975,7 @@ const RT: &[RtFn] = &[
     RtFn::ScopeDraining,
     RtFn::FfiCall,
     RtFn::FfiCallF64,
+    RtFn::FfiCode,
 ];
 
 /// Symbol, address, parameter types and result type.
@@ -2685,6 +2686,12 @@ fn rt_fn(
                 F64, F64, F64,
             ],
             Some(F64),
+        ),
+        RtFn::FfiCode => (
+            "yan_rt_ffi_code",
+            ffi::yan_rt_ffi_code as *const u8,
+            &[],
+            Some(I64),
         ),
         RtFn::SupEndTo => (
             "yan_rt_sup_end_to",

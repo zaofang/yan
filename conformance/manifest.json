@@ -14808,6 +14808,66 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e920_errno_condition.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "25"
+   ],
+   "rows": [
+    "R1262"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E920",
+     "line": 11,
+     "col": 3
+    },
+    {
+     "code": "E920",
+     "line": 13,
+     "col": 3
+    },
+    {
+     "code": "E920",
+     "line": 15,
+     "col": 3
+    },
+    {
+     "code": "E920",
+     "line": 17,
+     "col": 3
+    },
+    {
+     "code": "E920",
+     "line": 20,
+     "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e920_last_error_off_windows.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "25"
+   ],
+   "rows": [
+    "R1263"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E920",
+     "line": 7,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/extern_halo_accepted.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -19074,6 +19134,22 @@
    "flags": [],
    "expect": [],
    "stdout": "2\nx y\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/stage0/ffi/errno_slot.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.1"
+   ],
+   "rows": [
+    "R1262",
+    "R1264"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "open 2\nos error 2\ndev null True 0\nfclose 0\npriority 0\npriority 22\nfopen 2\n",
    "exit": 0
   },
   {

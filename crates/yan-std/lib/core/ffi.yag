@@ -1,0 +1,8 @@
+"""The foreign-function types beyond the C scalars (12.3), which are built in."""
+
+@since("1.0")
+@derive(Wire)
+pub class SysError:
+    """The error slot after a failed `@errno` or `@last_error` call (12.1): an `errno` value, or a
+    `GetLastError` value read as `int32`. `show` prints `os error <code>`."""
+    pub code: int32

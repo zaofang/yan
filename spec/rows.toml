@@ -2856,3 +2856,18 @@ sections = "10.2"
 rows = "R1252"
 topic = "`@constant_time` on a method of a written impl checks that method's body by the rule it has on a function, E424 (RFC 0125 D2)"
 sections = "10.2"
+
+[[entry]]
+rows = "R1262"
+topic = "`@errno(v)`, `@errno(null)` and bare `@errno` on an extern function: the wrapper reads `errno` right after the call and the item fails with `SysError`; a condition that does not fit the result, no result, or two markers is E920 (RFC 0135 D1, D6)"
+sections = "12.1, 25"
+
+[[entry]]
+rows = "R1263"
+topic = "`@last_error` reads `GetLastError` with the forms of `@errno`; off Windows it is E920 (RFC 0135 D2)"
+sections = "12.1, 25"
+
+[[entry]]
+rows = "R1264"
+topic = "`core.ffi.SysError { code: i32 }` with `Eq`, `Hash`, `Show` and `Wire`, shown as `os error <code>` (RFC 0135 D3)"
+sections = "12.1, 17"

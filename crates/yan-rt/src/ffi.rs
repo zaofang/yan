@@ -25,9 +25,64 @@ pub fn int_kind(bits: u8, signed: bool) -> u8 {
 }
 
 /// The `kind` word native code passes: the result type code in the low byte, then one bit per
-/// integer slot that holds a `*const String` to pass as a C string.
-pub fn kind_word(kind: u8, cstr_mask: u32) -> i64 {
-    i64::from(kind) | i64::from(cstr_mask) << 8
+/// integer slot that holds a `*const String` to pass as a C string, then the `check` bits.
+pub fn kind_word(kind: u8, cstr_mask: u32, check: i64) -> i64 {
+    i64::from(kind) | i64::from(cstr_mask) << 8 | check
+}
+
+/// `check` bit: save the thread's error slot right after the call, for `last_code` (RFC 0135 D1).
+pub const SAVE: i64 = 1 << 16;
+/// `check` bit: zero the error slot just before the call (the bare `@errno` form).
+pub const CLEAR: i64 = 1 << 17;
+/// `check` bit: the slot is `GetLastError`, not `errno` (D2). Checks reject it off Windows, where
+/// no foreign library loads anyway.
+pub const LAST_ERROR: i64 = 1 << 18;
+const CHECKS: i64 = SAVE | CLEAR | LAST_ERROR;
+
+thread_local! {
+    static CODE: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+}
+
+/// The error slot as the last call made with `SAVE` on this thread left it.
+pub fn last_code() -> i32 {
+    CODE.with(std::cell::Cell::get)
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn errno_slot() -> *mut i32 {
+    // SAFETY: returns the calling thread's `errno`.
+    unsafe { libc::__errno_location() }
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd"))]
+fn errno_slot() -> *mut i32 {
+    // SAFETY: as above.
+    unsafe { libc::__error() }
+}
+
+/// Runs `f`, the foreign call, between the slot writes and reads that `check` asks for, so no
+/// other code runs between the call and the read.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+fn checked<T>(check: i64, f: impl FnOnce() -> T) -> T {
+    if check & CHECKS == 0 {
+        return f();
+    }
+    let slot = errno_slot();
+    if check & CLEAR != 0 {
+        // SAFETY: `slot` is this thread's `errno`.
+        unsafe { *slot = 0 };
+    }
+    let r = f();
+    // SAFETY: as above.
+    let code = unsafe { *slot };
+    CODE.with(|c| c.set(code));
+    r
+}
+
+#[cfg(not(unix))]
+fn checked<T>(_check: i64, f: impl FnOnce() -> T) -> T {
+    f()
 }
 
 /// A NUL-terminated copy of `s` for one call; interior NUL cannot cross as a `CStr` (12.3).
@@ -147,12 +202,14 @@ pub fn narrow(v: i64, kind: u8) -> i64 {
     }
 }
 
-/// Calls `sym` of the library linked as `link`; the integer result is narrowed to `kind`.
+/// Calls `sym` of the library linked as `link`; the integer result is narrowed to `kind`. `check`
+/// holds the `SAVE`, `CLEAR` and `LAST_ERROR` bits.
 #[allow(unsafe_code)]
 pub fn call(
     link: &str,
     sym: &str,
     kind: u8,
+    check: i64,
     ints: [i64; INTS],
     floats: [f64; FLOATS],
 ) -> Result<i64, String> {
@@ -160,10 +217,12 @@ pub fn call(
     // SAFETY: the declaration in the extern block asserts the symbol's signature (12.1); extra
     // register arguments are ignored by a callee that does not read them.
     let f = unsafe { std::mem::transmute::<usize, IntFn>(a) };
-    let r = f(
-        ints[0], ints[1], ints[2], ints[3], ints[4], ints[5], ints[6], ints[7], floats[0],
-        floats[1], floats[2], floats[3], floats[4], floats[5], floats[6], floats[7],
-    );
+    let r = checked(check, || {
+        f(
+            ints[0], ints[1], ints[2], ints[3], ints[4], ints[5], ints[6], ints[7], floats[0],
+            floats[1], floats[2], floats[3], floats[4], floats[5], floats[6], floats[7],
+        )
+    });
     Ok(narrow(r, kind))
 }
 
@@ -172,16 +231,25 @@ pub fn call(
 pub fn call_f64(
     link: &str,
     sym: &str,
+    check: i64,
     ints: [i64; INTS],
     floats: [f64; FLOATS],
 ) -> Result<f64, String> {
     let a = symbol(link, sym)?;
     // SAFETY: as in `call`.
     let f = unsafe { std::mem::transmute::<usize, FloatFn>(a) };
-    Ok(f(
-        ints[0], ints[1], ints[2], ints[3], ints[4], ints[5], ints[6], ints[7], floats[0],
-        floats[1], floats[2], floats[3], floats[4], floats[5], floats[6], floats[7],
-    ))
+    Ok(checked(check, || {
+        f(
+            ints[0], ints[1], ints[2], ints[3], ints[4], ints[5], ints[6], ints[7], floats[0],
+            floats[1], floats[2], floats[3], floats[4], floats[5], floats[6], floats[7],
+        )
+    }))
+}
+
+/// `() -> i64`: `last_code` for native code.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_ffi_code() -> i64 {
+    i64::from(last_code())
 }
 
 fn fatal(m: &str) -> ! {
@@ -238,12 +306,12 @@ macro_rules! entry {
         ) -> $ret {
             // SAFETY: the caller passes live strings.
             let ($link, $sym) = unsafe { (&*link, &*sym) };
-            let $kind = kind as u8;
+            let $kind = (kind as u8, kind & CHECKS);
             let mut $ints = [i0, i1, i2, i3, i4, i5, i6, i7];
             let $floats = [f0, f1, f2, f3, f4, f5, f6, f7];
             let mut keep = Vec::new();
             // SAFETY: the caller's contract.
-            if let Err(m) = unsafe { c_args(&mut $ints, kind >> 8, &mut keep) } {
+            if let Err(m) = unsafe { c_args(&mut $ints, kind >> 8 & 0xff, &mut keep) } {
                 fatal(&m);
             }
             match $call {
@@ -255,13 +323,11 @@ macro_rules! entry {
 }
 
 entry!(yan_rt_ffi_call, i64, |link, sym, kind, ints, floats| call(
-    link, sym, kind, ints, floats
+    link, sym, kind.0, kind.1, ints, floats
 ));
-entry!(
-    yan_rt_ffi_call_f64,
-    f64,
-    |link, sym, _kind, ints, floats| call_f64(link, sym, ints, floats)
-);
+entry!(yan_rt_ffi_call_f64, f64, |link, sym, kind, ints, floats| {
+    call_f64(link, sym, kind.1, ints, floats)
+});
 
 #[cfg(all(test, unix))]
 mod link_tests {
@@ -293,7 +359,7 @@ mod link_tests {
         let (link, strncmp, strlen) = ("c".to_owned(), "strncmp".to_owned(), "strlen".to_owned());
         let (a, b) = ("yan".to_owned(), "yak".to_owned());
         let p = |s: &String| s as *const String as i64;
-        let kind = kind_word(int_kind(32, true), 0b011);
+        let kind = kind_word(int_kind(32, true), 0b011, 0);
         // SAFETY: every pointer is to a live `String`.
         let same = unsafe {
             yan_rt_ffi_call(
@@ -319,7 +385,7 @@ mod link_tests {
             )
         };
         assert_eq!(same, 0);
-        let kind = kind_word(0, 0b1);
+        let kind = kind_word(0, 0b1, 0);
         // SAFETY: as above.
         let len = unsafe {
             yan_rt_ffi_call(
@@ -345,6 +411,43 @@ mod link_tests {
             )
         };
         assert_eq!(len, 3);
+    }
+
+    /// The error slot is read right after the call: `strtol` past `i64` sets `ERANGE` with every
+    /// result valid, so the slot is cleared first; `open` of a missing file returns -1 and sets
+    /// `ENOENT`.
+    #[test]
+    fn the_error_slot_is_saved_after_the_call() {
+        use super::{CLEAR, SAVE, c_string, call, last_code};
+        let big = c_string("99999999999999999999999").expect("no NUL");
+        let mut ints = [0; super::INTS];
+        ints[0] = big.as_ptr() as i64;
+        ints[2] = 10;
+        let r = call(
+            "c",
+            "strtol",
+            int_kind(64, true),
+            SAVE | CLEAR,
+            ints,
+            [0.0; 8],
+        );
+        assert_eq!((r, last_code()), (Ok(i64::MAX), libc::ERANGE));
+        let ok = c_string("12").expect("no NUL");
+        ints[0] = ok.as_ptr() as i64;
+        let r = call(
+            "c",
+            "strtol",
+            int_kind(64, true),
+            SAVE | CLEAR,
+            ints,
+            [0.0; 8],
+        );
+        assert_eq!((r, last_code()), (Ok(12), 0));
+        let missing = c_string("/nonexistent/yan-errno").expect("no NUL");
+        let mut ints = [0; super::INTS];
+        ints[0] = missing.as_ptr() as i64;
+        let r = call("c", "open", int_kind(32, true), SAVE, ints, [0.0; 8]);
+        assert_eq!((r, last_code()), (Ok(-1), libc::ENOENT));
     }
 
     #[test]

@@ -832,6 +832,8 @@ pub enum RtFn {
     FfiCall,
     /// As `FfiCall`, `-> f64`.
     FfiCallF64,
+    /// `() -> i64`: the error slot the last `FfiCall` with the `SAVE` bit left (RFC 0135 D1).
+    FfiCode,
     /// `(nodes, seed, Ptr plan) -> sim`: a `sim` cluster (RFC 0063 D3).
     SimNew,
     /// `(low, sim) -> low`: `with cluster = sim`, a supervisor scope with each node's root.
