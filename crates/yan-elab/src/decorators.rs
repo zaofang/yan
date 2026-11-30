@@ -251,9 +251,7 @@ pub(crate) fn check(
             // Carried to Core, where `yan test` reads it (R301).
             "cases" if cases(it).is_some() => {}
             "cases" => {
-                return unsupported(
-                    "`@cases` other than one positive integer on a `test_` function",
-                );
+                return unsupported(yan_diag::message("decorators.cases_other_than", &[]));
             }
             "capability" if matches!(it.kind, j::ItemKind::Trait(_)) => {}
             "output_only" => output_only(it, cx),
@@ -1007,7 +1005,7 @@ fn offender<'a>(g: &Globals, t: &'a Ty, tr: &str) -> Option<&'a Ty> {
         Ty::Data(n) if STD.caps.contains(n) => Some(t),
         Ty::Data(n) if g.std_records.contains(n) || g.std_sums.contains(n) => None,
         Ty::Data(n) => (!g.derived.contains(&(tr.to_owned(), n.clone()))
-            && !g.impls.contains(&(tr.to_owned(), n.clone())))
+            && !g.impls.contains_key(&(tr.to_owned(), n.clone())))
         .then_some(t),
         Ty::Float | Ty::Fixed("f32" | "f64") if tr == "Hash" => Some(t),
         Ty::Set(_) | Ty::Dict(..) if matches!(tr, "Ord" | "Hash") => Some(t),

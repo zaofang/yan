@@ -2856,3 +2856,23 @@ sections = "10.2"
 rows = "R1252"
 topic = "`@constant_time` on a method of a written impl checks that method's body by the rule it has on a function, E424 (RFC 0125 D2)"
 sections = "10.2"
+
+[[entry]]
+rows = "R1245"
+topic = "a trait declares type parameters, in scope in its signatures and default bodies; an impl names the trait at one type argument for each and its definitions have the trait's signatures after substituting them (E298); a trait named with another number of type arguments, in an impl or a bound, is E343 (RFC 0126 D1, #2257)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1246"
+topic = "a bound at type arguments, `T: Into[str]`, holds of a type with an impl of the trait at equal arguments and of a type parameter with the same bound, E221 otherwise; the arguments may name other type parameters, and a value of the parameter calls the trait's functions at the bound's arguments (RFC 0126 D2)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1247"
+topic = "a type parameter that only a bound's arguments name is the argument at which the type given for the bounded parameter implements the trait, when exactly one impl or one bound says so (RFC 0126 D3)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1248"
+topic = "in Yan Core a bound of a type parameter is the trait at its arguments, `T: Type is Into[str]`, as an impl's trait is (RFC 0126 D4)"
+sections = "3.5, 10.2"

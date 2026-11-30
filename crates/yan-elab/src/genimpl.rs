@@ -9,7 +9,7 @@ use yan_core::ast as y;
 use yan_diag::Span;
 use yan_hir as j;
 
-use crate::tybounds::Scope;
+use crate::tybounds::{Bound, Scope};
 use crate::{Cx, Globals, R, Sig, Ty, impl_trait, lower, sig, tparams, tybounds, unsupported};
 
 /// The code of an impl whose for-type its parameters cannot range over (RFC 0114 D2).
@@ -18,7 +18,7 @@ const FOR_TYPE: &str = "E299";
 pub(crate) struct GenImpl {
     pub tr: String,
     /// The impl's parameters and the traits that bound each.
-    pub tparams: Vec<(String, Vec<String>)>,
+    pub tparams: Vec<(String, Vec<Bound>)>,
     pub for_ty: Ty,
     /// Each method's signature, the impl's parameters first among its type parameters.
     pub methods: HashMap<String, Sig>,
@@ -33,15 +33,15 @@ pub(crate) fn collect(g: &mut Globals, i: &j::Impl, at: Span, cx: &mut Cx) -> R<
     let (Some(tr), true) = (impl_trait(i), i.args.is_empty()) else {
         return unsupported(yan_diag::message("genimpl.impl_type_parameters", &[]));
     };
-    let tps = tparams(
-        &i.tparams,
-        Some(&yan_diag::message("genimpl.value_parameter_impl", &[])),
-    )?;
     let outer = g.scope.borrow().len();
-    g.scope
-        .borrow_mut()
-        .extend(tps.iter().map(|(n, _)| n.clone()));
-    let r = head(g, i, &tr, tps, at, cx);
+    let r = tparams(
+        g,
+        &i.tparams,
+        &yan_diag::message("genimpl.value_parameter_impl", &[]),
+        at,
+        cx,
+    )
+    .and_then(|tps| head(g, i, &tr, tps, at, cx));
     g.scope.borrow_mut().truncate(outer);
     *g.self_ty.borrow_mut() = None;
     r
@@ -51,7 +51,7 @@ fn head(
     g: &mut Globals,
     i: &j::Impl,
     tr: &str,
-    tps: Vec<(String, Vec<String>)>,
+    tps: Vec<(String, Vec<Bound>)>,
     at: Span,
     cx: &mut Cx,
 ) -> R<Option<Head>> {
@@ -142,7 +142,7 @@ fn lower_body(g: &Globals, gi: &GenImpl, i: &j::Impl, at: Span, cx: &mut Cx) -> 
                 comptime: false,
                 name: n.clone(),
                 kind: y::Kind::Type,
-                bounds: bs.iter().map(|b| vec![b.clone()]).collect(),
+                bounds: bs.iter().map(Bound::core).collect(),
             })
             .collect(),
         trait_: y::Named {
@@ -253,21 +253,23 @@ impl Globals {
     }
 
     /// Each `(argument, bound)` the impl that gives `t` its method `m` asks and `t` does not meet.
-    pub(crate) fn generic_unmet(&self, t: &Ty, m: &str, scope: &Scope) -> Vec<(Ty, String)> {
+    pub(crate) fn generic_unmet(&self, t: &Ty, m: &str, scope: &Scope) -> Vec<(Ty, Bound)> {
         let Some((i, map)) = self.generic_impl(t, |i| i.methods.contains_key(m)) else {
             return Vec::new();
         };
         self.unmet_bounds(i, &map, scope)
     }
 
-    fn unmet_bounds(&self, i: &GenImpl, map: &[(String, Ty)], scope: &Scope) -> Vec<(Ty, String)> {
+    fn unmet_bounds(&self, i: &GenImpl, map: &[(String, Ty)], scope: &Scope) -> Vec<(Ty, Bound)> {
         let mut out = Vec::new();
         for (n, bounds) in &i.tparams {
             let Some((_, a)) = map.iter().find(|(m, _)| m == n) else {
                 continue;
             };
-            for b in bounds.iter().filter(|b| !self.implements(a, b, scope)) {
-                out.push((a.clone(), b.clone()));
+            for b in bounds.iter().map(|b| b.subst(map)) {
+                if !self.holds(a, &b, scope) {
+                    out.push((a.clone(), b));
+                }
             }
         }
         out

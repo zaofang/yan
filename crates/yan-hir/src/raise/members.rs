@@ -34,7 +34,7 @@ pub(super) fn raise(
             t.vis,
             ItemKind::Trait(Trait {
                 name: last(&t.path),
-                tparams: tparams(&t.tparams),
+                tparams: tparams(&t.tparams)?,
                 supers: t.supers.clone(),
                 doc: None,
                 assoc: t.assoc.clone(),
@@ -58,7 +58,7 @@ pub(super) fn raise(
             (
                 Vis::Private,
                 ItemKind::Impl(Impl {
-                    tparams: tparams(&i.tparams),
+                    tparams: tparams(&i.tparams)?,
                     trait_: i.trait_.path.clone(),
                     args,
                     for_ty: ty(&i.for_ty)?,
