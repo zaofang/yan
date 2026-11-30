@@ -153,7 +153,8 @@ pub struct Prefix {
     /// Open brackets.
     pub depth: usize,
     pub after_newline: bool,
-    /// A tab, a carriage return, or an indent step other than four spaces.
+    /// Something canonical layout never has: a tab, a carriage return, an indent step other than four
+    /// spaces, a space before a line break, or a single-quoted string other than a char.
     pub loose: bool,
 }
 
@@ -367,7 +368,7 @@ impl<'a> Lexer<'a> {
             let (line, ls) = (self.line, self.line_start);
             match c {
                 ' ' | '\t' | '\r' => {
-                    self.loose |= c != ' ';
+                    self.loose |= c != ' ' || self.src[self.i + 1..].starts_with('\n');
                     self.i += 1;
                 }
                 '\n' => {
@@ -500,6 +501,7 @@ impl<'a> Lexer<'a> {
                     return;
                 }
                 Some('\n') | Some('\r') => {
+                    self.loose |= width > 0;
                     self.i = j;
                     while self.peek() == Some('\r') {
                         self.i += 1;
@@ -683,6 +685,7 @@ impl<'a> Lexer<'a> {
         self.i += if triple { 3 } else { 1 };
         let sp = self.span_from(start, line, ls);
         let single_quoted = quote == '\'';
+        self.loose |= single_quoted && prefix != "c";
         if prefix == "c" && single_quoted {
             let v = unescape(body);
             let mut cs = v.chars();

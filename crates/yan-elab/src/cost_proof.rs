@@ -417,6 +417,10 @@ impl An<'_, '_> {
             Rhs::Closure(k) => Some(vec![Lin::konst(i128::from(
                 self.resource == Resource::Alloc && !k.captures.is_empty(),
             ))]),
+            // The box of a `dyn` value (R1004).
+            Rhs::Dyn { .. } => Some(vec![Lin::konst(i128::from(
+                self.resource == Resource::Alloc,
+            ))]),
             Rhs::Atom(_)
             | Rhs::Ctor(_)
             | Rhs::Proj(_)

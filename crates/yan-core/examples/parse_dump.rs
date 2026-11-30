@@ -439,6 +439,9 @@ fn rhs(r: &Rhs) -> String {
         Rhs::Proj(p) => node("proj", &[place(p)]),
         Rhs::Copy(p) => node("copy", &[place(p)]),
         Rhs::Move(p) => node("move", &[place(p)]),
+        Rhs::Dyn { copy, place: p } => {
+            node(if *copy { "dyn_copy" } else { "dyn_move" }, &[place(p)])
+        }
         Rhs::Closure(c) => node(
             "closure",
             &[

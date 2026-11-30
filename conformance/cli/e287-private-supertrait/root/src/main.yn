@@ -1,0 +1,5 @@
+trait Ranked: traits.Hidden
+  rank(self) -> int
+
+pub main() uses io =
+  io.print("unreached")

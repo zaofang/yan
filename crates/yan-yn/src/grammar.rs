@@ -12,9 +12,9 @@ static SURFACE: Surface = Surface {
     cmd: "yn",
     path: "crates/yan-yn/grammar/yn.ebnf",
     ebnf: include_str!("../grammar/yn.ebnf"),
-    notes: "Indentation is unrolled to eight levels. Not expressed: reserved words excluded from\n`name`, comments, lines broken inside brackets, interpolations, the sign and `(` that a grid\nreads by their spacing, and the checks the parser makes after parsing. Soft keywords are\nordinary names.",
-    lexical: LEXICAL,
-    lark_lexical: LARK_LEXICAL,
+    notes: include_str!("../grammar/yn.notes.txt"),
+    lexical: concat!("\n", include_str!("../grammar/yn.lexical.gbnf")),
+    lark_lexical: concat!("\n", include_str!("../grammar/yn.lexical.lark")),
     tokens,
 };
 
@@ -86,60 +86,6 @@ fn classify(tok: &Tok) -> Tk {
     };
     Tk { lit, terms }
 }
-
-const LEXICAL: &str = r#"
-ws ::= " "*
-sp ::= " "+
-nl ::= "\n"
-name ::= [a-z] [a-z0-9]* ("_" [a-z0-9]+)*
-typename ::= [A-Z] [a-z0-9]* ([A-Z] [a-z0-9]*)*
-digits ::= [0-9] ("_"? [0-9])*
-int ::= "0x" [0-9a-fA-F_]+ | "0o" [0-7_]+ | "0b" [01_]+ | digits
-float ::= digits "." digits? exp? | digits exp | "." digits exp?
-exp ::= [eE] [+-]? digits
-unit ::= (float | int) [a-zA-Z] [a-zA-Z0-9]*
-date ::= [0-9] [0-9] [0-9] [0-9] "-" [0-9] [0-9] "-" [0-9] [0-9]
-time ::= [0-9] [0-9] ":" [0-9] [0-9] (":" [0-9] [0-9] ("." [0-9]+)?)?
-offset ::= "Z" | [+-] [0-9] [0-9] ":" [0-9] [0-9]
-instant ::= date "T" time offset
-zoned ::= date "T" time offset? "[" [A-Za-z0-9_/+-]+ "]"
-sign ::= "-" | "+"
-splparen ::= "("
-strbody ::= ([^"\\\n] | "\\" [^\n])*
-string ::= "r"? "\"" strbody "\"" | "c\"" strbody "\"" | "r"? "\"\"\"" tqbody "\"\"\""
-tqbody ::= ([^"\\] | "\\" . | "\"" [^"] | "\"\"" [^"])*
-bytes ::= "b\"" strbody "\""
-char ::= "c'" ([^'\\\n] | "\\" [^\n]) "'"
-fbody ::= ([^"\\{}\n] | "\\" [^\n] | "{{" | "}}" | "{" [^{}\n]+ "}")*
-tstring ::= "t\"" fbody "\""
-"#;
-
-const LARK_LEXICAL: &str = r#"
-ws: /[ ]*/
-sp: /[ ]+/
-nl: "\n"
-name: /[a-z][a-z0-9]*(_[a-z0-9]+)*/
-typename: /[A-Z][a-z0-9]*([A-Z][a-z0-9]*)*/
-digits: /[0-9](_?[0-9])*/
-int: /0x[0-9a-fA-F_]+|0o[0-7_]+|0b[01_]+/ | digits
-float: digits "." digits? exp? | digits exp | "." digits exp?
-exp: /[eE][+-]?/ digits
-unit: (float | int) /[a-zA-Z][a-zA-Z0-9]*/
-date: /[0-9]{4}-[0-9]{2}-[0-9]{2}/
-time: /[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?/
-offset: "Z" | /[+-][0-9]{2}:[0-9]{2}/
-instant: date "T" time offset
-zoned: date "T" time offset? "[" /[A-Za-z0-9_\/+-]+/ "]"
-sign: "-" | "+"
-splparen: "("
-strbody: /([^"\\\n]|\\[^\n])*/
-string: "r"? "\"" strbody "\"" | "c\"" strbody "\"" | "r"? "\"\"\"" tqbody "\"\"\""
-tqbody: /([^"\\]|\\(?s:.)|"[^"]|""[^"])*/
-bytes: "b\"" strbody "\""
-char: "c'" /[^'\\\n]|\\[^\n]/ "'"
-fbody: /([^"\\{}\n]|\\[^\n]|\{\{|\}\}|\{[^{}\n]+\})*/
-tstring: "t\"" fbody "\""
-"#;
 
 #[cfg(test)]
 mod tests {

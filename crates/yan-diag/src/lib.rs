@@ -605,22 +605,25 @@ mod selftest {
     }
 
     #[test]
-    fn every_message_call_names_a_template_and_fills_it() {
+    fn every_message_call_names_a_template_and_fills_it_and_every_template_is_used() {
         let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .unwrap();
         // This file is skipped: its own tests call `message` with wrong arguments on purpose.
         let mut dirs = vec![crates.to_path_buf()];
         let mut bad = Vec::new();
+        let mut all = String::new();
         while let Some(dir) = dirs.pop() {
             for entry in std::fs::read_dir(&dir).unwrap() {
                 let p = entry.unwrap().path();
                 if p.is_dir() {
                     dirs.push(p);
-                } else if p.extension().is_some_and(|e| e == "rs")
-                    && !p.ends_with("yan-diag/src/lib.rs")
-                {
+                } else if p.extension().is_some_and(|e| e == "rs") {
                     let src = std::fs::read_to_string(&p).unwrap();
+                    all.push_str(&src);
+                    if p.ends_with("yan-diag/src/lib.rs") {
+                        continue;
+                    }
                     for (key, names) in message_calls(&src) {
                         match generated::template(&key) {
                             None => bad.push(format!("{}: no template {key}", p.display())),
@@ -633,6 +636,11 @@ mod selftest {
                         }
                     }
                 }
+            }
+        }
+        for key in generated::KEYS {
+            if !all.contains(&format!("\"{key}\"")) {
+                bad.push(format!("template {key} is used nowhere"));
             }
         }
         assert!(bad.is_empty(), "{}", bad.join("\n"));

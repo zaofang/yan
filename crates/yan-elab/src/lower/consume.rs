@@ -78,7 +78,10 @@ impl Lower<'_, '_, '_> {
                 sp,
                 yan_diag::message("E413.element_list_moved", &[]),
             );
-            self.cx.label(bound, "bound to the element here");
+            self.cx.label(
+                bound,
+                &yan_diag::message("E413.label_bound_element_here", &[]),
+            );
             None
         } else if self.locals.contains_key(n)
             && !n.starts_with('_')
@@ -90,9 +93,15 @@ impl Lower<'_, '_, '_> {
             return false;
         };
         let copied = format!("{}.copy()", self.cx.text(sp));
-        self.cx.fix(Applicability::Auto, "copy", sp, &copied);
+        self.cx.fix(
+            Applicability::Auto,
+            &yan_diag::message("E413.fix_copy", &[]),
+            sp,
+            &copied,
+        );
         if let Some(later) = later {
-            self.cx.label(later, "used again");
+            self.cx
+                .label(later, &yan_diag::message("E413.label_used_again", &[]));
         }
         true
     }

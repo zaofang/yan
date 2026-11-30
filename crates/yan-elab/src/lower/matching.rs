@@ -96,7 +96,7 @@ impl Lower<'_, '_, '_> {
                     .warn("W853", c.span, &item, yan_diag::message("W853", &[]));
                 self.cx.fix_remove_block(
                     yan_diag::Applicability::Auto,
-                    "remove the arm",
+                    &yan_diag::message("W853.fix_remove_arm", &[]),
                     c.span.line,
                 );
             }
@@ -108,7 +108,7 @@ impl Lower<'_, '_, '_> {
                 self.lenient(
                     "N25",
                     c.span,
-                    &format!("`case {n}:` normalized to `case {n}():`", n = path[0]),
+                    &yan_diag::message("N25", &[("n", &path[0].to_string())]),
                 );
             }
             if c.guard.is_none() {

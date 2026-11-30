@@ -1,0 +1,17 @@
+ws: /[ ]*/
+sp: /[ ]+/
+nl: "\n"
+name: /[a-z][a-z0-9]*(_[a-z0-9]+)*|_/
+typename: /[A-Z][a-z0-9]*([A-Z][a-z0-9]*)*/
+digits: /[0-9](_?[0-9])*/
+int: /0x[0-9a-fA-F_]+|0o[0-7_]+|0b[01_]+/ | digits
+float: digits "." digits? exp? | digits exp | "." digits exp?
+exp: /[eE][+-]?/ digits
+strbody: /([^"\\\n]|\\[^\n])*/
+string: "r"? "\"" strbody "\"" | "c\"" strbody "\"" | "r"? "\"\"\"" tqbody "\"\"\""
+tqbody: /([^"\\]|\\(?s:.)|"[^"]|""[^"])*/
+bytes: "b\"" strbody "\""
+char: "c'" /[^'\\\n]|\\[^\n]/ "'"
+fbody: /([^"\\{}\n]|\\[^\n]|\{\{|\}\}|\{[^{}\n]+\})*/
+fstring: "f\"" fbody "\""
+tstring: "t\"" fbody "\""

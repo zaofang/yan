@@ -74,7 +74,10 @@ impl Lower<'_, '_, '_> {
                     _ => Vec::new(),
                 };
                 let Some(k) = names.iter().position(|n| *n == name) else {
-                    let msg = format!("`{text}` has no field `{name}`");
+                    let msg = yan_diag::message(
+                        "layout_query.field",
+                        &[("text", &text.to_string()), ("name", &name.to_string())],
+                    );
                     self.err_near("E203", fspan, msg, &name, names.iter().map(String::as_str));
                     return Ok(Some(err));
                 };

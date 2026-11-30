@@ -192,11 +192,17 @@ pub fn remap(diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diagnostic> {
             }
             d.span = x.span;
             d.item.clone_from(&x.func);
-            let what = match x.kind {
-                Kind::Holds => "`ex`",
-                Kind::Pre => "`pre` for an `ex` line",
-            };
-            d.notes.push(format!("in {what} of `{}`", x.func));
+            let what = yan_diag::message(
+                match x.kind {
+                    Kind::Holds => "common.ex",
+                    Kind::Pre => "common.ex_pre",
+                },
+                &[],
+            );
+            d.notes.push(yan_diag::message(
+                "common.note_in_ex",
+                &[("what", &what), ("func", &x.func)],
+            ));
             Some(d)
         })
         .collect()

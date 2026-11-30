@@ -192,7 +192,7 @@ impl Lower<'_, '_, '_> {
                             self.lenient(
                                 "N40",
                                 at,
-                                "`else` on `regex.compile` of a literal, which cannot fail, removed",
+                                &yan_diag::message("N40.else_regex_compile", &[]),
                             );
                             return Ok((r, Ty::Data(n)));
                         }

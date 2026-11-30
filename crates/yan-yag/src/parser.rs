@@ -527,8 +527,9 @@ impl Parser {
             reexports: Vec::new(),
         };
         while self.is_op("@@") {
+            let at = self.span();
             self.bump();
-            match self.decorator_rest() {
+            match self.decorator_rest(at) {
                 Ok(d) => m.attrs.push(d),
                 Err(e) => self.recover(e),
             }
@@ -726,15 +727,20 @@ impl Parser {
         }
     }
 
-    fn decorator_rest(&mut self) -> P<Decorator> {
+    fn decorator_rest(&mut self, at: Span) -> P<Decorator> {
         let path = self.path()?;
         let args = if self.is_op("(") {
             Some(self.args()?)
         } else {
             None
         };
+        let span = Span {
+            end_line: self.span().line,
+            end_col: self.span().col,
+            ..at
+        };
         self.expect_newline()?;
-        Ok(Decorator { path, args })
+        Ok(Decorator { path, args, span })
     }
 
     /// `pub use path.item as name` (RFC 0084 D5), one name per line, no globs.
@@ -761,7 +767,7 @@ impl Parser {
         while self.is_op("@") {
             let at = self.span();
             self.bump();
-            let d = self.decorator_rest()?;
+            let d = self.decorator_rest(at)?;
             if !self.strict
                 && self.is_kw("class")
                 && matches!(d.path.last(), Some(n) if n == "dataclass")
@@ -1572,8 +1578,12 @@ impl Parser {
         let mut sigs = Vec::new();
         while !matches!(self.tok(), Tok::Dedent | Tok::Eof) {
             let mut decs = Vec::new();
-            while self.eat_op("@") {
-                decs.push(self.decorator_rest()?);
+            loop {
+                let at = self.span();
+                if !self.eat_op("@") {
+                    break;
+                }
+                decs.push(self.decorator_rest(at)?);
             }
             self.expect_kw("def")?;
             sigs.push((decs, self.funcdef_rest(false)?));
@@ -1628,8 +1638,16 @@ impl Parser {
         }
         let mut fns = Vec::new();
         while !matches!(self.tok(), Tok::Dedent | Tok::Eof) {
+            let mut decs = Vec::new();
+            loop {
+                let at = self.span();
+                if !self.eat_op("@") {
+                    break;
+                }
+                decs.push(self.decorator_rest(at)?);
+            }
             self.expect_kw("def")?;
-            fns.push((Vec::new(), self.funcdef_rest(false)?));
+            fns.push((decs, self.funcdef_rest(false)?));
         }
         if matches!(self.tok(), Tok::Dedent) {
             self.bump();
