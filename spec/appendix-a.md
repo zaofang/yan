@@ -591,6 +591,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1253 | an extern block's link name is a bare library name (ASCII letters, digits, `_`, `-`, `.`, `+`, not starting with `.`); any other, a path among them, is E919, and no backend hands a path to the loader (#1391) | 12.1, 25 |
 | R1262 | a supertrait is written as a bound is, at type arguments that may name `Self` and the trait's own parameters: an impl of the trait requires an impl of the supertrait at those arguments (E296), a bound on the trait satisfies a bound on the supertrait at them and at no others (E221), and a wrong number of arguments is E343 (RFC 0123 D2) | 10.2, 15 |
 | R1263 | in Yan Core a supertrait is the trait at its arguments, `trait Named is Into[Str]`, and `TraitInfo.supers` lists a handle of each supertrait's trait in written order (RFC 0123 D2) | 3.5, 10.2, 17.3 |
+| R1264 | stage-0 code sees every written impl for a type the run reaches, and for a type that is no declaration of the package: a method is callable at stage 0 as at run time, directly, through a bound, as a trait default and for an impl with parameters (RFC 0141 D1, #2320 item 5) | 10.4 |
+| R1265 | a method of a written impl that names an item an application generates, or does what stage 0 rejects, stops only a stage-0 run that calls it: the method's own diagnostic (E268 for a rejected construct) at the stage-0 use, the method as a label (RFC 0141 D2) | 10.4 |
 
 <!-- /rows -->
 

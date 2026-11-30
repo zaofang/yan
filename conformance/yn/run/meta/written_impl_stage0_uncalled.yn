@@ -1,0 +1,21 @@
+-- spec: 10.4
+-- rows: R1265
+-- note: a method of a written impl that names an item an application generates does not stop a stage-0 run that does not call it (RFC 0141 D2)
+-- stdout:
+-- tag 7
+
+trait Named
+  name_of(self) -> str
+
+@attribute
+sized(d: DeclInfo) -> List[Decl] =
+  [meta.const_item("seven", d.name.char_count() + 4)]
+
+@sized
+type Tag = { n: int }
+
+impl Named for Tag
+  name_of(self) -> str = "tag \(seven)"
+
+main() uses io =
+  io.print(Tag(n: 1).name_of())

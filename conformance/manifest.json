@@ -15957,6 +15957,25 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e200_stage0_calls_unseen_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1265"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 25,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e201_attribute_argument.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -18863,6 +18882,36 @@
    "flags": [],
    "expect": [],
    "stdout": "Named: Into Shown | Conv: Into | Into:\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/written_impl_stage0_call.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1264"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "p|box of p|p!|box of p!\nbox of p!\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/written_impl_stage0_uncalled.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1265"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "tag 7\n",
    "exit": 0
   },
   {

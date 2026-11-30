@@ -40,6 +40,7 @@ mod profile;
 mod reflect;
 mod reify;
 mod s0caps;
+mod s0impls;
 mod session;
 mod spin;
 mod stage0;
