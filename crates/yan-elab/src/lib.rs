@@ -163,18 +163,47 @@ impl Globals {
         self.output_only.contains(t) || stdlib::STD.output_only.contains(t)
     }
 
-    /// A record's field types or a sum's variant payload types, for the auto traits (6.4).
-    pub(crate) fn components(&self, name: &str) -> Option<Vec<yan_core::ast::Type>> {
-        if let Some(fs) = self.records.get(name) {
-            return Some(fs.iter().map(|f| f.ty.core()).collect());
+    /// A record's or sum's declaration, for the structural facts (6.4, RFC 0083 D1).
+    pub(crate) fn decl(&self, name: &str) -> Option<yan_core::facts::Decl> {
+        use yan_core::facts::{Body, Decl};
+        let fields = |fs: &[Field]| fs.iter().map(|f| (f.name.clone(), f.ty.core())).collect();
+        let body = match (self.records.get(name), self.sums.get(name)) {
+            (Some(fs), _) => Body::Record(fields(fs)),
+            (_, Some(vs)) => Body::Sum(vs.iter().map(|(v, fs)| (v.clone(), fields(fs))).collect()),
+            _ => return None,
+        };
+        Some(Decl {
+            params: core_tparams(self, name),
+            body,
+            repr: self.layouts.get(name).copied(),
+        })
+    }
+
+    /// Records `name`'s `@layout`, when its arguments name one (E918 otherwise, at the check).
+    fn declare_layout(&mut self, name: &str, it: &j::Item) {
+        let r = it
+            .decorators
+            .iter()
+            .filter(|d| d.path == ["layout"])
+            .find_map(|d| decorators::repr(d.args.as_deref().unwrap_or_default()).ok());
+        if let Some(r) = r {
+            self.layouts.insert(name.to_owned(), r);
         }
-        let vs = self.sums.get(name)?;
-        Some(
-            vs.iter()
-                .flat_map(|(_, fs)| fs)
-                .map(|f| f.ty.core())
-                .collect(),
-        )
+    }
+
+    /// Whether `name` is `@layout(c)` (12.3).
+    pub(crate) fn is_layout_c(&self, name: &str) -> bool {
+        self.layouts
+            .get(name)
+            .is_some_and(|r| r.base == yan_core::facts::Base::C)
+    }
+
+    /// The `N` of a `@layout(bits(uN))` record (5.2).
+    pub(crate) fn bits(&self, name: &str) -> Option<u32> {
+        match self.layouts.get(name)?.base {
+            yan_core::facts::Base::Bits(n) => Some(n),
+            _ => None,
+        }
     }
 
     /// Register variant `v` of `sum`; a bare name of another sum becomes shared.
@@ -318,10 +347,8 @@ pub(crate) struct Globals {
     pub externs: HashMap<String, (bool, bool)>,
     /// Functions written `unsafe fn`: calls need `unsafe` (E903), no value use (E912) (RFC 0076).
     pub unsafe_fns: HashSet<String>,
-    /// Records marked `@layout(c)` (12.3).
-    pub layout_c: HashSet<String>,
-    /// Records marked `@layout(bits(uN))` (5.2).
-    pub layout_bits: HashMap<String, u32>,
+    /// The `@layout` of each record and sum that has one (5.2, RFC 0083 D5).
+    pub layouts: HashMap<String, yan_core::facts::Repr>,
     /// Records marked `@derive(Cli)`, with their `@help` texts (RFC 0019 D14).
     pub clis: HashMap<String, HashMap<String, String>>,
     /// Records and sums marked `@derive(Wire)` (17.4).
@@ -1127,6 +1154,13 @@ pub fn elaborate_pkg(
                         name: n.into(),
                         args: None,
                     })
+                    // 5.2: the layout facts of Core read it (RFC 0083 D5).
+                    .chain(
+                        matches!(it.kind, j::ItemKind::Record(_) | j::ItemKind::Type(_))
+                            .then(|| g.layouts.get(it.kind.name()))
+                            .flatten()
+                            .map(yan_core::facts::Repr::attr),
+                    )
                     .collect(),
                 kind: k,
                 span: it.span,
@@ -1227,6 +1261,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                         g.declare_variant(&v.name, &t.name);
                     }
                     g.sums.insert(t.name.clone(), Vec::new());
+                    g.declare_layout(&t.name, it);
                     if !t.tparams.is_empty() {
                         let ps = tparams(&t.tparams, None).map_err(|u| u.at(it.span))?;
                         g.declare_tparams(&t.name, ps, value_kinds(&t.tparams));
@@ -1246,23 +1281,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     let ps = tparams(&c.tparams, None).map_err(|u| u.at(it.span))?;
                     g.declare_tparams(&c.name, ps, value_kinds(&c.tparams));
                 }
-                let c_layout = |d: &j::Decorator| {
-                    d.path == ["layout"]
-                        && d.args.as_ref().is_some_and(|a| {
-                            matches!(&a[..], [j::Arg { kind: j::ArgKind::Expr(j::Expr { kind: j::ExprKind::Name(n), .. }), .. }] if n == "c")
-                        })
-                };
-                if it.decorators.iter().any(c_layout) {
-                    g.layout_c.insert(c.name.clone());
-                }
-                let bits_width = it
-                    .decorators
-                    .iter()
-                    .filter(|d| d.path == ["layout"])
-                    .find_map(|d| decorators::bits_container(d.args.as_deref()?));
-                if let Some(n) = bits_width {
-                    g.layout_bits.insert(c.name.clone(), n);
-                }
+                g.declare_layout(&c.name, it);
                 let cli = |d: &j::Decorator| {
                     d.path == ["derive"]
                         && d.args.as_deref().unwrap_or_default().iter().any(|a| {
@@ -1984,8 +2003,8 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             vis: it.vis,
             path: vec![c.name.clone()],
             tparams: core_tparams(g, &c.name),
-            fields: match g.layout_bits.get(&c.name) {
-                Some(&n) => vec![lower::bits::core_field(n)],
+            fields: match g.bits(&c.name) {
+                Some(n) => vec![lower::bits::core_field(n)],
                 None => core_fields(&g.records[&c.name])?,
             },
         }),

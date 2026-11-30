@@ -523,7 +523,7 @@ impl Lower<'_, '_, '_> {
                 Arg::Cap(..) => unreachable!("constructors take no capabilities"),
             })
             .collect();
-        if self.g.layout_bits.contains_key(name) {
+        if self.g.bits(name).is_some() {
             return self.bits_ctor(name, fields.into_iter().map(|(_, a)| a).collect(), at);
         }
         let path = match sum {

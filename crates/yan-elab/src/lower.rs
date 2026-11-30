@@ -40,6 +40,7 @@ mod lenient_chan;
 mod lenient_names;
 pub(crate) mod lenient_py;
 pub(crate) use lenient_names::MATH_FREE;
+mod layout_query;
 mod loops;
 mod matching;
 mod method;

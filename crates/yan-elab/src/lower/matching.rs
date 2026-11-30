@@ -304,7 +304,7 @@ impl Lower<'_, '_, '_> {
                         .iter()
                         .find(|(v, _)| v == n)
                         .map(|(_, fs)| fs.iter().map(|f| (f.name.clone(), f.ty.clone())).collect()),
-                    (Ty::Data(r), _) if r == n && self.g.layout_bits.contains_key(r) => {
+                    (Ty::Data(r), _) if r == n && self.g.bits(r).is_some() => {
                         return unsupported(yan_diag::message(
                             "E017.pattern_layout_bits",
                             &[("r", &r.to_string())],

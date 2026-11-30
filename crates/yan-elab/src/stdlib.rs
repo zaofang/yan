@@ -482,6 +482,30 @@ fn words(m: &j::Module) -> HashSet<String> {
     w
 }
 
+/// The quoted strings of Debug text. A literal's `\"` is escaped there and a `char` shows as
+/// `'"'`, so a split on every quote would lose the words after either (#1744).
+fn quoted(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut open: Option<(char, usize)> = None;
+    let mut escaped = false;
+    for (i, c) in text.char_indices() {
+        match open {
+            _ if escaped => escaped = false,
+            Some(_) if c == '\\' => escaped = true,
+            Some((q, from)) if c == q => {
+                if q == '"' {
+                    out.push(&text[from..i]);
+                }
+                open = None;
+            }
+            Some(_) => {}
+            None if c == '"' || c == '\'' => open = Some((c, i + 1)),
+            None => {}
+        }
+    }
+    out
+}
+
 fn raw_words(m: &j::Module) -> HashSet<String> {
     fn undoc(f: &mut j::FuncDef) {
         if let Some(b) = &mut f.body {
@@ -506,10 +530,8 @@ fn raw_words(m: &j::Module) -> HashSet<String> {
     }
     // HIR's Debug text quotes every name, path segment, operator and literal, and nothing else.
     let text = format!("{m:?}");
-    let mut w: HashSet<String> = text
-        .split('"')
-        .skip(1)
-        .step_by(2)
+    let mut w: HashSet<String> = quoted(&text)
+        .into_iter()
         .flat_map(|s| s.split(|c: char| !c.is_alphanumeric() && c != '_'))
         .map(str::to_owned)
         .collect();

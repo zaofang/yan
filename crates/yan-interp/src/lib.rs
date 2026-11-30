@@ -35,7 +35,7 @@ mod keyed;
 mod log;
 mod math;
 mod meta;
-pub use meta::{Access, PARAMS as REIFY_PARAMS};
+pub use meta::{Access, LAYOUT_DEFAULT, NO_FIELD, NO_LAYOUT, PARAMS as REIFY_PARAMS};
 mod metrics;
 mod native;
 mod net;

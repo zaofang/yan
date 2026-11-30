@@ -58,6 +58,11 @@ pub fn entry(id: Id) -> &'static Entry {
     &ENTRIES[id.0 as usize]
 }
 
+/// Whether `name` is a std capability trait (`Io`, `Fs`).
+pub fn is_capability(name: &str) -> bool {
+    CAPABILITIES.binary_search(&name).is_ok()
+}
+
 #[cfg(test)]
 mod selftest {
     use super::*;

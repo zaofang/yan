@@ -623,7 +623,7 @@ impl Lower<'_, '_, '_> {
         at: Span,
     ) -> R<(Place, Ty)> {
         if let Ty::Data(r) = &t
-            && self.g.layout_bits.contains_key(r)
+            && self.g.bits(r).is_some()
         {
             return unsupported(yan_diag::message("E017.place_inside_packed", &[]));
         }

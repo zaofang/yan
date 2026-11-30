@@ -131,7 +131,7 @@ theorem afterBody_plain (h : s.plain) : afterBody n p saved f (some s) st = abor
 
 theorem execStmt_succ : execStmt (n+1) p s st =
     match s with
-    | .let_ _ pat r => (evalRhs n p r st).andThen (letTail p pat)
+    | .let_ _ pat _ r => (evalRhs n p r st).andThen (letTail p pat)
     | .assign pl r => (evalRhs n p r st).andThen (assignTail pl)
     | .if_ c t e => ((atomValue p c >>= asBool) st).andThen fun b => if b then execBlock n p t else execBlock n p e
     | .match_ a arms => (atomValue p a st).andThen fun v =>

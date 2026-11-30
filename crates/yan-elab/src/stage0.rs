@@ -99,6 +99,16 @@ pub(crate) fn constant(
             "E262",
             format!("{what} cannot cross into run time; only data is materialized"),
         ),
+        // A layout query with no answer (RFC 0083 D3).
+        Err(Stop::Panic(p)) if p.kind == yan_interp::LAYOUT_DEFAULT && (cx.ffi || cx.std) => {
+            return unsupported(yan_diag::message(
+                "E017.stage_byte_layout",
+                &[("message", &p.message.to_string())],
+            ));
+        }
+        Err(Stop::Panic(p)) if p.kind == yan_interp::LAYOUT_DEFAULT => ("E914", p.message),
+        Err(Stop::Panic(p)) if p.kind == yan_interp::NO_LAYOUT => ("E915", p.message),
+        Err(Stop::Panic(p)) if p.kind == yan_interp::NO_FIELD => ("E203", p.message),
         Err(Stop::Panic(p)) => (
             "E260",
             format!("stage-0 evaluation panicked: {}: {}", p.kind, p.message),

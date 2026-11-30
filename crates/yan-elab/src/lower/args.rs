@@ -65,6 +65,9 @@ impl Lower<'_, '_, '_> {
                     ..e.span
                 },
             };
+            if is_ref {
+                self.packed_borrow(e, e.span);
+            }
             slots[k] = Some(Given::Expr(e, is_ref, sp, a.name.is_some()));
         }
         // E210: parameters that share a type take keyword arguments, in a callee with three or

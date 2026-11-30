@@ -82,7 +82,7 @@ impl Lower<'_, '_, '_> {
                 if shared
                     && !seen.contains(n)
                     && self.locals.get(n).is_some_and(|l| {
-                        yan_core::auto_traits::holds_mutex(&|n| self.g.components(n), &l.ty.core())
+                        yan_core::auto_traits::holds_mutex(&|n| self.g.decl(n), &l.ty.core())
                     })
                 {
                     seen.push(n.clone());
