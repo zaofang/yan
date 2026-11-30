@@ -1,4 +1,4 @@
-//! What a stage-0 run sees of the written impls (10.4, RFC 0141). A run reaches an impl by its
+//! What a stage-0 run sees of the written impls (10.4, RFC 0144). A run reaches an impl by its
 //! for-type, not by a call, so a method the run's view cannot hold (it names an item an
 //! application generates, or does what stage 0 rejects) is a stub: it stops only a run that
 //! calls it, with the reason it is a stub.

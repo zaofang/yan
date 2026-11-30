@@ -1,6 +1,6 @@
 -- spec: 10.4
--- rows: R1265
--- note: a stage-0 run that calls a method naming an item an application generates gets the method's diagnostic at the application, the method as a label (RFC 0141 D2)
+-- rows: R1273
+-- note: a stage-0 run that calls a method naming an item an application generates gets the method's diagnostic at the application, the method as a label (RFC 0144 D2)
 -- expect: E200 at 25:1
 
 trait Named

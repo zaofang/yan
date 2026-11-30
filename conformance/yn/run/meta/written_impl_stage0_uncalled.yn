@@ -1,6 +1,6 @@
 -- spec: 10.4
--- rows: R1265
--- note: a method of a written impl that names an item an application generates does not stop a stage-0 run that does not call it (RFC 0141 D2)
+-- rows: R1273
+-- note: a method of a written impl that names an item an application generates does not stop a stage-0 run that does not call it (RFC 0144 D2)
 -- stdout:
 -- tag 7
 

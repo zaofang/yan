@@ -1,6 +1,6 @@
 -- spec: 10.4
--- rows: R1264
--- note: stage-0 code sees written impls: an attribute function calls a method of a written impl, of an impl with parameters, a trait default and each through a bound (RFC 0141 D1)
+-- rows: R1272
+-- note: stage-0 code sees written impls: an attribute function calls a method of a written impl, of an impl with parameters, a trait default and each through a bound (RFC 0144 D1)
 -- stdout:
 -- p|box of p|p!|box of p!
 -- box of p!
