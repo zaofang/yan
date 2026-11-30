@@ -140,6 +140,10 @@ def intrinsic (name : String) (args : List Value) : Option (M Value) :=
     some (match args with
       | [.int a, .int b] => if a == b then panic "exclusivity" else pure .unit
       | _ => unsupported "exclusive_check on non-integers")
+  else if name == "not_bool" then
+    match args with
+    | [.bool a] => some (pure (.bool !a))
+    | _ => none
   else
   match name.splitOn "_" |>.reverse with
   | [] => none
@@ -174,7 +178,6 @@ def intrinsic (name : String) (args : List Value) : Option (M Value) :=
       | "and" => some (pure (.bool (a && b))) | "or" => some (pure (.bool (a || b)))
       | "eq" => some (pure (.bool (a == b))) | "ne" => some (pure (.bool (a != b)))
       | _ => none
-    | none, [.bool a] => if name == "not_bool" then some (pure (.bool !a)) else none
     | _, _ => none
 
 def litValue : Lit → Value
@@ -305,13 +308,15 @@ def retValue : Option Sig → Value
   | _ => .unit
 
 /-- Leave a function whose body ended with `s` (not `ret`, `become` or out of fuel). A failure
-carries the final values of the `inout` parameters so the caller can write them back. -/
+carries the final values of the `inout` parameters so the caller can write them back. Any other
+signal leaves at once: a panic raised in a callee's frame must not read this frame's variables. -/
 def abort (f : Fn) (saved : Env) (s : Sig) : M (Value × List (Option Value)) := do
-  let outs ← inoutVals f
-  restoreEnv saved
   match s with
-  | .fail v => throw (.fail (.data "__fail" [("value", v), ("outs", .tuple (outs.map (·.getD .unit)))]))
-  | s => throw s
+  | .fail v =>
+    let outs ← inoutVals f
+    restoreEnv saved
+    throw (.fail (.data "__fail" [("value", v), ("outs", .tuple (outs.map (·.getD .unit)))]))
+  | s => restoreEnv saved; throw s
 
 /-- Return from a function after its `ensures` clauses held. -/
 def leave (f : Fn) (saved : Env) (v : Value) : M (Value × List (Option Value)) := do

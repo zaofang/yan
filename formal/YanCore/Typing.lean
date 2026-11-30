@@ -65,7 +65,8 @@ end
 /-- Argument and result types of an intrinsic. It follows `intrinsic` case by case;
 `exclusive_check` has none. -/
 def intrinsicSig (name : String) : Option (List Ty × Ty) :=
-  if name == "not_bool" then some ([tyName "bool"], tyName "bool") else
+  if name == "exclusive_check" then none
+  else if name == "not_bool" then some ([tyName "bool"], tyName "bool") else
   match name.splitOn "_" |>.reverse with
   | [] => none
   | ty :: rest =>
@@ -379,12 +380,12 @@ where
 def gamma (S : Shapes) (f : Fn) : List (String × Ty) :=
   gammaBlock S (f.params.map (fun q => (q.name, q.ty)) ++ [("out", f.ret)]) f.body
 
-/-- The module is well typed: no sum shares a name with a record or variant, every function
-checks, and `main` takes only capabilities and unit values. -/
+/-- The module is well typed: no sum shares a name with a record or variant, no shape repeats a
+field, every function checks, and `main` takes only capabilities and unit values. -/
 def Module.typeOk (m : Module) : Bool :=
   let p := Prog.ofModule m
   let S := Shapes.ofModule m
-  m.shapes.all (fun sh => sh.sum.all fun t => S[t]?.isNone) &&
+  m.shapes.all (fun sh => sh.sum.all (fun t => S[t]?.isNone) && decide (sh.fields.map (·.1)).Nodup) &&
   m.fns.all (fun f => fnOk p S (gamma S f) f) &&
   match p.fns["main"]? with
   | some f => f.params.all fun q => if q.isCap then q.ty == tyName "Io" else q.ty == tyName "Unit"
