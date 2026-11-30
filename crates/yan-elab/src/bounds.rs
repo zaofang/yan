@@ -292,21 +292,39 @@ fn eq(a: &Lin, b: &Lin) -> [Lin; 2] {
     [a.sub(b), b.sub(a)]
 }
 
+mod prove;
+pub(crate) use prove::{Pres, Prove, pres};
+
 struct Solver<'a> {
     sites: &'a HashMap<Span, Site>,
+    prove: Option<Prove<'a>>,
     release: bool,
     fresh: usize,
     out: Vec<Finding>,
 }
 
-pub(crate) fn check(stmts: &[j::Stmt], sites: &HashMap<Span, Site>, release: bool) -> Vec<Finding> {
+pub(crate) fn check(
+    stmts: &[j::Stmt],
+    sites: &HashMap<Span, Site>,
+    release: bool,
+    prove: Option<(Prove<'_>, Span)>,
+) -> Vec<Finding> {
+    let (prove, end) = prove.unzip();
     let mut s = Solver {
         sites,
+        prove,
         release,
         fresh: 0,
         out: Vec::new(),
     };
-    s.stmts(stmts, Facts::default());
+    let mut f = Facts::default();
+    s.entry(&mut f);
+    let f = s.stmts(stmts, f);
+    if let Some(end) = end
+        && !exits(stmts)
+    {
+        s.returns(end, None, &f);
+    }
     s.out
 }
 
@@ -372,6 +390,15 @@ impl Solver<'_> {
                     _ => return None,
                 }
                 t
+            }
+            // `old(p)` in an `ensures` is `p` on entry.
+            K::Call(f, args) if matches!(&f.kind, K::Name(n) if n == "old") && args.len() == 1 => {
+                match &args[0].kind {
+                    j::ArgKind::Expr(j::Expr {
+                        kind: K::Name(n), ..
+                    }) => Lin::term(var(&format!("old_{n}"))),
+                    _ => return None,
+                }
             }
             K::Call(f, args) => match len_operand(f, args)?.kind {
                 K::Name(ref n) => Lin::term(len(n)),
@@ -479,6 +506,7 @@ impl Solver<'_> {
                 if let Some(e) = e {
                     self.expr(e, &mut f);
                 }
+                self.returns(s.span, e.as_ref(), &f);
             }
             S::Ghost { .. }
             | S::Break
@@ -500,6 +528,7 @@ impl Solver<'_> {
                     paren: false,
                 };
                 self.assign(&t, value, &mut f);
+                self.result(&t, value, &mut f);
             }
             S::Assert(e) => {
                 self.expr(e, &mut f);
@@ -530,7 +559,10 @@ impl Solver<'_> {
                     }
                 }
             }
-            S::Assign { target, value, .. } => self.assign(target, value, &mut f),
+            S::Assign { target, value, .. } => {
+                self.assign(target, value, &mut f);
+                self.result(target, value, &mut f);
+            }
             S::AugAssign { target, op, value } if matches!(target.kind, K::Name(_)) => {
                 let bin = j::Expr {
                     kind: K::Binary(
@@ -619,6 +651,7 @@ impl Solver<'_> {
                         }
                     }
                 }
+                self.loop_clauses(contracts);
                 self.expr(cond, &mut f);
                 let mut inside = f.clone();
                 self.assume(cond, true, &mut inside);
@@ -858,6 +891,7 @@ impl Solver<'_> {
                 self.expr(els, &mut g);
             }
             K::Call(callee, args) => {
+                self.calls(e.span, callee, args, f);
                 if let K::Attr(b, _, _) = &callee.kind {
                     self.expr(b, f);
                 } else {
