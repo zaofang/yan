@@ -507,6 +507,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1168 | the access module of a reflection request is the module whose source holds the `info(...)` call, not the module that applies the stage-0 function or type function; in a `derived` body it is the module of the type carrying `@derive`, and a reified type is declared in the module that holds the reifier call (RFC 0103 D3, #2017) | 10.4 |
 | R1169 | `info` of a record lists the fields visible from the access module by the field rule of R1159, in declaration order, and never fails on visibility; `RecordInfo.hidden: int` counts the fields left out, and the reifiers ignore it (RFC 0103 D4, #2017) | 17.3, 10.4 |
 | R1170 | `FieldInfo.vis: Vis` replaces `public: bool`: `Vis` is the `std.meta` sum `Private() | Pkg() | Pub()`, the level the field is declared with, and a reifier declares each field at the level it is given (RFC 0103 D5, #2017) | 17.3 |
+| R1171 | `x.(f)` is a field place named at stage 0: `f` is a stage-0 `FieldInfo` bound by a `#for` over a `List[FieldInfo]`, elaboration reads only its `name` and rewrites to `x.name` before type and ownership checking; no such field is E203 and a field not visible from the access module is E264, both at `x.(f)` (RFC 0103 D6, #2018) | 10.4 |
+| R1172 | an `f` in `x.(f)` that is not a `FieldInfo` known at stage 0, or a reflecting `#for` over a sequence that is not a `List[FieldInfo]` known at stage 0, is E291 (RFC 0103 D6, #2018) | 10.4, 25 |
 
 <!-- /rows -->
 

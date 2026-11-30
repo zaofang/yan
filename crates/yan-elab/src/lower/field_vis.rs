@@ -8,7 +8,23 @@ use super::Lower;
 use crate::package::{declared, field_vis, visible, written_in};
 
 impl Lower<'_, '_, '_> {
-    /// Field `f` of record `r` is named at `at`: E290 unless it is visible from here.
+    /// `x.(f)` as the place `x.name`, when `f` is bound to a field in this `#for` iteration. The
+    /// place keeps the span of the written `x.(f)`.
+    pub(super) fn unreflect(&mut self, e: &j::Expr) -> Option<j::Expr> {
+        let j::ExprKind::Reflect(x, f) = &e.kind else {
+            return None;
+        };
+        let (_, name) = self.reflect.iter().rev().find(|(t, _)| t == f)?;
+        self.rewritten.insert(e.span);
+        Some(j::Expr {
+            kind: j::ExprKind::Attr(x.clone(), name.clone(), e.span),
+            span: e.span,
+            paren: e.paren,
+        })
+    }
+
+    /// Field `f` of record `r` is named at `at`: E290 unless it is visible from here, and E264
+    /// when the name came from reflection (RFC 0103 D6.2).
     pub(super) fn name_field(&mut self, r: &str, f: &str, at: Span) {
         let Some(fd) = self
             .g
@@ -58,7 +74,12 @@ impl Lower<'_, '_, '_> {
                 "field `{f}` of `{r}` is private to {module}; declare it `pkg` to share it within the package or `pub` to export it"
             )
         };
-        self.err("E290", at, msg);
+        let code = if self.rewritten.contains(&at) {
+            "E264"
+        } else {
+            "E290"
+        };
+        self.err(code, at, msg);
     }
 
     /// A literal of record `r` at `at` names every field, defaults included (RFC 0103 D1.1).

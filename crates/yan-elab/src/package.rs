@@ -1336,7 +1336,12 @@ impl<'a> Linker<'a> {
                     self.expr(p);
                 }
             }
-            K::Try(a) | K::Unary(_, a) | K::Not(a) | K::Reify(a) | K::Stage(a) => self.expr(a),
+            K::Try(a)
+            | K::Unary(_, a)
+            | K::Not(a)
+            | K::Reify(a)
+            | K::Stage(a)
+            | K::Reflect(a, _) => self.expr(a),
             K::Cond { then, cond, els } => {
                 self.expr(then);
                 self.expr(cond);

@@ -1171,6 +1171,7 @@ fn expr_parts<'a>(e: &'a h::Expr, es: &mut Vec<&'a h::Expr>, bs: &mut Vec<&'a [h
             es.extend(cond.as_deref());
         }
         K::Attr(x, ..)
+        | K::Reflect(x, _)
         | K::Try(x)
         | K::Unary(_, x)
         | K::Not(x)
@@ -1411,6 +1412,7 @@ pub fn expr(e: &h::Expr) -> R<Expr> {
         },
         K::Cast(x, t) => ExprKind::Cast(bx(x)?, ty(t)?),
         K::Stage(x) => ExprKind::Stage(bx(x)?),
+        K::Reflect(x, f) => ExprKind::Reflect(bx(x)?, f.clone()),
     };
     Ok(mk(kind))
 }
