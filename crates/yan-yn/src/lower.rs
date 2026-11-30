@@ -404,7 +404,11 @@ impl Lower<'_> {
     fn module_doc(&self, m: &Module) -> Option<String> {
         let first = m.items.first().map(|i| i.span.line);
         let bound = m.attrs.iter().map(|a| a.span.line).chain(first).min();
-        let start = *self.docs.keys().filter(|&&l| bound.is_none_or(|b| l < b)).min()?;
+        let start = *self
+            .docs
+            .keys()
+            .filter(|&&l| bound.is_none_or(|b| l < b))
+            .min()?;
         let mut end = start;
         while self.docs.contains_key(&(end + 1)) {
             end += 1;
