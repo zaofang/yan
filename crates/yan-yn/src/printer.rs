@@ -1023,7 +1023,8 @@ fn escape(c: char, quote: char) -> String {
     }
 }
 
-fn quoted(s: &str) -> String {
+/// `s` as a string literal.
+pub fn quoted(s: &str) -> String {
     let body: String = s.chars().map(|c| escape(c, '"')).collect();
     format!("\"{body}\"")
 }

@@ -2923,6 +2923,16 @@ topic = "in Yan Core a supertrait is the trait at its arguments, `trait Named is
 sections = "3.5, 10.2, 17.3"
 
 [[entry]]
+rows = "R1270"
+topic = "a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0141 D1, #2023 item 24)"
+sections = "10.1"
+
+[[entry]]
+rows = "R1271"
+topic = "`info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117)"
+sections = "17.3"
+
+[[entry]]
 rows = "R1272"
 topic = "`core.mem.Allocator` is an unsafe trait of `alloc(self, size, align) -> Ptr[u8] fail OutOfMemory`, unsafe `resize` (in place, default false), unsafe `remap` (may move, default resize or copy) and unsafe `free`, over the `size_of` and `align_of` values; implementing it is `unsafe impl` at L6, in std and `ffi` modules only (E901); Yan Agent has none (RFC 0147 D1)"
 sections = "5.5"
