@@ -1,0 +1,37 @@
+# spec: 8.5, 8.6
+# rows: R1262
+# note: every requires and ensures here is in the fragment of 8.6, so the @@prove module has no E603
+# stdout:
+# 5
+# 2
+
+@@prove
+"""Contracts the solver of 8.6 proves."""
+
+def half(n: int) -> int:
+    pre n >= 0
+    post out >= 0
+    post out <= n
+    return n // 2
+
+def bump(n: int) -> int:
+    pre n >= 0
+    post out == old(n) + 1
+    post out > 0
+    m = n + 1
+    return m
+
+def clamp(n: int, hi: int) -> int:
+    pre hi >= 0
+    post out >= 0
+    post out <= hi
+    if n < 0:
+        return 0
+    if n > hi:
+        return hi
+    return n
+
+pub def main() uses io:
+    x = clamp(7, 4)
+    io.print(bump(x))
+    io.print(half(4))

@@ -1,0 +1,23 @@
+# spec: 8.5
+# rows: R1262
+# note: 100 // n and n * n are outside the fragment of 8.6, and x comes from a list
+# expect: E603 at 14:5
+# expect: E603 at 18:5
+# expect: E603 at 23:18
+
+@@prove
+"""Goals the solver cannot prove are errors in a @prove module."""
+
+def recip(n: int) -> int:
+    pre n > 0
+    post out >= 0
+    return 100 // n
+
+def square(n: int) -> int:
+    post out >= 0
+    return n * n
+
+pub def main() uses io:
+    xs = [3, 0]
+    for x in xs:
+        io.print(recip(x))
