@@ -138,6 +138,7 @@ conformance case in the same PR set.
 | [0119](0119-writing-a-moved-out-field.md) | Writing a field back after it was moved out | accepted | pending |
 | [0120](0120-documentation-first.md) | Documentation first: every declaration documentable, one doc index, docs on hover | accepted | pending |
 | [0121](0121-closure-capture-modes.md) | How a closure captures a `var` | accepted | pending |
+| [0122](0122-locked-system-libraries.md) | Locked system libraries: discovery at lock time, soname in the lock, file on the host | accepted | pending |
 | [0123](0123-supertraits-and-bounds-of-other-modules.md) | Supertraits and bounds that name a trait of another module; supertraits with type arguments | accepted | R1241, R1242 (D1); R1262, R1263 (D2) |
 | [0124](0124-attributes-on-a-method-in-yan-agent.md) | Attributes on a method in Yan Agent | accepted | R1243 |
 | [0125](0125-scoped-and-checking-attributes-on-a-method.md) | Scoped and checking attributes on a method: `@expect`, `@deny`, `@forbid`, `@constant_time` | accepted | R1249 to R1252 |
