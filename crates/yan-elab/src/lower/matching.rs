@@ -243,9 +243,9 @@ impl Lower<'_, '_, '_> {
                         j::ExprKind::Lit(j::Lit::Int(s)) => {
                             (Literal::Int(format!("-{}", int_text(s)?)), Ty::Int)
                         }
-                        _ => return unsupported("this literal pattern"),
+                        _ => return unsupported(yan_diag::message("E017.literal_pattern", &[])),
                     },
-                    _ => return unsupported("this literal pattern"),
+                    _ => return unsupported(yan_diag::message("E017.literal_pattern", &[])),
                 };
                 self.expect(&lt, ty, e.span);
                 (y::Pat::Lit(l), Vec::new())
@@ -305,8 +305,9 @@ impl Lower<'_, '_, '_> {
                         .find(|(v, _)| v == n)
                         .map(|(_, fs)| fs.iter().map(|f| (f.name.clone(), f.ty.clone())).collect()),
                     (Ty::Data(r), _) if r == n && self.g.layout_bits.contains_key(r) => {
-                        return unsupported(format!(
-                            "a pattern on `@layout(bits)` record `{r}`; read its fields instead"
+                        return unsupported(yan_diag::message(
+                            "E017.pattern_layout_bits",
+                            &[("r", &r.to_string())],
                         ));
                     }
                     (Ty::Data(r), _) if r == n && self.g.records.contains_key(r) => Some(
@@ -430,7 +431,7 @@ impl Lower<'_, '_, '_> {
                 }
                 (y::Pat::Tuple(out), binds)
             }
-            _ => return unsupported("qualified and `as` patterns"),
+            _ => return unsupported(yan_diag::message("E017.qualified_patterns", &[])),
         })
     }
 }

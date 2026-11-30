@@ -254,7 +254,7 @@ pub(crate) fn literal(l: &j::Lit) -> R<Literal> {
         }
         // Yan has no C string literal yet; the value is the text, typed `CStr` (SPEC_QUESTIONS).
         j::Lit::Str { prefix, value } if prefix == "c" => Literal::Str(value.clone()),
-        j::Lit::Str { .. } => return unsupported("byte strings"),
+        j::Lit::Str { .. } => return unsupported(yan_diag::message("E017.byte_strings", &[])),
         j::Lit::Char(c) => Literal::Char(*c),
         j::Lit::Bool(b) => Literal::Bool(*b),
         j::Lit::None => Literal::Unit,
@@ -291,7 +291,7 @@ fn int_text(s: &str) -> R<String> {
     };
     match i128::from_str_radix(digits, radix) {
         Ok(v) => Ok(v.to_string()),
-        Err(_) => unsupported("integer literal out of range"),
+        Err(_) => unsupported(yan_diag::message("E017.integer_literal_out", &[])),
     }
 }
 
@@ -846,7 +846,7 @@ fn function_body_with(
     (hints, hoists): (&Hints, &Hoists),
 ) -> R<y::FnDef> {
     let Some(body) = &f.body else {
-        return unsupported("functions without bodies");
+        return unsupported(yan_diag::message("E017.functions_without_bodies", &[]));
     };
     let mut assigned = HashMap::new();
     let mut mutable = HashSet::new();
@@ -1022,7 +1022,7 @@ fn function_body_with(
             },
             j::Contract::Decreases(e) => match l.pure(e)? {
                 Some(x) => contracts.push(y::Contract::Decreases(vec![x])),
-                None => return unsupported("a `decreases` measure that is not one operation"),
+                None => return unsupported(yan_diag::message("E017.decreases_measure_one", &[])),
             },
             j::Contract::Post(e) => l.posts.push(e.clone()),
             j::Contract::Ex { .. } => {}
@@ -1756,7 +1756,7 @@ impl Lower<'_, '_, '_> {
             }
             if self.writeback.len() > start {
                 if ends(std::slice::from_ref(s)) {
-                    return unsupported("`&` of a field or element in a statement that exits");
+                    return unsupported(yan_diag::message("E017.field_element_statement", &[]));
                 }
                 for (t, place, at) in self.writeback.split_off(start) {
                     self.emit(
@@ -2379,7 +2379,7 @@ impl Lower<'_, '_, '_> {
     ) -> R<(Rhs, Ty, Option<Ty>)> {
         let err = (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None);
         let j::ExprKind::Name(n) = &k.kind else {
-            return unsupported("`session.connect` of a protocol that is not a name");
+            return unsupported(yan_diag::message("E017.session_connect_protocol", &[]));
         };
         let t = self.g.ty(
             &j::Type::Named {
@@ -2430,7 +2430,12 @@ impl Lower<'_, '_, '_> {
                 self.atom(ep, None)?;
                 return Ok(err);
             }
-            _ => return unsupported(format!("`session.{op}` of an endpoint that is not a local")),
+            _ => {
+                return unsupported(yan_diag::message(
+                    "E017.session_endpoint_local",
+                    &[("op", op)],
+                ));
+            }
         };
         let found = match &t {
             Ty::Data(d) => self.g.endpoints.get(d).cloned(),

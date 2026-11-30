@@ -38,9 +38,9 @@ pub(crate) fn wire_name(ds: &[j::Decorator]) -> R<Option<String>> {
             if d.args.is_none() && d.path.len() == 1 {
                 continue;
             }
-            return unsupported(format!(
-                "decorator `@{}` on a field or variant",
-                d.path.join(".")
+            return unsupported(yan_diag::message(
+                "E017.decorator_field_variant",
+                &[("path", &d.path.join(".").to_string())],
             ));
         }
         let args = d.args.as_deref().unwrap_or_default();
@@ -57,7 +57,7 @@ pub(crate) fn wire_name(ds: &[j::Decorator]) -> R<Option<String>> {
                 },
             ] if n == "name" => Some(value.clone()),
             _ => {
-                return unsupported("a field or variant `@wire` other than `@wire(name: \"...\")`");
+                return unsupported(yan_diag::message("E017.field_variant_wire", &[]));
             }
         };
     }
@@ -161,7 +161,7 @@ pub(crate) fn check(
                         ..
                     }) = &a.kind
                     else {
-                        return unsupported("a `@derive` argument that is not a trait name");
+                        return unsupported(yan_diag::message("E017.derive_argument_trait", &[]));
                     };
                     let why = if AUTO.contains(&t.as_str()) {
                         "is an auto trait; the compiler derives it"
@@ -194,7 +194,7 @@ pub(crate) fn check(
                     ..
                 })) = args.first().map(|a| &a.kind)
                 else {
-                    return unsupported("an `@expect` without a code");
+                    return unsupported(yan_diag::message("E017.expect_without_code", &[]));
                 };
                 let before = cx.diags.len();
                 let mut k0 = 0;
@@ -215,7 +215,7 @@ pub(crate) fn check(
             }
             "messages" => {
                 let j::ItemKind::Record(c) = &it.kind else {
-                    return unsupported("`@messages` on an item that is not a class");
+                    return unsupported(yan_diag::message("E017.messages_item_class", &[]));
                 };
                 for f in &c.fields {
                     if let Some(
@@ -242,20 +242,20 @@ pub(crate) fn check(
                             kind: j::ExprKind::Name(n),
                             ..
                         }) if n == "rc" => forbid_rc(it, cx),
-                        _ => return unsupported("`@forbid` other than `alloc` and `rc`"),
+                        _ => return unsupported(yan_diag::message("E017.forbid_other_than", &[])),
                     }
                 }
             }
             "layout" if g.layout_c.contains(&item) => {}
             "layout" if bits_container(args).is_some() => bits_layout(it, args, &item, cx),
             "layout" => {
-                return unsupported("`@layout` other than `@layout(c)` and `@layout(bits)`");
+                return unsupported(yan_diag::message("E017.layout_other_than", &[]));
             }
             "linear" | "newtype" if matches!(it.kind, j::ItemKind::Record(_)) => {}
             "reentrant" => reentrant(it, cx),
             // Read where an off-node start names it (`cluster_spawn`, E721).
             "remote" if matches!(it.kind, j::ItemKind::Func(_)) => {}
-            "remote" => return unsupported("`@remote` on an item that is not a function"),
+            "remote" => return unsupported(yan_diag::message("E017.remote_item_function", &[])),
             // Read by the profile check (E321).
             "stack" => {}
             "constant_time" => crate::consttime::check(it, cx),
@@ -275,7 +275,9 @@ pub(crate) fn check(
                 &item,
                 yan_diag::message("E269.help_derive_cli", &[]),
             ),
-            other => return unsupported(format!("decorator `@{other}`")),
+            other => {
+                return unsupported(yan_diag::message("E017.decorator", &[("other", other)]));
+            }
         }
     }
     Ok(())

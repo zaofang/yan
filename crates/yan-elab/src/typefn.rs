@@ -25,8 +25,8 @@ fn values(args: &[j::Arg]) -> R<Vec<y::ConstVal>> {
     args.iter()
         .map(|a| match (&a.name, &a.kind) {
             (None, j::ArgKind::Expr(e)) => crate::const_val(e)
-                .or_else(|_| unsupported("a type-function argument that is not a literal")),
-            _ => unsupported("a named or `&` type-function argument"),
+                .or_else(|_| unsupported(yan_diag::message("E017.type_function_argument", &[]))),
+            _ => unsupported(yan_diag::message("E017.named_type_function", &[])),
         })
         .collect()
 }
@@ -36,10 +36,10 @@ pub(crate) fn applied(g: &Globals, path: &[String], args: &[j::Arg]) -> R<Ty> {
     match g.applied.get(&key(path, &values(args)?)) {
         Some(t) => Ok(t.clone()),
         // A protocol's endpoint types are named after its alias, so it needs one (R926).
-        None if path == ["session", "protocol"] => unsupported(
-            "`session.protocol` without an alias of the same arguments; name it with `type P = session.protocol(...)`",
-        ),
-        None => unsupported("a type function applied anywhere but `type X = f(...)`"),
+        None if path == ["session", "protocol"] => {
+            unsupported(yan_diag::message("E017.session_protocol_without", &[]))
+        }
+        None => unsupported(yan_diag::message("E017.type_function_applied", &[])),
     }
 }
 
@@ -167,10 +167,8 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<Expanded> {
                 }
             }
             p if p.len() == 1 => {
-                return unsupported(
-                    "a user type function: building a type needs reflection (`record_type`, `sum_type`, `newtype`)",
-                )
-                .map_err(|u| u.at(it.span));
+                return unsupported(yan_diag::message("E017.user_type_function", &[]))
+                    .map_err(|u| u.at(it.span));
             }
             _ => {
                 let f = path.join(".");

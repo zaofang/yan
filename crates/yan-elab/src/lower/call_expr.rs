@@ -273,7 +273,7 @@ impl Lower<'_, '_, '_> {
             j::ExprKind::Index(b, k) if matches!(&b.kind, j::ExprKind::Name(n) if n == "Channel" && !self.value_bound(n)) =>
             {
                 let j::ExprKind::Name(tn) = &k.kind else {
-                    return unsupported("`Channel` of a type that is not a name");
+                    return unsupported(yan_diag::message("E017.channel_type_name", &[]));
                 };
                 let tn = yan_names::type_name(tn, yan_names::Surface::Yag, yan_names::Surface::Yir)
                     .unwrap_or(tn);
@@ -297,7 +297,7 @@ impl Lower<'_, '_, '_> {
             j::ExprKind::Index(b, k) if matches!(&b.kind, j::ExprKind::Name(n) if n == "Atomic" && !self.value_bound(n)) =>
             {
                 let j::ExprKind::Name(tn) = &k.kind else {
-                    return unsupported("`Atomic` of a type that is not a name");
+                    return unsupported(yan_diag::message("E017.atomic_type_name", &[]));
                 };
                 let tn = yan_names::type_name(tn, yan_names::Surface::Yag, yan_names::Surface::Yir)
                     .unwrap_or(tn);
@@ -326,7 +326,7 @@ impl Lower<'_, '_, '_> {
                 };
                 let (cn, once) = (if cn == "Once" { "Once" } else { "Lazy" }, cn == "Once");
                 let Some(named) = self.type_expr(k) else {
-                    return unsupported("`Once` or `Lazy` of a type that is not a type expression");
+                    return unsupported(yan_diag::message("E017.once_lazy_type", &[]));
                 };
                 let t = self.g.ty(&named, self.cx, k.span)?;
                 let Some(xs) = self.positional(args, usize::from(!once), cn, at)? else {
@@ -346,7 +346,7 @@ impl Lower<'_, '_, '_> {
             j::ExprKind::Index(b, k) if matches!(&b.kind, j::ExprKind::Name(n) if n == "Mutex" && !self.value_bound(n)) =>
             {
                 let Some(named) = self.type_expr(k) else {
-                    return unsupported("`Mutex` of a type that is not a type expression");
+                    return unsupported(yan_diag::message("E017.mutex_type_type", &[]));
                 };
                 let t = self.g.ty(&named, self.cx, k.span)?;
                 let Some(xs) = self.positional(args, 1, "Mutex", at)? else {
@@ -368,7 +368,7 @@ impl Lower<'_, '_, '_> {
                     unreachable!("matched")
                 };
                 let Some(v) = fold(k, &self.stage) else {
-                    return unsupported("a stage-0 argument that is not a constant");
+                    return unsupported(yan_diag::message("E017.stage_argument_constant", &[]));
                 };
                 let (name, sig) = self.instance(n, v, at)?;
                 self.call_sig(&name, &sig, None, args, at)
@@ -378,7 +378,10 @@ impl Lower<'_, '_, '_> {
                 let mut tys = Vec::new();
                 for a in args {
                     let (j::ArgKind::Expr(e), None) = (&a.kind, &a.name) else {
-                        return unsupported("keyword, `&` or `become` arguments to a lambda");
+                        return unsupported(yan_diag::message(
+                            "E017.keyword_become_arguments",
+                            &[],
+                        ));
                     };
                     let (x, t) = self.atom(e, None)?;
                     vals.push(let_arg(x));
@@ -685,7 +688,7 @@ impl Lower<'_, '_, '_> {
                     (Atom::Name(n, _), Ty::Fn(..)) => {
                         self.call_local(&n, t.clone(), f.span, args, at)
                     }
-                    _ => unsupported("calling a value"),
+                    _ => unsupported(yan_diag::message("E017.calling_value", &[])),
                 }
             }
         }

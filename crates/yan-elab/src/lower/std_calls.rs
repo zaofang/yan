@@ -27,7 +27,7 @@ impl Lower<'_, '_, '_> {
         let mut out = Vec::new();
         for (a, p) in args.iter().zip(&ps) {
             let j::ArgKind::Expr(e) = &a.kind else {
-                return unsupported("`&` or `become` arguments to a callable");
+                return unsupported(yan_diag::message("E017.become_arguments_callable", &[]));
             };
             let (x, t) = self.atom(e, Some(p))?;
             self.expect(&t, p, a.span);
@@ -55,10 +55,10 @@ impl Lower<'_, '_, '_> {
     ) -> R<(Rhs, Ty, Option<Ty>)> {
         let (r, t, fail) = self.call_expr(f, fargs, fat, None)?;
         let (Some(e), Rhs::Call(c)) = (fail, r) else {
-            return unsupported("`.context` on a call that cannot fail");
+            return unsupported(yan_diag::message("E017.context_call_fail", &[]));
         };
         if !self.g.std_records.contains("Error") {
-            return unsupported("`.context` where the module defines its own `Error`");
+            return unsupported(yan_diag::message("E017.context_where_module", &[]));
         }
         let Some(xs) = self.positional(args, 1, "context", at)? else {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
@@ -159,7 +159,10 @@ impl Lower<'_, '_, '_> {
             return self.user_call(&path, None, args, at);
         }
         let Some(mut p) = crate::stdlib::decl(&path).and_then(|d| d.plain()) else {
-            return unsupported(format!("`{path}`"));
+            return unsupported(yan_diag::message(
+                "E017.message_6",
+                &[("path", &path.to_string())],
+            ));
         };
         if f == "strptime"
             && let Some(n) = match module {
@@ -291,7 +294,10 @@ impl Lower<'_, '_, '_> {
             .filter(|d| d.cap)
             .and_then(|d| d.plain())
         else {
-            return unsupported(format!("capability operation `{cap}.{op}`"));
+            return unsupported(yan_diag::message(
+                "E017.capability_operation",
+                &[("cap", cap), ("op", op)],
+            ));
         };
         self.std_call(&path, p, vec![Arg::Cap(cap.to_owned(), at)], args, op, at)
     }
@@ -313,7 +319,10 @@ impl Lower<'_, '_, '_> {
         let mut fields = Vec::new();
         for a in args {
             let j::ArgKind::Expr(e) = &a.kind else {
-                return unsupported(format!("a reference argument to `log.{op}`"));
+                return unsupported(yan_diag::message(
+                    "E017.reference_argument_log",
+                    &[("op", op)],
+                ));
             };
             match &a.name {
                 None if msg.is_none() => msg = Some(self.log_message(e)),
@@ -449,13 +458,15 @@ impl Lower<'_, '_, '_> {
         let want = if op == "parse" { Some(Ty::Str) } else { None };
         let (a, ta) = self.atom(xs[0], want.as_ref())?;
         let rt = match (op, t) {
-            ("parse", None) => return unsupported("`json.parse` without a type"),
+            ("parse", None) => {
+                return unsupported(yan_diag::message("E017.json_parse_without", &[]));
+            }
             ("parse", Some(t)) => self.written_ty(t),
             (_, Some(t)) => self.written_ty(t),
             _ => Some(ta.clone()),
         };
         let Some(rt) = rt else {
-            return unsupported("a type that is not a name or a collection of names");
+            return unsupported(yan_diag::message("E017.type_name_collection", &[]));
         };
         if op == "parse" {
             self.expect(&ta, &Ty::Str, xs[0].span);
@@ -473,7 +484,10 @@ impl Lower<'_, '_, '_> {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         }
         let Some(schema) = crate::jsonwire::schema(self.g, &rt) else {
-            return unsupported(format!("`json.{op}` of `{rt}`"));
+            return unsupported(yan_diag::message(
+                "E017.json",
+                &[("op", op), ("rt", &rt.to_string())],
+            ));
         };
         let c = call(
             &format!("std.json.{op}"),
@@ -515,10 +529,10 @@ impl Lower<'_, '_, '_> {
         let rt = match (t, &ta) {
             (Some(t), _) => self.written_ty(t),
             (None, Ty::List(e)) if op == "dump" => Some((**e).clone()),
-            _ => return unsupported("`csv.parse` without a type"),
+            _ => return unsupported(yan_diag::message("E017.csv_parse_without", &[])),
         };
         let Some(rt) = rt else {
-            return unsupported("a type that is not a name");
+            return unsupported(yan_diag::message("E017.type_name", &[]));
         };
         if op == "parse" {
             self.expect(&ta, &Ty::Str, xs[0].span);
@@ -574,7 +588,7 @@ impl Lower<'_, '_, '_> {
     ) -> R<(Rhs, Ty, Option<Ty>)> {
         let err = (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None);
         let j::ExprKind::Name(n) = &t.kind else {
-            return unsupported(format!("`cli.{op}` of a type that is not a name"));
+            return unsupported(yan_diag::message("E017.cli_type_name", &[("op", op)]));
         };
         // After an error the call is still lowered, so what follows it checks.
         let schema = if let Some(w) = written {
@@ -654,7 +668,7 @@ impl Lower<'_, '_, '_> {
             ("shuffle", j::ArgKind::Ref(e)) => {
                 let (pl, t) = self.place(e)?;
                 if !pl.projs.is_empty() {
-                    return unsupported("`rand.shuffle` of a projection");
+                    return unsupported(yan_diag::message("E017.rand_shuffle_projection", &[]));
                 }
                 out.push(Arg::Value(
                     Conv::Inout,
@@ -715,7 +729,7 @@ impl Lower<'_, '_, '_> {
         };
         let (pl, t) = self.place(e)?;
         if !pl.projs.is_empty() {
-            return unsupported("`crypto_rand.fill_bytes` of a projection");
+            return unsupported(yan_diag::message("E017.crypto_rand_fill", &[]));
         }
         if t != Ty::Coll("bytearray", vec![]) {
             if t != Ty::Err {
