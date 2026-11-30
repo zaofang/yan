@@ -201,9 +201,9 @@ impl Lower<'_, '_, '_> {
                             self.err(
                                 "E201",
                                 x.span,
-                                format!(
-                                    "`else` needs an optional or a fallible call, found `{t}`",
-                                    t = self.ty_text(&t)
+                                yan_diag::message(
+                                    "E201.else_optional_fallible",
+                                    &[("t", &self.ty_text(&t).to_string())],
                                 ),
                             );
                             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err));
@@ -220,9 +220,9 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E201",
                             x.span,
-                            format!(
-                                "`else` needs an optional or a fallible call, found `{t}`",
-                                t = self.ty_text(&t)
+                            yan_diag::message(
+                                "E201.else_optional_fallible",
+                                &[("t", &self.ty_text(&t).to_string())],
                             ),
                         );
                         return Ok((Rhs::Atom(a), Ty::Err));

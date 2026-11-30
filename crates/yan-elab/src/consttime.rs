@@ -30,7 +30,7 @@ pub(crate) fn check(it: &j::Item, cx: &mut Cx) {
             "E424",
             span,
             &item,
-            format!("{what} depends on a secret-derived value in a `@constant_time` function"),
+            yan_diag::message("E424", &[("what", &what)]),
         );
     }
 }

@@ -24,10 +24,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E313",
                 at,
-                format!(
-                    "`?` could inject the `{e}` failure into the union or convert it \
-                     with `From`; remove the `From` implementation"
-                ),
+                yan_diag::message("E313", &[("e", &e.to_string())]),
             );
         }
         match from {
@@ -67,9 +64,7 @@ impl Lower<'_, '_, '_> {
                 "W863",
                 at,
                 &item,
-                format!(
-                    "`?` passes a `{e}` failure up, but `fail {own}` does not include all of it"
-                ),
+                yan_diag::message("W863", &[("e", &e.to_string()), ("own", &own.to_string())]),
             );
         }
     }
@@ -86,10 +81,9 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E201",
                     x.span,
-                    format!(
-                        "`?` needs a call that can fail or a `Result` value, found `{t}`; \
-                         the value cannot fail",
-                        t = self.ty_text(&t)
+                    yan_diag::message(
+                        "E201.call_fail_result",
+                        &[("t", &self.ty_text(&t).to_string())],
                     ),
                 );
                 return Ok((Rhs::Atom(v), Ty::Err));

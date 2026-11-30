@@ -80,7 +80,7 @@ pub(crate) fn surface(m: &j::Module, cx: &mut Cx) {
             "E283",
             it.name_span,
             name,
-            format!("`{name}` is an attribute function; Yan Agent applies attribute functions but does not define them, so define it in Yan"),
+            yan_diag::message("E283", &[("name", name)]),
         );
     }
 }
@@ -471,7 +471,7 @@ fn check(
             "E266",
             span,
             &target,
-            format!("attribute function `{f}` {why}"),
+            yan_diag::message("E266", &[("f", f), ("why", &why)]),
         );
     };
     for d in decls {
@@ -489,7 +489,10 @@ fn check(
                         } else {
                             "a built-in attribute"
                         };
-                        e266(cx, format!("returned a type carrying `@{}`, {what}", a.name));
+                        e266(
+                            cx,
+                            format!("returned a type carrying `@{}`, {what}", a.name),
+                        );
                         continue;
                     }
                     let it = reify::hir_item(d, from)?;
@@ -503,7 +506,7 @@ fn check(
                     "E262",
                     span,
                     &target,
-                    format!("`const_item` `{name}`: {what} cannot cross into run time; only data is materialized"),
+                    yan_diag::message("E262", &[("name", &name), ("what", what)]),
                 ),
                 Ok(v) => out.items.push(j::Item {
                     decorators: Vec::new(),
@@ -519,7 +522,10 @@ fn check(
             },
             DeclOut::Impl { tr, ty } => {
                 let (y::Type::Named(tr), y::Type::Named(ty)) = (&tr, &ty) else {
-                    e266(cx, "returned a `derived_impl` of a type that is not nominal".into());
+                    e266(
+                        cx,
+                        "returned a `derived_impl` of a type that is not nominal".into(),
+                    );
                     continue;
                 };
                 out.derives.push((ty.path.join("."), tr.path.join(".")));
@@ -560,7 +566,7 @@ fn check(
                 "E265",
                 span,
                 &target,
-                format!("attribute function `{f}` adds `{n}`, a name already taken; rename it"),
+                yan_diag::message("E265", &[("f", f), ("n", &n)]),
             );
         }
     }
@@ -586,7 +592,7 @@ fn check(
                     "E287",
                     at,
                     &n,
-                    format!("`{n}` is added by `@{f}` on `{qualified}`, which this module cannot name; an added item has the visibility of its declaration"),
+                    yan_diag::message("E287", &[("n", &n), ("f", f), ("qualified", qualified)]),
                 );
             }
         }
@@ -679,10 +685,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                 "E288",
                 it.name_span,
                 &f.name,
-                format!(
-                    "`{}` is marked `@attribute` but is not `Fn(DeclInfo, ...) -> list[Decl]`",
-                    f.name
-                ),
+                yan_diag::message("E288", &[("name", &f.name)]),
             );
         }
     }
@@ -749,12 +752,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
             let (module, name) = written(it);
             let (module, name) = (module.unwrap_or(&this).to_owned(), name.to_owned());
             let Some(subject) = subject(it, span).map_err(|u| u.at(span))? else {
-                cx.err(
-                    "E289",
-                    span,
-                    &name,
-                    format!("attribute function `{f}` is applied to a declaration that is not a record, sum, newtype, trait or function"),
-                );
+                cx.err("E289", span, &name, yan_diag::message("E289", &[("f", f)]));
                 continue;
             };
             let info = decl_info(&name, &module, subject, it.vis, span);
@@ -831,7 +829,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                             "E220",
                             span,
                             tr,
-                            format!("`{ty}` already implements `{tr}`"),
+                            yan_diag::message("E220", &[("ty", ty), ("tr", tr)]),
                         );
                     }
                 }
@@ -855,7 +853,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                     "E294",
                     decorators::decorator_span(it, k),
                     it.kind.name(),
-                    format!("attribute function `{f}` reaches `meta.info` of module `{reflects}`, whose items wait for this application; the list of a module holds what its attribute functions add, so an application cannot read it"),
+                    yan_diag::message("E294", &[("f", &f), ("reflects", &reflects)]),
                 );
             }
             // The modules are listed without what these would have added.

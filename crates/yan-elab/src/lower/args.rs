@@ -14,7 +14,7 @@ impl Lower<'_, '_, '_> {
         let mut next = 0;
         if let Some(r) = recv {
             if ps.is_empty() {
-                self.err("E202", at, "this function takes no receiver".into());
+                self.err("E202", at, yan_diag::message("E202", &[]));
                 return Ok(None);
             }
             slots[0] = Some(Given::Recv(r));
@@ -29,7 +29,14 @@ impl Lower<'_, '_, '_> {
             let k = match &a.name {
                 None => {
                     if next >= ps.len() {
-                        self.err("E202", a.span, format!("expected {} arguments", ps.len()));
+                        self.err(
+                            "E202",
+                            a.span,
+                            yan_diag::message(
+                                "E202.expected_arguments",
+                                &[("ps", &ps.len().to_string())],
+                            ),
+                        );
                         return Ok(None);
                     }
                     next += 1;
@@ -38,7 +45,11 @@ impl Lower<'_, '_, '_> {
                 Some(n) => match ps.iter().position(|p| p.name == *n) {
                     Some(k) if slots[k].is_none() && !ps[k].positional => k,
                     _ => {
-                        self.err("E202", at, format!("unexpected argument `{n}`"));
+                        self.err(
+                            "E202",
+                            at,
+                            yan_diag::message("E202.unexpected_argument", &[("n", n)]),
+                        );
                         return Ok(None);
                     }
                 },
@@ -83,9 +94,12 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E210",
                     sp,
-                    format!(
-                        "pass `{}` by keyword: another parameter has type `{}`",
-                        ps[first].name, ps[first].ty
+                    yan_diag::message(
+                        "E210",
+                        &[
+                            ("name", &ps[first].name.to_string()),
+                            ("ty", &ps[first].ty.to_string()),
+                        ],
                     ),
                 );
             } else {
@@ -154,7 +168,11 @@ impl Lower<'_, '_, '_> {
                         continue;
                     }
                     None => {
-                        self.err("E202", at, format!("missing argument `{}`", p.name));
+                        self.err(
+                            "E202",
+                            at,
+                            yan_diag::message("E202.missing_argument", &[("name", &p.name)]),
+                        );
                         return Ok(None);
                     }
                 },
@@ -186,7 +204,7 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E402",
                             sp,
-                            format!("this place overlaps another part of `{}` passed for mutation in this call", pl.root),
+                            yan_diag::message("E402.place_overlaps_another", &[("root", &pl.root)]),
                         );
                     }
                     inouts.push((pl.root.clone(), key, whole));
@@ -219,20 +237,12 @@ impl Lower<'_, '_, '_> {
                     *out = Some(Arg::Value(Conv::Inout, Atom::Name(n, sp), sp));
                 }
                 (Conv::Inout, false) => {
-                    self.err(
-                        "E404",
-                        sp,
-                        format!("`{}` is a `var` parameter; pass `&place`", p.name),
-                    );
+                    self.err("E404", sp, yan_diag::message("E404", &[("name", &p.name)]));
                     let marked = format!("&{}", self.cx.text(sp));
                     self.cx.fix(Applicability::Auto, "pass `&`", sp, &marked);
                 }
                 (_, true) => {
-                    self.err(
-                        "E405",
-                        sp,
-                        format!("`{}` is not a `var` parameter; remove `&`", p.name),
-                    );
+                    self.err("E405", sp, yan_diag::message("E405", &[("name", &p.name)]));
                     self.cx.fix(Applicability::Auto, "remove `&`", sp, "");
                 }
                 (conv, false) => {
@@ -289,8 +299,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E414",
                 at,
-                "a `MutexGuard` cannot be passed, returned or stored; use its methods in the scope that locked"
-                    .into(),
+                yan_diag::message("E414.mutexguard_passed_returned", &[]),
             );
         }
     }
@@ -298,11 +307,7 @@ impl Lower<'_, '_, '_> {
     /// E414: the option `try_lock` returns is only a `match` scrutinee (R1038).
     pub(super) fn try_lock_named(&mut self, value: &j::Expr) {
         if j::is_try_lock_call(value) {
-            self.err(
-                "E414",
-                value.span,
-                "the option `try_lock` returns is second-class; match it where it is called".into(),
-            );
+            self.err("E414", value.span, yan_diag::message("E414", &[]));
         }
     }
 
@@ -393,7 +398,11 @@ impl Lower<'_, '_, '_> {
                 Some("key") => key = Some(a.clone()),
                 Some("default") => default = Some(e.clone()),
                 Some(k) => {
-                    self.err("E202", a.span, format!("`{n}` has no parameter `{k}`"));
+                    self.err(
+                        "E202",
+                        a.span,
+                        yan_diag::message("E202.parameter", &[("n", n), ("k", k)]),
+                    );
                     return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
                 }
             }
@@ -454,9 +463,13 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E202",
                 at,
-                format!(
-                    "`{what}` takes {n} argument{}",
-                    if n == 1 { "" } else { "s" }
+                yan_diag::message(
+                    "E202.takes_argument",
+                    &[
+                        ("what", what),
+                        ("n", &n.to_string()),
+                        ("else", (if n == 1 { "" } else { "s" })),
+                    ],
                 ),
             );
             return Ok(None);
@@ -483,7 +496,11 @@ impl Lower<'_, '_, '_> {
                     maxlen = Some(e)
                 }
                 _ => {
-                    self.err("E202", a.span, format!("unexpected argument to `{n}`"));
+                    self.err(
+                        "E202",
+                        a.span,
+                        yan_diag::message("E202.unexpected_argument_2", &[("n", n)]),
+                    );
                     return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err));
                 }
             }
@@ -509,7 +526,10 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E201",
                             e.span,
-                            format!("`{n}` does not take a `{t}`", t = self.ty_text(&t)),
+                            yan_diag::message(
+                                "E201.does_take",
+                                &[("n", n), ("t", &self.ty_text(&t).to_string())],
+                            ),
                         );
                         return Ok((Rhs::Atom(a), Ty::Err));
                     }
@@ -520,7 +540,7 @@ impl Lower<'_, '_, '_> {
             None => match wanted {
                 Some(ts) => ts,
                 None => {
-                    self.err("E241", at, format!("annotate the type of this empty {n}"));
+                    self.err("E241", at, yan_diag::message("E241", &[("n", n)]));
                     return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err));
                 }
             },

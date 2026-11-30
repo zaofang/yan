@@ -44,9 +44,9 @@ pub(crate) fn module(m: &j::Module, cx: &mut Cx) -> j::Module {
                 "E251",
                 sets[n].1,
                 n,
-                format!(
-                    "capability set `{n}` contains itself: {}",
-                    members.join(" -> ")
+                yan_diag::message(
+                    "E251",
+                    &[("n", n), ("members", &members.join(" -> ").to_string())],
                 ),
             );
             cyclic.extend(members);
@@ -264,7 +264,7 @@ pub(crate) fn fields(m: &j::Module, cx: &mut Cx) {
                     "E018",
                     span,
                     "package",
-                    format!("the manifest lacks `{req}`"),
+                    yan_diag::message("E018.manifest_lacks", &[("req", req)]),
                 );
             }
         }
@@ -276,7 +276,7 @@ pub(crate) fn fields(m: &j::Module, cx: &mut Cx) {
                 "E018",
                 a.span,
                 "package",
-                format!("`{n}` is not a manifest field"),
+                yan_diag::message("E018.manifest_field", &[("n", n)]),
             );
         }
     }
@@ -313,7 +313,7 @@ pub(crate) fn edition(m: &j::Module, cx: &mut Cx) {
                 "E332",
                 e.span,
                 "package",
-                format!("`{value}` is not `next` or an edition year of 2026 or later"),
+                yan_diag::message("E332", &[("value", value)]),
             );
         }
     }
@@ -478,10 +478,7 @@ pub(crate) fn ceiling(m: &j::Module, caps: &[String], cx: &mut Cx) {
                     "E314",
                     it.span,
                     &x.lib,
-                    format!(
-                        "library `{}` is outside the package's capability ceiling",
-                        x.lib
-                    ),
+                    yan_diag::message("E314.library_outside_package", &[("lib", &x.lib)]),
                 );
             }
             continue;
@@ -514,7 +511,7 @@ pub(crate) fn ceiling(m: &j::Module, caps: &[String], cx: &mut Cx) {
                 "E314",
                 at,
                 &f.name,
-                format!("`{n}` is outside the package's capability ceiling"),
+                yan_diag::message("E314.outside_package_s", &[("n", &n)]),
             );
         }
     }

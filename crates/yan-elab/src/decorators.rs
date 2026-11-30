@@ -88,12 +88,7 @@ pub(crate) fn item_wire(it: &j::Item, item: &str, cx: &mut Cx) -> ItemWire {
     for d in it.decorators.iter().filter(|d| d.path == ["wire"]) {
         for a in d.args.as_deref().unwrap_or_default() {
             let j::ArgKind::Expr(e) = &a.kind else {
-                cx.err(
-                    "E331",
-                    a.span,
-                    item,
-                    "`@wire` takes `names`, `tag` and `unknown`".into(),
-                );
+                cx.err("E331", a.span, item, yan_diag::message("E331", &[]));
                 continue;
             };
             match (a.name.as_deref(), &e.kind) {
@@ -109,17 +104,25 @@ pub(crate) fn item_wire(it: &j::Item, item: &str, cx: &mut Cx) -> ItemWire {
                                 "E331",
                                 a.span,
                                 item,
-                                "`names` maps a field or variant name to a string".into(),
+                                yan_diag::message("E331.names_maps_field", &[]),
                             ),
                         }
                     }
                 }
-                (Some("tag"), _) if !is_sum => {
-                    cx.err("E331", a.span, item, "`@wire(tag: ...)` needs a sum".into())
-                }
+                (Some("tag"), _) if !is_sum => cx.err(
+                    "E331",
+                    a.span,
+                    item,
+                    yan_diag::message("E331.wire_tag_sum", &[]),
+                ),
                 (Some("tag"), _) => match str_lit(e) {
                     Some(t) => out.tag = Some(t.into()),
-                    None => cx.err("E331", a.span, item, "`tag` is a string".into()),
+                    None => cx.err(
+                        "E331",
+                        a.span,
+                        item,
+                        yan_diag::message("E331.tag_string", &[]),
+                    ),
                 },
                 (Some("unknown"), _) => match str_lit(e) {
                     Some("ignore") => out.ignore = true,
@@ -128,15 +131,10 @@ pub(crate) fn item_wire(it: &j::Item, item: &str, cx: &mut Cx) -> ItemWire {
                         "E331",
                         a.span,
                         item,
-                        "`unknown` is \"ignore\" or \"reject\"".into(),
+                        yan_diag::message("E331.unknown_ignore_reject", &[]),
                     ),
                 },
-                _ => cx.err(
-                    "E331",
-                    a.span,
-                    item,
-                    "`@wire` takes `names`, `tag` and `unknown`".into(),
-                ),
+                _ => cx.err("E331", a.span, item, yan_diag::message("E331", &[])),
             }
         }
     }
@@ -182,7 +180,12 @@ pub(crate) fn check(
                     } else {
                         "has no `derived` body"
                     };
-                    cx.err("E269", a.span, &item, format!("`{t}` {why}"));
+                    cx.err(
+                        "E269",
+                        a.span,
+                        &item,
+                        yan_diag::message("E269", &[("t", t), ("why", why)]),
+                    );
                 }
             }
             "expect" => {
@@ -206,7 +209,7 @@ pub(crate) fn check(
                         "W810",
                         decorator_span(it, k),
                         &item,
-                        format!("`@expect({code})` suppresses nothing"),
+                        yan_diag::message("W810", &[("code", code)]),
                     );
                 }
             }
@@ -270,7 +273,7 @@ pub(crate) fn check(
                 "E269",
                 decorator_span(it, k),
                 &item,
-                "`@help` needs `@derive(Cli)`".into(),
+                yan_diag::message("E269.help_derive_cli", &[]),
             ),
             other => return unsupported(format!("decorator `@{other}`")),
         }
@@ -330,12 +333,7 @@ pub(crate) fn bits_container(args: &[j::Arg]) -> Option<u32> {
 /// E908: the field widths of a `@layout(bits(uN))` record sum to `N`.
 fn bits_layout(it: &j::Item, args: &[j::Arg], item: &str, cx: &mut Cx) {
     let (Some(n), j::ItemKind::Record(c)) = (bits_container(args), &it.kind) else {
-        return cx.err(
-            "E908",
-            it.span,
-            item,
-            "`@layout(bits(uN))` needs a class".into(),
-        );
+        return cx.err("E908", it.span, item, yan_diag::message("E908", &[]));
     };
     let mut sum = 0;
     for f in &c.fields {
@@ -351,10 +349,7 @@ fn bits_layout(it: &j::Item, args: &[j::Arg], item: &str, cx: &mut Cx) {
                 "E908",
                 f.ty_span,
                 item,
-                format!(
-                    "field `{}` of a `bits` layout is not an integer type",
-                    f.name
-                ),
+                yan_diag::message("E908.field_bits_layout", &[("name", &f.name)]),
             ),
         }
     }
@@ -363,7 +358,10 @@ fn bits_layout(it: &j::Item, args: &[j::Arg], item: &str, cx: &mut Cx) {
             "E908",
             it.span,
             item,
-            format!("field widths sum to {sum} bits, not the {n} of `bits(u{n})`"),
+            yan_diag::message(
+                "E908.field_widths_sum",
+                &[("sum", &sum.to_string()), ("n", &n.to_string())],
+            ),
         );
     }
 }
@@ -410,7 +408,7 @@ fn deny(it: &j::Item, module: &[j::Decorator], item: &str, start: usize, cx: &mu
                         "E278",
                         at,
                         item,
-                        format!("`@deny({code})` names a code that is not a W8xx lint"),
+                        yan_diag::message("E278", &[("code", code)]),
                     );
                 }
                 continue;
@@ -429,7 +427,7 @@ fn deny(it: &j::Item, module: &[j::Decorator], item: &str, start: usize, cx: &mu
                         "E277",
                         at,
                         item,
-                        format!("`@expect({code})` inside an item that `@deny({code})`"),
+                        yan_diag::message("E277", &[("code", code)]),
                     );
                 }
             }
@@ -565,10 +563,7 @@ fn reentrant(it: &j::Item, cx: &mut Cx) {
             "E715",
             at,
             &f.name,
-            format!(
-                "`{}` is `@reentrant` and keeps a value read from state across a suspension",
-                f.name
-            ),
+            yan_diag::message("E715", &[("name", &f.name)]),
         );
     }
 }
@@ -684,10 +679,7 @@ fn fields(g: &Globals, it: &j::Item, item: &str, tr: &str, cx: &mut Cx) {
                         "E330",
                         f.ty_span,
                         item,
-                        format!(
-                            "`{owner}.{}` is a nested optional, which json cannot represent",
-                            f.name
-                        ),
+                        yan_diag::message("E330", &[("owner", &owner), ("name", &f.name)]),
                     );
                 } else if matches!(&it.kind, j::ItemKind::Type(_))
                     && f.wire_name() == g.tag_of(item)
@@ -696,10 +688,14 @@ fn fields(g: &Globals, it: &j::Item, item: &str, tr: &str, cx: &mut Cx) {
                         "E330",
                         f.ty_span,
                         item,
-                        format!(
-                            "`{owner}.{}` clashes with the json tag `{}` of `{item}`",
-                            f.name,
-                            g.tag_of(item)
+                        yan_diag::message(
+                            "E330.clashes_json_tag",
+                            &[
+                                ("owner", &owner),
+                                ("name", &f.name),
+                                ("tag_of", g.tag_of(item)),
+                                ("item", item),
+                            ],
                         ),
                     );
                 }
@@ -759,7 +755,12 @@ pub(crate) fn instance(g: &Globals, sum: &str, args: &[Ty], span: Span, cx: &mut
             let Err(msg) = field_ok(g, sum, &f, tr) else {
                 continue;
             };
-            cx.err("E282", span, "", format!("type argument of `{sum}`: {msg}"));
+            cx.err(
+                "E282",
+                span,
+                "",
+                yan_diag::message("E282", &[("sum", sum), ("msg", &msg)]),
+            );
             if tr == "Wire"
                 && has_capability(t)
                 && let Some(d) = cx.diags.last_mut()
@@ -824,16 +825,11 @@ fn output_only(it: &j::Item, cx: &mut Cx) {
             "E338",
             it.span,
             it.kind.name(),
-            "`@output_only` marks a `@capability` trait".into(),
+            yan_diag::message("E338", &[]),
         );
     };
     if !it.decorators.iter().any(|d| d.path == ["capability"]) {
-        return cx.err(
-            "E338",
-            it.span,
-            &t.name,
-            "`@output_only` marks a `@capability` trait".into(),
-        );
+        return cx.err("E338", it.span, &t.name, yan_diag::message("E338", &[]));
     }
     for (_, f) in &t.sigs {
         let returns = f.ret.as_ref().is_some_and(|r| {
@@ -844,9 +840,9 @@ fn output_only(it: &j::Item, cx: &mut Cx) {
                 "E338",
                 f.name_span,
                 &t.name,
-                format!(
-                    "`{}` is in `@output_only` trait `{}` but returns a value or declares `fail`",
-                    f.name, t.name
+                yan_diag::message(
+                    "E338.output_trait_but",
+                    &[("name", &f.name), ("name2", &t.name)],
                 ),
             );
         }
