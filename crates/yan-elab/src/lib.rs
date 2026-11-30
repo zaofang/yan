@@ -126,7 +126,7 @@ pub(crate) fn refuse<T>(code: &'static str, message: impl Into<String>) -> R<T> 
 
 /// E017 for a construct this toolchain does not support yet (R649).
 pub fn unsupported_message(what: &str) -> String {
-    format!("{what}: not supported by this toolchain yet")
+    yan_diag::message("E017.unsupported", &[("what", what)])
 }
 
 pub(crate) struct Field {
@@ -797,7 +797,7 @@ impl Globals {
                             "",
                             yan_diag::message(
                                 "E200.find_type",
-                                &[("n", n), ("chan_names", chan_names::CHANNEL_HINT)],
+                                &[("n", n), ("chan_names", &chan_names::channel_hint())],
                             ),
                         );
                         Ty::Err

@@ -275,9 +275,7 @@ pub(crate) fn check(
             // Carried to Core, where `yan test` reads it (R301).
             "cases" if cases(it).is_some() => {}
             "cases" => {
-                return unsupported(
-                    "`@cases` other than one positive integer on a `test_` function",
-                );
+                return unsupported(yan_diag::message("decorators.cases_other_than", &[]));
             }
             "capability" if matches!(it.kind, j::ItemKind::Trait(_)) => {}
             "output_only" => output_only(it, cx),
