@@ -486,3 +486,124 @@ fn attribute_function_reads_a_callable_parameter() {
 ";
     assert_eq!(run(src), "apply 3 fn 2 True\nclamp 3 i64\n3 5\n");
 }
+
+/// #2023 item 19: a bound on a parameter of a generic record or sum reaches `ParamInfo.bounds`,
+/// and the instances run.
+#[test]
+fn bounds_on_a_generic_type_reach_param_info() {
+    let src = r#"@attribute
+shaped(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("shape_" + d.name.lower(), shape(ty))]
+    _ -> []
+
+shape(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) -> "\(describe(info.params[0])) \(describe(info.params[1]))"
+    Sum(info:) -> describe(info.params[0])
+    _ -> "other"
+
+describe(p: Type) -> str =
+  match meta.info(p)
+    Param(info:) -> "param \(info.name) \(info.bounds.len()) \(names(info.bounds))"
+    _ -> "other"
+
+names(ts: List[Type]) -> str = name(ts[0])
+
+name(t: Type) -> str =
+  match meta.info(t)
+    Trait(info:) -> info.name
+    _ -> "?"
+
+trait Named
+  name(self) -> str
+
+type P = { v: int }
+
+impl Named for P
+  name(self) -> str = "p"
+
+@shaped
+type Pair[T: Eq + Ord, U: Named] = { a: T, b: U }
+
+@shaped
+type Tree[T: Eq] = Leaf() | Node(v: T)
+
+first[T: Eq + Ord, U: Named](p: Pair[T, U]) -> T = p.a
+
+main() uses io =
+  io.print(shape_pair)
+  io.print(shape_tree)
+  let p = Pair(a: 3, b: P(v: 1))
+  io.print(first(p))
+  let t: Tree[int] = Node(v: 2)
+  match t
+    Node(v:) -> io.print(v)
+    Leaf() -> io.print("leaf")
+"#;
+    assert_eq!(
+        run(src),
+        "param T 2 ? param U 1 Named
+param T 1 ?
+3
+2
+"
+    );
+}
+
+/// 10.1: every written or constructed instance satisfies the bounds of its type, E221 otherwise;
+/// a type parameter given as an argument must carry the bound itself.
+#[test]
+fn an_instance_that_breaks_a_bound_is_e221() {
+    let src = r#"trait Named
+  name(self) -> str
+
+type P = { v: int }
+
+impl Named for P
+  name(self) -> str = "p"
+
+type Box[T: Named] = { v: T }
+
+type Opt[T: Named] = No() | Yes(v: T)
+
+type Holder = { b: Box[int] }
+
+type Wrap[T] = { b: Box[T] }
+
+type Good[T: Named] = { b: Box[T], o: Opt[T] }
+
+open[T](b: Box[T]) -> T = b.v
+
+fine[T: Named](b: Box[T]) -> T = b.v
+
+main() uses io =
+  let a = Box(v: 1)
+  let b: Opt[str] = No()
+  let c = Yes(v: 2.5)
+  let ok = Box(v: P(v: 1))
+  io.print(fine(ok).v)
+"#;
+    let (_, d) = yn(src);
+    let e: Vec<_> = d.iter().filter(|d| d.starts_with("E")).collect();
+    let at: Vec<_> = e
+        .iter()
+        .map(|d| d.split(' ').take(2).collect::<Vec<_>>().join(" "))
+        .collect();
+    assert_eq!(
+        at,
+        [
+            "E221 13:20",
+            "E221 15:21",
+            "E221 19:9",
+            "E221 24:11",
+            "E221 25:3",
+            "E221 26:11"
+        ],
+        "{d:?}"
+    );
+    assert!(
+        e[1].contains("`T` does not implement `Named`, which `Box` requires"),
+        "{d:?}"
+    );
+}
