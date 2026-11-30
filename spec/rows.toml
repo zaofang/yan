@@ -2858,6 +2858,36 @@ topic = "`@constant_time` on a method of a written impl checks that method's bod
 sections = "10.2"
 
 [[entry]]
+rows = "R1256"
+topic = "`@deny` on a method of a `derived` block makes the lint an error in that method in every impl the block produces (RFC 0136 D1, #2286 item 1)"
+sections = "10.2, 18.2"
+
+[[entry]]
+rows = "R1257"
+topic = "`@expect` on a method of a `derived` block suppresses its code in that method in every produced impl; W810 at the attribute only when it suppressed nothing in any of them (RFC 0136 D2)"
+sections = "10.2, 18.2"
+
+[[entry]]
+rows = "R1258"
+topic = "`@forbid` on a method of a `derived` block checks that method's body in every produced impl, E900 (RFC 0136 D1)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1259"
+topic = "`@constant_time` on a method of a `derived` block checks that method's body in every produced impl, E424 (RFC 0136 D1)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1260"
+topic = "`@forbid` on a `sub` of an impl, including `at` of an `impl Index[K]`, checks the subscript body where it is written, once, by the rule it has on a function, E900 (RFC 0137 D1, #2286 item 3)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1261"
+topic = "`@constant_time` on a `sub` of an impl checks the subscript body where it is written, once, E424 (RFC 0137 D1)"
+sections = "10.2"
+
+[[entry]]
 rows = "R1245"
 topic = "a trait declares type parameters, in scope in its signatures and default bodies; an impl names the trait at one type argument for each and its definitions have the trait's signatures after substituting them (E298); a trait named with another number of type arguments, in an impl or a bound, is E343 (RFC 0126 D1, #2257)"
 sections = "10.2"
@@ -2876,3 +2906,48 @@ sections = "10.2"
 rows = "R1248"
 topic = "in Yan Core a bound of a type parameter is the trait at its arguments, `T: Type is Into[str]`, as an impl's trait is (RFC 0126 D4)"
 sections = "3.5, 10.2"
+
+[[entry]]
+rows = "R1253"
+topic = "an extern block's link name is a bare library name (ASCII letters, digits, `_`, `-`, `.`, `+`, not starting with `.`); any other, a path among them, is E919, and no backend hands a path to the loader (#1391)"
+sections = "12.1, 25"
+
+[[entry]]
+rows = "R1262"
+topic = "a supertrait is written as a bound is, at type arguments that may name `Self` and the trait's own parameters: an impl of the trait requires an impl of the supertrait at those arguments (E296), a bound on the trait satisfies a bound on the supertrait at them and at no others (E221), and a wrong number of arguments is E343 (RFC 0123 D2)"
+sections = "10.2, 15"
+
+[[entry]]
+rows = "R1263"
+topic = "in Yan Core a supertrait is the trait at its arguments, `trait Named is Into[Str]`, and `TraitInfo.supers` lists a handle of each supertrait's trait in written order (RFC 0123 D2)"
+sections = "3.5, 10.2, 17.3"
+
+[[entry]]
+rows = "R1270"
+topic = "a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0141 D1, #2023 item 24)"
+sections = "10.1"
+
+[[entry]]
+rows = "R1271"
+topic = "`info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1274"
+topic = "a type name written in a module resolves to a type the module declares before a std type of the same name, at every arity (RFC 0146, #2320 item 9)"
+sections = "17.2"
+
+[[entry]]
+rows = "R1264"
+topic = "A refined type erases to its base: a value of `{x: T | p}` is accepted where `T` is expected, `T` enters the refinement only through the R340 check, and only the outermost refinement erases (RFC 0134 D1, #2209)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1265"
+topic = "Every type parameter is invariant, `Fn` parameter and result types included: `list[Pos]` is not a `list[int]` (E201); no declaration-site variance (RFC 0134 D2)"
+sections = "3.5, 10.1"
+
+[[entry]]
+rows = "R1266"
+topic = "`widen(x)` converts a value whose type differs from the expected one only where a newtype or refined type stands for its base, at any depth, at no run-time cost; it consumes `x`, needs the newtype's `value` visible (else E201), and E201 proposes it (RFC 0134 D3)"
+sections = "10.1"

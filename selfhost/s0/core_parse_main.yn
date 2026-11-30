@@ -156,7 +156,7 @@ d_item_kind(pl: Pools, k: ItemKind) -> str uses none =
     ItemRecord(v, pth, tps, fs) -> node("record", [v, d_path(pth), dl(tps, (t) -> d_tparam(pl, t)), dl(fs, (f) -> d_field(pl, f))])
     ItemSum(v, pth, tps, vs) -> node("sum", [v, d_path(pth), dl(tps, (t) -> d_tparam(pl, t)), dl(vs, (x) -> node("variant", [x.name, dopt(x.fields, (f) -> dl(f, (y) -> d_field(pl, y)))]))])
     ItemNewtype(v, pth, tps, t, pred) -> node("newtype", [v, d_path(pth), dl(tps, (x) -> d_tparam(pl, x)), d_ty(pl, t), dopt(pred, (e) -> d_expr(pl, e))])
-    ItemTrait(v, pth, tps, supers, assoc, sigs, derived) -> node("trait", [v, d_path(pth), dl(tps, (x) -> d_tparam(pl, x)), dl(supers, (s) -> d_path(s)), d_names(assoc), dl(sigs, (f) -> d_fn_def(pl, f)), dopt(derived, (fns) -> dl(fns, (f) -> d_fn_def(pl, f)))])
+    ItemTrait(v, pth, tps, supers, assoc, sigs, derived) -> node("trait", [v, d_path(pth), dl(tps, (x) -> d_tparam(pl, x)), dl(supers, (s) -> d_named(pl, s)), d_names(assoc), dl(sigs, (f) -> d_fn_def(pl, f)), dopt(derived, (fns) -> dl(fns, (f) -> d_fn_def(pl, f)))])
     ItemImpl(is_unsafe, tps, tr, for_ty, assoc, fns) -> node("impl", [d_bool(is_unsafe), dl(tps, (x) -> d_tparam(pl, x)), d_named(pl, tr), d_ty(pl, for_ty), dl(assoc, (a) -> "(" + a.name + " " + d_ty(pl, a.ty) + ")"), dl(fns, (f) -> d_fn_def(pl, f))])
     ItemConst(v, pth, t, value) -> node("const", [v, d_path(pth), d_ty(pl, t), d_const(value)])
     ItemTest(pth, body) -> node("test", [d_path(pth), d_block(pl, body)])

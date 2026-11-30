@@ -131,10 +131,42 @@ pool a pure optimisation of the source-order run, so the matrix compares byte fo
 - Decision: pending the lead's merge of this addendum. It restates the accepted lowest-index failure
   rule (D3) for exits and fixes the drop and cancellation mechanics; it changes no accepted intent.
 
+### D9: `pool(threads = n)` sets the width of its `with` scope
+
+Addendum of 2026-11-30 (gap 4 of #1632). D2 names `pool(threads = n)` but std has only `pool()`,
+and the runtime reads `YAN_THREADS` once for the process. Results never depend on the width (D2,
+D6), so this decides only where the width comes from.
+
+1. Signature. `pub def pool(threads: int = 0) -> Sched`. `0` means one per core, the hosted
+   default; `threads < 0` is a `contract` panic at the call. `width()` of the handler returns the
+   width it runs with.
+2. Scope. The width belongs to the handler value, so `with sched = pool(threads = n)` sets it for
+   the plain `par` blocks of that scope and of what it calls, and an inner `with` overrides an
+   outer one, as for every capability (7.1). The process has no global width beyond the default.
+3. Width 1. A `par` under `pool(threads = 1)` runs its arms inline, as under `YAN_THREADS=1` today.
+4. Override. `YAN_THREADS`, when set, replaces every width for the run, bound or default. It is the
+   operator's knob for the thread-count matrix (D6), which must force each count on programs that
+   bind their own; since no result depends on the width, the override can change only speed.
+5. Workers. A region runs on `min(width, arms)` workers, as it does on `threads()` now; the pool
+   keeps no long-lived workers, so two scopes with different widths need no shared pool.
+6. Nesting and other handlers. A `par` inside a worker still runs inline (D1), whatever its
+   scope's width. `sequential()`, `seeded`, `explore` and the evented handlers bound in a scope
+   keep their own rules; only a bound or default `pool` reaches `PoolBegin`.
+
+Recommendation: the width is a property of the `pool` handler value, scoped by `with` like every
+other capability, with `YAN_THREADS` as a process override for testing. A process-only setting
+would make a library's `with` silently ineffective, and an override that a binding can beat would
+leave the matrix unable to force counts.
+
+- Decision: accepted as recommended (Antonio, blanket acceptance, message
+  cmsg_01SJnkFw57Nxa3jfs4D1y1QnE6i3xEV1qHNXp9rzcuJfgE, 2026-11-30); the spec text changes with the
+  implementation PR, which the lead merges.
+
 ## Spec changes
 
 6.7 (scheduling semantics) and 9.1 (`pool` row): state outlining, branch-order commit and
 lowest-index failure. Diagnostics: one code for a branch refused under `pool` (D4, D5). D8 widens the pool-safe arm rule
 to exits by `Return` and the join rule to the lowest-index exit; the row text changes with the
-implementation PR. Rows and
+implementation PR. D9 changes the 9.1 `pool` row to `pool(threads = n)`, one per core by default,
+with the width scoped by `with` and `YAN_THREADS` as a process override. Rows and
 codes are numbered in the writing PR after acceptance.

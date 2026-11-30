@@ -1,0 +1,64 @@
+-- spec: 10.2
+-- rows: R1262
+-- note: a supertrait is written as a bound is, at type arguments that may name Self and the parameters of the trait that lists it; a bound on the trait satisfies a bound on the supertrait at those arguments, a value of the bounded parameter calls the supertrait's functions at them, and a parameter only the supertrait's arguments name is inferred (RFC 0123 D2)
+-- stdout:
+-- named:p3
+-- p4
+-- p5
+-- 21
+-- 6
+-- 42
+
+trait Into[A]
+  into(self) -> A
+
+trait Named: Into[str]
+  tag(self) -> str
+
+trait Conv[A]: Into[A]
+  twice(self) -> A
+
+trait Same: Into[Self]
+  mark(self) -> int
+
+type P = { v: int }
+
+impl Into[str] for P
+  into(self) -> str = "p\(self.v)"
+
+impl Named for P
+  tag(self) -> str = "named"
+
+impl Conv[str] for P
+  twice(self) -> str = self.into() + self.into()
+
+impl Into[int] for int
+  into(self) -> int = self + 1
+
+impl Same for int
+  mark(self) -> int = 7
+
+impl Conv[int] for int
+  twice(self) -> int = self.into() * 2
+
+label[T: Named](x: T) -> str = x.tag() + ":" + x.into()
+
+text[T: Into[str]](x: T) -> str = x.into()
+
+pass[T: Named](x: T) -> str = text(x)
+
+both[A, T: Conv[A]](x: T) -> A = x.into()
+
+via[A, T: Into[A]](x: T) -> A = x.into()
+
+deep[T: Conv[int]](x: T) -> int = via(x) + x.twice()
+
+same[T: Same](x: T) -> T = x.into()
+
+main() uses io =
+  io.print(label(P(v: 3)))
+  io.print(pass(P(v: 4)))
+  io.print(both(P(v: 5)))
+  io.print("\(both(20))")
+  io.print("\(deep(1))")
+  io.print("\(same(41))")
