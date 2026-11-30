@@ -441,8 +441,9 @@ impl Lower<'_, '_, '_> {
         };
         let (_, bounds) = self.sig.tparams.iter().find(|(n, _)| n == p)?;
         let map = [("Self".to_owned(), t.clone())];
-        bounds.iter().find_map(|b| {
-            let (_, s) = self.g.traits.get(b)?.iter().find(|(n, _)| n == m)?;
+        let bounds = bounds.iter().flat_map(|b| self.g.with_supers(b));
+        bounds.into_iter().find_map(|b| {
+            let (_, s) = self.g.traits.get(&b)?.iter().find(|(n, _)| n == m)?;
             let mut s = s.clone();
             for q in &mut s.params {
                 q.ty = q.ty.subst(&map);

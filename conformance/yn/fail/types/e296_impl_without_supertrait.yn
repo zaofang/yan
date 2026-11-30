@@ -1,0 +1,44 @@
+-- spec: 10.2, 25
+-- rows: R1210, R1211, R1212
+-- note: an `impl` or a `@derive` of a trait for a type with no impl of one of its supertraits is E296, at the impl or at the trait's name in the `@derive`, once per missing supertrait; a supertrait that names no trait is E200; a bound on a supertrait does not satisfy a bound on the trait that lists it, E221 (RFC 0112 D1)
+-- expect: E200 at 22:1
+-- expect: E296 at 27:9
+-- expect: E296 at 33:1
+-- expect: E296 at 36:1
+-- expect: E296 at 36:1
+-- expect: E221 at 41:1
+
+trait Same
+  same(self, other: Self) -> bool
+
+trait Ranked: Same
+  rank(self) -> int
+  derived
+    rank(self) -> int = 0
+
+trait Keyed: Eq + Same
+  key(self) -> int
+
+trait Lost: Missing
+  lost(self) -> int
+
+type P = { v: int }
+
+@derive(Ranked)
+type R = { v: int }
+
+@derive(Eq)
+type E = { v: int }
+
+impl Keyed for E
+  key(self) -> int = self.v
+
+impl Keyed for P
+  key(self) -> int = self.v
+
+type Box[T: Ranked] = { item: T }
+
+wrap[T: Same](x: T) -> Box[T] = Box(item: x)
+
+main() uses io =
+  io.print("ok")

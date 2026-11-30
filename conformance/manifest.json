@@ -15283,6 +15283,83 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e293_derived_uses_clause_differs.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "25"
+   ],
+   "rows": [
+    "R1182"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E293",
+     "line": 9,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e339_derive_reaches_own_expansion.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1198"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E339",
+     "line": 21,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e340_for_sequence_run_time.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1208"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E340",
+     "line": 7,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e341_for_break_run_time_branch.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1209"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E341",
+     "line": 9,
+     "col": 7
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/self_outside_trait_and_impl.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -15855,6 +15932,88 @@
    ]
   },
   {
+   "path": "yn/fail/types/e296_impl_without_supertrait.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1210",
+    "R1211",
+    "R1212"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 22,
+     "col": 1
+    },
+    {
+     "code": "E296",
+     "line": 27,
+     "col": 9
+    },
+    {
+     "code": "E296",
+     "line": 33,
+     "col": 1
+    },
+    {
+     "code": "E296",
+     "line": 36,
+     "col": 1
+    },
+    {
+     "code": "E296",
+     "line": 36,
+     "col": 1
+    },
+    {
+     "code": "E221",
+     "line": 41,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e297_supertrait_cycle.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1213"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E297",
+     "line": 9,
+     "col": 1
+    },
+    {
+     "code": "E297",
+     "line": 12,
+     "col": 1
+    },
+    {
+     "code": "E297",
+     "line": 15,
+     "col": 1
+    },
+    {
+     "code": "E297",
+     "line": 18,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/unsafe/e900_forbid_alloc.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16288,6 +16447,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/supertrait_bounds.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1211",
+    "R1212"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "p3 3 yes no\np12 12 no yes\np5\nrank of q7\n4\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/trait_method_named_like_std_fn.yn",
    "kind": "run",
    "milestone": "M3",
@@ -16513,6 +16688,37 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/derived_stage0_call.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1197"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7 6\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/for_over_iterables.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1207",
+    "R1209"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "6\n0\n2\n4\n3\n1\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/implements_concrete.yn",
    "kind": "run",
    "milestone": "M3",
@@ -16540,6 +16746,22 @@
    "flags": [],
    "expect": [],
    "stdout": "T yes no | U no yes | V yes yes\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/implements_supertrait.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "17.3"
+   ],
+   "rows": [
+    "R1214"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "T 1 yes yes yes yes | U 1 yes no no no | V 2 yes yes yes no\nRanked: Same Shown | Top: Ranked | Same:\n",
    "exit": 0
   },
   {
@@ -17383,6 +17605,19 @@
    "rows": [
     "R963",
     "R964"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yir/pass/supertraits.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3"
+   ],
+   "rows": [
+    "R1210"
    ],
    "flags": [],
    "expect": []
@@ -20884,6 +21119,29 @@
    }
   },
   {
+   "path": "pkg/e287_type_function_private",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R942"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R942",
+    "note": "applying a private type function of a sibling module is E287 at the alias",
+    "command": [
+     "check"
+    ],
+    "code": "E287",
+    "at": "src/main.yn:3:10"
+   }
+  },
+  {
    "path": "pkg/e290_evolve_private_field_from_sibling",
    "kind": "pkg",
    "milestone": "M1",
@@ -21602,6 +21860,26 @@
     ],
     "code": "E337",
     "at": "src/main.yag:2:18"
+   }
+  },
+  {
+   "path": "pkg/e909_across_packages",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "12.8"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.8",
+    "note": "two modules linked in one program, here the entry and a dependency, export the same symbol: E909 at link time",
+    "command": [
+     "check",
+     "src/main.yag"
+    ],
+    "code": "E909"
    }
   },
   {
@@ -22338,6 +22616,27 @@
    }
   },
   {
+   "path": "pkg/type_function_of_sibling_module",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R942"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R942",
+    "note": "a module applies a type function of a sibling module, `type X = m.f(args)`, and names the type it reifies",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
    "path": "pkg/variant_field_and_newtype_value_follow_their_type",
    "kind": "pkg",
    "milestone": "M1",
@@ -22694,6 +22993,25 @@
     "spec": "15",
     "rows": [
      "R1181"
+    ]
+   }
+  },
+  {
+   "path": "fmt/yn_supertraits",
+   "kind": "fmt",
+   "milestone": "M1",
+   "spec": [
+    "15"
+   ],
+   "rows": [
+    "R1210"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "15",
+    "rows": [
+     "R1210"
     ]
    }
   },

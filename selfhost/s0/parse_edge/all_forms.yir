@@ -15,7 +15,7 @@ const LIMIT: i64 = -0x1F
 const NAMES: List[str] = ["a", "b"]
 const ORIGIN: Pair = Pair { a: 1.5e3, b: 'x' }
 
-trait Show[T: Type] {
+trait Show[T: Type] is Eq + m.Ord {
     type Item
     type Out
     fn show(let self_: T) -> str

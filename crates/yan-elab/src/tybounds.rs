@@ -57,7 +57,7 @@ impl Globals {
             Ty::Err => true,
             Ty::Param(p) => scope
                 .iter()
-                .any(|(n, bs)| n == p && bs.iter().any(|x| x == b)),
+                .any(|(n, bs)| n == p && bs.iter().any(|x| self.implies(x, b))),
             Ty::Int | Ty::Float | Ty::BigInt | Ty::Fixed(_) if b == "Num" => true,
             Ty::Int | Ty::Float | Ty::BigInt | Ty::Fixed(_) | Ty::Str | Ty::Char | Ty::Bool
                 if matches!(b, "Eq" | "Ord" | "Hash") =>

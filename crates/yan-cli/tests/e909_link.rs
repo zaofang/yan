@@ -6,7 +6,7 @@ const ROOT: &str = "package: Package = Package(name=\"@t/root\", version=\"1.0.0
 const HTTP: &str = "package: Package = Package(name=\"@t/http\", version=\"1.2.0\", yan=\"1.x\", platform=\"cli\", capabilities=[])\n";
 const MAIN: &str = "@export\npub def add(a: int, b: int) -> int:\n    \"\"\"Adds.\"\"\"\n    return a + b\n\npub def main() -> None uses io:\n    io.print(str(web.helper(4)))\n";
 
-fn linked(dep_export: &str, tag: &str) -> String {
+fn linked(cmd: &str, dep_export: &str, tag: &str) -> String {
     let dir = std::env::temp_dir().join(format!("yan-e909-{}-{tag}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let write = |rel: &str, text: &str| {
@@ -24,7 +24,7 @@ fn linked(dep_export: &str, tag: &str) -> String {
         ),
     );
     let out = Command::new(env!("CARGO_BIN_EXE_yan"))
-        .args(["run", "src/main.yag"])
+        .args([cmd, "src/main.yag"])
         .current_dir(&dir)
         .output()
         .unwrap();
@@ -34,7 +34,7 @@ fn linked(dep_export: &str, tag: &str) -> String {
 
 #[test]
 fn a_dependency_exporting_the_entry_symbol_is_e909() {
-    let out = linked("@export(name=\"add\")", "dup");
+    let out = linked("run", "@export(name=\"add\")", "dup");
     let line = out.lines().find(|l| l.starts_with("E909")).expect(&out);
     assert!(
         line.contains("http/src/lib.yag") && line.contains("src/main.yag"),
@@ -44,6 +44,12 @@ fn a_dependency_exporting_the_entry_symbol_is_e909() {
 
 #[test]
 fn distinct_symbols_link() {
-    let out = linked("@export(name=\"get\")", "ok");
+    let out = linked("run", "@export(name=\"get\")", "ok");
     assert!(!out.contains("E909"), "{out}");
+}
+
+#[test]
+fn check_reports_it_too() {
+    let out = linked("check", "@export(name=\"add\")", "check");
+    assert!(out.lines().any(|l| l.starts_with("E909")), "{out}");
 }

@@ -651,6 +651,13 @@ impl Parser<'_> {
     fn trait_rest(&mut self, vis: Vis) -> PResult<Trait> {
         let path = self.path()?;
         let tparams = self.tparams()?;
+        let mut supers = Vec::new();
+        if self.eat_kw("is") {
+            supers.push(self.path()?);
+            while self.eat_punct("+") {
+                supers.push(self.path()?);
+            }
+        }
         let open = self.pos;
         self.expect_punct("{")?;
         let mut assoc = Vec::new();
@@ -675,6 +682,7 @@ impl Parser<'_> {
             vis,
             path,
             tparams,
+            supers,
             assoc,
             sigs,
             derived,

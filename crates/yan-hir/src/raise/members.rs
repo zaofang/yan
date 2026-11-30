@@ -35,6 +35,7 @@ pub(super) fn raise(
             ItemKind::Trait(Trait {
                 name: last(&t.path),
                 tparams: tparams(&t.tparams),
+                supers: t.supers.clone(),
                 doc: None,
                 assoc: t.assoc.clone(),
                 sigs: all(&t.sigs)?.into_iter().map(|f| (Vec::new(), f)).collect(),

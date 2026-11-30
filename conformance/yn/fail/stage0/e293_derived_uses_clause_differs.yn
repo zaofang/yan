@@ -1,0 +1,12 @@
+-- spec: 10.4, 25
+-- rows: R1182
+-- note: a definition in a `derived` block whose `uses` clause differs from the trait's declaration does not have the declared signature, so it is E293 at the definition (RFC 0106 D2, #2102 item 13)
+-- expect: E293 at 9:5
+
+trait Greet
+  hi(self) -> str
+  derived
+    hi(self) -> str uses io = ""
+
+main() uses io =
+  io.print("ok")

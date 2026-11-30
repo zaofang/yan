@@ -41,6 +41,7 @@ mod session;
 mod spin;
 mod stage0;
 mod stdlib;
+mod supers;
 mod tools;
 mod ty;
 mod tyapp;
@@ -328,6 +329,8 @@ pub(crate) struct Globals {
     pub derived: HashSet<(String, String)>,
     /// The traits with a `derived` block (RFC 0106).
     pub derived_blocks: HashSet<String>,
+    /// The supertraits each trait lists, in written order (RFC 0112).
+    pub supers: HashMap<String, Vec<String>>,
     /// Functions marked `@deprecated`, for W815.
     pub deprecated: HashSet<String>,
     /// Capability traits marked `@output_only` (7.6, E316).
@@ -394,6 +397,9 @@ pub(crate) struct Cx<'s> {
     /// A `derived` body is unrolled once per derive, so the derive is part of the key.
     pub(crate) reflected:
         std::collections::HashMap<(Span, Option<derived::Site>), Vec<reflect::Field>>,
+    /// The elements a non-reflecting `#for` unrolls over, by the span of its sequence (RFC 0117
+    /// D1); keyed as `reflected` is.
+    pub(crate) sequences: std::collections::HashMap<(Span, Option<derived::Site>), Vec<i128>>,
     /// The derives whose impl comes from a `derived` block (RFC 0106 D3).
     pub(crate) derive_sites: HashSet<derived::Site>,
     /// The one whose impl is being elaborated.
@@ -820,6 +826,7 @@ pub fn elaborate_pkg(
         nondet_ops: 0,
         links,
         reflected: Default::default(),
+        sequences: Default::default(),
         field_sites: Default::default(),
         derive_sites: Default::default(),
         site: None,
@@ -1487,6 +1494,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     g.derived_blocks.insert(t.name.clone());
                 }
                 g.traits.insert(t.name.clone(), ms);
+                supers::declare(g, t)?;
             }
             _ => {}
         }
@@ -1539,7 +1547,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             }
         }
     }
-    Ok(())
+    supers::check(g, m, cx)
 }
 
 fn f_span(t: &j::Trait, n: &str) -> Span {
@@ -2104,6 +2112,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             vis: it.vis,
             path: vec![t.name.clone()],
             tparams: Vec::new(),
+            supers: t.supers.clone(),
             assoc: t.assoc.clone(),
             sigs: g.traits[&t.name]
                 .iter()
