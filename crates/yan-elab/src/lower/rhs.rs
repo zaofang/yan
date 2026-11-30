@@ -215,7 +215,7 @@ impl Lower<'_, '_, '_> {
                 Some(t @ Ty::Option(_)) => (Rhs::Atom(Atom::Name("None".into(), at)), t.clone()),
                 _ => (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Unit),
             },
-            // `b"ab"` is `bytes.from_list([97, 98])`.
+            // `b"ab"` is `bytes.from_list([97, 98])`; each char of `value` is one byte.
             K::Lit(j::Lit::Str { prefix, value }) if prefix == "b" => {
                 let ex = |kind| j::Expr {
                     kind,
@@ -223,8 +223,8 @@ impl Lower<'_, '_, '_> {
                     paren: false,
                 };
                 let items = value
-                    .bytes()
-                    .map(|b| ex(j::ExprKind::Lit(j::Lit::Int(b.to_string()))))
+                    .chars()
+                    .map(|b| ex(j::ExprKind::Lit(j::Lit::Int(u32::from(b).to_string()))))
                     .collect();
                 let from_list = ex(j::ExprKind::Attr(
                     Box::new(ex(j::ExprKind::Name("bytes".into()))),

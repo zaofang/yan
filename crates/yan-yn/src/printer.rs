@@ -980,6 +980,9 @@ fn str_lit(s: &StrLit) -> String {
     for part in &s.parts {
         match part {
             StrPart::Text(t) if s.kind == StrKind::Raw => out.push_str(t),
+            StrPart::Text(t) if s.kind == StrKind::Bytes => {
+                out.extend(t.chars().map(|c| yan_hir::byte_escape(c, '"')));
+            }
             StrPart::Text(t) => {
                 for c in t.chars() {
                     match c {

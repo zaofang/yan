@@ -1,0 +1,11 @@
+-- spec: 17.3, 15.1
+-- rows: R1243
+-- note: Yan takes the same byte escapes as Yan Agent; `\xff` is one byte
+-- stdout:
+-- 3
+-- b'\xff\n"'
+
+main() uses io =
+  let b = b"\xff\n\""
+  print(b.len())
+  print(b)
