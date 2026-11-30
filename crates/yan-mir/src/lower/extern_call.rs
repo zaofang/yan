@@ -34,7 +34,7 @@ impl Fn<'_, '_> {
             }
         }
         let link = self.lit(&ext.link);
-        let sym = self.lit(&name);
+        let sym = self.lit(&ext.symbol);
         let kind = yan_rt::ffi::kind_word(ext.kind(), ext.cstr_mask());
         let mut ops = vec![link, sym, Operand::Int(kind.into())];
         ops.extend(ints);

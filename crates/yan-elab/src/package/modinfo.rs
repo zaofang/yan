@@ -31,6 +31,13 @@ pub(super) fn own_names(items: &[j::Item]) -> (HashSet<String>, HashSet<String>)
             j::ItemKind::Type(t) => {
                 own_types.insert(t.name.clone());
             }
+            j::ItemKind::Extern(x) => {
+                for xi in &x.items {
+                    if let j::XItem::Fn { name, .. } | j::XItem::Static { name, .. } = xi {
+                        own.insert(name.clone());
+                    }
+                }
+            }
             _ => {}
         }
     }

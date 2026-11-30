@@ -1719,7 +1719,8 @@ mod cancel_like_tests {
     }
 }
 
-/// Calls the foreign function `name` of `e` with `args`, as native code does through `yan_rt::ffi`.
+/// Calls the foreign function `name` of `e`, its C symbol, with `args`, as native code does through
+/// `yan_rt::ffi`.
 fn foreign_call(e: &yan_mir::ffi::ExternFn, name: &str, args: &[Value]) -> R<Value> {
     use yan_mir::ffi::Scalar;
     let mut ints = [0i64; yan_rt::ffi::INTS];
@@ -1753,10 +1754,10 @@ fn foreign_call(e: &yan_mir::ffi::ExternFn, name: &str, args: &[Value]) -> R<Val
     let r = match e.ret {
         Some(Scalar::F64) => {
             return Ok(Value::Float(
-                yan_rt::ffi::call_f64(&e.link, name, ints, floats).map_err(host)?,
+                yan_rt::ffi::call_f64(&e.link, &e.symbol, ints, floats).map_err(host)?,
             ));
         }
-        _ => yan_rt::ffi::call(&e.link, name, e.kind(), ints, floats).map_err(host)?,
+        _ => yan_rt::ffi::call(&e.link, &e.symbol, e.kind(), ints, floats).map_err(host)?,
     };
     drop(keep);
     Ok(match e.ret {
