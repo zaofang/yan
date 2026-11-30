@@ -6962,6 +6962,20 @@
    "exit": 0
   },
   {
+   "path": "yag/run/bounds/derive_satisfies_bound.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.4",
+    "17.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\nFalse\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/bounds/runtime_check_panics.yag",
    "kind": "run",
    "milestone": "M1",
