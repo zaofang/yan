@@ -72,7 +72,7 @@ fn head(
     }
     *g.self_ty.borrow_mut() = Some(for_ty.clone());
     let mut methods = HashMap::new();
-    for f in &i.fns {
+    for (_, f) in &i.fns {
         let mut s = sig(g, f, cx)?;
         if !s.tparams.is_empty() {
             return unsupported("a generic method in an impl with type parameters");
@@ -80,6 +80,7 @@ fn head(
         s.tparams = tps.clone();
         methods.insert(f.name.clone(), s);
     }
+    crate::method_attrs::declare(g, &for_ty.to_string(), &i.fns);
     let names = tps.iter().map(|(n, _)| n.clone()).collect();
     g.generic_impls.push(GenImpl {
         tr: tr.to_owned(),
@@ -109,7 +110,7 @@ pub(crate) fn lower(g: &Globals, i: &j::Impl, at: Span, cx: &mut Cx) -> R<Option
 
 fn lower_body(g: &Globals, gi: &GenImpl, i: &j::Impl, at: Span, cx: &mut Cx) -> R<y::ItemKind> {
     let mut fns = Vec::new();
-    for f in &i.fns {
+    for (_, f) in &i.fns {
         let s = &gi.methods[&f.name];
         tybounds::signature(g, s, f, cx);
         // The parameters belong to the impl, not to each method.
@@ -212,7 +213,7 @@ fn parts(t: &Ty) -> Option<(String, Vec<&Ty>)> {
 impl Globals {
     /// The generic impl whose for-type matches `t` and that `keep` accepts, with the binding of
     /// its parameters. Overlap is refused (E220), so at most one impl of a trait matches.
-    fn generic_impl(
+    pub(crate) fn generic_impl(
         &self,
         t: &Ty,
         keep: impl Fn(&GenImpl) -> bool,

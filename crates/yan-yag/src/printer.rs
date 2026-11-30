@@ -645,7 +645,7 @@ impl Printer {
                 for (n, t) in &i.assoc {
                     self.line(1, &format!("type {n} = {}", ty(t)));
                 }
-                for f in &i.fns {
+                for (_, f) in &i.fns {
                     self.func(f, "", "def", 1);
                 }
             }

@@ -74,7 +74,7 @@ impl Walk<'_> {
                 self.opt(t.where_.as_mut())
             }
             ItemKind::Trait(t) => t.sigs.iter_mut().try_for_each(|(_, f)| self.func(f)),
-            ItemKind::Impl(i) => i.fns.iter_mut().try_for_each(|f| self.func(f)),
+            ItemKind::Impl(i) => i.fns.iter_mut().try_for_each(|(_, f)| self.func(f)),
             ItemKind::Const { value, .. } => self.expr(value),
             ItemKind::Extern(_) => Err("an extern block"),
         }

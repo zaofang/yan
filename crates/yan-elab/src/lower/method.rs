@@ -259,6 +259,11 @@ impl Lower<'_, '_, '_> {
         let (p, t) = self.place(b)?;
         let mut stores = mem::take(&mut self.dict_places);
         if let Some(sig) = self.trait_method(&t, m) {
+            if let Some(name) = self.g.deprecated_method(&t, m) {
+                let item = self.item.clone();
+                let msg = yan_diag::message("W815", &[("name", &name)]);
+                self.cx.warn("W815", at, &item, msg);
+            }
             for (a, b) in self.g.generic_unmet(&t, m, &self.sig.tparams) {
                 let msg = format!("`{a}` does not implement `{b}`", a = self.ty_text(&a));
                 self.err("E221", at, msg);

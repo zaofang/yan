@@ -1629,7 +1629,7 @@ impl Parser {
         let mut fns = Vec::new();
         while !matches!(self.tok(), Tok::Dedent | Tok::Eof) {
             self.expect_kw("def")?;
-            fns.push(self.funcdef_rest(false)?);
+            fns.push((Vec::new(), self.funcdef_rest(false)?));
         }
         if matches!(self.tok(), Tok::Dedent) {
             self.bump();

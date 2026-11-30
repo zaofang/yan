@@ -34,6 +34,7 @@ mod jsonwire;
 mod kernel;
 mod lower;
 pub mod marks;
+mod method_attrs;
 mod package;
 mod profile;
 mod reflect;
@@ -360,7 +361,7 @@ pub(crate) struct Globals {
     pub derived_blocks: HashSet<String>,
     /// The supertraits each trait lists, in written order (RFC 0112).
     pub supers: HashMap<String, Vec<String>>,
-    /// Functions marked `@deprecated`, for W815.
+    /// Functions marked `@deprecated`, for W815; a method is `Type.method` (RFC 0111).
     pub deprecated: HashSet<String>,
     /// Capability traits marked `@output_only` (7.6, E316).
     pub output_only: HashSet<String>,
@@ -1595,10 +1596,11 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             let for_ty = g.ty(&i.for_ty, cx, it.span)?;
             let key = for_ty.to_string();
             *g.self_ty.borrow_mut() = Some(for_ty);
-            for f in &i.fns {
+            for (_, f) in &i.fns {
                 let s = sig(g, f, cx)?;
                 g.methods.insert((key.clone(), f.name.clone()), s);
             }
+            method_attrs::declare(g, &key, &i.fns);
             let for_ty = g.self_ty.replace(None).expect("set above");
             if let Some(at) = genimpl::overlap(&heads, &tr, &[], &for_ty) {
                 cx.err(
@@ -1629,7 +1631,9 @@ fn f_span(t: &j::Trait, n: &str) -> Span {
 /// calls to convert an `E` failure into `T` (8.1).
 fn from_impl(i: &j::Impl) -> Option<(&j::Type, &j::FuncDef)> {
     match (i.trait_.as_slice(), i.args.as_slice(), i.fns.as_slice()) {
-        ([t], [a], [f]) if t == "From" && i.assoc.is_empty() && f.name == "convert" => Some((a, f)),
+        ([t], [a], [(_, f)]) if t == "From" && i.assoc.is_empty() && f.name == "convert" => {
+            Some((a, f))
+        }
         _ => None,
     }
 }
@@ -2206,7 +2210,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             let key = for_ty.to_string();
             *g.self_ty.borrow_mut() = Some(for_ty.clone());
             let mut fns = Vec::new();
-            for f in &i.fns {
+            for (_, f) in &i.fns {
                 let s = &g.methods[&(key.clone(), f.name.clone())];
                 tybounds::signature(g, s, f, cx);
                 fns.push(lower::function(g, f, s, false, cx));

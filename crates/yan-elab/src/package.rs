@@ -859,7 +859,7 @@ impl<'a> Linker<'a> {
                         self.func(f);
                     }
                     // A `derived` body is not part of the trait's interface.
-                    for f in t.derived.iter_mut().flatten() {
+                    for (_, f) in t.derived.iter_mut().flatten() {
                         self.exported = None;
                         self.locals.clear();
                         self.func(f);
@@ -877,7 +877,7 @@ impl<'a> Linker<'a> {
                     if let Some((module, [tr])) = self.split(&path) {
                         i.trait_ = vec![self.resolve(&module, tr, self.site)];
                     }
-                    for f in &mut i.fns {
+                    for (_, f) in &mut i.fns {
                         self.exported = owner.clone();
                         self.locals.clear();
                         self.func(f);

@@ -298,6 +298,7 @@
 "E291" = "`{f}` is not a `FieldInfo` known at stage 0; `x.(f)` needs `f` bound by a `#for` over reflected fields"
 "E291.sequence_reflects_target" = "the sequence of a `#for` that reflects on its target must be a `List[FieldInfo]` known at stage 0"
 "E294" = "attribute function `{f}` reaches `meta.info` of module `{reflects}`, whose items wait for this application; the list of a module holds what its attribute functions add, so an application cannot read it"
+"E295" = "`@{attr}` has no effect on the method `{method}`"
 "E296" = "`{for_ty}` implements `{tr}` without its supertrait `{s}`"
 "E296.implements_without_supertrait" = "`{name}` implements `{tr}` without its supertrait `{s}`"
 "E297" = "`{name}` is its own supertrait, through `{s}`"
