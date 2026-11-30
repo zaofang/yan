@@ -172,36 +172,39 @@ fn tokens(src: &str) -> Option<Vec<Tk>> {
 }
 
 pub(crate) fn classify(tok: &Tok, keyword: bool) -> Tk {
-    let (lit, terms) = match tok {
-        Tok::Op(o) => (Some((*o).to_owned()), vec![]),
-        Tok::Name(n) => {
-            let mut terms = vec![];
-            if is_name(n) && !keyword {
-                terms.push(Term::Name);
-            }
-            if is_typename(n) {
-                terms.push(Term::TypeName);
-            }
-            (Some(n.clone()), terms)
-        }
-        Tok::Int(_) => (None, vec![Term::Int]),
-        Tok::Float(_) => (None, vec![Term::Float]),
-        Tok::Str { prefix, .. } => (
-            None,
-            vec![if prefix == "b" {
-                Term::Bytes
-            } else {
-                Term::Str
-            }],
+    let (lit, terms) = token_class(tok, keyword);
+    Tk {
+        lit: lit.map(str::to_owned),
+        terms: terms.into_iter().flatten().collect(),
+    }
+}
+
+/// `classify` without allocating: the literal and at most two terminal classes, `Term::Name` first.
+pub(crate) fn token_class(tok: &Tok, keyword: bool) -> (Option<&str>, [Option<Term>; 2]) {
+    let one = |t| (None, [Some(t), None]);
+    match tok {
+        Tok::Op(o) => (Some(o), [None, None]),
+        Tok::Name(n) => (
+            Some(n),
+            [
+                (is_name(n) && !keyword).then_some(Term::Name),
+                is_typename(n).then_some(Term::TypeName),
+            ],
         ),
-        Tok::Char(_) => (None, vec![Term::Char]),
-        Tok::FStr { template, .. } => (None, vec![if *template { Term::TStr } else { Term::FStr }]),
-        Tok::Newline => (None, vec![Term::Newline]),
-        Tok::Indent => (None, vec![Term::Indent]),
-        Tok::Dedent => (None, vec![Term::Dedent]),
-        _ => (None, vec![]),
-    };
-    Tk { lit, terms }
+        Tok::Int(_) => one(Term::Int),
+        Tok::Float(_) => one(Term::Float),
+        Tok::Str { prefix, .. } => one(if prefix == "b" {
+            Term::Bytes
+        } else {
+            Term::Str
+        }),
+        Tok::Char(_) => one(Term::Char),
+        Tok::FStr { template, .. } => one(if *template { Term::TStr } else { Term::FStr }),
+        Tok::Newline => one(Term::Newline),
+        Tok::Indent => one(Term::Indent),
+        Tok::Dedent => one(Term::Dedent),
+        _ => (None, [None, None]),
+    }
 }
 
 #[cfg(test)]
