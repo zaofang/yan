@@ -14,6 +14,9 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 | `YanCore/Check.lean` | the E602 check: recursion needs `decreases` in a module with contracts |
 | `YanCore/Typing.lean` | the types of values (`VTy`) and the checker `Module.typeOk`, with its restrictions beyond 3.5 |
 | `YanCore/Safety.lean` | T1, type safety: `t1` for the inductive semantics, `t1_fuel` for the interpreter at any fuel |
+| `YanCore/Ref.lean` | the reference semantics: `inout` arguments are pointers into the caller's frame and `sink` transfers; callee variables are renamed apart into one shared environment |
+| `YanCore/T2.lean` | T2, forward: a copy-in, copy-out run of a clean module is a reference run with the same outcome and output (`t2`, `t2_typed`) |
+| `YanCore/T2Back.lean` | T2, converse and equivalence: a module ends under one semantics exactly when it ends under the other, and the runs agree (`t2_equiv`, `t2_equiv_typed`) |
 | `Main.lean` | `yancore run FILE`, with the exit statuses of the conformance runner (0, 1, 101; 2 for unsupported); `yancore check FILE` runs the T1 checker |
 | `drt.py` | differential testing against `yan run` |
 
@@ -45,5 +48,12 @@ safety) follows: a run of a module that `Module.typeOk` accepts ends normally, f
 with fuel the interpreter can also only run out of fuel. It never reaches an unsupported construct
 or a value of the wrong shape, and no `break`, `continue` or jump escapes its target. The checker is
 stricter than 3.5 where the model chose so; the restrictions head `YanCore/Typing.lean`. `drt.py --typecheck`
-counts the programs it accepts. Phases 2 to 4 add T2 to T5 of the study. A proof with
-`sorry` never merges.
+counts the programs it accepts.
+
+Phase 2 starts with T2 (no observable aliasing). `YanCore/Ref.lean` gives a second semantics in
+which `inout` passes a pointer and `sink` moves, and T2 proves that for a module `Module.typeOk`
+accepts, both semantics reach the same outcome and print the same output, and one ends exactly when
+the other does. The only difference allowed is the text of an unsupported-construct message, which can
+name a renamed variable. So `inout` as copy-in, copy-out is a sound model of passing by reference.
+Closures (RFC 0121) and views with `from` follow; phases 3 and 4 add T3 to T5 of the study. A
+proof with `sorry` never merges.

@@ -2923,17 +2923,17 @@ topic = "in Yan Core a supertrait is the trait at its arguments, `trait Named is
 sections = "3.5, 10.2, 17.3"
 
 [[entry]]
-rows = "R1264"
+rows = "R1275"
 topic = "`@errno(v)`, `@errno(null)` and bare `@errno` on an extern function: the wrapper reads `errno` right after the call and the item fails with `SysError`; a condition that does not fit the result, no result, or two markers is E920 (RFC 0135 D1, D6)"
 sections = "12.1, 25"
 
 [[entry]]
-rows = "R1265"
+rows = "R1276"
 topic = "`@last_error` reads `GetLastError` with the forms of `@errno`; off Windows it is E920 (RFC 0135 D2)"
 sections = "12.1, 25"
 
 [[entry]]
-rows = "R1266"
+rows = "R1277"
 topic = "`core.ffi.SysError { code: i32 }` with `Eq`, `Hash`, `Show` and `Wire`, shown as `os error <code>` (RFC 0135 D3)"
 sections = "12.1, 17"
 
@@ -2951,3 +2951,23 @@ sections = "10.1"
 rows = "R1271"
 topic = "`info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117)"
 sections = "17.3"
+
+[[entry]]
+rows = "R1274"
+topic = "a type name written in a module resolves to a type the module declares before a std type of the same name, at every arity (RFC 0146, #2320 item 9)"
+sections = "17.2"
+
+[[entry]]
+rows = "R1264"
+topic = "A refined type erases to its base: a value of `{x: T | p}` is accepted where `T` is expected, `T` enters the refinement only through the R340 check, and only the outermost refinement erases (RFC 0134 D1, #2209)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1265"
+topic = "Every type parameter is invariant, `Fn` parameter and result types included: `list[Pos]` is not a `list[int]` (E201); no declaration-site variance (RFC 0134 D2)"
+sections = "3.5, 10.1"
+
+[[entry]]
+rows = "R1266"
+topic = "`widen(x)` converts a value whose type differs from the expected one only where a newtype or refined type stands for its base, at any depth, at no run-time cost; it consumes `x`, needs the newtype's `value` visible (else E201), and E201 proposes it (RFC 0134 D3)"
+sections = "10.1"

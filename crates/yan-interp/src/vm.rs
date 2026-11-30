@@ -15,6 +15,8 @@ use crate::{
 pub(crate) struct Clo {
     code: usize,
     captured: Vec<Value>,
+    /// How many of `captured` are values; the rest are capability handles.
+    values: usize,
 }
 
 pub(crate) struct Vm<'o> {
@@ -1238,7 +1240,7 @@ impl<'o> Vm<'o> {
                     self.stack[base + dst as usize] = v;
                 }
                 Op::Closure { dst, clo } => {
-                    if !code.clos[clo as usize].captures.is_empty() && self.counting_allocs() {
+                    if code.clos[clo as usize].values > 0 && self.counting_allocs() {
                         self.count(ALLOC, 1)?;
                     }
                     let c = &code.clos[clo as usize];
@@ -1249,6 +1251,7 @@ impl<'o> Vm<'o> {
                             .iter()
                             .map(|o| self.val(code, base, *o).clone())
                             .collect(),
+                        values: c.values,
                     }));
                     self.stack[base + dst as usize] = v;
                 }
@@ -1695,7 +1698,7 @@ fn cost_panic<T>(c: &Cost) -> R<T> {
 /// Whether `v` lives on the heap, so making it is an `alloc` (R610).
 fn heap(v: &Value) -> bool {
     match v {
-        Value::Closure(c) => !c.captured.is_empty(),
+        Value::Closure(c) => c.values > 0,
         v => size(v).is_some() || matches!(v, Value::BigInt(_) | Value::Zone(_)),
     }
 }

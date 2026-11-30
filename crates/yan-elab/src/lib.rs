@@ -743,7 +743,13 @@ impl Globals {
                 {
                     name = last.clone();
                 }
-                if let Some(t) = ty::builtin(&name, &a) {
+                // A type the module declares hides a std type of the same name (17.2).
+                let declared = self.type_params.contains_key(&name)
+                    || self.records.contains_key(&name)
+                    || self.sums.contains_key(&name);
+                if !(declared && ty::collection(&name).is_some())
+                    && let Some(t) = ty::builtin(&name, &a)
+                {
                     return Ok(t);
                 }
                 match (name.as_str(), a.as_slice()) {

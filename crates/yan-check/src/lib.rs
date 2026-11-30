@@ -1080,7 +1080,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     );
                 }
                 self.use_name(n, *sp, how);
-                self.env.get(n).and_then(|b| b.ty.as_ref()).map(type_text)
+                self.env.get(n).and_then(|b| b.ty.as_ref()).map(value_text)
             }
             Atom::Lit(l, _) => Some(
                 match l {
@@ -2073,7 +2073,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             return match self.env.get(&name).and_then(|b| b.ty.clone()) {
                 Some(Type::Fn(ft)) => {
                     self.arity(c, ft.params.len());
-                    (Some(type_text(&ft.ret)), None)
+                    (Some(value_text(&ft.ret)), None)
                 }
                 _ => (None, None),
             };
@@ -2100,7 +2100,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             self.arity(c, f.params.len());
             let generic = !f.tparams.is_empty() || self.g.gens.contains(key);
-            return ((!generic).then(|| type_text(&f.ret)), Some(f));
+            return ((!generic).then(|| value_text(&f.ret)), Some(f));
         }
         if let Some(s) = intrinsics::lookup(&name) {
             self.arity(c, s.arity);
@@ -2256,6 +2256,15 @@ impl<'g, 'm> Cx<'g, 'm> {
                 ),
             );
         }
+    }
+}
+
+/// The text of a value's type for assignment checks. A refinement erases to its base type
+/// (RFC 0134); only the outermost one, since type arguments are invariant.
+fn value_text(t: &Type) -> String {
+    match t {
+        Type::Refined { ty, .. } => value_text(ty),
+        t => type_text(t),
     }
 }
 
