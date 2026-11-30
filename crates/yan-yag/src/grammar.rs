@@ -8,6 +8,93 @@ pub fn grammar() -> Grammar {
     Grammar::of(&SURFACE)
 }
 
+/// 13.2 with its checks after parsing written into the rules, for the decoder: the parser checks
+/// them on the tree, and a mask has to refuse a mistake as it is written. These are the mixes that
+/// require parentheses (E101) and the order of `/`, `**` and keyword patterns (E100, R428).
+/// The expression rules mirror the parser's checks: no `and` beside `or`, no `%` next to `*`, `/` or `//`, no
+/// bitwise operator beside a comparison, arithmetic or another bitwise operator, no `-` over `**`,
+/// no conditional before a fallback `else`, and no conditional, arithmetic or bitwise right side.
+pub(crate) fn decoding_grammar() -> Grammar {
+    Grammar::parse(&decoding_source(), &SURFACE).expect("13.2 for decoding")
+}
+
+/// As `decoding_grammar`, deriving one f-string interpolation: an expression the parser reads
+/// on its own, ended as a line.
+pub(crate) fn interpolation_grammar() -> Grammar {
+    let src = format!("fstrexpr = expr NEWLINE ;\n{}", decoding_source());
+    Grammar::parse(&src, &SURFACE).expect("an interpolation")
+}
+
+fn decoding_source() -> String {
+    let mut src = SURFACE.ebnf.to_owned();
+    for (rule, with) in NO_MIXES.iter().chain(&ORDER) {
+        let line = src
+            .lines()
+            .find(|l| l.split_whitespace().next() == Some(rule))
+            .unwrap_or_else(|| panic!("yag.ebnf has no rule {rule}"))
+            .to_owned();
+        src = src.replacen(&line, with, 1);
+    }
+    let args = r#"[parg {"," parg}]"#;
+    assert!(
+        src.contains(args),
+        "yag.ebnf has no class pattern arguments"
+    );
+    src.replacen(args, "[parg]", 1)
+}
+
+/// At most one `/` and one `**` in a parameter list, `/` first (`params` before a `/`, `slashed`
+/// after it, `packed` after the `**`), and keyword patterns after positional ones.
+const ORDER: [(&str, &str); 3] = [
+    (
+        "params",
+        r#"params = param ["," [params]] | "/" ["," [slashed]] | pack ["," [packed]] ;
+slashed = param ["," [slashed]] | pack ["," [packed]] ;
+packed = param ["," [packed]] ;
+pack = "**" NAME ":" type ;"#,
+    ),
+    (
+        "param",
+        r#"param = ["var" | "take" | "ghost"] (NAME | "_") ":" type ["=" expr] ;"#,
+    ),
+    (
+        "parg",
+        r#"parg = pattern ["," parg] | NAME "=" pattern {"," NAME "=" pattern} ;"#,
+    ),
+];
+
+const NO_MIXES: [(&str, &str); 10] = [
+    (
+        "fallback",
+        r#"fallback = disj ["if" disj "else" cond | "else" (NAME "->" cond | fbvalue | "return" [cond] | "fail" cond | "break" | "continue")] ;
+fbvalue = neg ("and" neg {"and" neg} | "or" neg {"or" neg}) | "not" neg | arith compop arith | unary ;"#,
+    ),
+    (
+        "disj",
+        r#"disj = neg ({"and" neg} | "or" neg {"or" neg}) ;"#,
+    ),
+    ("conj", ""),
+    ("comp", r#"comp = bitor | arith compop arith ;"#),
+    (
+        "bitor",
+        r#"bitor = arith | unary ("|" unary {"|" unary} | "^" unary {"^" unary} | "&" unary {"&" unary} | "<<" unary {"<<" unary} | ">>" unary {">>" unary}) ;"#,
+    ),
+    ("bitxor", ""),
+    ("bitand", ""),
+    ("shift", ""),
+    (
+        "term",
+        r#"term = unary [termany] ;
+termany = "%" unary [termmod] | ("*" | "/" | "//") unary [termmul] | "@" unary [termany] ;
+termmod = "%" unary [termmod] | "@" unary [termany] ;
+termmul = ("*" | "/" | "//") unary [termmul] | "@" unary [termany] ;"#,
+    ),
+    (
+        "unary",
+        r#"unary = "-" (("-" | "+" | "~") unary | postfix) | ("+" | "~") unary | power ;"#,
+    ),
+];
+
 static SURFACE: Surface = Surface {
     title: "Yan Agent",
     cmd: "yag",

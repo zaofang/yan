@@ -639,6 +639,11 @@ impl<'a> Parser<'a> {
             self.bump();
             return Ok(Bound::Nat);
         }
+        self.trait_at()
+    }
+
+    /// A trait at its type arguments, as a bound or a supertrait names it.
+    fn trait_at(&mut self) -> P<Bound> {
         let path = self.tpath()?;
         let args = if self.eat_p("[") {
             self.types_until("]")?
@@ -656,6 +661,21 @@ impl<'a> Parser<'a> {
         let mut out = Vec::new();
         while !self.is_p(")") {
             let start = self.span();
+            // At most one `/` and one `**`, in that order (13.2, 15, R428).
+            let slash = out.iter().any(|p| matches!(p, Param::PosOnly(_)));
+            let rest = out.iter().any(|p| matches!(p, Param::Rest { .. }));
+            let wrong = if self.is_p("/") && slash {
+                Some("E100.params_slash")
+            } else if self.is_p("/") && rest {
+                Some("E100.params_order")
+            } else if self.is_p("**") && rest {
+                Some("E100.params_pack")
+            } else {
+                None
+            };
+            if let Some(key) = wrong {
+                self.report("E100", start, &yan_diag::message(key, &[]));
+            }
             if self.eat_p("/") {
                 out.push(Param::PosOnly(start));
             } else if self.eat_p("**") {
@@ -887,9 +907,9 @@ impl<'a> Parser<'a> {
         };
         let mut supers = Vec::new();
         if self.eat_p(":") {
-            supers.push(self.tpath()?);
+            supers.push(self.trait_at()?);
             while self.eat_p("+") {
-                supers.push(self.tpath()?);
+                supers.push(self.trait_at()?);
             }
         }
         self.open_block()?;

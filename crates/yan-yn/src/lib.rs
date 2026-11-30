@@ -9,7 +9,7 @@ mod printer;
 
 pub use grammar::grammar;
 pub use lower::{PackageCtx, Unsupported, lower, lower_in};
-pub use printer::print;
+pub use printer::{print, quoted as str_lit};
 
 use lexer::Tok;
 use yan_diag::Diagnostic;
@@ -203,6 +203,18 @@ mod selftest {
         let msgs: Vec<_> = diags.iter().map(|d| d.render_line(None)).collect();
         assert!(diags.is_empty(), "{src}: {msgs:?}");
         super::print(&m)
+    }
+
+    /// R428 through 15: at most one `/` and one `**`, in that order.
+    #[test]
+    fn parameter_order() {
+        let src = "f(a: int, /, b: int, /) -> int =\n    a\n\ng(**k: int, **j: int) -> int =\n    0\n\nh(a: int, **k: int, /) -> int =\n    a\n";
+        let (_, diags) = super::parse("t.yn", src);
+        let got: Vec<_> = diags
+            .iter()
+            .map(|d| (d.code.as_str(), d.span.line, d.span.col))
+            .collect();
+        assert_eq!(got, [("E100", 1, 22), ("E100", 4, 13), ("E100", 7, 21)]);
     }
 
     #[test]

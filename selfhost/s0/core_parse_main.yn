@@ -113,8 +113,8 @@ d_attr_arg(a: AttrArg) -> str uses none =
 d_attr(a: Attr) -> str uses none =
   node("attr", [a.name, dopt(a.args, (v) -> dl(v, (x) -> d_attr_arg(x)))])
 
-d_tparam(t: TParam) -> str uses none =
-  node("tparam", [d_bool(t.is_comptime), t.name, t.kind, dl(t.bounds, (b) -> d_path(b))])
+d_tparam(pl: Pools, t: TParam) -> str uses none =
+  node("tparam", [d_bool(t.is_comptime), t.name, t.kind, dl(t.bounds, (b) -> d_named(pl, b))])
 
 d_param(pl: Pools, p: Param) -> str uses none =
   match p
@@ -134,7 +134,7 @@ d_block(pl: Pools, id: int) -> str uses none = dl(pl.blocks[id], (s) -> d_stmt(p
 d_fn_def(pl: Pools, id: int) -> str uses none = d_fn_def_val(pl, pl.fns[id])
 
 d_fn_def_val(pl: Pools, f: FnDef) -> str uses none =
-  node("fndef", [f.vis, d_bool(f.is_unsafe), d_path(f.path), d_span(f.name_span), dl(f.tparams, (t) -> d_tparam(t)), dl(f.params, (p) -> d_param(pl, p)), d_ty(pl, f.ret), d_names(f.froms), dopt(f.failty, (t) -> d_ty(pl, t)), dl(f.contracts, (c) -> d_contract(pl, c)), dopt(f.body, (b) -> d_block(pl, b))])
+  node("fndef", [f.vis, d_bool(f.is_unsafe), d_path(f.path), d_span(f.name_span), dl(f.tparams, (t) -> d_tparam(pl, t)), dl(f.params, (p) -> d_param(pl, p)), d_ty(pl, f.ret), d_names(f.froms), dopt(f.failty, (t) -> d_ty(pl, t)), dl(f.contracts, (c) -> d_contract(pl, c)), dopt(f.body, (b) -> d_block(pl, b))])
 
 d_field(pl: Pools, f: Field) -> str uses none =
   node("field", [dl(f.attrs, (a) -> d_attr(a)), f.vis, f.name, d_ty(pl, f.ty), dopt(f.dflt, (c) -> d_const(c))])
@@ -153,11 +153,11 @@ d_ext_item(pl: Pools, x: ExtItem) -> str uses none =
 d_item_kind(pl: Pools, k: ItemKind) -> str uses none =
   match k
     ItemFn(kw, args, def) -> d_item_fn(pl, kw, args, def)
-    ItemRecord(v, pth, tps, fs) -> node("record", [v, d_path(pth), dl(tps, (t) -> d_tparam(t)), dl(fs, (f) -> d_field(pl, f))])
-    ItemSum(v, pth, tps, vs) -> node("sum", [v, d_path(pth), dl(tps, (t) -> d_tparam(t)), dl(vs, (x) -> node("variant", [x.name, dopt(x.fields, (f) -> dl(f, (y) -> d_field(pl, y)))]))])
-    ItemNewtype(v, pth, tps, t, pred) -> node("newtype", [v, d_path(pth), dl(tps, (x) -> d_tparam(x)), d_ty(pl, t), dopt(pred, (e) -> d_expr(pl, e))])
-    ItemTrait(v, pth, tps, supers, assoc, sigs, derived) -> node("trait", [v, d_path(pth), dl(tps, (x) -> d_tparam(x)), dl(supers, (s) -> d_path(s)), d_names(assoc), dl(sigs, (f) -> d_fn_def(pl, f)), dopt(derived, (fns) -> dl(fns, (f) -> d_fn_def(pl, f)))])
-    ItemImpl(is_unsafe, tps, tr, for_ty, assoc, fns) -> node("impl", [d_bool(is_unsafe), dl(tps, (x) -> d_tparam(x)), d_named(pl, tr), d_ty(pl, for_ty), dl(assoc, (a) -> "(" + a.name + " " + d_ty(pl, a.ty) + ")"), dl(fns, (f) -> d_fn_def(pl, f))])
+    ItemRecord(v, pth, tps, fs) -> node("record", [v, d_path(pth), dl(tps, (t) -> d_tparam(pl, t)), dl(fs, (f) -> d_field(pl, f))])
+    ItemSum(v, pth, tps, vs) -> node("sum", [v, d_path(pth), dl(tps, (t) -> d_tparam(pl, t)), dl(vs, (x) -> node("variant", [x.name, dopt(x.fields, (f) -> dl(f, (y) -> d_field(pl, y)))]))])
+    ItemNewtype(v, pth, tps, t, pred) -> node("newtype", [v, d_path(pth), dl(tps, (x) -> d_tparam(pl, x)), d_ty(pl, t), dopt(pred, (e) -> d_expr(pl, e))])
+    ItemTrait(v, pth, tps, supers, assoc, sigs, derived) -> node("trait", [v, d_path(pth), dl(tps, (x) -> d_tparam(pl, x)), dl(supers, (s) -> d_named(pl, s)), d_names(assoc), dl(sigs, (f) -> d_fn_def(pl, f)), dopt(derived, (fns) -> dl(fns, (f) -> d_fn_def(pl, f)))])
+    ItemImpl(is_unsafe, tps, tr, for_ty, assoc, fns) -> node("impl", [d_bool(is_unsafe), dl(tps, (x) -> d_tparam(pl, x)), d_named(pl, tr), d_ty(pl, for_ty), dl(assoc, (a) -> "(" + a.name + " " + d_ty(pl, a.ty) + ")"), dl(fns, (f) -> d_fn_def(pl, f))])
     ItemConst(v, pth, t, value) -> node("const", [v, d_path(pth), d_ty(pl, t), d_const(value)])
     ItemTest(pth, body) -> node("test", [d_path(pth), d_block(pl, body)])
     ItemExtern(abi, lib, link, items) -> node("extern", [q(abi), lib, dopt(link, (s) -> q(s)), dl(items, (x) -> d_ext_item(pl, x))])

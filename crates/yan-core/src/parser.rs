@@ -636,9 +636,9 @@ impl Parser<'_> {
             };
             let mut bounds = Vec::new();
             if p.eat_kw("is") {
-                bounds.push(p.path()?);
+                bounds.push(p.named()?);
                 while p.eat_punct("+") {
-                    bounds.push(p.path()?);
+                    bounds.push(p.named()?);
                 }
             }
             Ok(TParam {
@@ -659,9 +659,9 @@ impl Parser<'_> {
         let tparams = self.tparams()?;
         let mut supers = Vec::new();
         if self.eat_kw("is") {
-            supers.push(self.path()?);
+            supers.push(self.named()?);
             while self.eat_punct("+") {
-                supers.push(self.path()?);
+                supers.push(self.named()?);
             }
         }
         let open = self.pos;
