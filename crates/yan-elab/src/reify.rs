@@ -305,7 +305,16 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         unsafe_at: None,
         name: fname.clone(),
         name_span: at,
-        tparams,
+        tparams: tparams
+            .iter()
+            .map(|p| match p {
+                j::TParam::Value { name, .. } => j::TParam::Type {
+                    name: name.clone(),
+                    bounds: Vec::new(),
+                },
+                p => p.clone(),
+            })
+            .collect(),
         params: Vec::new(),
         ret: Some(j::RetType {
             ty: Some(ret),
@@ -355,7 +364,22 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         tools: false,
         library: cx.library,
     };
-    let (core, _, diags) = crate::elaborate_in(cx.file, cx.src, &pre, opts, None)?;
+    let (mut core, _, diags) = crate::elaborate_in(cx.file, cx.src, &pre, opts, None)?;
+    // The driver is written over a value parameter as over a type one, and reads as `Nat` in Core.
+    for item in &mut core.items {
+        if let y::ItemKind::Fn(f) = &mut item.kind
+            && f.path == [fname.clone()]
+        {
+            for p in &mut f.tparams {
+                if tparams
+                    .iter()
+                    .any(|t| matches!(t, j::TParam::Value { name, .. } if *name == p.name))
+                {
+                    (p.comptime, p.kind) = (true, y::Kind::Nat);
+                }
+            }
+        }
+    }
     let errors: Vec<_> = diags
         .into_iter()
         .filter(|d| d.severity == yan_diag::Severity::Error)
