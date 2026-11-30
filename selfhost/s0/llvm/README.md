@@ -43,6 +43,6 @@ host.
 | `LLVMTargetMachineEmitToFile` | out-parameter `char **` for the error | 2 |
 | `LLVMInitializeNativeTarget`, `LLVMInitializeNativeAsmPrinter` | inline in the headers, no symbol | none: stays in the shim |
 
-The binding lives in one module under `ffi/`, and the program's `main` is there too: a module under
-`src/` cannot yet call an `ffi` module's functions (gap item 3). The S3.2 generator (#1514) needs
-items 2 and 3; it also waits on canonical MIR text (#1513) and the S0 gate (#852).
+The binding lives in one module under `ffi/`, and the program's `main` is there too; since gap item 3
+closed, a module under `src/` can call the binding's functions as `ffi.spike.f`. The S3.2 generator
+(#1514) needs item 2; it also waits on canonical MIR text (#1513) and the S0 gate (#852).
