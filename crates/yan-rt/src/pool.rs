@@ -1,7 +1,8 @@
 //! The worker pool of a plain `par` in native code (RFC 0086). A function whose `par` arms are
 //! pool-safe (`yan-mir/src/pool.rs`) tests `yan_rt_pool_begin` and, when it says yes, hands the
 //! arms to `yan_rt_pool_run`, which runs each on a worker and waits for all of them. Arms write
-//! disjoint places (6.5), so the results do not depend on which worker ran what. An arm that
+//! disjoint places (6.5), so the results do not depend on which worker ran what; what an arm
+//! prints, on stdout or stderr, is held and written at the join in arm order. An arm that
 //! panics or leaves by `?`, `fail` or `return` is recorded; the lowest such arm decides the block
 //! once every arm has settled, as it would if the arms ran in source order (RFC 0086 D8). Arms
 //! above it that have not started are skipped; those that ran have their output and exits dropped.
@@ -22,8 +23,8 @@ thread_local! {
     static OWNED: RefCell<HashMap<usize, unsafe fn(usize)>> = RefCell::new(HashMap::new());
     /// The arm this thread is running, when it is a pool worker.
     static ARM: Cell<Option<usize>> = const { Cell::new(None) };
-    /// What the running arm printed, held back so the join can emit it in arm order.
-    static OUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    /// What the running arm wrote, held back so the join can emit it in arm order.
+    static OUT: RefCell<Held> = const { RefCell::new(Vec::new()) };
 }
 
 pub(crate) fn track(p: usize, release: unsafe fn(usize)) {
@@ -43,12 +44,26 @@ pub(crate) fn on_worker() -> bool {
     ARM.with(Cell::get).is_some()
 }
 
-/// Hold `bytes` for the join when this thread runs an arm; false when it should write them.
-pub(crate) fn capture(bytes: &[u8]) -> bool {
+/// The stream an arm wrote to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stream {
+    Out,
+    Err,
+}
+
+/// An arm's writes in order, consecutive writes to one stream merged.
+type Held = Vec<(Stream, Vec<u8>)>;
+
+/// Hold `bytes` for `to` until the join when this thread runs an arm; false when it should
+/// write them.
+pub(crate) fn capture(to: Stream, bytes: &[u8]) -> bool {
     if ARM.with(Cell::get).is_none() {
         return false;
     }
-    OUT.with_borrow_mut(|o| o.extend_from_slice(bytes));
+    OUT.with_borrow_mut(|o| match o.last_mut() {
+        Some((s, b)) if *s == to => b.extend_from_slice(bytes),
+        _ => o.push((to, bytes.to_vec())),
+    });
     true
 }
 
@@ -71,8 +86,8 @@ struct Region {
     frame: usize,
     next: AtomicUsize,
     state: Mutex<Settled>,
-    /// Per arm, what it printed.
-    out: Mutex<Vec<Vec<u8>>>,
+    /// Per arm, what it wrote.
+    out: Mutex<Vec<Held>>,
     done: Condvar,
 }
 
@@ -219,10 +234,18 @@ pub unsafe extern "C" fn yan_rt_pool_run(frame: *mut u64, n: u64) -> i64 {
     {
         use std::io::Write;
         let out = r.out.lock().expect("not poisoned");
-        let mut w = std::io::stdout().lock();
-        let wrote = out[..upto].iter().try_for_each(|b| w.write_all(b));
-        if wrote.and_then(|()| w.flush()).is_err() {
-            std::process::exit(1);
+        let (mut o, mut e) = (std::io::stdout().lock(), std::io::stderr().lock());
+        for (to, b) in out[..upto].iter().flatten() {
+            match to {
+                Stream::Out => {
+                    if o.write_all(b).and_then(|()| o.flush()).is_err() {
+                        std::process::exit(1);
+                    }
+                }
+                Stream::Err => {
+                    let _ = e.write_all(b);
+                }
+            }
         }
     }
     match s.failed.take() {
