@@ -239,6 +239,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 match pat {
                     y::Pat::Bind(n) => {
                         self.bind_view(n, rhs, &shape);
+                        self.tys.insert(n.clone(), ty);
                         match comparison(rhs) {
                             Some(sides) => self.cmps.insert(n.clone(), sides),
                             None => self.cmps.remove(n),

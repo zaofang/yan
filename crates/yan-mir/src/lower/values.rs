@@ -924,6 +924,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// Lift `c` to its own function; its value is that code and a block of the captures.
     pub(super) fn make_closure(&mut self, c: &'m y::Closure, want: &Shape) -> R<Vec<Operand>> {
         let mut caps = Vec::new();
+        let mut tys = HashMap::new();
         let mut vals = Vec::new();
         for (conv, n, _) in &c.captures {
             if *conv == y::Conv::Inout {
@@ -932,6 +933,9 @@ impl<'a, 'm> Fn<'a, 'm> {
             let v = self.name(n)?.clone();
             vals.extend(Self::ops(&v));
             caps.push((n.clone(), v.shape));
+            if let Some(t) = self.tys.get(n) {
+                tys.insert(n.clone(), *t);
+            }
         }
         let Shape::Fn(ps, ret) = want else {
             return unsupported("a closure of this type");
@@ -954,7 +958,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 ret: (**ret).clone(),
                 fails: c.fail.is_some(),
             });
-            m.todo.push(Todo::Closure(c, caps));
+            m.todo.push(Todo::Closure(c, caps, tys));
             id
         };
         if self.costing && !vals.is_empty() {
