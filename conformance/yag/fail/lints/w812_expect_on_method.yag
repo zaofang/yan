@@ -1,5 +1,5 @@
 # spec: 10.2, 18.2
-# rows: R1244
+# rows: R1249
 # note: `@expect` on a method of an impl ranges over that method only: the same lint in the next method is still reported, and an `@expect` that suppresses nothing in its own method is W810 at the attribute (RFC 0125 D1)
 # expect: W812 at 21:9
 # expect: W810 at 23:5

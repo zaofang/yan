@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2243 item 1, from RFC 0111
-- Rows: R1244 to R1247
+- Rows: R1249 to R1252
 
 ## Summary
 
@@ -15,14 +15,14 @@ RFC 0111 lets a method carry `@inline` and `@deprecated` only; every other attri
 Recommended: the range of `@expect(code, reason="...")` and `@deny(code)` on a method of an impl is that method: its signature and body, and nothing else in the impl. The rules of 18.2 hold with "method" for "item": an `@expect` that suppresses nothing in its method is W810 at the attribute, a `@deny` of a code that is not a W8xx lint is E278, and an `@expect` on a method of a code denied by the method, its impl, its module or its package is E277. The innermost range acts first: a diagnostic a method's `@expect` suppresses is not seen by an `@expect` on the impl. Alternative: keep these on the impl only; rejected, because an impl-wide `@expect` hides the same lint in methods that were not meant to carry it.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, blanket acceptance, cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh)
-- Row: R1244 (`@expect`), R1245 (`@deny`)
+- Row: R1249 (`@expect`), R1250 (`@deny`)
 
 ### D2: `@forbid` and `@constant_time` on a method
 
 Recommended: `@forbid(...)` and `@constant_time` on a method of an impl check that method's body by the rule they have on a function (5.7, E900; 17.4, E424). One check, run on a function body wherever the function is written.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, blanket acceptance, cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh)
-- Row: R1246 (`@forbid`), R1247 (`@constant_time`)
+- Row: R1251 (`@forbid`), R1252 (`@constant_time`)
 
 ### D3: attributes that stay refused on a method
 

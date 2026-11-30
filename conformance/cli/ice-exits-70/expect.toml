@@ -1,0 +1,6 @@
+spec = "18.2"
+rows = ["R1244"]
+note = "a panic inside a query becomes one I002 diagnostic and exit status 70; `debug-ice` runs a query that always panics"
+commands = [["debug-ice", "src/main.yag"]]
+exit = 70
+milestone = "M1"

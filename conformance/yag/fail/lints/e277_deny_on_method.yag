@@ -1,5 +1,5 @@
 # spec: 10.2, 18.2
-# rows: R1245
+# rows: R1250
 # note: `@deny` on a method of an impl makes the lint an error in that method only; an `@expect` of the same code on the method is E277, and a `@deny` of a code that is not a W8xx lint is E278 (RFC 0125 D1)
 # expect: E277 at 20:5
 # expect: W812 at 25:9

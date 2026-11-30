@@ -1,5 +1,5 @@
 # spec: 5.7, 10.2
-# rows: R1246
+# rows: R1251
 # note: `@forbid(alloc)` on a method of an impl checks that method's body and no other (RFC 0125 D2)
 # expect: E900 at 16:14
 

@@ -3419,7 +3419,7 @@
     "18.2"
    ],
    "rows": [
-    "R1245"
+    "R1250"
    ],
    "flags": [],
    "expect": [
@@ -3518,7 +3518,7 @@
     "17.4"
    ],
    "rows": [
-    "R1247"
+    "R1252"
    ],
    "flags": [],
    "expect": [
@@ -3538,7 +3538,7 @@
     "10.2"
    ],
    "rows": [
-    "R1246"
+    "R1251"
    ],
    "flags": [],
    "expect": [
@@ -3698,7 +3698,7 @@
     "18.2"
    ],
    "rows": [
-    "R1244"
+    "R1249"
    ],
    "flags": [],
    "expect": [
@@ -25573,6 +25573,34 @@
      "--format",
      "gbnf"
     ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/ice-exits-70",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.2"
+   ],
+   "rows": [
+    "R1244"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.2",
+    "rows": [
+     "R1244"
+    ],
+    "note": "a panic inside a query becomes one I002 diagnostic and exit status 70; `debug-ice` runs a query that always panics",
+    "commands": [
+     [
+      "debug-ice",
+      "src/main.yag"
+     ]
+    ],
+    "exit": 70,
     "milestone": "M1"
    }
   },

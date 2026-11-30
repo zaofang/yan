@@ -1,4 +1,4 @@
-//! `yan doc [--json | --agent [PATH] | --coverage]` over the package's modules (18.9, R312, R317).
+//! `yan doc [--out DIR | --json | --agent [PATH] | --coverage]` over the package's modules (18.9, R312, R317).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -6,6 +6,8 @@ use std::process::ExitCode;
 use yan_ide::docs::{self, ModuleDocs};
 
 pub enum Output {
+    /// The HTML site, written into the directory.
+    Site(PathBuf),
     Json,
     Agent(Option<PathBuf>),
     Coverage,
@@ -53,7 +55,7 @@ pub fn render(modules: &[ModuleDocs], output: &Output) -> String {
             let v = serde_json::json!({ "schema": docs::SCHEMA, "modules": modules });
             serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
         }
-        Output::Agent(_) => docs::agent_view(modules),
+        Output::Site(_) | Output::Agent(_) => docs::agent_view(modules),
         Output::Coverage => {
             let public = modules
                 .iter()
@@ -71,18 +73,23 @@ pub fn render(modules: &[ModuleDocs], output: &Output) -> String {
     }
 }
 
-pub fn command(output: Option<Output>) -> ExitCode {
-    let Some(output) = output else {
-        return crate::tool_failure(
-            "the HTML site is not built yet (#2185); use --json, --agent or --coverage",
-        );
-    };
+pub fn command(output: Output) -> ExitCode {
     let src = Path::new("src");
     let root = if src.is_dir() { src } else { Path::new(".") };
-    let text = match index(root) {
-        Ok(m) => render(&m, &output),
+    let modules = match index(root) {
+        Ok(m) => m,
         Err(m) => return crate::tool_failure(&m),
     };
+    if let Output::Site(out) = &output {
+        return match crate::doc_site::write(&modules, out) {
+            Ok(()) => {
+                println!("{}", out.join("index.html").display());
+                ExitCode::SUCCESS
+            }
+            Err(m) => crate::tool_failure(&m),
+        };
+    }
+    let text = render(&modules, &output);
     match &output {
         Output::Agent(Some(path)) => match std::fs::write(path, text) {
             Ok(()) => ExitCode::SUCCESS,
@@ -124,7 +131,7 @@ mod tests {
             "geo.pts.g: no doc\n2 of 3 pub items documented\n"
         );
         let json: serde_json::Value = serde_json::from_str(&render(&m, &Output::Json)).unwrap();
-        assert_eq!(json["schema"], 1);
+        assert_eq!(json["schema"], docs::SCHEMA);
         assert_eq!(json["modules"][0]["items"][0]["doc"]["summary"], "One.");
         std::fs::remove_dir_all(&dir).unwrap();
     }

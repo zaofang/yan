@@ -1,5 +1,5 @@
 # spec: 10.2, 17.4
-# rows: R1247
+# rows: R1252
 # note: `@constant_time` on a method of an impl checks that method's body and no other (RFC 0125 D2)
 # expect: E424 at 17:12
 
