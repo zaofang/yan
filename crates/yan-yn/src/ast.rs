@@ -213,6 +213,7 @@ pub struct Variant {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TraitDef {
+    pub unsafe_: bool,
     pub name: Name,
     pub tparams: Vec<TParam>,
     /// The supertraits (10.2, RFC 0112), in written order.
@@ -226,6 +227,7 @@ pub struct TraitDef {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TraitMethod {
     pub attrs: Vec<Attr>,
+    pub unsafe_: Option<Span>,
     pub sig: Sig,
     pub default: Option<Body>,
 }

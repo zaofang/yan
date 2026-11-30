@@ -1604,6 +1604,7 @@ impl Parser {
             self.bump();
         }
         Ok(Trait {
+            unsafe_: false,
             name,
             tparams,
             supers: Vec::new(),
@@ -1628,6 +1629,7 @@ impl Parser {
         if self.eat_op("...") {
             self.expect_newline()?;
             return Ok(Impl {
+                unsafe_: false,
                 tparams,
                 trait_,
                 args,
@@ -1665,6 +1667,7 @@ impl Parser {
             self.bump();
         }
         Ok(Impl {
+            unsafe_: false,
             tparams,
             trait_,
             args,

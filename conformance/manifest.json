@@ -14593,6 +14593,36 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e298_unsafe_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "3",
+    "10.2"
+   ],
+   "rows": [
+    "R1268"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E298",
+     "line": 16,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 17,
+     "col": 10
+    },
+    {
+     "code": "E903",
+     "line": 26,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e301_extern_call_without_uses.yn",
    "kind": "fail",
    "milestone": "M3",

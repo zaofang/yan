@@ -278,6 +278,8 @@ pub(crate) struct Sig {
     pub from: Vec<String>,
     /// Erased ghost parameters, by position among all written parameters, and name.
     pub ghosts: Vec<(usize, String)>,
+    /// Written `unsafe`: calls need `unsafe` (E903), no value use (E912) (RFC 0076, R1268).
+    pub is_unsafe: bool,
 }
 
 impl Sig {
@@ -347,8 +349,6 @@ pub(crate) struct Globals {
     pub generated: RefCell<Vec<y::Item>>,
     /// Extern functions: whether each is `safe` and variadic (12.1).
     pub externs: HashMap<String, (bool, bool)>,
-    /// Functions written `unsafe fn`: calls need `unsafe` (E903), no value use (E912) (RFC 0076).
-    pub unsafe_fns: HashSet<String>,
     /// The `@layout` of each record and sum that has one (5.2, RFC 0083 D5).
     pub layouts: HashMap<String, yan_core::facts::Repr>,
     /// Records marked `@derive(Cli)`, with their `@help` texts (RFC 0019 D14).
@@ -1578,9 +1578,6 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 cx.ffi = outer;
                 let s = s?;
                 g.fns.insert(f.name.clone(), s);
-                if f.unsafe_at.is_some() {
-                    g.unsafe_fns.insert(f.name.clone());
-                }
                 first.insert(f.name.clone(), f.name_span);
                 if it.decorators.iter().any(|d| d.path == ["deprecated"]) {
                     g.deprecated.insert(f.name.clone());
@@ -2003,6 +2000,7 @@ fn sig_body(
         cap_tys,
         from: f.ret.as_ref().map(|r| r.from.clone()).unwrap_or_default(),
         ghosts,
+        is_unsafe: f.unsafe_at.is_some(),
     })
 }
 
@@ -2356,6 +2354,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
         }
         j::ItemKind::Extern(x) => y::ItemKind::Extern(ffi::lower(g, x, cx)?),
         j::ItemKind::Trait(t) => y::ItemKind::Trait(y::Trait {
+            is_unsafe: t.unsafe_,
             vis: it.vis,
             path: vec![t.name.clone()],
             tparams: g.trait_params[&t.name]
@@ -2410,7 +2409,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             }
             *g.self_ty.borrow_mut() = None;
             y::ItemKind::Impl(y::Impl {
-                is_unsafe: false,
+                is_unsafe: i.unsafe_,
                 tparams: Vec::new(),
                 trait_: tybounds::Bound {
                     args: g.impls.get(&(tr.clone(), key)).cloned().unwrap_or_default(),

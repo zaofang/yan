@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2210, from the completeness gap audit (`docs/research/2026-11-30-completeness-gap-audit.md`); RFC 0083 (`size_of`, `align_of`)
-- Rows: R1262 to R1267; code E920; implementation #2324
+- Rows: R1262 to R1268; code E920; implementation #2324
 
 ## Summary
 
@@ -93,12 +93,22 @@ Rust has the same pair of errors (E0199, E0200). Without the marker, `impl Alloc
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
 - Row: R1267
 
+### D7: unsafe methods in a trait
+
+Recommended: D1 needs `resize`, `remap` and `free` to be unsafe to call, since a wrong block breaks memory safety, while R1010 says a trait signature and an impl method are never `unsafe`. Amend R1010: a trait signature may be `unsafe`, and an impl's definition of it is `unsafe` exactly when the signature is (E298 otherwise). A call of an unsafe method is an unsafe operation (E903), and its `pre` lines are checked under `--ub` as any `unsafe fn`'s (R1014). A method an impl adds beside the trait's and a generator are still never `unsafe`, and an unsafe method is not a value (E912).
+
+Rust allows `unsafe fn` in a trait with the same matching rule. Options weighed: the three methods safe to call, with the contract only in prose (a safe call could then cause UB, which 6.7 rules out); or the three as free `unsafe fn`s in `core.mem` over hidden trait methods (the trait methods stay callable by anyone who names them).
+
+- Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
+- Row: R1268
+
 ## Spec changes
 
 - 5.5: D1 to D5, replacing the sentence that the default handler aborts.
 - 6.7: item 17 (D2); 6.9: what `--ub` checks of an allocator (D2).
 - 7.1: the `alloc` row's interface and operations (D4).
 - 10.2: unsafe traits (D6); 25: E920.
+- 3 and 15.2: unsafe methods in a trait (D7).
 
 ## Implementation
 

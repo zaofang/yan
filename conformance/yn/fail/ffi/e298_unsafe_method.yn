@@ -1,0 +1,27 @@
+-- spec: 3, 10.2
+-- rows: R1268
+-- note: RFC 0136 D7; an impl defines a trait's unsafe method with an unsafe method and a safe one
+-- note: with a safe one, and a call of an unsafe method is an unsafe operation
+-- expect: E298 at 16:3
+-- expect: E298 at 17:10
+-- expect: E903 at 26:11
+
+type P = { x: int }
+
+trait Raw
+  unsafe poke(self, n: int) -> int
+  peek(self) -> int
+
+impl Raw for P
+  poke(self, n: int) -> int = n
+  unsafe peek(self) -> int = self.x
+
+trait Sealed
+  unsafe tag(self) -> int
+
+impl Sealed for P
+  unsafe tag(self) -> int = self.x
+
+main() =
+  let t = P(x: 1).tag()
+  io.print("\(t)")

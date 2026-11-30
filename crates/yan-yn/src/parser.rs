@@ -443,7 +443,11 @@ impl<'a> Parser<'a> {
         };
         let kind = match self.peek() {
             Tok::Kw("type") => ItemKind::Type(self.type_def()?),
-            Tok::Kw("trait") => ItemKind::Trait(self.trait_def()?),
+            Tok::Kw("trait") => ItemKind::Trait(self.trait_def(false)?),
+            Tok::Kw("unsafe") if *self.peek_n(1) == Tok::Kw("trait") => {
+                self.bump();
+                ItemKind::Trait(self.trait_def(true)?)
+            }
             Tok::Kw("impl") => ItemKind::Impl(self.impl_def(false)?),
             Tok::Kw("unsafe") if *self.peek_n(1) == Tok::Kw("impl") => {
                 self.bump();
@@ -892,7 +896,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn trait_def(&mut self) -> P<TraitDef> {
+    fn trait_def(&mut self, unsafe_: bool) -> P<TraitDef> {
         self.bump();
         let (name, _) = self.type_name()?;
         let tparams = if self.is_p("[") {
@@ -909,6 +913,7 @@ impl<'a> Parser<'a> {
         }
         self.open_block()?;
         let mut def = TraitDef {
+            unsafe_,
             name,
             tparams,
             supers,
@@ -934,6 +939,7 @@ impl<'a> Parser<'a> {
                 def.derived = Some(items);
             } else {
                 let attrs = self.attrs()?;
+                let unsafe_ = self.unsafe_method();
                 let sig = self.sig()?;
                 let default = if self.eat_p("=") {
                     Some(self.body(false)?)
@@ -943,6 +949,7 @@ impl<'a> Parser<'a> {
                 };
                 def.methods.push(TraitMethod {
                     attrs,
+                    unsafe_,
                     sig,
                     default,
                 });
@@ -996,7 +1003,8 @@ impl<'a> Parser<'a> {
     fn method(&mut self) -> P<Item> {
         let start = self.span();
         let attrs = self.attrs()?;
-        let f = self.fn_def(None)?;
+        let unsafe_ = self.unsafe_method();
+        let f = self.fn_def(unsafe_)?;
         Ok(Item {
             doc: None,
             attrs,
@@ -1004,6 +1012,17 @@ impl<'a> Parser<'a> {
             kind: ItemKind::Fn(f),
             span: self.since(start),
         })
+    }
+
+    /// The `unsafe` before a method name in a trait or impl (R1268).
+    fn unsafe_method(&mut self) -> Option<Span> {
+        if *self.peek() == Tok::Kw("unsafe") && matches!(self.peek_n(1), Tok::Name(_)) {
+            let at = self.span();
+            self.bump();
+            Some(at)
+        } else {
+            None
+        }
     }
 
     fn const_def(&mut self) -> P<ConstDef> {

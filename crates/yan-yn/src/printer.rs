@@ -146,7 +146,8 @@ impl Printer {
             ItemKind::Trait(t) => {
                 let supers: Vec<_> = t.supers.iter().map(|p| p.join(".")).collect();
                 self.line(&format!(
-                    "{pub_}trait {}{}{}{}",
+                    "{pub_}{}trait {}{}{}{}",
+                    if t.unsafe_ { "unsafe " } else { "" },
                     t.name,
                     tparams(&t.tparams),
                     if supers.is_empty() { "" } else { ": " },
@@ -160,9 +161,14 @@ impl Printer {
                         for a in &m.attrs {
                             p.line(&attr(a));
                         }
+                        let head = format!(
+                            "{}{}",
+                            if m.unsafe_.is_some() { "unsafe " } else { "" },
+                            sig(&m.sig)
+                        );
                         match &m.default {
-                            Some(body) => p.with_body(&sig(&m.sig), body),
-                            None => p.line(&sig(&m.sig)),
+                            Some(body) => p.with_body(&head, body),
+                            None => p.line(&head),
                         }
                     }
                     if let Some(items) = &t.derived {

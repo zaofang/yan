@@ -9,7 +9,7 @@ unsafe impl Allocator for Twice
   alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
     self.base
   unsafe free(self, block: Ptr[u8], size: int, align: int) =
-    ()
+    return
 
 main() =
   let buf = [0, 0]

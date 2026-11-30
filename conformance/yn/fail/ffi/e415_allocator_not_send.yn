@@ -10,7 +10,7 @@ unsafe impl Allocator for Slot
   alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
     self.base
   unsafe free(self, block: Ptr[u8], size: int, align: int) =
-    ()
+    return
 
 send_list(var tx: Sender[List[int, Slot]], xs: List[int, Slot]) fail Cancelled =
   tx.send(xs)?

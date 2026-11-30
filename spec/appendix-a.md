@@ -588,6 +588,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1265 | the interface of the `alloc` capability is `Allocator` (operations alloc, resize, remap, free; `realloc` retired); a handler reports exhaustion as `fail OutOfMemory`, the infallible container operations abort on it and their `try_` siblings return it (RFC 0136 D4) | 5.5, 7.1 |
 | R1266 | an allocator type is Send and Sync by the structural computation of R1040, and a collection over `A` is Send or Sync only if `A` is; `Global` is both, `Arena` is Send and not Sync (RFC 0136 D5) | 5.5, 6.4 |
 | R1267 | `unsafe trait` declares a trait whose impls are written `unsafe impl`; an impl whose `unsafe` does not match its trait is E920; `Allocator`, `Send` and `Sync` are unsafe traits; an unsafe trait is declared only in std and `ffi` modules (E901) (RFC 0136 D6) | 10.2, 25 |
+| R1268 | a trait signature may be `unsafe`; an impl defines it with an `unsafe` method, and an impl method is `unsafe` only when it defines one (E298); a call of an unsafe method is an unsafe operation (E903) (RFC 0136 D7, amends R1010) | 3, 10.2, 15.2 |
 
 <!-- /rows -->
 

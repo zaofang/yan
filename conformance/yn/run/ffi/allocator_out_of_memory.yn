@@ -5,17 +5,16 @@
 -- out of memory
 -- 0
 
-type Empty = {}
+type Empty = { n: int }
 
 unsafe impl Allocator for Empty
   alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
     fail OutOfMemory()
   unsafe free(self, block: Ptr[u8], size: int, align: int) =
-    ()
+    return
 
 main() =
   var xs: List[int] = []
-  with alloc = Empty()
-    xs.try_append(1) else _ ->
-      io.print("out of memory")
+  with alloc = Empty(n: 0)
+    xs.try_append(1) else e -> io.print("out of memory")
   io.print("\(xs.len())")

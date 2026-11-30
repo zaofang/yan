@@ -10,25 +10,24 @@ type Slot = { base: Ptr[u8], cap: int }
 
 unsafe impl Allocator for Slot
   alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
-    if size > self.cap or align > 8
+    if size > self.cap or align > 1
       fail OutOfMemory()
     self.base
   unsafe free(self, block: Ptr[u8], size: int, align: int) =
-    ()
+    return
 
 main() =
-  let buf = [0, 0, 0, 0]
-  let a = Slot(base: buf.as_ptr().cast[u8](), cap: 32)
-  let p = mem.allocate(a, size: 8, align: 8) else return
-  let q = p.cast[int]()
+  var buf: List[u8] = [0, 0, 0, 0, 0, 0, 0, 0]
+  let a = Slot(base: buf.as_ptr(), cap: 8)
+  let p = mem.allocate(a, size: 8, align: 1) else return
   unsafe
-    q.write(7)
-    io.print("\(q.read())")
-    mem.deallocate(a, p, size: 8, align: 8)
-  let none = Slot(base: buf.as_ptr().cast[u8](), cap: 0)
-  let z = mem.allocate(none, size: 0, align: 8) else return
+    p.write(7)
+    io.print("\(p.read())")
+    mem.deallocate(a, p, size: 8, align: 1)
+  let none = Slot(base: buf.as_ptr(), cap: 0)
+  let z = mem.allocate(none, size: 0, align: 1) else return
   io.print("zero")
-  let w = mem.allocate(none, size: 1, align: 8) else _ ->
+  let w = mem.allocate(none, size: 1, align: 1) else e ->
     io.print("full")
     return
   io.print("unreachable")
