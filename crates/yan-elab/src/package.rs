@@ -751,6 +751,16 @@ impl<'a> Linker<'a> {
                 }
                 j::ItemKind::Trait(t) => {
                     self.tps(&t.tparams);
+                    for p in &mut t.supers {
+                        let mut named = j::Type::Named {
+                            path: std::mem::take(p),
+                            args: Vec::new(),
+                        };
+                        self.ty(&mut named);
+                        if let j::Type::Named { path, .. } = named {
+                            *p = path;
+                        }
+                    }
                     for (_, f) in &mut t.sigs {
                         self.exported = owner.clone();
                         self.locals.clear();
