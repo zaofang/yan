@@ -1315,7 +1315,7 @@ impl<'o> Vm<'o> {
             (Ok(v), Mode::Try) => data("Ok", "value", v),
             (Err(e), Mode::Try) => data("Err", "error", e),
             (Ok(v), _) => v,
-            (Err(e), Mode::Plain) => return Ok(Some(Err(e))),
+            (Err(e), Mode::Plain) => return replay_panic_or(e),
             (Err(e), Mode::Propagate(via)) => {
                 let e = self.via(via, e)?;
                 return Ok(Some(Err(if s.shield { self.leave_shield(e) } else { e })));
@@ -1757,4 +1757,33 @@ fn foreign_call(e: &yan_mir::ffi::ExternFn, name: &str, args: &[Value]) -> R<Val
             Value::Unit
         }
     })
+}
+
+/// A `ReplayDiverged` reaching a plain call comes from a function that does not declare it, where
+/// 7.6 makes it a panic (R305); any other failure keeps propagating.
+fn replay_panic_or(e: Value) -> R<Option<Result<Value, Value>>> {
+    let Value::Data { name, fields } = &e else {
+        return Ok(Some(Err(e)));
+    };
+    if &**name != "ReplayDiverged" {
+        return Ok(Some(Err(e)));
+    }
+    let text = |f: &str| match fields.iter().find(|(n, _)| &**n == f) {
+        Some((_, Value::Str(s))) => s.to_string(),
+        _ => String::new(),
+    };
+    let index = match fields.iter().find(|(n, _)| &**n == "index") {
+        Some((_, Value::Int(i))) => *i,
+        _ => 0,
+    };
+    crate::panic_fields(
+        "diverged",
+        format!(
+            "operation {index} of task `{}`: expected {}, got {}",
+            text("task"),
+            text("expected"),
+            text("got")
+        ),
+        vec![("index", Operand::Int(index))],
+    )
 }
