@@ -1,0 +1,36 @@
+-- spec: 10.4
+-- rows: R1171
+-- note: a #for that reflects on its target unrolls in an impl method as it does in a free function: x.(f) there is the field place of each iteration, read and assigned through self (RFC 0103 D6, #2051 item 4)
+-- stdout:
+-- 3
+-- 10 20 p
+
+type Point = { x: int, y: int, label: str }
+
+fields(t: Type) -> List[FieldInfo] =
+  match meta.info(t)
+    Record(info:) -> info.fields
+    _ -> []
+
+ints(t: Type) -> List[FieldInfo] =
+  fields(t).filter(f -> f.name != "label")
+
+trait Tally
+  tally(self) -> int
+  scale(var self, by: int)
+
+impl Tally for Point
+  tally(self) -> int =
+    var total = 0
+    #for f in ints(Point)
+      total += self.(f)
+    total
+  scale(var self, by: int) =
+    #for f in ints(Point)
+      self.(f) = self.(f) * by
+
+main() uses io =
+  var p = Point(x: 1, y: 2, label: "p")
+  io.print("\(p.tally())")
+  p.scale(10)
+  io.print("\(p.x) \(p.y) \(p.label)")
