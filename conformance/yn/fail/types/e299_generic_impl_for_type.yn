@@ -1,9 +1,9 @@
 -- spec: 10.2, 25
--- rows: R1219, R1221, R1222
--- note: the for-type of an impl with parameters is a record, sum or newtype in which every parameter appears: a bare parameter, a for-type that is not nominal and a parameter the for-type does not name are each E298 at the impl; an instance whose argument does not meet a bound of the impl that matches it is E221 at the use; a method body that asks of a parameter more than its bounds give is refused where it asks (RFC 0114 D2 to D4)
--- expect: E298 at 25:1
--- expect: E298 at 28:1
--- expect: E298 at 31:1
+-- rows: R1228, R1230, R1231
+-- note: the for-type of an impl with parameters is a record, sum or newtype in which every parameter appears: a bare parameter, a for-type that is not nominal and a parameter the for-type does not name are each E299 at the impl; an instance whose argument does not meet a bound of the impl that matches it is E221 at the use; a method body that asks of a parameter more than its bounds give is refused where it asks (RFC 0114 D2 to D4)
+-- expect: E299 at 25:1
+-- expect: E299 at 28:1
+-- expect: E299 at 31:1
 -- expect: E200 at 40:23
 -- expect: E221 at 44:12
 

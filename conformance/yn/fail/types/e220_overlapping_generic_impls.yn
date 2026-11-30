@@ -1,5 +1,5 @@
 -- spec: 10.2
--- rows: R1220
+-- rows: R1229
 -- note: two impls of one trait overlap when their for-types unify, and the second is E220 with the first as a label, whether or not the program uses a common instance: an instance beside the impl over the parameter, two impls with different bounds on one head, and two partial instances with a common instance; partial instances that do not unify are legal (RFC 0114 D3)
 -- expect: E220 at 26:1
 -- expect: E220 at 29:1

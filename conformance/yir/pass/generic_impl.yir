@@ -1,5 +1,5 @@
 -- spec: 3
--- rows: R1218
+-- rows: R1227
 -- note: in Yan Core an impl declares its type parameters after the keyword, each with its kind and bounds as a function declares them, and they are in scope in the for-type and in every method (RFC 0114 D1)
 
 module conf.generic_impl

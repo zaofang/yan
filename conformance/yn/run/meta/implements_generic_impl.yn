@@ -1,5 +1,5 @@
 -- spec: 17.3
--- rows: R1221
+-- rows: R1230
 -- note: implements(T, Tr) of an instance of a generic type is true when an impl with parameters matches the instance and its bounds hold for the matched arguments, at any depth (RFC 0114 D3)
 -- stdout:
 -- yes no yes

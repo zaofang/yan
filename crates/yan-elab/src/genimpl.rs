@@ -13,7 +13,7 @@ use crate::tybounds::Scope;
 use crate::{Cx, Globals, R, Sig, Ty, impl_trait, lower, sig, tparams, tybounds, unsupported};
 
 /// The code of an impl whose for-type its parameters cannot range over (RFC 0114 D2).
-const FOR_TYPE: &str = "E298";
+const FOR_TYPE: &str = "E299";
 
 pub(crate) struct GenImpl {
     pub tr: String,

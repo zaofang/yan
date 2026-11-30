@@ -1,5 +1,5 @@
 -- spec: 10.2, 15
--- rows: R1218, R1219, R1221, R1222
+-- rows: R1227, R1228, R1230, R1231
 -- note: an impl declares its type parameters with their bounds and ranges over the instances its for-type matches; a call on an instance, a call through a bound, a nested instance and a receiver bound by a pattern each reach the impl instantiated at that type; two impls whose for-types share a head and do not unify are both legal, and each instance selects the one that matches it (RFC 0114 D1 to D4)
 -- stdout:
 -- (t1, t2)

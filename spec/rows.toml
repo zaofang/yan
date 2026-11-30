@@ -2713,26 +2713,26 @@ topic = "the std trait `Ord` has the supertrait `Eq`, as a declared trait lists 
 sections = "10.2"
 
 [[entry]]
-rows = "R1218"
+rows = "R1227"
 topic = "an impl declares its type parameters after the keyword, with bounds: `impl[T: A + B] Tr for Pair[T]` in Yan and `impl[T: Type is A + B] Tr for Pair[T] { ... }` in Yan Core; they are in scope in the trait arguments, the for-type, the associated types and every method, and a name in the for-type that is neither a parameter nor a type in scope is unresolved (RFC 0114 D1, #2102 item 1)"
 sections = "3, 10.2, 15"
 
 [[entry]]
-rows = "R1219"
-topic = "the for-type of an impl with parameters is a record, sum or newtype applied to arguments, each a parameter, a concrete type or a type built from both, and every parameter appears in it; any other for-type, a bare parameter among them, is E298 at the impl (RFC 0114 D2)"
+rows = "R1228"
+topic = "the for-type of an impl with parameters is a record, sum or newtype applied to arguments, each a parameter, a concrete type or a type built from both, and every parameter appears in it; any other for-type, a bare parameter among them, is E299 at the impl (RFC 0114 D2)"
 sections = "10.2, 25"
 
 [[entry]]
-rows = "R1220"
+rows = "R1229"
 topic = "two impls of one trait overlap when their for-types and trait arguments unify, E220 at the second with the first as a label, whether or not a program uses the common instance; bounds do not make two impls disjoint (RFC 0114 D3)"
 sections = "10.2"
 
 [[entry]]
-rows = "R1221"
+rows = "R1230"
 topic = "a type implements a trait when one impl's for-type matches it and that impl's bounds hold for the matched arguments, a bound that does not hold being E221 naming the bound, at the use; `implements` of `std.meta` answers the same for an instance of a generic type (RFC 0114 D3)"
 sections = "10.2, 17.3"
 
 [[entry]]
-rows = "R1222"
+rows = "R1231"
 topic = "an impl with parameters is checked once under its bounds, a method body asking of a parameter only what its bounds give, and is monomorphized per instantiation (RFC 0114 D4)"
 sections = "10.2"

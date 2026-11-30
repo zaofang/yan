@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2102 item 1
-- Rows: R1218 to R1222, E298 (D1 to D4); D5 is not implemented yet, #2102
+- Rows: R1227 to R1231, E299 (D1 to D4); D5 is not implemented yet, #2102
 
 ## Summary
 
@@ -21,7 +21,7 @@ Options:
 3. No written generic impls: only `@derive` reaches a generic type. Permanent limit; a trait without a `derived` block could never be implemented for `Pair[T, U]`.
 
 - Decision: accepted as recommended (Antonio, blanket acceptance, message cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh, 2026-11-30)
-- Row: R1218
+- Row: R1227
 
 ### D2: legal for-types
 
@@ -34,7 +34,7 @@ Options:
 3. Blanket impls over a bare parameter as well. They make every impl in every module a possible overlap and need an orphan rule 10.2 does not have. Deferred to an RFC of its own, not dropped.
 
 - Decision: accepted as recommended (Antonio, blanket acceptance, message cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh, 2026-11-30)
-- Row: R1219
+- Row: R1228
 
 ### D3: overlap and selection
 
@@ -43,14 +43,14 @@ Two impls of one trait overlap when their for-types (and trait arguments) unify;
 Alternative: treat impls with unsatisfiable-together bounds as disjoint. It makes adding an impl of `A` to a type a breaking change in another module.
 
 - Decision: accepted as recommended (Antonio, blanket acceptance, message cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh, 2026-11-30)
-- Row: R1220, R1221
+- Row: R1229, R1230
 
 ### D4: checking a written generic impl
 
 A written impl with parameters is checked once, generically, under its bounds, and monomorphized per instantiation, as 10.1 says of all generic code. A method body may ask of a parameter only what its bounds give.
 
 - Decision: accepted as recommended (Antonio, blanket acceptance, message cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh, 2026-11-30)
-- Row: R1222
+- Row: R1231
 
 ### D5: when a derived impl of a generic type is checked
 
