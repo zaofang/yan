@@ -841,7 +841,7 @@ impl Parser<'_> {
                 p.bump();
                 Ok(TArg::Nat(n))
             }
-            _ => Ok(TArg::Type(p.ty()?)),
+            _ => Ok(TArg::Type(p.fail_ty()?)),
         })?;
         if args.is_empty() {
             return self.unexpected("a type argument");

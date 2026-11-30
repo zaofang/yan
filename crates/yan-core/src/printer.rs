@@ -794,4 +794,12 @@ mod tests {
             "{printed}"
         );
     }
+
+    #[test]
+    fn a_union_type_argument_round_trips() {
+        let src = "module m\n\nfn f[T: Type](let x: T) -> Unit {\n    ret ()\n}\n\nfn g(let r: Result[i64, A | B], let e: A) -> Unit {\n    let _t1: Unit = f[A | B](let e)\n    ret _t1\n}\n";
+        let (m, d) = crate::parser::parse("t.ycore", src);
+        assert!(d.is_empty(), "{d:?}");
+        assert_eq!(super::print(&m.expect("parses")), src);
+    }
 }
