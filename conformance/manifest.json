@@ -22660,6 +22660,34 @@
    }
   },
   {
+   "path": "cli/panic-trace-names-module-file",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.3"
+   ],
+   "rows": [
+    "R1128"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3",
+    "rows": [
+     "R1128"
+    ],
+    "note": "a panic trace frame in an item of another module names that module's file and its own line, not the entry file or the linker's offset",
+    "commands": [
+     [
+      "run",
+      "src/main.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/schema-gen",
    "kind": "cli",
    "milestone": "M1",
