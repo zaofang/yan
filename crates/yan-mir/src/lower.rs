@@ -37,6 +37,7 @@ mod path;
 mod pattern;
 mod pipe;
 mod proc;
+mod prop;
 mod ptr;
 mod rand;
 mod regex;

@@ -364,7 +364,20 @@ impl Decl {
                     },
                     _ => false,
                 })
-                || self.tparam_past_receiver())
+                || self.tparam_past_receiver()
+                || self.any_value())
+    }
+
+    /// A std.test function on a value of any type, as `note[T](value: T)`: there is no
+    /// receiver type to dispatch on. (Prelude functions like `abs` resolve by their own path.)
+    fn any_value(&self) -> bool {
+        let tps = self.tparams();
+        self.module == "test"
+            && matches!(
+                self.def.params.first(),
+                Some(j::Param::Value { ty: j::Type::Named { path, args }, .. })
+                    if args.is_empty() && matches!(&path[..], [n] if tps.contains(&n.as_str()))
+            )
     }
 
     /// A type parameter that the receiver's type does not fix, as `P` in `join[P: AsPath]`.
