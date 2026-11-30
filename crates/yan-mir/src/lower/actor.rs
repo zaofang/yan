@@ -26,6 +26,8 @@ pub(super) enum Thunk {
     Restart,
     /// `(code, env, args)`: run a message taking these arguments; with a null `code`, drop them.
     Message,
+    /// `(_, _, block)`: drop the value of this shape held in `block`, which the caller frees.
+    Drop,
 }
 
 /// `Stopped(reason)` (R977).
@@ -506,7 +508,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     /// The thunk `k` for shape `s`, made once.
-    fn thunk_id(&mut self, k: Thunk, s: &Shape) -> FuncId {
+    pub(super) fn thunk_id(&mut self, k: Thunk, s: &Shape) -> FuncId {
         let mut m = self.mono.borrow_mut();
         if let Some(id) = m.thunks.get(&(k, s.clone())) {
             return *id;
@@ -583,6 +585,10 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.glue(s, &owned);
                 self.free(RtFn::EnvFree, p[1].clone());
             }
+            Thunk::Drop => {
+                let owned = self.read(&At::Mem(p[2].clone(), 0), s);
+                self.glue(s, &owned);
+            }
         }
         self.finish(Term::Return(vec![Operand::Unit]));
         Func {
@@ -590,6 +596,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             name: match k {
                 Thunk::Restart => "actor.restart",
                 Thunk::Message => "actor.message",
+                Thunk::Drop => "drop",
             }
             .into(),
             params: 3,

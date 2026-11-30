@@ -4,7 +4,7 @@
 //! since the elaborator depends on no surface crate (R560).
 
 pub mod closure;
-mod docs;
+pub mod docs;
 mod foreign;
 mod graph;
 pub mod ice;
@@ -648,7 +648,7 @@ fn unlink_pulled(mut x: Diagnostic, module: &str, files: &[(String, PathBuf)]) -
                 end_line: 1,
                 end_col: 1,
             };
-            x.message = format!("in an item of a module this module names: {}", x.message);
+            x.message = yan_diag::message("db.in_named_module", &[("message", &x.message)]);
         }
     }
     x

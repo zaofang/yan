@@ -10,6 +10,7 @@ mod build;
 mod closure;
 mod deps;
 mod doc;
+mod doc_site;
 mod examples;
 mod export;
 mod fix;
@@ -277,8 +278,11 @@ enum Command {
         check: bool,
         file: PathBuf,
     },
-    /// Build the package's docs: the JSON index, the agent view or the coverage report (18.9).
+    /// Build the package's docs: the HTML site, the JSON index, the agent view or the coverage report (18.9).
     Doc {
+        /// Write the HTML site into DIR (R312).
+        #[arg(long, value_name = "DIR", default_value = "target/doc", conflicts_with_all = ["json", "agent", "coverage"])]
+        out: PathBuf,
         /// Print the JSON doc index (R312).
         #[arg(long, conflicts_with_all = ["agent", "coverage"])]
         json: bool,
@@ -403,7 +407,8 @@ enum Command {
         #[arg(default_value = ".")]
         dir: PathBuf,
     },
-    /// Run the package's tests (18.4): its `test_` functions, under the current directory.
+    /// Run the package's tests (18.4): its `test_` functions, `ex` lines and doc fences, under the
+    /// current directory.
     Test {
         #[arg(long, value_enum, default_value_t = Format::Line)]
         format: Format,
@@ -411,7 +416,7 @@ enum Command {
         /// test fails the run, and proposed tests only report.
         #[arg(long)]
         gate: bool,
-        /// Run only this test (`module.test_name`, `module.f#ex1`), or the tests under a module
+        /// Run only this test (`module.test_name`, `module.f#ex1`, `module.f#fence1`), or the tests under a module
         /// or function prefix.
         #[arg(long)]
         only: Option<String>,
@@ -807,14 +812,15 @@ fn run(cli: Cli) -> ExitCode {
             }
         },
         Command::Doc {
+            out,
             json,
             agent,
             coverage,
         } => doc::command(match (json, agent, coverage) {
-            (true, _, _) => Some(doc::Output::Json),
-            (_, Some(path), _) => Some(doc::Output::Agent(path)),
-            (_, _, true) => Some(doc::Output::Coverage),
-            _ => None,
+            (true, _, _) => doc::Output::Json,
+            (_, Some(path), _) => doc::Output::Agent(path),
+            (_, _, true) => doc::Output::Coverage,
+            _ => doc::Output::Site(out),
         }),
         Command::Sig { module, budget } => sig::command(&module, budget),
         Command::Toolchain { format } => match toolchain::check(Path::new(".")) {

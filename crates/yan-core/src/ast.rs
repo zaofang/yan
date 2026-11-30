@@ -180,7 +180,7 @@ pub struct Trait {
     pub path: Path,
     pub tparams: Vec<TParam>,
     /// The supertraits (10.2, RFC 0112), in written order.
-    pub supers: Vec<Path>,
+    pub supers: Vec<Named>,
     pub assoc: Vec<Name>,
     pub sigs: Vec<FnDef>,
     /// The `derived` block (10.4, RFC 0106): method definitions in impl form.
@@ -262,7 +262,8 @@ pub struct TParam {
     pub comptime: bool,
     pub name: Name,
     pub kind: Kind,
-    pub bounds: Vec<Path>,
+    /// Each bound is a trait at its type arguments (10.1).
+    pub bounds: Vec<Named>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -444,7 +445,7 @@ pub enum Rhs {
     Copy(Place),
     Move(Place),
     /// `dyn copy p` or `dyn move p`: the value boxed as the `dyn Trait` the `let` declares
-    /// (R1004, RFC 0123 D1).
+    /// (R1004, RFC 0127 D1).
     Dyn {
         copy: bool,
         place: Place,

@@ -14,10 +14,7 @@ struct Walk {
     hits: Vec<(Span, String)>,
 }
 
-pub(crate) fn check(it: &j::Item, cx: &mut Cx) {
-    let j::ItemKind::Func(f) = &it.kind else {
-        return;
-    };
+pub(crate) fn check(f: &j::FuncDef, cx: &mut Cx) {
     let Some(body) = &f.body else { return };
     let mut w = Walk {
         tainted: HashSet::new(),

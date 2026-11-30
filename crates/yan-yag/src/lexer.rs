@@ -6,12 +6,14 @@ use yan_diag::{Severity, Span};
 #[derive(Clone, Debug, PartialEq)]
 pub enum FPart {
     Lit(String),
-    /// An interpolation: its source text, where that text starts, and the format spec.
+    /// An interpolation: its source text, where that text starts, the format spec, and whether its
+    /// `}` came before the string ended.
     Expr {
         src: String,
         line: u32,
         col: u32,
         fmt: Option<String>,
+        closed: bool,
     },
 }
 
@@ -94,6 +96,7 @@ struct Lexer<'a> {
     open_width: Option<u32>,
     last_end: usize,
     loose: bool,
+    single: bool,
 }
 
 /// Lexer state at a token boundary: enough to lex the rest of a source on its own.
@@ -154,8 +157,11 @@ pub struct Prefix {
     pub depth: usize,
     pub after_newline: bool,
     /// Something canonical layout never has: a tab, a carriage return, an indent step other than four
-    /// spaces, a space before a line break, or a single-quoted string other than a char.
+    /// spaces, or a space before a line break.
     pub loose: bool,
+    /// A single-quoted string other than a char: not canonical, except inside an interpolation of a
+    /// double-quoted f-string, where `yan fmt` writes them.
+    pub single: bool,
 }
 
 /// Lexes a prefix of a source from a token boundary. A string still open at the end is the tail,
@@ -195,6 +201,7 @@ pub fn lex_prefix(src: &str, from: &Resume, marks: bool) -> Prefix {
         indents: lx.indents,
         after_newline,
         loose: lx.loose,
+        single: lx.single,
     }
 }
 
@@ -249,6 +256,7 @@ impl<'a> Lexer<'a> {
             open_width: None,
             last_end: usize::MAX,
             loose: false,
+            single: false,
         }
     }
 
@@ -685,7 +693,7 @@ impl<'a> Lexer<'a> {
         self.i += if triple { 3 } else { 1 };
         let sp = self.span_from(start, line, ls);
         let single_quoted = quote == '\'';
-        self.loose |= single_quoted && prefix != "c";
+        self.single |= single_quoted && prefix != "c";
         if prefix == "c" && single_quoted {
             let v = unescape(body);
             let mut cs = v.chars();
@@ -814,33 +822,15 @@ impl<'a> Lexer<'a> {
                         }));
                     }
                     let open = k;
-                    let mut depth = 0;
-                    let mut colon = None;
-                    let mut quote: Option<u8> = None;
-                    k += 1;
-                    while k < b.len() {
-                        let c = b[k];
-                        match quote {
-                            Some(q) if c == q => quote = None,
-                            Some(_) => {}
-                            None => match c {
-                                b'"' | b'\'' => quote = Some(c),
-                                b'(' | b'[' | b'{' => depth += 1,
-                                b')' | b']' => depth -= 1,
-                                b'}' if depth == 0 => break,
-                                b'}' => depth -= 1,
-                                b':' if depth == 0 && colon.is_none() => colon = Some(k),
-                                _ => {}
-                            },
-                        }
-                        k += 1;
-                    }
+                    let colon;
+                    (k, colon) = interpolation_end(b, k + 1);
                     let end = colon.unwrap_or(k);
                     parts.push(FPart::Expr {
                         src: body[open + 1..end].to_owned(),
                         line,
                         col: (col + open + 1) as u32,
                         fmt: colon.map(|c| body[c + 1..k.min(body.len())].to_owned()),
+                        closed: k < body.len(),
                     });
                     k += 1;
                 }
@@ -856,6 +846,30 @@ impl<'a> Lexer<'a> {
         }
         parts
     }
+}
+
+/// Where the interpolation whose text starts at `k` ends: the index of its `}`, or the length of
+/// `b` when the body ends first, and the index of the `:` that starts its format spec.
+pub fn interpolation_end(b: &[u8], mut k: usize) -> (usize, Option<usize>) {
+    let (mut depth, mut colon, mut quote) = (0, None, None);
+    while k < b.len() {
+        let c = b[k];
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None => match c {
+                b'"' | b'\'' => quote = Some(c),
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' => depth -= 1,
+                b'}' if depth == 0 => break,
+                b'}' => depth -= 1,
+                b':' if depth == 0 && colon.is_none() => colon = Some(k),
+                _ => {}
+            },
+        }
+        k += 1;
+    }
+    (k, colon)
 }
 
 fn mem_take(s: &mut String) -> String {

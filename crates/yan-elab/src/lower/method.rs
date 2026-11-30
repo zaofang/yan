@@ -270,7 +270,10 @@ impl Lower<'_, '_, '_> {
             for (a, b) in self.g.generic_unmet(&t, m, &self.sig.tparams) {
                 let msg = yan_diag::message(
                     "method.does_implement",
-                    &[("a", &self.ty_text(&a).to_string()), ("b", &b.to_string())],
+                    &[
+                        ("a", &self.ty_text(&a).to_string()),
+                        ("b", &b.text(self.cx.yn)),
+                    ],
                 );
                 self.err("E221", at, msg);
             }
@@ -280,7 +283,23 @@ impl Lower<'_, '_, '_> {
                 Ty::Data(r) => format!("{r}.{m}"),
                 _ => m.to_owned(),
             };
-            return self.call_sig(&path, &sig, Some(b), args, at);
+            // `place` already lowered a non-place receiver into a temporary; pass that, not `b`.
+            let bound;
+            let recv = if !matches!(
+                b.kind,
+                j::ExprKind::Name(_) | j::ExprKind::Attr(..) | j::ExprKind::Index(..)
+            ) && p.projs.is_empty()
+            {
+                bound = j::Expr {
+                    kind: j::ExprKind::Name(p.root.clone()),
+                    span: b.span,
+                    paren: false,
+                };
+                &bound
+            } else {
+                b
+            };
+            return self.call_sig(&path, &sig, Some(recv), args, at);
         }
         let e = || Ty::Err;
         if t == Ty::Err {

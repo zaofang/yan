@@ -86,6 +86,11 @@ thread_local! {
     static QUOTE: Cell<char> = const { Cell::new('"') };
 }
 
+/// `s` as a string literal.
+pub fn str_lit(s: &str) -> String {
+    format!("\"{}\"", escape(s, false))
+}
+
 fn escape(s: &str, braces: bool) -> String {
     let q = QUOTE.get();
     let mut out = String::new();
