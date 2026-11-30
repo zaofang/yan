@@ -1,6 +1,5 @@
 //! Attributes on a method of an impl or of a `derived` block (10.2, RFC 0111).
 
-use yan_diag::Span;
 use yan_hir as j;
 
 use crate::{Cx, Globals, Ty};
@@ -13,22 +12,13 @@ const ALLOWED: [&str; 2] = ["deprecated", "inline"];
 /// Reports every attribute on a method of `fns` that a method may not carry, at the attribute.
 pub(crate) fn check(fns: &[(Vec<j::Decorator>, j::FuncDef)], item: &str, cx: &mut Cx) {
     for (decs, f) in fns {
-        for (k, d) in decs.iter().enumerate() {
+        for d in decs {
             let attr = d.path.join(".");
             if ALLOWED.contains(&attr.as_str()) {
                 continue;
             }
-            // Attributes sit on the lines just above their method, one per line.
-            let line = f.name_span.line - (decs.len() - k) as u32;
-            let text = cx.src.lines().nth(line as usize - 1).unwrap_or_default();
-            let at = Span {
-                line,
-                col: (text.chars().count() - text.trim_start().chars().count()) as u32 + 1,
-                end_line: line,
-                end_col: text.trim_end().chars().count() as u32 + 1,
-            };
             let msg = yan_diag::message(CODE, &[("attr", &attr), ("method", &f.name)]);
-            cx.err(CODE, at, item, msg);
+            cx.err(CODE, d.span, item, msg);
         }
     }
 }
@@ -42,7 +32,25 @@ pub(crate) fn declare(g: &mut Globals, for_ty: &str, fns: &[(Vec<j::Decorator>, 
     }
 }
 
+/// Records `convert` of `impl From[from] for for_ty` when it is `@deprecated`: `?` calls it.
+pub(crate) fn declare_from(g: &mut Globals, from: &Ty, for_ty: &Ty, decs: &[j::Decorator]) {
+    if decs.iter().any(|d| d.path == ["deprecated"]) {
+        g.deprecated.insert(from_key(from, for_ty));
+    }
+}
+
+fn from_key(from: &Ty, for_ty: &Ty) -> String {
+    format!("{for_ty}.convert[{from}]")
+}
+
 impl Globals {
+    /// The name W815 gives `convert` of `impl From[from] for for_ty`, when it is `@deprecated`.
+    pub(crate) fn deprecated_from(&self, from: &Ty, for_ty: &Ty) -> Option<String> {
+        self.deprecated
+            .contains(&from_key(from, for_ty))
+            .then(|| format!("{for_ty}.convert"))
+    }
+
     /// The name W815 gives the method `m` of `t`, when its definition is `@deprecated`.
     pub(crate) fn deprecated_method(&self, t: &Ty, m: &str) -> Option<String> {
         let own = self.methods.contains_key(&(t.to_string(), m.to_owned()));

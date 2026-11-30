@@ -14,6 +14,7 @@ pub(crate) fn newtype_mark() -> j::Decorator {
     j::Decorator {
         path: vec!["newtype".into()],
         args: None,
+        span: Default::default(),
     }
 }
 

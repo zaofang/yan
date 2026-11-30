@@ -24,14 +24,28 @@ pub(crate) fn lint(
         let j::ItemKind::Func(f) = &it.kind else {
             continue;
         };
-        let has_doc = f.body.as_ref().is_some_and(|b| b.doc.is_some());
-        let doc = if has_doc {
-            doc_lines(&lines, f.name_span.line as usize)
-        } else {
-            None
+        let parsed = f
+            .body
+            .as_ref()
+            .and_then(|b| b.doc.as_deref())
+            .map(j::doc::parse);
+        let doc = parsed
+            .as_ref()
+            .and_then(|_| doc_lines(&lines, f.name_span.line as usize));
+        let args = match (&parsed, doc) {
+            (Some(d), Some((first, _))) => args_entries(&lines, first, d),
+            _ => Vec::new(),
         };
         if surface == Surface::Yag {
-            out.extend(param_docs(file, &lines, it.vis.is_pub(), sub_items, f, doc));
+            out.extend(param_docs(
+                file,
+                &lines,
+                it.vis.is_pub(),
+                sub_items,
+                f,
+                doc,
+                &args,
+            ));
         }
         let Some((first, last)) = doc else {
             continue;
@@ -80,29 +94,33 @@ pub(crate) fn lint(
                     );
                 }
             }
-            for (section, written) in [("Uses:", uses(f)), ("Fails:", fails(f))] {
-                if let Some(rest) = t.strip_prefix(section) {
-                    let said: HashSet<&str> = rest
-                        .split(',')
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    let sig: HashSet<&str> = written.iter().map(String::as_str).collect();
-                    if said != sig {
-                        let mut sig: Vec<&str> = sig.into_iter().collect();
-                        sig.sort_unstable();
-                        warn(
-                            "W832",
-                            k,
-                            indent,
-                            section.len(),
-                            yan_diag::message(
-                                "W832",
-                                &[("section", section), ("signature", &sig.join(", "))],
-                            ),
-                        );
-                    }
-                }
+        }
+        let sections = parsed.iter().flat_map(|d| &d.sections);
+        for sec in sections.filter(|s| matches!(s.tag, "Uses" | "Fails")) {
+            let written = if sec.tag == "Uses" { uses(f) } else { fails(f) };
+            let said: HashSet<&str> = sec
+                .text
+                .split([',', '\n'])
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .collect();
+            let sig: HashSet<&str> = written.iter().map(String::as_str).collect();
+            let k = first + sec.line;
+            if said != sig && k <= last {
+                let mut sig: Vec<&str> = sig.into_iter().collect();
+                sig.sort_unstable();
+                let section = format!("{}:", sec.tag);
+                let indent = lines[k].len() - lines[k].trim_start().len();
+                warn(
+                    "W832",
+                    k,
+                    indent,
+                    section.len(),
+                    yan_diag::message(
+                        "W832",
+                        &[("section", &section), ("signature", &sig.join(", "))],
+                    ),
+                );
             }
         }
     }
@@ -173,48 +191,24 @@ struct ArgsEntry<'a> {
     col: usize,
 }
 
-/// The `name: text` and `name (type): text` entries of the `Args:` section in the docstring.
-fn args_entries<'a>(lines: &[&'a str], (first, last): (usize, usize)) -> Vec<ArgsEntry<'a>> {
-    let mut out = Vec::new();
-    let mut header: Option<usize> = None;
-    let mut entry_indent = 0;
-    for (k, line) in lines.iter().enumerate().take(last + 1).skip(first) {
-        let t = line.trim_start();
-        let indent = line.len() - t.len();
-        if t.trim_end() == "Args:" {
-            header = Some(indent);
-            entry_indent = usize::MAX;
-            continue;
-        }
-        let Some(base) = header else { continue };
-        if t.trim().is_empty() {
-            continue;
-        }
-        if indent <= base {
-            header = None;
-            continue;
-        }
-        entry_indent = entry_indent.min(indent);
-        if indent != entry_indent {
-            continue;
-        }
-        let Some((head, _)) = t.split_once(':') else {
-            continue;
-        };
-        let (name, ty) = match head.split_once(" (") {
-            Some((n, rest)) => (n, rest.strip_suffix(')')),
-            None => (head, None),
-        };
-        if !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
-            out.push(ArgsEntry {
-                name,
-                ty,
-                line: k,
-                col: indent,
-            });
-        }
-    }
-    out
+/// The `Args:` entries of a docstring that starts on source line `first`, placed at their names.
+fn args_entries<'a>(lines: &[&str], first: usize, d: &'a j::doc::Doc) -> Vec<ArgsEntry<'a>> {
+    let Some(args) = d.section("Args") else {
+        return Vec::new();
+    };
+    args.entries
+        .iter()
+        .filter_map(|e| {
+            let line = first + e.line;
+            let col = lines.get(line)?.find(e.name.as_str())?;
+            Some(ArgsEntry {
+                name: &e.name,
+                ty: e.ty.as_deref(),
+                line,
+                col,
+            })
+        })
+        .collect()
 }
 
 /// E280, E281, W860 and W861 for the parameter docs of a function (R846 to R849).
@@ -225,6 +219,7 @@ fn param_docs(
     sub_items: bool,
     f: &j::FuncDef,
     doc: Option<(usize, usize)>,
+    entries: &[ArgsEntry],
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let mut report = |code: &str, line: usize, col: usize, len: usize, msg: String| {
@@ -256,8 +251,7 @@ fn param_docs(
         .filter(|&k| k > 0 && lines[k - 1].trim_start().starts_with("#:"))
         .filter_map(|k| lines[k].trim_start().split_once(':').map(|(n, _)| n.trim()))
         .collect();
-    let entries = doc.map(|d| args_entries(lines, d)).unwrap_or_default();
-    for e in &entries {
+    for e in entries {
         let Some((_, ty)) = params.iter().find(|(n, _)| *n == e.name) else {
             report(
                 "W860",

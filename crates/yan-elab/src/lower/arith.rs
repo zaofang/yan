@@ -26,7 +26,9 @@ impl Lower<'_, '_, '_> {
             )));
         }
         if dx != dy {
-            let show = |d: Option<String>| d.unwrap_or_else(|| "a plain number".into());
+            let show = |d: Option<String>| {
+                d.unwrap_or_else(|| yan_diag::message("arith.plain_number", &[]))
+            };
             self.err(
                 "E530",
                 at,
@@ -455,8 +457,12 @@ impl Lower<'_, '_, '_> {
                 );
                 if let Some(d) = default {
                     let fixed = format!("({} else {d})", self.cx.text(sp));
-                    self.cx
-                        .fix(Applicability::Choice, "unwrap with a default", sp, &fixed);
+                    self.cx.fix(
+                        Applicability::Choice,
+                        &yan_diag::message("E201.fix_unwrap_default", &[]),
+                        sp,
+                        &fixed,
+                    );
                 }
                 return Ok((Rhs::Atom(x), Ty::Err));
             }
@@ -492,7 +498,10 @@ impl Lower<'_, '_, '_> {
                 ));
             }
             _ => {
-                let msg = format!("`**` between `float` and `{}`", self.ty_text(&nt));
+                let msg = yan_diag::message(
+                    "arith.between_float",
+                    &[("ty_text", &self.ty_text(&nt).to_string())],
+                );
                 self.err("E201", at, msg);
                 return Ok((Rhs::Atom(x), Ty::Err));
             }

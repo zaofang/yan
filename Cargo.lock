@@ -2621,6 +2621,9 @@ dependencies = [
 [[package]]
 name = "yan-names"
 version = "0.0.0"
+dependencies = [
+ "toml",
+]
 
 [[package]]
 name = "yan-opt"
@@ -2676,6 +2679,7 @@ dependencies = [
 name = "yan-std"
 version = "0.0.0"
 dependencies = [
+ "toml",
  "yan-rt",
 ]
 

@@ -3450,6 +3450,31 @@
    ]
   },
   {
+   "path": "yag/fail/lints/e295_attribute_on_impl_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1243"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W815",
+     "line": 24,
+     "col": 11
+    },
+    {
+     "code": "E295",
+     "line": 14,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lints/e909_duplicate_export_name.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -16799,6 +16824,26 @@
    ]
   },
   {
+   "path": "yn/fail/traits/e295_attribute_on_sub.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1240"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E295",
+     "line": 9,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/traits/e295_attribute_without_effect_on_method.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16922,6 +16967,31 @@
      "code": "E298",
      "line": 41,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/w815_deprecated_index_and_from.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "20.5"
+   ],
+   "rows": [
+    "R1239"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W815",
+     "line": 22,
+     "col": 25
+    },
+    {
+     "code": "W815",
+     "line": 26,
+     "col": 15
     }
    ]
   },
@@ -25272,6 +25342,60 @@
    }
   },
   {
+   "path": "cli/e287-private-supertrait",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1241"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1241"
+    ],
+    "note": "a supertrait path to a private trait of another module is E287, as a type's path is (RFC 0123 D1, #2140 item 2)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "code": "E287"
+   }
+  },
+  {
+   "path": "cli/e296-supertrait-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1242"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1242"
+    ],
+    "note": "an impl of a trait for a type without an impl of a supertrait that is a trait of a sibling module is E296, and the type does not satisfy a bound on that trait (E221) (RFC 0123 D1, #2140 item 2)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "code": "E296"
+   }
+  },
+  {
    "path": "cli/e298-imported-trait-impl",
    "kind": "cli",
    "milestone": "M1",
@@ -25360,14 +25484,14 @@
     "18.2"
    ],
    "rows": [
-    "R1242"
+    "R1244"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "18.2",
     "rows": [
-     "R1242"
+     "R1244"
     ],
     "note": "a panic inside a query becomes one I002 diagnostic and exit status 70; `debug-ice` runs a query that always panics",
     "commands": [
@@ -25486,6 +25610,40 @@
      "skill"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/supertrait-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1241",
+    "R1242"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1241",
+     "R1242"
+    ],
+    "note": "a supertrait list and a bound name a trait of a sibling module by its path: an impl of the trait is accepted when the type implements each supertrait, a bound on the trait satisfies bounds on the sibling module's traits and calls their functions, and `implements` and `TraitInfo.supers` follow them (RFC 0123 D1, #2140 item 2)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yn"
+     ]
+    ]
    }
   },
   {

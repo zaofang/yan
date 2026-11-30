@@ -24,7 +24,12 @@ fn cell(g: &Globals, t: &Ty) -> Result<J, String> {
                 None => json!({"n": v}),
             }).collect::<Vec<_>>()})
         }
-        t => return Err(format!("`{t}` is not a csv cell")),
+        t => {
+            return Err(yan_diag::message(
+                "csvwire.csv_cell",
+                &[("t", &t.to_string())],
+            ));
+        }
     })
 }
 
@@ -44,7 +49,10 @@ fn field(g: &Globals, owner: &str, f: &Field) -> Result<J, String> {
 /// The schema of row type `root`, or the first reason it has no csv form.
 pub(crate) fn schema(g: &Globals, root: &Ty) -> Result<String, String> {
     let Ty::Data(n) = root else {
-        return Err(format!("the row type `{root}` is not a record or a sum"));
+        return Err(yan_diag::message(
+            "csvwire.row_type_record",
+            &[("root", &root.to_string())],
+        ));
     };
     let fields = |owner: &str, fs: &[Field]| {
         fs.iter()
@@ -60,9 +68,9 @@ pub(crate) fn schema(g: &Globals, root: &Ty) -> Result<String, String> {
             for f in fs {
                 match seen.iter().find(|(k, _)| *k == f.wire_name()) {
                     Some((_, t)) if **t != f.ty => {
-                        return Err(format!(
-                            "field `{}` has different types in the variants of `{n}`",
-                            f.name
+                        return Err(yan_diag::message(
+                            "csvwire.field_different_types",
+                            &[("name", &f.name.to_string()), ("n", &n.to_string())],
                         ));
                     }
                     Some(_) => {}
@@ -77,7 +85,10 @@ pub(crate) fn schema(g: &Globals, root: &Ty) -> Result<String, String> {
         }
         json!({"sum": out})
     } else {
-        return Err(format!("the row type `{n}` is not a record or a sum"));
+        return Err(yan_diag::message(
+            "csvwire.row_type_record_2",
+            &[("n", &n.to_string())],
+        ));
     };
     Ok(json!({"root": n, "def": g.with_wire_opts(n, def)}).to_string())
 }

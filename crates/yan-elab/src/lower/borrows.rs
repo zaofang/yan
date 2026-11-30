@@ -98,7 +98,8 @@ impl Lower<'_, '_, '_> {
                 at,
                 yan_diag::message("E402.set_writes_target", &[("r", r), ("v", &v)]),
             );
-            self.cx.label(later, "view used here");
+            self.cx
+                .label(later, &yan_diag::message("E402.label_view_used_here", &[]));
         }
     }
 

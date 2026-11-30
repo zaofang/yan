@@ -36,7 +36,7 @@ const KERNEL: Profile = Profile {
     rules: &[
         Rule {
             code: "E320",
-            name: "no capability but gpu",
+            name: "profile.rule_capability_but_gpu",
             broken: |f, reach| {
                 named(reach, |k| {
                     f.fns
@@ -47,22 +47,22 @@ const KERNEL: Profile = Profile {
         },
         Rule {
             code: "E320",
-            name: "@forbid(alloc)",
+            name: "profile.rule_forbid_alloc",
             broken: |f, reach| body_hits(f, reach, decorators::allocates),
         },
         Rule {
             code: "E320",
-            name: "@forbid(rc)",
+            name: "profile.rule_forbid_rc",
             broken: |f, reach| body_hits(f, reach, decorators::counts_rc),
         },
         Rule {
             code: "E320",
-            name: "no recursion",
+            name: "profile.rule_no_recursion",
             broken: |f, reach| named(reach, |k| f.graph.recursive(k, &[])),
         },
         Rule {
             code: "E320",
-            name: "no extern",
+            name: "profile.rule_no_extern",
             broken: |f, reach| named(reach, |k| f.externs.contains(k)),
         },
     ],
@@ -73,17 +73,17 @@ const EMBEDDED: Profile = Profile {
     rules: &[
         Rule {
             code: "E320",
-            name: "@forbid(rc)",
+            name: "profile.rule_forbid_rc",
             broken: |f, reach| body_hits(f, reach, decorators::counts_rc),
         },
         Rule {
             code: "E321",
-            name: "no recursion except through `become`",
+            name: "profile.rule_recursion_except_become",
             broken: |f, reach| named(reach, |k| f.graph.recursive(k, &[Edge::Become])),
         },
         Rule {
             code: "E321",
-            name: "an extern callee needs `@stack(bytes)`",
+            name: "profile.rule_extern_stack",
             broken: |f, reach| named(reach, |k| f.unstacked.contains(k)),
         },
     ],
@@ -221,9 +221,14 @@ pub(crate) fn check(items: &[j::Item], profile: Option<&str>, cx: &mut Cx) {
                     rule.code,
                     it.name_span,
                     name,
-                    format!(
-                        "`{name}` is `@kernel` and breaks the `{}` profile rule: {}{at}",
-                        KERNEL.name, rule.name
+                    yan_diag::message(
+                        "profile.kernel_breaks_profile",
+                        &[
+                            ("name", name),
+                            ("profile", KERNEL.name),
+                            ("rule", &yan_diag::message(rule.name, &[])),
+                            ("at", &at.to_string()),
+                        ],
                     ),
                 );
             }
@@ -243,9 +248,13 @@ pub(crate) fn check(items: &[j::Item], profile: Option<&str>, cx: &mut Cx) {
                     rule.code,
                     it.name_span,
                     &by,
-                    format!(
-                        "`{by}` breaks the `{}` profile rule: {}",
-                        EMBEDDED.name, rule.name
+                    yan_diag::message(
+                        "profile.breaks_profile_rule",
+                        &[
+                            ("by", &by.to_string()),
+                            ("profile", EMBEDDED.name),
+                            ("rule", &yan_diag::message(rule.name, &[])),
+                        ],
                     ),
                 );
             }

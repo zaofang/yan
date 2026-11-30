@@ -508,7 +508,7 @@ fn special_cases(
             }
         }
     }
-    const BRANCH: &str = "this branch special-cases an `ex` input";
+    const BRANCH: &str = "W806.branch_special_cases";
     let mut out = Vec::new();
     if inputs.is_empty() {
         return out;
@@ -603,7 +603,7 @@ fn special_cases(
             kvs.iter()
                 .any(|(key, _)| matches!(&key.kind, j::ExprKind::Lit(l) if is_input(p, l)))
         }) {
-            out.push((at, "this lookup is keyed by an `ex` input"));
+            out.push((at, "W806.lookup_keyed_ex"));
         }
     }
     out
@@ -1100,14 +1100,14 @@ fn function_body_with(
             );
         };
         if falls && !l.cx.yn {
-            reach_end(l, "add a `return`");
+            reach_end(l, &yan_diag::message("lower.add_return", &[]));
         }
         let before = l.cx.diags.len();
         l.stmts(&body.stmts)?;
         l.unpassed();
         // In Yan the usual cause is a discarded tail value, which E312 already names.
         if falls && l.cx.yn && !l.cx.diags[before..].iter().any(|d| d.code == "E312") {
-            reach_end(l, "end with a value, or `return` one");
+            reach_end(l, &yan_diag::message("lower.end_value_return", &[]));
         }
         if matches!(body.stmts.as_slice(), [s] if is_hole(s)) && !matches!(sig.ret, Ty::Unit) {
             l.check_posts_of_hole(f.name_span)?;
@@ -1120,7 +1120,7 @@ fn function_body_with(
     })?;
     for (sp, msg) in special_cases(f, &body.contracts, &body.stmts) {
         let item = l.item.clone();
-        l.cx.warn("W806", sp, &item, msg.into());
+        l.cx.warn("W806", sp, &item, yan_diag::message(msg, &[]));
     }
     let hole_body = matches!(body.stmts.as_slice(), [s] if is_hole(s));
     let unused: Vec<(String, Span)> = sig
@@ -1155,7 +1155,12 @@ fn function_body_with(
         }
         l.cx.warn("W812", sp, &item, yan_diag::message("W812", &[("n", &n)]));
         // Choice: a later assignment or a keyword argument may still use the name.
-        l.cx.fix(Applicability::Choice, "name it `_`", sp, "_");
+        l.cx.fix(
+            Applicability::Choice,
+            &yan_diag::message("W812.fix_name", &[]),
+            sp,
+            "_",
+        );
     }
     Ok(y::FnDef {
         vis: if is_pub { j::Vis::Pub } else { j::Vis::Private },
@@ -1480,8 +1485,12 @@ impl Lower<'_, '_, '_> {
     ) {
         self.err(code, span, msg);
         for n in yan_diag::near(name, candidates) {
-            self.cx
-                .fix(Applicability::Choice, &format!("use `{n}`"), span, n);
+            self.cx.fix(
+                Applicability::Choice,
+                &yan_diag::message("E200.fix_use", &[("n", n)]),
+                span,
+                n,
+            );
         }
     }
 
@@ -1499,7 +1508,7 @@ impl Lower<'_, '_, '_> {
     /// release. It runs as `unreachable`, so a call to an unwritten body panics.
     fn hole(&mut self, at: Span) {
         let item = self.item.clone();
-        let msg = format!("hole of type `{}`", self.sig.ret);
+        let msg = yan_diag::message("lower.hole_type", &[("ret", &self.sig.ret.to_string())]);
         if self.cx.release {
             self.cx.err(
                 "E702",
@@ -2495,7 +2504,10 @@ impl Lower<'_, '_, '_> {
                     }
                 };
                 let Some(b) = bs.iter().find(|b| b.1 == label) else {
-                    return refuse(self, format!("`session.send` of `{label}`"));
+                    return refuse(
+                        self,
+                        yan_diag::message("lower.session_send", &[("label", &label.to_string())]),
+                    );
                 };
                 if payload.len() != usize::from(b.2.is_some()) {
                     let n = usize::from(b.2.is_some());

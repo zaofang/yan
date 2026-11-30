@@ -416,6 +416,7 @@ impl Lower<'_> {
 
     fn attr(&mut self, a: &Attr) -> R<h::Decorator> {
         Ok(h::Decorator {
+            span: a.span,
             path: a.name.split('.').map(str::to_owned).collect(),
             args: if a.args.is_empty() {
                 None
@@ -660,7 +661,7 @@ impl Lower<'_> {
                 .map(|(n, t)| Ok((n.clone(), self.ty(t)?)))
                 .collect::<R<_>>()?,
             fns: fns?,
-            subs: subs?.into_iter().map(|(_, f)| f).collect(),
+            subs: subs?,
             header: false,
         })
     }
@@ -682,10 +683,6 @@ impl Lower<'_> {
                 continue;
             }
             self.doc = self.doc_above(it.span.line);
-            // A `sub` is inlined at each use, so nothing reads an attribute on it.
-            if want == FnKind::Sub && !it.attrs.is_empty() {
-                return unsupported("an attribute on a `sub` in an impl");
-            }
             let decs = it.attrs.iter().map(|a| self.attr(a)).collect::<R<_>>()?;
             fns.push((decs, self.fn_def(&f.sig, Some(&f.body), false)?));
         }

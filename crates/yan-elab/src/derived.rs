@@ -60,9 +60,10 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
                     "E017",
                     at,
                     name,
-                    crate::unsupported_message(
-                        "an impl for a generic type, which this derive needs",
-                    ),
+                    crate::unsupported_message(&yan_diag::message(
+                        "derived.impl_generic_type",
+                        &[],
+                    )),
                 );
                 continue;
             }
@@ -256,7 +257,10 @@ fn check(it: &j::Item, t: &j::Trait, fns: &[Method], cx: &mut Cx) -> bool {
                 name,
                 yan_diag::message("E293.derived_defines_second", &[("m", &m.to_string())]),
             );
-            cx.label(first.name_span, "first defined");
+            cx.label(
+                first.name_span,
+                &yan_diag::message("E293.label_first_defined", &[]),
+            );
         } else if !same_signature(sig, f) {
             cx.err(
                 CODE,
@@ -267,7 +271,10 @@ fn check(it: &j::Item, t: &j::Trait, fns: &[Method], cx: &mut Cx) -> bool {
                     &[("m", &m.to_string()), ("name", &name.to_string())],
                 ),
             );
-            cx.label(sig.name_span, "declared");
+            cx.label(
+                sig.name_span,
+                &yan_diag::message("E293.label_declared", &[]),
+            );
         }
     }
     for (_, s) in &t.sigs {
@@ -324,7 +331,10 @@ pub(crate) fn report_cycle(derive: Span, ty: &str, from: Span, callee: &str, cx:
         ty,
         yan_diag::message("E339", &[("tr", &tr.to_string()), ("callee", callee)]),
     );
-    cx.label(from, "reached from here");
+    cx.label(
+        from,
+        &yan_diag::message("E339.label_reached_from_here", &[]),
+    );
 }
 
 /// A cycle found while a nested run elaborated a derived impl belongs to the run that asked.
@@ -371,7 +381,7 @@ pub(crate) fn at_fields(rounds: &[(Option<Span>, std::ops::Range<usize>)], cx: &
             if d.span.line < crate::package::PULLED {
                 d.labels.push(yan_diag::Label {
                     span: d.span,
-                    text: "in the `derived` block".into(),
+                    text: yan_diag::message("derived.derived_block", &[]),
                 });
             }
             d.span = ty;
@@ -394,7 +404,7 @@ pub(crate) fn resite(start: usize, cx: &mut Cx) {
             if d.span.line < crate::package::PULLED {
                 d.labels.push(yan_diag::Label {
                     span: d.span,
-                    text: "in the `derived` block".into(),
+                    text: yan_diag::message("derived.derived_block", &[]),
                 });
             }
             d.span = at;

@@ -365,7 +365,7 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | P006 | patch touches a protected target without a human confirmation token |
 | N01 to N57 | lenient-reader normalizations (14.4) |
 | I001 to I999 | internal errors, including Yan validator failures |
-| I002 | an internal compiler error: a panic caught at a command or request boundary, with its record under `.yan/ice/` (R1242) |
+| I002 | an internal compiler error: a panic caught at a command or request boundary, with its record under `.yan/ice/` (R1244) |
 | I101 | a MIR local, function, string, pinned member or `main` signature that does not exist or does not fit (R1115) |
 | I102 | a MIR function with no entry block, or a terminator naming a block that does not exist (R1116) |
 | I103 | a MIR local read where it is not written on every path from the entry (R1117) |

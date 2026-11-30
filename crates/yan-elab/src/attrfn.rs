@@ -482,7 +482,7 @@ fn check(
     };
     for d in decls {
         match d {
-            DeclOut::Forged => e266(cx, "returned a `Decl` that `std.meta` did not build".into()),
+            DeclOut::Forged => e266(cx, yan_diag::message("attrfn.returned_decl_std", &[])),
             DeclOut::Type(r) => {
                 for d in &r.decls {
                     if let Some(a) = d
@@ -491,13 +491,16 @@ fn check(
                         .find(|a| BUILTIN.contains(&a.name.as_str()) || fns.contains(&a.name))
                     {
                         let what = if fns.contains(&a.name) {
-                            "an attribute function"
+                            &yan_diag::message("attrfn.attribute_function", &[])
                         } else {
-                            "a built-in attribute"
+                            &yan_diag::message("attrfn.built_attribute", &[])
                         };
                         e266(
                             cx,
-                            format!("returned a type carrying `@{}`, {what}", a.name),
+                            yan_diag::message(
+                                "attrfn.returned_type_carrying",
+                                &[("name", &a.name.to_string()), ("what", &what.to_string())],
+                            ),
                         );
                         continue;
                     }
@@ -528,10 +531,7 @@ fn check(
             },
             DeclOut::Impl { tr, ty } => {
                 let (y::Type::Named(tr), y::Type::Named(ty)) = (&tr, &ty) else {
-                    e266(
-                        cx,
-                        "returned a `derived_impl` of a type that is not nominal".into(),
-                    );
+                    e266(cx, yan_diag::message("attrfn.returned_derived_impl", &[]));
                     continue;
                 };
                 out.derives.push((ty.path.join("."), tr.path.join(".")));
@@ -542,8 +542,9 @@ fn check(
     if made.contains(&target) {
         e266(
             cx,
-            format!(
-                "returned an item named `{target}`, which would replace the declaration it is on"
+            yan_diag::message(
+                "attrfn.returned_item_named",
+                &[("target", &target.to_string())],
             ),
         );
     }
@@ -551,8 +552,13 @@ fn check(
         if !(made.contains(ty) || is_type && ty == qualified) {
             e266(
                 cx,
-                format!(
-                    "returned an impl of `{tr}` for `{ty}`, which is neither `{target}` nor a type this call made"
+                yan_diag::message(
+                    "attrfn.returned_impl_which",
+                    &[
+                        ("tr", &tr.to_string()),
+                        ("ty", &ty.to_string()),
+                        ("target", &target.to_string()),
+                    ],
                 ),
             );
         }
@@ -805,7 +811,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                 call,
                 ret,
                 items,
-                callee: format!("attribute function `{f}`"),
+                callee: yan_diag::message("attrfn.attribute_function_2", &[("f", &f.to_string())]),
                 call_errors: true,
                 tparams: tparams(it).to_vec(),
             };
@@ -881,6 +887,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
             }
             let span = a.at;
             it.decorators.push(j::Decorator {
+                span: Default::default(),
                 path: vec!["derive".into()],
                 args: Some(vec![j::Arg {
                     name: None,

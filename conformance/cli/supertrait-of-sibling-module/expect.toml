@@ -1,0 +1,4 @@
+spec = "10.2"
+rows = ["R1241", "R1242"]
+note = "a supertrait list and a bound name a trait of a sibling module by its path: an impl of the trait is accepted when the type implements each supertrait, a bound on the trait satisfies bounds on the sibling module's traits and calls their functions, and `implements` and `TraitInfo.supers` follow them (RFC 0123 D1, #2140 item 2)"
+commands = [["run", "src/main.yn"], ["run", "--backend", "cranelift", "src/main.yn"]]
