@@ -16166,6 +16166,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/reflected_field_access_in_impl.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1171"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n10 20 p\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/numbers/checked_as_in_range.yn",
    "kind": "run",
    "milestone": "M3",
