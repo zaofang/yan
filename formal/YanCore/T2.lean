@@ -1968,4 +1968,121 @@ theorem sim_callFn_fn (h1 : evalArgs p c.args st = .ok vs s) (h2 : builtin c vs 
       callRes_noBec hr.noBec⟩
   · cases h1
 
+/-! ## The simulation: blocks, join points, statements -/
+
+theorem SigRel.noJump (h : SigRel e e') (hj : ∀ k a, e ≠ .jump k a) : ∀ k a, e' ≠ .jump k a := by
+  intro k a e2
+  subst e2
+  cases e <;> simp only [SigRel] at h
+  all_goals first | (obtain ⟨w', h⟩ := h; cases h) | (cases h <;> exact hj _ _ rfl)
+
+/-- A strong error of the copy semantics, simulated: the same signal and related states. -/
+theorem Sim.strong {r' : Res α} (hs : Sim p ρ G (.err e s) r') (hw : e.weak = false) :
+    ∃ t, r' = .err e t ∧ Rel p ρ s t ∧ Mono p ρ G t := by
+  obtain ⟨h1, h2⟩ := hs
+  cases r' with
+  | ok => exact h1.elim
+  | err e' t =>
+    obtain ⟨he, hr⟩ := h1
+    rw [if_neg (by simp [hw])] at hr
+    refine ⟨t, ?_, hr, h2 hw⟩
+    cases e <;> simp only [SigRel, Sig.weak] at he hw <;> first | (subst he; rfl) | cases hw
+
+theorem Sim.okInv {r' : Res α} (hs : Sim p ρ G (.ok a s) r') : ∃ t, r' = .ok a t ∧ Rel p ρ s t ∧ Mono p ρ G t := by
+  obtain ⟨h1, h2⟩ := hs
+  cases r' with
+  | err => exact h1.elim
+  | ok a' t => obtain ⟨rfl, hr⟩ := h1; exact ⟨t, rfl, hr, h2 trivial⟩
+
+theorem sim_execBlock_mk (_ : YanCore.ExecSeq p (blockJps b) st b r) (ih : MSeq p (blockJps b) st b r) :
+    MBlock p st b r := fun ρ G io hp h hc => by
+  obtain ⟨r', h1, hs, hb⟩ := ih ρ G io hp h hc (jpsOk_block b hc)
+  exact ⟨r', .mk (by rw [blockJps_ren]; exact h1), hs, hb⟩
+
+theorem sim_execSeq_nil : MSeq p jps st [] (.ok () st) := fun ρ G _ _ h _ _ =>
+  ⟨_, by simp only [Block.ren]; exact .nil, Sim.ok h Mono.refl, BecOk.of_err fun _ _ _ e => by cases e⟩
+
+theorem sim_execSeq_jp (h1 : s.isJp = true) (_ : YanCore.ExecSeq p jps st ss r) (ih : MSeq p jps st ss r) :
+    MSeq p jps st (s :: ss) r := fun ρ G io hp h hc hj => by
+  simp only [Block.clean, Bool.and_eq_true] at hc
+  obtain ⟨r', h2, hs, hb⟩ := ih ρ G io hp h hc.2 hj
+  exact ⟨r', by simp only [Block.ren]; exact .jp (by rw [isJp_ren]; exact h1) h2, hs, hb⟩
+
+theorem sim_execSeq_ok (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.ok () s1))
+    (_ : YanCore.ExecSeq p jps s1 ss r) (ih1 : MStmt p st s (.ok () s1)) (ih2 : MSeq p jps s1 ss r) :
+    MSeq p jps st (s :: ss) r := fun ρ G io hp h hc hj => by
+  simp only [Block.clean, Bool.and_eq_true] at hc
+  obtain ⟨r1, h2, hs1, -⟩ := ih1 ρ G io hp h hc.1
+  obtain ⟨t, rfl, hr, hm⟩ := hs1.okInv
+  obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t io hp hr hc.2 hj
+  exact ⟨r', by simp only [Block.ren]; exact .ok (by rw [isJp_ren]; exact h1) h2 h3, hs.mono hm, hb⟩
+
+theorem sim_execSeq_err (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.err e s1))
+    (h3 : ∀ k a, e ≠ .jump k a) (ih : MStmt p st s (.err e s1)) :
+    MSeq p jps st (s :: ss) (.err e s1) := fun ρ G io hp h hc hj => by
+  simp only [Block.clean, Bool.and_eq_true] at hc
+  obtain ⟨r1, h2, hs, hb⟩ := ih ρ G io hp h hc.1
+  cases r1 with
+  | ok => exact hs.1.elim
+  | err e' t =>
+    exact ⟨_, by simp only [Block.ren]; exact .err (by rw [isJp_ren]; exact h1) h2 (SigRel.noJump hs.1.1 h3),
+      hs, hb⟩
+
+theorem sim_execSeq_jumpOk (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.err (.jump k args) s1))
+    (_ : YanCore.RunJp p jps s1 k args (.ok () s2)) (_ : YanCore.ExecSeq p jps s2 ss r)
+    (ih1 : MStmt p st s (.err (.jump k args) s1)) (ih2 : MJp p jps s1 k args (.ok () s2))
+    (ih3 : MSeq p jps s2 ss r) : MSeq p jps st (s :: ss) r := fun ρ G io hp h hc hj => by
+  simp only [Block.clean, Bool.and_eq_true] at hc
+  obtain ⟨r1, h2, hs1, -⟩ := ih1 ρ G io hp h hc.1
+  obtain ⟨t1, rfl, hr1, hm1⟩ := hs1.strong rfl
+  obtain ⟨r2, h3, hs2, -⟩ := ih2 ρ t1 io hp hr1 hj
+  obtain ⟨t2, rfl, hr2, hm2⟩ := hs2.okInv
+  obtain ⟨r', h4, hs, hb⟩ := ih3 ρ t2 io hp hr2 hc.2 hj
+  exact ⟨r', by simp only [Block.ren]; exact .jumpOk (by rw [isJp_ren]; exact h1) h2 h3 h4,
+    hs.mono (hm1.trans hm2), hb⟩
+
+theorem sim_execSeq_jumpErr (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.err (.jump k args) s1))
+    (_ : YanCore.RunJp p jps s1 k args (.err e s2))
+    (ih1 : MStmt p st s (.err (.jump k args) s1)) (ih2 : MJp p jps s1 k args (.err e s2)) :
+    MSeq p jps st (s :: ss) (.err e s2) := fun ρ G io hp h hc hj => by
+  simp only [Block.clean, Bool.and_eq_true] at hc
+  obtain ⟨r1, h2, hs1, -⟩ := ih1 ρ G io hp h hc.1
+  obtain ⟨t1, rfl, hr1, hm1⟩ := hs1.strong rfl
+  obtain ⟨r2, h3, hs2, hb⟩ := ih2 ρ t1 io hp hr1 hj
+  cases r2 with
+  | ok => exact hs2.1.elim
+  | err =>
+    exact ⟨_, by simp only [Block.ren]; exact .jumpErr (by rw [isJp_ren]; exact h1) h2 h3,
+      hs2.mono hm1, hb⟩
+
+theorem sim_runJp_unknown (h1 : jps.lookup k = none) : MJp p jps st k args (.err (.jump k args) st) :=
+  fun ρ G io _ h _ => ⟨_, .unknown (by rw [lookup_jpsRen, h1]; rfl), Sim.err h Mono.refl,
+    BecOk.of_err fun _ _ _ e => by cases e⟩
+
+theorem bind_rel {ps : List String} (hp : Good p) (h : Rel p ρ st G) (hn : ∀ x ∈ ps, p.nul x = false) (args : List Value) :
+    Rel p ρ (bindSt (ps.zip args) st) (bindSt ((ps.map (rn p ρ)).zip args) G) ∧
+      Mono p ρ G (bindSt ((ps.map (rn p ρ)).zip args) G) := by
+  have hb : ∀ b ∈ ps.zip args, p.nul b.1 = false := fun b hb => hn _ (List.of_mem_zip hb).1
+  rw [← renB_zip]
+  exact ⟨h.bindEnv hp _ hb, Mono.bindEnv _ h.inv hb⟩
+
+theorem sim_runJp_done (h1 : jps.lookup k = some (ps, body))
+    (_ : YanCore.ExecBlock p (bindSt (ps.zip args) st) body r) (h3 : r.jump? = none)
+    (ih : MBlock p (bindSt (ps.zip args) st) body r) : MJp p jps st k args r := fun ρ G io hp h hj => by
+  obtain ⟨hn, hc⟩ := hj k ps body h1
+  obtain ⟨hr, hm⟩ := bind_rel hp h hn args
+  obtain ⟨r', h2, hs, hb⟩ := ih ρ _ io hp hr hc
+  exact ⟨r', .done (by rw [lookup_jpsRen, h1]; rfl) h2 (by rw [← hs.1.jump, h3]), hs.mono hm, hb⟩
+
+theorem sim_runJp_jump (h1 : jps.lookup k = some (ps, body))
+    (_ : YanCore.ExecBlock p (bindSt (ps.zip args) st) body (.err (.jump k' a') s))
+    (_ : YanCore.RunJp p jps s k' a' r) (ih1 : MBlock p (bindSt (ps.zip args) st) body (.err (.jump k' a') s))
+    (ih2 : MJp p jps s k' a' r) : MJp p jps st k args r := fun ρ G io hp h hj => by
+  obtain ⟨hn, hc⟩ := hj k ps body h1
+  obtain ⟨hr, hm⟩ := bind_rel hp h hn args
+  obtain ⟨r1, h2, hs1, -⟩ := ih1 ρ _ io hp hr hc
+  obtain ⟨t, rfl, hr1, hm1⟩ := hs1.strong rfl
+  obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t io hp hr1 hj
+  exact ⟨r', .jump (by rw [lookup_jpsRen, h1]; rfl) h2 h3, hs.mono (hm.trans hm1), hb⟩
+
 end YanCore.Ref
