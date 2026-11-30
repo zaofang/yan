@@ -1105,10 +1105,16 @@ impl<'a> Parser<'a> {
                 } else {
                     self.ty()?
                 };
+                let default = if self.eat_p("=") {
+                    Some(Box::new(self.expr()?))
+                } else {
+                    None
+                };
                 params.push(XParam::Typed {
                     name: pname,
                     callback,
                     ty,
+                    default,
                 });
             }
             if !self.eat_p(",") {
