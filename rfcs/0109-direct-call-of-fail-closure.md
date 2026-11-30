@@ -1,8 +1,8 @@
 # 0109: A direct call of a failing closure
 
-- Status: draft
+- Status: accepted
 - Research: none; found under #2067 (item 3, surfaces)
-- Rows: filled in when accepted
+- Rows: pending
 
 ## Summary
 
@@ -20,8 +20,8 @@ Options weighed:
 2. Keep E201: a failing closure may only be handled by passing it to a higher-order function, as R1173 says. No spec change, but the same body handled through a wrapper function works and called directly does not, with no reason a user can see.
 3. Allow `?` only. Propagation works, handling does not, and a failing closure is the one fallible call that cannot be handled in place.
 
-- Decision: (lead's answer, date)
-- Row: (R number once accepted)
+- Decision: accepted as recommended (Antonio, "Accept everything", message cmsg_014jqsmRQfVdtFkGwF8cBScEVAFTMN4xkv9hyiNT6k3ajE, 2026-11-30)
+- Row: pending
 
 ### D2: the failure type of a closure value
 
@@ -33,8 +33,8 @@ Options weighed:
 2. Always the enclosing function's `fail` (today's behavior for `?` inside the closure, #2064 option 1 replaced it for the higher-order call). A handled call in a function without `fail` stays refused; this is the hole #2067 item 1 closed for one shape only.
 3. Always written, never inferred. Safe and explicit, but contradicts "A non-escaping closure argument may use `?`" with no annotation needed.
 
-- Decision: (lead's answer, date)
-- Row: (R number once accepted)
+- Decision: accepted as recommended (Antonio, "Accept everything", message cmsg_014jqsmRQfVdtFkGwF8cBScEVAFTMN4xkv9hyiNT6k3ajE, 2026-11-30)
+- Row: pending
 
 ### D3: relation to R1173
 
@@ -45,8 +45,8 @@ Options weighed:
 1. State D1 and R1173 as two views of one rule in 4.6 (recommended). The reader finds one description of where a closure's failure goes.
 2. Leave R1173 and add D1 as an unrelated sentence. Smaller edit, but the two rules can drift.
 
-- Decision: (lead's answer, date)
-- Row: (R number once accepted)
+- Decision: accepted as recommended (Antonio, "Accept everything", message cmsg_014jqsmRQfVdtFkGwF8cBScEVAFTMN4xkv9hyiNT6k3ajE, 2026-11-30)
+- Row: pending
 
 ## Spec changes
 

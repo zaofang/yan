@@ -222,6 +222,39 @@ pub(crate) fn site(it: &j::Item, cx: &Cx) -> Option<Site> {
     cx.derive_sites.contains(&site).then_some(site)
 }
 
+/// R1184: what an unrolled iteration reports that not every iteration reports comes from that
+/// field's type, so it is reported at the field's type annotation. What every iteration reports
+/// is the body's own mistake and stays for `resite`. The ranges are each iteration's diagnostics.
+pub(crate) fn at_fields(rounds: &[(Option<Span>, std::ops::Range<usize>)], cx: &mut Cx) {
+    if cx.site.is_none() || rounds.len() < 2 {
+        return;
+    }
+    let key = |d: &yan_diag::Diagnostic| (d.code.clone(), d.message.clone(), d.span);
+    let keys: Vec<Vec<_>> = rounds
+        .iter()
+        .map(|(_, r)| cx.diags[r.clone()].iter().map(key).collect())
+        .collect();
+    for (k, (ty, range)) in rounds.iter().enumerate() {
+        let Some(ty) = *ty else { continue };
+        for (n, i) in range.clone().enumerate() {
+            if keys.iter().all(|ks| ks.contains(&keys[k][n])) {
+                continue;
+            }
+            let quote = cx.text(ty).to_owned();
+            let d = &mut cx.diags[i];
+            if d.span.line < crate::package::PULLED {
+                d.labels.push(yan_diag::Label {
+                    span: d.span,
+                    text: "in the `derived` block".into(),
+                });
+            }
+            d.span = ty;
+            d.quote = quote;
+            cx.field_sites.insert(ty);
+        }
+    }
+}
+
 /// D4: each diagnostic from `start` on was found in the impl of the derive being elaborated, so
 /// it is reported at the derive, with where in the `derived` block it arose as a label.
 pub(crate) fn resite(start: usize, cx: &mut Cx) {
@@ -230,7 +263,7 @@ pub(crate) fn resite(start: usize, cx: &mut Cx) {
     };
     let quote = cx.text(at).to_owned();
     for d in &mut cx.diags[start..] {
-        if d.span != at {
+        if d.span != at && !cx.field_sites.contains(&d.span) {
             // A block of another module has no position in this file.
             if d.span.line < crate::package::PULLED {
                 d.labels.push(yan_diag::Label {

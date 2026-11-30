@@ -14698,12 +14698,17 @@
    "expect": [
     {
      "code": "E201",
-     "line": 24,
-     "col": 13
+     "line": 26,
+     "col": 31
+    },
+    {
+     "code": "E201",
+     "line": 26,
+     "col": 42
     },
     {
      "code": "E220",
-     "line": 27,
+     "line": 28,
      "col": 9
     }
    ]
@@ -16383,6 +16388,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/implements_param.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1190"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "T yes no | U no yes | V yes yes\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/info_field_vis.yn",
    "kind": "run",
    "milestone": "M3",
@@ -16425,6 +16445,21 @@
    "flags": [],
    "expect": [],
    "stdout": "param T type 0 param U type 0 builtin List\nparam T type 0\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/param_info_bounds.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1178"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "T 0 | U 2 Named Sized\nT 1 Named\n3\n",
    "exit": 0
   },
   {
@@ -17921,6 +17956,21 @@
    ],
    "rows": [
     "R1173"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/union_type_argument.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1188"
    ],
    "flags": [],
    "expect": [],
@@ -20862,6 +20912,29 @@
    }
   },
   {
+   "path": "pkg/e294_attribute_reads_its_own_module",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1187"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R1187",
+    "note": "the list of a module holds what its attribute functions add, so an application in shapes whose function reaches info of shapes depends on itself: E294 at the application, never a partial list",
+    "command": [
+     "check"
+    ],
+    "code": "E294",
+    "at": "src/shapes.yn:1:1"
+   }
+  },
+  {
    "path": "pkg/e314_dep_lib_missing_from_intermediate_ceiling",
    "kind": "pkg",
    "milestone": "M1",
@@ -21646,6 +21719,27 @@
     "spec": "17.3",
     "rows": "R1177",
     "note": "an alias is not a declaration, so a module lists it in aliases and not in items: a type alias with its target type, a pub use of an item with the subject of that item, a pub use of a module with a Module handle; a facade of pub use lines has no items and reflects through its aliases",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
+   "path": "pkg/module_info_lists_generated_items",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1187"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.3",
+    "rows": "R1187",
+    "note": "info of a module lists the module as checked: the constant and the newtype that attribute functions add beside shapes.Rect are items like the written ones, each with the visibility of its declaration, so the ones added beside a private record are listed in the module itself only",
     "command": [
      "check"
     ]
