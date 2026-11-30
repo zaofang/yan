@@ -545,6 +545,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1212 | a bound on a trait satisfies a bound on each trait it reaches through supertraits, E221 otherwise, and a value of the bounded parameter calls the functions of those traits (RFC 0112 D1) | 10.2 |
 | R1213 | a trait that reaches itself through its supertraits, directly or through another trait, is E297 at each trait of the cycle (RFC 0112 D1) | 10.2, 25 |
 | R1214 | `implements(p, Tr)` of `std.meta` for a parameter handle is also true when one of the parameter's bounds reaches `Tr` through supertraits; `info(p).bounds` lists the written bounds only, and `TraitInfo.supers` lists the supertraits a trait lists, in written order (RFC 0112 D1) | 10.4, 17.3 |
+| R1218 | `record_type` and `sum_type` given a `params` list with a `Nat()` parameter handle declare a generic type with that `Nat` parameter at that position; `Dim` stays refused (RFC 0118 D1, #2023 item 25) | 17.3 |
+| R1219 | `info` of an instance lists one entry of `params` per declared parameter in declaration order, a `Nat` argument a handle whose `info` is `Literal(value: int)`, and substitutes every argument into the field types (RFC 0118 D2, #2023 item 26) | 17.3 |
+| R1220 | a type argument where the declaration takes a `Nat`, or a `Nat` where it takes a type, is E342 at the use (RFC 0118 D3, #2023 item 22) | 10.1, 25 |
 
 <!-- /rows -->
 

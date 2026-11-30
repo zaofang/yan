@@ -141,3 +141,4 @@ conformance case in the same PR set.
 | [0115](0115-written-impl-conformance.md) | A written impl against its trait: defaults and conformance | accepted | pending |
 | [0116](0116-self-as-a-type-expression.md) | `Self` as a type expression | accepted | pending |
 | [0117](0117-stage-for-over-stage0-sequences.md) | `#for` over a stage-0 sequence | accepted | pending |
+| [0118](0118-nat-parameters-in-reflection.md) | `Nat` parameters in reflection and kind mismatches | accepted | pending |

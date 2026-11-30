@@ -2691,3 +2691,18 @@ sections = "10.2, 25"
 rows = "R1214"
 topic = "`implements(p, Tr)` of `std.meta` for a parameter handle is also true when one of the parameter's bounds reaches `Tr` through supertraits; `info(p).bounds` lists the written bounds only, and `TraitInfo.supers` lists the supertraits a trait lists, in written order (RFC 0112 D1)"
 sections = "10.4, 17.3"
+
+[[entry]]
+rows = "R1218"
+topic = "`record_type` and `sum_type` given a `params` list with a `Nat()` parameter handle declare a generic type with that `Nat` parameter at that position; `Dim` stays refused (RFC 0118 D1, #2023 item 25)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1219"
+topic = "`info` of an instance lists one entry of `params` per declared parameter in declaration order, a `Nat` argument a handle whose `info` is `Literal(value: int)`, and substitutes every argument into the field types (RFC 0118 D2, #2023 item 26)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1220"
+topic = "a type argument where the declaration takes a `Nat`, or a `Nat` where it takes a type, is E342 at the use (RFC 0118 D3, #2023 item 22)"
+sections = "10.1, 25"
