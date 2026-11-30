@@ -2398,4 +2398,88 @@ theorem sim_afterBody_abort (h1 : s.plain = true) : MAfter p saved f (some s) st
   | none => exact hsig.elim
   | some e' => exact ⟨_, .abort (hsig.plain h1), abort_call hf hconv ho hsig hst⟩
 
+/-! ## The theorem -/
+
+theorem sim_invokeLoop (h : YanCore.InvokeLoop p saved f args st r) : MInvoke p saved f args st r :=
+  YanCore.InvokeLoop.rec
+    (motive_1 := fun p saved f args st r _ => MInvoke p saved f args st r)
+    (motive_2 := fun p saved f sig st r _ => MAfter p saved f sig st r)
+    (motive_3 := fun p st rs r _ => MCheck p st rs r)
+    (motive_4 := fun p st c r _ => MCall p st c r)
+    (motive_5 := fun p st rhs r _ => MRhs p st rhs r)
+    (motive_6 := fun p st b r _ => MBlock p st b r)
+    (motive_7 := fun p jps st ss r _ => MSeq p jps st ss r)
+    (motive_8 := fun p jps st k args r _ => MJp p jps st k args r)
+    (motive_9 := fun p st s r _ => MStmt p st s r)
+    (motive_10 := fun p st l body r _ => MLoop p st l body r)
+    (motive_11 := fun p st bs r _ => MPar p st bs r)
+    sim_invokeLoop_requiresErr sim_invokeLoop_body
+    sim_afterBody_become sim_afterBody_becomeUnknown sim_afterBody_ret sim_afterBody_abort
+    sim_checkAll_nil sim_checkAll_err sim_checkAll_notBool sim_checkAll_false sim_checkAll_true
+    sim_callFn_argsErr sim_callFn_builtin sim_callFn_unknown sim_callFn_fn
+    sim_evalRhs_call sim_evalRhs_prop sim_evalRhs_try sim_evalRhs_simple
+    sim_execBlock_mk
+    sim_execSeq_nil sim_execSeq_jp sim_execSeq_ok sim_execSeq_err sim_execSeq_jumpOk sim_execSeq_jumpErr
+    sim_runJp_unknown sim_runJp_done sim_runJp_jump
+    sim_execStmt_let sim_execStmt_assign sim_execStmt_ifErr sim_execStmt_ifTrue sim_execStmt_ifFalse
+    sim_execStmt_matchErr sim_execStmt_matchArm sim_execStmt_matchNone sim_execStmt_loop sim_execStmt_par
+    sim_execStmt_assert sim_execStmt_rhs sim_execStmt_simple
+    sim_loopIter_again sim_loopIter_exit sim_loopIter_err
+    sim_execPar_nil sim_execPar_err sim_execPar_ok
+    h
+
+/-- Two runs agree: the same outcome and output, where two `unsupported` outcomes agree whatever
+they name. -/
+def OutcomeRel : Outcome × Array String → Outcome × Array String → Prop
+  | (.unsupported _, out), (.unsupported _, out') => out' = out
+  | o, o' => o' = o
+
+theorem OutcomeRel.refl (o : Outcome × Array String) : OutcomeRel o o := by
+  obtain ⟨o, out⟩ := o; cases o <;> simp [OutcomeRel]
+
+theorem outcome_rel (h : CallRel saved tgt G r r') : OutcomeRel (outcome r) (outcome r') := by
+  cases r with
+  | ok a s =>
+    obtain ⟨v, outs⟩ := a
+    cases r' with
+    | ok v' G' => obtain ⟨-, -, ho, -⟩ := h; simp [outcome, OutcomeRel, ho]
+    | err => exact h.elim
+  | err e s =>
+    cases r' with
+    | ok => exact h.elim
+    | err e' G' =>
+      obtain ⟨ho, h⟩ := h
+      cases hw : e.weak
+      · rw [if_neg (by simp [hw])] at h
+        obtain ⟨v, outs, rfl, rfl, -⟩ := h
+        simp [outcome, OutcomeRel, ho]
+      · rw [if_pos hw] at h
+        cases e <;> simp only [Sig.weak, reduceCtorEq] at hw <;> simp only [SigRel] at h <;>
+          first | (obtain ⟨w, rfl⟩ := h; simp [outcome, OutcomeRel, ho]) | (subst h; simp [outcome, OutcomeRel, ho])
+
+theorem all2_none {R : α → Option String → Prop} (h : ∀ a, R a none) :
+    ∀ (l : List α) (ps : List Param), l.length = ps.length → All2 R l (ps.map fun _ => none)
+  | [], [], _ => trivial
+  | a :: l, _ :: ps, hl => ⟨h a, all2_none h l ps (by simpa using hl)⟩
+  | [], _ :: _, hl | _ :: _, [], hl => by simp at hl
+
+theorem tgtOk_main (f : Fn) : TgtOk f (mainArgs f) (f.params.map fun _ => none) {} where
+  conv := all2_none (fun _ e => absurd e (by simp)) f.params f.params rfl
+  val := all2_none (fun _ _ e => by cases e) (mainArgs f) f.params (by simp [mainArgs])
+  nodup := by
+    have : (f.params.map fun _ => (none : Option String)).filterMap id = [] :=
+      List.filterMap_eq_nil_iff.2 fun a ha => by obtain ⟨_, _, rfl⟩ := List.mem_map.1 ha; rfl
+    rw [this]; exact List.nodup_nil
+
+theorem clean_empty : Clean ({} : St) := fun z h => by simp at h
+
+/-- T2: a run of a clean module under copy-in, copy-out is a run under the reference semantics
+with the same outcome and output. -/
+theorem t2 (hp : Good (Prog.ofModule m)) (h : YanCore.RunsTo m o) : ∃ o', RunsTo m o' ∧ OutcomeRel o o' := by
+  cases h with
+  | noMain hf => exact ⟨_, .noMain hf, OutcomeRel.refl _⟩
+  | main hf h =>
+    obtain ⟨r', h', hr⟩ := sim_invokeLoop h _ {} hp (hp.fns _ _ hf) (tgtOk_main _) clean_empty rfl
+    exact ⟨_, .main hf h', outcome_rel hr⟩
+
 end YanCore.Ref
