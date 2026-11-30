@@ -29,6 +29,9 @@ impl Scalar {
 #[derive(Clone, Debug)]
 pub struct ExternFn {
     pub link: String,
+    /// The C symbol: the declared name, without the module path that a package link qualifies a
+    /// copied declaration with (`ffi.c.abs` binds `abs`).
+    pub symbol: String,
     pub params: Vec<Scalar>,
     /// `None` for a function with no result.
     pub ret: Option<Scalar>,
@@ -99,9 +102,11 @@ pub fn collect(m: &y::Module) -> HashMap<String, Result<ExternFn, String>> {
             else {
                 continue;
             };
+            let symbol = name.rsplit('.').next().unwrap_or(name);
             out.insert(
                 name.clone(),
-                signature(x, params, *variadic, ret).map_err(|m| format!("{m} in native code")),
+                signature(x, symbol, params, *variadic, ret)
+                    .map_err(|m| format!("{m} in native code")),
             );
         }
     }
@@ -110,6 +115,7 @@ pub fn collect(m: &y::Module) -> HashMap<String, Result<ExternFn, String>> {
 
 fn signature(
     x: &y::Extern,
+    symbol: &str,
     params: &[y::XParam],
     variadic: bool,
     ret: &y::Type,
@@ -138,7 +144,34 @@ fn signature(
     };
     Ok(ExternFn {
         link: x.link.clone().unwrap_or_else(|| x.lib.clone()),
+        symbol: symbol.to_owned(),
         params: ps,
         ret,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copied_declaration_binds_its_declared_symbol() {
+        let src = "module m\n\nunsafe extern \"C\" lib libc link \"c\" {\n    unsafe fn abs(x: i32) -> i32\n}\n";
+        let (m, d) = yan_core::parse("m.yir", src);
+        let mut m = m.unwrap_or_else(|| panic!("{d:?}"));
+        let own = collect(&m);
+        let abs = own["abs"].as_ref().expect("callable");
+        assert_eq!((abs.symbol.as_str(), abs.link.as_str()), ("abs", "c"));
+        // The package linker names a copy from module `ffi.c` by its qualified name.
+        let y::ItemKind::Extern(x) = &mut m.items[0].kind else {
+            panic!("an extern block");
+        };
+        let y::XItem::Fn { name, .. } = &mut x.items[0] else {
+            panic!("an extern function");
+        };
+        *name = "ffi.c.abs".into();
+        let copied = collect(&m);
+        let abs = copied["ffi.c.abs"].as_ref().expect("callable");
+        assert_eq!((abs.symbol.as_str(), abs.link.as_str()), ("abs", "c"));
+    }
 }

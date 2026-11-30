@@ -57,7 +57,10 @@ fn safe_funcs(p: &Program) -> Vec<bool> {
                     b.insts.iter().all(ok_inst)
                         && !matches!(
                             b.term,
-                            Term::Par { .. } | Term::Suspend { .. } | Term::TaskEnd
+                            Term::Par { .. }
+                                | Term::Suspend { .. }
+                                | Term::TaskEnd
+                                | Term::TailCallIndirect { .. }
                         )
                 })
         })

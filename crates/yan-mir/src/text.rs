@@ -280,6 +280,20 @@ impl Display for Term {
                 operands(f, args)?;
                 f.write_char(')')
             }
+            Term::TailCallIndirect {
+                code,
+                args,
+                params,
+                ret,
+            } => {
+                write!(f, "tailcall_indirect {code}(")?;
+                operands(f, args)?;
+                f.write_str(") : (")?;
+                tys(f, params)?;
+                f.write_str(") -> (")?;
+                tys(f, ret)?;
+                f.write_char(')')
+            }
             Term::Panic(kind) => {
                 f.write_str("panic ")?;
                 quoted(f, kind)
@@ -627,6 +641,24 @@ bb0:
             ret: vec![Ty::Bool],
         };
         assert_eq!(i.to_string(), "%2 = call_indirect %1(4) : (i64) -> (bool)");
+    }
+
+    #[test]
+    fn become_of_a_closure_is_an_indirect_tail_call() {
+        let src = "module t\nfn tail(let f: Fn(let i64) -> i64, let x: i64) -> i64 {\n\
+                   become f(let x)\n}\nfn main() -> Unit {\n\
+                   let g: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {\n ret v\n }\n\
+                   let r: i64 = tail(let g, let 1)\n ret ()\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let p = crate::lower(&m.unwrap()).expect("lowers");
+        let text = p.to_string();
+        assert!(
+            text.contains("tailcall_indirect %0(%1, %2) : (ptr, i64) -> (i64)"),
+            "{text}"
+        );
+        assert_eq!(Program::parse(&text).expect("parses"), p);
+        assert_eq!(p.validate(crate::Form::Backend), Vec::new());
     }
 
     #[test]

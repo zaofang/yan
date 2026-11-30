@@ -999,7 +999,10 @@ pub fn elaborate_pkg(
         .filter(|it| kernel::is_kernel(it))
         .map(|it| it.kind.name())
         .collect();
+    let module_ffi = cx.ffi;
+    // An item copied from an `ffi` module is elaborated as ffi code (12).
     for it in &m.items {
+        cx.ffi = module_ffi || cx.links.copied_from_ffi(it);
         let start = cx.diags.len();
         cx.site = derived::site(it, &cx);
         let checked = if kernel::is_kernel(it) {
@@ -1105,6 +1108,7 @@ pub fn elaborate_pkg(
             });
         }
     }
+    cx.ffi = module_ffi;
     profile::check(&m.items, profile.as_deref(), &mut cx);
     exports::duplicates(&m.items, &mut cx);
     exports::library_error(&m.items, &mut cx);
@@ -1282,7 +1286,10 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             })
             .collect()
     };
+    let module_ffi = cx.ffi;
+    // An item copied from an `ffi` module is elaborated as ffi code (12).
     for it in &m.items {
+        cx.ffi = module_ffi || cx.links.copied_from_ffi(it);
         match &it.kind {
             j::ItemKind::Record(c) => {
                 let outer = g.scope.borrow().len();
@@ -1387,8 +1394,10 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             _ => {}
         }
     }
+    cx.ffi = module_ffi;
     let mut first = HashMap::new();
     for it in &m.items {
+        cx.ffi = module_ffi || cx.links.copied_from_ffi(it);
         match &it.kind {
             j::ItemKind::Func(f)
                 if g.fns.contains_key(&f.name) || g.free_subs.contains_key(&f.name) =>
@@ -1505,6 +1514,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             _ => {}
         }
     }
+    cx.ffi = module_ffi;
     let mut heads: Vec<genimpl::Head> = Vec::new();
     for it in &m.items {
         if let j::ItemKind::Impl(i) = &it.kind
