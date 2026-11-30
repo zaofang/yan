@@ -62,9 +62,6 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
         let j::ItemKind::Impl(i) = &mut it.kind else {
             continue;
         };
-        if i.header {
-            continue;
-        }
         let Some(tr) = i.trait_.last() else { continue };
         let unsafe_trait = traits
             .get(tr)
@@ -320,14 +317,16 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
             );
         }
     }
-    if let j::Type::Named { path, args } = &i.for_ty
-        && let ([name], []) = (path.as_slice(), args.as_slice())
+    if let j::Type::Named { path, .. } = &i.for_ty
+        && let [name] = path.as_slice()
     {
-        let name = name.clone();
+        // `Self` as an expression is the for-type with its arguments, as in a derived impl.
+        let this = crate::attrfn::type_expr(&i.for_ty, at)
+            .map_or(j::ExprKind::Name(name.clone()), |e| e.kind);
         for (_, s) in &t.sigs {
             if s.body.is_some() && i.fns.iter().all(|(_, f)| f.name != s.name) {
                 let mut f = subst(s, i, t, true);
-                derived::bind_self(&mut f, &j::ExprKind::Name(name.clone()));
+                derived::bind_self(&mut f, &this);
                 i.fns.push((Vec::new(), f));
             }
         }

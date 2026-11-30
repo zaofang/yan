@@ -607,6 +607,9 @@ impl Printer {
             Rhs::Dyn { copy, place: p } => {
                 format!("dyn {} {}", if *copy { "copy" } else { "move" }, place(p))
             }
+            Rhs::Widen { copy, place: p } => {
+                format!("widen {} {}", if *copy { "copy" } else { "move" }, place(p))
+            }
             Rhs::Rest { root, moved } => {
                 let paths: Vec<String> = moved.iter().map(|p| p.join(".")).collect();
                 format!("rest {root} except {}", paths.join(", "))

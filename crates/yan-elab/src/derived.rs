@@ -220,7 +220,6 @@ fn impl_of(
             assoc: Vec::new(),
             fns,
             subs: Vec::new(),
-            header: false,
         }),
         span: at,
         name_span: at,

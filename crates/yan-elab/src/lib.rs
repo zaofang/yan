@@ -40,6 +40,7 @@ mod profile;
 mod reflect;
 mod reify;
 mod s0caps;
+mod s0impls;
 mod session;
 mod spin;
 mod stage0;
@@ -385,6 +386,8 @@ pub(crate) struct Globals {
     pub kernels: HashMap<String, kernel::Grid>,
     /// The std sum types in scope.
     pub std_sums: std::collections::HashSet<String>,
+    /// The records marked `@newtype`, whose one field `widen` unwraps (R1266).
+    pub newtypes: HashSet<String>,
     /// Functions called from a `test_` function (E601).
     pub tested: HashSet<String>,
     /// Each trait's methods, with `Self` as a type parameter.
@@ -1368,6 +1371,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             },
             j::ItemKind::Record(c) => {
                 g.records.insert(c.name.clone(), Vec::new());
+                if it.decorators.iter().any(|d| d.path == ["newtype"]) {
+                    g.newtypes.insert(c.name.clone());
+                }
                 if !c.tparams.is_empty() {
                     let ps = plain_tparams(&c.tparams, None).map_err(|u| u.at(it.span))?;
                     g.declare_tparams(&c.name, ps, value_kinds(&c.tparams));

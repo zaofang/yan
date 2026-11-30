@@ -36,4 +36,4 @@ reason = "RFC 0150: `Global`, the `alloc` capability interface, `try_` collectio
 case = "conformance/yag/pass/types/widen_newtype_list.yag"
 executor = "interp"
 issue = "#2311"
-reason = "`widen()` (R1266) is not implemented; fails loud (E200)."
+reason = "`widen()` works; the case calls `print` without `uses io` (E301), a case fix the lead owns (#2389)."
