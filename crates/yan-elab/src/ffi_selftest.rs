@@ -59,7 +59,7 @@ fn a_bound_count_is_declared_once_and_never_passed() {
     assert_eq!(yan_core::print(&again.expect("parses")), text);
 }
 
-/// Every misuse of a count binding is the one code `E9XX` (numbered with its row later).
+/// Every misuse of a count binding is the one code `E919` (numbered with its row later).
 #[test]
 fn misused_count_bindings_are_e9xx() {
     let one = |decl: &str, body: &str, want: &str| {
@@ -67,7 +67,7 @@ fn misused_count_bindings_are_e9xx() {
             format!("unsafe extern \"C\" lib c link \"c\"\n  {decl}\n\nmain() uses c =\n{body}");
         let d = codes(&src);
         assert_eq!(d.len(), 1, "{decl}: {d:?}");
-        assert_eq!(d[0].0, "E9XX", "{decl}: {d:?}");
+        assert_eq!(d[0].0, "E919", "{decl}: {d:?}");
         assert!(d[0].1.contains(want), "{decl}: {d:?}");
     };
     let quiet = "  ()\n";

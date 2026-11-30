@@ -570,6 +570,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1231 | an impl with parameters is checked once under its bounds, a method body asking of a parameter only what its bounds give, and is monomorphized per instantiation (RFC 0114 D4) | 10.2 |
 | R1239 | a method of an impl or of a `derived` block may carry `@inline` and `@deprecated` with the meaning each has on a function: a call of a `@deprecated` method is W815 naming `Type.method`, and a `derived` definition carries its attributes into every impl the block produces (RFC 0111 D1, D3) | 10.2 |
 | R1240 | any other attribute on a method of an impl or of a `derived` block is E295 at the attribute, never dropped silently (RFC 0111 D2) | 10.2 |
+| R1241 | a `View` or `MutView` parameter of an extern item crosses as a pointer to its first element; a parameter whose default is `len(v, ...)` of view parameters of the item is a bound count of a C integer type, filled at the call with the views' common length; unequal lengths panic with `contract` and a length out of the count's range with `conversion`, before the call; a view with no bound count is a bare pointer (RFC 0121 D1, D3) | 12.1, 12.5, 15.2, 3 |
+| R1242 | a default on an extern parameter other than a bound count, a `len` of anything but a view parameter of the item, a bound count of a non-integer type, a view bound by two counts, and a bound count written at a call are E919 (RFC 0121 D1) | 12.1 |
+| R1243 | an out-parameter of an extern item is a `MutView[T]` with no bound count passed as `&a` of a one-element array; C's writes are in `a` after the call on every backend, and yan-machine's host table stays closed (RFC 0121 D2) | 12.5 |
 
 <!-- /rows -->
 

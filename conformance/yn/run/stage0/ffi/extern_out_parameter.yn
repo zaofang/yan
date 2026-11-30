@@ -1,0 +1,26 @@
+-- spec: 12.5
+-- rows: R1243
+-- note: an out-parameter is a `MutView` with no bound count, passed as `&a` of a one-element array; C's write is in `a` after the call
+-- stdout:
+-- 42
+-- 2
+-- 0
+-- True
+
+unsafe extern "C" lib c link "c"
+  unsafe strdup(s: CStr) -> Ptr[c_char]
+  unsafe free(p: Ptr[c_char])
+  unsafe strtol(s: Ptr[c_char], end: MutView[Ptr[c_char]], base: c_int) -> c_long
+  unsafe pipe(fds: MutView[c_int]) -> c_int
+  unsafe close(fd: c_int) -> c_int
+
+main() uses io, c =
+  unsafe
+    let p = strdup(c"42abc")
+    var end = [ptr.without_provenance[c_char](0)]
+    io.print("\(strtol(p, &end, 10))")
+    io.print("\(ptr.addr(end[0]) - ptr.addr(p))")
+    free(p)
+    var fds: List[c_int] = [-1, -1]
+    io.print("\(pipe(&fds))")
+    io.print("\(fds[0] >= 0 and fds[1] >= 0 and close(fds[0]) + close(fds[1]) == 0)")

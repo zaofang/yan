@@ -144,3 +144,4 @@ conformance case in the same PR set.
 | [0118](0118-nat-parameters-in-reflection.md) | `Nat` parameters in reflection and kind mismatches | accepted | pending |
 | [0119](0119-writing-a-moved-out-field.md) | Writing a field back after it was moved out | accepted | pending |
 | [0120](0120-documentation-first.md) | Documentation first: every declaration documentable, one doc index, docs on hover | accepted | pending |
+| [0121](0121-extern-views-across-the-c-boundary.md) | Extern views across the C boundary | accepted | pending |

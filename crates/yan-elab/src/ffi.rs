@@ -309,9 +309,8 @@ fn xparam(p: &j::XParam, s: &P) -> y::XParam {
     }
 }
 
-/// The code of a misused count binding (12.5, #2191 D1). A placeholder until the row is
-/// numbered: the constant, the `messages.toml` keys and the tests carry it.
-pub(crate) const E_COUNT: &str = "E9XX";
+/// The code of a misused count binding (12.1, R1242).
+pub(crate) const E_COUNT: &str = "E919";
 
 /// A parameter of an extern item bound to the common length of some of its views,
 /// `count: c_uint = len(params)` (12.5, #2191 D1). A call never passes it.

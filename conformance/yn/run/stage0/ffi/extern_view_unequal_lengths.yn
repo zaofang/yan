@@ -1,0 +1,17 @@
+-- spec: 12.5
+-- rows: R1241
+-- note: views bound to one count with unequal lengths panic before the call
+-- stdout:
+-- before
+-- exit: 101
+
+unsafe extern "C" lib c link "c"
+  unsafe memcpy(dst: MutView[u8], src: View[u8], n: c_size = len(dst, src)) -> Ptr[c_void]
+
+main() uses io, c =
+  unsafe
+    var dst: List[u8] = [0, 0]
+    let src: List[u8] = [7, 8, 9]
+    io.print("before")
+    io.print("\(ptr.addr(memcpy(&dst, src)) != 0)")
+    io.print("after")
