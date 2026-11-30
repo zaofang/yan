@@ -14610,6 +14610,52 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e415_thread_affine_actor.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "6.4",
+    "9.6"
+   ],
+   "rows": [
+    "R1265"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 17,
+     "col": 15
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e417_thread_affine_in_par.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "6.4"
+   ],
+   "rows": [
+    "R1265"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 17,
+     "col": 17
+    },
+    {
+     "code": "E417",
+     "line": 20,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e903_unsafe_call_outside_block.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14883,6 +14929,31 @@
      "code": "E920",
      "line": 7,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e921_thread_affine_placement.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "25"
+   ],
+   "rows": [
+    "R1265"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E921",
+     "line": 8,
+     "col": 3
+    },
+    {
+     "code": "E921",
+     "line": 11,
+     "col": 1
     }
    ]
   },
@@ -19356,6 +19427,22 @@
    "flags": [],
    "expect": [],
    "stdout": "2.0\n1.0\n1024.0\n24.0\n9000000000\n2147483647\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/stage0/ffi/thread_affine_root_task.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "9.1"
+   ],
+   "rows": [
+    "R1265"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "after par True 13\nafter par for True [1, 4, 9]\n",
    "exit": 0
   },
   {

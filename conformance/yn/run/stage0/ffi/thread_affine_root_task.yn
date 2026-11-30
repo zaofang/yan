@@ -1,0 +1,22 @@
+-- spec: 12.1, 9.1
+-- rows: R1265
+-- note: every call through a `@thread_affine` library is made by the root task, which stays on one thread across `par` and `par for`
+-- stdout:
+-- after par True 13
+-- after par for True [1, 4, 9]
+
+@thread_affine
+unsafe extern "C" lib pthread link "c"
+  safe pthread_self() -> c_ulong
+
+sq(x: int) -> int = x * x
+
+main() uses io, pthread =
+  let t = pthread_self()
+  par
+    let a = sq(2)
+    let b = sq(3)
+  io.print("after par \(pthread_self() == t) \(a + b)")
+  let ys = par for x in [1, 2, 3]
+    sq(x)
+  io.print("after par for \(pthread_self() == t) \(ys)")

@@ -1727,17 +1727,23 @@ impl<'g, 'm> Cx<'g, 'm> {
                 .map(|b| (b.unsend_closure, b.unsync_closure))
         };
         match rhs {
-            Rhs::Closure(c) => c.captures.iter().fold((false, false), |acc, (_, n, _)| {
-                let Some(b) = self.env.get(n) else {
-                    return acc;
-                };
-                let g = self.g;
-                let t = b.ty.as_ref().map(|t| auto_traits(&|n| g.decl(n), t));
-                (
-                    acc.0 || b.unsend_closure || t.is_some_and(|t| !t.send),
-                    acc.1 || b.unsync_closure || t.is_some_and(|t| !t.sync),
-                )
-            }),
+            // A capability the body passes on is held like a capture (RFC 0135 D4).
+            Rhs::Closure(c) => c
+                .captures
+                .iter()
+                .map(|(_, n, _)| n.clone())
+                .chain(self.body_caps(c).into_iter().map(|(n, _)| n))
+                .fold((false, false), |acc, n| {
+                    let Some(b) = self.env.get(&n) else {
+                        return acc;
+                    };
+                    let g = self.g;
+                    let t = b.ty.as_ref().map(|t| auto_traits(&|n| g.decl(n), t));
+                    (
+                        acc.0 || b.unsend_closure || t.is_some_and(|t| !t.send),
+                        acc.1 || b.unsync_closure || t.is_some_and(|t| !t.sync),
+                    )
+                }),
             Rhs::Atom(Atom::Name(n, _)) => of(n).unwrap_or_default(),
             Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => of(&p.root).unwrap_or_default(),
             _ => (false, false),
@@ -1887,6 +1893,13 @@ impl<'g, 'm> Cx<'g, 'm> {
                             How::Read
                         },
                     );
+                }
+                // A capability the body passes on is used where the closure is made, so a `par`
+                // branch that makes one needs it Sync (RFC 0135 D4).
+                for (n, _) in self.body_caps(c) {
+                    if self.env.get(&n).is_some_and(|b| b.kind == Kind::Cap) {
+                        self.use_name(&n, at, How::Read);
+                    }
                 }
                 let saved = (self.env.clone(), mem::take(&mut self.par), self.is_gen);
                 let body = self.flow.enter_body();

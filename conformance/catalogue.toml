@@ -272,6 +272,7 @@ E917 = { section = "5.2", status = "active", meaning = "inout argument of a pack
 E918 = { section = "5.2", status = "active", meaning = "@layout arguments that name no layout" }
 E919 = { section = "12.1", status = "active", meaning = "extern block link name that is not a bare library name (R1241)" }
 E920 = { section = "12.1", status = "active", meaning = "@errno or @last_error malformed, not fitting the result, doubled, or @last_error off Windows" }
+E921 = { section = "12.1", status = "active", meaning = "@thread_affine anywhere but on an extern block" }
 P001 = { section = "18.3", status = "active", meaning = "base hash mismatch (current text returned)" }
 P002 = { section = "18.3", status = "active", meaning = "edit search text matched zero or many times" }
 P003 = { section = "18.3", status = "active", meaning = "patch introduces errors (under --check)" }
