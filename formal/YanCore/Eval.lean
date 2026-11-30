@@ -25,6 +25,8 @@ inductive Value where
   | data (name : String) (fields : List (String × Value))
   | tuple (items : List Value)
   | cap (name : String)
+  /-- a closure: its lifted function and the values of its captures, in order -/
+  | clos (fn : String) (caps : List Value)
   deriving Inhabited
 
 /-- Abrupt completion of a statement. -/
@@ -270,14 +272,26 @@ end
 def asBool (v : Value) : M Bool :=
   match v with | .bool b => pure b | _ => unsupported "condition is not a bool"
 
+/-- A closure's value: the values of its captures, read when it is created (RFC 0121). -/
+def closValue (f : String) (caps : List (Conv × String)) : M Value := do
+  return .clos f (← caps.mapM fun (_, x) => getVar x)
+
 def evalArgs (p : Prog) (args : List Arg) : M (List Value) :=
   args.mapM fun
     | .val _ a => atomValue p a
     | .cap n => getVar n
+    | .clos f caps => closValue f caps
+
+/-- Write back the by-reference captures of a closure passed on to their variables (D3). -/
+def writeCaps (caps : List (Conv × String)) (vs : List Value) : M Unit :=
+  (caps.zip vs).forM fun
+    | ((.inout, x), v) => setVar x v
+    | _ => pure ()
 
 def writeBack (args : List Arg) (outs : List (Option Value)) : M Unit :=
   (args.zip outs).forM fun
     | (.val .inout (.var x), some v) => setVar x v
+    | (.clos _ caps, some (.clos _ vs)) => writeCaps caps vs
     | _ => pure ()
 
 /-- The values of `f`'s `inout` parameters, by position. -/
@@ -290,6 +304,7 @@ def simpleRhs (p : Prog) : Rhs → M Value
   | .ctor n fs => do return .data n (← fs.mapM fun (f, a) => do return (f, ← atomValue p a))
   | .tuple xs => do return .tuple (← xs.mapM (atomValue p))
   | .proj pl | .copy pl | .move pl => do readPath (← getVar pl.root) pl.path
+  | .closure f caps => closValue f caps
   | .call _ | .prop _ | .try_ _ => unsupported "a call where none was expected"
 
 def Stmt.isJp : Stmt → Bool
@@ -344,6 +359,35 @@ def failHandler (c : Call) (f : Fn) : Sig → M (Value × List (Option Value))
 /-- After a call returns: write back the `inout` arguments, then yield the result. -/
 def callRet (c : Call) (r : Value × List (Option Value)) : M Value := do
   writeBack c.args r.2
+  return r.1
+
+/-- The closure a variable holds: its lifted function and captures. -/
+def closAt (st : St) (x : String) : Option (String × List Value) :=
+  match st.env[x]? with
+  | some (.clos f vs) => some (f, vs)
+  | _ => none
+
+/-- Replace the by-reference captures of the closure in `x` with their final values. -/
+def updateCaps (x : String) (outs : List (Option Value)) : M Unit := do
+  match (← get).env[x]? with
+  | some (.clos f vs) => setVar x (.clos f ((vs.zip outs).map fun (v, o) => o.getD v))
+  | _ => pure ()
+
+/-- The handler a call through a closure puts around it: a failure writes back the `inout`
+arguments and the by-reference captures (R765). -/
+def closFailHandler (c : Call) (f : Fn) (k : Nat) : Sig → M (Value × List (Option Value))
+  | .fail (.data "__fail" [("value", v), ("outs", .tuple outs)]) => do
+    let os := f.params.zip outs |>.map fun (q, o) => if q.conv == .inout then some o else none
+    writeBack c.args (os.drop k)
+    updateCaps c.callee (os.take k)
+    throw (.fail v)
+  | s => throw s
+
+/-- After a call through a closure with `k` captures returns: write back the `inout` arguments
+and the by-reference captures, then yield the result. -/
+def closRet (c : Call) (k : Nat) (r : Value × List (Option Value)) : M Value := do
+  writeBack c.args (r.2.drop k)
+  updateCaps c.callee (r.2.take k)
   return r.1
 
 /-- A built-in callee: `std.io.print` or an intrinsic. -/
@@ -419,6 +463,16 @@ def callFn : Nat → Prog → Call → M Value
   | 0, _, _ => throw .outOfFuel
   | n+1, p, c => do
     let vs ← evalArgs p c.args
+    if c.viaVar then
+      match closAt (← get) c.callee with
+      | none => unsupported s!"`{c.callee}` is not a closure"
+      | some (g, cv) =>
+        match p.fns[g]? with
+        | none => unsupported s!"closure of `{g}`"
+        | some f => do
+          let saved := (← get).env
+          tryCatch (invokeLoop n p saved f (cv ++ vs)) (closFailHandler c f cv.length) >>= closRet c cv.length
+    else
     match builtin c vs with
     | some r => r
     | none =>

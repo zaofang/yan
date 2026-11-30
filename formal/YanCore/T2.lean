@@ -284,6 +284,11 @@ theorem mapM_loop_map {g : β → M γ} {h : α → β} : ∀ (as : List α) (ac
 theorem mapM_map {g : β → M γ} {h : α → β} (as : List α) : (as.map h).mapM g = as.mapM (g ∘ h) :=
   mapM_loop_map as []
 
+theorem closValue_ren (h : Rel p ρ st G) (f : String) (caps : List (Conv × String)) :
+    RO (closValue f caps st) (closValue f (caps.map fun (k, x) => (k, rn p ρ x)) G) st G := by
+  simp only [closValue, mapM_map]
+  exact RO.bind (mapM_ro fun c _ => by obtain ⟨k, x⟩ := c; exact getVar_ren h x) fun _ => RO.pure _
+
 theorem evalArgs_ren (hp : Good p) (h : Rel p ρ st G) (args : List Arg) :
     RO (evalArgs p args st) (evalArgs p (args.map (Arg.ren p ρ)) G) st G := by
   simp only [evalArgs, mapM_map]
@@ -291,6 +296,7 @@ theorem evalArgs_ren (hp : Good p) (h : Rel p ρ st G) (args : List Arg) :
   cases a with
   | val k a => exact atomValue_ren hp h a
   | cap n => exact getVar_ren h n
+  | clos f caps => exact closValue_ren h f caps
 
 theorem readPath_ren : ∀ (path : List Step) (v : Value), readPath v (path.map (Step.ren p ρ)) = readPath v path
   | [], _ => rfl
@@ -338,6 +344,7 @@ theorem simpleRhs_ren (hp : Good p) (h : Rel p ρ st G) (rhs : Rhs) (hc : rhs.ca
   | proj pl | copy pl | move pl =>
     simp only [simpleRhs, Rhs.ren, Place.ren, readPath_ren]
     exact RO.bind (getVar_ren h pl.root) fun v => readPath_ro pl.path v
+  | closure f caps => exact closValue_ren h f caps
 
 theorem writePath_ro : ∀ (path : List Step) (old new : Value),
     RO (writePath old path new st) (writePath old path new G) st G
@@ -800,6 +807,27 @@ theorem getVar_uerr : UErr (getVar x) := fun st e s h => by
 def evArg (p : Prog) : Arg → M Value
   | .val _ a => atomValue p a
   | .cap n => getVar n
+  | .clos f caps => closValue f caps
+
+theorem closValue_st (h : closValue f caps st = .ok v s) : s = st := by
+  unfold closValue at h
+  simp only [bind_apply] at h
+  cases hm : List.mapM (fun (c : Conv × String) => getVar c.2) caps st with
+  | err => simp only [hm, Res.andThen] at h; cases h
+  | ok vs s1 =>
+    simp only [hm, Res.andThen, pure_apply, Res.ok.injEq] at h
+    rw [← h.2]
+    exact (mapM_inv (fun _ _ _ h => (getVar_some h).2) hm).1
+
+theorem closValue_uerr : UErr (closValue f caps) := fun st e s h => by
+  unfold closValue at h
+  simp only [bind_apply] at h
+  cases hm : List.mapM (fun (c : Conv × String) => getVar c.2) caps st with
+  | ok => simp only [hm, Res.andThen, pure_apply] at h; cases h
+  | err e' s' =>
+    simp only [hm, Res.andThen, Res.err.injEq] at h
+    rw [← h.1]
+    exact mapM_loop_uerr (fun _ => getVar_uerr) caps [] _ _ _ hm
 
 theorem evalArgs_eq (p : Prog) (args : List Arg) : evalArgs p args = args.mapM (evArg p) := by
   unfold evalArgs; congr
@@ -808,6 +836,7 @@ theorem evArg_st (h : evArg p a st = .ok v s) : s = st := by
   cases a with
   | val k a => exact atomValue_st h
   | cap n => exact (getVar_some h).2
+  | clos f caps => exact closValue_st h
 
 theorem evalArgs_inv (h : evalArgs p args st = .ok vs s) :
     s = st ∧ All2 (fun a v => evArg p a st = .ok v st) args vs := by
@@ -818,7 +847,8 @@ theorem evalArgs_uerr : UErr (evalArgs p args) := by
   rw [evalArgs_eq]
   exact mapM_loop_uerr (fun a => by cases a with
     | val k a => exact atomValue_uerr
-    | cap n => exact getVar_uerr) args []
+    | cap n => exact getVar_uerr
+    | clos f caps => exact closValue_uerr) args []
 
 theorem atoms_uerr : UErr (List.mapM (atomValue p) as) := mapM_loop_uerr (fun _ => atomValue_uerr) as []
 
@@ -866,6 +896,7 @@ theorem bec_all2 : ∀ (args : List Arg) (vs : List Value) (ps : List Param),
     refine ⟨fun y hy => ?_, bec_all2 args vs ps hs hc.2 hqs⟩
     cases a with
     | cap n => cases hy
+    | clos => simp [Arg.clean] at hc
     | val k b =>
       have hy' : k = .inout ∧ b = .var y := by
         cases k <;> cases b <;> simp_all [Arg.inoutVar?]
@@ -897,7 +928,7 @@ theorem simpleStmt_bec (s : Stmt) (hc : Stmt.clean p io s = true) :
       simp only [Stmt.clean, Bool.and_eq_true, beq_iff_eq] at hc
       obtain ⟨hcl, rfl⟩ := hc
       simp only [Call.clean, Bool.and_eq_true, hg, beq_iff_eq] at hcl
-      obtain ⟨⟨hargs, -⟩, hlen, hconv⟩ := hcl
+      obtain ⟨⟨⟨-, hargs⟩, -⟩, hlen, hconv⟩ := hcl
       exact ⟨by simp [All2.length hall], bec_all2 _ _ _ hall hargs (All2.of_zip (f := Arg.convOk) hlen hconv)⟩
     · exact BecOk.of_err fun _ _ _ e => by cases e
   | break_ | continue_ | unreachable => exact BecOk.of_err fun _ _ _ e => by cases e
@@ -956,6 +987,7 @@ theorem targets_ren (hp : Good p) : ∀ (ps : List Param) (args : List Arg),
     obtain ⟨cv, nm, ty, cap⟩ := q
     cases a with
     | cap n => cases cv <;> rfl
+    | clos => simp [Arg.clean] at hc
     | val k b =>
       simp only [Arg.convOk, beq_iff_eq] at hq
       subst hq
@@ -968,7 +1000,7 @@ theorem targets_ren (hp : Good p) : ∀ (ps : List Param) (args : List Arg),
 theorem targets_eq (hp : Good p) (hc : c.clean p = true) (hf : p.fns[c.callee]? = some f) :
     targets (Call.ren p ρ c) f = c.args.map fun a => a.inoutVar?.map ρ := by
   simp only [Call.clean, Bool.and_eq_true, hf, beq_iff_eq] at hc
-  obtain ⟨⟨hargs, -⟩, hlen, hconv⟩ := hc
+  obtain ⟨⟨⟨-, hargs⟩, -⟩, hlen, hconv⟩ := hc
   exact targets_ren hp _ _ (All2.of_zip (f := Arg.convOk) hlen hconv) hargs
 
 theorem All2.zip_map {R : α → β → Prop} : ∀ {as : List α} {bs : List β}, All2 R as bs →
@@ -1001,6 +1033,7 @@ theorem inoutVar_clean {args : List Arg} (hc : args.all (Arg.clean p) = true) (h
   have := List.all_eq_true.1 hc a ha
   cases a with
   | cap => cases hx
+  | clos => cases hx
   | val k b => cases k <;> cases b <;> simp_all [Arg.inoutVar?, Arg.clean]
 
 theorem nodup_filterMap_map (hi : Inv p ρ G) (args : List Arg)
@@ -1012,6 +1045,7 @@ theorem nodup_filterMap_map (hi : Inv p ρ G) (args : List Arg)
 theorem inoutVar_eq {a : Arg} (h : a.inoutVar? = some x) : a = .val .inout (.var x) := by
   cases a with
   | cap => cases h
+  | clos => cases h
   | val k b => cases k <;> cases b <;> simp_all [Arg.inoutVar?]
 
 theorem evArg_var (hn : p.nul x = false) (h : evArg p (.val k (.var x)) st = .ok v st) :
@@ -1064,7 +1098,7 @@ theorem tgtOk_call {c : Call} {f : Fn} (hp : Good p) (h : Rel p ρ st G) (hc : c
     TgtOk f vs (c.args.map fun a => a.inoutVar?.map ρ) G := by
   obtain ⟨-, hall⟩ := evalArgs_inv he
   simp only [Call.clean, Bool.and_eq_true, hf, beq_iff_eq] at hc
-  obtain ⟨⟨hargs, hex⟩, hlen, hconv⟩ := hc
+  obtain ⟨⟨⟨-, hargs⟩, hex⟩, hlen, hconv⟩ := hc
   have hcv := All2.of_zip (f := Arg.convOk) hlen hconv
   refine ⟨?_, ?_, nodup_filterMap_map h.inv _ hargs ?_⟩
   · exact tgt_conv hcv
@@ -1079,21 +1113,52 @@ def wbStep (e : Env) (ao : Arg × Option Value) : Env :=
   | _, _ => e
 
 theorem writeBack_eq : ∀ (args : List Arg) (outs : List (Option Value)) (s : St),
+    args.all (Arg.clean p) = true →
     writeBack args outs s = .ok () { s with env := (args.zip outs).foldl wbStep s.env }
-  | [], _, s => rfl
-  | _ :: _, [], s => rfl
-  | a :: args, o :: outs, s => by
+  | [], _, s, _ => rfl
+  | _ :: _, [], s, _ => rfl
+  | a :: args, o :: outs, s, hc => by
+    simp only [List.all_cons, Bool.and_eq_true] at hc
     unfold writeBack
     simp only [List.zip_cons_cons, List.forM_cons, bind_apply, List.foldl_cons]
     have ih := writeBack_eq args outs
     unfold writeBack at ih
     cases a with
-    | cap n => exact ih s
+    | cap n => exact ih s hc.2
+    | clos => simp [Arg.clean] at hc
     | val k b =>
-      cases k <;> cases b <;> try exact ih s
+      cases k <;> cases b <;> try exact ih s hc.2
       cases o with
-      | none => exact ih s
-      | some v => exact ih _
+      | none => exact ih s hc.2
+      | some v => exact ih _ hc.2
+
+theorem writeCaps_st (caps : List (Conv × String)) (vs : List Value) (s : St) :
+    ∃ s', writeCaps caps vs s = .ok () s' := by
+  unfold writeCaps
+  generalize caps.zip vs = L
+  induction L generalizing s with
+  | nil => exact ⟨s, rfl⟩
+  | cons a L ih =>
+    simp only [List.forM]
+    split
+    · simp [setVar]; exact ih _
+    · simp; exact ih _
+
+/-- A write-back always ends normally. -/
+theorem writeBack_st : ∀ (args : List Arg) (outs : List (Option Value)) (s : St),
+    ∃ s', writeBack args outs s = .ok () s'
+  | [], _, s => ⟨s, rfl⟩
+  | _ :: _, [], s => ⟨s, rfl⟩
+  | a :: args, o :: outs, s => by
+    have ih := writeBack_st args outs
+    unfold writeBack at ih ⊢
+    simp only [List.zip_cons_cons, List.forM]
+    split
+    · simp [setVar]; exact ih _
+    · rename_i caps _ vs _
+      obtain ⟨s1, e1⟩ := writeCaps_st caps vs s
+      simp only [bind_apply, e1, Res.andThen]; exact ih _
+    · simp; exact ih _
 
 theorem wb_get (V : String → Option Value) : ∀ (args : List Arg) (outs : List (Option Value)) (e : Env),
     All2 (fun a o => ∀ x, a.inoutVar? = some x → ∃ w, o = some w ∧ V x = some w) args outs →
@@ -1181,7 +1246,7 @@ theorem call_sim (hp : Good p) (h : Rel p ρ st G) {c : Call} (hc : c.clean p = 
     (hr : CallRel st.env (c.args.map fun a => a.inoutVar?.map ρ) G r r') :
     Sim p ρ G (r.catchThen (failHandler c f) (callRet c)) r' := by
   simp only [Call.clean, Bool.and_eq_true, hf, beq_iff_eq] at hc
-  obtain ⟨⟨hargs, hex⟩, hlen, hconv⟩ := hc
+  obtain ⟨⟨⟨-, hargs⟩, hex⟩, hlen, hconv⟩ := hc
   have hnd : (c.args.filterMap Arg.inoutVar?).Nodup := by
     simp only [exclusiveArgs, Bool.and_eq_true, decide_eq_true_eq] at hex; exact hex.1
   cases r with
@@ -1194,7 +1259,7 @@ theorem call_sim (hp : Good p) (h : Rel p ρ st G) {c : Call} (hc : c.clean p = 
       have hw : All2 (fun a o => ∀ x, a.inoutVar? = some x → ∃ w, o = some w ∧ G'.env[ρ x]? = some w)
           c.args outs := All2.imp (fun a o hh x hx => hh (ρ x) (by simp [hx])) (outs_wb hout)
       obtain ⟨hrel, hm⟩ := wb_rel hp h hargs hnd hstep hw s hs ho
-      simp only [Res.catchThen, callRet, bind_apply, writeBack_eq, pure_apply]
+      simp only [Res.catchThen, callRet, bind_apply, writeBack_eq _ _ _ hargs, pure_apply]
       exact Sim.ok hrel hm
   | err e s =>
     cases r' with
@@ -1206,7 +1271,8 @@ theorem call_sim (hp : Good p) (h : Rel p ρ st G) {c : Call} (hc : c.clean p = 
         obtain ⟨v, outs, rfl, rfl, hs, hout, hstep⟩ := hr
         have hw := failOuts_wb (All2.of_zip (f := Arg.convOk) hlen hconv) hout
         obtain ⟨hrel, hm⟩ := wb_rel hp h hargs hnd hstep hw s hs ho
-        simp only [Res.catchThen, failV, failHandler, bind_apply, writeBack_eq, throw_apply, Res.andThen]
+        simp only [Res.catchThen, failV, failHandler, bind_apply, writeBack_eq _ _ _ hargs, throw_apply,
+          Res.andThen]
         exact Sim.strongErr hrel hm rfl
       · rw [if_pos hw] at hr
         have : failHandler c f e s = .err e s := by
@@ -1919,7 +1985,8 @@ theorem sim_callFn_argsErr (h1 : evalArgs p c.args st = .err e s) : MCall p st c
     · cases h1
       exact ⟨_, .argsErr e2, Sim.weakErr rfl ⟨w', rfl⟩ h.out, fun _ _ _ e => by cases e⟩
 
-theorem sim_callFn_builtin (h1 : evalArgs p c.args st = .ok vs s) (h2 : builtin c vs = some act) :
+theorem sim_callFn_builtin (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = false)
+    (h2 : builtin c vs = some act) :
     MCall p st c (act s) := fun ρ G hp h _ => by
   rcases evalArgs_ren hp h c.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h1
   · cases h1
@@ -1927,7 +1994,7 @@ theorem sim_callFn_builtin (h1 : evalArgs p c.args st = .ok vs s) (h2 : builtin 
     exact ⟨_, .builtin e2 h2, hm.sim h, hm.noBec _⟩
   · cases h1
 
-theorem sim_callFn_unknown (h1 : evalArgs p c.args st = .ok vs s) (h2 : builtin c vs = none)
+theorem sim_callFn_unknown (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = false) (h2 : builtin c vs = none)
     (h3 : p.fns[c.callee]? = none) :
     MCall p st c (.err (.unsupported s!"call to `{c.callee}`") s) := fun ρ G hp h _ => by
   rcases evalArgs_ren hp h c.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h1
@@ -1948,16 +2015,44 @@ theorem callRes_noBec (h : NoBec r) : NoBec (r.catchThen (failHandler c f) (call
   intro g a s e
   cases r with
   | ok b s' =>
-    simp only [Res.catchThen, callRet, bind_apply, writeBack_eq, pure_apply] at e; cases e
+    obtain ⟨s2, e2⟩ := writeBack_st c.args b.2 s'
+    simp only [Res.catchThen, callRet, bind_apply, e2, pure_apply, Res.andThen] at e; cases e
   | err e' s' =>
     simp only [Res.catchThen] at e
     unfold failHandler at e
     split at e
-    · simp only [bind_apply, writeBack_eq, throw_apply, Res.andThen] at e; cases e
+    · rename_i outs
+      obtain ⟨s2, e2⟩ := writeBack_st c.args (f.params.zip outs |>.map fun (q, o) =>
+        if q.conv == .inout then some o else none) s'
+      simp only [bind_apply, e2, throw_apply, Res.andThen] at e; cases e
     · simp only [throw_apply, Res.andThen] at e
       cases e; exact h _ _ _ rfl
 
-theorem sim_callFn_fn (h1 : evalArgs p c.args st = .ok vs s) (h2 : builtin c vs = none)
+theorem Call.clean_viaVar {p : Prog} {c : Call} (hc : c.clean p = true) : c.viaVar = false := by
+  cases hv : c.viaVar
+  · rfl
+  · simp [Call.clean, hv] at hc
+
+/-- A clean call names a function of the module, not a closure value. -/
+theorem sim_callFn_viaVar (hv : c.viaVar = true) : MCall p st c r := fun _ _ _ _ hc => by
+  simp [Call.clean, hv] at hc
+
+theorem sim_callFn_closNone (_ : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = true)
+    (_ : closAt s c.callee = none) : MCall p st c (.err (.unsupported s!"`{c.callee}` is not a closure") s) :=
+  sim_callFn_viaVar hv
+
+theorem sim_callFn_closUnknown (_ : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = true)
+    (_ : closAt s c.callee = some (g, cv)) (_ : p.fns[g]? = none) :
+    MCall p st c (.err (.unsupported s!"closure of `{g}`") s) :=
+  sim_callFn_viaVar hv
+
+theorem sim_callFn_clos (_ : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = true)
+    (_ : closAt s c.callee = some (g, cv)) (_ : p.fns[g]? = some f)
+    (_ : YanCore.InvokeLoop p s.env f (cv ++ vs) s r) (_ : MInvoke p s.env f (cv ++ vs) s r) :
+    MCall p st c (r.catchThen (closFailHandler c f cv.length) (closRet c cv.length)) :=
+  sim_callFn_viaVar hv
+
+theorem sim_callFn_fn (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = false) (h2 : builtin c vs = none)
     (h3 : p.fns[c.callee]? = some f) (_ : YanCore.InvokeLoop p s.env f vs s r)
     (ih : MInvoke p s.env f vs s r) :
     MCall p st c (r.catchThen (failHandler c f) (callRet c)) := fun ρ G hp h hc => by
@@ -2417,6 +2512,7 @@ theorem sim_invokeLoop (h : YanCore.InvokeLoop p saved f args st r) : MInvoke p 
     sim_afterBody_become sim_afterBody_becomeUnknown sim_afterBody_ret sim_afterBody_abort
     sim_checkAll_nil sim_checkAll_err sim_checkAll_notBool sim_checkAll_false sim_checkAll_true
     sim_callFn_argsErr sim_callFn_builtin sim_callFn_unknown sim_callFn_fn
+    sim_callFn_closNone sim_callFn_closUnknown sim_callFn_clos
     sim_evalRhs_call sim_evalRhs_prop sim_evalRhs_try sim_evalRhs_simple
     sim_execBlock_mk
     sim_execSeq_nil sim_execSeq_jp sim_execSeq_ok sim_execSeq_err sim_execSeq_jumpOk sim_execSeq_jumpErr
