@@ -1,0 +1,39 @@
+-- spec: 17.3
+-- rows: R1271
+-- note: info of a std trait handle is Trait with no methods; Ord lists Eq as its supertrait (#2023 item 22 of #2117)
+-- stdout:
+-- Ord 0 Eq|Eq 0
+
+@attribute
+shaped(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("shape_" + d.name.lower(), shape(ty))]
+    _ -> []
+
+shape(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) -> describe(info.params[0]) + "|" + describe(info.params[1])
+    _ -> "other"
+
+describe(p: Type) -> str =
+  match meta.info(p)
+    Param(info:) -> trait_text(info.bounds[0])
+    _ -> "other"
+
+trait_text(t: Type) -> str =
+  match meta.info(t)
+    Trait(info:) ->
+      let sup = if info.supers.len() == 0 then "" else " " + super_name(info.supers[0])
+      "\(info.name) \(info.methods.len())\(sup)"
+    _ -> "other"
+
+super_name(t: Type) -> str =
+  match meta.info(t)
+    Trait(info:) -> info.name
+    _ -> "other"
+
+@shaped
+type Pair[T: Ord, U: Eq] = { a: T, b: U }
+
+main() uses io =
+  io.print(shape_pair)

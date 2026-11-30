@@ -1,5 +1,6 @@
-//! `yan test` (18.4, R300, R309): run the `test_` functions of a package, and with `--gate`
-//! hold the approved tests in `tests.lock` to their hashes. Verdicts are cached as 18.4 allows.
+//! `yan test` (18.4, R300, R309, R315): run the `test_` functions, `ex` lines and doc fences of a
+//! package, and with `--gate` hold the approved tests in `tests.lock` to their hashes. Verdicts
+//! are cached as 18.4 allows.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -291,7 +292,7 @@ fn test_hash(m: &y::Module, it: &y::Item) -> String {
 
 /// `assert failed at f.yag:7: \`x == 1\`; left is 0, right is 1`, from the panic's
 /// `line N[: values]` message.
-fn assert_failed(file: &str, src: &str, msg: &str) -> String {
+fn assert_failed(file: &str, src: &str, msg: &str, at: impl Fn(usize) -> usize) -> String {
     let (line, values) = msg.split_once(": ").unwrap_or((msg, ""));
     let Some(n) = line
         .strip_prefix("line ")
@@ -301,11 +302,41 @@ fn assert_failed(file: &str, src: &str, msg: &str) -> String {
     };
     let text = src.lines().nth(n - 1).unwrap_or("").trim();
     let text = text.strip_prefix("assert ").unwrap_or(text);
-    let mut out = format!("assert failed at {file}:{n}: `{text}`");
+    let mut out = format!("assert failed at {file}:{}: `{text}`", at(n));
     if !values.is_empty() {
         out += &format!("; {values}");
     }
     out
+}
+
+/// The files under `docs/fixtures/` by their path there, which the file system of a doc fence
+/// holds (R315); `None` without the directory.
+fn fixtures(root: &Path) -> Result<Option<BTreeMap<String, String>>, String> {
+    fn walk(dir: &Path, at: &Path, out: &mut BTreeMap<String, String>) -> Result<(), String> {
+        let err = |e: std::io::Error| format!("{}: {e}", dir.display());
+        for e in std::fs::read_dir(dir).map_err(err)? {
+            let p = e.map_err(err)?.path();
+            if p.is_dir() {
+                walk(&p, at, out)?;
+                continue;
+            }
+            let rel = p.strip_prefix(at).unwrap_or(&p);
+            let key: Vec<String> = rel
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            let text = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            out.insert(key.join("/"), text);
+        }
+        Ok(())
+    }
+    let dir = root.join("docs/fixtures");
+    if !dir.is_dir() {
+        return Ok(None);
+    }
+    let mut out = BTreeMap::new();
+    walk(&dir, &dir, &mut out)?;
+    Ok(Some(out))
 }
 
 /// Whether test `id` is selected by `filter`: the id itself, or a module or function prefix.
@@ -488,8 +519,8 @@ pub fn cache_file(root: &Path) -> PathBuf {
     root.join(".yan/cache/verdicts.json")
 }
 
-/// Run every test of the package at `root` that `filter` selects: `test_` functions and `ex`
-/// lines (R309), reusing verdicts from `cache`.
+/// Run every test of the package at `root` that `filter` selects: `test_` functions, `ex` lines
+/// (R309) and doc fences (R315), reusing verdicts from `cache`.
 pub fn run(
     root: &Path,
     filter: Option<&str>,
@@ -595,6 +626,7 @@ pub fn run_sim(
     let mut diags = Vec::new();
     let mut tests = Vec::new();
     let mut found = BTreeMap::new();
+    let fixtures = fixtures(root)?;
     for (name, file) in modules(root)? {
         let mut db = Database::new(false, false);
         let shown = file
@@ -603,7 +635,25 @@ pub fn run_sim(
             .display()
             .to_string();
         let src = std::fs::read_to_string(&file).map_err(|e| format!("{shown}: {e}"))?;
-        let (text, exs) = examples::augment(&shown, &src, false);
+        let (text, mut exs) = examples::augment(&shown, &src, false);
+        let (text, fenced, elsewhere) =
+            examples::fences(&shown, &src, text, &name, fixtures.as_ref());
+        exs.extend(fenced);
+        for id in elsewhere.into_iter().filter(|id| selected(id, filter)) {
+            tests.push(Record {
+                id,
+                hash: String::new(),
+                approved: false,
+                verdict: Verdict::Fail(
+                    "not supported yet: a fence in another surface than its file's".into(),
+                ),
+                output: String::new(),
+                cached: false,
+                reach: Vec::new(),
+                sim: None,
+                counterexample: None,
+            });
+        }
         let f = db.file(&file, &text);
         for d in db.graph_diagnostics() {
             if !diags.contains(&d) {
@@ -728,14 +778,20 @@ pub fn run_sim(
                                 ))
                             }
                             Ok(false) => Verdict::Fail("returned a failure".into()),
-                            Err(Stop::Panic(p)) if p.kind == "assert" && ex.is_some() => {
+                            Err(Stop::Panic(p))
+                                if p.kind == "assert" && ex.is_some_and(|x| !x.is_fence()) =>
+                            {
                                 Verdict::Fail(format!(
                                     "`{}` does not hold",
                                     ex.expect("an ex line").text
                                 ))
                             }
                             Err(Stop::Panic(p)) if p.kind == "assert" => {
-                                Verdict::Fail(assert_failed(&shown, &text, &p.message))
+                                let at = |n: usize| {
+                                    ex.and_then(|x| x.source_line(n as u32))
+                                        .map_or(n, |l| l as usize)
+                                };
+                                Verdict::Fail(assert_failed(&shown, &text, &p.message, at))
                             }
                             Err(Stop::Panic(p)) => {
                                 Verdict::Fail(format!("panic({}): {}", p.kind, p.message))

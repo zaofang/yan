@@ -2923,6 +2923,16 @@ topic = "in Yan Core a supertrait is the trait at its arguments, `trait Named is
 sections = "3.5, 10.2, 17.3"
 
 [[entry]]
+rows = "R1270"
+topic = "a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0141 D1, #2023 item 24)"
+sections = "10.1"
+
+[[entry]]
+rows = "R1271"
+topic = "`info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117)"
+sections = "17.3"
+
+[[entry]]
 rows = "R1272"
 topic = "a function not exported under a C name has the symbol `_Y0`, `P` and the package, the module and item path as length-prefixed identifiers (`T` before a trait, `G` and a kind for a generated item), `I` for an instance, and `h` with 64 bits of its salted hash (RFC 0143 D1, #2211)"
 sections = "18.7"
