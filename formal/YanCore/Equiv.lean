@@ -21,6 +21,16 @@ theorem oof_contra {r : Res α} (hno : r.oof = false) (h : r = .err .outOfFuel s
 theorem Res.andThen_oof {r : Res α} {k : α → M β} (h : (r.andThen k).oof = false) : r.oof = false := by
   cases r <;> simp_all [Res.andThen]
 
+theorem abort_oof (h : ((abort f saved e : M α) st).oof = false) : e.isOof = false := by
+  cases e <;> first | rfl | (simp only [abort, M.bind_apply, restoreEnv, M.modify_apply,
+    M.throw_apply, Sig.escape] at h; cases h)
+
+theorem Res.elim_abort_oof {r : Res α} {k : α → M β} (h : (r.elim (abort f saved) k).oof = false) :
+    r.oof = false := by
+  cases r with
+  | ok => rfl
+  | err e s => exact abort_oof h
+
 theorem afterBody_oof : (afterBody n p saved f (some .outOfFuel) st).oof = true := rfl
 
 /-- `t` did not run out of fuel, else `h` (which mentions `t`) would be absurd. -/
@@ -195,12 +205,12 @@ theorem sound_afterBody : afterBody n p saved f sig st = r → r.oof = false →
   cases sig with
   | none =>
     rw [afterBody_ret (.inl rfl)] at hno ⊢
-    exact .ret (.inl rfl) (ih.checkAll rfl (Res.andThen_oof hno))
+    exact .ret (.inl rfl) (ih.checkAll rfl (Res.elim_abort_oof hno))
   | some e =>
     cases e with
     | ret v =>
       rw [afterBody_ret (.inr ⟨v, rfl⟩)] at hno ⊢
-      exact .ret (.inr ⟨v, rfl⟩) (ih.checkAll rfl (Res.andThen_oof hno))
+      exact .ret (.inr ⟨v, rfl⟩) (ih.checkAll rfl (Res.elim_abort_oof hno))
     | become g gargs =>
       rw [afterBody_become] at hno ⊢
       cases hg : p.fns[g]? with
@@ -214,11 +224,11 @@ theorem sound_invokeLoop : invokeLoop (n+1) p saved f args st = r → r.oof = fa
   intro hr hno; subst hr
   rw [invokeLoop_succ] at hno ⊢
   cases hc : checkAll n p f.requires (frame f args st) with
-  | err e s => rw [hc] at hno; exact .requiresErr (ih.checkAll hc hno)
+  | err e s => rw [hc] at hno; exact .requiresErr (ih.checkAll hc (Res.elim_abort_oof hno))
   | ok u s =>
     cases u
     rw [hc] at hno
-    dsimp only [Res.andThen] at hno ⊢
+    dsimp only [Res.elim] at hno ⊢
     have hbo : (execBlock n p f.body s).oof = false := by
       cases hx : execBlock n p f.body s with
       | ok => rfl
@@ -295,7 +305,7 @@ theorem ev_succ {g : Nat → β} {r : β} (N : Nat) (h : ∀ k, N ≤ k → g (k
 
 theorem cmp_invokeLoop_requiresErr (_ : CheckAll p (frame f args st) f.requires (.err e s))
     (ih : Ev[checkAll m p f.requires (frame f args st), .err e s]) :
-    Ev[invokeLoop m p saved f args st, .err e s] := by
+    Ev[invokeLoop m p saved f args st, abort f saved e s] := by
   obtain ⟨N, h⟩ := ih
   exact ev_succ N fun k hk => by rw [invokeLoop_succ, h k hk]; rfl
 
@@ -307,7 +317,7 @@ theorem cmp_invokeLoop_body (_ : CheckAll p (frame f args st) f.requires (.ok ()
   obtain ⟨N1, h1⟩ := ih1; obtain ⟨N2, h2⟩ := ih2; obtain ⟨N3, h3⟩ := ih3
   exact ev_succ (max N1 (max N2 N3)) fun k hk => by
     rw [invokeLoop_succ, h1 k (by omega)]
-    dsimp only [Res.andThen]
+    dsimp only [Res.elim]
     rw [h2 k (by omega)]
     exact h3 k (by omega)
 
@@ -325,7 +335,7 @@ theorem cmp_afterBody_becomeUnknown (hg : p.fns[g]? = none) :
 theorem cmp_afterBody_ret (hs : sig = none ∨ ∃ v, sig = some (.ret v))
     (_ : CheckAll p (setOut (retValue sig) st) f.ensures r)
     (ih : Ev[checkAll m p f.ensures (setOut (retValue sig) st), r]) :
-    Ev[afterBody m p saved f sig st, r.andThen fun _ => leave f saved (retValue sig)] := by
+    Ev[afterBody m p saved f sig st, r.elim (abort f saved) fun _ => leave f saved (retValue sig)] := by
   obtain ⟨N, h⟩ := ih
   exact ⟨N, fun k hk => by rw [afterBody_ret hs, h k hk]⟩
 

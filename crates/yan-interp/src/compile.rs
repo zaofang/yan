@@ -343,7 +343,10 @@ pub(crate) struct CtorC {
 #[derive(Debug)]
 pub(crate) struct CloC {
     pub code: usize,
+    /// The captured values, then the enclosing capabilities the body names.
     pub captures: Vec<Opnd>,
+    /// How many of `captures` are values; capabilities make no heap closure (R610).
+    pub values: usize,
 }
 
 #[derive(Debug, Default)]
@@ -891,12 +894,11 @@ impl<'g, 'm> FnC<'g, 'm> {
         self.emit(Op::Ret(Opnd(out)));
     }
 
-    fn closure(&mut self, k: &Closure) -> usize {
-        let names: Vec<Name> = k.captures.iter().map(|(_, n, _)| n.clone()).collect();
+    fn closure(&mut self, k: &Closure, names: &[Name]) -> usize {
         let id = self.g.codes.len();
         self.g.codes.push(None);
         let outer = self.tys.clone();
-        let mut c = FnC::new(self.g, &k.params, Some(&k.body), &names);
+        let mut c = FnC::new(self.g, &k.params, Some(&k.body), names);
         for (n, t) in outer {
             c.tys.entry(n).or_insert(t);
         }
@@ -1674,12 +1676,29 @@ impl<'g, 'm> FnC<'g, 'm> {
                 }
             }
             Rhs::Closure(k) => {
-                let caps: Result<Vec<_>, String> =
-                    k.captures.iter().map(|(_, n, _)| self.lookup(n)).collect();
+                // A closure's body uses the enclosing function's capabilities without listing
+                // them as captures (7.2), so it carries the handles it names.
+                let mut names: Vec<Name> = k.captures.iter().map(|(_, n, _)| n.clone()).collect();
+                for n in cap_args(&k.body) {
+                    if !names.contains(&n)
+                        && !k.params.iter().any(|p| match p {
+                            Param::Value { name, .. } | Param::Cap { name, .. } => *name == n,
+                        })
+                        && self.regs.contains_key(&n)
+                    {
+                        names.push(n);
+                    }
+                }
+                let caps: Result<Vec<_>, String> = names.iter().map(|n| self.lookup(n)).collect();
                 match caps {
                     Ok(captures) => {
-                        let code = self.closure(k);
-                        self.code.clos.push(CloC { code, captures });
+                        let code = self.closure(k, &names);
+                        let values = k.captures.len();
+                        self.code.clos.push(CloC {
+                            code,
+                            captures,
+                            values,
+                        });
                         let clo = self.code.clos.len() as u32 - 1;
                         self.emit(Op::Closure { dst, clo });
                     }
@@ -1974,6 +1993,27 @@ fn comparison(rhs: &Rhs) -> Option<[Atom; 2]> {
         [Arg::Value(_, a, _), Arg::Value(_, b, _)] if cmp => Some([a.clone(), b.clone()]),
         _ => None,
     }
+}
+
+/// The capability arguments the calls of `b` name, closures in it included.
+fn cap_args(b: &Block) -> Vec<Name> {
+    let item = Item {
+        attrs: Vec::new(),
+        kind: ItemKind::Test(Test {
+            path: Vec::new(),
+            body: b.clone(),
+        }),
+        span: Span::default(),
+    };
+    let mut out: Vec<Name> = Vec::new();
+    yan_core::path::walk(&item, &mut |_, n| {
+        if let yan_core::path::Node::Arg(Arg::Cap(name, _)) = n
+            && !out.contains(name)
+        {
+            out.push(name.clone());
+        }
+    });
+    out
 }
 
 #[cfg(test)]
