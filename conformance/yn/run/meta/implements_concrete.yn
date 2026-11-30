@@ -1,5 +1,5 @@
 -- spec: 17.3
--- rows: R1191
+-- rows: R1196
 -- note: implements(T, Tr) of a type the module declares is true with an impl of Tr, false without (#2023 item 18)
 -- stdout:
 -- P yes no | Q no yes | D no no
