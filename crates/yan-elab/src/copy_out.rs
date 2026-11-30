@@ -60,25 +60,56 @@ fn body(f: &mut FnDef, ctors: &own::Ctors) {
     let params = f.params.clone();
     if let Some(b) = &mut f.body {
         owned_exits(&params, returns_view, 0, b, ctors);
-        closures(b, 0, ctors);
+        let mut types = param_types(&params);
+        closures(b, 0, ctors, &mut types);
     }
 }
 
-/// Closure bodies get the same treatment: their parameters are borrowed too.
-fn closures(b: &mut Block, depth: usize, ctors: &own::Ctors) {
+fn param_types(ps: &[Param]) -> HashMap<Name, Type> {
+    ps.iter()
+        .filter_map(|p| match p {
+            Param::Value { name, ty, .. } => Some((name.clone(), ty.clone())),
+            Param::Cap { .. } => None,
+        })
+        .collect()
+}
+
+/// Closure bodies get the same treatment: their parameters are borrowed too, and so are their
+/// `let` and `inout` captures, which view the enclosing body's locals (`types`).
+fn closures(b: &mut Block, depth: usize, ctors: &own::Ctors, types: &mut HashMap<Name, Type>) {
     for s in &mut b.stmts {
+        if let StmtKind::Let {
+            pat: Pat::Bind(n),
+            ty,
+            ..
+        } = &s.kind
+        {
+            types.insert(n.clone(), ty.clone());
+        }
         if let StmtKind::Let {
             rhs: Rhs::Closure(c),
             ..
         }
         | StmtKind::Rhs(Rhs::Closure(c)) = &mut s.kind
         {
+            let mut ps = c.params.clone();
+            ps.extend(c.captures.iter().filter_map(|(conv, name, _)| {
+                let ty = types.get(name).filter(|_| *conv != Conv::Sink)?;
+                Some(Param::Value {
+                    comptime: false,
+                    conv: *conv,
+                    name: name.clone(),
+                    ty: ty.clone(),
+                })
+            }));
             // Fresh names start apart from the enclosing body's, whose copies a closure may capture.
-            owned_exits(&c.params, false, 1000 * (depth + 1), &mut c.body, ctors);
-            closures(&mut c.body, depth + 1, ctors);
+            owned_exits(&ps, false, 1000 * (depth + 1), &mut c.body, ctors);
+            let mut inner = types.clone();
+            inner.extend(param_types(&c.params));
+            closures(&mut c.body, depth + 1, ctors, &mut inner);
         }
         for b in blocks_mut(&mut s.kind) {
-            closures(b, depth, ctors);
+            closures(b, depth, ctors, types);
         }
     }
 }

@@ -1,0 +1,14 @@
+# Ownership grid cells that fail the #1500 oracle today (#2161). Each entry needs the issue that owns
+# the fix; an entry that passes fails tools/ownergrid.py as stale, so the list only shrinks.
+
+[[allow]]
+program = "capture__binder__none"
+issue = "#2167"
+
+[[allow]]
+program = "capture__binder__same"
+issue = "#2167"
+
+[[allow]]
+program = "capture__binder__loop"
+issue = "#2167"
