@@ -49,10 +49,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E201",
                 at,
-                format!(
-                    "a `SendOnly` handle can send but not call `{m}` (R975); send it with \
-                     `actor.send(h).{m}(...)`"
-                ),
+                yan_diag::message("E201.sendonly_handle_send", &[("m", m)]),
             );
             return Ok(Some((
                 Rhs::Atom(Atom::Lit(Literal::Unit, at)),
@@ -73,11 +70,7 @@ impl Lower<'_, '_, '_> {
                 .chain(&self.handlers)
                 .any(|c| c == "cluster")
             {
-                self.err(
-                    "E301",
-                    at,
-                    format!("`{m}` is a call through `Remote`; declare `uses cluster` (R400)"),
-                );
+                self.err("E301", at, yan_diag::message("E301", &[("m", m)]));
             }
             if let Ty::Union(ms) = &mut fail {
                 for n in ["Unreachable", "Rejected", "SchemaMismatch"] {
@@ -298,11 +291,7 @@ impl Lower<'_, '_, '_> {
             _ => (None, None),
         };
         let Some(state) = state else {
-            self.err(
-                "E201",
-                at,
-                "`actor.spawn` takes a state and an optional `capacity`".into(),
-            );
+            self.err("E201", at, yan_diag::message("E201.actor_spawn_takes", &[]));
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         };
         let (state, st) = self.atom(state, None)?;
@@ -335,11 +324,7 @@ impl Lower<'_, '_, '_> {
             None => None,
         };
         let Some((h, ts)) = typed else {
-            self.err(
-                "E201",
-                at,
-                "`actor.send_only` takes one `Actor` handle".into(),
-            );
+            self.err("E201", at, yan_diag::message("E201.actor_send_takes", &[]));
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         };
         let c = call(
@@ -379,10 +364,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E201",
                 at,
-                format!(
-                    "`{t}` is not an overflow policy; `P` in `Actor[S, P]` is `Block`, \
-                     `DropOldest`, `DropNew` or `Reject` (R974)"
-                ),
+                yan_diag::message("E201.overflow_policy_p", &[("t", &t)]),
             );
             return (Ty::Err, Atom::Lit(Literal::Int("0".into()), at));
         };
@@ -390,11 +372,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E709",
                 at,
-                format!(
-                    "an actor with overflow policy `{}` drops or refuses messages by how fast it \
-                     drains; declare `uses nondet`",
-                    POLICIES[code]
-                ),
+                yan_diag::message("E709", &[("code", POLICIES[code])]),
             );
         }
         (p, Atom::Lit(Literal::Int(code.to_string()), at))
@@ -432,7 +410,7 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E301",
                         at,
-                        format!("`{m}` is sent through `Remote`; declare `uses cluster` (R400)"),
+                        yan_diag::message("E301.sent_through_remote", &[("m", m)]),
                     );
                 }
                 let Ty::Coll(_, ts) = &inner else {
@@ -459,7 +437,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E201",
                 h.span,
-                "`actor.send` takes an `Actor` or `SendOnly` handle".into(),
+                yan_diag::message("E201.actor_send_takes_2", &[]),
             );
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         };
@@ -481,10 +459,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E729",
                     at,
-                    format!(
-                        "`{m}` {what}; only a handler with a unit result and no fail type can be \
-                         sent (R813); call it as `h.{m}(...)` to get its outcome"
-                    ),
+                    yan_diag::message("E729", &[("m", m), ("what", &what)]),
                 );
                 return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
             }
@@ -662,22 +637,16 @@ impl Lower<'_, '_, '_> {
             _ => None,
         });
         let Some((f, fargs, restart)) = parts else {
-            self.err(
-                "E201",
-                at,
-                "`actor.start` takes `ChildSpec(start, (args...), restart=permanent)` and an \
-                 optional `capacity`; `restart` is `permanent`, `transient` or `temporary`"
-                    .into(),
-            );
+            self.err("E201", at, yan_diag::message("E201.actor_start_takes", &[]));
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         };
         let Some(sig) = self.g.fns.get(f.0.as_str()).cloned() else {
             self.err(
                 "E201",
                 f.1,
-                format!(
-                    "the start of a `ChildSpec` is a top-level function; `{}` is not one",
-                    f.0
+                yan_diag::message(
+                    "E201.start_childspec_top",
+                    &[("function", &f.0.to_string())],
                 ),
             );
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));

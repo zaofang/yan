@@ -69,9 +69,9 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E312",
                         at,
-                        format!(
-                            "a result of type `{t}` is discarded{hint}",
-                            t = self.ty_text(&t)
+                        yan_diag::message(
+                            "E312",
+                            &[("t", &self.ty_text(&t).to_string()), ("hint", hint)],
                         ),
                     );
                 }
@@ -105,7 +105,7 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E230",
                         *target_span,
-                        format!("`{target}` is already bound; pick another name"),
+                        yan_diag::message("E230.already_bound_pick", &[("target", target)]),
                     );
                     return Ok(());
                 }
@@ -284,11 +284,7 @@ impl Lower<'_, '_, '_> {
                 self.par_waits(b, *concurrent);
                 self.par_shares(b, at);
                 if *concurrent && self.sched.not_concurrent {
-                    self.err(
-                        "E708",
-                        at,
-                        "needs concurrent forward progress, which the `sched` handler in effect does not give (the hosted default `pool` when none is bound); bind one that implements `Concurrent`, such as `sequential()`".into(),
-                    );
+                    self.err("E708", at, yan_diag::message("E708", &[]));
                 }
                 let mut blocks = Vec::new();
                 let mut called: Vec<String> = Vec::new();
@@ -298,11 +294,7 @@ impl Lower<'_, '_, '_> {
                     let mine: Vec<(String, Span)> = self.fn_calls[start..].to_vec();
                     for (n, sp) in &mine {
                         if called.contains(n) {
-                            self.err(
-                                "E716",
-                                *sp,
-                                format!("`{n}` is not `par`; it is called from two branches"),
-                            );
+                            self.err("E716", *sp, yan_diag::message("E716", &[("n", n)]));
                         }
                     }
                     called.extend(mine.into_iter().map(|(n, _)| n));
@@ -334,11 +326,7 @@ impl Lower<'_, '_, '_> {
                     self.expect(&lt, &Ty::Int, l.span);
                 }
                 if let Some(sp) = first_failure(body) {
-                    self.err(
-                        "E712",
-                        sp,
-                        "the body of a streaming `par for` cannot fail; handle the failure in the item".into(),
-                    );
+                    self.err("E712", sp, yan_diag::message("E712", &[]));
                 }
                 let s = j::Stmt {
                     kind: K::For {
@@ -358,19 +346,14 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E709",
                         at,
-                        "`select` depends on other tasks; declare `uses nondet`".into(),
+                        yan_diag::message("E709.select_depends_other", &[]),
                     );
                 }
                 let mut bad = false;
                 for a in arms {
                     if !select_op(&a.op) {
                         bad = true;
-                        self.err(
-                            "E711",
-                            a.op.span,
-                            "a `select` arm is `recv()`, `send(v)`, `after(d)` or `deadline(t)`"
-                                .into(),
-                        );
+                        self.err("E711", a.op.span, yan_diag::message("E711", &[]));
                     }
                 }
                 if !bad && self.sig.caps.iter().any(|c| c == "nondet") {
@@ -417,32 +400,18 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E326",
                         h.span,
-                        format!(
-                            "`{held}.{op}` attenuates `{held}`; `with {name} = ...` takes an \
-                             attenuation of `{name}` or a handler written in Yan"
-                        ),
+                        yan_diag::message("E326", &[("held", held), ("op", op), ("name", name)]),
                     );
                 }
                 for (cap, at) in super::replay::live_non_output(h, |c| {
                     self.g.is_output_only(&self.sig.cap_trait(c))
                 }) {
-                    self.err(
-                        "E316",
-                        at,
-                        format!(
-                            "`live:` names `{cap}`, whose operations return values the program \
-                             reads; only `@output_only` capabilities may run live under replay"
-                        ),
-                    );
+                    self.err("E316", at, yan_diag::message("E316", &[("cap", &cap)]));
                 }
                 let never = matches!(&h.kind, j::ExprKind::Call(f, args)
                     if args.is_empty() && matches!(&f.kind, j::ExprKind::Name(n) if n == "never"));
                 if name == "fault" && self.cx.release && !never {
-                    self.err(
-                        "E317",
-                        h.span,
-                        "a release build binds `fault` only to `never`".into(),
-                    );
+                    self.err("E317", h.span, yan_diag::message("E317", &[]));
                 }
                 let want = Ty::Data(self.sig.cap_trait(name));
                 let (a, ht) = self.atom(h, Some(&want))?;
@@ -458,11 +427,7 @@ impl Lower<'_, '_, '_> {
                 }
                 self.handlers.push(name.clone());
                 if name == "time" && self.sched.pool && super::sched::is_call(h, "virtual") {
-                    self.err(
-                        "E710",
-                        h.span,
-                        "`virtual` time advances only at quiescence, which the `pool` scheduler lacks; bind `sequential()` or another quiescent `sched`".into(),
-                    );
+                    self.err("E710", h.span, yan_diag::message("E710", &[]));
                 }
                 let outer = self.sched;
                 if name == "sched" {
@@ -514,10 +479,7 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E301",
                         at,
-                        format!(
-                            "`{}` opens a shield; declare `uses shield` (R812)",
-                            self.item
-                        ),
+                        yan_diag::message("E301.opens_shield_declare", &[("item", &self.item)]),
                     );
                 }
                 let name = if shield { "ShieldTimeout" } else { "Timeout" };
@@ -530,23 +492,16 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E310",
                         at,
-                        format!(
-                            "`{}` opens a cancel scope, so it can fail with `{name}`; \
-                             add `{name}` to its `fail` type (R472)",
-                            self.item
+                        yan_diag::message(
+                            "E310.opens_cancel_scope",
+                            &[("item", &self.item), ("name", name)],
                         ),
                     );
                 }
                 if shield && literal_seconds(e).is_some_and(|d| d >= DEFAULT_CANCEL_GRACE) {
                     let item = self.item.clone();
-                    self.cx.warn(
-                        "W856",
-                        e.span,
-                        &item,
-                        "this shield lasts at least the default cancel grace (10 s), so drain \
-                         clamps it; use a shorter duration (R812)"
-                            .to_owned(),
-                    );
+                    self.cx
+                        .warn("W856", e.span, &item, yan_diag::message("W856", &[]));
                 }
                 let (a, _) = self.atom(&at_expr, None)?;
                 let outer = mem::replace(&mut self.blocking_seen, false);
@@ -556,14 +511,8 @@ impl Lower<'_, '_, '_> {
                 let b = b?;
                 if shield && !blocks {
                     let item = self.item.clone();
-                    self.cx.warn(
-                        "W855",
-                        at,
-                        &item,
-                        "this shield has no blocking operation, so it holds back nothing; \
-                         remove it (R812)"
-                            .to_owned(),
-                    );
+                    self.cx
+                        .warn("W855", at, &item, yan_diag::message("W855", &[]));
                 }
                 self.emit(
                     StmtKind::Deadline {
@@ -579,8 +528,7 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E901",
                         at,
-                        "`unsafe` belongs in an ffi module, under the package's `ffi/` directory"
-                            .into(),
+                        yan_diag::message("E901.unsafe_belongs_ffi", &[]),
                     );
                 }
                 let outer = mem::replace(&mut self.in_unsafe, true);

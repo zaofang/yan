@@ -21,11 +21,7 @@ impl Lower<'_, '_, '_> {
     ) -> R<(Rhs, Ty, Option<Ty>)> {
         let err = (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None);
         if !self.cx.ffi {
-            self.err(
-                "E419",
-                at,
-                format!("`ptr.{f}` exposes provenance, which belongs in an ffi module, under the package's `ffi/` directory"),
-            );
+            self.err("E419", at, yan_diag::message("E419", &[("f", f)]));
             return Ok(err);
         }
         let arity = match f {
@@ -33,7 +29,11 @@ impl Lower<'_, '_, '_> {
             "with_addr" | "map_addr" => 2,
             "addr" | "without_provenance" | "expose_provenance" | "with_exposed_provenance" => 1,
             _ => {
-                self.err("E203", at, format!("`ptr` has no function `{f}`"));
+                self.err(
+                    "E203",
+                    at,
+                    yan_diag::message("E203.ptr_function", &[("f", f)]),
+                );
                 return Ok(err);
             }
         };
@@ -59,7 +59,14 @@ impl Lower<'_, '_, '_> {
                         if let Some(want) = &t
                             && t != found
                         {
-                            self.err("E201", x.span, format!("`ptr.{f}` takes a `Ptr[{want}]`"));
+                            self.err(
+                                "E201",
+                                x.span,
+                                yan_diag::message(
+                                    "E201.ptr_takes_ptr",
+                                    &[("f", f), ("want", &want.to_string())],
+                                ),
+                            );
                             return Ok(err);
                         }
                         t = found;
@@ -68,7 +75,10 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E201",
                             x.span,
-                            format!("`ptr.{f}` takes a `Ptr`, not `{got}`"),
+                            yan_diag::message(
+                                "E201.ptr_takes_ptr_2",
+                                &[("f", f), ("got", &got.to_string())],
+                            ),
                         );
                         return Ok(err);
                     }
@@ -88,11 +98,7 @@ impl Lower<'_, '_, '_> {
             out.push(let_arg(a));
         }
         let Some(t) = t else {
-            self.err(
-                "E205",
-                at,
-                format!("`ptr.{f}` needs the pointee type: write `ptr.{f}[T](...)`"),
-            );
+            self.err("E205", at, yan_diag::message("E205", &[("f", f)]));
             return Ok(err);
         };
         let rt = match f {
@@ -118,11 +124,7 @@ impl Lower<'_, '_, '_> {
     pub(super) fn ptr_of(&mut self, args: &[j::Arg], at: Span) -> R<(Rhs, Ty, Option<Ty>)> {
         let err = (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None);
         if !self.cx.ffi {
-            self.err(
-                "E419",
-                at,
-                "`Ptr.of` belongs in an ffi module, under the package's `ffi/` directory".into(),
-            );
+            self.err("E419", at, yan_diag::message("E419.ptr_belongs_ffi", &[]));
             return Ok(err);
         }
         let [
@@ -132,14 +134,18 @@ impl Lower<'_, '_, '_> {
             },
         ] = args
         else {
-            self.err("E202", at, "`Ptr.of` takes one argument, `&place`".into());
+            self.err("E202", at, yan_diag::message("E202.ptr_takes_one", &[]));
             return Ok(err);
         };
         let j::ExprKind::Name(n) = &e.kind else {
             return unsupported("`Ptr.of` of a field or element");
         };
         let Some(t) = self.locals.get(n).map(|l| l.ty.clone()) else {
-            self.err("E200", e.span, format!("`{n}` is not a local variable"));
+            self.err(
+                "E200",
+                e.span,
+                yan_diag::message("E200.local_variable", &[("n", n)]),
+            );
             return Ok(err);
         };
         let c = call(
@@ -165,7 +171,11 @@ impl Lower<'_, '_, '_> {
     ) -> R<(Rhs, Ty, Option<Ty>)> {
         let err = (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None);
         if !args.is_empty() {
-            self.err("E202", at, "`cast` takes no arguments".into());
+            self.err(
+                "E202",
+                at,
+                yan_diag::message("E202.cast_takes_arguments", &[]),
+            );
             return Ok(err);
         }
         let (a, got) = self.atom(recv, None)?;
@@ -174,7 +184,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E201",
                     recv.span,
-                    format!("`cast` takes a `Ptr`, not `{got}`"),
+                    yan_diag::message("E201.cast_takes_ptr", &[("got", &got.to_string())]),
                 );
             }
             return Ok(err);

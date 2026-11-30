@@ -20,10 +20,7 @@ impl Lower<'_, '_, '_> {
             "N15",
             e.span,
             &item,
-            format!(
-                "a `{t}` as a condition normalized to {how}",
-                t = self.ty_text(&t)
-            ),
+            yan_diag::message("N15", &[("t", &self.ty_text(&t).to_string()), ("how", how)]),
         );
         Ok(test)
     }
@@ -233,10 +230,12 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E201",
                     at,
-                    format!(
-                        "cannot unpack `{ty}` into {} names",
-                        target.len(),
-                        ty = self.ty_text(ty)
+                    yan_diag::message(
+                        "E201.unpack_into_names",
+                        &[
+                            ("ty", &self.ty_text(ty).to_string()),
+                            ("target", &target.len().to_string()),
+                        ],
                     ),
                 );
             }

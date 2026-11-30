@@ -63,10 +63,12 @@ impl Lower<'_, '_, '_> {
                                 self.err(
                                     "E201",
                                     value.span,
-                                    format!(
-                                        "cannot unpack `{t}` into {} targets",
-                                        ts.len(),
-                                        t = self.ty_text(&t)
+                                    yan_diag::message(
+                                        "E201.unpack_into_targets",
+                                        &[
+                                            ("t", &self.ty_text(&t).to_string()),
+                                            ("ts", &ts.len().to_string()),
+                                        ],
                                     ),
                                 );
                             }
@@ -76,10 +78,12 @@ impl Lower<'_, '_, '_> {
                             self.err(
                                 "E201",
                                 value.span,
-                                format!(
-                                    "cannot unpack `{t}` into {} targets",
-                                    ts.len(),
-                                    t = self.ty_text(&t)
+                                yan_diag::message(
+                                    "E201.unpack_into_targets",
+                                    &[
+                                        ("t", &self.ty_text(&t).to_string()),
+                                        ("ts", &ts.len().to_string()),
+                                    ],
                                 ),
                             );
                             return Ok(());
@@ -166,9 +170,9 @@ impl Lower<'_, '_, '_> {
                         "W823",
                         sp,
                         &item,
-                        format!(
-                            "`{n}` is inferred as `{t}`; remove the annotation",
-                            t = self.ty_text(&t)
+                        yan_diag::message(
+                            "W823",
+                            &[("n", n), ("t", &self.ty_text(&t).to_string())],
                         ),
                     );
                     let colon_to_type = Span {
@@ -354,7 +358,7 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E201",
                         target.span,
-                        "`bytes` is immutable; use a `bytearray`".into(),
+                        yan_diag::message("E201.bytes_immutable_use", &[]),
                     );
                     return Ok(());
                 }
@@ -648,7 +652,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E203",
                     fsp,
-                    format!("`{t}` has no field `{f}`", t = self.ty_text(t)),
+                    yan_diag::message("E203", &[("t", &self.ty_text(t).to_string()), ("f", f)]),
                 );
                 Ty::Err
             }
@@ -744,10 +748,12 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E201",
                             i.span,
-                            format!(
-                                "a `{t}` is indexed by a literal below {}",
-                                ts.len(),
-                                t = self.ty_text(&t)
+                            yan_diag::message(
+                                "E201.indexed_literal_below",
+                                &[
+                                    ("t", &self.ty_text(&t).to_string()),
+                                    ("ts", &ts.len().to_string()),
+                                ],
                             ),
                         );
                         Ok((p, Ty::Err))
@@ -756,11 +762,7 @@ impl Lower<'_, '_, '_> {
             }
             Ty::Str => {
                 let s = self.cx.text(e.span);
-                self.err(
-                    "E504",
-                    e.span,
-                    format!("`str` has no indexing; use `{s}.chars()`"),
-                );
+                self.err("E504", e.span, yan_diag::message("E504", &[("s", s)]));
                 Ok((p, Ty::Err))
             }
             Ty::Err => Ok((p, Ty::Err)),
@@ -801,9 +803,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E201",
                     e.span,
-                    "an `iter` is single-pass and cannot be indexed; \
-                     `.collect()` it to a list first"
-                        .into(),
+                    yan_diag::message("E201.iter_single_pass", &[]),
                 );
                 Ok((p, Ty::Err))
             }
@@ -818,7 +818,7 @@ impl Lower<'_, '_, '_> {
         self.err(
             "E201",
             at,
-            format!("a `Ref` is not dereferenced implicitly; read it with `{r}.get()`"),
+            yan_diag::message("E201.ref_dereferenced_implicitly", &[("r", r)]),
         );
     }
 

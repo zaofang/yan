@@ -24,9 +24,7 @@ pub(crate) fn attach(g: &Globals, m: &j::Module, items: &mut [y::Item], cx: &mut
                 "E201",
                 it.name_span,
                 name,
-                format!(
-                    "`{name}` cannot be served as a tool: {why}; make it private to keep it out"
-                ),
+                yan_diag::message("E201.served_tool_make", &[("name", name), ("why", &why)]),
             );
         };
         if !sig.tparams.is_empty() {

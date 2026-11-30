@@ -55,10 +55,9 @@ impl Lower<'_, '_, '_> {
         self.err(
             "E310",
             at,
-            format!(
-                "`?` passes a `{e}` failure up, but `{}` cannot fail; \
-                 declare `fail {e}` on it or handle the failure with `else`",
-                self.item
+            yan_diag::message(
+                "E310",
+                &[("e", &e.to_string()), ("item", &self.item.to_string())],
             ),
         );
     }
@@ -422,12 +421,8 @@ impl Lower<'_, '_, '_> {
                     && let j::ArgKind::Expr(recv) = &xs.kind
                 {
                     let item = self.item.clone();
-                    self.cx.note(
-                        "N33",
-                        at,
-                        &item,
-                        format!("`{n}(f, xs)` normalized to `xs.{n}(f)`"),
-                    );
+                    self.cx
+                        .note("N33", at, &item, yan_diag::message("N33", &[("n", n)]));
                     return self.method(recv, n, f.span, &args[..1], at);
                 }
                 if self.g.fns.contains_key(n) {
@@ -448,7 +443,7 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E200",
                             f.span,
-                            format!("is a variant of several sums; write `Sum.{n}`"),
+                            yan_diag::message("E200.variant_several_sums", &[("n", n)]),
                         );
                         return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
                     }
@@ -599,7 +594,7 @@ impl Lower<'_, '_, '_> {
                         "N35",
                         at,
                         &item,
-                        format!("`re.{m}(pattern, ...)` normalized to `regex.compile(pattern).{meth}(...)`"),
+                        yan_diag::message("N35", &[("m", m), ("meth", meth)]),
                     );
                     let name = |n: &str| j::Expr {
                         kind: j::ExprKind::Name(n.to_owned()),
@@ -657,7 +652,7 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E709",
                         at,
-                        format!("`{m}` depends on other tasks; declare `uses nondet`"),
+                        yan_diag::message("E709.depends_other_tasks", &[("m", m)]),
                     );
                 }
                 if let (Rhs::Call(c), _, _) = &r

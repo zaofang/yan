@@ -102,16 +102,11 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
             "E913",
             at,
             &x.lib,
-            format!("library `{}` is named like a built-in capability", x.lib),
+            yan_diag::message("E913", &[("lib", &x.lib)]),
         );
     }
     if !cx.ffi {
-        cx.err(
-            "E902",
-            at,
-            &x.lib,
-            "extern blocks belong in an ffi module, under the package's `ffi/` directory".into(),
-        );
+        cx.err("E902", at, &x.lib, yan_diag::message("E902", &[]));
     }
     for xi in &x.items {
         let j::XItem::Fn {
@@ -132,7 +127,7 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
                 "E906",
                 *name_span,
                 name,
-                format!("`{name}` returns twice and cannot be declared"),
+                yan_diag::message("E906", &[("name", name)]),
             );
         }
         let mut ps = Vec::new();
@@ -143,7 +138,7 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
                     "E904",
                     p.ty_span,
                     name,
-                    format!("`{t}` is not a C type; use `@layout(c)` or a `core.ffi` type"),
+                    yan_diag::message("E904", &[("t", &t.to_string())]),
                 );
             }
             ps.push(P {
@@ -163,7 +158,12 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
             Some((t, sp)) => {
                 let t = g.ty(t, cx, *sp)?;
                 if !is_c(g, &t) {
-                    cx.err("E904", *sp, name, format!("`{t}` is not a C type"));
+                    cx.err(
+                        "E904",
+                        *sp,
+                        name,
+                        yan_diag::message("E904.c_type", &[("t", &t.to_string())]),
+                    );
                 }
                 t
             }
@@ -276,7 +276,7 @@ pub(crate) fn export(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<()> {
             "E907",
             f.name_span,
             &f.name,
-            format!("`{}` is exported and must be `pub`", f.name),
+            yan_diag::message("E907", &[("name", &f.name)]),
         );
     }
     let sig = &g.fns[&f.name];
@@ -287,7 +287,7 @@ pub(crate) fn export(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<()> {
                 "E907",
                 at,
                 &f.name,
-                format!("`{}` is not a C profile type", cx.text(at)),
+                yan_diag::message("E907.c_profile_type", &[("text", cx.text(at))]),
             );
         }
     }
@@ -296,7 +296,7 @@ pub(crate) fn export(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<()> {
             "E907",
             f.name_span,
             &f.name,
-            format!("the result `{}` is not a C profile type", sig.ret),
+            yan_diag::message("E907.result_c_profile", &[("ret", &sig.ret.to_string())]),
         );
     }
     Ok(())

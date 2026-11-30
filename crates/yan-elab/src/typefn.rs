@@ -111,7 +111,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<Expanded> {
                             "E201",
                             it.span,
                             name,
-                            "`session.protocol` takes one string, the protocol".into(),
+                            yan_diag::message("E201.session_protocol_takes", &[]),
                         );
                         Ty::Err
                     }
@@ -141,7 +141,10 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<Expanded> {
                                     "E265",
                                     at,
                                     name,
-                                    format!("protocol `{name}` defines `{n}`, a name already taken; rename the label or the type"),
+                                    yan_diag::message(
+                                        "E265.protocol_defines_name",
+                                        &[("name", name), ("n", &n)],
+                                    ),
                                 );
                                 out.broken.push(name.clone());
                                 Ty::Err
@@ -175,7 +178,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<Expanded> {
                     "E200",
                     it.span,
                     name,
-                    format!("cannot find type function `{f}`"),
+                    yan_diag::message("E200.find_type_function", &[("f", &f)]),
                 );
                 Ty::Err
             }

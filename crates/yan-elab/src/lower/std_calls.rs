@@ -17,7 +17,10 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E202",
                 at,
-                format!("`{n}` takes {} positional arguments", ps.len()),
+                yan_diag::message(
+                    "E202.takes_positional_arguments",
+                    &[("n", n), ("ps", &ps.len().to_string())],
+                ),
             );
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         }
@@ -98,7 +101,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E201",
                 xs[0].span,
-                format!("`bits.{f}` does not take a `{t}`"),
+                yan_diag::message("E201.bits_does_take", &[("f", f), ("t", &t.to_string())]),
             );
             return Ok(err);
         }
@@ -110,7 +113,10 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E201",
                         e.span,
-                        format!("`bits.{f}` needs an integer amount, not `{nt}`"),
+                        yan_diag::message(
+                            "E201.bits_integer_amount",
+                            &[("f", f), ("nt", &nt.to_string())],
+                        ),
                     );
                 }
                 return Ok(err);
@@ -146,7 +152,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E001",
                 at,
-                format!("`{module}.{f}` is a preview; add `preview=[\"{name}\"]` to the package"),
+                yan_diag::message("E001", &[("module", module), ("f", f), ("name", name)]),
             );
         }
         if crate::stdlib::decl(&path).is_some_and(|d| d.typed_at_call()) {
@@ -181,7 +187,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E545",
                     e.span,
-                    format!("invalid regular expression: {reason}"),
+                    yan_diag::message("E545", &[("reason", &reason)]),
                 );
             }
             p.fail = None;
@@ -197,7 +203,11 @@ impl Lower<'_, '_, '_> {
             && let j::ExprKind::Lit(j::Lit::Str { value, .. }) = &e.kind
         {
             if let Err(reason) = yan_std::locale::canonical(value) {
-                self.err("E550", e.span, format!("malformed locale: {reason}"));
+                self.err(
+                    "E550",
+                    e.span,
+                    yan_diag::message("E550", &[("reason", &reason)]),
+                );
             }
             p.fail = None;
         }
@@ -234,7 +244,11 @@ impl Lower<'_, '_, '_> {
         let t = self.sig.cap_trait(cap);
         if let Some(ms) = self.g.traits.get(&t) {
             let Some((_, s)) = ms.iter().find(|(n, _)| n == op) else {
-                self.err("E203", at, format!("`{t}` has no operation `{op}`"));
+                self.err(
+                    "E203",
+                    at,
+                    yan_diag::message("E203.operation", &[("t", &t), ("op", op)]),
+                );
                 return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
             };
             let map = [("Self".to_owned(), Ty::Data(t.clone()))];
@@ -307,7 +321,7 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E202",
                         a.span,
-                        format!("`log.{op}` fields are keyword arguments"),
+                        yan_diag::message("E202.log_fields_keyword", &[("op", op)]),
                     );
                     return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
                 }
@@ -324,7 +338,11 @@ impl Lower<'_, '_, '_> {
             }
         }
         let Some(msg) = msg else {
-            self.err("E202", at, format!("`log.{op}` needs a message"));
+            self.err(
+                "E202",
+                at,
+                yan_diag::message("E202.log_message", &[("op", op)]),
+            );
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         };
         let arg = |e| j::Arg {
@@ -360,11 +378,7 @@ impl Lower<'_, '_, '_> {
         };
         let interpolates = pieces.iter().any(|p| matches!(p, j::FPiece::Expr(..)));
         if !template && interpolates {
-            self.err(
-                "E233",
-                e.span,
-                "an f-string where a `Template` is expected; write `t\"...\"`".into(),
-            );
+            self.err("E233", e.span, yan_diag::message("E233", &[]));
         }
         for p in pieces {
             if let j::FPiece::Expr(x, _) = p
@@ -372,12 +386,8 @@ impl Lower<'_, '_, '_> {
                 && matches!(&f.kind, j::ExprKind::Attr(_, m, _) if m == "expose")
             {
                 let item = self.item.clone();
-                self.cx.warn(
-                    "W803",
-                    x.span,
-                    &item,
-                    "an exposed `Secret` flows into `log`".into(),
-                );
+                self.cx
+                    .warn("W803", x.span, &item, yan_diag::message("W803", &[]));
             }
         }
         j::Expr {
@@ -455,7 +465,11 @@ impl Lower<'_, '_, '_> {
         if let Ty::Data(n) = &rt
             && !self.g.wires.contains(n)
         {
-            self.err("E201", at, format!("`{n}` does not derive `Wire`"));
+            self.err(
+                "E201",
+                at,
+                yan_diag::message("E201.does_derive_wire", &[("n", n)]),
+            );
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         }
         let Some(schema) = crate::jsonwire::schema(self.g, &rt) else {
@@ -514,7 +528,11 @@ impl Lower<'_, '_, '_> {
         if let Ty::Data(n) = &rt
             && !self.g.wires.contains(n)
         {
-            self.err("E201", at, format!("`{n}` does not derive `Wire`"));
+            self.err(
+                "E201",
+                at,
+                yan_diag::message("E201.does_derive_wire", &[("n", n)]),
+            );
             return Ok(unit);
         }
         let schema = match crate::csvwire::schema(self.g, &rt) {
@@ -565,16 +583,16 @@ impl Lower<'_, '_, '_> {
             // An error here was reported at the derive.
             crate::cli::schema(self.g, n).unwrap_or_default()
         } else {
-            self.err("E201", t.span, format!("`{n}` does not derive `Cli`"));
+            self.err(
+                "E201",
+                t.span,
+                yan_diag::message("E201.does_derive_cli", &[("n", n)]),
+            );
             String::new()
         };
         let xs = if op == "parse" {
             if !args.is_empty() {
-                self.err(
-                    "E202",
-                    at,
-                    "`cli.parse` takes no arguments; it reads `env.args()`".into(),
-                );
+                self.err("E202", at, yan_diag::message("E202.cli_parse_takes", &[]));
                 return Ok(err);
             }
             let (r, t, _) = self.cap_call("env", "args", &[], at)?;
@@ -614,7 +632,11 @@ impl Lower<'_, '_, '_> {
     ) -> R<(Rhs, Ty, Option<Ty>)> {
         let err = (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None);
         let [a] = args else {
-            self.err("E202", at, format!("`rand.{op}` takes one list"));
+            self.err(
+                "E202",
+                at,
+                yan_diag::message("E202.rand_takes_one", &[("op", op)]),
+            );
             return Ok(err);
         };
         let path = format!("std.rand.{op}");
@@ -642,14 +664,18 @@ impl Lower<'_, '_, '_> {
                 (t, Ty::Unit)
             }
             ("shuffle", _) => {
-                self.err("E404", a.span, "`rand.shuffle` takes `&place`".into());
+                self.err(
+                    "E404",
+                    a.span,
+                    yan_diag::message("E404.rand_shuffle_takes", &[]),
+                );
                 return Ok(err);
             }
             _ => {
                 self.err(
                     "E405",
                     a.span,
-                    "`rand.choice` takes the list, not `&`".into(),
+                    yan_diag::message("E405.rand_choice_takes", &[]),
                 );
                 return Ok(err);
             }
@@ -659,7 +685,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E201",
                     a.span,
-                    format!("`rand.{op}` takes a list, not `{t}`"),
+                    yan_diag::message("E201.rand_takes_list", &[("op", op), ("t", &t.to_string())]),
                 );
             }
             return Ok(err);
@@ -684,11 +710,7 @@ impl Lower<'_, '_, '_> {
             },
         ] = args
         else {
-            self.err(
-                "E404",
-                at,
-                "`crypto_rand.fill_bytes` takes `&bytearray`".into(),
-            );
+            self.err("E404", at, yan_diag::message("E404.crypto_rand_fill", &[]));
             return Ok(err);
         };
         let (pl, t) = self.place(e)?;
@@ -700,7 +722,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E201",
                     *span,
-                    format!("`crypto_rand.fill_bytes` takes a bytearray, not `{t}`"),
+                    yan_diag::message("E201.crypto_rand_fill", &[("t", &t.to_string())]),
                 );
             }
             return Ok(err);

@@ -73,12 +73,7 @@ pub(crate) fn constant(
         span: at,
     });
     if cx.untrusted {
-        cx.err(
-            "E261",
-            at,
-            name,
-            "stage 0 has no budget in a repository that is not trusted; run `yan trust`".into(),
-        );
+        cx.err("E261", at, name, yan_diag::message("E261", &[]));
         return Ok(None);
     }
     let (std_fns, std_records) = (&g.std_fns, &g.std_records);
@@ -182,7 +177,7 @@ fn embed(name: &str, args: &[j::Arg], cx: &mut Cx) -> R<Option<y::ConstVal>> {
             "E267",
             *span,
             name,
-            format!("`{value}` is outside the package root"),
+            yan_diag::message("E267", &[("value", value)]),
         );
         return Ok(None);
     }

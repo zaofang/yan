@@ -46,7 +46,7 @@ pub(crate) fn duplicates(items: &[j::Item], cx: &mut Cx) {
                 "E909",
                 span,
                 &name,
-                format!("export name `{sym}` is already exported by this module"),
+                yan_diag::message("E909.export_name_already", &[("sym", &sym)]),
             );
         }
     }
@@ -85,10 +85,7 @@ pub(crate) fn library_error(items: &[j::Item], cx: &mut Cx) {
                 "W834",
                 it.name_span,
                 &f.name,
-                format!(
-                    "`{}` is public in a library and fails with `Error`; name the failure types",
-                    f.name
-                ),
+                yan_diag::message("W834", &[("name", &f.name)]),
             );
         }
     }

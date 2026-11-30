@@ -18,7 +18,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E262",
                     e.span,
-                    "a `Type` exists only at stage 0; evaluate this under `#`".into(),
+                    yan_diag::message("E262.type_exists_stage", &[]),
                 );
             }
             let r = Rhs::Call(call("std.meta.type_of", vec![t], vec![], e.span));
@@ -100,7 +100,14 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E201",
                 at,
-                format!("`{text}` does not fit in `{t}`{hint}", t = self.ty_text(&t)),
+                yan_diag::message(
+                    "E201.does_fit",
+                    &[
+                        ("text", text),
+                        ("t", &self.ty_text(&t).to_string()),
+                        ("hint", hint),
+                    ],
+                ),
             );
             return Ty::Err;
         }
@@ -188,9 +195,9 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E201",
                 at,
-                format!(
-                    "a `{t}` where `{wanted}` is expected; write `Some(v)`",
-                    t = self.ty_text(&t)
+                yan_diag::message(
+                    "E201.where_expected_write",
+                    &[("t", &self.ty_text(&t).to_string()), ("wanted", &wanted)],
                 ),
             );
             if let Some(text) = span_text(self.cx.src, at) {

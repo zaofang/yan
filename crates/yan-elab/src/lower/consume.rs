@@ -33,12 +33,8 @@ impl Lower<'_, '_, '_> {
             end_col: col + 4,
         };
         let item = self.item.clone();
-        self.cx.warn(
-            "W818",
-            at,
-            &item,
-            "this `else` discards `Cancelled`; bind the error or `fail` it".into(),
-        );
+        self.cx
+            .warn("W818", at, &item, yan_diag::message("W818", &[]));
     }
 
     /// The type after `name:` on the line of `name`.
@@ -80,8 +76,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E413",
                 sp,
-                "an element of a list cannot be moved out; use `.copy()`, or take it out with `pop`"
-                    .into(),
+                yan_diag::message("E413.element_list_moved", &[]),
             );
             self.cx.label(bound, "bound to the element here");
             None
@@ -89,11 +84,7 @@ impl Lower<'_, '_, '_> {
             && !n.starts_with('_')
             && let Some(later) = self.next_use(n, sp)
         {
-            self.err(
-                "E413",
-                sp,
-                format!("`{n}` is used again later; use `{n}.copy()`"),
-            );
+            self.err("E413", sp, yan_diag::message("E413", &[("n", n)]));
             Some(later)
         } else {
             return false;
@@ -199,9 +190,7 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E201",
                         a.span,
-                        "this is always `None`; annotate the binding with its type, as \
-                         `x: int | None = None`"
-                            .into(),
+                        yan_diag::message("E201.always_none_annotate", &[]),
                     );
                     return Ok((Rhs::Atom(Atom::Lit(Literal::Bool(false), at)), Ty::Bool));
                 }
@@ -209,7 +198,10 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E201",
                         a.span,
-                        format!("a `{t}` is never `None`", t = self.ty_text(&t)),
+                        yan_diag::message(
+                            "E201.never_none",
+                            &[("t", &self.ty_text(&t).to_string())],
+                        ),
                     );
                     return Ok((Rhs::Atom(Atom::Lit(Literal::Bool(false), at)), Ty::Bool));
                 }
@@ -254,7 +246,7 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E201",
                         b.span,
-                        format!("`in` on a `{t}`", t = self.ty_text(t)),
+                        yan_diag::message("E201.message", &[("t", &self.ty_text(t).to_string())]),
                     );
                     return Ok((Rhs::Atom(x), Ty::Err));
                 }
@@ -339,10 +331,12 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E201",
                 b.span,
-                format!(
-                    "cannot compare `{tx}` with `{ty}`",
-                    ty = self.ty_text(&ty),
-                    tx = self.ty_text(&tx)
+                yan_diag::message(
+                    "E201.compare",
+                    &[
+                        ("tx", &self.ty_text(&tx).to_string()),
+                        ("ty", &self.ty_text(&ty).to_string()),
+                    ],
                 ),
             );
             return Ok((Rhs::Atom(x), Ty::Bool));
@@ -351,14 +345,17 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E221",
                 at,
-                format!("`{tx}` does not implement `Ord`", tx = self.ty_text(&tx)),
+                yan_diag::message(
+                    "E221.does_implement_ord",
+                    &[("tx", &self.ty_text(&tx).to_string())],
+                ),
             );
             return Ok((Rhs::Atom(Atom::Lit(Literal::Bool(false), at)), Ty::Bool));
         }
         let args = vec![let_arg(x), let_arg(y_)];
         let c = match tx.scalar() {
             Some("bool") if !matches!(name, "eq" | "ne") => {
-                self.err("E201", at, format!("`{op}` on `bool`"));
+                self.err("E201", at, yan_diag::message("E201.bool", &[("op", op)]));
                 return Ok((Rhs::Atom(Atom::Lit(Literal::Bool(false), at)), Ty::Bool));
             }
             Some(s) => call(&format!("{name}_{s}"), vec![], args, at),
