@@ -1,0 +1,30 @@
+-- spec: 10.4
+-- rows: R1184
+-- note: `@limit` on the deriving type raises the stage-0 limits of the derive: a derived body whose reflection recurses 2000 deep runs under `@limit(stage0_depth: 5000)` (#2102 item 10)
+-- stdout:
+-- 3
+
+deep(n: int) -> int =
+  decreases 2000 - n
+  if n >= 2000 then 0 else 1 + deep(n + 1)
+
+fields(t: Type) -> List[FieldInfo] =
+  match meta.info(t)
+    Record(info:) -> if deep(0) == 2000 then info.fields else []
+    _ -> []
+
+trait Count
+  count(self) -> int
+  derived
+    count(self) -> int =
+      var n = 0
+      #for f in fields(Self)
+        n += self.(f)
+      n
+
+@limit(stage0_depth: 5000)
+@derive(Count)
+type Raised = { a: int, b: int }
+
+main() uses io =
+  io.print("\(Raised(a: 1, b: 2).count())")
