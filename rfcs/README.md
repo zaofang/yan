@@ -146,6 +146,7 @@ conformance case in the same PR set.
 | [0127](0127-dyn-trait-values.md) | `dyn Trait` values: explicit `as dyn` coercion, built-in impl, `take self`, `@no_dyn`, bindings, upcasts | accepted | pending |
 | [0128](0128-expected-panic-tests.md) | Expected-panic tests: `ex E panics kind`, `test.expect_panic`, one closed list of panic kinds | accepted | pending |
 | [0131](0131-property-test-generators.md) | Property test generators and the std.test property API | draft | pending |
+| [0132](0132-platform-tiers-and-target-introspection.md) | Platform tiers and target introspection: the host tier table, `std.meta.target()`, `yan check --all-targets` | draft | pending |
 | [0133](0133-unused-and-unreachable-lints.md) | Lints for unused imports, items and dependencies, and unreachable code | draft | pending |
 | [0136](0136-scoped-and-checking-attributes-on-a-derived-method.md) | Scoped and checking attributes on a method of a `derived` block | accepted | R1256 to R1259 |
 | [0137](0137-checking-attributes-on-a-sub.md) | Checking attributes on a `sub` of an impl | accepted | R1260, R1261 |
