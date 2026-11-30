@@ -392,6 +392,7 @@ impl Cx<'_> {
                 t.derived.iter_mut().flatten().for_each(|f| cx.func(f));
             }),
             ItemKind::Impl(i) => self.scoped(|cx| {
+                cx.tparams(&mut i.tparams);
                 cx.path(&mut i.trait_.path);
                 cx.targs(&mut i.trait_.args);
                 cx.ty(&mut i.for_ty);

@@ -58,6 +58,7 @@ pub(super) fn raise(
             (
                 Vis::Private,
                 ItemKind::Impl(Impl {
+                    tparams: tparams(&i.tparams),
                     trait_: i.trait_.path.clone(),
                     args,
                     for_ty: ty(&i.for_ty)?,

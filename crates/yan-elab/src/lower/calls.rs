@@ -437,7 +437,7 @@ impl Lower<'_, '_, '_> {
             return Some(s.clone());
         }
         let Ty::Param(p) = t else {
-            return None;
+            return self.g.generic_method(t, m);
         };
         let (_, bounds) = self.sig.tparams.iter().find(|(n, _)| n == p)?;
         let map = [("Self".to_owned(), t.clone())];

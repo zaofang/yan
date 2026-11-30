@@ -932,6 +932,11 @@ impl<'a> Parser<'a> {
 
     fn impl_def(&mut self, unsafe_: bool) -> P<ImplDef> {
         self.expect_kw("impl")?;
+        let tparams = if self.is_p("[") {
+            self.tparams()?
+        } else {
+            Vec::new()
+        };
         let trait_path = self.tpath()?;
         let trait_args = if self.eat_p("[") {
             self.types_until("]")?
@@ -943,6 +948,7 @@ impl<'a> Parser<'a> {
         self.open_block()?;
         let mut def = ImplDef {
             unsafe_,
+            tparams,
             trait_path,
             trait_args,
             for_type,

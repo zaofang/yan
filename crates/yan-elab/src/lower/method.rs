@@ -248,6 +248,10 @@ impl Lower<'_, '_, '_> {
         let (p, t) = self.place(b)?;
         let mut stores = mem::take(&mut self.dict_places);
         if let Some(sig) = self.trait_method(&t, m) {
+            for (a, b) in self.g.generic_unmet(&t, m, &self.sig.tparams) {
+                let msg = format!("`{a}` does not implement `{b}`", a = self.ty_text(&a));
+                self.err("E221", at, msg);
+            }
             // Qualified, so a std function of the same name is not the callee downstream.
             let path = match &t {
                 Ty::Data(r) if self.g.std_fns.contains(m) => format!("{r}.{m}"),

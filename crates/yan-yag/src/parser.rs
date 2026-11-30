@@ -811,7 +811,11 @@ impl Parser {
             let ns = name_at(self);
             self.bump();
             (ItemKind::Trait(self.trait_rest()?), ns)
-        } else if self.soft("impl") && matches!(self.tok_at(1), Tok::Name(_)) {
+        } else if self.soft("impl")
+            && (matches!(self.tok_at(1), Tok::Name(_))
+                || self.is_op_at(1, "[")
+                    && matches!(self.tok_at(2), Tok::Name(n) if is_type_name(n)))
+        {
             self.bump();
             (ItemKind::Impl(self.impl_rest()?), span)
         } else if self.soft("lemma") && matches!(self.tok_at(1), Tok::Name(_)) {
@@ -1614,6 +1618,7 @@ impl Parser {
     }
 
     fn impl_rest(&mut self) -> P<Impl> {
+        let tparams = self.tparams()?;
         let trait_ = self.path()?;
         let args = if self.eat_op("[") {
             self.types_until("]")?
@@ -1626,6 +1631,7 @@ impl Parser {
         if self.eat_op("...") {
             self.expect_newline()?;
             return Ok(Impl {
+                tparams,
                 trait_,
                 args,
                 for_ty,
@@ -1653,6 +1659,7 @@ impl Parser {
             self.bump();
         }
         Ok(Impl {
+            tparams,
             trait_,
             args,
             for_ty,

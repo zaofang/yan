@@ -66,8 +66,13 @@ pub(crate) fn check(g: &Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 let Some(supers) = g.supers.get(&tr) else {
                     continue;
                 };
-                let for_ty = g.ty(&i.for_ty, cx, it.span)?;
-                for s in supers.iter().filter(|s| !g.implements(&for_ty, s, &[])) {
+                let (for_ty, scope) = match g.generic_head(it.span) {
+                    Some((t, scope)) => (t.clone(), scope),
+                    None if i.tparams.is_empty() => (g.ty(&i.for_ty, cx, it.span)?, &[][..]),
+                    // Refused when it was collected.
+                    None => continue,
+                };
+                for s in supers.iter().filter(|s| !g.implements(&for_ty, s, scope)) {
                     cx.err(
                         "E296",
                         it.span,

@@ -428,7 +428,8 @@ impl Printer {
             ItemKind::Impl(i) => {
                 let u = if i.is_unsafe { "unsafe " } else { "" };
                 self.line(&format!(
-                    "{u}impl {} for {} {{",
+                    "{u}impl{} {} for {} {{",
+                    tparams(&i.tparams),
                     named(&i.trait_),
                     ty(&i.for_ty)
                 ));

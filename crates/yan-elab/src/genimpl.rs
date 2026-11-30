@@ -1,0 +1,275 @@
+//! Impls with type parameters (10.2, RFC 0114): `impl[T: A] Tr for Pair[T]`. The for-type is a
+//! pattern over the impl's parameters; a type implements the trait when the pattern matches it
+//! and the bounds hold for the matched arguments. The methods are checked once, under the
+//! bounds, and `yan-opt` instantiates the impl at each type a call reaches.
+
+use std::collections::HashMap;
+
+use yan_core::ast as y;
+use yan_diag::Span;
+use yan_hir as j;
+
+use crate::tybounds::Scope;
+use crate::{Cx, Globals, R, Sig, Ty, impl_trait, lower, sig, tparams, tybounds, unsupported};
+
+/// The code of an impl whose for-type its parameters cannot range over (RFC 0114 D2).
+const FOR_TYPE: &str = "E298";
+
+pub(crate) struct GenImpl {
+    pub tr: String,
+    /// The impl's parameters and the traits that bound each.
+    pub tparams: Vec<(String, Vec<String>)>,
+    pub for_ty: Ty,
+    /// Each method's signature, the impl's parameters first among its type parameters.
+    pub methods: HashMap<String, Sig>,
+    pub at: Span,
+}
+
+/// The head of an impl as overlap sees it: trait, parameters, for-type and position.
+pub(crate) type Head = (String, Vec<String>, Ty, Span);
+
+/// Records the generic impl `i`, giving its head for the overlap check; `None` once refused.
+pub(crate) fn collect(g: &mut Globals, i: &j::Impl, at: Span, cx: &mut Cx) -> R<Option<Head>> {
+    let (Some(tr), true) = (impl_trait(i), i.args.is_empty()) else {
+        return unsupported("an impl with type parameters of a trait with arguments");
+    };
+    let tps = tparams(&i.tparams, Some("a value parameter of an impl"))?;
+    let outer = g.scope.borrow().len();
+    g.scope
+        .borrow_mut()
+        .extend(tps.iter().map(|(n, _)| n.clone()));
+    let r = head(g, i, &tr, tps, at, cx);
+    g.scope.borrow_mut().truncate(outer);
+    *g.self_ty.borrow_mut() = None;
+    r
+}
+
+fn head(
+    g: &mut Globals,
+    i: &j::Impl,
+    tr: &str,
+    tps: Vec<(String, Vec<String>)>,
+    at: Span,
+    cx: &mut Cx,
+) -> R<Option<Head>> {
+    let for_ty = g.ty(&i.for_ty, cx, at)?;
+    let refused = match &for_ty {
+        Ty::Err => return Ok(None),
+        Ty::Param(p) => Some(format!(
+            "an impl for the bare parameter `{p}` is not supported: the for-type of an impl with parameters is a record, sum or newtype"
+        )),
+        Ty::Data(_) | Ty::Inst(..) => tps
+            .iter()
+            .find(|(n, _)| !for_ty.mentions(n))
+            .map(|(n, _)| format!("the parameter `{n}` does not appear in `{for_ty}`")),
+        t => Some(format!(
+            "`{t}` is not a record, sum or newtype: an impl with parameters needs one as its for-type"
+        )),
+    };
+    if let Some(msg) = refused {
+        cx.err(FOR_TYPE, at, tr, msg);
+        return Ok(None);
+    }
+    *g.self_ty.borrow_mut() = Some(for_ty.clone());
+    let mut methods = HashMap::new();
+    for f in &i.fns {
+        let mut s = sig(g, f, cx)?;
+        if !s.tparams.is_empty() {
+            return unsupported("a generic method in an impl with type parameters");
+        }
+        s.tparams = tps.clone();
+        methods.insert(f.name.clone(), s);
+    }
+    let names = tps.iter().map(|(n, _)| n.clone()).collect();
+    g.generic_impls.push(GenImpl {
+        tr: tr.to_owned(),
+        tparams: tps,
+        for_ty: for_ty.clone(),
+        methods,
+        at,
+    });
+    Ok(Some((tr.to_owned(), names, for_ty, at)))
+}
+
+/// Lowers the generic impl at `at`; `None` when `collect` refused it.
+pub(crate) fn lower(g: &Globals, i: &j::Impl, at: Span, cx: &mut Cx) -> R<Option<y::ItemKind>> {
+    let Some(gi) = g.generic_impls.iter().find(|x| x.at == at) else {
+        return Ok(None);
+    };
+    let outer = g.scope.borrow().len();
+    g.scope
+        .borrow_mut()
+        .extend(gi.tparams.iter().map(|(n, _)| n.clone()));
+    *g.self_ty.borrow_mut() = Some(gi.for_ty.clone());
+    let r = lower_body(g, gi, i, at, cx);
+    *g.self_ty.borrow_mut() = None;
+    g.scope.borrow_mut().truncate(outer);
+    r.map(Some)
+}
+
+fn lower_body(g: &Globals, gi: &GenImpl, i: &j::Impl, at: Span, cx: &mut Cx) -> R<y::ItemKind> {
+    let mut fns = Vec::new();
+    for f in &i.fns {
+        let s = &gi.methods[&f.name];
+        tybounds::signature(g, s, f, cx);
+        // The parameters belong to the impl, not to each method.
+        let mut def = lower::function(g, f, s, false, cx)?;
+        def.tparams.clear();
+        fns.push(def);
+    }
+    let mut assoc = Vec::new();
+    for (n, t) in &i.assoc {
+        assoc.push((n.clone(), g.ty(t, cx, at)?.core()));
+    }
+    Ok(y::ItemKind::Impl(y::Impl {
+        is_unsafe: false,
+        tparams: gi
+            .tparams
+            .iter()
+            .map(|(n, bs)| y::TParam {
+                comptime: false,
+                name: n.clone(),
+                kind: y::Kind::Type,
+                bounds: bs.iter().map(|b| vec![b.clone()]).collect(),
+            })
+            .collect(),
+        trait_: y::Named {
+            path: vec![gi.tr.clone()],
+            args: Vec::new(),
+        },
+        for_ty: gi.for_ty.core(),
+        assoc,
+        fns,
+    }))
+}
+
+/// The earlier impl of `tr` whose for-type unifies with `for_ty` (RFC 0114 D3). Bounds do not
+/// make two impls disjoint.
+pub(crate) fn overlap(heads: &[Head], tr: &str, params: &[String], for_ty: &Ty) -> Option<Span> {
+    let apart = |ps: &[String], t: &Ty, side: &str| {
+        let map: Vec<_> = ps
+            .iter()
+            .map(|p| (p.clone(), Ty::Param(format!("{side}.{p}"))))
+            .collect();
+        t.subst(&map)
+    };
+    let new = apart(params, for_ty, "new");
+    heads
+        .iter()
+        .filter(|(t, ..)| t == tr)
+        .find(|(_, ps, t, _)| unify(&apart(ps, t, "old"), &new, &mut Vec::new()))
+        .map(|h| h.3)
+}
+
+/// Two-sided unification; every `Ty::Param` is a variable.
+fn unify(a: &Ty, b: &Ty, sub: &mut Vec<(String, Ty)>) -> bool {
+    let (a, b) = (resolve(a, sub), resolve(b, sub));
+    match (&a, &b) {
+        (Ty::Param(p), Ty::Param(q)) if p == q => true,
+        (Ty::Param(p), t) | (t, Ty::Param(p)) => {
+            let t = t.subst(sub);
+            if t.mentions(p) {
+                return false;
+            }
+            sub.push((p.clone(), t));
+            true
+        }
+        _ => match (parts(&a), parts(&b)) {
+            (Some((m, xs)), Some((n, ys))) => {
+                m == n && xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| unify(x, y, sub))
+            }
+            _ => a == b,
+        },
+    }
+}
+
+fn resolve(t: &Ty, sub: &[(String, Ty)]) -> Ty {
+    match t {
+        Ty::Param(p) => match sub.iter().find(|(n, _)| n == p) {
+            Some((_, u)) => resolve(u, sub),
+            None => t.clone(),
+        },
+        _ => t.clone(),
+    }
+}
+
+/// The constructor of a type with parts, and the parts.
+fn parts(t: &Ty) -> Option<(String, Vec<&Ty>)> {
+    Some(match t {
+        Ty::List(x) => ("List".into(), vec![&**x]),
+        Ty::Set(x) => ("Set".into(), vec![&**x]),
+        Ty::Option(x) => ("Option".into(), vec![&**x]),
+        Ty::Dict(k, v) => ("Dict".into(), vec![&**k, &**v]),
+        Ty::Result(k, v) => ("Result".into(), vec![&**k, &**v]),
+        Ty::Tuple(ts) => ("Tuple".into(), ts.iter().collect()),
+        Ty::Coll(n, ts) => (format!("coll {n}"), ts.iter().collect()),
+        Ty::Inst(n, ts) => (format!("inst {n}"), ts.iter().collect()),
+        Ty::Fn(par, ps, r) => (format!("fn {par}"), ps.iter().chain([&**r]).collect()),
+        _ => return None,
+    })
+}
+
+impl Globals {
+    /// The generic impl whose for-type matches `t` and that `keep` accepts, with the binding of
+    /// its parameters. Overlap is refused (E220), so at most one impl of a trait matches.
+    fn generic_impl(
+        &self,
+        t: &Ty,
+        keep: impl Fn(&GenImpl) -> bool,
+    ) -> Option<(&GenImpl, Vec<(String, Ty)>)> {
+        if !matches!(t, Ty::Data(_) | Ty::Inst(..)) {
+            return None;
+        }
+        self.generic_impls.iter().filter(|i| keep(i)).find_map(|i| {
+            let mut map = Vec::new();
+            i.for_ty.unify(t, &mut map);
+            (i.for_ty.subst(&map) == *t).then_some((i, map))
+        })
+    }
+
+    /// The signature of method `m` that a generic impl gives `t`.
+    pub(crate) fn generic_method(&self, t: &Ty, m: &str) -> Option<Sig> {
+        let (i, map) = self.generic_impl(t, |i| i.methods.contains_key(m))?;
+        let mut s = i.methods[m].clone();
+        s.tparams.clear();
+        for p in &mut s.params {
+            p.ty = p.ty.subst(&map);
+        }
+        s.ret = s.ret.subst(&map);
+        s.fail = s.fail.map(|f| f.subst(&map));
+        Some(s)
+    }
+
+    /// Each `(argument, bound)` the impl that gives `t` its method `m` asks and `t` does not meet.
+    pub(crate) fn generic_unmet(&self, t: &Ty, m: &str, scope: &Scope) -> Vec<(Ty, String)> {
+        let Some((i, map)) = self.generic_impl(t, |i| i.methods.contains_key(m)) else {
+            return Vec::new();
+        };
+        self.unmet_bounds(i, &map, scope)
+    }
+
+    fn unmet_bounds(&self, i: &GenImpl, map: &[(String, Ty)], scope: &Scope) -> Vec<(Ty, String)> {
+        let mut out = Vec::new();
+        for (n, bounds) in &i.tparams {
+            let Some((_, a)) = map.iter().find(|(m, _)| m == n) else {
+                continue;
+            };
+            for b in bounds.iter().filter(|b| !self.implements(a, b, scope)) {
+                out.push((a.clone(), b.clone()));
+            }
+        }
+        out
+    }
+
+    /// A generic impl of `tr` matches `t` and its bounds hold for the matched arguments.
+    pub(crate) fn generic_implements(&self, t: &Ty, tr: &str, scope: &Scope) -> bool {
+        self.generic_impl(t, |i| i.tr == tr)
+            .is_some_and(|(i, map)| self.unmet_bounds(i, &map, scope).is_empty())
+    }
+
+    /// The for-type and parameters of the generic impl at `at`.
+    pub(crate) fn generic_head(&self, at: Span) -> Option<(&Ty, &Scope)> {
+        let i = self.generic_impls.iter().find(|x| x.at == at)?;
+        Some((&i.for_ty, &i.tparams))
+    }
+}

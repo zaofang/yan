@@ -190,6 +190,8 @@ pub struct Trait {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Impl {
     pub is_unsafe: bool,
+    /// The type parameters the impl ranges over (10.2, RFC 0114).
+    pub tparams: Vec<TParam>,
     pub trait_: Named,
     pub for_ty: Type,
     pub assoc: Vec<(Name, Type)>,

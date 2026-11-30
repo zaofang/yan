@@ -204,6 +204,7 @@ fn impl_of(
         decorators: limits.to_vec(),
         vis: j::Vis::Private,
         kind: j::ItemKind::Impl(j::Impl {
+            tparams: Vec::new(),
             trait_: vec![tr.to_owned()],
             args: Vec::new(),
             for_ty: j::Type::bare(name),
