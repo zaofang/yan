@@ -40,13 +40,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
         if let j::ItemKind::Trait(t) = &it.kind
             && let Some(fns) = &t.derived
         {
-            let defaults = t
-                .sigs
-                .iter()
-                .map(|(_, f)| f)
-                .filter(|f| f.body.is_some() && fns.iter().all(|d| d.name != f.name));
-            let methods =
-                check(it, t, fns, cx).then(|| fns.iter().chain(defaults).cloned().collect());
+            let methods = check(it, t, fns, cx).then(|| methods(t, fns));
             blocks.insert(&t.name, methods);
         }
     }
@@ -72,31 +66,14 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
                 );
                 continue;
             }
-            let mut fns = fns.clone();
-            for f in &mut fns {
-                bind_self(f, name);
-            }
             cx.derive_sites.insert((at, name.clone()));
-            impls.push(j::Item {
-                // The stage-0 limits are the deriving type's (D4).
-                decorators: it
-                    .decorators
-                    .iter()
-                    .filter(|d| d.path == ["limit"])
-                    .cloned()
-                    .collect(),
-                vis: j::Vis::Private,
-                kind: j::ItemKind::Impl(j::Impl {
-                    trait_: vec![tr.to_owned()],
-                    args: Vec::new(),
-                    for_ty: j::Type::bare(name),
-                    assoc: Vec::new(),
-                    fns,
-                    subs: Vec::new(),
-                }),
-                span: at,
-                name_span: at,
-            });
+            let limits: Vec<_> = it
+                .decorators
+                .iter()
+                .filter(|d| d.path == ["limit"])
+                .cloned()
+                .collect();
+            impls.push(impl_of(name, tr, at, fns.clone(), &limits));
         }
     }
     m.items.extend(impls);
@@ -125,30 +102,117 @@ fn bind_self(f: &mut j::FuncDef, name: &str) {
     });
 }
 
-/// Takes the `derived` blocks and their derives out of the items of a stage-0 run: a block's own
-/// stage-0 forms would start that run again, so stage-0 code does not see these impls.
-pub(crate) fn strip(items: &mut [j::Item]) {
-    let mut blocks = Vec::new();
+thread_local! {
+    /// The derives whose impls are being elaborated by the stage-0 runs this one is nested in.
+    static ACTIVE: std::cell::RefCell<Vec<Site>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The derives a stage-0 run started now is inside: those of the runs it is nested in, and the
+/// one whose impl is being elaborated here.
+pub(crate) fn active(cx: &Cx) -> Vec<Site> {
+    let mut sites = ACTIVE.with(|a| a.borrow().clone());
+    sites.extend(cx.site.clone());
+    sites
+}
+
+/// Runs `f` with `sites` as the derives the stage-0 runs below it are inside.
+pub(crate) fn within<T>(sites: Vec<Site>, f: impl FnOnce() -> T) -> T {
+    let saved = ACTIVE.with(|a| std::mem::replace(&mut *a.borrow_mut(), sites));
+    let out = f();
+    ACTIVE.with(|a| *a.borrow_mut() = saved);
+    out
+}
+
+/// What a stage-0 run sees of the derives (RFC 0110 D1): every impl its items derive is made by
+/// the run's own elaboration, except those of the derives in `active`, whose expansion this run
+/// is inside. Their impls are stubs that stop the run when a method is called, which is the
+/// cycle of D2.
+pub(crate) fn strip(items: &mut Vec<j::Item>, active: &[Site]) {
+    let blocks: HashMap<String, Vec<j::FuncDef>> = items
+        .iter()
+        .filter_map(|it| match &it.kind {
+            j::ItemKind::Trait(t) => t
+                .derived
+                .as_ref()
+                .map(|fns| (t.name.clone(), methods(t, fns))),
+            _ => None,
+        })
+        .collect();
+    let mut stubs = Vec::new();
     for it in items.iter_mut() {
-        if let j::ItemKind::Trait(t) = &mut it.kind
-            && t.derived.take().is_some()
-        {
-            blocks.push(t.name.clone());
-        }
-    }
-    for d in items.iter_mut().flat_map(|it| &mut it.decorators) {
-        if d.path == ["derive"]
-            && let Some(args) = &mut d.args
-        {
+        let name = it.kind.name().to_owned();
+        for d in it.decorators.iter_mut().filter(|d| d.path == ["derive"]) {
+            let Some(args) = &mut d.args else { continue };
             args.retain(|a| {
-                !matches!(&a.kind, j::ArgKind::Expr(j::Expr { kind: j::ExprKind::Name(t), .. })
-                    if blocks.contains(t))
+                let j::ArgKind::Expr(j::Expr {
+                    kind: j::ExprKind::Name(tr),
+                    ..
+                }) = &a.kind
+                else {
+                    return true;
+                };
+                let Some(fns) = blocks.get(tr) else {
+                    return true;
+                };
+                if !active.contains(&(a.span, name.clone())) {
+                    return true;
+                }
+                let mut fns = fns.clone();
+                for f in &mut fns {
+                    f.body = Some(j::Body {
+                        doc: None,
+                        contracts: Vec::new(),
+                        stmts: vec![j::Stmt {
+                            kind: j::StmtKind::Unreachable,
+                            span: a.span,
+                        }],
+                    });
+                }
+                stubs.push(impl_of(&name, tr, a.span, fns, &[]));
+                false
             });
         }
-    }
-    for it in items {
         it.decorators
             .retain(|d| d.path != ["derive"] || d.args.as_ref().is_some_and(|a| !a.is_empty()));
+    }
+    items.extend(stubs);
+}
+
+/// The methods of a derived impl of `t`: the block's definitions and the defaults it leaves out.
+fn methods(t: &j::Trait, fns: &[j::FuncDef]) -> Vec<j::FuncDef> {
+    let defaults = t
+        .sigs
+        .iter()
+        .map(|(_, f)| f)
+        .filter(|f| f.body.is_some() && fns.iter().all(|d| d.name != f.name));
+    fns.iter().chain(defaults).cloned().collect()
+}
+
+/// The impl of `tr` for the type `name`, with `Self` bound; `limits` are the stage-0 limits of
+/// the deriving type (D4).
+fn impl_of(
+    name: &str,
+    tr: &str,
+    at: Span,
+    mut fns: Vec<j::FuncDef>,
+    limits: &[j::Decorator],
+) -> j::Item {
+    for f in &mut fns {
+        bind_self(f, name);
+    }
+    j::Item {
+        decorators: limits.to_vec(),
+        vis: j::Vis::Private,
+        kind: j::ItemKind::Impl(j::Impl {
+            trait_: vec![tr.to_owned()],
+            args: Vec::new(),
+            for_ty: j::Type::bare(name),
+            assoc: Vec::new(),
+            fns,
+            subs: Vec::new(),
+        }),
+        span: at,
+        name_span: at,
     }
 }
 
@@ -226,6 +290,39 @@ fn same_signature(a: &j::FuncDef, b: &j::FuncDef) -> bool {
 }
 
 const CODE: &str = "E293";
+const CYCLE: &str = "E339";
+
+/// The derive whose stub impl stopped a stage-0 run: the panic is the stub's `unreachable`, at
+/// the derive's span.
+pub(crate) fn cycle<'a>(p: &yan_interp::Panic, active: &'a [Site]) -> Option<&'a Site> {
+    if p.kind != "unreachable" {
+        return None;
+    }
+    active
+        .iter()
+        .find(|(span, _)| p.trace.iter().any(|f| f.at == *span))
+}
+
+/// D2: reported at the derive, with the stage-0 call that reached it as the label.
+pub(crate) fn report_cycle(derive: Span, ty: &str, from: Span, callee: &str, cx: &mut Cx) {
+    let tr = cx.text(derive).to_owned();
+    cx.err(
+        CYCLE,
+        derive,
+        ty,
+        format!("the derive of `{tr}` is reached from its own expansion: {callee} calls a method of the impl being derived"),
+    );
+    cx.label(from, "reached from here");
+}
+
+/// A cycle found while a nested run elaborated a derived impl belongs to the run that asked.
+pub(crate) fn relay_cycles(errors: &[yan_diag::Diagnostic], cx: &mut Cx) {
+    for d in errors.iter().filter(|d| d.code == CYCLE) {
+        if !cx.diags.contains(d) {
+            cx.diags.push(d.clone());
+        }
+    }
+}
 
 /// The derive `it` is the impl of, when this pass made it.
 pub(crate) fn site(it: &j::Item, cx: &Cx) -> Option<Site> {

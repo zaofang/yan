@@ -287,7 +287,7 @@ p_item_kind(pl: Pools, n: int, k: ItemKind) -> str uses none =
     ItemRecord(v, pth, tps, fs) -> p_line(n, p_vis(v) + "record " + p_path(pth) + p_tparams(tps) + " " + p_fields(pl, fs))
     ItemSum(v, pth, tps, vs) -> p_line(n, p_vis(v) + "sum " + p_path(pth) + p_tparams(tps) + " { " + cm(vs, (x) -> p_variant(pl, x)) + " }")
     ItemNewtype(v, pth, tps, t, pred) -> p_line(n, p_vis(v) + "newtype " + p_path(pth) + p_tparams(tps) + " = " + p_ty(pl, t) + opt(pred, (e) -> " where " + p_expr(pl, e)))
-    ItemTrait(v, pth, tps, assoc, sigs, derived) -> p_trait(pl, n, v, pth, tps, assoc, sigs, derived)
+    ItemTrait(v, pth, tps, supers, assoc, sigs, derived) -> p_trait(pl, n, v, pth, tps, supers, assoc, sigs, derived)
     ItemImpl(is_unsafe, tr, for_ty, assoc, fns) -> p_impl(pl, n, is_unsafe, tr, for_ty, assoc, fns)
     ItemConst(v, pth, t, value) -> p_line(n, p_vis(v) + "const " + p_path(pth) + ": " + p_ty(pl, t) + " = " + p_const(value))
     ItemTest(pth, body) -> p_block(pl, n, "test " + p_path(pth) + " ", id: body)
@@ -304,8 +304,11 @@ p_item_fn(pl: Pools, n: int, kw: str, args: List[TArg], def: int) -> str uses no
   let f = pl.fns[def]
   p_function(pl, n, f, keyword: kw, brackets: p_tparams(f.tparams))
 
-p_trait(pl: Pools, n: int, v: str, pth: List[str], tps: List[TParam], assoc: List[str], sigs: List[int], derived: Option[List[int]]) -> str uses none =
-  var out = p_line(n, p_vis(v) + "trait " + p_path(pth) + p_tparams(tps) + " {")
+p_trait(pl: Pools, n: int, v: str, pth: List[str], tps: List[TParam], supers: List[List[str]], assoc: List[str], sigs: List[int], derived: Option[List[int]]) -> str uses none =
+  var head = p_vis(v) + "trait " + p_path(pth) + p_tparams(tps)
+  if len(supers) > 0
+    head = head + " is " + " + ".join(mp(supers, (s) -> p_path(s)))
+  var out = p_line(n, head + " {")
   for a in assoc
     out = out + p_line(n + 1, "type " + a)
   for s in sigs
