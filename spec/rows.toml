@@ -2933,6 +2933,31 @@ topic = "`info` of a std trait handle is `Trait` with empty `methods` and the st
 sections = "17.3"
 
 [[entry]]
+rows = "R1274"
+topic = "a type name written in a module resolves to a type the module declares before a std type of the same name, at every arity (RFC 0146, #2320 item 9)"
+sections = "17.2"
+
+[[entry]]
+rows = "R1264"
+topic = "A refined type erases to its base: a value of `{x: T | p}` is accepted where `T` is expected, `T` enters the refinement only through the R340 check, and only the outermost refinement erases (RFC 0134 D1, #2209)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1265"
+topic = "Every type parameter is invariant, `Fn` parameter and result types included: `list[Pos]` is not a `list[int]` (E201); no declaration-site variance (RFC 0134 D2)"
+sections = "3.5, 10.1"
+
+[[entry]]
+rows = "R1266"
+topic = "`widen(x)` converts a value whose type differs from the expected one only where a newtype or refined type stands for its base, at any depth, at no run-time cost; it consumes `x`, needs the newtype's `value` visible (else E201), and E201 proposes it (RFC 0134 D3)"
+sections = "10.1"
+
+[[entry]]
+rows = "R1277"
+topic = "the `prove` level applies to a @@prove module and under `--level prove`; `requires` is a goal at each call by name in the module and `ensures` at each return, decided by R345; a goal not proven keeps its runtime check and is W420, or E603 in a @@prove module (RFC 0147, #2334)"
+sections = "8.5"
+
+[[entry]]
 rows = "R1296"
 topic = "`--color=auto|always|never` on every command; under `auto`, `NO_COLOR` then `FORCE_COLOR` then a terminal not `dumb`; colour never the only signal; ASCII glyphs when `TERM` is `dumb` or the first of `LC_ALL`, `LC_CTYPE`, `LANG` names no UTF-8 codeset; the line format is the screen-reader format (RFC 0152 D1, #2234)"
 sections = "18.2"

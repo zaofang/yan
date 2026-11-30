@@ -571,6 +571,19 @@
    "expect": []
   },
   {
+   "path": "yag/pass/types/widen_newtype_list.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "10.1"
+   ],
+   "rows": [
+    "R1266"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/fail/actor/e201_call_through_send_only.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5803,6 +5816,35 @@
    ]
   },
   {
+   "path": "yag/fail/proof/e603_goal_not_proven.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1277"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E603",
+     "line": 14,
+     "col": 5
+    },
+    {
+     "code": "E603",
+     "line": 18,
+     "col": 5
+    },
+    {
+     "code": "E603",
+     "line": 23,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yag/fail/proof/e604_ghost_read.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5841,6 +5883,38 @@
      "code": "E605",
      "line": 10,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/proof/w420_fell_back.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1277"
+   ],
+   "flags": [
+    "--level",
+    "prove"
+   ],
+   "expect": [
+    {
+     "code": "W420",
+     "line": 14,
+     "col": 5
+    },
+    {
+     "code": "W420",
+     "line": 18,
+     "col": 5
+    },
+    {
+     "code": "W420",
+     "line": 23,
+     "col": 18
     }
    ]
   },
@@ -6734,6 +6808,30 @@
      "code": "E201",
      "line": 5,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e201_newtype_list_is_invariant.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.1"
+   ],
+   "rows": [
+    "R1265"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 16,
+     "col": 17
+    },
+    {
+     "code": "E201",
+     "line": 17,
+     "col": 21
     }
    ]
   },
@@ -10794,6 +10892,22 @@
    "flags": [],
    "expect": [],
    "stdout": "3 4\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/proof/prove_level_proven.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5",
+    "8.6"
+   ],
+   "rows": [
+    "R1277"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n2\n",
    "exit": 0
   },
   {
@@ -15339,6 +15453,44 @@
    ]
   },
   {
+   "path": "yn/fail/kernel/e320_kernel_calls_function_value.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R320"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E320",
+     "line": 14,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/kernel/e320_kernel_calls_non_gpu_type.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R320"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E320",
+     "line": 11,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/kernel/e320_kernel_calls_recursive.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -19485,6 +19637,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/shadow_std_type_generic.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1274"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "c1\nc7\n12\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/stage0/ffi/extern_scalar_calls.yn",
    "kind": "run",
    "milestone": "M3",
@@ -19737,6 +19904,19 @@
    "expect": []
   },
   {
+   "path": "yir/pass/refinement_erases_to_base.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1264"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yir/pass/supertrait_with_arguments.yir",
    "kind": "pass",
    "milestone": "M0",
@@ -19857,6 +20037,27 @@
      "code": "E201",
      "line": 7,
      "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_refined_list_is_invariant.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "10.1"
+   ],
+   "rows": [
+    "R1264",
+    "R1265"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 9,
+     "col": 25
     }
    ]
   },
