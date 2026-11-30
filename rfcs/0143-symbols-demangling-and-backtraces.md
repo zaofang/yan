@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2211, from the completeness gap audit (`docs/research/2026-11-30-completeness-gap-audit.md`)
-- Rows: R1272 to R1274
+- Rows: R1292 to R1294
 
 ## Summary
 
@@ -27,7 +27,7 @@ The hash makes the symbol unique and stable: the same source and toolchain give 
 Prior art: Rust's v0 mangling (RFC 2603) has the same shape (a `_R` prefix, length-prefixed identifiers, a crate disambiguator hash) but spells generic arguments, because Rust has no content identity for instances. Swift's mangling spells full types and is much longer. Go uses readable package paths with no hash and relies on one version per package in a binary, which Yan does not have (19, R635). Alternative: spell generic arguments as Rust does; rejected, because the hash already identifies the instance and spelled types make symbols long without adding uniqueness.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1272
+- Row: R1292
 
 ### D2: `yan demangle`
 
@@ -36,7 +36,7 @@ Recommended: `yan demangle SYMBOL...` prints each symbol as the package, `:` and
 Prior art: `rustfilt` and `c++filt`, which filter text the same way.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1273
+- Row: R1293
 
 ### D3: the backtrace format
 
@@ -47,7 +47,7 @@ This is the format the interpreter already prints (`at gen.boom src/gen.yn:2:3`)
 Prior art: Go's panic traces (function, then file:line, `created by` for the spawning goroutine); Rust's `RUST_BACKTRACE` output. Both are informal. Making it normative lets conformance check it, as the diagnostic line format already is (18.2).
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1274
+- Row: R1294
 
 ### D4: split debug info by default
 
@@ -62,7 +62,7 @@ Not implemented here, and no row yet: the spec text and row land with the implem
 ## Spec changes
 
 - 8.3: the stack trace follows 18.7.
-- 18.7: symbols (R1272), `yan demangle` (R1273), backtraces (R1274).
+- 18.7: symbols (R1292), `yan demangle` (R1293), backtraces (R1294).
 - 18.1: `yan demangle` in the command table.
 
 ## Implementation

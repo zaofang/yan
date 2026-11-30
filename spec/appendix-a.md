@@ -593,9 +593,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1263 | in Yan Core a supertrait is the trait at its arguments, `trait Named is Into[Str]`, and `TraitInfo.supers` lists a handle of each supertrait's trait in written order (RFC 0123 D2) | 3.5, 10.2, 17.3 |
 | R1270 | a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0141 D1, #2023 item 24) | 10.1 |
 | R1271 | `info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117) | 17.3 |
-| R1272 | a function not exported under a C name has the symbol `_Y0`, `P` and the package, the module and item path as length-prefixed identifiers (`T` before a trait, `G` and a kind for a generated item), `I` for an instance, and `h` with 64 bits of its salted hash (RFC 0143 D1, #2211) | 18.7 |
-| R1273 | `yan demangle` prints symbols as the package, `:` and the path in Yan's spelling, filters standard input with no arguments, appends the hash with `--hash` and leaves other text unchanged (RFC 0143 D2) | 18.1, 18.7 |
-| R1274 | a panic's stack trace is one `  at PATH file:line:col` line per frame, innermost first, `par` branches continuing into their parent, spawned tasks adding `  spawned at` and the spawner's frames, foreign frames as `<foreign>`, truncated past 100 frames, the same on every backend (RFC 0143 D3) | 8.3, 18.7 |
+| R1292 | a function not exported under a C name has the symbol `_Y0`, `P` and the package, the module and item path as length-prefixed identifiers (`T` before a trait, `G` and a kind for a generated item), `I` for an instance, and `h` with 64 bits of its salted hash (RFC 0143 D1, #2211) | 18.7 |
+| R1293 | `yan demangle` prints symbols as the package, `:` and the path in Yan's spelling, filters standard input with no arguments, appends the hash with `--hash` and leaves other text unchanged (RFC 0143 D2) | 18.1, 18.7 |
+| R1294 | a panic's stack trace is one `  at PATH file:line:col` line per frame, innermost first, `par` branches continuing into their parent, spawned tasks adding `  spawned at` and the spawner's frames, foreign frames as `<foreign>`, truncated past 100 frames, the same on every backend (RFC 0143 D3) | 8.3, 18.7 |
 
 <!-- /rows -->
 

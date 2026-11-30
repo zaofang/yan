@@ -35,7 +35,7 @@ One binary, `yan`, provides every tool. All subcommands share the query database
 | `yan replay f.trace` | deterministic replay (7.6) | M1 (interpreter), M2a (native) (R378) |
 | `yan debug`, `yan profile` | debugger (DAP) and profiler | M1 (interpreter), M2a (native checkpoints) (R378) |
 | `yan doc` | documentation site with `ex` clauses as doctests | M1 (R319, R378) |
-| `yan demangle [--hash] [SYMBOL...]` | print Yan symbols as paths; with no symbols, filter standard input (R1273) | M2 |
+| `yan demangle [--hash] [SYMBOL...]` | print Yan symbols as paths; with no symbols, filter standard input (R1293) | M2 |
 | `yan audit [--diff] [--stats]` | unsafe, ffi, capability, approval and advisory audit; capability and identity changes between lockfiles; `--stats` gives the share of pure, failing-only and effectful functions per package and module, unsafe sites, par points and deterministic share (R268, R449) | M2 |
 | `yan approve` | sign an approval (19.4) | M2 |
 | `yan semver [--base v]`, `yan version`, `yan publish [--behavior-change item]` | API evolution check and enforced version bumps (20.6) | M2 |
@@ -198,7 +198,7 @@ The design behind this subsection is the Yan formatter design. `yan fmt` has no 
 
 Cranelift and LLVM output carry DWARF line tables and variable locations, with GDB and LLDB pretty-printers for `Option`, `Result`, `Str`, `Array` and `Table`. Native builds are debugged through lldb-dap. The interpreter's DAP server supports reverse execution from snapshots plus capability replay. Backtraces follow tasks and actors to their ancestors. Every build keeps frame pointers.
 
-**Symbols (R1272).** A function that is not exported under a C name (12) has the symbol
+**Symbols (R1292).** A function that is not exported under a C name (12) has the symbol
 
 ```
 symbol  = "_Y0" "P" ident segment+ ["I"] "h" hex16
@@ -208,9 +208,9 @@ ident   = decimal ["_"] plain | "e" decimal ["_"] escaped
 
 `P` names the package as its manifest spells it, `main` for a file run without a package. The segments are the module path and the item path; a method of a trait impl has the impl's self type, `T` and the trait, then the method. `plain` is bytes in `[A-Za-z0-9_]`; `escaped` writes every other byte, `_` included, as `_` and two lowercase hex digits. The decimal counts the bytes that follow, and a `_` follows it when those bytes start with a digit or `_`. `I` marks a monomorphized instance. `hex16` is the first 64 bits of the item's salted hash (3.6) and, for an instance, of the hash of that hash and the canonical text of its stage-0 arguments. The hash makes the symbol unique; nothing resolves through the path.
 
-**Demangling (R1273).** `yan demangle SYMBOL...` prints each symbol as the package, `:` and the path in Yan's spelling: `@acme/http:client.Point[Show].show.{closure 0}`, with a trait as `[Trait]` after the self type and a generated item as `{closure N}`, `{generator N}` or `{shim N}`. With no arguments it reads standard input and replaces every symbol in each line, keeping all other text. `--hash` appends ` [hHEX]`, or ` [instance hHEX]` for an instance. Text that is not a symbol prints unchanged.
+**Demangling (R1293).** `yan demangle SYMBOL...` prints each symbol as the package, `:` and the path in Yan's spelling: `@acme/http:client.Point[Show].show.{closure 0}`, with a trait as `[Trait]` after the self type and a generated item as `{closure N}`, `{generator N}` or `{shim N}`. With no arguments it reads standard input and replaces every symbol in each line, keeping all other text. `--hash` appends ` [hHEX]`, or ` [instance hHEX]` for an instance. Text that is not a symbol prints unchanged.
 
-**Backtraces (R1274).** After the `panic(kind): message` line (8.3), the panicking task's frames follow on stderr, innermost first, one per line: two spaces, `at`, the function's path, and `file:line:col` of the panic or of the call in that frame, separated by spaces. The path is the module path and item path within its package, prefixed with the package name and `:` for a function of a dependency; `file` is relative to the package root, or as given for a file run without a package. A `par` branch's frames continue into the function that opened the `par`. A task started by `spawn` or an actor adds `  spawned at file:line:col` and the spawning task's frames from that point. A frame with no Yan location is `  at <foreign> NAME`, with the C symbol or the hexadecimal address. Past 100 frames, the first 50 and the last 50 print with `  ... N more frames` between them. Every backend prints the same lines for the same panic.
+**Backtraces (R1294).** After the `panic(kind): message` line (8.3), the panicking task's frames follow on stderr, innermost first, one per line: two spaces, `at`, the function's path, and `file:line:col` of the panic or of the call in that frame, separated by spaces. The path is the module path and item path within its package, prefixed with the package name and `:` for a function of a dependency; `file` is relative to the package root, or as given for a file run without a package. A `par` branch's frames continue into the function that opened the `par`. A task started by `spawn` or an actor adds `  spawned at file:line:col` and the spawning task's frames from that point. A frame with no Yan location is `  at <foreign> NAME`, with the C symbol or the hexadecimal address. Past 100 frames, the first 50 and the last 50 print with `  ... N more frames` between them. Every backend prints the same lines for the same panic.
 
 The profiler samples per task (samply), writes flamegraphs and perf maps, reports copy, `Rc` and `Arc` events per site, and profiles allocation by swapping the `alloc` handler.
 

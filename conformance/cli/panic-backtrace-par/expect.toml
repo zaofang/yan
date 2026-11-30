@@ -1,5 +1,5 @@
 spec = "18.7"
-rows = ["R1274"]
+rows = ["R1294"]
 note = "a panic in a `par` branch continues its frames into the function that opened the `par`, at the branch's call (RFC 0143 D3)"
 commands = [["run", "m.yag"]]
 exit = 101

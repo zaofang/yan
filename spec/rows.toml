@@ -2933,16 +2933,16 @@ topic = "`info` of a std trait handle is `Trait` with empty `methods` and the st
 sections = "17.3"
 
 [[entry]]
-rows = "R1272"
+rows = "R1292"
 topic = "a function not exported under a C name has the symbol `_Y0`, `P` and the package, the module and item path as length-prefixed identifiers (`T` before a trait, `G` and a kind for a generated item), `I` for an instance, and `h` with 64 bits of its salted hash (RFC 0143 D1, #2211)"
 sections = "18.7"
 
 [[entry]]
-rows = "R1273"
+rows = "R1293"
 topic = "`yan demangle` prints symbols as the package, `:` and the path in Yan's spelling, filters standard input with no arguments, appends the hash with `--hash` and leaves other text unchanged (RFC 0143 D2)"
 sections = "18.1, 18.7"
 
 [[entry]]
-rows = "R1274"
+rows = "R1294"
 topic = "a panic's stack trace is one `  at PATH file:line:col` line per frame, innermost first, `par` branches continuing into their parent, spawned tasks adding `  spawned at` and the spawner's frames, foreign frames as `<foreign>`, truncated past 100 frames, the same on every backend (RFC 0143 D3)"
 sections = "8.3, 18.7"

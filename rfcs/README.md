@@ -148,4 +148,4 @@ conformance case in the same PR set.
 | [0137](0137-checking-attributes-on-a-sub.md) | Checking attributes on a `sub` of an impl | accepted | R1260, R1261 |
 | [0141](0141-nat-parameter-of-a-function-in-types.md) | A function's `Nat` parameter in its types | accepted | R1270 |
 | [0142](0142-info-of-a-std-trait.md) | `info` of a std trait handle | accepted | R1271 |
-| [0143](0143-symbols-demangling-and-backtraces.md) | Symbol names, `yan demangle` and the backtrace format | accepted | R1272 to R1274 |
+| [0143](0143-symbols-demangling-and-backtraces.md) | Symbol names, `yan demangle` and the backtrace format | accepted | R1292 to R1294 |
