@@ -28,9 +28,7 @@ fn prereleases(m: &Manifest) -> Vec<&str> {
 pub fn refusals(m: &Manifest) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     if m.has_overrides {
-        out.push(refusal(
-            "`overrides` is root-only and cannot be published".into(),
-        ));
+        out.push(refusal(yan_diag::message("E016.overrides", &[])));
     }
     if !m.previews.is_empty() && m.version.as_deref().and_then(major).is_some_and(|v| v >= 1) {
         out.push(Diagnostic::error(
@@ -38,12 +36,13 @@ pub fn refusals(m: &Manifest) -> Vec<Diagnostic> {
             "package.yag",
             Span::default(),
             "",
-            "a package at 1.0 or later cannot enable previews",
+            yan_diag::message("E002", &[]),
         ));
     }
     for r in prereleases(m) {
-        out.push(refusal(format!(
-            "`{r}` is a pre-release dependency of a package at 1.0 or later"
+        out.push(refusal(yan_diag::message(
+            "E016.prerelease",
+            &[("requirement", r)],
         )));
     }
     out

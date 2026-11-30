@@ -124,11 +124,7 @@ pub fn dev_cycles(nodes: &[Node]) -> Vec<(usize, String)> {
                     .collect();
                 out.push((
                     me,
-                    format!(
-                        "`dev_dependencies` of `{}` reach the package itself ({}); a test binary would hold two builds of one package with distinct types",
-                        p.name,
-                        route.join(" -> ")
-                    ),
+                    yan_diag::message("E334", &[("name", &p.name), ("route", &route.join(" -> "))]),
                 ));
                 break;
             }
@@ -166,10 +162,13 @@ pub fn violations(nodes: &[Node]) -> Vec<(usize, String)> {
             let route: Vec<&str> = path.iter().map(|&i| nodes[i].name.as_str()).collect();
             out.push((
                 start,
-                format!(
-                    "library `{e}` is outside the ceiling of `{}` ({})",
-                    p.name,
-                    route.join(" -> ")
+                yan_diag::message(
+                    "E314",
+                    &[
+                        ("library", &e),
+                        ("name", &p.name),
+                        ("route", &route.join(" -> ")),
+                    ],
                 ),
             ));
         }

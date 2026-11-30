@@ -342,7 +342,12 @@ impl<'a> Lexer<'a> {
     fn run(&mut self) -> Result<(), ()> {
         self.scan()?;
         if let Some((_, sp)) = self.brackets.first().copied() {
-            self.issue("E102", Severity::Error, sp, "this bracket is never closed");
+            self.issue(
+                "E102",
+                Severity::Error,
+                sp,
+                yan_diag::message("E102.bracket_yag", &[]),
+            );
             return Err(());
         }
         Ok(())
@@ -407,7 +412,10 @@ impl<'a> Lexer<'a> {
                         "E105",
                         Severity::Error,
                         sp,
-                        format!("forbidden character U+{:04X} outside a string", c as u32),
+                        yan_diag::message(
+                            "E105.outside",
+                            &[("code", &format!("{:04X}", c as u32))],
+                        ),
                     );
                     self.i += c.len_utf8();
                 }
@@ -419,7 +427,7 @@ impl<'a> Lexer<'a> {
                             "E100",
                             Severity::Error,
                             sp,
-                            format!("unexpected character `{c}`"),
+                            yan_diag::message("E100.unexpected_char", &[("char", &c.to_string())]),
                         );
                         self.i += c.len_utf8();
                         continue;
@@ -432,7 +440,7 @@ impl<'a> Lexer<'a> {
                                 "E103",
                                 Severity::Error,
                                 sp,
-                                "backslash continuation; break the line inside brackets",
+                                yan_diag::message("E103.backslash", &[]),
                             );
                             if self.src[self.i..].starts_with('\n') {
                                 self.newline();
@@ -444,7 +452,7 @@ impl<'a> Lexer<'a> {
                                 "E103",
                                 Severity::Error,
                                 sp,
-                                "`;` between statements; put each on its own line",
+                                yan_diag::message("E103.semicolon", &[]),
                             );
                             if self.brackets.is_empty() {
                                 self.toks.push(Token {
@@ -535,10 +543,13 @@ impl<'a> Lexer<'a> {
                                 "E100",
                                 Severity::Error,
                                 at,
-                                format!(
-                                    "unindent to {width} spaces matches no enclosing block; \
-                                     indent this line {outer} spaces to close the inner block or \
-                                     {inner} to stay in it"
+                                yan_diag::message(
+                                    "E100.unindent",
+                                    &[
+                                        ("width", &width.to_string()),
+                                        ("outer", &outer.to_string()),
+                                        ("inner", &inner.to_string()),
+                                    ],
                                 ),
                             );
                             self.indents.push(width);
@@ -568,7 +579,7 @@ impl<'a> Lexer<'a> {
                     "E105",
                     Severity::Error,
                     sp,
-                    format!("forbidden character U+{:04X} in a comment", c as u32),
+                    yan_diag::message("E105.comment", &[("code", &format!("{:04X}", c as u32))]),
                 );
             }
             self.i += c.len_utf8();
@@ -685,7 +696,7 @@ impl<'a> Lexer<'a> {
                         "E100",
                         Severity::Error,
                         sp,
-                        "a char literal holds exactly one character",
+                        yan_diag::message("E100.char_len", &[]),
                     );
                     self.push_at(Tok::Char('\0'), sp);
                     Ok(())
@@ -704,7 +715,7 @@ impl<'a> Lexer<'a> {
                     "E140",
                     Severity::Error,
                     sp,
-                    "a C string literal cannot contain NUL",
+                    yan_diag::message("E140.yag", &[]),
                 );
             }
             Tok::Str {
@@ -714,12 +725,7 @@ impl<'a> Lexer<'a> {
             }
         };
         if single_quoted && !interp {
-            self.issue(
-                "N03",
-                Severity::Note,
-                sp,
-                "single-quoted string; printed double-quoted",
-            );
+            self.issue("N03", Severity::Note, sp, yan_diag::message("N03", &[]));
         }
         self.push_at(tok, sp);
         Ok(())
@@ -733,7 +739,12 @@ impl<'a> Lexer<'a> {
             end_line: line,
             end_col: c,
         };
-        self.issue("E102", Severity::Error, sp, "this string is never closed");
+        self.issue(
+            "E102",
+            Severity::Error,
+            sp,
+            yan_diag::message("E102.string_yag", &[]),
+        );
         Err(())
     }
 

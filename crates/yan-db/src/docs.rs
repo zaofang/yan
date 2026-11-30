@@ -54,13 +54,9 @@ pub(crate) fn lint(
             let indent = line.len() - t.len();
             if let Some(tag) = t.strip_prefix("```") {
                 match fence.take() {
-                    Some((at, col, body)) if is_code(&body.join("\n"), surface) => warn(
-                        "W833",
-                        at,
-                        col,
-                        4,
-                        "this fence is tagged `text` but parses as code; retag it".into(),
-                    ),
+                    Some((at, col, body)) if is_code(&body.join("\n"), surface) => {
+                        warn("W833", at, col, 4, yan_diag::message("W833", &[]))
+                    }
                     Some(_) => {}
                     None if tag.trim() == "text" => fence = Some((k, indent + 3, Vec::new())),
                     None => fence = Some((k, usize::MAX, Vec::new())),
@@ -80,7 +76,7 @@ pub(crate) fn lint(
                         k,
                         col,
                         name.len(),
-                        format!("`[{name}]` links to nothing"),
+                        yan_diag::message("W831", &[("name", name)]),
                     );
                 }
             }
@@ -100,9 +96,9 @@ pub(crate) fn lint(
                             k,
                             indent,
                             section.len(),
-                            format!(
-                                "the `{section}` section disagrees with the signature: {}",
-                                sig.join(", ")
+                            yan_diag::message(
+                                "W832",
+                                &[("section", section), ("signature", &sig.join(", "))],
                             ),
                         );
                     }
@@ -159,26 +155,11 @@ fn foreign_docs(file: &str, lines: &[&str], m: &j::Module) -> Vec<Diagnostic> {
                     || t == "Arguments:"
                     || (t == "Parameters" && numpy))
             {
-                note(
-                    "N42",
-                    k,
-                    name,
-                    "parameter docs normalized to an `Args:` section",
-                );
+                note("N42", k, name, &yan_diag::message("N42", &[]));
             } else if is_class && (t == "Attributes:" || (t == "Attributes" && numpy)) {
-                note(
-                    "N41",
-                    k,
-                    name,
-                    "`Attributes:` entries move to the fields as `#:` docs",
-                );
+                note("N41", k, name, &yan_diag::message("N41", &[]));
             } else if is_class && (t == "Members:" || (t == "Members" && numpy)) {
-                note(
-                    "N43",
-                    k,
-                    name,
-                    "`Members:` entries move to a `Variants:` section",
-                );
+                note("N43", k, name, &yan_diag::message("N43", &[]));
             }
         }
     }
@@ -283,7 +264,7 @@ fn param_docs(
                 e.line,
                 e.col,
                 e.name.len(),
-                format!("`Args:` documents `{}`, which is not a parameter", e.name),
+                yan_diag::message("W860", &[("name", e.name)]),
             );
             continue;
         };
@@ -293,7 +274,7 @@ fn param_docs(
                 e.line,
                 e.col,
                 e.name.len(),
-                format!("`{}` is documented here and above the parameter", e.name),
+                yan_diag::message("E280", &[("name", e.name)]),
             );
         }
         if let Some(written) = e.ty {
@@ -305,9 +286,9 @@ fn param_docs(
                     e.line,
                     e.col,
                     e.name.len(),
-                    format!(
-                        "`{}` is written as `{written}`, the signature says `{sig}`",
-                        e.name
+                    yan_diag::message(
+                        "E281",
+                        &[("name", e.name), ("written", written), ("signature", &sig)],
                     ),
                 );
             }
@@ -340,7 +321,7 @@ fn param_docs(
                     at.0,
                     at.1,
                     name.len(),
-                    format!("parameter `{name}` of a public function has no doc"),
+                    yan_diag::message("W861", &[("name", name)]),
                 );
             }
         }

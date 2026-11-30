@@ -125,16 +125,14 @@ pub fn scan(root: &Path) -> (Vec<Module>, Vec<Issue>) {
             if let Some(why) = bad_name(seg) {
                 issues.push(Issue {
                     file: f.clone(),
-                    message: format!("`{seg}` cannot name a module or directory: {why}"),
+                    message: yan_diag::message("E024.bad_name", &[("name", seg), ("why", &why)]),
                 });
                 break;
             }
             if i == 0 && at.root == Root::Src && RESERVED.contains(&seg.as_str()) {
                 issues.push(Issue {
                     file: f.clone(),
-                    message: format!(
-                        "`{seg}` is a reserved root name and cannot be a top-level module"
-                    ),
+                    message: yan_diag::message("E024.reserved", &[("name", seg)]),
                 });
                 break;
             }
@@ -147,10 +145,12 @@ pub fn scan(root: &Path) -> (Vec<Module>, Vec<Issue>) {
             for f in rest {
                 issues.push(Issue {
                     file: f.clone(),
-                    message: format!(
-                        "module `{}` is also defined by `{}`; one path has one file",
-                        path.join("."),
-                        first.display()
+                    message: yan_diag::message(
+                        "E024.duplicate",
+                        &[
+                            ("module", &path.join(".")),
+                            ("first", &first.display().to_string()),
+                        ],
                     ),
                 });
             }
@@ -181,14 +181,14 @@ pub fn dependency_issues(
     {
         let name = d.local.as_str();
         let why = if RESERVED.contains(&name) {
-            Some(format!("`{name}` is a reserved root name"))
+            Some(yan_diag::message("E024.why.reserved", &[("name", name)]))
         } else if modules
             .iter()
             .any(|m| m.root == Root::Src && m.path.first().is_some_and(|s| s == name))
         {
-            Some(format!("the package has a top-level module `{name}`"))
+            Some(yan_diag::message("E024.why.module", &[("name", name)]))
         } else if seen.contains(&name) {
-            Some(format!("another dependency is already named `{name}`"))
+            Some(yan_diag::message("E024.why.dependency", &[("name", name)]))
         } else {
             None
         };
@@ -196,9 +196,13 @@ pub fn dependency_issues(
         if let Some(why) = why {
             issues.push(Issue {
                 file: file.clone(),
-                message: format!(
-                    "dependency `{}` is a root named `{name}`, and {why}; rename one side (RFC 0084 D4)",
-                    d.requirement
+                message: yan_diag::message(
+                    "E024.dependency",
+                    &[
+                        ("requirement", &d.requirement),
+                        ("name", name),
+                        ("why", &why),
+                    ],
                 ),
             });
         }
@@ -229,7 +233,7 @@ pub fn path_issue(path: &[String]) -> Option<String> {
         if let Some(why) = bad_name(seg) {
             return Some(yan_diag::message(
                 "E024.bad_name",
-                &[("name", seg), ("why", why)],
+                &[("name", seg), ("why", &why)],
             ));
         }
         if i == 0 && RESERVED.contains(&seg.as_str()) {
@@ -240,7 +244,7 @@ pub fn path_issue(path: &[String]) -> Option<String> {
 }
 
 /// A value name (13.1) that is not a device name and not too long to print.
-fn bad_name(s: &str) -> Option<&'static str> {
+fn bad_name(s: &str) -> Option<String> {
     let mut chars = s.chars();
     let valid = chars.next().is_some_and(|c| c.is_ascii_lowercase())
         && !s.ends_with('_')
@@ -248,10 +252,10 @@ fn bad_name(s: &str) -> Option<&'static str> {
         && s.chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
     if !valid {
-        return Some("a name is lowercase words joined by single underscores");
+        return Some(yan_diag::message("E024.why.lowercase", &[]));
     }
     if DEVICES.contains(&s) {
-        return Some("it is a device name on Windows");
+        return Some(yan_diag::message("E024.why.device", &[]));
     }
     None
 }
