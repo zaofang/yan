@@ -7,7 +7,10 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 | --- | --- |
 | `YanCore/Syntax.lean` | abstract syntax of Yan-K |
 | `YanCore/Parse.lean` | a reader for the Yan-K subset of the 3.5 grammar, independent of `yan-core` |
-| `YanCore/Eval.lean` | the executable semantics: `inout` as copy-in, copy-out; `par` in source order; panics at once |
+| `YanCore/Eval.lean` | the executable semantics: `inout` as copy-in, copy-out; `par` in source order; panics at once. Every recursive function takes fuel, so all are total and can be reasoned about |
+| `YanCore/Sem.lean` | the inductive (big-step) semantics: one judgment per interpreter function, no fuel |
+| `YanCore/Step.lean` | one step of each interpreter function, in the form the rules use |
+| `YanCore/Equiv.lean` | the semantics equals the interpreter (`invokeLoop_equiv`, `runsTo_of_runMainN`, `runMainN_of_runsTo`) and is deterministic (`RunsTo.det`) |
 | `Main.lean` | `yancore run FILE`, with the exit statuses of the conformance runner (0, 1, 101; 2 for unsupported) |
 | `drt.py` | differential testing against `yan run` |
 
@@ -31,6 +34,7 @@ in the spec, and `--keep` saves the program.
 
 ## Phases
 
-Phase 0 (this) is the executable model and the differential tests. Phases 1 to 4 add an inductive
-semantics, proved equal to this interpreter on Yan-K, and the theorems T1 to T5 of the study. They
-start after the M1 gate. A proof with `sorry` never merges.
+Phase 0 is the executable model and the differential tests. Phase 1 adds the inductive semantics,
+proved equal to the interpreter: a derivation is the interpreter's result for all large enough fuel,
+and every result the interpreter reaches without running out of fuel is derivable. Then T1 (type
+safety). Phases 2 to 4 add T2 to T5 of the study. A proof with `sorry` never merges.

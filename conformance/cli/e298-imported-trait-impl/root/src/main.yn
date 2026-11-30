@@ -1,0 +1,12 @@
+pkg type Mine = { a: int }
+pkg type Two = { a: int }
+
+impl traits.Describe for Mine
+  describe(self) -> int = 1
+
+impl traits.Describe for Two
+  describe(self) -> str = "two"
+  extra(self) -> int = 2
+
+pub main() uses io =
+  io.print("x")

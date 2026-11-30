@@ -16,6 +16,7 @@ use yan_surface::{Attach, Inserted, Mark, Trivia, TriviaTable};
 
 use crate::*;
 
+mod attrs;
 mod inner;
 mod loops;
 mod marked;
@@ -746,13 +747,7 @@ fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
             it.attrs
                 .iter()
                 .filter(|a| a.name != "doc")
-                .map(|a| match a.args {
-                    None => Ok(Decorator {
-                        path: vec![a.name.clone()],
-                        args: None,
-                    }),
-                    Some(_) => no("attributes with arguments"),
-                }),
+                .map(attrs::decorator),
         )
         .collect::<R<_>>()?;
     Ok(Some(Item {

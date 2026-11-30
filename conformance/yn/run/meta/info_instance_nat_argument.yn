@@ -1,0 +1,45 @@
+-- spec: 17.3
+-- rows: R1219
+-- note: info of an instance lists its Nat argument in params at the declaration's position, as Literal, and substitutes it
+-- stdout:
+-- 2 3 i64 True|2 i64 4 True
+
+type Grid[n: Nat, T] = { xs: List[T] }
+
+type Form[T, n: Nat] = Line(xs: List[T]) | Dot(x: T)
+
+@attribute
+probe(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) ->
+      match meta.info(ty)
+        Record(info:) -> [
+            meta.const_item(
+                "probe_held",
+                shape(info.fields[0].ty) + "|" + shape(info.fields[1].ty),
+            ),
+        ]
+        _ -> []
+    _ -> []
+
+shape(t: Type) -> str =
+  match meta.info(t)
+    Record(
+        info:,
+    ) -> "\(info.params.len()) \(describe(info.params[0])) \(describe(info.params[1])) \(info.fields[0].ty == List[int])"
+    Sum(
+        info:,
+    ) -> "\(info.params.len()) \(describe(info.params[0])) \(describe(info.params[1])) \(info.variants[0].fields[0].ty == List[int])"
+    _ -> "other"
+
+describe(p: Type) -> str =
+  match meta.info(p)
+    Literal(value:) -> "\(value)"
+    Scalar(info:) -> info.name
+    _ -> "other"
+
+@probe
+type Held = { a: Grid[3, int], b: Form[int, 4] }
+
+main() uses io =
+  io.print(probe_held)

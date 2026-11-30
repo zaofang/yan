@@ -57,7 +57,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E241",
                 at,
-                format!("annotate the type arguments of this `{n}`"),
+                yan_diag::message("E241.annotate_type_arguments", &[("n", n)]),
             );
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err));
         };

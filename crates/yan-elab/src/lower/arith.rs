@@ -27,7 +27,14 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E530",
                 at,
-                format!("`{op}` mixes dimension {} with {}", show(dx), show(dy)),
+                yan_diag::message(
+                    "E530",
+                    &[
+                        ("op", op),
+                        ("show", &show(dx).to_string()),
+                        ("show2", &show(dy).to_string()),
+                    ],
+                ),
             );
             return Some(Ok((Rhs::Atom(x.clone()), Ty::Err)));
         }
@@ -72,14 +79,14 @@ impl Lower<'_, '_, '_> {
                 if shared
                     && !seen.contains(n)
                     && self.locals.get(n).is_some_and(|l| {
-                        yan_core::auto_traits::holds_mutex(&|n| self.g.components(n), &l.ty.core())
+                        yan_core::auto_traits::holds_mutex(&|n| self.g.decl(n), &l.ty.core())
                     })
                 {
                     seen.push(n.clone());
                     self.err(
                         "E709",
                         at,
-                        format!("`{n}` is not Freeze and is shared between `par` branches; declare `uses nondet`"),
+                        yan_diag::message("E709.freeze_shared_between", &[("n", n)]),
                     );
                 }
             }
@@ -142,18 +149,10 @@ impl Lower<'_, '_, '_> {
                     && !concurrent
                     && senders.iter().any(|&j| j != k)
                 {
-                    self.err(
-                        "E713",
-                        *sp,
-                        format!("`{n}.recv()` waits on a sibling branch of this `par`; use `par concurrent`"),
-                    );
+                    self.err("E713", *sp, yan_diag::message("E713", &[("n", n)]));
                 }
                 if m == "get" && writes.contains(n) {
-                    self.err(
-                        "E717",
-                        *sp,
-                        format!("`{n}.get()` in a `par` block that writes `{n}`; read it after the block"),
-                    );
+                    self.err("E717", *sp, yan_diag::message("E717", &[("n", n)]));
                 }
             }
         }
@@ -252,13 +251,8 @@ impl Lower<'_, '_, '_> {
             && let Some((_, "day" | "week")) = self.unit_product(l, r)
         {
             let item = self.item.clone();
-            self.cx.warn(
-                "W817",
-                at,
-                &item,
-                "a `day` or `week` duration is exact hours; add a `Period` for calendar days"
-                    .into(),
-            );
+            self.cx
+                .warn("W817", at, &item, yan_diag::message("W817", &[]));
         }
         // An operator never produces an optional: the expected `T | None` is a hint for `T`.
         let want = want.map(|w| match w {
@@ -323,7 +317,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E201",
                     b.span,
-                    format!("a shift amount must be an integer, not `{nt}`"),
+                    yan_diag::message("E201.shift_amount_integer", &[("nt", &nt.to_string())]),
                 );
                 return Ok((Rhs::Atom(x), Ty::Err));
             }
@@ -358,12 +352,8 @@ impl Lower<'_, '_, '_> {
         }
         if op == "+" && matches!(tx, Ty::Str | Ty::List(_)) && self.not_last_use(a, at) {
             let item = self.item.clone();
-            self.cx.warn(
-                "W822",
-                at,
-                &item,
-                "`+` in a loop copies its left operand, which is not at its last use (R388)".into(),
-            );
+            self.cx
+                .warn("W822", at, &item, yan_diag::message("W822", &[]));
         }
         if let (Ty::Array(sa, _), Ty::Array(sb, _)) = (&tx, &ty)
             && sa != sb
@@ -372,11 +362,7 @@ impl Lower<'_, '_, '_> {
                 .chain(sb)
                 .all(|d| matches!(d, Axis::Size(n) if n.chars().all(|c| c.is_ascii_digit())))
         {
-            self.err(
-                "E520",
-                at,
-                "positional axes broadcast only against scalars".into(),
-            );
+            self.err("E520", at, yan_diag::message("E520", &[]));
             return Ok((Rhs::Atom(x), Ty::Err));
         }
         let args = vec![let_arg(x.clone()), let_arg(y_)];
@@ -453,7 +439,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E201",
                     at,
-                    format!("`{op}` on a `{t}`, which may be `None`; unwrap it first with `else`"),
+                    yan_diag::message("E201.which_may_none", &[("op", op), ("t", &t.to_string())]),
                 );
                 if let Some(d) = default {
                     let fixed = format!("({} else {d})", self.cx.text(sp));
@@ -466,10 +452,13 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E201",
                     at,
-                    format!(
-                        "`{op}` between `{tx}` and `{ty}`",
-                        ty = self.ty_text(&ty),
-                        tx = self.ty_text(&tx)
+                    yan_diag::message(
+                        "E201.between",
+                        &[
+                            ("op", op),
+                            ("tx", &self.ty_text(&tx).to_string()),
+                            ("ty", &self.ty_text(&ty).to_string()),
+                        ],
                     ),
                 );
                 return Ok((Rhs::Atom(x), Ty::Err));

@@ -1719,16 +1719,29 @@ mod cancel_like_tests {
     }
 }
 
-/// Calls the foreign function `name` of `e` with `args`, as native code does through `yan_rt::ffi`.
+/// Calls the foreign function `name` of `e`, its C symbol, with `args`, as native code does through
+/// `yan_rt::ffi`.
 fn foreign_call(e: &yan_mir::ffi::ExternFn, name: &str, args: &[Value]) -> R<Value> {
     use yan_mir::ffi::Scalar;
     let mut ints = [0i64; yan_rt::ffi::INTS];
     let mut floats = [0f64; yan_rt::ffi::FLOATS];
+    let mut keep = Vec::new();
     let (mut i, mut f) = (0, 0);
+    let host = |m: String| Stop::Unsupported(m);
     for (a, p) in args.iter().zip(&e.params) {
         match (a, p) {
             (Value::Int(n), Scalar::Int(_)) => {
                 ints[i] = *n as i64;
+                i += 1;
+            }
+            (Value::Ptr(q), Scalar::Ptr) => {
+                ints[i] = q.addr as i64;
+                i += 1;
+            }
+            (Value::Str(s), Scalar::CStr) => {
+                let c = yan_rt::ffi::c_string(s).map_err(host)?;
+                ints[i] = c.as_ptr() as i64;
+                keep.push(c);
                 i += 1;
             }
             (Value::Float(x), Scalar::F64) => {
@@ -1738,24 +1751,23 @@ fn foreign_call(e: &yan_mir::ffi::ExternFn, name: &str, args: &[Value]) -> R<Val
             _ => return unsupported(format!("argument of `{name}`")),
         }
     }
-    let host = |m: String| Stop::Unsupported(m);
-    Ok(match e.ret {
+    let r = match e.ret {
         Some(Scalar::F64) => {
-            Value::Float(yan_rt::ffi::call_f64(&e.link, name, ints, floats).map_err(host)?)
+            return Ok(Value::Float(
+                yan_rt::ffi::call_f64(&e.link, &e.symbol, ints, floats).map_err(host)?,
+            ));
         }
-        Some(Scalar::Int(_)) => Value::Int(
-            if matches!(e.ret, Some(Scalar::Int(t)) if !t.signed && t.bits == 64) {
-                i128::from(
-                    yan_rt::ffi::call(&e.link, name, e.kind(), ints, floats).map_err(host)? as u64,
-                )
-            } else {
-                i128::from(yan_rt::ffi::call(&e.link, name, e.kind(), ints, floats).map_err(host)?)
-            },
-        ),
-        None => {
-            yan_rt::ffi::call(&e.link, name, 0, ints, floats).map_err(host)?;
-            Value::Unit
-        }
+        _ => yan_rt::ffi::call(&e.link, &e.symbol, e.kind(), ints, floats).map_err(host)?,
+    };
+    drop(keep);
+    Ok(match e.ret {
+        Some(Scalar::Int(t)) if !t.signed && t.bits == 64 => Value::Int(i128::from(r as u64)),
+        Some(Scalar::Int(_)) => Value::Int(i128::from(r)),
+        Some(Scalar::Ptr) => Value::Ptr(crate::ptr::PtrVal {
+            addr: r as u64,
+            prov: None,
+        }),
+        _ => Value::Unit,
     })
 }
 

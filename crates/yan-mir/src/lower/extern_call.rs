@@ -20,29 +20,32 @@ impl Fn<'_, '_> {
         let mut floats = vec![Operand::F64(0.0); yan_rt::ffi::FLOATS];
         let (mut i, mut f) = (0, 0);
         for ((_, a), p) in args.into_iter().zip(&ext.params) {
-            let v = self.scalar1(a)?;
-            match p {
-                Scalar::Int(_) => {
-                    ints[i] = v;
-                    i += 1;
-                }
-                Scalar::F64 => {
-                    floats[f] = v;
-                    f += 1;
-                }
+            let v = match p {
+                // A pointer is its address and its provenance; the address crosses.
+                Scalar::Ptr => self.atom_any(a)?.0.swap_remove(0),
+                _ => self.scalar1(a)?,
+            };
+            if p.is_int_class() {
+                ints[i] = v;
+                i += 1;
+            } else {
+                floats[f] = v;
+                f += 1;
             }
         }
         let link = self.lit(&ext.link);
-        let sym = self.lit(&name);
-        let mut ops = vec![link, sym, Operand::Int(ext.kind().into())];
+        let sym = self.lit(&ext.symbol);
+        let kind = yan_rt::ffi::kind_word(ext.kind(), ext.cstr_mask());
+        let mut ops = vec![link, sym, Operand::Int(kind.into())];
         ops.extend(ints);
         ops.extend(floats);
         let (rt, ty) = match ext.ret {
             Some(Scalar::F64) => (RtFn::FfiCallF64, Ty::F64),
             Some(Scalar::Int(t)) => (RtFn::FfiCall, Ty::Int(t)),
-            None => (RtFn::FfiCall, I64),
+            Some(Scalar::Ptr | Scalar::CStr) | None => (RtFn::FfiCall, I64),
         };
-        let d = dst.and_then(|v| v.locals.first().copied());
+        let locals = dst.map(|v| v.locals).unwrap_or_default();
+        let d = locals.first().copied();
         let r = self.local(ty);
         self.emit(Inst::Rt {
             dst: Some(r),
@@ -53,6 +56,13 @@ impl Fn<'_, '_> {
             self.emit(Inst::Copy {
                 dst: d,
                 src: Operand::Local(r),
+            });
+        }
+        // A pointer from foreign code has no provenance (6.6).
+        if let (Some(&p), Some(Scalar::Ptr)) = (locals.get(1), ext.ret) {
+            self.emit(Inst::Copy {
+                dst: p,
+                src: Operand::Int(0),
             });
         }
         Ok(true)

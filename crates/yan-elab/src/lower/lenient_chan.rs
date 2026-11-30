@@ -37,7 +37,11 @@ impl Lower<'_, '_, '_> {
         at: Span,
     ) -> Option<(Rhs, Ty, Option<Ty>)> {
         let n = self.channel_habit(f)?;
-        self.err("E200", f.span, format!("cannot find `{n}`: {CHANNEL_HINT}"));
+        self.err(
+            "E200",
+            f.span,
+            yan_diag::message("E200.find", &[("n", &n), ("channel_hint", CHANNEL_HINT)]),
+        );
         Some((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None))
     }
 }

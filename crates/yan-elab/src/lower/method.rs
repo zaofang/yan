@@ -75,18 +75,30 @@ impl Lower<'_, '_, '_> {
                 None => next,
                 Some(n) => match names.iter().position(|(p, _)| p == n) {
                     Some(i) if i < positional => {
-                        self.err("E202", a.span, format!("`{what}` takes `{n}` by position"));
+                        self.err(
+                            "E202",
+                            a.span,
+                            yan_diag::message("E202.takes_position", &[("what", what), ("n", n)]),
+                        );
                         return Ok(None);
                     }
                     Some(i) => i,
                     None => {
-                        self.err("E202", a.span, format!("`{what}` has no parameter `{n}`"));
+                        self.err(
+                            "E202",
+                            a.span,
+                            yan_diag::message("E202.parameter_2", &[("what", what), ("n", n)]),
+                        );
                         return Ok(None);
                     }
                 },
             };
             if i >= names.len() || out[i].is_some() {
-                self.err("E202", a.span, format!("too many arguments to `{what}`"));
+                self.err(
+                    "E202",
+                    a.span,
+                    yan_diag::message("E202.too_many_arguments", &[("what", what)]),
+                );
                 return Ok(None);
             }
             if self.qualified_variant(e) {
@@ -117,7 +129,11 @@ impl Lower<'_, '_, '_> {
             match x.or(*default) {
                 Some(e) => xs.push(e),
                 None => {
-                    self.err("E202", at, format!("`{what}` needs argument `{n}`"));
+                    self.err(
+                        "E202",
+                        at,
+                        yan_diag::message("E202.argument", &[("what", what), ("n", n)]),
+                    );
                     return Ok(None);
                 }
             }
@@ -173,12 +189,7 @@ impl Lower<'_, '_, '_> {
             && let Some(Ty::Coll("MutexGuard", ts)) = self.ty_of_local(b)
             && !ts[0].is_copy()
         {
-            self.err(
-                "E425",
-                at,
-                "`get` copies the value out and needs a `Copy` type; use `replace` to take it or `set`"
-                    .into(),
-            );
+            self.err("E425", at, yan_diag::message("E425", &[]));
         }
         // A prelude function that shares its name with an iter method (`zip`, `max`): the
         // receiver's type picks. Both take the receiver by `let`, so a temporary is enough.
@@ -241,16 +252,17 @@ impl Lower<'_, '_, '_> {
                 "W819",
                 at,
                 &self.item.clone(),
-                format!("`std.{module}.{m}` hides this module's `{m}`"),
+                yan_diag::message("W819", &[("module", module), ("m", m)]),
             );
         }
         self.dict_places.clear();
         let (p, t) = self.place(b)?;
         let mut stores = mem::take(&mut self.dict_places);
         if let Some(sig) = self.trait_method(&t, m) {
-            // Qualified, so a std function of the same name is not the callee downstream.
+            // Qualified by the receiver's type, which a sum value does not carry at run time
+            // and a std function of the same name would otherwise hide downstream.
             let path = match &t {
-                Ty::Data(r) if self.g.std_fns.contains(m) => format!("{r}.{m}"),
+                Ty::Data(r) => format!("{r}.{m}"),
                 _ => m.to_owned(),
             };
             return self.call_sig(&path, &sig, Some(b), args, at);
@@ -283,9 +295,13 @@ impl Lower<'_, '_, '_> {
                 "N34",
                 at,
                 &item,
-                format!(
-                    "`{m}` on a `{t}` normalized to `{canon}`",
-                    t = self.ty_text(&t)
+                yan_diag::message(
+                    "N34",
+                    &[
+                        ("m", m),
+                        ("t", &self.ty_text(&t).to_string()),
+                        ("canon", canon),
+                    ],
                 ),
             );
         }
@@ -312,7 +328,7 @@ impl Lower<'_, '_, '_> {
                     "N34",
                     at,
                     &item,
-                    "`group()` normalized to `group(0)`".into(),
+                    yan_diag::message("N34.group_normalized_group", &[]),
                 );
                 &zero[..]
             }
@@ -348,9 +364,9 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E200",
                 at,
-                format!(
-                    "no function `{m}` takes a `{t}` first",
-                    t = self.ty_text(&t)
+                yan_diag::message(
+                    "E200.function_takes_first",
+                    &[("m", m), ("t", &self.ty_text(&t).to_string())],
                 ),
             );
             return Ok((Rhs::Proj(p), e(), None));
@@ -369,7 +385,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E903",
                 at,
-                format!("`{m}` dereferences a `Ptr`; call it inside `unsafe`"),
+                yan_diag::message("E903.dereferences_ptr_call", &[("m", m)]),
             );
         }
         if path == "std.arena.ref.set" {
@@ -381,9 +397,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E203",
                     name_at,
-                    "an `iter` has no `len`; it is single-pass, so `.count()` consumes it \
-                     (or `.collect()` it to a list first)"
-                        .into(),
+                    yan_diag::message("E203.iter_len_single", &[]),
                 );
                 return Ok((Rhs::Proj(p), e(), None));
             }

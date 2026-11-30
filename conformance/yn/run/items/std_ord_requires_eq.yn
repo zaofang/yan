@@ -1,0 +1,43 @@
+-- spec: 10.2
+-- rows: R1217
+-- note: the std trait Ord has the supertrait Eq: a parameter bounded by Ord, or by a trait that lists Ord, satisfies a bound on Eq and compares with ==, and implements(p, Eq) is true of it (RFC 0112 D1, #2140 item 1)
+-- stdout:
+-- yes yes no
+-- 3 True False
+
+@attribute
+shaped(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("shape_" + d.name.lower(), shape(ty))]
+    _ -> []
+
+shape(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) -> flags(info.params[0], info.params[1])
+    _ -> "other"
+
+flags(t: Type, u: Type) -> str = "\(has(t, Eq)) \(has(t, Ord)) \(has(u, Ord))"
+
+has(p: Type, tr: Type) -> str = if meta.implements(p, tr) then "yes" else "no"
+
+trait Keyed: Ord
+  key(self) -> int
+
+@derive(Eq, Ord)
+type K = { v: int }
+
+impl Keyed for K
+  key(self) -> int = self.v
+
+@shaped
+type Duo[T: Ord, U: Eq] = { a: T, b: U }
+
+type Box[T: Eq] = { item: T }
+
+wrap[T: Ord](x: T) -> Box[T] = Box(item: x)
+
+same[T: Keyed](x: T, y: T) -> bool = x == y
+
+main() uses io =
+  io.print(shape_duo)
+  io.print("\(wrap(3).item) \(same(K(v: 1), K(v: 1))) \(same(K(v: 1), K(v: 2)))")

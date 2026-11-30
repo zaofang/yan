@@ -18,7 +18,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E262",
                     e.span,
-                    "a `Type` exists only at stage 0; evaluate this under `#`".into(),
+                    yan_diag::message("E262.type_exists_stage", &[]),
                 );
             }
             let r = Rhs::Call(call("std.meta.type_of", vec![t], vec![], e.span));
@@ -100,7 +100,14 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E201",
                 at,
-                format!("`{text}` does not fit in `{t}`{hint}", t = self.ty_text(&t)),
+                yan_diag::message(
+                    "E201.does_fit",
+                    &[
+                        ("text", text),
+                        ("t", &self.ty_text(&t).to_string()),
+                        ("hint", hint),
+                    ],
+                ),
             );
             return Ty::Err;
         }
@@ -188,9 +195,9 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E201",
                 at,
-                format!(
-                    "a `{t}` where `{wanted}` is expected; write `Some(v)`",
-                    t = self.ty_text(&t)
+                yan_diag::message(
+                    "E201.where_expected_write",
+                    &[("t", &self.ty_text(&t).to_string()), ("wanted", &wanted)],
                 ),
             );
             if let Some(text) = span_text(self.cx.src, at) {
@@ -199,7 +206,15 @@ impl Lower<'_, '_, '_> {
             }
             return (r, Ty::Err);
         }
+        // An element of an owned list cannot leave into an implicit `Some` (4.2, #2161); one of a
+        // borrowed parameter's list leaves by `copy_out`.
+        let element = matches!(&r, Rhs::Proj(p)
+            if p.projs.iter().any(|x| matches!(x, Proj::Index(_)))
+                && !self.sig.params.iter().any(|q| q.name == p.root && q.conv != Conv::Sink));
         let a = self.tmp(&t, r, at);
+        if element {
+            self.implicit_copy(&a, &t, at);
+        }
         let ctor = y::Ctor::Named {
             path: vec!["Some".into()],
             targs: Vec::new(),

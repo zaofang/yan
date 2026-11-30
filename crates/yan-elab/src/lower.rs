@@ -40,6 +40,7 @@ mod lenient_chan;
 mod lenient_names;
 pub(crate) mod lenient_py;
 pub(crate) use lenient_names::MATH_FREE;
+mod layout_query;
 mod loops;
 mod matching;
 mod method;
@@ -99,6 +100,10 @@ struct Lower<'a, 'c, 's> {
     mutable: HashSet<String>,
     /// Each enclosing loop's label, with the name the source gave it.
     loops: Vec<(String, Option<String>)>,
+    /// Each enclosing `#for` body, with the `loops` and `scopes` depth it opened at (RFC 0117 D4).
+    stage_loops: Vec<(usize, usize)>,
+    /// The `break` (true) or `continue` a `#for` body reached, until its unrolling takes it.
+    stage_jump: Option<bool>,
     n: usize,
     /// Lowering a `become` call, whose arguments are exempt from E210 (SPEC_QUESTIONS).
     in_become: bool,
@@ -866,6 +871,8 @@ fn function_body_with(
         gone: HashMap::new(),
         mutable,
         loops: Vec::new(),
+        stage_loops: Vec::new(),
+        stage_jump: None,
         n: 0,
         in_become: false,
         in_launch: false,
@@ -952,10 +959,7 @@ fn function_body_with(
                 "E418",
                 at,
                 &item,
-                format!(
-                    "`{}` has no lock-free form: it is wider than 16 bytes",
-                    l.ty_text(&ts[0])
-                ),
+                yan_diag::message("E418", &[("ty_text", &l.ty_text(&ts[0]).to_string())]),
             );
         }
         if let Ty::Coll("Entity", ts) = &p.ty
@@ -980,10 +984,7 @@ fn function_body_with(
                 "E726",
                 at,
                 &item,
-                format!(
-                    "an entity key must implement `Hash`; `{}` does not",
-                    l.ty_text(&ts[0])
-                ),
+                yan_diag::message("E726", &[("ty_text", &l.ty_text(&ts[0]).to_string())]),
             );
         }
         l.locals.insert(p.name.clone(), Local { ty: p.ty.clone() });
@@ -1051,12 +1052,7 @@ fn function_body_with(
         && let Some(p) = sig.params.iter().find(|p| p.name == "out")
     {
         let item = l.item.clone();
-        l.cx.err(
-            "E230",
-            p.span,
-            &item,
-            "`out` is the result in `post`; rename this parameter".into(),
-        );
+        l.cx.err("E230", p.span, &item, yan_diag::message("E230", &[]));
     }
     let block = l.block_with(|l| {
         for e in pre {
@@ -1093,9 +1089,13 @@ fn function_body_with(
             l.err(
                 "E201",
                 at,
-                format!(
-                    "`{}` can reach its end without returning its `{}`; {fix}",
-                    f.name, sig.ret
+                yan_diag::message(
+                    "E201",
+                    &[
+                        ("name", &f.name),
+                        ("ret", &sig.ret.to_string()),
+                        ("fix", fix),
+                    ],
                 ),
             );
         };
@@ -1153,12 +1153,7 @@ fn function_body_with(
         if misspelled {
             continue;
         }
-        l.cx.warn(
-            "W812",
-            sp,
-            &item,
-            format!("`{n}` is never read; remove it or write `_` in its place"),
-        );
+        l.cx.warn("W812", sp, &item, yan_diag::message("W812", &[("n", &n)]));
         // Choice: a later assignment or a keyword argument may still use the name.
         l.cx.fix(Applicability::Choice, "name it `_`", sp, "_");
     }
@@ -1506,8 +1501,12 @@ impl Lower<'_, '_, '_> {
         let item = self.item.clone();
         let msg = format!("hole of type `{}`", self.sig.ret);
         if self.cx.release {
-            self.cx
-                .err("E702", at, &item, format!("{msg} in a release build"));
+            self.cx.err(
+                "E702",
+                at,
+                &item,
+                yan_diag::message("E702", &[("msg", &msg)]),
+            );
         } else {
             self.cx.note("H701", at, &item, msg);
         }
@@ -1519,10 +1518,12 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E201",
                 at,
-                format!(
-                    "expected `{want}`, found `{got}`",
-                    want = self.ty_text(want),
-                    got = self.ty_text(got)
+                yan_diag::message(
+                    "E201.expected_found",
+                    &[
+                        ("want", &self.ty_text(want).to_string()),
+                        ("got", &self.ty_text(got).to_string()),
+                    ],
                 ),
             );
         }
@@ -1745,12 +1746,15 @@ impl Lower<'_, '_, '_> {
                     "W824",
                     s.span,
                     &item,
-                    format!("this guard on `{v}` is a fallback; write `{v} = ... else ...` (R429)"),
+                    yan_diag::message("W824", &[("v", v)]),
                 );
             }
             self.hoist(s)?;
             let start = self.writeback.len();
             self.stmt(s)?;
+            if self.stage_jump.is_some() {
+                return Ok(());
+            }
             if self.writeback.len() > start {
                 if ends(std::slice::from_ref(s)) {
                     return unsupported("`&` of a field or element in a statement that exits");
@@ -2006,7 +2010,7 @@ impl Lower<'_, '_, '_> {
                     "N05",
                     f.name_span,
                     &item,
-                    format!("`decreases {p}` inferred: structural recursion on `{p}`"),
+                    yan_diag::message("N05", &[("p", p)]),
                 );
                 self.inferred = Some(p.clone());
                 return;
@@ -2388,12 +2392,20 @@ impl Lower<'_, '_, '_> {
         )?;
         let Ty::Data(p) = &t else {
             if t != Ty::Err {
-                self.err("E201", k.span, format!("`{n}` is not a session protocol"));
+                self.err(
+                    "E201",
+                    k.span,
+                    yan_diag::message("E201.session_protocol", &[("n", n)]),
+                );
             }
             return Ok(err);
         };
         let Some(p) = self.g.protocols.get(p) else {
-            self.err("E201", k.span, format!("`{n}` is not a session protocol"));
+            self.err(
+                "E201",
+                k.span,
+                yan_diag::message("E201.session_protocol", &[("n", n)]),
+            );
             return Ok(err);
         };
         let f = p.connect_fn();
@@ -2431,7 +2443,10 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E201",
                     ep.span,
-                    format!("`session.{op}` takes a session endpoint, not a `{shown}`"),
+                    yan_diag::message(
+                        "E201.session_takes_session",
+                        &[("op", op), ("shown", &shown)],
+                    ),
                 );
             }
             return Ok(err);
@@ -2451,7 +2466,10 @@ impl Lower<'_, '_, '_> {
             s.err(
                 "E727",
                 at,
-                format!("{what}, but endpoint state `{me}` allows {allowed}"),
+                yan_diag::message(
+                    "E727",
+                    &[("what", &what), ("me", &me), ("allowed", &allowed)],
+                ),
             );
             Ok(err.clone())
         };
@@ -2466,7 +2484,7 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E201",
                             xs[1].span,
-                            "`session.send` sends a message written `Label(value)`".into(),
+                            yan_diag::message("E201.session_send_sends", &[]),
                         );
                         return Ok(err);
                     }
@@ -2479,7 +2497,14 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E201",
                         xs[1].span,
-                        format!("`{label}` carries {n} value(s), not {}", payload.len()),
+                        yan_diag::message(
+                            "E201.carries_value_s",
+                            &[
+                                ("label", &label),
+                                ("n", &n.to_string()),
+                                ("payload", &payload.len().to_string()),
+                            ],
+                        ),
                     );
                     return Ok(err);
                 }

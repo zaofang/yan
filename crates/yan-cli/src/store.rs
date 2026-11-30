@@ -52,7 +52,10 @@ pub fn find(
         if sha256(&bytes) != want {
             return Err(fail(
                 "E020",
-                format!("`{}` does not hash to `sha256:{want}`", path.display()),
+                yan_diag::message(
+                    "E020.file_hash",
+                    &[("path", &path.display().to_string()), ("want", want)],
+                ),
             ));
         }
         return Ok(Some((r.clone(), bytes)));
@@ -69,16 +72,16 @@ fn e022(message: String) -> Box<Diagnostic> {
 pub fn unpack(store: &Path, digest: &str, bytes: &[u8]) -> Result<PathBuf, Box<Diagnostic>> {
     let dest = store.join("src").join(hex(digest));
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| {
-        e022(format!(
-            "`sha256:{}` is not a readable archive: {e}",
-            hex(digest)
+        e022(yan_diag::message(
+            "E022.unreadable",
+            &[("digest", hex(digest)), ("error", &e.to_string())],
         ))
     })?;
     // The reader collapses entries that share a name, so compare with the declared count.
     if declared_entries(bytes).is_some_and(|n| n != zip.len()) {
-        return Err(e022(format!(
-            "`sha256:{}` has a duplicate path",
-            hex(digest)
+        return Err(e022(yan_diag::message(
+            "E022.duplicate",
+            &[("digest", hex(digest))],
         )));
     }
     // A tree unpacked earlier is used only while it still holds exactly the archive's files, so
@@ -89,10 +92,12 @@ pub fn unpack(store: &Path, digest: &str, bytes: &[u8]) -> Result<PathBuf, Box<D
         } else {
             Err(fail(
                 "E020",
-                format!(
-                    "`{}` differs from its archive `sha256:{}`; remove it to unpack again",
-                    dest.display(),
-                    hex(digest)
+                yan_diag::message(
+                    "E020.unpacked",
+                    &[
+                        ("path", &dest.display().to_string()),
+                        ("digest", hex(digest)),
+                    ],
                 ),
             ))
         };
@@ -101,7 +106,18 @@ pub fn unpack(store: &Path, digest: &str, bytes: &[u8]) -> Result<PathBuf, Box<D
         .join("src")
         .join(format!(".tmp-{}-{}", hex(digest), std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
-    let io = |e: std::io::Error| fail("E020", format!("store `{}`: {e}", store.display()));
+    let io = |e: std::io::Error| {
+        fail(
+            "E020",
+            yan_diag::message(
+                "E020.store_io",
+                &[
+                    ("store", &store.display().to_string()),
+                    ("error", &e.to_string()),
+                ],
+            ),
+        )
+    };
     std::fs::create_dir_all(&tmp).map_err(io)?;
     let result = extract(&mut zip, &tmp).and_then(|()| {
         match std::fs::rename(&tmp, &dest) {
@@ -165,9 +181,12 @@ fn extract(
 ) -> Result<(), Box<Diagnostic>> {
     let mut seen = HashSet::new();
     for i in 0..zip.len() {
-        let mut f = zip
-            .by_index(i)
-            .map_err(|e| e022(format!("archive entry {i}: {e}")))?;
+        let mut f = zip.by_index(i).map_err(|e| {
+            e022(yan_diag::message(
+                "E022.entry",
+                &[("index", &i.to_string()), ("error", &e.to_string())],
+            ))
+        })?;
         let name = String::from_utf8_lossy(f.name_raw()).into_owned();
         let link = f.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000);
         let path = Path::new(&name);
@@ -177,18 +196,21 @@ fn extract(
                 .components()
                 .any(|c| !matches!(c, std::path::Component::Normal(_)));
         if link {
-            return Err(e022(format!("archive entry `{name}` is a symbolic link")));
+            return Err(e022(yan_diag::message("E022.link", &[("name", &name)])));
         }
         if unsafe_path {
-            return Err(e022(format!(
-                "archive entry `{name}` is absolute or contains `..`"
-            )));
+            return Err(e022(yan_diag::message("E022.path", &[("name", &name)])));
         }
         if !seen.insert(name.trim_end_matches('/').to_owned()) {
-            return Err(e022(format!("archive path `{name}` appears twice")));
+            return Err(e022(yan_diag::message("E022.twice", &[("name", &name)])));
         }
         let out = into.join(path);
-        let io = |e: std::io::Error| e022(format!("archive entry `{name}`: {e}"));
+        let io = |e: std::io::Error| {
+            e022(yan_diag::message(
+                "E022.entry_io",
+                &[("name", &name.to_string()), ("error", &e.to_string())],
+            ))
+        };
         if f.is_dir() {
             std::fs::create_dir_all(&out).map_err(io)?;
             continue;

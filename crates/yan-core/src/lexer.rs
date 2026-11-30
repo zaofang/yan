@@ -138,7 +138,9 @@ pub fn lex(src: &str) -> Result<Lexed, LexError> {
             let mut s = String::new();
             loop {
                 match cur.bump() {
-                    None | Some('\n') => return Err(err(&cur, "E102", "unclosed string".into())),
+                    None | Some('\n') => {
+                        return Err(err(&cur, "E102", yan_diag::message("E102.string", &[])));
+                    }
                     Some('"') => break,
                     Some('\\') => s.push(escape(&mut cur).map_err(|m| err(&cur, "E100", m))?),
                     Some(ch) => s.push(ch),
@@ -152,7 +154,7 @@ pub fn lex(src: &str) -> Result<Lexed, LexError> {
                     cur.bump();
                     let ch = escape(&mut cur).map_err(|m| err(&cur, "E100", m))?;
                     if cur.bump() != Some('\'') {
-                        return Err(err(&cur, "E102", "unclosed character literal".into()));
+                        return Err(err(&cur, "E102", yan_diag::message("E102.char_core", &[])));
                     }
                     Tok::Char(ch)
                 }
@@ -167,11 +169,7 @@ pub fn lex(src: &str) -> Result<Lexed, LexError> {
                     Tok::Label(src[s..cur.pos].to_owned())
                 }
                 _ => {
-                    return Err(err(
-                        &cur,
-                        "E100",
-                        "expected a label or a character literal".into(),
-                    ));
+                    return Err(err(&cur, "E100", yan_diag::message("E100.label", &[])));
                 }
             }
         } else if let Some(p) = PUNCTS.iter().find(|p| src[start..].starts_with(**p)) {
@@ -181,7 +179,11 @@ pub fn lex(src: &str) -> Result<Lexed, LexError> {
             Tok::Punct(p)
         } else {
             cur.bump();
-            return Err(err(&cur, "E100", format!("unexpected character `{c}`")));
+            return Err(err(
+                &cur,
+                "E100",
+                yan_diag::message("E100.unexpected_char", &[("char", &c.to_string())]),
+            ));
         };
         tokens.push(Token {
             tok,
@@ -244,15 +246,20 @@ fn escape(cur: &mut Cursor) -> Result<char, String> {
             cur.eat_while(|c| c.is_ascii_hexdigit());
             let hex = &cur.src[s..cur.pos];
             if cur.bump() != Some('}') {
-                return Err("expected `}` after a \\u escape".into());
+                return Err(yan_diag::message("E100.u_brace", &[]));
             }
             u32::from_str_radix(hex, 16)
                 .ok()
                 .and_then(char::from_u32)
-                .ok_or_else(|| format!("`\\u{{{hex}}}` is not a Unicode scalar value"))?
+                .ok_or_else(|| yan_diag::message("E100.scalar", &[("hex", hex)]))?
         }
-        Some(c) => return Err(format!("unknown escape `\\{c}`")),
-        None => return Err("unclosed escape".into()),
+        Some(c) => {
+            return Err(yan_diag::message(
+                "E100.escape_core",
+                &[("char", &c.to_string())],
+            ));
+        }
+        None => return Err(yan_diag::message("E100.unclosed_escape", &[])),
     })
 }
 

@@ -9,7 +9,7 @@
 
 mod co;
 pub mod ffi;
-mod layout;
+pub mod layout;
 mod lower;
 mod mnemonic;
 mod parse;
@@ -826,7 +826,8 @@ pub enum RtFn {
     ScopeDrain,
     /// `(id) -> bool`: the scope, or one around it, is draining.
     ScopeDraining,
-    /// `(lib Str, symbol Str, result kind, 6 ints, 8 f64s) -> i64`: a foreign function.
+    /// `(lib Str, symbol Str, kind word, 8 ints, 8 f64s) -> i64`: a foreign function; the kind
+    /// word is `yan_rt::ffi::kind_word`.
     FfiCall,
     /// As `FfiCall`, `-> f64`.
     FfiCallF64,
@@ -1145,6 +1146,14 @@ pub enum Term {
     TailCall {
         func: FuncId,
         args: Vec<Operand>,
+    },
+    /// A tail call of a code address with the tail convention and these slot types, whose
+    /// results are this function's (`become` of a closure).
+    TailCallIndirect {
+        code: Operand,
+        args: Vec<Operand>,
+        params: Vec<Ty>,
+        ret: Vec<Ty>,
     },
     /// A panic of this kind (8.3).
     Panic(&'static str),

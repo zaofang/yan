@@ -2672,7 +2672,8 @@ fn rt_fn(
             "yan_rt_ffi_call",
             ffi::yan_rt_ffi_call as *const u8,
             &[
-                I64, I64, I64, I64, I64, I64, I64, I64, I64, F64, F64, F64, F64, F64, F64, F64, F64,
+                I64, I64, I64, I64, I64, I64, I64, I64, I64, I64, I64, F64, F64, F64, F64, F64,
+                F64, F64, F64,
             ],
             Some(I64),
         ),
@@ -2680,7 +2681,8 @@ fn rt_fn(
             "yan_rt_ffi_call_f64",
             ffi::yan_rt_ffi_call_f64 as *const u8,
             &[
-                I64, I64, I64, I64, I64, I64, I64, I64, I64, F64, F64, F64, F64, F64, F64, F64, F64,
+                I64, I64, I64, I64, I64, I64, I64, I64, I64, I64, I64, F64, F64, F64, F64, F64,
+                F64, F64, F64,
             ],
             Some(F64),
         ),
@@ -3167,6 +3169,28 @@ impl Gen<'_, '_> {
                         self.b.ins().return_call_indirect(sig, code, &args);
                     }
                 }
+            }
+            Term::TailCallIndirect {
+                code,
+                args,
+                params,
+                ret,
+            } => {
+                // The callee returns what this function returns, into the same area.
+                let mut sig = Signature::new(CallConv::Tail);
+                if self.ret_area.is_some() {
+                    sig.params.push(AbiParam::new(self.rt.ptr));
+                } else {
+                    sig.returns
+                        .extend(ret.iter().filter_map(|t| clif(*t)).map(AbiParam::new));
+                }
+                sig.params
+                    .extend(params.iter().filter_map(|t| clif(*t)).map(AbiParam::new));
+                let sig = self.b.import_signature(sig);
+                let code = self.val(code).expect("a code address");
+                let mut args = self.vals(args);
+                args.splice(0..0, self.ret_area);
+                self.b.ins().return_call_indirect(sig, code, &args);
             }
             Term::Panic(kind) => self.call_panic(kind),
             Term::Par { .. } | Term::Suspend { .. } | Term::TaskEnd | Term::Unwind { .. } => {

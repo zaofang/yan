@@ -61,7 +61,10 @@ fn read(base: &Path) -> Result<yan_elab::Config, Box<Diagnostic>> {
     match config.unknown.first() {
         Some(n) => Err(fail(
             "E018",
-            format!("`{n}` is not a `Config` field in `{}`", path.display()),
+            yan_diag::message(
+                "E018.config_field",
+                &[("field", n), ("path", &path.display().to_string())],
+            ),
         )),
         None => Ok(config),
     }
@@ -111,7 +114,7 @@ impl Registries {
         let (_, source, dir) = self.entries.iter().find(|(n, ..)| n == ns).ok_or_else(|| {
             fail(
                 "E021",
-                format!("namespace `{ns}` has no `registries` mapping in `.yan/config.yag`"),
+                yan_diag::message("E021.namespace", &[("namespace", ns)]),
             )
         })?;
         let location = if source.contains("://") {
@@ -142,7 +145,7 @@ fn http_base(source: &str) -> Result<String, Box<Diagnostic>> {
     } else {
         Err(fail(
             "E017",
-            format!("index `{source}`: only `https://` (or loopback `http://`) URLs are supported"),
+            yan_diag::message("E017.scheme", &[("source", source)]),
         ))
     }
 }
@@ -169,7 +172,12 @@ fn get(url: &str, limit: u64) -> Result<Option<Vec<u8>>, Box<Diagnostic>> {
         .timeout_global(Some(std::time::Duration::from_secs(60)))
         .build()
         .into();
-    let refuse = |why: String| fail("E017", format!("`{url}`: {why}"));
+    let refuse = |why: String| {
+        fail(
+            "E017",
+            yan_diag::message("E017.fetch", &[("url", url), ("why", &why)]),
+        )
+    };
     let mut at = url.to_owned();
     for _ in 0..5 {
         let mut resp = agent.get(&at).call().map_err(|e| refuse(e.to_string()))?;
@@ -190,18 +198,23 @@ fn get(url: &str, limit: u64) -> Result<Option<Vec<u8>>, Box<Diagnostic>> {
                     .headers()
                     .get("location")
                     .and_then(|l| l.to_str().ok())
-                    .ok_or_else(|| refuse("redirect without a location".into()))?;
+                    .ok_or_else(|| refuse(yan_diag::message("E017.no_location", &[])))?;
                 let same_host = host_of(to) == host_of(&at);
                 let downgrade = at.starts_with("https://") && !to.starts_with("https://");
                 if !to.contains("://") || !same_host || downgrade {
-                    return Err(refuse(format!("redirect to `{to}` leaves the index host")));
+                    return Err(refuse(yan_diag::message("E017.off_host", &[("to", to)])));
                 }
                 at = to.to_owned();
             }
-            _ => return Err(refuse(format!("HTTP {status}"))),
+            _ => {
+                return Err(refuse(yan_diag::message(
+                    "E017.status",
+                    &[("status", &status.to_string())],
+                )));
+            }
         }
     }
-    Err(refuse("too many redirects".into()))
+    Err(refuse(yan_diag::message("E017.redirects", &[])))
 }
 
 impl Index {

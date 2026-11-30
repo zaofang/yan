@@ -55,9 +55,7 @@ pub(crate) fn check(g: &Globals, m: &j::Module, items: &[y::Item], cx: &mut Cx) 
                         "W851",
                         e.span,
                         &f.name,
-                        format!(
-                            "`cost {resource} <= {text}` is neither proven nor refuted; it compiles to a counter that panics with kind `contract` when exceeded"
-                        ),
+                        yan_diag::message("W851", &[("resource", resource), ("text", &text)]),
                     );
                 }
             }
@@ -184,7 +182,15 @@ fn refute(
                         "E618",
                         e.span,
                         &f.name,
-                        format!("`cost {resource} <= {text}` is refuted: with {with} the bound is {b}, below any count"),
+                        yan_diag::message(
+                            "E618",
+                            &[
+                                ("resource", resource),
+                                ("text", &text),
+                                ("with", &with),
+                                ("b", &b.to_string()),
+                            ],
+                        ),
                     );
                     if let Some(d) = cx.diags.last_mut() {
                         d.counterexample = Some(serde_json::Value::Object(input.json));

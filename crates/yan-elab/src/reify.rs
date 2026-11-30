@@ -133,6 +133,7 @@ pub(crate) fn add_impl_headers(m: &j::Module, out: &mut Vec<j::Item>) {
                 kind: j::ItemKind::Impl(j::Impl {
                     fns: Vec::new(),
                     subs: Vec::new(),
+                    header: true,
                     ..i.clone()
                 }),
                 ..it.clone()
@@ -207,7 +208,14 @@ fn hir_tparams(ps: &[y::TParam]) -> R<Vec<j::TParam>> {
                     })
                     .collect(),
             }),
-            y::Kind::Nat | y::Kind::Dim => unsupported("a reified type with a value parameter"),
+            y::Kind::Nat => Ok(j::TParam::Value {
+                name: p.name.clone(),
+                ty: j::Type::Named {
+                    path: vec!["Nat".into()],
+                    args: Vec::new(),
+                },
+            }),
+            y::Kind::Dim => unsupported("a reified type with a `Dim` parameter"),
         })
         .collect()
 }
@@ -322,12 +330,7 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
     } = r;
     let name = it.kind.name().to_owned();
     if cx.untrusted {
-        cx.err(
-            "E261",
-            at,
-            &name,
-            "stage 0 has no budget in a repository that is not trusted; run `yan trust`".into(),
-        );
+        cx.err("E261", at, &name, yan_diag::message("E261", &[]));
         return Ok(None);
     }
     let fname = "__stage0_application".to_owned();
@@ -375,7 +378,7 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
             "E268",
             at,
             &name,
-            format!("stage 0 does not allow this: {what}; {callee} may use only `alloc`, `embed` and `diag`"),
+            yan_diag::message("E268", &[("what", &what), ("callee", &callee)]),
         );
         return Ok(None);
     }
@@ -576,9 +579,9 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<Vec<String>> {
                         "E265",
                         span,
                         &alias,
-                        format!(
-                            "`{}` reifies `{n}`, a name already taken; rename it",
-                            path.join(".")
+                        yan_diag::message(
+                            "E265.reifies_name_already",
+                            &[("path", &path.join(".").to_string()), ("n", &n)],
                         ),
                     );
                     broken.push(alias);
@@ -667,9 +670,9 @@ fn order(m: &mut j::Module, cx: &mut Cx) -> Vec<String> {
             "E261",
             items[k].span,
             &names[k],
-            format!(
-                "`{}` depends on its own result; stage-0 evaluation cannot start",
-                names[k]
+            yan_diag::message(
+                "E261.depends_own_result",
+                &[("index", &names[k].to_string())],
             ),
         );
         broken.push(names[k].clone());
@@ -714,7 +717,7 @@ pub(crate) fn surface(m: &j::Module, cx: &mut Cx) {
                 "E283",
                 it.name_span,
                 &f.name,
-                format!("`{}` returns a `Type`; Yan Agent applies type functions but does not define them, so define it in Yan", f.name),
+                yan_diag::message("E283.returns_type_yan", &[("name", &f.name)]),
             );
         }
     }

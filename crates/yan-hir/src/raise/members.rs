@@ -68,6 +68,7 @@ pub(super) fn raise(
                         .collect::<R<_>>()?,
                     fns: all(&i.fns)?,
                     subs: Vec::new(),
+                    header: false,
                 }),
             )
         }

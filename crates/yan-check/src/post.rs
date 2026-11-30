@@ -169,7 +169,7 @@ impl V {
                 let path = path.join(".");
                 self.err(
                     at,
-                    format!("`{root}.{path}` is moved out without a `rest` of `{root}` before it"),
+                    yan_diag::message("I001.rest", &[("root", &root), ("path", &path)]),
                 );
             }
         }
@@ -365,7 +365,7 @@ impl V {
         for n in bad {
             self.err(
                 at,
-                format!("`{n}` is not consumed or dropped on every path {where_}"),
+                yan_diag::message("I001.leak", &[("name", &n), ("where", where_)]),
             );
         }
     }
@@ -386,15 +386,12 @@ impl V {
         }
         for n in drops {
             match st.get(n).copied() {
-                None => self.err(
-                    at,
-                    format!("`{n}` in the `?` drop list is not an owned local"),
-                ),
+                None => self.err(at, yan_diag::message("I001.drop_list", &[("name", n)])),
                 Some(S::Live) => {
                     st.insert(n.clone(), S::Gone);
                 }
                 Some(_) if self.flag_of(n).is_some() => {}
-                Some(_) => self.err(at, format!("`{n}` was already consumed or dropped")),
+                Some(_) => self.err(at, yan_diag::message("I001.twice", &[("name", n)])),
             }
         }
         let saved = self.st.replace(st);
@@ -410,15 +407,25 @@ impl V {
             };
             if let Some(f) = self.flag_of(n) {
                 if matches!(k, StmtKind::Drop(_)) {
-                    self.err(at, format!("`{n}` has a drop flag; drop it under `if {f}`"));
+                    self.err(
+                        at,
+                        yan_diag::message("I001.flag", &[("name", n), ("flag", &f)]),
+                    );
                 } else if !exits && !sets_flag(next, &f, false) {
-                    self.err(at, format!("`{f}` is not cleared after `{n}` moved"));
+                    self.err(
+                        at,
+                        yan_diag::message("I001.flag_clear", &[("flag", &f), ("name", n)]),
+                    );
                 }
                 continue;
             }
             if s != S::Live {
-                let how = if s == S::Gone { "was" } else { "may have been" };
-                self.err(at, format!("`{n}` {how} already consumed or dropped"));
+                let key = if s == S::Gone {
+                    "I001.twice"
+                } else {
+                    "I001.maybe"
+                };
+                self.err(at, yan_diag::message(key, &[("name", n)]));
             }
             if let Some(st) = &mut self.st {
                 st.insert(n.clone(), S::Gone);
@@ -460,7 +467,10 @@ impl V {
         names.sort();
         for n in names {
             if st.get(n) != Some(&want[n]) {
-                self.err(at, format!("`{n}` is not in the state {what} expects"));
+                self.err(
+                    at,
+                    yan_diag::message("I001.state", &[("name", n), ("what", what)]),
+                );
             }
         }
     }
@@ -525,14 +535,14 @@ impl V {
                     && let Some(old) = self.st.as_ref().and_then(|st| st.get(x)).copied()
                 {
                     if old != S::Gone {
-                        self.err(
-                            at,
-                            format!("`{x}` is overwritten while it still owns a value"),
-                        );
+                        self.err(at, yan_diag::message("I001.overwrite", &[("name", x)]));
                     }
                     if let Some(f) = self.flag_of(x) {
                         if !sets_flag(next, &f, true) {
-                            self.err(at, format!("`{f}` is not set after `{x}` is assigned"));
+                            self.err(
+                                at,
+                                yan_diag::message("I001.flag_set", &[("flag", &f), ("name", x)]),
+                            );
                         }
                         // the flag, not the state, tracks a flagged local; it is armed again
                         self.st

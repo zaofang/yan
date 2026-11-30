@@ -500,9 +500,9 @@ fn spec_check(
                 &file,
                 x.span,
                 &x.func,
-                format!(
-                    "the arguments of `ex` line {} break `pre` of `{}`",
-                    x.k, x.func
+                yan_diag::message(
+                    "E619",
+                    &[("line", &x.k.to_string()), ("func", &x.func.to_string())],
                 ),
             ),
             Err(Stop::Limit(what)) => {

@@ -69,6 +69,15 @@ fn loops(m: &j::Module, it: &j::Item, stmts: &[j::Stmt], cx: &mut Cx) -> R<()> {
                 })
                 .collect();
             cx.reflected.insert((iter.span, cx.site.clone()), fields);
+        } else if let j::StmtKind::StageFor { target, iter, body } = &s.kind
+            && !matches!(iter.kind, j::ExprKind::List(_))
+        {
+            let used = reflects_on(
+                body,
+                &|x| matches!(&x.kind, j::ExprKind::Name(n) if n == target),
+            );
+            let seq = sequence(m, it, iter, used.then_some(target.as_str()), cx)?;
+            cx.sequences.insert((iter.span, cx.site.clone()), seq);
         }
         for b in sub_blocks(s) {
             loops(m, it, b, cx)?;
@@ -214,7 +223,7 @@ fn column(
             "E291",
             at,
             &item,
-            "the sequence of a `#for` that reflects on its target must be a `List[FieldInfo]` known at stage 0".into(),
+            yan_diag::message("E291.sequence_reflects_target", &[]),
         );
     }
     Ok(Vec::new())
@@ -222,3 +231,69 @@ fn column(
 
 /// The span of a rewritten `x.(f)`, which is the field span of the place it became.
 pub(crate) type Rewritten = std::collections::HashSet<Span>;
+
+/// The elements of a non-reflecting `#for` sequence, run at stage 0 (RFC 0117 D1): the integers
+/// the sequence yields when the body reads `target`, otherwise one `0` per element, since the
+/// body then needs only the count. Empty after an error.
+fn sequence(
+    m: &j::Module,
+    it: &j::Item,
+    iter: &j::Expr,
+    target: Option<&str>,
+    cx: &mut Cx,
+) -> R<Vec<i128>> {
+    let at = iter.span;
+    let ex = |kind| j::Expr {
+        kind,
+        span: at,
+        paren: false,
+    };
+    let ints = j::Type::Named {
+        path: vec!["List".to_owned()],
+        args: vec![j::TArg::Type(j::Type::Named {
+            path: vec!["i64".to_owned()],
+            args: Vec::new(),
+        })],
+    };
+    let var = target.unwrap_or("__e").to_owned();
+    let elem = match target {
+        Some(t) => ex(j::ExprKind::Name(t.into())),
+        None => ex(j::ExprKind::Lit(j::Lit::Int("0".into()))),
+    };
+    let comp = ex(j::ExprKind::Comp {
+        kind: j::CompKind::List,
+        par: None,
+        elem: Box::new(elem),
+        value: None,
+        target: vec![var],
+        iter: Box::new(iter.clone()),
+        cond: None,
+    });
+    let items = reachable(m, &[format!("{iter:?}")], |_| false);
+    let run = Run {
+        it,
+        at,
+        call: comp,
+        ret: ints,
+        items,
+        callee: "the sequence of this `#for`".into(),
+        call_errors: false,
+        tparams: Vec::new(),
+    };
+    let before = cx.diags.len();
+    let ran = eval(m, run, cx)?;
+    if let Some(Stage0::Value(y::ConstVal::List(xs))) = ran {
+        return Ok(xs
+            .into_iter()
+            .filter_map(|x| match x {
+                y::ConstVal::Lit(y::Literal::Int(n)) => n.parse().ok(),
+                _ => None,
+            })
+            .collect());
+    }
+    if cx.diags.len() == before {
+        let item = it.kind.name().to_owned();
+        cx.err("E340", at, &item, yan_diag::message("E340", &[]));
+    }
+    Ok(Vec::new())
+}
