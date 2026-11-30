@@ -62,6 +62,7 @@ pub(crate) fn walk(f: &Func) -> Walk {
             Term::TaskEnd
             | Term::Return(_)
             | Term::TailCall { .. }
+            | Term::TailCallIndirect { .. }
             | Term::Panic(_)
             | Term::PanicFields { .. } => {}
         }
@@ -376,7 +377,9 @@ pub fn split(f: &mut Func, co: bool, ret: &[Ty]) {
                     targets: vec![disp[r], save],
                 };
             }
-            Term::TailCall { .. } => unreachable!("tail calls in tasks are calls"),
+            Term::TailCall { .. } | Term::TailCallIndirect { .. } => {
+                unreachable!("tail calls in tasks are calls")
+            }
             _ => {}
         }
     }

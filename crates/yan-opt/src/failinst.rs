@@ -382,10 +382,21 @@ impl<'p, 'a> Walk<'p, 'a> {
     /// `become c`: the instance `c` reaches fails with its closure's type, which is the tail call's
     /// own failure when the function around fails with that type too.
     fn tail(&mut self, c: &mut Call) -> Result<(), Error> {
-        if matches!(c.path.as_slice(), [n] if self.failing.contains_key(n)) {
-            return unsupported("a failing closure called by `become`");
-        }
         let around = self.fail.as_ref().map(type_text);
+        if let [n] = c.path.as_slice()
+            && let Some(t) = self.failing.get(n)
+        {
+            // Its failure leaves as this function's own, so the tail call stays.
+            if Some(type_text(t)) != around {
+                return unsupported(
+                    "a failing closure called by `become` from a function with another `fail` type",
+                );
+            }
+            return c.args.iter().try_for_each(|a| match a {
+                Arg::Value(_, a, _) => self.stays(a),
+                _ => Ok(()),
+            });
+        }
         let other = c.args.iter().any(|a| {
             matches!(a, Arg::Value(_, Atom::Name(n, _), _)
                 if self.failing.get(n).is_some_and(|t| Some(type_text(t)) != around))
@@ -585,6 +596,36 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("become count(let f, let a, let n)"), "{text}");
+    }
+
+    const TAIL: &str =
+        "fn tail(let f: Fn(let i64) -> i64, let x: i64) -> i64 {\n become f(let x)\n}\n";
+
+    #[test]
+    fn keeps_a_tail_call_of_the_failing_closure_itself() {
+        let text = opt(&format!(
+            "{TAIL}fn go(let x: i64) -> i64 fail Bad {{\n\
+             let f: Fn(let i64) -> i64 = {FAILING}\n\
+             let r: i64 = tail(let f, let x)?\n ret r\n}}\n"
+        ))
+        .expect("instantiates");
+        let ty = "Fn(let i64) -> i64 fail Bad";
+        assert!(
+            text.contains(&format!(
+                "inst fn tail[{ty}](let f: {ty}, let x: i64) -> i64 fail Bad {{\n    become f(let x)\n}}"
+            )),
+            "{text}"
+        );
+        assert_eq!(
+            what(&format!(
+                "{GUARDED}fn tail2(let f: Fn(let i64) -> i64, let x: i64) -> i64 fail Worse {{\n\
+                 become f(let x)\n}}\n\
+                 fn go(let x: i64) -> i64 fail Bad {{\n\
+                 let f: Fn(let i64) -> i64 = {FAILING}\n\
+                 let q: Result[i64, Worse] = try tail2(let f, let x)\n ret x\n}}\n"
+            )),
+            "a failing closure called by `become` from a function with another `fail` type"
+        );
     }
 
     #[test]

@@ -1147,6 +1147,14 @@ pub enum Term {
         func: FuncId,
         args: Vec<Operand>,
     },
+    /// A tail call of a code address with the tail convention and these slot types, whose
+    /// results are this function's (`become` of a closure).
+    TailCallIndirect {
+        code: Operand,
+        args: Vec<Operand>,
+        params: Vec<Ty>,
+        ret: Vec<Ty>,
+    },
     /// A panic of this kind (8.3).
     Panic(&'static str),
     /// A panic of this kind with named scalar operands (R796): each field is a name (a `Str`

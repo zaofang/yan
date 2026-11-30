@@ -3170,6 +3170,28 @@ impl Gen<'_, '_> {
                     }
                 }
             }
+            Term::TailCallIndirect {
+                code,
+                args,
+                params,
+                ret,
+            } => {
+                // The callee returns what this function returns, into the same area.
+                let mut sig = Signature::new(CallConv::Tail);
+                if self.ret_area.is_some() {
+                    sig.params.push(AbiParam::new(self.rt.ptr));
+                } else {
+                    sig.returns
+                        .extend(ret.iter().filter_map(|t| clif(*t)).map(AbiParam::new));
+                }
+                sig.params
+                    .extend(params.iter().filter_map(|t| clif(*t)).map(AbiParam::new));
+                let sig = self.b.import_signature(sig);
+                let code = self.val(code).expect("a code address");
+                let mut args = self.vals(args);
+                args.splice(0..0, self.ret_area);
+                self.b.ins().return_call_indirect(sig, code, &args);
+            }
             Term::Panic(kind) => self.call_panic(kind),
             Term::Par { .. } | Term::Suspend { .. } | Term::TaskEnd | Term::Unwind { .. } => {
                 unreachable!("removed by the task transform")
