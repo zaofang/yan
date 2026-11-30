@@ -219,7 +219,7 @@ pub(crate) fn type_expr(t: &j::Type, span: Span) -> R<j::Expr> {
 }
 
 /// The type parameters a type declaration's `Subject` is written over.
-fn tparams(it: &j::Item) -> &[j::TParam] {
+pub(crate) fn tparams(it: &j::Item) -> &[j::TParam] {
     match &it.kind {
         j::ItemKind::Record(r) => &r.tparams,
         j::ItemKind::Type(t) => &t.tparams,
