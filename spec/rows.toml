@@ -2723,36 +2723,36 @@ topic = "a written impl defines every method without a default once, defines no 
 sections = "10.2, 25"
 
 [[entry]]
-rows = "R1218"
+rows = "R1221"
 topic = "`core.mem` `size_of`, `align_of` and `offset_of(t, field: str)` are stage-0 functions folded before any backend, legal for a portable or target type, for a default-layout type only in an `ffi` module or std (E914), never for a capability or `dyn` type (E915); `offset_of` of a non-field is E203 (RFC 0083 D1, D3, L1)"
 sections = "5.2"
 
 [[entry]]
-rows = "R1219"
+rows = "R1222"
 topic = "portable scalars: `iN`/`uN` take N bits rounded up to a power-of-two byte count capped at 16, aligned to their size; `int` 8, `f32` 4, `f64` 8, `bool` 1, `char` 4, `Unit` 0 with alignment 1 (RFC 0083 D4, L1)"
 sections = "5.2"
 
 [[entry]]
-rows = "R1220"
+rows = "R1223"
 topic = "`@layout(ordered)` places fields in declaration order; on a sum, the smallest unsigned tag (or `ordered(tag: uN)`) then the variants overlaid, `c` with a `u32` tag; `packed(n)` caps alignment, `align(n)` raises it, either alone implies `ordered`; `transparent` is its one non-zero-size field (RFC 0083 D5, L1)"
 sections = "5.2"
 
 [[entry]]
-rows = "R1221"
+rows = "R1224"
 topic = "a field of a fixed layout whose type has default layout or none (capability, closure, view, `str`, unmarked record) is E916 (RFC 0083 D5, L1)"
 sections = "5.2"
 
 [[entry]]
-rows = "R1222"
+rows = "R1225"
 topic = "an inout argument `&x.f` of a `packed(n)` field whose alignment exceeds n is E917 (RFC 0083 D5, L1)"
 sections = "5.2"
 
 [[entry]]
-rows = "R1223"
+rows = "R1226"
 topic = "`@layout` arguments naming two bases, a modifier on `transparent` or `bits`, both `packed` and `align`, a non-power-of-two n, `transparent` without exactly one non-zero-size field, or a tag on a record are E918 (RFC 0083 D5, L1)"
 sections = "5.2"
 
 [[entry]]
-rows = "R1224"
+rows = "R1227"
 topic = "`info(t).layout` of a record or sum of fixed layout is its `Layout`, with `offsets` in declaration order (empty for a sum), the values `core.mem` gives (RFC 0083 D3, L1)"
 sections = "17.3"

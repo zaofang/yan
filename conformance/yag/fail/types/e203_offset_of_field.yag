@@ -1,5 +1,5 @@
 # spec: 5.2
-# rows: R1218
+# rows: R1221
 # note: offset_of names a field of the record
 # expect: E203 at 11:40
 
