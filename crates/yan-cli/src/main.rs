@@ -653,6 +653,9 @@ fn main() -> ExitCode {
             args,
         } => {
             let db = Database::new(strict, level.as_deref() == Some("release"));
+            if report_live {
+                yan_rt::heap::report_live_at_exit();
+            }
             let code = run_program(
                 &file,
                 db,

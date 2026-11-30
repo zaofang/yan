@@ -2672,7 +2672,8 @@ fn rt_fn(
             "yan_rt_ffi_call",
             ffi::yan_rt_ffi_call as *const u8,
             &[
-                I64, I64, I64, I64, I64, I64, I64, I64, I64, F64, F64, F64, F64, F64, F64, F64, F64,
+                I64, I64, I64, I64, I64, I64, I64, I64, I64, I64, I64, F64, F64, F64, F64, F64,
+                F64, F64, F64,
             ],
             Some(I64),
         ),
@@ -2680,7 +2681,8 @@ fn rt_fn(
             "yan_rt_ffi_call_f64",
             ffi::yan_rt_ffi_call_f64 as *const u8,
             &[
-                I64, I64, I64, I64, I64, I64, I64, I64, I64, F64, F64, F64, F64, F64, F64, F64, F64,
+                I64, I64, I64, I64, I64, I64, I64, I64, I64, I64, I64, F64, F64, F64, F64, F64,
+                F64, F64, F64,
             ],
             Some(F64),
         ),

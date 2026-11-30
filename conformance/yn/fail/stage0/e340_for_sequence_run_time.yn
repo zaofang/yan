@@ -1,0 +1,8 @@
+-- spec: 10.4
+-- rows: R1208
+-- note: the sequence of a non-reflecting #for reads a run-time value, so it is E340 at the sequence expression (RFC 0117 D3)
+-- expect: E340 at 7:13
+
+main(n: int) uses io =
+  #for k in range(0, n)
+    io.print("\(k)")

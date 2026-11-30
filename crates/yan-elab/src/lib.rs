@@ -400,6 +400,9 @@ pub(crate) struct Cx<'s> {
     /// A `derived` body is unrolled once per derive, so the derive is part of the key.
     pub(crate) reflected:
         std::collections::HashMap<(Span, Option<derived::Site>), Vec<reflect::Field>>,
+    /// The elements a non-reflecting `#for` unrolls over, by the span of its sequence (RFC 0117
+    /// D1); keyed as `reflected` is.
+    pub(crate) sequences: std::collections::HashMap<(Span, Option<derived::Site>), Vec<i128>>,
     /// The derives whose impl comes from a `derived` block (RFC 0106 D3).
     pub(crate) derive_sites: HashSet<derived::Site>,
     /// The one whose impl is being elaborated.
@@ -826,6 +829,7 @@ pub fn elaborate_pkg(
         nondet_ops: 0,
         links,
         reflected: Default::default(),
+        sequences: Default::default(),
         field_sites: Default::default(),
         derive_sites: Default::default(),
         site: None,
