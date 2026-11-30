@@ -2,65 +2,67 @@
 -- LLVM's C API and writes it as a native object. `check.sh` links it with `c/main.c` and runs it.
 
 unsafe extern "C" lib llvm link "yanllvm"
-  unsafe yl_context_create() -> Ptr[c_void]
-  unsafe yl_context_dispose(c: Ptr[c_void])
-  unsafe yl_module_create(name: CStr, c: Ptr[c_void]) -> Ptr[c_void]
-  unsafe yl_module_dispose(m: Ptr[c_void])
-  unsafe yl_set_target(m: Ptr[c_void], triple: Ptr[c_char])
-  unsafe yl_set_data_layout(m: Ptr[c_void], d: Ptr[c_void])
-  unsafe yl_int64_type(c: Ptr[c_void]) -> Ptr[c_void]
-  unsafe yl_function_type2(ret: Ptr[c_void], p0: Ptr[c_void], p1: Ptr[c_void]) -> Ptr[c_void]
-  unsafe yl_add_function(m: Ptr[c_void], name: CStr, ty: Ptr[c_void]) -> Ptr[c_void]
-  unsafe yl_get_param(f: Ptr[c_void], i: i64) -> Ptr[c_void]
-  unsafe yl_append_block(c: Ptr[c_void], f: Ptr[c_void], name: CStr) -> Ptr[c_void]
-  unsafe yl_builder_create(c: Ptr[c_void]) -> Ptr[c_void]
-  unsafe yl_position_at_end(b: Ptr[c_void], bb: Ptr[c_void])
-  unsafe yl_build_add(b: Ptr[c_void], l: Ptr[c_void], r: Ptr[c_void], name: CStr) -> Ptr[c_void]
-  unsafe yl_build_ret(b: Ptr[c_void], v: Ptr[c_void]) -> Ptr[c_void]
-  unsafe yl_builder_dispose(b: Ptr[c_void])
-  unsafe yl_verify_module(m: Ptr[c_void]) -> i64
+  unsafe `LLVMContextCreate`() -> Ptr[c_void]
+  unsafe `LLVMContextDispose`(c: Ptr[c_void])
+  unsafe `LLVMModuleCreateWithNameInContext`(name: CStr, c: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMDisposeModule`(m: Ptr[c_void])
+  unsafe `LLVMSetTarget`(m: Ptr[c_void], triple: Ptr[c_char])
+  unsafe `LLVMSetModuleDataLayout`(m: Ptr[c_void], d: Ptr[c_void])
+  unsafe `LLVMInt64TypeInContext`(c: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMAddFunction`(m: Ptr[c_void], name: CStr, ty: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMGetParam`(f: Ptr[c_void], i: u32) -> Ptr[c_void]
+  unsafe `LLVMAppendBasicBlockInContext`(c: Ptr[c_void], f: Ptr[c_void], name: CStr) -> Ptr[c_void]
+  unsafe `LLVMCreateBuilderInContext`(c: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMPositionBuilderAtEnd`(b: Ptr[c_void], bb: Ptr[c_void])
+  unsafe `LLVMBuildAdd`(b: Ptr[c_void], l: Ptr[c_void], r: Ptr[c_void], name: CStr) -> Ptr[c_void]
+  unsafe `LLVMBuildRet`(b: Ptr[c_void], v: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMDisposeBuilder`(b: Ptr[c_void])
+  unsafe `LLVMVerifyModule`(m: Ptr[c_void], action: i32, message: Ptr[Ptr[c_char]]) -> i32
+  unsafe `LLVMGetDefaultTargetTriple`() -> Ptr[c_char]
+  unsafe `LLVMDisposeMessage`(s: Ptr[c_char])
+  unsafe `LLVMCreateTargetMachine`(t: Ptr[c_void], triple: Ptr[c_char], cpu: CStr, features: CStr, level: i32, reloc: i32, model: i32) -> Ptr[c_void]
+  unsafe `LLVMDisposeTargetMachine`(tm: Ptr[c_void])
+  unsafe `LLVMCreateTargetDataLayout`(tm: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMDisposeTargetData`(d: Ptr[c_void])
+  -- Shim (shim/yan_llvm.c): header-only helpers, an array argument and out-parameters.
   unsafe yl_init_native()
-  unsafe yl_default_triple() -> Ptr[c_char]
-  unsafe yl_dispose_message(s: Ptr[c_char])
+  unsafe yl_function_type2(ret: Ptr[c_void], p0: Ptr[c_void], p1: Ptr[c_void]) -> Ptr[c_void]
   unsafe yl_target_from_triple(triple: Ptr[c_char]) -> Ptr[c_void]
-  unsafe yl_target_machine_create(t: Ptr[c_void], triple: Ptr[c_char], cpu: CStr, features: CStr, level: i64, reloc: i64, model: i64) -> Ptr[c_void]
-  unsafe yl_target_machine_dispose(tm: Ptr[c_void])
-  unsafe yl_target_data_create(tm: Ptr[c_void]) -> Ptr[c_void]
-  unsafe yl_target_data_dispose(d: Ptr[c_void])
   unsafe yl_emit_object(tm: Ptr[c_void], m: Ptr[c_void], path: CStr) -> i64
 
--- LLVMCodeGenLevelDefault, LLVMRelocPIC, LLVMCodeModelDefault.
-let level: i64 = 2
-let reloc: i64 = 2
-let model: i64 = 0
+-- LLVMCodeGenLevelDefault, LLVMRelocPIC, LLVMCodeModelDefault, LLVMReturnStatusAction.
+let level: i32 = 2
+let reloc: i32 = 2
+let model: i32 = 0
+let status_action: i32 = 2
 
 null(p: Ptr[c_void]) -> bool = ptr.addr(p) == 0
 
 main() uses io, llvm =
   unsafe
     yl_init_native()
-    let c = yl_context_create()
-    let m = yl_module_create(c"spike", c)
-    let i64t = yl_int64_type(c)
-    let f = yl_add_function(m, c"add", yl_function_type2(i64t, i64t, i64t))
-    let b = yl_builder_create(c)
-    yl_position_at_end(b, yl_append_block(c, f, c"entry"))
-    let sum = yl_build_add(b, yl_get_param(f, 0), yl_get_param(f, 1), c"sum")
-    io.print("built: " + str(not null(yl_build_ret(b, sum))))
-    yl_builder_dispose(b)
-    io.print("verify: " + str(yl_verify_module(m)))
-    let triple = yl_default_triple()
+    let c = `LLVMContextCreate`()
+    let m = `LLVMModuleCreateWithNameInContext`(c"spike", c)
+    let i64t = `LLVMInt64TypeInContext`(c)
+    let f = `LLVMAddFunction`(m, c"add", yl_function_type2(i64t, i64t, i64t))
+    let b = `LLVMCreateBuilderInContext`(c)
+    `LLVMPositionBuilderAtEnd`(b, `LLVMAppendBasicBlockInContext`(c, f, c"entry"))
+    let sum = `LLVMBuildAdd`(b, `LLVMGetParam`(f, 0), `LLVMGetParam`(f, 1), c"sum")
+    io.print("built: " + str(not null(`LLVMBuildRet`(b, sum))))
+    `LLVMDisposeBuilder`(b)
+    io.print("verify: " + str(`LLVMVerifyModule`(m, status_action, ptr.without_provenance(0))))
+    let triple = `LLVMGetDefaultTargetTriple`()
     let t = yl_target_from_triple(triple)
     if null(t)
       io.print("no target")
     else
-      let tm = yl_target_machine_create(t, triple, c"generic", c"", level, reloc, model)
-      let dl = yl_target_data_create(tm)
-      yl_set_target(m, triple)
-      yl_set_data_layout(m, dl)
+      let tm = `LLVMCreateTargetMachine`(t, triple, c"generic", c"", level, reloc, model)
+      let dl = `LLVMCreateTargetDataLayout`(tm)
+      `LLVMSetTarget`(m, triple)
+      `LLVMSetModuleDataLayout`(m, dl)
       io.print("emit: " + str(yl_emit_object(tm, m, c"add.o")))
-      yl_target_data_dispose(dl)
-      yl_target_machine_dispose(tm)
-    yl_dispose_message(triple)
-    yl_module_dispose(m)
-    yl_context_dispose(c)
+      `LLVMDisposeTargetData`(dl)
+      `LLVMDisposeTargetMachine`(tm)
+    `LLVMDisposeMessage`(triple)
+    `LLVMDisposeModule`(m)
+    `LLVMContextDispose`(c)
