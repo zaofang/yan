@@ -16394,6 +16394,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/param_info_bounds.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1178"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "T 0 | U 2 Named Sized\nT 1 Named\n3\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/parameter_handle_identity.yn",
    "kind": "run",
    "milestone": "M3",
