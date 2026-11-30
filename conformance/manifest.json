@@ -15453,6 +15453,44 @@
    ]
   },
   {
+   "path": "yn/fail/kernel/e320_kernel_calls_function_value.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R320"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E320",
+     "line": 14,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/kernel/e320_kernel_calls_non_gpu_type.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R320"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E320",
+     "line": 11,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/kernel/e320_kernel_calls_recursive.yn",
    "kind": "fail",
    "milestone": "M3",
