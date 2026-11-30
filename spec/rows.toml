@@ -2831,3 +2831,8 @@ sections = "10.2"
 rows = "R1243"
 topic = "in Yan Agent a method of an impl takes attributes on the lines above its `def`, one per line, as a trait method does; R1239 and R1240 apply to them (RFC 0124 D1)"
 sections = "10.2"
+
+[[entry]]
+rows = "R1244"
+topic = "an internal compiler error is caught at the command or request boundary: one I002 diagnostic, a record at `.yan/ice/<hash>.json` without source, exit status 70; the language server and MCP servers answer -32603 and keep serving (#2231)"
+sections = "18.2, 25.12"
