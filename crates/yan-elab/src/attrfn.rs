@@ -85,7 +85,7 @@ pub(crate) fn surface(m: &j::Module, cx: &mut Cx) {
     }
 }
 
-fn expr(kind: j::ExprKind, span: Span) -> j::Expr {
+pub(crate) fn expr(kind: j::ExprKind, span: Span) -> j::Expr {
     j::Expr {
         kind,
         span,
@@ -93,7 +93,7 @@ fn expr(kind: j::ExprKind, span: Span) -> j::Expr {
     }
 }
 
-fn text(s: &str, span: Span) -> j::Expr {
+pub(crate) fn text(s: &str, span: Span) -> j::Expr {
     expr(
         j::ExprKind::Lit(j::Lit::Str {
             prefix: String::new(),
@@ -103,7 +103,7 @@ fn text(s: &str, span: Span) -> j::Expr {
     )
 }
 
-fn field(name: &str, value: j::Expr) -> j::Arg {
+pub(crate) fn field(name: &str, value: j::Expr) -> j::Arg {
     j::Arg {
         name: Some(name.into()),
         span: value.span,
@@ -111,12 +111,27 @@ fn field(name: &str, value: j::Expr) -> j::Arg {
     }
 }
 
-fn construct(what: j::Expr, fields: Vec<j::Arg>, span: Span) -> j::Expr {
+pub(crate) fn construct(what: j::Expr, fields: Vec<j::Arg>, span: Span) -> j::Expr {
     expr(j::ExprKind::Call(Box::new(what), fields), span)
 }
 
+/// The `std.meta.Vis` of a declared level.
+pub(crate) fn vis_expr(vis: j::Vis, span: Span) -> j::Expr {
+    let v = match vis {
+        j::Vis::Private => "Private",
+        j::Vis::Pkg => "Pkg",
+        j::Vis::Pub => "Pub",
+    };
+    let head = expr(j::ExprKind::Name("Vis".into()), span);
+    construct(
+        expr(j::ExprKind::Attr(Box::new(head), v.into(), span), span),
+        Vec::new(),
+        span,
+    )
+}
+
 /// A type as the expression that denotes its handle at stage 0.
-fn type_expr(t: &j::Type, span: Span) -> R<j::Expr> {
+pub(crate) fn type_expr(t: &j::Type, span: Span) -> R<j::Expr> {
     let index = |head: &str, mut xs: Vec<j::Expr>| {
         let head = expr(j::ExprKind::Name(head.to_owned()), span);
         match xs.len() {
@@ -179,7 +194,7 @@ fn tparams(it: &j::Item) -> &[j::TParam] {
 }
 
 /// D1: the `Subject` of the declaration, or none when its kind takes no attribute function.
-fn subject(it: &j::Item, span: Span) -> R<Option<j::Expr>> {
+pub(crate) fn subject(it: &j::Item, span: Span) -> R<Option<j::Expr>> {
     let variant = |v: &str| {
         expr(
             j::ExprKind::Attr(
@@ -616,6 +631,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                     field("name", text(&name, span)),
                     field("module", text(&module, span)),
                     field("subject", subject),
+                    field("vis", vis_expr(it.vis, span)),
                 ],
                 span,
             );

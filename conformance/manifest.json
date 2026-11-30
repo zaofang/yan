@@ -21499,6 +21499,52 @@
    }
   },
   {
+   "path": "pkg/module_info_lists_aliases_apart",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1177"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.3",
+    "rows": "R1177",
+    "note": "an alias is not a declaration, so a module lists it in aliases and not in items: a type alias with its target type, a pub use of an item with the subject of that item, a pub use of a module with a Module handle; a facade of pub use lines has no items and reflects through its aliases",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
+   "path": "pkg/module_info_lists_visible_items",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1175",
+    "R1176"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.3",
+    "rows": [
+     "R1175",
+     "R1176"
+    ],
+    "note": "info of a module path lists the declarations the module holding the call can name, sorted by name, each with its declared level: every item of its own module, pkg and pub of a sibling module's, pub only of a dependency's; nothing counts what is left out",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
    "path": "pkg/pattern_leaves_hidden_field_out",
    "kind": "pkg",
    "milestone": "M1",
