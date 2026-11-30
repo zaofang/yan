@@ -408,6 +408,7 @@
 "E903.unsafe_fn_call" = "`{path}` is an `unsafe fn`; call it inside `unsafe`"
 "E904" = "`{t}` is not a C type; use `@layout(c)` or a `core.ffi` type"
 "E904.c_type" = "`{t}` is not a C type"
+"E904.view" = "a `{v}` crosses as a C array of its elements, so its element must be a C value: a C scalar, a `Ptr[T]` or a `@layout(c)` record, not `c_void`, a callback or a view"
 "E905" = "a `{vt}` passed to a C variadic is promoted; convert it to `{to}`"
 "E906" = "`{name}` returns twice and cannot be declared"
 "E907" = "`{name}` is exported and must be `pub`"
