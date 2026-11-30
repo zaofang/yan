@@ -13,14 +13,23 @@ probe(d: DeclInfo) -> List[Decl] =
   match d.subject
     Type(ty:) ->
       match meta.info(ty)
-        Record(info:) -> [meta.const_item("probe_held", shape(info.fields[0].ty) + "|" + shape(info.fields[1].ty))]
+        Record(info:) -> [
+            meta.const_item(
+                "probe_held",
+                shape(info.fields[0].ty) + "|" + shape(info.fields[1].ty),
+            ),
+        ]
         _ -> []
     _ -> []
 
 shape(t: Type) -> str =
   match meta.info(t)
-    Record(info:) -> "\(info.params.len()) \(describe(info.params[0])) \(describe(info.params[1])) \(info.fields[0].ty == List[int])"
-    Sum(info:) -> "\(info.params.len()) \(describe(info.params[0])) \(describe(info.params[1])) \(info.variants[0].fields[0].ty == List[int])"
+    Record(
+        info:,
+    ) -> "\(info.params.len()) \(describe(info.params[0])) \(describe(info.params[1])) \(info.fields[0].ty == List[int])"
+    Sum(
+        info:,
+    ) -> "\(info.params.len()) \(describe(info.params[0])) \(describe(info.params[1])) \(info.variants[0].fields[0].ty == List[int])"
     _ -> "other"
 
 describe(p: Type) -> str =
