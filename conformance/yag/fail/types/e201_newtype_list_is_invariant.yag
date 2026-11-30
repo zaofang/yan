@@ -1,0 +1,18 @@
+# spec: 10.1
+# rows: R1254
+# note: type parameters are invariant: a list of a newtype over int is not a list[int], as an argument or an assignment (RFC 0134 D2)
+# expect: E201 at 16:17
+# expect: E201 at 17:21
+
+type Pos = newtype[int]
+
+
+def total(xs: list[int]) -> int:
+    return len(xs)
+
+
+def main() -> None:
+    ps = [Pos(1), Pos(2)]
+    print(total(ps))
+    ns: list[int] = ps
+    print(len(ns))
