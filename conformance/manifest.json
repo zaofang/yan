@@ -14683,6 +14683,25 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e919_link_not_bare_name.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1"
+   ],
+   "rows": [
+    "R1241"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E919",
+     "line": 5,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/extern_halo_accepted.yn",
    "kind": "fail",
    "milestone": "M3",

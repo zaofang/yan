@@ -424,6 +424,7 @@
 "E911.register_target" = "no register `{n}` on this target"
 "E912" = "`{n}` is an `unsafe fn`; only call it, inside `unsafe`"
 "E913" = "library `{lib}` is named like a built-in capability"
+"E919" = "link name `{link}` is not a bare library name: only ASCII letters, digits, `_`, `-`, `.` and `+`, not starting with `.`"
 "I001.drop_list" = "`{name}` in the `?` drop list is not an owned local"
 "I001.flag" = "`{name}` has a drop flag; drop it under `if {flag}`"
 "I001.flag_clear" = "`{flag}` is not cleared after `{name}` moved"
