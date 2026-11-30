@@ -1,17 +1,106 @@
-//! The static HTML site of `yan doc` (R312, R314): a package page, one page per module, an offline
-//! search index and `llms.txt`, all from the doc index.
+//! The static HTML site of `yan doc` (R312, R314, R316): a package page, one page per module, the
+//! guide pages, an offline search index and `llms.txt`, all from the doc index.
 
 use std::collections::HashMap;
 use std::path::Path;
 
-use pulldown_cmark::{BrokenLink, CowStr, Event, Options, Parser};
+use pulldown_cmark::{BrokenLink, CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use yan_ide::docs::{self, Doc, ItemDocs, ModuleDocs};
 
 const STYLE: &str = include_str!("doc_site.css");
 const SEARCH: &str = include_str!("doc_site.js");
 
+/// A guide page (R316): `docs/<stem>.md`.
+pub struct Guide {
+    pub stem: String,
+    pub title: String,
+    pub text: String,
+}
+
+/// The guide pages in `dir`: `index` first, then the pages in the order `index.md` links them,
+/// then the rest by name.
+pub fn guides(dir: &Path) -> Result<Vec<Guide>, String> {
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut pages = Vec::new();
+    for e in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let path = e.map_err(|e| e.to_string())?.path();
+        if path.extension().and_then(|x| x.to_str()) != Some("md") {
+            continue;
+        }
+        let text =
+            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let stem = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let title = title(&text).unwrap_or_else(|| stem.clone());
+        pages.push(Guide { stem, title, text });
+    }
+    pages.sort_by(|a, b| a.stem.cmp(&b.stem));
+    let order: Vec<String> = pages
+        .iter()
+        .find(|p| p.stem == "index")
+        .map(|p| linked(&p.text))
+        .unwrap_or_default();
+    pages.sort_by_key(|p| {
+        let at = order.iter().position(|s| *s == p.stem);
+        (p.stem != "index", at.unwrap_or(usize::MAX))
+    });
+    Ok(pages)
+}
+
+/// The text of the first level-1 heading.
+fn title(text: &str) -> Option<String> {
+    let mut inside = false;
+    let mut out = String::new();
+    for e in Parser::new(text) {
+        match e {
+            Event::Start(Tag::Heading {
+                level: HeadingLevel::H1,
+                ..
+            }) => inside = true,
+            Event::End(TagEnd::Heading(HeadingLevel::H1)) if inside => return Some(out),
+            Event::Text(t) | Event::Code(t) if inside => out += &t,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The stems of the guide pages a page links to, in order of first link.
+fn linked(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for e in Parser::new(text) {
+        if let Event::Start(Tag::Link { dest_url, .. }) = e
+            && let Some(stem) = guide_stem(&dest_url)
+            && !out.contains(&stem)
+        {
+            out.push(stem);
+        }
+    }
+    out
+}
+
+/// `page.md` or `page.md#frag`, relative and in the same directory, names guide page `page`.
+fn guide_stem(dest: &str) -> Option<String> {
+    let path = dest.split('#').next()?;
+    let stem = path.strip_suffix(".md")?;
+    let plain = !stem.is_empty() && !stem.contains(['/', ':', '\\']);
+    plain.then(|| stem.to_owned())
+}
+
+fn guide_page(stem: &str) -> String {
+    if stem == "index" {
+        "index.html".into()
+    } else {
+        format!("guide-{stem}.html")
+    }
+}
+
 /// Writes the site into `out`, which is created if missing.
-pub fn write(modules: &[ModuleDocs], out: &Path) -> Result<(), String> {
+pub fn write(modules: &[ModuleDocs], guides: &[Guide], out: &Path) -> Result<(), String> {
     let shown: Vec<&ModuleDocs> = modules
         .iter()
         .filter(|m| m.doc.is_some() || m.items.iter().any(|i| i.public))
@@ -19,10 +108,14 @@ pub fn write(modules: &[ModuleDocs], out: &Path) -> Result<(), String> {
     let targets = targets(&shown);
     let mut files: Vec<(String, String)> = vec![
         ("style.css".into(), STYLE.into()),
-        ("search.js".into(), search_index(&shown) + SEARCH),
+        ("search.js".into(), search_index(&shown, guides) + SEARCH),
         ("llms.txt".into(), docs::agent_view(modules)),
-        ("index.html".into(), package_page(&shown)),
+        ("index.html".into(), package_page(&shown, guides, &targets)),
     ];
+    for g in guides.iter().filter(|g| g.stem != "index") {
+        let body = markdown(&g.text, "", &targets);
+        files.push((guide_page(&g.stem), shell(&g.title, &body)));
+    }
     for m in &shown {
         files.push((page(&m.module), module_page(m, &targets)));
     }
@@ -71,7 +164,11 @@ fn shell(title: &str, body: &str) -> String {
 
 /// The package page (R314): its modules with their summaries, and the union of the capabilities
 /// of its `pub` items.
-fn package_page(modules: &[&ModuleDocs]) -> String {
+fn package_page(
+    modules: &[&ModuleDocs],
+    guides: &[Guide],
+    targets: &HashMap<String, String>,
+) -> String {
     let mut caps: Vec<&str> = modules
         .iter()
         .flat_map(|m| public(m))
@@ -80,7 +177,23 @@ fn package_page(modules: &[&ModuleDocs]) -> String {
         .collect();
     caps.sort_unstable();
     caps.dedup();
-    let mut body = String::from("<h1>Package</h1>\n");
+    let mut body = match guides.iter().find(|g| g.stem == "index") {
+        Some(g) => markdown(&g.text, "", targets),
+        None => String::from("<h1>Package</h1>\n"),
+    };
+    let rest: Vec<&Guide> = guides.iter().filter(|g| g.stem != "index").collect();
+    if !rest.is_empty() {
+        body += "<h2>Guide</h2>\n<ul class=\"guides\">\n";
+        for g in rest {
+            body += &format!(
+                "<li><a href=\"{}\">{}</a></li>\n",
+                guide_page(&g.stem),
+                escape(&g.title)
+            );
+        }
+        body += "</ul>\n";
+    }
+    body += "<h2>Modules</h2>\n";
     if !caps.is_empty() {
         body += &format!("<p class=\"badges\">{}</p>\n", badges(&caps, "uses"));
     }
@@ -204,6 +317,27 @@ fn markdown(text: &str, module: &str, targets: &HashMap<String, String>) -> Stri
         Parser::new_with_broken_link_callback(text, Options::ENABLE_TABLES, Some(&mut resolve))
             .map(|e| match e {
                 Event::Html(h) | Event::InlineHtml(h) => Event::Text(h),
+                Event::Start(Tag::Link {
+                    link_type,
+                    dest_url,
+                    title,
+                    id,
+                }) => {
+                    let dest_url = match guide_stem(&dest_url) {
+                        Some(stem) => {
+                            let frag = dest_url.split_once('#').map(|(_, f)| f);
+                            let page = guide_page(&stem);
+                            frag.map_or(page.clone(), |f| format!("{page}#{f}")).into()
+                        }
+                        None => dest_url,
+                    };
+                    Event::Start(Tag::Link {
+                        link_type,
+                        dest_url,
+                        title,
+                        id,
+                    })
+                }
                 e => e,
             });
     let mut out = String::new();
@@ -221,7 +355,15 @@ fn inline(html: &str) -> &str {
 }
 
 /// The search index as a script, so the site searches offline from `file://` (R312).
-fn search_index(modules: &[&ModuleDocs]) -> String {
+fn search_index(modules: &[&ModuleDocs], guides: &[Guide]) -> String {
+    let pages = guides.iter().map(|g| {
+        serde_json::json!({
+            "name": g.title,
+            "kind": "guide",
+            "summary": "",
+            "url": guide_page(&g.stem),
+        })
+    });
     let entries: Vec<serde_json::Value> = modules
         .iter()
         .flat_map(|m| {
@@ -240,6 +382,7 @@ fn search_index(modules: &[&ModuleDocs]) -> String {
                 })
             }))
         })
+        .chain(pages)
         .collect();
     format!(
         "const YAN_INDEX = {};\n",
@@ -276,7 +419,30 @@ mod tests {
         .unwrap();
         let modules = crate::doc::index(&dir).unwrap();
         let out = dir.join("site");
-        write(&modules, &out).unwrap();
+        let docs = dir.join("docs");
+        std::fs::create_dir_all(&docs).unwrap();
+        std::fs::write(
+            docs.join("index.md"),
+            "# Points\n\nStart with [moving](moving.md#back), then [shift].\n",
+        )
+        .unwrap();
+        std::fs::write(
+            docs.join("moving.md"),
+            "# Moving points\n\nSee [pts.unshift].\n",
+        )
+        .unwrap();
+        std::fs::write(docs.join("about.md"), "No heading.\n").unwrap();
+        let guides = guides(&docs).unwrap();
+        let stems: Vec<&str> = guides.iter().map(|g| g.stem.as_str()).collect();
+        assert_eq!(stems, ["index", "moving", "about"]);
+        assert_eq!(guides[2].title, "about");
+        write(&modules, &guides, &out).unwrap();
+        let index = std::fs::read_to_string(out.join("index.html")).unwrap();
+        assert!(index.contains("<h1>Points</h1>"), "{index}");
+        assert!(index.contains("href=\"guide-moving.html#back\""), "{index}");
+        assert!(index.contains("<a href=\"guide-moving.html\">Moving points</a>"));
+        let moving = std::fs::read_to_string(out.join("guide-moving.html")).unwrap();
+        assert!(moving.contains("href=\"pts.html#unshift\""), "{moving}");
         let page = std::fs::read_to_string(out.join("pts.html")).unwrap();
         assert!(page.contains("<section class=\"item\" id=\"shift\">"));
         assert!(page.contains("<span class=\"badge\">pure</span>"));
