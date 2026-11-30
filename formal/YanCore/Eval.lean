@@ -46,6 +46,8 @@ abbrev Env := Std.HashMap String Value
 structure St where
   env : Env := {}
   out : Array String := #[]
+  /-- the next frame number; only `YanCore.Ref` uses it -/
+  next : Nat := 0
 
 /-- The result of running an action from a state. -/
 inductive Res (α : Type) where

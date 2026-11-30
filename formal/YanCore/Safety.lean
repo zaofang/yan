@@ -745,7 +745,7 @@ theorem wbOk_of_args (he : EnvOk c env) (hs : InScope sc env) :
       have h2 := ho.1
       split at h2
       · obtain ⟨w, hw, hwt⟩ := h2; cases hw
-        obtain ⟨u, hu, _⟩ := var_ok (st := ⟨env, #[]⟩) he hs h1.1 h1.2
+        obtain ⟨u, hu, _⟩ := var_ok (st := ⟨env, #[], 0⟩) he hs h1.1 h1.2
         obtain ⟨_, _, _, hn⟩ := he x u hu
         exact ⟨q.ty, h1.2, hwt, hn⟩
       · cases h2
@@ -854,7 +854,9 @@ theorem callSig_cases (h : c.callSig sc cl = some (t, fs)) :
     · split at h
       · rename_i g hg
         split at h
-        · rename_i ha; cases h; exact .inr (.inr ⟨g, hg, ha, rfl, rfl⟩)
+        · rename_i ha; cases h
+          simp only [Bool.and_eq_true] at ha
+          exact .inr (.inr ⟨g, hg, ha.1.1, rfl, rfl⟩)
         · cases h
       · cases h
 
@@ -894,11 +896,11 @@ theorem progOk_of_typeOk (h : m.typeOk = true) : ProgOk (Prog.ofModule m) (Shape
   refine ⟨fun x => ?_, fun x sh t hx ht => ?_, fun x sh hx => ?_, fun g f hg => ?_⟩
   · exact foldl_insert_map (key := Shape.name) (g := id) m.shapes {} {} (fun sh => sh.fields.map (·.1))
       (fun _ => rfl) (fun _ => by simp) x
-  · have := (hsh sh (mem_sh x sh hx)).1
+  · have := (hsh sh (mem_sh x sh hx)).1.1
     rw [ht] at this; simpa using this
-  · simpa using (hsh sh (mem_sh x sh hx)).2
+  · simpa using (hsh sh (mem_sh x sh hx)).1.2
   · rcases foldl_insert_mem (key := Fn.name) (val := id) m.fns {} hg with ⟨a, ha, _, rfl⟩ | h
-    · exact ⟨_, hfn a ha⟩
+    · exact ⟨_, (hfn a ha).1⟩
     · simp at h
 
 theorem mainArgs_ok (h : m.typeOk = true) (hf : (Prog.ofModule m).fns["main"]? = some f) :
@@ -1678,7 +1680,7 @@ theorem t1_simple (hcomp : s.compound = false) : MStmt p st s (simpleStmt p s st
       split at hst
       · rename_i hc; cases hst
         simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, decide_eq_true_eq] at hc
-        obtain ⟨⟨⟨hsig, hret⟩, hfails⟩, hargs⟩ := hc
+        obtain ⟨⟨⟨⟨⟨hsig, hret⟩, hfails⟩, hargs⟩, -⟩, -⟩ := hc
         obtain ⟨_, hx, hi, hfn⟩ := userFn_spec hg
         have hb : becomeOk c.p cl = true := by
           simp [becomeOk, intrinsic_none (vs := []) hx hi, Std.HashMap.contains_iff_mem,
