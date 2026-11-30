@@ -1438,7 +1438,27 @@ end
         let Err(Stop::Panic(p)) = run(&m.unwrap(), &mut Vec::new()) else {
             panic!("expected a panic")
         };
-        assert_eq!(p.message, "a `Ref` was used after its arena was dropped");
+        assert_eq!(
+            (p.kind.as_str(), p.message.as_str()),
+            (
+                "unreachable",
+                "a `Ref` was used after its arena was dropped"
+            )
+        );
+    }
+
+    /// A `match` with no arm that fits panics `unreachable`, as native does (8.3).
+    #[test]
+    fn a_match_with_no_fitting_arm_panics_unreachable() {
+        let (m, d) = yan_core::parse(
+            "t.yir",
+            "module t\nfn main() -> Unit {\n let x: i64 = 3\n match x {\n  1 => {\n  }\n }\n ret ()\n}\n",
+        );
+        assert!(d.is_empty(), "{d:?}");
+        let Err(Stop::Panic(p)) = run(&m.unwrap(), &mut Vec::new()) else {
+            panic!("expected a panic")
+        };
+        assert_eq!(p.kind, "unreachable");
     }
 
     #[test]
