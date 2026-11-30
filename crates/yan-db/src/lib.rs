@@ -4,7 +4,7 @@
 //! since the elaborator depends on no surface crate (R560).
 
 pub mod closure;
-mod docs;
+pub mod docs;
 mod foreign;
 mod graph;
 pub mod ice;
