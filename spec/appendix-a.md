@@ -593,6 +593,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1263 | in Yan Core a supertrait is the trait at its arguments, `trait Named is Into[Str]`, and `TraitInfo.supers` lists a handle of each supertrait's trait in written order (RFC 0123 D2) | 3.5, 10.2, 17.3 |
 | R1270 | a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0141 D1, #2023 item 24) | 10.1 |
 | R1271 | `info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117) | 17.3 |
+| R1274 | a type name written in a module resolves to a type the module declares before a std type of the same name, at every arity (RFC 0146, #2320 item 9) | 17.2 |
 
 <!-- /rows -->
 

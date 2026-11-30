@@ -2931,3 +2931,8 @@ sections = "10.1"
 rows = "R1271"
 topic = "`info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117)"
 sections = "17.3"
+
+[[entry]]
+rows = "R1274"
+topic = "a type name written in a module resolves to a type the module declares before a std type of the same name, at every arity (RFC 0146, #2320 item 9)"
+sections = "17.2"
