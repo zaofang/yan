@@ -109,6 +109,9 @@ pub struct State<'a> {
     inner: bool,
     /// Interpolations checked, by text and whether it is whole.
     interpolations: Map<(String, bool), bool>,
+    /// The open interpolation at the end of the text, and its expression so far, so that a mask
+    /// inside it probes each entry from there.
+    open: Option<(String, Box<State<'a>>)>,
     /// Holds the settled tokens, then the run in `pushed`.
     chart: Chart<'a>,
     base: usize,
@@ -251,6 +254,7 @@ impl<'a> State<'a> {
             strict: decoder.strict,
             inner,
             interpolations: Map::default(),
+            open: None,
             chart: table.chart(),
             base: 0,
             pushed: Vec::new(),
@@ -271,6 +275,11 @@ impl<'a> State<'a> {
         if src.is_empty() {
             return !whole;
         }
+        if let Some((base, s)) = &mut self.open
+            && let Some(rest) = src.strip_prefix(base.as_str())
+        {
+            return s.probe(rest).is_some() && (!whole || s.complete_after(rest));
+        }
         let key = (src.to_owned(), whole);
         if let Some(ok) = self.interpolations.get(&key) {
             return *ok;
@@ -284,6 +293,36 @@ impl<'a> State<'a> {
         };
         self.interpolations.insert(key, ok);
         ok
+    }
+
+    /// Keeps `open` at the interpolation the text ends in, if any.
+    fn follow_interpolation(&mut self, p: &Prefix) {
+        let src = match &p.tail {
+            Tail::Str(s) if s.prefix.contains(['f', 't']) => {
+                let body = &self.tail[s.start + s.prefix.len() + if s.triple { 3 } else { 1 }..];
+                open_interpolation(body)
+            }
+            _ => None,
+        };
+        let Some(src) = src.map(|t| if self.strict { t } else { t.trim_start() }) else {
+            self.open = None;
+            return;
+        };
+        if let Some((base, s)) = &mut self.open
+            && let Some(rest) = src.strip_prefix(base.as_str())
+        {
+            if s.advance(rest).is_some() {
+                base.push_str(rest);
+            }
+            return;
+        }
+        let d = self.decoder;
+        let mut s = Box::new(State::new(d, &d.interpolation, true));
+        if s.advance(src).is_some() {
+            self.open = Some((src.to_owned(), s));
+        } else {
+            self.open = None;
+        }
     }
 
     /// Whether the interpolations of an f-string body so far start expressions, and those whose
@@ -574,7 +613,13 @@ impl<'a> State<'a> {
 
     /// Whether the text so far is a whole module.
     pub fn complete(&mut self) -> bool {
-        let p = lex_prefix(&self.tail, &self.resume, false);
+        self.complete_after("")
+    }
+
+    /// Whether the text so far followed by `text` is a whole module.
+    fn complete_after(&mut self, text: &str) -> bool {
+        let buf = [self.tail.as_str(), text].concat();
+        let p = lex_prefix(&buf, &self.resume, false);
         if p.error
             || p.depth > 0
             || matches!(p.tail, Tail::Str(_))
@@ -599,6 +644,7 @@ impl<'a> State<'a> {
     fn mask_after(&mut self, vocab: &Vocab, pending: &[u8]) -> Vec<bool> {
         // Inside a comment or a string, an entry that cannot end it continues it.
         let p = lex_prefix(&self.tail, &self.resume, false);
+        self.follow_interpolation(&p);
         let inert: Box<dyn Fn(&str) -> bool> = match p.tail {
             Tail::Comment => Box::new(|t| !t.contains(|c| c == '\n' || forbidden(c))),
             Tail::Str(s) if !(s.prefix == "c" && s.quote == '\'') => {
@@ -643,6 +689,27 @@ impl<'a> State<'a> {
         }
         out
     }
+}
+
+/// The expression so far of the interpolation an f-string body so far ends in, before any format
+/// spec.
+fn open_interpolation(body: &str) -> Option<&str> {
+    let b = body.as_bytes();
+    let mut k = 0;
+    while k < b.len() {
+        match b[k] {
+            b'{' | b'}' if b.get(k + 1) == Some(&b[k]) => k += 2,
+            b'{' => {
+                let (end, colon) = interpolation_end(b, k + 1);
+                if end >= b.len() && colon.is_none() {
+                    return Some(&body[k + 1..]);
+                }
+                k = end + 1;
+            }
+            _ => k += 1,
+        }
+    }
+    None
 }
 
 /// Whether an f-string body so far ends outside its interpolations, and not after a `{` or `}` that
