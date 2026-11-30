@@ -1,0 +1,243 @@
+import YanCore.Sem
+import YanCore.Typing
+
+/-! The reference semantics of Yan-K (formal core, phase 2, T2).
+
+`YanCore.Sem` gives `inout` its meaning by copy-in, copy-out: the callee works on its own copy
+and the caller's variable takes the final value when the call ends. A compiler passes a pointer
+instead. This file is that semantics. One store, `St.env`, holds every variable of every live
+frame under its location `key n x` (frame `n`, name `x`). A frame renames its function's text so
+each variable names its location: a `let` or `sink` parameter and every local get a location of
+the frame's own, an `inout` parameter is the location of the caller's argument. A call writes the
+caller's variable as it runs; nothing is copied back. Statements that call nothing run the same
+functions as `YanCore.Sem`, on the renamed text.
+
+A `become` passes the frame's `inout` locations on by position, which is the pointer reading only
+for the `become` that `Module.typeOk` accepts: each `inout` argument is the function's own
+`inout` parameter in the same position.
+
+`YanCore.T2` proves the two semantics agree on every module `Module.typeOk` accepts. -/
+
+namespace YanCore.Ref
+
+/-- The location of variable `x` in frame `n`. No source name starts with a NUL, and the frame
+number is a run of `a`s ended by a NUL, so distinct pairs have distinct locations. -/
+def key (n : Nat) (x : String) : String := ⟨'\x00' :: (List.replicate n 'a' ++ '\x00' :: x.data)⟩
+
+section
+variable (p : Prog) (ρ : String → String)
+
+/-- A bare name that is a nullary variant stays itself; any other name becomes its location. -/
+def rn (x : String) : String := if p.nul x then x else ρ x
+
+def Atom.ren : Atom → Atom
+  | .var x => .var (rn p ρ x)
+  | a => a
+
+def Arg.ren : Arg → Arg
+  | .val k a => .val k (Atom.ren p ρ a)
+  | .cap n => .cap (rn p ρ n)
+  | .clos f caps => .clos f (caps.map fun (k, x) => (k, rn p ρ x))
+
+def Step.ren : Step → Step
+  | .index a => .index (Atom.ren p ρ a)
+  | s => s
+
+def Place.ren (pl : Place) : Place := { root := rn p ρ pl.root, path := pl.path.map (Step.ren p ρ) }
+
+def Call.ren (c : Call) : Call := { c with args := c.args.map (Arg.ren p ρ) }
+
+def Rhs.ren : Rhs → Rhs
+  | .atom a => .atom (Atom.ren p ρ a)
+  | .call c => .call (Call.ren p ρ c)
+  | .prop c => .prop (Call.ren p ρ c)
+  | .try_ c => .try_ (Call.ren p ρ c)
+  | .ctor n fs => .ctor n (fs.map fun (f, a) => (f, Atom.ren p ρ a))
+  | .tuple xs => .tuple (xs.map (Atom.ren p ρ))
+  | .proj pl => .proj (Place.ren p ρ pl)
+  | .copy pl => .copy (Place.ren p ρ pl)
+  | .move pl => .move (Place.ren p ρ pl)
+  | .closure f caps => .closure f (caps.map fun (k, x) => (k, rn p ρ x))
+
+mutual
+def Pat.ren : Pat → Pat
+  | .bind x => .bind (rn p ρ x)
+  | .ctor n fs r => .ctor n (Pat.renFields fs) r
+  | .tuple qs => .tuple (Pat.renItems qs)
+  | .alt a b => .alt (Pat.ren a) (Pat.ren b)
+  | q => q
+
+def Pat.renFields : List (String × Pat) → List (String × Pat)
+  | [] => []
+  | (f, q) :: rest => (f, Pat.ren q) :: Pat.renFields rest
+
+def Pat.renItems : List Pat → List Pat
+  | [] => []
+  | q :: qs => Pat.ren q :: Pat.renItems qs
+end
+
+mutual
+def Stmt.ren : Stmt → Stmt
+  | .let_ m pat t r => .let_ m (Pat.ren p ρ pat) t (Rhs.ren p ρ r)
+  | .assign pl r => .assign (Place.ren p ρ pl) (Rhs.ren p ρ r)
+  | .if_ c t e => .if_ (Atom.ren p ρ c) (Block.ren t) (Block.ren e)
+  | .match_ a arms => .match_ (Atom.ren p ρ a) (Stmt.renArms arms)
+  | .loop l b => .loop l (Block.ren b)
+  | .break_ l v => .break_ l (v.map (Atom.ren p ρ))
+  | .jp k ps b => .jp k (ps.map fun (x, t) => (rn p ρ x, t)) (Block.ren b)
+  | .jump k as => .jump k (as.map (Atom.ren p ρ))
+  | .ret a => .ret (Atom.ren p ρ a)
+  | .fail a => .fail (Atom.ren p ρ a)
+  | .become c => .become (Call.ren p ρ c)
+  | .par bs => .par (Stmt.renBranches bs)
+  | .assert r => .assert (Rhs.ren p ρ r)
+  | .rhs r => .rhs (Rhs.ren p ρ r)
+  | s => s
+
+def Block.ren : Block → Block
+  | [] => []
+  | s :: ss => Stmt.ren s :: Block.ren ss
+
+def Stmt.renArms : List (Pat × Block) → List (Pat × Block)
+  | [] => []
+  | (q, b) :: rest => (Pat.ren p ρ q, Block.ren b) :: Stmt.renArms rest
+
+def Stmt.renBranches : List Block → List Block
+  | [] => []
+  | b :: bs => Block.ren b :: Stmt.renBranches bs
+end
+
+end
+
+/-- The locations a frame's `inout` parameters stand for, by position: the caller's arguments. -/
+def targets (c : Call) (f : Fn) : List (Option String) :=
+  (f.params.zip c.args).map fun
+    | ({ conv := .inout, .. }, .val _ (.var k)) => some k
+    | _ => none
+
+/-- Frame `n` of `f` with `inout` locations `tgt`: each name to its location. -/
+def frameRen (f : Fn) (tgt : List (Option String)) (n : Nat) (x : String) : String :=
+  (((f.params.map (·.name)).zip tgt).lookup x).join.getD (key n x)
+
+/-- The store a call starts from: a new frame number, and a location of the frame's own for each
+parameter that is not `inout`, holding its argument. -/
+def enter (f : Fn) (tgt : List (Option String)) (args : List Value) (st : St) : St :=
+  { st with
+    next := st.next + 1
+    env := bindEnv (((f.params.zip args).zip tgt).filterMap fun
+      | ((q, v), none) => some (key st.next q.name, v)
+      | _ => none) st.env }
+
+mutual
+
+inductive InvokeLoop : Prog → List (Option String) → Fn → List Value → St → Res Value → Prop
+  | requiresErr :
+      CheckAll p (enter f tgt args st) (f.requires.map (Rhs.ren p (frameRen f tgt st.next))) (.err e s) →
+      InvokeLoop p tgt f args st (.err e.escape s)
+  | body :
+      CheckAll p (enter f tgt args st) (f.requires.map (Rhs.ren p (frameRen f tgt st.next))) (.ok () s) →
+      ExecBlock p s (Block.ren p (frameRen f tgt st.next) f.body) r →
+      AfterBody p tgt f (frameRen f tgt st.next) r.sig r.st r' →
+      InvokeLoop p tgt f args st r'
+
+inductive AfterBody : Prog → List (Option String) → Fn → (String → String) → Option Sig → St → Res Value → Prop
+  | become : p.fns[g]? = some g' → InvokeLoop p tgt g' gargs st r →
+      AfterBody p tgt f ρ (some (.become g gargs)) st r
+  | becomeUnknown : p.fns[g]? = none →
+      AfterBody p tgt f ρ (some (.become g gargs)) st (.err (.unsupported s!"become to `{g}`") st)
+  | ret : (sig = none ∨ ∃ v, sig = some (.ret v)) →
+      CheckAll p { st with env := st.env.insert (rn p ρ "out") (retValue sig) }
+        (f.ensures.map (Rhs.ren p ρ)) r →
+      AfterBody p tgt f ρ sig st (r.elim (fun e => throw e.escape) fun _ => pure (retValue sig))
+  | abort : s.plain → AfterBody p tgt f ρ (some s) st (.err s.escape st)
+
+inductive CheckAll : Prog → St → List Rhs → Res Unit → Prop
+  | nil : CheckAll p st [] (.ok () st)
+  | err : EvalRhs p st r (.err e s) → CheckAll p st (r :: rs) (.err e s)
+  | notBool : EvalRhs p st r (.ok v s) → asBool v s = .err e s' →
+      CheckAll p st (r :: rs) (.err e s')
+  | false_ : EvalRhs p st r (.ok v s) → asBool v s = .ok false s' →
+      CheckAll p st (r :: rs) (.err (.panic "contract") s')
+  | true_ : EvalRhs p st r (.ok v s) → asBool v s = .ok true s' → CheckAll p s' rs r' →
+      CheckAll p st (r :: rs) r'
+
+inductive CallFn : Prog → St → Call → Res Value → Prop
+  | argsErr : evalArgs p c.args st = .err e s → CallFn p st c (.err e s)
+  | builtin : evalArgs p c.args st = .ok vs s → builtin c vs = some act →
+      CallFn p st c (act s)
+  | unknown : evalArgs p c.args st = .ok vs s → builtin c vs = none → p.fns[c.callee]? = none →
+      CallFn p st c (.err (.unsupported s!"call to `{c.callee}`") s)
+  | fn : evalArgs p c.args st = .ok vs s → builtin c vs = none → p.fns[c.callee]? = some f →
+      InvokeLoop p (targets c f) f vs s r → CallFn p st c r
+
+inductive EvalRhs : Prog → St → Rhs → Res Value → Prop
+  | call : CallFn p st c r → EvalRhs p st (.call c) r
+  | prop : CallFn p st c r → EvalRhs p st (.prop c) r
+  | try_ : CallFn p st c r → EvalRhs p st (.try_ c) ((r.map tryOk).catch tryHandler)
+  | simple : rhs.calls = false → EvalRhs p st rhs (simpleRhs p rhs st)
+
+inductive ExecBlock : Prog → St → Block → Res Unit → Prop
+  | mk : ExecSeq p (blockJps b) st b r → ExecBlock p st b r
+
+inductive ExecSeq : Prog → List (String × (List String × Block)) → St → List Stmt → Res Unit → Prop
+  | nil : ExecSeq p jps st [] (.ok () st)
+  | jp : s.isJp → ExecSeq p jps st ss r → ExecSeq p jps st (s :: ss) r
+  | ok : s.isJp = false → ExecStmt p st s (.ok () s1) → ExecSeq p jps s1 ss r →
+      ExecSeq p jps st (s :: ss) r
+  | err : s.isJp = false → ExecStmt p st s (.err e s1) → (∀ k a, e ≠ .jump k a) →
+      ExecSeq p jps st (s :: ss) (.err e s1)
+  | jumpOk : s.isJp = false → ExecStmt p st s (.err (.jump k args) s1) →
+      RunJp p jps s1 k args (.ok () s2) → ExecSeq p jps s2 ss r →
+      ExecSeq p jps st (s :: ss) r
+  | jumpErr : s.isJp = false → ExecStmt p st s (.err (.jump k args) s1) →
+      RunJp p jps s1 k args (.err e s2) →
+      ExecSeq p jps st (s :: ss) (.err e s2)
+
+inductive RunJp : Prog → List (String × (List String × Block)) → St → String → List Value → Res Unit → Prop
+  | unknown : jps.lookup k = none → RunJp p jps st k args (.err (.jump k args) st)
+  | done : jps.lookup k = some (ps, body) → ExecBlock p (bindSt (ps.zip args) st) body r →
+      r.jump? = none → RunJp p jps st k args r
+  | jump : jps.lookup k = some (ps, body) →
+      ExecBlock p (bindSt (ps.zip args) st) body (.err (.jump k' a') s) →
+      RunJp p jps s k' a' r → RunJp p jps st k args r
+
+inductive ExecStmt : Prog → St → Stmt → Res Unit → Prop
+  | let_ : EvalRhs p st r r1 → ExecStmt p st (.let_ m pat t r) (r1.andThen (letTail p pat))
+  | assign : EvalRhs p st r r1 → ExecStmt p st (.assign pl r) (r1.andThen (assignTail pl))
+  | ifErr : (atomValue p c >>= asBool) st = .err e s → ExecStmt p st (.if_ c t el) (.err e s)
+  | ifTrue : (atomValue p c >>= asBool) st = .ok true s → ExecBlock p s t r →
+      ExecStmt p st (.if_ c t el) r
+  | ifFalse : (atomValue p c >>= asBool) st = .ok false s → ExecBlock p s el r →
+      ExecStmt p st (.if_ c t el) r
+  | matchErr : atomValue p a st = .err e s → ExecStmt p st (.match_ a arms) (.err e s)
+  | matchArm : atomValue p a st = .ok v s → selectArm p arms v = some (bs, b) →
+      ExecBlock p (bindSt bs s) b r → ExecStmt p st (.match_ a arms) r
+  | matchNone : atomValue p a st = .ok v s → selectArm p arms v = none →
+      ExecStmt p st (.match_ a arms) (.err (.panic "unreachable") s)
+  | loop : LoopIter p st l body r → ExecStmt p st (.loop l body) r
+  | par : ExecPar p st bs r → ExecStmt p st (.par bs) r
+  | assert : EvalRhs p st r r1 → ExecStmt p st (.assert r) (r1.andThen assertTail)
+  | rhs : EvalRhs p st r r1 → ExecStmt p st (.rhs r) (r1.andThen fun _ => pure ())
+  | simple : s.compound = false → ExecStmt p st s (simpleStmt p s st)
+
+inductive LoopIter : Prog → St → String → Block → Res Unit → Prop
+  | again : ExecBlock p st body r1 → loopStep l r1 = .ok true s → LoopIter p s l body r →
+      LoopIter p st l body r
+  | exit : ExecBlock p st body r1 → loopStep l r1 = .ok false s → LoopIter p st l body (.ok () s)
+  | err : ExecBlock p st body r1 → loopStep l r1 = .err e s → LoopIter p st l body (.err e s)
+
+inductive ExecPar : Prog → St → List Block → Res Unit → Prop
+  | nil : ExecPar p st [] (.ok () st)
+  | err : ExecBlock p st b (.err e s) → ExecPar p st (b :: bs) (.err e s)
+  | ok : ExecBlock p st b (.ok () s) → ExecPar p s bs r → ExecPar p st (b :: bs) r
+
+end
+
+/-- A module's run under the reference semantics. -/
+inductive RunsTo : Module → Outcome × Array String → Prop
+  | noMain : (Prog.ofModule m).fns["main"]? = none → RunsTo m (.unsupported "no `fn main`", #[])
+  | main : (Prog.ofModule m).fns["main"]? = some f →
+      InvokeLoop (Prog.ofModule m) (f.params.map fun _ => none) f (mainArgs f) {} r →
+      RunsTo m (outcome r)
+
+end YanCore.Ref

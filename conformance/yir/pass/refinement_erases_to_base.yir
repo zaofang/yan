@@ -1,0 +1,15 @@
+-- spec: 3.5
+-- rows: R1264
+-- note: a refined value is accepted where its base type is expected, from a parameter and from a call's result (RFC 0134 D1)
+
+module conf.refinement_erases_to_base
+
+fn pos(let n: i64) -> {v: i64 | gt_i64(let v, let 0)} {
+    ret n
+}
+
+fn f(let x: {v: i64 | gt_i64(let v, let 0)}) -> i64 {
+    let y: i64 = x
+    let z: i64 = pos(let y)
+    ret z
+}
