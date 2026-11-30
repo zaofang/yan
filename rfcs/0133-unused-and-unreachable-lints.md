@@ -10,8 +10,8 @@
 25.10 has one lint for dead code, W812 (an unused binding or parameter). Nothing reports a `use` that
 names nothing used, a private item no root reaches, a statement that cannot run, or a dependency no
 module names. Each costs a reader, and an agent, context for code that does nothing. This RFC adds
-four W8xx lints, each with an `auto` delete fix verified as R292 requires, computed from one
-reference graph in `yan-callgraph`.
+four W8xx lints, each with an `auto` delete fix verified as R292 requires, computed from the
+references item identity already records (3.6).
 
 ## Prior art
 
@@ -98,11 +98,12 @@ Recommendation: as written.
 
 ### D5: One reference graph
 
-The lints read a reference graph that `yan-callgraph` builds once per check: nodes are items, edges are
-the references of D2, each tagged with its kind (call, become, dyn, extern as today, plus type, value
-and impl). The capability closures (E602, E318) read the same graph's call edges. `yan why` (R612),
-which walks Yan Core with its own traversal in `yan-cli`, moves onto it in a follow-up, so there is one
-representation of who uses what (CLAUDE.md practice 12).
+The unused-item lint reads the references that item identity (3.6) already records for every
+module item: each item's hash names the items it refers to, by call, type, value, constant or impl.
+No second graph is built, so there is one representation of who uses what (CLAUDE.md practice 12).
+An impl is reached once its trait and its type are (D2). The capability closures (E602, E318) keep
+reading `yan-callgraph`'s call edges, and `yan why` (R612) keeps its own traversal; moving both onto
+the item-identity references is a follow-up issue.
 
 Recommendation: as written.
 
