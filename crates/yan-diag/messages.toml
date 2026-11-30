@@ -1029,7 +1029,6 @@
 "field_vis.field_pub_package" = "field `{f}` of `{r}` is not `pub` in its package; only `pub` fields are reachable from a dependent"
 "field_vis.module_declares" = "the module that declares it"
 "field_vis.value_newtype_newtype" = "`value` of the newtype `{r}` has the newtype's visibility, and `{r}` is {level}; declare `{r}` `pkg` to share it within the package or `pub` to export it"
-"genimpl.generic_method_impl" = "a generic method in an impl with type parameters"
 "genimpl.impl_bare_parameter" = "an impl for the bare parameter `{p}` is not supported: the for-type of an impl with parameters is a record, sum or newtype"
 "genimpl.impl_type_parameters" = "an impl with type parameters of a trait with arguments"
 "genimpl.parameter_does_appear" = "the parameter `{n}` does not appear in `{for_ty}`"
