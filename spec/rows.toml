@@ -2537,6 +2537,6 @@ topic = "an alias is listed in `ModuleInfo.aliases`, not in `items`: `AliasInfo`
 sections = "17.3"
 
 [[entry]]
-rows = "R1178"
-topic = "`ModuleInfo.items` is the module as checked: written declarations and those its attribute functions add, an added one with the visibility of its declaration; an application whose function reaches `info` of a module that waits for it, its own included, is E292, and no module is listed in part (RFC 0105 D4, #2035)"
+rows = "R1187"
+topic = "`ModuleInfo.items` is the module as checked: written declarations and those its attribute functions add, an added one with the visibility of its declaration; an application whose function reaches `info` of a module that waits for it, its own included, is E294, and no module is listed in part (RFC 0105 D4, #2035)"
 sections = "17.3, 25"

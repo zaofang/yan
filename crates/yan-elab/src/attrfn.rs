@@ -854,7 +854,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                 let it = &m.items[at];
                 let f = it.decorators[k].path.join(".");
                 cx.err(
-                    "E292",
+                    "E294",
                     decorators::decorator_span(it, k),
                     it.kind.name(),
                     format!("attribute function `{f}` reaches `meta.info` of module `{reflects}`, whose items wait for this application; the list of a module holds what its attribute functions add, so an application cannot read it"),

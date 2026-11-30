@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2035 item 1 (gap issue of RFC 0103 stage 2, tracker #1968); RFC 0103 D3 and D4; RFC 0104 D1
-- Rows: R1175 to R1178; code E292
+- Rows: R1175 to R1177, R1187; code E294
 
 ## Summary
 
@@ -112,7 +112,7 @@ If the registry use (an attribute function that reads the written items of its o
 a later addition beside option 1, a second function or a flag on the request; it does not change option 1.
 
 - Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
-- Row: R1178; code E292
+- Row: R1187; code E294
 
 ### D5: order is by name
 

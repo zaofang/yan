@@ -1,1 +1,0 @@
-package: Package = Package(name="@conf/e292_attribute_reads_its_own_module", version="1.0.0", yan="1.x", platform="cli", edition="next", capabilities=["io"])
