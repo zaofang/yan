@@ -14610,6 +14610,31 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e415_allocator_not_send.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "6.4"
+   ],
+   "rows": [
+    "R1266"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W863",
+     "line": 16,
+     "col": 3
+    },
+    {
+     "code": "E415",
+     "line": 16,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e903_unsafe_call_outside_block.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14803,6 +14828,31 @@
     {
      "code": "E913",
      "line": 5,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e920_impl_unsafe_mismatch.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1267"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E920",
+     "line": 15,
+     "col": 1
+    },
+    {
+     "code": "E920",
+     "line": 18,
      "col": 1
     }
    ]
@@ -17942,6 +17992,40 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/allocator_out_of_memory.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "7.1",
+    "7.3"
+   ],
+   "rows": [
+    "R1265"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "out of memory\n0\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/allocator_trait.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "10.2"
+   ],
+   "rows": [
+    "R1262",
+    "R1264"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\nzero\nfull\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ffi/ptr_of_across_suspend.yn",
    "kind": "run",
    "milestone": "M3",
@@ -20723,6 +20807,38 @@
      "col": 14
     }
    ]
+  },
+  {
+   "path": "ub/allocator_free_wrong_size.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1263"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "16"
+  },
+  {
+   "path": "ub/allocator_overlapping_blocks.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1263"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "17"
   },
   {
    "path": "ub/atomic_release_acquire_forbids_stale.yag",

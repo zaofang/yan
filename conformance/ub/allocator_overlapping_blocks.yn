@@ -1,0 +1,21 @@
+-- spec: 5.5, 6.7, 6.9
+-- rows: R1263
+-- note: RFC 0136 D2; an allocator that hands out the same block twice while both are live breaks its contract (assumption A11)
+-- ub: 17
+
+type Twice = { base: Ptr[u8] }
+
+unsafe impl Allocator for Twice
+  alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
+    self.base
+  unsafe free(self, block: Ptr[u8], size: int, align: int) =
+    ()
+
+main() =
+  let buf = [0, 0]
+  let a = Twice(base: buf.as_ptr().cast[u8]())
+  let p = mem.allocate(a, size: 8, align: 8) else return
+  let q = mem.allocate(a, size: 8, align: 8) else return
+  unsafe
+    mem.deallocate(a, q, size: 8, align: 8)
+    mem.deallocate(a, p, size: 8, align: 8)
