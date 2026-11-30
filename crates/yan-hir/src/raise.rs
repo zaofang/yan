@@ -19,6 +19,7 @@ use crate::*;
 mod inner;
 mod loops;
 mod marked;
+mod members;
 mod std_call;
 mod stmt;
 
@@ -715,8 +716,7 @@ fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
         ),
         y::ItemKind::Gen(_) => return no("generators"),
         y::ItemKind::Newtype(_) => return no("newtypes"),
-        y::ItemKind::Trait(_) => return no("traits"),
-        y::ItemKind::Impl(_) => return no("impls"),
+        y::ItemKind::Trait(_) | y::ItemKind::Impl(_) => members::raise(&it.kind, std, marks.fns)?,
         y::ItemKind::Const(_) => return no("constants"),
         y::ItemKind::Test(_) => return no("tests"),
         y::ItemKind::Extern(x) => (Vis::Private, ItemKind::Extern(extern_block(x)?)),
