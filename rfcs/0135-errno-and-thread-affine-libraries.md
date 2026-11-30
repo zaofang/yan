@@ -82,8 +82,8 @@ that targets several systems selects its items with target-conditional code (#22
 
 ### D3: `core.ffi.SysError`
 
-Recommended: `core.ffi` gains `record SysError { pub code: i32 }`, `Copy`, `Eq`, `Hash`, `Show`
-and `Wire`, whose `show` prints `os error <code>`. The code is the slot's value as the OS gives it:
+Recommended: `core.ffi` gains `record SysError { pub code: i32 }` with `Eq`, `Hash`, `Show` and
+`Wire`, whose `show` prints `os error <code>`; like every record it is copied with `.copy()`. The code is the slot's value as the OS gives it:
 an `errno` value, or a `GetLastError` value read as `i32` (the bit pattern of the `DWORD`, as Rust's
 `raw_os_error`). `show` never calls `strerror`, whose text depends on the locale and the C library,
 so output stays deterministic (law 7); the names of codes are later library work.
