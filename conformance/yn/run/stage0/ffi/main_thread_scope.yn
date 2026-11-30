@@ -1,0 +1,22 @@
+-- spec: 9.1, 6.4, 12.1
+-- rows: R1266
+-- note: under `main_thread` every branch of a `par concurrent` or plain `par` runs on the first thread, so branches may share a `@thread_affine` library
+-- stdout:
+-- par concurrent True True
+-- par True True
+
+@thread_affine
+unsafe extern "C" lib pthread link "c"
+  safe pthread_self() -> c_ulong
+
+main() uses io, pthread =
+  let t = pthread_self()
+  with sched = main_thread()
+    par concurrent
+      let a = pthread_self() == t
+      let b = pthread_self() == t
+    io.print("par concurrent \(a) \(b)")
+    par
+      let c = pthread_self() == t
+      let d = pthread_self() == t
+    io.print("par \(c) \(d)")

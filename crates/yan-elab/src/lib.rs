@@ -33,6 +33,7 @@ mod impls;
 mod jsonwire;
 mod kernel;
 mod lower;
+mod main_thread;
 pub mod marks;
 mod method_attrs;
 mod package;
@@ -1106,6 +1107,7 @@ pub fn elaborate_pkg(
                 Ok(None)
             }
         } else {
+            main_thread::check(it, &mut cx);
             item(&g, it, &mut cx)
                 .and_then(|k| decorators::check(&g, it, &m.attrs, start, &mut cx).map(|()| k))
         };

@@ -802,6 +802,7 @@
 "E920.no_result" = "`@{marker}` needs a result that says whether the call failed"
 "E920.twice" = "an extern function reads one error slot; keep one `@errno` or `@last_error`"
 "E921" = "`@thread_affine` marks an extern block: write it on the line above `unsafe extern`"
+"E921.main_thread" = "`main_thread` runs the root task's scope on the first thread: bind it only as `with sched = main_thread()` in the body of `main`, outside any `par`, `par for` or closure"
 "I001.drop_appears_optimized" = "`drop` appears only in optimized Yan Core (R770)"
 "I001.drop_list" = "`{name}` in the `?` drop list is not an owned local"
 "I001.drop_list_appears" = "a `?` drop list appears only in optimized Yan Core (R770)"

@@ -572,6 +572,11 @@ struct Cx<'g, 'm> {
     /// no other branch used it (that case is E417 at the second use).
     par_by_type: Vec<(Name, usize, Span, &'static str, String)>,
     with_depth: usize,
+    /// Names bound to `std.sched.main_thread()`, and the `par` blocks opened in the scope of a
+    /// `with sched` that binds one: their branches all run on the first thread (RFC 0135 D5).
+    main_thread: HashSet<Name>,
+    main_thread_depth: usize,
+    main_thread_pars: HashSet<usize>,
     callees: HashSet<(String, Edge)>,
     /// The kind of edge `call` records: `become` makes it a tail transfer.
     edge: Edge,
@@ -643,6 +648,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             par_uses: Vec::new(),
             par_by_type: Vec::new(),
             with_depth: 0,
+            main_thread: HashSet::new(),
+            main_thread_depth: 0,
+            main_thread_pars: HashSet::new(),
             callees: HashSet::new(),
             edge: Edge::Call,
             sent_tparams: HashSet::new(),
@@ -1006,18 +1014,34 @@ impl<'g, 'm> Cx<'g, 'm> {
         let inner = b.tag;
         let write = how == How::Inout;
         let g = self.g;
-        let unsync = b.unsync_closure
-            || b.ty
-                .as_ref()
-                .is_some_and(|t| !auto_traits(&|n| g.decl(n), t).sync);
-        let send = !b.unsend_closure
-            && b.ty
-                .as_ref()
-                .is_none_or(|t| auto_traits(&|n| g.decl(n), t).send);
+        let traits = |relax: bool| {
+            // Under `main_thread` a thread-affine capability is Send and Sync (RFC 0135 D5).
+            let d = |n: &str| {
+                g.decl(n).map(|mut d| {
+                    if relax
+                        && let yan_core::facts::Body::Capability { thread_affine } = &mut d.body
+                    {
+                        *thread_affine = false;
+                    }
+                    d
+                })
+            };
+            let t = b.ty.as_ref().map(|t| auto_traits(&d, t));
+            (
+                b.unsync_closure || t.is_some_and(|t| !t.sync),
+                !b.unsend_closure && t.is_none_or(|t| t.send),
+            )
+        };
+        let (strict, relaxed) = (traits(false), traits(true));
         for &(pid, branch) in &self.par.clone() {
             if inner.is_some_and(|(p, _)| p == pid) {
                 continue;
             }
+            let (unsync, send) = if self.main_thread_pars.contains(&pid) {
+                relaxed
+            } else {
+                strict
+            };
             // A handle declared outside the `par` may share its allocation with another name (a
             // clone), so a branch needs the trait by type, not by the names it sees (6.4).
             let by_type = match how {
@@ -1250,6 +1274,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                 rhs,
                 rhs_span,
             } => {
+                if let (Pat::Bind(n), Rhs::Call(c)) = (pat, rhs)
+                    && c.args.is_empty()
+                    && c.path.join(".") == "std.sched.main_thread"
+                {
+                    self.main_thread.insert(n.clone());
+                }
                 let bad_captures = match rhs {
                     Rhs::Closure(c) => c
                         .captures
@@ -1467,8 +1497,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.atom(handler, How::Read);
                 self.consume(&s.kind, s.span);
                 self.bind(name, None, Kind::Cap, s.span, false);
+                let main_thread = name == "sched"
+                    && matches!(handler, Atom::Name(h, _) if self.main_thread.contains(h));
                 self.with_depth += 1;
+                self.main_thread_depth += usize::from(main_thread);
                 self.block(body);
+                self.main_thread_depth -= usize::from(main_thread);
                 self.with_depth -= 1;
             }
             StmtKind::Deadline { at, body, .. } => {
@@ -1478,6 +1512,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             StmtKind::Par { blocks, .. } => {
                 let id = self.next_par;
                 self.next_par += 1;
+                if self.main_thread_depth > 0 {
+                    self.main_thread_pars.insert(id);
+                }
                 for (i, b) in blocks.iter().enumerate() {
                     self.par.push((id, i));
                     self.block(b);

@@ -14656,6 +14656,26 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e417_thread_affine_main_thread_lexical.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "6.4",
+    "9.1"
+   ],
+   "rows": [
+    "R1266"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 16,
+     "col": 17
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e903_unsafe_call_outside_block.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14929,6 +14949,36 @@
      "code": "E920",
      "line": 7,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e921_main_thread_placement.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "9.1",
+    "25"
+   ],
+   "rows": [
+    "R1266"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E921",
+     "line": 9,
+     "col": 16
+    },
+    {
+     "code": "E921",
+     "line": 15,
+     "col": 18
+    },
+    {
+     "code": "E921",
+     "line": 18,
+     "col": 17
     }
    ]
   },
@@ -19427,6 +19477,23 @@
    "flags": [],
    "expect": [],
    "stdout": "2.0\n1.0\n1024.0\n24.0\n9000000000\n2147483647\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/stage0/ffi/main_thread_scope.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "9.1",
+    "6.4",
+    "12.1"
+   ],
+   "rows": [
+    "R1266"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "par concurrent True True\npar True True\n",
    "exit": 0
   },
   {
