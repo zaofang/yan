@@ -380,7 +380,7 @@ pub(crate) struct Globals {
     pub tested: HashSet<String>,
     /// Each trait's methods, with `Self` as a type parameter.
     pub traits: HashMap<String, Vec<(String, Sig)>>,
-    /// The type parameters of each trait of the module (10.2, RFC 0125).
+    /// The type parameters of each trait of the module (10.2, RFC 0126).
     pub trait_params: HashMap<String, Vec<String>>,
     /// `(trait, type)` for each `impl`, the type as written in Yan Agent, to the trait's
     /// arguments there.
@@ -1736,7 +1736,7 @@ fn impl_trait(i: &j::Impl) -> Option<String> {
     }
 }
 
-/// The arguments an impl or a bound gives trait `tr`, one per parameter of the trait (RFC 0125 D1).
+/// The arguments an impl or a bound gives trait `tr`, one per parameter of the trait (RFC 0126 D1).
 /// `std` is the message for a trait with arguments that the module does not declare.
 fn trait_args(
     g: &Globals,

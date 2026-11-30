@@ -572,10 +572,10 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1240 | any other attribute on a method of an impl or of a `derived` block is E295 at the attribute, never dropped silently (RFC 0111 D2) | 10.2 |
 | R1241 | the path of a supertrait or of a bound resolves as a type's path does: `trait Ranked: traits.Shown` and `T: traits.Shown` name the trait `Shown` of module `traits`, and a path to a private trait of another module is E287 (RFC 0123 D1, #2140 item 2) | 10.2 |
 | R1242 | supertraits and bounds hold whichever module declares each trait: an impl without an impl of a supertrait of another module is E296, a bound on a trait satisfies a bound on each trait of another module it reaches, E221 otherwise, and `implements` and `TraitInfo.supers` follow them (RFC 0123 D1) | 10.2 |
-| R1243 | a trait declares type parameters, in scope in its signatures and default bodies; an impl names the trait at one type argument for each and its definitions have the trait's signatures after substituting them (E298); a trait named with another number of type arguments, in an impl or a bound, is E343 (RFC 0125 D1, #2257) | 10.2 |
-| R1244 | a bound at type arguments, `T: Into[str]`, holds of a type with an impl of the trait at equal arguments and of a type parameter with the same bound, E221 otherwise; the arguments may name other type parameters, and a value of the parameter calls the trait's functions at the bound's arguments (RFC 0125 D2) | 10.2 |
-| R1245 | a type parameter that only a bound's arguments name is the argument at which the type given for the bounded parameter implements the trait, when exactly one impl or one bound says so (RFC 0125 D3) | 10.2 |
-| R1246 | in Yan Core a bound of a type parameter is the trait at its arguments, `T: Type is Into[str]`, as an impl's trait is (RFC 0125 D4) | 3.5, 10.2 |
+| R1244 | a trait declares type parameters, in scope in its signatures and default bodies; an impl names the trait at one type argument for each and its definitions have the trait's signatures after substituting them (E298); a trait named with another number of type arguments, in an impl or a bound, is E343 (RFC 0126 D1, #2257) | 10.2 |
+| R1245 | a bound at type arguments, `T: Into[str]`, holds of a type with an impl of the trait at equal arguments and of a type parameter with the same bound, E221 otherwise; the arguments may name other type parameters, and a value of the parameter calls the trait's functions at the bound's arguments (RFC 0126 D2) | 10.2 |
+| R1246 | a type parameter that only a bound's arguments name is the argument at which the type given for the bounded parameter implements the trait, when exactly one impl or one bound says so (RFC 0126 D3) | 10.2 |
+| R1247 | in Yan Core a bound of a type parameter is the trait at its arguments, `T: Type is Into[str]`, as an impl's trait is (RFC 0126 D4) | 3.5, 10.2 |
 
 <!-- /rows -->
 

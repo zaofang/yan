@@ -145,4 +145,4 @@ conformance case in the same PR set.
 | [0119](0119-writing-a-moved-out-field.md) | Writing a field back after it was moved out | accepted | pending |
 | [0120](0120-documentation-first.md) | Documentation first: every declaration documentable, one doc index, docs on hover | accepted | pending |
 | [0123](0123-supertraits-and-bounds-of-other-modules.md) | Supertraits and bounds that name a trait of another module; supertraits with type arguments | accepted | R1241, R1242 (D1); D2 pending |
-| [0125](0125-traits-with-parameters-and-bounds-with-arguments.md) | Traits with type parameters and bounds with type arguments | accepted | R1243 to R1246 |
+| [0126](0126-traits-with-parameters-and-bounds-with-arguments.md) | Traits with type parameters and bounds with type arguments | accepted | R1244 to R1247 |

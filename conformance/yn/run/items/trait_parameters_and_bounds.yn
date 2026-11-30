@@ -1,6 +1,6 @@
 -- spec: 10.2
--- rows: R1243, R1244, R1245
--- note: a trait declares type parameters and an impl names it at one argument for each; a bound at arguments holds of a type with an impl at equal arguments, its arguments may name other type parameters, a value of the bounded parameter calls the trait's functions at those arguments, and a parameter only a bound names is inferred from the impl (RFC 0125 D1, D2, D3)
+-- rows: R1244, R1245, R1246
+-- note: a trait declares type parameters and an impl names it at one argument for each; a bound at arguments holds of a type with an impl at equal arguments, its arguments may name other type parameters, a value of the bounded parameter calls the trait's functions at those arguments, and a parameter only a bound names is inferred from the impl (RFC 0126 D1, D2, D3)
 -- stdout:
 -- p3
 -- 8

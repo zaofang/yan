@@ -8,7 +8,7 @@ use yan_hir as j;
 use crate::ty::Ty;
 use crate::{Cx, Globals};
 
-/// A trait at its type arguments, as a bound names it: `Ord`, `Into[str]` (10.1, RFC 0125).
+/// A trait at its type arguments, as a bound names it: `Ord`, `Into[str]` (10.1, RFC 0126).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Bound {
     pub tr: String,
@@ -98,7 +98,7 @@ impl Globals {
     }
 
     /// `t` meets bound `b`: an impl of the trait at the bound's arguments, or a type parameter
-    /// of `scope` with a bound that satisfies it (RFC 0125 D2).
+    /// of `scope` with a bound that satisfies it (RFC 0126 D2).
     pub(crate) fn holds(&self, t: &Ty, b: &Bound, scope: &Scope) -> bool {
         if b.args.is_empty() {
             return self.implements(t, &b.tr, scope);

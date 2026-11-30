@@ -393,7 +393,7 @@ impl Lower<'_, '_, '_> {
                 Some(_) => {}
             }
         }
-        // A parameter only a bound's arguments name is what the type's impl gives there (RFC 0125 D3).
+        // A parameter only a bound's arguments name is what the type's impl gives there (RFC 0126 D3).
         for (n, bounds) in &sig.tparams {
             let Some(t) = map.iter().find(|(m, _)| m == n).map(|(_, t)| t.clone()) else {
                 continue;

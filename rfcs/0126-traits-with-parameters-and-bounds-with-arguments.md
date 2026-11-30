@@ -1,8 +1,8 @@
-# 0125: Traits with type parameters and bounds with type arguments
+# 0126: Traits with type parameters and bounds with type arguments
 
 - Status: accepted
 - Research: none
-- Rows: R1243 (D1), R1244 (D2), R1245 (D3), R1246 (D4)
+- Rows: R1244 (D1), R1245 (D2), R1246 (D3), R1247 (D4)
 
 ## Summary
 
@@ -19,7 +19,7 @@ Options:
 `From[E]` and `Index[K]` are std traits of this shape already, and an associated type cannot say that one type converts into several others.
 
 - Decision: option A, accepted under the lead's standing acceptance of 2026-11-30 (cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh)
-- Row: R1243; code E343
+- Row: R1244; code E343
 
 ### D2: a bound at type arguments
 
@@ -30,7 +30,7 @@ Options:
 A is equality of types, the rule coherence already uses (R1229).
 
 - Decision: option A, accepted under the lead's standing acceptance of 2026-11-30
-- Row: R1244
+- Row: R1245
 
 ### D3: a type parameter that only a bound's arguments name
 
@@ -41,7 +41,7 @@ Options:
 A is what a reader expects of `x.into()`, and it never picks between impls.
 
 - Decision: option A, accepted under the lead's standing acceptance of 2026-11-30
-- Row: R1245
+- Row: R1246
 
 ### D4: Yan Core spelling
 
@@ -52,7 +52,7 @@ Options:
 B would make Yan Core lose what the surfaces say.
 
 - Decision: option A, accepted under the lead's standing acceptance of 2026-11-30
-- Row: R1246
+- Row: R1247
 
 ## Not decided here
 

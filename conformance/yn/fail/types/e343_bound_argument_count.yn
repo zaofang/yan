@@ -1,6 +1,6 @@
 -- spec: 10.2, 25
--- rows: R1243
--- note: a bound that names a trait with a number of type arguments other than the number of its parameters is E343, a trait with parameters named with none among them (RFC 0125 D1)
+-- rows: R1244
+-- note: a bound that names a trait with a number of type arguments other than the number of its parameters is E343, a trait with parameters named with none among them (RFC 0126 D1)
 -- expect: E343 at 9:1
 
 trait Into[A]
