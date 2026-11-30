@@ -13,13 +13,21 @@ shaped(d: DeclInfo) -> List[Decl] =
 
 shape(t: Type) -> str =
   match meta.info(t)
-    Record(info:) -> "\(describe(info.params[0])) | \(describe(info.params[1])) | \(describe(info.params[2]))"
+    Record(info:) -> join3(info.params)
     _ -> "other"
+
+join3(ps: List[Type]) -> str =
+  "\(describe(ps[0])) | \(describe(ps[1])) | \(describe(ps[2]))"
 
 describe(p: Type) -> str =
   match meta.info(p)
-    Param(info:) -> "\(info.name) \(len(info.bounds)) \(yn(meta.implements(p, Same))) \(yn(meta.implements(p, Shown))) \(yn(meta.implements(p, Ranked))) \(yn(meta.implements(p, Top)))"
+    Param(info:) -> "\(info.name) \(len(info.bounds)) \(flags(p))"
     _ -> "other"
+
+flags(p: Type) -> str =
+  "\(has(p, Same)) \(has(p, Shown)) \(has(p, Ranked)) \(has(p, Top))"
+
+has(p: Type, tr: Type) -> str = if meta.implements(p, tr) then "yes" else "no"
 
 @attribute
 listed(d: DeclInfo) -> List[Decl] =
@@ -40,8 +48,6 @@ name_of(t: Type) -> str =
   match meta.info(t)
     Trait(info:) -> info.name
     _ -> "other"
-
-yn(b: bool) -> str = if b then "yes" else "no"
 
 trait Same
   same(self, other: Self) -> bool
