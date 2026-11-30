@@ -545,6 +545,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1212 | a bound on a trait satisfies a bound on each trait it reaches through supertraits, E221 otherwise, and a value of the bounded parameter calls the functions of those traits (RFC 0112 D1) | 10.2 |
 | R1213 | a trait that reaches itself through its supertraits, directly or through another trait, is E297 at each trait of the cycle (RFC 0112 D1) | 10.2, 25 |
 | R1214 | `implements(p, Tr)` of `std.meta` for a parameter handle is also true when one of the parameter's bounds reaches `Tr` through supertraits; `info(p).bounds` lists the written bounds only, and `TraitInfo.supers` lists the supertraits a trait lists, in written order (RFC 0112 D1) | 10.4, 17.3 |
+| R1217 | the std trait `Ord` has the supertrait `Eq`, as a declared trait lists one: an `impl Ord` or a `@derive(Ord)` for a type without `Eq` is E296, a bound on `Ord` satisfies `Eq`, and `implements(p, Eq)` is true of a parameter bounded by `Ord`; no other std trait has a supertrait (RFC 0112 D1, #2140 item 1) | 10.2 |
 
 <!-- /rows -->
 
