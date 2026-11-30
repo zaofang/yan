@@ -1,0 +1,27 @@
+-- spec: 10.2, 18.2
+-- rows: R1257
+-- note: `@expect` on a method of a `derived` block suppresses its code in every produced impl and is W810 at the attribute only when it suppressed nothing in any of them (RFC 0136 D2)
+-- expect: W810 at 17:5
+
+trait Tag
+  tag(self) -> int
+  derived
+    @expect(W812)
+    tag(self) -> int =
+      let y = 2
+      7
+
+trait Tot
+  tot(self) -> int
+  derived
+    @expect(W812)
+    tot(self) -> int = 7
+
+@derive(Tag, Tot)
+type T = { x: int }
+
+@derive(Tag, Tot)
+type U = { x: int }
+
+main() uses io =
+  io.print("\(T(x: 1).tag())")

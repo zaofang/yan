@@ -1,0 +1,91 @@
+-- spec: 10.2, 15
+-- rows: R1227, R772
+-- note: a method with type parameters of its own, in an impl with or without parameters, is instantiated at each receiver type and type arguments a call reaches: on a record, a sum and int, on an instance of a generic record, through two impls sharing a head, through a bound and from a trait default (#2320 item 2)
+-- stdout:
+-- box1 t2
+-- box1 o3
+-- box1 t4|box1 t4
+-- t1t2 t3
+-- t1t2 o4
+-- t1t2 (t1, t2)
+-- o5o6 t7
+-- by tag: o2 t3
+-- by other: t2 o3
+-- box1 t9
+-- t1t2 o10
+-- line2 t11
+-- dot (t1, t2)
+-- int7 t12
+-- int8 t13
+
+trait Shown
+  text(self) -> str
+
+trait Joined
+  join[U: Shown](self, x: U) -> str
+  twice[U: Shown](self, x: U) -> str = self.join(x) + "|" + self.join(x)
+
+type Tag = { n: int }
+
+type Other = { n: int }
+
+type Box = { n: int }
+
+type Pair[T] = { a: T, b: T }
+
+type Keyed[K, V] = { key: K, value: V }
+
+type Shape = Dot() | Line(len: int)
+
+impl Shown for Tag
+  text(self) -> str = "t\(self.n)"
+
+impl Shown for Other
+  text(self) -> str = "o\(self.n)"
+
+impl[T: Shown] Shown for Pair[T]
+  text(self) -> str = "(" + self.a.text() + ", " + self.b.text() + ")"
+
+impl Joined for Box
+  join[U: Shown](self, x: U) -> str = "box\(self.n) " + x.text()
+
+impl Joined for Shape
+  join[U: Shown](self, x: U) -> str =
+    match self
+      Dot() -> "dot " + x.text()
+      Line(len) -> "line\(len) " + x.text()
+
+impl[T: Shown] Joined for Pair[T]
+  join[U: Shown](self, x: U) -> str = self.a.text() + self.b.text() + " " + x.text()
+
+impl[V: Shown] Joined for Keyed[Tag, V]
+  join[U: Shown](self, x: U) -> str = "by tag: " + self.value.text() + " " + x.text()
+
+impl[V: Shown] Joined for Keyed[Other, V]
+  join[U: Shown](self, x: U) -> str = "by other: " + self.value.text() + " " + x.text()
+
+impl Joined for int
+  join[U: Shown](self, x: U) -> str = "int\(self) " + x.text()
+
+through[J: Joined, U: Shown](j: J, x: U) -> str = j.join(x)
+
+main() uses io =
+  let b = Box(n: 1)
+  io.print(b.join(Tag(n: 2)))
+  io.print(b.join(Other(n: 3)))
+  io.print(b.twice(Tag(n: 4)))
+  let p = Pair(a: Tag(n: 1), b: Tag(n: 2))
+  io.print(p.join(Tag(n: 3)))
+  io.print(p.join(Other(n: 4)))
+  io.print(p.join(p))
+  io.print(Pair(a: Other(n: 5), b: Other(n: 6)).join(Tag(n: 7)))
+  io.print(Keyed(key: Tag(n: 1), value: Other(n: 2)).join(Tag(n: 3)))
+  io.print(Keyed(key: Other(n: 1), value: Tag(n: 2)).join(Other(n: 3)))
+  io.print(through(b, Tag(n: 9)))
+  io.print(through(p, Other(n: 10)))
+  io.print(Line(len: 2).join(Tag(n: 11)))
+  let d: Shape = Dot()
+  io.print(d.join(p))
+  let n = 7
+  io.print(n.join(Tag(n: 12)))
+  io.print(through(8, Tag(n: 13)))

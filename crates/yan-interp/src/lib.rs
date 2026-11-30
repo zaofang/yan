@@ -1391,7 +1391,17 @@ mod selftest {
         );
     }
 
-    /// A supertrait method through `dyn Sub`, and an upcast to `dyn Super` (RFC 0126 D2, D6).
+    /// An `inout` receiver through `dyn` goes back into its box when its call parks the task
+    /// and resumes (R1004), so the value still upcasts and dispatches as a `dyn`.
+    #[test]
+    fn a_dyn_inout_receiver_is_reboxed_after_a_park() {
+        let (s, out) = run_src(
+            "record P { x: i64 }\n\ntrait Grow {\n    fn area(let self: Self) -> i64\n    fn grow(inout self: Self, inout rx: Receiver[i64]) -> Unit\n}\n\nimpl Grow for P {\n    fn area(let self: P) -> i64 {\n        let t: i64 = self.x\n        ret t\n    }\n    fn grow(inout self: P, inout rx: Receiver[i64]) -> Unit {\n        let r: Result[Option[i64], Cancelled] = try std.chan.receiver.recv[i64](inout rx)\n        match r {\n            Ok { value: Some { value: v } } => {\n                let x: i64 = self.x\n                let t: i64 = add_checked_i64(let x, let v)\n                self.x = t\n            }\n            Ok { value: None } => {\n            }\n            Err { error: e } => {\n                drop e\n            }\n        }\n        ret ()\n    }\n}\n\nfn main(cap io: Io) -> Unit {\n    let c: Tuple(Sender[i64], Receiver[i64]) = std.chan.Channel[i64](let 0)\n    var tx: Sender[i64] = c._0\n    var rx: Receiver[i64] = c._1\n    let p: P = P { x: 4 }\n    var d: dyn Grow = dyn move p\n    par concurrent {\n        {\n            grow(inout d, inout rx)\n        }\n        {\n            let w: Result[Unit, Cancelled] = try std.chan.sender.send[i64](inout tx, sink 5)\n            drop w\n        }\n    }\n    let u: dyn Grow = dyn move d\n    let a: i64 = area(let u)\n    let s: Str = std.fmt.show[i64](let a)\n    std.io.print(cap io, let s)\n    drop rx\n    drop tx\n    ret ()\n}\n",
+        );
+        assert_eq!((s, out.as_str()), (0, "9\n"));
+    }
+
+    /// A supertrait method through `dyn Sub`, and an upcast to `dyn Super` (RFC 0127 D2, D6).
     #[test]
     fn dyn_supertraits_and_upcasts() {
         let (s, out) = run_src(
@@ -1438,7 +1448,27 @@ end
         let Err(Stop::Panic(p)) = run(&m.unwrap(), &mut Vec::new()) else {
             panic!("expected a panic")
         };
-        assert_eq!(p.message, "a `Ref` was used after its arena was dropped");
+        assert_eq!(
+            (p.kind.as_str(), p.message.as_str()),
+            (
+                "unreachable",
+                "a `Ref` was used after its arena was dropped"
+            )
+        );
+    }
+
+    /// A `match` with no arm that fits panics `unreachable`, as native does (8.3).
+    #[test]
+    fn a_match_with_no_fitting_arm_panics_unreachable() {
+        let (m, d) = yan_core::parse(
+            "t.yir",
+            "module t\nfn main() -> Unit {\n let x: i64 = 3\n match x {\n  1 => {\n  }\n }\n ret ()\n}\n",
+        );
+        assert!(d.is_empty(), "{d:?}");
+        let Err(Stop::Panic(p)) = run(&m.unwrap(), &mut Vec::new()) else {
+            panic!("expected a panic")
+        };
+        assert_eq!(p.kind, "unreachable");
     }
 
     #[test]

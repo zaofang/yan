@@ -194,6 +194,12 @@ pub fn hover(db: &dyn Db, file: SourceFile, line: u32, col: u32) -> Option<Hover
             if let Some(it) = h.items.iter().find(|it| contains(it.name_span, line, col)) {
                 return Some(item_hover(it, it.name_span, s, src));
             }
+            if let Some(found) = param_hover(h, line, col, s, src) {
+                return Some(found);
+            }
+            if let Some(found) = field_hover(h, line, col, s, src) {
+                return Some(found);
+            }
             let (path, span) = called?;
             let name = path.last()?;
             let it = h.items.iter().find(|it| {
@@ -217,6 +223,110 @@ pub fn hover(db: &dyn Db, file: SourceFile, line: u32, col: u32) -> Option<Hover
         }),
         _ => None,
     }
+}
+
+/// A parameter at its declaration: its spelling and its `Args` entry (R846).
+fn param_hover(m: &yan_hir::Module, line: u32, col: u32, s: Surface, src: &str) -> Option<Hover> {
+    use yan_hir::ItemKind as K;
+    let fns = m.items.iter().flat_map(|it| match &it.kind {
+        K::Func(f) | K::Lemma(f) | K::Sub(f) => vec![f],
+        K::Impl(i) => i.fns.iter().map(|(_, f)| f).collect(),
+        _ => Vec::new(),
+    });
+    for f in fns {
+        for p in &f.params {
+            let yan_hir::Param::Value { name, span, ty, .. } = p else {
+                continue;
+            };
+            if !contains(*span, line, col) {
+                continue;
+            }
+            let (lang, sig) = match s {
+                Surface::Yag => ("yag", format!("{name}: {}", yan_yag::print_type(ty))),
+                _ => ("yn", span_text(src, *span).to_owned()),
+            };
+            let doc = f.body.as_ref().and_then(|b| b.doc.as_deref());
+            let entry = doc.map(yan_hir::doc::parse).and_then(|d| {
+                d.sections
+                    .into_iter()
+                    .filter(|sec| sec.tag == "Args")
+                    .flat_map(|sec| sec.entries)
+                    .find(|e| e.name == *name)
+            });
+            return Some(match entry {
+                Some(e) => Hover {
+                    span: *span,
+                    text: format!("{}\n\n{}", fenced(lang, &sig), e.text),
+                    markdown: true,
+                },
+                None => Hover {
+                    span: *span,
+                    text: sig,
+                    markdown: false,
+                },
+            });
+        }
+    }
+    None
+}
+
+/// A record field at its declaration: its spelling and its `Attributes` entry (R849).
+fn field_hover(m: &yan_hir::Module, line: u32, col: u32, s: Surface, src: &str) -> Option<Hover> {
+    for it in &m.items {
+        let yan_hir::ItemKind::Record(r) = &it.kind else {
+            continue;
+        };
+        for f in r.fields.iter().filter(|f| f.ty_span.line == line) {
+            let text = source_line(src, line);
+            let before = text.get(..(f.ty_span.col.saturating_sub(1) as usize))?;
+            let at = before.rfind(f.name.as_str())?;
+            let name_span = Span {
+                line,
+                col: at as u32 + 1,
+                end_line: line,
+                end_col: (at + f.name.len()) as u32 + 1,
+            };
+            if !contains(name_span, line, col) {
+                continue;
+            }
+            let (lang, sig) = match s {
+                Surface::Yag => ("yag", format!("{}: {}", f.name, yan_yag::print_type(&f.ty))),
+                _ => ("yn", format!("{}: {}", f.name, span_text(src, f.ty_span))),
+            };
+            let entry = r.doc.as_deref().map(yan_hir::doc::parse).and_then(|d| {
+                d.sections
+                    .into_iter()
+                    .filter(|sec| sec.tag == "Attributes")
+                    .flat_map(|sec| sec.entries)
+                    .find(|e| e.name == f.name)
+            });
+            return Some(match entry {
+                Some(e) => Hover {
+                    span: name_span,
+                    text: format!("{}\n\n{}", fenced(lang, &sig), e.text),
+                    markdown: true,
+                },
+                None => Hover {
+                    span: name_span,
+                    text: sig,
+                    markdown: false,
+                },
+            });
+        }
+    }
+    None
+}
+
+/// The text a one-line span covers.
+fn span_text(src: &str, s: Span) -> &str {
+    let l = source_line(src, s.line);
+    let lo = (s.col.saturating_sub(1) as usize).min(l.len());
+    let hi = if s.end_line == s.line {
+        (s.end_col.saturating_sub(1) as usize).clamp(lo, l.len())
+    } else {
+        l.len()
+    };
+    l.get(lo..hi).unwrap_or("")
 }
 
 /// The callee path and span of the smallest call whose span holds the position.
@@ -933,6 +1043,43 @@ mod tests {
         let at_call = hover(&db, file, 15, 18).unwrap();
         assert_eq!(at_call.text, want);
         assert_eq!(at_call.span.line, 15);
+    }
+
+    #[test]
+    fn hover_on_a_parameter_shows_its_args_entry() {
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("m.yag"), DOCUMENTED);
+        assert_eq!(
+            hover(&db, file, 1, 11).unwrap().text,
+            "```yag\np: int\n```\n\nthe point"
+        );
+        let src = "--- Adds.\n---\n--- Args:\n---     x: the input\nadd(x: int, y: int) -> int =\n  x + y\n";
+        let file = db.file(Path::new("n.yn"), src);
+        assert_eq!(
+            hover(&db, file, 5, 5).unwrap().text,
+            "```yn\nx: int\n```\n\nthe input"
+        );
+        assert_eq!(hover(&db, file, 5, 13).unwrap().text, "y: int");
+    }
+
+    #[test]
+    fn hover_on_a_field_shows_its_attributes_entry() {
+        let src = "class Point:\n    \"\"\"A point.\n\n    Attributes:\n        x: across\n    \"\"\"\n    x: int\n    y: int\n";
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("m.yag"), src);
+        assert_eq!(
+            hover(&db, file, 7, 5).unwrap().text,
+            "```yag\nx: int\n```\n\nacross"
+        );
+        assert_eq!(hover(&db, file, 8, 5).unwrap().text, "y: int");
+        let src =
+            "--- A point.\n---\n--- Attributes:\n---     x: across\ntype P = { x: int, y: int }\n";
+        let file = db.file(Path::new("n.yn"), src);
+        assert_eq!(
+            hover(&db, file, 5, 12).unwrap().text,
+            "```yn\nx: int\n```\n\nacross"
+        );
+        assert_eq!(hover(&db, file, 5, 20).unwrap().text, "y: int");
     }
 
     #[test]

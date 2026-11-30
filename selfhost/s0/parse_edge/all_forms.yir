@@ -3,7 +3,7 @@ module edge.forms
 
 @derive(Eq, Ord)
 @access(rows(0, halo = 1), cols = [1, 2], pair = (1, "x"), p = a.b { k: 1 })
-pub record Pair[comptime N: Nat, T: Type is Eq + Ord] { pub a: T = 1, pkg b: Tuple(i64, str) = (1, "x"), c: Fn(let i64, inout T) -> bool uses none fail Bad | Worse }
+pub record Pair[comptime N: Nat, T: Type is Eq + Ord + m.Into[i64, T]] { pub a: T = 1, pkg b: Tuple(i64, str) = (1, "x"), c: Fn(let i64, inout T) -> bool uses none fail Bad | Worse }
 
 sum Shape[T: Type] { Circle { r: f64 }, Dot, Rect { w: T, h: T } }
 
@@ -15,7 +15,7 @@ const LIMIT: i64 = -0x1F
 const NAMES: List[str] = ["a", "b"]
 const ORIGIN: Pair = Pair { a: 1.5e3, b: 'x' }
 
-trait Show[T: Type] is Eq + m.Ord {
+trait Show[T: Type] is Eq + m.Ord + m.Into[i64, T] {
     type Item
     type Out
     fn show(let self_: T) -> str

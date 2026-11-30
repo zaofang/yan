@@ -561,9 +561,14 @@ pub(crate) fn plan(g: &Globals, name: &str) -> Result<Plan, Unfit> {
         if let Step::By(s) = s
             && d % s != 0
         {
-            return Err(Unfit::Partial(format!(
-                "axis {a} of `{name}`'s result has {d} elements, not a whole number of \
-                 {s}-element tiles"
+            return Err(Unfit::Partial(yan_diag::message(
+                "kernel.partial_tiles",
+                &[
+                    ("a", &a.to_string()),
+                    ("name", name),
+                    ("d", &d.to_string()),
+                    ("s", &s.to_string()),
+                ],
             )));
         }
     }
