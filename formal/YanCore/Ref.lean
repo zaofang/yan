@@ -132,7 +132,7 @@ mutual
 inductive InvokeLoop : Prog → List (Option String) → Fn → List Value → St → Res Value → Prop
   | requiresErr :
       CheckAll p (enter f tgt args st) (f.requires.map (Rhs.ren p (frameRen f tgt st.next))) (.err e s) →
-      InvokeLoop p tgt f args st (.err e s)
+      InvokeLoop p tgt f args st (.err e.escape s)
   | body :
       CheckAll p (enter f tgt args st) (f.requires.map (Rhs.ren p (frameRen f tgt st.next))) (.ok () s) →
       ExecBlock p s (Block.ren p (frameRen f tgt st.next) f.body) r →
@@ -147,8 +147,8 @@ inductive AfterBody : Prog → List (Option String) → Fn → (String → Strin
   | ret : (sig = none ∨ ∃ v, sig = some (.ret v)) →
       CheckAll p { st with env := st.env.insert (rn p ρ "out") (retValue sig) }
         (f.ensures.map (Rhs.ren p ρ)) r →
-      AfterBody p tgt f ρ sig st (r.andThen fun _ => pure (retValue sig))
-  | abort : s.plain → AfterBody p tgt f ρ (some s) st (.err s st)
+      AfterBody p tgt f ρ sig st (r.elim (fun e => throw e.escape) fun _ => pure (retValue sig))
+  | abort : s.plain → AfterBody p tgt f ρ (some s) st (.err s.escape st)
 
 inductive CheckAll : Prog → St → List Rhs → Res Unit → Prop
   | nil : CheckAll p st [] (.ok () st)

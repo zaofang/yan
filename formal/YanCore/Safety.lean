@@ -1869,7 +1869,7 @@ theorem t1_afterBecomeUnknown (hg : p.fns[g]? = none) :
 
 theorem t1_afterRet (hsig : sig = none ∨ ∃ v, sig = some (.ret v)) (_ : CheckAll p (setOut (retValue sig) st) f.ensures r)
     (ih : MCheck p (setOut (retValue sig) st) f.ensures r) :
-    MAfter p saved f sig st (r.andThen fun _ => leave f saved (retValue sig)) := by
+    MAfter p saved f sig st (r.elim (abort f saved) fun _ => leave f saved (retValue sig)) := by
   intro S Γ hp hf ⟨st0, hps, hh⟩
   obtain ⟨hb, hout, -, hens, -, -⟩ := fnOk_spec hf
   have key : EnvOk (Fn.ctx p S Γ f) st.env ∧ Grows st0.env st.env ∧ VTy S (retValue sig) f.ret := by
@@ -1888,11 +1888,11 @@ theorem t1_afterRet (hsig : sig = none ∨ ∃ v, sig = some (.ret v)) (_ : Chec
     obtain ⟨he1, hs1, -⟩ := hc
     obtain ⟨outs, ho, hoo⟩ := inoutVals_ok (c := Fn.ctx p S Γ f) f he1
       (hs1.sub fun x hx => List.mem_append_left _ hx) fun q hq => (binder_spec (hb q hq)).1
-    simp only [Res.andThen, leave, M.bind_apply, ho, restoreEnv, M.modify_apply, M.pure_apply]
+    simp only [Res.elim, leave, M.bind_apply, ho, restoreEnv, M.modify_apply, M.pure_apply]
     exact ⟨hv, hoo, rfl⟩
   | err e s =>
     cases e with
-    | panic _ => trivial
+    | panic _ => simp only [Res.elim, abort, restoreEnv, M.bind_apply, M.modify_apply, M.throw_apply]; trivial
     | _ => exact hc.elim
 
 theorem t1_afterAbort (hpl : s.plain) : MAfter p saved f (some s) st (abort f saved s st) := by
@@ -1912,13 +1912,13 @@ theorem t1_afterAbort (hpl : s.plain) : MAfter p saved f (some s) st (abort f sa
   | unsupported _ => exact hh.elim
 
 theorem t1_requiresErr (_ : CheckAll p (frame f args st) f.requires (.err e s))
-    (ih : MCheck p (frame f args st) f.requires (.err e s)) : MInvoke p saved f args (.err e s) := by
+    (ih : MCheck p (frame f args st) f.requires (.err e s)) : MInvoke p saved f args (abort f saved e s) := by
   intro S hp ⟨Γ, hf⟩ hv
   obtain ⟨hb, -, hreq, -⟩ := fnOk_spec hf
   obtain ⟨he, hs⟩ := frame_ok (c := Fn.ctx p S Γ f) (st := st) hb hv
   have hc := ih { Fn.ctx p S Γ f with fails := [] } _ rfl hp rfl hreq he hs
   cases e with
-  | panic _ => trivial
+  | panic _ => simp only [abort, restoreEnv, M.bind_apply, M.modify_apply, M.throw_apply]; trivial
   | _ => exact hc.elim
 
 theorem t1_invokeBody (_ : CheckAll p (frame f args st) f.requires (.ok () s)) (_ : ExecBlock p s f.body r)
