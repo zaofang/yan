@@ -1,8 +1,8 @@
 # 0153: Run with type errors in development builds
 
-- Status: draft
+- Status: accepted
 - Research: [What yan can take from Roc](../docs/research/2026-11-30-roc.md)
-- Rows: filled in when accepted
+- Rows: pending (#2405)
 
 ## Summary
 
@@ -40,9 +40,8 @@ value. The closed list of panic kinds (8.3, RFC 0128) gains `rejected`; `ex E pa
 `test.expect_panic` may not name it, since a test that passes only by reaching a type error is not a
 test.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D2: which errors allow a run
 
 Running ill-typed code is only acceptable if it can never break the guarantees of law 2. A missing
@@ -58,9 +57,8 @@ analyses (R291 already says later phases skip marked subtrees), so the rule is: 
 must pass on everything that is not marked. Signatures are part of this: an item whose header fails to
 check is marked whole, and every use of it is marked at the use, as in Roc.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D3: commands, builds and exit status
 
 Recommendation:
@@ -75,9 +73,8 @@ Recommendation:
 - Both backends implement it. The interpreter and the native dev build (Cranelift) lower a marked node
   to the same panic, and the differential runner compares them.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D4: tests, verdict cache and approvals
 
 A run with errors is evidence about the unaffected code only.
@@ -87,9 +84,8 @@ one, and is reported as "ran with errors" if it passes without reaching one. Nei
 in the test verdict cache (18.4) nor accepted by `yan approve tests` (R300). Tests whose reachable items
 contain no marked node are cached as today, since their key is unchanged by the error elsewhere.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D5: the agent channel
 
 The MCP `run` and `test` tools return the diagnostics (R295) together with the run output and the list
@@ -97,9 +93,8 @@ of tests that reached a marked node, so a model sees in one round which failures
 are pre-existing. Recommendation: adopt, and measure with the R567 harness whether repair rounds per
 solved task fall; report the figure before the row is numbered.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ## Evidence and risks
 
 - Roc ships this as a stated design principle, and its own page says the implementation is only partly

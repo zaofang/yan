@@ -1,8 +1,8 @@
 # 0155: Dev-loop latency target, watch mode and the default for hot reload
 
-- Status: draft
+- Status: accepted
 - Research: [What yan can take from Roc](../docs/research/2026-11-30-roc.md)
-- Rows: filled in when accepted
+- Rows: pending (#2405)
 
 ## Summary
 
@@ -40,9 +40,8 @@ Following the order of work, the figures are recorded from M1 and gated from RC,
 targets. A `bench/devloop` harness generates the edit and runs the measurement; each figure carries its
 commit and date (DL14).
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D2: watch mode
 
 Recommendation: `yan check --watch`, `yan test --watch` and `yan run --watch` re-run on every save of a
@@ -51,9 +50,8 @@ Over MCP, `watch` is a subscription that streams diagnostics records (R295), so 
 edit's result without a new call. Watch mode uses the same query database as a single run, so it adds
 no second incremental path (practice 12).
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D3: what `yan run --watch` does on a change while #1122 is open
 
 Options:
@@ -67,9 +65,8 @@ swapping only items whose signature, types reachable from live values, and handl
 unchanged, and falls back to a restart otherwise, saying so. #1122 decides whether swapping becomes the
 default.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D4: a second, build-time-only lowering (Roc's "boxy" strategy)
 
 Roc compiles each generic function once with runtime type descriptors and method dictionaries in dev
@@ -79,9 +76,8 @@ results to drift, against the differential discipline in CLAUDE.md. Recommendati
 Revisit only if D1's figures show monomorphization above a third of the edit-to-run count on the native
 dev path, as a one-day spike with a go/no-go number.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D5: link time (Roc's patching dev linker)
 
 Section 18 already links debug builds with wild, ld-prime and lld-link. Recommendation: measure link
@@ -89,9 +85,8 @@ share inside D1's figure; only if linking exceeds a quarter of edit-to-run on th
 spike an incremental link that patches the previous executable, as Roc's "Fast Dev Link" does.
 Otherwise no change.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ## Evidence
 
 - Roc: cached-build goal, dev backend, hot loading, watch flags, "boxy" lowering "exists for one reason:
