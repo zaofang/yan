@@ -6,7 +6,7 @@ use yan_db::{Db, Front, SourceFile};
 use yan_hir as h;
 
 /// Bumped on any change to the JSON shape (R312).
-pub const SCHEMA: u32 = 1;
+pub const SCHEMA: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ModuleDocs {
@@ -28,6 +28,10 @@ pub struct ItemDocs {
     pub signature: String,
     /// `pre`, `post`, `ex`, `decreases` and `cost` lines, in order.
     pub contracts: Vec<String>,
+    /// A function's capabilities: `None` with no `uses` clause, empty for `uses none`.
+    pub uses: Option<Vec<String>>,
+    /// The types of a function's `fail` clause.
+    pub fails: Vec<String>,
     pub doc: Option<Doc>,
 }
 
@@ -111,6 +115,13 @@ fn item(it: &h::Item) -> Option<ItemDocs> {
     if matches!(it.kind, K::Record(_) | K::Trait(_)) {
         signature = members(&printed);
     }
+    let (uses, fails) = match &it.kind {
+        K::Func(f) | K::Lemma(f) | K::Sub(f) => (
+            f.uses.as_ref().map(|_| yan_db::docs::uses(f)),
+            yan_db::docs::fails(f),
+        ),
+        _ => (None, Vec::new()),
+    };
     Some(ItemDocs {
         name: it.kind.name().to_owned(),
         kind,
@@ -118,6 +129,8 @@ fn item(it: &h::Item) -> Option<ItemDocs> {
         line: it.span.line,
         signature,
         contracts,
+        uses,
+        fails,
         doc: crate::item_doc(it).map(|d| h::doc::parse(d).into()),
     })
 }
