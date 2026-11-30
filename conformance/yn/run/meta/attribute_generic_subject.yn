@@ -1,5 +1,5 @@
 -- spec: 10.4
--- rows: R1173
+-- rows: R1174
 -- note: the subject of a generic record or sum is the declaration over its own type parameters (#2023 item 2)
 -- stdout:
 -- True

@@ -2512,6 +2512,6 @@ topic = "an `f` in `x.(f)` that is not a `FieldInfo` known at stage 0, or a refl
 sections = "10.4, 25"
 
 [[entry]]
-rows = "R1173"
+rows = "R1174"
 topic = "the `Subject` of a generic record or sum is `Type(ty)` with `ty` the declaration applied to its own type parameters: `info(ty)` lists them in `params` and field types name them, and `derived_impl(tr, ty)` is the impl `@derive(tr)` gives the declaration (RFC 0104 D1, #2023 item 2)"
 sections = "10.4"
