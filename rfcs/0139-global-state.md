@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2206, from the completeness gap audit (`docs/research/2026-11-30-completeness-gap-audit.md`)
-- Rows: R1277 to R1279; code E344
+- Rows: R1278 to R1280; code E344
 
 ## Summary
 
@@ -17,7 +17,7 @@ Recommended: a top-level `let` never holds a value with interior mutability (6.3
 Prior art: Rust allows `static` with `Mutex` and `LazyLock`, and a `static mut` only under `unsafe`; Go package variables and Swift globals are mutable. Each is a channel of ambient authority and of hidden coupling between tests. Haskell has no mutable top-level values except through `unsafePerformIO`, which is documented as unsafe. Alternative: allow a top-level `Mutex` under `uses nondet`; rejected, because every reader would need the effect and the value would still bypass capability passing.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1277; code E344
+- Row: R1278; code E344
 
 ### D2: a top-level `Lazy`
 
@@ -26,21 +26,21 @@ Recommended: `let NAME: Lazy[T] = Lazy(f)` at top level (Yan Agent: `NAME: Lazy[
 Prior art: Rust `LazyLock` in a `static`; Swift's lazy, thread-safe globals (initialized with `dispatch_once` on first access); Go's package `init` order, which these avoid by having no order.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1278
+- Row: R1279
 
 ### D3: the Yan Core form
 
 Recommended: in Yan Core a top-level `Lazy` is the item `lazy Path: Type = Path`, where the first `Type` is `T` and the second `Path` names the initializer. A function reads it by calling the item, `Path()`, which returns a `let` view of the value; the view is valid for the whole run, so it may be kept anywhere a `let` view may. The item is part of the hashed text as a `const` is. Allocations reachable from a top-level `Lazy` are not leaks, and R1100 says so beside a `static`.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1279
+- Row: R1280
 
 ## Spec changes
 
-- 3.5: the `lazy` item in the Yan Core grammar (R1279).
-- 6.3: top-level `Lazy` and E344 (R1277, R1278).
+- 3.5: the `lazy` item in the Yan Core grammar (R1280).
+- 6.3: top-level `Lazy` and E344 (R1278, R1279).
 - 6.9: R1100 names a top-level `Lazy` beside a `static`.
-- 15.2: the `constdef` comment names R1278.
+- 15.2: the `constdef` comment names R1279.
 - 25: E344.
 - 26.2: no mutable globals.
 
