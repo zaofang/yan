@@ -30,6 +30,10 @@ impl Lower<'_, '_, '_> {
             if variadic {
                 return self.variadic_call(name, sig, args, at);
             }
+            if let Some((sp, msg)) = crate::ffi::count_written(self.g, name, args, recv.is_some()) {
+                self.err(crate::ffi::E_COUNT, sp, msg);
+                return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+            }
         }
         // A prelude intrinsic typed here is still called by its std path.
         let path = format!("std.prelude.{name}");

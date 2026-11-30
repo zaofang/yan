@@ -16,6 +16,8 @@ use std::ffi::c_void;
 #[cfg(unix)]
 use std::sync::Mutex;
 
+pub mod views;
+
 pub const INTS: usize = 8;
 pub const FLOATS: usize = 8;
 
@@ -262,6 +264,82 @@ entry!(
     f64,
     |link, sym, _kind, ints, floats| call_f64(link, sym, ints, floats)
 );
+
+/// As `yan_rt_ffi_call`, for an extern with `View` or `MutView` parameters (12.5): `plan` is the
+/// [`views::Plan::encode`] text, and each integer slot it names as a view holds a `List` block,
+/// which the call packs and, for a `MutView`, writes back in place. A count that cannot be made
+/// panics before the call (`contract` for unequal lengths, `conversion` for one too long).
+/// Interim, #1524 item 2: deleted at L4 with [`views`].
+///
+/// # Safety
+/// `link`, `sym` and `plan` point to live `String`s, each slot `kind` marks as a C string to a
+/// live `String`, and each view slot of the plan to a live `List` block that nothing else borrows.
+#[allow(clippy::too_many_arguments)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_ffi_call_views(
+    link: *const String,
+    sym: *const String,
+    kind: i64,
+    plan: *const String,
+    i0: i64,
+    i1: i64,
+    i2: i64,
+    i3: i64,
+    i4: i64,
+    i5: i64,
+    i6: i64,
+    i7: i64,
+    f0: f64,
+    f1: f64,
+    f2: f64,
+    f3: f64,
+    f4: f64,
+    f5: f64,
+    f6: f64,
+    f7: f64,
+) -> i64 {
+    // SAFETY: the caller passes live strings.
+    let (link, sym, plan) = unsafe { (&*link, &*sym, &*plan) };
+    let plan = views::Plan::decode(plan).unwrap_or_else(|m| fatal(&m));
+    let mut ints = [i0, i1, i2, i3, i4, i5, i6, i7];
+    let floats = [f0, f1, f2, f3, f4, f5, f6, f7];
+    let mut keep = Vec::new();
+    // SAFETY: the caller's contract.
+    if let Err(m) = unsafe { c_args(&mut ints, kind >> 8, &mut keep) } {
+        fatal(&m);
+    }
+    // The words are copied out, so two views of one list never alias, and copied back for a
+    // `MutView`.
+    let lists: Vec<(*mut crate::abi::List, bool)> = plan
+        .views()
+        .map(|(i, _, mutable)| (ints[i] as *mut crate::abi::List, mutable))
+        .collect();
+    let mut owned: Vec<Vec<u64>> = Vec::new();
+    for ((l, _), (_, elem, _)) in lists.iter().zip(plan.views()) {
+        // SAFETY: the caller's contract: a view slot holds a live `List` block.
+        let l = unsafe { &**l };
+        if l.words != elem.words {
+            fatal(&format!(
+                "a view of `{sym}` has {}-slot elements, not {}",
+                l.words, elem.words
+            ));
+        }
+        owned.push(l.data.clone());
+    }
+    let mut data: Vec<&mut [u64]> = owned.iter_mut().map(|d| &mut d[..]).collect();
+    let r = match views::call(link, sym, kind as u8, &plan, ints, floats, &mut data) {
+        Ok(Ok(v)) => v,
+        Ok(Err(r)) => crate::abi::panic(r.kind()),
+        Err(m) => fatal(&m),
+    };
+    for ((l, mutable), d) in lists.into_iter().zip(owned) {
+        if mutable {
+            // SAFETY: the caller's contract: nothing else borrows the block during the call.
+            unsafe { &mut *l }.data = d;
+        }
+    }
+    r
+}
 
 #[cfg(all(test, unix))]
 mod link_tests {

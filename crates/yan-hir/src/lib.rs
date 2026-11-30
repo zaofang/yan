@@ -114,6 +114,9 @@ pub struct XParam {
     pub callback: Option<Callback>,
     pub ty: Type,
     pub ty_span: Span,
+    /// `= len(v, ...)`, binding a count to view parameters of the item (12.5); elaboration
+    /// rejects any other default.
+    pub default: Option<Expr>,
 }
 
 impl ItemKind {

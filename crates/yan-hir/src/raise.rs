@@ -23,6 +23,7 @@ mod marked;
 mod members;
 mod std_call;
 mod stmt;
+mod xparam;
 
 pub(crate) const AT: Span = Span {
     line: 0,
@@ -788,33 +789,7 @@ fn extern_block(x: &y::Extern) -> R<Extern> {
                     safe: *safe,
                     name: name.clone(),
                     name_span: AT,
-                    params: params
-                        .iter()
-                        .map(|p| {
-                            Ok(match p {
-                                y::XParam::Value { name, ty: t } => XParam {
-                                    name: name.clone(),
-                                    callback: None,
-                                    ty: ty(t)?,
-                                    ty_span: AT,
-                                },
-                                y::XParam::Callback {
-                                    name,
-                                    escaping,
-                                    ty: f,
-                                } => XParam {
-                                    name: name.clone(),
-                                    callback: Some(if *escaping {
-                                        Callback::Escaping
-                                    } else {
-                                        Callback::Scoped
-                                    }),
-                                    ty: ty(&y::Type::Fn(f.clone()))?,
-                                    ty_span: AT,
-                                },
-                            })
-                        })
-                        .collect::<R<_>>()?,
+                    params: params.iter().map(xparam::raise).collect::<R<_>>()?,
                     variadic: *variadic,
                     ret: match ty(ret)? {
                         Type::None => None,
