@@ -309,11 +309,11 @@ def retValue : Option Sig → Value
   | some (.ret v) => v
   | _ => .unit
 
-/-- How a signal leaves the function it was raised in. A `break`, `continue` or jump names a
-target inside the function, so one that reaches the function's end is an error, not a signal
-for the caller. -/
+/-- How a signal leaves the function it was raised in. A `break`, `continue`, jump, `ret` or
+`become` belongs to the function, so one that leaves it is an error, not a signal for the
+caller. -/
 def Sig.escape : Sig → Sig
-  | .brk _ | .cont _ | .jump .. => .unsupported "a jump, break or continue escaped its function"
+  | .brk _ | .cont _ | .jump .. | .ret _ | .become .. => .unsupported "a signal escaped its function"
   | s => s
 
 /-- Leave a function whose body or contract clause ended with `s` (not `ret`, `become` or out of

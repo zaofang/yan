@@ -421,7 +421,7 @@ exclusivity, and each argument with its parameter's convention. -/
 def Call.clean (p : Prog) (c : Call) : Bool :=
   c.args.all (Arg.clean p) && exclusiveArgs c.args &&
     match p.fns[c.callee]? with
-    | some f => (c.args.zip f.params).all fun (a, q) => a.convOk q
+    | some f => c.args.length == f.params.length && (c.args.zip f.params).all fun (a, q) => a.convOk q
     | none => true
 
 def Rhs.clean (p : Prog) : Rhs → Bool
@@ -458,7 +458,7 @@ def Fn.inouts (f : Fn) : List (Option String) :=
   f.params.map fun q => if q.conv == .inout then some q.name else none
 
 def Fn.clean (p : Prog) (f : Fn) : Bool :=
-  f.params.all (fun q => !p.nul q.name) && !p.nul "out" && f.requires.all (Rhs.clean p) &&
+  f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" && f.requires.all (Rhs.clean p) &&
     f.ensures.all (Rhs.clean p) && Block.clean p f.inouts f.body
 
 /-- The module is well typed: no sum shares a name with a record or variant, no shape repeats a
