@@ -343,6 +343,8 @@ pub(crate) struct Globals {
     /// Functions with a stage-0 (`Nat`) parameter, and its name: lowered per instance (10.4).
     pub templates: HashMap<String, (j::FuncDef, String)>,
     pub instances: RefCell<HashMap<String, Sig>>,
+    /// The template parameter being instantiated and its value: a type argument naming it is that `Nat`.
+    pub nat_binding: RefCell<Option<(String, String)>>,
     /// The instances lowered so far.
     pub generated: RefCell<Vec<y::Item>>,
     /// Extern functions: whether each is `safe` and variadic (12.1).
@@ -360,7 +362,7 @@ pub(crate) struct Globals {
     /// The traits with a `derived` block (RFC 0106).
     pub derived_blocks: HashSet<String>,
     /// The supertraits each trait lists, in written order (RFC 0112).
-    pub supers: HashMap<String, Vec<String>>,
+    pub supers: HashMap<String, Vec<tybounds::Bound>>,
     /// Functions marked `@deprecated`, for W815; a method is `Type.method` (RFC 0111).
     pub deprecated: HashSet<String>,
     /// Capability traits marked `@output_only` (7.6, E316).
@@ -439,6 +441,9 @@ pub(crate) struct Cx<'s> {
     pub(crate) derive_sites: HashSet<derived::Site>,
     /// Where each method of the impl being lowered put its diagnostics, in order (RFC 0125).
     pub(crate) method_ranges: Vec<std::ops::Range<usize>>,
+    /// Each `@expect` on a method of a `derived` block: the trait, the code, and how many produced
+    /// impls it suppressed a diagnostic in (RFC 0127).
+    pub(crate) derived_expects: std::collections::BTreeMap<Span, (String, String, usize)>,
     /// The one whose impl is being elaborated.
     pub(crate) site: Option<derived::Site>,
     /// The field type annotations that a `derived` impl's diagnostics were moved to (R1184).
@@ -701,6 +706,18 @@ impl Globals {
                 let mut a = Vec::new();
                 for (k, arg) in args.iter().enumerate() {
                     match arg {
+                        j::TArg::Type(j::Type::Named { path, args })
+                            if path.len() == 1
+                                && args.is_empty()
+                                && self
+                                    .nat_binding
+                                    .borrow()
+                                    .as_ref()
+                                    .is_some_and(|(n, _)| n == &path[0]) =>
+                        {
+                            let v = self.nat_binding.borrow().clone().expect("matched").1;
+                            a.push(Ty::Nat(v));
+                        }
                         j::TArg::Type(t) => a.push(self.ty(t, cx, span)?),
                         // `Result[T, A | B]` is the reified form of `T fail A | B` (RFC 0108).
                         j::TArg::Text(u) if *path == ["Result"] && k == 1 && args.len() == 2 => {
@@ -916,6 +933,7 @@ pub fn elaborate_pkg(
         field_sites: Default::default(),
         derive_sites: Default::default(),
         method_ranges: Vec::new(),
+        derived_expects: Default::default(),
         site: None,
         std: false,
     };
@@ -1205,6 +1223,7 @@ pub fn elaborate_pkg(
         }
     }
     cx.ffi = module_ffi;
+    derived::unmet_expects(&mut cx);
     profile::check(&m.items, profile.as_deref(), &mut cx);
     exports::duplicates(&m.items, &mut cx);
     exports::library_error(&m.items, &mut cx);
@@ -1612,7 +1631,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 for (_, f) in &t.sigs {
                     ms.push((f.name.clone(), sig(g, f, cx)?));
                 }
+                let declared = supers::declare(g, t, it.span, cx);
                 g.scope.borrow_mut().clear();
+                declared?;
                 if it.decorators.iter().any(|d| d.path == ["output_only"]) {
                     g.output_only.insert(t.name.clone());
                 }
@@ -1620,7 +1641,6 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     g.derived_blocks.insert(t.name.clone());
                 }
                 g.traits.insert(t.name.clone(), ms);
-                supers::declare(g, t);
             }
             _ => {}
         }
@@ -2367,7 +2387,9 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                     bounds: Vec::new(),
                 })
                 .collect(),
-            supers: t.supers.clone(),
+            supers: (g.supers.get(&t.name).into_iter().flatten())
+                .map(tybounds::Bound::core)
+                .collect(),
             assoc: t.assoc.clone(),
             sigs: g.traits[&t.name]
                 .iter()

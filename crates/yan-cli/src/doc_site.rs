@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use pulldown_cmark::{BrokenLink, CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
-use yan_ide::docs::{self, Doc, ItemDocs, ModuleDocs};
+use yan_ide::docs::{self, Doc, ImplOf, ItemDocs, ModuleDocs};
 
 const STYLE: &str = include_str!("doc_site.css");
 const SEARCH: &str = include_str!("doc_site.js");
@@ -106,6 +106,14 @@ pub fn write(modules: &[ModuleDocs], guides: &[Guide], out: &Path) -> Result<(),
         .filter(|m| m.doc.is_some() || m.items.iter().any(|i| i.public))
         .collect();
     let targets = targets(&shown);
+    let impls: Vec<(&str, &ImplOf)> = modules
+        .iter()
+        .flat_map(|m| {
+            m.items
+                .iter()
+                .filter_map(|i| Some((m.module.as_str(), i.impl_of.as_ref()?)))
+        })
+        .collect();
     let mut files: Vec<(String, String)> = vec![
         ("style.css".into(), STYLE.into()),
         ("search.js".into(), search_index(&shown, guides) + SEARCH),
@@ -117,7 +125,7 @@ pub fn write(modules: &[ModuleDocs], guides: &[Guide], out: &Path) -> Result<(),
         files.push((guide_page(&g.stem), shell(&g.title, &body)));
     }
     for m in &shown {
-        files.push((page(&m.module), module_page(m, &targets)));
+        files.push((page(&m.module), module_page(m, &targets, &impls)));
     }
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     for (name, text) in files {
@@ -211,20 +219,29 @@ fn package_page(
     shell("Package", &body)
 }
 
-fn module_page(m: &ModuleDocs, targets: &HashMap<String, String>) -> String {
+fn module_page(
+    m: &ModuleDocs,
+    targets: &HashMap<String, String>,
+    impls: &[(&str, &ImplOf)],
+) -> String {
     let mut body = format!("<h1>module {}</h1>\n", escape(&m.module));
     if let Some(d) = &m.doc {
         body += &markdown(&d.body, &m.module, targets);
     }
     for i in public(m) {
-        body += &item(m, i, targets);
+        body += &item(m, i, targets, impls);
     }
     shell(&format!("module {}", m.module), &body)
 }
 
 /// One item in the order of R314: signature, badges, doc, `pre` and `post`, examples, tagged
-/// sections, facts.
-fn item(m: &ModuleDocs, i: &ItemDocs, targets: &HashMap<String, String>) -> String {
+/// sections, facts, relations.
+fn item(
+    m: &ModuleDocs,
+    i: &ItemDocs,
+    targets: &HashMap<String, String>,
+    impls: &[(&str, &ImplOf)],
+) -> String {
     let id = escape(&i.name);
     let mut out = format!(
         "<section class=\"item\" id=\"{id}\">\n<h2><a href=\"#{id}\">{id}</a> <span class=\"kind\">{}</span></h2>\n<pre class=\"sig\"><code>{}</code></pre>\n",
@@ -283,12 +300,63 @@ fn item(m: &ModuleDocs, i: &ItemDocs, targets: &HashMap<String, String>) -> Stri
             out += "</table>\n";
         }
     }
-    out += &format!(
-        "<p class=\"facts\">{}:{}</p>\n</section>\n",
-        escape(&m.file),
-        i.line
-    );
-    out
+    for f in &i.facts {
+        out += &format!("<p class=\"facts\"><code>{}</code></p>\n", escape(f));
+    }
+    out += &format!("<p class=\"facts\">{}:{}</p>\n", escape(&m.file), i.line);
+    out += &relations(m, i, targets, impls);
+    out + "</section>\n"
+}
+
+/// Whether `path`, written in module `at`, names item `name` of module `module`.
+fn names(path: &str, at: &str, module: &str, name: &str) -> bool {
+    let base = path.split('[').next().unwrap_or(path);
+    (base == name && at == module) || base == format!("{module}.{name}")
+}
+
+/// The traits a type implements and the types that implement a trait, across the package (R314).
+fn relations(
+    m: &ModuleDocs,
+    i: &ItemDocs,
+    targets: &HashMap<String, String>,
+    impls: &[(&str, &ImplOf)],
+) -> String {
+    let link = |path: &str, at: &str| {
+        let base = path.split('[').next().unwrap_or(path);
+        let url = targets
+            .get(&format!("{at}.{base}"))
+            .or_else(|| targets.get(base));
+        match url {
+            Some(u) => format!("<a href=\"{u}\"><code>{}</code></a>", escape(path)),
+            None => format!("<code>{}</code>", escape(path)),
+        }
+    };
+    let (title, found): (&str, Vec<String>) = match i.kind {
+        "record" | "type" => (
+            "Implements",
+            impls
+                .iter()
+                .filter(|(at, o)| names(&o.for_ty, at, &m.module, &i.name))
+                .map(|(at, o)| link(&o.trait_, at))
+                .collect(),
+        ),
+        "trait" => (
+            "Implementors",
+            impls
+                .iter()
+                .filter(|(at, o)| names(&o.trait_, at, &m.module, &i.name))
+                .map(|(at, o)| link(&o.for_ty, at))
+                .collect(),
+        ),
+        _ => return String::new(),
+    };
+    if found.is_empty() {
+        return String::new();
+    }
+    format!(
+        "<h3>{title}</h3>\n<p class=\"relations\">{}</p>\n",
+        found.join(", ")
+    )
 }
 
 fn badges(names: &[impl AsRef<str>], word: &str) -> String {
@@ -414,7 +482,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("pts.yag"),
-            "\"\"\"Points.\"\"\"\n\npub def shift(p: int, d: int) -> int uses none:\n    \"\"\"Moves a point. See [unshift] and <b>x</b>.\n\n    Args:\n        p: the point\n    \"\"\"\n    ex shift(1, 2) == 3\n    return p + d\n\npub def unshift(p: int) -> int uses none:\n    \"\"\"Moves back.\"\"\"\n    return p\n\ndef hidden() -> int:\n    return 2\n",
+            "\"\"\"Points.\"\"\"\n\npub def shift(p: int, d: int) -> int uses none:\n    \"\"\"Moves a point. See [unshift] and <b>x</b>.\n\n    Args:\n        p: the point\n    \"\"\"\n    ex shift(1, 2) == 3\n    return p + d\n\n@deprecated(since=\"0.1\", note=\"use shift\")\npub def unshift(p: int) -> int uses none:\n    \"\"\"Moves back.\"\"\"\n    return p\n\ndef hidden() -> int:\n    return 2\n\npub trait Describe:\n    def describe(self: Self) -> str: ...\n\npub class Point:\n    x: int\n\nimpl Describe for Point:\n    def describe(self: Point) -> str:\n        return \"point\"\n",
         )
         .unwrap();
         let modules = crate::doc::index(&dir).unwrap();
@@ -456,6 +524,20 @@ mod tests {
             "{page}"
         );
         assert!(page.contains("shift(1, 2) == 3"));
+        assert!(
+            page.contains(
+                "<code>@deprecated(since=&quot;0.1&quot;, note=&quot;use shift&quot;)</code>"
+            ),
+            "{page}"
+        );
+        assert!(
+            page.contains("<h3>Implements</h3>\n<p class=\"relations\"><a href=\"pts.html#Describe\"><code>Describe</code></a></p>"),
+            "{page}"
+        );
+        assert!(
+            page.contains("<h3>Implementors</h3>\n<p class=\"relations\"><a href=\"pts.html#Point\"><code>Point</code></a></p>"),
+            "{page}"
+        );
         assert!(!page.contains("hidden"));
         let search = std::fs::read_to_string(out.join("search.js")).unwrap();
         assert!(search.contains("\"pts.shift\""));
