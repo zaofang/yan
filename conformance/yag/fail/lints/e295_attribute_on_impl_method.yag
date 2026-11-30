@@ -1,0 +1,24 @@
+# spec: 10.2, 25
+# rows: R1243
+# expect: W815 at 24:11
+# expect: E295 at 14:5
+
+class P:
+    x: int
+
+trait Area:
+    def area(self: Self) -> int: ...
+    def twice(self: Self) -> int: ...
+
+impl Area for P:
+    @export
+    def area(self: P) -> int:
+        return self.x
+    @deprecated
+    def twice(self: P) -> int:
+        return 2 * self.x
+
+def main():
+    p = P(x=3)
+    print(p.area())
+    print(p.twice())

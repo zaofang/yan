@@ -87,14 +87,8 @@ pub(crate) fn constant(
     };
     let (code, msg) = match ran {
         Ok(Stage0::Value(v)) => return Ok(Some(v)),
-        Ok(Stage0::Type(_)) => (
-            "E262",
-            "a `Type` cannot cross into run time; only data is materialized".into(),
-        ),
-        Ok(Stage0::Decls(_)) => (
-            "E262",
-            "a `Decl` cannot cross into run time; only data is materialized".into(),
-        ),
+        Ok(Stage0::Type(_)) => ("E262", yan_diag::message("stage0.type_cross_into", &[])),
+        Ok(Stage0::Decls(_)) => ("E262", yan_diag::message("stage0.decl_cross_into", &[])),
         Ok(Stage0::NotMaterializable(what)) => (
             "E262",
             format!("{what} cannot cross into run time; only data is materialized"),
@@ -111,11 +105,17 @@ pub(crate) fn constant(
         Err(Stop::Panic(p)) if p.kind == yan_interp::NO_FIELD => ("E203", p.message),
         Err(Stop::Panic(p)) => (
             "E260",
-            format!("stage-0 evaluation panicked: {}: {}", p.kind, p.message),
+            yan_diag::message(
+                "stage0.stage_evaluation_panicked",
+                &[
+                    ("kind", &p.kind.to_string()),
+                    ("message", &p.message.to_string()),
+                ],
+            ),
         ),
         Err(Stop::Limit(what)) => (
             "E261",
-            format!("stage-0 evaluation exceeded its {what} limit; raise it with `@limit`"),
+            yan_diag::message("stage0.stage_evaluation_exceeded", &[("what", what)]),
         ),
         Err(Stop::Unsupported(what)) => {
             return unsupported(yan_diag::message(

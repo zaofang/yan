@@ -1256,8 +1256,11 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
     // A bound may name a trait declared after it.
     for it in &m.items {
         if let j::ItemKind::Trait(t) = &it.kind {
-            let ps = plain_tparams(&t.tparams, Some("a value parameter of a trait"))
-                .map_err(|u| u.at(it.span))?;
+            let ps = plain_tparams(
+                &t.tparams,
+                Some(&yan_diag::message("elab.value_parameter_trait", &[])),
+            )
+            .map_err(|u| u.at(it.span))?;
             if ps.iter().any(|(_, bs)| !bs.is_empty()) {
                 return unsupported(yan_diag::message("E017.trait_parameter_bounds", &[]))
                     .map_err(|u| u.at(it.span));
@@ -1434,9 +1437,15 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     };
                     if variant == field {
                         let why = if variant {
-                            format!("`{key}` is both a variant and a field of `{name}`")
+                            yan_diag::message(
+                                "E331.both_variant_field",
+                                &[("key", &key.to_string()), ("name", &name.to_string())],
+                            )
                         } else {
-                            format!("`{name}` has no variant or field `{key}`")
+                            yan_diag::message(
+                                "E331.variant_field",
+                                &[("name", &name.to_string()), ("key", &key.to_string())],
+                            )
                         };
                         cx.err("E331", *at, name, why);
                     } else if again {
@@ -1605,7 +1614,10 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                         "E220",
                         at,
                         &tr,
-                        format!("this impl of `{tr}` for `{for_ty}` overlaps an earlier one"),
+                        yan_diag::message(
+                            "E220.impl_overlaps_earlier",
+                            &[("tr", &tr.to_string()), ("for_ty", &for_ty.to_string())],
+                        ),
                     );
                     cx.label(first, "first implemented");
                 }
@@ -1850,8 +1862,14 @@ fn value_kinds(ps: &[j::TParam]) -> Option<Vec<bool>> {
 
 pub(crate) fn sig(g: &Globals, f: &j::FuncDef, cx: &mut Cx) -> R<Sig> {
     let outer = g.scope.borrow().len();
-    let r = tparams(g, &f.tparams, "value type parameters", f.name_span, cx)
-        .and_then(|tparams| sig_body(g, f, tparams, cx));
+    let r = tparams(
+        g,
+        &f.tparams,
+        &yan_diag::message("elab.value_type_parameters", &[]),
+        f.name_span,
+        cx,
+    )
+    .and_then(|tparams| sig_body(g, f, tparams, cx));
     g.scope.borrow_mut().truncate(outer);
     r
 }

@@ -2828,6 +2828,11 @@ topic = "supertraits and bounds hold whichever module declares each trait: an im
 sections = "10.2"
 
 [[entry]]
+rows = "R1243"
+topic = "in Yan Agent a method of an impl takes attributes on the lines above its `def`, one per line, as a trait method does; R1239 and R1240 apply to them (RFC 0124 D1)"
+sections = "10.2"
+
+[[entry]]
 rows = "R1244"
 topic = "a trait declares type parameters, in scope in its signatures and default bodies; an impl names the trait at one type argument for each and its definitions have the trait's signatures after substituting them (E298); a trait named with another number of type arguments, in an impl or a bound, is E343 (RFC 0126 D1, #2257)"
 sections = "10.2"

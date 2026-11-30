@@ -113,7 +113,9 @@ uv run python bench/r567/run.py ... --model fireworks:accounts/fireworks/models/
 
 - `constrain.py check` walks the shots and oracle solutions token by token and fails if a mask lacks
   the next token. With DeepSeek-V3's `tokenizer.json` (128,000 ids): 15 files, 1,419 tokens, all
-  inside; 56 ms per mask (1aac5f7, 2026-11-29).
+  inside; 56 ms per mask (1aac5f7, 2026-11-29). With a 65,000-id byte-level vocabulary: 15 files,
+  1,369 tokens, all inside; 52 ms per mask on 0fccc55, 32 ms with the prefix pruning of #2021
+  item 4 (2026-11-30).
 - A sampler that sees logits applies `Engine.mask` directly. Fireworks does not take a mask, so
   `model.py` (`FireworksEngine`) emulates one: the chat endpoint renders the prompt to token ids
   once, each continuation is a streamed completions call on token ids with the five likeliest

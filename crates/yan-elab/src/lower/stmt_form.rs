@@ -62,7 +62,7 @@ impl Lower<'_, '_, '_> {
                     && (matches!(rhs, Rhs::Call(_)) || matches!(e.kind, j::ExprKind::Name(_)))
                 {
                     let hint = if t == self.sig.ret {
-                        "; a loop does not yield the function's value: `return` it"
+                        &yan_diag::message("stmt_form.loop_does_yield", &[])
                     } else {
                         ""
                     };

@@ -221,9 +221,9 @@ impl Lower<'_, '_, '_> {
         if !self.g.remote.contains(&f) {
             self.err("E721", span, yan_diag::message("E721", &[("f", &f)]));
         } else if let Some(p) = sig.params.iter().find(|p| !wire(&p.ty)) {
-            let msg = format!(
-                "an off-node start takes Wire arguments, but `{f}` takes `{}` that is not",
-                p.name
+            let msg = yan_diag::message(
+                "cluster.off_node_start",
+                &[("f", &f.to_string()), ("name", &p.name.to_string())],
             );
             self.err("E720", span, msg);
         }
@@ -247,9 +247,7 @@ impl Lower<'_, '_, '_> {
             .collect();
         bad.sort();
         if let Some(h) = bad.first() {
-            let msg = format!(
-                "a remote actor's handlers take and return Wire values, but `{h}` does not"
-            );
+            let msg = yan_diag::message("cluster.remote_actor_s", &[("h", &h.to_string())]);
             self.err("E720", at, msg);
         }
     }

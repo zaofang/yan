@@ -28,15 +28,18 @@ pub(crate) fn attach(g: &Globals, m: &j::Module, items: &mut [y::Item], cx: &mut
             );
         };
         if !sig.tparams.is_empty() {
-            refuse(cx, "it is generic".into());
+            refuse(cx, yan_diag::message("tools.generic", &[]));
             continue;
         }
         if sig.caps.iter().any(|c| c == "io") {
-            refuse(cx, "it uses `io`, and stdio carries the protocol".into());
+            refuse(cx, yan_diag::message("tools.uses_io_stdio", &[]));
             continue;
         }
         if let Some(p) = sig.params.iter().find(|p| p.conv == y::Conv::Inout) {
-            refuse(cx, format!("parameter `{}` is `inout`", p.name));
+            refuse(
+                cx,
+                yan_diag::message("tools.parameter_inout", &[("name", &p.name.to_string())]),
+            );
             continue;
         }
         let params: Vec<Field> = sig
@@ -55,7 +58,10 @@ pub(crate) fn attach(g: &Globals, m: &j::Module, items: &mut [y::Item], cx: &mut
         let schema = match jsonwire::tool(g, &params, &sig.ret) {
             Ok(s) => s,
             Err(what) => {
-                refuse(cx, format!("its {what} has no json form (derive `Wire`)"));
+                refuse(
+                    cx,
+                    yan_diag::message("tools.json_form_derive", &[("what", &what.to_string())]),
+                );
                 continue;
             }
         };

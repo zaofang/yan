@@ -236,40 +236,24 @@ impl Lower<'_, '_, '_> {
         };
         match (&t, w) {
             (Ty::Char, Ty::Str) => {
-                self.lenient(
-                    "N36",
-                    at,
-                    "a `char` where `str` is expected normalized to `.to_str()`",
-                );
+                self.lenient("N36", at, &yan_diag::message("N36", &[]));
                 self.char_str(r, at)
             }
             (Ty::Coll("iter", _), Ty::List(_)) if self.can_collect() => {
-                self.lenient(
-                    "N37",
-                    at,
-                    "an `iter` where a `list` is expected normalized to `.collect()`",
-                );
+                self.lenient("N37", at, &yan_diag::message("N37.iter_where_list", &[]));
                 let (r, t) = self.collect(r, &t, at)?;
                 self.widen(r, t, want, at)
             }
             // An integer literal that is not exact as a float stays E201 (R656).
             (Ty::Int, Ty::Float) if !matches!(r, Rhs::Atom(Atom::Lit(..))) => {
-                self.lenient(
-                    "N38",
-                    at,
-                    "an `int` where `float` is expected normalized to `float(...)`",
-                );
+                self.lenient("N38", at, &yan_diag::message("N38", &[]));
                 self.int_float(r, at)
             }
             (Ty::Str, Ty::Data(w)) if w == "Regex" => {
                 let Rhs::Atom(Atom::Lit(Literal::Str(value), sp)) = r else {
                     return Ok((r, t));
                 };
-                self.lenient(
-                    "N40",
-                    at,
-                    "a pattern `str` where `Regex` is expected normalized to `regex.compile(...)`",
-                );
+                self.lenient("N40", at, &yan_diag::message("N40.pattern_str_where", &[]));
                 let lit = j::Arg {
                     name: None,
                     kind: j::ArgKind::Expr(j::Expr {
@@ -423,7 +407,7 @@ impl Lower<'_, '_, '_> {
         self.lenient(
             "N40",
             at,
-            &format!("`re` flags normalized to the inline flags `(?{fs})` in the pattern"),
+            &yan_diag::message("N40.re_flags_normalized", &[("fs", &fs.to_string())]),
         );
         Some((out, keyword))
     }

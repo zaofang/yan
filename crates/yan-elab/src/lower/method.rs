@@ -268,8 +268,13 @@ impl Lower<'_, '_, '_> {
                 self.cx.warn("W815", at, &item, msg);
             }
             for (a, b) in self.g.generic_unmet(&t, m, &self.sig.tparams) {
-                let b = b.text(self.cx.yn);
-                let msg = format!("`{a}` does not implement `{b}`", a = self.ty_text(&a));
+                let msg = yan_diag::message(
+                    "method.does_implement",
+                    &[
+                        ("a", &self.ty_text(&a).to_string()),
+                        ("b", &b.text(self.cx.yn)),
+                    ],
+                );
                 self.err("E221", at, msg);
             }
             // Qualified by the receiver's type, which a sum value does not carry at run time
@@ -320,7 +325,7 @@ impl Lower<'_, '_, '_> {
         }
         let m = if self.cx.strict { m } else { canon };
         let m = if !self.cx.strict && t == Ty::Str && m == "len" {
-            self.lenient("N53", at, "`s.len()` normalized to `s.char_count()`");
+            self.lenient("N53", at, &yan_diag::message("N53", &[]));
             "char_count"
         } else {
             m
@@ -417,7 +422,10 @@ impl Lower<'_, '_, '_> {
             self.err_near(
                 "E203",
                 name_at,
-                format!("`{t}` has no method `{m}`", t = self.ty_text(&t)),
+                yan_diag::message(
+                    "E203.method",
+                    &[("t", &self.ty_text(&t).to_string()), ("m", m)],
+                ),
                 m,
                 names,
             );
