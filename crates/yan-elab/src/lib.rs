@@ -391,6 +391,8 @@ pub(crate) struct Cx<'s> {
     pub(crate) derive_sites: HashSet<derived::Site>,
     /// The one whose impl is being elaborated.
     pub(crate) site: Option<derived::Site>,
+    /// The field type annotations that a `derived` impl's diagnostics were moved to (R1184).
+    pub(crate) field_sites: HashSet<Span>,
     /// Elaborating a std body, whose items are written in `std`, not in the package.
     pub std: bool,
 }
@@ -780,6 +782,7 @@ pub fn elaborate_pkg(
         nondet_ops: 0,
         links,
         reflected: Default::default(),
+        field_sites: Default::default(),
         derive_sites: Default::default(),
         site: None,
         std: false,
