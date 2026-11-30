@@ -2736,3 +2736,13 @@ sections = "10.2"
 rows = "R1216"
 topic = "a written impl defines every method without a default once, defines no name the trait does not declare and fixes every associated type once, and each definition has the trait's signature with the for-type and the impl's associated types substituted; a breach is E298 at the impl (RFC 0115 D2, D3)"
 sections = "10.2, 25"
+
+[[entry]]
+rows = "R1225"
+topic = "an impl of a trait of another module of the package, named by its path, is completed and compared like one of the module's own trait (RFC 0115 D2, D3, #2143)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1226"
+topic = "`impl From[E] for T` defines `convert(e: E) -> T` once and `impl Index[K] for T` the subscript `at(self, k: K)` once, with no other member and no associated type; a breach is E298 (RFC 0115 D4, #2143)"
+sections = "10.2, 4.4, 8.1, 25"
