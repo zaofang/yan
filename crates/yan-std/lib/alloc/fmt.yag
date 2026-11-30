@@ -9,3 +9,10 @@ pub def show[T: Show](x: T) -> str: ...
 pub def show_fixed(x: float, prec: int) -> str:
     """`x` with `prec` digits after the point, rounded on its exact binary value (the `.Nf` spec)."""
     ...
+
+@intrinsic
+@since("1.0")
+pub def show_float(x: float, prec: int, form: int) -> str:
+    """`x` under a float format spec (R1029): `form` is the type's code point (`e`, `E`, `f`, `F`, `g`,
+    `G`, `%`, or 0 for none) plus 256 for `#` and 512 for `z`; a negative `prec` is none."""
+    ...

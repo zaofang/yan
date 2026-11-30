@@ -2931,3 +2931,18 @@ sections = "10.1"
 rows = "R1271"
 topic = "`info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117)"
 sections = "17.3"
+
+[[entry]]
+rows = "R1283"
+topic = "f-string float layouts as CPython 3.12: `e`, `E`, `f`, `F`, `g`, `G`, `%` on a `float` or an `int` converted by `float(x)`, a precision with no type, `#` and `z`; `n` stays E017, localized formats being `@yan/i18n` (RFC 0149 D1, D4)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1284"
+topic = "f-string radix types `x`, `X`, `b`, `o` on `int` and `bigint` with `#` prefixes, and `_` grouping by four for them and by three otherwise; `,` with a radix type is E017 (RFC 0149 D2)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1285"
+topic = "f-string fill `0` after the sign pads inside the digit groups as CPython does; the `0` flag fills a `str` on the right, and a precision on a `str` keeps that many chars (RFC 0149 D3)"
+sections = "17.3"

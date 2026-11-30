@@ -217,32 +217,95 @@ pub def fmt_pad(s: str, width: int, align: int, fill: str) -> str:
     return fill * left + s + fill * (gap - left)
 
 @since("1.0")
-pub def fmt_sign(s: str, mode: int) -> str:
-    """The `+` (mode 1) or space (mode 2) sign option: a sign before a number that has none."""
-    if s.startswith("-"):
-        return s
-    if mode == 1:
-        return "+" + s
-    return " " + s
+pub def fmt_cut(s: str, n: int) -> str:
+    """The first `n` chars of `s`: a precision on a `str` (R1029)."""
+    return s.slice_clamped(0, n, None)
 
 @since("1.0")
-pub def fmt_group(s: str) -> str:
-    """The `,` option: commas between groups of three digits of the integer part."""
+pub def fmt_num(s: str, sign: int, prefix: str, sep: str, every: int, width: int, align: int, fill: str) -> str:
+    """Lays out the text `s` of a number under a format spec (R1029): the sign option (`sign` 1 `+`,
+    2 space), the `#` prefix, the integer digits in groups of `every` joined by `sep` (`every` 4
+    for the radix types, whose text is all digits), and padding to `width` as `fmt_pad`. Fill `0`
+    after the sign also pads inside the groups, as CPython does."""
     head = ""
     body = s.copy()
     if s.startswith("-"):
         head = "-"
         body = s.slice_clamped(1, None, None)
-    whole, sep, frac = body.partition(".")
-    n = whole.char_count()
-    out = ""
+    elif sign == 1:
+        head = "+"
+    elif sign == 2:
+        head = " "
+    head = head + prefix
+    total = body.char_count()
+    n = 0
+    if every == 4:
+        n = total
+    else:
+        while n < total and body.slice_clamped(n, n + 1, None).isdigit():
+            n += 1
+    if every > 0 and n > 0:
+        whole = body.slice_clamped(0, n, None)
+        tail = body.slice_clamped(n, None, None)
+        least = 0
+        if fill == "0" and align == 3:
+            least = width - head.char_count() - tail.char_count()
+        out = ""
+        i = 0
+        while i < n or out.char_count() < least:
+            if i > 0 and i % every == 0:
+                out = sep + out
+            if i < n:
+                out = whole.slice_clamped(n - 1 - i, n - i, None) + out
+            else:
+                out = "0" + out
+            i += 1
+        body = out + tail
+    gap = width - head.char_count() - body.char_count()
+    if gap <= 0:
+        return head + body
+    if align == 3:
+        return head + fill * gap + body
+    left = 0
+    if align == 1:
+        left = gap
+    elif align == 2:
+        left = gap // 2
+    return fill * left + head + body + fill * (gap - left)
+
+@since("1.0")
+pub def fmt_radix(s: str, base: int, upper: bool) -> str:
+    """The decimal integer text `s` in base `base` (2, 8 or 16), its sign kept: the `x`, `X`, `b`
+    and `o` types (R1029). Any integer type's text converts, so the width of the type does not
+    matter."""
+    head = ""
+    body = s.copy()
+    if s.startswith("-"):
+        head = "-"
+        body = s.slice_clamped(1, None, None)
+    digits = "0123456789abcdef"
+    if upper:
+        digits = "0123456789ABCDEF"
+    dec: list[int] = []
+    n = body.char_count()
     i = 0
     while i < n:
-        if i > 0 and (n - i) % 3 == 0:
-            out = out + ","
-        out = out + whole.slice_clamped(i, i + 1, None)
+        dec.append(digits.find(body.slice_clamped(i, i + 1, None)))
         i += 1
-    return head + out + sep + frac
+    out = ""
+    while True:
+        rem = 0
+        rest: list[int] = []
+        for d in dec:
+            cur = rem * 10 + d
+            if len(rest) > 0 or cur // base > 0:
+                rest.append(cur // base)
+            rem = cur % base
+        out = digits.slice_clamped(rem, rem + 1, None) + out
+        dec = rest
+        if len(dec) == 0:
+            break
+    return head + out
 
 # select (15.3): the index of the first ready arm in source order. A channel arm is its end's
 # `select_key`; a timer arm is -1 and takes the next reading of `at`.

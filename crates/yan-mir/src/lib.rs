@@ -404,6 +404,8 @@ pub enum RtFn {
     StrRepeat,
     /// `(f64, i64) -> Str`: fixed-point text with `n` digits after the point.
     ShowFixed,
+    /// `(f64, i64, i64) -> Str`: a float under a format spec's precision and type (R1029).
+    ShowFloat,
     /// `(str) -> int`, extended grapheme clusters.
     GraphemeCount,
     /// `(seed, algorithm tag) -> handler`: a `seeded` generator, as an index in `yan_rt::rand`.
@@ -916,6 +918,7 @@ impl RtFn {
                 | StrEq
                 | StrRepeat
                 | ShowFixed
+                | ShowFloat
                 | GraphemeCount
                 | StrPartition
                 | CharCount
@@ -1086,6 +1089,7 @@ impl RtFn {
                 | RtFn::ShowU64
                 | RtFn::ShowF64
                 | RtFn::ShowFixed
+                | RtFn::ShowFloat
                 | RtFn::ShowBool
                 | RtFn::Repr
                 | RtFn::ListSliceExact

@@ -148,3 +148,4 @@ conformance case in the same PR set.
 | [0137](0137-checking-attributes-on-a-sub.md) | Checking attributes on a `sub` of an impl | accepted | R1260, R1261 |
 | [0141](0141-nat-parameter-of-a-function-in-types.md) | A function's `Nat` parameter in its types | accepted | R1270 |
 | [0142](0142-info-of-a-std-trait.md) | `info` of a std trait handle | accepted | R1271 |
+| [0149](0149-format-types.md) | The rest of the format mini-language: float and radix types, `#`, `z`, `_`, zero fill with groups | accepted | R1283 to R1285 |

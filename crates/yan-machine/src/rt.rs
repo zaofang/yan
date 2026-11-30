@@ -612,6 +612,11 @@ impl Machine<'_> {
                 a[0].float(),
                 a[1].int().max(0) as usize,
             )))),
+            RtFn::ShowFloat => Val::I(i128::from(self.new_str(&yan_rt::fmt::float_form(
+                a[0].float(),
+                a[1].int() as i64,
+                a[2].int() as i64,
+            )))),
             RtFn::StrRepeat => {
                 let r = self.str_of(a[0].addr())?.repeat(a[1].int().max(0) as usize);
                 Val::I(i128::from(self.new_str(&r)))
