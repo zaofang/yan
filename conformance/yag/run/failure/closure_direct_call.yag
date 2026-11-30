@@ -1,0 +1,43 @@
+# spec: 4.6
+# rows: R1187, R1188
+# note: a direct call of a failing closure bound by `let` takes `else`, a `Result` binding and `?` (RFC 0109)
+# stdout:
+# 4
+# -2
+# kept 4
+# kept bad -2
+# 7
+# -3
+
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def handled(x: int) -> int:
+    f: Callable[[int], int] = lambda v: check(v)?
+    return f(x) else e -> e.code
+
+def kept(x: int) -> str:
+    f: Callable[[int], int] = lambda v: check(v)?
+    r: Result[int, Bad] = f(x)
+    match r:
+        case Ok(value=v):
+            return f"kept {v}"
+        case Err(error=e):
+            return f"kept bad {e.code}"
+
+def through(x: int) -> int fail Bad:
+    f: Callable[[int], int] = lambda v: check(v)?
+    return f(x)? + 3
+
+pub def main() uses io:
+    io.print(handled(4))
+    io.print(handled(-2))
+    io.print(kept(4))
+    io.print(kept(-2))
+    io.print(through(4) else e -> e.code)
+    io.print(through(-3) else e -> e.code)

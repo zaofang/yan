@@ -523,6 +523,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1184 | a `derived` definition may use `info(Self)`, a reflecting `#for`, `x.(f)`, `#if` and `#expr`, evaluated once per deriving type under the stage-0 limits of that type before the impl is checked; an error in the expanded body is reported at the `@derive` argument, or the attribute application for `derived_impl`, with the position in the block as a label, and a field type that does not satisfy the body at the field's type annotation (RFC 0106 D4) | 10.4 |
 | R1185 | reflection in a `derived` body has the access of the module of the type that carries `@derive`, also through `derived_impl`, and names in the body resolve in the trait's module (RFC 0106 D5) | 10.4 |
 | R1186 | the std derivable traits keep their toolchain derives, which a later rewrite as `derived` blocks must not change; deriving a trait with no `derived` block, or an auto trait, stays E269; Yan Core and Yan write `derived` blocks and Yan Agent only applies derives (RFC 0106 D6) | 10.4 |
+| R1187 | a direct call of a closure bound by `let` that fails is a fallible call: `?`, `else`, `else e -> h`, `try` and a `Result` binding apply with the injection and `From` rules of a named `fail`, a bare call is E315; R1173 is the same rule seen from the higher-order call (RFC 0109 D1, D3, #2067 item 3) | 4.6, 14.1 |
+| R1188 | the failure of a closure value is the `fail` written on the closure, else the members its `?` and `fail` raise, fixed at the closure and never taken from the caller (RFC 0109 D2, #2067 item 1) | 4.6 |
 
 <!-- /rows -->
 
