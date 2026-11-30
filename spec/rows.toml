@@ -2833,6 +2833,6 @@ topic = "in Yan Agent a method of an impl takes attributes on the lines above it
 sections = "10.2"
 
 [[entry]]
-rows = "R1245"
+rows = "R1275"
 topic = "a byte string literal `b\"...\"` holds printable ASCII and the escapes `\\xNN`, `\\n`, `\\t`, `\\r`, `\\\\`, `\\\"` and `\\'`, one byte each; any other character or escape is E100; `show(b)` reads back as the same bytes (#2198)"
 sections = "13.1, 15.1, 17.3"
