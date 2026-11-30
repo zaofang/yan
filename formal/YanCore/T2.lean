@@ -1769,4 +1769,203 @@ theorem loopStep_bec (h : BecOk p io r) (l : String) : BecOk p io (loopStep l r)
     | cont l' => simp only [loopHandler] at e; split at e <;> cases e
     | _ => simp only [loopHandler, throw_apply] at e; cases e <;> exact h _ _ _ rfl
 
+/-! ## The simulation: what each judgment promises -/
+
+def OSigRel : Option Sig → Option Sig → Prop
+  | none, none => True
+  | some e, some e' => SigRel e e'
+  | _, _ => False
+
+def OStrong : Option Sig → Prop
+  | none => True
+  | some e => e.weak = false
+
+def MInvoke (p : Prog) (saved : Env) (f : Fn) (args : List Value) (st : St)
+    (r : Res (Value × List (Option Value))) : Prop :=
+  ∀ tgt G, Good p → f.clean p = true → TgtOk f args tgt G → Clean G → st.out = G.out →
+    ∃ r', Ref.InvokeLoop p tgt f args G r' ∧ CallRel saved tgt G r r'
+
+def MAfter (p : Prog) (saved : Env) (f : Fn) (sig : Option Sig) (st : St)
+    (r : Res (Value × List (Option Value))) : Prop :=
+  ∀ tgt G0 G sig', Good p → f.clean p = true →
+    All2 (fun (q : Param) (t : Option String) => t.isSome → q.conv = .inout) f.params tgt →
+    (tgt.filterMap id).Nodup → OSigRel sig sig' → st.out = G.out →
+    (OStrong sig → Rel p (frameRen f tgt G0.next) st G ∧ Frame f tgt G0 G) →
+    (∀ g ga, sig = some (.become g ga) → BecOk p f.inouts (.err (.become g ga) st : Res Unit)) →
+    ∃ r', Ref.AfterBody p tgt f (frameRen f tgt G0.next) sig' G r' ∧ CallRel saved tgt G0 r r'
+
+def MCheck (p : Prog) (st : St) (rs : List Rhs) (r : Res Unit) : Prop :=
+  ∀ ρ G, Good p → Rel p ρ st G → rs.all (Rhs.clean p) = true →
+    ∃ r', Ref.CheckAll p G (rs.map (Rhs.ren p ρ)) r' ∧ Sim p ρ G r r'
+
+def MCall (p : Prog) (st : St) (c : Call) (r : Res Value) : Prop :=
+  ∀ ρ G, Good p → Rel p ρ st G → c.clean p = true →
+    ∃ r', Ref.CallFn p G (Call.ren p ρ c) r' ∧ Sim p ρ G r r' ∧ NoBec r
+
+def MRhs (p : Prog) (st : St) (rhs : Rhs) (r : Res Value) : Prop :=
+  ∀ ρ G, Good p → Rel p ρ st G → rhs.clean p = true →
+    ∃ r', Ref.EvalRhs p G (Rhs.ren p ρ rhs) r' ∧ Sim p ρ G r r' ∧ NoBec r
+
+def MBlock (p : Prog) (st : St) (b : Block) (r : Res Unit) : Prop :=
+  ∀ ρ G io, Good p → Rel p ρ st G → Block.clean p io b = true →
+    ∃ r', Ref.ExecBlock p G (Block.ren p ρ b) r' ∧ Sim p ρ G r r' ∧ BecOk p io r
+
+def MSeq (p : Prog) (jps : List (String × (List String × Block))) (st : St) (ss : List Stmt)
+    (r : Res Unit) : Prop :=
+  ∀ ρ G io, Good p → Rel p ρ st G → Block.clean p io ss = true → JpsOk p io jps →
+    ∃ r', Ref.ExecSeq p (jpsRen p ρ jps) G (Block.ren p ρ ss) r' ∧ Sim p ρ G r r' ∧ BecOk p io r
+
+def MJp (p : Prog) (jps : List (String × (List String × Block))) (st : St) (k : String)
+    (args : List Value) (r : Res Unit) : Prop :=
+  ∀ ρ G io, Good p → Rel p ρ st G → JpsOk p io jps →
+    ∃ r', Ref.RunJp p (jpsRen p ρ jps) G k args r' ∧ Sim p ρ G r r' ∧ BecOk p io r
+
+def MStmt (p : Prog) (st : St) (s : Stmt) (r : Res Unit) : Prop :=
+  ∀ ρ G io, Good p → Rel p ρ st G → Stmt.clean p io s = true →
+    ∃ r', Ref.ExecStmt p G (Stmt.ren p ρ s) r' ∧ Sim p ρ G r r' ∧ BecOk p io r
+
+def MLoop (p : Prog) (st : St) (l : String) (body : Block) (r : Res Unit) : Prop :=
+  ∀ ρ G io, Good p → Rel p ρ st G → Block.clean p io body = true →
+    ∃ r', Ref.LoopIter p G l (Block.ren p ρ body) r' ∧ Sim p ρ G r r' ∧ BecOk p io r
+
+def MPar (p : Prog) (st : St) (bs : List Block) (r : Res Unit) : Prop :=
+  ∀ ρ G io, Good p → Rel p ρ st G → Stmt.cleanBranches p io bs = true →
+    ∃ r', Ref.ExecPar p G (Stmt.renBranches p ρ bs) r' ∧ Sim p ρ G r r' ∧ BecOk p io r
+
+/-! ## The simulation: contracts -/
+
+theorem sim_checkAll_nil : MCheck p st [] (.ok () st) := fun _ G _ h _ =>
+  ⟨_, .nil, Sim.ok h Mono.refl⟩
+
+theorem sim_checkAll_err (_ : YanCore.EvalRhs p st r (.err e s)) (ih : MRhs p st r (.err e s)) :
+    MCheck p st (r :: rs) (.err e s) := fun ρ G hp h hc => by
+  simp only [List.all_cons, Bool.and_eq_true] at hc
+  obtain ⟨r', h1, hs, -⟩ := ih ρ G hp h hc.1
+  cases r' with
+  | ok => exact hs.1.elim
+  | err => exact ⟨_, .err h1, hs⟩
+
+theorem sim_checkAll_notBool (_ : YanCore.EvalRhs p st r (.ok v s)) (h2 : asBool v s = .err e s')
+    (ih : MRhs p st r (.ok v s)) : MCheck p st (r :: rs) (.err e s') := fun ρ G hp h hc => by
+  simp only [List.all_cons, Bool.and_eq_true] at hc
+  obtain ⟨r', h1, hs, -⟩ := ih ρ G hp h hc.1
+  cases r' with
+  | err => exact hs.1.elim
+  | ok v' t =>
+    obtain ⟨⟨rfl, hr⟩, hm⟩ := hs
+    rcases asBool_ro (st := s) (G := t) v with ⟨b, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h2
+    · cases h2
+    · cases h2
+      exact ⟨_, .notBool h1 e2, Sim.weakErr rfl ⟨w', rfl⟩ hr.out⟩
+
+theorem sim_checkAll_false (_ : YanCore.EvalRhs p st r (.ok v s)) (h2 : asBool v s = .ok false s')
+    (ih : MRhs p st r (.ok v s)) : MCheck p st (r :: rs) (.err (.panic "contract") s') := fun ρ G hp h hc => by
+  simp only [List.all_cons, Bool.and_eq_true] at hc
+  obtain ⟨r', h1, hs, -⟩ := ih ρ G hp h hc.1
+  cases r' with
+  | err => exact hs.1.elim
+  | ok v' t =>
+    obtain ⟨⟨rfl, hr⟩, hm⟩ := hs
+    rcases asBool_ro (st := s) (G := t) v with ⟨b, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h2
+    · cases h2
+      exact ⟨_, .false_ h1 e2, Sim.panic hr.out⟩
+    · cases h2
+
+theorem sim_checkAll_true (_ : YanCore.EvalRhs p st r (.ok v s)) (h2 : asBool v s = .ok true s')
+    (_ : YanCore.CheckAll p s' rs r') (ih1 : MRhs p st r (.ok v s)) (ih2 : MCheck p s' rs r') :
+    MCheck p st (r :: rs) r' := fun ρ G hp h hc => by
+  simp only [List.all_cons, Bool.and_eq_true] at hc
+  obtain ⟨r1, h1, hs, -⟩ := ih1 ρ G hp h hc.1
+  cases r1 with
+  | err => exact hs.1.elim
+  | ok v' t =>
+    obtain ⟨⟨rfl, hr⟩, hm⟩ := hs
+    rcases asBool_ro (st := s) (G := t) v with ⟨b, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h2
+    · cases h2
+      obtain ⟨r2, h3, hs2⟩ := ih2 ρ t hp hr hc.2
+      exact ⟨_, .true_ h1 e2 h3, hs2.mono (hm trivial)⟩
+    · cases h2
+
+/-! ## The simulation: right-hand sides and calls -/
+
+theorem sim_evalRhs_call (_ : YanCore.CallFn p st c r) (ih : MCall p st c r) : MRhs p st (.call c) r :=
+  fun ρ G hp h hc => let ⟨r', h1, hs, hn⟩ := ih ρ G hp h hc; ⟨r', .call h1, hs, hn⟩
+
+theorem sim_evalRhs_prop (_ : YanCore.CallFn p st c r) (ih : MCall p st c r) : MRhs p st (.prop c) r :=
+  fun ρ G hp h hc => let ⟨r', h1, hs, hn⟩ := ih ρ G hp h hc; ⟨r', .prop h1, hs, hn⟩
+
+theorem sim_evalRhs_try (_ : YanCore.CallFn p st c r) (ih : MCall p st c r) :
+    MRhs p st (.try_ c) ((r.map tryOk).catch tryHandler) := fun ρ G hp h hc => by
+  obtain ⟨r', h1, hs, hn⟩ := ih ρ G hp h hc
+  refine ⟨_, .try_ h1, try_sim hs, fun g a s e => ?_⟩
+  cases r with
+  | ok => cases e
+  | err e' s' =>
+    simp only [Res.map, Res.catch] at e
+    cases e' with
+    | fail => cases e
+    | become g' a' => exact hn g' a' s' rfl
+    | _ => simp only [tryHandler, throw_apply] at e; cases e
+
+theorem sim_evalRhs_simple (hc : rhs.calls = false) : MRhs p st rhs (simpleRhs p rhs st) :=
+  fun ρ G hp h _ => by
+    have ho := simpleRhs_ren hp h rhs hc
+    exact ⟨_, .simple ((calls_ren rhs).trans hc), ho.sim h, ho.noBec⟩
+
+theorem sim_callFn_argsErr (h1 : evalArgs p c.args st = .err e s) : MCall p st c (.err e s) :=
+  fun ρ G hp h _ => by
+    rcases evalArgs_ren hp h c.args with ⟨v, e1, -⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h1
+    · cases h1
+    · cases h1
+      exact ⟨_, .argsErr e2, Sim.weakErr rfl ⟨w', rfl⟩ h.out, fun _ _ _ e => by cases e⟩
+
+theorem sim_callFn_builtin (h1 : evalArgs p c.args st = .ok vs s) (h2 : builtin c vs = some act) :
+    MCall p st c (act s) := fun ρ G hp h _ => by
+  rcases evalArgs_ren hp h c.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h1
+  · cases h1
+    have hm := builtin_outOnly h2
+    exact ⟨_, .builtin e2 h2, hm.sim h, hm.noBec _⟩
+  · cases h1
+
+theorem sim_callFn_unknown (h1 : evalArgs p c.args st = .ok vs s) (h2 : builtin c vs = none)
+    (h3 : p.fns[c.callee]? = none) :
+    MCall p st c (.err (.unsupported s!"call to `{c.callee}`") s) := fun ρ G hp h _ => by
+  rcases evalArgs_ren hp h c.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h1
+  · cases h1
+    exact ⟨_, .unknown e2 h2 h3, Sim.weakErr rfl ⟨_, rfl⟩ h.out, fun _ _ _ e => by cases e⟩
+  · cases h1
+
+theorem CallRel.noBec (h : CallRel saved tgt G r r') : NoBec r := fun g a s e => by
+  subst e
+  cases r' with
+  | ok => exact h.elim
+  | err e' G' =>
+    obtain ⟨-, h⟩ := h
+    simp only [Sig.weak, if_neg (by simp : ¬(false = true))] at h
+    obtain ⟨_, _, e, -⟩ := h; cases e
+
+theorem callRes_noBec (h : NoBec r) : NoBec (r.catchThen (failHandler c f) (callRet c)) := by
+  intro g a s e
+  cases r with
+  | ok b s' =>
+    simp only [Res.catchThen, callRet, bind_apply, writeBack_eq, pure_apply] at e; cases e
+  | err e' s' =>
+    simp only [Res.catchThen] at e
+    unfold failHandler at e
+    split at e
+    · simp only [bind_apply, writeBack_eq, throw_apply, Res.andThen] at e; cases e
+    · simp only [throw_apply, Res.andThen] at e
+      cases e; exact h _ _ _ rfl
+
+theorem sim_callFn_fn (h1 : evalArgs p c.args st = .ok vs s) (h2 : builtin c vs = none)
+    (h3 : p.fns[c.callee]? = some f) (_ : YanCore.InvokeLoop p s.env f vs s r)
+    (ih : MInvoke p s.env f vs s r) :
+    MCall p st c (r.catchThen (failHandler c f) (callRet c)) := fun ρ G hp h hc => by
+  rcases evalArgs_ren hp h c.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h1
+  · cases h1
+    obtain ⟨r', h4, hr⟩ := ih _ G hp (hp.fns _ _ h3) (tgtOk_call hp h hc h3 e1) h.inv.clean h.out
+    refine ⟨r', .fn e2 h2 h3 (by rw [targets_eq hp hc h3]; exact h4), call_sim hp h hc h3 hr,
+      callRes_noBec hr.noBec⟩
+  · cases h1
+
 end YanCore.Ref
