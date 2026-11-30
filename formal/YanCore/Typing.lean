@@ -15,6 +15,8 @@ Restrictions beyond 3.5, each a choice of this model:
 - a function whose return type is not `Unit` has a `ret`, `fail`, `become` or `unreachable`
   among the top-level statements of its body;
 - `become` needs a callee with the same parameters and return type;
+- a `become` passes the function's own `inout` parameters in place, at the same positions;
+- a variable a function binds, or passes `inout`, is not the name of a nullary variant;
 - the one capability type is `Io` and the string type is `Str`.
 
 `YanCore.Safety` proves T1: a run of a well-typed module ends normally, fails or panics. -/
