@@ -2412,6 +2412,7 @@ dependencies = [
  "object",
  "yan-core",
  "yan-db",
+ "yan-diag",
  "yan-ide",
  "yan-interp",
  "yan-mir",

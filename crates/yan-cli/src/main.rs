@@ -1345,16 +1345,8 @@ fn run_program(
             ExitCode::from(status as u8)
         }
         Err(Stop::Panic(p)) => {
-            let file_of = |item: &str| {
-                files
-                    .iter()
-                    .filter(|(m, _)| {
-                        item.strip_prefix(m.as_str())
-                            .is_some_and(|r| r.starts_with('.'))
-                    })
-                    .max_by_key(|(m, _)| m.len())
-                    .map(|(_, f)| f.display().to_string())
-            };
+            let file_of =
+                |item: &str| yan_db::file_of_item(&files, item).map(|f| f.display().to_string());
             eprintln!("{}", p.render_in(&file.display().to_string(), &file_of));
             ExitCode::from(yan_rt::abi::panic_exit(&p.kind) as u8)
         }
