@@ -1265,6 +1265,10 @@ fn run_program(
     ub: Option<UbRun>,
     record: Option<&Path>,
 ) -> ExitCode {
+    let files = db
+        .open(file)
+        .map(|f| yan_db::module_files(&db, f))
+        .unwrap_or_default();
     let module = match checked(&mut db, file) {
         Ok(m) => m,
         Err(code) => return code,
@@ -1341,7 +1345,17 @@ fn run_program(
             ExitCode::from(status as u8)
         }
         Err(Stop::Panic(p)) => {
-            eprintln!("{}", p.render(&file.display().to_string()));
+            let file_of = |item: &str| {
+                files
+                    .iter()
+                    .filter(|(m, _)| {
+                        item.strip_prefix(m.as_str())
+                            .is_some_and(|r| r.starts_with('.'))
+                    })
+                    .max_by_key(|(m, _)| m.len())
+                    .map(|(_, f)| f.display().to_string())
+            };
+            eprintln!("{}", p.render_in(&file.display().to_string(), &file_of));
             ExitCode::from(yan_rt::abi::panic_exit(&p.kind) as u8)
         }
         Err(Stop::Unsupported(what)) => tool_failure(&format!("not supported yet: {what}")),

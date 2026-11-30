@@ -9,9 +9,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use yan_diag::Span;
 use yan_hir as j;
 
-/// Spans of pulled items are moved this many lines down, so a diagnostic about a copied item, which
-/// its own module's check already reported, is told apart from the module's own and dropped.
-pub const PULLED: u32 = 10_000_000;
+/// A diagnostic about a copied item, which its own module's check already reported, is told apart
+/// from the module's own by its span being `PULLED` lines down, and dropped.
+pub use yan_diag::PULLED;
 
 /// The package as one module sees it: its sibling modules by dotted path, and their HIR on demand.
 pub struct PackageEnv<'a> {

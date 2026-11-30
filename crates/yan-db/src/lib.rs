@@ -443,6 +443,14 @@ pub fn dependency_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
         .collect()
 }
 
+/// The modules `file` can name, by dotted path, with the file of each: the paths in a trace through
+/// an item copied from another module.
+pub fn module_files(db: &dyn Db, file: SourceFile) -> Vec<(String, PathBuf)> {
+    let packages = PackageGraph::get(db).packages(db);
+    let path = file.path(db);
+    owner(packages, path).map_or_else(Vec::new, |p| visible_modules(packages, p, path))
+}
+
 /// `file` and every module of any package it names, directly or through each other.
 pub(crate) fn linked_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
     let packages = PackageGraph::get(db).packages(db);

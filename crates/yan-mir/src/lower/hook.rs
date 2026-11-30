@@ -51,6 +51,10 @@ enum Res {
     Zone,
     /// `proc.run`: `Ok` as the `Output`, `Err` as the `ProcError`.
     Proc,
+    /// `cluster.self_node`: a `Node` is its id block.
+    Node,
+    /// `cluster.nodes`: the id blocks, in view order.
+    NodeList,
 }
 
 /// Operations that carry their own hook (`metrics.*`, `rand.next_u64`).
@@ -85,6 +89,8 @@ fn table(id: registry::Id) -> Option<(&'static [Arg], Res)> {
         id::STD_LOG_SPAN => (&[Str, StrPairs], Res::Handler),
         id::STD_CRYPTO_RAND_RANDOM_BYTES => (&[Int], Res::Bytes),
         id::STD_PROC_RUN => (&[Command], Res::Proc),
+        id::STD_CLUSTER_SELF_NODE => (&[], Res::Node),
+        id::STD_CLUSTER_NODES => (&[], Res::NodeList),
         id::STD_ENV_ARGS => (&[], Res::StrList),
         id::STD_ENV_VARS => (&[], Res::StrDict),
         id::STD_TIME_NOW => (&[], Res::Instant),
@@ -305,6 +311,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             Res::StrList | Res::StrDict => {
                 word(self, Ty::Ptr, if res == Res::StrList { 7 } else { 8 })
             }
+            Res::Node => word(self, Ty::Ptr, 15),
+            Res::NodeList => word(self, Ty::Ptr, 16),
             Res::Sleep => {
                 let Some(dst) = dst else {
                     return unsupported("a replayed sleep without a result");
@@ -459,6 +467,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Operand::Local(d.locals[0]),
                 zero,
             ),
+            (Res::Node, Some(d)) => (15, Operand::Local(d.locals[0]), zero),
+            (Res::NodeList, Some(d)) => (16, Operand::Local(d.locals[0]), zero),
             (Res::Sleep, Some(d)) => {
                 // A sleep cut short by a deadline has no recorded form: it refuses.
                 let (tag, _, _) = d.shape.variant("Ok").expect("a variant of the sum");

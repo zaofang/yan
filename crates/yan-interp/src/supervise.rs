@@ -114,6 +114,12 @@ pub(crate) fn begin(it: &mut Interp, spec: &Value, base: usize) -> R<()> {
         it.sups.open.push((it.sups.all.len() - 1, base));
         return Ok(());
     }
+    // `with cluster = replay(t)`: a scope with no nodes, whose operations replay from the trace.
+    if matches!(spec, Value::Data { name, .. } if name == "ReplayHandler") {
+        it.sups.all.push(Sup::root());
+        it.sups.open.push((it.sups.all.len() - 1, base));
+        return Ok(());
+    }
     let Value::Data { fields, .. } = spec else {
         return bad_args(STD_ACTOR_ONE_FOR_ONE);
     };
