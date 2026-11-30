@@ -9,6 +9,7 @@ pub mod own;
 mod post;
 #[cfg(test)]
 mod release_tests;
+mod widen;
 
 pub use flags::drop_flags;
 pub use post::check_optimized;
@@ -383,12 +384,28 @@ struct Globals<'m> {
     /// The module's traits, by name.
     traits: HashMap<String, &'m Trait>,
     decls: HashMap<String, yan_core::facts::Decl>,
+    /// Records marked `@newtype`: one `value` field over the base type.
+    newtypes: HashSet<String>,
 }
 
 impl<'m> Globals<'m> {
     /// A record's, sum's or newtype's declaration, for the structural facts (6.4).
     fn decl(&self, name: &str) -> Option<yan_core::facts::Decl> {
         self.decls.get(name).cloned()
+    }
+
+    /// The base type of newtype `n` at its arguments.
+    fn newtype_base(&self, n: &Named) -> Option<Type> {
+        let name = n.path.join(".");
+        match self.decls.get(&name)?.at(&n.args) {
+            yan_core::facts::Body::Newtype(t) => Some(t),
+            yan_core::facts::Body::Record(mut fs)
+                if fs.len() == 1 && self.newtypes.contains(&name) =>
+            {
+                Some(fs.remove(0).1)
+            }
+            _ => None,
+        }
     }
 
     fn new(m: &'m Module) -> Self {
@@ -407,6 +424,7 @@ impl<'m> Globals<'m> {
             other_fns: HashSet::new(),
             traits: HashMap::new(),
             decls: yan_core::facts::decls(&m.items),
+            newtypes: HashSet::new(),
         };
         for it in yan_core::prelude::items().iter().chain(&m.items) {
             let linear = it.attrs.iter().any(|a| a.name == "linear");
@@ -422,6 +440,9 @@ impl<'m> Globals<'m> {
                     let name = r.path.join(".");
                     if linear {
                         g.linear.insert(name.clone());
+                    }
+                    if it.attrs.iter().any(|a| a.name == "newtype") {
+                        g.newtypes.insert(name.clone());
                     }
                     g.records.insert(name, r);
                 }
@@ -1287,10 +1308,17 @@ impl<'g, 'm> Cx<'g, 'm> {
                     _ => Vec::new(),
                 };
                 let closure_traits = self.closure_traits(rhs);
+                let widened = match rhs {
+                    Rhs::Widen { place, .. } => Some(self.place_ty(place)),
+                    _ => None,
+                };
                 let got = self.rhs(rhs, *rhs_span);
                 self.compatible(ty, got, *rhs_span);
                 if matches!(rhs, Rhs::Dyn { .. }) {
                     self.dyn_target(ty, *rhs_span);
+                }
+                if let Some(Some(src)) = widened {
+                    self.widen_target(&src, ty, *rhs_span);
                 }
                 self.consume(&s.kind, s.span);
                 match (rhs, pat) {
@@ -1647,6 +1675,19 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
+    /// E201 unless `decl` is `src` with some newtypes replaced by their base types.
+    fn widen_target(&mut self, src: &Type, decl: &Type, at: Span) {
+        let g = self.g;
+        if !widen::widens(src, decl, &|n| g.newtype_base(n)) {
+            let (s, d) = (type_text(src).to_string(), type_text(decl).to_string());
+            self.err(
+                "E201",
+                at,
+                yan_diag::message("E201.widen_not_newtype", &[("s", &s), ("d", &d)]),
+            );
+        }
+    }
+
     fn compatible(&mut self, decl: &Type, got: Option<String>, at: Span) {
         let (Type::Named(_), Some(got)) = (decl, got) else {
             return;
@@ -1873,6 +1914,11 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             // The `let` declares the `dyn` type (R1004); `dyn_target` checks it.
             Rhs::Dyn { copy, place } => {
+                self.place(place, if *copy { How::Read } else { How::Move });
+                None
+            }
+            // The `let` declares the widened type; `widen_target` checks it.
+            Rhs::Widen { copy, place } => {
                 self.place(place, if *copy { How::Read } else { How::Move });
                 None
             }

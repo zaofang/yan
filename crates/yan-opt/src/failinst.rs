@@ -328,9 +328,11 @@ impl<'p, 'a> Walk<'p, 'a> {
                 fields.iter().try_for_each(|(_, a)| self.stays(a))?
             }
             Rhs::Ctor(Ctor::Tuple(xs)) => xs.iter().try_for_each(|a| self.stays(a))?,
-            Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) | Rhs::Dyn { place: p, .. } => {
-                self.stays_name(&p.root)?
-            }
+            Rhs::Proj(p)
+            | Rhs::Copy(p)
+            | Rhs::Move(p)
+            | Rhs::Dyn { place: p, .. }
+            | Rhs::Widen { place: p, .. } => self.stays_name(&p.root)?,
             Rhs::Rest { .. } => {}
         }
         Ok(())
