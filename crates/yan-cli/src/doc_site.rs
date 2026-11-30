@@ -17,6 +17,13 @@ pub struct Guide {
     pub text: String,
 }
 
+impl Guide {
+    /// The page without its front matter.
+    pub fn body(&self) -> &str {
+        front_matter(&self.text).map_or(&self.text, |(_, rest)| rest)
+    }
+}
+
 /// The guide pages in `dir`: `index` first, then the pages in the order `index.md` links them,
 /// then the rest by name.
 pub fn guides(dir: &Path) -> Result<Vec<Guide>, String> {
@@ -35,20 +42,36 @@ pub fn guides(dir: &Path) -> Result<Vec<Guide>, String> {
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let title = title(&text).unwrap_or_else(|| stem.clone());
-        pages.push(Guide { stem, title, text });
+        let mut page = Guide {
+            stem,
+            title: String::new(),
+            text,
+        };
+        page.title = title(page.body()).unwrap_or_else(|| page.stem.clone());
+        pages.push(page);
     }
     pages.sort_by(|a, b| a.stem.cmp(&b.stem));
     let order: Vec<String> = pages
         .iter()
         .find(|p| p.stem == "index")
-        .map(|p| linked(&p.text))
+        .map(|p| linked(p.body()))
         .unwrap_or_default();
     pages.sort_by_key(|p| {
         let at = order.iter().position(|s| *s == p.stem);
         (p.stem != "index", at.unwrap_or(usize::MAX))
     });
     Ok(pages)
+}
+
+/// The front matter of a guide page (R316): the lines between a first line `---` and the next
+/// `---` line, and the page after it.
+pub fn front_matter(page: &str) -> Option<(&str, &str)> {
+    let rest = page.strip_prefix("---\n")?;
+    let end = rest
+        .find("\n---\n")
+        .map(|e| (e, e + 5))
+        .or_else(|| rest.strip_suffix("\n---").map(|r| (r.len(), rest.len())))?;
+    Some((&rest[..end.0], &rest[end.1..]))
 }
 
 /// The text of the first level-1 heading.
@@ -121,7 +144,7 @@ pub fn write(modules: &[ModuleDocs], guides: &[Guide], out: &Path) -> Result<(),
         ("index.html".into(), package_page(&shown, guides, &targets)),
     ];
     for g in guides.iter().filter(|g| g.stem != "index") {
-        let body = markdown(&g.text, "", &targets);
+        let body = markdown(g.body(), "", &targets);
         files.push((guide_page(&g.stem), shell(&g.title, &body)));
     }
     for m in &shown {
@@ -186,7 +209,7 @@ fn package_page(
     caps.sort_unstable();
     caps.dedup();
     let mut body = match guides.iter().find(|g| g.stem == "index") {
-        Some(g) => markdown(&g.text, "", targets),
+        Some(g) => markdown(g.body(), "", targets),
         None => String::from("<h1>Package</h1>\n"),
     };
     let rest: Vec<&Guide> = guides.iter().filter(|g| g.stem != "index").collect();
@@ -474,6 +497,13 @@ fn escape(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn front_matter_is_read_and_left_out_of_the_page() {
+        let (fm, rest) = super::front_matter("---\nuses: io\n---\n# T\n").unwrap();
+        assert_eq!((fm, rest), ("uses: io", "# T\n"));
+        assert!(super::front_matter("# T\n---\n").is_none());
+    }
+
     use super::*;
 
     #[test]
