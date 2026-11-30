@@ -923,6 +923,14 @@ mod selftest {
     }
 
     #[test]
+    fn a_uses_section_may_be_a_block() {
+        let src = "def f() uses io, log:\n    \"\"\"Does f.\n\n    Uses:\n        io, log\n    \"\"\"\n    pass\n";
+        assert!(!codes("t.yag", src).contains(&"W832".to_owned()));
+        let wrong = src.replace("        io, log", "        io");
+        assert_eq!(codes("t.yag", &wrong), ["W832"]);
+    }
+
+    #[test]
     fn missing_sub_item_docs_are_opt_in() {
         let dir = std::env::temp_dir().join(format!("yan-w861-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

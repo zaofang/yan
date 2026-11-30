@@ -297,7 +297,7 @@ fn item_hover(it: &yan_hir::Item, span: Span, s: Surface, src: &str) -> Hover {
         } else {
             sec.entries
                 .iter()
-                .map(|(n, t)| format!("- `{n}`: {t}"))
+                .map(|e| format!("- `{}`: {}", e.name, e.text))
                 .collect::<Vec<_>>()
                 .join("\n")
         };
