@@ -242,6 +242,7 @@ pub(crate) fn lower(g: &Globals, x: &j::Extern, cx: &mut Cx) -> R<y::Extern> {
                             name: p.name.clone(),
                             escaping: c == j::Callback::Escaping,
                             ty: y::FnType {
+                                par: false,
                                 params: ps.iter().map(|t| (y::Conv::Let, t.core())).collect(),
                                 ret: Box::new(r.core()),
                                 uses: None,

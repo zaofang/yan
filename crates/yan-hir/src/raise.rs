@@ -925,7 +925,7 @@ fn ty(t: &y::Type) -> R<Type> {
                 .collect::<R<_>>()?,
         },
         y::Type::Fn(f) => Type::Callable {
-            par: false,
+            par: f.par,
             params: f.params.iter().map(|(_, t)| ty(t)).collect::<R<_>>()?,
             ret: Box::new(ty(&f.ret)?),
             fail: Vec::new(),

@@ -228,7 +228,8 @@ impl Ty {
                 path: t.split('.').map(str::to_owned).collect(),
                 args: ts.iter().map(Ty::targ).collect(),
             }),
-            Ty::Fn(_, ps, r) => y::Type::Fn(y::FnType {
+            Ty::Fn(par, ps, r) => y::Type::Fn(y::FnType {
+                par: *par,
                 params: ps.iter().map(|t| (y::Conv::Let, t.core())).collect(),
                 ret: Box::new(r.core()),
                 uses: None,

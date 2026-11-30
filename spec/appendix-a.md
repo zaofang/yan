@@ -597,6 +597,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1264 | A refined type erases to its base: a value of `{x: T | p}` is accepted where `T` is expected, `T` enters the refinement only through the R340 check, and only the outermost refinement erases (RFC 0134 D1, #2209) | 3.5 |
 | R1265 | Every type parameter is invariant, `Fn` parameter and result types included: `list[Pos]` is not a `list[int]` (E201); no declaration-site variance (RFC 0134 D2) | 3.5, 10.1 |
 | R1266 | `widen(x)` converts a value whose type differs from the expected one only where a newtype or refined type stands for its base, at any depth, at no run-time cost; it consumes `x`, needs the newtype's `value` visible (else E201), and E201 proposes it (RFC 0134 D3) | 10.1 |
+| R1272 | a Yan Core function type may be `par Fn(...)`: a `par Fn` is accepted where an `Fn` of the same shape is, not the reverse, and the prefix is part of the canonical text and hash (RFC 0145 D1) | 3.5, 4.6 |
+| R1273 | R436 is checked at the argument: a closure, or a binding of one, passed to a `par` parameter is E417 when a capture is not Sync and E709 when a capture is not Freeze and the caller lacks `uses nondet`, naming the capture (RFC 0145 D2) | 4.6, 6.4, 25 |
 
 <!-- /rows -->
 

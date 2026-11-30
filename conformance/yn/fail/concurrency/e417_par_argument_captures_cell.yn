@@ -1,0 +1,11 @@
+-- spec: 4.6, 6.4
+-- rows: R1273
+-- expect: E417 at 11:31
+
+both(f: par (int) -> int) -> int =
+  par
+    let a = f(1)
+    let b = f(2)
+  a + b
+
+g(c: Cell[int]) -> int = both(x -> x + c.get())

@@ -1,0 +1,22 @@
+# spec: 3.5, 4.6
+# rows: R1272, R1273
+# note: a closure that captures a Sync `let` and a Mutex under `uses nondet` runs in two par branches
+# stdout:
+# 23
+# 25
+
+def both(f: par Callable[[int], int]) -> int:
+    par:
+        a = f(1)
+        b = f(2)
+    return a + b
+
+def read(m: Mutex[int], x: int) -> int:
+    g = m.lock()
+    return x + g.get()
+
+def main() uses io, nondet:
+    k = 10
+    print(both(lambda x: x + k))
+    m = Mutex[int](11)
+    print(both(lambda x: read(m, x)))
