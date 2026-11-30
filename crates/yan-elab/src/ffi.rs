@@ -217,6 +217,7 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
                 cap_tys: Vec::new(),
                 from: Vec::new(),
                 ghosts: Vec::new(),
+                is_unsafe: false,
             },
         );
     }

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2334
-- Rows: R1286
+- Rows: R1290
 
 ## Summary
 
@@ -24,4 +24,4 @@ Recommended: the methods of a written impl take `@prove` with D1 and D2 unchange
 
 ## Spec changes
 
-8.5: one paragraph after R1277. 10.2: the `@prove` row names the method. Rows: R1286. Cases: an unproven goal in a `@prove` function and in a `@prove` method (E603, with an unmarked sibling that stays clean), and a function and method whose goals the solver proves.
+8.5: one paragraph after R1277. 10.2: the `@prove` row names the method. Rows: R1290. Cases: an unproven goal in a `@prove` function and in a `@prove` method (E603, with an unmarked sibling that stays clean), and a function and method whose goals the solver proves.

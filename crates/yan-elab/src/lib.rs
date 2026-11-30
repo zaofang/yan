@@ -45,6 +45,7 @@ mod session;
 mod spin;
 mod stage0;
 mod stdlib;
+mod stdsrc;
 mod supers;
 mod tools;
 mod ty;
@@ -66,6 +67,7 @@ pub use desugar::{DepKind, DepName, Manifest, manifest};
 pub use exports::export_symbols;
 pub use package::{DepScope, PULLED, PackageEnv, referenced};
 pub use stdlib::{StdInfo, StdModule, install_std};
+pub use stdsrc::{StdSrc, install_std_src};
 pub use ty::Ty;
 
 /// How the module is checked.
@@ -281,6 +283,8 @@ pub(crate) struct Sig {
     pub from: Vec<String>,
     /// Erased ghost parameters, by position among all written parameters, and name.
     pub ghosts: Vec<(usize, String)>,
+    /// Written `unsafe`: calls need `unsafe` (E903), no value use (E912) (RFC 0076, R1289).
+    pub is_unsafe: bool,
 }
 
 impl Sig {
@@ -355,8 +359,6 @@ pub(crate) struct Globals {
     /// The counts of each extern function bound to its views with `= len(v, ...)` (12.5); they
     /// are not in its `Sig`, since a call never passes them.
     pub extern_counts: HashMap<String, Vec<ffi::Bound>>,
-    /// Functions written `unsafe fn`: calls need `unsafe` (E903), no value use (E912) (RFC 0076).
-    pub unsafe_fns: HashSet<String>,
     /// The `@layout` of each record and sum that has one (5.2, RFC 0083 D5).
     pub layouts: HashMap<String, yan_core::facts::Repr>,
     /// Records marked `@derive(Cli)`, with their `@help` texts (RFC 0019 D14).
@@ -927,21 +929,17 @@ pub fn elaborate_pkg(
     manifest: Option<Manifest>,
     env: Option<&PackageEnv>,
 ) -> Result<(y::Module, TriviaTable, Vec<Diagnostic>), Unsupported> {
-    let linked;
     let mut links = package::Linked::default();
-    let m = match env {
-        Some(env) => {
-            let mut c = m.clone();
-            links = package::link(&mut c, env).map_err(|e| Unsupported {
-                what: e.what,
-                at: e.at,
-                code: e.code,
-            })?;
-            linked = c;
-            &linked
-        }
-        None => m,
-    };
+    let mut linked = m.clone();
+    if let Some(env) = env {
+        links = package::link(&mut linked, env).map_err(|e| Unsupported {
+            what: e.what,
+            at: e.at,
+            code: e.code,
+        })?;
+    }
+    stdsrc::include(&mut linked, &mut links.homes);
+    let m = &linked;
     let mut cx = Cx {
         file,
         src,
@@ -1636,9 +1634,6 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 cx.ffi = outer;
                 let s = s?;
                 g.fns.insert(f.name.clone(), s);
-                if f.unsafe_at.is_some() {
-                    g.unsafe_fns.insert(f.name.clone());
-                }
                 first.insert(f.name.clone(), f.name_span);
                 if it.decorators.iter().any(|d| d.path == ["deprecated"]) {
                     g.deprecated.insert(f.name.clone());
@@ -2062,6 +2057,7 @@ fn sig_body(
         cap_tys,
         from: f.ret.as_ref().map(|r| r.from.clone()).unwrap_or_default(),
         ghosts,
+        is_unsafe: f.unsafe_at.is_some(),
     })
 }
 
@@ -2417,6 +2413,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
         }
         j::ItemKind::Extern(x) => y::ItemKind::Extern(ffi::lower(g, x, cx)?),
         j::ItemKind::Trait(t) => y::ItemKind::Trait(y::Trait {
+            is_unsafe: t.unsafe_,
             vis: it.vis,
             path: vec![t.name.clone()],
             tparams: g.trait_params[&t.name]
@@ -2475,7 +2472,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             }
             *g.self_ty.borrow_mut() = None;
             y::ItemKind::Impl(y::Impl {
-                is_unsafe: false,
+                is_unsafe: i.unsafe_,
                 tparams: Vec::new(),
                 trait_: tybounds::Bound {
                     args: g.impls.get(&(tr.clone(), key)).cloned().unwrap_or_default(),

@@ -1,0 +1,4 @@
+def total(xs: list[int], ys: list[int]) -> int:
+    a = xs.len()
+    b = len(ys)
+    return a + b + xs[xs.len() - 1]

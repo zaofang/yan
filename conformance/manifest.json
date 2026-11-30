@@ -5824,7 +5824,7 @@
     "10.2"
    ],
    "rows": [
-    "R1286"
+    "R1290"
    ],
    "flags": [],
    "expect": [
@@ -5873,7 +5873,7 @@
     "10.2"
    ],
    "rows": [
-    "R1286"
+    "R1290"
    ],
    "flags": [],
    "expect": [
@@ -10943,7 +10943,7 @@
     "10.2"
    ],
    "rows": [
-    "R1286"
+    "R1290"
    ],
    "flags": [],
    "expect": [],
@@ -14791,6 +14791,36 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e298_unsafe_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "3",
+    "10.2"
+   ],
+   "rows": [
+    "R1289"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E298",
+     "line": 16,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 17,
+     "col": 10
+    },
+    {
+     "code": "E903",
+     "line": 26,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e301_extern_call_without_uses.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14804,6 +14834,31 @@
      "code": "E301",
      "line": 8,
      "col": 20
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e415_allocator_not_send.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "6.4"
+   ],
+   "rows": [
+    "R1287"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W863",
+     "line": 16,
+     "col": 3
+    },
+    {
+     "code": "E415",
+     "line": 16,
+     "col": 11
     }
    ]
   },
@@ -15020,6 +15075,31 @@
     {
      "code": "E919",
      "line": 5,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e920_impl_unsafe_mismatch.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1288"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E920",
+     "line": 15,
+     "col": 1
+    },
+    {
+     "code": "E920",
+     "line": 18,
      "col": 1
     }
    ]
@@ -18429,6 +18509,56 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/allocator_out_of_memory.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "7.1",
+    "7.3"
+   ],
+   "rows": [
+    "R1286"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "out of memory\n0\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/allocator_reallocate.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5"
+   ],
+   "rows": [
+    "R1283",
+    "R1285"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7 9\nmoved\n5\nfreed 3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/allocator_trait.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "10.2"
+   ],
+   "rows": [
+    "R1283",
+    "R1285"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\nzero\nfull\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ffi/ptr_of_across_suspend.yn",
    "kind": "run",
    "milestone": "M3",
@@ -21441,6 +21571,38 @@
      "col": 14
     }
    ]
+  },
+  {
+   "path": "ub/allocator_free_wrong_size.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1284"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "16"
+  },
+  {
+   "path": "ub/allocator_overlapping_blocks.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1284"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "17"
   },
   {
    "path": "ub/atomic_release_acquire_forbids_stale.yag",
@@ -25652,6 +25814,46 @@
      "R1152"
     ],
     "as": "yag"
+   }
+  },
+  {
+   "path": "view/len_form_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R282"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "as": "yn",
+    "rows": [
+     "R282"
+    ]
+   }
+  },
+  {
+   "path": "view/len_form_yn_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R282"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "as": "yag",
+    "rows": [
+     "R282"
+    ]
    }
   },
   {

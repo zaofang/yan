@@ -1,5 +1,5 @@
 # spec: 8.5, 10.2
-# rows: R1286
+# rows: R1290
 # note: only the @prove function is under E603; the same goal in `loose` stays a runtime check
 # expect: E603 at 13:5
 

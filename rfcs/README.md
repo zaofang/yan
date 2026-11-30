@@ -157,11 +157,12 @@ conformance case in the same PR set.
 | [0147](0147-prove-level-goals.md) | The goals of the `prove` level | accepted | R1277 |
 | [0148](0148-extern-views-across-the-c-boundary.md) | Extern views across the C boundary | accepted | pending |
 | [0144](0144-stage-0-sees-written-impls.md) | Stage 0 sees written impls | accepted | R1272, R1273 |
-<<<<<<< HEAD
-| [0151](0151-prove-on-a-function-or-method.md) | `@prove` on a function or method | accepted | R1286 |
-=======
 | [0153](0153-run-with-type-errors.md) | Run with type errors in development builds | accepted | pending (#2405) |
 | [0154](0154-dbg-in-pure-code.md) | `dbg` in any function, including pure ones | accepted | pending (#2405) |
 | [0155](0155-dev-loop-latency-and-watch.md) | Dev-loop latency target, watch mode and the default for hot reload | accepted | pending (#2405) |
 | [0156](0156-platform-packages.md) | Platform packages: user-written platforms with an entry contract | accepted | pending (#2405) |
+<<<<<<< HEAD
+| [0151](0151-prove-on-a-function-or-method.md) | `@prove` on a function or method | accepted | R1290 |
+=======
+| [0150](0150-the-allocator-trait.md) | The Allocator trait and unsafe traits | accepted | R1283 to R1289 |
 >>>>>>> origin/main
