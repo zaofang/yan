@@ -272,6 +272,9 @@ pub struct Trait {
     pub doc: Option<String>,
     pub assoc: Vec<Name>,
     pub sigs: Vec<(Vec<Decorator>, FuncDef)>,
+    /// The `derived` block (10.4, RFC 0106): the methods of the impl each `@derive` produces,
+    /// with `Self` still unbound.
+    pub derived: Option<Vec<FuncDef>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -82,7 +82,9 @@ pub(crate) fn module(m: &j::Module, cx: &mut Cx) -> j::Module {
             j::ItemKind::Trait(t) => t
                 .sigs
                 .iter_mut()
-                .for_each(|(_, f)| expand(f, &sets, &cyclic)),
+                .map(|(_, f)| f)
+                .chain(t.derived.iter_mut().flatten())
+                .for_each(|f| expand(f, &sets, &cyclic)),
             _ => {}
         }
     }

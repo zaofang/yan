@@ -355,7 +355,7 @@ fn item(i: &Item) -> String {
                 list(&t.tparams, tparam),
                 names(&t.assoc),
                 list(&t.sigs, fn_def),
-                opt(&t.derived, block),
+                opt(&t.derived, |fns| list(fns, fn_def)),
             ],
         ),
         ItemKind::Impl(i) => node(

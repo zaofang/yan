@@ -890,10 +890,18 @@ impl<'a> Parser<'a> {
             if self.eat_kw("type") {
                 def.assoc.push(self.type_name()?.0);
                 self.newline()?;
-            } else if self.is_word("derived") && *self.peek_n(1) == Tok::Punct("=") {
+            } else if self.is_word("derived") && *self.peek_n(1) == Tok::Newline {
+                if def.derived.is_some() {
+                    return self.fail("one `derived` block in a trait");
+                }
                 self.bump();
-                self.bump();
-                def.derived = Some(self.body(false)?);
+                self.open_block()?;
+                let mut items = Vec::new();
+                while !matches!(self.peek(), Tok::Dedent | Tok::Eof) {
+                    items.push(self.method()?);
+                }
+                self.close_block()?;
+                def.derived = Some(items);
             } else {
                 let attrs = self.attrs()?;
                 let sig = self.sig()?;
@@ -941,20 +949,25 @@ impl<'a> Parser<'a> {
                 self.newline()?;
                 def.assoc.push((n, t));
             } else {
-                let start = self.span();
-                let attrs = self.attrs()?;
-                let f = self.fn_def(None)?;
-                def.items.push(Item {
-                    doc: None,
-                    attrs,
-                    vis: Vis::Private,
-                    kind: ItemKind::Fn(f),
-                    span: self.since(start),
-                });
+                def.items.push(self.method()?);
             }
         }
         self.close_block()?;
         Ok(def)
+    }
+
+    /// A method definition of an impl or of a trait's `derived` block.
+    fn method(&mut self) -> P<Item> {
+        let start = self.span();
+        let attrs = self.attrs()?;
+        let f = self.fn_def(None)?;
+        Ok(Item {
+            doc: None,
+            attrs,
+            vis: Vis::Private,
+            kind: ItemKind::Fn(f),
+            span: self.since(start),
+        })
     }
 
     fn const_def(&mut self) -> P<ConstDef> {

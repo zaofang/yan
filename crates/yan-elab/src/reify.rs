@@ -329,6 +329,7 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         items,
         reexports: Vec::new(),
     };
+    crate::derived::strip(&mut pre.items);
     if let Some(what) = crate::s0caps::violation(&pre.items) {
         cx.err(
             "E268",
