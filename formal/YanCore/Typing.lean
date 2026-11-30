@@ -416,37 +416,50 @@ def Arg.clean (p : Prog) : Arg → Bool
   | .val .inout (.var x) | .cap x => !p.nul x
   | _ => true
 
+/-- A call that `YanCore.Ref` passes the same way as `YanCore.Sem`: clean arguments, the law of
+exclusivity, and each argument with its parameter's convention. -/
+def Call.clean (p : Prog) (c : Call) : Bool :=
+  c.args.all (Arg.clean p) && exclusiveArgs c.args &&
+    match p.fns[c.callee]? with
+    | some f => (c.args.zip f.params).all fun (a, q) => a.convOk q
+    | none => true
+
 def Rhs.clean (p : Prog) : Rhs → Bool
-  | .call c | .prop c | .try_ c => c.args.all (Arg.clean p)
+  | .call c | .prop c | .try_ c => c.clean p
   | _ => true
 
 mutual
-def Stmt.clean (p : Prog) : Stmt → Bool
+/-- `io` lists, per parameter of the enclosing function, the name of an `inout` parameter; a
+`become` passes exactly these in place. -/
+def Stmt.clean (p : Prog) (io : List (Option String)) : Stmt → Bool
   | .let_ _ _ _ r | .assign _ r | .assert r | .rhs r => r.clean p
-  | .if_ _ t e => Block.clean p t && Block.clean p e
-  | .match_ _ arms => Stmt.cleanArms p arms
-  | .loop _ b => Block.clean p b
-  | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p b
-  | .become c => c.args.all (Arg.clean p)
-  | .par bs => Stmt.cleanBranches p bs
+  | .if_ _ t e => Block.clean p io t && Block.clean p io e
+  | .match_ _ arms => Stmt.cleanArms p io arms
+  | .loop _ b => Block.clean p io b
+  | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p io b
+  | .become c => c.clean p && c.args.map Arg.inoutVar? == io
+  | .par bs => Stmt.cleanBranches p io bs
   | _ => true
 
-def Block.clean (p : Prog) : Block → Bool
+def Block.clean (p : Prog) (io : List (Option String)) : Block → Bool
   | [] => true
-  | s :: ss => Stmt.clean p s && Block.clean p ss
+  | s :: ss => Stmt.clean p io s && Block.clean p io ss
 
-def Stmt.cleanArms (p : Prog) : List (Pat × Block) → Bool
+def Stmt.cleanArms (p : Prog) (io : List (Option String)) : List (Pat × Block) → Bool
   | [] => true
-  | (_, b) :: rest => Block.clean p b && Stmt.cleanArms p rest
+  | (_, b) :: rest => Block.clean p io b && Stmt.cleanArms p io rest
 
-def Stmt.cleanBranches (p : Prog) : List Block → Bool
+def Stmt.cleanBranches (p : Prog) (io : List (Option String)) : List Block → Bool
   | [] => true
-  | b :: bs => Block.clean p b && Stmt.cleanBranches p bs
+  | b :: bs => Block.clean p io b && Stmt.cleanBranches p io bs
 end
+
+def Fn.inouts (f : Fn) : List (Option String) :=
+  f.params.map fun q => if q.conv == .inout then some q.name else none
 
 def Fn.clean (p : Prog) (f : Fn) : Bool :=
   f.params.all (fun q => !p.nul q.name) && !p.nul "out" && f.requires.all (Rhs.clean p) &&
-    f.ensures.all (Rhs.clean p) && Block.clean p f.body
+    f.ensures.all (Rhs.clean p) && Block.clean p f.inouts f.body
 
 /-- The module is well typed: no sum shares a name with a record or variant, no shape repeats a
 field or has a name starting with NUL, every function checks and is clean, and `main` takes only
