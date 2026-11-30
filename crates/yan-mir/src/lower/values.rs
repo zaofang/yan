@@ -764,16 +764,9 @@ impl<'a, 'm> Fn<'a, 'm> {
             Some(id::STD_PRELUDE_CHR) => Some(self.encoding_shape(Shape::Char)?),
             Some(id::STD_ENCODING_BASE64_DECODE) => Some(self.encoding_shape(Shape::Bytes)?),
             Some(id::STD_ENCODING_HEX_DECODE) => Some(self.encoding_shape(Shape::Bytes)?),
-            Some(id::STD_CHAN_RECEIVER_RECV) => self.targ(c)?.map(|e| {
-                let option = Shape::Sum(
-                    "Option".into(),
-                    vec![
-                        ("Some".into(), vec![("value".into(), e)]),
-                        ("None".into(), vec![]),
-                    ],
-                );
-                result(option, failure_union(&["Cancelled", "Timeout"]))
-            }),
+            Some(id::STD_CHAN_RECEIVER_RECV) => self
+                .targ(c)?
+                .map(|e| result(option(e), failure_union(&["Cancelled", "Timeout"]))),
             Some(id::STD_PRELUDE_SELECT_WAIT) => Some(result(
                 Shape::Scalar(I64),
                 failure_union(&["Cancelled", "Timeout"]),
