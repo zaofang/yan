@@ -1130,7 +1130,7 @@ mod tests {
             let e: Vec<&str> = (0..1 + rand(5)).map(|_| PARTS[rand(PARTS.len())]).collect();
             let src = format!("y: str = f\"<{}>\"\n", e.join(" ")).replace(['<', '>'], "");
             let src = src.replacen("f\"", "f\"{", 1).replacen("\"\n", "}\"\n", 1);
-            if src.contains("( )") {
+            if src.replace(" ", "").contains("()") {
                 continue; // `()` is a tuple to the parser and not to 13.2
             }
             // The parser takes an interpolation the string ends inside of (#2284).
