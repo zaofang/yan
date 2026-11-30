@@ -41,21 +41,37 @@ def test_unknown_section_is_an_error() -> None:
     assert missing_sections([entry]) == ["R1: section 99.9 does not exist"]
 
 
-def test_renumbering_moves_only_colliding_new_entries() -> None:
-    base = [{"rows": "R1", "topic": "a"}, {"rows": "R2, R3", "topic": "b"}]
-    assert renumbering(base, [*base, {"rows": "R3 to R4", "topic": "c"}]) == {
-        "R3": "R5",
-        "R4": "R6",
+def test_renumbering_moves_the_branch_rows_only_on_a_collision() -> None:
+    old = [{"rows": "R1", "topic": "a"}]
+    base = [*old, {"rows": "R2, R3", "topic": "b"}]
+    assert renumbering(base, [*old, {"rows": "R3 to R4", "topic": "c"}], old) == {
+        "R3": "R4",
+        "R4": "R5",
     }
-    assert renumbering(base, [*base, {"rows": "R4", "topic": "c"}]) == {}
+    assert renumbering(base, [*old, {"rows": "R4", "topic": "c"}], old) == {}
 
 
 def test_renumbering_keeps_main_entries_main_reworded_after_merge() -> None:
     old = [{"rows": "R1", "topic": "a"}, {"rows": "R2", "topic": "b"}]
     base = [old[0], {"rows": "R2", "topic": "b, see R3"}, {"rows": "R3", "topic": "m"}]
     head = [*old, {"rows": "R3", "topic": "mine"}]
-    assert renumbering(base, head) == {"R2": "R4", "R3": "R5"}
     assert renumbering(base, head, old) == {"R3": "R4"}
+
+
+def test_renumbering_keeps_a_main_entry_the_branch_amends() -> None:
+    old = [{"rows": "R1", "topic": "a"}]
+    base = [*old, {"rows": "R2", "topic": "m"}]
+    head = [{"rows": "R1", "topic": "a, amended"}, {"rows": "R2", "topic": "mine"}]
+    assert renumbering(base, head, old) == {"R2": "R3"}
+
+
+def test_renumbering_on_a_second_collision_moves_the_branch_rows_in_order() -> None:
+    # #2037: the branch holds main's R1164 through an earlier merge and its own R1165, R1166;
+    # main then takes R1165 and rewords R1164.
+    merged = [{"rows": "R1164", "topic": "main"}]
+    base = [{"rows": "R1164", "topic": "main, reworded"}, {"rows": "R1165", "topic": "m"}]
+    head = [*merged, {"rows": "R1165", "topic": "x"}, {"rows": "R1166", "topic": "y"}]
+    assert renumbering(base, head, merged) == {"R1165": "R1166", "R1166": "R1167"}
 
 
 def test_code_map_agrees_with_spec_and_catalogue() -> None:

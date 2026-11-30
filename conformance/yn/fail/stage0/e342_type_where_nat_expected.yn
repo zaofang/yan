@@ -1,0 +1,13 @@
+-- spec: 3.1
+-- rows: R1220
+-- note: a type argument where the declaration takes a Nat is a kind mismatch
+-- expect: E342 at 10:3
+
+type Grid[n: Nat, T] = { xs: List[T] }
+
+type Tag = { x: int }
+
+f(v: Grid[Tag, int]) -> int = 0
+
+main() uses io =
+  io.print("unreached")

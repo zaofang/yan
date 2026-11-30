@@ -215,17 +215,35 @@ mod generated {
     include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 }
 
-/// The message for `key` in `messages.toml` with each `{name}` replaced by its argument.
-/// A key or placeholder with no entry is a bug in the caller, so it panics.
+/// The message for `key` in `messages.toml` with each `{name}` replaced by its argument, in one
+/// pass, so an argument holding braces is kept as it is; `{{` and `}}` are literal braces. A key
+/// or placeholder with no entry is a bug in the caller, so it panics.
 pub fn message(key: &str, args: &[(&str, &str)]) -> String {
-    let mut text = generated::template(key)
-        .unwrap_or_else(|| panic!("no message template {key}"))
-        .to_owned();
-    for (name, value) in args {
-        text = text.replace(&format!("{{{name}}}"), value);
+    let template = generated::template(key).unwrap_or_else(|| panic!("no message template {key}"));
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(i) = rest.find(['{', '}']) {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        if tail.starts_with("{{") || tail.starts_with("}}") {
+            out.push_str(&tail[..1]);
+            rest = &tail[2..];
+            continue;
+        }
+        let close = tail
+            .find('}')
+            .filter(|_| tail.starts_with('{'))
+            .unwrap_or_else(|| panic!("unbalanced brace in {key}"));
+        let name = &tail[1..close];
+        let (_, value) = args
+            .iter()
+            .find(|(n, _)| *n == name)
+            .unwrap_or_else(|| panic!("unfilled placeholder {{{name}}} in {key}"));
+        out.push_str(value);
+        rest = &tail[close + 1..];
     }
-    assert!(!text.contains('{'), "unfilled placeholder in {key}: {text}");
-    text
+    out.push_str(rest);
+    out
 }
 
 const CATALOGUE: &str = include_str!("../../../spec/25-diagnostics-catalogue.md");
@@ -501,6 +519,22 @@ mod selftest {
         assert!(s.is_pulled());
         assert_eq!(s.unlinked(), at(20, 3));
         assert_eq!(at(20, 3).unlinked(), at(20, 3));
+    }
+
+    #[test]
+    fn message_keeps_braces_in_an_argument() {
+        assert_eq!(
+            message("E024.reserved", &[("name", "{x}")]),
+            "`{x}` is a reserved root name and cannot be a top-level module"
+        );
+    }
+
+    #[test]
+    fn message_doubled_braces_are_literal() {
+        assert_eq!(
+            message("W854", &[]),
+            "Yan prints `${...}` literally; interpolate with `\\(...)`"
+        );
     }
 
     #[test]

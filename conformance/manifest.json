@@ -1736,32 +1736,37 @@
    "expect": [
     {
      "code": "E282",
-     "line": 14,
+     "line": 15,
+     "col": 8
+    },
+    {
+     "code": "E296",
+     "line": 17,
+     "col": 9
+    },
+    {
+     "code": "E282",
+     "line": 19,
      "col": 8
     },
     {
      "code": "E282",
-     "line": 18,
+     "line": 23,
      "col": 8
     },
     {
      "code": "E282",
-     "line": 22,
+     "line": 27,
      "col": 8
     },
     {
      "code": "E282",
-     "line": 26,
+     "line": 31,
      "col": 8
     },
     {
      "code": "E282",
-     "line": 30,
-     "col": 8
-    },
-    {
-     "code": "E282",
-     "line": 34,
+     "line": 35,
      "col": 8
     }
    ]
@@ -12011,6 +12016,19 @@
    "exit": 0
   },
   {
+   "path": "yag/run/types/sum_trait_method_call.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "0 7 3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/wire/csv_dump_quoting.yag",
    "kind": "run",
    "milestone": "M1",
@@ -15322,6 +15340,82 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e340_for_sequence_run_time.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1208"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E340",
+     "line": 7,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e341_for_break_run_time_branch.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1209"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E341",
+     "line": 9,
+     "col": 7
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e342_nat_where_type_expected.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "3.1"
+   ],
+   "rows": [
+    "R1220"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E342",
+     "line": 10,
+     "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e342_type_where_nat_expected.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "3.1"
+   ],
+   "rows": [
+    "R1220"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E342",
+     "line": 10,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/self_outside_trait_and_impl.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -15711,6 +15805,51 @@
    ]
   },
   {
+   "path": "yn/fail/traits/e298_written_impl_not_conforming.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1216"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E298",
+     "line": 22,
+     "col": 1
+    },
+    {
+     "code": "E298",
+     "line": 27,
+     "col": 1
+    },
+    {
+     "code": "E298",
+     "line": 37,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 39,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 40,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 41,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e200_unresolved.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -15936,6 +16075,36 @@
     {
      "code": "E221",
      "line": 41,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e296_std_ord_without_eq.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1217"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E296",
+     "line": 8,
+     "col": 9
+    },
+    {
+     "code": "E296",
+     "line": 17,
+     "col": 1
+    },
+    {
+     "code": "E221",
+     "line": 22,
      "col": 1
     }
    ]
@@ -16409,6 +16578,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/std_ord_requires_eq.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1217"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "yes yes no\n3 True False\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/supertrait_bounds.yn",
    "kind": "run",
    "milestone": "M3",
@@ -16665,6 +16849,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/for_over_iterables.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1207",
+    "R1209"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "6\n0\n2\n4\n3\n1\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/implements_concrete.yn",
    "kind": "run",
    "milestone": "M3",
@@ -16723,6 +16923,21 @@
    "flags": [],
    "expect": [],
    "stdout": "a:pub b:pkg c:private\na2:pub b2:pkg c2:private\n7\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/info_instance_nat_argument.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1219"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2 3 i64 True|2 i64 4 True\n",
    "exit": 0
   },
   {
@@ -16862,6 +17077,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/reified_nat_parameter.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1218"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 2\n4\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/numbers/checked_as_in_range.yn",
    "kind": "run",
    "milestone": "M3",
@@ -16962,6 +17192,22 @@
    "flags": [],
    "expect": [],
    "stdout": "200 0 0\n1 200\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ownership/match_copy_payload.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1",
+    "R769"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n0\n4\n0\n8\n",
    "exit": 0
   },
   {
@@ -17431,6 +17677,21 @@
    "flags": [],
    "expect": [],
    "stdout": "1\n17\n26\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/traits/written_impl_defaults.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1215"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "8\np\n3\nq\n",
    "exit": 0
   },
   {
@@ -21065,6 +21326,29 @@
    }
   },
   {
+   "path": "pkg/e287_type_function_private",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R942"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R942",
+    "note": "applying a private type function of a sibling module is E287 at the alias",
+    "command": [
+     "check"
+    ],
+    "code": "E287",
+    "at": "src/main.yn:3:10"
+   }
+  },
+  {
    "path": "pkg/e290_evolve_private_field_from_sibling",
    "kind": "pkg",
    "milestone": "M1",
@@ -21783,6 +22067,26 @@
     ],
     "code": "E337",
     "at": "src/main.yag:2:18"
+   }
+  },
+  {
+   "path": "pkg/e909_across_packages",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "12.8"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.8",
+    "note": "two modules linked in one program, here the entry and a dependency, export the same symbol: E909 at link time",
+    "command": [
+     "check",
+     "src/main.yag"
+    ],
+    "code": "E909"
    }
   },
   {
@@ -22515,6 +22819,27 @@
     "note": "yan toolchain reports no error when the installed toolchain meets the package's yan requirement",
     "command": [
      "toolchain"
+    ]
+   }
+  },
+  {
+   "path": "pkg/type_function_of_sibling_module",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R942"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R942",
+    "note": "a module applies a type function of a sibling module, `type X = m.f(args)`, and names the type it reifies",
+    "command": [
+     "check"
     ]
    }
   },

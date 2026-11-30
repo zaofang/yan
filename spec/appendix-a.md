@@ -545,6 +545,15 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1212 | a bound on a trait satisfies a bound on each trait it reaches through supertraits, E221 otherwise, and a value of the bounded parameter calls the functions of those traits (RFC 0112 D1) | 10.2 |
 | R1213 | a trait that reaches itself through its supertraits, directly or through another trait, is E297 at each trait of the cycle (RFC 0112 D1) | 10.2, 25 |
 | R1214 | `implements(p, Tr)` of `std.meta` for a parameter handle is also true when one of the parameter's bounds reaches `Tr` through supertraits; `info(p).bounds` lists the written bounds only, and `TraitInfo.supers` lists the supertraits a trait lists, in written order (RFC 0112 D1) | 10.4, 17.3 |
+| R1218 | `record_type` and `sum_type` given a `params` list with a `Nat()` parameter handle declare a generic type with that `Nat` parameter at that position; `Dim` stays refused (RFC 0118 D1, #2023 item 25) | 17.3 |
+| R1219 | `info` of an instance lists one entry of `params` per declared parameter in declaration order, a `Nat` argument a handle whose `info` is `Literal(value: int)`, and substitutes every argument into the field types (RFC 0118 D2, #2023 item 26) | 17.3 |
+| R1220 | a type argument where the declaration takes a `Nat`, or a `Nat` where it takes a type, is E342 at the use (RFC 0118 D3, #2023 item 22) | 10.1, 25 |
+| R1207 | the sequence of a non-reflecting `#for` is any expression the stage-0 evaluator runs once and whose type implements `IntoIter`; the body unrolls once per element in iteration order, counts against the step budget, and the target is a stage-0 constant of the element type, materialized at a run-time use (RFC 0117 D1, D2, #2102 item 6) | 10.4 |
+| R1208 | a non-reflecting `#for` over a sequence that reads a run-time value or has no `IntoIter` is E340 at the sequence expression (RFC 0117 D3, #2102 item 6) | 10.4, 25 |
+| R1209 | `continue` in a `#for` ends that copy and `break` ends the unrolling; both are legal only when reached under `#if` alone, otherwise E341 at the statement (RFC 0117 D4, #2102 item 6) | 10.4, 25 |
+| R1217 | the std trait `Ord` has the supertrait `Eq`, as a declared trait lists one: an `impl Ord` or a `@derive(Ord)` for a type without `Eq` is E296, a bound on `Ord` satisfies `Eq`, and `implements(p, Eq)` is true of a parameter bounded by `Ord`; no other std trait has a supertrait (RFC 0112 D1, #2140 item 1) | 10.2 |
+| R1215 | an impl of a trait, written or derived, has the trait's methods: its own definitions and the trait's default for each method it leaves out, specialized with `Self` bound to the for-type (RFC 0115 D1) | 10.2 |
+| R1216 | a written impl defines every method without a default once, defines no name the trait does not declare and fixes every associated type once, and each definition has the trait's signature with the for-type and the impl's associated types substituted; a breach is E298 at the impl (RFC 0115 D2, D3) | 10.2, 25 |
 
 <!-- /rows -->
 

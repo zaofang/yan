@@ -28,6 +28,7 @@ mod desugar;
 mod exports;
 mod ffi;
 mod guard;
+mod impls;
 mod jsonwire;
 mod kernel;
 mod lower;
@@ -397,6 +398,9 @@ pub(crate) struct Cx<'s> {
     /// A `derived` body is unrolled once per derive, so the derive is part of the key.
     pub(crate) reflected:
         std::collections::HashMap<(Span, Option<derived::Site>), Vec<reflect::Field>>,
+    /// The elements a non-reflecting `#for` unrolls over, by the span of its sequence (RFC 0117
+    /// D1); keyed as `reflected` is.
+    pub(crate) sequences: std::collections::HashMap<(Span, Option<derived::Site>), Vec<i128>>,
     /// The derives whose impl comes from a `derived` block (RFC 0106 D3).
     pub(crate) derive_sites: HashSet<derived::Site>,
     /// The one whose impl is being elaborated.
@@ -685,7 +689,8 @@ impl Globals {
                                     self.type_params[n][k].as_str(),
                                     if want { "a `Nat`" } else { "a type" },
                                 );
-                                return unsupported(format!("`{n}` takes {p} for `{what}`"));
+                                return refuse("E342", format!("`{n}` takes {p} for `{what}`"))
+                                    .map_err(|e| e.at(span));
                             }
                         }
                         decorators::instance(self, n, a, span, cx);
@@ -823,6 +828,7 @@ pub fn elaborate_pkg(
         nondet_ops: 0,
         links,
         reflected: Default::default(),
+        sequences: Default::default(),
         field_sites: Default::default(),
         derive_sites: Default::default(),
         site: None,
@@ -842,6 +848,7 @@ pub fn elaborate_pkg(
     attrfn::surface(&m, &mut cx);
     attrfn::expand(&mut m, &mut cx)?;
     derived::expand(&mut m, &mut cx);
+    impls::check(&mut m, &mut cx);
     reflect::expand(&m, &mut cx)?;
     if let Some(caps) = manifest.as_ref().and_then(|p| p.capabilities.as_ref()) {
         desugar::ceiling(&m, caps, &mut cx);

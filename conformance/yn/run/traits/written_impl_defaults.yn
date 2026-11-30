@@ -1,0 +1,35 @@
+-- spec: 10.2
+-- rows: R1215
+-- note: a written impl gets the trait's default for each method it leaves out, specialized to the for-type, and a definition replaces the default
+-- stdout:
+-- 8
+-- p
+-- 3
+-- q
+
+type P = { x: int }
+type Q = { x: int }
+
+trait Area
+  type Unit
+  area(self) -> int
+  twice(self) -> int = self.area() * 2
+  name(self) -> str = "p"
+
+impl Area for P
+  type Unit = int
+  area(self) -> int = self.x
+
+impl Area for Q
+  type Unit = int
+  area(self) -> int = self.x
+  twice(self) -> int = self.x + 1
+  name(self) -> str = "q"
+
+main() uses io =
+  let p = P(x: 4)
+  print(p.twice())
+  print(p.name())
+  let q = Q(x: 2)
+  print(q.twice())
+  print(q.name())

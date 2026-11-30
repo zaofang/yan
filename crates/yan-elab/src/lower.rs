@@ -99,6 +99,10 @@ struct Lower<'a, 'c, 's> {
     mutable: HashSet<String>,
     /// Each enclosing loop's label, with the name the source gave it.
     loops: Vec<(String, Option<String>)>,
+    /// Each enclosing `#for` body, with the `loops` and `scopes` depth it opened at (RFC 0117 D4).
+    stage_loops: Vec<(usize, usize)>,
+    /// The `break` (true) or `continue` a `#for` body reached, until its unrolling takes it.
+    stage_jump: Option<bool>,
     n: usize,
     /// Lowering a `become` call, whose arguments are exempt from E210 (SPEC_QUESTIONS).
     in_become: bool,
@@ -866,6 +870,8 @@ fn function_body_with(
         gone: HashMap::new(),
         mutable,
         loops: Vec::new(),
+        stage_loops: Vec::new(),
+        stage_jump: None,
         n: 0,
         in_become: false,
         in_launch: false,
@@ -1751,6 +1757,9 @@ impl Lower<'_, '_, '_> {
             self.hoist(s)?;
             let start = self.writeback.len();
             self.stmt(s)?;
+            if self.stage_jump.is_some() {
+                return Ok(());
+            }
             if self.writeback.len() > start {
                 if ends(std::slice::from_ref(s)) {
                     return unsupported("`&` of a field or element in a statement that exits");

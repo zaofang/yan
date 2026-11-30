@@ -133,6 +133,7 @@ pub(crate) fn add_impl_headers(m: &j::Module, out: &mut Vec<j::Item>) {
                 kind: j::ItemKind::Impl(j::Impl {
                     fns: Vec::new(),
                     subs: Vec::new(),
+                    header: true,
                     ..i.clone()
                 }),
                 ..it.clone()
@@ -207,7 +208,14 @@ fn hir_tparams(ps: &[y::TParam]) -> R<Vec<j::TParam>> {
                     })
                     .collect(),
             }),
-            y::Kind::Nat | y::Kind::Dim => unsupported("a reified type with a value parameter"),
+            y::Kind::Nat => Ok(j::TParam::Value {
+                name: p.name.clone(),
+                ty: j::Type::Named {
+                    path: vec!["Nat".into()],
+                    args: Vec::new(),
+                },
+            }),
+            y::Kind::Dim => unsupported("a reified type with a `Dim` parameter"),
         })
         .collect()
 }

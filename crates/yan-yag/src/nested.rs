@@ -99,7 +99,7 @@ pub(crate) fn lift(toks: &mut Vec<Token>) -> Vec<Issue> {
             taken.insert(name.clone());
             let span = toks[r.start].span;
             let message = if name == inner {
-                format!("nested `def {inner}` lifted to module level")
+                yan_diag::message("N31", &[("inner", &inner)])
             } else {
                 for k in outer.clone() {
                     let after_dot = k > 0 && toks[k - 1].tok == Tok::Op(".");
@@ -115,7 +115,7 @@ pub(crate) fn lift(toks: &mut Vec<Token>) -> Vec<Issue> {
                         _ => {}
                     }
                 }
-                format!("nested `def {inner}` lifted to module level as `{name}`")
+                yan_diag::message("N31.renamed", &[("inner", &inner), ("name", &name)])
             };
             issues.push(Issue {
                 code: "N31",

@@ -1795,3 +1795,17 @@ fn std_classes_are_found_after_a_quote_in_a_literal() {
     assert!(yan_core::print(&m).contains("record FsError"));
     assert_eq!(run_yn(src), "none\"\n");
 }
+
+#[test]
+fn trait_methods_on_sum_values_dispatch_by_the_sum() {
+    // #2138: a sum value does not carry its type at run time, and two sums share `A`.
+    let src = "trait Tag:\n    def tag(self: Self) -> int: ...\n\n\
+               type S = A() | B(n: int)\n\ntype T = A() | C()\n\n\
+               impl Tag for S:\n    def tag(self: S) -> int:\n        match self:\n\
+               \x20           case A():\n                return 0\n\
+               \x20           case B(n):\n                return n\n\n\
+               impl Tag for T:\n    def tag(self: T) -> int:\n        return 9\n\n\
+               pub def main() uses io:\n    s: S = B(n=7)\n    t: T = T.A()\n\
+               \x20   io.print(f\"{S.A().tag()} {s.tag()} {t.tag()}\")\n";
+    assert_eq!(run(src), "0 7 9\n");
+}

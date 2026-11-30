@@ -188,6 +188,24 @@ impl Lower<'_, '_, '_> {
                 };
                 self.emit(StmtKind::Become(c), at);
             }
+            K::Break | K::Continue
+                if self
+                    .stage_loops
+                    .last()
+                    .is_some_and(|&(l, _)| l == self.loops.len()) =>
+            {
+                if self
+                    .stage_loops
+                    .last()
+                    .is_some_and(|&(_, d)| d != self.scopes.len())
+                {
+                    return crate::refuse(
+                        "E341",
+                        "in a `#for` body, `break` and `continue` must be reached under `#if` alone",
+                    );
+                }
+                self.stage_jump = Some(matches!(s.kind, K::Break));
+            }
             K::Break | K::Continue | K::BreakTo(_) | K::ContinueTo(_) => {
                 let label = match &s.kind {
                     K::BreakTo(n) | K::ContinueTo(n) => self
@@ -607,22 +625,48 @@ impl Lower<'_, '_, '_> {
                 }
                 crate::derived::at_fields(&rounds, self.cx);
             }
+            K::StageFor { target, iter, body }
+                if self
+                    .cx
+                    .sequences
+                    .contains_key(&(iter.span, self.cx.site.clone())) =>
+            {
+                for n in self.cx.sequences[&(iter.span, self.cx.site.clone())].clone() {
+                    self.stage.push((target.clone(), Sv::Int(n)));
+                    let r = self.unrolled(body);
+                    self.stage.pop();
+                    if r? {
+                        break;
+                    }
+                }
+            }
             K::StageFor { target, iter, body } => {
                 let j::ExprKind::List(xs) = &iter.kind else {
-                    return unsupported("`#for` over a sequence other than a list literal");
+                    return unsupported("`#for` over a sequence that is not known at stage 0");
                 };
                 for x in xs {
                     let Some(v) = fold(x, &self.stage) else {
                         return unsupported("a `#for` element that is not a stage-0 constant");
                     };
                     self.stage.push((target.clone(), v));
-                    let r = self.stmts(body);
+                    let r = self.unrolled(body);
                     self.stage.pop();
-                    r?;
+                    if r? {
+                        break;
+                    }
                 }
             }
         }
         Ok(())
+    }
+
+    /// One copy of a `#for` body; true when it reached `break` (RFC 0117 D4).
+    fn unrolled(&mut self, body: &[j::Stmt]) -> R<bool> {
+        self.stage_loops.push((self.loops.len(), self.scopes.len()));
+        let r = self.stmts(body);
+        self.stage_loops.pop();
+        r?;
+        Ok(self.stage_jump.take() == Some(true))
     }
 
     pub(super) fn if_(

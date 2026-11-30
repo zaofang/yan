@@ -26,7 +26,7 @@ fn manifest(root: &Path) -> Result<(String, yan_elab::Manifest), Failure> {
     let (m, _) = yan_yag::parse("package.yag", &src, false);
     let m = m
         .and_then(|m| yan_elab::manifest(&m))
-        .ok_or_else(|| fail("E018", "`package.yag` has no `Package(...)`".into()))?;
+        .ok_or_else(|| fail("E018", yan_diag::message("E018.no_package", &[])))?;
     Ok((src, m))
 }
 
@@ -158,13 +158,19 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
         let near = index.nearest(name);
         return Err(fail(
             "E003",
-            format!(
-                "`{name}` does not exist; nearest: {}",
-                if near.is_empty() {
-                    "none".into()
-                } else {
-                    near.join(", ")
-                }
+            yan_diag::message(
+                "E003",
+                &[
+                    ("name", name),
+                    (
+                        "nearest",
+                        &if near.is_empty() {
+                            "none".into()
+                        } else {
+                            near.join(", ")
+                        },
+                    ),
+                ],
             ),
         )
         .into());
@@ -213,10 +219,7 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
         {
             return Err(fail(
                 "E004",
-                format!(
-                    "`{name}` is neither locked nor established; run `yan approve {name}@{}` to allow the add",
-                    info.version
-                ),
+                yan_diag::message("E004", &[("name", name), ("version", &info.version)]),
             )
             .into());
         }
@@ -289,10 +292,7 @@ pub fn update(root: &Path, only: Option<&str>, now: i64) -> Result<Vec<String>, 
             if lock::locked_publisher(root, name, current).is_some_and(|p| p != info.publisher) {
                 return Err(fail(
                     "E005",
-                    format!(
-                        "`{name}` {} changes publisher identity; needs an approval",
-                        info.version
-                    ),
+                    yan_diag::message("E005", &[("name", name), ("version", &info.version)]),
                 )
                 .into());
             }
