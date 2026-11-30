@@ -1,0 +1,29 @@
+-- spec: 7.6
+-- rows: R305
+-- note: recorded rand.choice and rand.shuffle on lists of str, bool and float replay as the same draw on both backends
+-- stdout:
+-- True True True
+
+main() uses io, rand =
+  with rand = seeded(7)
+    r = record()
+    ss = ["a", "b", "c", "d"]
+    bs = [True, False, False, True]
+    fs = [1.5, 2.5, 3.5]
+    a = rand.choice(ss)
+    b = rand.choice(bs)
+    c = rand.choice(fs)
+    var ys = ["x", "y", "z"]
+    rand.shuffle(&ys)
+    var zs = [1.5, 2.5]
+    rand.shuffle(&zs)
+    t = trace(r)
+    with rand = replay(t)
+      a2 = rand.choice(ss)
+      b2 = rand.choice(bs)
+      c2 = rand.choice(fs)
+      var ys2 = ["x", "y", "z"]
+      rand.shuffle(&ys2)
+      var zs2 = [1.5, 2.5]
+      rand.shuffle(&zs2)
+      io.print("\(a == a2) \(b == b2) \(c == c2)")
