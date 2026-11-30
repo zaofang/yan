@@ -293,7 +293,7 @@ def Stmt.isJp : Stmt → Bool
 
 /-- The join points a block declares. -/
 def blockJps (b : Block) : List (String × (List String × Block)) :=
-  b.filterMap fun | .jp n ps body => some (n, (ps, body)) | _ => none
+  b.filterMap fun | .jp n ps body => some (n, (ps.map (·.1), body)) | _ => none
 
 /-- The first arm whose pattern matches, with its bindings. -/
 def selectArm (p : Prog) (arms : List (Pat × Block)) (v : Value) : Option (List (String × Value) × Block) :=
@@ -452,7 +452,7 @@ def execStmt : Nat → Prog → Stmt → M Unit
   | 0, _, _ => throw .outOfFuel
   | n+1, p, s =>
     match s with
-    | .let_ _ pat r => do
+    | .let_ _ pat _ r => do
       let v ← evalRhs n p r
       match matchPat p pat v with
       | some bs => bindAll bs
@@ -509,7 +509,7 @@ def afterBody (n : Nat) (p : Prog) (saved : Env) (f : Fn) (sig : Option Sig) :
 
 def Prog.ofModule (m : Module) : Prog :=
   { fns := m.fns.foldl (fun h f => h.insert f.name f) {}
-    shapes := m.shapes.foldl (fun h s => h.insert s.name s.fields) {} }
+    shapes := m.shapes.foldl (fun h s => h.insert s.name (s.fields.map (·.1))) {} }
 
 /-- How a run ends, as the conformance runner sees it (24.1, 8.3, SQ23). -/
 inductive Outcome where
