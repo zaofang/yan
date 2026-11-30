@@ -1,0 +1,33 @@
+-- spec: 10.4, 17.3
+-- rows: R1192
+-- note: a Nat parameter is an entry of params in declaration order with kind Nat, and its declaration is an attribute subject (RFC 0107 D2)
+-- stdout:
+-- 2 n nat T type
+
+@attribute
+shaped(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("shape_" + d.name.lower(), shape(ty))]
+    _ -> []
+
+shape(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) -> "\(info.params.len()) \(describe(info.params[0])) \(describe(info.params[1]))"
+    _ -> "other"
+
+describe(p: Type) -> str =
+  match meta.info(p)
+    Param(info:) -> "\(info.name) \(kind(info.kind))"
+    _ -> "other"
+
+kind(k: ParamKind) -> str =
+  match k
+    Type() -> "type"
+    Nat() -> "nat"
+    _ -> "dim"
+
+@shaped
+type Vec[n: Nat, T] = { xs: List[T] }
+
+main() uses io =
+  io.print(shape_vec)

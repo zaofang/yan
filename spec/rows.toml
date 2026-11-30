@@ -2597,6 +2597,16 @@ topic = "`implements(p, tr)` of `std.meta` is true for a parameter handle `p` ex
 sections = "17.3"
 
 [[entry]]
+rows = "R1191"
+topic = "a generic record or sum takes `Nat` value parameters, `n: Nat`, beside its type parameters in any order; an instance gives a `Nat` literal in that position (`Vec[3, i64]`) and instances with different `Nat` arguments are different types (RFC 0107 D2, #2023 item 16)"
+sections = "10.1"
+
+[[entry]]
+rows = "R1192"
+topic = "a `Nat` parameter of a record or sum is an entry of `params` in declaration order, a parameter handle whose `ParamInfo.kind` is `Nat()`, and a declaration with a value parameter is a valid attribute subject (RFC 0107 D2, #2023 item 16)"
+sections = "10.4, 17.3"
+
+[[entry]]
 rows = "R1196"
 topic = "`implements(T, Tr)` of `std.meta` for a non-generic type the module declares is true exactly when an `impl Tr for T` is written; any other type is unsupported at stage 0 (#2023 item 18)"
 sections = "10.4, 17.3"
