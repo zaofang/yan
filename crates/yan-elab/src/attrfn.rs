@@ -243,16 +243,8 @@ pub(crate) fn subject(it: &j::Item, span: Span) -> R<Option<j::Expr>> {
     let ty = |name: &str, ps: &[j::TParam]| {
         let mut args = Vec::new();
         for p in ps {
-            match p {
-                j::TParam::Type { name, .. } => {
-                    args.push(expr(j::ExprKind::Name(name.clone()), span));
-                }
-                j::TParam::Value { .. } => {
-                    return unsupported(
-                        "an attribute function on a declaration with a value parameter",
-                    );
-                }
-            }
+            let (j::TParam::Type { name, .. } | j::TParam::Value { name, .. }) = p;
+            args.push(expr(j::ExprKind::Name(name.clone()), span));
         }
         let head = expr(j::ExprKind::Name(name.to_owned()), span);
         let handle = match args.len() {

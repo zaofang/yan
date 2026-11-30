@@ -12,12 +12,32 @@ use crate::{Cx, Globals};
 pub(crate) type Scope = [(String, Vec<String>)];
 
 impl Globals {
-    pub(crate) fn declare_tparams(&mut self, name: &str, ps: Vec<(String, Vec<String>)>) {
+    pub(crate) fn declare_tparams(
+        &mut self,
+        name: &str,
+        ps: Vec<(String, Vec<String>)>,
+        values: Option<Vec<bool>>,
+    ) {
+        if let Some(v) = values {
+            self.value_params.insert(name.to_owned(), v);
+        }
         let (names, bounds): (Vec<_>, Vec<_>) = ps.into_iter().unzip();
         if bounds.iter().any(|b: &Vec<String>| !b.is_empty()) {
             self.type_bounds.insert(name.to_owned(), bounds);
         }
         self.type_params.insert(name.to_owned(), names);
+    }
+
+    /// Brings the parameters of generic type `name` into scope.
+    pub(crate) fn enter_tparams(&self, name: &str) {
+        let ps = self.type_params.get(name).into_iter().flatten();
+        let values = self.value_params.get(name);
+        for (k, p) in ps.enumerate() {
+            self.scope.borrow_mut().push(p.clone());
+            if values.is_some_and(|v| v[k]) {
+                self.vscope.borrow_mut().push(p.clone());
+            }
+        }
     }
 
     /// The parameters of generic type `name` as a scope.
