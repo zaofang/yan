@@ -523,6 +523,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1184 | a `derived` definition may use `info(Self)`, a reflecting `#for`, `x.(f)`, `#if` and `#expr`, evaluated once per deriving type under the stage-0 limits of that type before the impl is checked; an error in the expanded body is reported at the `@derive` argument, or the attribute application for `derived_impl`, with the position in the block as a label, and a field type that does not satisfy the body at the field's type annotation (RFC 0106 D4) | 10.4 |
 | R1185 | reflection in a `derived` body has the access of the module of the type that carries `@derive`, also through `derived_impl`, and names in the body resolve in the trait's module (RFC 0106 D5) | 10.4 |
 | R1186 | the std derivable traits keep their toolchain derives, which a later rewrite as `derived` blocks must not change; deriving a trait with no `derived` block, or an auto trait, stays E269; Yan Core and Yan write `derived` blocks and Yan Agent only applies derives (RFC 0106 D6) | 10.4 |
+| R1187 | `ModuleInfo.items` is the module as checked: written declarations and those its attribute functions add, an added one with the visibility of its declaration; an application whose function reaches `info` of a module that waits for it, its own included, is E294, and no module is listed in part (RFC 0105 D4, #2035) | 17.3, 25 |
+| R1190 | `implements(p, tr)` of `std.meta` is true for a parameter handle `p` exactly when the trait `tr` is one of the bounds `info(p)` lists (RFC 0107 D5, #2023 item 18) | 17.3 |
 
 <!-- /rows -->
 

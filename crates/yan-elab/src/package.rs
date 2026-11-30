@@ -150,6 +150,22 @@ pub(crate) struct Linked {
     pub unwritten: Vec<(String, Span)>,
     /// Where each record and function of the linked module is declared.
     pub homes: Homes,
+    /// The reflected modules whose items wait for the attribute pass (RFC 0105 D4).
+    pub reflected: Vec<Reflected>,
+}
+
+/// `meta.info` of a module in which attribute functions are applied: the call reads its items
+/// from the function `lister`, which exists once those applications ran.
+#[derive(Clone)]
+pub(crate) struct Reflected {
+    pub lister: String,
+    pub module: String,
+    /// The module reflected and the module holding the call, for the visibility of an added item.
+    pub decl: Home,
+    pub from: Home,
+    /// The `DeclInfo` of each written declaration the call may name, by name.
+    pub written: Vec<(String, j::Expr)>,
+    pub span: Span,
 }
 
 pub(crate) struct LinkError {
@@ -219,6 +235,7 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkEr
         this: Some(env.this.clone()),
         unwritten: l.unwritten,
         homes: l.homes,
+        reflected: l.reflected,
     })
 }
 
@@ -272,6 +289,7 @@ struct Linker<'a> {
     /// The module being elaborated, for the visibility of its own items.
     own_items: Vec<j::Item>,
     own_reexports: Vec<j::Reexport>,
+    reflected: Vec<Reflected>,
     /// Set while the signature of a `pub` item is walked, with the item's name (E336).
     exported: Option<String>,
     locals: HashSet<String>,
@@ -305,6 +323,7 @@ impl<'a> Linker<'a> {
             own_types: HashSet::new(),
             own_items: Vec::new(),
             own_reexports: Vec::new(),
+            reflected: Vec::new(),
             exported: None,
             locals: HashSet::new(),
             tparams: HashSet::new(),
@@ -750,6 +769,11 @@ impl<'a> Linker<'a> {
                     let owner = public
                         .then(|| format!("{} for {}", i.trait_.join("."), ty_name(&i.for_ty)));
                     self.ty(&mut i.for_ty);
+                    // `impl m.Tr for T` names a trait of module `m`, copied in as a derive's is.
+                    let path = i.trait_.clone();
+                    if let Some((module, [tr])) = self.split(&path) {
+                        i.trait_ = vec![self.resolve(&module, tr, self.site)];
+                    }
                     for f in &mut i.fns {
                         self.exported = owner.clone();
                         self.locals.clear();

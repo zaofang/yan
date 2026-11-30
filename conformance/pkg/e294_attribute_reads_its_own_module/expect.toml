@@ -1,0 +1,6 @@
+spec = "10.4"
+rows = "R1187"
+note = "the list of a module holds what its attribute functions add, so an application in shapes whose function reaches info of shapes depends on itself: E294 at the application, never a partial list"
+command = ["check"]
+code = "E294"
+at = "src/shapes.yn:1:1"

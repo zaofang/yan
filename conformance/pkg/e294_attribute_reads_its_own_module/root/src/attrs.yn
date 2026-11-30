@@ -1,0 +1,6 @@
+count(m: ModuleInfo) -> int = m.items.len()
+
+--- Adds the constant `census`, the number of items of `shapes`.
+@attribute
+pub census(d: DeclInfo) -> List[Decl] =
+  [meta.const_item("census", count(meta.info(shapes)))]
