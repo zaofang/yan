@@ -57,7 +57,7 @@ type ExtParam = ExtValue(name: str, ty: int) | ExtCallback(name: str, escaping: 
 type ExtItem = ExtFn(attrs: List[Attr], is_safe: bool, name: str, params: List[ExtParam], variadic: bool, ret: int, froms: List[str], uses_none: bool, nonblocking: bool) | ExtType(name: str, dropfn: List[str]) | ExtStatic(is_safe: bool, name: str, ty: int)
 
 --- `ItemFn` is `fn`, `gen` or `inst fn` by `kw`; only `inst` has `args`. One variant: four variants holding a `FnDef` make the native build run out of memory.
-type ItemKind = ItemFn(kw: str, args: List[TArg], def: int) | ItemRecord(vis: str, path: List[str], tparams: List[TParam], fields: List[Field]) | ItemSum(vis: str, path: List[str], tparams: List[TParam], variants: List[Variant]) | ItemNewtype(vis: str, path: List[str], tparams: List[TParam], ty: int, pred: Option[Expr]) | ItemTrait(vis: str, path: List[str], tparams: List[TParam], assoc: List[str], sigs: List[int], derived: Option[int]) | ItemImpl(is_unsafe: bool, trait_ref: Named, for_ty: int, assoc: List[AssocTy], fns: List[int]) | ItemConst(vis: str, path: List[str], ty: int, value: ConstVal) | ItemTest(path: List[str], body: int) | ItemExtern(abi: str, lib: str, link: Option[str], items: List[ExtItem])
+type ItemKind = ItemFn(kw: str, args: List[TArg], def: int) | ItemRecord(vis: str, path: List[str], tparams: List[TParam], fields: List[Field]) | ItemSum(vis: str, path: List[str], tparams: List[TParam], variants: List[Variant]) | ItemNewtype(vis: str, path: List[str], tparams: List[TParam], ty: int, pred: Option[Expr]) | ItemTrait(vis: str, path: List[str], tparams: List[TParam], assoc: List[str], sigs: List[int], derived: Option[List[int]]) | ItemImpl(is_unsafe: bool, trait_ref: Named, for_ty: int, assoc: List[AssocTy], fns: List[int]) | ItemConst(vis: str, path: List[str], ty: int, value: ConstVal) | ItemTest(path: List[str], body: int) | ItemExtern(abi: str, lib: str, link: Option[str], items: List[ExtItem])
 
 type Item = { attrs: List[Attr], kind: ItemKind, span: Span }
 
@@ -569,11 +569,27 @@ trait_rest(var p: P, v: str) -> ItemKind fail PErr =
   var sigs: List[int] = []
   while eat_kw(&p, "fn")
     sigs.append(fn_rest(&p, "private", False, False, False, False)?.def)
-  var derived: Option[int] = None
+  var derived: Option[List[int]] = None
   if eat_kw(&p, "derived")
-    derived = Some(block(&p)?)
+    let inner = p.pos
+    expect_punct(&p, "{")?
+    let fns = methods(&p)?
+    close(&p, "}", inner)?
+    derived = Some(fns)
   close(&p, "}", open)?
   ItemTrait(vis: v, path: pth, tparams: tps, assoc: assoc, sigs: sigs, derived: derived)
+
+methods(var p: P) -> List[int] fail PErr =
+  var fns: List[int] = []
+  loop
+    let v = vis(&p)
+    let uns = eat_kw(&p, "unsafe")
+    if not eat_kw(&p, "fn")
+      if v != "private" or uns
+        fail unexpected(p, "`fn`")
+      break
+    fns.append(fn_rest(&p, v, is_unsafe: uns, item: True, is_gen: False, inst: False)?.def)
+  fns
 
 impl_rest(var p: P, is_unsafe: bool) -> ItemKind fail PErr =
   let tr = named(&p)?
@@ -586,15 +602,7 @@ impl_rest(var p: P, is_unsafe: bool) -> ItemKind fail PErr =
     let n = name(&p)?
     expect_punct(&p, "=")?
     assoc.append(AssocTy(name: n, ty: ty(&p)?))
-  var fns: List[int] = []
-  loop
-    let v = vis(&p)
-    let uns = eat_kw(&p, "unsafe")
-    if not eat_kw(&p, "fn")
-      if v != "private" or uns
-        fail unexpected(p, "`fn`")
-      break
-    fns.append(fn_rest(&p, v, is_unsafe: uns, item: True, is_gen: False, inst: False)?.def)
+  let fns = methods(&p)?
   close(&p, "}", open)?
   ItemImpl(is_unsafe: is_unsafe, trait_ref: tr, for_ty: for_ty, assoc: assoc, fns: fns)
 

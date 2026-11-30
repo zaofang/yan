@@ -1,0 +1,4 @@
+spec = "10.4"
+rows = ["R1183", "R1185"]
+note = "a type derives a trait of a sibling module through its `derived` block: info(Self) in the block lists the private field of the deriving type, which the trait's module could not name, and `prefix` in the block is the function of the trait's module, not the one the deriving module declares (RFC 0106 D3, D5)"
+commands = [["run", "src/main.yn"]]

@@ -158,8 +158,9 @@ impl Printer {
                             None => p.line(&sig(&m.sig)),
                         }
                     }
-                    if let Some(body) = &t.derived {
-                        p.with_body("derived", body);
+                    if let Some(items) = &t.derived {
+                        p.line("derived");
+                        p.nested(|p| items.iter().for_each(|i| p.item(i)));
                     }
                 });
             }

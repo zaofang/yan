@@ -14665,6 +14665,31 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/derived_body_error_at_derive.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1183",
+    "R1184"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 24,
+     "col": 13
+    },
+    {
+     "code": "E220",
+     "line": 27,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e201_attribute_argument.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14938,6 +14963,25 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e269_trait_without_derived_block.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1186"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E269",
+     "line": 14,
+     "col": 20
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e270_compile_error.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -15027,6 +15071,84 @@
      "code": "E291",
      "line": 16,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e292_reified_field_parameter_not_in_params.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1180"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E292",
+     "line": 25,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e292_reified_params_mixed.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1180"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E292",
+     "line": 25,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e293_derived_block_malformed.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "25"
+   ],
+   "rows": [
+    "R1182"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E293",
+     "line": 10,
+     "col": 1
+    },
+    {
+     "code": "E293",
+     "line": 16,
+     "col": 5
+    },
+    {
+     "code": "E293",
+     "line": 18,
+     "col": 5
+    },
+    {
+     "code": "E293",
+     "line": 19,
+     "col": 5
+    },
+    {
+     "code": "E293",
+     "line": 21,
+     "col": 1
     }
    ]
   },
@@ -16209,6 +16331,24 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/derived_block_impl.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "15"
+   ],
+   "rows": [
+    "R1181",
+    "R1183",
+    "R1184"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "x y label\nderived\n6\n2 4 p\nname\nderived unit\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/info_field_vis.yn",
    "kind": "run",
    "milestone": "M3",
@@ -16236,6 +16376,36 @@
    "flags": [],
    "expect": [],
    "stdout": "none\nnone\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/info_type_parameter.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1178"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "param T type 0 param U type 0 builtin List\nparam T type 0\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/parameter_handle_identity.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1179"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True False True False\n",
    "exit": 0
   },
   {
@@ -16281,6 +16451,21 @@
    "flags": [],
    "expect": [],
    "stdout": "x private 1\ny pub 2\nx, y\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/reified_generic_type.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1180"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 x y True True\nkept 7\n",
    "exit": 0
   },
   {
@@ -16856,6 +17041,19 @@
    ],
    "rows": [
     "SQ3"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yir/pass/derived_block.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3"
+   ],
+   "rows": [
+    "R1181"
    ],
    "flags": [],
    "expect": []
@@ -17679,6 +17877,21 @@
    "expect": [],
    "stdout": "",
    "exit": 101
+  },
+  {
+   "path": "yir/run/try_failing_closure_call.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1173"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 0
   },
   {
    "path": "yir/run/unreachable.yir",
@@ -20615,25 +20828,25 @@
    }
   },
   {
-   "path": "pkg/e292_attribute_reads_its_own_module",
+   "path": "pkg/e294_attribute_reads_its_own_module",
    "kind": "pkg",
    "milestone": "M1",
    "spec": [
     "10.4"
    ],
    "rows": [
-    "R1178"
+    "R1187"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "10.4",
-    "rows": "R1178",
-    "note": "the list of a module holds what its attribute functions add, so an application in shapes whose function reaches info of shapes depends on itself: E292 at the application, never a partial list",
+    "rows": "R1187",
+    "note": "the list of a module holds what its attribute functions add, so an application in shapes whose function reaches info of shapes depends on itself: E294 at the application, never a partial list",
     "command": [
      "check"
     ],
-    "code": "E292",
+    "code": "E294",
     "at": "src/shapes.yn:1:1"
    }
   },
@@ -21435,13 +21648,13 @@
     "17.3"
    ],
    "rows": [
-    "R1178"
+    "R1187"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "17.3",
-    "rows": "R1178",
+    "rows": "R1187",
     "note": "info of a module lists the module as checked: the constant and the newtype that attribute functions add beside shapes.Rect are items like the written ones, each with the visibility of its declaration, so the ones added beside a private record are listed in the module itself only",
     "command": [
      "check"
@@ -22179,6 +22392,25 @@
    }
   },
   {
+   "path": "fmt/yn_derived_block",
+   "kind": "fmt",
+   "milestone": "M1",
+   "spec": [
+    "15"
+   ],
+   "rows": [
+    "R1181"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "15",
+    "rows": [
+     "R1181"
+    ]
+   }
+  },
+  {
    "path": "view/copy_share_yag_to_yn",
    "kind": "view",
    "milestone": "M1",
@@ -22823,6 +23055,34 @@
     ],
     "exit": 1,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/derived-block-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1183",
+    "R1185"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": [
+     "R1183",
+     "R1185"
+    ],
+    "note": "a type derives a trait of a sibling module through its `derived` block: info(Self) in the block lists the private field of the deriving type, which the trait's module could not name, and `prefix` in the block is the function of the trait's module, not the one the deriving module declares (RFC 0106 D3, D5)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ]
    }
   },
   {

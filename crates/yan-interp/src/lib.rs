@@ -35,7 +35,7 @@ mod keyed;
 mod log;
 mod math;
 mod meta;
-pub use meta::Access;
+pub use meta::{Access, PARAMS as REIFY_PARAMS};
 mod metrics;
 mod native;
 mod net;
@@ -294,7 +294,7 @@ pub fn stage0(m: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0>
 }
 
 fn stage0_here(m: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0> {
-    let program = compile::compile(m);
+    let program = compile::compile_for(m, Some(f));
     let Some(code) = program.fns.get(f).copied() else {
         return unsupported(format!("no `fn {f}` to evaluate"));
     };

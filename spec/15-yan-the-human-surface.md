@@ -50,7 +50,7 @@ rfield    = field | "/"                                                -- at mos
 field     = {attr} [vis] NAME ":" type ["=" expr]                      -- vis only in the record of a typedef, never in a variant or a record type (R1151)
 variant   = attr variant | TYPENAME "(" [field {"," field}] ")"       -- B() when field-less; a sum iff every alternative is a variant (R423, R371)
 traitdef  = "trait" TYPENAME [tparams] NEWLINE INDENT {"type" TYPENAME NEWLINE}
-            {{attr} sig ["=" body] NEWLINE} ["derived" "=" body] DEDENT
+            {{attr} sig ["=" body] NEWLINE} ["derived" NEWLINE INDENT {{attr} fundef} DEDENT] DEDENT   -- R1181
 impldef   = ["unsafe"] "impl" tpath ["[" type {"," type} "]"] "for" type NEWLINE INDENT
             {"type" TYPENAME "=" type NEWLINE} {{attr} fundef} DEDENT
 constdef  = "let" NAME ":" type "=" expr NEWLINE                  -- top level, stage 0 (R444)
@@ -127,10 +127,10 @@ literal   = INT | FLOAT | STRING | BYTES | CHAR | TSTRING | UNITNUM | DATE | TIM
 
 pattern   = alt {"|" alt}
 alt       = "_" | literal [".." ["="] literal] | NAME
-          | vpath ["(" [ppat {"," ppat}] ")"]                          -- ".." only last, checked after parsing
+          | vpath ["(" [ppat {"," ppat} [","]] ")"]                          -- ".." only last, checked after parsing
 vpath     = {(NAME | TYPENAME) "."} TYPENAME                           -- a variant of another module, as schema.Grocery (R652), or of a sum, as Shape.Circle (R1110)
-          | "(" pattern "," pattern {"," pattern} ")"
-          | "[" [spat {"," spat}] "]" | alt "as" NAME
+          | "(" pattern "," pattern {"," pattern} [","] ")"
+          | "[" [spat {"," spat} [","]] "]" | alt "as" NAME
 ppat      = pattern | NAME ":" [pattern] | ".."
 spat      = pattern | ".." [NAME]
 

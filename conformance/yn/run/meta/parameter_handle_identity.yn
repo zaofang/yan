@@ -1,0 +1,27 @@
+-- spec: 10.4
+-- rows: R1179
+-- note: the handle in params and the one a field's ty names are the same; two parameters of one declaration differ (RFC 0107 D3)
+-- stdout:
+-- True False True False
+
+@attribute
+compared(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("same_" + d.name.lower(), same(ty))]
+    _ -> []
+
+same(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) ->
+      let own = info.fields[0].ty == info.params[0]
+      let other = info.fields[0].ty == info.params[1]
+      let again = info.fields[2].ty == info.fields[0].ty
+      let apart = info.params[0] == info.params[1]
+      "\(own) \(other) \(again) \(apart)"
+    _ -> "other"
+
+@compared
+type Pair[T, U] = { a: T, b: U, c: T }
+
+main() uses io =
+  io.print(same_pair)

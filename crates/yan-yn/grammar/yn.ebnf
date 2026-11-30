@@ -35,7 +35,7 @@ rfield    = {attr} ["pub" | "pkg"] NAME ":" type ["=" expr] | "/" ;
 field     = {attr} NAME ":" type ["=" expr] ;
 variant   = attr variant | TYPENAME "(" [field {"," field}] ")" ;
 traitdef  = "trait" TYPENAME [tparams] NEWLINE INDENT {BOL "type" TYPENAME NEWLINE}
-            {{attr} BOL sig ("=" body | NEWLINE)} [BOL "derived" "=" body] DEDENT ;
+            {{attr} BOL sig ("=" body | NEWLINE)} [BOL "derived" NEWLINE INDENT {{attr} BOL fundef} DEDENT] DEDENT ;
 impldef   = ["unsafe"] "impl" tpath ["[" type {"," type} "]"] "for" type NEWLINE INDENT
             {BOL "type" TYPENAME "=" type NEWLINE} {{attr} BOL (fundef | gendef | subdef)} DEDENT ;
 constdef  = "let" NAME ":" type "=" expr NEWLINE ;
@@ -113,9 +113,9 @@ literal   = INT | FLOAT | STRING | BYTES | CHAR | TSTRING | UNIT | DATE | TIME |
 pattern   = alt {"|" alt} ;
 alt       = altbase {"as" NAME} ;
 altbase   = "_" | literal [(".." | "..=") literal] | NAME
-          | vpath ["(" [ppat {"," ppat}] ")"]
-          | "(" pattern "," pattern {"," pattern} ")"
-          | "[" [spat {"," spat}] "]" ;
+          | vpath ["(" [ppat {"," ppat} [","]] ")"]
+          | "(" pattern "," pattern {"," pattern} [","] ")"
+          | "[" [spat {"," spat} [","]] "]" ;
 vpath     = {(NAME | TYPENAME) "."} TYPENAME ;
 ppat      = pattern | NAME ":" [pattern] | ".." ;
 spat      = pattern | ".." [NAME] ;

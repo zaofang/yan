@@ -23,6 +23,7 @@ mod config;
 mod coverage;
 mod csvwire;
 mod decorators;
+mod derived;
 mod desugar;
 mod exports;
 mod ffi;
@@ -320,6 +321,8 @@ pub(crate) struct Globals {
     pub wires: HashSet<String>,
     /// `(trait, type)` for each `@derive` on a record or sum.
     pub derived: HashSet<(String, String)>,
+    /// The traits with a `derived` block (RFC 0106).
+    pub derived_blocks: HashSet<String>,
     /// Functions marked `@deprecated`, for W815.
     pub deprecated: HashSet<String>,
     /// Capability traits marked `@output_only` (7.6, E316).
@@ -381,7 +384,13 @@ pub(crate) struct Cx<'s> {
     /// What the package linker left for the attribute pass.
     pub links: package::Linked,
     /// The fields a reflecting `#for` unrolls over, by the span of its sequence (RFC 0103 D6).
-    pub(crate) reflected: std::collections::HashMap<Span, Vec<reflect::Field>>,
+    /// A `derived` body is unrolled once per derive, so the derive is part of the key.
+    pub(crate) reflected:
+        std::collections::HashMap<(Span, Option<derived::Site>), Vec<reflect::Field>>,
+    /// The derives whose impl comes from a `derived` block (RFC 0106 D3).
+    pub(crate) derive_sites: HashSet<derived::Site>,
+    /// The one whose impl is being elaborated.
+    pub(crate) site: Option<derived::Site>,
     /// Elaborating a std body, whose items are written in `std`, not in the package.
     pub std: bool,
 }
@@ -771,6 +780,8 @@ pub fn elaborate_pkg(
         nondet_ops: 0,
         links,
         reflected: Default::default(),
+        derive_sites: Default::default(),
+        site: None,
         std: false,
     };
     let manifest = manifest.or_else(|| desugar::manifest(m));
@@ -786,6 +797,7 @@ pub fn elaborate_pkg(
     expanded.broken.extend(reified_broken);
     attrfn::surface(&m, &mut cx);
     attrfn::expand(&mut m, &mut cx)?;
+    derived::expand(&mut m, &mut cx);
     reflect::expand(&m, &mut cx)?;
     if let Some(caps) = manifest.as_ref().and_then(|p| p.capabilities.as_ref()) {
         desugar::ceiling(&m, caps, &mut cx);
@@ -934,6 +946,7 @@ pub fn elaborate_pkg(
         .collect();
     for it in &m.items {
         let start = cx.diags.len();
+        cx.site = derived::site(it, &cx);
         let checked = if kernel::is_kernel(it) {
             kernel::check(&g, it, &kernel_consts, &mut cx).and_then(|proved| {
                 if proved {
@@ -966,9 +979,11 @@ pub fn elaborate_pkg(
                     Some(code) => cx.err(code, at, it.kind.name(), u.what),
                     None => cx.err("E017", at, it.kind.name(), unsupported_message(&u.what)),
                 }
+                derived::resite(start, &mut cx);
                 continue;
             }
         };
+        derived::resite(start, &mut cx);
         if k.is_none() && matches!(it.kind, j::ItemKind::Lemma(_)) && !cx.yn {
             lemmas.push(lines_text(cx.src, it.span));
         }
@@ -1432,6 +1447,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 g.scope.borrow_mut().clear();
                 if it.decorators.iter().any(|d| d.path == ["output_only"]) {
                     g.output_only.insert(t.name.clone());
+                }
+                if t.derived.is_some() {
+                    g.derived_blocks.insert(t.name.clone());
                 }
                 g.traits.insert(t.name.clone(), ms);
             }

@@ -58,9 +58,23 @@ pub(crate) struct Types {
     /// The declarations `record_type`, `sum_type` and `newtype` made, in dependency order, each
     /// with the item its reifier call is written in (RFC 0103 D3.4).
     reified: Vec<(Name, String)>,
+    /// The parameters of the declaration this run reflects on (RFC 0107 D3). A run has one such
+    /// declaration, so a parameter's name stands for its declaration and position.
+    params: Vec<TParam>,
 }
 
 impl Types {
+    /// The parameter `ty` is a handle to.
+    fn param(&self, ty: &Type) -> Option<&TParam> {
+        match ty {
+            Type::Named(Named { path, args }) if args.is_empty() => match path.as_slice() {
+                [name] => self.params.iter().find(|p| p.name == *name),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     fn reified_in(&self, name: &str) -> Option<&str> {
         self.reified
             .iter()
@@ -70,7 +84,16 @@ impl Types {
 }
 
 impl Types {
-    pub(crate) fn of(m: &Module) -> Self {
+    /// The declarations of `m`, over the parameters of its function `entry`.
+    pub(crate) fn of(m: &Module, entry: Option<&str>) -> Self {
+        let params = entry
+            .and_then(|e| {
+                m.items.iter().find_map(|it| match &it.kind {
+                    ItemKind::Fn(f) if f.path == [e] => Some(f.tparams.clone()),
+                    _ => None,
+                })
+            })
+            .unwrap_or_default();
         let decls = m
             .items
             .iter()
@@ -88,6 +111,7 @@ impl Types {
         Types {
             decls,
             reified: Vec::new(),
+            params,
         }
     }
 }
@@ -151,6 +175,32 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                 ),
             )],
         ),
+        ty if let Some(p) = h.types.param(ty) => {
+            let kind = match p.kind {
+                Kind::Type => "Type",
+                Kind::Nat => "Nat",
+                Kind::Dim => "Dim",
+            };
+            let bounds: Vec<Type> = p
+                .bounds
+                .iter()
+                .map(|b| {
+                    Type::Named(Named {
+                        path: b.clone(),
+                        args: Vec::new(),
+                    })
+                })
+                .collect();
+            one(
+                "Param",
+                "ParamInfo",
+                vec![
+                    ("name", s(&p.name)),
+                    ("kind", data(kind, Vec::new())),
+                    ("bounds", ts(&bounds)),
+                ],
+            )
+        }
         Type::Named(n) => {
             let name = n.path.join(".");
             let args: Vec<Type> = n
@@ -505,6 +555,108 @@ fn merge(into: &mut Types, from: &Types) {
     for (n, d) in &from.decls {
         into.decls.entry(n.clone()).or_insert_with(|| d.clone());
     }
+    if into.params.is_empty() {
+        into.params.clone_from(&from.params);
+    }
+}
+
+/// The parameters of the run that `ty` names, in order of first mention.
+fn mentioned<'a>(ty: &Type, scope: &'a [TParam], out: &mut Vec<&'a TParam>) {
+    match ty {
+        Type::Named(n) => {
+            if let ([name], []) = (n.path.as_slice(), n.args.as_slice())
+                && let Some(p) = scope.iter().find(|p| p.name == *name)
+                && !out.contains(&p)
+            {
+                out.push(p);
+            }
+            for a in &n.args {
+                if let TArg::Type(t) = a {
+                    mentioned(t, scope, out);
+                }
+            }
+        }
+        Type::Tuple(xs) | Type::Union(xs) => xs.iter().for_each(|x| mentioned(x, scope, out)),
+        Type::Fn(f) => {
+            f.params.iter().for_each(|(_, p)| mentioned(p, scope, out));
+            mentioned(&f.ret, scope, out);
+        }
+        Type::Dyn(_) | Type::Refined { .. } => {}
+    }
+}
+
+/// D4: the parameters a reified type is generic over, from the `params` of its reflection
+/// record: all parameter handles, or none.
+fn tparams_of(info: &Value, into: &mut Types, name: &str) -> R<Vec<TParam>> {
+    let mut out: Vec<TParam> = Vec::new();
+    let list = items(field(info, "params")).unwrap_or(&[]);
+    let handles = list.iter().filter_map(|v| match v {
+        Value::Type(h) => Some(h),
+        _ => None,
+    });
+    for h in handles {
+        merge(into, &h.types);
+        let Some(p) = h.types.param(&h.ty) else {
+            // An instance's arguments declare nothing, as before RFC 0107.
+            if out.is_empty() {
+                continue;
+            }
+            return mixed(name);
+        };
+        if out.contains(p) {
+            return panic_with(
+                PARAMS,
+                format!(
+                    "`params` of `{name}` names the parameter `{}` twice",
+                    p.name
+                ),
+            );
+        }
+        out.push(p.clone());
+    }
+    if !out.is_empty() && out.len() != list.len() {
+        return mixed(name);
+    }
+    Ok(out)
+}
+
+fn mixed<T>(name: &str) -> R<T> {
+    panic_with(
+        PARAMS,
+        format!(
+            "`params` of `{name}` mixes parameter handles with other types; a generic type is declared from parameter handles only"
+        ),
+    )
+}
+
+/// The panic kind of a reifier call that breaks the parameter rule of RFC 0107 D4.
+pub const PARAMS: &str = "reify_params";
+
+/// D4: every parameter the declaration's types name is one of its own.
+fn closed(kind: &ItemKind, tparams: &[TParam], scope: &[TParam], name: &str) -> R<()> {
+    let mut used = Vec::new();
+    let mut see =
+        |fs: &[yan_core::ast::Field]| fs.iter().for_each(|f| mentioned(&f.ty, scope, &mut used));
+    match kind {
+        ItemKind::Record(r) => see(&r.fields),
+        ItemKind::Sum(s) => s
+            .variants
+            .iter()
+            .flat_map(|v| &v.fields)
+            .for_each(|fs| see(fs)),
+        ItemKind::Newtype(n) => mentioned(&n.ty, scope, &mut used),
+        _ => {}
+    }
+    match used.into_iter().find(|p| !tparams.contains(p)) {
+        None => Ok(()),
+        Some(p) => panic_with(
+            PARAMS,
+            format!(
+                "`{name}` names the parameter `{}`, which is not in its `params`",
+                p.name
+            ),
+        ),
+    }
 }
 
 fn fields_of(
@@ -559,7 +711,20 @@ fn reify(item: &str, args: &[Value], how: Reifier) -> R<Value> {
         return unsupported("a reflection record without a `name`");
     };
     let mut types = Types::default();
-    let tparams = Vec::new();
+    let tparams = match how {
+        Reifier::Newtype => Vec::new(),
+        Reifier::Record | Reifier::Sum => tparams_of(info, &mut types, &name)?,
+    };
+    let args = tparams
+        .iter()
+        .map(|p| match p.kind {
+            Kind::Type => TArg::Type(Type::Named(Named {
+                path: vec![p.name.clone()],
+                args: Vec::new(),
+            })),
+            Kind::Nat | Kind::Dim => TArg::Nat(p.name.clone()),
+        })
+        .collect();
     let kind = match how {
         Reifier::Record => {
             let Some(fs) = items(field(info, "fields")) else {
@@ -568,7 +733,7 @@ fn reify(item: &str, args: &[Value], how: Reifier) -> R<Value> {
             ItemKind::Record(Record {
                 vis: Vis::Pub,
                 path: vec![name.clone()],
-                tparams,
+                tparams: tparams.clone(),
                 fields: fields_of(fs, &mut types, &name, "record")?,
             })
         }
@@ -597,7 +762,7 @@ fn reify(item: &str, args: &[Value], how: Reifier) -> R<Value> {
             ItemKind::Sum(Sum {
                 vis: Vis::Pub,
                 path: vec![name.clone()],
-                tparams,
+                tparams: tparams.clone(),
                 variants,
             })
         }
@@ -609,16 +774,17 @@ fn reify(item: &str, args: &[Value], how: Reifier) -> R<Value> {
             ItemKind::Newtype(Newtype {
                 vis: Vis::Pub,
                 path: vec![name.clone()],
-                tparams,
+                tparams: Vec::new(),
                 ty: inner.ty.clone(),
                 pred: None,
             })
         }
     };
+    closed(&kind, &tparams, &types.params, &name)?;
     let attrs = attrs_of(field(info, "annotations"));
     let ty = Type::Named(Named {
         path: vec![name.clone()],
-        args: Vec::new(),
+        args,
     });
     types.decls.insert(name.clone(), (attrs, kind));
     types.reified.push((name, item.to_owned()));

@@ -451,6 +451,8 @@ fn derives(it: &j::Item, tr: &str) -> bool {
 struct Added {
     items: Vec<j::Item>,
     derives: Vec<(String, String)>,
+    /// The application.
+    at: Span,
 }
 
 /// Check the `Decl`s of the application of `f` at `span` on `from` (D5) and give what they add.
@@ -468,7 +470,10 @@ fn check(
     let (qualified, target) = (from.kind.name(), target.to_owned());
     let is_type = !matches!(from.kind, j::ItemKind::Func(_));
     let before = cx.diags.len();
-    let mut out = Added::default();
+    let mut out = Added {
+        at: span,
+        ..Added::default()
+    };
     let e266 = |cx: &mut Cx, why: String| {
         cx.err(
             "E266",
@@ -877,7 +882,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
             if derives(it, &tr) {
                 continue;
             }
-            let span = it.span;
+            let span = a.at;
             it.decorators.push(j::Decorator {
                 path: vec!["derive".into()],
                 args: Some(vec![j::Arg {
