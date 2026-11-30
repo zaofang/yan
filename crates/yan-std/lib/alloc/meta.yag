@@ -93,11 +93,27 @@ pub class BuiltinInfo:
 
 @since("1.0")
 @non_exhaustive
-pub type TypeInfo = Record(info: RecordInfo) | Sum(info: SumInfo) | Newtype(info: NewtypeInfo) | Scalar(info: ScalarInfo) | Array(info: ArrayInfo) | View(info: ViewInfo) | Optional(inner: Type) | Tuple(elems: list[Type]) | Fn(info: FnInfo) | Builtin(info: BuiltinInfo) | Trait(info: TraitInfo)
+pub type ParamKind = Type() | Nat() | Dim()
+
+@since("1.0")
+pub class ParamInfo:
+    """A parameter of a generic declaration (RFC 0107 D1): `bounds` are the traits the declaration
+    requires of it, in written order."""
+    pub name: str
+    pub kind: ParamKind
+    pub bounds: list[Type]
+
+@since("1.0")
+@non_exhaustive
+pub type TypeInfo = Record(info: RecordInfo) | Sum(info: SumInfo) | Newtype(info: NewtypeInfo) | Scalar(info: ScalarInfo) | Array(info: ArrayInfo) | View(info: ViewInfo) | Optional(inner: Type) | Tuple(elems: list[Type]) | Fn(info: FnInfo) | Builtin(info: BuiltinInfo) | Trait(info: TraitInfo) | Param(info: ParamInfo)
 
 @intrinsic
 @since("1.0")
 pub def info(t: Type) -> TypeInfo: ...
+
+@intrinsic
+@since("1.0")
+pub def implements(p: Type, tr: Type) -> bool: ...
 
 @intrinsic
 @since("1.0")
@@ -112,14 +128,34 @@ pub def sum_type(s: SumInfo) -> Type: ...
 pub def newtype(n: NewtypeInfo) -> Type: ...
 
 @since("1.0")
+pub class Module:
+    """A handle to a resolved module (10.4, RFC 0105 D1). Opaque: written as a module path."""
+    pub id: str
+
+@since("1.0")
 @non_exhaustive
-pub type Subject = Type(ty: Type) | Fn(sig: FnInfo)
+pub type Subject = Type(ty: Type) | Fn(sig: FnInfo) | Const(ty: Type) | Module(m: Module)
 
 @since("1.0")
 pub class DeclInfo:
     pub name: str
     pub module: str
     pub subject: Subject
+    pub vis: Vis
+
+@since("1.0")
+pub class AliasInfo:
+    pub name: str
+    pub vis: Vis
+    pub target: Subject
+
+@since("1.0")
+pub class ModuleInfo:
+    """What `info` of a module path returns (RFC 0105 D2): the declarations and aliases the
+    access module can name, each list sorted by name."""
+    pub path: str
+    pub items: list[DeclInfo]
+    pub aliases: list[AliasInfo]
 
 @since("1.0")
 pub class Decl:

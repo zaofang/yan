@@ -1,0 +1,3 @@
+pub def boom(n: int) -> int:
+    assert n < 0
+    return n

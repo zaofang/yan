@@ -20,7 +20,10 @@ trait Show[T: Type] {
     type Out
     fn show(let self_: T) -> str
     fn debug(let x: T) -> str requires ok(let x) ensures ok(let x) decreases n, m example ok(let x) cost steps <= 10, alloc <= 2
-    derived { ret ""  }
+    derived {
+        fn show(let self_: T) -> str { ret "" }
+        pub fn debug(let x: T) -> str { ret "" }
+    }
 }
 
 impl Show[i64] for i64 {

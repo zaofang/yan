@@ -9,9 +9,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use yan_diag::Span;
 use yan_hir as j;
 
-/// Spans of pulled items are moved this many lines down, so a diagnostic about a copied item, which
-/// its own module's check already reported, is told apart from the module's own and dropped.
-pub const PULLED: u32 = 10_000_000;
+/// A diagnostic about a copied item, which its own module's check already reported, is told apart
+/// from the module's own by its span being `PULLED` lines down, and dropped.
+pub use yan_diag::PULLED;
+
+mod modinfo;
 
 /// The package as one module sees it: its sibling modules by dotted path, and their HIR on demand.
 pub struct PackageEnv<'a> {
@@ -148,6 +150,22 @@ pub(crate) struct Linked {
     pub unwritten: Vec<(String, Span)>,
     /// Where each record and function of the linked module is declared.
     pub homes: Homes,
+    /// The reflected modules whose items wait for the attribute pass (RFC 0105 D4).
+    pub reflected: Vec<Reflected>,
+}
+
+/// `meta.info` of a module in which attribute functions are applied: the call reads its items
+/// from the function `lister`, which exists once those applications ran.
+#[derive(Clone)]
+pub(crate) struct Reflected {
+    pub lister: String,
+    pub module: String,
+    /// The module reflected and the module holding the call, for the visibility of an added item.
+    pub decl: Home,
+    pub from: Home,
+    /// The `DeclInfo` of each written declaration the call may name, by name.
+    pub written: Vec<(String, j::Expr)>,
+    pub span: Span,
 }
 
 pub(crate) struct LinkError {
@@ -190,6 +208,7 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkEr
         .map(|v| (v.to_owned(), String::new()))
         .collect();
     l.own_items = m.items.clone();
+    l.own_reexports = m.reexports.clone();
     for it in &m.items {
         l.homes.insert(
             it.kind.name().to_owned(),
@@ -216,6 +235,7 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkEr
         this: Some(env.this.clone()),
         unwritten: l.unwritten,
         homes: l.homes,
+        reflected: l.reflected,
     })
 }
 
@@ -268,6 +288,8 @@ struct Linker<'a> {
     own_types: HashSet<String>,
     /// The module being elaborated, for the visibility of its own items.
     own_items: Vec<j::Item>,
+    own_reexports: Vec<j::Reexport>,
+    reflected: Vec<Reflected>,
     /// Set while the signature of a `pub` item is walked, with the item's name (E336).
     exported: Option<String>,
     locals: HashSet<String>,
@@ -300,6 +322,8 @@ impl<'a> Linker<'a> {
             own: HashSet::new(),
             own_types: HashSet::new(),
             own_items: Vec::new(),
+            own_reexports: Vec::new(),
+            reflected: Vec::new(),
             exported: None,
             locals: HashSet::new(),
             tparams: HashSet::new(),
@@ -582,6 +606,7 @@ impl<'a> Linker<'a> {
                         | j::ItemKind::Record(_)
                         | j::ItemKind::Type(_)
                         | j::ItemKind::Const { .. }
+                        | j::ItemKind::Trait(_)
                 ) && it.kind.name() == item
             })
             .cloned()
@@ -611,26 +636,7 @@ impl<'a> Linker<'a> {
             return Ok(None);
         };
         let m = self.module(module).expect("loaded above");
-        let mut own = HashSet::new();
-        let mut own_types = HashSet::new();
-        for it in &m.items {
-            match &it.kind {
-                j::ItemKind::Func(f) => {
-                    own.insert(f.name.clone());
-                }
-                j::ItemKind::Const { name, .. } => {
-                    own.insert(name.clone());
-                }
-                j::ItemKind::Record(r) => {
-                    own.insert(r.name.clone());
-                    own_types.insert(r.name.clone());
-                }
-                j::ItemKind::Type(t) => {
-                    own_types.insert(t.name.clone());
-                }
-                _ => {}
-            }
-        }
+        let (own, own_types) = modinfo::own_names(&m.items);
         let mut it = found;
         self.homes.insert(
             format!("{module}.{item}"),
@@ -670,6 +676,7 @@ impl<'a> Linker<'a> {
                 t.name = q
             }
             j::ItemKind::Const { name, .. } => *name = q,
+            j::ItemKind::Trait(t) => t.name = q,
             _ => {}
         }
         it.vis = j::Vis::Private;
@@ -749,6 +756,12 @@ impl<'a> Linker<'a> {
                         self.locals.clear();
                         self.func(f);
                     }
+                    // A `derived` body is not part of the trait's interface.
+                    for f in t.derived.iter_mut().flatten() {
+                        self.exported = None;
+                        self.locals.clear();
+                        self.func(f);
+                    }
                 }
                 j::ItemKind::Impl(i) => {
                     // A method inherits the visibility of its trait or type (RFC 0084 D3).
@@ -756,6 +769,11 @@ impl<'a> Linker<'a> {
                     let owner = public
                         .then(|| format!("{} for {}", i.trait_.join("."), ty_name(&i.for_ty)));
                     self.ty(&mut i.for_ty);
+                    // `impl m.Tr for T` names a trait of module `m`, copied in as a derive's is.
+                    let path = i.trait_.clone();
+                    if let Some((module, [tr])) = self.split(&path) {
+                        i.trait_ = vec![self.resolve(&module, tr, self.site)];
+                    }
                     for f in &mut i.fns {
                         self.exported = owner.clone();
                         self.locals.clear();
@@ -771,6 +789,13 @@ impl<'a> Linker<'a> {
     /// module `m`, and a bare `@f` on a copied item names one of the item's own module. The path
     /// becomes the one qualified name the function is copied in under. Other decorators stay.
     fn decorator(&mut self, d: &mut j::Decorator) {
+        // `@derive(m.Tr)` names a trait of module `m`, whose `derived` block comes with it.
+        if d.path == ["derive"] {
+            for a in d.args.iter_mut().flatten() {
+                self.arg(a);
+            }
+            return;
+        }
         let target = match self.split(&d.path) {
             Some((module, [item])) => Some((module, item.clone())),
             Some(_) => None,
@@ -1266,6 +1291,19 @@ impl<'a> Linker<'a> {
     fn expr(&mut self, e: &mut j::Expr) {
         use j::ExprKind as K;
         self.sp(&mut e.span);
+        if let Some(module) = self.reflected_module(e) {
+            match self.module_info(&module, e.span) {
+                Ok(info) => *e = info,
+                Err(what) => {
+                    self.error.get_or_insert(LinkError {
+                        what,
+                        code: None,
+                        at: Some(e.span),
+                    });
+                }
+            }
+            return;
+        }
         if let K::Attr(..) = &e.kind
             && let Some(path) = Self::spelled(e)
             && let Some((module, item)) = self.split(&path)
@@ -1336,7 +1374,12 @@ impl<'a> Linker<'a> {
                     self.expr(p);
                 }
             }
-            K::Try(a) | K::Unary(_, a) | K::Not(a) | K::Reify(a) | K::Stage(a) => self.expr(a),
+            K::Try(a)
+            | K::Unary(_, a)
+            | K::Not(a)
+            | K::Reify(a)
+            | K::Stage(a)
+            | K::Reflect(a, _) => self.expr(a),
             K::Cond { then, cond, els } => {
                 self.expr(then);
                 self.expr(cond);

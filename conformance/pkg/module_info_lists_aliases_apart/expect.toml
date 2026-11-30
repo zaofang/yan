@@ -1,0 +1,4 @@
+spec = "17.3"
+rows = "R1177"
+note = "an alias is not a declaration, so a module lists it in aliases and not in items: a type alias with its target type, a pub use of an item with the subject of that item, a pub use of a module with a Module handle; a facade of pub use lines has no items and reflects through its aliases"
+command = ["check"]

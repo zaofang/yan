@@ -1,0 +1,20 @@
+@attrs.seen(fields: 2, hidden: 1)
+pkg type Mine = { pub a: int, pkg b: int, c: int }
+
+@seen_here(fields: 3, hidden: 0)
+pkg type Same = { pub a: int, pkg b: int, c: int }
+
+@attribute
+seen_here(d: DeclInfo, fields: int, hidden: int) -> List[Decl] =
+  match d.subject
+    Type(ty:) ->
+      match meta.info(ty)
+        Record(info:) ->
+          assert info.fields.len() == fields
+          assert info.hidden == hidden
+          []
+        _ -> []
+    _ -> []
+
+pub main() uses io =
+  io.print("ok")

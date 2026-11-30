@@ -1,0 +1,25 @@
+--- A record named `<Name>Shadow` with the fields of `t` and a private `stamp`.
+pkg shadow(t: Type) -> Type =
+  match meta.info(t)
+    Record(info:) ->
+      let stamp = FieldInfo(name: "stamp", ty: int, vis: Private(), annotations: [])
+      meta.record_type(
+          RecordInfo(
+              name: info.name + "Shadow",
+              params: [],
+              fields: info.fields + [stamp],
+              annotations: [],
+              layout: None,
+              hidden: 0,
+          ),
+      )
+    _ -> t
+
+--- Whether `t` is a record with `seen` fields visible from this module and `hidden` left out.
+pkg shape(t: Type, seen: int, hidden: int) -> bool =
+  match meta.info(t)
+    Record(info:) ->
+      assert info.fields.len() == seen
+      assert info.hidden == hidden
+      True
+    _ -> False

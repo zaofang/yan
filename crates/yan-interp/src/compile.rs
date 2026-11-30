@@ -432,6 +432,12 @@ fn instance_key(path: &[String], args: &[TArg]) -> String {
 }
 
 pub(crate) fn compile(m: &Module) -> Program {
+    compile_for(m, None)
+}
+
+/// `compile`, for a stage-0 run of `entry` when there is one: reflection reads the parameters
+/// `entry` is written over.
+pub(crate) fn compile_for(m: &Module, entry: Option<&str>) -> Program {
     let mut g = Globals {
         fns: Map::default(),
         methods: Map::default(),
@@ -444,7 +450,7 @@ pub(crate) fn compile(m: &Module) -> Program {
             .iter()
             .any(|i| matches!(&i.kind, ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) if has_requires(f)) || matches!(&i.kind, ItemKind::Impl(i) if i.fns.iter().any(has_requires)))
             .then(|| yan_core::hash::hash_module(m)),
-        types: Rc::new(crate::meta::Types::of(m)),
+        types: Rc::new(crate::meta::Types::of(m, entry)),
         externs: yan_mir::ffi::collect(m)
             .into_iter()
             .filter_map(|(n, e)| Some((n, Rc::new(e.ok()?))))
@@ -1205,7 +1211,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     .and_then(|[a, b]| Some(vec![self.atom(&a).ok()?, self.atom(&b).ok()?]))
                     .unwrap_or_default();
                 self.code.asserts.push(AssertC {
-                    line: s.span.line,
+                    line: s.span.unlinked().line,
                     sides,
                     vars,
                 });
@@ -1700,6 +1706,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             .fns
             .get(&instance_key(&c.path, &c.targs))
             .or_else(|| self.g.fns.get(&name))
+            .or_else(|| self.g.methods.get(&name))
         {
             Callee::Item(*f)
         } else if let Some(e) = self.g.externs.get(&name) {

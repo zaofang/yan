@@ -18,7 +18,8 @@ pub(crate) fn hoist(m: &mut j::Module) {
         let from = m.items[at].clone();
         let mut found = Vec::new();
         {
-            let mut visit = |t: &mut j::Type| {
+            let mut visit = |node: Node| {
+                let Node::Type(t) = node else { return };
                 let j::Type::Call { path, .. } = t else {
                     return;
                 };
@@ -61,7 +62,13 @@ fn alias(name: &str, call: j::Type, from: &j::Item) -> j::Item {
     }
 }
 
-type V<'a> = &'a mut dyn FnMut(&mut j::Type);
+/// What the walk visits, children first: every type, and every expression.
+pub(crate) enum Node<'a> {
+    Type(&'a mut j::Type),
+    Expr(&'a mut j::Expr),
+}
+
+type V<'a> = &'a mut dyn FnMut(Node);
 
 fn ty(t: &mut j::Type, v: V) {
     match t {
@@ -87,7 +94,7 @@ fn ty(t: &mut j::Type, v: V) {
         }
         j::Type::Call { .. } | j::Type::None => {}
     }
-    v(t);
+    v(Node::Type(t));
 }
 
 fn item_types(k: &mut j::ItemKind, v: V) {
@@ -111,6 +118,7 @@ fn item_types(k: &mut j::ItemKind, v: V) {
         j::ItemKind::Trait(t) => {
             tparams(&mut t.tparams, v);
             t.sigs.iter_mut().for_each(|(_, f)| func(f, v));
+            t.derived.iter_mut().flatten().for_each(|f| func(f, v));
         }
         j::ItemKind::Impl(i) => {
             i.args.iter_mut().for_each(|t| ty(t, v));
@@ -135,7 +143,7 @@ fn fields(fs: &mut [j::Field], v: V) {
     fs.iter_mut().for_each(|f| ty(&mut f.ty, v));
 }
 
-fn func(f: &mut j::FuncDef, v: V) {
+pub(crate) fn func(f: &mut j::FuncDef, v: V) {
     tparams(&mut f.tparams, v);
     for p in &mut f.params {
         match p {
@@ -266,6 +274,7 @@ fn expr(e: &mut j::Expr, v: V) {
             parts.iter_mut().flatten().for_each(|p| expr(p, v));
         }
         K::Attr(x, ..)
+        | K::Reflect(x, _)
         | K::Try(x)
         | K::Unary(_, x)
         | K::Not(x)
@@ -290,4 +299,5 @@ fn expr(e: &mut j::Expr, v: V) {
         }
         K::Name(_) | K::Lit(_) | K::Hole | K::Wild => {}
     }
+    v(Node::Expr(e));
 }

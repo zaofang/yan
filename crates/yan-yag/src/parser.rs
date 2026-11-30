@@ -1608,6 +1608,7 @@ impl Parser {
             doc,
             assoc,
             sigs,
+            derived: None,
         })
     }
 

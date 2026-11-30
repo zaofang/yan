@@ -610,9 +610,6 @@ impl Lower<'_> {
     }
 
     fn trait_def(&mut self, t: &TraitDef) -> R<h::Trait> {
-        if t.derived.is_some() {
-            return unsupported("derived traits");
-        }
         let doc = self.doc.take();
         let mut sigs = Vec::new();
         for m in &t.methods {
@@ -626,6 +623,18 @@ impl Lower<'_> {
             doc,
             assoc: t.assoc.clone(),
             sigs,
+            derived: match &t.derived {
+                Some(items) => {
+                    if items
+                        .iter()
+                        .any(|i| !matches!(&i.kind, ItemKind::Fn(f) if f.kind == FnKind::Plain))
+                    {
+                        return unsupported("a `derived` item that is not a plain function");
+                    }
+                    Some(self.impl_fns(items, FnKind::Plain)?)
+                }
+                None => None,
+            },
         })
     }
 
@@ -2164,7 +2173,7 @@ impl Lower<'_> {
                 };
                 K::Attr(b(self.expr(x)?), n.clone(), at)
             }
-            ExprKind::Reflect(..) => return unsupported("reflection"),
+            ExprKind::Reflect(x, f) => K::Reflect(b(self.expr(x)?), f.clone()),
             ExprKind::Block(_) | ExprKind::ParFor { .. } => {
                 return unsupported("block and `par for` values");
             }

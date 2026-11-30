@@ -1,0 +1,8 @@
+pkg type Mine = { pub a: int, pkg b: int }
+
+pkg type S = gen.shadow(Mine)
+
+peek(s: S) -> int = s.stamp
+
+pub main() uses io =
+  io.print("ok")

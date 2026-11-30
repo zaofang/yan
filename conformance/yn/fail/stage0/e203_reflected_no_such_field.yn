@@ -1,0 +1,19 @@
+-- spec: 10.4
+-- rows: R1171
+-- note: only the name of the FieldInfo is read, so x.(f) on a type with no field of that name is E203 at x.(f)
+-- expect: E203 at 18:14
+
+type Point = { x: int, y: int }
+type Line = { x: int, len: int }
+
+fields(t: Type) -> List[FieldInfo] =
+  match meta.info(t)
+    Record(info:) -> info.fields
+    _ -> []
+
+main() uses io =
+  let l = Line(x: 1, len: 2)
+  var total = 0
+  #for f in fields(Point)
+    total += l.(f)
+  io.print("\(total)")

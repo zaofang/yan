@@ -272,6 +272,9 @@ pub struct Trait {
     pub doc: Option<String>,
     pub assoc: Vec<Name>,
     pub sigs: Vec<(Vec<Decorator>, FuncDef)>,
+    /// The `derived` block (10.4, RFC 0106): the methods of the impl each `@derive` produces,
+    /// with `Self` still unbound.
+    pub derived: Option<Vec<FuncDef>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -591,6 +594,9 @@ pub enum ExprKind {
     },
     /// The span is the attribute name's.
     Attr(Box<Expr>, Name, Span),
+    /// Yan's `x.(f)` (10.4): the field of `x` that the stage-0 `FieldInfo` `f` names. Elaboration
+    /// rewrites it to `Attr` before anything is checked (RFC 0103 D6).
+    Reflect(Box<Expr>, Name),
     Call(Box<Expr>, Vec<Arg>),
     Index(Box<Expr>, Box<Expr>),
     Slice(Box<Expr>, [Option<Box<Expr>>; 3], bool),

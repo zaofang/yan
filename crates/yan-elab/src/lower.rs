@@ -72,6 +72,16 @@ struct Join {
     branch: y::Stmt,
 }
 
+/// A local bound to a closure that fails or propagates (4.6).
+#[derive(Clone)]
+struct FailingClosure {
+    fail: Ty,
+    /// In a function without `fail`: the failure and place of its first raise, which is E310
+    /// wherever the closure's failure is not handled.
+    raise: Option<(Ty, Span)>,
+    passed: bool,
+}
+
 struct Lower<'a, 'c, 's> {
     g: &'a Globals,
     cx: &'c mut Cx<'s>,
@@ -128,12 +138,25 @@ struct Lower<'a, 'c, 's> {
     in_unsafe: bool,
     /// A call that can fail `Cancelled` was lowered since the innermost open shield began (W855).
     blocking_seen: bool,
+    /// The locals bound to a closure that fails or propagates (4.6).
+    failing: HashMap<String, FailingClosure>,
+    /// The one the last call lowered was given, until `else` or `try` handles it.
+    passes_failing: Option<FailingClosure>,
+    /// What the lambda being lowered raises, in a function without `fail`: the closure's own
+    /// failure, which only a handler at the call it is passed to can take.
+    raised: Option<Vec<(Ty, Span)>>,
+    /// The failure and first raise of the lambda just lowered, for its binding.
+    own_fail: Option<(Ty, (Ty, Span))>,
     /// Lowering `gpu.launch`, the one place a `TileOrigin` is built and a kernel called.
     in_launch: bool,
     /// The handle a message of `actor.send` calls through, which may be a `SendOnly` (R975).
     sent_through: Option<String>,
     /// Stage-0 names: an instance's `Nat` parameters and `#for` targets (10.4).
     stage: Vec<(String, Sv)>,
+    /// `#for` targets that hold a `FieldInfo`, with the field each names in this iteration, and
+    /// the `x.(f)` rewritten so far (RFC 0103 D6).
+    reflect: Vec<(String, crate::reflect::Field)>,
+    rewritten: crate::reflect::Rewritten,
     /// Optional locals narrowed by an `is None` test (R285): the source name, the local
     /// holding the unwrapped value, and the scope depth the narrowing ends with.
     narrow: Vec<(String, String, usize)>,
@@ -290,6 +313,7 @@ pub(crate) fn walk<'e>(e: &'e j::Expr, f: &mut impl FnMut(&'e j::Expr)) {
             cond.iter().for_each(|c| walk(c, f));
         }
         K::Attr(b, ..)
+        | K::Reflect(b, _)
         | K::Try(b)
         | K::Unary(_, b)
         | K::Not(b)
@@ -865,7 +889,13 @@ fn function_body_with(
         target: None,
         in_unsafe: false,
         blocking_seen: false,
+        failing: HashMap::new(),
+        passes_failing: None,
+        raised: None,
+        own_fail: None,
         stage,
+        reflect: Vec::new(),
+        rewritten: Default::default(),
         narrow: Vec::new(),
         posts: Vec::new(),
         olds: Vec::new(),
@@ -1074,6 +1104,7 @@ fn function_body_with(
         }
         let before = l.cx.diags.len();
         l.stmts(&body.stmts)?;
+        l.unpassed();
         // In Yan the usual cause is a discarded tail value, which E312 already names.
         if falls && l.cx.yn && !l.cx.diags[before..].iter().any(|d| d.code == "E312") {
             reach_end(l, "end with a value, or `return` one");
@@ -1504,6 +1535,27 @@ impl Lower<'_, '_, '_> {
         {
             self.index_views.insert(name.to_owned(), span);
         }
+        let failing = match (&rhs, self.own_fail.take(), &self.sig.fail) {
+            (Rhs::Closure(c), Some((fail, raise)), _) if c.fail.is_some() => Some(FailingClosure {
+                fail,
+                raise: Some(raise),
+                passed: false,
+            }),
+            (Rhs::Closure(c), _, Some(fail))
+                if c.fail.is_none() && yan_core::failing::raises(&c.body) =>
+            {
+                Some(FailingClosure {
+                    fail: fail.clone(),
+                    raise: None,
+                    passed: false,
+                })
+            }
+            _ => None,
+        };
+        match failing {
+            Some(f) => self.failing.insert(name.to_owned(), f),
+            None => self.failing.remove(name),
+        };
         self.emit(
             StmtKind::Let {
                 mutable,
