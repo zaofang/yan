@@ -858,7 +858,7 @@ impl<'o> Vm<'o> {
             match op {
                 Op::Dyn { dst, src, ty } => {
                     let v = match self.val(code, base, src) {
-                        // An upcast keeps the datum and its type (RFC 0126 D6).
+                        // An upcast keeps the datum and its type (RFC 0127 D6).
                         d @ Value::Dyn(..) => d.clone(),
                         v => {
                             let Value::Str(t) = self.val(code, base, ty) else {
