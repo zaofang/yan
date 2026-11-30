@@ -536,9 +536,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1193 | two error unions are the same type when they hold the same members in any written order, a duplicate member is dropped, and the canonical form prints the members in one fixed order, by spelling, so that print and parse round-trip (RFC 0108 D1) | 14.3 |
 | R1194 | `Result[T, A | B]` is accepted wherever `Result[T, E]` is and is the type of the reified call of a function declared `-> T fail A | B`, under the member rules of a `fail` union (RFC 0108 D2) | 8, 14.1 |
 | R1195 | the error type of `Result` is invariant: a `Result[T, A]` is not a `Result[T, A | B]`, and a value moves to the wider union through `?`, `match` or `else`, never by assignment (RFC 0108 D3) | 14.1 |
-| R1204 | the sequence of a non-reflecting `#for` is any expression the stage-0 evaluator runs once and whose type implements `IntoIter`; the body unrolls once per element in iteration order, counts against the step budget, and the target is a stage-0 constant of the element type, materialized at a run-time use (RFC 0117 D1, D2, #2102 item 6) | 10.4 |
-| R1205 | a non-reflecting `#for` over a sequence that reads a run-time value or has no `IntoIter` is E340 at the sequence expression (RFC 0117 D3, #2102 item 6) | 10.4, 25 |
-| R1206 | `continue` in a `#for` ends that copy and `break` ends the unrolling; both are legal only when reached under `#if` alone, otherwise E341 at the statement (RFC 0117 D4, #2102 item 6) | 10.4, 25 |
+| R1207 | the sequence of a non-reflecting `#for` is any expression the stage-0 evaluator runs once and whose type implements `IntoIter`; the body unrolls once per element in iteration order, counts against the step budget, and the target is a stage-0 constant of the element type, materialized at a run-time use (RFC 0117 D1, D2, #2102 item 6) | 10.4 |
+| R1208 | a non-reflecting `#for` over a sequence that reads a run-time value or has no `IntoIter` is E340 at the sequence expression (RFC 0117 D3, #2102 item 6) | 10.4, 25 |
+| R1209 | `continue` in a `#for` ends that copy and `break` ends the unrolling; both are legal only when reached under `#if` alone, otherwise E341 at the statement (RFC 0117 D4, #2102 item 6) | 10.4, 25 |
 
 <!-- /rows -->
 

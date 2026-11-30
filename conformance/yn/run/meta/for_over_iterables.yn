@@ -1,5 +1,5 @@
 -- spec: 10.4
--- rows: R1204, R1206
+-- rows: R1207, R1209
 -- note: a #for unrolls over any stage-0 iterable: a range, a stage-0 function's List, the fields of a type with the target unused; break and continue under #if alone end a copy or the unrolling (RFC 0117 D1, D4)
 -- stdout:
 -- 6
