@@ -50,6 +50,7 @@ mod ty;
 mod tyapp;
 mod tybounds;
 mod typefn;
+mod unused;
 mod wire;
 
 use std::cell::RefCell;
@@ -1268,6 +1269,7 @@ pub fn elaborate_pkg(
     };
     let hashes = yan_core::hash::hash_module(&module);
     accuracy::check(m, &hashes, &mut cx);
+    unused::check(m, &module, &hashes, &mut cx);
     let mut table = TriviaTable::default();
     for (n, (it, h)) in module.items.iter().zip(hashes).enumerate() {
         let key = h.identity.to_string();

@@ -1090,7 +1090,7 @@ fn missing_manifest_fields_are_e018() {
 }
 
 // Fail-transparent closures (spec 4.6): a failure inside a non-escaping closure argument is the caller's.
-const FAILING_CALLBACK: &str = "class Bad:\n    code: int\n\nclass Other:\n    n: int\n\n\
+const FAILING_CALLBACK: &str = "class Bad:\n    code: int\n\n\
     def check(x: int) -> int fail Bad:\n    if x < 0:\n        fail Bad(code=x)\n    return x\n\n\
     def apply(f: Callable[[int], int], x: int) -> int:\n    return f(x)\n\n";
 
@@ -1115,7 +1115,8 @@ fn failing_closure_is_rejected_by_a_non_failing_caller() {
 #[test]
 fn failing_closure_is_rejected_by_a_caller_with_another_failure_type() {
     let src = format!(
-        "{FAILING_CALLBACK}def go(x: int) -> int fail Other:\n    return apply(lambda v: check(v)?, x)\n\npub def main() uses io:\n    io.print(\"x\")\n"
+        "class Other:\n    n: int\n\n{FAILING_CALLBACK}def go(x: int) -> int fail Other:\n    return apply(lambda v: check(v)?, x)\n\n\
+         pub def main() uses io:\n    a = go(1) else err -> err.n\n    io.print(f\"{{a}}\")\n"
     );
     let (m, d) = lower(&src);
     assert!(d.is_empty(), "{d:?}");
@@ -1717,7 +1718,7 @@ def f(_: Box[int]) -> int:
     return 1
 
 pub def main() uses io:
-    io.print(\"hi\")
+    io.print(f\"{f(Empty())}\")
 ";
     assert_eq!(codes(ok), Vec::<String>::new());
     let bad = ok.replace("Box[int]", "Box[Fs]");

@@ -204,9 +204,11 @@ pub(crate) fn check(
                     );
                 }
             }
-            "expect" => {
+            // A late lint's `@expect` applies once the lint has run, in [`late`].
+            "expect" if !is_late(d) => {
                 expect(d, &item, start..cx.diags.len(), cx)?;
             }
+            "expect" => {}
             "messages" => {
                 let j::ItemKind::Record(c) = &it.kind else {
                     return unsupported(yan_diag::message("E017.messages_item_class", &[]));
@@ -525,6 +527,51 @@ fn code_of(a: &j::Arg) -> Option<&str> {
 /// Whether `code` is a W8xx lint code.
 fn is_lint(code: &str) -> bool {
     code.len() == 4 && code.starts_with("W8") && code[2..].bytes().all(|b| b.is_ascii_digit())
+}
+
+/// The lints that run after every item is lowered, over the whole module.
+const LATE: [&str; 1] = [crate::unused::UNUSED_ITEM];
+
+fn is_late(d: &j::Decorator) -> bool {
+    d.args
+        .as_deref()
+        .unwrap_or_default()
+        .first()
+        .and_then(code_of)
+        .is_some_and(|c| LATE.contains(&c))
+}
+
+/// `@expect` and `@deny` of a late lint, from `it` or its module, over the diagnostics from
+/// `start`: the item's own and the module's denials make it an error, then each `@expect` of it
+/// drops it or is W810. E277 and E278 were reported with the item's other attributes.
+pub(crate) fn late(it: &j::Item, module: &[j::Decorator], start: usize, cx: &mut Cx) -> R<()> {
+    let item = it.kind.name().to_owned();
+    let denied: Vec<&str> = it
+        .decorators
+        .iter()
+        .chain(module)
+        .filter(|d| d.path == ["deny"])
+        .flat_map(|d| {
+            d.args
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .filter_map(code_of)
+        })
+        .collect();
+    for dg in &mut cx.diags[start..] {
+        if denied.contains(&dg.code.as_str()) && dg.severity == yan_diag::Severity::Warning {
+            dg.severity = yan_diag::Severity::Error;
+        }
+    }
+    for d in it
+        .decorators
+        .iter()
+        .filter(|d| d.path == ["expect"] && is_late(d))
+    {
+        expect(d, &item, start..cx.diags.len(), cx)?;
+    }
+    Ok(())
 }
 
 /// The scoped and checking attributes of each method of a written impl (RFC 0125): `@expect`
