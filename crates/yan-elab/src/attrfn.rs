@@ -117,32 +117,55 @@ fn construct(what: j::Expr, fields: Vec<j::Arg>, span: Span) -> j::Expr {
 
 /// A type as the expression that denotes its handle at stage 0.
 fn type_expr(t: &j::Type, span: Span) -> R<j::Expr> {
-    let j::Type::Named { path, args } = t else {
-        return unsupported("an attribute function on a function with a parameter of this type");
-    };
-    let head = expr(j::ExprKind::Name(path.join(".")), span);
-    let mut xs = Vec::new();
-    for a in args {
-        match a {
-            j::TArg::Type(t) => xs.push(type_expr(t, span)?),
-            _ => {
-                return unsupported(
-                    "an attribute function on a function with a parameter of this type",
-                );
-            }
+    let index = |head: &str, mut xs: Vec<j::Expr>| {
+        let head = expr(j::ExprKind::Name(head.to_owned()), span);
+        match xs.len() {
+            0 => head,
+            1 => expr(
+                j::ExprKind::Index(Box::new(head), Box::new(xs.remove(0))),
+                span,
+            ),
+            _ => expr(
+                j::ExprKind::Index(Box::new(head), Box::new(expr(j::ExprKind::Tuple(xs), span))),
+                span,
+            ),
         }
+    };
+    match t {
+        j::Type::Named { path, args } => {
+            let mut xs = Vec::new();
+            for a in args {
+                match a {
+                    j::TArg::Type(t) => xs.push(type_expr(t, span)?),
+                    _ => {
+                        return unsupported(
+                            "an attribute function on a function with a parameter of this type",
+                        );
+                    }
+                }
+            }
+            Ok(index(&path.join("."), xs))
+        }
+        // `Callable[[params], ret]`, the form `Lower::type_expr` reads as a callable type.
+        j::Type::Callable {
+            params,
+            ret,
+            fail,
+            uses,
+            ..
+        } if fail.is_empty() && uses.is_empty() => {
+            let ps = params
+                .iter()
+                .map(|p| type_expr(p, span))
+                .collect::<R<Vec<_>>>()?;
+            Ok(index(
+                "Callable",
+                vec![expr(j::ExprKind::List(ps), span), type_expr(ret, span)?],
+            ))
+        }
+        j::Type::None => Ok(expr(j::ExprKind::Name("unit".into()), span)),
+        _ => unsupported("an attribute function on a function with a parameter of this type"),
     }
-    Ok(match xs.len() {
-        0 => head,
-        1 => expr(
-            j::ExprKind::Index(Box::new(head), Box::new(xs.remove(0))),
-            span,
-        ),
-        _ => expr(
-            j::ExprKind::Index(Box::new(head), Box::new(expr(j::ExprKind::Tuple(xs), span))),
-            span,
-        ),
-    })
 }
 
 /// The type parameters a type declaration's `Subject` is written over.
@@ -217,10 +240,10 @@ fn subject(it: &j::Item, span: Span) -> R<Option<j::Expr>> {
             for p in &f.params {
                 match p {
                     j::Param::Value { ty, .. } => params.push(type_expr(ty, span)?),
-                    _ => {
-                        return unsupported(
-                            "an attribute function on a function with `/` or a pack",
-                        );
+                    // `/` marks the parameters before it; it is not one.
+                    j::Param::Slash => {}
+                    j::Param::Pack { .. } => {
+                        return unsupported("an attribute function on a function with a pack");
                     }
                 }
             }
