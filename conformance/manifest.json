@@ -16437,6 +16437,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/implements_concrete.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1196"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "P yes no | Q no yes | D no no\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/implements_param.yn",
    "kind": "run",
    "milestone": "M3",

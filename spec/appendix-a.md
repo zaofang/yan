@@ -530,6 +530,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1198 | a stage-0 run inside the expansion of a derive that calls a method of that derive's own impl, directly or through another derive's expansion, is E339 at the `@derive` argument with the reaching call as a label (RFC 0110 D2, #2113 item 1) | 10.4, 25 |
 | R1191 | a generic record or sum takes `Nat` value parameters, `n: Nat`, beside its type parameters in any order; an instance gives a `Nat` literal in that position (`Vec[3, i64]`) and instances with different `Nat` arguments are different types (RFC 0107 D2, #2023 item 16) | 10.1 |
 | R1192 | a `Nat` parameter of a record or sum is an entry of `params` in declaration order, a parameter handle whose `ParamInfo.kind` is `Nat()`, and a declaration with a value parameter is a valid attribute subject (RFC 0107 D2, #2023 item 16) | 10.4, 17.3 |
+| R1196 | `implements(T, Tr)` of `std.meta` for a non-generic type the module declares is true exactly when an `impl Tr for T` is written; any other type is unsupported at stage 0 (#2023 item 18) | 10.4, 17.3 |
 
 <!-- /rows -->
 
