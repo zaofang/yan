@@ -145,6 +145,16 @@ fn type_expr(t: &j::Type, span: Span) -> R<j::Expr> {
     })
 }
 
+/// The type parameters a type declaration's `Subject` is written over.
+fn tparams(it: &j::Item) -> &[j::TParam] {
+    match &it.kind {
+        j::ItemKind::Record(r) => &r.tparams,
+        j::ItemKind::Type(t) => &t.tparams,
+        j::ItemKind::Trait(t) => &t.tparams,
+        _ => &[],
+    }
+}
+
 /// D1: the `Subject` of the declaration, or none when its kind takes no attribute function.
 fn subject(it: &j::Item, span: Span) -> R<Option<j::Expr>> {
     let variant = |v: &str| {
@@ -157,11 +167,36 @@ fn subject(it: &j::Item, span: Span) -> R<Option<j::Expr>> {
             span,
         )
     };
-    let ty = |name: &str, generic: bool| {
-        if generic {
-            return unsupported("an attribute function on a generic declaration");
+    // A generic declaration is its own parameters' instance: `Pair[T]` for `Pair[T]`.
+    let ty = |name: &str, ps: &[j::TParam]| {
+        let mut args = Vec::new();
+        for p in ps {
+            match p {
+                j::TParam::Type { name, .. } => {
+                    args.push(expr(j::ExprKind::Name(name.clone()), span));
+                }
+                j::TParam::Value { .. } => {
+                    return unsupported(
+                        "an attribute function on a declaration with a value parameter",
+                    );
+                }
+            }
         }
-        let handle = expr(j::ExprKind::Name(name.to_owned()), span);
+        let head = expr(j::ExprKind::Name(name.to_owned()), span);
+        let handle = match args.len() {
+            0 => head,
+            1 => expr(
+                j::ExprKind::Index(Box::new(head), Box::new(args.remove(0))),
+                span,
+            ),
+            _ => expr(
+                j::ExprKind::Index(
+                    Box::new(head),
+                    Box::new(expr(j::ExprKind::Tuple(args), span)),
+                ),
+                span,
+            ),
+        };
         Ok(Some(construct(
             variant("Type"),
             vec![field("ty", handle)],
@@ -169,11 +204,11 @@ fn subject(it: &j::Item, span: Span) -> R<Option<j::Expr>> {
         )))
     };
     match &it.kind {
-        j::ItemKind::Record(r) => ty(&r.name, !r.tparams.is_empty()),
+        j::ItemKind::Record(r) => ty(&r.name, &r.tparams),
         j::ItemKind::Type(t) if matches!(t.rhs, j::TypeRhs::Sum(_) | j::TypeRhs::Newtype(_)) => {
-            ty(&t.name, !t.tparams.is_empty())
+            ty(&t.name, &t.tparams)
         }
-        j::ItemKind::Trait(t) => ty(&t.name, !t.tparams.is_empty()),
+        j::ItemKind::Trait(t) => ty(&t.name, &t.tparams),
         j::ItemKind::Func(f) => {
             if !f.tparams.is_empty() {
                 return unsupported("an attribute function on a generic declaration");
@@ -591,6 +626,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                 items,
                 callee: format!("attribute function `{f}`"),
                 call_errors: true,
+                tparams: tparams(it).to_vec(),
             };
             let decls = match reify::eval(m, run, cx)? {
                 Some(Stage0::Decls(ds)) => ds,

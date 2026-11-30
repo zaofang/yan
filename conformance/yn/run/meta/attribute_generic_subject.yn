@@ -1,0 +1,33 @@
+-- spec: 10.4
+-- rows: R1174
+-- note: the subject of a generic record or sum is the declaration over its own type parameters (#2023 item 2)
+-- stdout:
+-- True
+-- record 2 2 True
+-- sum 1 2
+
+@attribute
+shaped(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("shape_" + d.name.lower(), shape(ty)), meta.derived_impl(Eq, ty)]
+    _ -> []
+
+shape(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) ->
+      let same = info.fields[0].ty == info.params[0]
+      "record \(info.params.len()) \(info.fields.len()) \(same)"
+    Sum(info:) -> "sum \(info.params.len()) \(info.variants.len())"
+    _ -> "other"
+
+@shaped
+type Pair[T, U] = { a: T, b: U }
+
+@shaped
+type Tree[T] = Leaf() | Node(v: T)
+
+main() uses io =
+  let p = Pair(a: 1, b: "x")
+  io.print("\(p == p)")
+  io.print(shape_pair)
+  io.print(shape_tree)

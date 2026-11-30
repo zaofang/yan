@@ -16136,6 +16136,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/attribute_generic_subject.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1174"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\nrecord 2 2 True\nsum 1 2\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/info_field_vis.yn",
    "kind": "run",
    "milestone": "M3",

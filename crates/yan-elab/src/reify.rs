@@ -252,6 +252,9 @@ pub(crate) struct Run<'a> {
     pub callee: String,
     /// Report the call's own errors at `at`; a type application's are its function's.
     pub call_errors: bool,
+    /// The type parameters the call is written over: those of a generic declaration an
+    /// attribute function is applied to.
+    pub tparams: Vec<j::TParam>,
 }
 
 /// Run `r.call` on the stage-0 interpreter against `r.items`, or give none after reporting why
@@ -265,6 +268,7 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         items,
         callee,
         call_errors,
+        tparams,
     } = r;
     let name = it.kind.name().to_owned();
     if cx.untrusted {
@@ -281,7 +285,7 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         unsafe_at: None,
         name: fname.clone(),
         name_span: at,
-        tparams: Vec::new(),
+        tparams,
         params: Vec::new(),
         ret: Some(j::RetType {
             ty: Some(ret),
@@ -416,6 +420,7 @@ fn run(
         }),
         callee: format!("type function `{}`", path.join(".")),
         call_errors: false,
+        tparams: Vec::new(),
     };
     match eval(m, r, cx)? {
         Some(Stage0::Type(r)) => Ok(Some(r)),
