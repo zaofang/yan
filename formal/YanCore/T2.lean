@@ -1630,4 +1630,143 @@ theorem ret_call {r r' : Res Unit} (hf : f.clean p = true)
       · rw [if_neg (by simp [hw])] at hr
         exact ⟨hr, hF1.mono (h2 hw) hr.inv.clean⟩
 
+/-! ## Renamed text -/
+
+theorem isJp_ren (s : Stmt) : (Stmt.ren p ρ s).isJp = s.isJp := by cases s <;> rfl
+theorem compound_ren (s : Stmt) : (Stmt.ren p ρ s).compound = s.compound := by cases s <;> rfl
+theorem calls_ren (r : Rhs) : (Rhs.ren p ρ r).calls = r.calls := by cases r <;> rfl
+
+def jpsRen (p : Prog) (ρ : String → String) (jps : List (String × (List String × Block))) :
+    List (String × (List String × Block)) :=
+  jps.map fun j => (j.1, (j.2.1.map (rn p ρ), Block.ren p ρ j.2.2))
+
+theorem blockJps_ren : ∀ b : Block, blockJps (Block.ren p ρ b) = jpsRen p ρ (blockJps b)
+  | [] => by simp [Block.ren, blockJps, jpsRen]
+  | s :: ss => by
+    have ih := blockJps_ren ss
+    simp only [blockJps, jpsRen] at ih ⊢
+    simp only [Block.ren, List.filterMap_cons, ih]
+    cases s <;> simp [Stmt.ren, Function.comp_def]
+
+theorem lookup_jpsRen : ∀ (jps : List (String × (List String × Block))) (k : String),
+    (jpsRen p ρ jps).lookup k = (jps.lookup k).map fun j => (j.1.map (rn p ρ), Block.ren p ρ j.2)
+  | [], _ => rfl
+  | (k', j) :: jps, k => by
+    simp only [jpsRen, List.map_cons, lookup_cons'] at *
+    split
+    · rfl
+    · exact lookup_jpsRen jps k
+
+theorem renB_zip : ∀ (ps : List String) (args : List Value),
+    renB p ρ (ps.zip args) = (ps.map (rn p ρ)).zip args
+  | [], _ => rfl
+  | _ :: _, [] => rfl
+  | x :: ps, a :: args => by simp [renB, List.zip_cons_cons] at *; exact renB_zip ps args
+
+/-- Join points a block may run: parameters with locations, clean bodies. -/
+def JpsOk (p : Prog) (io : List (Option String)) (jps : List (String × (List String × Block))) : Prop :=
+  ∀ k ps b, jps.lookup k = some (ps, b) → (∀ x ∈ ps, p.nul x = false) ∧ Block.clean p io b = true
+
+theorem jpsOk_block : ∀ b : Block, Block.clean p io b = true → JpsOk p io (blockJps b)
+  | [], _ => fun k ps b h => by simp [blockJps, List.lookup] at h
+  | s :: ss, hc => fun k ps b h => by
+    simp only [Block.clean, Bool.and_eq_true] at hc
+    have ih := jpsOk_block ss hc.2
+    simp only [blockJps, List.filterMap_cons] at h
+    cases s with
+    | jp n qs body =>
+      simp only [lookup_cons'] at h
+      split at h
+      · cases h
+        simp only [Stmt.clean, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at hc
+        exact ⟨fun x hx => by
+          obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hx; exact hc.1.1 q hq, hc.1.2⟩
+      · exact ih k ps b h
+    | _ => exact ih k ps b h
+
+theorem selectArm_ren (hρ : ∀ x, p.nul x = false → p.nul (ρ x) = false) :
+    ∀ (arms : List (Pat × Block)) (v : Value), selectArm p (Stmt.renArms p ρ arms) v =
+      (selectArm p arms v).map fun a => (renB p ρ a.1, Block.ren p ρ a.2)
+  | [], _ => rfl
+  | (q, b) :: arms, v => by
+    have ih := selectArm_ren hρ arms v
+    simp only [selectArm, Stmt.renArms, List.findSome?_cons] at ih ⊢
+    rw [matchPat_ren hρ q v]
+    cases matchPat p q v with
+    | none => simpa using ih
+    | some bs => rfl
+
+theorem selectArm_mem : ∀ {arms : List (Pat × Block)} {v : Value},
+    selectArm p arms v = some (bs, b) → Stmt.cleanArms p io arms = true →
+      Block.clean p io b = true ∧ ∃ q, matchPat p q v = some bs
+  | [], _, h, _ => by cases h
+  | (q, b') :: arms, v, h, hc => by
+    simp only [Stmt.cleanArms, Bool.and_eq_true] at hc
+    simp only [selectArm, List.findSome?_cons] at h
+    cases hm : matchPat p q v with
+    | none => rw [hm] at h; exact selectArm_mem h hc.2
+    | some bs' =>
+      rw [hm] at h; cases h
+      exact ⟨hc.1, q, hm⟩
+
+/-! ## Results that never `become` -/
+
+def NoBec (r : Res α) : Prop := ∀ g a s, r ≠ .err (.become g a) s
+
+theorem RO.noBec (h : RO r r' st G) : NoBec r := fun g a s e => by
+  rcases h with ⟨v, rfl, -⟩ | ⟨w, w', rfl, -⟩ <;> cases e
+
+theorem UErr.noBec {m : M α} (hm : UErr m) (st : St) : NoBec (m st) := fun g a s e => by
+  obtain ⟨w, h⟩ := hm st _ _ e; cases h
+
+theorem NoBec.bind {m : M α} {k : α → M β} (hm : NoBec (m st)) (hk : ∀ a s, m st = .ok a s → NoBec (k a s)) :
+    NoBec ((m >>= k) st) := fun g a s e => by
+  simp only [bind_apply] at e
+  cases h : m st with
+  | ok b s' => rw [h] at e; exact hk b s' h g a s e
+  | err e' s' => rw [h] at e; cases e; exact hm g a s h
+
+theorem NoBec.andThen {r : Res α} {k : α → M β} (hr : NoBec r) (hk : ∀ a s, NoBec (k a s)) :
+    NoBec (r.andThen k) := fun g a s e => by
+  cases r with
+  | ok b s' => exact hk b s' g a s e
+  | err e' s' => cases e; exact hr g a s rfl
+
+theorem noBec_ok : NoBec (.ok a s : Res α) := fun _ _ _ e => by cases e
+
+theorem letTail_noBec (pat : Pat) (v : Value) (st : St) : NoBec (letTail p pat v st) := by
+  unfold letTail
+  cases matchPat p pat v <;> intro g a s e <;> cases e
+
+theorem assignTail_noBec (pl : Place) (v : Value) (st : St) : NoBec (assignTail pl v st) := by
+  unfold assignTail
+  refine NoBec.bind (getVar_uerr.noBec st) fun old s h => ?_
+  obtain ⟨-, hs⟩ := getVar_some h
+  rw [hs]
+  exact NoBec.bind (writePath_ro (G := st) pl.path old v).noBec fun _ _ _ => noBec_ok
+
+theorem assertTail_noBec (v : Value) (st : St) : NoBec (assertTail v st) := by
+  unfold assertTail
+  refine NoBec.bind (asBool_ro (G := st) v).noBec fun b _ _ => ?_
+  cases b <;> intro g a s e <;> cases e
+
+theorem RRel.jump (h : RRel p ρ r r') : r.jump? = r'.jump? := by
+  cases r <;> cases r' <;> simp only [RRel] at h
+  · rfl
+  · rename_i e s e' t
+    have hs := h.1
+    cases e <;> simp only [SigRel] at hs <;> (try subst hs) <;> try rfl
+    obtain ⟨w, rfl⟩ := hs; rfl
+
+theorem loopStep_bec (h : BecOk p io r) (l : String) : BecOk p io (loopStep l r) := by
+  intro g gargs s e
+  cases r with
+  | ok => cases e
+  | err e' s' =>
+    simp only [loopStep] at e
+    cases e' with
+    | brk l' => simp only [loopHandler] at e; split at e <;> cases e
+    | cont l' => simp only [loopHandler] at e; split at e <;> cases e
+    | _ => simp only [loopHandler, throw_apply] at e; cases e <;> exact h _ _ _ rfl
+
 end YanCore.Ref
