@@ -262,7 +262,8 @@ pub struct TParam {
     pub comptime: bool,
     pub name: Name,
     pub kind: Kind,
-    pub bounds: Vec<Path>,
+    /// Each bound is a trait at its type arguments (10.1).
+    pub bounds: Vec<Named>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

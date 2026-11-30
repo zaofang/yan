@@ -1,0 +1,55 @@
+-- spec: 10.2
+-- rows: R1243, R1244, R1245
+-- note: a trait declares type parameters and an impl names it at one argument for each; a bound at arguments holds of a type with an impl at equal arguments, its arguments may name other type parameters, a value of the bounded parameter calls the trait's functions at those arguments, and a parameter only a bound names is inferred from the impl (RFC 0125 D1, D2, D3)
+-- stdout:
+-- p3
+-- 8
+-- 42
+-- p5
+-- p7!
+-- x
+-- p9
+
+trait Into[A]
+  into(self) -> A
+
+trait Pick[A, B]
+  left(self) -> A
+  right(self, other: B) -> B
+  both(self, other: B) -> B = other
+
+type P = { v: int }
+
+type Q = { s: str }
+
+impl Into[str] for P
+  into(self) -> str = "p\(self.v)"
+
+impl Into[int] for Q
+  into(self) -> int = self.s.byte_len()
+
+impl Into[int] for int
+  into(self) -> int = self + 1
+
+impl Pick[int, str] for P
+  left(self) -> int = self.v
+  right(self, other: str) -> str = other + "!"
+
+text[T: Into[str]](x: T) -> str = x.into()
+
+size[T: Into[int]](x: T) -> int = x.into() * 2
+
+via[A, T: Into[A]](x: T) -> A = x.into()
+
+pick[A, T: Pick[A, str] + Into[str]](x: T) -> str = x.right(x.into())
+
+again[T: Into[str]](x: T) -> str = via(x)
+
+main() uses io =
+  io.print(text(P(v: 3)))
+  io.print("\(size(Q(s: "four")))")
+  io.print("\(size(20))")
+  io.print(via(P(v: 5)))
+  io.print(pick(P(v: 7)))
+  io.print(P(v: 1).both("x"))
+  io.print(again(P(v: 9)))

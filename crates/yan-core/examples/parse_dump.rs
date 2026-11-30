@@ -200,7 +200,7 @@ fn tparam(t: &TParam) -> String {
             b(t.comptime).into(),
             t.name.clone(),
             format!("{:?}", t.kind).to_lowercase(),
-            list(&t.bounds, path),
+            list(&t.bounds, named),
         ],
     )
 }

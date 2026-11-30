@@ -226,11 +226,7 @@ fn tparams(ps: &[TParam]) -> String {
             write!(
                 s,
                 " is {}",
-                p.bounds
-                    .iter()
-                    .map(|b| path(b))
-                    .collect::<Vec<_>>()
-                    .join(" + ")
+                p.bounds.iter().map(named).collect::<Vec<_>>().join(" + ")
             )
             .unwrap();
         }

@@ -630,9 +630,9 @@ impl Parser<'_> {
             };
             let mut bounds = Vec::new();
             if p.eat_kw("is") {
-                bounds.push(p.path()?);
+                bounds.push(p.named()?);
                 while p.eat_punct("+") {
-                    bounds.push(p.path()?);
+                    bounds.push(p.named()?);
                 }
             }
             Ok(TParam {
