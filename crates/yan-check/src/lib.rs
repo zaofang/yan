@@ -558,6 +558,8 @@ struct Cx<'g, 'm> {
     item: String,
     def: &'g FnDef,
     is_gen: bool,
+    /// The result type `ret` checks against: the function's, or the innermost closure's.
+    ret: Type,
     env: HashMap<Name, Binding>,
     /// Bindings in order, for the end-of-body checks.
     order: Vec<Name>,
@@ -633,6 +635,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             item,
             def,
             is_gen,
+            ret: def.ret.clone(),
             env: HashMap::new(),
             order: Vec::new(),
             uses: HashMap::new(),
@@ -1433,7 +1436,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.flow.jump(to);
             }
             StmtKind::Ret(a) => {
-                self.atom(a, How::Ret);
+                let got = self.atom(a, How::Ret);
+                let ret = self.ret.clone();
+                self.compatible(&ret, got, a.span());
                 self.consume(&s.kind, s.span);
                 self.flow.exit();
             }
@@ -1888,7 +1893,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                         },
                     );
                 }
-                let saved = (self.env.clone(), mem::take(&mut self.par), self.is_gen);
+                let saved = (
+                    self.env.clone(),
+                    mem::take(&mut self.par),
+                    self.is_gen,
+                    mem::replace(&mut self.ret, c.ret.clone()),
+                );
                 let body = self.flow.enter_body();
                 for p in &c.params {
                     self.bind_param(p, at);
@@ -1896,7 +1906,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.is_gen = false;
                 self.block(&c.body);
                 self.flow.leave_body(body);
-                (self.env, self.par, self.is_gen) = saved;
+                (self.env, self.par, self.is_gen, self.ret) = saved;
                 None
             }
         }
@@ -2287,6 +2297,13 @@ mod selftest {
 ";
         let got: Vec<_> = codes(src).into_iter().map(|(c, l, _)| (c, l)).collect();
         assert_eq!(got, [("E333".into(), 7), ("E201".into(), 8)]);
+    }
+
+    #[test]
+    fn ret_is_checked_against_the_innermost_result_type() {
+        let src = "fn f(let b: bool) -> i64 {\n    ret b\n}\n\
+                   fn g(let x: i64) -> Unit {\n    let h: Fn(let i64) -> i64 = fn [] (let y: i64) -> i64 {\n        ret y\n    }\n    ret ()\n}\n";
+        assert_eq!(codes(src), [("E201".into(), 3, 9)]);
     }
 
     #[test]
