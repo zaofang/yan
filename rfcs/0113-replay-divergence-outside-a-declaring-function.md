@@ -1,8 +1,8 @@
 # 0113: Replay divergence in a function that does not declare it
 
-- Status: draft
+- Status: accepted
 - Research: none; found under #1984, split to #2030 (part of #1973)
-- Rows: filled in when accepted
+- Rows: pending
 
 ## Summary
 
@@ -21,8 +21,8 @@ Options weighed:
 3. Every function that `uses` a replayable capability carries a hidden failure channel. Typed and exact, but it changes the result ABI of most functions, adds a status check after every operation with a live handler too, and ends "common handlers compile to direct calls" (7).
 4. Always a panic; remove the typed failure. One path, but a test can no longer assert on a divergence without a child process, R453 loses its failure, and two existing cases change.
 
-- Decision:
-- Row:
+- Decision: accepted as recommended (Antonio, "I hereby accept everything without needing to confirm until further notice", message cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh, 2026-11-30)
+- Row: pending
 
 ### D2: which functions declare it
 
@@ -33,8 +33,8 @@ Options weighed:
 1. Exact type or union member (recommended). Injection into a union is how every other failure reaches a union-typed function (E310, RFC 0108); a function that also fails for its own reasons can still observe a divergence.
 2. Exact type only. Matches the code today, but forces a wrapper function around any replayed body that has another failure.
 
-- Decision:
-- Row:
+- Decision: accepted as recommended (Antonio, "I hereby accept everything without needing to confirm until further notice", message cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh, 2026-11-30)
+- Row: pending
 
 ### D3: the `diverged` panic
 
@@ -45,8 +45,8 @@ Options weighed:
 1. A kind of its own with the fields (recommended). The panic is the report: a user who replays under `yan run` sees what `yan replay` would show. The runtime already has the kind (`yan-rt/src/abi.rs`), without fields.
 2. Reuse `assert` or `unreachable`. No new kind, but the divergence data is lost and tools cannot tell a divergence from a program bug.
 
-- Decision:
-- Row:
+- Decision: accepted as recommended (Antonio, "I hereby accept everything without needing to confirm until further notice", message cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh, 2026-11-30)
+- Row: pending
 
 ### D4: tasks and durable resume
 
@@ -57,8 +57,8 @@ Options weighed:
 1. One rule for tasks and durable code (recommended). No second path to keep in step.
 2. Durable resume catches a divergence at any depth. Needs option 2 or 3 of D1 for durable code only.
 
-- Decision:
-- Row:
+- Decision: accepted as recommended (Antonio, "I hereby accept everything without needing to confirm until further notice", message cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh, 2026-11-30)
+- Row: pending
 
 ## Spec changes
 
