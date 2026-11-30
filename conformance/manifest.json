@@ -15754,6 +15754,51 @@
    ]
   },
   {
+   "path": "yn/fail/traits/e298_written_impl_not_conforming.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1216"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E298",
+     "line": 22,
+     "col": 1
+    },
+    {
+     "code": "E298",
+     "line": 27,
+     "col": 1
+    },
+    {
+     "code": "E298",
+     "line": 37,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 39,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 40,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 41,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e200_unresolved.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -17551,6 +17596,21 @@
    "flags": [],
    "expect": [],
    "stdout": "1\n17\n26\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/traits/written_impl_defaults.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1215"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "8\np\n3\nq\n",
    "exit": 0
   },
   {

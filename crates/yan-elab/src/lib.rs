@@ -28,6 +28,7 @@ mod desugar;
 mod exports;
 mod ffi;
 mod guard;
+mod impls;
 mod jsonwire;
 mod kernel;
 mod lower;
@@ -846,6 +847,7 @@ pub fn elaborate_pkg(
     attrfn::surface(&m, &mut cx);
     attrfn::expand(&mut m, &mut cx)?;
     derived::expand(&mut m, &mut cx);
+    impls::check(&mut m, &mut cx);
     reflect::expand(&m, &mut cx)?;
     if let Some(caps) = manifest.as_ref().and_then(|p| p.capabilities.as_ref()) {
         desugar::ceiling(&m, caps, &mut cx);
