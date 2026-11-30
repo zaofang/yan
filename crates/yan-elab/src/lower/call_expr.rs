@@ -13,6 +13,9 @@ impl Lower<'_, '_, '_> {
         want: Option<&Ty>,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
         let r = self.call_expr_inner(f, args, at, want)?;
+        self.passes_failing = matches!(&r.0, Rhs::Call(c) if c.args.iter().any(|a| {
+            matches!(a, y::Arg::Value(_, Atom::Name(n, _), _) if self.failing.contains(n))
+        }));
         // A call that can fail `Cancelled` waits, so it is a blocking operation (R1111).
         let cancelled = Ty::Data("Cancelled".into());
         if match &r.2 {
@@ -23,6 +26,26 @@ impl Lower<'_, '_, '_> {
             self.blocking_seen = true;
         }
         Ok(r)
+    }
+
+    /// The failure `else` or `try` sees on the call just lowered, whose own failure is `fail`:
+    /// a failing closure's failure, which is this function's `fail` type, is the call's too (4.6).
+    pub(super) fn handled_fail(&mut self, fail: Option<Ty>) -> Option<Ty> {
+        let members = |t: &Ty| match t {
+            Ty::Union(ms) => ms.clone(),
+            t => vec![t.clone()],
+        };
+        let own = match &self.sig.fail {
+            Some(own) if self.passes_failing => members(own),
+            _ => return fail,
+        };
+        let mut ms =
+            yan_core::failing::call_fail(&fail.as_ref().map(members).unwrap_or_default(), &own);
+        Some(if ms.len() == 1 {
+            ms.remove(0)
+        } else {
+            Ty::Union(ms)
+        })
     }
 
     fn call_expr_inner(
