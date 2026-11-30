@@ -1,0 +1,41 @@
+-- spec: 17.3
+-- rows: R1175
+-- note: info of a parameter handle is Param with its name, kind and bounds, never Builtin (RFC 0107 D1)
+-- stdout:
+-- param T type 0 param U type 0 builtin List
+-- param T type 0
+
+@attribute
+shaped(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("shape_" + d.name.lower(), shape(ty))]
+    _ -> []
+
+shape(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) ->
+      "\(describe(info.params[0])) \(describe(info.fields[1].ty)) \(describe(info.fields[2].ty))"
+    Sum(info:) -> describe(info.variants[1].fields[0].ty)
+    _ -> "other"
+
+describe(p: Type) -> str =
+  match meta.info(p)
+    Param(info:) -> "param \(info.name) \(kind(info.kind)) \(info.bounds.len())"
+    Builtin(info:) -> "builtin \(info.name)"
+    _ -> "other"
+
+kind(k: ParamKind) -> str =
+  match k
+    Type() -> "type"
+    Nat() -> "nat"
+    _ -> "dim"
+
+@shaped
+type Pair[T, U] = { a: T, b: U, c: List[T] }
+
+@shaped
+type Tree[T] = Leaf() | Node(v: T)
+
+main() uses io =
+  io.print(shape_pair)
+  io.print(shape_tree)

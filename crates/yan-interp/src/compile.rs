@@ -432,6 +432,12 @@ fn instance_key(path: &[String], args: &[TArg]) -> String {
 }
 
 pub(crate) fn compile(m: &Module) -> Program {
+    compile_for(m, None)
+}
+
+/// `compile`, for a stage-0 run of `entry` when there is one: reflection reads the parameters
+/// `entry` is written over.
+pub(crate) fn compile_for(m: &Module, entry: Option<&str>) -> Program {
     let mut g = Globals {
         fns: Map::default(),
         methods: Map::default(),
@@ -444,7 +450,7 @@ pub(crate) fn compile(m: &Module) -> Program {
             .iter()
             .any(|i| matches!(&i.kind, ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) if has_requires(f)) || matches!(&i.kind, ItemKind::Impl(i) if i.fns.iter().any(has_requires)))
             .then(|| yan_core::hash::hash_module(m)),
-        types: Rc::new(crate::meta::Types::of(m)),
+        types: Rc::new(crate::meta::Types::of(m, entry)),
         externs: yan_mir::ffi::collect(m)
             .into_iter()
             .filter_map(|(n, e)| Some((n, Rc::new(e.ok()?))))

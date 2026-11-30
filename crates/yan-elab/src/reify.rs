@@ -162,13 +162,33 @@ fn hir_fields(fs: &[y::Field], at: Span) -> R<Vec<j::Field>> {
         .collect()
 }
 
+/// The parameters of a reified generic declaration (RFC 0107 D4).
+fn hir_tparams(ps: &[y::TParam]) -> R<Vec<j::TParam>> {
+    ps.iter()
+        .map(|p| match p.kind {
+            y::Kind::Type => Ok(j::TParam::Type {
+                name: p.name.clone(),
+                bounds: p
+                    .bounds
+                    .iter()
+                    .map(|b| j::Bound::Path {
+                        path: b.clone(),
+                        args: Vec::new(),
+                    })
+                    .collect(),
+            }),
+            y::Kind::Nat | y::Kind::Dim => unsupported("a reified type with a value parameter"),
+        })
+        .collect()
+}
+
 /// A reified declaration as the item a written one would be.
 pub(crate) fn hir_item(d: &y::Item, from: &j::Item) -> R<j::Item> {
     let at = from.span;
     let kind = match &d.kind {
         y::ItemKind::Record(r) => j::ItemKind::Record(j::Record {
             name: r.path.join("."),
-            tparams: Vec::new(),
+            tparams: hir_tparams(&r.tparams)?,
             doc: None,
             fields: hir_fields(&r.fields, at)?,
             positional: 0,
@@ -187,7 +207,7 @@ pub(crate) fn hir_item(d: &y::Item, from: &j::Item) -> R<j::Item> {
                 .collect::<R<_>>()?;
             j::ItemKind::Type(j::TypeDef {
                 name: s.path.join("."),
-                tparams: Vec::new(),
+                tparams: hir_tparams(&s.tparams)?,
                 rhs: j::TypeRhs::Sum(variants),
                 where_: None,
             })
@@ -357,8 +377,15 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
     };
     let (code, msg) = match ran {
         Ok(v) => return Ok(Some(v)),
-        Err(yan_interp::Stop::Panic(p)) if p.kind == "compile_error" => {
-            cx.err("E270", at, &name, p.message.clone());
+        Err(yan_interp::Stop::Panic(p))
+            if p.kind == "compile_error" || p.kind == yan_interp::REIFY_PARAMS =>
+        {
+            let code = if p.kind == "compile_error" {
+                "E270"
+            } else {
+                "E292"
+            };
+            cx.err(code, at, &name, p.message.clone());
             let notes = cx.diags.last_mut().map(|d| &mut d.notes).expect("pushed");
             notes.push(format!("raised in {callee}"));
             notes.extend(p.trace.iter().filter(|f| f.item != fname).map(|f| {
