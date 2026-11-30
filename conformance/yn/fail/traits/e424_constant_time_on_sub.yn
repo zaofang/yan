@@ -1,0 +1,15 @@
+-- spec: 10.2, 17.4
+-- rows: R1261
+-- note: `@constant_time` on `at` of an `impl Index` checks the subscript body where it is written (RFC 0137 D1)
+-- expect: E424 at 11:16
+
+type Grid = { w: int }
+
+impl Index[Secret[int]] for Grid
+  @constant_time
+  sub at(self, k: Secret[int]) -> int =
+    let n = if k.expose() > 0 then 1 else 0
+    yield self.w
+
+main() uses io =
+  io.print("ok")

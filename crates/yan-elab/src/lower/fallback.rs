@@ -18,7 +18,7 @@ impl Lower<'_, '_, '_> {
             Some(Ty::Fn(par, ps, ret)) if ps.len() == names.len() && !ps.iter().any(has_param) => {
                 (*par, ps.clone(), (!has_param(ret)).then(|| (**ret).clone()))
             }
-            _ => return unsupported("a lambda without a known callable type"),
+            _ => return unsupported(yan_diag::message("E017.lambda_without_known", &[])),
         };
         let mut captures: Vec<(Conv, String, Span)> = Vec::new();
         walk(body, &mut |e| {
@@ -192,7 +192,7 @@ impl Lower<'_, '_, '_> {
                             self.lenient(
                                 "N40",
                                 at,
-                                "`else` on `regex.compile` of a literal, which cannot fail, removed",
+                                &yan_diag::message("N40.else_regex_compile", &[]),
                             );
                             return Ok((r, Ty::Data(n)));
                         }
@@ -322,7 +322,7 @@ impl Lower<'_, '_, '_> {
                             )
                         );
                         if !exits {
-                            return unsupported("a fallback block that does not exit");
+                            return unsupported(yan_diag::message("E017.fallback_block_does", &[]));
                         }
                         l.stmts(stmts)?;
                     }

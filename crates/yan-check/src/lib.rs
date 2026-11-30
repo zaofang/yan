@@ -96,9 +96,9 @@ fn generic_sends(
                     &c.item,
                     "E415",
                     c.span,
-                    format!(
-                        "`{}` sends a value of its type parameter to another task, and this type is not Send",
-                        c.callee
+                    yan_diag::message(
+                        "E415.sends_value_type",
+                        &[("callee", &c.callee.to_string())],
                     ),
                 ));
             }
@@ -222,7 +222,7 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                 &format!("{module}.{}", f.path.join(".")),
                 "E318",
                 f.name_span,
-                "a release build never binds `toolchain`, which `main` reaches here".into(),
+                yan_diag::message("E318.release_build_never", &[]),
             ));
         }
     }
@@ -247,7 +247,10 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                 &format!("{module}.{key}"),
                 "E602",
                 f.name_span,
-                format!("recursive function `{key}` has no `decreases` clause"),
+                yan_diag::message(
+                    "E602.recursive_function_decreases",
+                    &[("key", &key.to_string())],
+                ),
             ));
         }
     }
@@ -277,7 +280,7 @@ fn check_drop(
             item,
             "E421",
             f.name_span,
-            format!("`drop` takes the capability `{name}`"),
+            yan_diag::message("E421.drop_takes_capability", &[("name", &name.to_string())]),
         ));
     }
     if base(&imp.for_ty).is_some_and(|t| g.linear.contains(t)) {
@@ -287,7 +290,7 @@ fn check_drop(
             item,
             "E421",
             impl_span,
-            "a `@linear` type cannot implement `Drop`".into(),
+            yan_diag::message("E421.linear_type_implement", &[]),
         ));
     }
 }
@@ -377,6 +380,8 @@ struct Globals<'m> {
     ctors: own::Ctors,
     /// Trait methods and extern functions: callable, but their types are not tracked yet.
     other_fns: HashSet<String>,
+    /// The module's traits, by name.
+    traits: HashMap<String, &'m Trait>,
     decls: HashMap<String, yan_core::facts::Decl>,
 }
 
@@ -392,10 +397,7 @@ impl<'m> Globals<'m> {
             fns: HashMap::new(),
             gens: HashSet::new(),
             records: HashMap::new(),
-            sums: HashMap::from([
-                ("Option".into(), vec!["Some".into(), "None".into()]),
-                ("Result".into(), vec!["Ok".into(), "Err".into()]),
-            ]),
+            sums: HashMap::new(),
             variant_of: HashMap::new(),
             variant_fields: HashMap::new(),
             sum_defs: HashMap::new(),
@@ -403,9 +405,10 @@ impl<'m> Globals<'m> {
             obs: own::Observable::new(m),
             ctors: own::ctors(&m.items),
             other_fns: HashSet::new(),
+            traits: HashMap::new(),
             decls: yan_core::facts::decls(&m.items),
         };
-        for it in &m.items {
+        for it in yan_core::prelude::items().iter().chain(&m.items) {
             let linear = it.attrs.iter().any(|a| a.name == "linear");
             match &it.kind {
                 ItemKind::Fn(f) => {
@@ -439,7 +442,10 @@ impl<'m> Globals<'m> {
                     g.sums
                         .insert(name, s.variants.iter().map(|v| v.name.clone()).collect());
                 }
-                ItemKind::Trait(t) => g.other_fns.extend(t.sigs.iter().map(|f| f.path.join("."))),
+                ItemKind::Trait(t) => {
+                    g.other_fns.extend(t.sigs.iter().map(|f| f.path.join(".")));
+                    g.traits.insert(t.path.join("."), t);
+                }
                 ItemKind::Impl(i) => {
                     let ty = type_text(&i.for_ty);
                     g.other_fns.extend(i.fns.iter().flat_map(|f| {
@@ -741,23 +747,33 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.err(
                     "E311",
                     at,
-                    format!("the `try` result `{n}` is never inspected"),
+                    yan_diag::message("E311.try_result_never", &[("n", &n.to_string())]),
                 );
             }
             if uses.iter().any(|h| h.escapes()) {
                 for (code, at) in b.bad_captures {
                     let what = if code == "E306" {
-                        "a capability"
+                        &yan_diag::message("check.capability", &[])
                     } else {
-                        "a borrow"
+                        &yan_diag::message("check.borrow", &[])
                     };
                     // A closure the elaborator named (`_t2`) has no name in the source.
                     let closure = if n.starts_with('_') {
-                        "this closure".to_owned()
+                        yan_diag::message("check.this_closure", &[])
                     } else {
-                        format!("closure `{n}`")
+                        yan_diag::message("check.closure_named", &[("n", &n.to_string())])
                     };
-                    self.err(code, at, format!("{closure} escapes but captures {what}"));
+                    self.err(
+                        code,
+                        at,
+                        yan_diag::message(
+                            "check.escapes_but_captures",
+                            &[
+                                ("closure", &closure.to_string()),
+                                ("what", &what.to_string()),
+                            ],
+                        ),
+                    );
                 }
             }
         }
@@ -774,7 +790,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                         &self.item,
                         "E401",
                         at,
-                        format!("`{name}` is used after it was moved"),
+                        yan_diag::message("E401.used_after_was", &[("name", &name.to_string())]),
                     );
                     self.diags.push(d.with_label(moved, "moved"));
                 }
@@ -790,18 +806,24 @@ impl<'g, 'm> Cx<'g, 'm> {
                         &self.item,
                         "E401",
                         at,
-                        format!("`{name}` is used after `{name}.{path}` was moved out of it"),
+                        yan_diag::message(
+                            "E401.used_after_was_2",
+                            &[("name", &name.to_string()), ("path", &path.to_string())],
+                        ),
                     );
                     self.diags.push(d.with_label(moved, "moved"));
                 }
                 flow::Finding::NotConsumed { name, at, missing } => {
                     let message = if missing.is_empty() {
-                        format!("`@linear` value `{name}` is never consumed")
+                        yan_diag::message("E412.linear_value_never", &[("name", &name.to_string())])
                     } else {
                         let fs: Vec<String> = missing.iter().map(|f| format!("`{f}`")).collect();
-                        format!(
-                            "`@linear` value `{name}` is never consumed: {} not taken out of it",
-                            fs.join(", ")
+                        yan_diag::message(
+                            "E412.linear_value_never_2",
+                            &[
+                                ("name", &name.to_string()),
+                                ("fs", &fs.join(", ").to_string()),
+                            ],
                         )
                     };
                     self.err("E412", at, message);
@@ -913,14 +935,18 @@ impl<'g, 'm> Cx<'g, 'm> {
         let hint = if field.as_ref().is_some_and(own::is_copy) {
             ""
         } else {
-            "; use `.copy()`"
+            &yan_diag::message("E413.use_copy", &[])
         };
         self.err(
             "E413",
             at,
-            format!(
-                "`{root}.{}` cannot be moved out: `{root}` has a custom `Drop` or is an extern handle{hint}",
-                path.join(".")
+            yan_diag::message(
+                "E413.moved_out_custom",
+                &[
+                    ("root", &root.to_string()),
+                    ("path", &path.join(".").to_string()),
+                    ("hint", hint),
+                ],
             ),
         );
     }
@@ -964,7 +990,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 &self.item,
                 "E705",
                 span,
-                format!("`{n}` is bound in another branch of this `par`"),
+                yan_diag::message("E705.bound_another_branch", &[("n", &n.to_string())]),
             );
             self.diags.push(d.with_label(b.span, "bound"));
         }
@@ -1005,7 +1031,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                     pid,
                     span,
                     code,
-                    format!("`{n}` is not {tr}, and a branch of this `par` {verb} it"),
+                    yan_diag::message(
+                        "check.branch_par",
+                        &[("n", &n.to_string()), ("tr", tr), ("verb", verb)],
+                    ),
                 ));
             }
             let clash = self
@@ -1021,14 +1050,14 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.err(
                     "E417",
                     span,
-                    format!("`{n}` is not Sync, and another branch of this `par` borrows it too"),
+                    yan_diag::message("E417.sync_another_branch", &[("n", &n.to_string())]),
                 );
             }
             if clash && self.reported.insert(format!("par:{n}")) {
                 self.err(
                     "E705",
                     span,
-                    format!("`{n}` is written in one branch of this `par` and accessed in another"),
+                    yan_diag::message("E705.written_one_branch", &[("n", &n.to_string())]),
                 );
             }
             self.par_uses.push((n.clone(), pid, branch, write));
@@ -1044,7 +1073,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.err(
                         "E306",
                         *sp,
-                        format!("capability `{n}` cannot be returned or stored"),
+                        yan_diag::message(
+                            "E306.capability_returned_stored",
+                            &[("n", &n.to_string())],
+                        ),
                     );
                 }
                 self.use_name(n, *sp, how);
@@ -1257,6 +1289,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let closure_traits = self.closure_traits(rhs);
                 let got = self.rhs(rhs, *rhs_span);
                 self.compatible(ty, got, *rhs_span);
+                if matches!(rhs, Rhs::Dyn { .. }) {
+                    self.dyn_target(ty, *rhs_span);
+                }
                 self.consume(&s.kind, s.span);
                 match (rhs, pat) {
                     (Rhs::Proj(p), Pat::Bind(n)) if !own::is_copy(ty) => {
@@ -1300,7 +1335,11 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if let Some(Kind::Let | Kind::Cap | Kind::Param(Conv::Let | Conv::Sink)) =
                     self.env.get(&place.root).map(|b| b.kind)
                 {
-                    self.err("E403", s.span, format!("`{}` is not mutable", place.root));
+                    self.err(
+                        "E403",
+                        s.span,
+                        yan_diag::message("E403.mutable", &[("root", &place.root.to_string())]),
+                    );
                 }
                 // Writing a field that was moved out would drop the moved value again.
                 if !place.projs.is_empty()
@@ -1405,7 +1444,11 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             StmtKind::Yield(a) => {
                 if !self.is_gen {
-                    self.err("E141", s.span, "`yield` outside a generator".into());
+                    self.err(
+                        "E141",
+                        s.span,
+                        yan_diag::message("E141.yield_outside_generator", &[]),
+                    );
                 }
                 self.atom(a, How::Read);
                 self.consume(&s.kind, s.span);
@@ -1461,7 +1504,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.err(
                     "I001",
                     s.span,
-                    "`drop` appears only in optimized Yan Core (R770)".into(),
+                    yan_diag::message("I001.drop_appears_optimized", &[]),
                 );
                 self.use_name(n, s.span, How::Drop);
             }
@@ -1469,7 +1512,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.err(
                     "I001",
                     s.span,
-                    "`reuse` appears only in optimized Yan Core (R770)".into(),
+                    yan_diag::message("I001.reuse_appears_optimized", &[]),
                 );
                 self.use_name(name, s.span, How::Move);
                 self.rhs(&Rhs::Ctor(ctor.clone()), s.span);
@@ -1477,13 +1520,20 @@ impl<'g, 'm> Cx<'g, 'm> {
             StmtKind::Rhs(rhs) => {
                 let got = self.rhs(rhs, s.span);
                 match rhs {
-                    Rhs::Try(_) => self.err("E311", s.span, "the `try` result is discarded".into()),
+                    Rhs::Try(_) => self.err(
+                        "E311",
+                        s.span,
+                        yan_diag::message("E311.try_result_discarded", &[]),
+                    ),
                     Rhs::Call(_) | Rhs::Propagate { .. } => {
                         if let Some(t) = got.filter(|t| t != "Unit" && t != "Never") {
                             self.err(
                                 "E312",
                                 s.span,
-                                format!("a result of type `{t}` is discarded"),
+                                yan_diag::message(
+                                    "E312.result_type_discarded",
+                                    &[("t", &t.to_string())],
+                                ),
                             );
                         }
                     }
@@ -1567,6 +1617,36 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     /// E201 when `got` is known and cannot have the declared type.
+    /// `dyn move p` boxes into a `dyn Trait` the `let` declares, of an object-safe trait
+    /// (R1004, R1005).
+    fn dyn_target(&mut self, decl: &Type, at: Span) {
+        let Type::Dyn(n) = decl else {
+            let d = type_text(decl);
+            self.err(
+                "E201",
+                at,
+                yan_diag::message("E201.dyn_boxes_value", &[("d", &d.to_string())]),
+            );
+            return;
+        };
+        let traits = &self.g.traits;
+        if let Some(t) = traits.get(&n.path.join("."))
+            && let Some(why) = yan_core::object_safety::violation(t, &|s| traits.get(s).copied())
+        {
+            self.err(
+                "E333",
+                at,
+                yan_diag::message(
+                    "E333.object_safe",
+                    &[
+                        ("type_text", &type_text(decl).to_string()),
+                        ("why", &why.to_string()),
+                    ],
+                ),
+            );
+        }
+    }
+
     fn compatible(&mut self, decl: &Type, got: Option<String>, at: Span) {
         let (Type::Named(_), Some(got)) = (decl, got) else {
             return;
@@ -1580,7 +1660,14 @@ impl<'g, 'm> Cx<'g, 'm> {
         };
         if !ok {
             let got = got.trim_matches(|c| c == '{' || c == '}');
-            self.err("E201", at, format!("expected `{d}`, found {got}"));
+            self.err(
+                "E201",
+                at,
+                yan_diag::message(
+                    "E201.expected_found_2",
+                    &[("d", &d.to_string()), ("got", got)],
+                ),
+            );
         }
     }
 
@@ -1599,7 +1686,13 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.err(
                         "E203",
                         *at,
-                        format!("`{}` has no field `{f}`", n.path.join(".")),
+                        yan_diag::message(
+                            "E203.field_2",
+                            &[
+                                ("path", &n.path.join(".").to_string()),
+                                ("f", &f.to_string()),
+                            ],
+                        ),
                     );
                     return None;
                 }
@@ -1676,11 +1769,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             Rhs::Call(c) => self.call(c).0,
             Rhs::Propagate { call, via, drops } => {
                 if !drops.is_empty() {
-                    self.err(
-                        "I001",
-                        at,
-                        "a `?` drop list appears only in optimized Yan Core (R770)".into(),
-                    );
+                    self.err("I001", at, yan_diag::message("I001.drop_list_appears", &[]));
                 }
                 let (ret, callee) = self.call(call);
                 self.flow.may_fail();
@@ -1701,8 +1790,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                         self.err(
                             "E310",
                             call.span,
-                            format!(
-                                "no `From` conversion from `{cf}` to `{own}`; name one with `via`"
+                            yan_diag::message(
+                                "E310.from_conversion_from",
+                                &[("cf", &cf.to_string()), ("own", &own.to_string())],
                             ),
                         );
                     }
@@ -1747,14 +1837,25 @@ impl<'g, 'm> Cx<'g, 'm> {
                 match self.g.records.get(&name) {
                     Some(r) if r.tparams.is_empty() => Some(name),
                     Some(_) => None,
-                    None => self.g.variant_of.get(&name).cloned(),
+                    // A generic sum's variant without type arguments (`Some { value: v }`, R476)
+                    // takes them from context.
+                    None => self
+                        .g
+                        .variant_of
+                        .get(&name)
+                        .cloned()
+                        .filter(|s| self.g.sum_defs.get(s).is_none_or(|d| d.tparams.is_empty())),
                 }
             }
             Rhs::Proj(p) => self.place(p, How::Read).as_ref().map(type_text),
             Rhs::Copy(p) => {
                 let t = self.place(p, How::Read)?;
                 if let Some(b) = base(&t).filter(|b| SHARE.contains(b)) {
-                    self.err("E416", at, format!("`copy` of a `{b}`; use `share`"));
+                    self.err(
+                        "E416",
+                        at,
+                        yan_diag::message("E416.copy_use_share", &[("b", b)]),
+                    );
                 }
                 Some(type_text(&t))
             }
@@ -1762,13 +1863,18 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.err(
                     "I001",
                     at,
-                    "`rest` appears only in optimized Yan Core (R770)".into(),
+                    yan_diag::message("I001.rest_appears_optimized", &[]),
                 );
                 None
             }
             Rhs::Move(p) => {
                 let t = self.place(p, How::Move);
                 t.as_ref().map(type_text)
+            }
+            // The `let` declares the `dyn` type (R1004); `dyn_target` checks it.
+            Rhs::Dyn { copy, place } => {
+                self.place(place, if *copy { How::Read } else { How::Move });
+                None
             }
             Rhs::Closure(c) => {
                 for (cv, n, sp) in &c.captures {
@@ -1816,9 +1922,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.err(
                         "E301",
                         *sp,
-                        format!(
-                            "the closure captures capability `{cap}`, which `{}` does not declare in `uses`",
-                            f.path.join(".")
+                        yan_diag::message(
+                            "E301.closure_captures_capability",
+                            &[
+                                ("cap", &cap.to_string()),
+                                ("path", &f.path.join(".").to_string()),
+                            ],
                         ),
                     );
                 }
@@ -1867,9 +1976,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             return;
         }
         if let Some((cap, _)) = b.body_caps.iter().find(|(_, t)| t != "Alloc") {
-            let msg = format!(
-                "a `Once` or `Lazy` initializer reachable from several tasks uses capability `{cap}`; only `alloc` is allowed without `uses nondet`"
-            );
+            let msg = yan_diag::message("E714.once_lazy_initializer", &[("cap", &cap.to_string())]);
             self.err("E714", *sp, msg);
         }
     }
@@ -1893,7 +2000,11 @@ impl<'g, 'm> Cx<'g, 'm> {
                         && let Some(Kind::Let | Kind::Param(Conv::Let)) =
                             self.env.get(n).map(|b| b.kind)
                     {
-                        self.err("E403", *sp, format!("`{n}` is not mutable"));
+                        self.err(
+                            "E403",
+                            *sp,
+                            yan_diag::message("E403.mutable_2", &[("n", &n.to_string())]),
+                        );
                     }
                     self.use_name(n, *sp, how);
                 }
@@ -1902,7 +2013,11 @@ impl<'g, 'm> Cx<'g, 'm> {
                     if self.env.get(n).is_some_and(|b| b.kind == Kind::Cap) {
                         self.use_name(n, *sp, How::Read);
                     } else {
-                        self.err("E301", *sp, format!("capability `{n}` is not in scope"));
+                        self.err(
+                            "E301",
+                            *sp,
+                            yan_diag::message("E301.capability_scope", &[("n", &n.to_string())]),
+                        );
                     }
                 }
             }
@@ -1934,7 +2049,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.err(
                         "E415",
                         *sp,
-                        "this closure captures a value that is not Send, so it cannot cross to another task".into(),
+                        yan_diag::message("E415.closure_captures_value", &[]),
                     );
                 }
             }
@@ -1966,7 +2081,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.err(
                         "E306",
                         *sp,
-                        format!("capability `{n}` cannot be passed as a value; the callee declares it in `uses`"),
+                        yan_diag::message("E306.capability_passed_value", &[("n", &n.to_string())]),
                     );
                 }
             }
@@ -1979,7 +2094,11 @@ impl<'g, 'm> Cx<'g, 'm> {
             return (Some(s.ret), None);
         }
         if !name.starts_with("std.") && !self.g.other_fns.contains(&name) {
-            self.err("E200", c.span, format!("cannot find function `{name}`"));
+            self.err(
+                "E200",
+                c.span,
+                yan_diag::message("E200.find_function_3", &[("name", &name.to_string())]),
+            );
         }
         (None, None)
     }
@@ -1990,9 +2109,13 @@ impl<'g, 'm> Cx<'g, 'm> {
             self.err(
                 "E202",
                 c.span,
-                format!(
-                    "`{name}` takes {expected} arguments, {} given",
-                    c.args.len()
+                yan_diag::message(
+                    "E202.takes_arguments_given",
+                    &[
+                        ("name", &name.to_string()),
+                        ("expected", &expected.to_string()),
+                        ("args", &c.args.len().to_string()),
+                    ],
                 ),
             );
         }
@@ -2013,7 +2136,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.err(
                     "E402",
                     *sj,
-                    format!("`{nj}` is passed for mutation and accessed again in this call"),
+                    yan_diag::message("E402.passed_mutation_accessed", &[("nj", &nj.to_string())]),
                 );
                 return;
             }
@@ -2023,16 +2146,16 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// R260: `become` rules (E273, E271, E420).
     fn become_(&mut self, c: &Call, at: Span) {
         if !self.par.is_empty() || self.with_depth > 0 || self.is_gen {
-            self.err(
-                "E273",
-                at,
-                "`become` inside `par`, `with` or a generator".into(),
-            );
+            self.err("E273", at, yan_diag::message("E273.become_inside_par", &[]));
             return;
         }
         let name = c.path.join(".");
         if c.path.len() == 1 && self.env.get(&name).is_some_and(|b| b.local) {
-            self.err("E273", c.span, "`become` through a closure".into());
+            self.err(
+                "E273",
+                c.span,
+                yan_diag::message("E273.become_through_closure", &[]),
+            );
             return;
         }
         self.edge = Edge::Become;
@@ -2047,7 +2170,10 @@ impl<'g, 'm> Cx<'g, 'm> {
             self.err(
                 "E271",
                 c.span,
-                format!("`become` target `{name}` has a different signature"),
+                yan_diag::message(
+                    "E271.become_target_different",
+                    &[("name", &name.to_string())],
+                ),
             );
         }
         for a in &c.args {
@@ -2059,7 +2185,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.err(
                     "E420",
                     *sp,
-                    format!("`become` argument borrows the local `{n}`; move or copy it"),
+                    yan_diag::message("E420.become_argument_borrows", &[("n", &n.to_string())]),
                 );
             }
         }
@@ -2111,7 +2237,10 @@ impl<'g, 'm> Cx<'g, 'm> {
             self.err(
                 "E503",
                 at,
-                format!("match on `{sum}` does not handle {}", missing.join(", ")),
+                yan_diag::message(
+                    "E503.match_does_handle",
+                    &[("sum", sum), ("missing", &missing.join(", ").to_string())],
+                ),
             );
         }
     }
@@ -2133,6 +2262,22 @@ mod selftest {
             .into_iter()
             .map(|d| (d.code, d.span.line, d.span.col))
             .collect()
+    }
+
+    #[test]
+    fn dyn_needs_a_dyn_target_and_an_object_safe_trait() {
+        let src = "record P { x: i64 }
+                   trait Mk {
+    fn mk(let self: Self) -> Self
+}
+                   fn f(sink p: P, sink q: P) -> Unit {
+    let d: dyn Mk = dyn move p
+                       let n: P = dyn move q
+    ret ()
+}
+";
+        let got: Vec<_> = codes(src).into_iter().map(|(c, l, _)| (c, l)).collect();
+        assert_eq!(got, [("E333".into(), 7), ("E201".into(), 8)]);
     }
 
     #[test]

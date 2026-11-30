@@ -42,7 +42,11 @@ fn rhs(r: &Rhs) -> Vec<&Name> {
             fields.iter().filter_map(|(_, a)| name(a)).collect()
         }
         Rhs::Ctor(Ctor::Tuple(xs)) => xs.iter().filter_map(name).collect(),
-        Rhs::Move(p) => vec![&p.root],
+        Rhs::Move(p)
+        | Rhs::Dyn {
+            copy: false,
+            place: p,
+        } => vec![&p.root],
         Rhs::Rest { root, .. } => vec![root],
         Rhs::Closure(c) => c
             .captures
@@ -50,7 +54,7 @@ fn rhs(r: &Rhs) -> Vec<&Name> {
             .filter(|(cv, ..)| *cv == Conv::Sink)
             .map(|(_, n, _)| n)
             .collect(),
-        Rhs::Proj(_) | Rhs::Copy(_) => Vec::new(),
+        Rhs::Proj(_) | Rhs::Copy(_) | Rhs::Dyn { copy: true, .. } => Vec::new(),
     }
 }
 
@@ -192,11 +196,25 @@ pub struct Ctors {
     units: HashSet<Name>,
     /// Constructors of sums, `Ok`, `Err` and `Some` among them.
     variants: HashSet<Name>,
+    /// The type parameters and fields of each variant of a generic sum, by sum and variant.
+    generic: HashMap<(Name, Name), (Vec<TParam>, Vec<Field>)>,
 }
 
 impl Ctors {
     pub fn is_copy_field(&self, ctor: &str, field: &str) -> bool {
         self.copy.contains(&(ctor.to_owned(), field.to_owned()))
+    }
+
+    /// The type of field `field` of variant `ctor` in a scrutinee of the generic sum type `ty`.
+    fn field_type(&self, ctor: &str, field: &str, ty: Option<&Type>) -> Option<Type> {
+        let Some(Type::Named(n)) = ty else {
+            return None;
+        };
+        let (tparams, fs) = self
+            .generic
+            .get(&(n.path.last()?.clone(), ctor.to_owned()))?;
+        let f = fs.iter().find(|f| f.name == field)?;
+        Some(yan_core::subst::apply(&f.ty, tparams, &n.args))
     }
 }
 
@@ -204,8 +222,9 @@ pub fn ctors(items: &[Item]) -> Ctors {
     let last = |p: &Path| p.last().cloned().unwrap_or_default();
     let mut copy = HashSet::new();
     let mut other = HashSet::new();
-    let mut units: HashSet<Name> = HashSet::from(["None".to_owned()]);
-    let mut variants: HashSet<Name> = ["Ok", "Err", "Some", "None"].map(Name::from).into();
+    let mut units: HashSet<Name> = HashSet::new();
+    let mut variants: HashSet<Name> = HashSet::new();
+    let mut generic = HashMap::new();
     let mut add = |ctor: Name, fs: &[Field]| {
         for f in fs {
             let key = (ctor.clone(), f.name.clone());
@@ -216,11 +235,15 @@ pub fn ctors(items: &[Item]) -> Ctors {
             }
         }
     };
-    for it in items {
+    for it in yan_core::prelude::items().iter().chain(items) {
         match &it.kind {
             ItemKind::Record(r) => add(last(&r.path), &r.fields),
             ItemKind::Sum(s) => {
                 for v in &s.variants {
+                    if !s.tparams.is_empty() {
+                        let fs = v.fields.clone().unwrap_or_default();
+                        generic.insert((last(&s.path), v.name.clone()), (s.tparams.clone(), fs));
+                    }
                     if v.fields.as_deref().is_none_or(<[Field]>::is_empty) {
                         units.insert(v.name.clone());
                     }
@@ -236,6 +259,7 @@ pub fn ctors(items: &[Item]) -> Ctors {
         copy,
         units,
         variants,
+        generic,
     }
 }
 
@@ -258,10 +282,10 @@ pub fn view_paths(
             fields: Some((fs, _)),
         } => {
             let ctor = path.last().cloned().unwrap_or_default();
-            let payload = payload_type(&ctor, ty);
             for (f, sub) in fs {
+                let field_ty = ctors.field_type(&ctor, f, ty);
                 if matches!(sub, Pat::Bind(_))
-                    && (ctors.is_copy_field(&ctor, f) || payload.is_some_and(is_copy))
+                    && (ctors.is_copy_field(&ctor, f) || field_ty.as_ref().is_some_and(is_copy))
                 {
                     continue;
                 }
@@ -270,7 +294,7 @@ pub fn view_paths(
                     at.push(ctor.clone());
                 }
                 at.push(f.clone());
-                view_paths(sub, ctors, payload, at, out);
+                view_paths(sub, ctors, field_ty.as_ref(), at, out);
                 at.truncate(depth);
             }
         }
@@ -290,23 +314,6 @@ pub fn view_paths(
             pat_binders(p, &mut names);
             out.extend(names.into_iter().map(|n| (n, Vec::new())));
         }
-    }
-}
-
-/// The type argument a generic `Some`, `Ok` or `Err` payload has in a scrutinee of type `ty`.
-fn payload_type<'a>(ctor: &str, ty: Option<&'a Type>) -> Option<&'a Type> {
-    let Some(Type::Named(n)) = ty else {
-        return None;
-    };
-    let (sum, i) = match ctor {
-        "Some" => ("Option", 0),
-        "Ok" => ("Result", 0),
-        "Err" => ("Result", 1),
-        _ => return None,
-    };
-    match (n.path.last(), n.args.get(i)) {
-        (Some(last), Some(TArg::Type(t))) if last == sum => Some(t),
-        _ => None,
     }
 }
 
@@ -438,5 +445,30 @@ fn mentions(t: &Type, set: &HashSet<String>) -> bool {
         Type::Refined { ty, .. } => mentions(ty, set),
         Type::Dyn(_) => true,
         Type::Fn(_) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn named(name: &str, args: Vec<Type>) -> Type {
+        Type::Named(Named {
+            path: vec![name.into()],
+            args: args.into_iter().map(TArg::Type).collect(),
+        })
+    }
+
+    #[test]
+    fn option_and_result_variants_come_from_the_prelude() {
+        let c = ctors(&[]);
+        assert!(c.units.contains("None"));
+        for v in ["Some", "None", "Ok", "Err"] {
+            assert!(c.variants.contains(v), "{v}");
+        }
+        let int = named("i64", vec![]);
+        let res = named("Result", vec![named("Str", vec![]), int.clone()]);
+        assert_eq!(c.field_type("Err", "error", Some(&res)), Some(int));
+        assert_eq!(c.field_type("Ok", "error", Some(&res)), None);
     }
 }

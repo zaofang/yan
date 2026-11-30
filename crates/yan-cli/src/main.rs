@@ -9,6 +9,8 @@ mod audit;
 mod build;
 mod closure;
 mod deps;
+mod doc;
+mod doc_site;
 mod examples;
 mod export;
 mod fix;
@@ -276,6 +278,21 @@ enum Command {
         check: bool,
         file: PathBuf,
     },
+    /// Build the package's docs: the HTML site, the JSON index, the agent view or the coverage report (18.9).
+    Doc {
+        /// Write the HTML site into DIR (R312).
+        #[arg(long, value_name = "DIR", default_value = "target/doc", conflicts_with_all = ["json", "agent", "coverage"])]
+        out: PathBuf,
+        /// Print the JSON doc index (R312).
+        #[arg(long, conflicts_with_all = ["agent", "coverage"])]
+        json: bool,
+        /// Print the agent view, or write it to PATH (R312).
+        #[arg(long, value_name = "PATH", num_args = 0..=1, conflicts_with = "coverage")]
+        agent: Option<Option<PathBuf>>,
+        /// List `pub` items without a doc (R317).
+        #[arg(long)]
+        coverage: bool,
+    },
     /// Print a module's signatures, contracts and examples only (18.1).
     Sig {
         /// The module's dotted path under `src/`.
@@ -382,12 +399,16 @@ enum Command {
     },
     /// Serve the language server over LSP on stdio (18.6).
     Lsp,
+    /// Run a query that panics, to show the internal compiler error record (#2231).
+    #[command(hide = true, name = "debug-ice")]
+    DebugIce { file: PathBuf },
     /// Trust a directory, so `yan mcp` runs its tests and stage 0 there (21.4, R676).
     Trust {
         #[arg(default_value = ".")]
         dir: PathBuf,
     },
-    /// Run the package's tests (18.4): its `test_` functions, under the current directory.
+    /// Run the package's tests (18.4): its `test_` functions, `ex` lines and doc fences, under the
+    /// current directory.
     Test {
         #[arg(long, value_enum, default_value_t = Format::Line)]
         format: Format,
@@ -395,7 +416,7 @@ enum Command {
         /// test fails the run, and proposed tests only report.
         #[arg(long)]
         gate: bool,
-        /// Run only this test (`module.test_name`, `module.f#ex1`), or the tests under a module
+        /// Run only this test (`module.test_name`, `module.f#ex1`, `module.f#fence1`), or the tests under a module
         /// or function prefix.
         #[arg(long)]
         only: Option<String>,
@@ -417,6 +438,9 @@ enum Command {
         /// With `--sim`, run exactly this seed.
         #[arg(long, requires = "sim")]
         seed: Option<i128>,
+        /// Cases per property test without its own `@cases(n)` (default 100; R301).
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        cases: Option<u32>,
     },
     /// Run one task through the spec gate as a client of `yan mcp` (the reference agent
     /// loop), and print its run record.
@@ -529,7 +553,47 @@ enum ReviewFormat {
 fn main() -> ExitCode {
     graph::install();
     let cli = Cli::parse();
+    let json = matches!(
+        cli.command,
+        Command::Check {
+            format: Some(Format::Json),
+            ..
+        }
+    );
+    let file = match &cli.command {
+        Command::Check { files, .. } => files.first().map(|f| f.display().to_string()),
+        Command::DebugIce { file } => Some(file.display().to_string()),
+        _ => None,
+    };
+    match yan_db::ice::catch(|| run(cli)) {
+        Ok(code) => code,
+        Err(ice) => internal_error(&ice, file.as_deref().unwrap_or(""), json),
+    }
+}
+
+/// An internal compiler error (#2231): the record goes to `.yan/ice/`, the I002 diagnostic to
+/// stderr (and to stdout as a JSON record under `--format json`), and the exit status is 70.
+fn internal_error(ice: &yan_db::ice::Ice, file: &str, json: bool) -> ExitCode {
+    let d = ice.report(file, Path::new("."));
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string(&[&d]).expect("records serialize")
+        );
+    }
+    eprintln!("{}", d.render_line(None));
+    ExitCode::from(yan_db::ice::EXIT)
+}
+
+fn run(cli: Cli) -> ExitCode {
     match cli.command {
+        Command::DebugIce { file } => {
+            let mut db = Database::new(false, false);
+            match db.open(&file) {
+                Ok(f) => ExitCode::from(*yan_db::ice::probe(&db, f) as u8),
+                Err(msg) => tool_failure(&msg),
+            }
+        }
         Command::Check {
             format,
             max_errors,
@@ -694,6 +758,7 @@ fn main() -> ExitCode {
             ub,
             sim,
             seed,
+            cases,
         } => {
             if ub {
                 return tool_failure(
@@ -708,6 +773,7 @@ fn main() -> ExitCode {
                 no_cache,
                 (locked, offline),
                 sim,
+                cases,
             )
         }
         Command::Review { range, format } => review(&range, format),
@@ -745,6 +811,17 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Command::Doc {
+            out,
+            json,
+            agent,
+            coverage,
+        } => doc::command(match (json, agent, coverage) {
+            (true, _, _) => doc::Output::Json,
+            (_, Some(path), _) => doc::Output::Agent(path),
+            (_, _, true) => doc::Output::Coverage,
+            _ => doc::Output::Site(out),
+        }),
         Command::Sig { module, budget } => sig::command(&module, budget),
         Command::Toolchain { format } => match toolchain::check(Path::new(".")) {
             Ok(line) => {
@@ -936,13 +1013,14 @@ fn run_tests(
     no_cache: bool,
     locked: (bool, bool),
     sim: Option<test::Sim>,
+    cases: Option<u32>,
 ) -> ExitCode {
     if let Err(code) = lock_gate(locked, Some(format)) {
         return code;
     }
     let root = Path::new(".");
     let cache = (!no_cache).then(|| test::cache_file(root));
-    let report = match test::run_sim(root, only, gate, cache.as_deref(), None, sim) {
+    let report = match test::run_sim(root, only, gate, cache.as_deref(), None, sim, cases) {
         Ok(r) => r,
         Err(msg) => return tool_failure(&msg),
     };

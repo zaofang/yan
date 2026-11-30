@@ -123,6 +123,14 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
             yan_diag::message("E913", &[("lib", &x.lib)]),
         );
     }
+    if let Some(link) = x.link.as_deref().filter(|l| !yan_rt::ffi::valid_link(l)) {
+        cx.err(
+            "E919",
+            at,
+            &x.lib,
+            yan_diag::message("E919", &[("link", link)]),
+        );
+    }
     if !cx.ffi {
         cx.err("E902", at, &x.lib, yan_diag::message("E902", &[]));
     }
@@ -268,7 +276,9 @@ pub(crate) fn lower(g: &Globals, x: &j::Extern, cx: &mut Cx) -> R<y::Extern> {
                 name: name.clone(),
                 ty: g.ty(ty, cx, *ty_span)?.core(),
             },
-            j::XItem::Type { .. } => return unsupported("extern types"),
+            j::XItem::Type { .. } => {
+                return unsupported(yan_diag::message("E017.extern_types", &[]));
+            }
         });
     }
     Ok(y::Extern {
@@ -282,7 +292,7 @@ pub(crate) fn lower(g: &Globals, x: &j::Extern, cx: &mut Cx) -> R<y::Extern> {
 /// E907: an `@export` item is `pub` and its signature uses only C profile types.
 pub(crate) fn export(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<()> {
     let j::ItemKind::Func(f) = &it.kind else {
-        return unsupported("`@export` on an item that is not a function");
+        return unsupported(yan_diag::message("E017.export_item_function", &[]));
     };
     if !it.vis.is_pub() {
         cx.err(

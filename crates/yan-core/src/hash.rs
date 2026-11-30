@@ -383,7 +383,7 @@ impl Cx<'_> {
             }),
             ItemKind::Trait(t) => self.scoped(|cx| {
                 cx.tparams(&mut t.tparams);
-                t.supers.iter_mut().for_each(|p| cx.path(p));
+                t.supers.iter_mut().for_each(|b| cx.named(b));
                 for a in &t.assoc {
                     cx.keep(a);
                 }
@@ -471,7 +471,7 @@ impl Cx<'_> {
             self.keep(&p.name);
         }
         for p in ps {
-            p.bounds.iter_mut().for_each(|b| self.path(b));
+            p.bounds.iter_mut().for_each(|b| self.named(b));
         }
     }
 
@@ -598,7 +598,7 @@ impl Cx<'_> {
                 drops.iter_mut().for_each(|n| self.name(n));
             }
             Rhs::Ctor(c) => self.ctor(c),
-            Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) => self.place(p),
+            Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) | Rhs::Dyn { place: p, .. } => self.place(p),
             Rhs::Rest { root, .. } => self.name(root),
             Rhs::Closure(c) => {
                 for (_, n, _) in &mut c.captures {

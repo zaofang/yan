@@ -1,6 +1,7 @@
 //! `yan audit` (18.1): the claims a reviewer takes on trust: `unsafe fn` preconditions (6),
-//! `unsafe impl`, extern blocks and their `safe`, `uses none` and `@access`/`@stack` claims (11.2,
-//! 12, R627) and shields with their budget and call path (9.4, R812). Diffing lockfiles, `--stats` and `--policy` are not yet implemented.
+//! `unsafe` blocks with the calls they make (R1017), `unsafe impl`, extern blocks and their
+//! `safe`, `uses none` and `@access`/`@stack` claims (11.2, 12, R627) and shields with their budget
+//! and call path (9.4, R812). Diffing lockfiles, `--stats` and `--policy` are not yet implemented.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
@@ -325,6 +326,46 @@ fn shields(modules: &[(String, Module, Vec<String>)]) -> Vec<Finding> {
         .collect()
 }
 
+/// One `unsafe_block` finding per `unsafe` block, with its line and the calls it makes (R1017).
+fn unsafe_blocks(modules: &[(String, Module, Vec<String>)]) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for (name, f) in modules
+        .iter()
+        .flat_map(|(n, m, keys)| module_fns(n, m, keys))
+    {
+        let Some(body) = &f.body else { continue };
+        visit_block(body, &mut |_, _, s| {
+            let StmtKind::Unsafe(b) = &s.kind else { return };
+            let mut calls: Vec<String> = Vec::new();
+            visit_block(b, &mut |_, _, s| {
+                let call = match &s.kind {
+                    StmtKind::Let { rhs, .. }
+                    | StmtKind::Assign { rhs, .. }
+                    | StmtKind::Rhs(rhs) => rhs_call(rhs),
+                    StmtKind::Become(c) => Some(c),
+                    _ => None,
+                };
+                if let Some(path) = call.map(|c| c.path.join("."))
+                    && !calls.contains(&path)
+                {
+                    calls.push(path);
+                }
+            });
+            let calls = if calls.is_empty() {
+                "no calls".to_owned()
+            } else {
+                format!("calls {}", calls.join(", "))
+            };
+            out.push(Finding {
+                kind: "unsafe_block",
+                item: name.clone(),
+                detail: format!("line {}, {calls}", s.span.line),
+            });
+        });
+    }
+    out
+}
+
 /// One `foreign_lib` finding per extern library in the closure of the package at `root`, with the
 /// shortest dependency path that brings it in (RFC 0079 D3). Libraries are spelled as a ceiling spells
 /// them, so the line can be pasted into `capabilities`.
@@ -407,6 +448,7 @@ pub fn audit(root: &Path) -> Result<Vec<Finding>, String> {
         }
         loaded.push((name, m, keys));
     }
+    out.extend(unsafe_blocks(&loaded));
     out.extend(shields(&loaded));
     Ok(out)
 }
@@ -459,6 +501,29 @@ mod tests {
                 .any(|l| l.contains("printf") && l.starts_with("extern_safe"))
         );
     }
+    #[test]
+    fn lists_unsafe_block_with_line_and_calls() {
+        let src = "module m\n\nfn g(let p: i64) -> Unit {\n    ret ()\n}\n\nfn f(let p: i64) -> Unit {\n    unsafe {\n        g(let p)\n        g(let p)\n    }\n    unsafe {\n    }\n    ret ()\n}\n";
+        let (m, d) = yan_core::parse("m.yir", src);
+        let m = m.unwrap();
+        assert!(d.is_empty(), "{d:?}");
+        let keys = yan_core::hash::hash_module(&m)
+            .into_iter()
+            .map(|h| h.key)
+            .collect();
+        let got: Vec<String> = unsafe_blocks(&[("m".into(), m, keys)])
+            .iter()
+            .map(Finding::line)
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "unsafe_block m.f: line 8, calls g",
+                "unsafe_block m.f: line 12, no calls"
+            ]
+        );
+    }
+
     #[test]
     fn lists_shield_with_budget_and_call_path() {
         let src = "module m\n\nfn hold(let d: Duration, let t0: MonoInstant) -> Unit {\n    let _t1: MonoInstant = std.time.mono.add(let t0, let d)\n    shield _t1 {\n    }\n}\n\nfn mid(let d: Duration, let t0: MonoInstant) -> Unit {\n    hold(let d, let t0)\n}\n\nfn main(let d: Duration, let t0: MonoInstant) -> Unit {\n    mid(let d, let t0)\n}\n";

@@ -65,7 +65,7 @@ def check(
 
 def message_codes() -> set[str]:
     table = tomllib.loads((ROOT / "crates/yan-diag/messages.toml").read_text(encoding="utf-8"))
-    return {k.split(".")[0] for k in table}
+    return {c for k in table if re.fullmatch(CODE, c := k.split(".")[0])}
 
 
 def main() -> int:

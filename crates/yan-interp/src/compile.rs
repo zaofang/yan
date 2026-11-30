@@ -96,6 +96,12 @@ pub(crate) enum Op {
         dst: Reg,
         src: Opnd,
     },
+    /// `dyn move src`: box `src` as a `dyn` value of the type named by the constant `ty`.
+    Dyn {
+        dst: Reg,
+        src: Opnd,
+        ty: Opnd,
+    },
     Read {
         dst: Reg,
         place: u32,
@@ -382,6 +388,7 @@ pub(crate) struct AssertC {
     pub vars: Vec<(Name, Reg)>,
 }
 
+#[derive(Clone)]
 pub(crate) struct Program {
     pub codes: Vec<Rc<Code>>,
     pub fns: Map<Name, usize>,
@@ -506,6 +513,25 @@ pub(crate) fn compile_for(m: &Module, entry: Option<&str>) -> Program {
                 }
             }
             _ => {}
+        }
+    }
+    // A value of a sum carries its variant's name, so a method of an impl for the sum is also
+    // keyed by each variant (a call through a bound has only the value to go by).
+    for i in &m.items {
+        let ItemKind::Sum(s) = &i.kind else { continue };
+        let sum = s.path.last().expect("named");
+        let prefix = format!("{sum}.");
+        let found: Vec<(String, usize)> = g
+            .methods
+            .iter()
+            .filter_map(|(k, id)| Some((k.strip_prefix(&prefix)?.to_owned(), *id)))
+            .collect();
+        for v in &s.variants {
+            for (method, id) in &found {
+                g.methods
+                    .entry(format!("{}.{method}", v.name))
+                    .or_insert(*id);
+            }
         }
     }
     // A later item of the same name replaces an earlier one; compile only the live ones.
@@ -1107,7 +1133,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     let over = self.emit(Op::Jmp(0));
                     let fail = self.pc();
                     self.patch(at, fail);
-                    self.emit(Op::Panic("pattern"));
+                    self.emit(Op::Panic("unreachable"));
                     let end = self.pc();
                     self.patch(over, end);
                 }
@@ -1179,7 +1205,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     let next = self.pc();
                     self.patch(at, next);
                 }
-                self.emit(Op::Panic("match"));
+                self.emit(Op::Panic("unreachable"));
                 let end = self.pc();
                 for at in ends {
                     self.patch(at, end);
@@ -1570,6 +1596,18 @@ impl<'g, 'm> FnC<'g, 'm> {
     fn rhs(&mut self, r: &Rhs, dst: Reg) {
         match r {
             Rhs::Atom(a) => self.atom_into(a, dst),
+            Rhs::Dyn { place, .. } => {
+                let Some(t) = self.tys.get(&place.root).filter(|_| place.projs.is_empty()) else {
+                    return self.unsupported("`dyn` of a field or of a name with no declared type");
+                };
+                let ty = self.konst(Value::Str(yan_core::type_text(t).into()));
+                match self.lookup(&place.root) {
+                    Ok(src) => {
+                        self.emit(Op::Dyn { dst, src, ty });
+                    }
+                    Err(m) => self.unsupported(m),
+                }
+            }
             Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) => {
                 if p.projs.is_empty() || !self.regs.contains_key(&p.root) {
                     match self.lookup(&p.root) {

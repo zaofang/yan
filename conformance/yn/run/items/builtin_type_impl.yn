@@ -1,0 +1,33 @@
+-- spec: 10.2
+-- rows: R1028
+-- note: a method of an impl for a built-in type is called on a literal, on a value and through a bound (#2172)
+-- stdout:
+-- int7
+-- int7
+-- str:a
+-- yes
+-- 1.5f
+
+trait Shown
+  text(self) -> str
+
+impl Shown for int
+  text(self) -> str = "int\(self)"
+
+impl Shown for str
+  text(self) -> str = "str:" + self
+
+impl Shown for bool
+  text(self) -> str = if self then "yes" else "no"
+
+impl Shown for float
+  text(self) -> str = "\(self)f"
+
+show[U: Shown](x: U) -> str = x.text()
+
+main() uses io =
+  io.print(show(7))
+  io.print(7.text())
+  io.print(show("a"))
+  io.print(show(True))
+  io.print(show(1.5))

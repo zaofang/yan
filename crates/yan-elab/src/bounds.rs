@@ -819,16 +819,17 @@ impl Solver<'_> {
                             let mut side = Vec::new();
                             match self.lin(x, &mut side) {
                                 Some(i) => self.in_bounds(x.span, i, Lin::konst(d.into()), side, f),
-                                None => {
-                                    self.unknown(x.span, "the index is outside the linear fragment")
-                                }
+                                None => self.unknown(
+                                    x.span,
+                                    &yan_diag::message("bounds.index_outside_linear", &[]),
+                                ),
                             }
                         }
                     }
                     Some(Site::Dict) => {
                         let known = matches!((&b.kind, key_of(k)), (K::Name(d), Some(key)) if f.keys.contains(&(d.clone(), key.clone())));
                         if !known {
-                            self.unknown(e.span, "the key may be missing");
+                            self.unknown(e.span, &yan_diag::message("bounds.key_may_missing", &[]));
                         }
                     }
                     None => {}
@@ -935,7 +936,7 @@ impl Solver<'_> {
             .lin(k, &mut side)
             .map(|i| if negative { n.add(&i) } else { i })
         else {
-            self.unknown(at, "the index is outside the linear fragment");
+            self.unknown(at, &yan_diag::message("bounds.index_outside_linear", &[]));
             return;
         };
         self.in_bounds(at, i, n, side, f);
@@ -972,10 +973,10 @@ impl Solver<'_> {
             self.out.push(Finding {
                 code: "E501",
                 span: at,
-                message: "this index is always out of bounds".into(),
+                message: yan_diag::message("E501.index_always_out", &[]),
             });
         } else if proven < live {
-            self.unknown(at, "the solver cannot prove this index in bounds");
+            self.unknown(at, &yan_diag::message("bounds.solver_prove_index", &[]));
         }
     }
 
@@ -1011,8 +1012,9 @@ impl Solver<'_> {
             self.out.push(Finding {
                 code: "W807",
                 span: at,
-                message: format!(
-                    "this slice bound {k} is past the end of `{xs}`; the slice clamps"
+                message: yan_diag::message(
+                    "W807.slice_bound_past",
+                    &[("k", &k.to_string()), ("xs", xs)],
                 ),
             });
         }
@@ -1022,7 +1024,7 @@ impl Solver<'_> {
         self.out.push(Finding {
             code: "W820",
             span: at,
-            message: format!("bounds check kept: {why}"),
+            message: yan_diag::message("W820.bounds_check_kept", &[("why", why)]),
         });
     }
 }

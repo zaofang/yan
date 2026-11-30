@@ -14,10 +14,24 @@ pub struct Doc {
 pub struct Section {
     /// One of [`TAGS`].
     pub tag: &'static str,
-    /// The section's lines after its tag line, dedented.
+    /// The line of the raw doc text that holds the tag, counted from 0.
+    pub line: usize,
+    /// The section's lines after its tag, dedented.
     pub text: String,
-    /// `name: text` entries of an `Args:`, `Attributes:` or `Variants:` section, in written order.
-    pub entries: Vec<(String, String)>,
+    /// The entries of an `Args:`, `Attributes:` or `Variants:` section, in written order.
+    pub entries: Vec<Entry>,
+}
+
+/// `name: text`, or `name (type): text` in an `Args:` section (R846, R849).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    pub name: String,
+    /// The type written in parentheses after the name, if any.
+    pub ty: Option<String>,
+    /// The entry's text, continuation lines joined by spaces.
+    pub text: String,
+    /// The line of the raw doc text that holds the name, counted from 0.
+    pub line: usize,
 }
 
 /// Tagged sections, in the order R310 and R846 to R848 list them.
@@ -40,104 +54,202 @@ impl Doc {
     }
 }
 
+/// A fenced code block of a doc (R310).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fence<'a> {
+    /// The info string, trimmed: a surface (`yag`, `yn!`), `text`, another language, or empty.
+    pub tag: &'a str,
+    /// The opening line, as an index into the lines scanned.
+    pub open: usize,
+    /// The closing line; `None` when the lines end first.
+    pub close: Option<usize>,
+    /// The indentation of the opening marker.
+    pub indent: usize,
+    /// The lines between the markers, as written.
+    pub body: Vec<&'a str>,
+}
+
+/// The fences in `lines`: a line that starts with three backticks after its indentation opens a
+/// fence, and the next such line closes it.
+pub fn fences<'a>(lines: impl IntoIterator<Item = &'a str>) -> Vec<Fence<'a>> {
+    let mut out: Vec<Fence> = Vec::new();
+    let mut open = false;
+    for (k, line) in lines.into_iter().enumerate() {
+        let t = line.trim_start();
+        match t.strip_prefix("```") {
+            Some(_) if open => {
+                out.last_mut().expect("an open fence").close = Some(k);
+                open = false;
+            }
+            Some(tag) => {
+                out.push(Fence {
+                    tag: tag.trim(),
+                    open: k,
+                    close: None,
+                    indent: line.len() - t.len(),
+                    body: Vec::new(),
+                });
+                open = true;
+            }
+            None if open => out.last_mut().expect("an open fence").body.push(line),
+            None => {}
+        }
+    }
+    out
+}
+
+/// The first and last lines of the Yan Agent docstring of the item declared on line `def`
+/// (counted from 1), as indexes into the lines of its file.
+pub fn docstring(lines: &[&str], def: usize) -> Option<(usize, usize)> {
+    let first = (def..lines.len()).find(|&k| lines[k].trim_start().starts_with("\"\"\""))?;
+    let rest = &lines[first].trim_start()[3..];
+    if rest.contains("\"\"\"") {
+        return Some((first, first));
+    }
+    let last = (first + 1..lines.len()).find(|&k| lines[k].contains("\"\"\""))?;
+    Some((first, last))
+}
+
 /// Parses a docstring's value or the joined text of `---` lines. Indentation common to every line
-/// after the first is removed, as PEP 257 trims a docstring; a tag line inside a code fence is prose.
+/// after the first is removed, as PEP 257 trims a docstring. A section runs from its tag line to the
+/// next tag line or to the first line indented no deeper than the tag, which is prose again; a tag
+/// line inside a code fence is prose.
 pub fn parse(raw: &str) -> Doc {
-    let lines = trim(raw);
     let mut doc = Doc::default();
     let mut body = Vec::new();
-    let mut open: Option<(&'static str, Vec<&str>)> = None;
+    let mut open: Option<Open> = None;
     let mut fenced = false;
-    for line in &lines {
-        if line.trim_start().starts_with("```") {
+    for (k, line) in trim(raw) {
+        let t = line.trim_start();
+        let indent = line.len() - t.len();
+        if t.starts_with("```") {
             fenced = !fenced;
         }
-        let tag = (!fenced)
-            .then(|| line.strip_suffix(':'))
-            .flatten()
-            .and_then(|t| TAGS.iter().find(|&&k| k == t));
-        match (tag, &mut open) {
-            (Some(&t), _) => {
-                if let Some((t0, ls)) = open.take() {
-                    doc.sections.push(section(t0, &ls));
-                }
-                open = Some((t, Vec::new()));
-            }
-            (None, Some((_, ls))) => ls.push(line),
-            (None, None) => body.push(*line),
+        let ends = !t.is_empty() && open.as_ref().is_some_and(|o| indent <= o.indent);
+        if let Some((tag, rest)) = (!fenced).then(|| tag_line(t)).flatten() {
+            doc.sections.extend(open.take().map(Open::close));
+            open = Some(Open {
+                tag,
+                line: k,
+                indent,
+                lines: rest.map(|r| (k, r)).into_iter().collect(),
+            });
+        } else if let Some(o) = open.as_mut().filter(|_| fenced || !ends) {
+            o.lines.push((k, line));
+        } else {
+            doc.sections.extend(open.take().map(Open::close));
+            body.push(line);
         }
     }
-    if let Some((t, ls)) = open {
-        doc.sections.push(section(t, &ls));
-    }
+    doc.sections.extend(open.map(Open::close));
     doc.body = body.join("\n").trim().to_owned();
     doc.summary = summary(&doc.body);
     doc
 }
 
+struct Open<'a> {
+    tag: &'static str,
+    line: usize,
+    indent: usize,
+    lines: Vec<(usize, &'a str)>,
+}
+
+/// A line that opens a tagged section: `Tag:` alone, or followed by the section's first text, as
+/// in `Uses: io, log`.
+fn tag_line(t: &str) -> Option<(&'static str, Option<&str>)> {
+    let (head, rest) = t.split_once(':')?;
+    let tag = TAGS.iter().find(|&&k| k == head)?;
+    let rest = rest.trim();
+    Some((tag, (!rest.is_empty()).then_some(rest)))
+}
+
 /// PEP 257's trim: the first line loses its leading space, the rest their common indent, and
-/// blank lines at either end go.
-fn trim(raw: &str) -> Vec<&str> {
-    let mut lines: Vec<&str> = raw.lines().collect();
-    let indent = lines
+/// blank lines at either end go. Each line keeps its index in `raw`.
+fn trim(raw: &str) -> Vec<(usize, &str)> {
+    let raw: Vec<&str> = raw.lines().collect();
+    let indent = raw
         .iter()
         .skip(1)
         .filter(|l| !l.trim().is_empty())
         .map(|l| l.len() - l.trim_start().len())
         .min()
         .unwrap_or(0);
-    for (k, l) in lines.iter_mut().enumerate() {
-        *l = if k == 0 {
-            l.trim_start()
-        } else {
-            l.get(indent..).unwrap_or("")
-        }
-        .trim_end();
-    }
-    while lines.last().is_some_and(|l| l.is_empty()) {
+    let mut lines: Vec<(usize, &str)> = raw
+        .iter()
+        .enumerate()
+        .map(|(k, l)| {
+            let l = if k == 0 {
+                l.trim_start()
+            } else {
+                l.get(indent..).unwrap_or("")
+            };
+            (k, l.trim_end())
+        })
+        .collect();
+    while lines.last().is_some_and(|(_, l)| l.is_empty()) {
         lines.pop();
     }
-    while lines.first().is_some_and(|l| l.is_empty()) {
-        lines.remove(0);
-    }
+    let lead = lines.iter().take_while(|(_, l)| l.is_empty()).count();
+    lines.drain(..lead);
     lines
 }
 
-fn section(tag: &'static str, lines: &[&str]) -> Section {
-    let indent = lines
-        .iter()
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| l.len() - l.trim_start().len())
-        .min()
-        .unwrap_or(0);
-    let lines: Vec<&str> = lines
-        .iter()
-        .map(|l| l.get(indent..).unwrap_or("").trim_end())
-        .collect();
-    let mut entries: Vec<(String, String)> = Vec::new();
-    if ENTRY_TAGS.contains(&tag) {
-        for l in &lines {
-            let starts_entry = !l.starts_with(' ');
-            match l.split_once(':') {
-                Some((name, text)) if starts_entry && is_name(name) => {
-                    entries.push((name.to_owned(), text.trim().to_owned()));
-                }
-                _ => {
-                    if let Some((_, text)) = entries.last_mut()
-                        && !l.trim().is_empty()
-                    {
-                        text.push(' ');
-                        text.push_str(l.trim());
+impl Open<'_> {
+    fn close(self) -> Section {
+        let indent = self
+            .lines
+            .iter()
+            .filter(|(_, l)| !l.trim().is_empty())
+            .map(|(_, l)| l.len() - l.trim_start().len())
+            .min()
+            .unwrap_or(0);
+        let lines: Vec<(usize, &str)> = self
+            .lines
+            .iter()
+            .map(|&(k, l)| (k, l.get(indent..).unwrap_or("").trim_end()))
+            .collect();
+        let mut entries: Vec<Entry> = Vec::new();
+        if ENTRY_TAGS.contains(&self.tag) {
+            for &(k, l) in &lines {
+                match entry_head(l) {
+                    Some((name, ty, text)) => entries.push(Entry {
+                        name: name.to_owned(),
+                        ty: ty.map(str::to_owned),
+                        text: text.trim().to_owned(),
+                        line: k,
+                    }),
+                    None => {
+                        if let Some(e) = entries.last_mut()
+                            && !l.trim().is_empty()
+                        {
+                            e.text.push(' ');
+                            e.text.push_str(l.trim());
+                        }
                     }
                 }
             }
         }
+        let text: Vec<&str> = lines.iter().map(|&(_, l)| l).collect();
+        Section {
+            tag: self.tag,
+            line: self.line,
+            text: text.join("\n").trim().to_owned(),
+            entries,
+        }
     }
-    Section {
-        tag,
-        text: lines.join("\n").trim().to_owned(),
-        entries,
+}
+
+/// The name, written type and text of an entry line that starts at the section's indent.
+fn entry_head(l: &str) -> Option<(&str, Option<&str>, &str)> {
+    if l.starts_with(' ') {
+        return None;
     }
+    let (head, text) = l.split_once(':')?;
+    let (name, ty) = match head.split_once(" (") {
+        Some((n, rest)) => (n, Some(rest.strip_suffix(')')?)),
+        None => (head, None),
+    };
+    is_name(name).then_some((name, ty, text))
 }
 
 fn is_name(s: &str) -> bool {
@@ -171,6 +283,21 @@ fn summary(body: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fences_keep_tags_lines_and_an_unclosed_end() {
+        let lines = ["Prose.", "  ```yn!", "  x", "  ```", "```", "y"];
+        let f = super::fences(lines);
+        assert_eq!(
+            (f[0].tag, f[0].open, f[0].close, f[0].indent),
+            ("yn!", 1, Some(3), 2)
+        );
+        assert_eq!(f[0].body, ["  x"]);
+        assert_eq!(
+            (f[1].tag, f[1].close, &f[1].body[..]),
+            ("", None, &["y"][..])
+        );
+    }
+
     use super::*;
 
     #[test]
@@ -180,12 +307,12 @@ mod tests {
         );
         assert_eq!(d.summary, "Moves a point.");
         assert_eq!(d.body, "Moves a point.\nReturns a new one, e.g. the sum.");
+        let args = &d.section("Args").unwrap().entries;
         assert_eq!(
-            d.section("Args").unwrap().entries,
-            [
-                ("p".to_owned(), "the point to move".to_owned()),
-                ("d".to_owned(), "the offset".to_owned())
-            ]
+            args.iter()
+                .map(|e| (e.name.as_str(), e.text.as_str(), e.line))
+                .collect::<Vec<_>>(),
+            [("p", "the point to move", 4), ("d", "the offset", 6)]
         );
         assert_eq!(
             d.section("Fails").unwrap().text,
@@ -195,11 +322,37 @@ mod tests {
 
     #[test]
     fn tags_in_fences_are_prose_and_variant_fields_are_names() {
-        let d =
-            parse("Shapes.\n\n```text\nArgs:\n```\n\nVariants:\nCircle: round\nCircle.r: radius");
+        let d = parse(
+            "Shapes.\n\n```text\nArgs:\n```\n\nVariants:\n  Circle: round\n  Circle.r: radius",
+        );
         assert_eq!(d.sections.len(), 1);
         assert!(d.body.contains("Args:"));
         assert_eq!(d.section("Variants").unwrap().entries.len(), 2);
+    }
+
+    #[test]
+    fn inline_sections_and_typed_entries() {
+        let d = parse(
+            "Reads.\n\nUses: io, log\nFails: Eof\n\nArgs:\n    path (str): where\n    n: how many",
+        );
+        assert_eq!(d.body, "Reads.");
+        assert_eq!(d.section("Uses").unwrap().text, "io, log");
+        assert_eq!(d.section("Fails").unwrap().text, "Eof");
+        let args = &d.section("Args").unwrap().entries;
+        assert_eq!(
+            args.iter()
+                .map(|e| (e.name.as_str(), e.ty.as_deref(), e.text.as_str()))
+                .collect::<Vec<_>>(),
+            [("path", Some("str"), "where"), ("n", None, "how many")]
+        );
+    }
+
+    #[test]
+    fn prose_back_at_the_tag_indent_ends_a_section() {
+        let d = parse("\n    Does f.\n\n    Args:\n        x: the x\n    More prose.\n    ");
+        assert_eq!(d.section("Args").unwrap().entries[0].line, 4);
+        assert_eq!(d.section("Args").unwrap().line, 3);
+        assert_eq!(d.body, "Does f.\n\nMore prose.");
     }
 
     #[test]

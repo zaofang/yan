@@ -1,0 +1,5 @@
+spec = "10.2"
+rows = ["R1242"]
+note = "an impl of a trait for a type without an impl of a supertrait that is a trait of a sibling module is E296, and the type does not satisfy a bound on that trait (E221) (RFC 0123 D1, #2140 item 2)"
+commands = [["run", "src/main.yn"]]
+code = "E296"

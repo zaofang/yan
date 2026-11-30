@@ -568,6 +568,31 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1229 | two impls of one trait overlap when their for-types and trait arguments unify, E220 at the second with the first as a label, whether or not a program uses the common instance; bounds do not make two impls disjoint (RFC 0114 D3) | 10.2 |
 | R1230 | a type implements a trait when one impl's for-type matches it and that impl's bounds hold for the matched arguments, a bound that does not hold being E221 naming the bound, at the use; `implements` of `std.meta` answers the same for an instance of a generic type (RFC 0114 D3) | 10.2, 17.3 |
 | R1231 | an impl with parameters is checked once under its bounds, a method body asking of a parameter only what its bounds give, and is monomorphized per instantiation (RFC 0114 D4) | 10.2 |
+| R1239 | a method of an impl or of a `derived` block may carry `@inline` and `@deprecated` with the meaning each has on a function: a call of a `@deprecated` method is W815 naming `Type.method`, and a `derived` definition carries its attributes into every impl the block produces (RFC 0111 D1, D3) | 10.2 |
+| R1240 | any other attribute on a method of an impl or of a `derived` block is E295 at the attribute, never dropped silently (RFC 0111 D2) | 10.2 |
+| R1241 | the path of a supertrait or of a bound resolves as a type's path does: `trait Ranked: traits.Shown` and `T: traits.Shown` name the trait `Shown` of module `traits`, and a path to a private trait of another module is E287 (RFC 0123 D1, #2140 item 2) | 10.2 |
+| R1242 | supertraits and bounds hold whichever module declares each trait: an impl without an impl of a supertrait of another module is E296, a bound on a trait satisfies a bound on each trait of another module it reaches, E221 otherwise, and `implements` and `TraitInfo.supers` follow them (RFC 0123 D1) | 10.2 |
+| R1243 | in Yan Agent a method of an impl takes attributes on the lines above its `def`, one per line, as a trait method does; R1239 and R1240 apply to them (RFC 0124 D1) | 10.2 |
+| R1244 | an internal compiler error is caught at the command or request boundary: one I002 diagnostic, a record at `.yan/ice/<hash>.json` without source, exit status 70; the language server and MCP servers answer -32603 and keep serving (#2231) | 18.2, 25.12 |
+| R1249 | `@expect` on a method of a written impl ranges over that method only: W810 at the attribute when it suppresses nothing there, and the innermost `@expect` takes a diagnostic first (RFC 0125 D1, #2243 item 1) | 10.2, 18.2 |
+| R1250 | `@deny` on a method of a written impl makes the lint an error in that method only; an `@expect` on a method of a code the method, its impl or its module denies is E277, and a `@deny` of a code that is not a W8xx lint is E278 (RFC 0125 D1) | 10.2, 18.2 |
+| R1251 | `@forbid` on a method of a written impl checks that method's body by the rule it has on a function, E900 (RFC 0125 D2) | 10.2 |
+| R1252 | `@constant_time` on a method of a written impl checks that method's body by the rule it has on a function, E424 (RFC 0125 D2) | 10.2 |
+| R1256 | `@deny` on a method of a `derived` block makes the lint an error in that method in every impl the block produces (RFC 0136 D1, #2286 item 1) | 10.2, 18.2 |
+| R1257 | `@expect` on a method of a `derived` block suppresses its code in that method in every produced impl; W810 at the attribute only when it suppressed nothing in any of them (RFC 0136 D2) | 10.2, 18.2 |
+| R1258 | `@forbid` on a method of a `derived` block checks that method's body in every produced impl, E900 (RFC 0136 D1) | 10.2 |
+| R1259 | `@constant_time` on a method of a `derived` block checks that method's body in every produced impl, E424 (RFC 0136 D1) | 10.2 |
+| R1260 | `@forbid` on a `sub` of an impl, including `at` of an `impl Index[K]`, checks the subscript body where it is written, once, by the rule it has on a function, E900 (RFC 0137 D1, #2286 item 3) | 10.2 |
+| R1261 | `@constant_time` on a `sub` of an impl checks the subscript body where it is written, once, E424 (RFC 0137 D1) | 10.2 |
+| R1245 | a trait declares type parameters, in scope in its signatures and default bodies; an impl names the trait at one type argument for each and its definitions have the trait's signatures after substituting them (E298); a trait named with another number of type arguments, in an impl or a bound, is E343 (RFC 0126 D1, #2257) | 10.2 |
+| R1246 | a bound at type arguments, `T: Into[str]`, holds of a type with an impl of the trait at equal arguments and of a type parameter with the same bound, E221 otherwise; the arguments may name other type parameters, and a value of the parameter calls the trait's functions at the bound's arguments (RFC 0126 D2) | 10.2 |
+| R1247 | a type parameter that only a bound's arguments name is the argument at which the type given for the bounded parameter implements the trait, when exactly one impl or one bound says so (RFC 0126 D3) | 10.2 |
+| R1248 | in Yan Core a bound of a type parameter is the trait at its arguments, `T: Type is Into[str]`, as an impl's trait is (RFC 0126 D4) | 3.5, 10.2 |
+| R1253 | an extern block's link name is a bare library name (ASCII letters, digits, `_`, `-`, `.`, `+`, not starting with `.`); any other, a path among them, is E919, and no backend hands a path to the loader (#1391) | 12.1, 25 |
+| R1262 | a supertrait is written as a bound is, at type arguments that may name `Self` and the trait's own parameters: an impl of the trait requires an impl of the supertrait at those arguments (E296), a bound on the trait satisfies a bound on the supertrait at them and at no others (E221), and a wrong number of arguments is E343 (RFC 0123 D2) | 10.2, 15 |
+| R1263 | in Yan Core a supertrait is the trait at its arguments, `trait Named is Into[Str]`, and `TraitInfo.supers` lists a handle of each supertrait's trait in written order (RFC 0123 D2) | 3.5, 10.2, 17.3 |
+| R1270 | a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0141 D1, #2023 item 24) | 10.1 |
+| R1271 | `info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117) | 17.3 |
 
 <!-- /rows -->
 

@@ -463,12 +463,14 @@ impl<'a> Linker<'a> {
             return;
         }
         let what = if decl.package == from.package {
-            format!(
-                "`{module}.{item}` is private to module `{module}`; declare it `pkg` to share it within the package or `pub` to export it"
+            yan_diag::message(
+                "package.private_module_declare",
+                &[("module", module), ("item", item)],
             )
         } else {
-            format!(
-                "`{module}.{item}` is not `pub` in its package; only `pub` items are reachable from a dependent"
+            yan_diag::message(
+                "package.pub_package_pub",
+                &[("module", module), ("item", item)],
             )
         };
         self.error.get_or_insert(LinkError {
@@ -495,8 +497,9 @@ impl<'a> Linker<'a> {
             _ => return,
         };
         self.error.get_or_insert(LinkError {
-            what: format!(
-                "`{item}` is {how} but the signature of `pub` `{owner}` names it; a public signature may only name `pub` items, so declare `{item}` `pub`"
+            what: yan_diag::message(
+                "package.but_signature_pub",
+                &[("item", item), ("how", how), ("owner", &owner.to_string())],
             ),
             code: Some("E336"),
             at: Some(self.site),
@@ -569,8 +572,9 @@ impl<'a> Linker<'a> {
         if found.is_none() {
             let shown = path.join(".");
             self.error.get_or_insert(LinkError {
-                what: format!(
-                    "`pub use {shown}` in `{module}` names no item of the package; the target of a re-export must be an item that exists"
+                what: yan_diag::message(
+                    "package.pub_use_names",
+                    &[("shown", &shown.to_string()), ("module", module)],
                 ),
                 code: Some("E337"),
                 at: Some(at),
@@ -626,8 +630,9 @@ impl<'a> Linker<'a> {
         match self.variants.get(variant) {
             Some(m) if m != module => {
                 let first = if m.is_empty() { "this module" } else { m };
-                let what = format!(
-                    "variant name `{variant}` is declared by `{first}` and by `{module}`; variant names are wire tags and stay unique within a package"
+                let what = yan_diag::message(
+                    "package.variant_name_declared",
+                    &[("variant", variant), ("first", first), ("module", module)],
                 );
                 self.fail(what);
             }
@@ -812,13 +817,13 @@ impl<'a> Linker<'a> {
             match &mut it.kind {
                 j::ItemKind::Func(f) => self.func(f),
                 j::ItemKind::Record(r) => {
-                    self.tps(&r.tparams);
+                    self.tps(&mut r.tparams);
                     for f in &mut r.fields {
                         self.record_field(f);
                     }
                 }
                 j::ItemKind::Type(t) => {
-                    self.tps(&t.tparams);
+                    self.tps(&mut t.tparams);
                     match &mut t.rhs {
                         j::TypeRhs::Sum(vs) => {
                             for v in vs {
@@ -842,24 +847,15 @@ impl<'a> Linker<'a> {
                     self.expr(value);
                 }
                 j::ItemKind::Trait(t) => {
-                    self.tps(&t.tparams);
-                    for p in &mut t.supers {
-                        let mut named = j::Type::Named {
-                            path: std::mem::take(p),
-                            args: Vec::new(),
-                        };
-                        self.ty(&mut named);
-                        if let j::Type::Named { path, .. } = named {
-                            *p = path;
-                        }
-                    }
+                    self.tps(&mut t.tparams);
+                    t.supers.iter_mut().for_each(|b| self.bound(b));
                     for (_, f) in &mut t.sigs {
                         self.exported = owner.clone();
                         self.locals.clear();
                         self.func(f);
                     }
                     // A `derived` body is not part of the trait's interface.
-                    for f in t.derived.iter_mut().flatten() {
+                    for (_, f) in t.derived.iter_mut().flatten() {
                         self.exported = None;
                         self.locals.clear();
                         self.func(f);
@@ -867,7 +863,7 @@ impl<'a> Linker<'a> {
                 }
                 j::ItemKind::Impl(i) => {
                     // A method inherits the visibility of its trait or type (RFC 0084 D3).
-                    self.tps(&i.tparams);
+                    self.tps(&mut i.tparams);
                     let public = self.at.is_none() && self.impl_is_pub(i);
                     let owner = public
                         .then(|| format!("{} for {}", i.trait_.join("."), ty_name(&i.for_ty)));
@@ -877,7 +873,7 @@ impl<'a> Linker<'a> {
                     if let Some((module, [tr])) = self.split(&path) {
                         i.trait_ = vec![self.resolve(&module, tr, self.site)];
                     }
-                    for f in &mut i.fns {
+                    for (_, f) in &mut i.fns {
                         self.exported = owner.clone();
                         self.locals.clear();
                         self.func(f);
@@ -1001,10 +997,35 @@ impl<'a> Linker<'a> {
         }
     }
 
-    fn tps(&mut self, ps: &[j::TParam]) {
-        for p in ps {
+    fn tps(&mut self, ps: &mut [j::TParam]) {
+        for p in ps.iter() {
             let (j::TParam::Type { name, .. } | j::TParam::Value { name, .. }) = p;
             self.tparams.insert(name.clone());
+        }
+        for p in ps {
+            let j::TParam::Type { bounds, .. } = p else {
+                continue;
+            };
+            bounds.iter_mut().for_each(|b| self.bound(b));
+        }
+    }
+
+    fn bound(&mut self, b: &mut j::Bound) {
+        if let j::Bound::Path { path, args } = b {
+            self.trait_path(path);
+            args.iter_mut().for_each(|t| self.ty(t));
+        }
+    }
+
+    /// A trait a bound or a supertrait list names resolves as a type's path does.
+    fn trait_path(&mut self, p: &mut j::Path) {
+        let mut named = j::Type::Named {
+            path: std::mem::take(p),
+            args: Vec::new(),
+        };
+        self.ty(&mut named);
+        if let j::Type::Named { path, .. } = named {
+            *p = path;
         }
     }
 
@@ -1033,7 +1054,7 @@ impl<'a> Linker<'a> {
         if self.exported.is_some() {
             self.site = f.name_span;
         }
-        self.tps(&f.tparams);
+        self.tps(&mut f.tparams);
         // A name bound anywhere in the function is a local throughout: bare names are resolved
         // flow-insensitively, so a local that shares a module item's name wins.
         let mut probe = Linker::new(self.env);

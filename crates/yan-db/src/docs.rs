@@ -24,14 +24,28 @@ pub(crate) fn lint(
         let j::ItemKind::Func(f) = &it.kind else {
             continue;
         };
-        let has_doc = f.body.as_ref().is_some_and(|b| b.doc.is_some());
-        let doc = if has_doc {
-            doc_lines(&lines, f.name_span.line as usize)
-        } else {
-            None
+        let parsed = f
+            .body
+            .as_ref()
+            .and_then(|b| b.doc.as_deref())
+            .map(j::doc::parse);
+        let doc = parsed
+            .as_ref()
+            .and_then(|_| j::doc::docstring(&lines, f.name_span.line as usize));
+        let args = match (&parsed, doc) {
+            (Some(d), Some((first, _))) => args_entries(&lines, first, d),
+            _ => Vec::new(),
         };
         if surface == Surface::Yag {
-            out.extend(param_docs(file, &lines, it.vis.is_pub(), sub_items, f, doc));
+            out.extend(param_docs(
+                file,
+                &lines,
+                it.vis.is_pub(),
+                sub_items,
+                f,
+                doc,
+                &args,
+            ));
         }
         let Some((first, last)) = doc else {
             continue;
@@ -48,25 +62,28 @@ pub(crate) fn lint(
             d.severity = Severity::Warning;
             out.push(d);
         };
-        let mut fence: Option<(usize, usize, Vec<&str>)> = None;
+        let fences = j::doc::fences(lines[first..=last].iter().copied());
         for (k, line) in lines.iter().enumerate().take(last + 1).skip(first) {
-            let t = line.trim_start();
-            let indent = line.len() - t.len();
-            if let Some(tag) = t.strip_prefix("```") {
-                match fence.take() {
-                    Some((at, col, body)) if is_code(&body.join("\n"), surface) => {
-                        warn("W833", at, col, 4, yan_diag::message("W833", &[]))
-                    }
-                    Some(_) => {}
-                    None if tag.trim() == "text" => fence = Some((k, indent + 3, Vec::new())),
-                    None => fence = Some((k, usize::MAX, Vec::new())),
+            let at = k - first;
+            let text = fences
+                .iter()
+                .find(|fe| fe.close == Some(at) && fe.tag == "text");
+            if let Some(fe) = text {
+                let body: Vec<&str> = fe.body.iter().map(|l| l.trim_start()).collect();
+                if is_code(&body.join("\n"), surface) {
+                    warn(
+                        "W833",
+                        first + fe.open,
+                        fe.indent + 3,
+                        4,
+                        yan_diag::message("W833", &[]),
+                    );
                 }
-                continue;
             }
-            if let Some((_, col, body)) = &mut fence {
-                if *col != usize::MAX {
-                    body.push(t);
-                }
+            let fenced = fences
+                .iter()
+                .any(|fe| fe.open <= at && fe.close.is_none_or(|c| at <= c));
+            if fenced {
                 continue;
             }
             for (col, name) in links(line) {
@@ -80,29 +97,33 @@ pub(crate) fn lint(
                     );
                 }
             }
-            for (section, written) in [("Uses:", uses(f)), ("Fails:", fails(f))] {
-                if let Some(rest) = t.strip_prefix(section) {
-                    let said: HashSet<&str> = rest
-                        .split(',')
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    let sig: HashSet<&str> = written.iter().map(String::as_str).collect();
-                    if said != sig {
-                        let mut sig: Vec<&str> = sig.into_iter().collect();
-                        sig.sort_unstable();
-                        warn(
-                            "W832",
-                            k,
-                            indent,
-                            section.len(),
-                            yan_diag::message(
-                                "W832",
-                                &[("section", section), ("signature", &sig.join(", "))],
-                            ),
-                        );
-                    }
-                }
+        }
+        let sections = parsed.iter().flat_map(|d| &d.sections);
+        for sec in sections.filter(|s| matches!(s.tag, "Uses" | "Fails")) {
+            let written = if sec.tag == "Uses" { uses(f) } else { fails(f) };
+            let said: HashSet<&str> = sec
+                .text
+                .split([',', '\n'])
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .collect();
+            let sig: HashSet<&str> = written.iter().map(String::as_str).collect();
+            let k = first + sec.line;
+            if said != sig && k <= last {
+                let mut sig: Vec<&str> = sig.into_iter().collect();
+                sig.sort_unstable();
+                let section = format!("{}:", sec.tag);
+                let indent = lines[k].len() - lines[k].trim_start().len();
+                warn(
+                    "W832",
+                    k,
+                    indent,
+                    section.len(),
+                    yan_diag::message(
+                        "W832",
+                        &[("section", &section), ("signature", &sig.join(", "))],
+                    ),
+                );
             }
         }
     }
@@ -140,7 +161,7 @@ fn foreign_docs(file: &str, lines: &[&str], m: &j::Module) -> Vec<Diagnostic> {
         if !doc || def == 0 || def >= lines.len() {
             continue;
         }
-        let Some((first, last)) = doc_lines(lines, def) else {
+        let Some((first, last)) = j::doc::docstring(lines, def) else {
             continue;
         };
         for k in first..=last.min(lines.len() - 1) {
@@ -173,48 +194,24 @@ struct ArgsEntry<'a> {
     col: usize,
 }
 
-/// The `name: text` and `name (type): text` entries of the `Args:` section in the docstring.
-fn args_entries<'a>(lines: &[&'a str], (first, last): (usize, usize)) -> Vec<ArgsEntry<'a>> {
-    let mut out = Vec::new();
-    let mut header: Option<usize> = None;
-    let mut entry_indent = 0;
-    for (k, line) in lines.iter().enumerate().take(last + 1).skip(first) {
-        let t = line.trim_start();
-        let indent = line.len() - t.len();
-        if t.trim_end() == "Args:" {
-            header = Some(indent);
-            entry_indent = usize::MAX;
-            continue;
-        }
-        let Some(base) = header else { continue };
-        if t.trim().is_empty() {
-            continue;
-        }
-        if indent <= base {
-            header = None;
-            continue;
-        }
-        entry_indent = entry_indent.min(indent);
-        if indent != entry_indent {
-            continue;
-        }
-        let Some((head, _)) = t.split_once(':') else {
-            continue;
-        };
-        let (name, ty) = match head.split_once(" (") {
-            Some((n, rest)) => (n, rest.strip_suffix(')')),
-            None => (head, None),
-        };
-        if !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
-            out.push(ArgsEntry {
-                name,
-                ty,
-                line: k,
-                col: indent,
-            });
-        }
-    }
-    out
+/// The `Args:` entries of a docstring that starts on source line `first`, placed at their names.
+fn args_entries<'a>(lines: &[&str], first: usize, d: &'a j::doc::Doc) -> Vec<ArgsEntry<'a>> {
+    let Some(args) = d.section("Args") else {
+        return Vec::new();
+    };
+    args.entries
+        .iter()
+        .filter_map(|e| {
+            let line = first + e.line;
+            let col = lines.get(line)?.find(e.name.as_str())?;
+            Some(ArgsEntry {
+                name: &e.name,
+                ty: e.ty.as_deref(),
+                line,
+                col,
+            })
+        })
+        .collect()
 }
 
 /// E280, E281, W860 and W861 for the parameter docs of a function (R846 to R849).
@@ -225,6 +222,7 @@ fn param_docs(
     sub_items: bool,
     f: &j::FuncDef,
     doc: Option<(usize, usize)>,
+    entries: &[ArgsEntry],
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let mut report = |code: &str, line: usize, col: usize, len: usize, msg: String| {
@@ -256,8 +254,7 @@ fn param_docs(
         .filter(|&k| k > 0 && lines[k - 1].trim_start().starts_with("#:"))
         .filter_map(|k| lines[k].trim_start().split_once(':').map(|(n, _)| n.trim()))
         .collect();
-    let entries = doc.map(|d| args_entries(lines, d)).unwrap_or_default();
-    for e in &entries {
+    for e in entries {
         let Some((_, ty)) = params.iter().find(|(n, _)| *n == e.name) else {
             report(
                 "W860",
@@ -329,17 +326,6 @@ fn param_docs(
     out
 }
 
-/// The source lines of the docstring of the function declared on (1-based) line `def`.
-fn doc_lines(lines: &[&str], def: usize) -> Option<(usize, usize)> {
-    let first = (def..lines.len()).find(|&k| lines[k].trim_start().starts_with("\"\"\""))?;
-    let rest = &lines[first].trim_start()[3..];
-    if rest.contains("\"\"\"") {
-        return Some((first, first));
-    }
-    let last = (first + 1..lines.len()).find(|&k| lines[k].contains("\"\"\""))?;
-    Some((first, last))
-}
-
 /// `[Name]` links in a doc line, by byte column of the name.
 fn links(line: &str) -> Vec<(usize, &str)> {
     let mut out = Vec::new();
@@ -392,7 +378,8 @@ fn item_names(m: &j::Module) -> HashSet<String> {
     out
 }
 
-fn uses(f: &j::FuncDef) -> Vec<String> {
+/// The capabilities a function's `uses` clause names, by alias where it gives one.
+pub fn uses(f: &j::FuncDef) -> Vec<String> {
     match &f.uses {
         Some(j::Uses::Caps(cs)) => cs
             .iter()
@@ -402,7 +389,8 @@ fn uses(f: &j::FuncDef) -> Vec<String> {
     }
 }
 
-fn fails(f: &j::FuncDef) -> Vec<String> {
+/// The types a function's `fail` clause names, as Yan Agent text.
+pub fn fails(f: &j::FuncDef) -> Vec<String> {
     f.ret
         .iter()
         .flat_map(|r| r.fail.iter().map(yan_yag::print_type))

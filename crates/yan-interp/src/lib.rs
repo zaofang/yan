@@ -43,6 +43,7 @@ mod once;
 mod path;
 mod prelude;
 mod proc;
+mod prop;
 mod ptr;
 mod rand;
 mod record;
@@ -116,6 +117,8 @@ pub(crate) enum Value {
     Ptr(ptr::PtrVal),
     /// An `Arena` (4.7); the last drop of the value ends the arena's slots.
     Arena(Rc<ArenaToken>),
+    /// A `dyn Trait` value (R1004): the datum and the type whose impl its calls dispatch to.
+    Dyn(Rc<str>, Box<Value>),
 }
 
 /// Held by the arena value alone: dropping it marks the arena dead for every `Ref` into it.
@@ -682,6 +685,7 @@ pub(crate) fn unsupported<T>(what: impl Into<String>) -> R<T> {
 }
 
 /// Run `fn main` of `m`, writing program output to `out`. Returns the exit status.
+pub use prop::{Prop, test_prop};
 pub use toolchain::Host;
 
 pub fn run(m: &Module, out: &mut dyn Write) -> R<i32> {
@@ -913,6 +917,8 @@ enum Mode<'a> {
     Record(&'a mut Vec<u8>),
     Query(&'a dyn Host),
     Tool(ToolCall),
+    /// A test run with these value arguments, as a property test draws them (R301).
+    Args(Vec<Value>),
 }
 
 /// A served tool call: its decoded arguments and the root its `fs` is confined beneath.
@@ -946,13 +952,30 @@ fn entry(
     mode: Mode,
     exit: &mut Option<i32>,
 ) -> R<Result<Value, Value>> {
-    let (host, tool, record) = match mode {
-        Mode::Run => (None, None, None),
-        Mode::Record(buf) => (None, None, Some(buf)),
-        Mode::Query(h) => (Some(h), None, None),
-        Mode::Tool(t) => (None, Some(t), None),
-    };
     let program = compile::compile(m);
+    entry_in(m, program, f, out, limits, argv, spent, mode, exit)
+}
+
+/// [`entry`] with `m` already compiled.
+#[allow(clippy::too_many_arguments)]
+fn entry_in(
+    m: &Module,
+    program: compile::Program,
+    f: &str,
+    out: &mut dyn Write,
+    limits: Option<Limits>,
+    argv: Vec<String>,
+    spent: &mut u64,
+    mode: Mode,
+    exit: &mut Option<i32>,
+) -> R<Result<Value, Value>> {
+    let (host, tool, record, given) = match mode {
+        Mode::Run => (None, None, None, Vec::new()),
+        Mode::Record(buf) => (None, None, Some(buf), Vec::new()),
+        Mode::Query(h) => (Some(h), None, None, Vec::new()),
+        Mode::Tool(t) => (None, Some(t), None, Vec::new()),
+        Mode::Args(a) => (None, None, None, a),
+    };
     let methods = program.methods.clone();
     let Some(code) = program.fns.get(f).copied() else {
         return unsupported(format!("no `fn {f}` in the module"));
@@ -968,7 +991,7 @@ fn entry(
         .expect("a fn item");
     let (mut vals, root) = match tool {
         Some(t) => (t.args.into_iter(), Some(t.root)),
-        None => (Vec::new().into_iter(), None),
+        None => (given.into_iter(), None),
     };
     let args = def
         .params
@@ -1351,6 +1374,50 @@ mod selftest {
         (status, String::from_utf8(out).unwrap())
     }
 
+    /// R1004: a call through a `dyn` value runs its type's method, an `inout` receiver goes back
+    /// into the box, and generic code runs at a `dyn` type.
+    #[test]
+    fn dyn_calls_dispatch_on_the_boxed_type() {
+        let (s, out) = run_src(
+            "\nrecord P { x: i64 }\nrecord Q { y: i64 }\n\ntrait Area {\n    fn area(let self: Self) -> i64\n    fn grow(inout self: Self) -> Unit\n}\n\nimpl Area for P {\n    fn area(let self: P) -> i64 {\n        let t: i64 = self.x\n        ret t\n    }\n    fn grow(inout self: P) -> Unit {\n        let x: i64 = self.x\n        let t: i64 = add_checked_i64(let x, let 1)\n        self.x = t\n        ret ()\n    }\n}\n\nimpl Area for Q {\n    fn area(let self: Q) -> i64 {\n        let y: i64 = self.y\n        let t: i64 = mul_checked_i64(let y, let 10)\n        ret t\n    }\n    fn grow(inout self: Q) -> Unit {\n        ret ()\n    }\n}\n\nfn total[T: Type is Area](let a: T) -> i64 {\n    let t: i64 = area(let a)\n    ret t\n}\n\nfn main(cap io: Io) -> Unit {\n    let p: P = P { x: 4 }\n    var d: dyn Area = dyn move p\n    grow(inout d)\n    let a: i64 = area(let d)\n    let s: Str = std.fmt.show[i64](let a)\n    std.io.print(cap io, let s)\n    let q: Q = Q { y: 2 }\n    let e: dyn Area = dyn move q\n    let b: i64 = total[dyn Area](let e)\n    let s2: Str = std.fmt.show[i64](let b)\n    std.io.print(cap io, let s2)\n    ret ()\n}\n",
+        );
+        assert_eq!(
+            (s, out.as_str()),
+            (
+                0, "5
+20
+"
+            )
+        );
+    }
+
+    /// An `inout` receiver through `dyn` goes back into its box when its call parks the task
+    /// and resumes (R1004), so the value still upcasts and dispatches as a `dyn`.
+    #[test]
+    fn a_dyn_inout_receiver_is_reboxed_after_a_park() {
+        let (s, out) = run_src(
+            "record P { x: i64 }\n\ntrait Grow {\n    fn area(let self: Self) -> i64\n    fn grow(inout self: Self, inout rx: Receiver[i64]) -> Unit\n}\n\nimpl Grow for P {\n    fn area(let self: P) -> i64 {\n        let t: i64 = self.x\n        ret t\n    }\n    fn grow(inout self: P, inout rx: Receiver[i64]) -> Unit {\n        let r: Result[Option[i64], Cancelled] = try std.chan.receiver.recv[i64](inout rx)\n        match r {\n            Ok { value: Some { value: v } } => {\n                let x: i64 = self.x\n                let t: i64 = add_checked_i64(let x, let v)\n                self.x = t\n            }\n            Ok { value: None } => {\n            }\n            Err { error: e } => {\n                drop e\n            }\n        }\n        ret ()\n    }\n}\n\nfn main(cap io: Io) -> Unit {\n    let c: Tuple(Sender[i64], Receiver[i64]) = std.chan.Channel[i64](let 0)\n    var tx: Sender[i64] = c._0\n    var rx: Receiver[i64] = c._1\n    let p: P = P { x: 4 }\n    var d: dyn Grow = dyn move p\n    par concurrent {\n        {\n            grow(inout d, inout rx)\n        }\n        {\n            let w: Result[Unit, Cancelled] = try std.chan.sender.send[i64](inout tx, sink 5)\n            drop w\n        }\n    }\n    let u: dyn Grow = dyn move d\n    let a: i64 = area(let u)\n    let s: Str = std.fmt.show[i64](let a)\n    std.io.print(cap io, let s)\n    drop rx\n    drop tx\n    ret ()\n}\n",
+        );
+        assert_eq!((s, out.as_str()), (0, "9\n"));
+    }
+
+    /// A supertrait method through `dyn Sub`, and an upcast to `dyn Super` (RFC 0127 D2, D6).
+    #[test]
+    fn dyn_supertraits_and_upcasts() {
+        let (s, out) = run_src(
+            "\nrecord P { x: i64 }\n\ntrait Area {\n    fn area(let self: Self) -> i64\n}\n\ntrait Big is Area {\n    fn big(let self: Self) -> bool\n}\n\nimpl Area for P {\n    fn area(let self: P) -> i64 {\n        let t: i64 = self.x\n        ret t\n    }\n}\n\nimpl Big for P {\n    fn big(let self: P) -> bool {\n        ret true\n    }\n}\n\nfn main(cap io: Io) -> Unit {\n    let p: P = P { x: 7 }\n    let d: dyn Big = dyn move p\n    let a: i64 = area(let d)\n    let s: Str = std.fmt.show[i64](let a)\n    std.io.print(cap io, let s)\n    let u: dyn Area = dyn move d\n    let b: i64 = area(let u)\n    let s2: Str = std.fmt.show[i64](let b)\n    std.io.print(cap io, let s2)\n    std.io.print(cap io, let \"end\")\n    ret ()\n}\n",
+        );
+        assert_eq!(
+            (s, out.as_str()),
+            (
+                0, "7
+7
+end
+"
+            )
+        );
+    }
+
     #[test]
     fn a_task_leaves_frame_drops_to_the_frame() {
         let (s, out) = run_src(
@@ -1381,7 +1448,27 @@ mod selftest {
         let Err(Stop::Panic(p)) = run(&m.unwrap(), &mut Vec::new()) else {
             panic!("expected a panic")
         };
-        assert_eq!(p.message, "a `Ref` was used after its arena was dropped");
+        assert_eq!(
+            (p.kind.as_str(), p.message.as_str()),
+            (
+                "unreachable",
+                "a `Ref` was used after its arena was dropped"
+            )
+        );
+    }
+
+    /// A `match` with no arm that fits panics `unreachable`, as native does (8.3).
+    #[test]
+    fn a_match_with_no_fitting_arm_panics_unreachable() {
+        let (m, d) = yan_core::parse(
+            "t.yir",
+            "module t\nfn main() -> Unit {\n let x: i64 = 3\n match x {\n  1 => {\n  }\n }\n ret ()\n}\n",
+        );
+        assert!(d.is_empty(), "{d:?}");
+        let Err(Stop::Panic(p)) = run(&m.unwrap(), &mut Vec::new()) else {
+            panic!("expected a panic")
+        };
+        assert_eq!(p.kind, "unreachable");
     }
 
     #[test]

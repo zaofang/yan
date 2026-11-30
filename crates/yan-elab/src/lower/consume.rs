@@ -78,7 +78,10 @@ impl Lower<'_, '_, '_> {
                 sp,
                 yan_diag::message("E413.element_list_moved", &[]),
             );
-            self.cx.label(bound, "bound to the element here");
+            self.cx.label(
+                bound,
+                &yan_diag::message("E413.label_bound_element_here", &[]),
+            );
             None
         } else if self.locals.contains_key(n)
             && !n.starts_with('_')
@@ -90,9 +93,15 @@ impl Lower<'_, '_, '_> {
             return false;
         };
         let copied = format!("{}.copy()", self.cx.text(sp));
-        self.cx.fix(Applicability::Auto, "copy", sp, &copied);
+        self.cx.fix(
+            Applicability::Auto,
+            &yan_diag::message("E413.fix_copy", &[]),
+            sp,
+            &copied,
+        );
         if let Some(later) = later {
-            self.cx.label(later, "used again");
+            self.cx
+                .label(later, &yan_diag::message("E413.label_used_again", &[]));
         }
         true
     }
@@ -180,7 +189,7 @@ impl Lower<'_, '_, '_> {
         let none = |e: &j::Expr| matches!(e.kind, j::ExprKind::Lit(j::Lit::None));
         if matches!(op, "is" | "is not") {
             if !none(b) {
-                return unsupported("`is` with other than `None`");
+                return unsupported(yan_diag::message("E017.other_than_none", &[]));
             }
             let (x, t) = self.atom(a, None)?;
             let present = match t {
@@ -262,7 +271,7 @@ impl Lower<'_, '_, '_> {
             ));
         }
         let Some(name) = cmp_name(op) else {
-            return unsupported(format!("`{op}`"));
+            return unsupported(yan_diag::message("E017.message_4", &[("op", op)]));
         };
         let (x, tx, y_, ty) = if (matches!(a.kind, j::ExprKind::Lit(j::Lit::Str { .. }))
             && !matches!(b.kind, j::ExprKind::Lit(_))

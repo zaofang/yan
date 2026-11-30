@@ -80,7 +80,7 @@ Sum      ::= [Vis] "sum" Path [TParams] "{" Variant {"," Variant} "}"
 Variant  ::= Name ["{" VField {"," VField} "}"]
 VField   ::= Name ":" Type ["=" ConstVal]                 -- no Vis: its sum's (R1163)
 Newtype  ::= [Vis] "newtype" Path [TParams] "=" Type ["where" Pred]
-Trait    ::= [Vis] "trait" Path [TParams] ["is" Path {"+" Path}] "{" {"type" Name} {Sig} ["derived" "{" {Fn} "}"] "}"
+Trait    ::= [Vis] "trait" Path [TParams] ["is" Named {"+" Named}] "{" {"type" Name} {Sig} ["derived" "{" {Fn} "}"] "}"
 Sig      ::= "fn" Name [TParams] "(" [Param {"," Param}] ")" "->" Type [From] ["fail" Type]
              {Contract} [Block]
 Impl     ::= ["unsafe"] "impl" [TParams] Path ["[" TArg {"," TArg} "]"] "for" Type
@@ -95,7 +95,7 @@ XItem    ::= ("safe" | "unsafe") "fn" Name "(" [XParam {"," XParam}] ["," "..."]
 XParam   ::= Name ":" Type | Name ":" ("scoped" | "escaping") FnType
 
 TParams  ::= "[" TParam {"," TParam} "]"
-TParam   ::= ["comptime"] Name ":" Kind ["is" Path {"+" Path}]
+TParam   ::= ["comptime"] Name ":" Kind ["is" Named {"+" Named}]
 Kind     ::= "Type" | "Nat" | "Dim"                    -- R440
 TArg     ::= Type | Nat | Dim
 

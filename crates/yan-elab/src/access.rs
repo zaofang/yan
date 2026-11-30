@@ -47,36 +47,46 @@ fn region(e: &j::Expr, rank: usize, out: bool) -> Result<y::ConstVal, String> {
                 args.iter().partition(|a| a.name.as_deref() == Some("halo"));
             if !matches!(f.as_str(), "rows" | "cols" | "tile") {
                 return Err(match (f.as_str(), halo.is_empty()) {
-                    ("elementwise" | "whole", false) => format!("`{f}` takes no halo"),
-                    _ => format!("`{f}` is not a region"),
+                    ("elementwise" | "whole", false) => {
+                        yan_diag::message("access.takes_halo", &[("f", &f.to_string())])
+                    }
+                    _ => yan_diag::message("access.region", &[("f", &f.to_string())]),
                 });
             }
             if rest.iter().any(|a| a.name.is_some()) {
-                return Err("`halo` is the one named argument a region accepts".into());
+                return Err(yan_diag::message("access.halo_one_named", &[]));
             }
             let halo = match halo.as_slice() {
                 [] => None,
-                [_] if out => return Err("`out` takes no halo".into()),
+                [_] if out => return Err(yan_diag::message("access.out_takes_halo", &[])),
                 [h] => match arg_expr(h).and_then(literal) {
                     Some(n) => Some(n),
-                    None => return Err("`halo` is a non-negative integer literal".into()),
+                    None => return Err(yan_diag::message("access.halo_non_negative", &[])),
                 },
-                _ => return Err("`halo` given twice".into()),
+                _ => return Err(yan_diag::message("access.halo_given_twice", &[])),
             };
             let ints: Vec<Option<u64>> =
                 rest.iter().map(|a| arg_expr(a).and_then(literal)).collect();
             let mut bound: Vec<y::AttrArg> = match (f.as_str(), ints.as_slice()) {
                 ("rows" | "cols", [Some(axis)]) if (*axis as usize) < rank => vec![pos(lit(*axis))],
                 ("rows" | "cols", [Some(axis)]) => {
-                    return Err(format!(
-                        "axis {axis} is not below the operand's rank {rank}"
+                    return Err(yan_diag::message(
+                        "access.axis_below_operand",
+                        &[("axis", &axis.to_string()), ("rank", &rank.to_string())],
                     ));
                 }
                 ("tile", [Some(m), Some(n)]) if *m > 0 && *n > 0 => {
                     vec![pos(lit(*m)), pos(lit(*n))]
                 }
-                ("tile", [Some(_), Some(_)]) => return Err("`tile` sizes must be positive".into()),
-                _ => return Err(format!("`{f}` takes integer literals")),
+                ("tile", [Some(_), Some(_)]) => {
+                    return Err(yan_diag::message("access.tile_sizes_positive", &[]));
+                }
+                _ => {
+                    return Err(yan_diag::message(
+                        "access.takes_integer_literals",
+                        &[("f", &f.to_string())],
+                    ));
+                }
             };
             bound.extend(halo.map(|h| y::AttrArg {
                 name: Some("halo".into()),
@@ -84,9 +94,7 @@ fn region(e: &j::Expr, rank: usize, out: bool) -> Result<y::ConstVal, String> {
             }));
             Ok(y::ConstVal::Call(path(&f), bound))
         }
-        _ => Err(
-            "expected `elementwise`, `rows(axis)`, `cols(axis)`, `tile(M, N)` or `whole`".into(),
-        ),
+        _ => Err(yan_diag::message("access.expected_elementwise_rows", &[])),
     }
 }
 
@@ -106,17 +114,14 @@ pub(crate) fn lower(
             continue;
         }
         if d.path != ["access"] {
-            return unsupported("attributes other than `@access` on extern items");
+            return unsupported(yan_diag::message("E017.attributes_other_than", &[]));
         }
         let mut seen = HashSet::new();
         let mut bound = Vec::new();
         let fail = |cx: &mut Cx, msg: String| cx.err("E284", at, func, msg);
         for a in d.args.iter().flatten() {
             let Some(label) = &a.name else {
-                fail(
-                    cx,
-                    "`@access` binds operands by name: `name: region`".into(),
-                );
+                fail(cx, yan_diag::message("E284.access_binds_operands", &[]));
                 continue;
             };
             let operand = if label == "out" {
@@ -127,19 +132,25 @@ pub(crate) fn lower(
             let Some(t) = operand else {
                 fail(
                     cx,
-                    format!("`@access` names `{label}`, which is not a parameter"),
+                    yan_diag::message("E284.access_names_which", &[("label", &label.to_string())]),
                 );
                 continue;
             };
             if !seen.insert(label.clone()) {
-                fail(cx, format!("`@access` names `{label}` twice"));
+                fail(
+                    cx,
+                    yan_diag::message("E284.access_names_twice", &[("label", &label.to_string())]),
+                );
                 continue;
             }
             let rank = match t {
                 Ty::Array(axes, _) => axes.len(),
                 _ if label == "out" && *t != Ty::Unit => 0,
                 _ => {
-                    fail(cx, format!("`{label}` is not an array operand"));
+                    fail(
+                        cx,
+                        yan_diag::message("E284.array_operand", &[("label", &label.to_string())]),
+                    );
                     continue;
                 }
             };
@@ -149,7 +160,10 @@ pub(crate) fn lower(
                     value: v,
                 }),
                 Some(Err(m)) => fail(cx, format!("`{label}`: {m}")),
-                None => fail(cx, format!("`{label}`: expected a region")),
+                None => fail(
+                    cx,
+                    yan_diag::message("E284.expected_region", &[("label", &label.to_string())]),
+                ),
             }
         }
         let needed = params
@@ -159,7 +173,7 @@ pub(crate) fn lower(
             .chain((*ret != Ty::Unit).then_some("out"));
         for n in needed {
             if !seen.contains(n) {
-                fail(cx, format!("`@access` does not bind `{n}`"));
+                fail(cx, yan_diag::message("E284.access_does_bind", &[("n", n)]));
             }
         }
         out.push(y::Attr {

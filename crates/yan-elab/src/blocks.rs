@@ -34,7 +34,7 @@ pub(crate) fn children(s: &j::Stmt) -> Vec<&[j::Stmt]> {
 pub(crate) fn funcs(items: &[j::Item]) -> impl Iterator<Item = &j::FuncDef> {
     items.iter().flat_map(|it| match &it.kind {
         j::ItemKind::Func(f) => vec![f],
-        j::ItemKind::Impl(i) => i.fns.iter().collect(),
+        j::ItemKind::Impl(i) => i.fns.iter().map(|(_, f)| f).collect(),
         _ => Vec::new(),
     })
 }

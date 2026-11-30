@@ -169,6 +169,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         if self.replay_call(id, c, dst.clone())? {
             return Ok(());
         }
+        if self.prop_call(id, c)? {
+            return Ok(());
+        }
         if self.time_call(id, c, dst.clone())? {
             return Ok(());
         }
@@ -741,13 +744,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             ) => {
                 let (mut v, s) = self.atom_any(a)?;
                 let mut args = vec![v.remove(0)];
-                let opt = Shape::Sum(
-                    "Option".into(),
-                    vec![
-                        ("Some".into(), vec![("value".into(), Shape::Scalar(I64))]),
-                        ("None".into(), vec![]),
-                    ],
-                );
+                let opt = option(Shape::Scalar(I64));
                 for bound in [b, c, d] {
                     args.extend(self.atom(bound, &opt)?);
                 }
