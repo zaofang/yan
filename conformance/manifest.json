@@ -20938,6 +20938,29 @@
    }
   },
   {
+   "path": "pkg/e287_type_function_private",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R942"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R942",
+    "note": "applying a private type function of a sibling module is E287 at the alias",
+    "command": [
+     "check"
+    ],
+    "code": "E287",
+    "at": "src/main.yn:3:10"
+   }
+  },
+  {
    "path": "pkg/e290_evolve_private_field_from_sibling",
    "kind": "pkg",
    "milestone": "M1",
@@ -22388,6 +22411,27 @@
     "note": "yan toolchain reports no error when the installed toolchain meets the package's yan requirement",
     "command": [
      "toolchain"
+    ]
+   }
+  },
+  {
+   "path": "pkg/type_function_of_sibling_module",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R942"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R942",
+    "note": "a module applies a type function of a sibling module, `type X = m.f(args)`, and names the type it reifies",
+    "command": [
+     "check"
     ]
    }
   },
