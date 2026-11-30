@@ -96,7 +96,7 @@ impl Lower<'_, '_, '_> {
                     .warn("W853", c.span, &item, yan_diag::message("W853", &[]));
                 self.cx.fix_remove_block(
                     yan_diag::Applicability::Auto,
-                    "remove the arm",
+                    &yan_diag::message("W853.fix_remove_arm", &[]),
                     c.span.line,
                 );
             }

@@ -91,7 +91,10 @@ fn std_conform(i: &j::Impl, tr: String, at: yan_diag::Span, cx: &mut Cx) {
                 &tr,
                 yan_diag::message("E298.defined_second_time", &[("want", want)]),
             );
-            cx.label(first.name_span, "first defined");
+            cx.label(
+                first.name_span,
+                &yan_diag::message("E298.label_first_defined", &[]),
+            );
         } else if !std_signature(f, i, tr == "From", arity) {
             cx.err(
                 CODE,
@@ -173,7 +176,10 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
                     &[("name", &f.name.to_string())],
                 ),
             );
-            cx.label(first.name_span, "first defined");
+            cx.label(
+                first.name_span,
+                &yan_diag::message("E298.label_first_defined", &[]),
+            );
         } else if !derived::same_signature(&subst(sig, i, t), &subst(f, i, t)) {
             cx.err(
                 CODE,
@@ -184,7 +190,10 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
                     &[("name", &f.name.to_string()), ("tr", &tr.to_string())],
                 ),
             );
-            cx.label(sig.name_span, "declared");
+            cx.label(
+                sig.name_span,
+                &yan_diag::message("E298.label_declared", &[]),
+            );
         }
     }
     for (_, s) in &t.sigs {

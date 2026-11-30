@@ -881,7 +881,8 @@ fn fields(g: &Globals, it: &j::Item, item: &str, tr: &str, cx: &mut Cx) {
                 && has_capability(&f.ty)
                 && let Some(d) = cx.diags.last_mut()
             {
-                d.notes.push("capabilities are never `Wire` (17.4)".into());
+                d.notes
+                    .push(yan_diag::message("E282.note_capabilities_never_wire", &[]));
             }
         }
     }
@@ -920,7 +921,8 @@ pub(crate) fn instance(g: &Globals, sum: &str, args: &[Ty], span: Span, cx: &mut
                 && has_capability(t)
                 && let Some(d) = cx.diags.last_mut()
             {
-                d.notes.push("capabilities are never `Wire` (17.4)".into());
+                d.notes
+                    .push(yan_diag::message("E282.note_capabilities_never_wire", &[]));
             }
         }
     }

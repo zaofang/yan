@@ -802,7 +802,10 @@ pub fn run_sim(
                     yan_diag::message("E014", &[("path", &l.path)]),
                 )
                 .with_item(&l.path)
-                .with_note(format!("locked {}, now {hash}", l.hash)),
+                .with_note(yan_diag::message(
+                    "E014.note_locked_now",
+                    &[("hash", &l.hash.to_string()), ("hash2", &hash.to_string())],
+                )),
             ),
             _ => {}
         }

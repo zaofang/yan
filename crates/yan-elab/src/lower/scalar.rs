@@ -201,8 +201,12 @@ impl Lower<'_, '_, '_> {
                 ),
             );
             if let Some(text) = span_text(self.cx.src, at) {
-                self.cx
-                    .fix(Applicability::Auto, "wrap", at, &format!("Some({text})"));
+                self.cx.fix(
+                    Applicability::Auto,
+                    &yan_diag::message("E201.fix_wrap", &[]),
+                    at,
+                    &format!("Some({text})"),
+                );
             }
             return (r, Ty::Err);
         }

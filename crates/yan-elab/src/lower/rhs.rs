@@ -526,7 +526,7 @@ impl Lower<'_, '_, '_> {
                                 let fixed = format!("{}?", self.cx.text(whole));
                                 self.cx.fix(
                                     Applicability::Auto,
-                                    "propagate with `?`",
+                                    &yan_diag::message("E315.fix_propagate", &[]),
                                     whole,
                                     &fixed,
                                 );
@@ -534,7 +534,7 @@ impl Lower<'_, '_, '_> {
                                 let fixed = format!("{} else ...", self.cx.text(whole));
                                 self.cx.fix(
                                     Applicability::Template,
-                                    "handle the failure with a default",
+                                    &yan_diag::message("E315.fix_handle_failure_default", &[]),
                                     whole,
                                     &fixed,
                                 );

@@ -1477,7 +1477,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     yan_diag::message("E250", &[("name", &f.name)]),
                 );
                 if let Some(&at) = first.get(&f.name) {
-                    cx.label(at, "first defined");
+                    cx.label(at, &yan_diag::message("E250.label_first_defined", &[]));
                 }
             }
             j::ItemKind::Sub(f) => {
@@ -1489,7 +1489,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                         yan_diag::message("E250", &[("name", &f.name)]),
                     );
                     if let Some(&at) = first.get(&f.name) {
-                        cx.label(at, "first defined");
+                        cx.label(at, &yan_diag::message("E250.label_first_defined", &[]));
                     }
                 } else {
                     lower::subscript::check_yields(f, cx);
@@ -1639,7 +1639,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     &tr,
                     yan_diag::message("E220.already_implements", &[("key", &key), ("tr", &tr)]),
                 );
-                cx.label(at, "first implemented");
+                cx.label(at, &yan_diag::message("E220.label_first_implemented", &[]));
             } else {
                 g.impls.insert((tr.clone(), key));
             }

@@ -14,6 +14,8 @@ fn main() {
         writeln!(out, "        {key:?} => Some({value:?}),").unwrap();
     }
     out.push_str("        _ => None,\n    }\n}\n");
+    let keys: Vec<&String> = table.keys().collect();
+    writeln!(out, "#[cfg(test)]\npub const KEYS: &[&str] = &{keys:?};").unwrap();
     fs::write(
         Path::new(&env::var("OUT_DIR").unwrap()).join("messages.rs"),
         out,

@@ -1155,7 +1155,12 @@ fn function_body_with(
         }
         l.cx.warn("W812", sp, &item, yan_diag::message("W812", &[("n", &n)]));
         // Choice: a later assignment or a keyword argument may still use the name.
-        l.cx.fix(Applicability::Choice, "name it `_`", sp, "_");
+        l.cx.fix(
+            Applicability::Choice,
+            &yan_diag::message("W812.fix_name", &[]),
+            sp,
+            "_",
+        );
     }
     Ok(y::FnDef {
         vis: if is_pub { j::Vis::Pub } else { j::Vis::Private },
@@ -1480,8 +1485,12 @@ impl Lower<'_, '_, '_> {
     ) {
         self.err(code, span, msg);
         for n in yan_diag::near(name, candidates) {
-            self.cx
-                .fix(Applicability::Choice, &format!("use `{n}`"), span, n);
+            self.cx.fix(
+                Applicability::Choice,
+                &yan_diag::message("E200.fix_use", &[("n", n)]),
+                span,
+                n,
+            );
         }
     }
 

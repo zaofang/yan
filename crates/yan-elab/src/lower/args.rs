@@ -244,11 +244,21 @@ impl Lower<'_, '_, '_> {
                 (Conv::Inout, false) => {
                     self.err("E404", sp, yan_diag::message("E404", &[("name", &p.name)]));
                     let marked = format!("&{}", self.cx.text(sp));
-                    self.cx.fix(Applicability::Auto, "pass `&`", sp, &marked);
+                    self.cx.fix(
+                        Applicability::Auto,
+                        &yan_diag::message("E404.fix_pass", &[]),
+                        sp,
+                        &marked,
+                    );
                 }
                 (_, true) => {
                     self.err("E405", sp, yan_diag::message("E405", &[("name", &p.name)]));
-                    self.cx.fix(Applicability::Auto, "remove `&`", sp, "");
+                    self.cx.fix(
+                        Applicability::Auto,
+                        &yan_diag::message("E405.fix_remove", &[]),
+                        sp,
+                        "",
+                    );
                 }
                 (conv, false) => {
                     let mut map = Vec::new();

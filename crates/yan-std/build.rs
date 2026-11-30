@@ -6,10 +6,6 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::{env, fs};
 
-#[path = "src/intrinsics.rs"]
-#[allow(dead_code)]
-mod intrinsics;
-
 #[path = "src/tiers.rs"]
 mod tiers;
 
@@ -144,53 +140,94 @@ fn scan(module: &str, src: &str, rows: &mut Vec<Row>, caps: &mut Vec<String>) {
     }
 }
 
-/// The `<op>_<scalar>` family and `exclusive_check` (assumption Y4).
-fn scalars(rows: &mut Vec<Row>) {
-    const OPS: [&str; 21] = [
-        "add_checked",
-        "sub_checked",
-        "mul_checked",
-        "floordiv",
-        "mod",
-        "and",
-        "or",
-        "xor",
-        "div",
-        "add",
-        "sub",
-        "mul",
-        "eq",
-        "ne",
-        "lt",
-        "le",
-        "gt",
-        "ge",
-        "not",
-        "shl",
-        "shr",
-    ];
-    let tys = intrinsics::INTS
-        .iter()
-        .chain(&intrinsics::FLOATS)
-        .chain(&["bigint", "bool"]);
-    let names = std::iter::once("exclusive_check".to_owned()).chain(tys.flat_map(|t| {
-        OPS.iter()
-            .chain(&intrinsics::BITS)
-            .map(move |o| format!("{o}_{t}"))
-    }));
-    for name in names {
-        if let Some(s) = intrinsics::lookup(&name) {
-            rows.push(Row {
-                sig: format!("{name}: {} args -> {}", s.arity, s.ret),
-                path: name,
-                min: s.arity,
-                max: s.arity,
-                effect: "Pure",
-                fails: false,
-                callback: false,
-            });
+/// Generates the intrinsic tables from `intrinsics.toml` and adds the `<op>_<scalar>` family and
+/// the special intrinsics (assumption Y4) to the registry rows.
+fn scalars(out_dir: &Path, rows: &mut Vec<Row>) {
+    let t: toml::Table = fs::read_to_string("intrinsics.toml")
+        .unwrap()
+        .parse()
+        .unwrap();
+    let strs = |v: &toml::Value| -> Vec<String> {
+        v.as_array()
+            .expect("an array")
+            .iter()
+            .map(|s| s.as_str().expect("a string").to_owned())
+            .collect()
+    };
+    let op_sig = |name: &str, v: &toml::Value| -> (usize, String) {
+        match v.as_array().map(Vec::as_slice) {
+            Some([a, r]) => (
+                a.as_integer().expect("arity is an integer") as usize,
+                r.as_str().expect("result is a string").to_owned(),
+            ),
+            _ => panic!("{name}: expected [arity, result]"),
+        }
+    };
+    let mut push = |path: String, (arity, ret): (usize, &str)| {
+        rows.push(Row {
+            sig: format!("{path}: {arity} args -> {ret}"),
+            path,
+            min: arity,
+            max: arity,
+            effect: "Pure",
+            fails: false,
+            callback: false,
+        });
+    };
+    let mut out = String::new();
+    let mut special = String::from(
+        "fn special(name: &str) -> Option<(usize, &'static str)> {\n    match name {\n",
+    );
+    for (name, v) in t["special"].as_table().expect("special is a table") {
+        let (a, r) = op_sig(name, v);
+        writeln!(special, "        {name:?} => Some(({a}, {r:?})),").unwrap();
+        push(name.clone(), (a, &r));
+    }
+    special.push_str("        _ => None,\n    }\n}\n");
+    let conv = strs(&t["conversions"]["kinds"]);
+    let bits = strs(&t["bits"]["functions"]);
+    writeln!(out, "const CONVERSIONS: [&str; {}] = {conv:?};", conv.len()).unwrap();
+    writeln!(
+        out,
+        "/// The `std.bits` functions, lowered to `<f>_<int type>` by the elaborator."
+    )
+    .unwrap();
+    writeln!(out, "pub const BITS: [&str; {}] = {bits:?};", bits.len()).unwrap();
+    let (mut family, mut ops) = (
+        String::from("fn family(ty: &str) -> Option<&'static str> {\n    match ty {\n"),
+        String::from(
+            "fn family_op(family: &str, op: &str) -> Option<(usize, &'static str)> {\n    match (family, op) {\n",
+        ),
+    );
+    for (fam, v) in &t {
+        let Some(tys) = v.get("types") else { continue };
+        let tys = strs(tys);
+        match fam.as_str() {
+            "int" => writeln!(out, "pub const INTS: [&str; {}] = {tys:?};", tys.len()).unwrap(),
+            "float" => writeln!(out, "pub const FLOATS: [&str; {}] = {tys:?};", tys.len()).unwrap(),
+            _ => {}
+        }
+        if fam != "int" {
+            for ty in &tys {
+                writeln!(family, "        {ty:?} => Some({fam:?}),").unwrap();
+            }
+        }
+        for (op, s) in v["ops"].as_table().expect("ops is a table") {
+            let (a, r) = op_sig(op, s);
+            writeln!(ops, "        ({fam:?}, {op:?}) => Some(({a}, {r:?})),").unwrap();
+            for ty in &tys {
+                push(format!("{op}_{ty}"), (a, if r == "self" { ty } else { &r }));
+            }
         }
     }
+    for f in [&mut family, &mut ops] {
+        f.push_str("        _ => None,\n    }\n}\n");
+    }
+    fs::write(
+        out_dir.join("intrinsics.rs"),
+        out + &special + &family + &ops,
+    )
+    .unwrap();
 }
 
 fn main() {
@@ -226,7 +263,7 @@ fn main() {
         scan(&f.module, &f.src, &mut rows, &mut caps);
     }
     caps.sort();
-    scalars(&mut rows);
+    scalars(&out_dir, &mut rows);
     rows.sort_by(|a, b| a.path.cmp(&b.path));
     let mut out = String::new();
     writeln!(out, "pub static ENTRIES: [Entry; {}] = [", rows.len()).unwrap();
@@ -255,5 +292,5 @@ fn main() {
     )
     .unwrap();
     fs::write(out_dir.join("registry.rs"), out).unwrap();
-    println!("cargo::rerun-if-changed=src/intrinsics.rs");
+    println!("cargo::rerun-if-changed=intrinsics.toml");
 }

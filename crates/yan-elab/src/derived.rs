@@ -256,7 +256,10 @@ fn check(it: &j::Item, t: &j::Trait, fns: &[Method], cx: &mut Cx) -> bool {
                 name,
                 yan_diag::message("E293.derived_defines_second", &[("m", &m.to_string())]),
             );
-            cx.label(first.name_span, "first defined");
+            cx.label(
+                first.name_span,
+                &yan_diag::message("E293.label_first_defined", &[]),
+            );
         } else if !same_signature(sig, f) {
             cx.err(
                 CODE,
@@ -267,7 +270,10 @@ fn check(it: &j::Item, t: &j::Trait, fns: &[Method], cx: &mut Cx) -> bool {
                     &[("m", &m.to_string()), ("name", &name.to_string())],
                 ),
             );
-            cx.label(sig.name_span, "declared");
+            cx.label(
+                sig.name_span,
+                &yan_diag::message("E293.label_declared", &[]),
+            );
         }
     }
     for (_, s) in &t.sigs {
@@ -324,7 +330,10 @@ pub(crate) fn report_cycle(derive: Span, ty: &str, from: Span, callee: &str, cx:
         ty,
         yan_diag::message("E339", &[("tr", &tr.to_string()), ("callee", callee)]),
     );
-    cx.label(from, "reached from here");
+    cx.label(
+        from,
+        &yan_diag::message("E339.label_reached_from_here", &[]),
+    );
 }
 
 /// A cycle found while a nested run elaborated a derived impl belongs to the run that asked.
