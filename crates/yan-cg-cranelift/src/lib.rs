@@ -2293,7 +2293,7 @@ fn rt_fn(
         RtFn::ArenaAlloc => (
             "yan_rt_arena_alloc",
             yan_rt::arena::yan_rt_arena_alloc as *const u8,
-            &[I64, I64],
+            &[I64, I64, I64],
             Some(I64),
         ),
         RtFn::ArenaFree => (

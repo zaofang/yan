@@ -47,13 +47,6 @@ impl<'m> Fn<'_, 'm> {
         let Some(e) = self.targ(c)? else {
             return unsupported("a `Once` or `Lazy` without its type");
         };
-        let reads = !matches!(id, id::STD_SYNC_ONCE_ONCE | id::STD_SYNC_LAZY_LAZY);
-        if reads && Self::has_heap(&e) {
-            return unsupported(format!(
-                "`{}` of a value with heap blocks ({e:?})",
-                c.path.join(".")
-            ));
-        }
         match (id, args.as_slice()) {
             (id::STD_SYNC_ONCE_ONCE, []) => {
                 let words = 1 + e.width() as i128;
@@ -77,7 +70,8 @@ impl<'m> Fn<'_, 'm> {
                 };
                 let ds = d.shape.clone();
                 self.some_if(ok, &dst, &ds, |me| {
-                    Ok(me.read(&At::Mem(p.clone(), ONCE_VALUE), &e))
+                    let v = me.read(&At::Mem(p.clone(), ONCE_VALUE), &e);
+                    me.clone_value(v, &e)
                 })?;
             }
             (id::STD_SYNC_ONCE_GET_OR_INIT, [(_, o), (_, f)]) => {
@@ -88,6 +82,7 @@ impl<'m> Fn<'_, 'm> {
                 let join = self.block_new();
                 self.cur = set_b;
                 let v = self.read(&At::Mem(p.clone(), ONCE_VALUE), &e);
+                let v = self.clone_value(v, &e)?;
                 set(self, v);
                 self.goto(join);
                 self.cur = empty;
@@ -96,12 +91,15 @@ impl<'m> Fn<'_, 'm> {
                 let raced = self.state_is(&p, SET);
                 let (won, first) = self.branch(raced);
                 self.cur = won;
+                self.glue(&e, &r);
                 let v = self.read(&At::Mem(p.clone(), ONCE_VALUE), &e);
+                let v = self.clone_value(v, &e)?;
                 set(self, v);
                 self.goto(join);
                 self.cur = first;
                 self.write(&At::Mem(p.clone(), ONCE_VALUE), r.clone());
                 self.set_state(&p, SET);
+                let r = self.clone_value(r, &e)?;
                 set(self, r);
                 self.goto(join);
                 self.cur = join;
@@ -113,6 +111,7 @@ impl<'m> Fn<'_, 'm> {
                 let join = self.block_new();
                 self.cur = set_b;
                 let v = self.read(&At::Mem(p.clone(), LAZY_VALUE), &e);
+                let v = self.clone_value(v, &e)?;
                 set(self, v);
                 self.goto(join);
                 self.cur = rest;
@@ -127,6 +126,7 @@ impl<'m> Fn<'_, 'm> {
                 self.glue(&init_fn(&e), &f);
                 self.write(&At::Mem(p.clone(), LAZY_VALUE), r.clone());
                 self.set_state(&p, SET);
+                let r = self.clone_value(r, &e)?;
                 set(self, r);
                 self.goto(join);
                 self.cur = join;
