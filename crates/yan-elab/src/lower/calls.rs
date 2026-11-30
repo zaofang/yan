@@ -482,10 +482,12 @@ impl Lower<'_, '_, '_> {
         if let Some(s) = self.g.methods.get(&(t.to_string(), m.to_owned())) {
             return Some(s.clone());
         }
-        let Ty::Param(p) = t else {
-            return self.g.generic_method(t, m);
+        let bounds = match t {
+            Ty::Param(p) => &self.sig.tparams.iter().find(|(n, _)| n == p)?.1,
+            // A method of `dyn Trait` is one of the trait or its supertraits (RFC 0127 D2).
+            Ty::Dyn(tr, _) => &vec![crate::tybounds::Bound::plain(tr.clone())],
+            _ => return self.g.generic_method(t, m),
         };
-        let (_, bounds) = self.sig.tparams.iter().find(|(n, _)| n == p)?;
         // Supertraits take no arguments yet, so only the bound's own trait has any to bind.
         let bounds = bounds.iter().flat_map(|b| {
             let supers = self.g.with_supers(&b.tr);
