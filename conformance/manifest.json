@@ -16972,6 +16972,38 @@
    "exit": 0
   },
   {
+   "path": "yn/run/replay_diverged_helper.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1201",
+    "R1202"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "recorded\n",
+   "exit": 101
+  },
+  {
+   "path": "yn/run/replay_diverged_undeclared.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1201",
+    "R1202"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "recorded\n",
+   "exit": 101
+  },
+  {
    "path": "yn/run/replay_env_derived.yn",
    "kind": "run",
    "milestone": "M3",
