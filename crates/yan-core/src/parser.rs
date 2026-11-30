@@ -706,6 +706,7 @@ impl Parser<'_> {
     }
 
     fn impl_rest(&mut self, is_unsafe: bool) -> PResult<Impl> {
+        let tparams = self.tparams()?;
         let trait_ = self.named()?;
         self.expect_kw("for")?;
         let for_ty = self.ty()?;
@@ -721,6 +722,7 @@ impl Parser<'_> {
         self.close("}", open)?;
         Ok(Impl {
             is_unsafe,
+            tparams,
             trait_,
             for_ty,
             assoc,

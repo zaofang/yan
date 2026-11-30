@@ -27,6 +27,7 @@ mod derived;
 mod desugar;
 mod exports;
 mod ffi;
+mod genimpl;
 mod guard;
 mod impls;
 mod jsonwire;
@@ -382,6 +383,8 @@ pub(crate) struct Globals {
     pub impls: HashSet<(String, String)>,
     /// `(type, method)` to the method's signature, from every `impl`.
     pub methods: HashMap<(String, String), Sig>,
+    /// The impls with type parameters (10.2, RFC 0114).
+    pub generic_impls: Vec<genimpl::GenImpl>,
     /// The type parameters in scope while a signature or body is resolved.
     pub scope: RefCell<Vec<String>>,
     /// The `Nat` parameters among `scope`, which read as sizes in an `Array` and as `Nat` arguments.
@@ -1543,8 +1546,25 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
         }
     }
     cx.ffi = module_ffi;
-    let mut impls = HashMap::new();
+    let mut heads: Vec<genimpl::Head> = Vec::new();
     for it in &m.items {
+        if let j::ItemKind::Impl(i) = &it.kind
+            && !i.tparams.is_empty()
+        {
+            if let Some((tr, ps, for_ty, at)) = genimpl::collect(g, i, it.span, cx)? {
+                if let Some(first) = genimpl::overlap(&heads, &tr, &ps, &for_ty) {
+                    cx.err(
+                        "E220",
+                        at,
+                        &tr,
+                        format!("this impl of `{tr}` for `{for_ty}` overlaps an earlier one"),
+                    );
+                    cx.label(first, "first implemented");
+                }
+                heads.push((tr, ps, for_ty, at));
+            }
+            continue;
+        }
         if let j::ItemKind::Impl(i) = &it.kind
             && let Some((from, f)) = from_impl(i)
         {
@@ -1579,8 +1599,8 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 let s = sig(g, f, cx)?;
                 g.methods.insert((key.clone(), f.name.clone()), s);
             }
-            *g.self_ty.borrow_mut() = None;
-            if let Some(&at) = impls.get(&(tr.clone(), key.clone())) {
+            let for_ty = g.self_ty.replace(None).expect("set above");
+            if let Some(at) = genimpl::overlap(&heads, &tr, &[], &for_ty) {
                 cx.err(
                     "E220",
                     it.span,
@@ -1589,9 +1609,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 );
                 cx.label(at, "first implemented");
             } else {
-                impls.insert((tr.clone(), key.clone()), it.span);
-                g.impls.insert((tr.clone(), key.clone()));
+                g.impls.insert((tr.clone(), key));
             }
+            heads.push((tr, Vec::new(), for_ty, it.span));
         }
     }
     supers::check(g, m, cx)
@@ -2167,6 +2187,9 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                 .collect(),
             derived: None,
         }),
+        j::ItemKind::Impl(i) if !i.tparams.is_empty() => {
+            return genimpl::lower(g, i, it.span, cx);
+        }
         j::ItemKind::Impl(i) if is_index_impl(i) || reported_std_impl(g, i) => return Ok(None),
         j::ItemKind::Impl(i) if let Some((_, f)) = from_impl(i) => {
             let name = from_fn_name(i);
@@ -2195,6 +2218,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             *g.self_ty.borrow_mut() = None;
             y::ItemKind::Impl(y::Impl {
                 is_unsafe: false,
+                tparams: Vec::new(),
                 trait_: y::Named {
                     path: vec![tr],
                     args: Vec::new(),

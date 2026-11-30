@@ -105,6 +105,7 @@ E294 = { section = "10.4", status = "active", meaning = "an application of an at
 E296 = { section = "10.2", status = "active", meaning = "an impl or a @derive of a trait for a type that has no impl of one of the trait's supertraits (RFC 0112, R1211)" }
 E297 = { section = "10.2", status = "active", meaning = "a trait that reaches itself through its supertraits, directly or through another trait (RFC 0112, R1213)" }
 E298 = { section = "10.2", status = "active", meaning = "a written impl that does not conform to its trait: a method without a default or an associated type not defined, a second definition, a method or type member the trait does not declare, or a definition whose signature differs (RFC 0115 D2, D3, R1216)" }
+E299 = { section = "10.2", status = "active", meaning = "an impl with type parameters whose for-type is not a record, sum or newtype in which every parameter appears, a bare parameter among them (RFC 0114, R1228)" }
 E301 = { section = "7.2", status = "active", meaning = "missing capability (fix inserts uses)" }
 E306 = { section = "7.2", status = "active", meaning = "capability stored, returned or captured by an escaping closure" }
 E307 = { section = "7.3", status = "active", meaning = "dynamic handler for a capability that must be static" }

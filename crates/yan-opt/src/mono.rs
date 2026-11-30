@@ -1,6 +1,9 @@
 //! Monomorphization (R772): each generic `fn` instance a non-generic item reaches becomes an
 //! `inst fn` item with the type parameters replaced. Calls keep their text: `id[i64](x)` names
 //! `inst fn id[i64]`. Generic `fn` definitions do not appear in the output.
+//!
+//! An impl with type parameters (10.2, RFC 0114) is instantiated the same way: a method call
+//! whose receiver has a type the impl's for-type matches gives one impl of that type.
 
 use std::collections::HashMap;
 
@@ -8,7 +11,7 @@ use yan_core::ast::*;
 use yan_core::hash::{self, ItemHash};
 use yan_diag::{Diagnostic, Span};
 
-use crate::Error;
+use crate::{Error, impls};
 
 /// Nested instances allowed before polymorphic recursion is E275.
 pub const DEPTH: usize = 64;
@@ -23,7 +26,7 @@ type Bound = (Type, Closure, Vec<(Name, Type)>);
 /// parameters of the instance and the closure is re-bound inside it, so the instance is keyed by
 /// the closure's identity rather than by a caller variable.
 #[derive(Clone)]
-struct Spec {
+pub(crate) struct Spec {
     /// The `comptime` parameter the closure is bound to.
     name: Name,
     ty: Type,
@@ -32,11 +35,11 @@ struct Spec {
     caps: Vec<(Name, Type)>,
 }
 
-struct Found {
-    def: usize,
-    args: Vec<TArg>,
-    at: Span,
-    specs: Vec<Spec>,
+pub(crate) struct Found {
+    pub(crate) def: usize,
+    pub(crate) args: Vec<TArg>,
+    pub(crate) at: Span,
+    pub(crate) specs: Vec<Spec>,
 }
 
 pub fn monomorphize(file: &str, m: &Module) -> Result<Module, Error> {
@@ -59,6 +62,7 @@ pub fn monomorphize(file: &str, m: &Module) -> Result<Module, Error> {
             (i, comptime_params(f))
         })
         .collect();
+    let impls = impls::Table::new(m);
     let mut mono = Mono {
         file,
         m,
@@ -68,11 +72,13 @@ pub fn monomorphize(file: &str, m: &Module) -> Result<Module, Error> {
     let mut items = Vec::new();
     let none = HashMap::new();
     for it in &m.items {
-        if matches!(&it.kind, ItemKind::Fn(f) if is_generic(f)) {
+        if matches!(&it.kind, ItemKind::Fn(f) if is_generic(f))
+            || matches!(&it.kind, ItemKind::Impl(i) if !i.tparams.is_empty())
+        {
             continue;
         }
         let mut it = it.clone();
-        let mut w = Walk::new(file, m, &none, &generic, &comptime_at);
+        let mut w = Walk::new(file, m, &none, &generic, &comptime_at, &impls);
         w.item(&mut it.kind);
         w.finish()?;
         mono.add(w.found, 1, &hashes)?;
@@ -83,22 +89,26 @@ pub fn monomorphize(file: &str, m: &Module) -> Result<Module, Error> {
     while done < mono.insts.len() {
         let (def, args, depth, specs) = mono.insts[done].clone();
         let it = &m.items[def];
-        let ItemKind::Fn(f) = &it.kind else {
-            unreachable!("only generic fns are instantiated")
+        let (env, mut kind) = match &it.kind {
+            ItemKind::Fn(f) => {
+                let mut def = FnDef {
+                    tparams: Vec::new(),
+                    ..f.clone()
+                };
+                bind_comptime_values(&mut def, &args[f.tparams.len()..], specs, it.span);
+                let env = yan_core::subst::env(&f.tparams, &args);
+                (env, ItemKind::Inst(Inst { args, def }))
+            }
+            ItemKind::Impl(i) => {
+                let one = Impl {
+                    tparams: Vec::new(),
+                    ..i.clone()
+                };
+                (yan_core::subst::env(&i.tparams, &args), ItemKind::Impl(one))
+            }
+            _ => unreachable!("only generic fns and impls are instantiated"),
         };
-        let env: HashMap<String, TArg> = f
-            .tparams
-            .iter()
-            .zip(&args)
-            .map(|(p, a)| (p.name.clone(), a.clone()))
-            .collect();
-        let mut def = FnDef {
-            tparams: Vec::new(),
-            ..f.clone()
-        };
-        bind_comptime_values(&mut def, &args[f.tparams.len()..], specs, it.span);
-        let mut kind = ItemKind::Inst(Inst { args, def });
-        let mut w = Walk::new(file, m, &env, &generic, &comptime_at);
+        let mut w = Walk::new(file, m, &env, &generic, &comptime_at, &impls);
         w.item(&mut kind);
         w.finish()?;
         mono.add(w.found, depth + 1, &hashes)?;
@@ -254,18 +264,22 @@ impl Mono<'_> {
             specs,
         } in found
         {
-            let ItemKind::Fn(f) = &self.m.items[def].kind else {
-                unreachable!("`generic` holds fns")
+            let name = match &self.m.items[def].kind {
+                ItemKind::Fn(f) => {
+                    let name = f.path.join(".");
+                    if f.tparams.iter().any(|t| t.kind == Kind::Dim) {
+                        return Err(Error::Unsupported("a Dim type parameter".into()));
+                    }
+                    if f.tparams.len() + comptime_params(f).len() != args.len() {
+                        return Err(Error::Unsupported(format!(
+                            "call of `{name}` without its type arguments"
+                        )));
+                    }
+                    name
+                }
+                ItemKind::Impl(i) => format!("impl {}", i.trait_.path.join(".")),
+                _ => unreachable!("only generic fns and impls are found"),
             };
-            let name = f.path.join(".");
-            if f.tparams.iter().any(|t| t.kind == Kind::Dim) {
-                return Err(Error::Unsupported("a Dim type parameter".into()));
-            }
-            if f.tparams.len() + comptime_params(f).len() != args.len() {
-                return Err(Error::Unsupported(format!(
-                    "call of `{name}` without its type arguments"
-                )));
-            }
             let text = args
                 .iter()
                 .map(|a| match a {
@@ -312,6 +326,7 @@ struct Walk<'a> {
     locals: HashMap<Name, Type>,
     /// Let-bound closures in scope, with their declared type and capture types.
     closures: HashMap<Name, Bound>,
+    impls: &'a impls::Table<'a>,
 }
 
 impl<'a> Walk<'a> {
@@ -321,8 +336,10 @@ impl<'a> Walk<'a> {
         env: &'a HashMap<String, TArg>,
         generic: &'a HashMap<String, usize>,
         comptime_at: &'a HashMap<usize, Vec<usize>>,
+        impls: &'a impls::Table<'a>,
     ) -> Self {
         Walk {
+            impls,
             file,
             m,
             env,
@@ -343,7 +360,12 @@ impl<'a> Walk<'a> {
         match k {
             ItemKind::Fn(f) | ItemKind::Gen(f) => self.func(f),
             ItemKind::Inst(i) => self.func(&mut i.def),
-            ItemKind::Impl(i) => i.fns.iter_mut().for_each(|f| self.func(f)),
+            ItemKind::Impl(i) => {
+                self.targs(&mut i.trait_.args);
+                self.ty(&mut i.for_ty);
+                i.assoc.iter_mut().for_each(|(_, t)| self.ty(t));
+                i.fns.iter_mut().for_each(|f| self.func(f));
+            }
             ItemKind::Test(t) => self.block(&mut t.body),
             _ => {}
         }
@@ -392,6 +414,10 @@ impl<'a> Walk<'a> {
     fn call(&mut self, c: &mut Call) {
         self.targs(&mut c.targs);
         let Some(&def) = self.generic.get(&c.path.join(".")) else {
+            match self.impls.instance(c, &self.locals) {
+                Ok(found) => self.found.extend(found),
+                Err(e) => drop(self.err.get_or_insert(e)),
+            }
             return;
         };
         let ItemKind::Fn(callee) = &self.m.items[def].kind else {
@@ -513,8 +539,8 @@ impl<'a> Walk<'a> {
             StmtKind::Let { pat, ty, rhs, .. } => {
                 self.ty(ty);
                 self.rhs(rhs);
+                self.impls.bind(pat, ty, &mut self.locals);
                 if let Pat::Bind(n) = pat {
-                    self.locals.insert(n.clone(), ty.clone());
                     self.closures.remove(n);
                     if let Rhs::Closure(c) = rhs {
                         self.remember_closure(n, ty, c);
@@ -528,7 +554,18 @@ impl<'a> Walk<'a> {
                     self.block(b);
                 }
             }
-            StmtKind::Match { arms, .. } => arms.iter_mut().for_each(|(_, b)| self.block(b)),
+            StmtKind::Match { scrutinee, arms } => {
+                let ty = match scrutinee {
+                    Atom::Name(n, _) => self.locals.get(n).cloned(),
+                    Atom::Lit(..) => None,
+                };
+                for (p, b) in arms {
+                    if let Some(t) = &ty {
+                        self.impls.bind(p, t, &mut self.locals);
+                    }
+                    self.block(b);
+                }
+            }
             StmtKind::Loop {
                 invariants,
                 decreases,
@@ -619,6 +656,39 @@ mod tests {
             ]
         );
         assert!(text.contains("let y: i64 = id[i64](let x)"), "{text}");
+        let again = yan_core::parse("t.yir", &text)
+            .0
+            .expect("optimized Yan Core parses");
+        assert_eq!(yan_core::print(&again), text);
+    }
+
+    #[test]
+    fn instantiates_generic_impls_at_the_receivers_a_call_reaches() {
+        let src = "module t\n\
+            record Pair[T: Type] { a: T, b: T }\n\
+            trait Shown {\n fn text(let self: Self) -> Str\n}\n\
+            impl Shown for i64 {\n fn text(let self: i64) -> Str {\n ret \"i\"\n }\n}\n\
+            impl[T: Type is Shown] Shown for Pair[T] {\n fn text(let self: Pair[T]) -> Str {\n\
+             let x: T = self.a\n let s: Str = text(let x)\n ret s\n }\n}\n\
+            fn show[U: Type is Shown](let x: U) -> Str {\n let s: Str = text(let x)\n ret s\n}\n\
+            fn main() -> Unit {\n let p: Pair[i64] = Pair[i64] { a: 1, b: 2 }\n\
+             let q: Pair[Pair[i64]] = Pair[Pair[i64]] { a: p, b: p }\n\
+             let s: Str = show[Pair[Pair[i64]]](let q)\n ret ()\n}\n";
+        let text = yan_core::print(&opt(src).expect("specializes"));
+        assert!(!text.contains("impl[T"), "{text}");
+        let impls: Vec<&str> = text.lines().filter(|l| l.starts_with("impl")).collect();
+        assert_eq!(
+            impls,
+            [
+                "impl Shown for i64 {",
+                "impl Shown for Pair[Pair[i64]] {",
+                "impl Shown for Pair[i64] {",
+            ]
+        );
+        assert!(
+            text.contains("fn text(let self: Pair[i64]) -> Str {"),
+            "{text}"
+        );
         let again = yan_core::parse("t.yir", &text)
             .0
             .expect("optimized Yan Core parses");

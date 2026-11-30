@@ -867,6 +867,7 @@ impl<'a> Linker<'a> {
                 }
                 j::ItemKind::Impl(i) => {
                     // A method inherits the visibility of its trait or type (RFC 0084 D3).
+                    self.tps(&i.tparams);
                     let public = self.at.is_none() && self.impl_is_pub(i);
                     let owner = public
                         .then(|| format!("{} for {}", i.trait_.join("."), ty_name(&i.for_ty)));

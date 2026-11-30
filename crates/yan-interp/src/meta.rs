@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use yan_core::ast::*;
+use yan_core::subst;
 use yan_core::target::Target;
 use yan_std::registry::{
     Id,
@@ -73,8 +74,8 @@ pub(crate) struct Types {
     /// The parameters of the declaration this run reflects on (RFC 0107 D3). A run has one such
     /// declaration, so a parameter's name stands for its declaration and position.
     params: Vec<TParam>,
-    /// The `impl` items of the module: trait path and implementing type.
-    impls: Vec<(Path, Type)>,
+    /// The `impl` items of the module: trait path, the impl's parameters and its for-type.
+    impls: Vec<(Path, Vec<TParam>, Type)>,
 }
 
 impl Types {
@@ -105,7 +106,8 @@ impl Types {
     }
 
     /// `ty` is declared in this module and implements trait `tr`, by an `impl` or a `@derive`;
-    /// `None` for a type this module does not declare.
+    /// `None` for a type this module does not declare, or when a bound of the matching impl asks
+    /// that of such a type.
     fn conforms(&self, ty: &Type, tr: &[Name]) -> Option<bool> {
         let Type::Named(n) = ty else { return None };
         let (attrs, _) = self.decls.get(&n.path.join("."))?;
@@ -115,7 +117,34 @@ impl Types {
                     |x| matches!(&x.value, ConstVal::Path { path, fields: None } if path == tr),
                 )
         });
-        Some(derived || self.impls.iter().any(|(t, f)| t == tr && f == ty))
+        if derived {
+            return Some(true);
+        }
+        // One impl whose for-type matches, and its bounds hold for the matched arguments
+        // (10.2, RFC 0114).
+        for (_, ps, f) in self.impls.iter().filter(|(t, ..)| t == tr) {
+            let mut env = subst::Env::new();
+            if !subst::matches(f, ty, ps, &mut env) {
+                continue;
+            }
+            for p in ps {
+                let Some(TArg::Type(a)) = env.get(&p.name) else {
+                    continue;
+                };
+                for b in &p.bounds {
+                    let written = || {
+                        self.impls
+                            .iter()
+                            .any(|(t, ps, f)| t == b && ps.is_empty() && f == a)
+                    };
+                    if !self.conforms(a, b).or_else(|| written().then_some(true))? {
+                        return Some(false);
+                    }
+                }
+            }
+            return Some(true);
+        }
+        Some(false)
     }
 
     /// The parameter `ty` is a handle to.
@@ -188,7 +217,9 @@ impl Types {
             .items
             .iter()
             .filter_map(|it| match &it.kind {
-                ItemKind::Impl(i) => Some((i.trait_.path.clone(), i.for_ty.clone())),
+                ItemKind::Impl(i) => {
+                    Some((i.trait_.path.clone(), i.tparams.clone(), i.for_ty.clone()))
+                }
                 _ => None,
             })
             .collect();

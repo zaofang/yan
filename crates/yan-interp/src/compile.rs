@@ -398,6 +398,7 @@ struct Globals<'m> {
     codes: Vec<Option<Code>>,
     pending: Vec<(usize, Name, &'m FnDef, Option<[u8; 32]>)>,
     hashes: Option<Vec<yan_core::hash::Hashed>>,
+    module: &'m Module,
     types: Rc<crate::meta::Types>,
     /// Extern functions by name, or why one cannot be called yet (practice 13: the call reports it).
     externs: crate::HashMap<String, Result<Rc<yan_mir::ffi::ExternFn>, String>>,
@@ -451,6 +452,7 @@ pub(crate) fn compile_for(m: &Module, entry: Option<&str>) -> Program {
             .iter()
             .any(|i| matches!(&i.kind, ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) if has_requires(f)) || matches!(&i.kind, ItemKind::Impl(i) if i.fns.iter().any(has_requires)))
             .then(|| yan_core::hash::hash_module(m)),
+        module: m,
         types: Rc::new(crate::meta::Types::of(m, entry)),
         externs: yan_mir::ffi::collect(m)
             .into_iter()
@@ -698,6 +700,8 @@ struct FnC<'g, 'm> {
     g: &'g mut Globals<'m>,
     code: Code,
     regs: Map<Name, Reg>,
+    /// The declared type of each local bound so far.
+    tys: Map<Name, Type>,
     scopes: Vec<Scope>,
     /// The last pc taken as a jump target; ops before it cannot fuse with ops after.
     barrier: u32,
@@ -721,6 +725,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             g,
             code: Code::default(),
             regs: Map::default(),
+            tys: Map::default(),
             scopes: Vec::new(),
             barrier: 0,
             at: Span::default(),
@@ -732,10 +737,11 @@ impl<'g, 'm> FnC<'g, 'm> {
             guards: Vec::new(),
         };
         for p in params {
-            if let Param::Value { name, ty, .. } = p
-                && is_sender(ty)
-            {
-                c.senders.push(name.clone());
+            if let Param::Value { name, ty, .. } = p {
+                if is_sender(ty) {
+                    c.senders.push(name.clone());
+                }
+                c.tys.insert(name.clone(), ty.clone());
             }
             let r = c.temp();
             // A repeated parameter name keeps its first slot.
@@ -863,7 +869,11 @@ impl<'g, 'm> FnC<'g, 'm> {
         let names: Vec<Name> = k.captures.iter().map(|(_, n, _)| n.clone()).collect();
         let id = self.g.codes.len();
         self.g.codes.push(None);
+        let outer = self.tys.clone();
         let mut c = FnC::new(self.g, &k.params, Some(&k.body), &names);
+        for (n, t) in outer {
+            c.tys.entry(n).or_insert(t);
+        }
         c.code.name = format!("closure in {}", self.code.name);
         c.at = self.at;
         c.code.capture_regs = names.iter().map(|n| c.regs[n]).collect();
@@ -872,6 +882,14 @@ impl<'g, 'm> FnC<'g, 'm> {
         let code = c.code;
         self.g.codes[id] = Some(code);
         id
+    }
+
+    /// Records the type of each name `p` binds in a value of type `t`.
+    fn bind_tys(&mut self, p: &Pat, t: &Type) {
+        let tys = &mut self.tys;
+        yan_core::bindings::bind(self.g.module, p, t, &mut |n, t| {
+            tys.insert(n.clone(), t.clone());
+        });
     }
 
     fn reg_of(&mut self, n: &Name) -> Reg {
@@ -1018,6 +1036,11 @@ impl<'g, 'm> FnC<'g, 'm> {
                 let over = self.emit(Op::Jmp(0));
                 let start = self.pc();
                 let ps = params.iter().map(|p| self.reg_of(param_name(p))).collect();
+                for p in params {
+                    if let Param::Value { name, ty, .. } = p {
+                        self.tys.insert(name.clone(), ty.clone());
+                    }
+                }
                 let Scope::Block { jps, sets, .. } = &mut self.scopes[top] else {
                     unreachable!()
                 };
@@ -1057,6 +1080,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         match &s.kind {
             StmtKind::Let { pat, rhs, ty, .. } => match pat {
                 Pat::Bind(n) if !self.g.nullary.contains(n) => {
+                    self.tys.insert(n.clone(), ty.clone());
                     if is_sender(ty) {
                         self.senders.push(n.clone());
                     }
@@ -1071,6 +1095,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     self.rhs(rhs, dst);
                 }
                 _ => {
+                    self.bind_tys(pat, ty);
                     let t = self.temp();
                     self.rhs(rhs, t);
                     let p = self.pat(pat);
@@ -1139,7 +1164,14 @@ impl<'g, 'm> FnC<'g, 'm> {
                 let src = self.temp();
                 self.atom_into(scrutinee, src);
                 let mut ends = Vec::new();
+                let ty = match scrutinee {
+                    Atom::Name(n, _) => self.tys.get(n).cloned(),
+                    Atom::Lit(..) => None,
+                };
                 for (p, b) in arms {
+                    if let Some(t) = &ty {
+                        self.bind_tys(p, t);
+                    }
                     let p = self.pat(p);
                     let at = self.emit(Op::Match { pat: p, src, to: 0 });
                     self.block(b);
@@ -1702,12 +1734,27 @@ impl<'g, 'm> FnC<'g, 'm> {
             let k = self.konst(Value::Str(t.as_str().into()));
             args.push(ArgC::Val(k));
         }
+        // A trait method dispatches on the declared type of its first argument where that names
+        // an impl: a value does not carry the arguments of `Pair[i64]`, nor the sum of a variant.
+        let method = match (c.path.as_slice(), c.args.first()) {
+            ([m], Some(Arg::Value(_, Atom::Name(n, _), _))) => self
+                .tys
+                .get(n)
+                .and_then(|t| {
+                    self.g
+                        .methods
+                        .get(&format!("{}.{m}", yan_core::type_text(t)))
+                })
+                .copied(),
+            _ => None,
+        };
         let callee = if let Some(f) = self
             .g
             .fns
             .get(&instance_key(&c.path, &c.targs))
             .or_else(|| self.g.fns.get(&name))
             .or_else(|| self.g.methods.get(&name))
+            .or(method.as_ref())
         {
             Callee::Item(*f)
         } else if let Some(e) = self.g.externs.get(&name) {

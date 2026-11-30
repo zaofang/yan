@@ -233,6 +233,7 @@ pub struct TraitMethod {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImplDef {
     pub unsafe_: bool,
+    pub tparams: Vec<TParam>,
     pub trait_path: Vec<Name>,
     pub trait_args: Vec<Type>,
     pub for_type: Type,

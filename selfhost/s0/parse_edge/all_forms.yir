@@ -34,6 +34,8 @@ impl Show[i64] for i64 {
 
 unsafe impl Show[u8] for u8 { }
 
+impl[T: Type + Show, U: Type] Show[T] for Pair[T, U] { }
+
 inst fn id[i64](let x: i64) -> i64 { ret x }
 
 gen count(let n: i64) -> i64 from n { yield n }

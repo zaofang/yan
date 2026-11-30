@@ -17026,6 +17026,35 @@
    ]
   },
   {
+   "path": "yn/fail/types/e220_overlapping_generic_impls.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1229"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E220",
+     "line": 26,
+     "col": 1
+    },
+    {
+     "code": "E220",
+     "line": 29,
+     "col": 1
+    },
+    {
+     "code": "E220",
+     "line": 35,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e230_shadowing.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -17187,6 +17216,48 @@
      "code": "E297",
      "line": 18,
      "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e299_generic_impl_for_type.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1228",
+    "R1230",
+    "R1231"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E299",
+     "line": 25,
+     "col": 1
+    },
+    {
+     "code": "E299",
+     "line": 28,
+     "col": 1
+    },
+    {
+     "code": "E299",
+     "line": 31,
+     "col": 1
+    },
+    {
+     "code": "E200",
+     "line": 40,
+     "col": 23
+    },
+    {
+     "code": "E221",
+     "line": 44,
+     "col": 12
     }
    ]
   },
@@ -17630,6 +17701,25 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/generic_impl.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "15"
+   ],
+   "rows": [
+    "R1227",
+    "R1228",
+    "R1230",
+    "R1231"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "(t1, t2)\n(t3, t4)\n((t1, t2), (t5, t6))\n((t1, t2), (t5, t6))\nnone\nby tag: t1 o2\nby other: by tag: t3 o4\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/module_constants.yn",
    "kind": "run",
    "milestone": "M3",
@@ -17942,6 +18032,21 @@
    "flags": [],
    "expect": [],
    "stdout": "P yes no | Q no yes | D no no\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/implements_generic_impl.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1230"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "yes no yes\nbox of box of p\n",
    "exit": 0
   },
   {
@@ -18865,6 +18970,19 @@
    ],
    "rows": [
     "R440"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yir/pass/generic_impl.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3"
+   ],
+   "rows": [
+    "R1227"
    ],
    "flags": [],
    "expect": []
@@ -24295,6 +24413,25 @@
     "spec": "15",
     "rows": [
      "R1181"
+    ]
+   }
+  },
+  {
+   "path": "fmt/yn_generic_impl",
+   "kind": "fmt",
+   "milestone": "M1",
+   "spec": [
+    "15"
+   ],
+   "rows": [
+    "R1227"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "15",
+    "rows": [
+     "R1227"
     ]
    }
   },

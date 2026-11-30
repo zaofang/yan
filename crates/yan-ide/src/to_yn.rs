@@ -377,6 +377,7 @@ impl Conv {
                 }
                 let def = ImplDef {
                     unsafe_: false,
+                    tparams: tparams(&i.tparams)?,
                     trait_path: i.trait_.clone(),
                     trait_args: i.args.iter().map(ty).collect::<R<_>>()?,
                     for_type: ty(&i.for_ty)?,
