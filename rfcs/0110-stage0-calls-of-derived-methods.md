@@ -1,6 +1,6 @@
 # 0110: Stage-0 calls of methods that come from a `derived` block
 
-- Status: draft
+- Status: accepted
 - Research: #2113 item 1, from #2102 item 3
 - Rows: filled in when accepted
 
@@ -19,14 +19,14 @@ Options:
 
 Recommended: option 1. It removes a surprise (a method that exists at stage 1 and not at stage 0) and keeps one meaning for a method call. Cost: the derived pass needs a dependency graph between derives and stage-0 runs, and each run becomes a function of the impls it saw.
 
-- Decision: (lead's answer, date)
+- Decision: Accepted as written (Antonio, 2026-11-30, "Accept all", cmsg_014jqsmRQfVdtFkGwF8cBScEJVKM5idkeR97DzvAjHDg2X)
 - Row: (R number once accepted)
 
 ### D2: cycle rule
 
 A derive whose expansion calls, directly or through another derive, a method of its own impl is reported at the derive, with the cycle as labels. The code is allocated when the RFC is accepted.
 
-- Decision: (lead's answer, date)
+- Decision: Accepted as written (Antonio, 2026-11-30, "Accept all", cmsg_014jqsmRQfVdtFkGwF8cBScEJVKM5idkeR97DzvAjHDg2X)
 - Row: (R number once accepted)
 
 ## Spec changes
