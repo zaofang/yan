@@ -1,4 +1,4 @@
-type Point = { x: int }
+type Point = { pub x: int }
 
 type Twin = shapes.mirror(Point)
 
