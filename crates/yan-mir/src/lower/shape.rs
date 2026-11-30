@@ -449,14 +449,7 @@ impl Types<'_> {
                         return Ok(super::sorted::sorted_set(self.shape_in(t, stack)?));
                     }
                     ("Option", [y::TArg::Type(t)]) => {
-                        let t = self.shape_in(t, stack)?;
-                        return Ok(Shape::Sum(
-                            "Option".into(),
-                            vec![
-                                ("Some".into(), vec![("value".into(), t)]),
-                                ("None".into(), vec![]),
-                            ],
-                        ));
+                        return Ok(option(self.shape_in(t, stack)?));
                     }
                     ("Result", [y::TArg::Type(t), y::TArg::Type(e)]) => {
                         return Ok(result(self.shape_in(t, stack)?, self.shape_in(e, stack)?));
@@ -640,6 +633,16 @@ pub(super) fn failure_union(names: &[&str]) -> Shape {
                 ((*n).into(), vec![("value".into(), m)])
             })
             .collect(),
+    )
+}
+
+pub(super) fn option(t: Shape) -> Shape {
+    Shape::Sum(
+        "Option".into(),
+        vec![
+            ("Some".into(), vec![("value".into(), t)]),
+            ("None".into(), vec![]),
+        ],
     )
 }
 
