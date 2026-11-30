@@ -21,21 +21,23 @@ Measured on main `032e748` plus this change, 2026-11-30 (Linux x86-64, LLVM 18.1
 | LLVM-C functions the spike calls | 29 |
 | expressible in Yan's FFI before this change (integer and `f64` only) | 0 |
 | expressible after it (`Ptr[T]`, `CStr`, eight integer arguments) | 26 |
+| bound by their own LLVM-C name (backtick names, 16.2) | 22 |
 | needing shim logic (array or out-parameter) | 3 |
 | header-only helpers the shim replaces (`LLVMInitializeNative*`) | 2 |
 | distinct objects over 8 runs (2 backends, 2 thread counts, 2 runs) | 1 |
 | `add(40, 2)` from the linked object | 42 |
 
 The binding approach of RFC 0082 D7 works from Yan: handles cross as `Ptr[c_void]`, names as
-`CStr`, and the object is identical on both backends. The 26 expressible calls still go
-through one-line aliases in `shim/yan_llvm.c`, because an extern item binds the symbol of its own
-name and `LLVMContextCreate` is not a Yan value name (E112).
+`CStr`, and the object is identical on both backends. An LLVM-C name is not a Yan value name
+(E112), so the extern block writes it in backticks, as a foreign name (16.2):
+`` `LLVMContextCreate`() -> Ptr[c_void] ``. The four target initializers that
+`LLVMInitializeNativeTarget` stands for are called from the shim, since their names depend on the
+host.
 
 ## What the shim supplies
 
 | LLVM-C call | Why Yan cannot call it directly yet | Gap item |
 | --- | --- | --- |
-| every call | the symbol is not a Yan value name; extern items have no symbol-name clause | 1 |
 | `LLVMFunctionType` | array argument (`LLVMTypeRef *`, count): needs `View[T]` marshalling (12.5) | 2 |
 | `LLVMGetTargetFromTriple` | out-parameters (`LLVMTargetRef *`, `char **`): needs `MutView[T]` or `Ptr[T]` writes | 2 |
 | `LLVMTargetMachineEmitToFile` | out-parameter `char **` for the error | 2 |
@@ -43,4 +45,4 @@ name and `LLVMContextCreate` is not a Yan value name (E112).
 
 The binding lives in one module under `ffi/`, and the program's `main` is there too: a module under
 `src/` cannot yet call an `ffi` module's functions (gap item 3). The S3.2 generator (#1514) needs
-items 1 to 3; it also waits on canonical MIR text (#1513) and the S0 gate (#852).
+items 2 and 3; it also waits on canonical MIR text (#1513) and the S0 gate (#852).
