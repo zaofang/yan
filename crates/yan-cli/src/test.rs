@@ -880,6 +880,25 @@ mod tests {
     }
 
     #[test]
+    fn assume_discards_cases_and_note_shows_with_the_failure() {
+        let dir = package(
+            "assume",
+            "def test_even(n: int, xs: list[int]):\n    assume(n % 2 == 0)\n    note(f\"n is {n}\")\n    note(xs)\n    assert n < 10\n\n\
+             def test_never(n: int):\n    assume(False)\n\n\
+             def test_pos(n: int):\n    assume(n > 0)\n    assert n > 0\n",
+        );
+        let r = run_sim(&dir, None, false, None, None, None, None).unwrap();
+        let by = |id: &str| r.tests.iter().find(|t| t.id == id).unwrap();
+        let even = by("m.test_even");
+        assert_eq!(even.counterexample.as_deref(), Some("n = 10, xs = []"));
+        assert_eq!(even.output, "n is 10\n[]\n");
+        let never = by("m.test_never");
+        assert!(never.verdict == Verdict::Fail("gave up: more than 1000 cases discarded".into()));
+        // The simplest case, n = 0, is discarded; the test still passes.
+        assert!(by("m.test_pos").verdict == Verdict::Pass);
+    }
+
+    #[test]
     fn the_cases_attribute_is_part_of_the_test_hash() {
         let it = |src: &str| {
             let dir = package("cases", src);

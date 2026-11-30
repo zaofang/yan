@@ -2,13 +2,54 @@
 //! choice sequence, and a failure is shrunk by shortening and lowering that sequence, so no type
 //! needs its own shrinker (the Hypothesis model; MacIver and Donaldson, ECOOP 2020).
 
+use std::cell::Cell;
 use std::io::Write;
 
 use indexmap::{IndexMap, IndexSet};
 use yan_core::ast::{Field, ItemKind, Module, Param, TArg, TParam, Type};
 use yan_rt::rand::{ChaCha8, below, split};
+use yan_std::registry::{Id, id::*};
 
-use super::{Key, Limits, Mode, R, Stop, Value, compile, fault, int_range, prelude};
+use super::bind::{Bind, bad_args};
+use super::{Key, Limits, Mode, R, Stop, Value, compile, fault, int_range, panic_with, prelude};
+
+thread_local! {
+    /// Set while a property test case runs on this thread.
+    static IN_CASE: Cell<bool> = const { Cell::new(false) };
+    /// Set by an `assume(False)` of the running case.
+    static DISCARDED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// `std.test.assume` and `std.test.note` (R301).
+pub(super) static BINDS: &[(Id, Bind)] = &[
+    (
+        STD_TEST_ASSUME,
+        Bind::Plain(|a| match a {
+            [Value::Bool(true)] => Ok(Value::Unit),
+            // Ends the case; the runner discards it and nothing is printed.
+            [Value::Bool(false)] if IN_CASE.get() => {
+                DISCARDED.set(true);
+                Err(Stop::Limit("assume"))
+            }
+            [Value::Bool(false)] => panic_with("assert", "assume(False) outside a property test"),
+            _ => bad_args(STD_TEST_ASSUME),
+        }),
+    ),
+    (
+        STD_TEST_NOTE,
+        // A test's output is shown only when it fails, and outside a test a note says nothing.
+        Bind::Cap(|it, a| match a {
+            [v] => {
+                if it.test {
+                    writeln!(it.out, "{}", prelude::show(v, false))
+                        .or_else(|e| super::unsupported(format!("test output: {e}")))?;
+                }
+                Ok(Value::Unit)
+            }
+            _ => bad_args(STD_TEST_NOTE),
+        }),
+    ),
+];
 
 /// Draws past this many end a case as overrun; it counts as a discard.
 const MAX_DRAWS: usize = 8 * 1024;
@@ -164,6 +205,8 @@ impl Runner<'_, '_> {
             Ok(Some((vals, _))) => {
                 fault::begin(self.sim);
                 let r = self.call(vals, &mut buf);
+                // The simplest case of a passing test may itself be discarded.
+                let r = if DISCARDED.take() { Ok(true) } else { r };
                 (r, fault::take_fired())
             }
             Ok(None) => (Ok(true), Vec::new()),
@@ -197,6 +240,7 @@ impl Runner<'_, '_> {
         let r = self.call(vals, &mut Vec::new());
         fault::take_fired();
         let o = match r {
+            _ if DISCARDED.take() => Outcome::Discard,
             Ok(true) => Outcome::Pass,
             Ok(false) => Outcome::Fail("returned a failure".into()),
             // An assert keeps its line, so shrinking cannot slip to another assert.
@@ -251,7 +295,9 @@ impl Runner<'_, '_> {
     }
 
     fn call(&mut self, vals: Vec<Value>, out: &mut Vec<u8>) -> R<bool> {
-        super::entry_in(
+        IN_CASE.set(true);
+        DISCARDED.set(false);
+        let r = super::entry_in(
             self.m,
             self.program.clone(),
             self.f,
@@ -262,8 +308,37 @@ impl Runner<'_, '_> {
             Mode::Args(vals),
             &mut None,
         )
-        .map(|r| r.is_ok())
+        .map(|r| r.is_ok());
+        IN_CASE.set(false);
+        r
     }
+}
+
+/// The largest `n` with `f(n)`, assuming `f(0)`: a few small steps, then doubling, then
+/// bisection, so a long run of successes costs logarithmically many calls.
+fn find_integer(mut f: impl FnMut(u64) -> bool) -> u64 {
+    for n in 1..5 {
+        if !f(n) {
+            return n - 1;
+        }
+    }
+    let (mut lo, mut hi) = (4u64, 8u64);
+    while f(hi) {
+        lo = hi;
+        let Some(h) = hi.checked_mul(2) else {
+            return lo;
+        };
+        hi = h;
+    }
+    while lo + 1 < hi {
+        let mid = lo + (hi - lo) / 2;
+        if f(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
 }
 
 /// The sequence `test` still fails on that is smallest in shortlex order among those reached by
@@ -318,6 +393,20 @@ fn shrink(mut best: Vec<u64>, mut test: impl FnMut(&[u64]) -> Option<Vec<u64>>) 
                 } else {
                     lo = mid + 1;
                 }
+            }
+            // Search assumes failing is monotone in the value; a discard (an `assume` on parity,
+            // say) breaks that, so also subtract the most multiples of 2, then of 1, that still
+            // fail, as Hypothesis's integer shrinker does.
+            for k in [2, 1] {
+                let Some(&base) = best.get(i) else { break };
+                find_integer(|n| {
+                    let Some(v) = n.checked_mul(k).and_then(|d| base.checked_sub(d)) else {
+                        return false;
+                    };
+                    let mut c = best.clone();
+                    c[i] = v;
+                    try_(&mut best, &c)
+                });
             }
             i += 1;
         }
@@ -612,5 +701,16 @@ mod tests {
         // Fails when some choice is at least 5 and there are at least two choices.
         let fails = |c: &[u64]| (c.len() >= 2 && c.iter().any(|&x| x >= 5)).then(|| c.to_vec());
         assert_eq!(shrink(vec![9, 3, 70, 0, 8], fails), [0, 5]);
+    }
+
+    #[test]
+    fn shrinking_steps_past_values_an_assume_discards() {
+        // Odd values are discarded, so failing is not monotone in the value.
+        let fails = |c: &[u64]| {
+            c.first()
+                .is_some_and(|&x| x % 2 == 0 && x >= 10)
+                .then(|| c.to_vec())
+        };
+        assert_eq!(shrink(vec![1594], fails), [10]);
     }
 }
