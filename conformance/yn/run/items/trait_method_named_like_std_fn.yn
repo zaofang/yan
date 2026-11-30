@@ -1,0 +1,17 @@
+-- spec: 17.2
+-- rows: R1028
+-- note: a trait method named like a std function (`sum`) is called on a receiver whose type implements it, and the std function still serves a list (#2084)
+-- stdout:
+-- 3 30
+
+type Point = { x: int, y: int }
+
+trait Sum
+  sum(self) -> int
+
+impl Sum for Point
+  sum(self) -> int = self.x + self.y
+
+main() uses io =
+  p = Point(x: 1, y: 2)
+  io.print("\(p.sum()) \([10, 20].sum())")
