@@ -19522,6 +19522,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/shadow_std_type_generic.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1274"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "c1\nc7\n12\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/stage0/ffi/extern_scalar_calls.yn",
    "kind": "run",
    "milestone": "M3",

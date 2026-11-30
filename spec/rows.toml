@@ -2933,6 +2933,11 @@ topic = "`info` of a std trait handle is `Trait` with empty `methods` and the st
 sections = "17.3"
 
 [[entry]]
+rows = "R1274"
+topic = "a type name written in a module resolves to a type the module declares before a std type of the same name, at every arity (RFC 0146, #2320 item 9)"
+sections = "17.2"
+
+[[entry]]
 rows = "R1264"
 topic = "A refined type erases to its base: a value of `{x: T | p}` is accepted where `T` is expected, `T` enters the refinement only through the R340 check, and only the outermost refinement erases (RFC 0134 D1, #2209)"
 sections = "3.5"
