@@ -1,0 +1,4 @@
+let sibling: bool = #shapes.seen(meta.info(shapes), "shapes: Rect RectId names own rect_tag seen")
+
+pub main() uses io =
+  io.print("\(sibling) \(shapes.own)")

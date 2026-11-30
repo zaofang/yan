@@ -9,7 +9,9 @@ use yan_diag::Span;
 use yan_hir as j;
 
 use super::{Linker, visible};
-use crate::attrfn::{construct, expr, field, subject, text, type_expr, vis_expr};
+use crate::attrfn::{
+    const_subject, construct, decl_info, expr, field, subject, text, type_expr, vis_expr,
+};
 
 /// The value and type names of a module's own items, which its bare names stand for.
 pub(super) fn own_names(items: &[j::Item]) -> (HashSet<String>, HashSet<String>) {
@@ -224,12 +226,9 @@ impl Linker<'_> {
             // The linker copies no trait of another module.
             j::ItemKind::Trait(_) if module != self.env.this => return refuse("the trait"),
             j::ItemKind::Trait(_) => Listed::Item(built(subject(it, span))?),
-            j::ItemKind::Const { ty, .. } => Listed::Item(variant(
-                "Subject",
-                "Const",
-                vec![field("ty", built(type_expr(ty, span).map(Some))?)],
-                span,
-            )),
+            j::ItemKind::Const { ty, .. } => {
+                Listed::Item(built(const_subject(ty, span).map(Some))?)
+            }
             j::ItemKind::Extern(_) => return refuse("the extern block"),
             j::ItemKind::Lemma(_)
             | j::ItemKind::Sub(_)
@@ -301,7 +300,7 @@ impl Linker<'_> {
                 "`meta.info` of module `{module}`, which has no source"
             ));
         };
-        // What an application adds is known only once it has run (RFC 0105 D4).
+        // The declarations that carry an application of an attribute function (RFC 0105 D4).
         let fns: HashSet<&str> = items
             .iter()
             .filter(|it| super::is_attribute(it))
@@ -312,12 +311,11 @@ impl Linker<'_> {
             [head, ..] => self.heads.contains(head),
             [] => false,
         };
-        if let Some(it) = items.iter().find(|it| it.decorators.iter().any(applies)) {
-            return Err(format!(
-                "`meta.info` of module `{module}`, where an attribute function is applied to `{}`",
-                it.kind.name()
-            ));
-        }
+        let applied: Vec<String> = items
+            .iter()
+            .filter(|it| it.decorators.iter().any(applies))
+            .map(|it| it.kind.name().to_owned())
+            .collect();
         let (mut decls, mut aliases) = (Vec::new(), Vec::new());
         for it in items.iter().filter(|it| visible(it.vis, &decl, &from)) {
             let name = it.kind.name();
@@ -330,10 +328,7 @@ impl Linker<'_> {
             };
             match self.listed(module, &items, it, span)? {
                 Some(Listed::Item(s)) => {
-                    let mut fields = named("subject", s);
-                    fields.insert(1, field("module", text(module, span)));
-                    let info = expr(j::ExprKind::Name("DeclInfo".into()), span);
-                    decls.push((name, construct(info, fields, span)));
+                    decls.push((name, decl_info(name, module, s, it.vis, span)));
                 }
                 Some(Listed::Alias(s)) => {
                     let info = expr(j::ExprKind::Name("AliasInfo".into()), span);
@@ -366,11 +361,42 @@ impl Linker<'_> {
             Some(d) => &module[d.local.len() + 1..],
             None => module,
         };
+        // What the applications add is known once they ran: the attribute pass builds the
+        // function that lists it with the written declarations.
+        let items = if applied.is_empty() {
+            sorted(decls)
+        } else {
+            let lister = format!("__module_items_{}_", self.reflected.len());
+            let call = construct(
+                expr(j::ExprKind::Name(lister.clone()), span),
+                vec![j::Arg {
+                    name: None,
+                    span,
+                    kind: j::ArgKind::Expr(expr(j::ExprKind::Name("int".into()), span)),
+                }],
+                span,
+            );
+            let written = decls.into_iter().map(|(n, e)| (n.to_owned(), e)).collect();
+            self.reflected.push(super::Reflected {
+                lister,
+                module: module.to_owned(),
+                decl,
+                from,
+                written,
+                span,
+            });
+            if module != self.env.this {
+                for name in &applied {
+                    self.need(module, name);
+                }
+            }
+            call
+        };
         Ok(construct(
             expr(j::ExprKind::Name("ModuleInfo".into()), span),
             vec![
                 field("path", text(path, span)),
-                field("items", sorted(decls)),
+                field("items", items),
                 field("aliases", sorted(aliases)),
             ],
             span,

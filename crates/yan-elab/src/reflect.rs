@@ -19,6 +19,8 @@ pub(crate) struct Field {
     pub name: String,
     /// The `Vis` variant, read only when the body names `f.vis`.
     pub vis: Option<String>,
+    /// The field's type annotation, where a type that does not satisfy the body is reported.
+    pub ty_span: Option<Span>,
 }
 
 /// Fills `cx.reflected` with the fields of every `#for` in `m` that reflects on its target.
@@ -61,6 +63,7 @@ fn loops(m: &j::Module, it: &j::Item, stmts: &[j::Stmt], cx: &mut Cx) -> R<()> {
                 .into_iter()
                 .enumerate()
                 .map(|(i, name)| Field {
+                    ty_span: ty_span(m, cx, &name),
                     name,
                     vis: vis.get(i).cloned(),
                 })
@@ -72,6 +75,20 @@ fn loops(m: &j::Module, it: &j::Item, stmts: &[j::Stmt], cx: &mut Cx) -> R<()> {
         }
     }
     Ok(())
+}
+
+/// The type annotation of field `name` of the record a `derived` impl is for.
+fn ty_span(m: &j::Module, cx: &Cx, name: &str) -> Option<Span> {
+    let (_, ty) = cx.site.as_ref()?;
+    m.items.iter().find_map(|it| match &it.kind {
+        j::ItemKind::Record(r) if r.name == *ty => r
+            .fields
+            .iter()
+            .find(|f| f.name == name)
+            .map(|f| f.ty_span)
+            .filter(|s| s.line > 0),
+        _ => None,
+    })
 }
 
 /// The `FieldInfo` field that `e` reads of `target`, when `e` is `target.field`.

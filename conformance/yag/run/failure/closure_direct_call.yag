@@ -1,5 +1,5 @@
 # spec: 4.6
-# rows: R1187, R1188
+# rows: R1199, R1200
 # note: a direct call of a failing closure bound by `let` takes `else`, a `Result` binding and `?` (RFC 0109)
 # stdout:
 # 4

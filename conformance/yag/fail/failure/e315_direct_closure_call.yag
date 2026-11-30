@@ -1,5 +1,5 @@
 # spec: 4.6
-# rows: R1187
+# rows: R1199
 # expect: E315 at 15:9
 
 class Bad:
