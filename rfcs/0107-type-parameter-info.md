@@ -1,6 +1,6 @@
 # 0107: `info` of a type parameter
 
-- Status: draft
+- Status: accepted
 - Research: #2090 (decision issue), found under #2023 items 14 to 16
 - Rows: pending
 
@@ -22,7 +22,7 @@ Options weighed:
 2. Keep `Builtin` with the parameter's name. No spec change; a parameter named as a container is ambiguous and bounds are lost.
 3. `info` of a parameter handle is a compile error. Every function that walks field types must compare against `params` before each `info` call.
 
-- Decision: pending
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
 - Row: pending
 
 ### D2: value parameters are in `params`
@@ -34,7 +34,7 @@ Options weighed:
 1. One ordered list, `kind` on the parameter (recommended). Position in `params` is position in the declaration, and one loop sees every parameter.
 2. A second list for value parameters. Keeps `params` to types only, but loses the declaration order across the two lists.
 
-- Decision: pending
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
 - Row: pending
 
 ### D3: identity of a parameter handle
@@ -46,7 +46,7 @@ Options weighed:
 1. Declaration and position (recommended). Renaming a parameter changes no identity, and handles of different declarations never collide.
 2. By name. Two declarations' `T` would compare equal.
 
-- Decision: pending
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
 - Row: pending
 
 ### D4: the reifiers declare generic types
@@ -58,14 +58,14 @@ Options weighed:
 1. Reify from parameter handles (recommended). An attribute function can build `PairBuilder[T, U]` from `Pair[T, U]` with the values `info` gave it and no new constructor.
 2. A separate `generic_record_type(names, ...)` reifier. A second way to say what `params` already says.
 
-- Decision: pending
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
 - Row: pending
 
 ### D5: the other stage-0 operations on a parameter handle
 
 `implements(p, Tr)` is true exactly when `Tr` is one of the parameter's bounds, or follows from one. A parameter handle obeys the existing rule for a `Type` that would cross into run time. `derived_impl(tr, ty)` is unchanged: its `ty` is a declaration, never a parameter.
 
-- Decision: pending
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
 - Row: pending
 
 ## Spec changes
