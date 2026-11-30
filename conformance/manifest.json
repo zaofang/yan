@@ -15283,6 +15283,26 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e293_derived_uses_clause_differs.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "25"
+   ],
+   "rows": [
+    "R1182"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E293",
+     "line": 9,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/self_outside_trait_and_impl.yn",
    "kind": "fail",
    "milestone": "M3",
