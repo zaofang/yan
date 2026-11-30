@@ -524,6 +524,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1185 | reflection in a `derived` body has the access of the module of the type that carries `@derive`, also through `derived_impl`, and names in the body resolve in the trait's module (RFC 0106 D5) | 10.4 |
 | R1186 | the std derivable traits keep their toolchain derives, which a later rewrite as `derived` blocks must not change; deriving a trait with no `derived` block, or an auto trait, stays E269; Yan Core and Yan write `derived` blocks and Yan Agent only applies derives (RFC 0106 D6) | 10.4 |
 | R1187 | `ModuleInfo.items` is the module as checked: written declarations and those its attribute functions add, an added one with the visibility of its declaration; an application whose function reaches `info` of a module that waits for it, its own included, is E294, and no module is listed in part (RFC 0105 D4, #2035) | 17.3, 25 |
+| R1188 | in Yan Core text an anonymous error union is written after `fail` or as a type argument, as the `E` of `Result[T, E]` and the argument of a generic call (RFC 0108 D2, #2067) | 3.5 |
 
 <!-- /rows -->
 
