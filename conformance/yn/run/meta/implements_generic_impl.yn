@@ -8,7 +8,12 @@
 @attribute
 shaped(d: DeclInfo) -> List[Decl] =
   match d.subject
-    Type(ty:) -> [meta.const_item("shape_" + d.name.lower(), shape(Box[P]) + " " + shape(Box[D]) + " " + shape(Box[Box[P]]))]
+    Type(ty:) -> [
+        meta.const_item(
+            "shape_" + d.name.lower(),
+            shape(Box[P]) + " " + shape(Box[D]) + " " + shape(Box[Box[P]]),
+        ),
+    ]
     _ -> []
 
 shape(t: Type) -> str = yn(meta.implements(t, Named))
