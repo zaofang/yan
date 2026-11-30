@@ -1,0 +1,4 @@
+spec = "17.3"
+rows = "R1178"
+note = "info of a module lists the module as checked: the constant and the newtype that attribute functions add beside shapes.Rect are items like the written ones, each with the visibility of its declaration, so the ones added beside a private record are listed in the module itself only"
+command = ["check"]

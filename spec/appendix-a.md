@@ -514,6 +514,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1175 | `Module` is an opaque stage-0 handle to a resolved module, written as a module path where a `Module` is expected, a module alias denoting its target; `info(m: Module) -> ModuleInfo`, so `info` takes a `Type` or a `Module` (RFC 0105 D1, #2035) | 17.3, 10.4 |
 | R1176 | `ModuleInfo` is `path`, `items: list[DeclInfo]` and `aliases`: the functions, records, sums, newtypes, traits and constants the access module can name, each with `DeclInfo.vis`, a constant as `Subject.Const`; sorted by name, never failing on visibility and with no count of what is left out (RFC 0105 D2, D3, D5, D6, #2035) | 17.3 |
 | R1177 | an alias is listed in `ModuleInfo.aliases`, not in `items`: `AliasInfo` is `name`, `vis` and `target: Subject`, a type for a type alias, the item's subject for a `pub use` of an item, `Module(m)` for a `pub use` of a module (RFC 0105 D3, #2035) | 17.3 |
+| R1178 | `ModuleInfo.items` is the module as checked: written declarations and those its attribute functions add, an added one with the visibility of its declaration; an application whose function reaches `info` of a module that waits for it, its own included, is E292, and no module is listed in part (RFC 0105 D4, #2035) | 17.3, 25 |
 
 <!-- /rows -->
 
