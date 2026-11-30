@@ -382,6 +382,9 @@ enum Command {
     },
     /// Serve the language server over LSP on stdio (18.6).
     Lsp,
+    /// Run a query that panics, to show the internal compiler error record (#2231).
+    #[command(hide = true, name = "debug-ice")]
+    DebugIce { file: PathBuf },
     /// Trust a directory, so `yan mcp` runs its tests and stage 0 there (21.4, R676).
     Trust {
         #[arg(default_value = ".")]
@@ -529,7 +532,47 @@ enum ReviewFormat {
 fn main() -> ExitCode {
     graph::install();
     let cli = Cli::parse();
+    let json = matches!(
+        cli.command,
+        Command::Check {
+            format: Some(Format::Json),
+            ..
+        }
+    );
+    let file = match &cli.command {
+        Command::Check { files, .. } => files.first().map(|f| f.display().to_string()),
+        Command::DebugIce { file } => Some(file.display().to_string()),
+        _ => None,
+    };
+    match yan_db::ice::catch(|| run(cli)) {
+        Ok(code) => code,
+        Err(ice) => internal_error(&ice, file.as_deref().unwrap_or(""), json),
+    }
+}
+
+/// An internal compiler error (#2231): the record goes to `.yan/ice/`, the I002 diagnostic to
+/// stderr (and to stdout as a JSON record under `--format json`), and the exit status is 70.
+fn internal_error(ice: &yan_db::ice::Ice, file: &str, json: bool) -> ExitCode {
+    let d = ice.report(file, Path::new("."));
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string(&[&d]).expect("records serialize")
+        );
+    }
+    eprintln!("{}", d.render_line(None));
+    ExitCode::from(yan_db::ice::EXIT)
+}
+
+fn run(cli: Cli) -> ExitCode {
     match cli.command {
+        Command::DebugIce { file } => {
+            let mut db = Database::new(false, false);
+            match db.open(&file) {
+                Ok(f) => ExitCode::from(*yan_db::ice::probe(&db, f) as u8),
+                Err(msg) => tool_failure(&msg),
+            }
+        }
         Command::Check {
             format,
             max_errors,

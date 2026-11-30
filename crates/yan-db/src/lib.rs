@@ -7,6 +7,7 @@ pub mod closure;
 mod docs;
 mod foreign;
 mod graph;
+pub mod ice;
 mod layout;
 mod link;
 #[cfg(test)]
