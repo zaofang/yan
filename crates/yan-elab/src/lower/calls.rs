@@ -158,13 +158,26 @@ impl Lower<'_, '_, '_> {
         let mut f = def.clone();
         f.name = name.clone();
         f.tparams.retain(|t| !matches!(t, j::TParam::Value { .. }));
-        let sig = crate::sig(self.g, &f, self.cx)?;
+        let prev = self.g.nat_binding.replace(match v {
+            Sv::Int(i) if i >= 0 => Some((param.clone(), i.to_string())),
+            _ => None,
+        });
+        let sig = crate::sig(self.g, &f, self.cx);
+        let sig = match sig {
+            Ok(s) => s,
+            Err(e) => {
+                self.g.nat_binding.replace(prev);
+                return Err(e);
+            }
+        };
         self.g
             .instances
             .borrow_mut()
             .insert(name.clone(), sig.clone());
         let start = self.cx.diags.len();
-        let fd = function_body(self.g, &f, &sig, false, vec![(param, v)], self.cx)?;
+        let fd = function_body(self.g, &f, &sig, false, vec![(param, v)], self.cx);
+        self.g.nat_binding.replace(prev);
+        let fd = fd?;
         let site = yan_diag::message(
             "calls.instantiated",
             &[

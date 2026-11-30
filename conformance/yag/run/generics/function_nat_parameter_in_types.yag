@@ -1,0 +1,19 @@
+# spec: 10.1
+# rows: R1253
+# stdout:
+# 1
+# 2
+
+class Grid[n: Nat, T]:
+    xs: list[T]
+
+def mk[n: Nat](x: int) -> Grid[n, int]:
+    return Grid(xs=[x])
+
+def one(g: Grid[3, int]) -> int:
+    return g.xs[0]
+
+pub def main() uses io:
+    io.print(one(mk[3](1)))
+    w = mk[4](2)
+    io.print(w.xs[0])

@@ -1,0 +1,19 @@
+-- spec: 10.1
+-- rows: R1253
+-- note: a function's Nat parameter names a Nat in its own signature and body types; each instance has its own result type
+-- stdout:
+-- 1 2 3
+
+type Grid[n: Nat, T] = { xs: List[T] }
+
+mk[n: Nat](x: int) -> Grid[n, int] =
+  Grid(xs: [x])
+
+second[n: Nat](x: int) -> int =
+  g = mk[n](x)
+  g.xs[0] + 1
+
+one(g: Grid[3, int]) -> int = g.xs[0]
+
+main() uses io =
+  io.print("\(one(mk[3](1))) \(second[4](1)) \(len(mk[9](1).xs) + 2)")

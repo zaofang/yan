@@ -9241,6 +9241,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/generics/function_nat_parameter_in_types.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.1"
+   ],
+   "rows": [
+    "R1253"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/generics/generic_fail_types.yag",
    "kind": "run",
    "milestone": "M1",
@@ -18014,6 +18029,21 @@
    "flags": [],
    "expect": [],
    "stdout": "ACME 7\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/function_nat_parameter_in_types.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.1"
+   ],
+   "rows": [
+    "R1253"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 2 3\n",
    "exit": 0
   },
   {

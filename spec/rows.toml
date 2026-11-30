@@ -2876,3 +2876,8 @@ sections = "10.2"
 rows = "R1248"
 topic = "in Yan Core a bound of a type parameter is the trait at its arguments, `T: Type is Into[str]`, as an impl's trait is (RFC 0126 D4)"
 sections = "3.5, 10.2"
+
+[[entry]]
+rows = "R1253"
+topic = "a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0136 D1, #2023 item 24)"
+sections = "10.1"
