@@ -450,7 +450,10 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
             };
             cx.err(code, at, &name, p.message.clone());
             let notes = cx.diags.last_mut().map(|d| &mut d.notes).expect("pushed");
-            notes.push(format!("raised in {callee}"));
+            notes.push(yan_diag::message(
+                "E292.note_raised",
+                &[("callee", &callee.to_string())],
+            ));
             notes.extend(p.trace.iter().filter(|f| f.item != fname).map(|f| {
                 format!(
                     "stage-0 backtrace: at {} {}:{}",

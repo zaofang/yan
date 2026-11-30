@@ -181,7 +181,7 @@ impl Lower<'_, '_, '_> {
                     };
                     self.cx.fix(
                         Applicability::Auto,
-                        "remove the annotation",
+                        &yan_diag::message("W823.fix_remove_annotation", &[]),
                         colon_to_type,
                         "",
                     );
