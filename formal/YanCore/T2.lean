@@ -67,12 +67,27 @@ theorem rn_of (h : p.nul x = false) : rn p ρ x = ρ x := by simp [rn, h]
 
 /-! ## Frames and the store -/
 
+/-- Every location in the store belongs to a frame started before the next one. -/
+def Clean (G : St) : Prop := ∀ z, (G.env[z]?).isSome → Keyed z G.next
+
+theorem Clean.fresh (h : Clean G) (hm : G.next ≤ m) : G.env[key m y]? = none := by
+  cases e : G.env[key m y]? with
+  | none => rfl
+  | some v =>
+    obtain ⟨m', y', e', hm'⟩ := h (key m y) (by rw [e]; rfl)
+    have := (key_inj e').1; omega
+
+theorem Clean.nul (hp : Good p) (h : Clean G) (hz : p.nul z = true) : G.env[z]? = none := by
+  cases e : G.env[z]? with
+  | none => rfl
+  | some v => have := (h z (by rw [e]; rfl)).nul hp; rw [hz] at this; cases this
+
 /-- The renaming of a live frame: every variable to a location of a frame started before the
 store's next one, distinct variables to distinct locations; no location of a later frame used. -/
 structure Inv (p : Prog) (ρ : String → String) (G : St) : Prop where
   range : ∀ x, p.nul x = false → Keyed (ρ x) G.next
   inj : ∀ x y, p.nul x = false → p.nul y = false → ρ x = ρ y → x = y
-  fresh : ∀ m y, G.next ≤ m → G.env[key m y]? = none
+  clean : Clean G
 
 /-- A frame `st` of the copy semantics and the store `G`, seen through `ρ`. -/
 structure Rel (p : Prog) (ρ : String → String) (st G : St) : Prop where
@@ -81,8 +96,9 @@ structure Rel (p : Prog) (ρ : String → String) (st G : St) : Prop where
   nonul : ∀ x, p.nul x = true → st.env[x]? = none
   inv : Inv p ρ G
 
+/-- The signals no rule catches. -/
 def _root_.YanCore.Sig.weak : Sig → Bool
-  | .panic _ | .unsupported _ => true
+  | .panic _ | .unsupported _ | .outOfFuel => true
   | _ => false
 
 /-- The same signal; what an unsupported construct says may differ, since it names variables. -/
@@ -134,8 +150,21 @@ theorem Inv.ne_fresh (h : Inv p ρ G) (hx : p.nul x = false) (hm : G.next ≤ m)
     obtain ⟨m', y', e', hm'⟩ := h.range x hx
     rw [e] at e'; have := (key_inj e').1; omega
 
-theorem Inv.with_env (h : Inv p ρ G) (hf : ∀ m y, G.next ≤ m → env[key m y]? = none) :
-    Inv p ρ { G with env := env } := ⟨h.range, h.inj, hf⟩
+theorem Inv.fresh (h : Inv p ρ G) (hm : G.next ≤ m) : G.env[key m y]? = none := h.clean.fresh hm
+
+theorem Inv.nnul (hp : Good p) (h : Inv p ρ G) (hx : p.nul x = false) : p.nul (ρ x) = false :=
+  (h.range x hx).nul hp
+
+theorem Clean.insert (h : Clean G) (hz : Keyed z G.next) : Clean { G with env := G.env.insert z v } :=
+  fun y hy => by
+    rw [getElem?_insert_env] at hy
+    by_cases e : z = y
+    · subst e; exact hz
+    · rw [if_neg e] at hy; exact h y hy
+
+theorem Inv.insert (h : Inv p ρ G) (hx : p.nul x = false) :
+    Inv p ρ { G with env := G.env.insert (ρ x) v } :=
+  ⟨h.range, h.inj, h.clean.insert (h.range x hx)⟩
 
 theorem Rel.insert (hp : Good p) (h : Rel p ρ st G) (hx : p.nul x = false) (v : Value) :
     Rel p ρ { st with env := st.env.insert x v } { G with env := G.env.insert (ρ x) v } where
@@ -155,8 +184,7 @@ theorem Rel.insert (hp : Good p) (h : Rel p ρ st G) (hx : p.nul x = false) (v :
   nonul z hz := by
     rw [getElem?_insert_env, if_neg (fun e => by rw [e, hz] at hx; cases hx)]
     exact h.nonul z hz
-  inv := h.inv.with_env fun m y hm => by
-    rw [getElem?_insert_env, if_neg (h.inv.ne_fresh hx hm)]; exact h.inv.fresh m y hm
+  inv := h.inv.insert hx
 
 def renB (p : Prog) (ρ : String → String) (bs : List (String × Value)) : List (String × Value) :=
   bs.map fun b => (rn p ρ b.1, b.2)
@@ -176,8 +204,7 @@ theorem Mono.bindEnv : ∀ (bs : List (String × Value)) {t : St}, Inv p ρ t �
   | (x, v) :: bs, G, h, hb => by
     have hx : p.nul x = false := hb (x, v) (by simp)
     have h1 : Mono p ρ G { G with env := G.env.insert (ρ x) v } := Mono.insert h hx
-    have hi : Inv p ρ { G with env := G.env.insert (ρ x) v } := h.with_env fun m y hm => by
-      rw [getElem?_insert_env, if_neg (h.ne_fresh hx hm)]; exact h.fresh m y hm
+    have hi : Inv p ρ { G with env := G.env.insert (ρ x) v } := h.insert hx
     have h2 := Mono.bindEnv bs hi (fun b hb' => hb b (by simp [hb']))
     have := h1.trans h2
     simpa [bindSt, YanCore.bindEnv, renB, rn_of hx] using this
@@ -526,5 +553,351 @@ theorem matchItems_nonul : ∀ (qs : List Pat) (vs : List Value) (bs : List (Str
         · exact matchPat_nonul q v a h1 b hb
         · exact matchItems_nonul qs vs c h2 b hb
 end
+
+/-! ## Built-ins: they touch only the output -/
+
+/-- Both results come from states that agree on the output, and change nothing else. -/
+def ROut (r r' : Res α) (s t : St) : Prop :=
+  (∃ a o, r = .ok a { s with out := o } ∧ r' = .ok a { t with out := o }) ∨
+    (∃ e o, r = .err e { s with out := o } ∧ r' = .err e { t with out := o })
+
+/-- An action whose result and output depend on the output alone. -/
+def OutOnly (m : M α) : Prop := ∀ s t : St, s.out = t.out → ROut (m s) (m t) s t
+
+theorem OutOnly.pure (a : α) : OutOnly (Pure.pure a : M α) := fun s t h =>
+  .inl ⟨a, s.out, by simp, by simp [h]⟩
+
+theorem OutOnly.throw (e : Sig) : OutOnly (MonadExcept.throw e : M α) := fun s t h =>
+  .inr ⟨e, s.out, by simp, by simp [h]⟩
+
+theorem OutOnly.ite {c : Prop} [Decidable c] {a b : M α} (ha : OutOnly a) (hb : OutOnly b) :
+    OutOnly (if c then a else b) := by split <;> assumption
+
+theorem OutOnly.print (x : String) :
+    OutOnly (α := Value) (do
+      modify fun st : St => { st with out := st.out.push x }
+      return .unit) := fun s t h =>
+  .inl ⟨.unit, s.out.push x, by simp, by simp [h]⟩
+
+theorem intrinsic_outOnly (h : intrinsic name vs = some act) : OutOnly act := by
+  unfold intrinsic at h
+  dsimp only at h
+  repeat' split at h
+  all_goals (try simp only [Option.some.injEq, reduceCtorEq] at h)
+  all_goals subst h
+  all_goals (try dsimp only)
+  all_goals (repeat' (first | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _))
+
+theorem builtin_outOnly (h : builtin c vs = some act) : OutOnly act := by
+  unfold builtin at h
+  split at h
+  · simp only [Option.some.injEq] at h; subst h
+    split
+    · exact OutOnly.print _
+    · exact OutOnly.throw _
+  · exact intrinsic_outOnly h
+
+theorem Rel.withOut (h : Rel p ρ st G) (o : Array String) :
+    Rel p ρ { st with out := o } { G with out := o } :=
+  ⟨rfl, h.env, h.nonul, ⟨h.inv.range, h.inv.inj, h.inv.clean⟩⟩
+
+theorem OutOnly.sim {m : M α} (hm : OutOnly m) (h : Rel p ρ st G) : Sim p ρ G (m st) (m G) := by
+  rcases hm st G h.out with ⟨a, o, h1, h2⟩ | ⟨e, o, h1, h2⟩ <;> rw [h1, h2]
+  · exact Sim.ok (h.withOut o) (Mono.of_env rfl rfl)
+  · exact Sim.err (h.withOut o) (Mono.of_env rfl rfl)
+
+/-! ## Plain statements -/
+
+theorem letTail_sim (hp : Good p) (h : Rel p ρ st G) (pat : Pat) (v : Value) :
+    Sim p ρ G (letTail p pat v st) (letTail p (Pat.ren p ρ pat) v G) := by
+  unfold letTail
+  rw [matchPat_ren (fun x hx => h.inv.nnul hp hx) pat v]
+  cases hm : matchPat p pat v with
+  | none => exact Sim.panic h.out
+  | some bs =>
+    have hb := matchPat_nonul pat v bs hm
+    show Sim p ρ G (.ok () (bindSt bs st)) (.ok () (bindSt (renB p ρ bs) G))
+    exact Sim.ok (h.bindEnv hp bs hb) (Mono.bindEnv bs h.inv hb)
+
+theorem assignTail_sim (hp : Good p) (h : Rel p ρ st G) (pl : Place) (v : Value) :
+    Sim p ρ G (assignTail pl v st) (assignTail (Place.ren p ρ pl) v G) := by
+  unfold assignTail
+  simp only [Place.ren, writePath_ren]
+  refine Sim.bindRO h (getVar_ren h pl.root) fun old hold => ?_
+  refine Sim.bindRO h (writePath_ro pl.path old v) fun v' _ => ?_
+  cases hx : p.nul pl.root
+  · rw [rn_of hx]
+    exact Sim.ok (h.insert hp hx v') (Mono.insert h.inv hx)
+  · have := (getVar_some hold).1; rw [h.nonul _ hx] at this; cases this
+
+theorem assertTail_sim (h : Rel p ρ st G) (v : Value) :
+    Sim p ρ G (assertTail v st) (assertTail v G) := by
+  unfold assertTail
+  refine Sim.bindRO h (asBool_ro v) fun b _ => ?_
+  cases b
+  · exact Sim.panic h.out
+  · exact Sim.ok h Mono.refl
+
+theorem unit_sim (h : Rel p ρ st G) : Sim p ρ G ((fun _ => (pure () : M Unit)) a st) ((fun _ => (pure () : M Unit)) a G) :=
+  Sim.ok h Mono.refl
+
+theorem SigRel.refl_of (hu : ∀ w, e ≠ .unsupported w) : SigRel e e := by
+  cases e <;> simp_all [SigRel]
+
+theorem loopStep_sim (h : Sim p ρ G r r') (l : String) : Sim p ρ G (loopStep l r) (loopStep l r') := by
+  obtain ⟨h1, h2⟩ := h
+  cases r with
+  | ok a s =>
+    cases r' with
+    | ok b t => exact Sim.ok h1.2 (h2 trivial)
+    | err => simp [RRel] at h1
+  | err e s =>
+    cases r' with
+    | ok => simp [RRel] at h1
+    | err e' t =>
+      obtain ⟨hs, hr⟩ := h1
+      simp only [loopStep]
+      cases e with
+      | brk l' =>
+        cases hs; simp only [Sig.weak, if_neg (by simp : ¬(false = true))] at hr
+        have hm := h2 rfl
+        simp only [loopHandler]; split
+        · exact Sim.ok hr hm
+        · exact Sim.err hr hm
+      | cont l' =>
+        cases hs; simp only [Sig.weak, if_neg (by simp : ¬(false = true))] at hr
+        have hm := h2 rfl
+        simp only [loopHandler]; split
+        · exact Sim.ok hr hm
+        · exact Sim.err hr hm
+      | unsupported w =>
+        obtain ⟨w', rfl⟩ := hs
+        exact ⟨⟨⟨w', rfl⟩, by simpa [Sig.weak] using hr⟩, fun h => by simp [Res.strong, Sig.weak, loopHandler] at h⟩
+      | _ =>
+        cases hs
+        exact ⟨⟨SigRel.refl_of (by simp), hr⟩, h2⟩
+
+theorem try_sim (h : Sim p ρ G r r') :
+    Sim p ρ G ((r.map tryOk).catch tryHandler) ((r'.map tryOk).catch tryHandler) := by
+  obtain ⟨h1, h2⟩ := h
+  cases r with
+  | ok a s =>
+    cases r' with
+    | ok b t => obtain ⟨rfl, hr⟩ := h1; exact Sim.ok hr (h2 trivial)
+    | err => simp [RRel] at h1
+  | err e s =>
+    cases r' with
+    | ok => simp [RRel] at h1
+    | err e' t =>
+      obtain ⟨hs, hr⟩ := h1
+      simp only [Res.map, Res.catch]
+      cases e with
+      | fail v =>
+        cases hs; simp only [Sig.weak, if_neg (by simp : ¬(false = true))] at hr
+        exact Sim.ok hr (h2 rfl)
+      | unsupported w =>
+        obtain ⟨w', rfl⟩ := hs
+        exact ⟨⟨⟨w', rfl⟩, by simpa [Sig.weak] using hr⟩, fun h => by simp [Res.strong, Sig.weak, tryHandler] at h⟩
+      | _ =>
+        cases hs
+        exact ⟨⟨SigRel.refl_of (by simp), hr⟩, h2⟩
+
+theorem simpleStmt_sim (hp : Good p) (h : Rel p ρ st G) (s : Stmt) (hc : s.compound = false) :
+    Sim p ρ G (simpleStmt p s st) (simpleStmt p (Stmt.ren p ρ s) G) := by
+  cases s with
+  | let_ | assign | if_ | match_ | loop | par | assert | rhs => cases hc
+  | break_ l v => exact Sim.err h Mono.refl
+  | continue_ l => exact Sim.err h Mono.refl
+  | jp k ps b => exact Sim.ok h Mono.refl
+  | unreachable => exact Sim.panic h.out
+  | jump k args =>
+    simp only [simpleStmt, Stmt.ren, mapM_map]
+    exact Sim.bindRO h (mapM_ro fun a _ => atomValue_ren hp h a) fun _ _ => Sim.err h Mono.refl
+  | ret a =>
+    simp only [simpleStmt, Stmt.ren]
+    exact Sim.bindRO h (atomValue_ren hp h a) fun _ _ => Sim.err h Mono.refl
+  | fail a =>
+    simp only [simpleStmt, Stmt.ren]
+    exact Sim.bindRO h (atomValue_ren hp h a) fun _ _ => Sim.err h Mono.refl
+  | become c =>
+    simp only [simpleStmt, Stmt.ren]
+    have hb : becomeOk p (Call.ren p ρ c) = becomeOk p c := rfl
+    rw [hb]
+    split
+    · exact Sim.bindRO h (evalArgs_ren hp h c.args) fun _ _ => Sim.err h Mono.refl
+    · exact Sim.weakErr rfl ⟨_, rfl⟩ h.out
+
+/-! ## `become` in place -/
+
+theorem mapM_loop_inv {f : α → M β} (hf : ∀ a b s, f a st = .ok b s → s = st) :
+    ∀ (as : List α) (acc bs : List β) (s : St), List.mapM.loop f as acc st = .ok bs s →
+      s = st ∧ ∃ cs, bs = acc.reverse ++ cs ∧ All2 (fun a b => f a st = .ok b st) as cs
+  | [], acc, bs, s, h => by
+    simp only [List.mapM.loop, pure_apply, Res.ok.injEq] at h
+    exact ⟨h.2.symm, [], by simp [h.1], trivial⟩
+  | a :: as, acc, bs, s, h => by
+    change (f a >>= fun b => List.mapM.loop f as (b :: acc)) st = _ at h
+    simp only [bind_apply] at h
+    cases hb : f a st with
+    | err e s' => rw [hb] at h; cases h
+    | ok b s' =>
+      rw [hb] at h
+      have e := hf a b s' hb
+      rw [e] at h hb
+      obtain ⟨h1, cs, h2, h3⟩ := mapM_loop_inv hf as _ bs s h
+      exact ⟨h1, b :: cs, by simp [h2], hb, h3⟩
+
+theorem mapM_inv {f : α → M β} (hf : ∀ a b s, f a st = .ok b s → s = st) {as : List α}
+    (h : as.mapM f st = .ok bs s) : s = st ∧ All2 (fun a b => f a st = .ok b st) as bs := by
+  obtain ⟨h1, cs, h2, h3⟩ := mapM_loop_inv hf as [] bs s h
+  simp at h2; subst h2; exact ⟨h1, h3⟩
+
+/-- Every error of the action is an unsupported construct. -/
+def UErr (m : M α) : Prop := ∀ st e s, m st = .err e s → ∃ w, e = .unsupported w
+
+theorem mapM_loop_uerr {f : α → M β} (hf : ∀ a, UErr (f a)) :
+    ∀ (as : List α) (acc : List β), UErr (List.mapM.loop f as acc)
+  | [], acc, st, e, s, h => by simp [List.mapM.loop] at h
+  | a :: as, acc, st, e, s, h => by
+    change (f a >>= fun b => List.mapM.loop f as (b :: acc)) st = _ at h
+    simp only [bind_apply] at h
+    cases hb : f a st with
+    | err e' s' => rw [hb] at h; cases h; exact hf a _ _ _ hb
+    | ok b s' => rw [hb] at h; exact mapM_loop_uerr hf as _ _ _ _ h
+
+theorem atomValue_cases (p : Prog) (a : Atom) (st : St) :
+    (∃ v, atomValue p a st = .ok v st) ∨ ∃ w, atomValue p a st = .err (.unsupported w) st := by
+  cases a with
+  | lit => exact .inl ⟨_, rfl⟩
+  | var x =>
+    simp only [atomValue, bind_apply, get_apply]
+    cases st.env[x]? with
+    | some v => exact .inl ⟨v, rfl⟩
+    | none =>
+      simp only
+      split
+      · exact .inl ⟨_, rfl⟩
+      · exact .inr ⟨_, rfl⟩
+
+theorem atomValue_st (h : atomValue p a st = .ok v s) : s = st := by
+  rcases atomValue_cases p a st with ⟨w, e⟩ | ⟨w, e⟩ <;> rw [e] at h <;> cases h
+  all_goals rfl
+
+theorem atomValue_uerr : UErr (atomValue p a) := fun st e s h => by
+  rcases atomValue_cases p a st with ⟨w, e'⟩ | ⟨w, e'⟩ <;> rw [e'] at h <;> cases h; exact ⟨w, rfl⟩
+
+theorem getVar_uerr : UErr (getVar x) := fun st e s h => by
+  unfold getVar at h; simp only [bind_apply, get_apply] at h
+  revert h; cases st.env[x]? <;> simp
+  intro h _; exact ⟨_, h.symm⟩
+
+/-- The function `evalArgs` maps over the arguments. -/
+def evArg (p : Prog) : Arg → M Value
+  | .val _ a => atomValue p a
+  | .cap n => getVar n
+
+theorem evalArgs_eq (p : Prog) (args : List Arg) : evalArgs p args = args.mapM (evArg p) := by
+  unfold evalArgs; congr
+
+theorem evArg_st (h : evArg p a st = .ok v s) : s = st := by
+  cases a with
+  | val k a => exact atomValue_st h
+  | cap n => exact (getVar_some h).2
+
+theorem evalArgs_inv (h : evalArgs p args st = .ok vs s) :
+    s = st ∧ All2 (fun a v => evArg p a st = .ok v st) args vs := by
+  rw [evalArgs_eq] at h
+  exact mapM_inv (fun _ _ _ => evArg_st) h
+
+theorem evalArgs_uerr : UErr (evalArgs p args) := by
+  rw [evalArgs_eq]
+  exact mapM_loop_uerr (fun a => by cases a with
+    | val k a => exact atomValue_uerr
+    | cap n => exact getVar_uerr) args []
+
+theorem atoms_uerr : UErr (List.mapM (atomValue p) as) := mapM_loop_uerr (fun _ => atomValue_uerr) as []
+
+/-- A `become` signal passes the frame's `inout` parameters `io` in place: each to an `inout`
+parameter of the callee, with the parameter's current value. -/
+def BecOk (p : Prog) (io : List (Option String)) (r : Res α) : Prop :=
+  ∀ g gargs s, r = .err (.become g gargs) s → ∀ g', p.fns[g]? = some g' →
+    io.length = gargs.length ∧
+    All2 (fun (xa : Option String × Value) (q : Param) => ∀ y, xa.1 = some y →
+      q.conv = .inout ∧ s.env[y]? = some xa.2) (io.zip gargs) g'.params
+
+theorem BecOk.of_err {r : Res α} (h : ∀ g gargs s, r ≠ .err (.become g gargs) s) : BecOk p io r :=
+  fun g gargs s e => (h g gargs s e).elim
+
+theorem BecOk.uerr {m : M α} (hm : UErr m) {k : α → M β} (hk : ∀ a s, m st = .ok a s → BecOk p io (k a s)) :
+    BecOk p io ((m >>= k) st) := by
+  intro g gargs s e
+  simp only [bind_apply] at e
+  cases hr : m st with
+  | ok a s' => rw [hr] at e; exact hk a s' hr g gargs s e
+  | err e' s' => rw [hr] at e; cases e; obtain ⟨w, h⟩ := hm _ _ _ hr; cases h
+
+theorem All2.imp {R S : α → β → Prop} (h : ∀ a b, R a b → S a b) :
+    ∀ {as : List α} {bs : List β}, All2 R as bs → All2 S as bs
+  | [], [], _ => trivial
+  | _ :: _, _ :: _, ⟨h1, h2⟩ => ⟨h _ _ h1, All2.imp h h2⟩
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem All2.of_zip {f : α → β → Bool} : ∀ {as : List α} {bs : List β}, as.length = bs.length →
+    (as.zip bs).all (fun ab => f ab.1 ab.2) = true → All2 (fun a b => f a b = true) as bs
+  | [], [], _, _ => trivial
+  | a :: as, b :: bs, hl, h => by
+    simp only [List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at h
+    exact ⟨h.1, All2.of_zip (by simpa using hl) h.2⟩
+  | [], _ :: _, hl, _ | _ :: _, [], hl, _ => by simp at hl
+
+theorem bec_all2 : ∀ (args : List Arg) (vs : List Value) (ps : List Param),
+    All2 (fun a v => evArg p a st = .ok v st) args vs → args.all (Arg.clean p) = true →
+    All2 (fun a q => a.convOk q = true) args ps →
+    All2 (fun (xa : Option String × Value) (q : Param) => ∀ y, xa.1 = some y →
+      q.conv = .inout ∧ st.env[y]? = some xa.2) ((args.map Arg.inoutVar?).zip vs) ps
+  | [], [], [], _, _, _ => trivial
+  | a :: args, v :: vs, q :: ps, ⟨ha, hs⟩, hc, ⟨hq, hqs⟩ => by
+    simp only [List.all_cons, Bool.and_eq_true] at hc
+    refine ⟨fun y hy => ?_, bec_all2 args vs ps hs hc.2 hqs⟩
+    cases a with
+    | cap n => cases hy
+    | val k b =>
+      have hy' : k = .inout ∧ b = .var y := by
+        cases k <;> cases b <;> simp_all [Arg.inoutVar?]
+      obtain ⟨rfl, rfl⟩ := hy'
+      simp only [Arg.convOk, beq_iff_eq] at hq
+      refine ⟨hq.symm, ?_⟩
+      have hn : p.nul y = false := by simpa [Arg.clean] using hc.1
+      simp only [evArg, atomValue, bind_apply, get_apply] at ha
+      revert ha
+      cases st.env[y]? with
+      | some w => simp
+      | none =>
+        have : (p.shapes[y]? == some []) = false := hn
+        simp only [this]; simp [unsupported]
+  | [], [], _ :: _, _, _, h | [], _ :: _, _, h, _, _ | _ :: _, [], _, h, _, _ => h.elim
+  | _ :: _, _ :: _, [], _, _, h => h.elim
+
+theorem simpleStmt_bec (s : Stmt) (hc : Stmt.clean p io s = true) :
+    BecOk p io (simpleStmt p s st) := by
+  cases s with
+  | become c =>
+    simp only [simpleStmt]
+    split
+    · refine BecOk.uerr evalArgs_uerr fun vs s' he => ?_
+      intro g gargs s e g' hg
+      simp only [throw_apply, Res.err.injEq, Sig.become.injEq] at e
+      obtain ⟨⟨rfl, rfl⟩, rfl⟩ := e
+      obtain ⟨rfl, hall⟩ := evalArgs_inv he
+      simp only [Stmt.clean, Bool.and_eq_true, beq_iff_eq] at hc
+      obtain ⟨hcl, rfl⟩ := hc
+      simp only [Call.clean, Bool.and_eq_true, hg, beq_iff_eq] at hcl
+      obtain ⟨⟨hargs, -⟩, hlen, hconv⟩ := hcl
+      exact ⟨by simp [All2.length hall], bec_all2 _ _ _ hall hargs (All2.of_zip (f := Arg.convOk) hlen hconv)⟩
+    · exact BecOk.of_err fun _ _ _ e => by cases e
+  | break_ | continue_ | unreachable => exact BecOk.of_err fun _ _ _ e => by cases e
+  | ret | fail => exact BecOk.uerr atomValue_uerr fun _ _ _ => BecOk.of_err fun _ _ _ e => by cases e
+  | jump => exact BecOk.uerr atoms_uerr fun _ _ _ => BecOk.of_err fun _ _ _ e => by cases e
+  | _ => exact BecOk.of_err fun _ _ _ e => by cases e
 
 end YanCore.Ref
