@@ -363,6 +363,7 @@ fn item(i: &Item) -> String {
             "impl",
             &[
                 b(i.is_unsafe).into(),
+                list(&i.tparams, tparam),
                 named(&i.trait_),
                 ty(&i.for_ty),
                 list(&i.assoc, |(n, t)| format!("({n} {})", ty(t))),

@@ -57,7 +57,7 @@ type ExtParam = ExtValue(name: str, ty: int) | ExtCallback(name: str, escaping: 
 type ExtItem = ExtFn(attrs: List[Attr], is_safe: bool, name: str, params: List[ExtParam], variadic: bool, ret: int, froms: List[str], uses_none: bool, nonblocking: bool) | ExtType(name: str, dropfn: List[str]) | ExtStatic(is_safe: bool, name: str, ty: int)
 
 --- `ItemFn` is `fn`, `gen` or `inst fn` by `kw`; only `inst` has `args`. One variant: four variants holding a `FnDef` make the native build run out of memory.
-type ItemKind = ItemFn(kw: str, args: List[TArg], def: int) | ItemRecord(vis: str, path: List[str], tparams: List[TParam], fields: List[Field]) | ItemSum(vis: str, path: List[str], tparams: List[TParam], variants: List[Variant]) | ItemNewtype(vis: str, path: List[str], tparams: List[TParam], ty: int, pred: Option[Expr]) | ItemTrait(vis: str, path: List[str], tparams: List[TParam], supers: List[List[str]], assoc: List[str], sigs: List[int], derived: Option[List[int]]) | ItemImpl(is_unsafe: bool, trait_ref: Named, for_ty: int, assoc: List[AssocTy], fns: List[int]) | ItemConst(vis: str, path: List[str], ty: int, value: ConstVal) | ItemTest(path: List[str], body: int) | ItemExtern(abi: str, lib: str, link: Option[str], items: List[ExtItem])
+type ItemKind = ItemFn(kw: str, args: List[TArg], def: int) | ItemRecord(vis: str, path: List[str], tparams: List[TParam], fields: List[Field]) | ItemSum(vis: str, path: List[str], tparams: List[TParam], variants: List[Variant]) | ItemNewtype(vis: str, path: List[str], tparams: List[TParam], ty: int, pred: Option[Expr]) | ItemTrait(vis: str, path: List[str], tparams: List[TParam], supers: List[List[str]], assoc: List[str], sigs: List[int], derived: Option[List[int]]) | ItemImpl(is_unsafe: bool, tparams: List[TParam], trait_ref: Named, for_ty: int, assoc: List[AssocTy], fns: List[int]) | ItemConst(vis: str, path: List[str], ty: int, value: ConstVal) | ItemTest(path: List[str], body: int) | ItemExtern(abi: str, lib: str, link: Option[str], items: List[ExtItem])
 
 type Item = { attrs: List[Attr], kind: ItemKind, span: Span }
 
@@ -617,6 +617,7 @@ methods(var p: P) -> List[int] fail PErr =
   fns
 
 impl_rest(var p: P, is_unsafe: bool) -> ItemKind fail PErr =
+  let tps = tparam_list(&p)?
   let tr = named(&p)?
   expect_kw(&p, "for")?
   let for_ty = ty(&p)?
@@ -629,7 +630,7 @@ impl_rest(var p: P, is_unsafe: bool) -> ItemKind fail PErr =
     assoc.append(AssocTy(name: n, ty: ty(&p)?))
   let fns = methods(&p)?
   close(&p, "}", open)?
-  ItemImpl(is_unsafe: is_unsafe, trait_ref: tr, for_ty: for_ty, assoc: assoc, fns: fns)
+  ItemImpl(is_unsafe: is_unsafe, tparams: tps, trait_ref: tr, for_ty: for_ty, assoc: assoc, fns: fns)
 
 extern_rest(var p: P) -> ItemKind fail PErr =
   let abi = string(&p)?

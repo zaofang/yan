@@ -631,7 +631,8 @@ impl Printer {
                 self.line(
                     0,
                     &format!(
-                        "{pubs}impl {}{targs} for {}:{}",
+                        "{pubs}impl{} {}{targs} for {}:{}",
+                        tparams(&i.tparams),
                         path(&i.trait_),
                         ty(&i.for_ty),
                         if i.assoc.is_empty() && i.fns.is_empty() {

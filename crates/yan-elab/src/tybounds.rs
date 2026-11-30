@@ -82,6 +82,7 @@ impl Globals {
             t => {
                 self.impls.contains(&(b.to_owned(), t.to_string()))
                     || matches!(t, Ty::Data(n) | Ty::Inst(n, _) if self.derived.contains(&(b.to_owned(), n.clone())))
+                    || self.generic_implements(t, b, scope)
             }
         }
     }

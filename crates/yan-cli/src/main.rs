@@ -1338,7 +1338,12 @@ fn run_program(
             }
         }
     } else {
-        match yan_opt::elaborate_drops(module) {
+        let instances = if yan_opt::has_instance_impls(module) {
+            yan_opt::monomorphize(&name, module).and_then(|m| yan_opt::elaborate_drops(&m))
+        } else {
+            yan_opt::elaborate_drops(module)
+        };
+        match instances {
             Ok(m) => {
                 optimized = m;
                 &optimized

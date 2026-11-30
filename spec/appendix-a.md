@@ -563,6 +563,11 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1236 | an inout argument `&x.f` of a `packed(n)` field whose alignment exceeds n is E917 (RFC 0083 D5, L1) | 5.2 |
 | R1237 | `@layout` arguments naming two bases, a modifier on `transparent` or `bits`, both `packed` and `align`, a non-power-of-two n, `transparent` without exactly one non-zero-size field, or a tag on a record are E918 (RFC 0083 D5, L1) | 5.2 |
 | R1238 | `info(t).layout` of a record or sum of fixed layout is its `Layout`, with `offsets` in declaration order (empty for a sum), the values `core.mem` gives (RFC 0083 D3, L1) | 17.3 |
+| R1227 | an impl declares its type parameters after the keyword, with bounds: `impl[T: A + B] Tr for Pair[T]` in Yan and `impl[T: Type is A + B] Tr for Pair[T] { ... }` in Yan Core; they are in scope in the trait arguments, the for-type, the associated types and every method, and a name in the for-type that is neither a parameter nor a type in scope is unresolved (RFC 0114 D1, #2102 item 1) | 3, 10.2, 15 |
+| R1228 | the for-type of an impl with parameters is a record, sum or newtype applied to arguments, each a parameter, a concrete type or a type built from both, and every parameter appears in it; any other for-type, a bare parameter among them, is E299 at the impl (RFC 0114 D2) | 10.2, 25 |
+| R1229 | two impls of one trait overlap when their for-types and trait arguments unify, E220 at the second with the first as a label, whether or not a program uses the common instance; bounds do not make two impls disjoint (RFC 0114 D3) | 10.2 |
+| R1230 | a type implements a trait when one impl's for-type matches it and that impl's bounds hold for the matched arguments, a bound that does not hold being E221 naming the bound, at the use; `implements` of `std.meta` answers the same for an instance of a generic type (RFC 0114 D3) | 10.2, 17.3 |
+| R1231 | an impl with parameters is checked once under its bounds, a method body asking of a parameter only what its bounds give, and is monomorphized per instantiation (RFC 0114 D4) | 10.2 |
 
 <!-- /rows -->
 

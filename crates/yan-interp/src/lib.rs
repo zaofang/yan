@@ -1410,6 +1410,19 @@ mod selftest {
         );
     }
 
+    /// An extern call neither backend can make yet says why (practice 13), not "call of `x`".
+    #[test]
+    fn an_extern_call_that_cannot_cross_names_its_reason() {
+        let src = "module t\nunsafe extern \"C\" lib c link \"c\" {\n    unsafe fn fill(xs: MutView[Ptr[Unit]]) -> Unit\n}\n\
+                   fn main(cap c: C) -> Unit {\n unsafe {\n var ps: List[Ptr[Unit]] = std.list.new[Ptr[Unit]]()\n fill(cap c, inout ps)\n }\n ret ()\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let Err(Stop::Unsupported(w)) = run(&m.unwrap(), &mut Vec::new()) else {
+            panic!("expected a refusal")
+        };
+        assert_eq!(w, "extern type `MutView[Ptr[Unit]]`, in the call of `fill`");
+    }
+
     #[test]
     fn a_pulled_frame_names_its_own_file_and_line() {
         let at = |line| Span {
