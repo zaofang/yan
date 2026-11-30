@@ -140,7 +140,7 @@ struct Lower<'a, 'c, 's> {
     stage: Vec<(String, Sv)>,
     /// `#for` targets that hold a `FieldInfo`, with the field each names in this iteration, and
     /// the `x.(f)` rewritten so far (RFC 0103 D6).
-    reflect: Vec<(String, String)>,
+    reflect: Vec<(String, crate::reflect::Field)>,
     rewritten: crate::reflect::Rewritten,
     /// Optional locals narrowed by an `is None` test (R285): the source name, the local
     /// holding the unwrapped value, and the scope depth the narrowing ends with.

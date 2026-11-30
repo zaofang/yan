@@ -37,6 +37,14 @@ impl Lower<'_, '_, '_> {
         if let Some(a) = self.unreflect(e) {
             return self.rhs_inner(&a, want);
         }
+        if let Some((f, _)) = self
+            .reflect
+            .iter()
+            .rev()
+            .find(|(f, _)| crate::reflect::read_of(e, f) == Some("ty"))
+        {
+            return unsupported(format!("`{f}.ty` in the body of a reflecting `#for`"));
+        }
         Ok(match &e.kind {
             K::Name(n) if self.stage.iter().any(|(m, _)| m == n) => {
                 let v = self
