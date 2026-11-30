@@ -1,8 +1,8 @@
 # 0154: `dbg` in any function, including pure ones
 
-- Status: draft
+- Status: accepted
 - Research: [What yan can take from Roc](../docs/research/2026-11-30-roc.md)
-- Rows: filled in when accepted
+- Rows: pending (#2405)
 
 ## Summary
 
@@ -34,9 +34,8 @@ Recommendation: option 1, spelled `dbg(x)` in Yan Agent, Yan and Yan Core. It is
 appears in no `uses`. It is visible at its call site, so law 4 is kept in spirit: the effect is named
 where it happens, and it is not program I/O.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D2: what it prints and where
 
 Recommendation:
@@ -54,9 +53,8 @@ Recommendation:
   split class does for `io` and `log` (7.1, 9.2), so captured test output stays deterministic. A
   cancelled branch's records are kept, unlike `io`, because they are for debugging the cancellation.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D3: determinism and the meaning of the program
 
 `dbg` returns its argument and nothing the program can read depends on its output, so results are
@@ -67,9 +65,8 @@ resolution. At stage 0, a `dbg` call reached during evaluation emits an info rec
 stream, and emits nothing when the stage-0 query result is cached, as Roc accepts for compile-time
 evaluation.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D4: release builds and published packages
 
 Recommendation: a `dbg` call in a release build is rejected with a new E code in E702's family, as
@@ -77,9 +74,8 @@ holes are with E702. `yan publish` rejects a package that contains one, since a 
 build would fail on it. `yan check --strict` reports it as a warning-denied lint so CI can keep it out
 of main. An `auto` fix (R292) removes the call and keeps its argument.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D5: Yan Agent
 
 Python has no `dbg`; models use `print`. Today a `print` in a function without `uses io` is E301, and
@@ -89,9 +85,8 @@ that the lenient reader only normalizes listed deviations. Recommendation: leave
 E301 on a `print` in a function without `io` a second `choice` fix, "use `dbg` instead", and measure
 with the R567 harness whether it reduces repair rounds before the row is numbered.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ## Evidence
 
 - Roc: `dbg` and `expect` allowed in pure code; output may be shown only at compile time or optimized

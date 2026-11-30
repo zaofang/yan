@@ -1,8 +1,8 @@
 # 0156: Platform packages: user-written platforms with an entry contract
 
-- Status: draft
+- Status: accepted
 - Research: [What yan can take from Roc](../docs/research/2026-11-30-roc.md)
-- Rows: filled in when accepted
+- Rows: pending (#2405)
 
 ## Summary
 
@@ -36,9 +36,8 @@ capabilities it was given, which section 7 already allows for any handler writte
 Recommendation: option 2. A foreign host that owns `main` (Roc's common case) keeps using 12.7 exports
 with `yan_world`; D5 lets such a host present itself as a platform to the app.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D2: the entry contract
 
 Recommendation: a platform package declares one trait marked `@entry` (spelling to be settled in the
@@ -50,9 +49,8 @@ platform, binds the handlers it chooses, and calls the entry methods. Type param
 let the app pick types the platform treats abstractly, as Roc's `requires { [Model : model] for ... }`
 does, through ordinary associated types (10).
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D3: ceilings and checking
 
 Recommendation: a platform package declares the capability set it exposes to applications, as a
@@ -63,9 +61,8 @@ shows both layers. A library package never names a platform, so libraries stay p
 `uses` exceed what the chosen platform exposes, that is E314 at the application, which is Roc's "caught
 at build time".
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D4: allocation and scheduling policy
 
 Roc lets the host supply `malloc` and `free`, so a web server can give each request an arena. In yan,
@@ -74,9 +71,8 @@ Recommendation: no new mechanism. A platform binds `alloc` and `sched` around ea
 already gives per-request arenas and per-frame budgets. The spec gains an example and a conformance case
 showing it.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D5: foreign hosts as platforms
 
 Recommendation: a platform package may consist of a C host plus a yan shim. The shim's `@export`
@@ -84,9 +80,8 @@ functions take the `yan_world *` (12.7), build the exposed handlers from its gra
 application's entry impl. The grants a `yan_world` carries stay the only host authority, as R672
 requires, and the package's ceiling must list every capability the world can grant.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ### D6: one platform per program, and tests
 
 Recommendation: a program has exactly one platform, as in Roc; a dependency graph that names two is an
@@ -94,9 +89,8 @@ error at the application. Tests of an application run under the test handler set
 impl called by a platform-supplied test driver (`@test_support`), so platform authors ship simulated
 hosts, for example a fixed-step game clock on `virtual` time.
 
-- Decision:
-- Row:
-
+- Decision: accepted as recommended (Antonio, "Accept all four", message `cmsg_01SJnkFw57Nxa3jfs4D1y1Qn5H6bfZij7oH2kYm5vaHXd1`, 2026-11-30)
+- Row: pending (#2405)
 ## Evidence and risks
 
 - Roc: platforms as the unit of I/O, sandboxing and memory policy; one platform per app; `requires`
@@ -107,7 +101,7 @@ hosts, for example a fixed-step game clock on `virtual` time.
   the default, and a platform package declares its base, so `yan audit` can always trace an app back to
   host authority.
 - Security review: D1 option 2 and D5 add no host constructor; the RFC 0026 reviewer should confirm
-  that a platform package cannot hand an application a handler stronger than its own grants.
+  that a platform package cannot hand an application a handler stronger than its own grants (#2406).
 
 ## Spec changes
 
