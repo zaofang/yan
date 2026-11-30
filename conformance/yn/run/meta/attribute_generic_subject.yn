@@ -14,7 +14,9 @@ shaped(d: DeclInfo) -> List[Decl] =
 
 shape(t: Type) -> str =
   match meta.info(t)
-    Record(info:) -> "record \(info.params.len()) \(info.fields.len()) \(info.fields[0].ty == info.params[0])"
+    Record(
+        info:,
+    ) -> "record \(info.params.len()) \(info.fields.len()) \(info.fields[0].ty == info.params[0])"
     Sum(info:) -> "sum \(info.params.len()) \(info.variants.len())"
     _ -> "other"
 
