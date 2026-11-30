@@ -9,7 +9,7 @@
 
 mod co;
 pub mod ffi;
-mod layout;
+pub mod layout;
 mod lower;
 mod mnemonic;
 mod parse;

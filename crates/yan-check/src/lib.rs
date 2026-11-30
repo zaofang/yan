@@ -88,7 +88,7 @@ fn generic_sends(
     for c in calls {
         for i in sends(&sent, c) {
             if let TArg::Type(t) = &c.targs[i]
-                && !auto_traits(&|n| g.components(n), t).send
+                && !auto_traits(&|n| g.decl(n), t).send
             {
                 diags.push(error(
                     file,
@@ -377,22 +377,13 @@ struct Globals<'m> {
     ctors: own::Ctors,
     /// Trait methods and extern functions: callable, but their types are not tracked yet.
     other_fns: HashSet<String>,
+    decls: HashMap<String, yan_core::facts::Decl>,
 }
 
 impl<'m> Globals<'m> {
-    /// A record's field types or a sum's variant payload types, for the auto traits (6.4).
-    fn components(&self, name: &str) -> Option<Vec<Type>> {
-        if let Some(r) = self.records.get(name) {
-            return Some(r.fields.iter().map(|f| f.ty.clone()).collect());
-        }
-        let s = self.sum_defs.get(name)?;
-        Some(
-            s.variants
-                .iter()
-                .flat_map(|v| v.fields.iter().flatten())
-                .map(|f| f.ty.clone())
-                .collect(),
-        )
+    /// A record's, sum's or newtype's declaration, for the structural facts (6.4).
+    fn decl(&self, name: &str) -> Option<yan_core::facts::Decl> {
+        self.decls.get(name).cloned()
     }
 
     fn new(m: &'m Module) -> Self {
@@ -412,6 +403,7 @@ impl<'m> Globals<'m> {
             obs: own::Observable::new(m),
             ctors: own::ctors(&m.items),
             other_fns: HashSet::new(),
+            decls: yan_core::facts::decls(&m.items),
         };
         for it in &m.items {
             let linear = it.attrs.iter().any(|a| a.name == "linear");
@@ -991,11 +983,11 @@ impl<'g, 'm> Cx<'g, 'm> {
         let unsync = b.unsync_closure
             || b.ty
                 .as_ref()
-                .is_some_and(|t| !auto_traits(&|n| g.components(n), t).sync);
+                .is_some_and(|t| !auto_traits(&|n| g.decl(n), t).sync);
         let send = !b.unsend_closure
             && b.ty
                 .as_ref()
-                .is_none_or(|t| auto_traits(&|n| g.components(n), t).send);
+                .is_none_or(|t| auto_traits(&|n| g.decl(n), t).send);
         for &(pid, branch) in &self.par.clone() {
             if inner.is_some_and(|(p, _)| p == pid) {
                 continue;
@@ -1647,7 +1639,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     return acc;
                 };
                 let g = self.g;
-                let t = b.ty.as_ref().map(|t| auto_traits(&|n| g.components(n), t));
+                let t = b.ty.as_ref().map(|t| auto_traits(&|n| g.decl(n), t));
                 (
                     acc.0 || b.unsend_closure || t.is_some_and(|t| !t.send),
                     acc.1 || b.unsync_closure || t.is_some_and(|t| !t.sync),

@@ -57,14 +57,10 @@ impl Lower<'_, '_, '_> {
                     "W811",
                     c.span,
                     &item,
-                    format!("`_` on the sum `{d}`; name each variant"),
+                    yan_diag::message("W811", &[("d", d)]),
                 );
             } else {
-                self.err(
-                    "E502",
-                    c.span,
-                    format!("`case _` on the sum `{d}`; name each variant"),
-                );
+                self.err("E502", c.span, yan_diag::message("E502", &[("d", d)]));
             }
         }
         let scalar = matches!(t, Ty::Int | Ty::Float | Ty::Str | Ty::Char | Ty::Fixed(_));
@@ -85,7 +81,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E503",
                 at,
-                format!("this `match` on `{t}` needs `case _`", t = self.ty_text(&t)),
+                yan_diag::message("E503", &[("t", &self.ty_text(&t).to_string())]),
             );
         }
         let mut seen_variants: Vec<&str> = Vec::new();
@@ -96,12 +92,8 @@ impl Lower<'_, '_, '_> {
             let empty = int_cov.as_ref().is_some_and(|(dead, _)| dead[i]);
             if closed || dup || empty {
                 let item = self.item.clone();
-                self.cx.warn(
-                    "W853",
-                    c.span,
-                    &item,
-                    "this arm can match no value left by the arms before it; remove it".to_owned(),
-                );
+                self.cx
+                    .warn("W853", c.span, &item, yan_diag::message("W853", &[]));
                 self.cx.fix_remove_block(
                     yan_diag::Applicability::Auto,
                     "remove the arm",
@@ -312,7 +304,7 @@ impl Lower<'_, '_, '_> {
                         .iter()
                         .find(|(v, _)| v == n)
                         .map(|(_, fs)| fs.iter().map(|f| (f.name.clone(), f.ty.clone())).collect()),
-                    (Ty::Data(r), _) if r == n && self.g.layout_bits.contains_key(r) => {
+                    (Ty::Data(r), _) if r == n && self.g.bits(r).is_some() => {
                         return unsupported(format!(
                             "a pattern on `@layout(bits)` record `{r}`; read its fields instead"
                         ));
@@ -357,7 +349,10 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E201",
                             at,
-                            format!("pattern `{n}` cannot match a `{ty}`", ty = self.ty_text(ty)),
+                            yan_diag::message(
+                                "E201.pattern_match",
+                                &[("n", n), ("ty", &self.ty_text(ty).to_string())],
+                            ),
                         );
                         (y::Pat::Wild, Vec::new())
                     }
@@ -376,7 +371,7 @@ impl Lower<'_, '_, '_> {
                                 self.err(
                                     "E203",
                                     at,
-                                    format!("`{n}` has no field for this pattern"),
+                                    yan_diag::message("E203.field_pattern", &[("n", n)]),
                                 );
                                 continue;
                             };
@@ -405,9 +400,9 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E201",
                         at,
-                        format!(
-                            "a tuple pattern cannot match a `{ty}`",
-                            ty = self.ty_text(ty)
+                        yan_diag::message(
+                            "E201.tuple_pattern_match",
+                            &[("ty", &self.ty_text(ty).to_string())],
                         ),
                     );
                     return Ok((y::Pat::Wild, Vec::new()));
@@ -416,10 +411,12 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E201",
                         at,
-                        format!(
-                            "a {}-tuple pattern cannot match a `{ty}`",
-                            ps.len(),
-                            ty = self.ty_text(ty)
+                        yan_diag::message(
+                            "E201.tuple_pattern_match_2",
+                            &[
+                                ("ps", &ps.len().to_string()),
+                                ("ty", &self.ty_text(ty).to_string()),
+                            ],
                         ),
                     );
                     return Ok((y::Pat::Wild, Vec::new()));

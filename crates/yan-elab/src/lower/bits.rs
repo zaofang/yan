@@ -31,14 +31,14 @@ impl Lower<'_, '_, '_> {
     /// The record name when `t` is a packed record.
     pub(super) fn bits_record(&self, t: &Ty) -> Option<String> {
         match t {
-            Ty::Data(r) if self.g.layout_bits.contains_key(r) => Some(r.clone()),
+            Ty::Data(r) if self.g.bits(r).is_some() => Some(r.clone()),
             _ => None,
         }
     }
 
     /// The container type, and the offset and type of field `f`.
     fn bits_slot(&mut self, r: &str, f: &str, at: Span) -> R<(Ty, u32, Ty)> {
-        let n = self.g.layout_bits[r];
+        let n = self.g.bits(r).expect("a bits record");
         let Some(c) = container(n) else {
             return unsupported(format!("`@layout(bits(u{n}))`"));
         };
@@ -124,7 +124,7 @@ impl Lower<'_, '_, '_> {
 
     /// `Record(f=v, ...)`: every field packed and or-ed, `vals` in declaration order.
     pub(super) fn bits_ctor(&mut self, r: &str, vals: Vec<Atom>, at: Span) -> R<Rhs> {
-        let n = self.g.layout_bits[r];
+        let n = self.g.bits(r).expect("a bits record");
         let Some(c) = container(n) else {
             return unsupported(format!("`@layout(bits(u{n}))`"));
         };

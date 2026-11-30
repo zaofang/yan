@@ -148,9 +148,9 @@ fn check_wire_names(owner: &str, fs: &[Field], at: Span, cx: &mut Cx) {
                 "E331",
                 at,
                 owner,
-                format!(
-                    "two fields of `{owner}` are written `{}` on the wire",
-                    f.wire_name()
+                yan_diag::message(
+                    "E331.two_fields_written",
+                    &[("owner", owner), ("wire_name", f.wire_name())],
                 ),
             );
         }
@@ -163,18 +163,47 @@ impl Globals {
         self.output_only.contains(t) || stdlib::STD.output_only.contains(t)
     }
 
-    /// A record's field types or a sum's variant payload types, for the auto traits (6.4).
-    pub(crate) fn components(&self, name: &str) -> Option<Vec<yan_core::ast::Type>> {
-        if let Some(fs) = self.records.get(name) {
-            return Some(fs.iter().map(|f| f.ty.core()).collect());
+    /// A record's or sum's declaration, for the structural facts (6.4, RFC 0083 D1).
+    pub(crate) fn decl(&self, name: &str) -> Option<yan_core::facts::Decl> {
+        use yan_core::facts::{Body, Decl};
+        let fields = |fs: &[Field]| fs.iter().map(|f| (f.name.clone(), f.ty.core())).collect();
+        let body = match (self.records.get(name), self.sums.get(name)) {
+            (Some(fs), _) => Body::Record(fields(fs)),
+            (_, Some(vs)) => Body::Sum(vs.iter().map(|(v, fs)| (v.clone(), fields(fs))).collect()),
+            _ => return None,
+        };
+        Some(Decl {
+            params: core_tparams(self, name),
+            body,
+            repr: self.layouts.get(name).copied(),
+        })
+    }
+
+    /// Records `name`'s `@layout`, when its arguments name one (E918 otherwise, at the check).
+    fn declare_layout(&mut self, name: &str, it: &j::Item) {
+        let r = it
+            .decorators
+            .iter()
+            .filter(|d| d.path == ["layout"])
+            .find_map(|d| decorators::repr(d.args.as_deref().unwrap_or_default()).ok());
+        if let Some(r) = r {
+            self.layouts.insert(name.to_owned(), r);
         }
-        let vs = self.sums.get(name)?;
-        Some(
-            vs.iter()
-                .flat_map(|(_, fs)| fs)
-                .map(|f| f.ty.core())
-                .collect(),
-        )
+    }
+
+    /// Whether `name` is `@layout(c)` (12.3).
+    pub(crate) fn is_layout_c(&self, name: &str) -> bool {
+        self.layouts
+            .get(name)
+            .is_some_and(|r| r.base == yan_core::facts::Base::C)
+    }
+
+    /// The `N` of a `@layout(bits(uN))` record (5.2).
+    pub(crate) fn bits(&self, name: &str) -> Option<u32> {
+        match self.layouts.get(name)?.base {
+            yan_core::facts::Base::Bits(n) => Some(n),
+            _ => None,
+        }
     }
 
     /// Register variant `v` of `sum`; a bare name of another sum becomes shared.
@@ -318,10 +347,8 @@ pub(crate) struct Globals {
     pub externs: HashMap<String, (bool, bool)>,
     /// Functions written `unsafe fn`: calls need `unsafe` (E903), no value use (E912) (RFC 0076).
     pub unsafe_fns: HashSet<String>,
-    /// Records marked `@layout(c)` (12.3).
-    pub layout_c: HashSet<String>,
-    /// Records marked `@layout(bits(uN))` (5.2).
-    pub layout_bits: HashMap<String, u32>,
+    /// The `@layout` of each record and sum that has one (5.2, RFC 0083 D5).
+    pub layouts: HashMap<String, yan_core::facts::Repr>,
     /// Records marked `@derive(Cli)`, with their `@help` texts (RFC 0019 D14).
     pub clis: HashMap<String, HashMap<String, String>>,
     /// Records and sums marked `@derive(Wire)` (17.4).
@@ -743,7 +770,10 @@ impl Globals {
                             "E200",
                             span,
                             "",
-                            format!("cannot find type `{n}`: {}", chan_names::CHANNEL_HINT),
+                            yan_diag::message(
+                                "E200.find_type",
+                                &[("n", n), ("chan_names", chan_names::CHANNEL_HINT)],
+                            ),
                         );
                         Ty::Err
                     }
@@ -753,7 +783,12 @@ impl Globals {
                         return unsupported(format!("type `{n}`"));
                     }
                     (n, _) => {
-                        cx.err("E200", span, "", format!("cannot find type `{n}`"));
+                        cx.err(
+                            "E200",
+                            span,
+                            "",
+                            yan_diag::message("E200.find_type_2", &[("n", n)]),
+                        );
                         Ty::Err
                     }
                 }
@@ -869,8 +904,7 @@ pub fn elaborate_pkg(
             "E023",
             at,
             "",
-            "this module holds foreign code and the root's `allow_ffi` does not name its package"
-                .into(),
+            yan_diag::message("E023.module_holds_foreign", &[]),
         );
     }
     let profile = manifest.as_ref().and_then(|p| p.profile.clone());
@@ -1099,6 +1133,13 @@ pub fn elaborate_pkg(
                         name: n.into(),
                         args: None,
                     })
+                    // 5.2: the layout facts of Core read it (RFC 0083 D5).
+                    .chain(
+                        matches!(it.kind, j::ItemKind::Record(_) | j::ItemKind::Type(_))
+                            .then(|| g.layouts.get(it.kind.name()))
+                            .flatten()
+                            .map(yan_core::facts::Repr::attr),
+                    )
                     .collect(),
                 kind: k,
                 span: it.span,
@@ -1198,6 +1239,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                         g.declare_variant(&v.name, &t.name);
                     }
                     g.sums.insert(t.name.clone(), Vec::new());
+                    g.declare_layout(&t.name, it);
                     if !t.tparams.is_empty() {
                         let ps = tparams(&t.tparams, None).map_err(|u| u.at(it.span))?;
                         g.declare_tparams(&t.name, ps, value_kinds(&t.tparams));
@@ -1216,23 +1258,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     let ps = tparams(&c.tparams, None).map_err(|u| u.at(it.span))?;
                     g.declare_tparams(&c.name, ps, value_kinds(&c.tparams));
                 }
-                let c_layout = |d: &j::Decorator| {
-                    d.path == ["layout"]
-                        && d.args.as_ref().is_some_and(|a| {
-                            matches!(&a[..], [j::Arg { kind: j::ArgKind::Expr(j::Expr { kind: j::ExprKind::Name(n), .. }), .. }] if n == "c")
-                        })
-                };
-                if it.decorators.iter().any(c_layout) {
-                    g.layout_c.insert(c.name.clone());
-                }
-                let bits_width = it
-                    .decorators
-                    .iter()
-                    .filter(|d| d.path == ["layout"])
-                    .find_map(|d| decorators::bits_container(d.args.as_deref()?));
-                if let Some(n) = bits_width {
-                    g.layout_bits.insert(c.name.clone(), n);
-                }
+                g.declare_layout(&c.name, it);
                 let cli = |d: &j::Decorator| {
                     d.path == ["derive"]
                         && d.args.as_deref().unwrap_or_default().iter().any(|a| {
@@ -1300,14 +1326,17 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 for (key, wire, at) in &w.names {
                     match fs.iter_mut().find(|f| f.name == *key) {
                         Some(f) if f.wire.is_none() => f.wire = Some(wire.clone()),
-                        Some(_) => {
-                            cx.err("E331", *at, &c.name, format!("`{key}` is renamed twice"))
-                        }
+                        Some(_) => cx.err(
+                            "E331",
+                            *at,
+                            &c.name,
+                            yan_diag::message("E331.renamed_twice", &[("key", key)]),
+                        ),
                         None => cx.err(
                             "E331",
                             *at,
                             &c.name,
-                            format!("`{}` has no field `{key}`", c.name),
+                            yan_diag::message("E331.field", &[("name", &c.name), ("key", key)]),
                         ),
                     }
                 }
@@ -1361,7 +1390,12 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                         };
                         cx.err("E331", *at, name, why);
                     } else if again {
-                        cx.err("E331", *at, name, format!("`{key}` is renamed twice"));
+                        cx.err(
+                            "E331",
+                            *at,
+                            name,
+                            yan_diag::message("E331.renamed_twice", &[("key", key)]),
+                        );
                     } else if variant {
                         g.variant_wire.insert(key.clone(), wire.clone());
                     } else {
@@ -1380,7 +1414,10 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                             "E331",
                             it.span,
                             name,
-                            format!("two variants of `{name}` are written `{w}` on the wire"),
+                            yan_diag::message(
+                                "E331.two_variants_written",
+                                &[("name", name), ("w", w)],
+                            ),
                         );
                     }
                     check_wire_names(v, fs, it.span, cx);
@@ -1403,7 +1440,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     "E250",
                     f.name_span,
                     &f.name,
-                    format!("`{}` is defined twice", f.name),
+                    yan_diag::message("E250", &[("name", &f.name)]),
                 );
                 if let Some(&at) = first.get(&f.name) {
                     cx.label(at, "first defined");
@@ -1415,7 +1452,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                         "E250",
                         f.name_span,
                         &f.name,
-                        format!("`{}` is defined twice", f.name),
+                        yan_diag::message("E250", &[("name", &f.name)]),
                     );
                     if let Some(&at) = first.get(&f.name) {
                         cx.label(at, "first defined");
@@ -1453,13 +1490,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 if let Some(at) = f.unsafe_at
                     && !outer
                 {
-                    cx.err(
-                        "E901",
-                        at,
-                        &f.name,
-                        "`unsafe fn` belongs in an ffi module, under the package's `ffi/` directory"
-                            .into(),
-                    );
+                    cx.err("E901", at, &f.name, yan_diag::message("E901", &[]));
                 }
                 let s = sig(g, f, cx);
                 cx.ffi = outer;
@@ -1554,7 +1585,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     "E220",
                     it.span,
                     &tr,
-                    format!("`{key}` already implements `{tr}`"),
+                    yan_diag::message("E220.already_implements", &[("key", &key), ("tr", &tr)]),
                 );
                 cx.label(at, "first implemented");
             } else {
@@ -1728,10 +1759,7 @@ fn sig_body(
                     "W805",
                     fail_span(cx.src, f.name_span),
                     &f.name,
-                    format!(
-                        "this error union has {} members; name it as a sum type",
-                        members.len()
-                    ),
+                    yan_diag::message("W805", &[("members", &members.len().to_string())]),
                 );
             }
             let fail = match members.len() {
@@ -1950,8 +1978,8 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             vis: it.vis,
             path: vec![c.name.clone()],
             tparams: core_tparams(g, &c.name),
-            fields: match g.layout_bits.get(&c.name) {
-                Some(&n) => vec![lower::bits::core_field(n)],
+            fields: match g.bits(&c.name) {
+                Some(n) => vec![lower::bits::core_field(n)],
                 None => core_fields(&g.records[&c.name])?,
             },
         }),
@@ -1994,12 +2022,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
         j::ItemKind::Lemma(f) => {
             let declared = matches!(&f.uses, Some(j::Uses::Caps(cs)) if !cs.is_empty());
             if declared {
-                cx.err(
-                    "E605",
-                    f.name_span,
-                    &f.name,
-                    "a lemma uses no capabilities; drop the `uses` clause".into(),
-                );
+                cx.err("E605", f.name_span, &f.name, yan_diag::message("E605", &[]));
             }
             let mut uses = Vec::new();
             if let Some(b) = f.body.as_ref().filter(|_| !declared) {
@@ -2019,7 +2042,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                         "E605",
                         at,
                         &f.name,
-                        format!("a lemma uses no capabilities, but this uses `{c}`"),
+                        yan_diag::message("E605.lemma_uses_capabilities", &[("c", &c)]),
                     );
                 }
             }
@@ -2034,7 +2057,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                         "W830",
                         f.name_span,
                         &f.name,
-                        format!("`{}` is pub and has no docstring", f.name),
+                        yan_diag::message("W830", &[("name", &f.name)]),
                     );
                 }
                 let has_ex = body.is_some_and(|b| {
@@ -2047,14 +2070,14 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                         "E601",
                         f.name_span,
                         &f.name,
-                        format!("`{}` is pub and has no `ex` line or test", f.name),
+                        yan_diag::message("E601", &[("name", &f.name)]),
                     );
                 } else if cx.yn && !has_ex {
                     cx.warn(
                         "W813",
                         f.name_span,
                         &f.name,
-                        format!("`{}` is pub and has no `ex` line", f.name),
+                        yan_diag::message("W813", &[("name", &f.name)]),
                     );
                 }
             }

@@ -2,6 +2,7 @@
 
 pub mod ast;
 pub mod auto_traits;
+pub mod facts;
 pub mod failing;
 pub mod hash;
 pub mod path;

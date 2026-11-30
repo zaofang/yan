@@ -128,6 +128,11 @@ The names are new and need rows in the names and projection tables (section 16) 
 
 - Decision: accepted as recommended (lead, 2026-11-17)
 - Row:
+- Amendment (L1, 2026-11-30, under the lead's standing approval of that date): the field is a
+  `str`, `offset_of(T, "field")`, not `.field`. A bare field name has no expression form on any
+  surface, and a `str` composes with `info(T).fields` at stage 0. A name that is not a field is
+  E203 where the call folds. `sys.getsizeof` is already E200 naming `size_of` (R1063), which stands
+  in for the N-code alias.
 
 ### D4: scalars and the target description
 

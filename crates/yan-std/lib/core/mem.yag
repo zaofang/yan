@@ -1,0 +1,15 @@
+"""Layout queries (5.2, RFC 0083 D3). Each is a stage-0 function, folded before any backend runs,
+so every backend gives the target's value. Legal for a type of portable or target layout; a type of
+default layout only in an ffi module or std (E914); never for a capability or `dyn` type (E915)."""
+
+@intrinsic
+@since("1.0")
+pub def size_of(t: Type, /) -> int: ...
+
+@intrinsic
+@since("1.0")
+pub def align_of(t: Type, /) -> int: ...
+
+@intrinsic
+@since("1.0")
+pub def offset_of(t: Type, field: str, /) -> int: ...

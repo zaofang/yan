@@ -78,7 +78,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E201",
                     xs[0].span,
-                    format!("`trunc_as` converts a `float`, not a `{from}`; use `wrap_as`, `sat_as` or `checked_as`"),
+                    yan_diag::message("E201.trunc_converts_float", &[("from", &from.to_string())]),
                 );
                 return Ok(err);
             }
@@ -98,7 +98,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E201",
                 xs[0].span,
-                format!("`try_as` converts an integer, not a `{from}`"),
+                yan_diag::message("E201.try_converts_integer", &[("from", &from.to_string())]),
             );
             return Ok(err);
         }
@@ -168,7 +168,10 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E201",
                 x.span,
-                format!("`{kind}` converts an integer, not a `{from}`"),
+                yan_diag::message(
+                    "E201.converts_integer",
+                    &[("kind", kind), ("from", &from.to_string())],
+                ),
             );
             return Ok(err);
         }

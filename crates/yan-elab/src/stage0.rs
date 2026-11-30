@@ -73,12 +73,7 @@ pub(crate) fn constant(
         span: at,
     });
     if cx.untrusted {
-        cx.err(
-            "E261",
-            at,
-            name,
-            "stage 0 has no budget in a repository that is not trusted; run `yan trust`".into(),
-        );
+        cx.err("E261", at, name, yan_diag::message("E261", &[]));
         return Ok(None);
     }
     let (std_fns, std_records) = (&g.std_fns, &g.std_records);
@@ -104,6 +99,13 @@ pub(crate) fn constant(
             "E262",
             format!("{what} cannot cross into run time; only data is materialized"),
         ),
+        // A layout query with no answer (RFC 0083 D3).
+        Err(Stop::Panic(p)) if p.kind == yan_interp::LAYOUT_DEFAULT && (cx.ffi || cx.std) => {
+            return unsupported(format!("at stage 0: {} (byte layout L2)", p.message));
+        }
+        Err(Stop::Panic(p)) if p.kind == yan_interp::LAYOUT_DEFAULT => ("E914", p.message),
+        Err(Stop::Panic(p)) if p.kind == yan_interp::NO_LAYOUT => ("E915", p.message),
+        Err(Stop::Panic(p)) if p.kind == yan_interp::NO_FIELD => ("E203", p.message),
         Err(Stop::Panic(p)) => (
             "E260",
             format!("stage-0 evaluation panicked: {}: {}", p.kind, p.message),
@@ -182,7 +184,7 @@ fn embed(name: &str, args: &[j::Arg], cx: &mut Cx) -> R<Option<y::ConstVal>> {
             "E267",
             *span,
             name,
-            format!("`{value}` is outside the package root"),
+            yan_diag::message("E267", &[("value", value)]),
         );
         return Ok(None);
     }
