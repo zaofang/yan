@@ -10,6 +10,7 @@ pub class Annotation:
 pub class Layout:
     pub size: int
     pub align: int
+    pub offsets: list[int]
 
 @since("1.0")
 pub type Vis = Private() | Pkg() | Pub()

@@ -197,7 +197,8 @@ Each stage is one PR set with its conformance cases; rows and codes are numbered
    `examples/`, `selfhost/` and `conformance/`, reported on #1968), then the migration of those sources,
    then the error. Existing cases that break are edited in a lead-owned PR.
 2. D3, D4, D5: `info` takes its access module; `hidden`; `vis`.
-3. D6: lower `x.(f)` in Yan and Yan Core, E264 symbol, removal of the `spec/code-map.toml` entry, pass and
+3. D6: lower `x.(f)` in Yan (Yan Core has no spelling of it: elaboration rewrites it to `x.name` first, decided
+   2026-11-30 on #2082), E264 symbol, removal of the `spec/code-map.toml` entry, pass and
    fail cases on interpreter and native.
 
 ## Spec changes

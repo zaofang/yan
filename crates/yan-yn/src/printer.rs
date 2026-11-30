@@ -179,7 +179,8 @@ impl Printer {
                     format!("[{}]", comma(&d.trait_args, type_))
                 };
                 self.line(&format!(
-                    "{pub_}{unsafe_}impl {}{targs} for {}",
+                    "{pub_}{unsafe_}impl{} {}{targs} for {}",
+                    tparams(&d.tparams),
                     d.trait_path.join("."),
                     type_(&d.for_type)
                 ));

@@ -1,5 +1,14 @@
 use super::*;
 
+/// A call of a local function value: its code address, the arguments with its environment
+/// first, their slot types and its result shape.
+pub(super) struct ClosureCall {
+    pub code: Operand,
+    pub args: Vec<Operand>,
+    pub params: Vec<Ty>,
+    pub ret: Shape,
+}
+
 impl<'a, 'm> Fn<'a, 'm> {
     /// The `fs` handler a call is made through; an unbound one is the ambient real file system (0).
     fn fs_handler(&self, c: &y::Call) -> Operand {
@@ -10,6 +19,38 @@ impl<'a, 'm> Fn<'a, 'm> {
             Some(v) => Self::ops(v)[0].clone(),
             None => Operand::Int(0),
         }
+    }
+
+    pub(super) fn closure_call(&mut self, c: &y::Call) -> R<Option<ClosureCall>> {
+        let (
+            [n],
+            Some(Var {
+                shape: Shape::Fn(ps, ret),
+                locals,
+            }),
+        ) = (
+            c.path.as_slice(),
+            self.names.get(&c.path.join(".")).cloned(),
+        )
+        else {
+            return Ok(None);
+        };
+        let args = Self::value_args(c)?;
+        if args.len() != ps.len() {
+            return unsupported(format!("call of `{n}` with these arguments"));
+        }
+        let mut ops = vec![Operand::Local(locals[1])];
+        let mut tys = vec![Ty::Ptr];
+        for ((_, a), s) in args.into_iter().zip(&ps) {
+            ops.extend(self.atom(a, s)?);
+            tys.extend(s.tys());
+        }
+        Ok(Some(ClosureCall {
+            code: Operand::Local(locals[0]),
+            args: ops,
+            params: tys,
+            ret: *ret,
+        }))
     }
 
     pub(super) fn call(&mut self, c: &y::Call, dst: Option<Var>) -> R<()> {
@@ -24,35 +65,22 @@ impl<'a, 'm> Fn<'a, 'm> {
             self.emit(Inst::Call { dst: d, func, args });
             return Ok(());
         }
-        if let (
-            [n],
-            Some(Var {
-                shape: Shape::Fn(ps, ret),
-                locals,
-            }),
-        ) = (
-            c.path.as_slice(),
-            self.names.get(&c.path.join(".")).cloned(),
-        ) {
-            let args = Self::value_args(c)?;
-            if args.len() != ps.len() {
-                return unsupported(format!("call of `{n}` with these arguments"));
-            }
-            let mut ops = vec![Operand::Local(locals[1])];
-            let mut tys = vec![Ty::Ptr];
-            for ((_, a), s) in args.into_iter().zip(&ps) {
-                ops.extend(self.atom(a, s)?);
-                tys.extend(s.tys());
-            }
+        if let Some(ClosureCall {
+            code,
+            args,
+            params,
+            ret,
+        }) = self.closure_call(c)?
+        {
             let d = match dst {
                 Some(v) => v.locals,
-                None => self.var((*ret).clone()).locals,
+                None => self.var(ret.clone()).locals,
             };
             self.emit(Inst::CallIndirect {
                 dst: d,
-                code: Operand::Local(locals[0]),
-                args: ops,
-                params: tys,
+                code,
+                args,
+                params,
                 ret: ret.tys(),
             });
             return Ok(());

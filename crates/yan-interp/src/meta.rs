@@ -4,11 +4,14 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use yan_core::ast::*;
+use yan_core::subst;
+use yan_core::target::Target;
 use yan_std::registry::{
     Id,
     id::{
-        STD_META_CONST_ITEM, STD_META_DERIVED_IMPL, STD_META_IMPLEMENTS, STD_META_INFO,
-        STD_META_NEWTYPE, STD_META_RECORD_TYPE, STD_META_SUM_TYPE, STD_META_TYPE_ITEM,
+        STD_MEM_ALIGN_OF, STD_MEM_OFFSET_OF, STD_MEM_SIZE_OF, STD_META_CONST_ITEM,
+        STD_META_DERIVED_IMPL, STD_META_IMPLEMENTS, STD_META_INFO, STD_META_NEWTYPE,
+        STD_META_RECORD_TYPE, STD_META_SUM_TYPE, STD_META_TYPE_ITEM,
     },
 };
 
@@ -20,7 +23,16 @@ use crate::{R, Value, panic_with, unsupported};
 /// `reified_in` is the item whose reifier call declared `record`, for a reified one.
 pub type Access<'a> = dyn Fn(&str, &str, Option<&str>, Vis) -> bool + Sync + 'a;
 
+/// The panic kinds of a layout query with no answer, which the elaborator reports as E914, E915
+/// and E203 (RFC 0083 D3).
+pub const LAYOUT_DEFAULT: &str = "layout_default";
+pub const NO_LAYOUT: &str = "no_layout";
+pub const NO_FIELD: &str = "no_field";
+
 pub(super) static BINDS: &[(Id, Bind)] = &[
+    (STD_MEM_SIZE_OF, Bind::Plain(|a| mem(a, |l| l.size))),
+    (STD_MEM_ALIGN_OF, Bind::Plain(|a| mem(a, |l| l.align))),
+    (STD_MEM_OFFSET_OF, Bind::Plain(offset_of)),
     (
         STD_META_INFO,
         Bind::Site(|vm, item, a| info(vm.access, item, a)),
@@ -62,8 +74,8 @@ pub(crate) struct Types {
     /// The parameters of the declaration this run reflects on (RFC 0107 D3). A run has one such
     /// declaration, so a parameter's name stands for its declaration and position.
     params: Vec<TParam>,
-    /// The `impl` items of the module: trait path and implementing type.
-    impls: Vec<(Path, Type)>,
+    /// The `impl` items of the module: trait path, the impl's parameters and its for-type.
+    impls: Vec<(Path, Vec<TParam>, Type)>,
 }
 
 impl Types {
@@ -94,7 +106,8 @@ impl Types {
     }
 
     /// `ty` is declared in this module and implements trait `tr`, by an `impl` or a `@derive`;
-    /// `None` for a type this module does not declare.
+    /// `None` for a type this module does not declare, or when a bound of the matching impl asks
+    /// that of such a type.
     fn conforms(&self, ty: &Type, tr: &[Name]) -> Option<bool> {
         let Type::Named(n) = ty else { return None };
         let (attrs, _) = self.decls.get(&n.path.join("."))?;
@@ -104,7 +117,34 @@ impl Types {
                     |x| matches!(&x.value, ConstVal::Path { path, fields: None } if path == tr),
                 )
         });
-        Some(derived || self.impls.iter().any(|(t, f)| t == tr && f == ty))
+        if derived {
+            return Some(true);
+        }
+        // One impl whose for-type matches, and its bounds hold for the matched arguments
+        // (10.2, RFC 0114).
+        for (_, ps, f) in self.impls.iter().filter(|(t, ..)| t == tr) {
+            let mut env = subst::Env::new();
+            if !subst::matches(f, ty, ps, &mut env) {
+                continue;
+            }
+            for p in ps {
+                let Some(TArg::Type(a)) = env.get(&p.name) else {
+                    continue;
+                };
+                for b in &p.bounds {
+                    let written = || {
+                        self.impls
+                            .iter()
+                            .any(|(t, ps, f)| t == b && ps.is_empty() && f == a)
+                    };
+                    if !self.conforms(a, b).or_else(|| written().then_some(true))? {
+                        return Some(false);
+                    }
+                }
+            }
+            return Some(true);
+        }
+        Some(false)
     }
 
     /// The parameter `ty` is a handle to.
@@ -115,6 +155,28 @@ impl Types {
                 _ => None,
             },
             _ => None,
+        }
+    }
+
+    /// The declaration of `name` as the layout facts read it (RFC 0083 D1).
+    fn decl(&self, name: &str) -> Option<yan_core::facts::Decl> {
+        let (attrs, kind) = self.decls.get(name)?;
+        yan_core::facts::decl(attrs, kind).map(|(_, d)| d)
+    }
+
+    /// The fixed layout of `ty` (5.2), or the panic that stops stage 0 for a type without one.
+    fn layout(&self, ty: &Type) -> R<yan_mir::layout::Layout> {
+        use yan_mir::layout::NoLayout;
+        let text = yan_core::type_text(ty);
+        match yan_mir::layout::fixed(&|n| self.decl(n), Target::host(), ty) {
+            Ok(l) => Ok(l),
+            Err(NoLayout::Default) => panic_with(
+                LAYOUT_DEFAULT,
+                format!("`{text}` has default layout, which only an ffi module or std may observe"),
+            ),
+            Err(NoLayout::None) => {
+                panic_with(NO_LAYOUT, format!("`{text}` has no layout to ask for"))
+            }
         }
     }
 
@@ -155,7 +217,9 @@ impl Types {
             .items
             .iter()
             .filter_map(|it| match &it.kind {
-                ItemKind::Impl(i) => Some((i.trait_.path.clone(), i.for_ty.clone())),
+                ItemKind::Impl(i) => {
+                    Some((i.trait_.path.clone(), i.tparams.clone(), i.for_ty.clone()))
+                }
                 _ => None,
             })
             .collect();
@@ -187,6 +251,49 @@ pub(crate) fn handle(ty: Type, types: &Rc<Types>) -> Value {
         ty,
         types: types.clone(),
     }))
+}
+
+/// `core.mem.size_of` and `align_of` of a `Type` value; a written type folds before it runs.
+fn mem(args: &[Value], get: fn(&yan_mir::layout::Layout) -> u64) -> R<Value> {
+    let [Value::Type(h)] = args else {
+        return unsupported("`core.mem` without a type");
+    };
+    Ok(Value::Int(get(&h.types.layout(&h.ty)?).into()))
+}
+
+fn offset_of(args: &mut [Value]) -> R<Value> {
+    let [Value::Type(h), Value::Str(f)] = args else {
+        return unsupported("`core.mem.offset_of` without a type and a field name");
+    };
+    let l = h.types.layout(&h.ty)?;
+    let text = yan_core::type_text(&h.ty);
+    let names = match h.types.decl(&path_of(&h.ty)).map(|d| d.body) {
+        Some(yan_core::facts::Body::Record(fs)) if !l.offsets.is_empty() => fs,
+        _ => Vec::new(),
+    };
+    match names.iter().position(|(n, _)| **n == **f) {
+        Some(k) => Ok(Value::Int(l.offsets[k].into())),
+        None => panic_with(NO_FIELD, format!("`{text}` has no field `{f}`")),
+    }
+}
+
+/// `info(t).layout` (17.3): the fixed layout of `ty`, or `None` for default layout (RFC 0083 D3).
+fn layout_info(ty: &Type, types: &Types) -> Value {
+    match types.layout(ty) {
+        Ok(l) => {
+            let offsets = l.offsets.iter().map(|&o| Value::Int(o.into())).collect();
+            let l = data(
+                "Layout",
+                vec![
+                    ("size", Value::Int(l.size.into())),
+                    ("align", Value::Int(l.align.into())),
+                    ("offsets", Value::List(offsets)),
+                ],
+            );
+            data("Some", vec![("value", l)])
+        }
+        Err(_) => data("None", Vec::new()),
+    }
 }
 
 fn data(name: &str, fields: Vec<(&str, Value)>) -> Value {
@@ -456,10 +563,17 @@ fn declared(
         )
     };
     let wrap = |variant: &str, record: &str, fs| data(variant, vec![("info", data(record, fs))]);
+    let applied = || {
+        Type::Named(Named {
+            path: name.split('.').map(Into::into).collect(),
+            args: args.to_vec(),
+        })
+    };
     let marked = attrs.iter().any(|a| a.name == "newtype");
+    // `layout` is reported as `info.layout`, not as an annotation.
     let attrs: Vec<Attr> = attrs
         .iter()
-        .filter(|a| a.name != "newtype")
+        .filter(|a| a.name != "newtype" && a.name != "layout")
         .cloned()
         .collect();
     let attrs = attrs.as_slice();
@@ -490,8 +604,7 @@ fn declared(
                     ("params", params()),
                     ("fields", fields(&r.tparams, &seen)),
                     ("annotations", annotations(attrs)),
-                    // Absent for default layout (RFC 0083 D3); `@layout` types report theirs from L1.
-                    ("layout", data("None", Vec::new())),
+                    ("layout", layout_info(&applied(), types)),
                     ("hidden", Value::Int((r.fields.len() - seen.len()) as i128)),
                 ],
             )
@@ -526,7 +639,7 @@ fn declared(
                     ),
                 ),
                 ("annotations", annotations(attrs)),
-                ("layout", data("None", Vec::new())),
+                ("layout", layout_info(&applied(), types)),
             ],
         ),
         ItemKind::Newtype(n) => wrap(
@@ -955,4 +1068,12 @@ pub(crate) fn decls(v: &Value) -> Option<Vec<crate::DeclOut>> {
             })
             .collect(),
     )
+}
+
+/// The declared path a named type instantiates.
+fn path_of(t: &yan_core::ast::Type) -> String {
+    match t {
+        yan_core::ast::Type::Named(n) => n.path.join("."),
+        _ => String::new(),
+    }
 }

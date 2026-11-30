@@ -298,7 +298,11 @@ impl Lower<'_, '_, '_> {
                 None => return Ok(None),
             },
         };
-        self.err("E200", at, format!("cannot find function `{n}`: {msg}"));
+        self.err(
+            "E200",
+            at,
+            yan_diag::message("E200.find_function", &[("n", n), ("msg", msg)]),
+        );
         Ok(Some((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)))
     }
 
@@ -310,7 +314,11 @@ impl Lower<'_, '_, '_> {
         let Some(h) = hint(m) else {
             return false;
         };
-        self.err("E200", at, format!("`sys.{m}` cannot be found: {h}"));
+        self.err(
+            "E200",
+            at,
+            yan_diag::message("E200.sys_found", &[("m", m), ("h", h)]),
+        );
         true
     }
 }

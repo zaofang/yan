@@ -67,13 +67,18 @@ pub(crate) fn check(g: &Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             j::ItemKind::Trait(t) => {
                 for s in g.supers.get(&t.name).into_iter().flatten() {
                     if !g.traits.contains_key(s) && !decorators::DERIVABLE.contains(&s.as_str()) {
-                        cx.err("E200", it.span, &t.name, format!("unresolved trait `{s}`"));
+                        cx.err(
+                            "E200",
+                            it.span,
+                            &t.name,
+                            yan_diag::message("E200.unresolved_trait", &[("s", s)]),
+                        );
                     } else if g.implies(s, &t.name) {
                         cx.err(
                             "E297",
                             it.span,
                             &t.name,
-                            format!("`{}` is its own supertrait, through `{s}`", t.name),
+                            yan_diag::message("E297", &[("name", &t.name), ("s", s)]),
                         );
                     }
                 }
@@ -84,13 +89,21 @@ pub(crate) fn check(g: &Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 if supers.is_empty() {
                     continue;
                 }
-                let for_ty = g.ty(&i.for_ty, cx, it.span)?;
-                for s in supers.iter().filter(|s| !g.implements(&for_ty, s, &[])) {
+                let (for_ty, scope) = match g.generic_head(it.span) {
+                    Some((t, scope)) => (t.clone(), scope),
+                    None if i.tparams.is_empty() => (g.ty(&i.for_ty, cx, it.span)?, &[][..]),
+                    // Refused when it was collected.
+                    None => continue,
+                };
+                for s in supers.iter().filter(|s| !g.implements(&for_ty, s, scope)) {
                     cx.err(
                         "E296",
                         it.span,
                         &tr,
-                        format!("`{for_ty}` implements `{tr}` without its supertrait `{s}`"),
+                        yan_diag::message(
+                            "E296",
+                            &[("for_ty", &for_ty.to_string()), ("tr", &tr), ("s", s)],
+                        ),
                     );
                 }
             }
@@ -116,7 +129,14 @@ pub(crate) fn check(g: &Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                                 "E296",
                                 a.span,
                                 name,
-                                format!("`{name}` implements `{tr}` without its supertrait `{s}`"),
+                                yan_diag::message(
+                                    "E296.implements_without_supertrait",
+                                    &[
+                                        ("name", name),
+                                        ("tr", &tr.to_string()),
+                                        ("s", &s.to_string()),
+                                    ],
+                                ),
                             );
                         }
                     }

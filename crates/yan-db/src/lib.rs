@@ -170,7 +170,12 @@ impl Database {
             let fresh: Vec<PathBuf> = packages[before..]
                 .iter()
                 .flat_map(|p| p.modules.iter())
-                .filter(|m| matches!(m.root, layout::Root::Src | layout::Root::Tests))
+                .filter(|m| {
+                    matches!(
+                        m.root,
+                        layout::Root::Src | layout::Root::Ffi | layout::Root::Tests
+                    )
+                })
                 .map(|m| m.file.clone())
                 .collect();
             graph.set_packages(self).to(packages);
@@ -366,9 +371,17 @@ fn elaborate(db: &dyn Db, file: SourceFile, m: &yan_hir::Module, diags: Vec<Diag
     let own = layout::locate(packages, path)
         .filter(|l| l.root.is_package_code())
         .map(|l| l.module.join("."));
+    let ffi: Vec<String> = pkg
+        .map(ffi_modules)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(n, _)| n)
+        .filter(|n| modules.iter().any(|(m, _)| m == n))
+        .collect();
     let env = own.map(|this| yan_elab::PackageEnv {
         this,
         modules: modules.iter().map(|(n, _)| n.clone()).collect(),
+        ffi,
         deps: deps
             .iter()
             .map(|(local, mods)| yan_elab::DepScope {
@@ -505,6 +518,15 @@ fn source_modules(p: &Package) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
+/// The modules of the package's `ffi/` root as (dotted path, file): `ffi.c` for `ffi/c.yn`.
+fn ffi_modules(p: &Package) -> Vec<(String, PathBuf)> {
+    p.modules
+        .iter()
+        .filter(|m| m.root == Root::Ffi)
+        .map(|m| (m.path.join("."), m.file.clone()))
+        .collect()
+}
+
 /// The dependencies `pkg` reaches by local name from the file at `path`, each with its modules
 /// as (path relative to its own root, file). Dev dependencies are visible outside `src/` only
 /// (R636). A dependency the lock does not resolve to a package on disk is absent.
@@ -541,11 +563,14 @@ fn dependency_scopes(
 /// dependency's local name (`http` for its `lib`, `http.client` for its `client`).
 fn visible_modules(packages: &[Package], pkg: &Package, path: &Path) -> Vec<(String, PathBuf)> {
     let root = layout::locate(packages, path).map(|l| l.root);
-    // A black-box file reaches the package only through its local name (D8).
+    // A black-box file reaches the package only through its local name (D8). Its own code also
+    // names the package's `ffi` modules, as `ffi.c` (R1064); a dependent never does.
     let mut all = if root.is_some_and(Root::is_black_box) {
         Vec::new()
     } else {
-        source_modules(pkg)
+        let mut own = source_modules(pkg);
+        own.extend(ffi_modules(pkg));
+        own
     };
     if root == Some(Root::Tests) {
         all.extend(

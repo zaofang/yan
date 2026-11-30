@@ -11,7 +11,7 @@ impl Fn<'_, '_> {
         let Some(ext) = self.types.externs.get(&name) else {
             return Ok(false);
         };
-        let ext = ext.clone()?;
+        let ext = ext.clone().map_err(|m| format!("{m} in native code"))?;
         let args = Self::value_args(c)?;
         if args.len() != ext.params.len() {
             return unsupported(format!("call of `{name}` with these arguments"));
@@ -34,7 +34,7 @@ impl Fn<'_, '_> {
             }
         }
         let link = self.lit(&ext.link);
-        let sym = self.lit(&name);
+        let sym = self.lit(&ext.symbol);
         let kind = yan_rt::ffi::kind_word(ext.kind(), ext.cstr_mask());
         let mut ops = vec![link, sym, Operand::Int(kind.into())];
         ops.extend(ints);

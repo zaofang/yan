@@ -42,11 +42,29 @@ pub(crate) fn c_scalar(name: &str) -> Option<Ty> {
 fn is_c(g: &Globals, t: &Ty) -> bool {
     match t {
         Ty::Int | Ty::Float | Ty::Fixed(_) | Ty::Bool | Ty::Unit | Ty::Err => true,
+        Ty::Foreign("View" | "MutView", ts) => ts.iter().all(|t| is_c_elem(g, t)),
         Ty::Foreign(..) => true,
         Ty::Fn(_, ps, r) => ps.iter().all(|p| is_c(g, p)) && is_c(g, r),
         Ty::Option(t) => matches!(**t, Ty::Fn(..) | Ty::Foreign("Ptr" | "Owned", _)),
-        Ty::Data(n) => g.layout_c.contains(n),
+        Ty::Data(n) => g.is_layout_c(n),
         _ => false,
+    }
+}
+
+/// The element of a `View` or `MutView` that crosses (12.5): it lies in a C array, so it is a C
+/// value type, not `c_void`, a callback or another view (12.3, E904).
+fn is_c_elem(g: &Globals, t: &Ty) -> bool {
+    !matches!(
+        t,
+        Ty::Unit | Ty::Fn(..) | Ty::Foreign("View" | "MutView", _)
+    ) && is_c(g, t)
+}
+
+/// Why the parameter type `t` cannot cross an extern signature (E904).
+fn not_c(t: &Ty) -> String {
+    match t {
+        Ty::Foreign(v @ ("View" | "MutView"), _) => yan_diag::message("E904.view", &[("v", v)]),
+        _ => yan_diag::message("E904", &[("t", &t.to_string())]),
     }
 }
 
@@ -102,16 +120,11 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
             "E913",
             at,
             &x.lib,
-            format!("library `{}` is named like a built-in capability", x.lib),
+            yan_diag::message("E913", &[("lib", &x.lib)]),
         );
     }
     if !cx.ffi {
-        cx.err(
-            "E902",
-            at,
-            &x.lib,
-            "extern blocks belong in an ffi module, under the package's `ffi/` directory".into(),
-        );
+        cx.err("E902", at, &x.lib, yan_diag::message("E902", &[]));
     }
     for xi in &x.items {
         let j::XItem::Fn {
@@ -132,19 +145,14 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
                 "E906",
                 *name_span,
                 name,
-                format!("`{name}` returns twice and cannot be declared"),
+                yan_diag::message("E906", &[("name", name)]),
             );
         }
         let mut ps = Vec::new();
         for p in params {
             let t = g.ty(&p.ty, cx, p.ty_span)?;
             if !is_c(g, &t) {
-                cx.err(
-                    "E904",
-                    p.ty_span,
-                    name,
-                    format!("`{t}` is not a C type; use `@layout(c)` or a `core.ffi` type"),
-                );
+                cx.err("E904", p.ty_span, name, not_c(&t));
             }
             ps.push(P {
                 name: p.name.clone(),
@@ -163,7 +171,12 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
             Some((t, sp)) => {
                 let t = g.ty(t, cx, *sp)?;
                 if !is_c(g, &t) {
-                    cx.err("E904", *sp, name, format!("`{t}` is not a C type"));
+                    cx.err(
+                        "E904",
+                        *sp,
+                        name,
+                        yan_diag::message("E904.c_type", &[("t", &t.to_string())]),
+                    );
                 }
                 t
             }
@@ -276,7 +289,7 @@ pub(crate) fn export(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<()> {
             "E907",
             f.name_span,
             &f.name,
-            format!("`{}` is exported and must be `pub`", f.name),
+            yan_diag::message("E907", &[("name", &f.name)]),
         );
     }
     let sig = &g.fns[&f.name];
@@ -287,7 +300,7 @@ pub(crate) fn export(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<()> {
                 "E907",
                 at,
                 &f.name,
-                format!("`{}` is not a C profile type", cx.text(at)),
+                yan_diag::message("E907.c_profile_type", &[("text", cx.text(at))]),
             );
         }
     }
@@ -296,7 +309,7 @@ pub(crate) fn export(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<()> {
             "E907",
             f.name_span,
             &f.name,
-            format!("the result `{}` is not a C profile type", sig.ret),
+            yan_diag::message("E907.result_c_profile", &[("ret", &sig.ret.to_string())]),
         );
     }
     Ok(())
@@ -363,4 +376,37 @@ pub(crate) fn register_ok(class: bool, name: &str) -> bool {
             .iter()
             .any(|p| numbered(p, 0..32, &[""]))
         || numbered("k", 0..8, &[""])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn view(v: &'static str, t: Ty) -> Ty {
+        Ty::Foreign(v, vec![t])
+    }
+
+    /// A view's element lies in a C array, so it must be a C value (12.3, 12.5, E904).
+    #[test]
+    fn a_view_crosses_only_with_a_c_value_element() {
+        let g = Globals::default();
+        let handle = Ty::Foreign("Ptr", vec![Ty::Unit]);
+        for ok in [Ty::Fixed("i32"), Ty::Int, Ty::Float, handle] {
+            assert!(is_c(&g, &view("View", ok.clone())), "{ok}");
+            assert!(is_c(&g, &view("MutView", ok.clone())), "{ok}");
+        }
+        let callback = Ty::Fn(false, vec![Ty::Int], Box::new(Ty::Int));
+        let nested = view("View", Ty::Fixed("u8"));
+        for bad in [
+            Ty::Str,
+            Ty::Unit,
+            callback,
+            nested,
+            Ty::List(Box::new(Ty::Int)),
+        ] {
+            assert!(!is_c(&g, &view("View", bad.clone())), "{bad}");
+            assert!(!is_c(&g, &view("MutView", bad.clone())), "{bad}");
+        }
+        assert!(not_c(&view("MutView", Ty::Str)).starts_with("a `MutView` crosses"));
+    }
 }

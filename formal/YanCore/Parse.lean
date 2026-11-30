@@ -327,8 +327,8 @@ partial def stmt : P Stmt := do
   match ← peek with
   | some (.ident "let") | some (.ident "var") =>
     let m := (← next) == Tok.ident "var"
-    let p ← pat; sym ":"; let _ ← ty; sym "="
-    return .let_ m p (← rhs)
+    let p ← pat; sym ":"; let t ← ty; sym "="
+    return .let_ m p t (← rhs)
   | some (.ident "if") =>
     advance
     let c ← atom; let t ← block
@@ -359,7 +359,7 @@ partial def stmt : P Stmt := do
   | some (.ident "jp") =>
     advance
     let n ← ident; sym "("
-    let ps ← sepBy ")" (do let _ ← conv; let x ← ident; sym ":"; let _ ← ty; return x)
+    let ps ← sepBy ")" (do let _ ← conv; let x ← ident; sym ":"; return (x, ← ty))
     return .jp n ps (← block)
   | some (.ident "jump") =>
     advance
@@ -401,17 +401,31 @@ def param : P Param := do
   let n ← ident; sym ":"
   return ⟨c, n, ← ty, false⟩
 
+def fields : P (List (String × Ty)) := do
+  sym "{"
+  sepBy "}" (do
+    let _ ← eatKw "pub"
+    let f ← ident; sym ":"; let t ← ty
+    if ← eatSym "=" then let _ ← literal
+    return (f, t))
+
+/-- The failure types after `fail`: `A | B | ...`. -/
+partial def failTys : P (List Ty) := do
+  let t ← ty
+  if ← eatSym "|" then return t :: (← failTys)
+  return [t]
+
 def fnItem : P Fn := do
   let name ← path
   if ← isSym "[" then skipGroup
   sym "("
   let ps ← sepBy ")" param
   sym "->"
-  let _ ← ty
+  let ret ← ty
   if ← eatKw "from" then
     let _ ← ident
     while ← eatSym "," do let _ ← ident
-  if ← eatKw "fail" then let _ ← ty.failTy
+  let fails ← if ← eatKw "fail" then failTys else pure []
   let mut req := #[]
   let mut ens := #[]
   let mut dec := false
@@ -430,16 +444,8 @@ def fnItem : P Fn := do
   let b ← block
   let toks ← read
   let inv := (toks.extract start (← get)).any (·.tok == .ident "invariant")
-  return { name, params := ps, requires := req.toList, ensures := ens.toList, body := b,
+  return { name, params := ps, ret, fails, requires := req.toList, ensures := ens.toList, body := b,
            decreases := dec, contractual := ex || inv }
-
-def fields : P (List String) := do
-  sym "{"
-  sepBy "}" (do
-    let _ ← eatKw "pub"
-    let f ← ident; sym ":"; let _ ← ty
-    if ← eatSym "=" then let _ ← literal
-    return f)
 
 def moduleP : P Module := do
   kw "module"
@@ -455,15 +461,15 @@ def moduleP : P Module := do
     | .ident "record" =>
       let n ← path
       if ← isSym "[" then skipGroup
-      shapes := shapes.push ⟨n, ← fields⟩
+      shapes := shapes.push { name := n, fields := ← fields }
     | .ident "sum" =>
-      let _ ← path
+      let s ← path
       if ← isSym "[" then skipGroup
       sym "{"
       let vs ← sepBy "}" (do
         let v ← ident
         let fs ← if ← isSym "{" then fields else pure []
-        return (⟨v, fs⟩ : Shape))
+        return ({ name := v, fields := fs, sum := some s } : Shape))
       shapes := shapes ++ vs.toArray
     | .ident k => fail s!"not supported yet: `{k}` items"
     | _ => fail "expected an item"

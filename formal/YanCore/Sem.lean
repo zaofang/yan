@@ -164,7 +164,7 @@ inductive RunJp : Prog → List (String × (List String × Block)) → St → St
       RunJp p jps s k' a' r → RunJp p jps st k args r
 
 inductive ExecStmt : Prog → St → Stmt → Res Unit → Prop
-  | let_ : EvalRhs p st r r1 → ExecStmt p st (.let_ m pat r) (r1.andThen (letTail p pat))
+  | let_ : EvalRhs p st r r1 → ExecStmt p st (.let_ m pat t r) (r1.andThen (letTail p pat))
   | assign : EvalRhs p st r r1 → ExecStmt p st (.assign pl r) (r1.andThen (assignTail pl))
   | ifErr : (atomValue p c >>= asBool) st = .err e s → ExecStmt p st (.if_ c t el) (.err e s)
   | ifTrue : (atomValue p c >>= asBool) st = .ok true s → ExecBlock p s t r →

@@ -140,6 +140,10 @@ def intrinsic (name : String) (args : List Value) : Option (M Value) :=
     some (match args with
       | [.int a, .int b] => if a == b then panic "exclusivity" else pure .unit
       | _ => unsupported "exclusive_check on non-integers")
+  else if name == "not_bool" then
+    match args with
+    | [.bool a] => some (pure (.bool !a))
+    | _ => none
   else
   match name.splitOn "_" |>.reverse with
   | [] => none
@@ -174,7 +178,6 @@ def intrinsic (name : String) (args : List Value) : Option (M Value) :=
       | "and" => some (pure (.bool (a && b))) | "or" => some (pure (.bool (a || b)))
       | "eq" => some (pure (.bool (a == b))) | "ne" => some (pure (.bool (a != b)))
       | _ => none
-    | none, [.bool a] => if name == "not_bool" then some (pure (.bool !a)) else none
     | _, _ => none
 
 def litValue : Lit → Value
@@ -293,7 +296,7 @@ def Stmt.isJp : Stmt → Bool
 
 /-- The join points a block declares. -/
 def blockJps (b : Block) : List (String × (List String × Block)) :=
-  b.filterMap fun | .jp n ps body => some (n, (ps, body)) | _ => none
+  b.filterMap fun | .jp n ps body => some (n, (ps.map (·.1), body)) | _ => none
 
 /-- The first arm whose pattern matches, with its bindings. -/
 def selectArm (p : Prog) (arms : List (Pat × Block)) (v : Value) : Option (List (String × Value) × Block) :=
@@ -305,13 +308,15 @@ def retValue : Option Sig → Value
   | _ => .unit
 
 /-- Leave a function whose body ended with `s` (not `ret`, `become` or out of fuel). A failure
-carries the final values of the `inout` parameters so the caller can write them back. -/
+carries the final values of the `inout` parameters so the caller can write them back. Any other
+signal leaves at once: a panic raised in a callee's frame must not read this frame's variables. -/
 def abort (f : Fn) (saved : Env) (s : Sig) : M (Value × List (Option Value)) := do
-  let outs ← inoutVals f
-  restoreEnv saved
   match s with
-  | .fail v => throw (.fail (.data "__fail" [("value", v), ("outs", .tuple (outs.map (·.getD .unit)))]))
-  | s => throw s
+  | .fail v =>
+    let outs ← inoutVals f
+    restoreEnv saved
+    throw (.fail (.data "__fail" [("value", v), ("outs", .tuple (outs.map (·.getD .unit)))]))
+  | s => restoreEnv saved; throw s
 
 /-- Return from a function after its `ensures` clauses held. -/
 def leave (f : Fn) (saved : Env) (v : Value) : M (Value × List (Option Value)) := do
@@ -452,7 +457,7 @@ def execStmt : Nat → Prog → Stmt → M Unit
   | 0, _, _ => throw .outOfFuel
   | n+1, p, s =>
     match s with
-    | .let_ _ pat r => do
+    | .let_ _ pat _ r => do
       let v ← evalRhs n p r
       match matchPat p pat v with
       | some bs => bindAll bs
@@ -509,7 +514,7 @@ def afterBody (n : Nat) (p : Prog) (saved : Env) (f : Fn) (sig : Option Sig) :
 
 def Prog.ofModule (m : Module) : Prog :=
   { fns := m.fns.foldl (fun h f => h.insert f.name f) {}
-    shapes := m.shapes.foldl (fun h s => h.insert s.name s.fields) {} }
+    shapes := m.shapes.foldl (fun h s => h.insert s.name (s.fields.map (·.1))) {} }
 
 /-- How a run ends, as the conformance runner sees it (24.1, 8.3, SQ23). -/
 inductive Outcome where

@@ -1,6 +1,12 @@
-//! Default layouts (spec 5.2): size, alignment and field offsets per type. The compiler reorders
-//! fields by descending alignment to minimize padding; a two-variant sum with one empty variant
-//! (`Option`) uses a niche when the other's one field has an invalid bit pattern (5.1). Layout attributes (`@layout(..)`) are not modelled yet.
+//! Layouts (spec 5.2): size, alignment and field offsets per type. [`fixed`] gives the layout a
+//! portable or target type fixes (RFC 0083 D3, D5), which `core.mem` reports. [`layout`] gives
+//! the default layout, which reorders fields by descending alignment to minimize padding; a
+//! two-variant sum with one empty variant (`Option`) uses a niche when the other's one field has an
+//! invalid bit pattern (5.1).
+
+use yan_core::ast::Type;
+use yan_core::facts::{self, Base, Body, Class, Decls, Repr};
+use yan_core::target::Target;
 
 use crate::Ty;
 use crate::lower::Shape;
@@ -97,6 +103,138 @@ fn niche_payload(vs: &[(String, Vec<(String, Shape)>)]) -> Option<&Shape> {
             _ => None,
         },
         _ => None,
+    }
+}
+
+/// Why a type has no layout a program may ask for (RFC 0083 D3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoLayout {
+    /// Default layout, observable only in an ffi module or std.
+    Default,
+    /// A capability or `dyn` type.
+    None,
+}
+
+/// The layout `t` fixes on `target`, for a type of portable or target class.
+pub fn fixed(d: Decls, target: &Target, t: &Type) -> Result<Layout, NoLayout> {
+    match facts::facts(d, t).class {
+        Class::Default => Err(NoLayout::Default),
+        Class::None => Err(NoLayout::None),
+        Class::Portable | Class::Target => Ok(fixed_of(d, target, t)),
+    }
+}
+
+fn unsigned(bits: u32) -> Layout {
+    let (size, align) = facts::scalar(&format!("u{bits}")).expect("an unsigned width");
+    plain(size, align)
+}
+
+fn fixed_of(d: Decls, target: &Target, t: &Type) -> Layout {
+    let n = match t {
+        Type::Named(n) => n,
+        Type::Refined { ty, .. } => return fixed_of(d, target, ty),
+        _ => unreachable!("a fixed class is a named type"),
+    };
+    if let Some(decl) = d(&n.path.join(".")) {
+        return declared(d, target, decl.repr, decl.at(&n.args));
+    }
+    let last = n.path.last().map(String::as_str).unwrap_or_default();
+    if let Some((size, align)) = facts::scalar(last) {
+        return plain(size, align);
+    }
+    // `Addr`, `Ptr`, `Owned`, and the `Option` of a pointer, which uses null (12.4).
+    let p = plain(target.pointer_size.into(), target.pointer_align.into());
+    match last {
+        "Option" => Layout {
+            sum: Some(SumLayout::Niche),
+            ..p
+        },
+        _ => p,
+    }
+}
+
+/// Places `fields` in declaration order after `start`, each aligned to at most `packed`; returns
+/// their offsets, the end of the last, and the greatest alignment used.
+fn in_order(start: u64, fields: &[Layout], packed: Option<u64>) -> (Vec<u64>, u64, u64) {
+    let (mut at, mut align, mut offsets) = (start, 1, Vec::new());
+    for f in fields {
+        let a = packed.map_or(f.align, |p| f.align.min(p));
+        at = round_up(at, a);
+        offsets.push(at);
+        at += f.size;
+        align = align.max(a);
+    }
+    (offsets, at, align)
+}
+
+fn declared(d: Decls, target: &Target, repr: Option<Repr>, body: Body) -> Layout {
+    let lay = |fs: &[(String, Type)]| -> Vec<Layout> {
+        fs.iter().map(|(_, t)| fixed_of(d, target, t)).collect()
+    };
+    let Some(r) = repr else {
+        let Body::Newtype(t) = body else {
+            unreachable!("a type with no `@layout` has default layout")
+        };
+        return fixed_of(d, target, &t);
+    };
+    match (r.base, body) {
+        (Base::Bits(n), _) => unsigned(n),
+        (Base::Transparent, Body::Record(fs)) => {
+            let ls = lay(&fs);
+            let one = ls
+                .iter()
+                .find(|l| l.size > 0)
+                .cloned()
+                .unwrap_or(plain(0, 1));
+            Layout {
+                offsets: vec![0; ls.len()],
+                ..one
+            }
+        }
+        (_, Body::Record(fs)) => {
+            let (offsets, end, a) = in_order(0, &lay(&fs), r.packed);
+            let align = a.max(r.align.unwrap_or(1));
+            Layout {
+                size: round_up(end, align),
+                align,
+                offsets,
+                sum: None,
+            }
+        }
+        (base, Body::Sum(vs)) => {
+            let tag = match base {
+                Base::C => unsigned(32),
+                Base::Ordered { tag: Some(bits) } => unsigned(bits),
+                _ => unsigned(match vs.len() {
+                    0..=256 => 8,
+                    257..=65536 => 16,
+                    _ => 32,
+                }),
+            };
+            let tag_align = r.packed.map_or(tag.align, |p| tag.align.min(p));
+            let placed: Vec<_> = vs
+                .iter()
+                .map(|(_, fs)| in_order(0, &lay(fs), r.packed))
+                .collect();
+            let union_align = placed.iter().map(|p| p.2).max().unwrap_or(1);
+            let union_size = placed.iter().map(|p| p.1).max().unwrap_or(0);
+            let start = round_up(tag.size, union_align);
+            let align = tag_align.max(union_align).max(r.align.unwrap_or(1));
+            Layout {
+                size: round_up(start + union_size, align),
+                align,
+                offsets: Vec::new(),
+                sum: Some(SumLayout::Tagged {
+                    tag_size: tag.size,
+                    variants: placed
+                        .into_iter()
+                        .map(|(o, _, _)| o.into_iter().map(|o| o + start).collect())
+                        .collect(),
+                }),
+            }
+        }
+        (_, Body::Newtype(t)) => fixed_of(d, target, &t),
+        (_, Body::Capability) => unreachable!("a capability has no layout"),
     }
 }
 
@@ -298,5 +436,116 @@ mod tests {
         let s = sum("Maybe", vec![vec![], vec![Shape::Str]]);
         assert_eq!(layout(&s).sum, Some(SumLayout::Niche));
         assert_eq!(sa(&s), (8, 8));
+    }
+}
+
+#[cfg(test)]
+mod fixed_tests {
+    use super::*;
+    use yan_core::ast::{Named, TArg};
+    use yan_core::facts::Decl;
+
+    fn named(n: &str) -> Type {
+        Type::Named(Named {
+            path: vec![n.into()],
+            args: Vec::<TArg>::new(),
+        })
+    }
+
+    fn repr(base: Base, packed: Option<u64>, align: Option<u64>) -> Option<Repr> {
+        Some(Repr {
+            base,
+            packed,
+            align,
+        })
+    }
+
+    fn fields(ts: &[&str]) -> Vec<(String, Type)> {
+        ts.iter().map(|t| ("f".to_owned(), named(t))).collect()
+    }
+
+    fn decls(n: &str) -> Option<Decl> {
+        let ordered = Base::Ordered { tag: None };
+        let (body, repr) = match n {
+            "O" => (
+                Body::Record(fields(&["u8", "u32", "u16"])),
+                repr(ordered, None, None),
+            ),
+            "P" => (
+                Body::Record(fields(&["u8", "u32"])),
+                repr(ordered, Some(1), None),
+            ),
+            "A" => (Body::Record(fields(&["u8"])), repr(ordered, None, Some(16))),
+            "T" => (
+                Body::Record(fields(&["Unit", "f64"])),
+                repr(Base::Transparent, None, None),
+            ),
+            "S" => (
+                Body::Sum(vec![
+                    ("X".into(), fields(&["u64"])),
+                    ("Y".into(), fields(&["u8", "u8"])),
+                    ("Z".into(), Vec::new()),
+                ]),
+                repr(ordered, None, None),
+            ),
+            "C" => (
+                Body::Sum(vec![("X".into(), fields(&["u8"]))]),
+                repr(Base::C, None, None),
+            ),
+            "D" => (Body::Record(fields(&["u8"])), None),
+            _ => return None,
+        };
+        Some(Decl {
+            params: Vec::new(),
+            body,
+            repr,
+        })
+    }
+
+    fn of(n: &str) -> Result<Layout, NoLayout> {
+        fixed(&decls, Target::host(), &named(n))
+    }
+
+    #[test]
+    fn ordered_keeps_declaration_order() {
+        let l = of("O").unwrap();
+        assert_eq!((l.size, l.align, l.offsets), (12, 4, vec![0, 4, 8]));
+    }
+
+    #[test]
+    fn packed_and_align_modify_ordered() {
+        let p = of("P").unwrap();
+        assert_eq!((p.size, p.align, p.offsets), (5, 1, vec![0, 1]));
+        let a = of("A").unwrap();
+        assert_eq!((a.size, a.align), (16, 16));
+    }
+
+    #[test]
+    fn transparent_is_its_one_field() {
+        let t = of("T").unwrap();
+        assert_eq!((t.size, t.align, t.offsets), (8, 8, vec![0, 0]));
+    }
+
+    #[test]
+    fn an_ordered_sum_is_a_tag_then_its_variants_overlaid() {
+        let s = of("S").unwrap();
+        assert_eq!((s.size, s.align), (16, 8));
+        assert_eq!(
+            s.sum,
+            Some(SumLayout::Tagged {
+                tag_size: 1,
+                variants: vec![vec![8], vec![8, 9], vec![]]
+            })
+        );
+        let c = of("C").unwrap();
+        assert_eq!((c.size, c.align), (8, 4));
+    }
+
+    #[test]
+    fn default_and_capability_types_have_no_fixed_layout() {
+        assert_eq!(of("D"), Err(NoLayout::Default));
+        assert_eq!(of("Io"), Err(NoLayout::None));
+        assert_eq!(of("Str"), Err(NoLayout::Default));
+        assert_eq!(of("u16").map(|l| l.size), Ok(2));
     }
 }

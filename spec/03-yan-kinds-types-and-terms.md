@@ -83,7 +83,7 @@ Newtype  ::= [Vis] "newtype" Path [TParams] "=" Type ["where" Pred]
 Trait    ::= [Vis] "trait" Path [TParams] ["is" Path {"+" Path}] "{" {"type" Name} {Sig} ["derived" "{" {Fn} "}"] "}"
 Sig      ::= "fn" Name [TParams] "(" [Param {"," Param}] ")" "->" Type [From] ["fail" Type]
              {Contract} [Block]
-Impl     ::= ["unsafe"] "impl" Path ["[" TArg {"," TArg} "]"] "for" Type
+Impl     ::= ["unsafe"] "impl" [TParams] Path ["[" TArg {"," TArg} "]"] "for" Type
              "{" {"type" Name "=" Type} {Fn} "}"
 Const    ::= [Vis] "const" Path ":" Type "=" ConstVal
 Test     ::= "test" Path Block

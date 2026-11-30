@@ -1,0 +1,10 @@
+trait Shown
+  text(self) -> str
+
+type Pair[T, U] = { a: T, b: U }
+
+impl [T :Shown,U: Shown+Eq]  Shown for Pair[T,U]
+  text(self) -> str   = self.a.text() + self.b.text()
+
+impl[ T ] Eq for Pair[T, int]
+  eq(self, other: Pair[T, int]) -> bool = self.b == other.b
