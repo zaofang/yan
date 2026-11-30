@@ -1,5 +1,5 @@
 # spec: 5.2
-# rows: R1209
+# rows: R1222
 # note: packed(1) places len at offset 1, below the alignment an inout uint32 assumes; tag is fine
 # expect: E917 at 20:11
 

@@ -545,13 +545,13 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1212 | a bound on a trait satisfies a bound on each trait it reaches through supertraits, E221 otherwise, and a value of the bounded parameter calls the functions of those traits (RFC 0112 D1) | 10.2 |
 | R1213 | a trait that reaches itself through its supertraits, directly or through another trait, is E297 at each trait of the cycle (RFC 0112 D1) | 10.2, 25 |
 | R1214 | `implements(p, Tr)` of `std.meta` for a parameter handle is also true when one of the parameter's bounds reaches `Tr` through supertraits; `info(p).bounds` lists the written bounds only, and `TraitInfo.supers` lists the supertraits a trait lists, in written order (RFC 0112 D1) | 10.4, 17.3 |
-| R1205 | `core.mem` `size_of`, `align_of` and `offset_of(t, field: str)` are stage-0 functions folded before any backend, legal for a portable or target type, for a default-layout type only in an `ffi` module or std (E914), never for a capability or `dyn` type (E915); `offset_of` of a non-field is E203 (RFC 0083 D1, D3, L1) | 5.2 |
-| R1206 | portable scalars: `iN`/`uN` take N bits rounded up to a power-of-two byte count capped at 16, aligned to their size; `int` 8, `f32` 4, `f64` 8, `bool` 1, `char` 4, `Unit` 0 with alignment 1 (RFC 0083 D4, L1) | 5.2 |
-| R1207 | `@layout(ordered)` places fields in declaration order; on a sum, the smallest unsigned tag (or `ordered(tag: uN)`) then the variants overlaid, `c` with a `u32` tag; `packed(n)` caps alignment, `align(n)` raises it, either alone implies `ordered`; `transparent` is its one non-zero-size field (RFC 0083 D5, L1) | 5.2 |
-| R1208 | a field of a fixed layout whose type has default layout or none (capability, closure, view, `str`, unmarked record) is E916 (RFC 0083 D5, L1) | 5.2 |
-| R1209 | an inout argument `&x.f` of a `packed(n)` field whose alignment exceeds n is E917 (RFC 0083 D5, L1) | 5.2 |
-| R1215 | `@layout` arguments naming two bases, a modifier on `transparent` or `bits`, both `packed` and `align`, a non-power-of-two n, `transparent` without exactly one non-zero-size field, or a tag on a record are E918 (RFC 0083 D5, L1) | 5.2 |
-| R1216 | `info(t).layout` of a record or sum of fixed layout is its `Layout`, with `offsets` in declaration order (empty for a sum), the values `core.mem` gives (RFC 0083 D3, L1) | 17.3 |
+| R1218 | `core.mem` `size_of`, `align_of` and `offset_of(t, field: str)` are stage-0 functions folded before any backend, legal for a portable or target type, for a default-layout type only in an `ffi` module or std (E914), never for a capability or `dyn` type (E915); `offset_of` of a non-field is E203 (RFC 0083 D1, D3, L1) | 5.2 |
+| R1219 | portable scalars: `iN`/`uN` take N bits rounded up to a power-of-two byte count capped at 16, aligned to their size; `int` 8, `f32` 4, `f64` 8, `bool` 1, `char` 4, `Unit` 0 with alignment 1 (RFC 0083 D4, L1) | 5.2 |
+| R1220 | `@layout(ordered)` places fields in declaration order; on a sum, the smallest unsigned tag (or `ordered(tag: uN)`) then the variants overlaid, `c` with a `u32` tag; `packed(n)` caps alignment, `align(n)` raises it, either alone implies `ordered`; `transparent` is its one non-zero-size field (RFC 0083 D5, L1) | 5.2 |
+| R1221 | a field of a fixed layout whose type has default layout or none (capability, closure, view, `str`, unmarked record) is E916 (RFC 0083 D5, L1) | 5.2 |
+| R1222 | an inout argument `&x.f` of a `packed(n)` field whose alignment exceeds n is E917 (RFC 0083 D5, L1) | 5.2 |
+| R1223 | `@layout` arguments naming two bases, a modifier on `transparent` or `bits`, both `packed` and `align`, a non-power-of-two n, `transparent` without exactly one non-zero-size field, or a tag on a record are E918 (RFC 0083 D5, L1) | 5.2 |
+| R1224 | `info(t).layout` of a record or sum of fixed layout is its `Layout`, with `offsets` in declaration order (empty for a sum), the values `core.mem` gives (RFC 0083 D3, L1) | 17.3 |
 
 <!-- /rows -->
 

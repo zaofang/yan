@@ -1,5 +1,5 @@
 -- spec: 5.2
--- rows: R1205
+-- rows: R1218
 -- note: the stage-0 query over a Type value applies the same rule as the folded call
 -- expect: E914 at 10:14
 

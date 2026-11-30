@@ -1,5 +1,5 @@
 # spec: 5.2
-# rows: R1208
+# rows: R1221
 # note: a str field has default layout, so an ordered class cannot hold it
 # expect: E916 at 9:11
 

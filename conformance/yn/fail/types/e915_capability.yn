@@ -1,5 +1,5 @@
 -- spec: 5.2
--- rows: R1205
+-- rows: R1218
 -- note: a capability has no layout
 -- expect: E915 at 7:27
 
