@@ -1,6 +1,6 @@
 # 0106: The `derived` body of a trait
 
-- Status: draft
+- Status: accepted
 - Research: #2089 (decision issue), found under #2023 item 3; RFC 0104 D3 names user `derived` bodies as a prerequisite of `derived_impl`
 - Rows: pending
 
@@ -22,7 +22,7 @@ Options weighed:
 2. The block is the body of the trait's one required method. No grammar change, but a trait with two required methods cannot be derived.
 3. `derived` on each signature (`sig derived = body`). Clear per method, but a trait's derive is then spread over its signatures and a partly derivable trait becomes writable.
 
-- Decision: pending
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
 - Row: pending
 
 ### D2: what the definitions must cover
@@ -35,7 +35,7 @@ Options weighed:
 2. Checked at each `@derive`. Nothing to add to trait checking, but a broken trait compiles until someone derives it.
 3. Allow `type Name = T` lines so traits with associated types can be derived. Needs a stage-0 type expression over `Self` in type position; deferred until a program needs it.
 
-- Decision: pending
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
 - Row: pending
 
 ### D3: what a derive produces
@@ -49,7 +49,7 @@ Options weighed:
 1. Per-instance checking, no implied bounds (recommended). One rule for std and user derives; a parameter that no field uses in a way that needs `Tr` is not constrained.
 2. Implied bound `P: Tr` on every type parameter. Checked once at the declaration, but rejects instances that would work and differs from what the std derives do.
 
-- Decision: pending
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
 - Row: pending
 
 ### D4: what a definition may use
@@ -63,7 +63,7 @@ Options weighed:
 1. Existing stage-0 forms only, errors at the derive site (recommended). The user who wrote `@derive` sees the error where they can act on it.
 2. Errors at the position in the trait. Points into code the user may not own.
 
-- Decision: pending
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
 - Row: pending
 
 ### D5: access and name resolution
@@ -75,14 +75,14 @@ Options weighed:
 1. The deriving type's module (recommended). It is what 10.4 Reflection and RFC 0103 already say, and a derive that could not see private fields would be useless for `Eq` or `Wire` shaped traits.
 2. The trait's module. Never widens access, but a derive then covers public fields only.
 
-- Decision: pending
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
 - Row: pending
 
 ### D6: std traits and surfaces
 
 The std derivable traits keep their toolchain implementations; rewriting them as written `derived` blocks is later work and must not change any output. Deriving a trait with no `derived` block, or an auto trait, stays the existing derive error. Yan Core and Yan write `derived` blocks (L5); Yan Agent applies derives and cannot write one, as section 1 already says.
 
-- Decision: pending
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
 - Row: pending
 
 ## Spec changes
