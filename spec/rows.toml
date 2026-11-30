@@ -2833,6 +2833,11 @@ topic = "in Yan Agent a method of an impl takes attributes on the lines above it
 sections = "10.2"
 
 [[entry]]
+rows = "R1244"
+topic = "an internal compiler error is caught at the command or request boundary: one I002 diagnostic, a record at `.yan/ice/<hash>.json` without source, exit status 70; the language server and MCP servers answer -32603 and keep serving (#2231)"
+sections = "18.2, 25.12"
+
+[[entry]]
 rows = "R1245"
 topic = "a trait declares type parameters, in scope in its signatures and default bodies; an impl names the trait at one type argument for each and its definitions have the trait's signatures after substituting them (E298); a trait named with another number of type arguments, in an impl or a bound, is E343 (RFC 0126 D1, #2257)"
 sections = "10.2"
