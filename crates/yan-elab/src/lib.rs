@@ -382,6 +382,8 @@ pub(crate) struct Cx<'s> {
     pub links: package::Linked,
     /// The fields a reflecting `#for` unrolls over, by the span of its sequence (RFC 0103 D6).
     pub(crate) reflected: std::collections::HashMap<Span, Vec<reflect::Field>>,
+    /// Elaborating a std body, whose items are written in `std`, not in the package.
+    pub std: bool,
 }
 
 impl<'s> Cx<'s> {
@@ -769,6 +771,7 @@ pub fn elaborate_pkg(
         nondet_ops: 0,
         links,
         reflected: Default::default(),
+        std: false,
     };
     let manifest = manifest.or_else(|| desugar::manifest(m));
     desugar::edition(m, &mut cx);

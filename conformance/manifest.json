@@ -16226,6 +16226,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/reflected_loop_target_fields.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1171"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "x private 1\ny pub 2\nx, y\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/numbers/checked_as_in_range.yn",
    "kind": "run",
    "milestone": "M3",
