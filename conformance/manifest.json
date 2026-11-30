@@ -7871,6 +7871,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/dist/replay_cluster_ops.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "7.6",
+    "9.6.1"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 3 True\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/dist/sim_faults_drop_cut.yag",
    "kind": "run",
    "milestone": "M1",
@@ -8067,6 +8083,19 @@
    "flags": [],
    "expect": [],
    "stdout": "15 1\nTrue True True\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/failure/closure_fail_become.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "ok 15\nBad(code=-1)\n100000\n7\n",
    "exit": 0
   },
   {
@@ -16480,6 +16509,21 @@
    "flags": [],
    "expect": [],
    "stdout": "True True\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/replay_rand_list_ops_nonint.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True True True\n",
    "exit": 0
   },
   {

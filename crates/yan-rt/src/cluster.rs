@@ -298,6 +298,7 @@ pub unsafe extern "C" fn yan_rt_sim_new(nodes: i64, seed: i64, plan: *const u64)
 /// shares this state with native code's entry points, one run per thread.
 pub fn register(sim: Sim) -> u64 {
     with(|st| {
+        st.sim_seeds.push(sim.faults.seed as i64);
         st.faults = sim.faults;
         st.sims.push(sim.ids);
         (st.sims.len() - 1) as u64
@@ -310,6 +311,12 @@ pub fn register(sim: Sim) -> u64 {
 pub extern "C" fn yan_rt_sim_begin(low: u64, sim: u64) -> u64 {
     with(|st| {
         let depth = st.open.len() as u64;
+        // `with cluster = replay(t)`: a scope with no nodes; its operations replay from the trace.
+        if sim >= crate::replay::REPLAY_BASE as u64 {
+            st.sups.push(Sup::root());
+            st.open.push(st.sups.len() - 1);
+            return low.min(depth);
+        }
         let n = st.sims[sim as usize].len();
         let first = st.sups.len();
         st.sups.extend((1..n).map(|_| Sup::root()));
@@ -318,6 +325,15 @@ pub extern "C" fn yan_rt_sim_begin(low: u64, sim: u64) -> u64 {
         st.sups.push(scope);
         st.open.push(st.sups.len() - 1);
         low.min(depth)
+    })
+}
+
+/// The seed of the `sim` handler `h`, if it is one.
+pub fn sim_seed(h: i64) -> Option<i64> {
+    with(|st| {
+        usize::try_from(h)
+            .ok()
+            .and_then(|i| st.sim_seeds.get(i).copied())
     })
 }
 

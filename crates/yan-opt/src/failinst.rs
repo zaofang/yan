@@ -4,7 +4,8 @@
 //! with `?` and is itself called with `?`. The instance fails with the function's own members
 //! and `E`'s, which a `?` call needs its caller to admit and a `try` call takes as its `Err`
 //! type. Instances are keyed by the function types of their
-//! function-valued parameters, so `apply[Fn(let i64) -> i64 fail Bad]` names one.
+//! function-valued parameters, so `apply[Fn(let i64) -> i64 fail Bad]` names one. A `become` that
+//! passes a failing parameter on reaches the instance as a tail call.
 
 use std::collections::{HashMap, HashSet};
 
@@ -253,9 +254,7 @@ impl<'p, 'a> Walk<'p, 'a> {
             StmtKind::Ret(a) | StmtKind::Fail(a) | StmtKind::Yield(a) => self.stays(a)?,
             StmtKind::Break { value: Some(a), .. } => self.stays(a)?,
             StmtKind::Jump { args, .. } => args.iter().try_for_each(|a| self.stays(a))?,
-            StmtKind::Become(c) if self.touches(c) => {
-                return unsupported("a failing closure in a `become` call");
-            }
+            StmtKind::Become(c) => self.tail(c)?,
             _ => {}
         }
         Ok(())
@@ -364,11 +363,25 @@ impl<'p, 'a> Walk<'p, 'a> {
         Ok(true)
     }
 
-    fn touches(&self, c: &Call) -> bool {
-        matches!(c.path.as_slice(), [n] if self.failing.contains_key(n))
-            || c.args.iter().any(
-                |a| matches!(a, Arg::Value(_, Atom::Name(n, _), _) if self.failing.contains_key(n)),
-            )
+    /// `become c`: the instance `c` reaches fails with its closure's type, which is the tail call's
+    /// own failure when the function around fails with that type too.
+    fn tail(&mut self, c: &mut Call) -> Result<(), Error> {
+        if matches!(c.path.as_slice(), [n] if self.failing.contains_key(n)) {
+            return unsupported("a failing closure called by `become`");
+        }
+        let around = self.fail.as_ref().map(type_text);
+        let other = c.args.iter().any(|a| {
+            matches!(a, Arg::Value(_, Atom::Name(n, _), _)
+                if self.failing.get(n).is_some_and(|t| Some(type_text(t)) != around))
+        });
+        if other {
+            return unsupported(format!(
+                "a failing closure passed by `become` to `{}` from a function with another `fail` type",
+                c.path.join(".")
+            ));
+        }
+        self.call(c)?;
+        Ok(())
     }
 
     /// A failing function value may only be called or passed on by `let`.
@@ -531,6 +544,31 @@ mod tests {
             )),
             "{text}"
         );
+    }
+
+    const COUNT: &str = "fn count(let f: Fn(let i64) -> i64, let x: i64, let n: i64) -> i64 {\n\
+         let a: i64 = f(let x)\n become count(let f, let a, let n)\n}\n";
+
+    #[test]
+    fn keeps_a_tail_call_that_passes_a_failing_parameter_on() {
+        let text = opt(&format!(
+            "{COUNT}fn go(let x: i64) -> i64 fail Bad {{\n\
+             let f: Fn(let i64) -> i64 = {FAILING}\n\
+             let r: i64 = count(let f, let x, let 3)\n ret r\n}}\n"
+        ))
+        .expect("instantiates");
+        let ty = "Fn(let i64) -> i64 fail Bad";
+        assert!(
+            text.contains(&format!(
+                "inst fn count[{ty}](let f: {ty}, let x: i64, let n: i64) -> i64 fail Bad {{"
+            )),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!("become count[{ty}](let f, let a, let n)")),
+            "{text}"
+        );
+        assert!(text.contains("become count(let f, let a, let n)"), "{text}");
     }
 
     #[test]

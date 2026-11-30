@@ -292,10 +292,25 @@ pub fn compile_object(p: &Program) -> R<Vec<u8>> {
 
 /// As [`compile_object`], with DWARF line tables that map the code to lines of `source`.
 pub fn compile_object_debug(p: &Program, source: &std::path::Path) -> R<Vec<u8>> {
-    object(p, Some(source))
+    compile_object_debug_in(p, source, &|_| None)
 }
 
-fn object(p: &Program, source: Option<&std::path::Path>) -> R<Vec<u8>> {
+/// As [`compile_object_debug`], with the lines of an item copied from another module mapped to
+/// the file `file_of(item)` names, falling back to `source`.
+pub fn compile_object_debug_in(
+    p: &Program,
+    source: &std::path::Path,
+    file_of: &dyn Fn(&str) -> Option<std::path::PathBuf>,
+) -> R<Vec<u8>> {
+    object(p, Some((source, file_of)))
+}
+
+type Source<'a> = (
+    &'a std::path::Path,
+    &'a dyn Fn(&str) -> Option<std::path::PathBuf>,
+);
+
+fn object(p: &Program, source: Option<Source>) -> R<Vec<u8>> {
     let builder =
         ObjectBuilder::new(host_isa(true)?, "yan", default_libcall_names()).map_err(err)?;
     let mut module = ObjectModule::new(builder);
@@ -413,7 +428,7 @@ fn object(p: &Program, source: Option<&std::path::Path>) -> R<Vec<u8>> {
     }
     module.define_function(entry, &mut ctx).map_err(err)?;
     let mut product = module.finish();
-    if let Some(source) = source {
+    if let Some((source, file_of)) = source {
         let funcs: Vec<_> = lines
             .into_iter()
             .zip(&p.funcs)
@@ -421,6 +436,7 @@ fn object(p: &Program, source: Option<&std::path::Path>) -> R<Vec<u8>> {
             .map(|(((size, rows), f), id)| debug::Func {
                 symbol: product.function_symbol(*id),
                 name: f.name.clone(),
+                file: file_of(&f.name),
                 size,
                 rows,
             })
