@@ -1,0 +1,4 @@
+spec = "6.7"
+rows = ["R1240"]
+command = ["run", "--backend", "cranelift", "m.yag"]
+milestone = "M1"

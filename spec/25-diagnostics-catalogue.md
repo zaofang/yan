@@ -326,6 +326,7 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | W861 | off by default, on in `yan.toml`: a public parameter, field or variant without a doc (R848) *new* | 18.9 |
 | W862 | `yan run --ub`: an allocation still live when `main` returns (R1098) *new* | 6.9 |
 | W863 | `?` on a std blocking call whose failure `Cancelled \| Timeout` is not covered by the function's fail type (R1111) *new* | 9.4 |
+| W864 | a plain `par` runs its arms inline, not on the native pool, because an arm is not pool-safe; names the first reason (R1239) *new* | 6.7 |
 
 ### 25.11 Unsafe, FFI, layout and assembly
 

@@ -24280,6 +24280,32 @@
    }
   },
   {
+   "path": "cli/pool-arm-stderr-order",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "6.7"
+   ],
+   "rows": [
+    "R1240"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "6.7",
+    "rows": [
+     "R1240"
+    ],
+    "command": [
+     "run",
+     "--backend",
+     "cranelift",
+     "m.yag"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/schema-gen",
    "kind": "cli",
    "milestone": "M1",
@@ -24560,6 +24586,32 @@
      "m.yag"
     ],
     "code": "E279",
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/w864-par-inline-arm",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "6.7"
+   ],
+   "rows": [
+    "R1239"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "6.7",
+    "rows": [
+     "R1239"
+    ],
+    "command": [
+     "view",
+     "--as",
+     "mir",
+     "m.yag"
+    ],
     "milestone": "M1"
    }
   }

@@ -512,3 +512,4 @@
 "W860" = "`Args:` documents `{name}`, which is not a parameter"
 "W861" = "parameter `{name}` of a public function has no doc"
 "W863" = "`?` passes a `{e}` failure up, but `fail {own}` does not include all of it"
+"W864" = "this `par` runs its arms inline, not on the worker pool: {why}"

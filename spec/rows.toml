@@ -2781,3 +2781,13 @@ sections = "5.2"
 rows = "R1238"
 topic = "`info(t).layout` of a record or sum of fixed layout is its `Layout`, with `offsets` in declaration order (empty for a sum), the values `core.mem` gives (RFC 0083 D3, L1)"
 sections = "17.3"
+
+[[entry]]
+rows = "R1239"
+topic = "`yan build` and `yan view --as mir` warn W864 on a plain `par` that runs inline because an arm is not pool-safe, naming the first reason; a `par` inline only by scheduler, place or `YAN_THREADS` gets none (RFC 0086 D5, #1632 item 3)"
+sections = "6.7, 25.10"
+
+[[entry]]
+rows = "R1240"
+topic = "a pool arm may `eprint`: what it writes to stdout and stderr is held per stream in write order and written at the join in arm order, so each stream equals the source-order run (RFC 0086 D1, #1632 item 5)"
+sections = "6.7"
