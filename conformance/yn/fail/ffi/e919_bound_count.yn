@@ -1,5 +1,5 @@
 -- spec: 12.1
--- rows: R1242
+-- rows: R1244
 -- expect: E919 at 6:43
 
 unsafe extern "C" lib c link "c"
