@@ -1,6 +1,6 @@
 spec = "18.2"
-rows = ["R1276"]
-note = "`--color=never` prints prose with no escape sequences (RFC 0145 D1)"
+rows = ["R1296"]
+note = "`--color=never` prints prose with no escape sequences (RFC 0152 D1)"
 command = ["check", "--format", "prose", "--color=never", "m.yag"]
 exit = 1
 milestone = "M2b"

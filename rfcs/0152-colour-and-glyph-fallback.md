@@ -1,8 +1,8 @@
-# 0145: `--color`, `FORCE_COLOR` and the ASCII fallback
+# 0152: `--color`, `FORCE_COLOR` and the ASCII fallback
 
 - Status: accepted
 - Research: #2234, from the completeness gap audit (`docs/research/2026-11-30-completeness-gap-audit.md`)
-- Rows: R1276
+- Rows: R1296
 
 ## Summary
 
@@ -23,11 +23,11 @@ Recommended:
 Prior art: cargo `--color=auto|always|never` and `CARGO_TERM_COLOR`; the `NO_COLOR` convention (no-color.org), which ranks above `FORCE_COLOR` as Python 3.13's `PYTHON_COLORS` handling and Node do; `FORCE_COLOR` from the Node and chalk ecosystem, honoured by Python 3.13, pytest and GitHub Actions guidance; ncurses' `TERM=dumb`. Alternative: treat an unset locale as `C` (ASCII), as POSIX defines it; rejected because it would strip glyphs from most CI logs that display them fine, for no gain in meaning.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1276
+- Row: R1296
 
 ## Spec changes
 
-- 18.2, prose rendering: colour, glyphs and the fallback (R1276).
+- 18.2, prose rendering: colour, glyphs and the fallback (R1296).
 
 ## Implementation
 

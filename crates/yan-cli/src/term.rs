@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use clap::ValueEnum;
 use yan_diag::Severity;
 
-/// `--color` (R1276).
+/// `--color` (R1296).
 #[derive(Clone, Copy, Debug, Default, PartialEq, ValueEnum)]
 pub enum ColorChoice {
     #[default]
@@ -68,7 +68,7 @@ pub struct Term {
 }
 
 impl Term {
-    /// For standard output, under the process's `--color` and the environment (R1276).
+    /// For standard output, under the process's `--color` and the environment (R1296).
     pub fn stdout() -> Self {
         let env = |k| set(std::env::var_os(k));
         Term {

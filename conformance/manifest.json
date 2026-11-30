@@ -25829,16 +25829,16 @@
     "18.2"
    ],
    "rows": [
-    "R1276"
+    "R1296"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "18.2",
     "rows": [
-     "R1276"
+     "R1296"
     ],
-    "note": "`--color=always` colours prose output when it is not a terminal; the glyph and the severity word still print, so colour is never the only signal (RFC 0145 D1)",
+    "note": "`--color=always` colours prose output when it is not a terminal; the glyph and the severity word still print, so colour is never the only signal (RFC 0152 D1)",
     "command": [
      "check",
      "--format",
@@ -25858,16 +25858,16 @@
     "18.2"
    ],
    "rows": [
-    "R1276"
+    "R1296"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "18.2",
     "rows": [
-     "R1276"
+     "R1296"
     ],
-    "note": "`--color=never` prints prose with no escape sequences (RFC 0145 D1)",
+    "note": "`--color=never` prints prose with no escape sequences (RFC 0152 D1)",
     "command": [
      "check",
      "--format",
