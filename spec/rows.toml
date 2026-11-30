@@ -2622,6 +2622,21 @@ topic = "the failure of a closure value is the `fail` written on the closure, el
 sections = "4.6"
 
 [[entry]]
+rows = "R1193"
+topic = "two error unions are the same type when they hold the same members in any written order, a duplicate member is dropped, and the canonical form prints the members in one fixed order, by spelling, so that print and parse round-trip (RFC 0108 D1)"
+sections = "14.3"
+
+[[entry]]
+rows = "R1194"
+topic = "`Result[T, A | B]` is accepted wherever `Result[T, E]` is and is the type of the reified call of a function declared `-> T fail A | B`, under the member rules of a `fail` union (RFC 0108 D2)"
+sections = "8, 14.1"
+
+[[entry]]
+rows = "R1195"
+topic = "the error type of `Result` is invariant: a `Result[T, A]` is not a `Result[T, A | B]`, and a value moves to the wider union through `?`, `match` or `else`, never by assignment (RFC 0108 D3)"
+sections = "14.1"
+
+[[entry]]
 rows = "R1204"
 topic = "the sequence of a non-reflecting `#for` is any expression the stage-0 evaluator runs once and whose type implements `IntoIter`; the body unrolls once per element in iteration order, counts against the step budget, and the target is a stage-0 constant of the element type, materialized at a run-time use (RFC 0117 D1, D2, #2102 item 6)"
 sections = "10.4"
