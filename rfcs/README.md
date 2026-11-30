@@ -135,8 +135,8 @@ conformance case in the same PR set.
 | [0109](0109-direct-call-of-fail-closure.md) | A direct call of a failing closure | accepted | pending |
 | [0110](0110-stage0-calls-of-derived-methods.md) | Stage-0 calls of methods from a `derived` block | accepted | pending |
 | [0111](0111-attributes-on-methods.md) | Attributes on a method | accepted | pending |
+| [0113](0113-replay-divergence-outside-a-declaring-function.md) | Replay divergence in a function that does not declare it | accepted | pending |
 | [0114](0114-impls-of-generic-types.md) | Impls of a generic type | accepted | pending |
 | [0115](0115-written-impl-conformance.md) | A written impl against its trait: defaults and conformance | accepted | pending |
 | [0116](0116-self-as-a-type-expression.md) | `Self` as a type expression | accepted | pending |
 | [0117](0117-stage-for-over-stage0-sequences.md) | `#for` over a stage-0 sequence | accepted | pending |
-| [0113](0113-replay-divergence-outside-a-declaring-function.md) | Replay divergence in a function that does not declare it | accepted | pending |
