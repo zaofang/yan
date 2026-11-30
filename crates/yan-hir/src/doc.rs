@@ -52,16 +52,13 @@ pub fn parse(raw: &str) -> Doc {
         if line.trim_start().starts_with("```") {
             fenced = !fenced;
         }
-        let tag = (!fenced)
-            .then(|| line.strip_suffix(':'))
-            .flatten()
-            .and_then(|t| TAGS.iter().find(|&&k| k == t));
+        let tag = (!fenced).then(|| tag_line(line)).flatten();
         match (tag, &mut open) {
-            (Some(&t), _) => {
+            (Some((t, rest)), _) => {
                 if let Some((t0, ls)) = open.take() {
                     doc.sections.push(section(t0, &ls));
                 }
-                open = Some((t, Vec::new()));
+                open = Some((t, rest.into_iter().collect()));
             }
             (None, Some((_, ls))) => ls.push(line),
             (None, None) => body.push(*line),
@@ -73,6 +70,15 @@ pub fn parse(raw: &str) -> Doc {
     doc.body = body.join("\n").trim().to_owned();
     doc.summary = summary(&doc.body);
     doc
+}
+
+/// A line that opens a tagged section: `Tag:` alone, or followed by the section's first text, as
+/// in `Uses: io, log`.
+fn tag_line(line: &str) -> Option<(&'static str, Option<&str>)> {
+    let (head, rest) = line.split_once(':')?;
+    let tag = TAGS.iter().find(|&&k| k == head)?;
+    let rest = rest.trim();
+    Some((tag, (!rest.is_empty()).then_some(rest)))
 }
 
 /// PEP 257's trim: the first line loses its leading space, the rest their common indent, and
@@ -118,7 +124,11 @@ fn section(tag: &'static str, lines: &[&str]) -> Section {
     if ENTRY_TAGS.contains(&tag) {
         for l in &lines {
             let starts_entry = !l.starts_with(' ');
-            match l.split_once(':') {
+            let head = l.split_once(':').map(|(h, text)| {
+                let name = h.split_once(" (").filter(|(_, ty)| ty.ends_with(')'));
+                (name.map_or(h, |(n, _)| n), text)
+            });
+            match head {
                 Some((name, text)) if starts_entry && is_name(name) => {
                     entries.push((name.to_owned(), text.trim().to_owned()));
                 }
@@ -200,6 +210,23 @@ mod tests {
         assert_eq!(d.sections.len(), 1);
         assert!(d.body.contains("Args:"));
         assert_eq!(d.section("Variants").unwrap().entries.len(), 2);
+    }
+
+    #[test]
+    fn inline_sections_and_typed_entries() {
+        let d = parse(
+            "Reads.\n\nUses: io, log\nFails: Eof\n\nArgs:\n    path (str): where\n    n: how many",
+        );
+        assert_eq!(d.body, "Reads.");
+        assert_eq!(d.section("Uses").unwrap().text, "io, log");
+        assert_eq!(d.section("Fails").unwrap().text, "Eof");
+        assert_eq!(
+            d.section("Args").unwrap().entries,
+            [
+                ("path".to_owned(), "where".to_owned()),
+                ("n".to_owned(), "how many".to_owned())
+            ]
+        );
     }
 
     #[test]
