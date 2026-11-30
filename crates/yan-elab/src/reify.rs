@@ -329,7 +329,8 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         items,
         reexports: Vec::new(),
     };
-    crate::derived::strip(&mut pre.items);
+    let active = crate::derived::active(cx);
+    crate::derived::strip(&mut pre.items, &active);
     if let Some(what) = crate::s0caps::violation(&pre.items) {
         cx.err(
             "E268",
@@ -355,12 +356,15 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         tools: false,
         library: cx.library,
     };
-    let (core, _, diags) = crate::elaborate_in(cx.file, cx.src, &pre, opts, None)?;
+    let (core, _, diags) = crate::derived::within(active.clone(), || {
+        crate::elaborate_in(cx.file, cx.src, &pre, opts, None)
+    })?;
     let errors: Vec<_> = diags
         .into_iter()
         .filter(|d| d.severity == yan_diag::Severity::Error)
         .collect();
     if !errors.is_empty() {
+        crate::derived::relay_cycles(&errors, cx);
         // The callee's own errors are reported where it is defined.
         if call_errors {
             for d in errors.into_iter().filter(|d| d.item == fname) {
@@ -374,7 +378,10 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
     let std = |n: &str| !own.contains(n);
     let ran = {
         let access = crate::package::reflects(&cx.links.homes, &std, &std);
-        yan_interp::stage0(&core, &fname, stage0::limits(it)?, &access)
+        let limits = stage0::limits(it)?;
+        crate::derived::within(active.clone(), || {
+            yan_interp::stage0(&core, &fname, limits, &access)
+        })
     };
     let (code, msg) = match ran {
         Ok(v) => return Ok(Some(v)),
@@ -395,6 +402,11 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
                     f.item, f.at.line, f.at.col
                 )
             }));
+            return Ok(None);
+        }
+        Err(yan_interp::Stop::Panic(p)) if crate::derived::cycle(&p, &active).is_some() => {
+            let (derive, ty) = crate::derived::cycle(&p, &active).expect("matched");
+            crate::derived::report_cycle(*derive, ty, at, &callee, cx);
             return Ok(None);
         }
         Err(yan_interp::Stop::Panic(p)) => (
