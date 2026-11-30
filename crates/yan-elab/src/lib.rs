@@ -74,6 +74,8 @@ pub struct Options {
     pub strict: bool,
     /// `--level release` (8.5).
     pub release: bool,
+    /// `--level prove` (8.5).
+    pub prove: bool,
     /// The module came from Yan, whose lints differ from Yan Agent's (15.3).
     pub yn: bool,
     /// The module is an ffi module, under the package's `ffi/` directory (12).
@@ -412,6 +414,10 @@ pub(crate) struct Cx<'s> {
     pub src: &'s str,
     pub strict: bool,
     pub release: bool,
+    /// The code of an unproven contract goal when the `prove` level applies: E603 in a
+    /// `@@prove` module, W420 under `--level prove` (8.5).
+    pub(crate) prove: Option<&'static str>,
+    pub(crate) pres: bounds::Pres,
     pub yn: bool,
     pub ffi: bool,
     pub library: bool,
@@ -748,7 +754,13 @@ impl Globals {
                 {
                     name = last.clone();
                 }
-                if let Some(t) = ty::builtin(&name, &a) {
+                // A type the module declares hides a std type of the same name (17.2).
+                let declared = self.type_params.contains_key(&name)
+                    || self.records.contains_key(&name)
+                    || self.sums.contains_key(&name);
+                if !(declared && ty::collection(&name).is_some())
+                    && let Some(t) = ty::builtin(&name, &a)
+                {
                     return Ok(t);
                 }
                 match (name.as_str(), a.as_slice()) {
@@ -917,6 +929,12 @@ pub fn elaborate_pkg(
         src,
         strict: opts.strict,
         release: opts.release,
+        prove: if m.attrs.iter().any(|d| d.path == ["prove"]) {
+            Some("E603")
+        } else {
+            opts.prove.then_some("W420")
+        },
+        pres: bounds::pres(m),
         yn: opts.yn,
         ffi: opts.ffi,
         library: opts.library,

@@ -9,6 +9,12 @@ issue = "#1527"
 reason = "M2b std (`http`, `json.parse_float`, `sim_net`) is not implemented; fails loud (E017)."
 
 [[fail]]
+case = "conformance/yag/pass/types/widen_newtype_list.yag"
+executor = "interp"
+issue = "#2311"
+reason = "`widen()` (R1266) is not implemented; fails loud (E200)."
+
+[[fail]]
 case = "conformance/cli/panic-backtrace-cranelift"
 executor = "interp"
 issue = "#2350"

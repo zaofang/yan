@@ -1,0 +1,11 @@
+-- spec: 3.5, 10.1
+-- rows: R1264, R1265
+-- note: only the outermost refinement erases; a list of refined values is not a list of their base type (RFC 0134 D1, D2)
+-- expect: E201 at 9:25
+
+module conf.e201_refined_list
+
+fn g(let xs: list[{v: i64 | gt_i64(let v, let 0)}]) -> Unit {
+    let ys: list[i64] = xs
+    ret ()
+}
