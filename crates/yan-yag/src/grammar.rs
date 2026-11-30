@@ -8,6 +8,67 @@ pub fn grammar() -> Grammar {
     Grammar::of(&SURFACE)
 }
 
+/// 13.2 with its mixes that require parentheses (E101) written into the expression rules, for the
+/// decoder: the parser checks them on the tree, and a mask has to refuse a mix as it is written.
+/// The rules mirror the parser's checks: no `and` beside `or`, no `%` next to `*`, `/` or `//`, no
+/// bitwise operator beside a comparison, arithmetic or another bitwise operator, no `-` over `**`,
+/// no conditional before a fallback `else`, and no conditional, arithmetic or bitwise right side.
+pub(crate) fn grammar_without_mixes() -> Grammar {
+    Grammar::parse(&without_mixes(), &SURFACE).expect("13.2 without mixes")
+}
+
+/// As `grammar_without_mixes`, deriving one f-string interpolation: an expression the parser reads
+/// on its own, ended as a line.
+pub(crate) fn interpolation_grammar() -> Grammar {
+    let src = format!("fstrexpr = expr NEWLINE ;\n{}", without_mixes());
+    Grammar::parse(&src, &SURFACE).expect("an interpolation")
+}
+
+fn without_mixes() -> String {
+    let mut src = SURFACE.ebnf.to_owned();
+    for (rule, with) in NO_MIXES {
+        let line = src
+            .lines()
+            .find(|l| l.split_whitespace().next() == Some(rule))
+            .unwrap_or_else(|| panic!("yag.ebnf has no rule {rule}"))
+            .to_owned();
+        src = src.replacen(&line, with, 1);
+    }
+    src
+}
+
+const NO_MIXES: [(&str, &str); 10] = [
+    (
+        "fallback",
+        r#"fallback = disj ["if" disj "else" cond | "else" (NAME "->" cond | fbvalue | "return" [cond] | "fail" cond | "break" | "continue")] ;
+fbvalue = neg ("and" neg {"and" neg} | "or" neg {"or" neg}) | "not" neg | arith compop arith | unary ;"#,
+    ),
+    (
+        "disj",
+        r#"disj = neg ({"and" neg} | "or" neg {"or" neg}) ;"#,
+    ),
+    ("conj", ""),
+    ("comp", r#"comp = bitor | arith compop arith ;"#),
+    (
+        "bitor",
+        r#"bitor = arith | unary ("|" unary {"|" unary} | "^" unary {"^" unary} | "&" unary {"&" unary} | "<<" unary {"<<" unary} | ">>" unary {">>" unary}) ;"#,
+    ),
+    ("bitxor", ""),
+    ("bitand", ""),
+    ("shift", ""),
+    (
+        "term",
+        r#"term = unary [termany] ;
+termany = "%" unary [termmod] | ("*" | "/" | "//") unary [termmul] | "@" unary [termany] ;
+termmod = "%" unary [termmod] | "@" unary [termany] ;
+termmul = ("*" | "/" | "//") unary [termmul] | "@" unary [termany] ;"#,
+    ),
+    (
+        "unary",
+        r#"unary = "-" (("-" | "+" | "~") unary | postfix) | ("+" | "~") unary | power ;"#,
+    ),
+];
+
 static SURFACE: Surface = Surface {
     title: "Yan Agent",
     cmd: "yag",

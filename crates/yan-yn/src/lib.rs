@@ -205,6 +205,18 @@ mod selftest {
         super::print(&m)
     }
 
+    /// R428 through 15: at most one `/` and one `**`, in that order.
+    #[test]
+    fn parameter_order() {
+        let src = "f(a: int, /, b: int, /) -> int =\n    a\n\ng(**k: int, **j: int) -> int =\n    0\n\nh(a: int, **k: int, /) -> int =\n    a\n";
+        let (_, diags) = super::parse("t.yn", src);
+        let got: Vec<_> = diags
+            .iter()
+            .map(|d| (d.code.as_str(), d.span.line, d.span.col))
+            .collect();
+        assert_eq!(got, [("E100", 1, 22), ("E100", 4, 13), ("E100", 7, 21)]);
+    }
+
     #[test]
     fn minimal_and_required_parentheses() {
         let cases = [
