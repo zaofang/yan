@@ -617,9 +617,37 @@ pub fn run_sim(
     filter: Option<&str>,
     gate: bool,
     cache: Option<&Path>,
+    budget: Option<&mut Budget>,
+    sim: Option<Sim>,
+    cases: Option<u32>,
+) -> Result<Report, String> {
+    run_all(root, filter, gate, cache, budget, sim, cases, false)
+}
+
+/// The tests of the package at `root` whose current code has a passing verdict in the cache,
+/// with the output that run printed; nothing is run (R314, R315).
+pub fn checked(root: &Path) -> Result<BTreeMap<String, String>, String> {
+    let file = cache_file(root);
+    let r = run_all(root, None, false, Some(&file), None, None, None, true)?;
+    Ok(r.tests
+        .into_iter()
+        .filter(|t| t.verdict == Verdict::Pass)
+        .map(|t| (t.id, t.output))
+        .collect())
+}
+
+/// `run_sim`, or with `replay` only the tests the cache holds a verdict for, without running
+/// any.
+#[allow(clippy::too_many_arguments)]
+fn run_all(
+    root: &Path,
+    filter: Option<&str>,
+    gate: bool,
+    cache: Option<&Path>,
     mut budget: Option<&mut Budget>,
     sim: Option<Sim>,
     cases: Option<u32>,
+    replay: bool,
 ) -> Result<Report, String> {
     let locked = lock(root)?;
     let mut cache = cache.map(Cache::open);
@@ -627,8 +655,9 @@ pub fn run_sim(
     let mut tests = Vec::new();
     let mut found = BTreeMap::new();
     let fixtures = fixtures(root)?;
+    let ceiling = crate::lock::manifest_at(root).and_then(|m| m.capabilities);
+    let mut units = Vec::new();
     for (name, file) in modules(root)? {
-        let mut db = Database::new(false, false);
         let shown = file
             .strip_prefix(root)
             .unwrap_or(&file)
@@ -636,9 +665,38 @@ pub fn run_sim(
             .to_string();
         let src = std::fs::read_to_string(&file).map_err(|e| format!("{shown}: {e}"))?;
         let (text, mut exs) = examples::augment(&shown, &src, false);
-        let (text, fenced, elsewhere) =
-            examples::fences(&shown, &src, text, &name, fixtures.as_ref());
+        let (text, fenced, elsewhere) = examples::fences(
+            &shown,
+            &src,
+            text,
+            &name,
+            fixtures.as_ref(),
+            ceiling.as_deref(),
+        );
         exs.extend(fenced);
+        units.push((name, file, shown, text, exs, elsewhere, false));
+    }
+    let yag = !root.join("package.yn").is_file();
+    for page in crate::doc_site::guides(&root.join("docs"))? {
+        let (text, exs, elsewhere) = examples::guide(
+            &page.stem,
+            &page.text,
+            yag,
+            fixtures.as_ref(),
+            ceiling.as_deref(),
+        );
+        let ext = if yag { "yag" } else { "yn" };
+        let file = root
+            .join("examples/.docs")
+            .join(format!("{}.{ext}", page.stem));
+        let shown = format!("docs/{}.md", page.stem);
+        units.push(("docs".into(), file, shown, text, exs, elsewhere, true));
+    }
+    for (name, file, shown, text, exs, elsewhere, page) in units {
+        if page && exs.is_empty() && elsewhere.is_empty() {
+            continue;
+        }
+        let mut db = Database::new(false, false);
         for id in elsewhere.into_iter().filter(|id| selected(id, filter)) {
             tests.push(Record {
                 id,
@@ -654,6 +712,13 @@ pub fn run_sim(
                 counterexample: None,
             });
         }
+        // A guide page's diagnostics name the page, not the module it was run as.
+        let named = |mut d: Diagnostic| {
+            if page {
+                d.file.clone_from(&shown);
+            }
+            d
+        };
         let f = db.file(&file, &text);
         for d in db.graph_diagnostics() {
             if !diags.contains(&d) {
@@ -664,18 +729,24 @@ pub fn run_sim(
             Ok(Loaded::Ready(m, _, _)) => {
                 let d = examples::remap(yan_ide::diagnostics(&db, f)?, &exs);
                 let errors = d.iter().any(|d| d.severity == Severity::Error);
-                diags.extend(d.into_iter().filter(|d| d.severity == Severity::Error));
+                for d in d.into_iter().filter(|d| d.severity == Severity::Error) {
+                    let d = named(d);
+                    if !diags.contains(&d) {
+                        diags.push(d);
+                    }
+                }
                 if errors {
                     continue;
                 }
                 m.clone()
             }
             Ok(Loaded::Stopped(d)) => {
-                diags.extend(
-                    examples::remap(d.clone(), &exs)
-                        .into_iter()
-                        .filter(|d| d.severity == Severity::Error),
-                );
+                for d in examples::remap(d.clone(), &exs) {
+                    let d = named(d);
+                    if d.severity == Severity::Error && !diags.contains(&d) {
+                        diags.push(d);
+                    }
+                }
                 continue;
             }
             Err(msg) => return Err(msg.clone()),
@@ -726,6 +797,10 @@ pub fn run_sim(
                     .filter(|(v, _)| *v == Verdict::Pass || !(simulated || prop.is_some()));
                 let (v, out) = match hit {
                     Some(v) => v,
+                    None if replay => {
+                        cached = false;
+                        break;
+                    }
                     None => {
                         cached = false;
                         let mut out = Vec::new();
@@ -818,6 +893,9 @@ pub fn run_sim(
                     break;
                 }
                 output = out;
+            }
+            if replay && !cached {
+                continue;
             }
             let sim_fail = failed_run.and_then(|(s, p)| s.map(|s| (s, p)));
             let counterexample = counterexample.filter(|_| verdict != Verdict::Pass);

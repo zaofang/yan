@@ -90,6 +90,9 @@ pub struct Settings {
     /// Public functions carry tool schemas for `yan mcp package` (RFC 0062).
     #[returns(copy)]
     pub tools: bool,
+    /// `--level prove` (8.5).
+    #[returns(copy)]
+    pub prove: bool,
 }
 
 /// An item of a module, keyed by its file, its name and its salted hash (3.6): an edited item
@@ -126,7 +129,7 @@ impl Database {
             yan_elab::install_std_src(std_yn_modules);
         });
         let db = Self::default();
-        Settings::new(&db, strict, release, false, false);
+        Settings::new(&db, strict, release, false, false, false);
         PackageGraph::new(&db, Vec::new());
         FileIndex::new(&db, HashMap::new());
         db
@@ -136,6 +139,13 @@ impl Database {
     pub fn untrusted(mut self) -> Self {
         use salsa::Setter;
         Settings::get(&self).set_untrusted(&mut self).to(true);
+        self
+    }
+
+    /// `--level prove` (8.5).
+    pub fn prove(mut self, on: bool) -> Self {
+        use salsa::Setter;
+        Settings::get(&self).set_prove(&mut self).to(on);
         self
     }
 
@@ -362,6 +372,7 @@ fn elaborate(db: &dyn Db, file: SourceFile, m: &yan_hir::Module, diags: Vec<Diag
         // Yan has no lenient reader (14.4).
         strict: yn || settings.strict(db),
         release: settings.release(db),
+        prove: settings.prove(db),
         yn,
         ffi: pkg.map_or_else(
             || foreign::lone_ffi(path),

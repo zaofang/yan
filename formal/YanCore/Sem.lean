@@ -45,6 +45,12 @@ def Res.catchThen (r : Res α) (h : Sig → M α) (k : α → M β) : Res β :=
   | .ok a s => k a s
   | .err e s => (h e s).andThen k
 
+/-- Continue with an action after a success, or with a handler after an abrupt completion. -/
+def Res.elim (r : Res α) (h : Sig → M β) (k : α → M β) : Res β :=
+  match r with
+  | .ok a s => k a s
+  | .err e s => h e s
+
 def Res.catch (r : Res α) (h : Sig → M α) : Res α :=
   match r with
   | .ok a s => .ok a s
@@ -95,7 +101,7 @@ mutual
 
 inductive InvokeLoop : Prog → Env → Fn → List Value → St → Res (Value × List (Option Value)) → Prop
   | requiresErr : CheckAll p (frame f args st) f.requires (.err e s) →
-      InvokeLoop p saved f args st (.err e s)
+      InvokeLoop p saved f args st (abort f saved e s)
   | body : CheckAll p (frame f args st) f.requires (.ok () s) →
       ExecBlock p s f.body r →
       AfterBody p saved f r.sig r.st r' →
@@ -109,7 +115,7 @@ inductive AfterBody : Prog → Env → Fn → Option Sig → St → Res (Value �
         (.err (.unsupported s!"become to `{g}`") (withEnv saved st))
   | ret : (sig = none ∨ ∃ v, sig = some (.ret v)) →
       CheckAll p (setOut (retValue sig) st) f.ensures r →
-      AfterBody p saved f sig st (r.andThen fun _ => leave f saved (retValue sig))
+      AfterBody p saved f sig st (r.elim (abort f saved) fun _ => leave f saved (retValue sig))
   | abort : s.plain → AfterBody p saved f (some s) st (abort f saved s st)
 
 inductive CheckAll : Prog → St → List Rhs → Res Unit → Prop
