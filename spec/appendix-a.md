@@ -593,6 +593,10 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1263 | in Yan Core a supertrait is the trait at its arguments, `trait Named is Into[Str]`, and `TraitInfo.supers` lists a handle of each supertrait's trait in written order (RFC 0123 D2) | 3.5, 10.2, 17.3 |
 | R1270 | a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0141 D1, #2023 item 24) | 10.1 |
 | R1271 | `info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117) | 17.3 |
+| R1274 | a type name written in a module resolves to a type the module declares before a std type of the same name, at every arity (RFC 0146, #2320 item 9) | 17.2 |
+| R1264 | A refined type erases to its base: a value of `{x: T | p}` is accepted where `T` is expected, `T` enters the refinement only through the R340 check, and only the outermost refinement erases (RFC 0134 D1, #2209) | 3.5 |
+| R1265 | Every type parameter is invariant, `Fn` parameter and result types included: `list[Pos]` is not a `list[int]` (E201); no declaration-site variance (RFC 0134 D2) | 3.5, 10.1 |
+| R1266 | `widen(x)` converts a value whose type differs from the expected one only where a newtype or refined type stands for its base, at any depth, at no run-time cost; it consumes `x`, needs the newtype's `value` visible (else E201), and E201 proposes it (RFC 0134 D3) | 10.1 |
 | R1272 | stage-0 code sees every written impl for a type the run reaches, and for a type that is no declaration of the package: a method is callable at stage 0 as at run time, directly, through a bound, as a trait default and for an impl with parameters (RFC 0144 D1, #2320 item 5) | 10.4 |
 | R1273 | a method of a written impl that names an item an application generates, or does what stage 0 rejects, stops only a stage-0 run that calls it: the method's own diagnostic (E268 for a rejected construct) at the stage-0 use, the method as a label; a run inside a method of a written impl that calls a method of that impl is E339 (RFC 0144 D2) | 10.4 |
 
