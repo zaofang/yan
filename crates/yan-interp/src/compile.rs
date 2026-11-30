@@ -1133,7 +1133,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     let over = self.emit(Op::Jmp(0));
                     let fail = self.pc();
                     self.patch(at, fail);
-                    self.emit(Op::Panic("pattern"));
+                    self.emit(Op::Panic("unreachable"));
                     let end = self.pc();
                     self.patch(over, end);
                 }
@@ -1205,7 +1205,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     let next = self.pc();
                     self.patch(at, next);
                 }
-                self.emit(Op::Panic("match"));
+                self.emit(Op::Panic("unreachable"));
                 let end = self.pc();
                 for at in ends {
                     self.patch(at, end);
