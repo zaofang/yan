@@ -2816,3 +2816,8 @@ sections = "10.2"
 rows = "R1240"
 topic = "any other attribute on a method of an impl or of a `derived` block is E295 at the attribute, never dropped silently (RFC 0111 D2)"
 sections = "10.2"
+
+[[entry]]
+rows = "R1243"
+topic = "in Yan Agent a method of an impl takes attributes on the lines above its `def`, one per line, as a trait method does; R1239 and R1240 apply to them (RFC 0124 D1)"
+sections = "10.2"
