@@ -2615,3 +2615,8 @@ sections = "10.2"
 rows = "R1204"
 topic = "outside a trait and an impl `Self` names nothing and is the ordinary unresolved-name error, never E017 (RFC 0116 D3)"
 sections = "10.2"
+
+[[entry]]
+rows = "R1196"
+topic = "`implements(T, Tr)` of `std.meta` for a non-generic type the module declares is true exactly when an `impl Tr for T` is written; any other type is unsupported at stage 0 (#2023 item 18)"
+sections = "10.4, 17.3"

@@ -530,6 +530,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1192 | a `Nat` parameter of a record or sum is an entry of `params` in declaration order, a parameter handle whose `ParamInfo.kind` is `Nat()`, and a declaration with a value parameter is a valid attribute subject (RFC 0107 D2, #2023 item 16) | 10.4, 17.3 |
 | R1203 | inside an impl, `Self` names the impl's for-type in every position a type name may be written, as an expression too: a constructor `Self(x: 1)`, a variant path `Self.Variant()`, `info(Self)` and `implements(Self, Tr)`, read by the one rule a `derived` definition uses (RFC 0116 D1) | 10.2 |
 | R1204 | outside a trait and an impl `Self` names nothing and is the ordinary unresolved-name error, never E017 (RFC 0116 D3) | 10.2 |
+| R1196 | `implements(T, Tr)` of `std.meta` for a non-generic type the module declares is true exactly when an `impl Tr for T` is written; any other type is unsupported at stage 0 (#2023 item 18) | 10.4, 17.3 |
 
 <!-- /rows -->
 
