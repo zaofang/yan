@@ -451,6 +451,18 @@ pub fn module_files(db: &dyn Db, file: SourceFile) -> Vec<(String, PathBuf)> {
     owner(packages, path).map_or_else(Vec::new, |p| visible_modules(packages, p, path))
 }
 
+/// The file of the module that defines `item` (a dotted path), the longest module that prefixes it.
+pub fn file_of_item<'a>(files: &'a [(String, PathBuf)], item: &str) -> Option<&'a Path> {
+    files
+        .iter()
+        .filter(|(m, _)| {
+            item.strip_prefix(m.as_str())
+                .is_some_and(|r| r.starts_with('.'))
+        })
+        .max_by_key(|(m, _)| m.len())
+        .map(|(_, f)| f.as_path())
+}
+
 /// `file` and every module of any package it names, directly or through each other.
 pub(crate) fn linked_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
     let packages = PackageGraph::get(db).packages(db);
