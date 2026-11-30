@@ -126,6 +126,7 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
             attrs.push(Decorator {
                 path: vec!["prove".into()],
                 args: None,
+                span: AT,
             });
         }
         consumed.extend(marks.finish());
@@ -728,6 +729,7 @@ fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
         _ => None,
     });
     let derive = (!traits.is_empty()).then(|| Decorator {
+        span: AT,
         path: vec!["derive".into()],
         args: Some(
             traits
@@ -780,6 +782,7 @@ fn extern_block(x: &y::Extern) -> R<Extern> {
                         .iter()
                         .map(|a| {
                             Ok(Decorator {
+                                span: AT,
                                 path: vec![a.name.clone()],
                                 args: a.args.as_deref().map(crate::claim::args).transpose()?,
                             })
@@ -855,6 +858,7 @@ fn field(f: &y::Field) -> R<Field> {
             None => Ok(Decorator {
                 path: vec![a.name.clone()],
                 args: None,
+                span: AT,
             }),
             Some(_) => no("attributes with arguments"),
         })

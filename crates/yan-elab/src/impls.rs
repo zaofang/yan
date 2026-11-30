@@ -50,11 +50,11 @@ fn methods(i: &j::Impl) -> Vec<&j::FuncDef> {
 fn std_conform(i: &j::Impl, tr: String, at: yan_diag::Span, cx: &mut Cx) {
     let (members, want, arity) = match (tr.as_str(), i.args.as_slice()) {
         ("From", [_]) => (methods(i), "convert", 1),
-        ("Index", [_]) => (i.subs.iter().collect(), "at", 2),
+        ("Index", [_]) => (i.subs.iter().map(|(_, f)| f).collect(), "at", 2),
         _ => return,
     };
     let (other, kind) = if tr == "From" {
-        (i.subs.iter().collect(), "subscript")
+        (i.subs.iter().map(|(_, f)| f).collect(), "subscript")
     } else {
         (methods(i), "method")
     };

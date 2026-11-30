@@ -359,6 +359,14 @@ impl Lower<'_, '_, '_> {
             base,
             args,
         } = self.sub_use(used).expect("a subscript use");
+        if let E::Index(b, _) = &used.kind
+            && let Some(t) = self.ty_of_local(b)
+            && self.g.deprecated.contains(&format!("{t}.at"))
+        {
+            let (item, name) = (self.item.clone(), format!("{t}.at"));
+            let msg = yan_diag::message("W815", &[("name", &name)]);
+            self.cx.warn("W815", used.span, &item, msg);
+        }
         let n = self.g.sub_n.get() + 1;
         if n > 4096 {
             return unsupported(yan_diag::message("E017.recursive_subscript", &[]));

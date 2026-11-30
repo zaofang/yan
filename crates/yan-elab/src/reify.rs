@@ -179,6 +179,7 @@ fn hir_fields(fs: &[y::Field], at: Span) -> R<Vec<j::Field>> {
                     .map(|a| j::Decorator {
                         path: vec![a.name.clone()],
                         args: None,
+                        span: Default::default(),
                     })
                     .collect(),
                 vis: f.vis,
@@ -271,6 +272,7 @@ pub(crate) fn hir_item(d: &y::Item, from: &j::Item) -> R<j::Item> {
         .map(|a| j::Decorator {
             path: vec![a.name.clone()],
             args: None,
+            span: Default::default(),
         })
         .collect();
     if matches!(d.kind, y::ItemKind::Newtype(_)) {
