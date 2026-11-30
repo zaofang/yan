@@ -2607,6 +2607,11 @@ topic = "a `Nat` parameter of a record or sum is an entry of `params` in declara
 sections = "10.4, 17.3"
 
 [[entry]]
+rows = "R1196"
+topic = "`implements(T, Tr)` of `std.meta` for a non-generic type the module declares is true exactly when an `impl Tr for T` is written; any other type is unsupported at stage 0 (#2023 item 18)"
+sections = "10.4, 17.3"
+
+[[entry]]
 rows = "R1193"
 topic = "two error unions are the same type when they hold the same members in any written order, a duplicate member is dropped, and the canonical form prints the members in one fixed order, by spelling, so that print and parse round-trip (RFC 0108 D1)"
 sections = "14.3"
