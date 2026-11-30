@@ -1,5 +1,5 @@
 -- spec: 7.6
--- rows: R1197, R1198
+-- rows: R1199, R1200
 -- note: an operation that diverges in a function with no failure type is a diverged panic, not a failure
 -- stdout:
 -- recorded
