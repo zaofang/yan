@@ -433,6 +433,9 @@ enum Command {
         /// With `--sim`, run exactly this seed.
         #[arg(long, requires = "sim")]
         seed: Option<i128>,
+        /// Cases per property test without its own `@cases(n)` (default 100; R301).
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        cases: Option<u32>,
     },
     /// Run one task through the spec gate as a client of `yan mcp` (the reference agent
     /// loop), and print its run record.
@@ -750,6 +753,7 @@ fn run(cli: Cli) -> ExitCode {
             ub,
             sim,
             seed,
+            cases,
         } => {
             if ub {
                 return tool_failure(
@@ -764,6 +768,7 @@ fn run(cli: Cli) -> ExitCode {
                 no_cache,
                 (locked, offline),
                 sim,
+                cases,
             )
         }
         Command::Review { range, format } => review(&range, format),
@@ -1002,13 +1007,14 @@ fn run_tests(
     no_cache: bool,
     locked: (bool, bool),
     sim: Option<test::Sim>,
+    cases: Option<u32>,
 ) -> ExitCode {
     if let Err(code) = lock_gate(locked, Some(format)) {
         return code;
     }
     let root = Path::new(".");
     let cache = (!no_cache).then(|| test::cache_file(root));
-    let report = match test::run_sim(root, only, gate, cache.as_deref(), None, sim) {
+    let report = match test::run_sim(root, only, gate, cache.as_deref(), None, sim, cases) {
         Ok(r) => r,
         Err(msg) => return tool_failure(&msg),
     };

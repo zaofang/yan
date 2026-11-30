@@ -266,6 +266,13 @@ pub(crate) fn check(
             // Read when the type is declared (`item_wire`).
             "wire" => {}
             "deprecated" | "inline" | "limit" | "test_support" => {}
+            // Carried to Core, where `yan test` reads it (R301).
+            "cases" if cases(it).is_some() => {}
+            "cases" => {
+                return unsupported(
+                    "`@cases` other than one positive integer on a `test_` function",
+                );
+            }
             "capability" if matches!(it.kind, j::ItemKind::Trait(_)) => {}
             "output_only" => output_only(it, cx),
             // Read when attribute functions are applied (`attrfn`).
@@ -333,6 +340,27 @@ fn bits_container(args: &[j::Arg]) -> Option<u32> {
     };
     (f == "bits").then_some(())?;
     int_bits(t).filter(|_| t.starts_with(['u']) || t.starts_with("uint"))
+}
+
+/// The case budget of a property test's `@cases(n)` (R301), when it is well formed.
+pub(crate) fn cases(it: &j::Item) -> Option<u32> {
+    let j::ItemKind::Func(f) = &it.kind else {
+        return None;
+    };
+    let d = it.decorators.iter().find(|d| d.path == ["cases"])?;
+    match d.args.as_deref()? {
+        [
+            j::Arg {
+                kind:
+                    j::ArgKind::Expr(j::Expr {
+                        kind: j::ExprKind::Lit(j::Lit::Int(n)),
+                        ..
+                    }),
+                ..
+            },
+        ] if f.name.starts_with("test_") => n.replace('_', "").parse().ok().filter(|&n| n > 0),
+        _ => None,
+    }
 }
 
 /// The layout `@layout(args)` fixes (5.2, RFC 0083 D5), or why the arguments name none.
