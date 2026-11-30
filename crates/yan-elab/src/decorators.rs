@@ -153,12 +153,12 @@ pub(crate) fn check(
     cx: &mut Cx,
 ) -> R<()> {
     let item = it.kind.name().to_owned();
-    // A derived impl's methods are the block's, checked at the trait.
-    if let j::ItemKind::Impl(i) = &it.kind
-        && cx.site.is_none()
-    {
-        crate::method_attrs::check(&i.fns, &item, !crate::is_index_impl(i), cx);
-        crate::method_attrs::check(&i.subs, &item, false, cx);
+    if let j::ItemKind::Impl(i) = &it.kind {
+        // A derived impl's methods are the block's, checked at the trait.
+        if cx.site.is_none() {
+            crate::method_attrs::check(&i.fns, &item, !crate::is_index_impl(i), cx);
+            crate::method_attrs::check(&i.subs, &item, false, cx);
+        }
         let outer: Vec<_> = it.decorators.iter().chain(module).cloned().collect();
         methods(i, &outer, &item, cx)?;
     }
@@ -510,7 +510,7 @@ fn bits_layout(it: &j::Item, args: &[j::Arg], item: &str, cx: &mut Cx) {
 }
 
 /// The code named by decorator argument `a`, if it is a bare name.
-fn code_of(a: &j::Arg) -> Option<&str> {
+pub(crate) fn code_of(a: &j::Arg) -> Option<&str> {
     match &a.kind {
         j::ArgKind::Expr(j::Expr {
             kind: j::ExprKind::Name(n),
@@ -575,7 +575,12 @@ fn expect(d: &j::Decorator, item: &str, range: Range<usize>, cx: &mut Cx) -> R<u
         .diags
         .iter()
         .any(|x| x.code == "E277" && x.span == d.span);
-    if dropped == 0 && !denied {
+    if cx.site.is_some() {
+        // Counted over every impl the block produced; W810 is raised at the trait.
+        if let Some((_, _, n)) = cx.derived_expects.get_mut(&d.span) {
+            *n += dropped + usize::from(denied);
+        }
+    } else if dropped == 0 && !denied {
         cx.warn(
             "W810",
             d.span,

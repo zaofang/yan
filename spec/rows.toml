@@ -2858,6 +2858,26 @@ topic = "`@constant_time` on a method of a written impl checks that method's bod
 sections = "10.2"
 
 [[entry]]
+rows = "R1256"
+topic = "`@deny` on a method of a `derived` block makes the lint an error in that method in every impl the block produces (RFC 0136 D1, #2286 item 1)"
+sections = "10.2, 18.2"
+
+[[entry]]
+rows = "R1257"
+topic = "`@expect` on a method of a `derived` block suppresses its code in that method in every produced impl; W810 at the attribute only when it suppressed nothing in any of them (RFC 0136 D2)"
+sections = "10.2, 18.2"
+
+[[entry]]
+rows = "R1258"
+topic = "`@forbid` on a method of a `derived` block checks that method's body in every produced impl, E900 (RFC 0136 D1)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1259"
+topic = "`@constant_time` on a method of a `derived` block checks that method's body in every produced impl, E424 (RFC 0136 D1)"
+sections = "10.2"
+
+[[entry]]
 rows = "R1245"
 topic = "a trait declares type parameters, in scope in its signatures and default bodies; an impl names the trait at one type argument for each and its definitions have the trait's signatures after substituting them (E298); a trait named with another number of type arguments, in an impl or a bound, is E343 (RFC 0126 D1, #2257)"
 sections = "10.2"

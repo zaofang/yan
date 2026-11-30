@@ -439,6 +439,9 @@ pub(crate) struct Cx<'s> {
     pub(crate) derive_sites: HashSet<derived::Site>,
     /// Where each method of the impl being lowered put its diagnostics, in order (RFC 0125).
     pub(crate) method_ranges: Vec<std::ops::Range<usize>>,
+    /// Each `@expect` on a method of a `derived` block: the trait, the code, and how many produced
+    /// impls it suppressed a diagnostic in (RFC 0127).
+    pub(crate) derived_expects: std::collections::BTreeMap<Span, (String, String, usize)>,
     /// The one whose impl is being elaborated.
     pub(crate) site: Option<derived::Site>,
     /// The field type annotations that a `derived` impl's diagnostics were moved to (R1184).
@@ -916,6 +919,7 @@ pub fn elaborate_pkg(
         field_sites: Default::default(),
         derive_sites: Default::default(),
         method_ranges: Vec::new(),
+        derived_expects: Default::default(),
         site: None,
         std: false,
     };
@@ -1205,6 +1209,7 @@ pub fn elaborate_pkg(
         }
     }
     cx.ffi = module_ffi;
+    derived::unmet_expects(&mut cx);
     profile::check(&m.items, profile.as_deref(), &mut cx);
     exports::duplicates(&m.items, &mut cx);
     exports::library_error(&m.items, &mut cx);
