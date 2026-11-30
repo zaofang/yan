@@ -998,6 +998,7 @@
 "common.ex" = "`ex`"
 "common.ex_pre" = "`pre` for an `ex` line"
 "common.note_in_ex" = "in {what} of `{func}`"
+"common.note_in_module_doc" = "in a code fence in the module's doc"
 "consttime.conditional_expression" = "a conditional expression"
 "consttime.loop_bound" = "a loop bound"
 "consttime.loop_condition" = "a loop condition"
