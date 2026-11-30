@@ -343,6 +343,8 @@ pub(crate) struct Globals {
     /// Functions with a stage-0 (`Nat`) parameter, and its name: lowered per instance (10.4).
     pub templates: HashMap<String, (j::FuncDef, String)>,
     pub instances: RefCell<HashMap<String, Sig>>,
+    /// The template parameter being instantiated and its value: a type argument naming it is that `Nat`.
+    pub nat_binding: RefCell<Option<(String, String)>>,
     /// The instances lowered so far.
     pub generated: RefCell<Vec<y::Item>>,
     /// Extern functions: whether each is `safe` and variadic (12.1).
@@ -360,7 +362,7 @@ pub(crate) struct Globals {
     /// The traits with a `derived` block (RFC 0106).
     pub derived_blocks: HashSet<String>,
     /// The supertraits each trait lists, in written order (RFC 0112).
-    pub supers: HashMap<String, Vec<String>>,
+    pub supers: HashMap<String, Vec<tybounds::Bound>>,
     /// Functions marked `@deprecated`, for W815; a method is `Type.method` (RFC 0111).
     pub deprecated: HashSet<String>,
     /// Capability traits marked `@output_only` (7.6, E316).
@@ -704,6 +706,18 @@ impl Globals {
                 let mut a = Vec::new();
                 for (k, arg) in args.iter().enumerate() {
                     match arg {
+                        j::TArg::Type(j::Type::Named { path, args })
+                            if path.len() == 1
+                                && args.is_empty()
+                                && self
+                                    .nat_binding
+                                    .borrow()
+                                    .as_ref()
+                                    .is_some_and(|(n, _)| n == &path[0]) =>
+                        {
+                            let v = self.nat_binding.borrow().clone().expect("matched").1;
+                            a.push(Ty::Nat(v));
+                        }
                         j::TArg::Type(t) => a.push(self.ty(t, cx, span)?),
                         // `Result[T, A | B]` is the reified form of `T fail A | B` (RFC 0108).
                         j::TArg::Text(u) if *path == ["Result"] && k == 1 && args.len() == 2 => {
@@ -734,7 +748,13 @@ impl Globals {
                 {
                     name = last.clone();
                 }
-                if let Some(t) = ty::builtin(&name, &a) {
+                // A type the module declares hides a std type of the same name (17.2).
+                let declared = self.type_params.contains_key(&name)
+                    || self.records.contains_key(&name)
+                    || self.sums.contains_key(&name);
+                if !(declared && ty::collection(&name).is_some())
+                    && let Some(t) = ty::builtin(&name, &a)
+                {
                     return Ok(t);
                 }
                 match (name.as_str(), a.as_slice()) {
@@ -1617,7 +1637,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 for (_, f) in &t.sigs {
                     ms.push((f.name.clone(), sig(g, f, cx)?));
                 }
+                let declared = supers::declare(g, t, it.span, cx);
                 g.scope.borrow_mut().clear();
+                declared?;
                 if it.decorators.iter().any(|d| d.path == ["output_only"]) {
                     g.output_only.insert(t.name.clone());
                 }
@@ -1625,7 +1647,6 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     g.derived_blocks.insert(t.name.clone());
                 }
                 g.traits.insert(t.name.clone(), ms);
-                supers::declare(g, t);
             }
             _ => {}
         }
@@ -2372,7 +2393,9 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                     bounds: Vec::new(),
                 })
                 .collect(),
-            supers: t.supers.clone(),
+            supers: (g.supers.get(&t.name).into_iter().flatten())
+                .map(tybounds::Bound::core)
+                .collect(),
             assoc: t.assoc.clone(),
             sigs: g.traits[&t.name]
                 .iter()

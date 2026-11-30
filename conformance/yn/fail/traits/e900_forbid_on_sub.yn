@@ -1,0 +1,15 @@
+-- spec: 5.7, 10.2
+-- rows: R1260
+-- note: `@forbid(alloc)` on `at` of an `impl Index` checks the subscript body where it is written, once, though nothing subscripts the type (RFC 0137 D1)
+-- expect: E900 at 11:14
+
+type Grid = { w: int }
+
+impl Index[int] for Grid
+  @forbid(alloc)
+  sub at(self, k: int) -> int =
+    let xs = [k, 2]
+    yield self.w
+
+main() uses io =
+  io.print("ok")

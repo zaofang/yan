@@ -180,7 +180,7 @@ pub struct Trait {
     pub path: Path,
     pub tparams: Vec<TParam>,
     /// The supertraits (10.2, RFC 0112), in written order.
-    pub supers: Vec<Path>,
+    pub supers: Vec<Named>,
     pub assoc: Vec<Name>,
     pub sigs: Vec<FnDef>,
     /// The `derived` block (10.4, RFC 0106): method definitions in impl form.
