@@ -13,8 +13,27 @@ build(d: DeclInfo) -> List[Decl] =
 
 builder(t: Type) -> Type =
   match meta.info(t)
-    Record(info:) -> meta.record_type(RecordInfo(name: info.name + "Builder", params: info.params, fields: info.fields, annotations: [], layout: None))
-    Sum(info:) -> meta.sum_type(SumInfo(name: info.name + "Alt", params: info.params, variants: [VariantInfo(name: "Kept", fields: info.variants[1].fields.copy()), VariantInfo(name: "Gone", fields: [])], annotations: [], layout: None))
+    Record(info:) -> meta.record_type(
+        RecordInfo(
+            name: info.name + "Builder",
+            params: info.params,
+            fields: info.fields,
+            annotations: [],
+            layout: None,
+        ),
+    )
+    Sum(info:) -> meta.sum_type(
+        SumInfo(
+            name: info.name + "Alt",
+            params: info.params,
+            variants: [
+                VariantInfo(name: "Kept", fields: info.variants[1].fields.copy()),
+                VariantInfo(name: "Gone", fields: []),
+            ],
+            annotations: [],
+            layout: None,
+        ),
+    )
     _ -> t
 
 @build
