@@ -9,6 +9,7 @@ mod audit;
 mod build;
 mod closure;
 mod deps;
+mod doc;
 mod examples;
 mod export;
 mod fix;
@@ -275,6 +276,18 @@ enum Command {
         #[arg(long)]
         check: bool,
         file: PathBuf,
+    },
+    /// Build the package's docs: the JSON index, the agent view or the coverage report (18.9).
+    Doc {
+        /// Print the JSON doc index (R312).
+        #[arg(long, conflicts_with_all = ["agent", "coverage"])]
+        json: bool,
+        /// Print the agent view, or write it to PATH (R312).
+        #[arg(long, value_name = "PATH", num_args = 0..=1, conflicts_with = "coverage")]
+        agent: Option<Option<PathBuf>>,
+        /// List `pub` items without a doc (R317).
+        #[arg(long)]
+        coverage: bool,
     },
     /// Print a module's signatures, contracts and examples only (18.1).
     Sig {
@@ -745,6 +758,16 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Command::Doc {
+            json,
+            agent,
+            coverage,
+        } => doc::command(match (json, agent, coverage) {
+            (true, _, _) => Some(doc::Output::Json),
+            (_, Some(path), _) => Some(doc::Output::Agent(path)),
+            (_, _, true) => Some(doc::Output::Coverage),
+            _ => None,
+        }),
         Command::Sig { module, budget } => sig::command(&module, budget),
         Command::Toolchain { format } => match toolchain::check(Path::new(".")) {
             Ok(line) => {
