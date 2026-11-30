@@ -331,6 +331,12 @@ impl Lower<'_, '_, '_> {
             "dict" | "set" | "enumerate" | "zip" | "reversed" | "hash" | "repr" | "atan2"
             | "hypot" => unsupported(yan_diag::message("E017.message_5", &[("n", n)])),
             // std.test is in scope without an import (assumption A7).
+            _ if crate::stdlib::decl(&format!("std.test.{n}"))
+                .is_some_and(|d| d.typed_at_call()) =>
+            {
+                let (r, t, _) = self.user_call(&format!("std.test.{n}"), None, args, at)?;
+                Ok((r, t))
+            }
             // A handler constructor is chosen by the capability it is bound to, so `sim` in
             // `with cluster = sim(n, seed)` is `std.sim.sim`, not the fault handler (R417).
             _ if let Some((path, mut p)) = ["prelude", "test", "sim", "sched"]
