@@ -523,6 +523,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1184 | a `derived` definition may use `info(Self)`, a reflecting `#for`, `x.(f)`, `#if` and `#expr`, evaluated once per deriving type under the stage-0 limits of that type before the impl is checked; an error in the expanded body is reported at the `@derive` argument, or the attribute application for `derived_impl`, with the position in the block as a label, and a field type that does not satisfy the body at the field's type annotation (RFC 0106 D4) | 10.4 |
 | R1185 | reflection in a `derived` body has the access of the module of the type that carries `@derive`, also through `derived_impl`, and names in the body resolve in the trait's module (RFC 0106 D5) | 10.4 |
 | R1186 | the std derivable traits keep their toolchain derives, which a later rewrite as `derived` blocks must not change; deriving a trait with no `derived` block, or an auto trait, stays E269; Yan Core and Yan write `derived` blocks and Yan Agent only applies derives (RFC 0106 D6) | 10.4 |
+| R1187 | two error unions are the same type when they hold the same members in any written order, a duplicate member is dropped, and the canonical form prints the members in one fixed order, by spelling, so that print and parse round-trip (RFC 0108 D1) | 14.3 |
+| R1188 | `Result[T, A | B]` is accepted wherever `Result[T, E]` is and is the type of the reified call of a function declared `-> T fail A | B`, under the member rules of a `fail` union (RFC 0108 D2) | 8, 14.1 |
+| R1189 | the error type of `Result` is invariant: a `Result[T, A]` is not a `Result[T, A | B]`, and a value moves to the wider union through `?`, `match` or `else`, never by assignment (RFC 0108 D3) | 14.1 |
 
 <!-- /rows -->
 

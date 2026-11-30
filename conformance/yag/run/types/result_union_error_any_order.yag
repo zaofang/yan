@@ -1,0 +1,32 @@
+# spec: 8, 14.1, 14.3
+# rows: R1187, R1188
+# note: `Result[T, A | B]` binds the reified call of a `fail A | B` function, and `B | A` is the same type
+# stdout:
+# 2
+# -1
+
+class A:
+    pass
+
+class B:
+    pass
+
+def f(n: int) -> int fail A | B:
+    if n == 0:
+        fail A()
+    if n == 1:
+        fail B()
+    return n
+
+def show(r: Result[int, B | A]) -> int:
+    match r:
+        case Ok(v):
+            return v
+        case Err(e):
+            return -1
+
+def main() -> None uses io:
+    r: Result[int, A | B] = f(2)
+    print(show(r))
+    s: Result[int, A | B] = f(0)
+    print(show(s))

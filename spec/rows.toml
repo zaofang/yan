@@ -2580,3 +2580,18 @@ sections = "10.4"
 rows = "R1186"
 topic = "the std derivable traits keep their toolchain derives, which a later rewrite as `derived` blocks must not change; deriving a trait with no `derived` block, or an auto trait, stays E269; Yan Core and Yan write `derived` blocks and Yan Agent only applies derives (RFC 0106 D6)"
 sections = "10.4"
+
+[[entry]]
+rows = "R1187"
+topic = "two error unions are the same type when they hold the same members in any written order, a duplicate member is dropped, and the canonical form prints the members in one fixed order, by spelling, so that print and parse round-trip (RFC 0108 D1)"
+sections = "14.3"
+
+[[entry]]
+rows = "R1188"
+topic = "`Result[T, A | B]` is accepted wherever `Result[T, E]` is and is the type of the reified call of a function declared `-> T fail A | B`, under the member rules of a `fail` union (RFC 0108 D2)"
+sections = "8, 14.1"
+
+[[entry]]
+rows = "R1189"
+topic = "the error type of `Result` is invariant: a `Result[T, A]` is not a `Result[T, A | B]`, and a value moves to the wider union through `?`, `match` or `else`, never by assignment (RFC 0108 D3)"
+sections = "14.1"

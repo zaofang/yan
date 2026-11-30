@@ -2170,6 +2170,25 @@
    ]
   },
   {
+   "path": "yag/fail/failure/result_error_not_widened.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1189"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 16,
+     "col": 29
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ffi/e907_export_list_parameter.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -11902,6 +11921,24 @@
    "flags": [],
    "expect": [],
    "stdout": "8\nSum(terms=[Num(n=2), Neg(e=Num(n=5)), Sum(terms=[Num(n=10), Num(n=1)])])\nTrue False True\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/types/result_union_error_any_order.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8",
+    "14.1",
+    "14.3"
+   ],
+   "rows": [
+    "R1187",
+    "R1188"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n-1\n",
    "exit": 0
   },
   {

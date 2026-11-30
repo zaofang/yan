@@ -97,6 +97,16 @@ pub const COLLECTIONS: [&str; 42] = [
     "Locale",
 ];
 
+/// The union of `members` in canonical order without duplicates; one member is itself.
+pub fn union(mut members: Vec<Ty>) -> Ty {
+    members.sort_by_cached_key(Ty::to_string);
+    members.dedup();
+    match members.len() {
+        1 => members.pop().expect("one member"),
+        _ => Ty::Union(members),
+    }
+}
+
 /// `name` as a std.collections type, with its `&'static` spelling and arity.
 pub fn collection(name: &str) -> Option<(&'static str, usize)> {
     let n = COLLECTIONS.iter().find(|n| **n == name)?;
@@ -122,7 +132,7 @@ pub fn builtin(n: &str, a: &[Ty]) -> Option<Ty> {
         ("Map", [k, v]) => Ty::Dict(Box::new(k.clone()), Box::new(v.clone())),
         ("tuple", ts) => Ty::Tuple(ts.to_vec()),
         ("Option", [t]) => Ty::Option(Box::new(t.clone())),
-        ("Result", [t, e]) => Ty::Result(Box::new(t.clone()), Box::new(e.clone())),
+        ("Result", [t, e]) => Ty::Result(Box::new(t.clone()), Box::new(e.canonical())),
         // `Actor[S]` is `Actor[S, Block]` (R974).
         ("Actor", [s]) => Ty::Coll("Actor", vec![s.clone(), Ty::Data("Block".into())]),
         (n, ts) => match collection(type_name(n, Surface::Yir, Surface::Yag)?)? {
@@ -154,6 +164,14 @@ impl Ty {
         }
     }
 
+    /// An error union with its members in the one printed order, by spelling (RFC 0108 D1).
+    pub fn canonical(&self) -> Ty {
+        match self {
+            Ty::Union(ms) => union(ms.clone()),
+            t => t.clone(),
+        }
+    }
+
     pub fn core(&self) -> y::Type {
         match self {
             Ty::Int => named("i64", vec![]),
@@ -181,7 +199,7 @@ impl Ty {
             }
             Ty::Tuple(ts) => y::Type::Tuple(ts.iter().map(Ty::core).collect()),
             Ty::Option(t) => named("Option", vec![t.core()]),
-            Ty::Result(t, e) => named("Result", vec![t.core(), e.core()]),
+            Ty::Result(t, e) => named("Result", vec![t.core(), e.canonical().core()]),
             Ty::Union(ts) => y::Type::Union(ts.iter().map(Ty::core).collect()),
             Ty::Data(n) | Ty::Param(n) => named(n, vec![]),
             Ty::Inst(n, ts) => named(n, ts.iter().map(Ty::core).collect()),
@@ -246,9 +264,9 @@ impl Ty {
             (Ty::List(a), Ty::List(b)) | (Ty::Set(a), Ty::Set(b)) => a.fits(b),
             // A level is never added or dropped without `Some` (R794); `inject` adds it.
             (Ty::Option(a), Ty::Option(b)) => a.option_depth() == b.option_depth() && a.fits(b),
-            (Ty::Dict(a, b), Ty::Dict(c, d)) | (Ty::Result(a, b), Ty::Result(c, d)) => {
-                a.fits(c) && b.fits(d)
-            }
+            (Ty::Dict(a, b), Ty::Dict(c, d)) => a.fits(c) && b.fits(d),
+            // The error type is invariant: no implicit widening of a `Result` (RFC 0108 D3).
+            (Ty::Result(a, b), Ty::Result(c, d)) => a.fits(c) && b.fits(d) && d.fits(b),
             (Ty::Tuple(a), Ty::Tuple(b)) => {
                 a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.fits(y))
             }
@@ -428,7 +446,7 @@ impl Ty {
             Ty::Coll(n, ts) | Ty::Foreign(n, ts) => format!("{}[{}]", named(n), all(ts)),
             Ty::Option(t) if matches!(**t, Ty::Union(_) | Ty::Fn(..)) => format!("({})?", t.yn()),
             Ty::Option(t) => format!("{}?", t.yn()),
-            Ty::Result(t, e) => format!("Result[{}, {}]", t.yn(), e.yn()),
+            Ty::Result(t, e) => format!("Result[{}, {}]", t.yn(), e.canonical().yn()),
             Ty::Union(ts) => ts.iter().map(Ty::yn).collect::<Vec<_>>().join(" | "),
             Ty::Fn(p, ps, r) => {
                 format!(
@@ -494,7 +512,7 @@ impl std::fmt::Display for Ty {
                 write!(f, "]")
             }
             Ty::Option(t) => write!(f, "{t} | None"),
-            Ty::Result(t, e) => write!(f, "Result[{t}, {e}]"),
+            Ty::Result(t, e) => write!(f, "Result[{t}, {}]", e.canonical()),
             Ty::Union(ts) => {
                 let ts: Vec<String> = ts.iter().map(Ty::to_string).collect();
                 write!(f, "{}", ts.join(" | "))
