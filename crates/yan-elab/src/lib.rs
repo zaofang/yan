@@ -41,6 +41,7 @@ mod session;
 mod spin;
 mod stage0;
 mod stdlib;
+mod supers;
 mod tools;
 mod ty;
 mod tyapp;
@@ -328,6 +329,8 @@ pub(crate) struct Globals {
     pub derived: HashSet<(String, String)>,
     /// The traits with a `derived` block (RFC 0106).
     pub derived_blocks: HashSet<String>,
+    /// The supertraits each trait lists, in written order (RFC 0112).
+    pub supers: HashMap<String, Vec<String>>,
     /// Functions marked `@deprecated`, for W815.
     pub deprecated: HashSet<String>,
     /// Capability traits marked `@output_only` (7.6, E316).
@@ -1491,6 +1494,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     g.derived_blocks.insert(t.name.clone());
                 }
                 g.traits.insert(t.name.clone(), ms);
+                supers::declare(g, t)?;
             }
             _ => {}
         }
@@ -1543,7 +1547,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             }
         }
     }
-    Ok(())
+    supers::check(g, m, cx)
 }
 
 fn f_span(t: &j::Trait, n: &str) -> Span {
@@ -2108,6 +2112,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             vis: it.vis,
             path: vec![t.name.clone()],
             tparams: Vec::new(),
+            supers: t.supers.clone(),
             assoc: t.assoc.clone(),
             sigs: g.traits[&t.name]
                 .iter()
