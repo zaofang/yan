@@ -1,5 +1,6 @@
-//! Fail-transparent closures (4.6): a closure literal without `fail` whose body fails or
-//! propagates takes the `fail` type of the function around it, and each function it is passed to
+//! Fail-transparent closures (4.6): a closure literal bound at a function type without `fail`
+//! fails with its own `fail` type, or, when it has none and its body fails or propagates, with
+//! the `fail` type of the function around it. Each function it is passed to
 //! is instantiated with that parameter failing: the instance has `fail E`, calls the parameter
 //! with `?` and is itself called with `?`. The instance fails with the function's own members
 //! and `E`'s, which a `?` call needs its caller to admit and a `try` call takes as its `Err`
@@ -10,7 +11,7 @@
 use std::collections::{HashMap, HashSet};
 
 use yan_core::ast::*;
-use yan_core::failing::{call_fail_type, raises};
+use yan_core::failing::{call_fail_type, raises, transparent};
 use yan_core::type_text;
 
 use crate::Error;
@@ -209,7 +210,7 @@ impl<'p, 'a> Walk<'p, 'a> {
                 rhs: Rhs::Closure(c),
                 ..
             } => {
-                let made = self.closure(c)?;
+                let made = self.closure(ty, c)?;
                 match (pat, ty, made) {
                     (Pat::Bind(n), _, None) => {
                         self.failing.remove(n);
@@ -260,30 +261,41 @@ impl<'p, 'a> Walk<'p, 'a> {
         Ok(())
     }
 
-    /// Walks `c`'s body. A closure without `fail` that raises takes the `fail` type around it,
-    /// which is returned.
-    fn closure(&mut self, c: &mut Closure) -> Result<Option<Type>, Error> {
+    /// Walks the body of `c`, bound at the type `ty`. What it fails with when it is
+    /// fail-transparent is returned, and written on a closure that took the `fail` type around it.
+    fn closure(&mut self, ty: &Type, c: &mut Closure) -> Result<Option<Type>, Error> {
+        if c.fail.is_none() && self.fail.is_none() && raises(&c.body) {
+            return unsupported("a failing closure in a function without `fail`");
+        }
+        let made = transparent(ty, c, self.fail.as_ref());
+        self.body(c)?;
+        if made.is_some() {
+            c.fail = made.clone();
+        }
+        Ok(made)
+    }
+
+    fn body(&mut self, c: &mut Closure) -> Result<(), Error> {
         let around = self.fail.clone();
         if c.fail.is_some() {
             self.fail = c.fail.clone();
         }
         let r = self.block(&mut c.body);
         self.fail = around;
-        r?;
-        if c.fail.is_some() || !raises(&c.body) {
-            return Ok(None);
-        }
-        let Some(e) = self.fail.clone() else {
-            return unsupported("a failing closure in a function without `fail`");
-        };
-        c.fail = Some(e.clone());
-        Ok(Some(e))
+        r
     }
 
     fn rhs(&mut self, r: &mut Rhs) -> Result<(), Error> {
         match r {
             Rhs::Call(c) => {
                 if self.call(c)? {
+                    if self.fail.is_none() {
+                        return unsupported(format!(
+                            "the failure of `{}`, which calls a failing closure, is not handled \
+                             in a function without `fail`",
+                            c.path.join(".")
+                        ));
+                    }
                     let Rhs::Call(call) = std::mem::replace(r, Rhs::Atom(unit())) else {
                         unreachable!("matched above")
                     };
@@ -304,9 +316,14 @@ impl<'p, 'a> Walk<'p, 'a> {
                 self.pass_on(c, false)?;
             }
             Rhs::Closure(c) => {
-                if self.closure(c)?.is_some() {
-                    return unsupported("a failing closure that is not bound by `let`");
+                if c.fail.is_none() && raises(&c.body) {
+                    return unsupported(if self.fail.is_some() {
+                        "a failing closure that is not bound by `let`"
+                    } else {
+                        "a failing closure in a function without `fail`"
+                    });
                 }
+                self.body(c)?;
             }
             Rhs::Atom(a) => self.stays(a)?,
             Rhs::Ctor(Ctor::Named { fields, .. }) => {
@@ -569,6 +586,32 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("become count(let f, let a, let n)"), "{text}");
+    }
+
+    #[test]
+    fn a_closure_with_its_own_fail_type_is_handled_in_a_function_without_one() {
+        let own = "fn [](let v: i64) -> i64 fail Bad {\n let r: i64 = check(let v)?\n ret r\n }";
+        let text = opt(&format!(
+            "fn go(let x: i64) -> i64 {{\n let f: Fn(let i64) -> i64 = {own}\n\
+             let q: Result[i64, Bad] = try apply(let f, let x)\n ret x\n}}\n"
+        ))
+        .expect("instantiates");
+        let ty = "Fn(let i64) -> i64 fail Bad";
+        assert!(text.contains(&format!("let f: {ty} = fn [](")), "{text}");
+        assert!(
+            text.contains(&format!(
+                "let q: Result[i64, Bad] = try apply[{ty}](let f, let x)\n"
+            )),
+            "{text}"
+        );
+        assert_eq!(
+            what(&format!(
+                "fn go(let x: i64) -> i64 {{\n let f: Fn(let i64) -> i64 = {own}\n\
+                 let r: i64 = apply(let f, let x)\n ret r\n}}\n"
+            )),
+            "the failure of `apply`, which calls a failing closure, is not handled in a function \
+             without `fail`"
+        );
     }
 
     #[test]

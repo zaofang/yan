@@ -24,6 +24,20 @@ pub fn raises(b: &Block) -> bool {
     })
 }
 
+/// The failure of the closure `c` bound at the type `ty` in a function failing with `around`,
+/// when it is fail-transparent: bound at a function type without `fail`, it fails with its own
+/// `fail` type, or with `around` when it has none and raises.
+pub fn transparent(ty: &Type, c: &Closure, around: Option<&Type>) -> Option<Type> {
+    if matches!(ty, Type::Fn(ft) if ft.fail.is_some()) {
+        return None;
+    }
+    match &c.fail {
+        Some(e) => Some(e.clone()),
+        None if raises(&c.body) => around.cloned(),
+        None => None,
+    }
+}
+
 /// The members of the failure of a call that takes a failing closure: the callee's and the
 /// closure's. A closure that admits every member of the callee keeps its own order.
 pub fn call_fail<T: Clone + PartialEq>(callee: &[T], closure: &[T]) -> Vec<T> {
