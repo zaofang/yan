@@ -1,0 +1,4 @@
+spec = "10.4"
+rows = ["R1183"]
+note = "a written `impl traits.Describe for Mine` names a trait of a sibling module and links as a derive of that trait does (#2102 item 12)"
+commands = [["run", "src/main.yn"]]
