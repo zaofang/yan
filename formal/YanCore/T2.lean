@@ -1436,4 +1436,198 @@ theorem enter_rel (hp : Good p) (hf : f.clean p = true) (ht : TgtOk f args tgt G
       rw [e] at hz
       exact (hc z (by simpa using hz)).mono (Nat.le_succ _)
 
+/-! ## Calls: leaving the callee -/
+
+/-- The store while frame `G0.next` of `f` runs: it grows, keeps the caller's locations but the
+targets, and every parameter of the frame has a location. -/
+structure Frame (f : Fn) (tgt : List (Option String)) (G0 G : St) : Prop where
+  next : G0.next < G.next
+  grow : ∀ z : String, (G0.env[z]?).isSome → (G.env[z]?).isSome
+  keep : ∀ z : String, Keyed z G0.next → some z ∉ tgt → G.env[z]? = G0.env[z]?
+  bound : ∀ q ∈ f.params, (G.env[frameRen f tgt G0.next q.name]?).isSome
+  keyed : ∀ k, some k ∈ tgt → Keyed k G0.next
+  clean : Clean G
+
+theorem Frame.step (h : Frame f tgt G0 G) : Step tgt G0 G :=
+  ⟨Nat.le_of_lt h.next, h.grow, h.keep, h.clean⟩
+
+theorem Frame.mono (h : Frame f tgt G0 G) (hm : Mono p (frameRen f tgt G0.next) G G') (hc : Clean G') :
+    Frame f tgt G0 G' := by
+  refine ⟨Nat.lt_of_lt_of_le h.next hm.next, fun z hz => hm.grow z (h.grow z hz), fun z hz ht => ?_,
+    fun q hq => hm.grow _ (h.bound q hq), h.keyed, hc⟩
+  rw [← h.keep z hz ht]
+  refine hm.keep z (hz.mono (Nat.le_of_lt h.next)) fun x _ e => ?_
+  rw [frameRen_eq] at e
+  rcases fr_cases G0.next (f.params.map (·.name)) tgt x with ⟨k, hm', e1, -⟩ | e1 <;> rw [e1] at e
+  · exact ht (e ▸ hm')
+  · obtain ⟨m, y, e', hlt⟩ := hz
+    rw [e] at e'; have := (key_inj e').1; omega
+
+theorem frame_lookup : ∀ {ps : List Param} {as : List Value}, as.length = ps.length → q ∈ ps →
+    (((ps.map (·.name)).zip as).lookup q.name).isSome
+  | [], _, _, hq => by cases hq
+  | q' :: ps, a :: as, hl, hq => by
+    simp only [List.map_cons, List.zip_cons_cons, lookup_cons']
+    split
+    · rfl
+    · rcases List.mem_cons.1 hq with rfl | hq
+      · contradiction
+      · exact frame_lookup (by simpa using hl) hq
+  | _ :: _, [], hl, _ => by simp at hl
+
+theorem enter_frame (hp : Good p) (hf : f.clean p = true) (ht : TgtOk f args tgt G) (hc : Clean G)
+    (hl : args.length = f.params.length) (ho : st.out = G.out) :
+    Frame f tgt G (enter f tgt args G) := by
+  have hr := enter_rel (st := st) hp hf ht hc ho
+  simp only [Fn.clean, Bool.and_eq_true, decide_eq_true_eq] at hf
+  obtain ⟨⟨⟨⟨⟨hpn, hnd⟩, -⟩, -⟩, -⟩, -⟩ := hf
+  have hk : ∀ k, some k ∈ tgt → Keyed k G.next := fun k hm => by
+    obtain ⟨a, -, hr⟩ := All2.mem_right ht.val hm; exact (hr k rfl).1
+  have henter : ∀ z, (enter f tgt args G).env[z]? =
+      ((entryBinds G.next f.params args tgt).lookup z).or G.env[z]? := fun z => by
+    rw [enter_env, bindEnv_get _ _ (entryBinds_nodup (by simpa using hnd))]
+  have hnone : ∀ z, Keyed z G.next → (entryBinds G.next f.params args tgt).lookup z = none := fun z hz =>
+    lookup_none fun hm => by
+      obtain ⟨y, -, e⟩ := entryBinds_keys hm
+      obtain ⟨m, w, e', hlt⟩ := hz
+      rw [e] at e'; have := (key_inj e').1; omega
+  refine ⟨Nat.lt_succ_self _, fun z hz => ?_, fun z hz _ => ?_, fun q hq => ?_, hk, hr.inv.clean⟩
+  · rw [henter]; cases (entryBinds G.next f.params args tgt).lookup z <;> simpa using hz
+  · rw [henter, hnone z hz]; rfl
+  · have hn : p.nul q.name = false := by simpa using List.all_eq_true.1 hpn q hq
+    rw [← rn_of (p := p) (ρ := frameRen f tgt G.next) hn, ← hr.env]
+    simp only [frame]
+    rw [bindEnv_get _ _ (by rw [List.map_fst_zip (by simp; omega)]; exact hnd)]
+    simpa using frame_lookup hl hq
+
+theorem getVar_of (h : s.env[x]? = some v) : getVar x s = .ok v s := by
+  simp [getVar, h]
+
+theorem All2.refl {R : α → α → Prop} : ∀ {l : List α}, (∀ a ∈ l, R a a) → All2 R l l
+  | [], _ => trivial
+  | a :: l, h => ⟨h a (by simp), All2.refl fun b hb => h b (by simp [hb])⟩
+
+theorem All2.eq_map {g : β → α} : ∀ {as : List α} {bs : List β}, All2 (fun a b => a = g b) as bs → as = bs.map g
+  | [], [], _ => rfl
+  | _ :: _, _ :: _, ⟨h1, h2⟩ => by rw [h1, All2.eq_map h2]; rfl
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+def outsOf (f : Fn) (s : St) : List (Option Value) :=
+  f.params.map fun q => if q.conv == .inout then s.env[q.name]? else none
+
+theorem inoutVals_eq (h : ∀ q ∈ f.params, (s.env[q.name]?).isSome) : inoutVals f s = .ok (outsOf f s) s := by
+  unfold inoutVals
+  obtain ⟨bs, e, ha⟩ := mapM_ok (st := s) (Q := fun a t => a = t ∧ a ∈ f.params)
+    (f := fun q => if q.conv == .inout then some <$> getVar q.name else pure none)
+    (R := fun b (q : Param) => b = if q.conv == .inout then s.env[q.name]? else none)
+    (All2.refl fun a ha => ⟨rfl, ha⟩) (fun a t ⟨e, hm⟩ => by
+      subst e
+      by_cases hc : (a.conv == .inout) = true
+      · obtain ⟨v, hv⟩ := Option.isSome_iff_exists.1 (h a hm)
+        exact ⟨some v, by simp [hc, getVar_of hv], by simp [hc, hv]⟩
+      · exact ⟨none, by simp [hc], by simp [hc]⟩)
+  rw [e, All2.eq_map ha]; rfl
+
+theorem outs_of {V W : String → Option Value} : ∀ (ps : List Param) (ts : List (Option String)),
+    (ps.map (·.name)).Nodup → All2 (fun (q : Param) (t : Option String) => t.isSome → q.conv = .inout) ps ts →
+    (∀ x ∈ ps.map (·.name), V x = W (fr n (ps.map (·.name)) ts x)) →
+    (∀ x ∈ ps.map (·.name), (V x).isSome) →
+    All2 (fun o (t : Option String) => ∀ k, t = some k → ∃ w, o = some w ∧ W k = some w)
+      (ps.map fun q => if q.conv == .inout then V q.name else none) ts
+  | [], [], _, _, _, _ => trivial
+  | q :: ps, t :: ts, hn, ⟨h1, h2⟩, hv, hs => by
+    simp only [List.map_cons, List.nodup_cons] at hn
+    refine ⟨fun k e => ?_, outs_of (n := n) ps ts hn.2 h2 (fun x hx => ?_) (fun x hx => hs x (by simp [hx]))⟩
+    · subst e
+      have hq := h1 rfl
+      simp only [hq, beq_self_eq_true, ↓reduceIte]
+      obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hs q.name (by simp))
+      refine ⟨w, hw, ?_⟩
+      rw [← hw, hv q.name (by simp), List.map_cons, fr_cons, if_pos rfl]; rfl
+    · rw [hv x (by simp [hx]), List.map_cons, fr_cons, if_neg]
+      rintro rfl; exact hn.1 hx
+  | [], _ :: _, _, h, _, _ | _ :: _, [], _, h, _, _ => h.elim
+
+theorem failOuts_of : ∀ {outs : List (Option Value)} {tgt : List (Option String)}, OutsOk outs tgt G →
+    FailOutsOk (outs.map (·.getD .unit)) tgt G
+  | [], [], _ => trivial
+  | _ :: _, _ :: _, ⟨h1, h2⟩ => ⟨fun k e => by obtain ⟨w, rfl, hw⟩ := h1 k e; exact hw, failOuts_of h2⟩
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+/-- The `inout` values a frame leaves with are the values at its targets. -/
+theorem outsOk_frame (hf : f.clean p = true)
+    (hconv : All2 (fun (q : Param) (t : Option String) => t.isSome → q.conv = .inout) f.params tgt)
+    (h : Rel p (frameRen f tgt G0.next) s G) (hF : Frame f tgt G0 G) :
+    (∀ q ∈ f.params, (s.env[q.name]?).isSome) ∧ OutsOk (outsOf f s) tgt G := by
+  simp only [Fn.clean, Bool.and_eq_true, decide_eq_true_eq] at hf
+  obtain ⟨⟨⟨⟨⟨hpn, hnd⟩, -⟩, -⟩, -⟩, -⟩ := hf
+  have hn : ∀ q ∈ f.params, p.nul q.name = false := fun q hq => by
+    simpa using List.all_eq_true.1 hpn q hq
+  have hb : ∀ q ∈ f.params, (s.env[q.name]?).isSome := fun q hq => by
+    rw [h.env, rn_of (hn q hq)]; exact hF.bound q hq
+  refine ⟨hb, outs_of (n := G0.next) f.params tgt hnd hconv (fun x hx => ?_) (fun x hx => ?_)⟩
+  · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hx
+    rw [h.env, rn_of (hn q hq)]; rfl
+  · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hx; exact hb q hq
+
+/-- A frame that ends with a signal other than `ret` or `become`. -/
+theorem abort_call (hf : f.clean p = true)
+    (hconv : All2 (fun (q : Param) (t : Option String) => t.isSome → q.conv = .inout) f.params tgt)
+    (ho : s.out = G.out) (hs : SigRel e e')
+    (hst : e.weak = false → Rel p (frameRen f tgt G0.next) s G ∧ Frame f tgt G0 G) :
+    CallRel saved tgt G0 (abort f saved e s) (.err e'.escape G) := by
+  cases e with
+  | fail v =>
+    obtain ⟨hr, hF⟩ := hst rfl
+    obtain ⟨hb, hout⟩ := outsOk_frame hf hconv hr hF
+    cases hs
+    simp only [abort, bind_apply, inoutVals_eq hb, restoreEnv, modify_apply, throw_apply, CallRel,
+      Sig.weak, Sig.escape]
+    exact ⟨ho, v, _, by simp [failV], rfl, by simp, failOuts_of hout, hF.step⟩
+  | unsupported w =>
+    obtain ⟨w', rfl⟩ := hs
+    simp [abort, restoreEnv, CallRel, Sig.weak, Sig.escape, SigRel, ho]
+  | _ =>
+    cases hs
+    simp [abort, restoreEnv, CallRel, Sig.weak, Sig.escape, SigRel, ho]
+
+theorem out_nnul {f : Fn} (hf : f.clean p = true) : p.nul "out" = false := by
+  simp only [Fn.clean, Bool.and_eq_true, Bool.not_eq_true'] at hf
+  exact hf.1.1.1.2
+
+/-- A frame that returns: its `ensures` clauses run with `out` bound, then it leaves. -/
+theorem ret_call {r r' : Res Unit} (hf : f.clean p = true)
+    (hconv : All2 (fun (q : Param) (t : Option String) => t.isSome → q.conv = .inout) f.params tgt)
+    (h : Rel p (frameRen f tgt G0.next) st G) (hF : Frame f tgt G0 G) (v : Value)
+    (hs : Sim p (frameRen f tgt G0.next)
+      { G with env := G.env.insert (frameRen f tgt G0.next "out") v } r r') :
+    CallRel saved tgt G0 (r.elim (abort f saved) fun _ => leave f saved v)
+      (r'.elim (fun e => throw e.escape) fun _ => pure v) := by
+  have hx := out_nnul hf
+  have hF1 : Frame f tgt G0 { G with env := G.env.insert (frameRen f tgt G0.next "out") v } :=
+    hF.mono (Mono.insert h.inv hx) (h.inv.insert hx).clean
+  obtain ⟨h1, h2⟩ := hs
+  cases r with
+  | ok a s =>
+    cases r' with
+    | err => exact h1.elim
+    | ok a' G' =>
+      obtain ⟨-, hrel⟩ := h1
+      have hF' := hF1.mono (h2 trivial) hrel.inv.clean
+      obtain ⟨hb, hout⟩ := outsOk_frame hf hconv hrel hF'
+      simp only [Res.elim, leave, bind_apply, inoutVals_eq hb, restoreEnv, modify_apply, pure_apply, CallRel]
+      exact ⟨by simp, by simp, hrel.out, hout, hF'.step⟩
+  | err e s =>
+    cases r' with
+    | ok => exact h1.elim
+    | err e' G' =>
+      obtain ⟨hse, hr⟩ := h1
+      simp only [Res.elim, throw_apply]
+      refine abort_call hf hconv ?_ hse fun hw => ?_
+      · by_cases hw : e.weak = true
+        · rw [if_pos hw] at hr; exact hr
+        · rw [if_neg hw] at hr; exact hr.out
+      · rw [if_neg (by simp [hw])] at hr
+        exact ⟨hr, hF1.mono (h2 hw) hr.inv.clean⟩
+
 end YanCore.Ref
