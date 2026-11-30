@@ -927,6 +927,25 @@ mod tests {
     }
 
     #[test]
+    fn std_collections_and_results_generate_and_shrink() {
+        let dir = package(
+            "colls",
+            "def test_d(d: deque[int]):\n    assert len(d) < 3\n\n\
+             def test_sd(s: sorted_dict[int, str]):\n    assert len(s) < 2\n\n\
+             def test_r(r: Result[int, str]):\n    match r:\n        case Ok(v):\n            \
+             assert v < 50\n        case Err(e):\n            pass\n",
+        );
+        let r = run_sim(&dir, None, false, None, None, None, None).unwrap();
+        let cx = |id: &str| {
+            let t = r.tests.iter().find(|t| t.id == id).unwrap();
+            t.counterexample.clone().unwrap_or_default()
+        };
+        assert_eq!(cx("m.test_d"), "d = deque([0, 0, 0])");
+        assert_eq!(cx("m.test_sd"), "s = sorted_dict({0: '', 1: ''})");
+        assert_eq!(cx("m.test_r"), "r = Ok(value=50)");
+    }
+
+    #[test]
     fn the_cases_attribute_is_part_of_the_test_hash() {
         let it = |src: &str| {
             let dir = package("cases", src);
