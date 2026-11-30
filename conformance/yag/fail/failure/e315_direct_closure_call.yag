@@ -1,0 +1,16 @@
+# spec: 4.6
+# rows: R1199
+# expect: E315 at 15:9
+
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def f(x: int) -> int fail Bad:
+    g: Callable[[int], int] = lambda v: check(v)?
+    y = g(x)
+    return y
