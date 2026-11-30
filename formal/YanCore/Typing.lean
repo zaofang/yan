@@ -15,6 +15,8 @@ Restrictions beyond 3.5, each a choice of this model:
 - a function whose return type is not `Unit` has a `ret`, `fail`, `become` or `unreachable`
   among the top-level statements of its body;
 - `become` needs a callee with the same parameters and return type;
+- a `become` passes the function's own `inout` parameters in place, at the same positions;
+- a variable a function binds, or passes `inout`, is not the name of a nullary variant;
 - the one capability type is `Io` and the string type is `Str`.
 
 `YanCore.Safety` proves T1: a run of a well-typed module ends normally, fails or panics. -/
@@ -101,6 +103,8 @@ structure Ctx where
   fails : List Ty
   labels : List String := []
   jps : List Frame := []
+  /-- The function's `inout` parameters, by position. -/
+  inouts : List (Option String) := []
 
 /-- The join point a jump to `k` reaches: the first enclosing block that has one named `k`. -/
 def resolve (k : String) : List Frame → Option (List String × List Ty)
@@ -114,6 +118,27 @@ def isIntTy : Ty → Bool
 def terminal : Stmt → Bool
   | .ret _ | .fail _ | .become _ | .unreachable => true
   | _ => false
+
+/-- The variable an argument names, if any. -/
+def Arg.var? : Arg → Option String
+  | .val _ (.var x) | .cap x => some x
+  | _ => none
+
+/-- The variable an `inout` argument writes back. -/
+def Arg.inoutVar? : Arg → Option String
+  | .val .inout (.var x) => some x
+  | _ => none
+
+/-- An argument passed with the convention its parameter declares. -/
+def Arg.convOk : Arg → Param → Bool
+  | .val k _, q => k == q.conv
+  | .cap _, _ => true
+
+/-- The law of exclusivity (4.3) for a call, whose `inout` arguments in Yan-K are whole
+variables: no variable passed `inout` is named by any other argument. -/
+def exclusiveArgs (args : List Arg) : Bool :=
+  let ins := args.filterMap Arg.inoutVar?
+  decide ins.Nodup && args.all fun a => a.inoutVar?.isSome || a.var?.all (· ∉ ins)
 
 namespace Ctx
 
@@ -169,7 +194,9 @@ def callSig (sc : List String) (cl : Call) : Option (Ty × List Ty) :=
   | some (ts, r) => if c.argsOk sc cl.args ts then some (r, []) else none
   | none =>
     match c.userFn cl.callee with
-    | some g => if c.argsOk sc cl.args (g.params.map (·.ty)) then some (g.ret, g.fails) else none
+    | some g =>
+      if c.argsOk sc cl.args (g.params.map (·.ty)) && (cl.args.zip g.params).all (fun (a, q) => a.convOk q)
+          && exclusiveArgs cl.args then some (g.ret, g.fails) else none
     | none => none
 
 def fieldsOk (sc : List String) : List (String × Atom) → List (String × Ty) → Bool
@@ -284,7 +311,8 @@ def stmtOk (c : Ctx) (sc : List String) : Stmt → Option (List String)
     match c.userFn cl.callee with
     | some g =>
       if g.params.map (fun q => (q.conv, q.ty)) == c.sig && g.ret == c.ret && g.fails.all (· ∈ c.fails)
-        && c.argsOk sc cl.args (g.params.map (·.ty)) then some sc
+        && c.argsOk sc cl.args (g.params.map (·.ty)) && (cl.args.zip g.params).all (fun (a, q) => a.convOk q)
+        && cl.args.map Arg.inoutVar? == c.inouts then some sc
       else none
     | none => none
   | .par bs =>
@@ -334,7 +362,8 @@ end
 def blockOk (c : Ctx) (sc : List String) (b : Block) : Option (List String) := seqOk (c.push b) sc b
 
 def Fn.ctx (p : Prog) (S : Shapes) (Γ : List (String × Ty)) (f : Fn) : Ctx :=
-  { p, S, Γ, ret := f.ret, sig := f.params.map (fun q => (q.conv, q.ty)), fails := f.fails }
+  { p, S, Γ, ret := f.ret, sig := f.params.map (fun q => (q.conv, q.ty)), fails := f.fails,
+    inouts := f.params.map fun q => if q.conv == .inout then some q.name else none }
 
 /-- `f` is well typed with its variables at `Γ`. `out` is the result in `ensures`. -/
 def fnOk (p : Prog) (S : Shapes) (Γ : List (String × Ty)) (f : Fn) : Bool :=
@@ -380,13 +409,69 @@ where
 def gamma (S : Shapes) (f : Fn) : List (String × Ty) :=
   gammaBlock S (f.params.map (fun q => (q.name, q.ty)) ++ [("out", f.ret)]) f.body
 
+/-! Names the reference semantics (`YanCore.Ref`) gives a location: a variable a frame binds or an
+`inout` argument writes is not a nullary variant, whose bare name is a value. -/
+
+def Prog.nul (p : Prog) (x : String) : Bool := p.shapes[x]? == some []
+
+def Arg.clean (p : Prog) : Arg → Bool
+  | .val .inout (.var x) | .cap x => !p.nul x
+  | _ => true
+
+/-- A call that `YanCore.Ref` passes the same way as `YanCore.Sem`: clean arguments, the law of
+exclusivity, and each argument with its parameter's convention. -/
+def Call.clean (p : Prog) (c : Call) : Bool :=
+  c.args.all (Arg.clean p) && exclusiveArgs c.args &&
+    match p.fns[c.callee]? with
+    | some f => c.args.length == f.params.length && (c.args.zip f.params).all fun (a, q) => a.convOk q
+    | none => true
+
+def Rhs.clean (p : Prog) : Rhs → Bool
+  | .call c | .prop c | .try_ c => c.clean p
+  | _ => true
+
+mutual
+/-- `io` lists, per parameter of the enclosing function, the name of an `inout` parameter; a
+`become` passes exactly these in place. -/
+def Stmt.clean (p : Prog) (io : List (Option String)) : Stmt → Bool
+  | .let_ _ _ _ r | .assign _ r | .assert r | .rhs r => r.clean p
+  | .if_ _ t e => Block.clean p io t && Block.clean p io e
+  | .match_ _ arms => Stmt.cleanArms p io arms
+  | .loop _ b => Block.clean p io b
+  | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p io b
+  | .become c => c.clean p && c.args.map Arg.inoutVar? == io
+  | .par bs => Stmt.cleanBranches p io bs
+  | _ => true
+
+def Block.clean (p : Prog) (io : List (Option String)) : Block → Bool
+  | [] => true
+  | s :: ss => Stmt.clean p io s && Block.clean p io ss
+
+def Stmt.cleanArms (p : Prog) (io : List (Option String)) : List (Pat × Block) → Bool
+  | [] => true
+  | (_, b) :: rest => Block.clean p io b && Stmt.cleanArms p io rest
+
+def Stmt.cleanBranches (p : Prog) (io : List (Option String)) : List Block → Bool
+  | [] => true
+  | b :: bs => Block.clean p io b && Stmt.cleanBranches p io bs
+end
+
+def Fn.inouts (f : Fn) : List (Option String) :=
+  f.params.map fun q => if q.conv == .inout then some q.name else none
+
+def Fn.clean (p : Prog) (f : Fn) : Bool :=
+  f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" && f.requires.all (Rhs.clean p) &&
+    f.ensures.all (Rhs.clean p) && Block.clean p f.inouts f.body
+
 /-- The module is well typed: no sum shares a name with a record or variant, no shape repeats a
-field, every function checks, and `main` takes only capabilities and unit values. -/
+field or has a name starting with NUL, every function checks and is clean, and `main` takes only
+capabilities and unit values. -/
 def Module.typeOk (m : Module) : Bool :=
   let p := Prog.ofModule m
   let S := Shapes.ofModule m
-  m.shapes.all (fun sh => sh.sum.all (fun t => S[t]?.isNone) && decide (sh.fields.map (·.1)).Nodup) &&
-  m.fns.all (fun f => fnOk p S (gamma S f) f) &&
+  m.shapes.all (fun sh => sh.sum.all (fun t => S[t]?.isNone) && decide (sh.fields.map (·.1)).Nodup &&
+    sh.name.data.head? != some '\x00') &&
+  m.fns.all (fun f => fnOk p S (gamma S f) f && f.clean p) &&
   match p.fns["main"]? with
   | some f => f.params.all fun q => if q.isCap then q.ty == tyName "Io" else q.ty == tyName "Unit"
   | none => false

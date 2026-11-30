@@ -304,10 +304,10 @@ p_item_fn(pl: Pools, n: int, kw: str, args: List[TArg], def: int) -> str uses no
   let f = pl.fns[def]
   p_function(pl, n, f, keyword: kw, brackets: p_tparams(pl, f.tparams))
 
-p_trait(pl: Pools, n: int, v: str, pth: List[str], tps: List[TParam], supers: List[List[str]], assoc: List[str], sigs: List[int], derived: Option[List[int]]) -> str uses none =
+p_trait(pl: Pools, n: int, v: str, pth: List[str], tps: List[TParam], supers: List[Named], assoc: List[str], sigs: List[int], derived: Option[List[int]]) -> str uses none =
   var head = p_vis(v) + "trait " + p_path(pth) + p_tparams(pl, tps)
   if len(supers) > 0
-    head = head + " is " + " + ".join(mp(supers, (s) -> p_path(s)))
+    head = head + " is " + " + ".join(mp(supers, (s) -> p_named(pl, s)))
   var out = p_line(n, head + " {")
   for a in assoc
     out = out + p_line(n + 1, "type " + a)
