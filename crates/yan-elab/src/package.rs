@@ -769,6 +769,11 @@ impl<'a> Linker<'a> {
                     let owner = public
                         .then(|| format!("{} for {}", i.trait_.join("."), ty_name(&i.for_ty)));
                     self.ty(&mut i.for_ty);
+                    // `impl m.Tr for T` names a trait of module `m`, copied in as a derive's is.
+                    let path = i.trait_.clone();
+                    if let Some((module, [tr])) = self.split(&path) {
+                        i.trait_ = vec![self.resolve(&module, tr, self.site)];
+                    }
                     for f in &mut i.fns {
                         self.exported = owner.clone();
                         self.locals.clear();
