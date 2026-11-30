@@ -397,6 +397,26 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                         ],
                     ));
                 }
+                None if matches!(name.as_str(), "Eq" | "Ord" | "Hash" | "Show" | "Default") => {
+                    // A std trait is not a declared item, so it lists no methods (R1271).
+                    let supers: Vec<Type> = if name == "Ord" {
+                        vec![Type::Named(Named {
+                            path: vec!["Eq".to_owned()],
+                            args: Vec::new(),
+                        })]
+                    } else {
+                        Vec::new()
+                    };
+                    return Ok(one(
+                        "Trait",
+                        "TraitInfo",
+                        vec![
+                            ("name", s(&name)),
+                            ("methods", Value::List(Vec::new())),
+                            ("supers", ts(&supers)),
+                        ],
+                    ));
+                }
                 Some((attrs, kind)) => {
                     let visible =
                         |vis| access.is_none_or(|a| a(item, &name, h.types.reified_in(&name), vis));

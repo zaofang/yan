@@ -1,0 +1,22 @@
+pkg type Mine = { a: int }
+
+pkg type Pair[T] = { a: T, b: T }
+
+impl traits.Describe for Mine
+  describe(self) -> str = "mine \(self.a)"
+
+impl[T: traits.Describe] traits.Wrapped for Pair[T]
+  wrapped(self) -> str = "(" + self.a.describe() + ", " + self.b.describe() + ")"
+
+impl[T: traits.Describe] traits.Describe for Pair[T]
+  describe(self) -> str = "pair of " + self.a.describe()
+
+show[U: traits.Wrapped](x: U) -> str = x.wrapped()
+
+pub main() uses io =
+  let p = Pair(a: Mine(a: 1), b: Mine(a: 2))
+  io.print(p.wrapped())
+  io.print(show(p))
+  let q = p.copy()
+  let r = Pair(a: q, b: p)
+  io.print(r.describe())

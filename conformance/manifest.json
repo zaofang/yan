@@ -9241,6 +9241,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/generics/function_nat_parameter_in_types.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.1"
+   ],
+   "rows": [
+    "R1270"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/generics/generic_fail_types.yag",
    "kind": "run",
    "milestone": "M1",
@@ -13126,6 +13141,19 @@
    "flags": [],
    "expect": [],
    "stdout": "0 7 3\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/types/trait_method_receiver_once.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "make\nt1\n3\n",
    "exit": 0
   },
   {
@@ -18271,6 +18299,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/function_nat_parameter_in_types.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.1"
+   ],
+   "rows": [
+    "R1270"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 2 3\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/generic_arg_ctor_binds.yn",
    "kind": "run",
    "milestone": "M3",
@@ -18303,6 +18346,23 @@
    "flags": [],
    "expect": [],
    "stdout": "(t1, t2)\n(t3, t4)\n((t1, t2), (t5, t6))\n((t1, t2), (t5, t6))\nnone\nby tag: t1 o2\nby other: by tag: t3 o4\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/generic_impl_methods.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "15"
+   ],
+   "rows": [
+    "R1227",
+    "R772"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "box1 t2\nbox1 o3\nbox1 t4|box1 t4\nt1t2 t3\nt1t2 o4\nt1t2 (t1, t2)\no5o6 t7\nby tag: o2 t3\nby other: t2 o3\nbox1 t9\nt1t2 o10\nline2 t11\ndot (t1, t2)\nint7 t12\nint8 t13\n",
    "exit": 0
   },
   {
@@ -18622,6 +18682,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/derived_generic_type.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1183"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7 14\n7\n7\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/derived_stage0_call.yn",
    "kind": "run",
    "milestone": "M3",
@@ -18787,6 +18862,21 @@
    "flags": [],
    "expect": [],
    "stdout": "2 n nat T type\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/info_std_trait.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1271"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Ord 0 Eq|Eq 0\n",
    "exit": 0
   },
   {
@@ -25967,6 +26057,32 @@
      "m.yag"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/generic-impl-bound-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1227"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1227"
+    ],
+    "note": "a bound of an impl parameter names a trait of a sibling module: `impl[T: traits.Describe] traits.Wrapped for Pair[T]` matches an instance whose argument implements it, directly, through a bound and nested (#2320 item 4)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ]
    }
   },
   {

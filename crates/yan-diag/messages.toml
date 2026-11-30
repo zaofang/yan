@@ -996,6 +996,7 @@
 "cli.type_which_cli" = "`{owner}.{name}` has type `{ty}`, which `Cli` cannot parse"
 "cluster.off_node_start" = "an off-node start takes Wire arguments, but `{f}` takes `{name}` that is not"
 "cluster.remote_actor_s" = "a remote actor's handlers take and return Wire values, but `{h}` does not"
+"common.doc_fence" = "a code fence in the doc"
 "common.ex" = "`ex`"
 "common.ex_pre" = "`pre` for an `ex` line"
 "common.note_in_ex" = "in {what} of `{func}`"

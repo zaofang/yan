@@ -2936,3 +2936,13 @@ sections = "12.1, 25"
 rows = "R1266"
 topic = "`core.ffi.SysError { code: i32 }` with `Eq`, `Hash`, `Show` and `Wire`, shown as `os error <code>` (RFC 0135 D3)"
 sections = "12.1, 17"
+
+[[entry]]
+rows = "R1270"
+topic = "a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0141 D1, #2023 item 24)"
+sections = "10.1"
+
+[[entry]]
+rows = "R1271"
+topic = "`info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117)"
+sections = "17.3"
