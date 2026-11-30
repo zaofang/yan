@@ -19,7 +19,7 @@ use std::mem;
 use yan_callgraph::{Cap, Edge, Graph};
 use yan_core::ast::*;
 use yan_core::auto_traits::auto_traits;
-use yan_core::failing::{call_fail_type, raises};
+use yan_core::failing::{call_fail_type, transparent};
 use yan_core::{intrinsics, subst, type_text};
 use yan_diag::{Diagnostic, Span};
 
@@ -448,7 +448,13 @@ impl<'m> Globals<'m> {
                         .insert(name, s.variants.iter().map(|v| v.name.clone()).collect());
                 }
                 ItemKind::Trait(t) => g.other_fns.extend(t.sigs.iter().map(|f| f.path.join("."))),
-                ItemKind::Impl(i) => g.other_fns.extend(i.fns.iter().map(|f| f.path.join("."))),
+                ItemKind::Impl(i) => {
+                    let ty = type_text(&i.for_ty);
+                    g.other_fns.extend(i.fns.iter().flat_map(|f| {
+                        let n = f.path.join(".");
+                        [format!("{ty}.{n}"), n]
+                    }));
+                }
                 ItemKind::Extern(x) => {
                     for xi in &x.items {
                         if let XItem::Fn { name, .. } = xi {
@@ -507,8 +513,8 @@ struct Binding {
     /// Bound by `let` or `var` in this body, not a parameter.
     local: bool,
     try_at: Option<Span>,
-    /// The bound closure has no `fail` and raises, so it fails with its function's type (4.6).
-    fails: bool,
+    /// What the bound closure fails with, when it is fail-transparent (4.6).
+    fails: Option<Type>,
     /// Captures that make the bound closure non-escaping: E406, or E306 for a capability (R467).
     bad_captures: Vec<(&'static str, Span)>,
     /// The capabilities the bound closure captures: name and type (R1025).
@@ -702,7 +708,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             tag: self.par.last().copied(),
             local,
             try_at: None,
-            fails: false,
+            fails: None,
             bad_captures: Vec::new(),
             cap_captures: Vec::new(),
             body_caps: Vec::new(),
@@ -1267,9 +1273,13 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 let kind = if *mutable { Kind::Var } else { Kind::Let };
                 if let Pat::Bind(n) = pat {
+                    let fails = match rhs {
+                        Rhs::Closure(c) => transparent(ty, c, self.def.fail.as_ref()),
+                        _ => None,
+                    };
                     let b = self.bind(n, Some(ty.clone()), kind, *pat_span, true);
                     b.try_at = matches!(rhs, Rhs::Try(_)).then_some(*rhs_span);
-                    b.fails = matches!(rhs, Rhs::Closure(c) if c.fail.is_none() && raises(&c.body));
+                    b.fails = fails;
                     b.bad_captures = bad_captures;
                     b.cap_captures = cap_captures;
                     b.body_caps = body_caps;
@@ -1708,20 +1718,17 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let (ret, callee) = self.call(c);
                 let fail = callee.and_then(|f| f.fail.as_ref());
                 // A failing closure's failure is the call's too (4.6).
-                let passes_failing = c.args.iter().any(|a| {
-                    matches!(a, Arg::Value(_, Atom::Name(n, _), _)
-                        if self.env.get(n).is_some_and(|b| b.fails))
+                let passed = c.args.iter().find_map(|a| match a {
+                    Arg::Value(_, Atom::Name(n, _), _) => self.env.get(n)?.fails.as_ref(),
+                    _ => None,
                 });
-                let fail = if passes_failing {
-                    call_fail_type(fail, self.def.fail.as_ref()?)
-                } else {
-                    fail?.clone()
+                let fail = match passed {
+                    Some(e) => {
+                        callee?;
+                        call_fail_type(fail, e)
+                    }
+                    None => fail.filter(|t| !matches!(t, Type::Union(_)))?.clone(),
                 };
-                if passes_failing {
-                    callee?;
-                } else if matches!(fail, Type::Union(_)) {
-                    return None;
-                }
                 Some(format!("Result[{}, {}]", ret?, type_text(&fail)))
             }
             Rhs::Ctor(Ctor::Tuple(xs)) => {

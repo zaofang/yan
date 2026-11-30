@@ -254,6 +254,19 @@
    "expect": []
   },
   {
+   "path": "yag/pass/names/method_named_like_std_fn_reads_own_fields.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1159"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/pass/ownership/distinct_indices.yag",
    "kind": "pass",
    "milestone": "M1",
@@ -16208,6 +16221,21 @@
    "flags": [],
    "expect": [],
    "stdout": "3\n10 20 p\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/reflected_loop_target_fields.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1171"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "x private 1\ny pub 2\nx, y\n",
    "exit": 0
   },
   {
