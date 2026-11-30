@@ -1,5 +1,5 @@
 -- spec: 10.2
--- rows: R1199
+-- rows: R1203
 -- note: in a written impl `Self` is the for-type as an expression: a constructor, a `let` annotation and `info(Self)` in a reflecting `#for` (RFC 0116 D1)
 -- stdout:
 -- 2

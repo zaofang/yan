@@ -2607,11 +2607,11 @@ topic = "a `Nat` parameter of a record or sum is an entry of `params` in declara
 sections = "10.4, 17.3"
 
 [[entry]]
-rows = "R1199"
+rows = "R1203"
 topic = "inside an impl, `Self` names the impl's for-type in every position a type name may be written, as an expression too: a constructor `Self(x: 1)`, a variant path `Self.Variant()`, `info(Self)` and `implements(Self, Tr)`, read by the one rule a `derived` definition uses (RFC 0116 D1)"
 sections = "10.2"
 
 [[entry]]
-rows = "R1200"
+rows = "R1204"
 topic = "outside a trait and an impl `Self` names nothing and is the ordinary unresolved-name error, never E017 (RFC 0116 D3)"
 sections = "10.2"
