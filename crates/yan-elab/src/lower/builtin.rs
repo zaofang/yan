@@ -242,6 +242,19 @@ impl Lower<'_, '_, '_> {
                 let Some(xs) = self.positional(args, 1, n, at)? else {
                     return Ok(err);
                 };
+                // No expectation (a generic parameter's `Option[T]` is none): the argument says.
+                if n == "Some" && want.is_none() {
+                    let (a, t) = self.atom(xs[0], None)?;
+                    self.moved_into(&a, &t, xs[0].span);
+                    return Ok((
+                        Rhs::Ctor(y::Ctor::Named {
+                            path: vec![n.to_owned()],
+                            targs: Vec::new(),
+                            fields: vec![("value".to_owned(), a)],
+                        }),
+                        Ty::Option(Box::new(t)),
+                    ));
+                }
                 let (field, inner) = match (n, want) {
                     ("Ok", Some(Ty::Result(t, _))) => ("value", (**t).clone()),
                     ("Err", Some(Ty::Result(_, e))) => ("error", (**e).clone()),

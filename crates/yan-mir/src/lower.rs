@@ -400,6 +400,36 @@ fn params(f: &y::FnDef) -> R<Vec<(&str, y::Conv, y::Type)>> {
     caps.map(|c| c.expect("some")).chain(values).collect()
 }
 
+/// The spellings an `impl` for a built-in type may use for a value of `shape`.
+fn builtin_names(shape: &Shape) -> Vec<String> {
+    let own = |n: &str| vec![n.to_owned()];
+    match shape {
+        Shape::Scalar(Ty::Int(IntTy { bits, signed })) => {
+            let name = format!("{}{bits}", if *signed { 'i' } else { 'u' });
+            match (bits, signed) {
+                (64, true) => vec!["int".into(), name],
+                _ => vec![name],
+            }
+        }
+        Shape::Scalar(Ty::F64) => vec!["float".into(), "f64".into()],
+        Shape::Scalar(Ty::Bool) => own("bool"),
+        Shape::Str => vec!["str".into(), "Str".into()],
+        Shape::Char => own("char"),
+        _ => Vec::new(),
+    }
+}
+
+fn literal_names(l: &y::Literal) -> Vec<String> {
+    match l {
+        y::Literal::Int(_) => vec!["int".into(), "i64".into()],
+        y::Literal::Float(_) => vec!["float".into(), "f64".into()],
+        y::Literal::Str(_) => vec!["str".into(), "Str".into()],
+        y::Literal::Char(_) => vec!["char".into()],
+        y::Literal::Bool(_) => vec!["bool".into()],
+        y::Literal::Unit => Vec::new(),
+    }
+}
+
 fn scalar_ty(name: &str) -> Option<Ty> {
     let int = |bits, signed| Some(Ty::Int(IntTy { bits, signed }));
     match name {
@@ -755,17 +785,18 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// A trait method call dispatches on the type of its first argument, known statically here.
     fn method_def(&self, c: &y::Call) -> Option<usize> {
         let [m] = c.path.as_slice() else { return None };
-        let Some(y::Arg::Value(_, y::Atom::Name(n, _), _)) = c.args.first() else {
-            return None;
+        let names: Vec<String> = match c.args.first()? {
+            y::Arg::Value(_, y::Atom::Name(n, _), _) => match &self.names.get(n)?.shape {
+                Shape::Rec(ty, _) | Shape::Sum(ty, _) => vec![ty.clone()],
+                other => builtin_names(other),
+            },
+            y::Arg::Value(_, y::Atom::Lit(l, _), _) => literal_names(l),
+            _ => return None,
         };
-        let (Shape::Rec(ty, _) | Shape::Sum(ty, _)) = &self.names.get(n)?.shape else {
-            return None;
-        };
-        self.mono
-            .borrow()
-            .by_name
-            .get(&format!("{ty}.{m}"))
-            .copied()
+        let mono = self.mono.borrow();
+        names
+            .iter()
+            .find_map(|ty| mono.by_name.get(&format!("{ty}.{m}")).copied())
     }
 
     fn func(mut self, f: &'m y::FnDef, item: Option<String>) -> R<Func> {
