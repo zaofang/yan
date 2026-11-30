@@ -658,6 +658,7 @@ impl Lower<'_> {
                 .collect::<R<_>>()?,
             fns: fns?,
             subs: subs?,
+            header: false,
         })
     }
 

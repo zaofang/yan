@@ -29,6 +29,9 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
         let j::ItemKind::Impl(i) = &mut it.kind else {
             continue;
         };
+        if i.header {
+            continue;
+        }
         let [tr] = i.trait_.as_slice() else { continue };
         let Some((t, _)) = traits.get(tr) else {
             continue;

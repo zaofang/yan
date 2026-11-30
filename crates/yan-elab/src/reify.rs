@@ -133,6 +133,7 @@ pub(crate) fn add_impl_headers(m: &j::Module, out: &mut Vec<j::Item>) {
                 kind: j::ItemKind::Impl(j::Impl {
                     fns: Vec::new(),
                     subs: Vec::new(),
+                    header: true,
                     ..i.clone()
                 }),
                 ..it.clone()

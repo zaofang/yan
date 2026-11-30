@@ -1631,6 +1631,7 @@ impl Parser {
                 assoc: Vec::new(),
                 fns: Vec::new(),
                 subs: Vec::new(),
+                header: false,
             });
         }
         self.expect_newline_then_indent()?;
@@ -1658,6 +1659,7 @@ impl Parser {
             assoc,
             fns,
             subs: Vec::new(),
+            header: false,
         })
     }
 

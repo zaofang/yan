@@ -93,6 +93,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
                     assoc: Vec::new(),
                     fns,
                     subs: Vec::new(),
+                    header: false,
                 }),
                 span: at,
                 name_span: at,
