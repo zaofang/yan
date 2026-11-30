@@ -106,7 +106,7 @@ pub(crate) fn lower(
             continue;
         }
         if d.path != ["access"] {
-            return unsupported("attributes other than `@access` on extern items");
+            return unsupported(yan_diag::message("E017.attributes_other_than", &[]));
         }
         let mut seen = HashSet::new();
         let mut bound = Vec::new();

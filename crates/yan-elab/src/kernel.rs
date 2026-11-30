@@ -239,7 +239,7 @@ impl Lowering<'_> {
                     .filter_map(arg_expr)
                     .try_for_each(|x| self.reads(x, out))
             }
-            _ => unsupported("this expression in a `@kernel` body"),
+            _ => unsupported(yan_diag::message("E017.expression_kernel_body", &[])),
         }
     }
 
@@ -252,9 +252,7 @@ impl Lowering<'_> {
                 S::Assign { target, value, .. } => {
                     self.reads(value, out)?;
                     if !self.access(target, true, out)? {
-                        return unsupported(
-                            "an assignment in a `@kernel` body to anything but an operand element",
-                        );
+                        return unsupported(yan_diag::message("E017.assignment_kernel_body", &[]));
                     }
                 }
                 S::If { arms, els } => {
@@ -271,24 +269,18 @@ impl Lowering<'_> {
                 } => {
                     let ([var], j::ExprKind::Call(f, args)) = (target.as_slice(), &iter.kind)
                     else {
-                        return unsupported(
-                            "a `for` in a `@kernel` body over anything but `range`",
-                        );
+                        return unsupported(yan_diag::message("E017.kernel_body_over", &[]));
                     };
                     let bounds: Vec<&j::Expr> = args.iter().filter_map(arg_expr).collect();
                     let (lo, hi) = match bounds.as_slice() {
                         [hi] => (Idx::Const(0), self.idx(hi)),
                         [lo, hi] => (self.idx(lo), self.idx(hi)),
                         _ => {
-                            return unsupported(
-                                "`range` with other than one or two bounds in a `@kernel` body",
-                            );
+                            return unsupported(yan_diag::message("E017.range_other_than", &[]));
                         }
                     };
                     if !matches!(&f.kind, j::ExprKind::Name(n) if n == "range") {
-                        return unsupported(
-                            "a `for` in a `@kernel` body over anything but `range`",
-                        );
+                        return unsupported(yan_diag::message("E017.kernel_body_over", &[]));
                     }
                     let mut inner = Vec::new();
                     self.stmts(body, &mut inner)?;
@@ -300,7 +292,7 @@ impl Lowering<'_> {
                         body: inner,
                     });
                 }
-                _ => return unsupported("this statement in a `@kernel` body"),
+                _ => return unsupported(yan_diag::message("E017.statement_kernel_body", &[])),
             }
         }
         Ok(())
@@ -551,7 +543,7 @@ pub(crate) enum Unfit {
 pub(crate) fn plan(g: &Globals, name: &str) -> Result<Plan, Unfit> {
     let unsupported = |w: &str| Err(Unfit::Unsupported(w.into()));
     let Some(grid) = g.kernels.get(name) else {
-        return unsupported("`gpu.launch` of anything but a `@kernel` function by name");
+        return unsupported(&yan_diag::message("E017.gpu_launch_anything", &[]));
     };
     let out = g.fns[name]
         .params
@@ -559,13 +551,13 @@ pub(crate) fn plan(g: &Globals, name: &str) -> Result<Plan, Unfit> {
         .map(|p| p.ty.clone())
         .expect("a kernel has `out`");
     let (Some(dims), Ty::Array(_, et)) = (out.dims(), &out) else {
-        return unsupported("a `@kernel` result whose sizes are not literals");
+        return unsupported(&yan_diag::message("E017.kernel_result_whose", &[]));
     };
     let zero = match **et {
         Ty::Float | Ty::Fixed("f32") => y::Literal::Float("0.0".into()),
         Ty::Int | Ty::Fixed(_) => y::Literal::Int("0".into()),
         Ty::Bool => y::Literal::Bool(false),
-        _ => return unsupported("a `@kernel` result of other than number or `bool` elements"),
+        _ => return unsupported(&yan_diag::message("E017.kernel_result_other", &[])),
     };
     let steps = grid.steps(dims.len()).map_err(Unfit::Unsupported)?;
     for (a, (d, s)) in dims.iter().zip(&steps).enumerate() {

@@ -463,7 +463,10 @@ impl Lower<'_, '_, '_> {
     /// `a.m()` for an already lowered receiver.
     pub(super) fn method_on(&mut self, a: Atom, t: &Ty, m: &str, at: Span) -> R<(Rhs, Ty)> {
         let Atom::Name(n, _) = a else {
-            return unsupported(format!("`.{m}()` on a literal `{}`", self.ty_text(t)));
+            return unsupported(yan_diag::message(
+                "E017.literal",
+                &[("m", m), ("ty_text", &self.ty_text(t).to_string())],
+            ));
         };
         let recv = j::Expr {
             kind: j::ExprKind::Name(n),

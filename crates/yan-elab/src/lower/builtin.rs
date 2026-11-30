@@ -167,7 +167,7 @@ impl Lower<'_, '_, '_> {
                     return Ok(err);
                 };
                 let j::ArgKind::Expr(c) = &first.kind else {
-                    return unsupported("`evolve` of a reference");
+                    return unsupported(yan_diag::message("E017.evolve_reference", &[]));
                 };
                 let (p, t) = self.place(c)?;
                 let Ty::Data(r) = &t else {
@@ -242,11 +242,29 @@ impl Lower<'_, '_, '_> {
                 let Some(xs) = self.positional(args, 1, n, at)? else {
                     return Ok(err);
                 };
+                // No expectation (a generic parameter's `Option[T]` is none): the argument says.
+                if n == "Some" && want.is_none() {
+                    let (a, t) = self.atom(xs[0], None)?;
+                    self.moved_into(&a, &t, xs[0].span);
+                    return Ok((
+                        Rhs::Ctor(y::Ctor::Named {
+                            path: vec![n.to_owned()],
+                            targs: Vec::new(),
+                            fields: vec![("value".to_owned(), a)],
+                        }),
+                        Ty::Option(Box::new(t)),
+                    ));
+                }
                 let (field, inner) = match (n, want) {
                     ("Ok", Some(Ty::Result(t, _))) => ("value", (**t).clone()),
                     ("Err", Some(Ty::Result(_, e))) => ("error", (**e).clone()),
                     ("Some", Some(Ty::Option(t))) => ("value", (**t).clone()),
-                    _ => return unsupported(format!("`{n}(...)` without an expected type")),
+                    _ => {
+                        return unsupported(yan_diag::message(
+                            "E017.without_expected_type",
+                            &[("n", n)],
+                        ));
+                    }
                 };
                 let (a, t) = self.atom(xs[0], Some(&inner))?;
                 self.expect(&t, &inner, xs[0].span);
@@ -311,7 +329,7 @@ impl Lower<'_, '_, '_> {
                 Ok((Rhs::Call(c), Ty::Coll("Secret", vec![t])))
             }
             "dict" | "set" | "enumerate" | "zip" | "reversed" | "hash" | "repr" | "atan2"
-            | "hypot" => unsupported(format!("`{n}`")),
+            | "hypot" => unsupported(yan_diag::message("E017.message_5", &[("n", n)])),
             // std.test is in scope without an import (assumption A7).
             // A handler constructor is chosen by the capability it is bound to, so `sim` in
             // `with cluster = sim(n, seed)` is `std.sim.sim`, not the fault handler (R417).
@@ -328,7 +346,10 @@ impl Lower<'_, '_, '_> {
                 .min_by_key(|(_, p)| want.is_none_or(|w| *w != p.ret)) =>
             {
                 if p.fail.is_some() {
-                    return unsupported(format!("`{path}`, a std function that can fail"));
+                    return unsupported(yan_diag::message(
+                        "E017.std_function_fail",
+                        &[("path", &path.to_string())],
+                    ));
                 }
                 // `replay` returns the handler of the capability its `with` binds (7.6).
                 if path == "std.test.replay"

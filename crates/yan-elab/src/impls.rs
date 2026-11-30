@@ -59,7 +59,14 @@ fn std_conform(i: &j::Impl, tr: String, at: yan_diag::Span, cx: &mut Cx) {
             CODE,
             f.name_span,
             &tr,
-            format!("`{}` is not a {kind} of `{tr}`", f.name),
+            yan_diag::message(
+                "E298",
+                &[
+                    ("name", &f.name.to_string()),
+                    ("kind", kind),
+                    ("tr", &tr.to_string()),
+                ],
+            ),
         );
     }
     for (k, f) in members.iter().enumerate() {
@@ -68,14 +75,17 @@ fn std_conform(i: &j::Impl, tr: String, at: yan_diag::Span, cx: &mut Cx) {
                 CODE,
                 f.name_span,
                 &tr,
-                format!("`{}` is not a member of `{tr}`", f.name),
+                yan_diag::message(
+                    "E298.member",
+                    &[("name", &f.name.to_string()), ("tr", &tr.to_string())],
+                ),
             );
         } else if let Some(first) = members[..k].iter().find(|g| g.name == want) {
             cx.err(
                 CODE,
                 f.name_span,
                 &tr,
-                format!("`{want}` is defined a second time"),
+                yan_diag::message("E298.defined_second_time", &[("want", want)]),
             );
             cx.label(first.name_span, "first defined");
         } else if !std_signature(f, i, tr == "From", arity) {
@@ -83,7 +93,10 @@ fn std_conform(i: &j::Impl, tr: String, at: yan_diag::Span, cx: &mut Cx) {
                 CODE,
                 f.name_span,
                 &tr,
-                format!("`{want}` does not have the signature `{tr}` declares for it"),
+                yan_diag::message(
+                    "E298.does_signature_declares",
+                    &[("want", want), ("tr", &tr.to_string())],
+                ),
             );
         }
     }
@@ -92,11 +105,19 @@ fn std_conform(i: &j::Impl, tr: String, at: yan_diag::Span, cx: &mut Cx) {
             CODE,
             at,
             &tr,
-            format!("the impl of `{tr}` does not define `{want}`"),
+            yan_diag::message(
+                "E298.impl_does_define",
+                &[("tr", &tr.to_string()), ("want", want)],
+            ),
         );
     }
     if !i.assoc.is_empty() {
-        cx.err(CODE, at, &tr, format!("`{tr}` has no associated types"));
+        cx.err(
+            CODE,
+            at,
+            &tr,
+            yan_diag::message("E298.associated_types", &[("tr", &tr.to_string())]),
+        );
     }
 }
 
@@ -131,7 +152,10 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
                 CODE,
                 f.name_span,
                 tr,
-                format!("`{}` is not a method of `{tr}`", f.name),
+                yan_diag::message(
+                    "E298.method",
+                    &[("name", &f.name.to_string()), ("tr", &tr.to_string())],
+                ),
             );
             continue;
         };
@@ -140,7 +164,10 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
                 CODE,
                 f.name_span,
                 tr,
-                format!("`{}` is defined a second time", f.name),
+                yan_diag::message(
+                    "E298.defined_second_time_2",
+                    &[("name", &f.name.to_string())],
+                ),
             );
             cx.label(first.name_span, "first defined");
         } else if !derived::same_signature(&subst(sig, i, t), &subst(f, i, t)) {
@@ -148,9 +175,9 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
                 CODE,
                 f.name_span,
                 tr,
-                format!(
-                    "`{}` does not have the signature `{tr}` declares for it",
-                    f.name
+                yan_diag::message(
+                    "E298.does_signature_declares_2",
+                    &[("name", &f.name.to_string()), ("tr", &tr.to_string())],
                 ),
             );
             cx.label(sig.name_span, "declared");
@@ -171,7 +198,13 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
             CODE,
             at,
             tr,
-            format!("the impl of `{tr}` does not define {}", missing.join(", ")),
+            yan_diag::message(
+                "E298.impl_does_define_2",
+                &[
+                    ("tr", &tr.to_string()),
+                    ("missing", &missing.join(", ").to_string()),
+                ],
+            ),
         );
     }
     for (k, (n, _)) in i.assoc.iter().enumerate() {
@@ -180,14 +213,17 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
                 CODE,
                 at,
                 tr,
-                format!("`{n}` is not an associated type of `{tr}`"),
+                yan_diag::message(
+                    "E298.associated_type",
+                    &[("n", &n.to_string()), ("tr", &tr.to_string())],
+                ),
             );
         } else if i.assoc[..k].iter().any(|(m, _)| m == n) {
             cx.err(
                 CODE,
                 at,
                 tr,
-                format!("the associated type `{n}` is defined a second time"),
+                yan_diag::message("E298.associated_type_defined", &[("n", &n.to_string())]),
             );
         }
     }

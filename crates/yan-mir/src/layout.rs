@@ -1,7 +1,8 @@
 //! Layouts (spec 5.2): size, alignment and field offsets per type. [`fixed`] gives the layout a
 //! portable or target type fixes (RFC 0083 D3, D5), which `core.mem` reports. [`layout`] gives
-//! the default layout, which reorders fields by descending alignment to minimize padding;
-//! `Option` uses a niche when its payload has an invalid bit pattern (5.1).
+//! the default layout, which reorders fields by descending alignment to minimize padding; a
+//! two-variant sum with one empty variant (`Option`) uses a niche when the other's one field has an
+//! invalid bit pattern (5.1).
 
 use yan_core::ast::Type;
 use yan_core::facts::{self, Base, Body, Class, Decls, Repr};
@@ -26,7 +27,8 @@ pub enum SumLayout {
         tag_size: u64,
         variants: Vec<Vec<u64>>,
     },
-    /// `Option` over a payload with a null niche: `None` is the all-zero payload.
+    /// A payload with a null niche and an empty variant (`Option`): the empty variant is the
+    /// all-zero payload.
     Niche,
 }
 
@@ -90,6 +92,18 @@ fn has_null_niche(s: &Shape) -> bool {
             | Shape::WinPath
             | Shape::List(_)
     )
+}
+
+/// The payload of a two-variant sum whose other variant is empty and whose payload is one field
+/// with a null niche (5.1): `Option[str]`, or any sum of that form.
+fn niche_payload(vs: &[(String, Vec<(String, Shape)>)]) -> Option<&Shape> {
+    match vs {
+        [(_, a), (_, b)] => match (a.as_slice(), b.as_slice()) {
+            ([(_, t)], []) | ([], [(_, t)]) if has_null_niche(t) => Some(t),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// Why a type has no layout a program may ask for (RFC 0083 D3).
@@ -256,13 +270,8 @@ pub fn layout(s: &Shape) -> Layout {
         Shape::Named(k) => layout(k.get()),
         Shape::Tuple(ss) => aggregate(&ss.iter().map(layout).collect::<Vec<_>>()),
         Shape::Rec(_, fs) => aggregate(&fs.iter().map(|(_, s)| layout(s)).collect::<Vec<_>>()),
-        Shape::Sum(name, vs) => {
-            if name == "Option"
-                && let [(_, some), (_, none)] = vs.as_slice()
-                && let [(_, t)] = some.as_slice()
-                && none.is_empty()
-                && has_null_niche(t)
-            {
+        Shape::Sum(_, vs) => {
+            if let Some(t) = niche_payload(vs) {
                 return Layout {
                     sum: Some(SumLayout::Niche),
                     ..layout(t)
@@ -420,6 +429,13 @@ mod tests {
     fn a_user_sum_named_like_option_with_other_shape_is_tagged() {
         let o = sum("Option", vec![vec![Shape::Str], vec![Shape::Str]]);
         assert_eq!(sa(&o), (16, 8));
+    }
+
+    #[test]
+    fn any_sum_with_an_empty_variant_and_a_pointer_payload_uses_the_niche() {
+        let s = sum("Maybe", vec![vec![], vec![Shape::Str]]);
+        assert_eq!(layout(&s).sum, Some(SumLayout::Niche));
+        assert_eq!(sa(&s), (8, 8));
     }
 }
 

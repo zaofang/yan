@@ -76,7 +76,7 @@ impl Lower<'_, '_, '_> {
         let (ok_ty, err_ty) = match t {
             Ty::Result(o, e) => (*o, *e),
             Ty::Err => return Ok((Rhs::Atom(v), Ty::Err)),
-            Ty::Option(_) => return unsupported("`?` on an optional"),
+            Ty::Option(_) => return unsupported(yan_diag::message("E017.optional", &[])),
             t => {
                 self.err(
                     "E201",

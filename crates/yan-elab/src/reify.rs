@@ -60,12 +60,10 @@ fn key(path: &[String], args: &[j::Arg]) -> R<String> {
     let mut parts = Vec::new();
     for a in args {
         match (&a.name, &a.kind) {
-            (None, j::ArgKind::Expr(e)) => parts.push(
-                spell(e)
-                    .ok_or(())
-                    .or_else(|()| unsupported("a type-function argument of this form"))?,
-            ),
-            _ => return unsupported("a named or `&` type-function argument"),
+            (None, j::ArgKind::Expr(e)) => parts.push(spell(e).ok_or(()).or_else(|()| {
+                unsupported(yan_diag::message("E017.type_function_argument_2", &[]))
+            })?),
+            _ => return unsupported(yan_diag::message("E017.named_type_function", &[])),
         }
     }
     Ok(format!("{}({})", path.join("."), parts.join(",")))
@@ -167,7 +165,7 @@ pub(crate) fn core_type(t: &y::Type) -> R<j::Type> {
                 .map(|x| Ok(j::TArg::Type(core_type(x)?)))
                 .collect::<R<_>>()?,
         }),
-        _ => unsupported("a reified field of this type"),
+        _ => unsupported(yan_diag::message("E017.reified_field_type", &[])),
     }
 }
 
@@ -215,7 +213,7 @@ fn hir_tparams(ps: &[y::TParam]) -> R<Vec<j::TParam>> {
                     args: Vec::new(),
                 },
             }),
-            y::Kind::Dim => unsupported("a reified type with a `Dim` parameter"),
+            y::Kind::Dim => unsupported(yan_diag::message("E017.reified_type_dim", &[])),
         })
         .collect()
 }
@@ -265,7 +263,7 @@ pub(crate) fn hir_item(d: &y::Item, from: &j::Item) -> R<j::Item> {
             }],
             positional: 0,
         }),
-        _ => return unsupported("a reified declaration of this kind"),
+        _ => return unsupported(yan_diag::message("E017.reified_declaration_kind", &[])),
     };
     let mut decorators: Vec<j::Decorator> = d
         .attrs
@@ -475,7 +473,10 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
             format!("stage-0 evaluation exceeded its {what} limit; raise it with `@limit`"),
         ),
         Err(yan_interp::Stop::Unsupported(what)) => {
-            return unsupported(format!("at stage 0: {what}"));
+            return unsupported(yan_diag::message(
+                "E017.stage",
+                &[("what", &what.to_string())],
+            ));
         }
     };
     cx.err(code, at, &name, msg);
@@ -555,7 +556,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<Vec<String>> {
                     continue;
                 };
                 let y::Type::Named(top) = &r.ty else {
-                    return unsupported("a reified type that is not nominal")
+                    return unsupported(yan_diag::message("E017.reified_type_nominal", &[]))
                         .map_err(|u| u.at(span));
                 };
                 let from = m.items[at].clone();

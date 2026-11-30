@@ -15,7 +15,12 @@ pub(super) struct Spec {
 
 impl Spec {
     pub fn parse(spec: &str, t: &Ty) -> R<Spec> {
-        let bad = || unsupported(format!("format specification `{spec}`"));
+        let bad = || {
+            unsupported(yan_diag::message(
+                "E017.format_specification",
+                &[("spec", spec)],
+            ))
+        };
         let cs: Vec<char> = spec.chars().collect();
         let align_of = |c: char| match c {
             '<' => Some(0),

@@ -101,7 +101,10 @@ pub(crate) fn constant(
         ),
         // A layout query with no answer (RFC 0083 D3).
         Err(Stop::Panic(p)) if p.kind == yan_interp::LAYOUT_DEFAULT && (cx.ffi || cx.std) => {
-            return unsupported(format!("at stage 0: {} (byte layout L2)", p.message));
+            return unsupported(yan_diag::message(
+                "E017.stage_byte_layout",
+                &[("message", &p.message.to_string())],
+            ));
         }
         Err(Stop::Panic(p)) if p.kind == yan_interp::LAYOUT_DEFAULT => ("E914", p.message),
         Err(Stop::Panic(p)) if p.kind == yan_interp::NO_LAYOUT => ("E915", p.message),
@@ -114,7 +117,12 @@ pub(crate) fn constant(
             "E261",
             format!("stage-0 evaluation exceeded its {what} limit; raise it with `@limit`"),
         ),
-        Err(Stop::Unsupported(what)) => return unsupported(format!("at stage 0: {what}")),
+        Err(Stop::Unsupported(what)) => {
+            return unsupported(yan_diag::message(
+                "E017.stage",
+                &[("what", &what.to_string())],
+            ));
+        }
     };
     cx.err(code, at, name, msg);
     Ok(None)
@@ -130,17 +138,19 @@ pub(crate) fn limits(it: &j::Item) -> R<Limits> {
                 ..
             }) = &a.kind
             else {
-                return unsupported("a `@limit` value that is not an integer literal");
+                return unsupported(yan_diag::message("E017.limit_value_integer", &[]));
             };
-            let n: u64 = n
-                .replace('_', "")
-                .parse()
-                .or_else(|_| crate::unsupported(format!("`@limit` value {n}")))?;
+            let n: u64 = n.replace('_', "").parse().or_else(|_| {
+                crate::unsupported(yan_diag::message(
+                    "E017.limit_value",
+                    &[("n", &n.to_string())],
+                ))
+            })?;
             match a.name.as_deref() {
                 Some("stage0_depth") => l.depth = n as usize,
                 Some("stage0_steps") => l.steps = n,
                 Some("stage0_heap") => {}
-                _ => return unsupported("this `@limit`"),
+                _ => return unsupported(yan_diag::message("E017.limit", &[])),
             }
         }
     }
@@ -162,7 +172,7 @@ fn embed(name: &str, args: &[j::Arg], cx: &mut Cx) -> R<Option<y::ConstVal>> {
         },
     ] = args
     else {
-        return unsupported("`embed` with other than one string literal");
+        return unsupported(yan_diag::message("E017.embed_other_than", &[]));
     };
     let dir = Path::new(cx.file)
         .parent()
@@ -190,7 +200,10 @@ fn embed(name: &str, args: &[j::Arg], cx: &mut Cx) -> R<Option<y::ConstVal>> {
     }
     match std::fs::read_to_string(&path) {
         Ok(text) => Ok(Some(y::ConstVal::Lit(y::Literal::Str(text)))),
-        Err(e) => unsupported(format!("embedding {}: {e}", path.display())),
+        Err(e) => unsupported(yan_diag::message(
+            "E017.embedding",
+            &[("path", &path.display().to_string()), ("e", &e.to_string())],
+        )),
     }
 }
 

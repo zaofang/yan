@@ -226,9 +226,9 @@ impl Scan<'_> {
                 scrutinee: Atom::Name(s, _),
                 arms,
             } if self.borrowed.contains_key(s) => {
+                let base = own::scrutinee_view(&Default::default(), s);
                 for (p, _) in arms {
-                    let base = own::scrutinee_view(&Default::default(), s);
-                    for (n, _) in own::pat_views(p, self.ctors, None, &base) {
+                    for (n, _) in own::pat_views(p, self.ctors, self.types.get(s), &base) {
                         self.borrowed.insert(n, Def::Binder(at, s.clone()));
                     }
                 }
@@ -436,6 +436,15 @@ mod tests {
                 "let _cp1: Option[Str] = copy o\n            match _cp1",
             ],
         );
+    }
+
+    #[test]
+    fn a_copy_payload_of_a_borrowed_optional_leaves_without_copying_it() {
+        let text = yir(
+            "def some(o: int | None) -> int:\n    if o is not None:\n        \
+             return o\n    return 0\n",
+        );
+        assert!(!text.contains("copy"), "{text}");
     }
 
     #[test]

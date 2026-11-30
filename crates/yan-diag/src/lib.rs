@@ -537,6 +537,107 @@ mod selftest {
         );
     }
 
+    /// The placeholder names of a template, sorted.
+    fn placeholders(template: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut rest = template;
+        while let Some(i) = rest.find(['{', '}']) {
+            let tail = &rest[i..];
+            if tail.starts_with("{{") || tail.starts_with("}}") {
+                rest = &tail[2..];
+                continue;
+            }
+            let close = tail.find('}').unwrap();
+            out.push(tail[1..close].to_string());
+            rest = &tail[close + 1..];
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// The end of the string literal opening at `s[i]`.
+    fn skip_str(s: &[u8], mut i: usize) -> usize {
+        i += 1;
+        while s[i] != b'"' {
+            i += if s[i] == b'\\' { 2 } else { 1 };
+        }
+        i + 1
+    }
+
+    /// `(key, argument names)` of each `message` call in `src` whose key is a literal.
+    fn message_calls(src: &str) -> Vec<(String, Vec<String>)> {
+        let needle = concat!("message", "(\"");
+        let s = src.as_bytes();
+        let mut out = Vec::new();
+        for (at, _) in src.match_indices(needle) {
+            if src[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                continue;
+            }
+            let k = at + needle.len() - 1;
+            let end = skip_str(s, k);
+            let key = src[k + 1..end - 1].to_string();
+            let Some(open) = src[end..].find('[').map(|j| end + j) else {
+                continue;
+            };
+            let (mut i, mut depth, mut names) = (open + 1, 0, Vec::new());
+            while depth > 0 || s[i] != b']' {
+                match s[i] {
+                    b'"' => {
+                        let e = skip_str(s, i);
+                        if depth == 1 && src[..i].trim_end().ends_with('(') {
+                            names.push(src[i + 1..e - 1].to_string());
+                        }
+                        i = e;
+                        continue;
+                    }
+                    b'(' | b'[' | b'{' => depth += 1,
+                    b')' | b']' | b'}' => depth -= 1,
+                    _ => {}
+                }
+                i += 1;
+            }
+            names.sort();
+            names.dedup();
+            out.push((key, names));
+        }
+        out
+    }
+
+    #[test]
+    fn every_message_call_names_a_template_and_fills_it() {
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap();
+        // This file is skipped: its own tests call `message` with wrong arguments on purpose.
+        let mut dirs = vec![crates.to_path_buf()];
+        let mut bad = Vec::new();
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let p = entry.unwrap().path();
+                if p.is_dir() {
+                    dirs.push(p);
+                } else if p.extension().is_some_and(|e| e == "rs")
+                    && !p.ends_with("yan-diag/src/lib.rs")
+                {
+                    let src = std::fs::read_to_string(&p).unwrap();
+                    for (key, names) in message_calls(&src) {
+                        match generated::template(&key) {
+                            None => bad.push(format!("{}: no template {key}", p.display())),
+                            Some(t) if placeholders(t) != names => bad.push(format!(
+                                "{}: {key} fills {names:?}, template has {:?}",
+                                p.display(),
+                                placeholders(t)
+                            )),
+                            Some(_) => {}
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
     #[test]
     fn message_fills_named_placeholders() {
         assert_eq!(

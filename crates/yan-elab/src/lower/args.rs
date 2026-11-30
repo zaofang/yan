@@ -24,7 +24,9 @@ impl Lower<'_, '_, '_> {
             let (e, is_ref) = match &a.kind {
                 j::ArgKind::Expr(e) => (e, false),
                 j::ArgKind::Ref(e) => (e, true),
-                j::ArgKind::Become(_) => return unsupported("`become` arguments"),
+                j::ArgKind::Become(_) => {
+                    return unsupported(yan_diag::message("E017.become_arguments", &[]));
+                }
             };
             let k = match &a.name {
                 None => {
@@ -322,7 +324,9 @@ impl Lower<'_, '_, '_> {
                 Ty::Param(n) => !scope.contains(n),
                 Ty::List(t) | Ty::Set(t) | Ty::Option(t) => free(t, scope),
                 Ty::Dict(a, b) | Ty::Result(a, b) => free(a, scope) || free(b, scope),
-                Ty::Tuple(ts) | Ty::Coll(_, ts) => ts.iter().any(|t| free(t, scope)),
+                Ty::Tuple(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => {
+                    ts.iter().any(|t| free(t, scope))
+                }
                 Ty::Fn(_, ps, r) => free(r, scope) || ps.iter().any(|t| free(t, scope)),
                 _ => false,
             }
@@ -394,7 +398,7 @@ impl Lower<'_, '_, '_> {
         let (mut xs, mut key, mut default) = (None, None, None);
         for a in args {
             let j::ArgKind::Expr(e) = &a.kind else {
-                return unsupported(format!("a reference argument to `{n}`"));
+                return unsupported(yan_diag::message("E017.reference_argument", &[("n", n)]));
             };
             match a.name.as_deref() {
                 None => xs = Some(e),
@@ -413,7 +417,7 @@ impl Lower<'_, '_, '_> {
         let xs = xs.expect("one positional argument");
         let (a, t) = self.atom(xs, None)?;
         let Atom::Name(v, _) = a else {
-            return unsupported(format!("`{n}` of a literal"));
+            return unsupported(yan_diag::message("E017.literal_2", &[("n", n)]));
         };
         let recv = j::Expr {
             kind: j::ExprKind::Name(v),
@@ -459,7 +463,12 @@ impl Lower<'_, '_, '_> {
         for a in args {
             match (&a.name, &a.kind) {
                 (None, j::ArgKind::Expr(e)) => out.push(e),
-                _ => return unsupported(format!("keyword or reference arguments to `{what}`")),
+                _ => {
+                    return unsupported(yan_diag::message(
+                        "E017.keyword_reference_arguments",
+                        &[("what", what)],
+                    ));
+                }
             }
         }
         if out.len() != n {

@@ -508,6 +508,25 @@ pub(crate) fn compile_for(m: &Module, entry: Option<&str>) -> Program {
             _ => {}
         }
     }
+    // A value of a sum carries its variant's name, so a method of an impl for the sum is also
+    // keyed by each variant (a call through a bound has only the value to go by).
+    for i in &m.items {
+        let ItemKind::Sum(s) = &i.kind else { continue };
+        let sum = s.path.last().expect("named");
+        let prefix = format!("{sum}.");
+        let found: Vec<(String, usize)> = g
+            .methods
+            .iter()
+            .filter_map(|(k, id)| Some((k.strip_prefix(&prefix)?.to_owned(), *id)))
+            .collect();
+        for v in &s.variants {
+            for (method, id) in &found {
+                g.methods
+                    .entry(format!("{}.{method}", v.name))
+                    .or_insert(*id);
+            }
+        }
+    }
     // A later item of the same name replaces an earlier one; compile only the live ones.
     let live: HashSet<usize> = g.fns.values().chain(g.methods.values()).copied().collect();
     for (id, name, f, ih) in std::mem::take(&mut g.pending) {
