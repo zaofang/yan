@@ -270,7 +270,10 @@ impl Lower<'_, '_, '_> {
             for (a, b) in self.g.generic_unmet(&t, m, &self.sig.tparams) {
                 let msg = yan_diag::message(
                     "method.does_implement",
-                    &[("a", &self.ty_text(&a).to_string()), ("b", &b.to_string())],
+                    &[
+                        ("a", &self.ty_text(&a).to_string()),
+                        ("b", &b.text(self.cx.yn)),
+                    ],
                 );
                 self.err("E221", at, msg);
             }

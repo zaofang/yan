@@ -95,7 +95,7 @@ XItem    ::= ("safe" | "unsafe") "fn" Name "(" [XParam {"," XParam}] ["," "..."]
 XParam   ::= Name ":" Type | Name ":" ("scoped" | "escaping") FnType
 
 TParams  ::= "[" TParam {"," TParam} "]"
-TParam   ::= ["comptime"] Name ":" Kind ["is" Path {"+" Path}]
+TParam   ::= ["comptime"] Name ":" Kind ["is" Named {"+" Named}]
 Kind     ::= "Type" | "Nat" | "Dim"                    -- R440
 TArg     ::= Type | Nat | Dim
 

@@ -180,7 +180,7 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
                 first.name_span,
                 &yan_diag::message("E298.label_first_defined", &[]),
             );
-        } else if !derived::same_signature(&subst(sig, i, t), &subst(f, i, t)) {
+        } else if !derived::same_signature(&subst(sig, i, t, true), &subst(f, i, t, false)) {
             cx.err(
                 CODE,
                 f.name_span,
@@ -246,7 +246,7 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
         let name = name.clone();
         for (_, s) in &t.sigs {
             if s.body.is_some() && i.fns.iter().all(|(_, f)| f.name != s.name) {
-                let mut f = s.clone();
+                let mut f = subst(s, i, t, true);
                 derived::bind_self(&mut f, &name);
                 i.fns.push((Vec::new(), f));
             }
@@ -255,8 +255,9 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
 }
 
 /// `f` with the for-type for `Self` and the impl's types for the trait's associated types, so a
-/// trait's signature and an impl's definition compare as written for the same type.
-fn subst(f: &j::FuncDef, i: &j::Impl, t: &j::Trait) -> j::FuncDef {
+/// trait's signature and an impl's definition compare as written for the same type. A
+/// signature `declared` in the trait also takes the impl's arguments for the trait's parameters.
+fn subst(f: &j::FuncDef, i: &j::Impl, t: &j::Trait, declared: bool) -> j::FuncDef {
     let mut f = f.clone();
     let mut sig = |ty: &mut j::Type| {
         let j::Type::Named { path, args } = &*ty else {
@@ -267,6 +268,9 @@ fn subst(f: &j::FuncDef, i: &j::Impl, t: &j::Trait) -> j::FuncDef {
         }
         let new = match path.as_slice() {
             [s] if s == "Self" => Some(i.for_ty.clone()),
+            [n] if declared && param(t, n).is_some() => {
+                param(t, n).and_then(|k| i.args.get(k)).cloned()
+            }
             [n] | [_, n] if t.assoc.contains(n) && (path.len() == 1 || path[0] == "Self") => {
                 i.assoc.iter().find(|(a, _)| a == n).map(|(_, a)| a.clone())
             }
@@ -288,6 +292,13 @@ fn subst(f: &j::FuncDef, i: &j::Impl, t: &j::Trait) -> j::FuncDef {
             .for_each(|t| walk(t, &mut sig));
     }
     f
+}
+
+/// The position of `n` among the type parameters of `t`.
+fn param(t: &j::Trait, n: &str) -> Option<usize> {
+    t.tparams
+        .iter()
+        .position(|p| matches!(p, j::TParam::Type { name, .. } if name == n))
 }
 
 fn walk(t: &mut j::Type, v: &mut dyn FnMut(&mut j::Type)) {
