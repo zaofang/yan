@@ -17069,6 +17069,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ownership/match_copy_payload.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1",
+    "R769"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n0\n4\n0\n8\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ownership/match_element_read.yn",
    "kind": "run",
    "milestone": "M3",
