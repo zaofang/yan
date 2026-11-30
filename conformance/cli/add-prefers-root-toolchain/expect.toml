@@ -1,6 +1,6 @@
 spec = "19.4"
-rows = ["R1275"]
-note = "`yan add` writes the newest version within the root's `yan` requirement and names the newer one it passed over (RFC 0144 D1)"
+rows = ["R1295"]
+note = "`yan add` writes the newest version within the root's `yan` requirement and names the newer one it passed over (RFC 0151 D1)"
 command = ["add", "@r/lib"]
 files = ["package.yag"]
 milestone = "M2b"

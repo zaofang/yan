@@ -2933,6 +2933,6 @@ topic = "`info` of a std trait handle is `Trait` with empty `methods` and the st
 sections = "17.3"
 
 [[entry]]
-rows = "R1275"
-topic = "`.info` carries a version's `yan` requirement; `yan add` and `yan update` prefer versions within the root's `yan` requirement (else the installed toolchain), `add` naming the newest it passed over or falling back to the newest candidate, `update` holding back and reporting the newest above the bound (RFC 0144 D1, #2218)"
+rows = "R1295"
+topic = "`.info` carries a version's `yan` requirement; `yan add` and `yan update` prefer versions within the root's `yan` requirement (else the installed toolchain), `add` naming the newest it passed over or falling back to the newest candidate, `update` holding back and reporting the newest above the bound (RFC 0151 D1, #2218)"
 sections = "19.3, 19.4, 20.3"

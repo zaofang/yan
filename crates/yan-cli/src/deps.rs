@@ -139,7 +139,7 @@ fn local_name(name: &str) -> &str {
 }
 
 /// The toolchain a new requirement must run on: the root's `yan` requirement, or the installed
-/// toolchain when it names none (R1275).
+/// toolchain when it names none (R1295).
 fn toolchain_bound(m: &yan_elab::Manifest) -> String {
     m.yan
         .clone()
@@ -222,7 +222,7 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
             "no version of `{name}` satisfies `{want}` outside the 7-day cool-off"
         )));
     }
-    // Versions the root's toolchain admits come first; the rest stay as a fallback (R1275).
+    // Versions the root's toolchain admits come first; the rest stay as a fallback (R1295).
     let bound = toolchain_bound(&m);
     let (fits, above): (Vec<_>, Vec<_>) = cands
         .into_iter()

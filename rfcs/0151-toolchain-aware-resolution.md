@@ -1,8 +1,8 @@
-# 0144: Toolchain-aware `yan add` and `yan update`
+# 0151: Toolchain-aware `yan add` and `yan update`
 
 - Status: accepted
 - Research: #2218, from the completeness gap audit (`docs/research/2026-11-30-completeness-gap-audit.md`)
-- Rows: R1275
+- Rows: R1295
 
 ## Summary
 
@@ -17,7 +17,7 @@ Recommended: a version's `.info` carries its manifest's `yan` requirement as `ya
 Prior art: Cargo's MSRV-aware resolver (RFC 3537, default from Cargo 1.84): `incompatible-rust-versions = "fallback"` prefers versions whose `rust-version` the workspace's supports, falls back to the newest when none does, and prints the newer version it passed over (`available: v1.4.0, requires Rust 1.80`). Its bound is the workspace's `rust-version`, else the running toolchain, as here. The fallback keeps a request that only a newer toolchain can meet from failing at resolution, where the user cannot see why; E025 then names the requirement at build. Alternative: refuse versions above the bound outright (Cargo's `deny`); rejected, because a root that has not stated a requirement would be unable to add a package whose only versions need a newer toolchain, with no route but editing the manifest first.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1275
+- Row: R1295
 
 ### D2: pin a project's toolchain
 
@@ -30,7 +30,7 @@ Prior art: Go 1.21 `toolchain` lines with automatic download; rustup's `rust-too
 ## Spec changes
 
 - 19.3: `.info` carries `yan`.
-- 19.4: toolchain bound for `add` and `update` (R1275).
+- 19.4: toolchain bound for `add` and `update` (R1295).
 - 20.3: points to 19.4.
 
 ## Implementation

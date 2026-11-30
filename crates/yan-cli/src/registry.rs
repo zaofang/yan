@@ -22,7 +22,7 @@ pub struct Info {
     /// The extern libraries of the version (`.info`, R1034).
     pub libs: Vec<yan_db::ForeignLib>,
     pub requirements: Vec<String>,
-    /// The version's own `yan` toolchain requirement (`.info` `yan`, R1275).
+    /// The version's own `yan` toolchain requirement (`.info` `yan`, R1295).
     pub yan: Option<String>,
     pub yanked: bool,
     /// The publisher's reason for the yank, as written (R949); display it through `reason_line`.
