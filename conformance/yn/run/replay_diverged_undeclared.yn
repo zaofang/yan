@@ -1,0 +1,20 @@
+-- spec: 7.6
+-- rows: R1197, R1198
+-- note: an operation that diverges in a function with no failure type is a diverged panic, not a failure
+-- stdout:
+-- recorded
+-- exit: 101
+
+replayed(t: Trace) -> int uses metrics =
+  with metrics = replay(t)
+    metrics.counter("hits", 3)
+    1
+
+main() uses io, metrics =
+  with metrics = discard_metrics()
+    r = record()
+    metrics.counter("hits", 2)
+    t = trace(r)
+    io.print("recorded")
+    n = replayed(t)
+    io.print("unreachable \(n)")

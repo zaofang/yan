@@ -526,6 +526,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1187 | `ModuleInfo.items` is the module as checked: written declarations and those its attribute functions add, an added one with the visibility of its declaration; an application whose function reaches `info` of a module that waits for it, its own included, is E294, and no module is listed in part (RFC 0105 D4, #2035) | 17.3, 25 |
 | R1188 | in Yan Core text an anonymous error union is written after `fail` or as a type argument, as the `E` of `Result[T, E]` and the argument of a generic call (RFC 0108 D2, #2067) | 3.5 |
 | R1190 | `implements(p, tr)` of `std.meta` is true for a parameter handle `p` exactly when the trait `tr` is one of the bounds `info(p)` lists (RFC 0107 D5, #2023 item 18) | 17.3 |
+| R1197 | an operation under `replay` that diverges fails `ReplayDiverged` when its function declares that failure and is a `diverged` panic in any other function, per function and never by caller (RFC 0113 D1, #2030) | 7.6 |
+| R1198 | `diverged` is a panic kind whose message names the task, index, expected and got operations and whose operand field is the index (RFC 0113 D3, #2030) | 8.3 |
 
 <!-- /rows -->
 

@@ -1,0 +1,24 @@
+-- spec: 7.6
+-- rows: R1197, R1198
+-- note: the rule follows the function containing the operation: a helper without the failure panics even when its caller declares it
+-- stdout:
+-- recorded
+-- exit: 101
+
+bump() uses metrics =
+  metrics.counter("hits", 3)
+
+replayed(t: Trace) -> int fail ReplayDiverged uses metrics =
+  with metrics = replay(t)
+    bump()
+    1
+
+main() uses io, metrics =
+  with metrics = discard_metrics()
+    r = record()
+    metrics.counter("hits", 2)
+    t = trace(r)
+    io.print("recorded")
+    match try replayed(t)
+      Ok(_) -> io.print("ok")
+      Err(_) -> io.print("failed")
