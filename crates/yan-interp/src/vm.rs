@@ -75,6 +75,8 @@ struct Saved {
     floor: usize,
     /// The innermost cancel scope open in the frame.
     scope: u64,
+    /// The `dyn` type its `inout` receiver goes back into when the call returns (R1004).
+    rebox: Option<Rc<str>>,
 }
 
 struct Task {
@@ -792,6 +794,7 @@ impl<'o> Vm<'o> {
                 shielded: inner_shielded,
                 floor: inner_floor,
                 scope: inner_scope,
+                rebox: None,
             });
         }
         match r {
@@ -831,13 +834,14 @@ impl<'o> Vm<'o> {
                 if let Some((_, depth, ..)) = &mut self.limits {
                     *depth -= 1;
                 }
+                self.park_rebox(c.rebox.clone());
                 return Ok(Ok(Value::Unit));
             }
             let Op::Call { site, dst } = code.ops[*pc - 1] else {
                 unreachable!("a parked callee is called by a call op");
             };
             let s = &code.sites[site as usize];
-            let r = self.finish_code_call(base, s, c.base, r);
+            let r = self.finish_code_call(base, s, c.base, r, c.rebox.clone());
             if let Some(ret) = self.call_outcome(base, s, dst, r)? {
                 return Ok(ret);
             }
@@ -858,7 +862,7 @@ impl<'o> Vm<'o> {
             match op {
                 Op::Dyn { dst, src, ty } => {
                     let v = match self.val(code, base, src) {
-                        // An upcast keeps the datum and its type (RFC 0123 D6).
+                        // An upcast keeps the datum and its type (RFC 0127 D6).
                         d @ Value::Dyn(..) => d.clone(),
                         v => {
                             let Value::Str(t) = self.val(code, base, ty) else {
@@ -1363,16 +1367,29 @@ impl<'o> Vm<'o> {
         Ok(None)
     }
 
-    /// The end of a call to code: copy the `inout` arguments back and drop the callee's frame.
+    /// Keep `rebox` with the callee frame a park just saved, for when the call finishes.
+    fn park_rebox(&mut self, rebox: Option<Rc<str>>) {
+        if let Some(f) = self.unwinding.last_mut() {
+            f.rebox = rebox;
+        }
+    }
+
+    /// The end of a call to code: box an `inout` receiver back into its `dyn` type `rebox`, copy
+    /// the `inout` arguments back and drop the callee's frame.
     fn finish_code_call(
         &mut self,
         base: usize,
         s: &Site,
         new_base: usize,
         r: Result<Value, Value>,
+        rebox: Option<Rc<str>>,
     ) -> Result<Value, Value> {
         if let Some((_, depth, ..)) = &mut self.limits {
             *depth -= 1;
+        }
+        if let Some(t) = rebox {
+            let v = mem::take(&mut self.stack[new_base]);
+            self.stack[new_base] = Value::Dyn(t, Box::new(v));
         }
         for (i, a) in s.args.iter().enumerate() {
             if let ArgC::Inout(r) = a {
@@ -1397,6 +1414,9 @@ impl<'o> Vm<'o> {
             Some((f, _)) => Target::Code(*f, None),
             None => self.target_at(s, base, new_base),
         };
+        let rebox = unboxed
+            .filter(|_| matches!(s.args.first(), Some(ArgC::Inout(_))))
+            .map(|(_, t)| t);
         let outcome = match target {
             Target::Code(f, clo) => {
                 if let Some((l, depth, ..)) = &mut self.limits {
@@ -1413,14 +1433,10 @@ impl<'o> Vm<'o> {
                     if let Some((_, depth, ..)) = &mut self.limits {
                         *depth -= 1;
                     }
+                    self.park_rebox(rebox);
                     return Ok(Ok(Value::Unit));
                 }
-                // An `inout` receiver goes back into its `dyn` box.
-                if let (Some((_, t)), Some(ArgC::Inout(_))) = (unboxed, s.args.first()) {
-                    let v = mem::take(&mut self.stack[new_base]);
-                    self.stack[new_base] = Value::Dyn(t, Box::new(v));
-                }
-                return Ok(self.finish_code_call(base, s, new_base, r));
+                return Ok(self.finish_code_call(base, s, new_base, r, rebox));
             }
             Target::Native
                 if let Some((id, b)) = s.id.and_then(|id| Some((id, bind::get(id)?))) =>

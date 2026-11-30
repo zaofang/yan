@@ -18,10 +18,27 @@ thread_local! {
     static IN_CASE: Cell<bool> = const { Cell::new(false) };
     /// Set by an `assume(False)` of the running case.
     static DISCARDED: Cell<bool> = const { Cell::new(false) };
+    /// The highest `target(score)` of the running case.
+    static SCORE: Cell<Option<f64>> = const { Cell::new(None) };
 }
 
-/// `std.test.assume` and `std.test.note` (R301).
+/// `std.test.assume`, `std.test.note` and `std.test.target` (R301).
 pub(super) static BINDS: &[(Id, Bind)] = &[
+    (
+        STD_TEST_TARGET,
+        // Outside a property test there is nothing to steer.
+        Bind::Plain(|a| match a {
+            [Value::Float(_)] if !IN_CASE.get() => Ok(Value::Unit),
+            [Value::Float(x)] if !x.is_finite() => {
+                panic_with("contract", format!("target score {x} is not finite"))
+            }
+            [Value::Float(x)] => {
+                SCORE.set(Some(SCORE.get().map_or(*x, |s| s.max(*x))));
+                Ok(Value::Unit)
+            }
+            _ => bad_args(STD_TEST_TARGET),
+        }),
+    ),
     (
         STD_TEST_ASSUME,
         Bind::Plain(|a| match a {
@@ -72,6 +89,8 @@ pub struct Prop {
     pub cases: u32,
     /// Discards exceeded ten times the case budget (R301).
     pub gave_up: bool,
+    /// The choice sequence of the passing case with the highest `target` score, if any.
+    pub best: Vec<u64>,
 }
 
 /// Run property test `f` of `m`: first each sequence in `replay`, then up to `cases` cases
@@ -99,6 +118,7 @@ pub fn test_prop(
                     limits,
                     spent,
                     sim,
+                    score: None,
                 }
                 .run(out, seed, cases, replay)
             })
@@ -111,6 +131,7 @@ pub fn test_prop(
                 choices: Vec::new(),
                 cases: 0,
                 gave_up: false,
+                best: Vec::new(),
             })
     })
 }
@@ -134,7 +155,12 @@ struct Runner<'m, 's> {
     limits: Limits,
     spent: &'s mut u64,
     sim: Option<i128>,
+    /// The `target` score of the last case run, if it called `target`.
+    score: Option<f64>,
 }
+
+/// The passing case with the highest `target` score: (score, choices).
+type Best = Option<(f64, Vec<u64>)>;
 
 impl Runner<'_, '_> {
     fn run(
@@ -145,25 +171,33 @@ impl Runner<'_, '_> {
         replay: &[Vec<u64>],
     ) -> Prop {
         let mut failing = None;
+        let mut best: Best = None;
         for r in replay {
-            let (o, drawn) = self.case(r, None, &mut Vec::new());
-            if let Outcome::Fail(k) = o {
-                failing = Some((k, drawn));
-                break;
+            match self.case(r, None, &mut Vec::new()) {
+                (Outcome::Fail(k), drawn) => {
+                    failing = Some((k, drawn));
+                    break;
+                }
+                (Outcome::Pass, drawn) => self.keep_best(&mut best, drawn),
+                _ => {}
             }
         }
         let (mut ran, mut discards) = (0, 0);
-        while failing.is_none() && ran < cases {
+        // Once the test calls `target`, the second half of the budget climbs from the best case.
+        while failing.is_none() && ran < cases && !(best.is_some() && ran >= cases / 2) {
             // The first case is the simplest one, all choices zero.
             let n = ran + discards;
             let rng = (n > 0).then(|| ChaCha8::new(split(seed, u64::from(n))));
             match self.case(&[], rng, &mut Vec::new()) {
-                (Outcome::Pass, _) => ran += 1,
+                (Outcome::Pass, drawn) => {
+                    ran += 1;
+                    self.keep_best(&mut best, drawn);
+                }
                 (Outcome::Fail(k), drawn) => failing = Some((k, drawn)),
                 (Outcome::Discard, _) => {
                     discards += 1;
                     if discards > cases.saturating_mul(10) {
-                        return self.report(out, Vec::new(), ran, true);
+                        return self.report(out, Vec::new(), ran, true, Vec::new());
                     }
                 }
                 (Outcome::Unsupported(what), _) => {
@@ -174,19 +208,89 @@ impl Runner<'_, '_> {
                         choices: Vec::new(),
                         cases: ran,
                         gave_up: false,
+                        best: Vec::new(),
                     };
                 }
             }
         }
+        if failing.is_none()
+            && let Some(b) = best.as_mut()
+        {
+            failing = self.optimise(b, &mut ran, cases);
+        }
         match failing {
             Some((kind, drawn)) => {
-                let best = shrink(drawn, |c| match self.case(c, None, &mut Vec::new()) {
+                let least = shrink(drawn, |c| match self.case(c, None, &mut Vec::new()) {
                     (Outcome::Fail(k), d) if k == kind => Some(d),
                     _ => None,
                 });
-                self.report(out, best, ran, false)
+                self.report(out, least, ran, false, Vec::new())
             }
-            None => self.report(out, Vec::new(), ran, false),
+            None => {
+                let best = best.map(|(_, c)| c).unwrap_or_default();
+                self.report(out, Vec::new(), ran, false, best)
+            }
+        }
+    }
+
+    fn keep_best(&self, best: &mut Best, drawn: Vec<u64>) {
+        if let Some(s) = self.score
+            && best.as_ref().is_none_or(|(b, _)| s > *b)
+        {
+            *best = Some((s, drawn));
+        }
+    }
+
+    /// Hill climbing on `best`'s choices, as Hypothesis's target phase: move each choice up,
+    /// then down, by the most that keeps raising the score, until the budget is spent or no
+    /// move helps. Returns a failure it runs into.
+    fn optimise(
+        &mut self,
+        best: &mut (f64, Vec<u64>),
+        ran: &mut u32,
+        cases: u32,
+    ) -> Option<(String, Vec<u64>)> {
+        let mut failing = None;
+        loop {
+            let before = best.0;
+            let mut i = 0;
+            while i < best.1.len() {
+                for up in [true, false] {
+                    let base = best.1.clone();
+                    find_integer(|k| {
+                        if failing.is_some() || *ran >= cases {
+                            return false;
+                        }
+                        let moved = if up {
+                            base[i].checked_add(k)
+                        } else {
+                            base[i].checked_sub(k)
+                        };
+                        let Some(v) = moved else { return false };
+                        let mut c = base.clone();
+                        c[i] = v;
+                        *ran += 1;
+                        match self.case(&c, None, &mut Vec::new()) {
+                            (Outcome::Fail(kind), d) => {
+                                failing = Some((kind, d));
+                                false
+                            }
+                            (Outcome::Pass, d) => match self.score {
+                                Some(s) if s > best.0 => {
+                                    *best = (s, d);
+                                    true
+                                }
+                                _ => false,
+                            },
+                            _ => false,
+                        }
+                    });
+                }
+                i += 1;
+            }
+            if failing.is_some() || *ran >= cases || best.0 <= before {
+                return failing;
+            }
         }
     }
 
@@ -198,6 +302,7 @@ impl Runner<'_, '_> {
         choices: Vec<u64>,
         cases: u32,
         gave_up: bool,
+        best: Vec<u64>,
     ) -> Prop {
         let mut args = Vec::new();
         let mut buf = Vec::new();
@@ -221,6 +326,7 @@ impl Runner<'_, '_> {
             choices: if failed { choices } else { Vec::new() },
             cases,
             gave_up,
+            best: if failed { Vec::new() } else { best },
         }
     }
 
@@ -239,6 +345,7 @@ impl Runner<'_, '_> {
         fault::begin(self.sim);
         let r = self.call(vals, &mut Vec::new());
         fault::take_fired();
+        self.score = SCORE.take();
         let o = match r {
             _ if DISCARDED.take() => Outcome::Discard,
             Ok(true) => Outcome::Pass,
@@ -297,6 +404,7 @@ impl Runner<'_, '_> {
     fn call(&mut self, vals: Vec<Value>, out: &mut Vec<u8>) -> R<bool> {
         IN_CASE.set(true);
         DISCARDED.set(false);
+        SCORE.set(None);
         let r = super::entry_in(
             self.m,
             self.program.clone(),
@@ -548,6 +656,36 @@ impl Gen<'_, '_> {
                         .map(|(k, v)| (Key(k), v))
                         .collect::<IndexMap<_, _, _>>(),
                 )
+            }
+            "Deque" => {
+                let t = arg(0)?;
+                Value::Deque(self.elems(depth, |g, d| g.value(t, d))?.into(), None)
+            }
+            "Heap" => {
+                let t = arg(0)?;
+                let xs = self.elems(depth, |g, d| g.value(t, d))?;
+                Value::Heap(yan_rt::collections::heapify(xs, prelude::cmp))
+            }
+            "SortedSet" => {
+                let t = arg(0)?;
+                Value::SortedSet(super::collections::sorted(
+                    self.elems(depth, |g, d| g.value(t, d))?,
+                ))
+            }
+            "SortedMap" => {
+                let (k, v) = (arg(0)?, arg(1)?);
+                let mut kvs = self.elems(depth, |g, d| Ok((g.value(k, d)?, g.value(v, d)?)))?;
+                kvs.sort_by(|a, b| prelude::cmp(&a.0, &b.0));
+                kvs.dedup_by(|a, b| prelude::cmp(&a.0, &b.0).is_eq());
+                Value::SortedMap(kvs)
+            }
+            "Result" => {
+                let (t, e) = (arg(0)?, arg(1)?);
+                if self.src.draw(1) == 0 {
+                    super::data("Ok", "value", self.value(t, depth + 1)?)
+                } else {
+                    super::data("Err", "error", self.value(e, depth + 1)?)
+                }
             }
             "Option" => {
                 let t = arg(0)?;

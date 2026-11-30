@@ -201,11 +201,23 @@ fn hir_tparams(ps: &[y::TParam]) -> R<Vec<j::TParam>> {
                 bounds: p
                     .bounds
                     .iter()
-                    .map(|b| j::Bound::Path {
-                        path: b.clone(),
-                        args: Vec::new(),
+                    .map(|b| {
+                        Ok(j::Bound::Path {
+                            path: b.path.clone(),
+                            args: b
+                                .args
+                                .iter()
+                                .map(|a| match a {
+                                    y::TArg::Type(t) => core_type(t),
+                                    y::TArg::Nat(_) => unsupported(yan_diag::message(
+                                        "E017.value_type_arguments",
+                                        &[],
+                                    )),
+                                })
+                                .collect::<R<_>>()?,
+                        })
                     })
-                    .collect(),
+                    .collect::<R<_>>()?,
             }),
             y::Kind::Nat => Ok(j::TParam::Value {
                 name: p.name.clone(),

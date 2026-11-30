@@ -848,9 +848,7 @@ impl<'a> Linker<'a> {
                 }
                 j::ItemKind::Trait(t) => {
                     self.tps(&mut t.tparams);
-                    for p in &mut t.supers {
-                        self.trait_path(p);
-                    }
+                    t.supers.iter_mut().for_each(|b| self.bound(b));
                     for (_, f) in &mut t.sigs {
                         self.exported = owner.clone();
                         self.locals.clear();
@@ -1008,12 +1006,14 @@ impl<'a> Linker<'a> {
             let j::TParam::Type { bounds, .. } = p else {
                 continue;
             };
-            for b in bounds {
-                if let j::Bound::Path { path, args } = b {
-                    self.trait_path(path);
-                    args.iter_mut().for_each(|t| self.ty(t));
-                }
-            }
+            bounds.iter_mut().for_each(|b| self.bound(b));
+        }
+    }
+
+    fn bound(&mut self, b: &mut j::Bound) {
+        if let j::Bound::Path { path, args } = b {
+            self.trait_path(path);
+            args.iter_mut().for_each(|t| self.ty(t));
         }
     }
 

@@ -31,7 +31,7 @@ pub(crate) fn lint(
             .map(j::doc::parse);
         let doc = parsed
             .as_ref()
-            .and_then(|_| doc_lines(&lines, f.name_span.line as usize));
+            .and_then(|_| j::doc::docstring(&lines, f.name_span.line as usize));
         let args = match (&parsed, doc) {
             (Some(d), Some((first, _))) => args_entries(&lines, first, d),
             _ => Vec::new(),
@@ -62,25 +62,28 @@ pub(crate) fn lint(
             d.severity = Severity::Warning;
             out.push(d);
         };
-        let mut fence: Option<(usize, usize, Vec<&str>)> = None;
+        let fences = j::doc::fences(lines[first..=last].iter().copied());
         for (k, line) in lines.iter().enumerate().take(last + 1).skip(first) {
-            let t = line.trim_start();
-            let indent = line.len() - t.len();
-            if let Some(tag) = t.strip_prefix("```") {
-                match fence.take() {
-                    Some((at, col, body)) if is_code(&body.join("\n"), surface) => {
-                        warn("W833", at, col, 4, yan_diag::message("W833", &[]))
-                    }
-                    Some(_) => {}
-                    None if tag.trim() == "text" => fence = Some((k, indent + 3, Vec::new())),
-                    None => fence = Some((k, usize::MAX, Vec::new())),
+            let at = k - first;
+            let text = fences
+                .iter()
+                .find(|fe| fe.close == Some(at) && fe.tag == "text");
+            if let Some(fe) = text {
+                let body: Vec<&str> = fe.body.iter().map(|l| l.trim_start()).collect();
+                if is_code(&body.join("\n"), surface) {
+                    warn(
+                        "W833",
+                        first + fe.open,
+                        fe.indent + 3,
+                        4,
+                        yan_diag::message("W833", &[]),
+                    );
                 }
-                continue;
             }
-            if let Some((_, col, body)) = &mut fence {
-                if *col != usize::MAX {
-                    body.push(t);
-                }
+            let fenced = fences
+                .iter()
+                .any(|fe| fe.open <= at && fe.close.is_none_or(|c| at <= c));
+            if fenced {
                 continue;
             }
             for (col, name) in links(line) {
@@ -158,7 +161,7 @@ fn foreign_docs(file: &str, lines: &[&str], m: &j::Module) -> Vec<Diagnostic> {
         if !doc || def == 0 || def >= lines.len() {
             continue;
         }
-        let Some((first, last)) = doc_lines(lines, def) else {
+        let Some((first, last)) = j::doc::docstring(lines, def) else {
             continue;
         };
         for k in first..=last.min(lines.len() - 1) {
@@ -323,17 +326,6 @@ fn param_docs(
     out
 }
 
-/// The source lines of the docstring of the function declared on (1-based) line `def`.
-fn doc_lines(lines: &[&str], def: usize) -> Option<(usize, usize)> {
-    let first = (def..lines.len()).find(|&k| lines[k].trim_start().starts_with("\"\"\""))?;
-    let rest = &lines[first].trim_start()[3..];
-    if rest.contains("\"\"\"") {
-        return Some((first, first));
-    }
-    let last = (first + 1..lines.len()).find(|&k| lines[k].contains("\"\"\""))?;
-    Some((first, last))
-}
-
 /// `[Name]` links in a doc line, by byte column of the name.
 fn links(line: &str) -> Vec<(usize, &str)> {
     let mut out = Vec::new();
@@ -386,7 +378,8 @@ fn item_names(m: &j::Module) -> HashSet<String> {
     out
 }
 
-fn uses(f: &j::FuncDef) -> Vec<String> {
+/// The capabilities a function's `uses` clause names, by alias where it gives one.
+pub fn uses(f: &j::FuncDef) -> Vec<String> {
     match &f.uses {
         Some(j::Uses::Caps(cs)) => cs
             .iter()
@@ -396,7 +389,8 @@ fn uses(f: &j::FuncDef) -> Vec<String> {
     }
 }
 
-fn fails(f: &j::FuncDef) -> Vec<String> {
+/// The types a function's `fail` clause names, as Yan Agent text.
+pub fn fails(f: &j::FuncDef) -> Vec<String> {
     f.ret
         .iter()
         .flat_map(|r| r.fail.iter().map(yan_yag::print_type))
