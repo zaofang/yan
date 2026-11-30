@@ -14,7 +14,7 @@ Yan read of it after an extern call can see a value written by the runtime or by
 between the two (allocation, a scheduler switch, a drop). Nothing pins a task to an OS thread:
 `pool` branches run on any worker (6.5), and the interpreter runs `main` on a thread it starts.
 This RFC adds two markers on extern items, `@errno` and `@last_error`, whose generated wrapper reads
-the slot in the same native frame as the call and fails with `core.ffi.OsError`; a marker on an
+the slot in the same native frame as the call and fails with `core.ffi.SysError`; a marker on an
 extern library, `@thread_affine`, whose capability is neither `Send` nor `Sync` and whose calls
 all run on the process's first thread; and a `sched` handler, `main_thread`, that runs every task
 of its scope on that thread so those tasks may share the library.
@@ -35,12 +35,12 @@ unsafe extern "C" lib c link "c"
     safe strtol(s: CStr, end: Ptr[Ptr[c_char]], base: c_int) -> c_long uses none
 ```
 
-The item's Yan type gains `fail OsError` (D3). The generated wrapper is one native function that
+The item's Yan type gains `fail SysError` (D3). The generated wrapper is one native function that
 makes the call and reads `errno` before any other code runs, Yan or runtime: no allocation, drop,
 handler, scheduler switch or check sits between the call and the read.
 
 - `@errno(v)`, where `v` is an integer literal of the result type: the call failed when it
-  returned `v`. The wrapper reads `errno` only then and fails with `OsError { code }`; otherwise it
+  returned `v`. The wrapper reads `errno` only then and fails with `SysError { code }`; otherwise it
   returns the result.
 - `@errno(null)`, on a result that is a pointer, an `Option` of a pointer (12.4), or `Owned`: the
   call failed when it returned NULL.
@@ -52,7 +52,7 @@ A condition whose type does not fit the result, `@errno(null)` on a non-pointer,
 item with no result, a `static` or a `type` is a new E code at the marker. `@errno` and `@last_error`
 on one item is the same code. The marker may be combined with `uses none`, `nonblocking`, `safe`
 and `unsafe`: reading the slot changes none of those claims. A test fake of a library (12.2)
-implements the item with its full type and may fail with `OsError` like any other implementation.
+implements the item with its full type and may fail with `SysError` like any other implementation.
 `yan ffi import` never adds the marker, since C headers do not say which functions set `errno`; an
 overlay adds it (12.6).
 
@@ -80,13 +80,17 @@ that targets several systems selects its items with target-conditional code (#22
 - Decision: accepted as recommended, 2026-11-30 (same instruction).
 - Row: pending, with a fail case.
 
-### D3: `core.ffi.OsError`
+### D3: `core.ffi.SysError`
 
-Recommended: `core.ffi` gains `record OsError { pub code: i32 }`, `Copy`, `Eq`, `Hash`, `Show`
+Recommended: `core.ffi` gains `record SysError { pub code: i32 }`, `Copy`, `Eq`, `Hash`, `Show`
 and `Wire`, whose `show` prints `os error <code>`. The code is the slot's value as the OS gives it:
 an `errno` value, or a `GetLastError` value read as `i32` (the bit pattern of the `DWORD`, as Rust's
 `raw_os_error`). `show` never calls `strerror`, whose text depends on the locale and the C library,
 so output stays deterministic (law 7); the names of codes are later library work.
+
+The name is not `OsError`: `ProcReason` and `NetReason` (17) already have a variant `OsError()`,
+and one name for a record and for two variants that mean something else would make every
+`OsError` in a program ambiguous to a reader.
 
 - Decision: accepted as recommended, 2026-11-30 (same instruction).
 - Row: pending.
@@ -166,7 +170,7 @@ the first, and the place the marker or binding may go for the second.
   exception (D5).
 - 9.1: the `main_thread` row of the handler table, and the root task on the first thread (D4, D5).
 - 13.2 and 15.2: `{attr}` before an extern block.
-- 17 (`core.ffi`): `OsError` (D3); (`std.sync`) `main_thread` (D5).
+- 17 (`core.ffi`): `SysError` (D3); (`std.sync`) `main_thread` (D5).
 - 25: the two new E codes of D6.
 - Appendix A: rows for D1 to D5.
 
