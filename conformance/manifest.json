@@ -15894,6 +15894,88 @@
    ]
   },
   {
+   "path": "yn/fail/types/e296_impl_without_supertrait.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1210",
+    "R1211",
+    "R1212"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 22,
+     "col": 1
+    },
+    {
+     "code": "E296",
+     "line": 27,
+     "col": 9
+    },
+    {
+     "code": "E296",
+     "line": 33,
+     "col": 1
+    },
+    {
+     "code": "E296",
+     "line": 36,
+     "col": 1
+    },
+    {
+     "code": "E296",
+     "line": 36,
+     "col": 1
+    },
+    {
+     "code": "E221",
+     "line": 41,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e297_supertrait_cycle.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1213"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E297",
+     "line": 9,
+     "col": 1
+    },
+    {
+     "code": "E297",
+     "line": 12,
+     "col": 1
+    },
+    {
+     "code": "E297",
+     "line": 15,
+     "col": 1
+    },
+    {
+     "code": "E297",
+     "line": 18,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/unsafe/e900_forbid_alloc.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16327,6 +16409,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/supertrait_bounds.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1211",
+    "R1212"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "p3 3 yes no\np12 12 no yes\np5\nrank of q7\n4\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/trait_method_named_like_std_fn.yn",
    "kind": "run",
    "milestone": "M3",
@@ -16594,6 +16692,22 @@
    "flags": [],
    "expect": [],
    "stdout": "T yes no | U no yes | V yes yes\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/implements_supertrait.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "17.3"
+   ],
+   "rows": [
+    "R1214"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "T 1 yes yes yes yes | U 1 yes no no no | V 2 yes yes yes no\nRanked: Same Shown | Top: Ranked | Same:\n",
    "exit": 0
   },
   {
@@ -17437,6 +17551,19 @@
    "rows": [
     "R963",
     "R964"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yir/pass/supertraits.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3"
+   ],
+   "rows": [
+    "R1210"
    ],
    "flags": [],
    "expect": []
@@ -22748,6 +22875,25 @@
     "spec": "15",
     "rows": [
      "R1181"
+    ]
+   }
+  },
+  {
+   "path": "fmt/yn_supertraits",
+   "kind": "fmt",
+   "milestone": "M1",
+   "spec": [
+    "15"
+   ],
+   "rows": [
+    "R1210"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "15",
+    "rows": [
+     "R1210"
     ]
    }
   },

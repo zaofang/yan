@@ -353,6 +353,7 @@ fn item(i: &Item) -> String {
                 vis(t.vis),
                 path(&t.path),
                 list(&t.tparams, tparam),
+                list(&t.supers, path),
                 names(&t.assoc),
                 list(&t.sigs, fn_def),
                 opt(&t.derived, |fns| list(fns, fn_def)),

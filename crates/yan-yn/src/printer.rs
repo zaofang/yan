@@ -144,7 +144,14 @@ impl Printer {
                 self.line(&s);
             }
             ItemKind::Trait(t) => {
-                self.line(&format!("{pub_}trait {}{}", t.name, tparams(&t.tparams)));
+                let supers: Vec<_> = t.supers.iter().map(|p| p.join(".")).collect();
+                self.line(&format!(
+                    "{pub_}trait {}{}{}{}",
+                    t.name,
+                    tparams(&t.tparams),
+                    if supers.is_empty() { "" } else { ": " },
+                    supers.join(" + ")
+                ));
                 self.nested(|p| {
                     for a in &t.assoc {
                         p.line(&format!("type {a}"));

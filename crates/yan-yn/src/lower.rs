@@ -620,6 +620,7 @@ impl Lower<'_> {
         Ok(h::Trait {
             name: t.name.clone(),
             tparams: self.tparams(&t.tparams)?,
+            supers: t.supers.clone(),
             doc,
             assoc: t.assoc.clone(),
             sigs,
