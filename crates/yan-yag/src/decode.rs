@@ -124,6 +124,22 @@ fn char_prefix(body: &str) -> bool {
     }
 }
 
+/// Whether an integer token keeps to its radix: `0x`, `0o` and `0b` need digits of that radix, and
+/// a token more input may extend (`closed` false) may still be waiting for its first one.
+fn radix_digits(tok: &Tok, closed: bool) -> bool {
+    let Tok::Int(t) = tok else {
+        return true;
+    };
+    let radix = match t.get(..2).map(str::to_ascii_lowercase).as_deref() {
+        Some("0x") => 16,
+        Some("0o") => 8,
+        Some("0b") => 2,
+        _ => return true,
+    };
+    let mut digits = t[2..].chars().filter(|c| *c != '_').peekable();
+    (!closed || digits.peek().is_some()) && digits.all(|c| c.is_digit(radix))
+}
+
 fn adjacent(a: &Token, b: &Token) -> bool {
     a.span.end_line == b.span.line && a.span.end_col == b.span.col
 }
@@ -285,6 +301,15 @@ impl<'a> State<'a> {
                 }
             }
         }
+        let last = |i: usize| open && i + 1 == n;
+        if !p
+            .tokens
+            .iter()
+            .enumerate()
+            .all(|(i, t)| radix_digits(&t.tok, !last(i)))
+        {
+            return None;
+        }
         let closed = &toks[..n - usize::from(open)];
         let s = self.summary(closed)?;
         let ok = match &p.tail {
@@ -386,7 +411,11 @@ impl<'a> State<'a> {
     /// Whether the text so far is a whole module.
     pub fn complete(&mut self) -> bool {
         let p = lex_prefix(&self.tail, &self.resume, false);
-        if p.error || p.depth > 0 || matches!(p.tail, Tail::Str(_)) {
+        if p.error
+            || p.depth > 0
+            || matches!(p.tail, Tail::Str(_))
+            || !p.tokens.iter().all(|t| radix_digits(&t.tok, true))
+        {
             return false;
         }
         let mut toks = self.classify(&p.tokens, true);
@@ -743,6 +772,10 @@ mod tests {
         assert_eq!(stops("x: str = 'a'\n"), Err("'a'\n".into()));
         assert_eq!(stops("x: char = c'ab'\n"), Err("b'\n".into()));
         assert_eq!(stops("\n\n\n\nx: int = 1\n"), Err("\nx: int = 1\n".into()));
+        // A radix literal has at least one digit, and only digits of its radix.
+        assert_eq!(stops("x: int = 0x1F + 0o_7 + 0B10\n"), Ok(true));
+        assert_eq!(stops("x: int = 0x\n"), Err("\n".into()));
+        assert_eq!(stops("x: int = 0b12\n"), Err("2\n".into()));
     }
 
     /// A walk that takes any viable character never reaches a text with no viable character.
