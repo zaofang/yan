@@ -1,0 +1,22 @@
+target(s: Subject) -> str =
+  match s
+    Subject.Type(ty:) -> "type"
+    Subject.Fn(sig:) -> "fn/\(sig.params.len())"
+    Subject.Module(m:) -> "module \(m.id)"
+    _ -> "?"
+
+aliases(m: ModuleInfo) -> str =
+  var out = "\(m.items.len()):"
+  for a in m.aliases
+    out = out + " \(a.name)=\(target(a.target))"
+  out
+
+check(got: str, want: str) -> bool =
+  assert got == want
+  True
+
+let of_facade: bool = #check(aliases(meta.info(facade)), "0: all=module shapes size=fn/1")
+let of_shapes: bool = #check(aliases(meta.info(shapes)), "2: Width=type")
+
+pub main() uses io =
+  io.print("\(of_facade) \(of_shapes)")

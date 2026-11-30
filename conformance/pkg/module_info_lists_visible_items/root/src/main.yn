@@ -1,0 +1,15 @@
+let sibling: bool = #shapes.seen(meta.info(shapes), "shapes: Kind Rect kinds names own scale seen unit written_here")
+let levels: bool = #check_levels(shapes.kinds(meta.info(shapes)))
+let dependency: bool = #shapes.seen(meta.info(lib), "lib: Point norm origin")
+let where_written: bool = #differs(shapes.written_here(meta.info(shapes)))
+
+check_levels(got: str) -> bool =
+  assert got == "Kind=type/pkg Rect=type/pub kinds=fn/1/pkg names=fn/1/pkg own=const/pkg scale=fn/2/pkg seen=fn/2/pkg unit=const/pub written_here=fn/1/pkg "
+  True
+
+differs(same: bool) -> bool =
+  assert not same
+  True
+
+pub main() uses io =
+  io.print("\(sibling) \(levels) \(dependency) \(where_written) \(shapes.own)")
