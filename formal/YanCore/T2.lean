@@ -2482,4 +2482,21 @@ theorem t2 (hp : Good (Prog.ofModule m)) (h : YanCore.RunsTo m o) : ∃ o', Runs
     obtain ⟨r', h', hr⟩ := sim_invokeLoop h _ {} hp (hp.fns _ _ hf) (tgtOk_main _) clean_empty rfl
     exact ⟨_, .main hf h', outcome_rel hr⟩
 
+theorem good_of_typeOk (h : m.typeOk = true) : Good (Prog.ofModule m) := by
+  simp only [Module.typeOk, Bool.and_eq_true, List.all_eq_true] at h
+  obtain ⟨⟨hsh, hfn⟩, _⟩ := h
+  refine ⟨fun x hx => ?_, fun g f hg => ?_⟩
+  · simp only [Prog.nul, beq_iff_eq] at hx
+    rcases foldl_insert_mem (key := Shape.name) (val := fun s => s.fields.map (·.1)) m.shapes {} hx with
+      ⟨a, ha, rfl, -⟩ | h
+    · simpa using (hsh a ha).2
+    · simp at h
+  · rcases foldl_insert_mem (key := Fn.name) (val := id) m.fns {} hg with ⟨a, ha, _, rfl⟩ | h
+    · exact (hfn a ha).2
+    · simp at h
+
+/-- T2 for a well-typed module: it runs the same way under both semantics. -/
+theorem t2_typed (hm : m.typeOk = true) (h : YanCore.RunsTo m o) : ∃ o', RunsTo m o' ∧ OutcomeRel o o' :=
+  t2 (good_of_typeOk hm) h
+
 end YanCore.Ref
