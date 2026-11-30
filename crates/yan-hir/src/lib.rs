@@ -273,7 +273,7 @@ pub struct Trait {
     pub name: Name,
     pub tparams: Vec<TParam>,
     /// The supertraits (10.2, RFC 0112), in written order.
-    pub supers: Vec<Path>,
+    pub supers: Vec<Bound>,
     pub doc: Option<String>,
     pub assoc: Vec<Name>,
     pub sigs: Vec<(Vec<Decorator>, FuncDef)>,

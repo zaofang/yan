@@ -220,7 +220,7 @@ pub struct TraitDef {
     pub name: Name,
     pub tparams: Vec<TParam>,
     /// The supertraits (10.2, RFC 0112), in written order.
-    pub supers: Vec<Vec<Name>>,
+    pub supers: Vec<Bound>,
     pub assoc: Vec<Name>,
     pub methods: Vec<TraitMethod>,
     /// The `derived` block (10.4, RFC 0106): function items only, as in an impl.

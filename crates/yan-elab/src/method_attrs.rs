@@ -13,6 +13,11 @@ const ALLOWED: [&str; 2] = ["deprecated", "inline"];
 /// (RFC 0125); `decorators::check` applies them.
 const SCOPED: [&str; 4] = ["constant_time", "deny", "expect", "forbid"];
 
+/// The attributes a `sub` of an impl may also carry: those that check its body where it is
+/// written (RFC 0137). `@expect` and `@deny` need the body's diagnostics, which arise where the
+/// subscript is inlined, so they stay E295 on a `sub`.
+const CHECKING: [&str; 2] = ["constant_time", "forbid"];
+
 /// Reports every attribute on a method of `fns` that a method may not carry, at the attribute.
 /// `scoped`: the methods are those of a written impl whose bodies are lowered as methods.
 pub(crate) fn check(
@@ -21,10 +26,19 @@ pub(crate) fn check(
     scoped: bool,
     cx: &mut Cx,
 ) {
+    check_with(fns, item, if scoped { &SCOPED } else { &[] }, cx);
+}
+
+/// As `check`, for the `sub`s of an impl.
+pub(crate) fn check_subs(fns: &[(Vec<j::Decorator>, j::FuncDef)], item: &str, cx: &mut Cx) {
+    check_with(fns, item, &CHECKING, cx);
+}
+
+fn check_with(fns: &[(Vec<j::Decorator>, j::FuncDef)], item: &str, extra: &[&str], cx: &mut Cx) {
     for (decs, f) in fns {
         for d in decs {
             let attr = d.path.join(".");
-            if ALLOWED.contains(&attr.as_str()) || scoped && SCOPED.contains(&attr.as_str()) {
+            if ALLOWED.contains(&attr.as_str()) || extra.contains(&attr.as_str()) {
                 continue;
             }
             let msg = yan_diag::message(CODE, &[("attr", &attr), ("method", &f.name)]);
