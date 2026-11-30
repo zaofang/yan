@@ -96,6 +96,12 @@ pub(crate) enum Op {
         dst: Reg,
         src: Opnd,
     },
+    /// `dyn move src`: box `src` as a `dyn` value of the type named by the constant `ty`.
+    Dyn {
+        dst: Reg,
+        src: Opnd,
+        ty: Opnd,
+    },
     Read {
         dst: Reg,
         place: u32,
@@ -382,6 +388,7 @@ pub(crate) struct AssertC {
     pub vars: Vec<(Name, Reg)>,
 }
 
+#[derive(Clone)]
 pub(crate) struct Program {
     pub codes: Vec<Rc<Code>>,
     pub fns: Map<Name, usize>,
@@ -398,8 +405,10 @@ struct Globals<'m> {
     codes: Vec<Option<Code>>,
     pending: Vec<(usize, Name, &'m FnDef, Option<[u8; 32]>)>,
     hashes: Option<Vec<yan_core::hash::Hashed>>,
+    module: &'m Module,
     types: Rc<crate::meta::Types>,
-    externs: crate::HashMap<String, Rc<yan_mir::ffi::ExternFn>>,
+    /// Extern functions by name, or why one cannot be called yet (practice 13: the call reports it).
+    externs: crate::HashMap<String, Result<Rc<yan_mir::ffi::ExternFn>, String>>,
 }
 
 fn const_value(c: &ConstVal) -> Option<Value> {
@@ -450,10 +459,11 @@ pub(crate) fn compile_for(m: &Module, entry: Option<&str>) -> Program {
             .iter()
             .any(|i| matches!(&i.kind, ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) if has_requires(f)) || matches!(&i.kind, ItemKind::Impl(i) if i.fns.iter().any(has_requires)))
             .then(|| yan_core::hash::hash_module(m)),
+        module: m,
         types: Rc::new(crate::meta::Types::of(m, entry)),
         externs: yan_mir::ffi::collect(m)
             .into_iter()
-            .filter_map(|(n, e)| Some((n, Rc::new(e.ok()?))))
+            .map(|(n, e)| (n, e.map(Rc::new)))
             .collect(),
     };
     for (ix, item) in m.items.iter().enumerate() {
@@ -503,6 +513,25 @@ pub(crate) fn compile_for(m: &Module, entry: Option<&str>) -> Program {
                 }
             }
             _ => {}
+        }
+    }
+    // A value of a sum carries its variant's name, so a method of an impl for the sum is also
+    // keyed by each variant (a call through a bound has only the value to go by).
+    for i in &m.items {
+        let ItemKind::Sum(s) = &i.kind else { continue };
+        let sum = s.path.last().expect("named");
+        let prefix = format!("{sum}.");
+        let found: Vec<(String, usize)> = g
+            .methods
+            .iter()
+            .filter_map(|(k, id)| Some((k.strip_prefix(&prefix)?.to_owned(), *id)))
+            .collect();
+        for v in &s.variants {
+            for (method, id) in &found {
+                g.methods
+                    .entry(format!("{}.{method}", v.name))
+                    .or_insert(*id);
+            }
         }
     }
     // A later item of the same name replaces an earlier one; compile only the live ones.
@@ -697,6 +726,8 @@ struct FnC<'g, 'm> {
     g: &'g mut Globals<'m>,
     code: Code,
     regs: Map<Name, Reg>,
+    /// The declared type of each local bound so far.
+    tys: Map<Name, Type>,
     scopes: Vec<Scope>,
     /// The last pc taken as a jump target; ops before it cannot fuse with ops after.
     barrier: u32,
@@ -720,6 +751,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             g,
             code: Code::default(),
             regs: Map::default(),
+            tys: Map::default(),
             scopes: Vec::new(),
             barrier: 0,
             at: Span::default(),
@@ -731,10 +763,11 @@ impl<'g, 'm> FnC<'g, 'm> {
             guards: Vec::new(),
         };
         for p in params {
-            if let Param::Value { name, ty, .. } = p
-                && is_sender(ty)
-            {
-                c.senders.push(name.clone());
+            if let Param::Value { name, ty, .. } = p {
+                if is_sender(ty) {
+                    c.senders.push(name.clone());
+                }
+                c.tys.insert(name.clone(), ty.clone());
             }
             let r = c.temp();
             // A repeated parameter name keeps its first slot.
@@ -862,7 +895,11 @@ impl<'g, 'm> FnC<'g, 'm> {
         let names: Vec<Name> = k.captures.iter().map(|(_, n, _)| n.clone()).collect();
         let id = self.g.codes.len();
         self.g.codes.push(None);
+        let outer = self.tys.clone();
         let mut c = FnC::new(self.g, &k.params, Some(&k.body), &names);
+        for (n, t) in outer {
+            c.tys.entry(n).or_insert(t);
+        }
         c.code.name = format!("closure in {}", self.code.name);
         c.at = self.at;
         c.code.capture_regs = names.iter().map(|n| c.regs[n]).collect();
@@ -871,6 +908,14 @@ impl<'g, 'm> FnC<'g, 'm> {
         let code = c.code;
         self.g.codes[id] = Some(code);
         id
+    }
+
+    /// Records the type of each name `p` binds in a value of type `t`.
+    fn bind_tys(&mut self, p: &Pat, t: &Type) {
+        let tys = &mut self.tys;
+        yan_core::bindings::bind(self.g.module, p, t, &mut |n, t| {
+            tys.insert(n.clone(), t.clone());
+        });
     }
 
     fn reg_of(&mut self, n: &Name) -> Reg {
@@ -1017,6 +1062,11 @@ impl<'g, 'm> FnC<'g, 'm> {
                 let over = self.emit(Op::Jmp(0));
                 let start = self.pc();
                 let ps = params.iter().map(|p| self.reg_of(param_name(p))).collect();
+                for p in params {
+                    if let Param::Value { name, ty, .. } = p {
+                        self.tys.insert(name.clone(), ty.clone());
+                    }
+                }
                 let Scope::Block { jps, sets, .. } = &mut self.scopes[top] else {
                     unreachable!()
                 };
@@ -1056,6 +1106,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         match &s.kind {
             StmtKind::Let { pat, rhs, ty, .. } => match pat {
                 Pat::Bind(n) if !self.g.nullary.contains(n) => {
+                    self.tys.insert(n.clone(), ty.clone());
                     if is_sender(ty) {
                         self.senders.push(n.clone());
                     }
@@ -1070,6 +1121,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     self.rhs(rhs, dst);
                 }
                 _ => {
+                    self.bind_tys(pat, ty);
                     let t = self.temp();
                     self.rhs(rhs, t);
                     let p = self.pat(pat);
@@ -1081,7 +1133,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     let over = self.emit(Op::Jmp(0));
                     let fail = self.pc();
                     self.patch(at, fail);
-                    self.emit(Op::Panic("pattern"));
+                    self.emit(Op::Panic("unreachable"));
                     let end = self.pc();
                     self.patch(over, end);
                 }
@@ -1138,7 +1190,14 @@ impl<'g, 'm> FnC<'g, 'm> {
                 let src = self.temp();
                 self.atom_into(scrutinee, src);
                 let mut ends = Vec::new();
+                let ty = match scrutinee {
+                    Atom::Name(n, _) => self.tys.get(n).cloned(),
+                    Atom::Lit(..) => None,
+                };
                 for (p, b) in arms {
+                    if let Some(t) = &ty {
+                        self.bind_tys(p, t);
+                    }
                     let p = self.pat(p);
                     let at = self.emit(Op::Match { pat: p, src, to: 0 });
                     self.block(b);
@@ -1146,7 +1205,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     let next = self.pc();
                     self.patch(at, next);
                 }
-                self.emit(Op::Panic("match"));
+                self.emit(Op::Panic("unreachable"));
                 let end = self.pc();
                 for at in ends {
                     self.patch(at, end);
@@ -1537,6 +1596,18 @@ impl<'g, 'm> FnC<'g, 'm> {
     fn rhs(&mut self, r: &Rhs, dst: Reg) {
         match r {
             Rhs::Atom(a) => self.atom_into(a, dst),
+            Rhs::Dyn { place, .. } => {
+                let Some(t) = self.tys.get(&place.root).filter(|_| place.projs.is_empty()) else {
+                    return self.unsupported("`dyn` of a field or of a name with no declared type");
+                };
+                let ty = self.konst(Value::Str(yan_core::type_text(t).into()));
+                match self.lookup(&place.root) {
+                    Ok(src) => {
+                        self.emit(Op::Dyn { dst, src, ty });
+                    }
+                    Err(m) => self.unsupported(m),
+                }
+            }
             Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) => {
                 if p.projs.is_empty() || !self.regs.contains_key(&p.root) {
                     match self.lookup(&p.root) {
@@ -1701,16 +1772,38 @@ impl<'g, 'm> FnC<'g, 'm> {
             let k = self.konst(Value::Str(t.as_str().into()));
             args.push(ArgC::Val(k));
         }
+        // A trait method dispatches on the declared type of its first argument where that names
+        // an impl: a value does not carry the arguments of `Pair[i64]`, nor the sum of a variant.
+        let method = match (c.path.as_slice(), c.args.first()) {
+            ([m], Some(Arg::Value(_, Atom::Name(n, _), _))) => self
+                .tys
+                .get(n)
+                .and_then(|t| {
+                    self.g
+                        .methods
+                        .get(&format!("{}.{m}", yan_core::type_text(t)))
+                })
+                .copied(),
+            _ => None,
+        };
         let callee = if let Some(f) = self
             .g
             .fns
             .get(&instance_key(&c.path, &c.targs))
             .or_else(|| self.g.fns.get(&name))
             .or_else(|| self.g.methods.get(&name))
+            .or(method.as_ref())
         {
             Callee::Item(*f)
         } else if let Some(e) = self.g.externs.get(&name) {
-            Callee::Extern(e.clone())
+            match e {
+                Ok(e) => Callee::Extern(e.clone()),
+                Err(why) => {
+                    let why = format!("{why}, in the call of `{name}`");
+                    self.unsupported(why);
+                    return None;
+                }
+            }
         } else {
             let suffix = format!(".{name}");
             let methods: Vec<(Rc<str>, usize)> = self

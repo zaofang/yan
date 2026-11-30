@@ -1,20 +1,21 @@
 //! The Yan Agent decoder as a line server, for samplers outside Rust (bench/r567/constrain.py).
 //! One JSON request per line on stdin, one reply per line on stdout:
-//!   {"op":"vocab","tokens":[..]}   the tokenizer's entries as text, indexed by token id
+//! Bytes travel as hex: a byte-level tokenizer's entries and samples may end inside a character.
+//!   {"op":"vocab","bytes":[hex..]} the tokenizer's entries, indexed by token id
 //!   {"op":"start","strict":bool}   a new fenced reply
-//!   {"op":"feed","text":".."}      -> {"taken":chars,"done":bool}; the longest viable part is kept
-//!   {"op":"viable","text":".."}    -> {"viable":bool}
+//!   {"op":"feed","bytes":hex}      -> {"taken":bytes,"done":bool}; the longest viable part is kept
+//!   {"op":"viable","bytes":hex}    -> {"viable":bool}
 //!   {"op":"mask"}                  -> {"allowed":[ids],"done":bool}
 //!   {"op":"chars"}                 -> {"chars":"..","done":bool}; viable printable ASCII and newline
 
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
-use yan_yag::decode::{Decoder, Fenced};
+use yan_yag::decode::{Decoder, Fenced, Vocab};
 
 fn main() {
     let (strict, loose) = (Decoder::new(true), Decoder::new(false));
-    let ascii: Vec<String> = (' '..='~').chain(['\n']).map(String::from).collect();
-    let mut vocab: Vec<String> = Vec::new();
+    let ascii = Vocab::of_text((' '..='~').chain(['\n']).map(String::from).collect());
+    let mut vocab = Vocab::new(Vec::new());
     let mut reply = Fenced::new(strict.start());
     let mut out = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
@@ -23,12 +24,9 @@ fn main() {
             |mask: Vec<bool>| -> Vec<usize> { (0..mask.len()).filter(|i| mask[*i]).collect() };
         let res = match req["op"].as_str() {
             Some("vocab") => {
-                let tokens = req["tokens"].as_array().expect("tokens");
-                vocab = tokens
-                    .iter()
-                    .map(|t| t.as_str().unwrap_or("").to_owned())
-                    .collect();
-                json!({"size": vocab.len()})
+                let entries = req["bytes"].as_array().expect("bytes");
+                vocab = Vocab::new(entries.iter().map(hex).collect());
+                json!({"size": vocab.entries().len()})
             }
             Some("start") => {
                 let d = if req["strict"] == false {
@@ -40,16 +38,15 @@ fn main() {
                 json!({})
             }
             Some("feed") => {
-                let text = req["text"].as_str().expect("text");
-                let taken = text[..reply.feed(text)].chars().count();
+                let taken = reply.feed(&hex(&req["bytes"]));
                 json!({"taken": taken, "done": reply.done()})
             }
-            Some("viable") => json!({"viable": reply.viable(req["text"].as_str().expect("text"))}),
+            Some("viable") => json!({"viable": reply.viable(&hex(&req["bytes"]))}),
             Some("mask") => json!({"allowed": ids(reply.mask(&vocab)), "done": reply.done()}),
             Some("chars") => {
                 let chars: String = ids(reply.mask(&ascii))
                     .iter()
-                    .map(|i| ascii[*i].as_str())
+                    .map(|i| std::str::from_utf8(&ascii.entries()[*i]).expect("ASCII"))
                     .collect();
                 json!({"chars": chars, "done": reply.done()})
             }
@@ -58,4 +55,12 @@ fn main() {
         writeln!(out, "{res}").expect("stdout");
         out.flush().expect("stdout");
     }
+}
+
+fn hex(v: &Value) -> Vec<u8> {
+    let s = v.as_str().expect("hex bytes");
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).expect("hex bytes"))
+        .collect()
 }

@@ -716,9 +716,10 @@ pub enum RtFn {
     EnvFree,
     /// `() -> Ptr`: an empty arena.
     ArenaNew,
-    /// `(Ptr arena, words) -> Ptr` to that many zeroed words, owned by the arena.
+    /// `(Ptr arena, words, Ptr drop) -> Ptr` to that many zeroed words, owned by the arena. `drop`
+    /// is a `Drop` thunk for the slot's value, or 0 when it holds no heap blocks.
     ArenaAlloc,
-    /// `(Ptr arena)`: free the arena and every slot it handed out.
+    /// `(Ptr arena)`: drop each slot's value with its thunk, then free the slots and the arena.
     ArenaFree,
     /// `(cap, words) -> Ptr`: a channel of `words`-slot elements, shared by both ends.
     ChanNew,

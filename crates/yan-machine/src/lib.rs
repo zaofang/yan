@@ -99,8 +99,8 @@ pub struct Machine<'p> {
     /// `bytes` and `bytearray` contents by handle block; handles stay valid as they grow.
     bytes: HashMap<u64, Vec<u8>>,
     exposed: HashMap<u64, i128>,
-    /// `arena` handle blocks to the slot blocks they own.
-    arenas: HashMap<u64, Vec<u64>>,
+    /// `arena` handle blocks to the slot blocks they own, each with its drop thunk or 0.
+    arenas: HashMap<u64, Vec<(u64, i128)>>,
     scratch: Option<u64>,
     civil_out: Vec<i64>,
     /// `fake_fs` file systems by handler minus one; handler 0 is the real one.

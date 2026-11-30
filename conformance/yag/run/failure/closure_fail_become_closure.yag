@@ -1,0 +1,25 @@
+# spec: 4.6
+# note: `become` of a failing closure parameter: its failure leaves the tail call as the function's own, on native as a tail call (#2032 item 5)
+# stdout:
+# 4
+# 0
+# 5
+
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def tailcall(f: Callable[[int], int], x: int) -> int:
+    become f(x)
+
+def go(x: int) -> int fail Bad:
+    return tailcall(lambda v: check(v)?, x)
+
+pub def main() uses io:
+    for x in [4, -2]:
+        io.print(f"{go(x) else e -> 0}")
+    io.print(tailcall(lambda v: v + 1, 4))

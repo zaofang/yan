@@ -20,12 +20,16 @@ pub struct Module {
 }
 
 impl Module {
-    /// `---` doc comments: line and text.
+    /// `---` doc comments: line and text, without the marker and the one space after it, so an
+    /// indented section entry or fence line keeps its indent (R846).
     pub fn docs(&self) -> Vec<(u32, String)> {
         self.cst
             .docs()
             .into_iter()
-            .map(|(line, text)| (line, text[3..].trim().to_owned()))
+            .map(|(line, text)| {
+                let t = &text[3..];
+                (line, t.strip_prefix(' ').unwrap_or(t).trim_end().to_owned())
+            })
             .collect()
     }
 }
@@ -216,7 +220,7 @@ pub struct TraitDef {
     pub name: Name,
     pub tparams: Vec<TParam>,
     /// The supertraits (10.2, RFC 0112), in written order.
-    pub supers: Vec<Vec<Name>>,
+    pub supers: Vec<Bound>,
     pub assoc: Vec<Name>,
     pub methods: Vec<TraitMethod>,
     /// The `derived` block (10.4, RFC 0106): function items only, as in an impl.
@@ -233,6 +237,7 @@ pub struct TraitMethod {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImplDef {
     pub unsafe_: bool,
+    pub tparams: Vec<TParam>,
     pub trait_path: Vec<Name>,
     pub trait_args: Vec<Type>,
     pub for_type: Type,

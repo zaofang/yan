@@ -60,12 +60,10 @@ fn key(path: &[String], args: &[j::Arg]) -> R<String> {
     let mut parts = Vec::new();
     for a in args {
         match (&a.name, &a.kind) {
-            (None, j::ArgKind::Expr(e)) => parts.push(
-                spell(e)
-                    .ok_or(())
-                    .or_else(|()| unsupported("a type-function argument of this form"))?,
-            ),
-            _ => return unsupported("a named or `&` type-function argument"),
+            (None, j::ArgKind::Expr(e)) => parts.push(spell(e).ok_or(()).or_else(|()| {
+                unsupported(yan_diag::message("E017.type_function_argument_2", &[]))
+            })?),
+            _ => return unsupported(yan_diag::message("E017.named_type_function", &[])),
         }
     }
     Ok(format!("{}({})", path.join("."), parts.join(",")))
@@ -167,7 +165,7 @@ pub(crate) fn core_type(t: &y::Type) -> R<j::Type> {
                 .map(|x| Ok(j::TArg::Type(core_type(x)?)))
                 .collect::<R<_>>()?,
         }),
-        _ => unsupported("a reified field of this type"),
+        _ => unsupported(yan_diag::message("E017.reified_field_type", &[])),
     }
 }
 
@@ -181,6 +179,7 @@ fn hir_fields(fs: &[y::Field], at: Span) -> R<Vec<j::Field>> {
                     .map(|a| j::Decorator {
                         path: vec![a.name.clone()],
                         args: None,
+                        span: Default::default(),
                     })
                     .collect(),
                 vis: f.vis,
@@ -202,11 +201,23 @@ fn hir_tparams(ps: &[y::TParam]) -> R<Vec<j::TParam>> {
                 bounds: p
                     .bounds
                     .iter()
-                    .map(|b| j::Bound::Path {
-                        path: b.clone(),
-                        args: Vec::new(),
+                    .map(|b| {
+                        Ok(j::Bound::Path {
+                            path: b.path.clone(),
+                            args: b
+                                .args
+                                .iter()
+                                .map(|a| match a {
+                                    y::TArg::Type(t) => core_type(t),
+                                    y::TArg::Nat(_) => unsupported(yan_diag::message(
+                                        "E017.value_type_arguments",
+                                        &[],
+                                    )),
+                                })
+                                .collect::<R<_>>()?,
+                        })
                     })
-                    .collect(),
+                    .collect::<R<_>>()?,
             }),
             y::Kind::Nat => Ok(j::TParam::Value {
                 name: p.name.clone(),
@@ -215,7 +226,7 @@ fn hir_tparams(ps: &[y::TParam]) -> R<Vec<j::TParam>> {
                     args: Vec::new(),
                 },
             }),
-            y::Kind::Dim => unsupported("a reified type with a `Dim` parameter"),
+            y::Kind::Dim => unsupported(yan_diag::message("E017.reified_type_dim", &[])),
         })
         .collect()
 }
@@ -265,7 +276,7 @@ pub(crate) fn hir_item(d: &y::Item, from: &j::Item) -> R<j::Item> {
             }],
             positional: 0,
         }),
-        _ => return unsupported("a reified declaration of this kind"),
+        _ => return unsupported(yan_diag::message("E017.reified_declaration_kind", &[])),
     };
     let mut decorators: Vec<j::Decorator> = d
         .attrs
@@ -273,6 +284,7 @@ pub(crate) fn hir_item(d: &y::Item, from: &j::Item) -> R<j::Item> {
         .map(|a| j::Decorator {
             path: vec![a.name.clone()],
             args: None,
+            span: Default::default(),
         })
         .collect();
     if matches!(d.kind, y::ItemKind::Newtype(_)) {
@@ -452,11 +464,18 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
             };
             cx.err(code, at, &name, p.message.clone());
             let notes = cx.diags.last_mut().map(|d| &mut d.notes).expect("pushed");
-            notes.push(format!("raised in {callee}"));
+            notes.push(yan_diag::message(
+                "E292.note_raised",
+                &[("callee", &callee.to_string())],
+            ));
             notes.extend(p.trace.iter().filter(|f| f.item != fname).map(|f| {
-                format!(
-                    "stage-0 backtrace: at {} {}:{}",
-                    f.item, f.at.line, f.at.col
+                yan_diag::message(
+                    "reify.stage_backtrace",
+                    &[
+                        ("item", &f.item.to_string()),
+                        ("line", &f.at.line.to_string()),
+                        ("col", &f.at.col.to_string()),
+                    ],
                 )
             }));
             return Ok(None);
@@ -468,14 +487,23 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         }
         Err(yan_interp::Stop::Panic(p)) => (
             "E260",
-            format!("stage-0 evaluation panicked: {}: {}", p.kind, p.message),
+            yan_diag::message(
+                "reify.stage_evaluation_panicked",
+                &[
+                    ("kind", &p.kind.to_string()),
+                    ("message", &p.message.to_string()),
+                ],
+            ),
         ),
         Err(yan_interp::Stop::Limit(what)) => (
             "E261",
-            format!("stage-0 evaluation exceeded its {what} limit; raise it with `@limit`"),
+            yan_diag::message("reify.stage_evaluation_exceeded", &[("what", what)]),
         ),
         Err(yan_interp::Stop::Unsupported(what)) => {
-            return unsupported(format!("at stage 0: {what}"));
+            return unsupported(yan_diag::message(
+                "E017.stage",
+                &[("what", &what.to_string())],
+            ));
         }
     };
     cx.err(code, at, &name, msg);
@@ -523,7 +551,10 @@ fn run(
         Some(Stage0::Type(r)) => Ok(Some(r)),
         Some(_) => {
             let name = it.kind.name().to_owned();
-            let msg = format!("`{}` did not give a `Type`", path.join("."));
+            let msg = yan_diag::message(
+                "reify.did_give_type",
+                &[("path", &path.join(".").to_string())],
+            );
             cx.err("E262", it.span, &name, msg);
             Ok(None)
         }
@@ -555,7 +586,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<Vec<String>> {
                     continue;
                 };
                 let y::Type::Named(top) = &r.ty else {
-                    return unsupported("a reified type that is not nominal")
+                    return unsupported(yan_diag::message("E017.reified_type_nominal", &[]))
                         .map_err(|u| u.at(span));
                 };
                 let from = m.items[at].clone();
@@ -692,9 +723,9 @@ pub(crate) fn stage0_only(g: &crate::Globals, item: &str, callee: &str, at: Span
             at,
             item,
             if g.fns[callee].ret == crate::Ty::Type {
-                format!("`{callee}` returns a `Type`, which exists only at stage 0; call it in a type position or under `#`")
+                yan_diag::message("reify.returns_type_which", &[("callee", callee)])
             } else {
-                format!("`{callee}` returns `Decl`s, which exist only at stage 0; apply it as `@{callee}`")
+                yan_diag::message("reify.returns_decl_s", &[("callee", callee)])
             },
         );
     }

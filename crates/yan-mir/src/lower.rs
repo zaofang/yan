@@ -37,6 +37,7 @@ mod path;
 mod pattern;
 mod pipe;
 mod proc;
+mod prop;
 mod ptr;
 mod rand;
 mod regex;
@@ -270,8 +271,8 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
                 let item = mono.borrow().item_hashes[def].clone();
                 Fn::new(&mono, &types, &mut prog.strings, me).func(f, item)?
             }
-            Todo::Closure(c, caps) => {
-                Fn::new(&mono, &types, &mut prog.strings, me).closure(c, caps)?
+            Todo::Closure(c, caps, tys) => {
+                Fn::new(&mono, &types, &mut prog.strings, me).closure(c, caps, tys)?
             }
             Todo::Thunk(k, s) => Fn::new(&mono, &types, &mut prog.strings, me).thunk(k, &s),
             Todo::Walk(w, s) => Fn::new(&mono, &types, &mut prog.strings, me).walk(w, &s)?,
@@ -324,8 +325,8 @@ struct Mono<'m> {
 enum Todo<'m> {
     Def(usize),
     /// A closure body with its captures' names and types, read from the block in its first
-    /// parameter.
-    Closure(&'m y::Closure, Vec<(String, Shape)>),
+    /// parameter, and the captures' declared types where known.
+    Closure(&'m y::Closure, Vec<(String, Shape)>, Tys<'m>),
     /// An actor thunk (`actor.rs`).
     Thunk(actor::Thunk, Shape),
     /// A walk over a recursive type (`knot.rs`).
@@ -390,6 +391,15 @@ fn handler_type(kind: &str) -> y::Type {
     })
 }
 
+fn value_tys(ps: &[y::Param]) -> Tys<'_> {
+    ps.iter()
+        .filter_map(|p| match p {
+            y::Param::Value { name, ty, .. } => Some((name.clone(), ty)),
+            y::Param::Cap { .. } => None,
+        })
+        .collect()
+}
+
 fn params(f: &y::FnDef) -> R<Vec<(&str, y::Conv, y::Type)>> {
     let caps = f
         .params
@@ -403,6 +413,36 @@ fn params(f: &y::FnDef) -> R<Vec<(&str, y::Conv, y::Type)>> {
         y::Param::Cap { .. } => None,
     });
     caps.map(|c| c.expect("some")).chain(values).collect()
+}
+
+/// The spellings an `impl` for a built-in type may use for a value of `shape`.
+fn builtin_names(shape: &Shape) -> Vec<String> {
+    let own = |n: &str| vec![n.to_owned()];
+    match shape {
+        Shape::Scalar(Ty::Int(IntTy { bits, signed })) => {
+            let name = format!("{}{bits}", if *signed { 'i' } else { 'u' });
+            match (bits, signed) {
+                (64, true) => vec!["int".into(), name],
+                _ => vec![name],
+            }
+        }
+        Shape::Scalar(Ty::F64) => vec!["float".into(), "f64".into()],
+        Shape::Scalar(Ty::Bool) => own("bool"),
+        Shape::Str => vec!["str".into(), "Str".into()],
+        Shape::Char => own("char"),
+        _ => Vec::new(),
+    }
+}
+
+fn literal_names(l: &y::Literal) -> Vec<String> {
+    match l {
+        y::Literal::Int(_) => vec!["int".into(), "i64".into()],
+        y::Literal::Float(_) => vec!["float".into(), "f64".into()],
+        y::Literal::Str(_) => vec!["str".into(), "Str".into()],
+        y::Literal::Char(_) => vec!["char".into()],
+        y::Literal::Bool(_) => vec!["bool".into()],
+        y::Literal::Unit => Vec::new(),
+    }
 }
 
 fn scalar_ty(name: &str) -> Option<Ty> {
@@ -627,6 +667,8 @@ enum Scope {
     },
 }
 
+type Tys<'m> = HashMap<String, &'m y::Type>;
+
 struct Fn<'a, 'm> {
     mono: &'a RefCell<Mono<'m>>,
     types: &'a Types<'m>,
@@ -641,6 +683,9 @@ struct Fn<'a, 'm> {
     projected: HashMap<String, y::Place>,
     /// What names bound by a projection stand for (`yan_check::own`), for `Inst::Move`.
     views: yan_check::own::Views,
+    /// Declared types of parameters, captures and `let` names, to resolve a generic payload's
+    /// copy-ness in a pattern (`own::pat_views`).
+    tys: Tys<'m>,
     /// The hex identity hash of the function's item, for `contract` panics.
     item: Option<String>,
     /// `ensures` predicates with their clause position, checked at every normal return (R882).
@@ -707,6 +752,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             cmps: HashMap::new(),
             projected: HashMap::new(),
             views: HashMap::new(),
+            tys: HashMap::new(),
             item: None,
             ensures: Vec::new(),
             inout: Vec::new(),
@@ -760,17 +806,18 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// A trait method call dispatches on the type of its first argument, known statically here.
     fn method_def(&self, c: &y::Call) -> Option<usize> {
         let [m] = c.path.as_slice() else { return None };
-        let Some(y::Arg::Value(_, y::Atom::Name(n, _), _)) = c.args.first() else {
-            return None;
+        let names: Vec<String> = match c.args.first()? {
+            y::Arg::Value(_, y::Atom::Name(n, _), _) => match &self.names.get(n)?.shape {
+                Shape::Rec(ty, _) | Shape::Sum(ty, _) => vec![ty.clone()],
+                other => builtin_names(other),
+            },
+            y::Arg::Value(_, y::Atom::Lit(l, _), _) => literal_names(l),
+            _ => return None,
         };
-        let (Shape::Rec(ty, _) | Shape::Sum(ty, _)) = &self.names.get(n)?.shape else {
-            return None;
-        };
-        self.mono
-            .borrow()
-            .by_name
-            .get(&format!("{ty}.{m}"))
-            .copied()
+        let mono = self.mono.borrow();
+        names
+            .iter()
+            .find_map(|ty| mono.by_name.get(&format!("{ty}.{m}")).copied())
     }
 
     fn func(mut self, f: &'m y::FnDef, item: Option<String>) -> R<Func> {
@@ -778,6 +825,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.item = item;
         let names: Vec<&str> = params(f)?.into_iter().map(|(n, ..)| n).collect();
         let body = f.body.as_ref().expect("filtered on body");
+        self.tys = value_tys(&f.params);
         self.rands = f
             .params
             .iter()
@@ -798,7 +846,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(out)
     }
 
-    fn closure(mut self, c: &'m y::Closure, caps: Vec<(String, Shape)>) -> R<Func> {
+    fn closure(mut self, c: &'m y::Closure, caps: Vec<(String, Shape)>, tys: Tys<'m>) -> R<Func> {
+        self.tys = tys;
+        self.tys.extend(value_tys(&c.params));
         let mut names = vec![""];
         for p in &c.params {
             let y::Param::Value { name, .. } = p else {

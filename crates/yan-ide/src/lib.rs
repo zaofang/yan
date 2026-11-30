@@ -2,6 +2,7 @@
 //! view-as. `yan-cli` and `yan mcp` use it, and the language server will.
 
 mod context;
+pub mod docs;
 mod hole;
 mod to_yn;
 
@@ -17,7 +18,7 @@ use yan_db::{Db, Front, Loaded};
 use yan_diag::{Diagnostic, Span};
 use yan_names::Surface;
 
-pub use yan_db::{Database, SourceFile};
+pub use yan_db::{Database, SourceFile, ice};
 
 /// The context of the typed hole at 1-based `line` and `col` of a Yan Agent file (21.2, R997).
 pub fn hole_context(
@@ -162,11 +163,15 @@ pub fn item_diagnostics(
 pub struct Hover {
     pub span: Span,
     pub text: String,
+    /// `text` is Markdown (a doc or contract lines to show); otherwise it is one plain line.
+    pub markdown: bool,
 }
 
-/// What is at 1-based `line` and `col`: a local binding's type, or an item's signature.
+/// What is at 1-based `line` and `col`, as Markdown: a local binding's type, or an item's
+/// signature, doc, contract lines and tagged sections (R310, R314), at its name or at a call of it.
 pub fn hover(db: &dyn Db, file: SourceFile, line: u32, col: u32) -> Option<Hover> {
     let s = yan_db::surface(file.path(db))?;
+    let mut called = None;
     if let Ok(Loaded::Ready(m, _, _)) = yan_db::load(db, file) {
         let mut found = None;
         for_each_let(m, &mut |name, at, ty| {
@@ -174,26 +179,34 @@ pub fn hover(db: &dyn Db, file: SourceFile, line: u32, col: u32) -> Option<Hover
                 found = Some(Hover {
                     span: at,
                     text: format!("{name}: {}", show_type(ty, s)),
+                    markdown: false,
                 });
             }
         });
         if found.is_some() {
             return found;
         }
+        called = innermost_call(m, line, col);
     }
     let src = file.text(db);
     match yan_db::front(db, file).as_ref().ok()? {
-        Front::Hir(h, _) => h
-            .items
-            .iter()
-            .find(|it| contains(it.name_span, line, col))
-            .map(|it| Hover {
-                span: it.name_span,
-                text: match s {
-                    Surface::Yag => header(&yan_yag::print(&single(it))),
-                    _ => source_line(src, it.span.line).trim().to_owned(),
-                },
-            }),
+        Front::Hir(h, _) => {
+            if let Some(it) = h.items.iter().find(|it| contains(it.name_span, line, col)) {
+                return Some(item_hover(it, it.name_span, s, src));
+            }
+            if let Some(found) = param_hover(h, line, col, s, src) {
+                return Some(found);
+            }
+            if let Some(found) = field_hover(h, line, col, s, src) {
+                return Some(found);
+            }
+            let (path, span) = called?;
+            let name = path.last()?;
+            let it = h.items.iter().find(|it| {
+                matches!(it.kind, yan_hir::ItemKind::Func(_)) && it.kind.name() == name.as_str()
+            })?;
+            Some(item_hover(it, span, s, src))
+        }
         Front::Yir(m) => m.items.iter().find_map(|it| match &it.kind {
             y::ItemKind::Fn(f) | y::ItemKind::Gen(f) if contains(f.name_span, line, col) => {
                 Some(Hover {
@@ -203,12 +216,252 @@ pub fn hover(db: &dyn Db, file: SourceFile, line: u32, col: u32) -> Option<Hover
                         .trim_end_matches('{')
                         .trim()
                         .to_owned(),
+                    markdown: false,
                 })
             }
             _ => None,
         }),
         _ => None,
     }
+}
+
+/// A parameter at its declaration: its spelling and its `Args` entry (R846).
+fn param_hover(m: &yan_hir::Module, line: u32, col: u32, s: Surface, src: &str) -> Option<Hover> {
+    use yan_hir::ItemKind as K;
+    let fns = m.items.iter().flat_map(|it| match &it.kind {
+        K::Func(f) | K::Lemma(f) | K::Sub(f) => vec![f],
+        K::Impl(i) => i.fns.iter().map(|(_, f)| f).collect(),
+        _ => Vec::new(),
+    });
+    for f in fns {
+        for p in &f.params {
+            let yan_hir::Param::Value { name, span, ty, .. } = p else {
+                continue;
+            };
+            if !contains(*span, line, col) {
+                continue;
+            }
+            let (lang, sig) = match s {
+                Surface::Yag => ("yag", format!("{name}: {}", yan_yag::print_type(ty))),
+                _ => ("yn", span_text(src, *span).to_owned()),
+            };
+            let doc = f.body.as_ref().and_then(|b| b.doc.as_deref());
+            let entry = doc.map(yan_hir::doc::parse).and_then(|d| {
+                d.sections
+                    .into_iter()
+                    .filter(|sec| sec.tag == "Args")
+                    .flat_map(|sec| sec.entries)
+                    .find(|e| e.name == *name)
+            });
+            return Some(match entry {
+                Some(e) => Hover {
+                    span: *span,
+                    text: format!("{}\n\n{}", fenced(lang, &sig), e.text),
+                    markdown: true,
+                },
+                None => Hover {
+                    span: *span,
+                    text: sig,
+                    markdown: false,
+                },
+            });
+        }
+    }
+    None
+}
+
+/// A record field at its declaration: its spelling and its `Attributes` entry (R849).
+fn field_hover(m: &yan_hir::Module, line: u32, col: u32, s: Surface, src: &str) -> Option<Hover> {
+    for it in &m.items {
+        let yan_hir::ItemKind::Record(r) = &it.kind else {
+            continue;
+        };
+        for f in r.fields.iter().filter(|f| f.ty_span.line == line) {
+            let text = source_line(src, line);
+            let before = text.get(..(f.ty_span.col.saturating_sub(1) as usize))?;
+            let at = before.rfind(f.name.as_str())?;
+            let name_span = Span {
+                line,
+                col: at as u32 + 1,
+                end_line: line,
+                end_col: (at + f.name.len()) as u32 + 1,
+            };
+            if !contains(name_span, line, col) {
+                continue;
+            }
+            let (lang, sig) = match s {
+                Surface::Yag => ("yag", format!("{}: {}", f.name, yan_yag::print_type(&f.ty))),
+                _ => ("yn", format!("{}: {}", f.name, span_text(src, f.ty_span))),
+            };
+            let entry = r.doc.as_deref().map(yan_hir::doc::parse).and_then(|d| {
+                d.sections
+                    .into_iter()
+                    .filter(|sec| sec.tag == "Attributes")
+                    .flat_map(|sec| sec.entries)
+                    .find(|e| e.name == f.name)
+            });
+            return Some(match entry {
+                Some(e) => Hover {
+                    span: name_span,
+                    text: format!("{}\n\n{}", fenced(lang, &sig), e.text),
+                    markdown: true,
+                },
+                None => Hover {
+                    span: name_span,
+                    text: sig,
+                    markdown: false,
+                },
+            });
+        }
+    }
+    None
+}
+
+/// The text a one-line span covers.
+fn span_text(src: &str, s: Span) -> &str {
+    let l = source_line(src, s.line);
+    let lo = (s.col.saturating_sub(1) as usize).min(l.len());
+    let hi = if s.end_line == s.line {
+        (s.end_col.saturating_sub(1) as usize).clamp(lo, l.len())
+    } else {
+        l.len()
+    };
+    l.get(lo..hi).unwrap_or("")
+}
+
+/// The callee path and span of the smallest call whose span holds the position.
+fn innermost_call(m: &y::Module, line: u32, col: u32) -> Option<(y::Path, Span)> {
+    let mut best: Option<(y::Path, Span)> = None;
+    for it in &m.items {
+        yan_core::path::walk(it, &mut |_, n| {
+            if let yan_core::path::Node::Call(c) = n
+                && contains(c.span, line, col)
+                && best
+                    .as_ref()
+                    .is_none_or(|(_, b)| c.span != *b && contains(*b, c.span.line, c.span.col))
+            {
+                best = Some((c.path.clone(), c.span));
+            }
+        });
+    }
+    best
+}
+
+/// The doc an item carries, as written.
+fn item_doc(it: &yan_hir::Item) -> Option<&str> {
+    use yan_hir::ItemKind as K;
+    match &it.kind {
+        K::Func(f) | K::Lemma(f) | K::Sub(f) => f.body.as_ref()?.doc.as_deref(),
+        K::Record(r) => r.doc.as_deref(),
+        K::Trait(t) => t.doc.as_deref(),
+        _ => None,
+    }
+}
+
+/// Signature, doc, contract lines and tagged sections, in the order of an item page (R314); the
+/// signature alone, as plain text, when the item has none of the rest.
+fn item_hover(it: &yan_hir::Item, span: Span, s: Surface, src: &str) -> Hover {
+    let (lang, sig, contracts) = match s {
+        Surface::Yag => {
+            let (sig, contracts) = split_header(&header(&yan_yag::print(&single(it))));
+            ("yag", sig, contracts)
+        }
+        _ => {
+            let lines: Vec<&str> = src.lines().collect();
+            let at = it.span.line as usize;
+            let contracts = lines
+                .iter()
+                .skip(at)
+                .map(|l| l.trim())
+                .take_while(|t| is_contract(t))
+                .map(str::to_owned)
+                .collect();
+            let sig = source_line(src, it.span.line).trim().to_owned();
+            ("yn", sig, contracts)
+        }
+    };
+    let doc = item_doc(it).map(yan_hir::doc::parse);
+    if contracts.is_empty()
+        && doc
+            .as_ref()
+            .is_none_or(|d| d.body.is_empty() && d.sections.is_empty())
+    {
+        return Hover {
+            span,
+            text: sig,
+            markdown: false,
+        };
+    }
+    let mut out = vec![fenced(lang, &sig)];
+    if let Some(d) = &doc
+        && !d.body.is_empty()
+    {
+        out.push(d.body.clone());
+    }
+    if !contracts.is_empty() {
+        out.push(fenced(lang, &contracts.join("\n")));
+    }
+    for sec in doc.iter().flat_map(|d| &d.sections) {
+        let text = if sec.entries.is_empty() {
+            sec.text.clone()
+        } else {
+            sec.entries
+                .iter()
+                .map(|e| format!("- `{}`: {}", e.name, e.text))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        out.push(format!("**{}**\n\n{text}", sec.tag));
+    }
+    Hover {
+        span,
+        text: out.join("\n\n"),
+        markdown: true,
+    }
+}
+
+fn fenced(lang: &str, code: &str) -> String {
+    format!("```{lang}\n{code}\n```")
+}
+
+fn is_contract(t: &str) -> bool {
+    ["pre ", "post ", "ex ", "decreases ", "cost "]
+        .iter()
+        .any(|k| t.starts_with(k))
+}
+
+/// Whether a line indented `indent` continues a contract indented `at`: deeper, or its closing
+/// bracket as the printer wraps it.
+fn continues(t: &str, indent: usize, at: usize) -> bool {
+    indent > at || (indent == at && t.starts_with([')', ']', '}']))
+}
+
+/// Splits a Yan Agent header into its decorator and `def` lines and its contract lines, dropping
+/// the docstring between them.
+fn split_header(h: &str) -> (String, Vec<String>) {
+    let mut sig = Vec::new();
+    let mut contracts = Vec::new();
+    let mut lines = h.lines();
+    for l in lines.by_ref() {
+        sig.push(l);
+        if !l.starts_with('@') && l.trim_end().ends_with(':') {
+            break;
+        }
+    }
+    let mut indent = 0;
+    for l in lines {
+        let t = l.trim_start();
+        if is_contract(t) {
+            indent = l.len() - t.len();
+            contracts.push(t.to_owned());
+        } else if let Some(c) = contracts.last_mut()
+            && continues(t, l.len() - t.len(), indent)
+        {
+            c.push('\n');
+            c.push_str(&l[indent..]);
+        }
+    }
+    (sig.join("\n"), contracts)
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -641,17 +894,19 @@ fn header(item: &str) -> String {
         }
     }
     let mut in_doc = false;
+    let mut contract_indent = None;
     for l in lines {
         let t = l.trim_start();
-        let contract = ["pre ", "post ", "ex ", "decreases ", "cost "]
-            .iter()
-            .any(|k| t.starts_with(k));
+        let indent = l.len() - t.len();
         if in_doc || t.starts_with("\"\"\"") {
             let opens = t.starts_with("\"\"\"") && !in_doc;
             out.push(l);
             let closes = t.ends_with("\"\"\"") && (!opens || t.len() >= 6);
             in_doc = !closes;
-        } else if contract {
+        } else if is_contract(t) {
+            out.push(l);
+            contract_indent = Some(indent);
+        } else if contract_indent.is_some_and(|c| continues(t, indent, c)) {
             out.push(l);
         } else {
             break;
@@ -713,6 +968,11 @@ mod tests {
             header(f),
             "@inline\ndef f(x: int) -> int:\n    \"\"\"Doc\n    more.\"\"\"\n    pre x > 0\n    ex f(1) == 2"
         );
+        let wrapped =
+            "def f(x: int) -> int:\n    ex f(\n        1,\n    ) == 2\n    return x + 1\n";
+        let (sig, contracts) = split_header(&header(wrapped));
+        assert_eq!(sig, "def f(x: int) -> int:");
+        assert_eq!(contracts, ["ex f(\n    1,\n) == 2"]);
     }
 
     #[test]
@@ -770,6 +1030,68 @@ mod tests {
             "def f(x: int) -> int:"
         );
         assert!(hover(&db, file, 4, 1).is_none());
+    }
+
+    const DOCUMENTED: &str = "def shift(p: int, d: int) -> int:\n    \"\"\"Moves a point.\n\n    Returns the moved point.\n\n    Args:\n        p: the point\n        d: the offset\n    \"\"\"\n    pre d >= 0\n    ex shift(1, 2) == 3\n    return p + d\n\npub def main() uses io:\n    io.print(f\"{shift(1, 2)}\")\n";
+
+    #[test]
+    fn hover_shows_doc_contracts_and_sections_at_the_name_and_at_calls() {
+        let want = "```yag\ndef shift(p: int, d: int) -> int:\n```\n\nMoves a point.\n\nReturns the moved point.\n\n```yag\npre d >= 0\nex shift(1, 2) == 3\n```\n\n**Args**\n\n- `p`: the point\n- `d`: the offset";
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("m.yag"), DOCUMENTED);
+        assert_eq!(hover(&db, file, 1, 6).unwrap().text, want);
+        let at_call = hover(&db, file, 15, 18).unwrap();
+        assert_eq!(at_call.text, want);
+        assert_eq!(at_call.span.line, 15);
+    }
+
+    #[test]
+    fn hover_on_a_parameter_shows_its_args_entry() {
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("m.yag"), DOCUMENTED);
+        assert_eq!(
+            hover(&db, file, 1, 11).unwrap().text,
+            "```yag\np: int\n```\n\nthe point"
+        );
+        let src = "--- Adds.\n---\n--- Args:\n---     x: the input\nadd(x: int, y: int) -> int =\n  x + y\n";
+        let file = db.file(Path::new("n.yn"), src);
+        assert_eq!(
+            hover(&db, file, 5, 5).unwrap().text,
+            "```yn\nx: int\n```\n\nthe input"
+        );
+        assert_eq!(hover(&db, file, 5, 13).unwrap().text, "y: int");
+    }
+
+    #[test]
+    fn hover_on_a_field_shows_its_attributes_entry() {
+        let src = "class Point:\n    \"\"\"A point.\n\n    Attributes:\n        x: across\n    \"\"\"\n    x: int\n    y: int\n";
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("m.yag"), src);
+        assert_eq!(
+            hover(&db, file, 7, 5).unwrap().text,
+            "```yag\nx: int\n```\n\nacross"
+        );
+        assert_eq!(hover(&db, file, 8, 5).unwrap().text, "y: int");
+        let src =
+            "--- A point.\n---\n--- Attributes:\n---     x: across\ntype P = { x: int, y: int }\n";
+        let file = db.file(Path::new("n.yn"), src);
+        assert_eq!(
+            hover(&db, file, 5, 12).unwrap().text,
+            "```yn\nx: int\n```\n\nacross"
+        );
+        assert_eq!(hover(&db, file, 5, 20).unwrap().text, "y: int");
+    }
+
+    #[test]
+    fn hover_reads_yan_doc_comments() {
+        let src = "--- Adds one.\ninc(x: int) -> int =\n  pre x > 0\n  x + 1\n";
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("m.yn"), src);
+        let h = hover(&db, file, 2, 2).unwrap().text;
+        assert_eq!(
+            h,
+            "```yn\ninc(x: int) -> int =\n```\n\nAdds one.\n\n```yn\npre x > 0\n```"
+        );
     }
 }
 
