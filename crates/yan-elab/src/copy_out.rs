@@ -212,11 +212,14 @@ impl Scan<'_> {
             return;
         };
         match def {
+            // The copy goes to a fresh local, so the parameter stays borrowed: a consumer on
+            // another path (after a `ret` branch, in a sibling arm) needs its own copy.
             Def::Param => {
                 let entry = self.plan.copy_param.entry(at).or_default();
                 if !entry.iter().any(|(n, _)| n == x) {
                     entry.push((x.clone(), self.params[x].clone()));
                 }
+                return;
             }
             Def::Proj(d) => {
                 self.plan.copy_proj.insert(d);
@@ -402,6 +405,16 @@ mod tests {
                 "let _cp1: Option[Str] = copy o\n            match _cp1",
             ],
         );
+    }
+
+    #[test]
+    fn a_borrowed_parameter_consumed_on_two_paths_is_copied_on_each() {
+        // #1758: the copy on the `return` path left the fall-through path moving the caller's value.
+        let text = yir(
+            "def pair(c: bool, s: str) -> tuple[str, int]:\n    if c:\n        \
+             return (s, 1)\n    return (s, 2)\n",
+        );
+        assert_eq!(text.matches("= copy s").count(), 2, "{text}");
     }
 
     #[test]

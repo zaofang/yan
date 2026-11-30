@@ -13,8 +13,9 @@ rows.py next [N]         print the next N free row numbers (default 1)
 rows.py next-code FAM    print the next free diagnostic code in a family, e.g. E3 or W8
 rows.py render           rewrite Appendix A.1 from spec/rows.toml
 rows.py renumber --base REF [--check]
-                         move this branch's new rows that REF already allocates above REF's
-                         top, rewriting rows.toml, spec/ and SPEC_QUESTIONS.md, then render;
+                         when REF already allocates one of this branch's new rows (rows the
+                         merge-base does not allocate), move all of them above REF's top in
+                         order, rewriting rows.toml, spec/ and SPEC_QUESTIONS.md, then render;
                          --check only reports (exit 1 on a collision). Run it before merging
                          main into the branch: after the merge old and new citations of one
                          number cannot be told apart. New conformance cases of this branch (a
@@ -328,27 +329,23 @@ def merge_base_entries(ref: str) -> list[Entry]:
     return base_entries(sha)
 
 
-def renumbering(
-    base: list[Entry], head: list[Entry], ancestor: list[Entry] | None = None
-) -> dict[str, str]:
-    """Old to new ids for every row of a new head entry that shares a number with base.
+def renumbering(base: list[Entry], head: list[Entry], ancestor: list[Entry]) -> dict[str, str]:
+    """Old to new ids for this branch's rows when any of them shares a number with base.
 
-    An entry is not new when base or the merge-base ancestor has it verbatim: main may
-    have reworded it since the branch merged main.
+    The branch's rows are the head rows the merge-base ancestor does not allocate: a row
+    merged in from main stays main's even after main or the branch rewords its entry. When
+    one collides, all of them move above base's top in their order.
     """
     base_owner, _ = allocations(base)
-    known = {(e["rows"], e["topic"]) for e in [*base, *(ancestor or [])]}
-    top = max(row_numbers(base) + row_numbers(head))
-    mapping: dict[str, str] = {}
-    for e in head:
-        if (e["rows"], e["topic"]) in known:
-            continue
-        own = [r for r in expand(e["rows"]) if r.startswith("R") and r not in e.get("also", [])]
-        if any(r in base_owner for r in own):
-            for r in own:
-                top += 1
-                mapping[r] = f"R{top}"
-    return mapping
+    ancestor_owner, _ = allocations(ancestor)
+    head_owner, _ = allocations(head)
+    head_rows = [r for r in head_owner if r.startswith("R")]
+    own = sorted((r for r in head_rows if r not in ancestor_owner), key=lambda r: int(r[1:]))
+    if not any(r in base_owner for r in own):
+        return {}
+    kept = [int(r[1:]) for r in head_rows if r not in own]
+    top = max(row_numbers(base) + kept)
+    return {r: f"R{top + k}" for k, r in enumerate(own, 1)}
 
 
 def new_case_files(base: str) -> list[Path]:

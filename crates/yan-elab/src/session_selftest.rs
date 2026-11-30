@@ -24,6 +24,7 @@ fn diags(src: &str) -> (Globals, Vec<Diagnostic>) {
         nondet_ops: 0,
         links: Default::default(),
         reflected: Default::default(),
+        sequences: Default::default(),
         field_sites: Default::default(),
         derive_sites: Default::default(),
         site: None,
