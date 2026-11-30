@@ -536,6 +536,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1193 | two error unions are the same type when they hold the same members in any written order, a duplicate member is dropped, and the canonical form prints the members in one fixed order, by spelling, so that print and parse round-trip (RFC 0108 D1) | 14.3 |
 | R1194 | `Result[T, A | B]` is accepted wherever `Result[T, E]` is and is the type of the reified call of a function declared `-> T fail A | B`, under the member rules of a `fail` union (RFC 0108 D2) | 8, 14.1 |
 | R1195 | the error type of `Result` is invariant: a `Result[T, A]` is not a `Result[T, A | B]`, and a value moves to the wider union through `?`, `match` or `else`, never by assignment (RFC 0108 D3) | 14.1 |
+| R1207 | an impl of a trait, written or derived, has the trait's methods: its own definitions and the trait's default for each method it leaves out, specialized with `Self` bound to the for-type (RFC 0115 D1) | 10.2 |
+| R1208 | a written impl defines every method without a default once, defines no name the trait does not declare and fixes every associated type once, and each definition has the trait's signature with the for-type and the impl's associated types substituted; a breach is E295 at the impl (RFC 0115 D2, D3) | 10.2, 25 |
 
 <!-- /rows -->
 
