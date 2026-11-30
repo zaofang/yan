@@ -425,6 +425,7 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
     let opts = crate::Options {
         strict: cx.strict,
         release: cx.release,
+        prove: false,
         yn: cx.yn,
         ffi: cx.ffi,
         untrusted: cx.untrusted,

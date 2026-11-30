@@ -5816,6 +5816,35 @@
    ]
   },
   {
+   "path": "yag/fail/proof/e603_goal_not_proven.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1277"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E603",
+     "line": 14,
+     "col": 5
+    },
+    {
+     "code": "E603",
+     "line": 18,
+     "col": 5
+    },
+    {
+     "code": "E603",
+     "line": 23,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yag/fail/proof/e604_ghost_read.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5854,6 +5883,38 @@
      "code": "E605",
      "line": 10,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/proof/w420_fell_back.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1277"
+   ],
+   "flags": [
+    "--level",
+    "prove"
+   ],
+   "expect": [
+    {
+     "code": "W420",
+     "line": 14,
+     "col": 5
+    },
+    {
+     "code": "W420",
+     "line": 18,
+     "col": 5
+    },
+    {
+     "code": "W420",
+     "line": 23,
+     "col": 18
     }
    ]
   },
@@ -10834,6 +10895,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/proof/prove_level_proven.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5",
+    "8.6"
+   ],
+   "rows": [
+    "R1277"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/sim/check_trace_first_bad_step.yag",
    "kind": "run",
    "milestone": "M1",
@@ -15372,6 +15449,44 @@
      "code": "E315",
      "line": 14,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/kernel/e320_kernel_calls_function_value.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R320"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E320",
+     "line": 14,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/kernel/e320_kernel_calls_non_gpu_type.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R320"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E320",
+     "line": 11,
+     "col": 1
     }
    ]
   },

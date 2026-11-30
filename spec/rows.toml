@@ -2953,6 +2953,11 @@ topic = "`widen(x)` converts a value whose type differs from the expected one on
 sections = "10.1"
 
 [[entry]]
+rows = "R1277"
+topic = "the `prove` level applies to a @@prove module and under `--level prove`; `requires` is a goal at each call by name in the module and `ensures` at each return, decided by R345; a goal not proven keeps its runtime check and is W420, or E603 in a @@prove module (RFC 0147, #2334)"
+sections = "8.5"
+
+[[entry]]
 rows = "R1272"
 topic = "stage-0 code sees every written impl for a type the run reaches, and for a type that is no declaration of the package: a method is callable at stage 0 as at run time, directly, through a bound, as a trait default and for an impl with parameters (RFC 0144 D1, #2320 item 5)"
 sections = "10.4"
