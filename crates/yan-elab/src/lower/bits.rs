@@ -40,7 +40,10 @@ impl Lower<'_, '_, '_> {
     fn bits_slot(&mut self, r: &str, f: &str, at: Span) -> R<(Ty, u32, Ty)> {
         let n = self.g.bits(r).expect("a bits record");
         let Some(c) = container(n) else {
-            return unsupported(format!("`@layout(bits(u{n}))`"));
+            return unsupported(yan_diag::message(
+                "E017.layout_bits_u",
+                &[("n", &n.to_string())],
+            ));
         };
         let mut off = 0;
         for fd in &self.g.records[r] {
@@ -126,7 +129,10 @@ impl Lower<'_, '_, '_> {
     pub(super) fn bits_ctor(&mut self, r: &str, vals: Vec<Atom>, at: Span) -> R<Rhs> {
         let n = self.g.bits(r).expect("a bits record");
         let Some(c) = container(n) else {
-            return unsupported(format!("`@layout(bits(u{n}))`"));
+            return unsupported(yan_diag::message(
+                "E017.layout_bits_u",
+                &[("n", &n.to_string())],
+            ));
         };
         let tys: Vec<Ty> = self.g.records[r].iter().map(|f| f.ty.clone()).collect();
         let mut acc = Self::bits_lit(0, at);

@@ -83,7 +83,7 @@ impl Lower<'_, '_, '_> {
             let mut xs = Vec::new();
             for a in args {
                 let (j::ArgKind::Expr(e), None) = (&a.kind, &a.name) else {
-                    return unsupported("`range` with a keyword or reference argument");
+                    return unsupported(yan_diag::message("E017.range_keyword_reference", &[]));
                 };
                 let (x, t) = self.atom(e, Some(&Ty::Int))?;
                 self.expect(&t, &Ty::Int, e.span);
@@ -103,7 +103,7 @@ impl Lower<'_, '_, '_> {
                     let stop = xs.remove(1);
                     (xs.remove(0), stop, step)
                 }
-                3 => return unsupported("`range` with a step that is not a nonzero literal"),
+                3 => return unsupported(yan_diag::message("E017.range_step_nonzero", &[])),
                 _ => {
                     self.err(
                         "E202",
@@ -243,7 +243,12 @@ impl Lower<'_, '_, '_> {
                     return Ok(());
                 }
                 Ty::Err => return Ok(()),
-                t => return unsupported(format!("iterating a `{t}`", t = self.ty_text(t))),
+                t => {
+                    return unsupported(yan_diag::message(
+                        "E017.iterating",
+                        &[("t", &self.ty_text(t).to_string())],
+                    ));
+                }
             };
             let zero = Atom::Lit(Literal::Int("0".into()), at);
             self.bind(&i, true, &Ty::Int, Rhs::Atom(zero), at, at);
@@ -290,7 +295,7 @@ impl Lower<'_, '_, '_> {
                     }),
                     e,
                 ),
-                Some(_) => return unsupported("iterating a literal"),
+                Some(_) => return unsupported(yan_diag::message("E017.iterating_literal", &[])),
             };
             l.bind_target(target, &ty, cur, at, iter.span);
             let next = call(

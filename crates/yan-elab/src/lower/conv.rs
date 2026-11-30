@@ -16,7 +16,7 @@ impl Lower<'_, '_, '_> {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         };
         let j::ExprKind::Name(to) = &to.kind else {
-            return unsupported("a conversion target that is not an integer type name");
+            return unsupported(yan_diag::message("E017.conversion_target_integer", &[]));
         };
         self.int_conv(f, to, xs[0], at)
     }
@@ -36,11 +36,11 @@ impl Lower<'_, '_, '_> {
             return Ok(err);
         };
         let j::ExprKind::Name(tn) = &to.kind else {
-            return unsupported("a conversion target that is not an integer type name");
+            return unsupported(yan_diag::message("E017.conversion_target_integer", &[]));
         };
         let target = crate::ty::builtin(&core_type_name(tn), &[]);
         let Some(target) = target.filter(|t| is_integer(t) && *t != Ty::BigInt) else {
-            return unsupported("a conversion to anything but a fixed-width integer");
+            return unsupported(yan_diag::message("E017.conversion_anything_but", &[]));
         };
         let tn = target.scalar().expect("an integer");
         let ex = |kind| j::Expr {
@@ -83,7 +83,7 @@ impl Lower<'_, '_, '_> {
                 return Ok(err);
             }
             if tn == "u64" || tn == "u128" || tn == "i128" {
-                return unsupported(format!("`trunc_as[{tn}]`"));
+                return unsupported(yan_diag::message("E017.trunc", &[("tn", tn)]));
             }
             let e = checked(call_of("int", xs[0].clone()));
             let (r, t) = self.rhs(&e, None)?;
@@ -104,7 +104,7 @@ impl Lower<'_, '_, '_> {
         }
         let fname = from.scalar().expect("an integer");
         if fname == "i128" || tn == "i128" {
-            return unsupported("a conversion to or from `i128`");
+            return unsupported(yan_diag::message("E017.conversion_from_i", &[]));
         }
         let (flo, fhi) = int_range(fname);
         let (tlo, thi) = int_range(tn);
@@ -158,7 +158,7 @@ impl Lower<'_, '_, '_> {
         let err = (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None);
         let target = crate::ty::builtin(&core_type_name(to), &[]);
         let Some(target) = target.filter(|t| is_integer(t) && *t != Ty::BigInt) else {
-            return unsupported("a conversion to anything but a fixed-width integer");
+            return unsupported(yan_diag::message("E017.conversion_anything_but", &[]));
         };
         let (a, from) = self.atom(x, None)?;
         if from == Ty::Err {
@@ -180,7 +180,7 @@ impl Lower<'_, '_, '_> {
             target.scalar().expect("an integer"),
         );
         if f == "i128" || t == "i128" {
-            return unsupported("a conversion to or from `i128`");
+            return unsupported(yan_diag::message("E017.conversion_from_i", &[]));
         }
         let p = format!("{kind}_{f}_{t}");
         Ok((

@@ -40,7 +40,7 @@ impl Lower<'_, '_, '_> {
                             ..
                         },
                     ] => value.clone(),
-                    _ => return unsupported("`compile_error` with other than one string literal"),
+                    _ => return unsupported(yan_diag::message("E017.compile_error_other", &[])),
                 };
                 let item = self.item.clone();
                 if matches!(&f.kind, j::ExprKind::Name(n) if n == "compile_error") {
@@ -136,7 +136,7 @@ impl Lower<'_, '_, '_> {
             K::AugAssign { target, op, value } => {
                 let op: &'static str = op.trim_end_matches('=');
                 if !["+", "-", "*", "/", "//", "%"].contains(&op) {
-                    return unsupported(format!("`{op}=`"));
+                    return unsupported(yan_diag::message("E017.message_2", &[("op", op)]));
                 }
                 let bin = j::Expr {
                     kind: j::ExprKind::Binary(
@@ -172,7 +172,7 @@ impl Lower<'_, '_, '_> {
             }
             K::Fail(e) => {
                 let Some(want) = self.sig.fail.clone() else {
-                    return unsupported("`fail` in a function without a failure type");
+                    return unsupported(yan_diag::message("E017.fail_function_without", &[]));
                 };
                 let (a, t) = self.atom(e, Some(&want))?;
                 self.expect(&t, &want, e.span);
@@ -184,7 +184,7 @@ impl Lower<'_, '_, '_> {
                 self.in_become = false;
                 let (rhs, _) = r?;
                 let Rhs::Call(c) = rhs else {
-                    return unsupported("`become` of a constructor");
+                    return unsupported(yan_diag::message("E017.become_constructor", &[]));
                 };
                 self.emit(StmtKind::Become(c), at);
             }
@@ -199,10 +199,7 @@ impl Lower<'_, '_, '_> {
                     .last()
                     .is_some_and(|&(_, d)| d != self.scopes.len())
                 {
-                    return crate::refuse(
-                        "E341",
-                        "in a `#for` body, `break` and `continue` must be reached under `#if` alone",
-                    );
+                    return crate::refuse("E341", yan_diag::message("E341", &[]));
                 }
                 self.stage_jump = Some(matches!(s.kind, K::Break));
             }
@@ -217,7 +214,7 @@ impl Lower<'_, '_, '_> {
                     _ => self.loops.last().map(|(l, _)| l.clone()),
                 };
                 let Some(label) = label else {
-                    return unsupported("`break` outside its loop");
+                    return unsupported(yan_diag::message("E017.break_outside_loop", &[]));
                 };
                 let kind = if matches!(s.kind, K::Break | K::BreakTo(_)) {
                     StmtKind::Break { label, value: None }
@@ -348,7 +345,7 @@ impl Lower<'_, '_, '_> {
                 };
                 self.stmt(&s)?;
             }
-            K::Par { .. } => return unsupported("`par for` with a limit and `par(limit=...)`"),
+            K::Par { .. } => return unsupported(yan_diag::message("E017.par_limit_par", &[])),
             K::Select(arms) => {
                 if !self.sig.caps.iter().any(|c| c == "nondet") {
                     self.err(
@@ -548,7 +545,7 @@ impl Lower<'_, '_, '_> {
             K::Asm { template, args } => self.asm(template, args, at)?,
             K::StageIf { cond, then, els } => {
                 let Some(Sv::Bool(c)) = fold(cond, &self.stage) else {
-                    return unsupported("a `#if` condition that is not a stage-0 constant");
+                    return unsupported(yan_diag::message("E017.if_condition_stage", &[]));
                 };
                 match (c, els) {
                     (true, _) => self.stmts(then)?,
@@ -590,11 +587,11 @@ impl Lower<'_, '_, '_> {
             }
             K::StageFor { target, iter, body } => {
                 let j::ExprKind::List(xs) = &iter.kind else {
-                    return unsupported("`#for` over a sequence that is not known at stage 0");
+                    return unsupported(yan_diag::message("E017.over_sequence_known", &[]));
                 };
                 for x in xs {
                     let Some(v) = fold(x, &self.stage) else {
-                        return unsupported("a `#for` element that is not a stage-0 constant");
+                        return unsupported(yan_diag::message("E017.element_stage_constant", &[]));
                     };
                     self.stage.push((target.clone(), v));
                     let r = self.unrolled(body);

@@ -50,7 +50,7 @@ pub(crate) fn declare(g: &mut Globals, t: &j::Trait) -> R<()> {
     let mut supers = Vec::new();
     for p in &t.supers {
         let [s] = p.as_slice() else {
-            return unsupported("a supertrait of another module");
+            return unsupported(yan_diag::message("E017.supertrait_another_module", &[]));
         };
         supers.push(s.clone());
     }

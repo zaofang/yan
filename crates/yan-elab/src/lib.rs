@@ -596,7 +596,7 @@ impl Globals {
         Ok(match t {
             j::Type::None => Ty::Unit,
             j::Type::Call { path, args } => typefn::applied(self, path, args)?,
-            j::Type::Dyn { .. } => return unsupported("`dyn` types"),
+            j::Type::Dyn { .. } => return unsupported(yan_diag::message("E017.dyn_types", &[])),
             j::Type::Callable {
                 par,
                 params,
@@ -605,7 +605,7 @@ impl Globals {
                 uses,
             } => {
                 if !fail.is_empty() || !uses.is_empty() {
-                    return unsupported("callable types with `fail` or `uses`");
+                    return unsupported(yan_diag::message("E017.callable_types_fail", &[]));
                 }
                 let mut ps = Vec::new();
                 for p in params {
@@ -631,7 +631,12 @@ impl Globals {
                             a.push(Ty::Data(path.join(".")))
                         }
                         j::TArg::Type(t) => a.push(self.ty(t, cx, span)?),
-                        _ => return unsupported("value type arguments"),
+                        _ => {
+                            return unsupported(yan_diag::message(
+                                "E017.value_type_arguments",
+                                &[],
+                            ));
+                        }
                     }
                 }
                 Ty::Foreign(ffi::FOREIGN[k], a)
@@ -642,13 +647,13 @@ impl Globals {
                 if path.len() == 1 && path[0] == "View" && args.len() == 1 =>
             {
                 let j::TArg::Type(t) = &args[0] else {
-                    return unsupported("value type arguments");
+                    return unsupported(yan_diag::message("E017.value_type_arguments", &[]));
                 };
                 Ty::List(Box::new(self.ty(t, cx, span)?))
             }
             j::Type::Named { path, args } if path.len() == 1 && path[0] == "Array" => {
                 let Some((j::TArg::Type(elem), axes)) = args.split_last() else {
-                    return unsupported("`Array` without an element type");
+                    return unsupported(yan_diag::message("E017.array_without_element", &[]));
                 };
                 let mut shape = Vec::new();
                 for axis in axes {
@@ -660,7 +665,9 @@ impl Globals {
                             ty::Axis::Size(path[0].clone())
                         }
                         j::TArg::Type(t) => ty::Axis::Label(self.ty(t, cx, span)?),
-                        j::TArg::Text(_) => return unsupported("`Array` axis"),
+                        j::TArg::Text(_) => {
+                            return unsupported(yan_diag::message("E017.array_axis", &[]));
+                        }
                     });
                 }
                 Ty::Array(shape, Box::new(self.ty(elem, cx, span)?))
@@ -684,7 +691,12 @@ impl Globals {
                             a.push(ty::union(members));
                         }
                         j::TArg::Int(n) => a.push(Ty::Nat(n.replace('_', ""))),
-                        _ => return unsupported("union type arguments"),
+                        _ => {
+                            return unsupported(yan_diag::message(
+                                "E017.union_type_arguments",
+                                &[],
+                            ));
+                        }
                     }
                 }
                 let mut name = path.join(".");
@@ -700,10 +712,13 @@ impl Globals {
                 match (name.as_str(), a.as_slice()) {
                     (n, a) if self.type_params.contains_key(n) => {
                         if a.len() != self.type_params[n].len() {
-                            return unsupported(format!(
-                                "`{n}` with {} type arguments; it takes {}",
-                                a.len(),
-                                self.type_params[n].len()
+                            return unsupported(yan_diag::message(
+                                "E017.type_arguments_takes",
+                                &[
+                                    ("n", n),
+                                    ("value", &a.len().to_string()),
+                                    ("name", &self.type_params[n].len().to_string()),
+                                ],
                             ));
                         }
                         for (k, t) in a.iter().enumerate() {
@@ -719,8 +734,14 @@ impl Globals {
                                     self.type_params[n][k].as_str(),
                                     if want { "a `Nat`" } else { "a type" },
                                 );
-                                return refuse("E342", format!("`{n}` takes {p} for `{what}`"))
-                                    .map_err(|e| e.at(span));
+                                return refuse(
+                                    "E342",
+                                    yan_diag::message(
+                                        "E342",
+                                        &[("n", n), ("p", p), ("what", what)],
+                                    ),
+                                )
+                                .map_err(|e| e.at(span));
                             }
                         }
                         decorators::instance(self, n, a, span, cx);
@@ -783,7 +804,7 @@ impl Globals {
                     (n, _)
                         if n.contains('.') || n.chars().next().is_some_and(char::is_uppercase) =>
                     {
-                        return unsupported(format!("type `{n}`"));
+                        return unsupported(yan_diag::message("E017.type", &[("n", n)]));
                     }
                     (n, _) => {
                         cx.err(
@@ -1234,7 +1255,8 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             j::ItemKind::Type(t)
                 if !t.tparams.is_empty() && !matches!(t.rhs, j::TypeRhs::Sum(_)) =>
             {
-                return unsupported("generic types").map_err(|u| u.at(it.span));
+                return unsupported(yan_diag::message("E017.generic_types", &[]))
+                    .map_err(|u| u.at(it.span));
             }
             j::ItemKind::Type(t) => match &t.rhs {
                 j::TypeRhs::Sum(vs) => {
@@ -1252,7 +1274,8 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     g.aliases.insert(t.name.clone(), ts.clone());
                 }
                 _ => {
-                    return unsupported("newtypes and capability sets").map_err(|u| u.at(it.span));
+                    return unsupported(yan_diag::message("E017.newtypes_capability_sets", &[]))
+                        .map_err(|u| u.at(it.span));
                 }
             },
             j::ItemKind::Record(c) => {
@@ -1480,7 +1503,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     })
                     .collect();
                 if names.len() != 1 || f.tparams.len() != 1 {
-                    return unsupported("more than one stage-0 parameter");
+                    return unsupported(yan_diag::message("E017.more_than_one", &[]));
                 }
                 g.templates
                     .insert(f.name.clone(), (f.clone(), names[0].clone()));
@@ -1525,7 +1548,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             j::ItemKind::Extern(x) => ffi::collect(g, x, it.span, cx)?,
             j::ItemKind::Trait(t) => {
                 if !t.tparams.is_empty() {
-                    return unsupported("generic traits");
+                    return unsupported(yan_diag::message("E017.generic_traits", &[]));
                 }
                 *g.scope.borrow_mut() = vec!["Self".into()];
                 let mut ms = Vec::new();
@@ -1590,7 +1613,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 continue;
             }
             let (Some(tr), true) = (impl_trait(i), i.args.is_empty()) else {
-                return unsupported("generic impls");
+                return unsupported(yan_diag::message("E017.generic_impls", &[]));
             };
             let for_ty = g.ty(&i.for_ty, cx, it.span)?;
             let key = for_ty.to_string();
@@ -1676,7 +1699,7 @@ fn tparams(ps: &[j::TParam], value: Option<&str>) -> R<Vec<(String, Vec<String>)
                 continue;
             }
             (j::TParam::Value { .. }, None) => {
-                return unsupported("a value parameter that is not a `Nat`");
+                return unsupported(yan_diag::message("E017.value_parameter_nat", &[]));
             }
             (j::TParam::Value { .. }, Some(v)) => return unsupported(v),
         };
@@ -1686,7 +1709,7 @@ fn tparams(ps: &[j::TParam], value: Option<&str>) -> R<Vec<(String, Vec<String>)
                 j::Bound::Path { path, args } if path.len() == 1 && args.is_empty() => {
                     bs.push(path[0].clone())
                 }
-                _ => return unsupported("generic or `Nat` bounds"),
+                _ => return unsupported(yan_diag::message("E017.generic_nat_bounds", &[])),
             }
         }
         out.push((name.clone(), bs));
@@ -1737,7 +1760,9 @@ fn sig_body(
                 name,
                 ..
             } => ghosts.push((params.len() + ghosts.len(), name.clone())),
-            j::Param::Pack { .. } => return unsupported("argument packs"),
+            j::Param::Pack { .. } => {
+                return unsupported(yan_diag::message("E017.argument_packs", &[]));
+            }
             j::Param::Value {
                 conv,
                 name,
@@ -1769,7 +1794,7 @@ fn sig_body(
             let mut members = Vec::new();
             for p in &r.fail {
                 if matches!(p, j::Type::Named { path, .. } if path.len() != 1) {
-                    return unsupported("a qualified error type");
+                    return unsupported(yan_diag::message("E017.qualified_error_type", &[]));
                 }
                 let t = g.ty(p, cx, f.name_span)?;
                 union_add(&mut members, t);
@@ -1797,7 +1822,7 @@ fn sig_body(
             let mut out = Vec::new();
             for c in cs {
                 let [n] = c.path.as_slice() else {
-                    return unsupported("qualified capabilities");
+                    return unsupported(yan_diag::message("E017.qualified_capabilities", &[]));
                 };
                 let upper = n.chars().next().is_some_and(char::is_uppercase);
                 let binding = match &c.alias {
@@ -1861,9 +1886,9 @@ pub(crate) fn const_val(e: &j::Expr) -> R<y::ConstVal> {
         j::ExprKind::Unary("-", x) => match &x.kind {
             j::ExprKind::Lit(j::Lit::Int(s)) => y::Literal::Int(format!("-{s}")),
             j::ExprKind::Lit(j::Lit::Float(s)) => y::Literal::Float(format!("-{s}")),
-            _ => return unsupported("non-literal defaults and constants"),
+            _ => return unsupported(yan_diag::message("E017.non_literal_defaults", &[])),
         },
-        _ => return unsupported("non-literal defaults and constants"),
+        _ => return unsupported(yan_diag::message("E017.non_literal_defaults", &[])),
     }))
 }
 

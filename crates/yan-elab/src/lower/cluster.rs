@@ -28,16 +28,17 @@ impl Lower<'_, '_, '_> {
                 (j::ExprKind::Name(n), []) if n == "Local" => None,
                 (j::ExprKind::Name(n), [x]) if n == "On" => match &x.kind {
                     j::ArgKind::Expr(e) => Some(e),
-                    _ => return unsupported("this `On` placement"),
+                    _ => return unsupported(yan_diag::message("E017.placement", &[])),
                 },
                 (j::ExprKind::Name(n), _) => {
-                    return unsupported(format!(
-                        "placement `{n}` in this release; use `Local()` or `On(node)` (#929)"
+                    return unsupported(yan_diag::message(
+                        "E017.placement_release_use",
+                        &[("n", &n.to_string())],
                     ));
                 }
-                _ => return unsupported("a computed placement"),
+                _ => return unsupported(yan_diag::message("E017.computed_placement", &[])),
             },
-            Some(_) => return unsupported("a computed placement"),
+            Some(_) => return unsupported(yan_diag::message("E017.computed_placement", &[])),
         };
         if node.is_some() {
             self.off_node_start(&rest);
@@ -140,12 +141,10 @@ impl Lower<'_, '_, '_> {
             },
         ] = args
         else {
-            return unsupported("`group` takes the one name of the group");
+            return unsupported(yan_diag::message("E017.group_takes_one", &[]));
         };
         let Some(t @ Ty::Coll("Group", a)) = want else {
-            return unsupported(
-                "`cluster.group` needs its type written, as in `g: Group[A] = ...`",
-            );
+            return unsupported(yan_diag::message("E017.cluster_group_type", &[]));
         };
         let (x, st) = self.atom(e, Some(&Ty::Str))?;
         self.expect(&st, &Ty::Str, e.span);
@@ -172,7 +171,7 @@ impl Lower<'_, '_, '_> {
             },
         ] = args
         else {
-            return unsupported("`monitor` takes the one `Remote` handle to watch");
+            return unsupported(yan_diag::message("E017.monitor_takes_one", &[]));
         };
         let (x, t) = self.atom(e, None)?;
         let Ty::Coll("Remote", r) = &t else {
@@ -186,7 +185,7 @@ impl Lower<'_, '_, '_> {
             return Ok((Rhs::Atom(x), Ty::Err, None));
         };
         let Some(Ty::Coll("Actor", ts)) = r.first() else {
-            return unsupported("`monitor` of a `Remote` that is not an actor handle");
+            return unsupported(yan_diag::message("E017.monitor_remote_actor", &[]));
         };
         let c = call(
             "std.cluster.monitor",
@@ -343,7 +342,7 @@ impl Lower<'_, '_, '_> {
             let Some(t) = params.get(k - 1) else { continue };
             if *conv == y::Conv::Inout {
                 let Atom::Name(n, _) = x.clone() else {
-                    return unsupported("an `inout` argument in a call through `Remote`");
+                    return unsupported(yan_diag::message("E017.inout_argument_call", &[]));
                 };
                 let v = self.remote_wire(t, x.clone(), false, *sp)?;
                 let copy = self.fresh("i");

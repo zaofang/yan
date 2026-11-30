@@ -39,9 +39,9 @@ pub(crate) fn wire_name(ds: &[j::Decorator]) -> R<Option<String>> {
             if d.args.is_none() && d.path.len() == 1 {
                 continue;
             }
-            return unsupported(format!(
-                "decorator `@{}` on a field or variant",
-                d.path.join(".")
+            return unsupported(yan_diag::message(
+                "E017.decorator_field_variant",
+                &[("path", &d.path.join(".").to_string())],
             ));
         }
         let args = d.args.as_deref().unwrap_or_default();
@@ -58,7 +58,7 @@ pub(crate) fn wire_name(ds: &[j::Decorator]) -> R<Option<String>> {
                 },
             ] if n == "name" => Some(value.clone()),
             _ => {
-                return unsupported("a field or variant `@wire` other than `@wire(name: \"...\")`");
+                return unsupported(yan_diag::message("E017.field_variant_wire", &[]));
             }
         };
     }
@@ -162,7 +162,7 @@ pub(crate) fn check(
                         ..
                     }) = &a.kind
                     else {
-                        return unsupported("a `@derive` argument that is not a trait name");
+                        return unsupported(yan_diag::message("E017.derive_argument_trait", &[]));
                     };
                     let why = if AUTO.contains(&t.as_str()) {
                         "is an auto trait; the compiler derives it"
@@ -195,7 +195,7 @@ pub(crate) fn check(
                     ..
                 })) = args.first().map(|a| &a.kind)
                 else {
-                    return unsupported("an `@expect` without a code");
+                    return unsupported(yan_diag::message("E017.expect_without_code", &[]));
                 };
                 let before = cx.diags.len();
                 let mut k0 = 0;
@@ -216,7 +216,7 @@ pub(crate) fn check(
             }
             "messages" => {
                 let j::ItemKind::Record(c) = &it.kind else {
-                    return unsupported("`@messages` on an item that is not a class");
+                    return unsupported(yan_diag::message("E017.messages_item_class", &[]));
                 };
                 for f in &c.fields {
                     if let Some(
@@ -243,7 +243,7 @@ pub(crate) fn check(
                             kind: j::ExprKind::Name(n),
                             ..
                         }) if n == "rc" => forbid_rc(it, cx),
-                        _ => return unsupported("`@forbid` other than `alloc` and `rc`"),
+                        _ => return unsupported(yan_diag::message("E017.forbid_other_than", &[])),
                     }
                 }
             }
@@ -252,7 +252,7 @@ pub(crate) fn check(
             "reentrant" => reentrant(it, cx),
             // Read where an off-node start names it (`cluster_spawn`, E721).
             "remote" if matches!(it.kind, j::ItemKind::Func(_)) => {}
-            "remote" => return unsupported("`@remote` on an item that is not a function"),
+            "remote" => return unsupported(yan_diag::message("E017.remote_item_function", &[])),
             // Read by the profile check (E321).
             "stack" => {}
             "constant_time" => crate::consttime::check(it, cx),
@@ -272,7 +272,9 @@ pub(crate) fn check(
                 &item,
                 yan_diag::message("E269.help_derive_cli", &[]),
             ),
-            other => return unsupported(format!("decorator `@{other}`")),
+            other => {
+                return unsupported(yan_diag::message("E017.decorator", &[("other", other)]));
+            }
         }
     }
     Ok(())
@@ -416,7 +418,7 @@ fn layout(g: &Globals, it: &j::Item, args: &[j::Arg], item: &str, at: Span, cx: 
             .flatten()
             .flat_map(|(_, fs)| fs)
             .collect(),
-        _ => return cx.err("E918", at, item, "`@layout` needs a class or a sum".into()),
+        _ => return cx.err("E918", at, item, yan_diag::message("E918", &[])),
     };
     if r.base == Base::Transparent {
         let sized = fields.iter().filter(|f| f.ty != Ty::Unit).count();
@@ -429,7 +431,7 @@ fn layout(g: &Globals, it: &j::Item, args: &[j::Arg], item: &str, at: Span, cx: 
     if let Base::Ordered { tag: Some(_) } = r.base
         && matches!(it.kind, j::ItemKind::Record(_))
     {
-        return cx.err("E918", at, item, "a class has no tag".into());
+        return cx.err("E918", at, item, yan_diag::message("E918.class_tag", &[]));
     }
     for f in fields {
         let class = facts(&|n| g.decl(n), &f.ty.core()).class;
@@ -443,10 +445,7 @@ fn layout(g: &Globals, it: &j::Item, args: &[j::Arg], item: &str, at: Span, cx: 
                 "E916",
                 f.ty_span,
                 item,
-                format!(
-                    "field `{}` of a fixed layout {what}; its type must be fixed too",
-                    f.name
-                ),
+                yan_diag::message("E916", &[("name", &f.name.to_string()), ("what", what)]),
             );
         }
     }

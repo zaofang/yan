@@ -443,7 +443,7 @@ impl Lower<'_, '_, '_> {
                     self.emit(StmtKind::Rhs(r), sp);
                 }
             }
-            _ => return unsupported("this assignment target"),
+            _ => return unsupported(yan_diag::message("E017.assignment_target", &[])),
         }
         Ok(())
     }
@@ -458,7 +458,7 @@ impl Lower<'_, '_, '_> {
         at: Span,
     ) -> R<()> {
         if !matches!(k.kind, j::ExprKind::Name(_) | j::ExprKind::Lit(_)) {
-            return unsupported("`d[k] op= v` with a computed key");
+            return unsupported(yan_diag::message("E017.d_k_op", &[]));
         }
         let j::ExprKind::Name(dn) = &d.kind else {
             unreachable!("a local")
@@ -469,9 +469,9 @@ impl Lower<'_, '_, '_> {
             Ty::Float => lit(Literal::Float("0.0".into())),
             Ty::Str => lit(Literal::Str(String::new())),
             _ => {
-                return unsupported(format!(
-                    "`d[k] op= v` on a `{vt}` value",
-                    vt = self.ty_text(vt)
+                return unsupported(yan_diag::message(
+                    "E017.d_k_op_2",
+                    &[("vt", &self.ty_text(vt).to_string())],
                 ));
             }
         };
@@ -625,7 +625,7 @@ impl Lower<'_, '_, '_> {
         if let Ty::Data(r) = &t
             && self.g.bits(r).is_some()
         {
-            return unsupported("a place inside a packed `@layout(bits)` record");
+            return unsupported(yan_diag::message("E017.place_inside_packed", &[]));
         }
         let ft = match &t {
             Ty::Err => Ty::Err,
@@ -837,7 +837,10 @@ impl Lower<'_, '_, '_> {
                 );
                 Ok((p, Ty::Err))
             }
-            t => unsupported(format!("indexing a `{t}` as a place", t = self.ty_text(t))),
+            t => unsupported(yan_diag::message(
+                "E017.indexing_place",
+                &[("t", &self.ty_text(t).to_string())],
+            )),
         }
     }
 
