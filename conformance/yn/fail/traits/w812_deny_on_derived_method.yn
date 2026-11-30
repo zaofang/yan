@@ -1,0 +1,18 @@
+-- spec: 10.2, 18.2
+-- rows: R1256
+-- note: `@deny` on a method of a `derived` block makes the lint an error in that method of every produced impl, reported at the `@derive` argument (RFC 0136 D1)
+-- expect: W812 at 14:9
+
+trait Tag
+  tag(self) -> int
+  derived
+    @deny(W812)
+    tag(self) -> int =
+      let y = 2
+      7
+
+@derive(Tag)
+type T = { x: int }
+
+main() uses io =
+  io.print("\(T(x: 1).tag())")

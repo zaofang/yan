@@ -1,0 +1,6 @@
+-- spec: 12.1
+-- rows: R1253
+-- expect: E919 at 5:1
+
+unsafe extern "C" lib evil link "../evil"
+  safe getpid() -> c_int uses none

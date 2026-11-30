@@ -148,5 +148,6 @@ conformance case in the same PR set.
 | [0124](0124-attributes-on-a-method-in-yan-agent.md) | Attributes on a method in Yan Agent | accepted | R1243 |
 | [0125](0125-scoped-and-checking-attributes-on-a-method.md) | Scoped and checking attributes on a method: `@expect`, `@deny`, `@forbid`, `@constant_time` | accepted | R1249 to R1252 |
 | [0126](0126-traits-with-parameters-and-bounds-with-arguments.md) | Traits with type parameters and bounds with type arguments | accepted | R1245 to R1248 |
+| [0136](0136-scoped-and-checking-attributes-on-a-derived-method.md) | Scoped and checking attributes on a method of a `derived` block | accepted | R1256 to R1259 |
 | [0137](0137-nat-parameter-of-a-function-in-types.md) | A function's `Nat` parameter in its types | accepted | R1260 |
 | [0138](0138-info-of-a-std-trait.md) | `info` of a std trait handle | accepted | R1261 |
