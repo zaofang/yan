@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: none; found under #2067 (item 2, Yan Agent part)
-- Rows: pending
+- Rows: R1193 to R1195
 
 ## Summary
 
@@ -21,7 +21,7 @@ Options weighed:
 3. Keep E017 and require a named sum for any `Result` annotation over several errors. No parser work; the printed `let` of a `try` still cannot be spelled, so round-trip stays broken for every `else` on a union callee.
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message cmsg_014jqsmRQfVdtFkGwF8cBScEVAFTMN4xkv9hyiNT6k3ajE, 2026-11-30)
-- Row: pending
+- Row: R1193
 
 ### D2: `Result[T, A | B]` is the reified form of `T fail A | B`
 
@@ -33,7 +33,7 @@ Options weighed:
 2. Accept it only in elaborator-written lets, not in user text. Round-trip works but a user cannot name the type they are handed, which defeats Yan Agent's rule that every type is spelled.
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message cmsg_014jqsmRQfVdtFkGwF8cBScEVAFTMN4xkv9hyiNT6k3ajE, 2026-11-30)
-- Row: pending
+- Row: R1194
 
 ### D3: no implicit widening of a `Result` value
 
@@ -45,7 +45,7 @@ Options weighed:
 2. Covariant with implicit injection. Convenient, but the injection allocates a tagged value at an assignment that reads as a no-op, and it makes E313 reachable from assignment.
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message cmsg_014jqsmRQfVdtFkGwF8cBScEVAFTMN4xkv9hyiNT6k3ajE, 2026-11-30)
-- Row: pending
+- Row: R1195
 
 ## Spec changes
 
