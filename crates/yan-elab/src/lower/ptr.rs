@@ -111,7 +111,7 @@ impl Lower<'_, '_, '_> {
 
     pub(super) fn ptr_pointee(&mut self, e: &j::Expr) -> R<Ty> {
         let j::ExprKind::Name(tn) = &e.kind else {
-            return unsupported("a `ptr` type argument that is not a name");
+            return unsupported(yan_diag::message("E017.ptr_type_argument", &[]));
         };
         let named = j::Type::Named {
             path: vec![tn.clone()],
@@ -138,7 +138,7 @@ impl Lower<'_, '_, '_> {
             return Ok(err);
         };
         let j::ExprKind::Name(n) = &e.kind else {
-            return unsupported("`Ptr.of` of a field or element");
+            return unsupported(yan_diag::message("E017.ptr_field_element", &[]));
         };
         let Some(t) = self.locals.get(n).map(|l| l.ty.clone()) else {
             self.err(

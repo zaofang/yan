@@ -1113,7 +1113,7 @@ impl Machine<'_> {
                 self.arenas
                     .get_mut(&a[0].addr())
                     .ok_or_else(|| Stop::Fault("not an arena block".into()))?
-                    .push(slot);
+                    .push((slot, a[2].int()));
                 Val::I(i128::from(slot))
             }
             RtFn::ArenaFree => {
@@ -1121,7 +1121,14 @@ impl Machine<'_> {
                     .arenas
                     .remove(&a[0].addr())
                     .ok_or_else(|| Stop::Fault("not an arena block".into()))?;
-                for s in slots {
+                for (s, drop) in slots {
+                    if drop != 0 {
+                        let id =
+                            yan_mir::FuncId::try_from(drop - crate::FUNC_TAG).map_err(|_| {
+                                Stop::Fault(format!("drop thunk {drop:#x} is not a function"))
+                            })?;
+                        self.call(id, vec![Val::I(0), Val::I(0), Val::I(i128::from(s))])?;
+                    }
                     self.free_block(s)?;
                 }
                 self.free_block(a[0].addr())?;

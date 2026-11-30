@@ -19,7 +19,7 @@ unsafe fn text<'a>(ptr: *const u8, len: usize) -> &'a str {
 pub unsafe extern "C" fn yan_rt_print(ptr: *const u8, len: usize) {
     // SAFETY: forwarded.
     let s = unsafe { text(ptr, len) };
-    if crate::pool::capture(format!("{s}\n").as_bytes()) {
+    if crate::pool::capture(crate::pool::Stream::Out, format!("{s}\n").as_bytes()) {
         return;
     }
     let mut out = std::io::stdout().lock();
@@ -36,6 +36,9 @@ pub unsafe extern "C" fn yan_rt_print(ptr: *const u8, len: usize) {
 pub unsafe extern "C" fn yan_rt_eprint_str(s: *const String) {
     // SAFETY: the caller's contract.
     let s = unsafe { &*s };
+    if crate::pool::capture(crate::pool::Stream::Err, format!("{s}\n").as_bytes()) {
+        return;
+    }
     let _ = writeln!(std::io::stderr(), "{s}");
 }
 

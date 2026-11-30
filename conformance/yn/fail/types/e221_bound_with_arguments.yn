@@ -1,0 +1,33 @@
+-- spec: 10.2, 25
+-- rows: R1245, R1246
+-- note: an impl of a trait with parameters defines the trait's signatures at its arguments, E298 otherwise, and a second impl at equal arguments is E220; a bound at arguments is not met by an impl at other arguments nor by a parameter bounded at other arguments, E221 (RFC 0126 D1, D2)
+-- expect: E220 at 19:1
+-- expect: E298 at 23:3
+-- expect: E221 at 29:40
+-- expect: E221 at 33:19
+
+trait Into[A]
+  into(self) -> A
+
+type P = { v: int }
+
+type Q = { v: int }
+
+impl Into[str] for P
+  into(self) -> str = "p"
+
+impl Into[str] for P
+  into(self) -> str = "again"
+
+impl Into[int] for Q
+  into(self) -> str = "wrong"
+
+text[T: Into[str]](x: T) -> str = x.into()
+
+num[T: Into[int]](x: T) -> int = x.into()
+
+pass[T: Into[int]](x: T) -> str = text(x)
+
+main() uses io =
+  io.print(text(P(v: 1)))
+  io.print("\(num(P(v: 1)))")

@@ -24,7 +24,7 @@ pub(crate) fn check(g: &Globals, m: &j::Module, items: &[y::Item], cx: &mut Cx) 
     for it in &m.items {
         let fs: Vec<&j::FuncDef> = match &it.kind {
             j::ItemKind::Func(f) => vec![f],
-            j::ItemKind::Impl(i) => i.fns.iter().collect(),
+            j::ItemKind::Impl(i) => i.fns.iter().map(|(_, f)| f).collect(),
             _ => continue,
         };
         for f in fs {
@@ -197,16 +197,28 @@ fn refute(
                     }
                     return true;
                 }
-                let over = bound.map_or("more".into(), |b| format!("more than {b}"));
-                let what = match resource {
-                    "steps" => "takes {over} steps",
-                    _ => "makes {over} allocations",
-                }
-                .replace("{over}", &over);
-                let mut message =
-                    format!("`cost {resource} <= {text}` is refuted: with {with} the body {what}");
+                let over = match bound {
+                    Some(b) => yan_diag::message("E618.more_than", &[("bound", &b.to_string())]),
+                    None => yan_diag::message("E618.more", &[]),
+                };
+                let what = yan_diag::message(
+                    match resource {
+                        "steps" => "E618.takes_steps",
+                        _ => "E618.makes_allocations",
+                    },
+                    &[("over", &over)],
+                );
+                let mut message = yan_diag::message(
+                    "E618.refuted",
+                    &[
+                        ("resource", resource),
+                        ("text", &text),
+                        ("with", &with),
+                        ("what", &what),
+                    ],
+                );
                 if kinds.iter().any(|k| matches!(k, Kind::List(_))) {
-                    message += "; each list holds len - 1 down to 0";
+                    message += &yan_diag::message("E618.note_lists", &[]);
                 }
                 cx.err("E618", e.span, &f.name, message);
                 if let Some(d) = cx.diags.last_mut() {

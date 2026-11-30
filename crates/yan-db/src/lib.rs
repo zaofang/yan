@@ -4,9 +4,10 @@
 //! since the elaborator depends on no surface crate (R560).
 
 pub mod closure;
-mod docs;
+pub mod docs;
 mod foreign;
 mod graph;
+pub mod ice;
 mod layout;
 mod link;
 #[cfg(test)]
@@ -647,7 +648,7 @@ fn unlink_pulled(mut x: Diagnostic, module: &str, files: &[(String, PathBuf)]) -
                 end_line: 1,
                 end_col: 1,
             };
-            x.message = format!("in an item of a module this module names: {}", x.message);
+            x.message = yan_diag::message("db.in_named_module", &[("message", &x.message)]);
         }
     }
     x
@@ -920,6 +921,14 @@ mod selftest {
     #[test]
     fn args_section_diagnostics() {
         assert_eq!(codes("t.yag", ARGS), ["E280", "E281", "W860"]);
+    }
+
+    #[test]
+    fn a_uses_section_may_be_a_block() {
+        let src = "def f() uses io, log:\n    \"\"\"Does f.\n\n    Uses:\n        io, log\n    \"\"\"\n    pass\n";
+        assert!(!codes("t.yag", src).contains(&"W832".to_owned()));
+        let wrong = src.replace("        io, log", "        io");
+        assert_eq!(codes("t.yag", &wrong), ["W832"]);
     }
 
     #[test]

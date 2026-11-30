@@ -1,0 +1,44 @@
+-- spec: 10.2, 25
+-- rows: R1228, R1230, R1231
+-- note: the for-type of an impl with parameters is a record, sum or newtype in which every parameter appears: a bare parameter, a for-type that is not nominal and a parameter the for-type does not name are each E299 at the impl; an instance whose argument does not meet a bound of the impl that matches it is E221 at the use; a method body that asks of a parameter more than its bounds give is refused where it asks (RFC 0114 D2 to D4)
+-- expect: E299 at 25:1
+-- expect: E299 at 28:1
+-- expect: E299 at 31:1
+-- expect: E200 at 40:23
+-- expect: E221 at 44:12
+
+trait Shown
+  text(self) -> str
+
+trait Named
+  name(self) -> str
+
+type Tag = { n: int }
+
+type Bare = { n: int }
+
+type Box[T] = { item: T }
+
+impl Shown for Tag
+  text(self) -> str = "t\(self.n)"
+
+impl[T: Shown] Named for T
+  name(self) -> str = "blanket"
+
+impl[T] Named for List[T]
+  name(self) -> str = "list"
+
+impl[T, U] Named for Box[T]
+  name(self) -> str = "unused"
+
+impl[T: Shown] Shown for Box[T]
+  text(self) -> str = "[" + self.item.text() + "]"
+
+type Slot[T] = { item: T }
+
+impl[T] Shown for Slot[T]
+  text(self) -> str = self.item.text()
+
+main() uses io =
+  io.print(Box(item: Tag(n: 1)).text())
+  io.print(Box(item: Bare(n: 1)).text())

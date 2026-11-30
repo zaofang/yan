@@ -2,10 +2,13 @@
 
 pub mod ast;
 pub mod auto_traits;
+pub mod bindings;
 pub mod facts;
 pub mod failing;
 pub mod hash;
+pub mod object_safety;
 pub mod path;
+pub mod prelude;
 pub mod subst;
 pub mod target;
 pub use yan_std::intrinsics;

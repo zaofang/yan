@@ -138,7 +138,11 @@ impl<'a> Cx<'a> {
 
     /// N01: the import line goes; uses of an imported name become qualified.
     fn import(&mut self, i: &ast::StmtImport) -> R<()> {
-        self.note(i.range.start().to_usize(), "N01", "import removed");
+        self.note(
+            i.range.start().to_usize(),
+            "N01",
+            &yan_diag::message("N01.import_removed", &[]),
+        );
         for a in &i.names {
             if let Some(alias) = &a.asname {
                 self.imports.insert(alias.to_string(), a.name.to_string());
@@ -153,7 +157,7 @@ impl<'a> Cx<'a> {
             (Some(m), 0) => m.to_string(),
             _ => return Err(self.unsupported(at, "a relative import")),
         };
-        self.note(at, "N01", "import removed");
+        self.note(at, "N01", &yan_diag::message("N01.import_removed", &[]));
         // Typing and dataclass names are handled by the type and class rewrites.
         if matches!(module.as_str(), "__future__" | "typing" | "dataclasses") {
             return Ok(());
@@ -197,12 +201,16 @@ impl<'a> Cx<'a> {
             if !is_dataclass {
                 return Err(self.unsupported(at, "a class decorator"));
             }
-            self.note(at, "N08", "@dataclass removed");
+            self.note(at, "N08", &yan_diag::message("N08.dataclass_removed", &[]));
         }
         match c.bases.as_slice() {
             [] => {}
             [ast::Expr::Name(n)] if n.id.as_str() == "Exception" => {
-                self.note(at, "N20", "Exception base dropped");
+                self.note(
+                    at,
+                    "N20",
+                    &yan_diag::message("N20.exception_base_dropped", &[]),
+                );
             }
             _ => return Err(self.unsupported(at, "a class base")),
         }
@@ -344,7 +352,7 @@ impl<'a> Cx<'a> {
                     ast::Expr::ListComp(c) if c.generators.len() > 1 => {
                         let name = self.fresh();
                         let ret = self.ret.clone();
-                        self.note(at, "N45", "nested comprehension rewritten as loops");
+                        self.note(at, "N45", &yan_diag::message("N45", &[]));
                         Self::line(out, d, &format!("{name}: {ret} = []"));
                         self.comp_loops(out, c, &name, d)?;
                         Self::line(out, d, &format!("return {name}"));
@@ -377,7 +385,7 @@ impl<'a> Cx<'a> {
                     };
                     let ty = self.ty(&a.annotation)?;
                     self.pending.insert(n.id.to_string(), ty);
-                    self.note(at, "N48", "bare annotation moved to the first assignment");
+                    self.note(at, "N48", &yan_diag::message("N48", &[]));
                     return Ok(());
                 };
                 if let ast::Expr::ListComp(c) = &**v
@@ -385,7 +393,7 @@ impl<'a> Cx<'a> {
                 {
                     let target = self.expr(&a.target)?;
                     let ty = self.ty(&a.annotation)?;
-                    self.note(at, "N45", "nested comprehension rewritten as loops");
+                    self.note(at, "N45", &yan_diag::message("N45", &[]));
                     Self::line(out, d, &format!("{target}: {ty} = []"));
                     return self.comp_loops(out, c, &target, d);
                 }
@@ -448,7 +456,7 @@ impl<'a> Cx<'a> {
             format!("broke{}", self.flags)
         };
         self.flags += 1;
-        self.note(at, "N44", "loop else rewritten with a break flag");
+        self.note(at, "N44", &yan_diag::message("N44", &[]));
         Self::line(out, d, &format!("{flag} = False"));
         Some(flag)
     }
@@ -519,7 +527,7 @@ impl<'a> Cx<'a> {
             if a.targets.iter().any(|t| matches!(t, ast::Expr::Tuple(_))) {
                 return Err(self.unsupported(at, "a chained assignment with unpacking"));
             }
-            self.note(at, "N46", "chained assignment split");
+            self.note(at, "N46", &yan_diag::message("N46", &[]));
             let first_text = self.target(first)?;
             self.simple_assign(out, d, first, &first_text, &self.expr(&a.value)?);
             for t in rest {
@@ -608,7 +616,7 @@ impl<'a> Cx<'a> {
         if stars != 1 {
             return Err(self.unsupported(at, "two starred targets"));
         }
-        self.note(at, "N47", "starred unpacking rewritten with indexing");
+        self.note(at, "N47", &yan_diag::message("N47", &[]));
         let src = match value {
             ast::Expr::Name(n) => n.id.to_string(),
             v => {
@@ -740,7 +748,11 @@ impl<'a> Cx<'a> {
                     return Err(self.unsupported(at, "a chained comparison with a computed middle"));
                 }
                 if chained {
-                    self.note(at, "N22", "chained comparison split with and");
+                    self.note(
+                        at,
+                        "N22",
+                        &yan_diag::message("N22.chained_comparison_split", &[]),
+                    );
                 }
                 let mut parts = Vec::new();
                 let mut left = self.expr(&c.left)?;

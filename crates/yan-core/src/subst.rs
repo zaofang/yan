@@ -67,6 +67,58 @@ pub fn apply(t: &Type, ps: &[TParam], args: &[TArg]) -> Type {
     t
 }
 
+/// Binds the parameters `ps` in `env` so that `pat` becomes `t` (10.2, RFC 0114): how the
+/// for-type of a generic impl selects an instance. False when no binding does.
+pub fn matches(pat: &Type, t: &Type, ps: &[TParam], env: &mut Env) -> bool {
+    let bind = |p: &Name, a: TArg, env: &mut Env| match env.get(p) {
+        Some(prev) => *prev == a,
+        None => {
+            env.insert(p.clone(), a);
+            true
+        }
+    };
+    let param = |t: &Type| match t {
+        Type::Named(n) if n.args.is_empty() && n.path.len() == 1 => {
+            ps.iter().find(|p| p.name == n.path[0]).map(|p| &p.name)
+        }
+        _ => None,
+    };
+    if let Some(p) = param(pat) {
+        return bind(p, TArg::Type(t.clone()), env);
+    }
+    match (pat, t) {
+        (Type::Named(a), Type::Named(b)) => {
+            a.path == b.path
+                && a.args.len() == b.args.len()
+                && a.args.iter().zip(&b.args).all(|(x, y)| match (x, y) {
+                    (TArg::Type(x), TArg::Type(y)) => matches(x, y, ps, env),
+                    (TArg::Type(x), TArg::Nat(_)) => {
+                        param(x).is_some_and(|p| bind(p, y.clone(), env))
+                    }
+                    (x, y) => x == y,
+                })
+        }
+        (Type::Tuple(a), Type::Tuple(b)) | (Type::Union(a), Type::Union(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| matches(x, y, ps, env))
+        }
+        (Type::Fn(a), Type::Fn(b)) => {
+            a.params.len() == b.params.len()
+                && a.uses == b.uses
+                && a.fail.is_some() == b.fail.is_some()
+                && a.params
+                    .iter()
+                    .zip(&b.params)
+                    .all(|((c, x), (d, y))| c == d && matches(x, y, ps, env))
+                && matches(&a.ret, &b.ret, ps, env)
+                && a.fail
+                    .iter()
+                    .zip(&b.fail)
+                    .all(|(x, y)| matches(x, y, ps, env))
+        }
+        _ => pat == t,
+    }
+}
+
 /// Canonical text of the instance of the item `path` at `args`: `S[i64]`.
 pub fn instance(path: &Path, args: &[TArg]) -> String {
     printer::ty(&Type::Named(Named {

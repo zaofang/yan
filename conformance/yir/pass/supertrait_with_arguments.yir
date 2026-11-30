@@ -1,0 +1,35 @@
+-- spec: 3
+-- rows: R1263
+-- note: in Yan Core a supertrait is the trait at its type arguments, joined by `+` as the bounds of a type parameter are; the arguments may name Self and the trait's parameters (RFC 0123 D2)
+
+module conf.supertrait_with_arguments
+
+trait Into[A: Type] {
+    fn into(let self: Self) -> A
+}
+
+trait Shown {
+    fn text(let self: Self) -> Str
+}
+
+trait Named is Into[Str] + Shown {
+    fn tag(let self: Self) -> Str
+}
+
+trait Conv[A: Type] is Into[A] {
+    fn twice(let self: Self) -> A
+}
+
+trait Same is Into[Self] {
+    fn mark(let self: Self) -> I64
+}
+
+fn label[T: Type is Named](let x: T) -> Str {
+    let r: Str = into(let x)
+    ret r
+}
+
+fn via[A: Type, T: Type is Conv[A]](let x: T) -> A {
+    let r: A = into(let x)
+    ret r
+}

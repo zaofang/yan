@@ -56,7 +56,7 @@ pub fn to_yn(m: &h::Module) -> R<Module> {
 fn fns_of(i: &h::Item) -> Vec<&h::FuncDef> {
     match &i.kind {
         h::ItemKind::Func(f) | h::ItemKind::Lemma(f) | h::ItemKind::Sub(f) => vec![f],
-        h::ItemKind::Impl(i) => i.fns.iter().chain(&i.subs).collect(),
+        h::ItemKind::Impl(i) => i.fns.iter().chain(&i.subs).map(|(_, f)| f).collect(),
         h::ItemKind::Trait(t) => t.sigs.iter().map(|(_, f)| f).collect(),
         _ => Vec::new(),
     }
@@ -203,24 +203,23 @@ fn union(ts: &[h::Type]) -> R<Option<Type>> {
     })
 }
 
+fn bound(b: &h::Bound) -> R<Bound> {
+    Ok(match b {
+        h::Bound::Nat => Bound::Nat,
+        h::Bound::Path { path, args } => Bound::Trait {
+            path: path.clone(),
+            args: args.iter().map(ty).collect::<R<_>>()?,
+        },
+    })
+}
+
 fn tparams(ts: &[h::TParam]) -> R<Vec<TParam>> {
     ts.iter()
         .map(|t| {
             Ok(match t {
                 h::TParam::Type { name, bounds } => TParam::Type {
                     name: name.clone(),
-                    bounds: bounds
-                        .iter()
-                        .map(|b| {
-                            Ok(match b {
-                                h::Bound::Nat => Bound::Nat,
-                                h::Bound::Path { path, args } => Bound::Trait {
-                                    path: path.clone(),
-                                    args: args.iter().map(ty).collect::<R<_>>()?,
-                                },
-                            })
-                        })
-                        .collect::<R<_>>()?,
+                    bounds: bounds.iter().map(bound).collect::<R<_>>()?,
                 },
                 h::TParam::Value { name, ty: t } => TParam::Value {
                     name: name.clone(),
@@ -318,7 +317,7 @@ impl Conv {
                 let def = TraitDef {
                     name: t.name.clone(),
                     tparams: tparams(&t.tparams)?,
-                    supers: t.supers.clone(),
+                    supers: t.supers.iter().map(bound).collect::<R<_>>()?,
                     assoc: t.assoc.clone(),
                     methods: t
                         .sigs
@@ -344,10 +343,10 @@ impl Conv {
                     derived: match &t.derived {
                         Some(fns) => Some(
                             fns.iter()
-                                .map(|f| {
+                                .map(|(decs, f)| {
                                     Ok(Item {
                                         doc: fn_doc(f),
-                                        attrs: Vec::new(),
+                                        attrs: decs.iter().map(attr).collect::<R<_>>()?,
                                         vis: h::Vis::Private,
                                         kind: ItemKind::Fn(self.func(f, FnKind::Plain)?),
                                         span: NO,
@@ -364,19 +363,20 @@ impl Conv {
             h::ItemKind::Impl(i) => {
                 self.self_ty = Some(i.for_ty.clone());
                 let mut items = Vec::new();
-                for (fs, k) in [(&i.fns, FnKind::Plain), (&i.subs, FnKind::Sub)] {
-                    for f in fs {
-                        items.push(Item {
-                            doc: fn_doc(f),
-                            attrs: Vec::new(),
-                            vis: h::Vis::Private,
-                            kind: ItemKind::Fn(self.func(f, k)?),
-                            span: NO,
-                        });
-                    }
+                let plain = i.fns.iter().map(|(decs, f)| (decs, f, FnKind::Plain));
+                let subs = i.subs.iter().map(|(decs, f)| (decs, f, FnKind::Sub));
+                for (decs, f, k) in plain.chain(subs) {
+                    items.push(Item {
+                        doc: fn_doc(f),
+                        attrs: decs.iter().map(attr).collect::<R<_>>()?,
+                        vis: h::Vis::Private,
+                        kind: ItemKind::Fn(self.func(f, k)?),
+                        span: NO,
+                    });
                 }
                 let def = ImplDef {
                     unsafe_: false,
+                    tparams: tparams(&i.tparams)?,
                     trait_path: i.trait_.clone(),
                     trait_args: i.args.iter().map(ty).collect::<R<_>>()?,
                     for_type: ty(&i.for_ty)?,

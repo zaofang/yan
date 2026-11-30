@@ -10,6 +10,27 @@ inductive Ty where
   | named (path : String) (args : List Ty)
   deriving Repr, Inhabited
 
+mutual
+def Ty.decEq : (a b : Ty) → Decidable (a = b)
+  | .named p as, .named q bs =>
+    if h : p = q then
+      match Ty.decEqList as bs with
+      | isTrue h' => isTrue (by subst h; subst h'; rfl)
+      | isFalse h' => isFalse (by intro e; cases e; exact h' rfl)
+    else isFalse (by intro e; cases e; exact h rfl)
+
+def Ty.decEqList : (as bs : List Ty) → Decidable (as = bs)
+  | [], [] => isTrue rfl
+  | a :: as, b :: bs =>
+    match Ty.decEq a b, Ty.decEqList as bs with
+    | isTrue h1, isTrue h2 => isTrue (by subst h1; subst h2; rfl)
+    | isFalse h, _ => isFalse (by intro e; cases e; exact h rfl)
+    | _, isFalse h => isFalse (by intro e; cases e; exact h rfl)
+  | [], _ :: _ | _ :: _, [] => isFalse (by intro e; cases e)
+end
+
+instance : DecidableEq Ty := Ty.decEq
+
 inductive Lit where
   | int (n : Int)
   | float (f : Float)
@@ -72,14 +93,14 @@ structure Param where
   deriving Repr, Inhabited
 
 inductive Stmt where
-  | let_ (mutable : Bool) (pat : Pat) (rhs : Rhs)
+  | let_ (mutable : Bool) (pat : Pat) (ty : Ty) (rhs : Rhs)
   | assign (place : Place) (rhs : Rhs)
   | if_ (cond : Atom) (thn els : List Stmt)
   | match_ (scrutinee : Atom) (arms : List (Pat × List Stmt))
   | loop (label : String) (body : List Stmt)
   | break_ (label : String) (value : Option Atom)
   | continue_ (label : String)
-  | jp (name : String) (params : List String) (body : List Stmt)
+  | jp (name : String) (params : List (String × Ty)) (body : List Stmt)
   | jump (name : String) (args : List Atom)
   | ret (a : Atom)
   | fail (a : Atom)
@@ -95,6 +116,10 @@ abbrev Block := List Stmt
 structure Fn where
   name : String
   params : List Param
+  /-- the return type -/
+  ret : Ty
+  /-- the failure types, `fail A | B`; empty when the function cannot fail -/
+  fails : List Ty := []
   requires : List Rhs
   ensures : List Rhs
   body : Block
@@ -104,10 +129,11 @@ structure Fn where
   contractual : Bool := false
   deriving Repr, Inhabited
 
-/-- A record or a sum variant: its field names in declaration order. -/
+/-- A record or a sum variant: its fields in declaration order, and for a variant its sum. -/
 structure Shape where
   name : String
-  fields : List String
+  fields : List (String × Ty)
+  sum : Option String := none
   deriving Repr, Inhabited
 
 structure Module where

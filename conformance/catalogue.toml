@@ -102,9 +102,11 @@ E291 = { section = "10.4", status = "active", meaning = "x.(f) where f is not a 
 E292 = { section = "17.3", status = "active", meaning = "a reifier's params mixes parameter handles with other types or names one twice, or a reified field names a parameter handle not in params (R1180)" }
 E293 = { section = "10.4", status = "active", meaning = "a malformed derived block, at the trait: a method without a default not defined, a method defined twice, a definition that names no method of the trait or differs from its signature, or a trait with an associated type (RFC 0106 D2, R1182)" }
 E294 = { section = "10.4", status = "active", meaning = "an application of an attribute function whose function reaches info of a module that waits for that application, its own module included (R1187)" }
+E295 = { section = "10.2", status = "active", meaning = "an attribute on a method of an impl or of a derived block other than @inline and @deprecated, @expect, @deny, @forbid and @constant_time (RFC 0111, RFC 0125, RFC 0136, R1240)" }
 E296 = { section = "10.2", status = "active", meaning = "an impl or a @derive of a trait for a type that has no impl of one of the trait's supertraits (RFC 0112, R1211)" }
 E297 = { section = "10.2", status = "active", meaning = "a trait that reaches itself through its supertraits, directly or through another trait (RFC 0112, R1213)" }
 E298 = { section = "10.2", status = "active", meaning = "a written impl that does not conform to its trait: a method without a default or an associated type not defined, a second definition, a method or type member the trait does not declare, or a definition whose signature differs (RFC 0115 D2, D3, R1216)" }
+E299 = { section = "10.2", status = "active", meaning = "an impl with type parameters whose for-type is not a record, sum or newtype in which every parameter appears, a bare parameter among them (RFC 0114, R1228)" }
 E301 = { section = "7.2", status = "active", meaning = "missing capability (fix inserts uses)" }
 E306 = { section = "7.2", status = "active", meaning = "capability stored, returned or captured by an escaping closure" }
 E307 = { section = "7.3", status = "active", meaning = "dynamic handler for a capability that must be static" }
@@ -137,6 +139,7 @@ E336 = { section = "3.5", status = "active", meaning = "a pub function, record, 
 E337 = { section = "19.1", status = "active", meaning = "a pub use names a target that is no item of the package (R1137)" }
 E338 = { section = "10.5", status = "active", meaning = "an operation of an @output_only capability trait returns a value or declares fail, or @output_only marks an item that is not a @capability trait (R1149)" }
 E342 = { section = "10.1", status = "active", meaning = "a type argument is given where the declaration takes a `Nat`, or a `Nat` where it takes a type (RFC 0118 D3, R1220)" }
+E343 = { section = "10.2", status = "active", meaning = "a trait is named, in an impl or in a bound, with a number of type arguments other than the number of its parameters (RFC 0126 D1, R1245)" }
 E339 = { section = "10.4", status = "active", meaning = "a stage-0 run inside the expansion of a derive that calls a method of that derive's own impl, directly or through another derive's expansion (RFC 0110 D2, R1198)" }
 E340 = { section = "10.4", status = "active", meaning = "the sequence of a #for that does not reflect on its target reads a run-time value or has no IntoIter (R1208)" }
 E341 = { section = "10.4", status = "active", meaning = "break or continue in a #for body that is not reached under #if alone (R1209)" }
@@ -267,6 +270,7 @@ E915 = { section = "5.2", status = "active", meaning = "core.mem layout query of
 E916 = { section = "5.2", status = "active", meaning = "field of a fixed layout whose type has default layout or none" }
 E917 = { section = "5.2", status = "active", meaning = "inout argument of a packed field the packing under-aligns" }
 E918 = { section = "5.2", status = "active", meaning = "@layout arguments that name no layout" }
+E919 = { section = "12.1", status = "active", meaning = "extern block link name that is not a bare library name (R1241)" }
 P001 = { section = "18.3", status = "active", meaning = "base hash mismatch (current text returned)" }
 P002 = { section = "18.3", status = "active", meaning = "edit search text matched zero or many times" }
 P003 = { section = "18.3", status = "active", meaning = "patch introduces errors (under --check)" }
@@ -286,6 +290,7 @@ W860 = { section = "18.9", status = "active", meaning = "an Args:, Attributes: o
 W861 = { section = "18.9", status = "active", meaning = "off by default, on in yan.toml: a public parameter, field or variant without a doc (R848)" }
 W862 = { section = "6.9", status = "active", meaning = "`yan run --ub`: an allocation still live when `main` returns (R1095)" }
 W863 = { section = "9.4", status = "active", meaning = "`?` on a std blocking call whose failure `Cancelled | Timeout` is not covered by the function's fail type (R1111)" }
+I002 = { section = "25.12", status = "active", meaning = "an internal compiler error: a panic caught at a command or request boundary, with its record under `.yan/ice/` (R1244)" }
 I101 = { section = "25.12", status = "active", meaning = "a MIR local, function, string, pinned member or `main` signature that does not exist or does not fit (R1115)" }
 I102 = { section = "25.12", status = "active", meaning = "a MIR function with no entry block, or a terminator naming a block that does not exist (R1116)" }
 I103 = { section = "25.12", status = "active", meaning = "a MIR local read where it is not written on every path from the entry (R1117)" }

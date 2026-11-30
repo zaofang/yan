@@ -89,12 +89,21 @@ pub fn check_optimized(file: &str, m: &Module) -> Vec<Diagnostic> {
             ItemKind::Impl(i) => i.fns.iter().for_each(|f| v.func(&m.path, f)),
             ItemKind::Test(t) => {
                 v.item = format!("{}.{}", m.path.join("."), t.path.join("."));
-                v.run(&[], &[], &t.body);
+                v.run(&[], HashMap::new(), &t.body);
             }
             _ => {}
         }
     }
     v.diags
+}
+
+fn param_tys(ps: &[Param]) -> HashMap<Name, Type> {
+    ps.iter()
+        .filter_map(|p| match p {
+            Param::Value { name, ty, .. } => Some((name.clone(), ty.clone())),
+            Param::Cap { .. } => None,
+        })
+        .collect()
 }
 
 fn sets_flag(s: Option<&Stmt>, f: &str, v: bool) -> bool {
@@ -119,7 +128,7 @@ impl V {
             let owned = owned_params(&f.params);
             self.run(
                 &owned.into_iter().cloned().collect::<Vec<_>>(),
-                &f.params,
+                param_tys(&f.params),
                 b,
             );
         }
@@ -130,13 +139,13 @@ impl V {
         self.diags.push(d);
     }
 
-    fn run(&mut self, owned: &[Name], params: &[Param], b: &Block) {
+    /// `tys` seeds the declared types: a function's parameters, or a closure's and its captures'.
+    fn run(&mut self, owned: &[Name], tys: HashMap<Name, Type>, b: &Block) {
         let saved = mem::take(self);
         self.copy = saved.copy.clone();
         self.file = saved.file.clone();
         self.item = saved.item.clone();
-        self.tys.clear();
-        self.note_params(params);
+        self.tys = tys;
         self.st = Some(St::new());
         self.block(b, owned);
         let mut diags = saved.diags;
@@ -185,14 +194,6 @@ impl V {
         self.last_decl = Some(n.clone());
     }
 
-    fn note_params(&mut self, params: &[Param]) {
-        for p in params {
-            if let Param::Value { name, ty, .. } = p {
-                self.tys.insert(name.clone(), ty.clone());
-            }
-        }
-    }
-
     fn declare_pat(&mut self, p: &Pat, ty: &Type) {
         match (p, ty) {
             (Pat::Bind(n), _) if !own::is_copy(ty) => self.declare(n),
@@ -213,7 +214,7 @@ impl V {
         let end = b.stmts.last().map(|s| s.span).unwrap_or_default();
         if self.st.is_some() {
             let top = self.scopes.len() - 1;
-            self.require_gone((top, 0), end, "at the end of its scope");
+            self.require_gone((top, 0), end, &yan_diag::message("post.end_scope", &[]));
         }
         for l in self.scopes.pop().unwrap_or_default() {
             if let Some(st) = &mut self.st {
@@ -289,7 +290,7 @@ impl V {
         let jp = self.jps[name].clone();
         self.st = Some(jp.entry.unwrap_or(jp.decl));
         let owned: Vec<Name> = owned_params(params).into_iter().cloned().collect();
-        self.note_params(params);
+        self.tys.extend(param_tys(params));
         // The body sees only what was declared before the join point.
         let after = self.scopes[jp.pos.0].split_off(jp.pos.1);
         self.block(body, &owned);
@@ -334,7 +335,7 @@ impl V {
             let jp = self.jps[name].clone();
             self.st = Some(jp.entry.unwrap_or(jp.decl));
             let owned: Vec<Name> = owned_params(params).into_iter().cloned().collect();
-            self.note_params(params);
+            self.tys.extend(param_tys(params));
             // The body sees only what was declared before the join point.
             let _after = self.scopes[jp.pos.0].split_off(jp.pos.1);
             owned.iter().for_each(|n| self.declare(n));
@@ -394,7 +395,7 @@ impl V {
             }
         }
         let saved = self.st.replace(st);
-        self.require_gone((0, 0), at, "on the failing edge of `?`");
+        self.require_gone((0, 0), at, &yan_diag::message("post.failing_edge", &[]));
         self.st = saved;
     }
 
@@ -435,7 +436,13 @@ impl V {
     fn closure(&mut self, r: &Rhs) {
         if let Rhs::Closure(c) = r {
             let owned: Vec<Name> = owned_params(&c.params).into_iter().cloned().collect();
-            self.run(&owned, &[], &c.body);
+            let mut tys: HashMap<Name, Type> = c
+                .captures
+                .iter()
+                .filter_map(|(_, n, _)| Some((n.clone(), self.tys.get(n)?.clone())))
+                .collect();
+            tys.extend(param_tys(&c.params));
+            self.run(&owned, tys, &c.body);
         }
     }
 
@@ -614,7 +621,11 @@ impl V {
                 if self.st.is_some() {
                     let lp = self.restrict(&entry);
                     self.st = Some(lp);
-                    self.same(&entry, at, "the next loop iteration");
+                    self.same(
+                        &entry,
+                        at,
+                        &yan_diag::message("post.next_loop_iteration", &[]),
+                    );
                 }
                 let lp = self.loops.pop().expect("pushed above");
                 self.st = lp.brk;
@@ -624,7 +635,7 @@ impl V {
                 self.block(body, &[]);
                 if self.st.is_some() {
                     self.st = Some(self.restrict(&entry));
-                    self.same(&entry, at, "the next iteration");
+                    self.same(&entry, at, &yan_diag::message("post.next_iteration", &[]));
                 }
                 self.st = Some(entry);
             }
@@ -640,15 +651,19 @@ impl V {
                 };
                 self.consume(&s.kind, next, at, true);
                 let (pos, entry) = (self.loops[i].pos, self.loops[i].entry.clone());
-                self.require_gone(pos, at, "before leaving the loop body");
+                self.require_gone(pos, at, &yan_diag::message("post.before_leaving_loop", &[]));
                 self.st = Some(self.restrict(&entry));
                 if matches!(s.kind, StmtKind::Break { .. }) {
                     match self.loops[i].brk.clone() {
                         None => self.loops[i].brk = self.st.clone(),
-                        Some(t) => self.same(&t, at, "the other `break`s"),
+                        Some(t) => self.same(&t, at, &yan_diag::message("post.other_breaks", &[])),
                     }
                 } else {
-                    self.same(&entry, at, "the next loop iteration");
+                    self.same(
+                        &entry,
+                        at,
+                        &yan_diag::message("post.next_loop_iteration", &[]),
+                    );
                 }
                 self.st = None;
             }
@@ -656,11 +671,11 @@ impl V {
             StmtKind::Jump { name, .. } => {
                 self.consume(&s.kind, next, at, true);
                 if let Some(jp) = self.jps.get(name).cloned() {
-                    self.require_gone(jp.pos, at, "before the jump");
+                    self.require_gone(jp.pos, at, &yan_diag::message("post.before_jump", &[]));
                     match jp.entry {
                         Some(want) => {
                             self.st = Some(self.restrict(&want));
-                            self.same(&want, at, "the join point");
+                            self.same(&want, at, &yan_diag::message("post.join_point", &[]));
                         }
                         None => {
                             let entry = self.restrict(&jp.decl);
@@ -672,7 +687,11 @@ impl V {
             }
             StmtKind::Ret(_) | StmtKind::Fail(_) | StmtKind::Become(_) => {
                 self.consume(&s.kind, next, at, true);
-                self.require_gone((0, 0), at, "before leaving the function");
+                self.require_gone(
+                    (0, 0),
+                    at,
+                    &yan_diag::message("post.before_leaving_function", &[]),
+                );
                 self.st = None;
             }
             StmtKind::Unreachable => self.st = None,

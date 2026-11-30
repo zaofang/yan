@@ -1,0 +1,4 @@
+Indentation is unrolled to eight levels. Not expressed: reserved words excluded from
+`name`, comments, lines broken inside brackets, interpolations, the sign and `(` that a grid
+reads by their spacing, and the checks the parser makes after parsing. Soft keywords are
+ordinary names.

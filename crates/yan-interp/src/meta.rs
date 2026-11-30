@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use yan_core::ast::*;
+use yan_core::subst;
 use yan_core::target::Target;
 use yan_std::registry::{
     Id,
@@ -73,8 +74,8 @@ pub(crate) struct Types {
     /// The parameters of the declaration this run reflects on (RFC 0107 D3). A run has one such
     /// declaration, so a parameter's name stands for its declaration and position.
     params: Vec<TParam>,
-    /// The `impl` items of the module: trait path and implementing type.
-    impls: Vec<(Path, Type)>,
+    /// The `impl` items of the module: trait path, the impl's parameters and its for-type.
+    impls: Vec<(Path, Vec<TParam>, Type)>,
 }
 
 impl Types {
@@ -89,12 +90,12 @@ impl Types {
             }
             // The std `Ord` has no declaration; its supertrait is `Eq` (R1217).
             let std_ord = [vec!["Eq".to_owned()]];
-            let supers: &[Path] = match self.decls.get(&seen[k].join(".")) {
-                Some((_, ItemKind::Trait(t))) => &t.supers,
-                None if seen[k] == ["Ord"] => &std_ord,
-                _ => &[],
+            let supers: Vec<Path> = match self.decls.get(&seen[k].join(".")) {
+                Some((_, ItemKind::Trait(t))) => t.supers.iter().map(|s| s.path.clone()).collect(),
+                None if seen[k] == ["Ord"] => std_ord.to_vec(),
+                _ => Vec::new(),
             };
-            for s in supers.iter().cloned() {
+            for s in supers {
                 if !seen.contains(&s) {
                     seen.push(s);
                 }
@@ -105,7 +106,8 @@ impl Types {
     }
 
     /// `ty` is declared in this module and implements trait `tr`, by an `impl` or a `@derive`;
-    /// `None` for a type this module does not declare.
+    /// `None` for a type this module does not declare, or when a bound of the matching impl asks
+    /// that of such a type.
     fn conforms(&self, ty: &Type, tr: &[Name]) -> Option<bool> {
         let Type::Named(n) = ty else { return None };
         let (attrs, _) = self.decls.get(&n.path.join("."))?;
@@ -115,7 +117,40 @@ impl Types {
                     |x| matches!(&x.value, ConstVal::Path { path, fields: None } if path == tr),
                 )
         });
-        Some(derived || self.impls.iter().any(|(t, f)| t == tr && f == ty))
+        if derived {
+            return Some(true);
+        }
+        // One impl whose for-type matches, and its bounds hold for the matched arguments
+        // (10.2, RFC 0114).
+        for (_, ps, f) in self.impls.iter().filter(|(t, ..)| t == tr) {
+            let mut env = subst::Env::new();
+            if !subst::matches(f, ty, ps, &mut env) {
+                continue;
+            }
+            for p in ps {
+                let Some(TArg::Type(a)) = env.get(&p.name) else {
+                    continue;
+                };
+                for b in &p.bounds {
+                    // The impls are known by trait and type alone: a bound with arguments
+                    // is not decided here.
+                    if !b.args.is_empty() {
+                        return None;
+                    }
+                    let b = &b.path;
+                    let written = || {
+                        self.impls
+                            .iter()
+                            .any(|(t, ps, f)| t == b && ps.is_empty() && f == a)
+                    };
+                    if !self.conforms(a, b).or_else(|| written().then_some(true))? {
+                        return Some(false);
+                    }
+                }
+            }
+            return Some(true);
+        }
+        Some(false)
     }
 
     /// The parameter `ty` is a handle to.
@@ -188,7 +223,9 @@ impl Types {
             .items
             .iter()
             .filter_map(|it| match &it.kind {
-                ItemKind::Impl(i) => Some((i.trait_.path.clone(), i.for_ty.clone())),
+                ItemKind::Impl(i) => {
+                    Some((i.trait_.path.clone(), i.tparams.clone(), i.for_ty.clone()))
+                }
                 _ => None,
             })
             .collect();
@@ -309,7 +346,7 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                 Kind::Nat => "Nat",
                 Kind::Dim => "Dim",
             };
-            let bounds: Vec<Type> = p.bounds.iter().map(trait_ty).collect();
+            let bounds: Vec<Type> = p.bounds.iter().cloned().map(Type::Named).collect();
             one(
                 "Param",
                 "ParamInfo",
@@ -349,13 +386,33 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                             )
                         })
                         .collect();
-                    let supers: Vec<Type> = tr.supers.iter().map(trait_ty).collect();
+                    let supers: Vec<Type> = tr.supers.iter().cloned().map(Type::Named).collect();
                     return Ok(one(
                         "Trait",
                         "TraitInfo",
                         vec![
                             ("name", s(&name)),
                             ("methods", Value::List(methods)),
+                            ("supers", ts(&supers)),
+                        ],
+                    ));
+                }
+                None if matches!(name.as_str(), "Eq" | "Ord" | "Hash" | "Show" | "Default") => {
+                    // A std trait is not a declared item, so it lists no methods (R1271).
+                    let supers: Vec<Type> = if name == "Ord" {
+                        vec![Type::Named(Named {
+                            path: vec!["Eq".to_owned()],
+                            args: Vec::new(),
+                        })]
+                    } else {
+                        Vec::new()
+                    };
+                    return Ok(one(
+                        "Trait",
+                        "TraitInfo",
+                        vec![
+                            ("name", s(&name)),
+                            ("methods", Value::List(Vec::new())),
                             ("supers", ts(&supers)),
                         ],
                     ));
@@ -948,14 +1005,6 @@ fn reify(item: &str, args: &[Value], how: Reifier) -> R<Value> {
     })))
 }
 
-/// The type that names trait `p`.
-fn trait_ty(p: &Path) -> Type {
-    Type::Named(Named {
-        path: p.clone(),
-        args: Vec::new(),
-    })
-}
-
 /// `std.meta.implements(p, tr)` (RFC 0107 D5): a bound of parameter `p` is `tr` or has it as a
 /// supertrait (RFC 0112), or
 /// `p` is a type of this module with an `impl` or `@derive` of `tr`.
@@ -967,9 +1016,9 @@ fn implements(args: &mut [Value]) -> R<Value> {
         return unsupported("`std.meta.implements` of a trait that is not a named type");
     };
     if let Some(param) = p.types.param(&p.ty) {
-        return Ok(Value::Bool(
-            param.bounds.iter().any(|b| p.types.implies(b, &t.path)),
-        ));
+        return Ok(Value::Bool(param.bounds.iter().any(|b| {
+            p.types.implies(&b.path, &t.path) && (b.path != t.path || b.args == t.args)
+        })));
     }
     match p.types.conforms(&p.ty, &t.path) {
         Some(b) => Ok(Value::Bool(b)),

@@ -11,7 +11,7 @@ pub mod profile;
 mod resugar;
 
 pub use grammar::grammar as agent_grammar;
-pub use printer::{expr as print_expr, print, ty as print_type};
+pub use printer::{expr as print_expr, print, str_lit, ty as print_type};
 
 /// `print` with the comments and blank lines of `src`, the text `m` was read from (R376), taken
 /// from its syntax tree (R995). The file's leading comment lines are the header, which the
@@ -259,6 +259,26 @@ def opt(x: int | None, f: Callable[[int], int, fail(E), uses(io)]) -> int | None
         assert_eq!(
             codes(src, false),
             [("E100".into(), 2, 15), ("E100".into(), 5, 15)]
+        );
+    }
+
+    /// R428: `/` and `**` order and keyword patterns are checked after parsing.
+    #[test]
+    fn parameter_and_pattern_order() {
+        let fine = "def f(a: int, /, b: int, **k: int) -> int:\n    match a:\n        case P(1, y=2):\n            return 1\n    return 0\n";
+        assert_eq!(codes(fine, false), []);
+        let src = "def f(a: int, /, b: int, /) -> int:\n    return a\n\n\
+                   def g(**k: int, **j: int) -> int:\n    return 0\n\n\
+                   def h(a: int, **k: int, /) -> int:\n    return a\n\n\
+                   def m(p: int) -> int:\n    match p:\n        case P(x=1, 2):\n            return 1\n    return 0\n";
+        assert_eq!(
+            codes(src, false),
+            [
+                ("E100".into(), 1, 26),
+                ("E100".into(), 4, 17),
+                ("E100".into(), 7, 25),
+                ("E100".into(), 12, 21),
+            ]
         );
     }
 

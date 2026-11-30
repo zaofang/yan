@@ -4,20 +4,13 @@
 
 use super::*;
 
-const NO_TYPE: &str = "Yan has no runtime type values: match a sum with `case Variant():`, or \
-                       use `info(T)` at compile time";
-const NO_OPEN: &str = "Yan has no file handles: `fs.read(path)` returns the text and fails with \
-                       `FsError`, in a function that declares `uses fs`";
-const NO_ISINSTANCE: &str = "Yan has no type test expression: `match x:` with `case Variant():` \
-                             on a sum, or `x is None` on an option";
-const NO_SIZEOF: &str = "Yan has no deep size: `size_of(T)` is the layout size (RFC 0083 D3)";
-
+/// The E200 hint key for a Python name that has no Yan expression.
 fn hint(n: &str) -> Option<&'static str> {
     Some(match n {
-        "type" => NO_TYPE,
-        "open" => NO_OPEN,
-        "isinstance" => NO_ISINSTANCE,
-        "getsizeof" => NO_SIZEOF,
+        "type" => "E200.hint_type",
+        "open" => "E200.hint_open",
+        "isinstance" => "E200.hint_isinstance",
+        "getsizeof" => "E200.hint_getsizeof",
         _ => return None,
     })
 }
@@ -213,7 +206,7 @@ impl Lower<'_, '_, '_> {
             }
         }
         let pieces = format_pieces(template, &pos, &named)?;
-        self.lenient("N55", at, "`\"...\".format(...)` normalized to an f-string");
+        self.lenient("N55", at, &yan_diag::message("N55", &[]));
         Some(ex(
             j::ExprKind::FStr {
                 template: false,
@@ -239,7 +232,7 @@ impl Lower<'_, '_, '_> {
             _ => vec![r],
         };
         let pieces = percent_pieces(template, &operands)?;
-        self.lenient("N55", at, "`\"...\" % x` normalized to an f-string");
+        self.lenient("N55", at, &yan_diag::message("N55.x_normalized_f", &[]));
         Some(ex(
             j::ExprKind::FStr {
                 template: false,
@@ -284,20 +277,17 @@ impl Lower<'_, '_, '_> {
                 j::ExprKind::Fallback(Box::new(read), Box::new(j::Fallback::Value(empty))),
                 at,
             );
-            self.lenient(
-                "N56",
-                at,
-                "`input()` normalized to `io.read_line() else \"\"`",
-            );
+            self.lenient("N56", at, &yan_diag::message("N56", &[]));
             return self.rhs(&e, want).map(Some);
         }
-        let msg = match (n, args.len()) {
-            ("input", _) => "`input(prompt)` has no Yan form: `io.print(prompt)` then `input()`",
+        let key = match (n, args.len()) {
+            ("input", _) => "E200.hint_input_prompt",
             _ => match hint(n) {
                 Some(h) => h,
                 None => return Ok(None),
             },
         };
+        let msg = &yan_diag::message(key, &[]);
         self.err(
             "E200",
             at,
@@ -317,7 +307,10 @@ impl Lower<'_, '_, '_> {
         self.err(
             "E200",
             at,
-            yan_diag::message("E200.sys_found", &[("m", m), ("h", h)]),
+            yan_diag::message(
+                "E200.sys_found",
+                &[("m", m), ("h", &yan_diag::message(h, &[]))],
+            ),
         );
         true
     }

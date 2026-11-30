@@ -200,7 +200,7 @@ fn tparam(t: &TParam) -> String {
             b(t.comptime).into(),
             t.name.clone(),
             format!("{:?}", t.kind).to_lowercase(),
-            list(&t.bounds, path),
+            list(&t.bounds, named),
         ],
     )
 }
@@ -353,7 +353,7 @@ fn item(i: &Item) -> String {
                 vis(t.vis),
                 path(&t.path),
                 list(&t.tparams, tparam),
-                list(&t.supers, path),
+                list(&t.supers, named),
                 names(&t.assoc),
                 list(&t.sigs, fn_def),
                 opt(&t.derived, |fns| list(fns, fn_def)),
@@ -363,6 +363,7 @@ fn item(i: &Item) -> String {
             "impl",
             &[
                 b(i.is_unsafe).into(),
+                list(&i.tparams, tparam),
                 named(&i.trait_),
                 ty(&i.for_ty),
                 list(&i.assoc, |(n, t)| format!("({n} {})", ty(t))),
@@ -438,6 +439,9 @@ fn rhs(r: &Rhs) -> String {
         Rhs::Proj(p) => node("proj", &[place(p)]),
         Rhs::Copy(p) => node("copy", &[place(p)]),
         Rhs::Move(p) => node("move", &[place(p)]),
+        Rhs::Dyn { copy, place: p } => {
+            node(if *copy { "dyn_copy" } else { "dyn_move" }, &[place(p)])
+        }
         Rhs::Closure(c) => node(
             "closure",
             &[

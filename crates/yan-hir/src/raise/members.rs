@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use yan_core::ast as y;
 use yan_surface::TriviaTable;
 
-use super::{Marks, R, Std, func, last, no, tparams, ty};
+use super::{Marks, R, Std, bound, func, last, no, tparams, ty};
 use crate::{Impl, ItemKind, Trait, Vis};
 
 fn method(f: &y::FnDef, std: &dyn Std, fns: &HashMap<String, Vec<String>>) -> R<crate::FuncDef> {
@@ -26,7 +26,7 @@ pub(super) fn raise(
 ) -> R<(Vis, ItemKind)> {
     let all = |xs: &[y::FnDef]| {
         xs.iter()
-            .map(|f| method(f, std, fns))
+            .map(|f| Ok((Vec::new(), method(f, std, fns)?)))
             .collect::<R<Vec<_>>>()
     };
     Ok(match kind {
@@ -34,11 +34,11 @@ pub(super) fn raise(
             t.vis,
             ItemKind::Trait(Trait {
                 name: last(&t.path),
-                tparams: tparams(&t.tparams),
-                supers: t.supers.clone(),
+                tparams: tparams(&t.tparams)?,
+                supers: t.supers.iter().map(bound).collect::<R<_>>()?,
                 doc: None,
                 assoc: t.assoc.clone(),
-                sigs: all(&t.sigs)?.into_iter().map(|f| (Vec::new(), f)).collect(),
+                sigs: all(&t.sigs)?,
                 derived: t.derived.as_deref().map(all).transpose()?,
             }),
         ),
@@ -58,6 +58,7 @@ pub(super) fn raise(
             (
                 Vis::Private,
                 ItemKind::Impl(Impl {
+                    tparams: tparams(&i.tparams)?,
                     trait_: i.trait_.path.clone(),
                     args,
                     for_ty: ty(&i.for_ty)?,

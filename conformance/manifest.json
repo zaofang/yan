@@ -3411,6 +3411,41 @@
    ]
   },
   {
+   "path": "yag/fail/lints/e277_deny_on_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1250"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E277",
+     "line": 20,
+     "col": 5
+    },
+    {
+     "code": "W812",
+     "line": 25,
+     "col": 9
+    },
+    {
+     "code": "E278",
+     "line": 27,
+     "col": 5
+    },
+    {
+     "code": "W812",
+     "line": 32,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lints/e277_expect_inside_deny.yag",
    "kind": "fail",
    "milestone": "M1b",
@@ -3446,6 +3481,71 @@
      "code": "E278",
      "line": 7,
      "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/e295_attribute_on_impl_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1243"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W815",
+     "line": 24,
+     "col": 11
+    },
+    {
+     "code": "E295",
+     "line": 14,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/e424_constant_time_on_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "17.4"
+   ],
+   "rows": [
+    "R1252"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E424",
+     "line": 17,
+     "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/e900_forbid_on_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "5.7",
+    "10.2"
+   ],
+   "rows": [
+    "R1251"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E900",
+     "line": 16,
+     "col": 14
     }
    ]
   },
@@ -3586,6 +3686,31 @@
      "code": "W810",
      "line": 4,
      "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/w812_expect_on_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1249"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 21,
+     "col": 9
+    },
+    {
+     "code": "W810",
+     "line": 23,
+     "col": 5
     }
    ]
   },
@@ -4998,6 +5123,682 @@
      "code": "E425",
      "line": 9,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_assign__element__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 21,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 26,
+     "col": 13
+    },
+    {
+     "code": "E413",
+     "line": 26,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_assign__element__none.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 21,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 9
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_assign__element__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 13
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_assign__element__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 21,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 9
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_assign__field__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E401",
+     "line": 25,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_assign__field__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E401",
+     "line": 26,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_assign__field__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E401",
+     "line": 26,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_dict_store__element__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_dict_store__element__none.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_dict_store__element__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_dict_store__element__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_element_store__element__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 17
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_element_store__element__none.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_element_store__element__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 17
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_element_store__element__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_element_store__field__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E401",
+     "line": 25,
+     "col": 17
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_element_store__field__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E401",
+     "line": 26,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_element_store__field__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E401",
+     "line": 26,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_field_store__element__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 15
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_field_store__element__none.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_field_store__element__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 15
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_field_store__element__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_field_store__field__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E401",
+     "line": 25,
+     "col": 15
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_field_store__field__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E401",
+     "line": 26,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_field_store__field__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E401",
+     "line": 26,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_some__element__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 25
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_some__element__none.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 23,
+     "col": 21
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_some__element__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 23,
+     "col": 25
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_some__element__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 23,
+     "col": 21
     }
    ]
   },
@@ -8285,6 +9086,19 @@
    "exit": 0
   },
   {
+   "path": "yag/run/failure/closure_fail_become_closure.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "4\n0\n5\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/failure/closure_fail_handled.yag",
    "kind": "run",
    "milestone": "M1",
@@ -8424,6 +9238,21 @@
    "flags": [],
    "expect": [],
    "stdout": "5 -1 9 -2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/generics/function_nat_parameter_in_types.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.1"
+   ],
+   "rows": [
+    "R1270"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n2\n",
    "exit": 0
   },
   {
@@ -9452,6 +10281,182 @@
   },
   {
    "path": "yag/run/ownership/field_move_out.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_assign__field__none.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__element__loop.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__element__none.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__element__outer.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__element__same.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__field__loop.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__field__none.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__field__outer.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__field__same.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_element_store__field__none.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_field_store__field__none.yag",
    "kind": "run",
    "milestone": "M1",
    "spec": [
@@ -12139,6 +13144,19 @@
    "exit": 0
   },
   {
+   "path": "yag/run/types/trait_method_receiver_once.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "make\nt1\n3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/wire/csv_dump_quoting.yag",
    "kind": "run",
    "milestone": "M1",
@@ -13812,6 +14830,25 @@
    "expect": [
     {
      "code": "E913",
+     "line": 5,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e919_link_not_bare_name.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1"
+   ],
+   "rows": [
+    "R1253"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E919",
      "line": 5,
      "col": 1
     }
@@ -15934,6 +16971,56 @@
    ]
   },
   {
+   "path": "yn/fail/traits/e295_attribute_on_sub.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1240"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E295",
+     "line": 9,
+     "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/e295_attribute_without_effect_on_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1240"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E295",
+     "line": 17,
+     "col": 5
+    },
+    {
+     "code": "E295",
+     "line": 21,
+     "col": 3
+    },
+    {
+     "code": "E295",
+     "line": 24,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/traits/e298_std_trait_impls.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16027,6 +17114,176 @@
      "code": "E298",
      "line": 41,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/e424_constant_time_on_derived_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "17.4"
+   ],
+   "rows": [
+    "R1259"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E424",
+     "line": 13,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/e424_constant_time_on_sub.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "17.4"
+   ],
+   "rows": [
+    "R1261"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E424",
+     "line": 11,
+     "col": 16
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/e900_forbid_on_derived_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.7",
+    "10.2"
+   ],
+   "rows": [
+    "R1258"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E900",
+     "line": 14,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/e900_forbid_on_sub.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.7",
+    "10.2"
+   ],
+   "rows": [
+    "R1260"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E900",
+     "line": 11,
+     "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/w810_expect_on_derived_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1257"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W810",
+     "line": 17,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/w812_deny_on_derived_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1256"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 14,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/w815_deprecated_index_and_from.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "20.5"
+   ],
+   "rows": [
+    "R1239"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W815",
+     "line": 22,
+     "col": 25
+    },
+    {
+     "code": "W815",
+     "line": 26,
+     "col": 15
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/w815_deprecated_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "20.5"
+   ],
+   "rows": [
+    "R1239"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W815",
+     "line": 32,
+     "col": 15
+    },
+    {
+     "code": "W815",
+     "line": 33,
+     "col": 15
     }
    ]
   },
@@ -16161,6 +17418,71 @@
    ]
   },
   {
+   "path": "yn/fail/types/e220_overlapping_generic_impls.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1229"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E220",
+     "line": 26,
+     "col": 1
+    },
+    {
+     "code": "E220",
+     "line": 29,
+     "col": 1
+    },
+    {
+     "code": "E220",
+     "line": 35,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e221_bound_with_arguments.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1245",
+    "R1246"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E220",
+     "line": 19,
+     "col": 1
+    },
+    {
+     "code": "E298",
+     "line": 23,
+     "col": 3
+    },
+    {
+     "code": "E221",
+     "line": 29,
+     "col": 40
+    },
+    {
+     "code": "E221",
+     "line": 33,
+     "col": 19
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e230_shadowing.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16291,6 +17613,41 @@
    ]
   },
   {
+   "path": "yn/fail/types/e296_supertrait_arguments.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1262"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E296",
+     "line": 26,
+     "col": 1
+    },
+    {
+     "code": "E296",
+     "line": 29,
+     "col": 1
+    },
+    {
+     "code": "E296",
+     "line": 32,
+     "col": 1
+    },
+    {
+     "code": "E221",
+     "line": 37,
+     "col": 36
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e297_supertrait_cycle.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16321,6 +17678,108 @@
     {
      "code": "E297",
      "line": 18,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e299_generic_impl_for_type.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1228",
+    "R1230",
+    "R1231"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E299",
+     "line": 25,
+     "col": 1
+    },
+    {
+     "code": "E299",
+     "line": 28,
+     "col": 1
+    },
+    {
+     "code": "E299",
+     "line": 31,
+     "col": 1
+    },
+    {
+     "code": "E200",
+     "line": 40,
+     "col": 23
+    },
+    {
+     "code": "E221",
+     "line": 44,
+     "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e343_bound_argument_count.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1245"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E343",
+     "line": 9,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e343_supertrait_argument_count.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1262"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E343",
+     "line": 9,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e343_trait_argument_count.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1245"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E343",
+     "line": 11,
      "col": 1
     }
    ]
@@ -16749,6 +18208,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/builtin_type_impl.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1028"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "int7\nint7\nstr:a\nyes\n1.5f\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/field_modifier.yn",
    "kind": "run",
    "milestone": "M3",
@@ -16762,6 +18236,73 @@
    "flags": [],
    "expect": [],
    "stdout": "ACME 7\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/function_nat_parameter_in_types.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.1"
+   ],
+   "rows": [
+    "R1270"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 2 3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/generic_arg_ctor_binds.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "15"
+   ],
+   "rows": [
+    "R1028"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "tag1\ntag2\nnone\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/generic_impl.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "15"
+   ],
+   "rows": [
+    "R1227",
+    "R1228",
+    "R1230",
+    "R1231"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "(t1, t2)\n(t3, t4)\n((t1, t2), (t5, t6))\n((t1, t2), (t5, t6))\nnone\nby tag: t1 o2\nby other: by tag: t3 o4\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/generic_impl_methods.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "15"
+   ],
+   "rows": [
+    "R1227",
+    "R772"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "box1 t2\nbox1 o3\nbox1 t4|box1 t4\nt1t2 t3\nt1t2 o4\nt1t2 (t1, t2)\no5o6 t7\nby tag: o2 t3\nby other: t2 o3\nbox1 t9\nt1t2 o10\nline2 t11\ndot (t1, t2)\nint7 t12\nint8 t13\n",
    "exit": 0
   },
   {
@@ -16793,6 +18334,36 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/sum_impl_through_bound.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1028"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "dot\nbox3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/supertrait_arguments.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1262"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "named:p3\np4\np5\n21\n6\n42\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/supertrait_bounds.yn",
    "kind": "run",
    "milestone": "M3",
@@ -16821,6 +18392,23 @@
    "flags": [],
    "expect": [],
    "stdout": "3 30\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/trait_parameters_and_bounds.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1245",
+    "R1246",
+    "R1247"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "p3\n8\n42\np5\np7!\nx\np9\n",
    "exit": 0
   },
   {
@@ -17034,6 +18622,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/derived_generic_type.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1183"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7 14\n7\n7\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/derived_stage0_call.yn",
    "kind": "run",
    "milestone": "M3",
@@ -17077,6 +18680,21 @@
    "flags": [],
    "expect": [],
    "stdout": "P yes no | Q no yes | D no no\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/implements_generic_impl.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1230"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "yes no yes\nbox of box of p\n",
    "exit": 0
   },
   {
@@ -17184,6 +18802,21 @@
    "flags": [],
    "expect": [],
    "stdout": "2 n nat T type\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/info_std_trait.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1271"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Ord 0 Eq|Eq 0\n",
    "exit": 0
   },
   {
@@ -17304,6 +18937,22 @@
    "flags": [],
    "expect": [],
    "stdout": "3 2\n4\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/supers_at_arguments.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "17.3"
+   ],
+   "rows": [
+    "R1263"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Named: Into Shown | Conv: Into | Into:\n",
    "exit": 0
   },
   {
@@ -17438,6 +19087,21 @@
    "flags": [],
    "expect": [],
    "stdout": "2\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ownership/or_pattern_binders_owned_fields.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "A\nN\n",
    "exit": 0
   },
   {
@@ -17895,6 +19559,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/traits/method_attributes.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1239"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "9\n6\n7\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/traits/written_impl_defaults.yn",
    "kind": "run",
    "milestone": "M3",
@@ -17908,6 +19587,19 @@
    "expect": [],
    "stdout": "8\np\n3\nq\n",
    "exit": 0
+  },
+  {
+   "path": "yir/pass/bound_with_arguments.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3"
+   ],
+   "rows": [
+    "R1248"
+   ],
+   "flags": [],
+   "expect": []
   },
   {
    "path": "yir/pass/calls_and_values.yir",
@@ -17990,6 +19682,19 @@
    "expect": []
   },
   {
+   "path": "yir/pass/generic_impl.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3"
+   ],
+   "rows": [
+    "R1227"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yir/pass/items.yir",
    "kind": "pass",
    "milestone": "M0",
@@ -18027,6 +19732,19 @@
    "rows": [
     "R963",
     "R964"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yir/pass/supertrait_with_arguments.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3"
+   ],
+   "rows": [
+    "R1263"
    ],
    "flags": [],
    "expect": []
@@ -23419,6 +25137,25 @@
    }
   },
   {
+   "path": "fmt/yn_generic_impl",
+   "kind": "fmt",
+   "milestone": "M1",
+   "spec": [
+    "15"
+   ],
+   "rows": [
+    "R1227"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "15",
+    "rows": [
+     "R1227"
+    ]
+   }
+  },
+  {
    "path": "fmt/yn_supertraits",
    "kind": "fmt",
    "milestone": "M1",
@@ -24139,6 +25876,60 @@
    }
   },
   {
+   "path": "cli/e287-private-supertrait",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1241"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1241"
+    ],
+    "note": "a supertrait path to a private trait of another module is E287, as a type's path is (RFC 0123 D1, #2140 item 2)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "code": "E287"
+   }
+  },
+  {
+   "path": "cli/e296-supertrait-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1242"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1242"
+    ],
+    "note": "an impl of a trait for a type without an impl of a supertrait that is a trait of a sibling module is E296, and the type does not satisfy a bound on that trait (E221) (RFC 0123 D1, #2140 item 2)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "code": "E296"
+   }
+  },
+  {
    "path": "cli/e298-imported-trait-impl",
    "kind": "cli",
    "milestone": "M1",
@@ -24193,6 +25984,32 @@
    }
   },
   {
+   "path": "cli/generic-impl-bound-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1227"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1227"
+    ],
+    "note": "a bound of an impl parameter names a trait of a sibling module: `impl[T: traits.Describe] traits.Wrapped for Pair[T]` matches an instance whose argument implements it, directly, through a bound and nested (#2320 item 4)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ]
+   }
+  },
+  {
    "path": "cli/grammar-yag-gbnf",
    "kind": "cli",
    "milestone": "M1",
@@ -24216,6 +26033,34 @@
      "--format",
      "gbnf"
     ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/ice-exits-70",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.2"
+   ],
+   "rows": [
+    "R1244"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.2",
+    "rows": [
+     "R1244"
+    ],
+    "note": "a panic inside a query becomes one I002 diagnostic and exit status 70; `debug-ice` runs a query that always panics",
+    "commands": [
+     [
+      "debug-ice",
+      "src/main.yag"
+     ]
+    ],
+    "exit": 70,
     "milestone": "M1"
    }
   },
@@ -24325,6 +26170,40 @@
      "skill"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/supertrait-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1241",
+    "R1242"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1241",
+     "R1242"
+    ],
+    "note": "a supertrait list and a bound name a trait of a sibling module by its path: an impl of the trait is accepted when the type implements each supertrait, a bound on the trait satisfies bounds on the sibling module's traits and calls their functions, and `implements` and `TraitInfo.supers` follow them (RFC 0123 D1, #2140 item 2)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yn"
+     ]
+    ]
    }
   },
   {

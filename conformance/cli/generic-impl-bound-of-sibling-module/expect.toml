@@ -1,0 +1,4 @@
+spec = "10.2"
+rows = ["R1227"]
+note = "a bound of an impl parameter names a trait of a sibling module: `impl[T: traits.Describe] traits.Wrapped for Pair[T]` matches an instance whose argument implements it, directly, through a bound and nested (#2320 item 4)"
+commands = [["run", "src/main.yn"]]

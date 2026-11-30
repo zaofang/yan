@@ -364,7 +364,20 @@ impl Decl {
                     },
                     _ => false,
                 })
-                || self.tparam_past_receiver())
+                || self.tparam_past_receiver()
+                || self.any_value())
+    }
+
+    /// A std.test function on a value of any type, as `note[T](value: T)`: there is no
+    /// receiver type to dispatch on. (Prelude functions like `abs` resolve by their own path.)
+    fn any_value(&self) -> bool {
+        let tps = self.tparams();
+        self.module == "test"
+            && matches!(
+                self.def.params.first(),
+                Some(j::Param::Value { ty: j::Type::Named { path, args }, .. })
+                    if args.is_empty() && matches!(&path[..], [n] if tps.contains(&n.as_str()))
+            )
     }
 
     /// A type parameter that the receiver's type does not fix, as `P` in `join[P: AsPath]`.
@@ -482,6 +495,30 @@ fn words(m: &j::Module) -> HashSet<String> {
     w
 }
 
+/// The quoted strings of Debug text. A literal's `\"` is escaped there and a `char` shows as
+/// `'"'`, so a split on every quote would lose the words after either (#1744).
+fn quoted(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut open: Option<(char, usize)> = None;
+    let mut escaped = false;
+    for (i, c) in text.char_indices() {
+        match open {
+            _ if escaped => escaped = false,
+            Some(_) if c == '\\' => escaped = true,
+            Some((q, from)) if c == q => {
+                if q == '"' {
+                    out.push(&text[from..i]);
+                }
+                open = None;
+            }
+            Some(_) => {}
+            None if c == '"' || c == '\'' => open = Some((c, i + 1)),
+            None => {}
+        }
+    }
+    out
+}
+
 fn raw_words(m: &j::Module) -> HashSet<String> {
     fn undoc(f: &mut j::FuncDef) {
         if let Some(b) = &mut f.body {
@@ -500,16 +537,14 @@ fn raw_words(m: &j::Module) -> HashSet<String> {
                 t.doc = None;
                 t.sigs.iter_mut().for_each(|(_, f)| undoc(f));
             }
-            j::ItemKind::Impl(i) => i.fns.iter_mut().for_each(undoc),
+            j::ItemKind::Impl(i) => i.fns.iter_mut().for_each(|(_, f)| undoc(f)),
             j::ItemKind::Type(_) | j::ItemKind::Const { .. } | j::ItemKind::Extern(_) => {}
         }
     }
     // HIR's Debug text quotes every name, path segment, operator and literal, and nothing else.
     let text = format!("{m:?}");
-    let mut w: HashSet<String> = text
-        .split('"')
-        .skip(1)
-        .step_by(2)
+    let mut w: HashSet<String> = quoted(&text)
+        .into_iter()
         .flat_map(|s| s.split(|c: char| !c.is_alphanumeric() && c != '_'))
         .map(str::to_owned)
         .collect();
@@ -966,6 +1001,8 @@ fn std_cx(module: &str) -> Cx<'static> {
         sequences: Default::default(),
         field_sites: Default::default(),
         derive_sites: Default::default(),
+        method_ranges: Vec::new(),
+        derived_expects: Default::default(),
         site: None,
         std: true,
     }

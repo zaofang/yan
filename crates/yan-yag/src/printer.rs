@@ -86,6 +86,11 @@ thread_local! {
     static QUOTE: Cell<char> = const { Cell::new('"') };
 }
 
+/// `s` as a string literal.
+pub fn str_lit(s: &str) -> String {
+    format!("\"{}\"", escape(s, false))
+}
+
 fn escape(s: &str, braces: bool) -> String {
     let q = QUOTE.get();
     let mut out = String::new();
@@ -631,7 +636,8 @@ impl Printer {
                 self.line(
                     0,
                     &format!(
-                        "{pubs}impl {}{targs} for {}:{}",
+                        "{pubs}impl{} {}{targs} for {}:{}",
+                        tparams(&i.tparams),
                         path(&i.trait_),
                         ty(&i.for_ty),
                         if i.assoc.is_empty() && i.fns.is_empty() {
@@ -644,7 +650,10 @@ impl Printer {
                 for (n, t) in &i.assoc {
                     self.line(1, &format!("type {n} = {}", ty(t)));
                 }
-                for f in &i.fns {
+                for (decs, f) in &i.fns {
+                    for d in decs {
+                        self.line(1, &format!("@{}", decorator(d)));
+                    }
                     self.func(f, "", "def", 1);
                 }
             }
