@@ -1166,6 +1166,8 @@
 "profile.rule_extern_stack" = "an extern callee needs `@stack(bytes)`"
 "profile.rule_forbid_alloc" = "@forbid(alloc)"
 "profile.rule_forbid_rc" = "@forbid(rc)"
+"profile.rule_gpu_types" = "only GPU-representable types"
+"profile.rule_no_dyn" = "no dyn"
 "profile.rule_no_extern" = "no extern"
 "profile.rule_no_recursion" = "no recursion"
 "profile.rule_recursion_except_become" = "no recursion except through `become`"
