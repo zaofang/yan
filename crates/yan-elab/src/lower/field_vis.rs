@@ -10,14 +10,42 @@ use crate::package::{declared, field_vis, visible, written_in};
 impl Lower<'_, '_, '_> {
     /// `x.(f)` as the place `x.name`, when `f` is bound to a field in this `#for` iteration. The
     /// place keeps the span of the written `x.(f)`.
+    ///
+    /// In the same iteration `f.name` is the name as a `str` literal and `f.vis` the level as its
+    /// `Vis` variant; `f.ty` is left to the name lookup, where a stage-0 `Type` has no value.
     pub(super) fn unreflect(&mut self, e: &j::Expr) -> Option<j::Expr> {
-        let j::ExprKind::Reflect(x, f) = &e.kind else {
-            return None;
+        let bound = |f: &str| self.reflect.iter().rev().find(|(t, _)| t == f);
+        let kind = match &e.kind {
+            j::ExprKind::Reflect(x, f) => {
+                let name = bound(f)?.1.name.clone();
+                self.rewritten.insert(e.span);
+                j::ExprKind::Attr(x.clone(), name, e.span)
+            }
+            j::ExprKind::Attr(x, field, _) => {
+                let j::ExprKind::Name(f) = &x.kind else {
+                    return None;
+                };
+                let (_, fd) = bound(f)?;
+                match field.as_str() {
+                    "name" => j::ExprKind::Lit(j::Lit::Str {
+                        prefix: String::new(),
+                        value: fd.name.clone(),
+                    }),
+                    "vis" => j::ExprKind::Call(
+                        Box::new(j::Expr {
+                            kind: j::ExprKind::Name(fd.vis.clone()?),
+                            span: e.span,
+                            paren: false,
+                        }),
+                        Vec::new(),
+                    ),
+                    _ => return None,
+                }
+            }
+            _ => return None,
         };
-        let (_, name) = self.reflect.iter().rev().find(|(t, _)| t == f)?;
-        self.rewritten.insert(e.span);
         Some(j::Expr {
-            kind: j::ExprKind::Attr(x.clone(), name.clone(), e.span),
+            kind,
             span: e.span,
             paren: e.paren,
         })

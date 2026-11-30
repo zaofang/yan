@@ -1,7 +1,8 @@
 //! Reflected field access (RFC 0103 D6): in `x.(f)`, `f` is a stage-0 `FieldInfo`, and only its
 //! `name` is read. A `#for f in fields` whose body writes `x.(f)` has its sequence run on the
 //! stage-0 interpreter here; lowering unrolls the loop over the names and rewrites each `x.(f)`
-//! to the ordinary place `x.name` before anything is checked.
+//! to the ordinary place `x.name` before anything is checked. In the loop body `f.name` is the
+//! name as a `str` literal and `f.vis` the level as its `Vis` variant.
 
 use yan_core::ast as y;
 use yan_diag::Span;
@@ -12,7 +13,15 @@ use crate::lower::{stmt_exprs, sub_blocks, walk};
 use crate::reify::{Run, eval, reachable};
 use crate::{Cx, R};
 
-/// Fills `cx.reflected` with the field names of every `#for` in `m` that reflects on its target.
+/// What a reflecting `#for` knows of the field of one iteration.
+#[derive(Clone, Debug)]
+pub(crate) struct Field {
+    pub name: String,
+    /// The `Vis` variant, read only when the body names `f.vis`.
+    pub vis: Option<String>,
+}
+
+/// Fills `cx.reflected` with the fields of every `#for` in `m` that reflects on its target.
 pub(crate) fn expand(m: &j::Module, cx: &mut Cx) -> R<()> {
     for it in &m.items {
         let fns = match &it.kind {
@@ -33,10 +42,26 @@ fn loops(m: &j::Module, it: &j::Item, stmts: &[j::Stmt], cx: &mut Cx) -> R<()> {
     for s in stmts {
         if let j::StmtKind::StageFor { target, iter, body } = &s.kind
             && !matches!(iter.kind, j::ExprKind::List(_))
-            && reflects_on(body, target)
+            && reflects_on(body, &|x| {
+                matches!(&x.kind, j::ExprKind::Reflect(_, f) if f == target)
+                    || read_of(x, target).is_some()
+            })
         {
-            let names = names(m, it, iter, cx)?;
-            cx.reflected.insert(iter.span, names);
+            let names = column(m, it, iter, "name", "Str", cx)?;
+            let vis = if reflects_on(body, &|x| read_of(x, target) == Some("vis")) {
+                column(m, it, iter, "vis", "Vis", cx)?
+            } else {
+                Vec::new()
+            };
+            let fields = names
+                .into_iter()
+                .enumerate()
+                .map(|(i, name)| Field {
+                    name,
+                    vis: vis.get(i).cloned(),
+                })
+                .collect();
+            cx.reflected.insert(iter.span, fields);
         }
         for b in sub_blocks(s) {
             loops(m, it, b, cx)?;
@@ -45,20 +70,39 @@ fn loops(m: &j::Module, it: &j::Item, stmts: &[j::Stmt], cx: &mut Cx) -> R<()> {
     Ok(())
 }
 
-fn reflects_on(stmts: &[j::Stmt], target: &str) -> bool {
+/// The `FieldInfo` field that `e` reads of `target`, when `e` is `target.field`.
+pub(crate) fn read_of<'a>(e: &'a j::Expr, target: &str) -> Option<&'a str> {
+    match &e.kind {
+        j::ExprKind::Attr(x, field, _)
+            if matches!(&x.kind, j::ExprKind::Name(n) if n == target)
+                && matches!(field.as_str(), "name" | "vis" | "ty") =>
+        {
+            Some(field)
+        }
+        _ => None,
+    }
+}
+
+fn reflects_on(stmts: &[j::Stmt], hit: &dyn Fn(&j::Expr) -> bool) -> bool {
     stmts.iter().any(|s| {
         let mut found = false;
         for e in stmt_exprs(s) {
-            walk(e, &mut |x| {
-                found |= matches!(&x.kind, j::ExprKind::Reflect(_, f) if f == target);
-            });
+            walk(e, &mut |x| found |= hit(x));
         }
-        found || sub_blocks(s).into_iter().any(|b| reflects_on(b, target))
+        found || sub_blocks(s).into_iter().any(|b| reflects_on(b, hit))
     })
 }
 
-/// The `name` of each `FieldInfo` of `iter`, read at stage 0; empty after an error.
-fn names(m: &j::Module, it: &j::Item, iter: &j::Expr, cx: &mut Cx) -> R<Vec<String>> {
+/// Field `field` (of type `ty`) of each `FieldInfo` of `iter`, read at stage 0: a `str` as its
+/// text, a variant as its name. Empty after an error.
+fn column(
+    m: &j::Module,
+    it: &j::Item,
+    iter: &j::Expr,
+    field: &str,
+    ty: &str,
+    cx: &mut Cx,
+) -> R<Vec<String>> {
     const HELPER: &str = "__reflect_names";
     let at = iter.span;
     let ex = |kind| j::Expr {
@@ -77,11 +121,11 @@ fn names(m: &j::Module, it: &j::Item, iter: &j::Expr, cx: &mut Cx) -> R<Vec<Stri
         kind: j::ArgKind::Expr(e),
         span: at,
     };
-    let strs = named("List", vec![named("Str", Vec::new())]);
+    let strs = named("List", vec![named(ty, Vec::new())]);
     // A lambda runs at stage 0 only inside a function, so the read is one.
     let name_of = ex(j::ExprKind::Lambda(
         vec!["f".into()],
-        attr(name("f"), "name"),
+        attr(name("f"), field),
     ));
     let helper = j::FuncDef {
         unsafe_at: None,
@@ -137,6 +181,7 @@ fn names(m: &j::Module, it: &j::Item, iter: &j::Expr, cx: &mut Cx) -> R<Vec<Stri
             .into_iter()
             .filter_map(|x| match x {
                 y::ConstVal::Lit(y::Literal::Str(s)) => Some(s),
+                y::ConstVal::Path { path, .. } => path.last().cloned(),
                 _ => None,
             })
             .collect());

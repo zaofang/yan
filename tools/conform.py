@@ -308,7 +308,8 @@ class CommandExecutor:
 
     def cli(self, workdir: Path, args: list[str]) -> tuple[str, str, int]:
         out = subprocess.run([*self.argv, *args], capture_output=True, text=True, cwd=workdir)
-        if out.returncode >= TOOL_FAILURE:
+        # A program's own exit status (a panic's 101) is a result, not a tool failure.
+        if out.returncode == TOOL_FAILURE and out.stderr.startswith("yan:"):
             raise ToolFailure(out.stderr.strip())
         return out.stdout, out.stderr, out.returncode
 
@@ -735,6 +736,9 @@ def _judge_cli(case: Case, ex: Executor) -> Result:
         expected = case.path / "expect.stdout"
         if expected.is_file() and stdout != expected.read_text(encoding="utf-8"):
             return Result(name, ex.name, "fail", f"stdout {stdout!r}")
+        expected = case.path / "expect.stderr"
+        if expected.is_file() and stderr != expected.read_text(encoding="utf-8"):
+            return Result(name, ex.name, "fail", f"stderr {stderr!r}")
         files = case.meta.get("files", [])
         assert isinstance(files, list)
         for rel in files:

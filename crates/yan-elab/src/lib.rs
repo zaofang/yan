@@ -380,8 +380,8 @@ pub(crate) struct Cx<'s> {
     pub nondet_ops: usize,
     /// What the package linker left for the attribute pass.
     pub links: package::Linked,
-    /// The field names a reflecting `#for` unrolls over, by the span of its sequence (RFC 0103 D6).
-    pub reflected: std::collections::HashMap<Span, Vec<String>>,
+    /// The fields a reflecting `#for` unrolls over, by the span of its sequence (RFC 0103 D6).
+    pub(crate) reflected: std::collections::HashMap<Span, Vec<reflect::Field>>,
     /// Elaborating a std body, whose items are written in `std`, not in the package.
     pub std: bool,
 }

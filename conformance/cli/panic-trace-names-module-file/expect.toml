@@ -1,0 +1,6 @@
+spec = "8.3"
+rows = ["R1128"]
+note = "a panic trace frame in an item of another module names that module's file and its own line, not the entry file or the linker's offset"
+commands = [["run", "src/main.yag"]]
+exit = 101
+milestone = "M1"
