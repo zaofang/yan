@@ -171,15 +171,17 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
             with_dependency(&src, local_name(name), &req)?,
         )
         .map_err(|e| Failure::Msg(format!("cannot write package.yag: {e}")))?;
-        match lock::write(root) {
+        // A failed add leaves the manifest as it was; a ceiling refusal tries the next version.
+        let e = match lock::write(root) {
             Ok(_) => return Ok(format!("added {req}")),
-            Err(e) if e.code == "E314" => {
-                std::fs::write(root.join("package.yag"), &src)
-                    .map_err(|e| Failure::Msg(format!("cannot write package.yag: {e}")))?;
-                refused.get_or_insert(e);
-            }
-            Err(e) => return Err(e.into()),
+            Err(e) => e,
+        };
+        std::fs::write(root.join("package.yag"), &src)
+            .map_err(|e| Failure::Msg(format!("cannot write package.yag: {e}")))?;
+        if e.code != "E314" {
+            return Err(e.into());
         }
+        refused.get_or_insert(e);
     }
     Err(refused.map_or_else(|| Failure::Msg("no version fits".into()), Failure::from))
 }
@@ -476,6 +478,25 @@ mod tests {
         let lock = std::fs::read_to_string(dir.join("yan.lock")).unwrap();
         assert!(lock.contains("name = \"@a/b\"\nversion = \"1.2.0\""));
         assert!(lock.contains("name = \"@a/c\"\nversion = \"1.0.0\""));
+    }
+
+    #[test]
+    fn a_failed_add_leaves_the_manifest_as_it_was() {
+        let dir = world("failed-add");
+        let d = dir.join("index/@a/b/@v");
+        let body = info("1.2.0", "2020-02-01T00:00:00Z", "pub", "");
+        put_info(
+            &d,
+            "1.2.0",
+            body.replacen('{', "{\"ffi\":[\"ffi/x.yn\"],", 1),
+        );
+        let before = std::fs::read_to_string(dir.join("package.yag")).unwrap();
+        assert!(add(&dir, "@a/b", registry::now(), Caller::Human).is_err());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("package.yag")).unwrap(),
+            before
+        );
+        assert!(!dir.join("yan.lock").exists());
     }
 
     #[test]

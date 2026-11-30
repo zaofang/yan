@@ -1,6 +1,9 @@
 //! Which instance of an impl with type parameters a method call needs (10.2, RFC 0114). A trait
 //! method dispatches on the type of its first argument, so the pass follows the declared types
 //! of locals and of what patterns bind.
+//!
+//! A method with type parameters of its own is instantiated apart from its impl, at the impl's
+//! receiver's type arguments followed by the call's: `inst fn Pair.join[Tag, Other]`.
 
 use std::collections::HashMap;
 
@@ -14,6 +17,8 @@ pub(crate) struct Table<'a> {
     m: &'a Module,
     /// Each generic impl, by item index.
     impls: Vec<(usize, &'a Impl)>,
+    /// Each impl with a generic method, by item index.
+    generic_methods: Vec<(usize, &'a Impl)>,
 }
 
 impl<'a> Table<'a> {
@@ -27,7 +32,20 @@ impl<'a> Table<'a> {
                 _ => None,
             })
             .collect();
-        Table { m, impls }
+        let generic_methods = m
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(k, it)| match &it.kind {
+                ItemKind::Impl(i) if i.fns.iter().any(|f| !f.tparams.is_empty()) => Some((k, i)),
+                _ => None,
+            })
+            .collect();
+        Table {
+            m,
+            impls,
+            generic_methods,
+        }
     }
 
     /// The impl instance the call `c` dispatches to, if a generic impl gives its receiver the
@@ -60,10 +78,87 @@ impl<'a> Table<'a> {
             subst::matches(&i.for_ty, t, &i.tparams, &mut env).then(|| Found {
                 def,
                 args: i.tparams.iter().map(|p| env[&p.name].clone()).collect(),
+                method: None,
                 at: c.span,
                 specs: Vec::new(),
             })
         }))
+    }
+
+    /// The instance of a generic method the call `c` dispatches to. The call is renamed to the
+    /// instance: `join[U](p, x)` on a `Pair[Tag]` is `Pair.join[Tag, U](p, x)`.
+    pub(crate) fn method_instance(
+        &self,
+        c: &mut Call,
+        locals: &HashMap<Name, Type>,
+    ) -> Result<Option<Found>, Error> {
+        let (qualifier, m) = match c.path.as_slice() {
+            [m] => (None, m),
+            [q @ .., m] => (Some(q), m),
+            [] => return Ok(None),
+        };
+        let method = |i: &Impl| {
+            i.fns
+                .iter()
+                .position(|f| f.path == [m.as_str()] && !f.tparams.is_empty())
+        };
+        let mut with = self
+            .generic_methods
+            .iter()
+            .filter_map(|&(def, i)| Some((def, i, method(i)?)))
+            .peekable();
+        if c.targs.is_empty() || with.peek().is_none() {
+            return Ok(None);
+        }
+        let t = match c.args.first() {
+            Some(Arg::Value(_, Atom::Name(recv, _), _)) => locals.get(recv),
+            _ => None,
+        };
+        let Some(t) = t else {
+            return match qualifier {
+                // A qualified name whose first argument has no declared type is a function of
+                // another module.
+                Some(_) => Ok(None),
+                None => Err(Error::Unsupported(format!(
+                    "a call of the generic method `{m}` on a receiver whose type is not declared where it is instantiated"
+                ))),
+            };
+        };
+        let Some((path, of_type)) = instance_name(t, m) else {
+            return match qualifier {
+                Some(_) => Ok(None),
+                None => Err(Error::Unsupported(format!(
+                    "a generic method of an impl for `{}`",
+                    yan_core::type_text(t)
+                ))),
+            };
+        };
+        // A qualified call already carries its receiver type's arguments.
+        let own = match qualifier {
+            Some(_) if path != c.path || c.targs.len() < of_type.len() => return Ok(None),
+            Some(_) => c.targs[of_type.len()..].to_vec(),
+            None => c.targs.clone(),
+        };
+        let found = with.find_map(|(def, i, k)| {
+            let mut env = subst::Env::new();
+            subst::matches(&i.for_ty, t, &i.tparams, &mut env).then(|| Found {
+                def,
+                args: i
+                    .tparams
+                    .iter()
+                    .map(|p| env[&p.name].clone())
+                    .chain(own.iter().cloned())
+                    .collect(),
+                method: Some(k),
+                at: c.span,
+                specs: Vec::new(),
+            })
+        });
+        if found.is_some() {
+            c.path = path;
+            c.targs = of_type.into_iter().chain(own).collect();
+        }
+        Ok(found)
     }
 
     /// Gives each name `p` binds its type when the matched value has type `t`.
@@ -72,4 +167,12 @@ impl<'a> Table<'a> {
             locals.insert(n.clone(), t.clone());
         });
     }
+}
+
+/// The path of the instances of method `m` of the type `t`, and the arguments `t` gives them
+/// ahead of the method's own. `None` for a type with no name.
+pub(crate) fn instance_name(t: &Type, m: &str) -> Option<(Path, Vec<TArg>)> {
+    let Type::Named(n) = t else { return None };
+    let path = n.path.iter().cloned().chain([m.to_owned()]).collect();
+    Some((path, n.args.clone()))
 }

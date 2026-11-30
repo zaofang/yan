@@ -6,8 +6,10 @@
 //! name shapes and joined lines exactly. Unlike the recognizer it refuses the mixes that need
 //! parentheses (E101). Like it, it treats an f-string as one token.
 
-use crate::grammar::{Contract, grammar_without_mixes, token_class};
-use crate::lexer::{OPS, OpenStr, Prefix, Resume, Tail, Tok, Token, forbidden, lex_prefix};
+use crate::grammar::{Contract, decoding_grammar, interpolation_grammar, token_class};
+use crate::lexer::{
+    FPart, OPS, OpenStr, Prefix, Resume, Tail, Tok, Token, forbidden, interpolation_end, lex_prefix,
+};
 use crate::parser::AUGOPS;
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -23,7 +25,12 @@ const MAX_WORD: usize = 64;
 
 pub struct Decoder {
     table: Table,
+    /// For the expression of each f-string interpolation.
+    interpolation: Table,
     strict: bool,
+    /// The grammar's literals, sorted, and each one's index.
+    names: Vec<String>,
+    lits: Map<String, u16>,
 }
 
 /// What a viable text allows at its end.
@@ -42,31 +49,25 @@ impl Decoder {
     /// four-space indents, no tabs, at most two spaces between tokens, at most two blank lines,
     /// double-quoted strings and names of at most `MAX_WORD` characters.
     pub fn new(strict: bool) -> Decoder {
+        let table = decoding_grammar().table();
+        let mut names: Vec<String> = table.literals().into_iter().map(str::to_owned).collect();
+        names.sort_unstable();
+        let lits = names
+            .iter()
+            .enumerate()
+            .map(|(i, l)| (l.clone(), i as u16))
+            .collect();
         Decoder {
-            table: grammar_without_mixes().table(),
+            table,
+            interpolation: interpolation_grammar().table(),
             strict,
+            names,
+            lits,
         }
     }
 
     pub fn start(&self) -> State<'_> {
-        let mut names: Vec<&str> = self.table.literals().into_iter().collect();
-        names.sort_unstable();
-        State {
-            strict: self.strict,
-            lits: names
-                .iter()
-                .enumerate()
-                .map(|(i, l)| (*l, i as u16))
-                .collect(),
-            names,
-            chart: self.table.chart(),
-            base: 0,
-            pushed: Vec::new(),
-            cache: Map::default(),
-            resume: Resume::default(),
-            contract: Contract::new(),
-            tail: String::new(),
-        }
+        State::new(self, &self.table, false)
     }
 }
 
@@ -100,12 +101,17 @@ impl Hasher for Fx {
 
 type Map<K, V> = HashMap<K, V, BuildHasherDefault<Fx>>;
 
-/// A viable prefix of a module.
+/// A viable prefix of a module, or of an interpolation's expression.
 pub struct State<'a> {
+    decoder: &'a Decoder,
     strict: bool,
-    /// The grammar's literals, by index.
-    lits: Map<&'a str, u16>,
-    names: Vec<&'a str>,
+    /// Inside an interpolation, where canonical strings are single-quoted.
+    inner: bool,
+    /// Interpolations checked, by text and whether it is whole.
+    interpolations: Map<(String, bool), bool>,
+    /// The open interpolation at the end of the text, and its expression so far, so that a mask
+    /// inside it probes each entry from there.
+    open: Option<(String, Box<State<'a>>)>,
     /// Holds the settled tokens, then the run in `pushed`.
     chart: Chart<'a>,
     base: usize,
@@ -242,6 +248,105 @@ fn layout(t: Term) -> Class {
 }
 
 impl<'a> State<'a> {
+    fn new(decoder: &'a Decoder, table: &'a Table, inner: bool) -> State<'a> {
+        State {
+            decoder,
+            strict: decoder.strict,
+            inner,
+            interpolations: Map::default(),
+            open: None,
+            chart: table.chart(),
+            base: 0,
+            pushed: Vec::new(),
+            cache: Map::default(),
+            resume: Resume::default(),
+            contract: Contract::new(),
+            tail: String::new(),
+        }
+    }
+
+    /// Whether `src` starts, or when `whole` is, the expression of an f-string interpolation.
+    /// Canonical text has no space at either end of it.
+    fn interpolation(&mut self, src: &str, whole: bool) -> bool {
+        let src = if self.strict { src } else { src.trim_start() };
+        if self.strict && whole && src.ends_with(char::is_whitespace) {
+            return false;
+        }
+        if src.is_empty() {
+            return !whole;
+        }
+        if let Some((base, s)) = &mut self.open
+            && let Some(rest) = src.strip_prefix(base.as_str())
+        {
+            return s.probe(rest).is_some() && (!whole || s.complete_after(rest));
+        }
+        let key = (src.to_owned(), whole);
+        if let Some(ok) = self.interpolations.get(&key) {
+            return *ok;
+        }
+        let d = self.decoder;
+        let mut s = State::new(d, &d.interpolation, true);
+        let ok = if whole {
+            s.advance(src).is_some() && s.complete()
+        } else {
+            s.probe(src).is_some()
+        };
+        self.interpolations.insert(key, ok);
+        ok
+    }
+
+    /// Keeps `open` at the interpolation the text ends in, if any.
+    fn follow_interpolation(&mut self, p: &Prefix) {
+        let src = match &p.tail {
+            Tail::Str(s) if s.prefix.contains(['f', 't']) => {
+                let body = &self.tail[s.start + s.prefix.len() + if s.triple { 3 } else { 1 }..];
+                open_interpolation(body)
+            }
+            _ => None,
+        };
+        let Some(src) = src.map(|t| if self.strict { t } else { t.trim_start() }) else {
+            self.open = None;
+            return;
+        };
+        if let Some((base, s)) = &mut self.open
+            && let Some(rest) = src.strip_prefix(base.as_str())
+        {
+            if s.advance(rest).is_some() {
+                base.push_str(rest);
+            }
+            return;
+        }
+        let d = self.decoder;
+        let mut s = Box::new(State::new(d, &d.interpolation, true));
+        if s.advance(src).is_some() {
+            self.open = Some((src.to_owned(), s));
+        } else {
+            self.open = None;
+        }
+    }
+
+    /// Whether the interpolations of an f-string body so far start expressions, and those whose
+    /// expression has ended are expressions.
+    fn fstring_body(&mut self, body: &str) -> bool {
+        let b = body.as_bytes();
+        let mut k = 0;
+        while k < b.len() {
+            if b[k..].starts_with(b"{{") || b[k..].starts_with(b"}}") {
+                k += 2;
+            } else if b[k] == b'{' {
+                let (end, colon) = interpolation_end(b, k + 1);
+                let src = &body[k + 1..colon.unwrap_or(end)];
+                if !self.interpolation(src, end < b.len() || colon.is_some()) {
+                    return false;
+                }
+                k = end + 1;
+            } else {
+                k += 1;
+            }
+        }
+        true
+    }
+
     fn classify(&self, toks: &[Token], settled: bool) -> Vec<Class> {
         let mut c = self.contract;
         let one = |(i, t): (usize, &Token)| {
@@ -266,14 +371,14 @@ impl<'a> State<'a> {
             }
         }
         Class {
-            lit: lit.and_then(|l| self.lits.get(l).copied()),
+            lit: lit.and_then(|l| self.decoder.lits.get(l).copied()),
             terms,
         }
     }
 
     fn tk(&self, c: &Class) -> Tk {
         Tk {
-            lit: c.lit.map(|i| self.names[usize::from(i)].to_owned()),
+            lit: c.lit.map(|i| self.decoder.names[usize::from(i)].clone()),
             terms: c.terms.into_iter().flatten().collect(),
         }
     }
@@ -320,8 +425,26 @@ impl<'a> State<'a> {
     pub fn probe(&mut self, text: &str) -> Option<Probe> {
         let buf = [self.tail.as_str(), text].concat();
         let p = lex_prefix(&buf, &self.resume, false);
-        if p.error || self.strict && (p.loose || !tidy(&buf, &p)) {
+        if p.error || self.strict && (p.loose || p.single && !self.inner || !tidy(&buf, &p)) {
             return None;
+        }
+        let fstrings: Vec<(String, bool)> = p
+            .tokens
+            .iter()
+            .filter_map(|t| match &t.tok {
+                Tok::FStr { parts, .. } => Some(parts),
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|part| match part {
+                FPart::Expr { src, closed, .. } => Some((src.clone(), *closed)),
+                FPart::Lit(_) => None,
+            })
+            .collect();
+        for (src, closed) in fstrings {
+            if !closed || !self.interpolation(&src, true) {
+                return None;
+            }
         }
         let toks = self.classify(&p.tokens, false);
         let n = toks.len();
@@ -448,16 +571,17 @@ impl<'a> State<'a> {
     }
 
     fn takes_str(&self, prefix: &str, quote: char, s: &Summary) -> bool {
-        (!self.strict || quote == '"' || prefix == "c")
+        (!self.strict || self.inner || quote == '"' || prefix == "c")
             && str_terms(prefix, quote).iter().any(|t| s.expects(*t))
     }
 
-    fn open_str(&self, buf: &str, open: &OpenStr, s: &Summary) -> bool {
+    fn open_str(&mut self, buf: &str, open: &OpenStr, s: &Summary) -> bool {
         let body = &buf[open.start + open.prefix.len() + if open.triple { 3 } else { 1 }..];
         let nul = ["\\0", "\\x00", "\\u{0}"].iter().any(|z| body.contains(z));
         let inside = match (open.prefix.as_str(), open.quote) {
             ("c", '\'') => char_prefix(body),
             ("c", _) => !nul,
+            (p, _) if p.contains(['f', 't']) => self.fstring_body(body),
             _ => true,
         };
         inside && self.takes_str(&open.prefix, open.quote, s)
@@ -489,7 +613,13 @@ impl<'a> State<'a> {
 
     /// Whether the text so far is a whole module.
     pub fn complete(&mut self) -> bool {
-        let p = lex_prefix(&self.tail, &self.resume, false);
+        self.complete_after("")
+    }
+
+    /// Whether the text so far followed by `text` is a whole module.
+    fn complete_after(&mut self, text: &str) -> bool {
+        let buf = [self.tail.as_str(), text].concat();
+        let p = lex_prefix(&buf, &self.resume, false);
         if p.error
             || p.depth > 0
             || matches!(p.tail, Tail::Str(_))
@@ -514,11 +644,25 @@ impl<'a> State<'a> {
     fn mask_after(&mut self, vocab: &Vocab, pending: &[u8]) -> Vec<bool> {
         // Inside a comment or a string, an entry that cannot end it continues it.
         let p = lex_prefix(&self.tail, &self.resume, false);
+        self.follow_interpolation(&p);
         let inert: Box<dyn Fn(&str) -> bool> = match p.tail {
             Tail::Comment => Box::new(|t| !t.contains(|c| c == '\n' || forbidden(c))),
-            Tail::Str(s) if !(s.prefix == "c" && s.quote == '\'') => Box::new(move |t| {
-                !t.contains(|c| c == s.quote || c == '\\' || c == '\n' && !s.triple)
-            }),
+            Tail::Str(s) if !(s.prefix == "c" && s.quote == '\'') => {
+                // In an f-string, braces start or end an interpolation, and inside one every entry
+                // is probed.
+                let body = &self.tail[s.start + s.prefix.len() + if s.triple { 3 } else { 1 }..];
+                let fstring = s.prefix.contains(['f', 't']);
+                let literal = !fstring || in_literal(body);
+                Box::new(move |t| {
+                    literal
+                        && !t.contains(|c| {
+                            c == s.quote
+                                || c == '\\'
+                                || c == '\n' && !s.triple
+                                || fstring && (c == '{' || c == '}')
+                        })
+                })
+            }
             _ => Box::new(|_| false),
         };
         // Every start of a viable text is viable, so an entry is out when its first character is, or
@@ -545,6 +689,42 @@ impl<'a> State<'a> {
         }
         out
     }
+}
+
+/// The expression so far of the interpolation an f-string body so far ends in, before any format
+/// spec.
+fn open_interpolation(body: &str) -> Option<&str> {
+    let b = body.as_bytes();
+    let mut k = 0;
+    while k < b.len() {
+        match b[k] {
+            b'{' | b'}' if b.get(k + 1) == Some(&b[k]) => k += 2,
+            b'{' => {
+                let (end, colon) = interpolation_end(b, k + 1);
+                if end >= b.len() && colon.is_none() {
+                    return Some(&body[k + 1..]);
+                }
+                k = end + 1;
+            }
+            _ => k += 1,
+        }
+    }
+    None
+}
+
+/// Whether an f-string body so far ends outside its interpolations, and not after a `{` or `}` that
+/// the next character may double.
+fn in_literal(body: &str) -> bool {
+    let b = body.as_bytes();
+    let mut k = 0;
+    while k < b.len() {
+        match b[k] {
+            b'{' | b'}' if b.get(k + 1) == Some(&b[k]) => k += 2,
+            b'{' => k = interpolation_end(b, k + 1).0 + 1,
+            _ => k += 1,
+        }
+    }
+    k == b.len() && !body.ends_with(['{', '}'])
 }
 
 /// `bytes` as text for a probe: its whole characters, then, when the last one is cut short, a
@@ -788,6 +968,14 @@ mod tests {
         run(d, src) == Ok(true)
     }
 
+    /// Whether the strict parser reports no error.
+    fn parses(src: &str) -> bool {
+        crate::parse("t.yag", src, true)
+            .1
+            .iter()
+            .all(|d| d.severity != yan_diag::Severity::Error)
+    }
+
     /// Whether the parser finds a mix that needs parentheses (E101).
     fn mixes(src: &str) -> bool {
         crate::parse("t.yag", src, true)
@@ -896,6 +1084,42 @@ mod tests {
     }
 
     /// Random expressions over every operator: the mask takes one exactly when the parser does.
+    /// Every parameter list and class pattern of up to four items: the mask takes one exactly when
+    /// the parser accepts its order (R428).
+    #[test]
+    fn orders_agree_with_the_parser() {
+        let d = Decoder::new(true);
+        let mut differ = Vec::new();
+        let mut lists = |items: &[&str], shape: &dyn Fn(&str) -> String| {
+            let mut n = 0;
+            for len in 0..=4 {
+                for mut k in 0..items.len().pow(len) {
+                    let mut list = Vec::new();
+                    for i in 0..len {
+                        list.push(items[k % items.len()].replace('#', &i.to_string()));
+                        k /= items.len();
+                    }
+                    let src = shape(&list.join(", "));
+                    n += usize::from(parses(&src));
+                    if accepts(&d, &src) != parses(&src) {
+                        differ.push(src);
+                    }
+                }
+            }
+            n
+        };
+        let params = |l: &str| format!("def f({l}) -> int:\n    return 0\n");
+        let taken = lists(&["a#: int", "/", "**k#: int"], &params);
+        let pattern = |l: &str| {
+            format!(
+                "def f(p: int) -> int:\n    match p:\n        case P({l}):\n            return 1\n    return 0\n"
+            )
+        };
+        let matched = lists(&["#", "y#=_"], &pattern);
+        assert!(taken > 20 && matched > 10, "{taken} {matched}");
+        assert!(differ.is_empty(), "{differ:#?}");
+    }
+
     #[test]
     fn mixes_agree_with_the_parser() {
         const OPS: [&str; 20] = [
@@ -948,6 +1172,89 @@ mod tests {
             "{} differ:\n{}",
             differ.len(),
             differ[..differ.len().min(20)].join("\n")
+        );
+    }
+
+    #[test]
+    fn interpolations_are_expressions() {
+        let d = Decoder::new(true);
+        let stops = |src: &str| run(&d, src).map_err(|i| src[i..].to_owned());
+        let takes = |e: &str| stops(&format!("y: str = {e}\n"));
+        for e in [
+            r#"f"{x + 1} and {d['k']:>10} {{x}}""#,
+            r#"t"{f(x, y)}{x.y}""#,
+            r#"f"{f'{x}'}""#,
+            r#"f"{[x for x in xs]}""#,
+        ] {
+            assert_eq!(takes(e), Ok(true), "{e}");
+        }
+        // Refused where the parser refuses, and where canonical text differs.
+        for (e, rest) in [
+            (r#"f"{x +}""#, "}\"\n"),
+            (r#"f"{x )}""#, ")}\"\n"),
+            (r#"f"{a and b or c}""#, "or c}\"\n"),
+            (r#"f"{}""#, "}\"\n"),
+            (r#"f"{x""#, "\"\n"),
+            (r#"f"{ x}""#, " x}\"\n"),
+            (r#"f"{x }""#, "}\"\n"),
+            (r#"f"{d["k"]}""#, "\"k\"]}\"\n"),
+        ] {
+            assert_eq!(takes(e), Err(rest.into()), "{e}");
+        }
+        // The loose mask takes what the parser takes.
+        let loose = Decoder::new(false);
+        for (e, ok) in [
+            (r#"f"{ x }""#, true),
+            (r#"f"{x +}""#, false),
+            (r#"f"{x""#, false),
+        ] {
+            let src = format!("y: str = {e}\n");
+            assert_eq!(accepts(&loose, &src), ok, "{e}");
+            assert_eq!(parses(&src), ok || e.ends_with("{x\""), "{e}");
+        }
+    }
+
+    /// Random interpolations: the mask takes one exactly when the parser does.
+    #[test]
+    fn interpolations_agree_with_the_parser() {
+        const PARTS: [&str; 16] = [
+            "x", "1", " ", "+", "-", "*", "(", ")", "[", "]", ",", ".y", "and", "or", "'a'", ":",
+        ];
+        let d = Decoder::new(false);
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let mut rand = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed as usize % n
+        };
+        let (mut taken, mut differ) = (0, Vec::new());
+        for _ in 0..6000 {
+            let e: Vec<&str> = (0..1 + rand(5)).map(|_| PARTS[rand(PARTS.len())]).collect();
+            let src = format!("y: str = f\"<{}>\"\n", e.join(" ")).replace(['<', '>'], "");
+            let src = src.replacen("f\"", "f\"{", 1).replacen("\"\n", "}\"\n", 1);
+            if src.replace(" ", "").contains("()") {
+                continue; // `()` is a tuple to the parser and not to 13.2
+            }
+            // The parser takes an interpolation the string ends inside of (#2284).
+            let closed = crate::lexer::lex(&src).tokens.iter().all(|t| match &t.tok {
+                Tok::FStr { parts, .. } => parts
+                    .iter()
+                    .all(|p| !matches!(p, FPart::Expr { closed: false, .. })),
+                _ => true,
+            });
+            let want = parses(&src) && closed;
+            taken += usize::from(want);
+            if accepts(&d, &src) != want {
+                differ.push(format!("parser {want}: {src}"));
+            }
+        }
+        assert!(taken > 150, "{taken} taken");
+        assert!(
+            differ.is_empty(),
+            "{} differ:\n{}",
+            differ.len(),
+            differ[..differ.len().min(20)].join("")
         );
     }
 

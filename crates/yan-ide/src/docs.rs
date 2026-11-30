@@ -6,7 +6,7 @@ use yan_db::{Db, Front, SourceFile};
 use yan_hir as h;
 
 /// Bumped on any change to the JSON shape (R312).
-pub const SCHEMA: u32 = 2;
+pub const SCHEMA: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ModuleDocs {
@@ -32,7 +32,22 @@ pub struct ItemDocs {
     pub uses: Option<Vec<String>>,
     /// The types of a function's `fail` clause.
     pub fails: Vec<String>,
+    /// The item's `@deprecated`, `@since`, `@non_exhaustive` and `@layout` lines (R314 facts).
+    pub facts: Vec<String>,
+    /// What an impl implements, for the relations of its trait and its type (R314).
+    #[serde(rename = "impl")]
+    pub impl_of: Option<ImplOf>,
     pub doc: Option<Doc>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ImplOf {
+    /// The trait's path as written.
+    #[serde(rename = "trait")]
+    pub trait_: String,
+    /// The implementing type in Yan Agent spelling.
+    #[serde(rename = "for")]
+    pub for_ty: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -122,6 +137,22 @@ fn item(it: &h::Item) -> Option<ItemDocs> {
         ),
         _ => (None, Vec::new()),
     };
+    let facts = printed
+        .lines()
+        .take_while(|l| l.starts_with('@'))
+        .filter(|l| {
+            let name = l[1..].split(['(', ' ']).next().unwrap_or("");
+            FACTS.contains(&name)
+        })
+        .map(str::to_owned)
+        .collect();
+    let impl_of = match &it.kind {
+        K::Impl(i) => Some(ImplOf {
+            trait_: i.trait_.join("."),
+            for_ty: yan_yag::print_type(&i.for_ty),
+        }),
+        _ => None,
+    };
     Some(ItemDocs {
         name: it.kind.name().to_owned(),
         kind,
@@ -131,9 +162,14 @@ fn item(it: &h::Item) -> Option<ItemDocs> {
         contracts,
         uses,
         fails,
+        facts,
+        impl_of,
         doc: crate::item_doc(it).map(|d| h::doc::parse(d).into()),
     })
 }
+
+/// Decorators shown as facts on an item page (R314).
+const FACTS: [&str; 4] = ["deprecated", "since", "non_exhaustive", "layout"];
 
 /// `it` without body statements: the header is all the index prints, and a Yan body may hold
 /// statements Yan Agent cannot spell.

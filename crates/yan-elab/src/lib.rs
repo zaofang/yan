@@ -127,7 +127,7 @@ pub(crate) fn refuse<T>(code: &'static str, message: impl Into<String>) -> R<T> 
 
 /// E017 for a construct this toolchain does not support yet (R649).
 pub fn unsupported_message(what: &str) -> String {
-    format!("{what}: not supported by this toolchain yet")
+    yan_diag::message("E017.unsupported", &[("what", what)])
 }
 
 pub(crate) struct Field {
@@ -267,8 +267,8 @@ pub(crate) struct P {
 
 #[derive(Clone)]
 pub(crate) struct Sig {
-    /// Type parameters and the traits that bound each.
-    pub tparams: Vec<(String, Vec<String>)>,
+    /// Type parameters and the bounds on each.
+    pub tparams: Vec<(String, Vec<tybounds::Bound>)>,
     pub params: Vec<P>,
     pub ret: Ty,
     pub fail: Option<Ty>,
@@ -322,7 +322,7 @@ pub(crate) struct Globals {
     /// The type parameters of each generic sum or record; its field types mention them as `Ty::Param`.
     pub type_params: HashMap<String, Vec<String>>,
     /// The traits that bound each of those parameters, by position, for a type with a bound.
-    pub type_bounds: HashMap<String, Vec<Vec<String>>>,
+    pub type_bounds: HashMap<String, Vec<Vec<tybounds::Bound>>>,
     /// The positions of the `Nat` value parameters of a generic sum or record that has one.
     pub value_params: HashMap<String, Vec<bool>>,
     pub variant_of: HashMap<String, String>,
@@ -344,6 +344,8 @@ pub(crate) struct Globals {
     /// Functions with a stage-0 (`Nat`) parameter, and its name: lowered per instance (10.4).
     pub templates: HashMap<String, (j::FuncDef, String)>,
     pub instances: RefCell<HashMap<String, Sig>>,
+    /// The template parameter being instantiated and its value: a type argument naming it is that `Nat`.
+    pub nat_binding: RefCell<Option<(String, String)>>,
     /// The instances lowered so far.
     pub generated: RefCell<Vec<y::Item>>,
     /// Extern functions: whether each is `safe` and variadic (12.1).
@@ -361,7 +363,7 @@ pub(crate) struct Globals {
     /// The traits with a `derived` block (RFC 0106).
     pub derived_blocks: HashSet<String>,
     /// The supertraits each trait lists, in written order (RFC 0112).
-    pub supers: HashMap<String, Vec<String>>,
+    pub supers: HashMap<String, Vec<tybounds::Bound>>,
     /// Functions marked `@deprecated`, for W815; a method is `Type.method` (RFC 0111).
     pub deprecated: HashSet<String>,
     /// Capability traits marked `@output_only` (7.6, E316).
@@ -381,8 +383,11 @@ pub(crate) struct Globals {
     pub tested: HashSet<String>,
     /// Each trait's methods, with `Self` as a type parameter.
     pub traits: HashMap<String, Vec<(String, Sig)>>,
-    /// `(trait, type)` for each `impl`, the type as written in Yan Agent.
-    pub impls: HashSet<(String, String)>,
+    /// The type parameters of each trait of the module (10.2, RFC 0126).
+    pub trait_params: HashMap<String, Vec<String>>,
+    /// `(trait, type)` for each `impl`, the type as written in Yan Agent, to the trait's
+    /// arguments there.
+    pub impls: HashMap<(String, String), Vec<Ty>>,
     /// `(type, method)` to the method's signature, from every `impl`.
     pub methods: HashMap<(String, String), Sig>,
     /// The impls with type parameters (10.2, RFC 0114).
@@ -437,6 +442,9 @@ pub(crate) struct Cx<'s> {
     pub(crate) derive_sites: HashSet<derived::Site>,
     /// Where each method of the impl being lowered put its diagnostics, in order (RFC 0125).
     pub(crate) method_ranges: Vec<std::ops::Range<usize>>,
+    /// Each `@expect` on a method of a `derived` block: the trait, the code, and how many produced
+    /// impls it suppressed a diagnostic in (RFC 0127).
+    pub(crate) derived_expects: std::collections::BTreeMap<Span, (String, String, usize)>,
     /// The one whose impl is being elaborated.
     pub(crate) site: Option<derived::Site>,
     /// The field type annotations that a `derived` impl's diagnostics were moved to (R1184).
@@ -715,6 +723,18 @@ impl Globals {
                 let mut a = Vec::new();
                 for (k, arg) in args.iter().enumerate() {
                     match arg {
+                        j::TArg::Type(j::Type::Named { path, args })
+                            if path.len() == 1
+                                && args.is_empty()
+                                && self
+                                    .nat_binding
+                                    .borrow()
+                                    .as_ref()
+                                    .is_some_and(|(n, _)| n == &path[0]) =>
+                        {
+                            let v = self.nat_binding.borrow().clone().expect("matched").1;
+                            a.push(Ty::Nat(v));
+                        }
                         j::TArg::Type(t) => a.push(self.ty(t, cx, span)?),
                         // `Result[T, A | B]` is the reified form of `T fail A | B` (RFC 0108).
                         j::TArg::Text(u) if *path == ["Result"] && k == 1 && args.len() == 2 => {
@@ -745,7 +765,13 @@ impl Globals {
                 {
                     name = last.clone();
                 }
-                if let Some(t) = ty::builtin(&name, &a) {
+                // A type the module declares hides a std type of the same name (17.2).
+                let declared = self.type_params.contains_key(&name)
+                    || self.records.contains_key(&name)
+                    || self.sums.contains_key(&name);
+                if !(declared && ty::collection(&name).is_some())
+                    && let Some(t) = ty::builtin(&name, &a)
+                {
                     return Ok(t);
                 }
                 match (name.as_str(), a.as_slice()) {
@@ -835,7 +861,7 @@ impl Globals {
                             "",
                             yan_diag::message(
                                 "E200.find_type",
-                                &[("n", n), ("chan_names", chan_names::CHANNEL_HINT)],
+                                &[("n", n), ("chan_names", &chan_names::channel_hint())],
                             ),
                         );
                         Ty::Err
@@ -930,6 +956,7 @@ pub fn elaborate_pkg(
         field_sites: Default::default(),
         derive_sites: Default::default(),
         method_ranges: Vec::new(),
+        derived_expects: Default::default(),
         site: None,
         std: false,
     };
@@ -1219,6 +1246,7 @@ pub fn elaborate_pkg(
         }
     }
     cx.ffi = module_ffi;
+    derived::unmet_expects(&mut cx);
     profile::check(&m.items, profile.as_deref(), &mut cx);
     exports::duplicates(&m.items, &mut cx);
     exports::library_error(&m.items, &mut cx);
@@ -1291,6 +1319,22 @@ pub fn elaborate_pkg(
 }
 
 fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
+    // A bound may name a trait declared after it.
+    for it in &m.items {
+        if let j::ItemKind::Trait(t) = &it.kind {
+            let ps = plain_tparams(
+                &t.tparams,
+                Some(&yan_diag::message("elab.value_parameter_trait", &[])),
+            )
+            .map_err(|u| u.at(it.span))?;
+            if ps.iter().any(|(_, bs)| !bs.is_empty()) {
+                return unsupported(yan_diag::message("E017.trait_parameter_bounds", &[]))
+                    .map_err(|u| u.at(it.span));
+            }
+            g.trait_params
+                .insert(t.name.clone(), ps.into_iter().map(|(n, _)| n).collect());
+        }
+    }
     for it in &m.items {
         if decorators::derives(it, "Wire") {
             g.wires.insert(it.kind.name().to_owned());
@@ -1315,7 +1359,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     g.sums.insert(t.name.clone(), Vec::new());
                     g.declare_layout(&t.name, it);
                     if !t.tparams.is_empty() {
-                        let ps = tparams(&t.tparams, None).map_err(|u| u.at(it.span))?;
+                        let ps = plain_tparams(&t.tparams, None).map_err(|u| u.at(it.span))?;
                         g.declare_tparams(&t.name, ps, value_kinds(&t.tparams));
                     }
                 }
@@ -1330,7 +1374,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             j::ItemKind::Record(c) => {
                 g.records.insert(c.name.clone(), Vec::new());
                 if !c.tparams.is_empty() {
-                    let ps = tparams(&c.tparams, None).map_err(|u| u.at(it.span))?;
+                    let ps = plain_tparams(&c.tparams, None).map_err(|u| u.at(it.span))?;
                     g.declare_tparams(&c.name, ps, value_kinds(&c.tparams));
                 }
                 g.declare_layout(&c.name, it);
@@ -1602,15 +1646,18 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             }
             j::ItemKind::Extern(x) => ffi::collect(g, x, it.span, cx)?,
             j::ItemKind::Trait(t) => {
-                if !t.tparams.is_empty() {
+                if !t.tparams.is_empty() && t.derived.is_some() {
                     return unsupported(yan_diag::message("E017.generic_traits", &[]));
                 }
                 *g.scope.borrow_mut() = vec!["Self".into()];
+                g.scope.borrow_mut().extend(g.trait_params[&t.name].clone());
                 let mut ms = Vec::new();
                 for (_, f) in &t.sigs {
                     ms.push((f.name.clone(), sig(g, f, cx)?));
                 }
+                let declared = supers::declare(g, t, it.span, cx);
                 g.scope.borrow_mut().clear();
+                declared?;
                 if it.decorators.iter().any(|d| d.path == ["output_only"]) {
                     g.output_only.insert(t.name.clone());
                 }
@@ -1618,7 +1665,6 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     g.derived_blocks.insert(t.name.clone());
                 }
                 g.traits.insert(t.name.clone(), ms);
-                supers::declare(g, t);
             }
             _ => {}
         }
@@ -1672,19 +1718,37 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             if reported_std_impl(g, i) {
                 continue;
             }
-            let (Some(tr), true) = (impl_trait(i), i.args.is_empty()) else {
+            let Some(tr) = impl_trait(i) else {
                 return unsupported(yan_diag::message("E017.generic_impls", &[]));
             };
+            let args = trait_args(g, &tr, &i.args, "E017.generic_impls", it.span, cx)?;
             let for_ty = g.ty(&i.for_ty, cx, it.span)?;
             let key = for_ty.to_string();
+            // Overlap is of the for-type and the trait's arguments together (R1229).
+            let head = if args.is_empty() {
+                for_ty.clone()
+            } else {
+                Ty::Tuple([for_ty.clone()].into_iter().chain(args.clone()).collect())
+            };
+            // A method is found by its type and name alone, so a second impl of the trait
+            // at other arguments has nowhere to put its methods yet.
+            if g.impls
+                .get(&(tr.clone(), key.clone()))
+                .is_some_and(|a| *a != args)
+            {
+                return unsupported(yan_diag::message(
+                    "E017.second_impl_arguments",
+                    &[("tr", &tr), ("key", &key)],
+                ));
+            }
             *g.self_ty.borrow_mut() = Some(for_ty);
             for (_, f) in &i.fns {
                 let s = sig(g, f, cx)?;
                 g.methods.insert((key.clone(), f.name.clone()), s);
             }
             method_attrs::declare(g, &key, &i.fns);
-            let for_ty = g.self_ty.replace(None).expect("set above");
-            if let Some(at) = genimpl::overlap(&heads, &tr, &[], &for_ty) {
+            *g.self_ty.borrow_mut() = None;
+            if let Some(at) = genimpl::overlap(&heads, &tr, &[], &head) {
                 cx.err(
                     "E220",
                     it.span,
@@ -1693,9 +1757,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 );
                 cx.label(at, &yan_diag::message("E220.label_first_implemented", &[]));
             } else {
-                g.impls.insert((tr.clone(), key));
+                g.impls.insert((tr.clone(), key), args);
             }
-            heads.push((tr, Vec::new(), for_ty, it.span));
+            heads.push((tr, Vec::new(), head, it.span));
         }
     }
     supers::check(g, m, cx)
@@ -1751,8 +1815,76 @@ fn impl_trait(i: &j::Impl) -> Option<String> {
     }
 }
 
-/// Type parameters with the traits that bound each; `value` names the refused value parameter.
-fn tparams(ps: &[j::TParam], value: Option<&str>) -> R<Vec<(String, Vec<String>)>> {
+/// The arguments an impl or a bound gives trait `tr`, one per parameter of the trait (RFC 0126 D1).
+/// `std` is the message for a trait with arguments that the module does not declare.
+fn trait_args(
+    g: &Globals,
+    tr: &str,
+    args: &[j::Type],
+    std: &str,
+    at: Span,
+    cx: &mut Cx,
+) -> R<Vec<Ty>> {
+    let takes = match g.trait_params.get(tr) {
+        Some(ps) => ps.len(),
+        None if args.is_empty() => 0,
+        None => return unsupported(yan_diag::message(std, &[])),
+    };
+    if takes != args.len() {
+        return refuse(
+            "E343",
+            yan_diag::message(
+                "E343",
+                &[
+                    ("tr", tr),
+                    ("given", &args.len().to_string()),
+                    ("takes", &takes.to_string()),
+                ],
+            ),
+        )
+        .map_err(|e| e.at(at));
+    }
+    args.iter().map(|a| g.ty(a, cx, at)).collect()
+}
+
+/// The type parameters of a function or an impl with the bounds on each, brought into scope so
+/// that a bound's arguments may name them; `value` names the refused value parameter.
+fn tparams(
+    g: &Globals,
+    ps: &[j::TParam],
+    value: &str,
+    at: Span,
+    cx: &mut Cx,
+) -> R<Vec<(String, Vec<tybounds::Bound>)>> {
+    let mut out = Vec::new();
+    for t in ps {
+        let j::TParam::Type { name, .. } = t else {
+            return unsupported(value);
+        };
+        g.scope.borrow_mut().push(name.clone());
+    }
+    for t in ps {
+        let j::TParam::Type { name, bounds } = t else {
+            unreachable!("refused above");
+        };
+        let mut bs = Vec::new();
+        for b in bounds {
+            let j::Bound::Path { path, args } = b else {
+                return unsupported(yan_diag::message("E017.generic_nat_bounds", &[]));
+            };
+            // A path of several names is one the linker resolved to no item.
+            let tr = path.join(".");
+            let args = trait_args(g, &tr, args, "E017.generic_nat_bounds", at, cx)?;
+            bs.push(tybounds::Bound { tr, args });
+        }
+        out.push((name.clone(), bs));
+    }
+    Ok(out)
+}
+
+/// Type parameters of a declared type with the traits that bound each; `value` names the
+/// refused value parameter.
+fn plain_tparams(ps: &[j::TParam], value: Option<&str>) -> R<Vec<(String, Vec<tybounds::Bound>)>> {
     let mut out = Vec::new();
     for t in ps {
         let (name, bounds) = match (t, value) {
@@ -1770,7 +1902,9 @@ fn tparams(ps: &[j::TParam], value: Option<&str>) -> R<Vec<(String, Vec<String>)
         for b in bounds {
             match b {
                 // A path of several names is one the linker resolved to no item.
-                j::Bound::Path { path, args } if args.is_empty() => bs.push(path.join(".")),
+                j::Bound::Path { path, args } if args.is_empty() => {
+                    bs.push(tybounds::Bound::plain(path.join(".")))
+                }
                 _ => return unsupported(yan_diag::message("E017.generic_nat_bounds", &[])),
             }
         }
@@ -1794,15 +1928,15 @@ fn value_kinds(ps: &[j::TParam]) -> Option<Vec<bool>> {
 }
 
 pub(crate) fn sig(g: &Globals, f: &j::FuncDef, cx: &mut Cx) -> R<Sig> {
-    let tparams = tparams(
-        &f.tparams,
-        Some(&yan_diag::message("elab.value_type_parameters", &[])),
-    )?;
     let outer = g.scope.borrow().len();
-    g.scope
-        .borrow_mut()
-        .extend(tparams.iter().map(|(n, _)| n.clone()));
-    let r = sig_body(g, f, tparams, cx);
+    let r = tparams(
+        g,
+        &f.tparams,
+        &yan_diag::message("elab.value_type_parameters", &[]),
+        f.name_span,
+        cx,
+    )
+    .and_then(|tparams| sig_body(g, f, tparams, cx));
     g.scope.borrow_mut().truncate(outer);
     r
 }
@@ -1810,7 +1944,7 @@ pub(crate) fn sig(g: &Globals, f: &j::FuncDef, cx: &mut Cx) -> R<Sig> {
 fn sig_body(
     g: &Globals,
     f: &j::FuncDef,
-    tparams: Vec<(String, Vec<String>)>,
+    tparams: Vec<(String, Vec<tybounds::Bound>)>,
     cx: &mut Cx,
 ) -> R<Sig> {
     let mut params = Vec::new();
@@ -2074,7 +2208,7 @@ fn core_tparams(g: &Globals, name: &str) -> Vec<y::TParam> {
                 bounds: g
                     .type_bounds
                     .get(name)
-                    .map(|bs| bs[k].iter().map(|b| vec![b.clone()]).collect())
+                    .map(|bs| bs[k].iter().map(tybounds::Bound::core).collect())
                     .unwrap_or_default(),
             }
         })
@@ -2268,8 +2402,18 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
         j::ItemKind::Trait(t) => y::ItemKind::Trait(y::Trait {
             vis: it.vis,
             path: vec![t.name.clone()],
-            tparams: Vec::new(),
-            supers: t.supers.clone(),
+            tparams: g.trait_params[&t.name]
+                .iter()
+                .map(|n| y::TParam {
+                    comptime: false,
+                    name: n.clone(),
+                    kind: y::Kind::Type,
+                    bounds: Vec::new(),
+                })
+                .collect(),
+            supers: (g.supers.get(&t.name).into_iter().flatten())
+                .map(tybounds::Bound::core)
+                .collect(),
             assoc: t.assoc.clone(),
             sigs: g.traits[&t.name]
                 .iter()
@@ -2314,10 +2458,11 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             y::ItemKind::Impl(y::Impl {
                 is_unsafe: false,
                 tparams: Vec::new(),
-                trait_: y::Named {
-                    path: vec![tr],
-                    args: Vec::new(),
-                },
+                trait_: tybounds::Bound {
+                    args: g.impls.get(&(tr.clone(), key)).cloned().unwrap_or_default(),
+                    tr,
+                }
+                .core(),
                 for_ty: for_ty.core(),
                 assoc,
                 fns: fns.into_iter().collect::<R<_>>()?,

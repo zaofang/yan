@@ -745,7 +745,7 @@ theorem wbOk_of_args (he : EnvOk c env) (hs : InScope sc env) :
       have h2 := ho.1
       split at h2
       · obtain ⟨w, hw, hwt⟩ := h2; cases hw
-        obtain ⟨u, hu, _⟩ := var_ok (st := ⟨env, #[]⟩) he hs h1.1 h1.2
+        obtain ⟨u, hu, _⟩ := var_ok (st := ⟨env, #[], 0⟩) he hs h1.1 h1.2
         obtain ⟨_, _, _, hn⟩ := he x u hu
         exact ⟨q.ty, h1.2, hwt, hn⟩
       · cases h2
@@ -854,7 +854,9 @@ theorem callSig_cases (h : c.callSig sc cl = some (t, fs)) :
     · split at h
       · rename_i g hg
         split at h
-        · rename_i ha; cases h; exact .inr (.inr ⟨g, hg, ha, rfl, rfl⟩)
+        · rename_i ha; cases h
+          simp only [Bool.and_eq_true] at ha
+          exact .inr (.inr ⟨g, hg, ha.1.1, rfl, rfl⟩)
         · cases h
       · cases h
 
@@ -894,11 +896,11 @@ theorem progOk_of_typeOk (h : m.typeOk = true) : ProgOk (Prog.ofModule m) (Shape
   refine ⟨fun x => ?_, fun x sh t hx ht => ?_, fun x sh hx => ?_, fun g f hg => ?_⟩
   · exact foldl_insert_map (key := Shape.name) (g := id) m.shapes {} {} (fun sh => sh.fields.map (·.1))
       (fun _ => rfl) (fun _ => by simp) x
-  · have := (hsh sh (mem_sh x sh hx)).1
+  · have := (hsh sh (mem_sh x sh hx)).1.1
     rw [ht] at this; simpa using this
-  · simpa using (hsh sh (mem_sh x sh hx)).2
+  · simpa using (hsh sh (mem_sh x sh hx)).1.2
   · rcases foldl_insert_mem (key := Fn.name) (val := id) m.fns {} hg with ⟨a, ha, _, rfl⟩ | h
-    · exact ⟨_, hfn a ha⟩
+    · exact ⟨_, (hfn a ha).1⟩
     · simp at h
 
 theorem mainArgs_ok (h : m.typeOk = true) (hf : (Prog.ofModule m).fns["main"]? = some f) :
@@ -1678,7 +1680,7 @@ theorem t1_simple (hcomp : s.compound = false) : MStmt p st s (simpleStmt p s st
       split at hst
       · rename_i hc; cases hst
         simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, decide_eq_true_eq] at hc
-        obtain ⟨⟨⟨hsig, hret⟩, hfails⟩, hargs⟩ := hc
+        obtain ⟨⟨⟨⟨⟨hsig, hret⟩, hfails⟩, hargs⟩, -⟩, -⟩ := hc
         obtain ⟨_, hx, hi, hfn⟩ := userFn_spec hg
         have hb : becomeOk c.p cl = true := by
           simp [becomeOk, intrinsic_none (vs := []) hx hi, Std.HashMap.contains_iff_mem,
@@ -1867,7 +1869,7 @@ theorem t1_afterBecomeUnknown (hg : p.fns[g]? = none) :
 
 theorem t1_afterRet (hsig : sig = none ∨ ∃ v, sig = some (.ret v)) (_ : CheckAll p (setOut (retValue sig) st) f.ensures r)
     (ih : MCheck p (setOut (retValue sig) st) f.ensures r) :
-    MAfter p saved f sig st (r.andThen fun _ => leave f saved (retValue sig)) := by
+    MAfter p saved f sig st (r.elim (abort f saved) fun _ => leave f saved (retValue sig)) := by
   intro S Γ hp hf ⟨st0, hps, hh⟩
   obtain ⟨hb, hout, -, hens, -, -⟩ := fnOk_spec hf
   have key : EnvOk (Fn.ctx p S Γ f) st.env ∧ Grows st0.env st.env ∧ VTy S (retValue sig) f.ret := by
@@ -1886,11 +1888,11 @@ theorem t1_afterRet (hsig : sig = none ∨ ∃ v, sig = some (.ret v)) (_ : Chec
     obtain ⟨he1, hs1, -⟩ := hc
     obtain ⟨outs, ho, hoo⟩ := inoutVals_ok (c := Fn.ctx p S Γ f) f he1
       (hs1.sub fun x hx => List.mem_append_left _ hx) fun q hq => (binder_spec (hb q hq)).1
-    simp only [Res.andThen, leave, M.bind_apply, ho, restoreEnv, M.modify_apply, M.pure_apply]
+    simp only [Res.elim, leave, M.bind_apply, ho, restoreEnv, M.modify_apply, M.pure_apply]
     exact ⟨hv, hoo, rfl⟩
   | err e s =>
     cases e with
-    | panic _ => trivial
+    | panic _ => simp only [Res.elim, abort, restoreEnv, M.bind_apply, M.modify_apply, M.throw_apply]; trivial
     | _ => exact hc.elim
 
 theorem t1_afterAbort (hpl : s.plain) : MAfter p saved f (some s) st (abort f saved s st) := by
@@ -1910,13 +1912,13 @@ theorem t1_afterAbort (hpl : s.plain) : MAfter p saved f (some s) st (abort f sa
   | unsupported _ => exact hh.elim
 
 theorem t1_requiresErr (_ : CheckAll p (frame f args st) f.requires (.err e s))
-    (ih : MCheck p (frame f args st) f.requires (.err e s)) : MInvoke p saved f args (.err e s) := by
+    (ih : MCheck p (frame f args st) f.requires (.err e s)) : MInvoke p saved f args (abort f saved e s) := by
   intro S hp ⟨Γ, hf⟩ hv
   obtain ⟨hb, -, hreq, -⟩ := fnOk_spec hf
   obtain ⟨he, hs⟩ := frame_ok (c := Fn.ctx p S Γ f) (st := st) hb hv
   have hc := ih { Fn.ctx p S Γ f with fails := [] } _ rfl hp rfl hreq he hs
   cases e with
-  | panic _ => trivial
+  | panic _ => simp only [abort, restoreEnv, M.bind_apply, M.modify_apply, M.throw_apply]; trivial
   | _ => exact hc.elim
 
 theorem t1_invokeBody (_ : CheckAll p (frame f args st) f.requires (.ok () s)) (_ : ExecBlock p s f.body r)
