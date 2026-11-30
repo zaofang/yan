@@ -816,9 +816,11 @@ impl Parser<'_> {
                         ty: self.fn_type()?,
                     }
                 } else {
-                    XParam::Value {
-                        name,
-                        ty: self.ty()?,
+                    let ty = self.ty()?;
+                    if self.eat_punct("=") {
+                        self.xcount(name, ty)?
+                    } else {
+                        XParam::Value { name, ty }
                     }
                 });
                 if !self.eat_punct(",") {
@@ -848,6 +850,19 @@ impl Parser<'_> {
             uses_none,
             nonblocking,
         })
+    }
+
+    /// After `name: T =` in an extern item: `len(v, ...)`, the views the count is bound to (12.5).
+    fn xcount(&mut self, name: Name, ty: Type) -> PResult<XParam> {
+        self.expect_kw("len")?;
+        let open = self.pos;
+        self.expect_punct("(")?;
+        let mut views = vec![self.name()?];
+        while self.eat_punct(",") {
+            views.push(self.name()?);
+        }
+        self.close(")", open)?;
+        Ok(XParam::Count { name, ty, views })
     }
 
     // ---- types ----

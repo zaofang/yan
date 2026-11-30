@@ -265,6 +265,9 @@ fn field(f: &Field) -> String {
 fn xparam(p: &XParam) -> String {
     match p {
         XParam::Value { name, ty: t } => node("xvalue", &[name.clone(), ty(t)]),
+        XParam::Count { name, ty: t, views } => {
+            node("xcount", &[name.clone(), ty(t), views.join(" ")])
+        }
         XParam::Callback {
             name,
             escaping,

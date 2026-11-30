@@ -599,6 +599,10 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1266 | `widen(x)` converts a value whose type differs from the expected one only where a newtype or refined type stands for its base, at any depth, at no run-time cost; it consumes `x`, needs the newtype's `value` visible (else E201), and E201 proposes it (RFC 0134 D3) | 10.1 |
 | R1272 | a Yan Core function type may be `par Fn(...)`: a `par Fn` is accepted where an `Fn` of the same shape is, not the reverse, and the prefix is part of the canonical text and hash (RFC 0145 D1) | 3.5, 4.6 |
 | R1273 | R436 is checked at the argument: a closure, or a binding of one, passed to a `par` parameter is E417 when a capture is not Sync and E709 when a capture is not Freeze and the caller lacks `uses nondet`, naming the capture (RFC 0145 D2) | 4.6, 6.4, 25 |
+| R1277 | the `prove` level applies to a @@prove module and under `--level prove`; `requires` is a goal at each call by name in the module and `ensures` at each return, decided by R345; a goal not proven keeps its runtime check and is W420, or E603 in a @@prove module (RFC 0147, #2334) | 8.5 |
+| R1280 | a `View` or `MutView` parameter of an extern item crosses as a pointer to its first element; a parameter whose default is `len(v, ...)` of view parameters of the item is a bound count of a C integer type, filled at the call with the views' common length; unequal lengths panic with `contract` and a length out of the count's range with `conversion`, before the call; a view with no bound count is a bare pointer (RFC 0148 D1, D3) | 12.1, 12.5, 15.2, 3 |
+| R1281 | a default on an extern parameter other than a bound count, a `len` of anything but a view parameter of the item, a bound count of a non-integer type, a view bound by two counts, and a bound count written at a call are E922 (RFC 0148 D1) | 12.1 |
+| R1282 | an out-parameter of an extern item is a `MutView[T]` with no bound count passed as `&a` of a one-element array; C's writes are in `a` after the call on every backend, and yan-machine's host table stays closed (RFC 0148 D2) | 12.5 |
 
 <!-- /rows -->
 

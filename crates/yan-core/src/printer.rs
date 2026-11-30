@@ -473,6 +473,9 @@ impl Printer {
                                 .iter()
                                 .map(|p| match p {
                                     XParam::Value { name, ty: t } => format!("{name}: {}", ty(t)),
+                                    XParam::Count { name, ty: t, views } => {
+                                        format!("{name}: {} = len({})", ty(t), views.join(", "))
+                                    }
                                     XParam::Callback {
                                         name,
                                         escaping,
