@@ -231,7 +231,21 @@ fn impl_of(
 fn check(it: &j::Item, t: &j::Trait, fns: &[Method], cx: &mut Cx) -> bool {
     let before = cx.diags.len();
     let name = &t.name;
-    crate::method_attrs::check(fns, name, false, cx);
+    crate::method_attrs::check(fns, name, true, cx);
+    for (decs, _) in fns {
+        for d in decs.iter().filter(|d| d.path == ["expect"]) {
+            let code = d
+                .args
+                .as_deref()
+                .unwrap_or_default()
+                .first()
+                .and_then(crate::decorators::code_of);
+            if let Some(code) = code {
+                cx.derived_expects
+                    .insert(d.span, (name.to_string(), code.to_owned(), 0));
+            }
+        }
+    }
     if !t.assoc.is_empty() {
         cx.err(
             CODE,
@@ -423,5 +437,24 @@ pub(crate) fn resite(start: usize, cx: &mut Cx) {
         } else {
             k += 1;
         }
+    }
+}
+
+/// RFC 0127: an `@expect` on a method of a `derived` block that suppressed nothing in any impl the
+/// block produced is W810, at the attribute.
+pub(crate) fn unmet_expects(cx: &mut Cx) {
+    let unmet: Vec<_> = cx
+        .derived_expects
+        .iter()
+        .filter(|(_, (_, _, n))| *n == 0)
+        .map(|(at, (tr, code, _))| (*at, tr.clone(), code.clone()))
+        .collect();
+    for (at, tr, code) in unmet {
+        cx.warn(
+            "W810",
+            at,
+            &tr,
+            yan_diag::message("W810", &[("code", &code)]),
+        );
     }
 }
