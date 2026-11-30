@@ -3,7 +3,6 @@
 //! the capabilities the operator granted with `--allow`, and `fs` resolves beneath the package.
 
 use std::cell::RefCell;
-use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -171,23 +170,7 @@ impl Package {
     }
 
     pub fn serve(&self) -> Result<(), String> {
-        let mut out = std::io::stdout().lock();
-        for line in std::io::stdin().lock().lines() {
-            let line = line.map_err(|e| e.to_string())?;
-            if line.trim().is_empty() {
-                continue;
-            }
-            let reply = match serde_json::from_str::<Value>(&line) {
-                Ok(req) => self.respond(&req),
-                Err(e) => Some(error(Value::Null, -32700, &e.to_string())),
-            };
-            if let Some(r) = reply {
-                writeln!(out, "{r}")
-                    .and_then(|()| out.flush())
-                    .map_err(|e| e.to_string())?;
-            }
-        }
-        Ok(())
+        crate::mcp::serve_lines(&self.root, |req| self.respond(req))
     }
 }
 

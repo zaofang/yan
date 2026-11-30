@@ -644,6 +644,7 @@
 "I001.rest" = "`{root}.{path}` is moved out without a `rest` of `{root}` before it"
 "I001.state" = "`{name}` is not in the state {what} expects"
 "I001.twice" = "`{name}` was already consumed or dropped"
+"I002" = "internal compiler error: {what} at {at}, in query {query}"
 "N01" = "import removed; uses become qualified names"
 "N03" = "single-quoted string; printed double-quoted"
 "N04" = "`{path}` normalized"
