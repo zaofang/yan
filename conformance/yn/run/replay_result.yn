@@ -1,0 +1,18 @@
+-- spec: 7.6
+-- rows: R305
+-- note: replay(trace) returns the recorded result of an operation that returns a value, decoded from Wire bytes; the trace header names the seed and the bindings
+-- stdout:
+-- True
+-- 1
+-- True
+
+main() uses io, rand =
+  with rand = seeded(7)
+    r = record()
+    a = rand.next_u64()
+    t = trace(r)
+    io.print("\(t.entries.len() == 1)")
+    io.print("\(t.header.seeds.len())")
+    with rand = replay(t)
+      b = rand.next_u64()
+      io.print("\(a == b)")

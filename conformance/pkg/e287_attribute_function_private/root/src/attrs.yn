@@ -1,0 +1,2 @@
+@attribute
+secret(d: DeclInfo) -> List[Decl] = []

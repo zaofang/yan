@@ -1,0 +1,8 @@
+module in
+
+record Pos { pub sym: Str, pkg qty: i64, note: Str }
+
+fn qty(let p: Pos) -> i64 {
+    let _t1: i64 = p.qty
+    ret _t1
+}

@@ -45,7 +45,9 @@ impl Lower<'_, '_, '_> {
         let mut off = 0;
         for fd in &self.g.records[r] {
             if fd.name == f {
-                return Ok((c, off, fd.ty.clone()));
+                let ft = fd.ty.clone();
+                self.name_field(r, f, at);
+                return Ok((c, off, ft));
             }
             off += width(&fd.ty);
         }

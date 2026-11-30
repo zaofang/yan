@@ -1,0 +1,3 @@
+pub def main() -> None uses io:
+    r = shapes.make(3)
+    io.print(str(r.w))

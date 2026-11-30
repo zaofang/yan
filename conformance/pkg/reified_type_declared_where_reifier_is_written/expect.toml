@@ -1,0 +1,4 @@
+spec = "10.4"
+rows = "R1168"
+note = "a type reified by a type function of another module is declared in the module that holds the reifier call, applied by path or through a local type function: the applying module names its pub and pkg fields, info there leaves the private one out, and info in the reifier's module lists all three (RFC 0103 D3.4, #2035 item 2)"
+command = ["check"]

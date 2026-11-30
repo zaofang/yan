@@ -1,0 +1,12 @@
+-- spec: 7.6, 10.5
+-- rows: R1148
+-- note: a user capability marked @output_only may run live under replay
+
+@capability
+@output_only
+trait Audit
+  record(self, msg: str)
+
+pass(t: Trace) -> int uses log =
+  with log = replay(t, live: [audit])
+    1

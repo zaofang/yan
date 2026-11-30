@@ -8,6 +8,7 @@ impl Lower<'_, '_, '_> {
             let t = self.g.handle(&jt, self.cx, e.span)?;
             // A function with a `Type` parameter runs only at stage 0 (10.4).
             if !self.item.starts_with("__stage0_")
+                && !self.g.stage0_fn(&self.item)
                 && !self.locals.values().any(|l| l.ty == Ty::Type)
             {
                 self.err(

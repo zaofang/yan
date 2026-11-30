@@ -1,0 +1,4 @@
+spec = "3.5"
+rows = "R1161"
+note = "a pattern on a record with a field not visible at the site leaves it out: with .. in Yan, and by naming only the visible fields in Yan Agent"
+command = ["check"]

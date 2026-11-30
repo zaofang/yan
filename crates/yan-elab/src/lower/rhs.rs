@@ -34,6 +34,17 @@ impl Lower<'_, '_, '_> {
         if let Some(a) = self.get_mut_alias(e) {
             return self.rhs_inner(&a, want);
         }
+        if let Some(a) = self.unreflect(e) {
+            return self.rhs_inner(&a, want);
+        }
+        if let Some((f, _)) = self
+            .reflect
+            .iter()
+            .rev()
+            .find(|(f, _)| crate::reflect::read_of(e, f) == Some("ty"))
+        {
+            return unsupported(format!("`{f}.ty` in the body of a reflecting `#for`"));
+        }
         Ok(match &e.kind {
             K::Name(n) if self.stage.iter().any(|(m, _)| m == n) => {
                 let v = self
@@ -61,6 +72,17 @@ impl Lower<'_, '_, '_> {
                 let v = v.clone();
                 let t = self.locals[&v].ty.clone();
                 (Rhs::Atom(Atom::Name(v, at)), t)
+            }
+            K::Reflect(_, f) => {
+                self.last_use.mark_read(f);
+                self.err(
+                    "E291",
+                    at,
+                    format!(
+                        "`{f}` is not a `FieldInfo` known at stage 0; `x.(f)` needs `f` bound by a `#for` over reflected fields"
+                    ),
+                );
+                (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)
             }
             K::Stage(x) => match fold(x, &self.stage) {
                 Some(v) => {
@@ -487,7 +509,19 @@ impl Lower<'_, '_, '_> {
             }
             K::Call(f, args) => {
                 let (r, t, fail) = self.call_expr(f, args, at, want)?;
+                let fail = match want {
+                    Some(Ty::Result(..)) => self.handled_fail(fail),
+                    _ => fail,
+                };
                 match (fail, r) {
+                    (None, Rhs::Call(c)) if self.replay_hook(&c) => (
+                        Rhs::Propagate {
+                            call: c,
+                            via: None,
+                            drops: Vec::new(),
+                        },
+                        t,
+                    ),
                     (None, r) => (r, t),
                     (Some(fl), Rhs::Call(c)) => match want {
                         Some(w @ Ty::Result(..)) => {
@@ -794,7 +828,8 @@ impl Lower<'_, '_, '_> {
                     Some(Ty::Result(ok, _)) => Some(ok.as_ref().clone()),
                     _ => None,
                 };
-                match self.call_expr(f, args, x.span, want.as_ref())? {
+                let (r, t, fail) = self.call_expr(f, args, x.span, want.as_ref())?;
+                match (r, t, self.handled_fail(fail)) {
                     (Rhs::Call(c), t, Some(fl)) => {
                         (Rhs::Try(c), Ty::Result(Box::new(t), Box::new(fl)))
                     }

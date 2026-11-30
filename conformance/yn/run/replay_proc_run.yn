@@ -1,0 +1,24 @@
+-- spec: 7.6
+-- rows: R305
+-- note: recorded proc.run, including a non-zero exit and a failing NotFound, replays with the same results on both backends
+-- stdout:
+-- 0 b'git 2' 3 99 b'not in fake_proc'
+-- 0 b'git 2' 3 99 b'not in fake_proc'
+
+out(code: int, text: str) -> Output =
+  none = ""
+  return Output(code: code, signal: None, stdout: text.bytes(), stderr: none.bytes())
+
+main() uses io, proc =
+  with proc = fake_proc({"git": out(0, "git 2"), "false": out(3, "")})
+    r = record()
+    a = proc.run(Command("git", ["--version"])) else e -> out(98, "x")
+    b = proc.run(Command("false")) else e -> out(98, "x")
+    c = proc.run(Command("ls")) else e -> out(99, e.message)
+    t = trace(r)
+    io.print("\(a.code) \(a.stdout) \(b.code) \(c.code) \(c.stdout)")
+    with proc = replay(t)
+      a2 = proc.run(Command("git", ["--version"])) else e -> out(98, "x")
+      b2 = proc.run(Command("false")) else e -> out(98, "x")
+      c2 = proc.run(Command("ls")) else e -> out(99, e.message)
+      io.print("\(a2.code) \(a2.stdout) \(b2.code) \(c2.code) \(c2.stdout)")

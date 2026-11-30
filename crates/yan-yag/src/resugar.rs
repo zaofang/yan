@@ -285,6 +285,7 @@ impl Walk<'_> {
             }
             ExprKind::Lit(_) | ExprKind::Hole | ExprKind::Wild => Ok(()),
             ExprKind::Stage(_) => Err("a stage-0 expression"),
+            ExprKind::Reflect(..) => Err("reflected field access"),
             ExprKind::FStr { pieces, .. } => pieces.iter_mut().try_for_each(|p| match p {
                 FPiece::Lit(_) => Ok(()),
                 FPiece::Expr(e, _) => self.expr(e),

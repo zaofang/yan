@@ -32,6 +32,7 @@ mod cluster;
 mod consume;
 mod conv;
 mod fallback;
+mod field_vis;
 mod fmtspec;
 mod generic_sum;
 mod last_use;
@@ -127,12 +128,20 @@ struct Lower<'a, 'c, 's> {
     in_unsafe: bool,
     /// A call that can fail `Cancelled` was lowered since the innermost open shield began (W855).
     blocking_seen: bool,
+    /// The locals bound to a closure that fails or propagates (4.6).
+    failing: HashSet<String>,
+    /// The last call lowered was given one of them.
+    passes_failing: bool,
     /// Lowering `gpu.launch`, the one place a `TileOrigin` is built and a kernel called.
     in_launch: bool,
     /// The handle a message of `actor.send` calls through, which may be a `SendOnly` (R975).
     sent_through: Option<String>,
     /// Stage-0 names: an instance's `Nat` parameters and `#for` targets (10.4).
     stage: Vec<(String, Sv)>,
+    /// `#for` targets that hold a `FieldInfo`, with the field each names in this iteration, and
+    /// the `x.(f)` rewritten so far (RFC 0103 D6).
+    reflect: Vec<(String, crate::reflect::Field)>,
+    rewritten: crate::reflect::Rewritten,
     /// Optional locals narrowed by an `is None` test (R285): the source name, the local
     /// holding the unwrapped value, and the scope depth the narrowing ends with.
     narrow: Vec<(String, String, usize)>,
@@ -289,6 +298,7 @@ pub(crate) fn walk<'e>(e: &'e j::Expr, f: &mut impl FnMut(&'e j::Expr)) {
             cond.iter().for_each(|c| walk(c, f));
         }
         K::Attr(b, ..)
+        | K::Reflect(b, _)
         | K::Try(b)
         | K::Unary(_, b)
         | K::Not(b)
@@ -864,7 +874,11 @@ fn function_body_with(
         target: None,
         in_unsafe: false,
         blocking_seen: false,
+        failing: HashSet::new(),
+        passes_failing: false,
         stage,
+        reflect: Vec::new(),
+        rewritten: Default::default(),
         narrow: Vec::new(),
         posts: Vec::new(),
         olds: Vec::new(),
@@ -1502,6 +1516,12 @@ impl Lower<'_, '_, '_> {
             && p.projs.iter().any(|x| matches!(x, Proj::Index(_)))
         {
             self.index_views.insert(name.to_owned(), span);
+        }
+        if matches!(&rhs, Rhs::Closure(c) if c.fail.is_none() && yan_core::failing::raises(&c.body))
+        {
+            self.failing.insert(name.to_owned());
+        } else {
+            self.failing.remove(name);
         }
         self.emit(
             StmtKind::Let {

@@ -1,0 +1,20 @@
+# spec: 4.6
+# expect: E310 at 20:28
+# note: the caller admits `Other`, not the closure's `Bad`
+
+class Bad:
+    code: int
+
+class Other:
+    n: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def apply(f: Callable[[int], int], x: int) -> int:
+    return f(x)
+
+def go(x: int) -> int fail Other:
+    return apply(lambda v: check(v)?, x)

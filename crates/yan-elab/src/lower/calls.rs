@@ -16,7 +16,7 @@ impl Lower<'_, '_, '_> {
         let Some(sig) = self.g.fns.get(name) else {
             return unsupported(format!("`{name}`"));
         };
-        if sig.ret == Ty::Type && sig.params.iter().all(|p| p.ty != Ty::Type) {
+        if self.g.stage0_fn(name) && sig.params.iter().all(|p| p.ty != Ty::Type) {
             crate::reify::stage0_only(self.g, &self.item, name, at, self.cx);
         }
         if let Some(&(safe, variadic)) = self.g.externs.get(name) {
@@ -156,7 +156,9 @@ impl Lower<'_, '_, '_> {
         let fd = function_body(self.g, &f, &sig, false, vec![(param, v)], self.cx)?;
         let site = format!("in `{n}[{shown}]`, instantiated at {}:{}", at.line, at.col);
         for d in &mut self.cx.diags[start..] {
-            if d.severity == yan_diag::Severity::Error && d.code != "E270" {
+            if d.severity == yan_diag::Severity::Error
+                && !matches!(d.code.as_str(), "E270" | "E264")
+            {
                 d.code = "E272".into();
             }
             d.item = n.to_owned();
@@ -492,6 +494,9 @@ impl Lower<'_, '_, '_> {
         args: &[j::Arg],
         at: Span,
     ) -> R<Rhs> {
+        if sum.is_none_or(|s| s == name) {
+            self.name_all_fields(name, at);
+        }
         let before = self.cx.marks.len();
         let Some(vals) = self.args(ps, None, args, at)? else {
             return Ok(Rhs::Atom(Atom::Lit(Literal::Unit, at)));

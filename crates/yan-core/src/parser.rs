@@ -347,7 +347,7 @@ impl Parser<'_> {
                 let variants = self.list("{", "}", |p| {
                     let name = p.name()?;
                     let fields = if p.is_punct("{") {
-                        Some(p.list("{", "}", Self::field)?)
+                        Some(p.list("{", "}", Self::variant_field)?)
                     } else {
                         None
                     };
@@ -594,6 +594,20 @@ impl Parser<'_> {
             name,
             ty,
             default,
+        })
+    }
+
+    /// A variant field takes no modifier: it has its sum's visibility (RFC 0103 D1.4).
+    fn variant_field(&mut self) -> PResult<Field> {
+        let attrs = self.attrs()?;
+        let at = self.pos;
+        if self.vis() != Vis::Private {
+            self.pos = at;
+            return self.unexpected("a field name: a variant field takes no modifier");
+        }
+        Ok(Field {
+            attrs,
+            ..self.field()?
         })
     }
 

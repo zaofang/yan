@@ -10,4 +10,4 @@ pub type TryRecv[T] = Got(value: T) | Empty() | Closed()
 @since("1.0")
 pub class Full[T]:
     """The failure of `try_send` on a channel with no room; `value` is the unsent payload (9.5)."""
-    value: T
+    pub value: T

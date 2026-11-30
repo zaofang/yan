@@ -1,0 +1,9 @@
+-- spec: 7.6, 10.5
+-- rows: R1149
+-- note: an @output_only capability trait may not have an operation that returns a value
+-- expect: E338 at 9:3
+
+@capability
+@output_only
+trait Audit
+  count(self) -> int

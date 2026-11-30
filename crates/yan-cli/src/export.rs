@@ -396,7 +396,7 @@ fn expr(x: &Expr) -> R<String> {
         },
         ExprKind::Hole | ExprKind::Wild => return no("unfilled hole"),
         ExprKind::Reify(_) => return no("try expression"),
-        ExprKind::Stage(_) => return no("stage 0 expression"),
+        ExprKind::Stage(_) | ExprKind::Reflect(..) => return no("stage 0 expression"),
     })
 }
 

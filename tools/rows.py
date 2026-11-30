@@ -316,10 +316,28 @@ def added_rows(ref: str) -> set[str]:
     return {r for r in owner if r.startswith("R") and r not in base_owner}
 
 
-def renumbering(base: list[Entry], head: list[Entry]) -> dict[str, str]:
-    """Old to new ids for every row of a new head entry that shares a number with base."""
+def merge_base_entries(ref: str) -> list[Entry]:
+    """Entries at the merge-base: main entries merged in earlier, before main edited them."""
+    sha = subprocess.run(
+        ["git", "merge-base", ref, "HEAD"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    return base_entries(sha)
+
+
+def renumbering(
+    base: list[Entry], head: list[Entry], ancestor: list[Entry] | None = None
+) -> dict[str, str]:
+    """Old to new ids for every row of a new head entry that shares a number with base.
+
+    An entry is not new when base or the merge-base ancestor has it verbatim: main may
+    have reworded it since the branch merged main.
+    """
     base_owner, _ = allocations(base)
-    known = {(e["rows"], e["topic"]) for e in base}
+    known = {(e["rows"], e["topic"]) for e in [*base, *(ancestor or [])]}
     top = max(row_numbers(base) + row_numbers(head))
     mapping: dict[str, str] = {}
     for e in head:
@@ -408,7 +426,7 @@ def main(argv: list[str] | None = None) -> int:
         case "next-code":
             print(next_code(args.family))
         case "renumber":
-            mapping = renumbering(base_entries(args.base), load())
+            mapping = renumbering(base_entries(args.base), load(), merge_base_entries(args.base))
             for old, new in mapping.items():
                 print(f"{old} -> {new}")
             if mapping and args.check:

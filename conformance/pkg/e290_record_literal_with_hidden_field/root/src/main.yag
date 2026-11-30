@@ -1,0 +1,4 @@
+pub def main() -> None uses io:
+    a = shapes.make(3)
+    b = shapes.Rect(w=3)
+    io.print(str(a.w + b.w))

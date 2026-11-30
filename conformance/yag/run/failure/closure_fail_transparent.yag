@@ -1,0 +1,23 @@
+# spec: 4.6
+# note: a failure raised by `?` inside a non-escaping closure argument is the failure of the calling function
+# stdout:
+# 4 -2
+
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def apply(f: Callable[[int], int], x: int) -> int:
+    return f(x)
+
+def go(x: int) -> int fail Bad:
+    return apply(lambda v: check(v)?, x)
+
+pub def main() uses io:
+    a = go(4) else err -> err.code
+    b = go(-2) else err -> err.code
+    io.print(f"{a} {b}")

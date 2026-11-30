@@ -3,8 +3,8 @@
 @since("1.0")
 pub class Error:
     """Any failure with `Show`, as its shown text, and its context chain, outermost first."""
-    message: str
-    context: list[str]
+    pub message: str
+    pub context: list[str]
 
 @intrinsic
 @since("1.0")
@@ -37,7 +37,7 @@ pub class Draining:
 @since("1.0")
 pub class Stopped:
     """The failure of a call to an actor that stopped before it ran the call, and why (9.6, R977)."""
-    reason: StopReason
+    pub reason: StopReason
 
 @since("1.0")
 pub type StopReason = Normal() | Shutdown() | Crashed(error: str) | NodeDown()

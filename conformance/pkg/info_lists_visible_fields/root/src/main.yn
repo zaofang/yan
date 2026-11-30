@@ -1,0 +1,16 @@
+type Mine = { pub a: int, pkg b: int, c: int }
+
+check(t: Type, seen: int, hidden: int) -> bool =
+  match meta.info(t)
+    Record(info:) ->
+      assert info.fields.len() == seen
+      assert info.hidden == hidden
+      True
+    _ -> False
+
+let own: bool = #check(Mine, 3, 0)
+let sibling: bool = #check(shapes.Rect, 2, 1)
+let dependency: bool = #check(lib.Req, 1, 2)
+
+pub main() uses io =
+  io.print("\(own) \(sibling) \(dependency)")

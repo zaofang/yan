@@ -1,6 +1,6 @@
 module in
 
-record Pos { pub sym: Str, pub qty: i64 }
+record Pos { sym: Str, qty: i64 }
 
 fn names(let xs: List[Pos]) -> List[Str] {
     var _c1: List[Str] = std.list.new[Str]()

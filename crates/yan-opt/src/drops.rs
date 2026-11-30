@@ -1477,7 +1477,7 @@ mod tests {
 
     #[test]
     fn the_check_takes_a_field_of_each_arm_after_a_remainder() {
-        let src = "module t\nsum S { A { pub a: Str, pub n: Str }, B { pub b: Str } }\nfn f(sink p: S) -> Str {\n match p {\n  A { a: x, n: y } => {\n   let _q: S = rest p except A.a\n   var u: Str = move x\n   drop _q\n   ret u\n  }\n  B { b: z } => {\n   let _r: S = rest p except B.b\n   drop _r\n   ret z\n  }\n }\n}\n";
+        let src = "module t\nsum S { A { a: Str, n: Str }, B { b: Str } }\nfn f(sink p: S) -> Str {\n match p {\n  A { a: x, n: y } => {\n   let _q: S = rest p except A.a\n   var u: Str = move x\n   drop _q\n   ret u\n  }\n  B { b: z } => {\n   let _r: S = rest p except B.b\n   drop _r\n   ret z\n  }\n }\n}\n";
         let diags = check(src);
         assert!(diags.is_empty(), "{diags:?}");
     }

@@ -1,0 +1,20 @@
+-- spec: 7.6
+-- rows: R305
+-- note: recorded fs.read and fs.list_dir, including a failing read, replay with the same results on both backends
+-- stdout:
+-- a-text d/a.txt,d/b.txt not found
+-- a-text d/a.txt,d/b.txt not found
+
+main() uses io, fs =
+  with fs = fake_fs({"d/b.txt": "b", "d/a.txt": "a-text"})
+    r = record()
+    t1 = fs.read("d/a.txt") else "?"
+    l1 = fs.list_dir("d") else []
+    e1 = fs.read("missing") else err -> err.reason
+    t = trace(r)
+    io.print("\(t1) \(",".join(l1.map(p -> p.text()))) \(e1)")
+    with fs = replay(t)
+      t2 = fs.read("d/a.txt") else "?"
+      l2 = fs.list_dir("d") else []
+      e2 = fs.read("missing") else err -> err.reason
+      io.print("\(t2) \(",".join(l2.map(p -> p.text()))) \(e2)")

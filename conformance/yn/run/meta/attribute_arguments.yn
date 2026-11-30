@@ -1,0 +1,20 @@
+-- spec: 10.4
+-- rows: R1158
+-- note: the parameters after DeclInfo are the attribute's arguments, defaults included (RFC 0104 D2)
+-- stdout:
+-- a_tag 1
+-- b_tag 7
+
+@attribute
+tag(d: DeclInfo, key: str, n: int = 1) -> List[Decl] =
+  [meta.const_item(key, "\(key) \(n)"), meta.const_item(d.name.lower() + "_n", n)]
+
+@tag(key: "a_tag")
+type A = { x: int }
+
+@tag(key: "b_tag", n: 7)
+type B = { x: int }
+
+main() uses io =
+  io.print(a_tag)
+  io.print(b_tag)

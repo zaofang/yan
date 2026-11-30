@@ -205,6 +205,9 @@ impl Lower<'_, '_, '_> {
         t: Ty,
         at: Span,
     ) -> R<()> {
+        if let Some(a) = self.unreflect(target) {
+            return self.store(&a, ann, r, t, at);
+        }
         let r = match &target.kind {
             j::ExprKind::Name(n) if n != "_" => self.consume(r, &t, at),
             _ => {
@@ -517,6 +520,9 @@ impl Lower<'_, '_, '_> {
         if let Some(a) = self.get_mut_alias(e) {
             return self.place_inner(&a);
         }
+        if let Some(a) = self.unreflect(e) {
+            return self.place_inner(&a);
+        }
         match &e.kind {
             j::ExprKind::Name(n) if self.narrowed(n).is_some() => {
                 let m = self.narrowed(n).expect("checked").to_owned();
@@ -593,7 +599,11 @@ impl Lower<'_, '_, '_> {
                     .zip(targs.iter().cloned())
                     .collect();
                 match self.g.records[r].iter().find(|fd| fd.name == *f) {
-                    Some(fd) => fd.ty.subst(&map),
+                    Some(fd) => {
+                        let ft = fd.ty.subst(&map);
+                        self.name_field(r, f, fsp);
+                        ft
+                    }
                     None => {
                         let names = self.g.records[r].iter().map(|fd| fd.name.as_str());
                         let msg = format!("`{r}` has no field `{f}`");
@@ -604,7 +614,11 @@ impl Lower<'_, '_, '_> {
             }
             Ty::Data(r) if self.g.records.contains_key(r) => {
                 match self.g.records[r].iter().find(|fd| fd.name == *f) {
-                    Some(fd) => fd.ty.clone(),
+                    Some(fd) => {
+                        let ft = fd.ty.clone();
+                        self.name_field(r, f, fsp);
+                        ft
+                    }
                     None => {
                         let names = self.g.records[r].iter().map(|fd| fd.name.as_str());
                         let msg = format!("`{r}` has no field `{f}`");

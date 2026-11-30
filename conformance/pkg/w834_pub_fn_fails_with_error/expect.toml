@@ -1,0 +1,6 @@
+spec = "8.1"
+rows = "R432"
+note = "a pub function of a library package whose fail type is Error is W834"
+command = ["check", "--level", "release"]
+code = "W834"
+at = "src/lib.yag:1:9"

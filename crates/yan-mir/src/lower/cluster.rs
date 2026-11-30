@@ -81,12 +81,20 @@ impl<'m> Fn<'_, 'm> {
     pub(super) fn with_cluster(&mut self, h: &y::Atom, body: &'m y::Block) -> R<()> {
         let h = self.scalar1(h)?;
         let depth = self.sup_depth();
+        // The binding is named so that a hooked operation of the cluster finds its handler.
+        let var = self.var(Shape::Scalar(I64));
+        self.copy_to(&var.locals.clone(), vec![h.clone()]);
+        let outer = self.names.insert("cluster".to_owned(), var);
         self.emit(Inst::Rt {
             dst: Some(depth),
             f: RtFn::SimBegin,
             args: vec![Operand::Local(depth), h],
         });
         self.block(body)?;
+        match outer {
+            Some(v) => self.names.insert("cluster".to_owned(), v),
+            None => self.names.remove("cluster"),
+        };
         self.emit(Inst::Rt {
             dst: None,
             f: RtFn::SupEnd,

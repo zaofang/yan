@@ -1,0 +1,6 @@
+spec = "3.5"
+rows = "R1159"
+note = "an update names the fields it sets: evolve of a private field of a sibling module's record is E290"
+command = ["check"]
+code = "E290"
+at = "src/main.yag:4:19"

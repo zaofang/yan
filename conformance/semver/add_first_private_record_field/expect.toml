@@ -1,0 +1,4 @@
+spec = "20.6"
+rows = "R1165"
+bump = "major"
+note = "the first field that is not pub, even with a default, takes the record's literal away from dependents: major, where a later one is a patch"

@@ -1,0 +1,2 @@
+def main() uses io:
+    io.print(f"{sqrt(9.0)}")

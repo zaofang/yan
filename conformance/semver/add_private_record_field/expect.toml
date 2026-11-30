@@ -1,0 +1,4 @@
+spec = "20.6"
+rows = "R1164"
+bump = "patch"
+note = "a record field that is not pub is outside the exported API: adding one and retyping one are not breaking"

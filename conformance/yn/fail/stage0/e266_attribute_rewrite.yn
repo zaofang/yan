@@ -1,0 +1,14 @@
+-- spec: 10.4
+-- rows: R1155
+-- note: an attribute function returns a type named as the declaration it is on
+-- expect: E266 at 10:1
+
+@attribute
+rewrite(d: DeclInfo) -> List[Decl] =
+  [meta.type_item(meta.newtype(NewtypeInfo(name: d.name, inner: int, annotations: [])))]
+
+@rewrite
+type User = { name: str }
+
+main() uses io =
+  io.print("")
