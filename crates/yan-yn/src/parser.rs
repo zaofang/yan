@@ -643,6 +643,11 @@ impl<'a> Parser<'a> {
             self.bump();
             return Ok(Bound::Nat);
         }
+        self.trait_at()
+    }
+
+    /// A trait at its type arguments, as a bound or a supertrait names it.
+    fn trait_at(&mut self) -> P<Bound> {
         let path = self.tpath()?;
         let args = if self.eat_p("[") {
             self.types_until("]")?
@@ -906,9 +911,9 @@ impl<'a> Parser<'a> {
         };
         let mut supers = Vec::new();
         if self.eat_p(":") {
-            supers.push(self.tpath()?);
+            supers.push(self.trait_at()?);
             while self.eat_p("+") {
-                supers.push(self.tpath()?);
+                supers.push(self.trait_at()?);
             }
         }
         self.open_block()?;
@@ -1014,7 +1019,7 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// The `unsafe` before a method name in a trait or impl (R1268).
+    /// The `unsafe` before a method name in a trait or impl (R1270).
     fn unsafe_method(&mut self) -> Option<Span> {
         if *self.peek() == Tok::Kw("unsafe") && matches!(self.peek_n(1), Tok::Name(_)) {
             let at = self.span();

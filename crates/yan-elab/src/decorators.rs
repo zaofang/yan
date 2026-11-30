@@ -153,14 +153,15 @@ pub(crate) fn check(
     cx: &mut Cx,
 ) -> R<()> {
     let item = it.kind.name().to_owned();
-    // A derived impl's methods are the block's, checked at the trait.
-    if let j::ItemKind::Impl(i) = &it.kind
-        && cx.site.is_none()
-    {
-        crate::method_attrs::check(&i.fns, &item, !crate::is_index_impl(i), cx);
-        crate::method_attrs::check(&i.subs, &item, false, cx);
+    if let j::ItemKind::Impl(i) = &it.kind {
+        // A derived impl's methods are the block's, checked at the trait.
+        if cx.site.is_none() {
+            crate::method_attrs::check(&i.fns, &item, !crate::is_index_impl(i), cx);
+            crate::method_attrs::check_subs(&i.subs, &item, cx);
+        }
         let outer: Vec<_> = it.decorators.iter().chain(module).cloned().collect();
         methods(i, &outer, &item, cx)?;
+        subs(i, cx)?;
     }
     let func = match &it.kind {
         j::ItemKind::Func(f) => Some(f),
@@ -510,7 +511,7 @@ fn bits_layout(it: &j::Item, args: &[j::Arg], item: &str, cx: &mut Cx) {
 }
 
 /// The code named by decorator argument `a`, if it is a bare name.
-fn code_of(a: &j::Arg) -> Option<&str> {
+pub(crate) fn code_of(a: &j::Arg) -> Option<&str> {
     match &a.kind {
         j::ArgKind::Expr(j::Expr {
             kind: j::ExprKind::Name(n),
@@ -552,6 +553,21 @@ fn methods(i: &j::Impl, outer: &[j::Decorator], item: &str, cx: &mut Cx) -> R<()
     Ok(())
 }
 
+/// The checking attributes of each `sub` of an impl (RFC 0137): the check runs on the body where
+/// it is written, once, whether or not anything subscripts the type.
+fn subs(i: &j::Impl, cx: &mut Cx) -> R<()> {
+    for (decs, f) in &i.subs {
+        for d in decs {
+            match d.path.join(".").as_str() {
+                "forbid" => forbids(Some(f), d.args.as_deref().unwrap_or_default(), cx)?,
+                "constant_time" => crate::consttime::check(f, cx),
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `@expect(code)` (18.2) over the diagnostics in `range`: drops those of `code`, W810 when
 /// there is none. Returns how many it dropped.
 fn expect(d: &j::Decorator, item: &str, range: Range<usize>, cx: &mut Cx) -> R<usize> {
@@ -575,7 +591,12 @@ fn expect(d: &j::Decorator, item: &str, range: Range<usize>, cx: &mut Cx) -> R<u
         .diags
         .iter()
         .any(|x| x.code == "E277" && x.span == d.span);
-    if dropped == 0 && !denied {
+    if cx.site.is_some() {
+        // Counted over every impl the block produced; W810 is raised at the trait.
+        if let Some((_, _, n)) = cx.derived_expects.get_mut(&d.span) {
+            *n += dropped + usize::from(denied);
+        }
+    } else if dropped == 0 && !denied {
         cx.warn(
             "W810",
             d.span,

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use yan_core::ast as y;
 use yan_surface::TriviaTable;
 
-use super::{Marks, R, Std, func, last, no, tparams, ty};
+use super::{Marks, R, Std, bound, func, last, no, tparams, ty};
 use crate::{Impl, ItemKind, Trait, Vis};
 
 fn method(f: &y::FnDef, std: &dyn Std, fns: &HashMap<String, Vec<String>>) -> R<crate::FuncDef> {
@@ -36,7 +36,7 @@ pub(super) fn raise(
                 unsafe_: t.is_unsafe,
                 name: last(&t.path),
                 tparams: tparams(&t.tparams)?,
-                supers: t.supers.clone(),
+                supers: t.supers.iter().map(bound).collect::<R<_>>()?,
                 doc: None,
                 assoc: t.assoc.clone(),
                 sigs: all(&t.sigs)?,

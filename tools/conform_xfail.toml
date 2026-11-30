@@ -12,28 +12,28 @@ reason = "M2b std (`http`, `json.parse_float`, `sim_net`) is not implemented; fa
 case = "conformance/yn/run/ffi/allocator_trait.yn"
 executor = "interp"
 issue = "#2324"
-reason = "RFC 0136: `core.mem.Allocator`, `core.mem.allocate` and the allocator parameter of collections are not implemented (E017 or E200 today)."
+reason = "RFC 0141: `core.mem.Allocator`, `core.mem.allocate` and the allocator parameter of collections are not implemented (E017 or E200 today)."
 
 [[fail]]
 case = "conformance/yn/run/ffi/allocator_out_of_memory.yn"
 executor = "interp"
 issue = "#2324"
-reason = "RFC 0136: `core.mem.Allocator`, `core.mem.allocate` and the allocator parameter of collections are not implemented (E017 or E200 today)."
+reason = "RFC 0141: `core.mem.Allocator`, `core.mem.allocate` and the allocator parameter of collections are not implemented (E017 or E200 today)."
 
 [[fail]]
 case = "conformance/ub/allocator_overlapping_blocks.yn"
 executor = "interp"
 issue = "#2324"
-reason = "RFC 0136: `core.mem.Allocator`, `core.mem.allocate` and the allocator parameter of collections are not implemented (E017 or E200 today)."
+reason = "RFC 0141: `core.mem.Allocator`, `core.mem.allocate` and the allocator parameter of collections are not implemented (E017 or E200 today)."
 
 [[fail]]
 case = "conformance/ub/allocator_free_wrong_size.yn"
 executor = "interp"
 issue = "#2324"
-reason = "RFC 0136: `core.mem.Allocator`, `core.mem.allocate` and the allocator parameter of collections are not implemented (E017 or E200 today)."
+reason = "RFC 0141: `core.mem.Allocator`, `core.mem.allocate` and the allocator parameter of collections are not implemented (E017 or E200 today)."
 
 [[fail]]
 case = "conformance/yn/fail/ffi/e415_allocator_not_send.yn"
 executor = "interp"
 issue = "#2324"
-reason = "RFC 0136: `core.mem.Allocator`, `core.mem.allocate` and the allocator parameter of collections are not implemented (E017 or E200 today)."
+reason = "RFC 0141: `core.mem.Allocator`, `core.mem.allocate` and the allocator parameter of collections are not implemented (E017 or E200 today)."

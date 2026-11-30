@@ -40,7 +40,8 @@ bound     = ("steps" | "alloc") "<=" expr
 capitem   = NAME [":" TYPENAME] | TYPENAME | "none"                  -- TYPENAME: a capability set (R431)
 tparams   = "[" tparam {"," tparam} "]"
 tparam    = TYPENAME [":" bound {"+" bound}] | NAME ":" type          -- type or compile-time value
-bound     = tpath ["[" type {"," type} "]"] | "Nat"
+bound     = traitat | "Nat"
+traitat   = tpath ["[" type {"," type} "]"]
 params    = param {"," param} [","]                                   -- at most one "/" and one "**", in that order, checked after parsing (R460)
 param     = ["var" | "take" | "ghost"] (NAME | "self") [":" type] ["=" expr] | "/" | "**" NAME ":" type   -- type omitted only for self; ghost (R458, R465)
 
@@ -49,7 +50,7 @@ record    = "{" rfield {"," rfield} [","] "}"                          -- R437
 rfield    = field | "/"                                                -- at most one "/", checked after parsing
 field     = {attr} [vis] NAME ":" type ["=" expr]                      -- vis only in the record of a typedef, never in a variant or a record type (R1151)
 variant   = attr variant | TYPENAME "(" [field {"," field}] ")"       -- B() when field-less; a sum iff every alternative is a variant (R423, R371)
-traitdef  = ["unsafe"] "trait" TYPENAME [tparams] [":" tpath {"+" tpath}] NEWLINE INDENT {"type" TYPENAME NEWLINE}   -- supertraits (R1210)
+traitdef  = ["unsafe"] "trait" TYPENAME [tparams] [":" traitat {"+" traitat}] NEWLINE INDENT {"type" TYPENAME NEWLINE}   -- supertraits (R1210, R1262)
             {{attr} ["unsafe"] sig ["=" body] NEWLINE} ["derived" NEWLINE INDENT {{attr} fundef} DEDENT] DEDENT   -- R1181
 impldef   = ["unsafe"] "impl" tpath ["[" type {"," type} "]"] "for" type NEWLINE INDENT
             {"type" TYPENAME "=" type NEWLINE} {{attr} ["unsafe"] fundef} DEDENT

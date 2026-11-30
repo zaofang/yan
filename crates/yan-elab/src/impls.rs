@@ -78,7 +78,7 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
     }
 }
 
-/// The std traits declared `unsafe trait` (10.2, R1267).
+/// The std traits declared `unsafe trait` (10.2, R1269).
 const STD_UNSAFE: [&str; 3] = ["Allocator", "Send", "Sync"];
 
 /// An impl's `unsafe` matches its trait's (E920), and an `unsafe impl` is in an ffi module (E901).
@@ -327,7 +327,7 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
         for (_, s) in &t.sigs {
             if s.body.is_some() && i.fns.iter().all(|(_, f)| f.name != s.name) {
                 let mut f = subst(s, i, t, true);
-                derived::bind_self(&mut f, &name);
+                derived::bind_self(&mut f, &j::ExprKind::Name(name.clone()));
                 i.fns.push((Vec::new(), f));
             }
         }

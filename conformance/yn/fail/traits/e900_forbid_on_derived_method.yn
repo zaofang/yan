@@ -1,0 +1,18 @@
+-- spec: 5.7, 10.2
+-- rows: R1258
+-- note: `@forbid(alloc)` on a method of a `derived` block checks that method's body in every produced impl (RFC 0136 D1)
+-- expect: E900 at 14:9
+
+trait Tag
+  tag(self) -> int
+  derived
+    @forbid(alloc)
+    tag(self) -> int =
+      let xs = [self.x, 2]
+      len(xs)
+
+@derive(Tag)
+type T = { x: int }
+
+main() uses io =
+  io.print("\(T(x: 1).tag())")

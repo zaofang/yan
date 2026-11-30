@@ -389,7 +389,7 @@ impl Printer {
                 self.line(&s)
             }
             ItemKind::Trait(t) => {
-                let supers: Vec<_> = t.supers.iter().map(|p| path(p)).collect();
+                let supers: Vec<_> = t.supers.iter().map(named).collect();
                 self.line(&format!(
                     "{}{}trait {}{}{}{} {{",
                     vis(t.vis),

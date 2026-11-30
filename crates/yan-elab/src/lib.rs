@@ -278,7 +278,7 @@ pub(crate) struct Sig {
     pub from: Vec<String>,
     /// Erased ghost parameters, by position among all written parameters, and name.
     pub ghosts: Vec<(usize, String)>,
-    /// Written `unsafe`: calls need `unsafe` (E903), no value use (E912) (RFC 0076, R1268).
+    /// Written `unsafe`: calls need `unsafe` (E903), no value use (E912) (RFC 0076, R1270).
     pub is_unsafe: bool,
 }
 
@@ -360,7 +360,7 @@ pub(crate) struct Globals {
     /// The traits with a `derived` block (RFC 0106).
     pub derived_blocks: HashSet<String>,
     /// The supertraits each trait lists, in written order (RFC 0112).
-    pub supers: HashMap<String, Vec<String>>,
+    pub supers: HashMap<String, Vec<tybounds::Bound>>,
     /// Functions marked `@deprecated`, for W815; a method is `Type.method` (RFC 0111).
     pub deprecated: HashSet<String>,
     /// Capability traits marked `@output_only` (7.6, E316).
@@ -439,6 +439,9 @@ pub(crate) struct Cx<'s> {
     pub(crate) derive_sites: HashSet<derived::Site>,
     /// Where each method of the impl being lowered put its diagnostics, in order (RFC 0125).
     pub(crate) method_ranges: Vec<std::ops::Range<usize>>,
+    /// Each `@expect` on a method of a `derived` block: the trait, the code, and how many produced
+    /// impls it suppressed a diagnostic in (RFC 0127).
+    pub(crate) derived_expects: std::collections::BTreeMap<Span, (String, String, usize)>,
     /// The one whose impl is being elaborated.
     pub(crate) site: Option<derived::Site>,
     /// The field type annotations that a `derived` impl's diagnostics were moved to (R1184).
@@ -916,6 +919,7 @@ pub fn elaborate_pkg(
         field_sites: Default::default(),
         derive_sites: Default::default(),
         method_ranges: Vec::new(),
+        derived_expects: Default::default(),
         site: None,
         std: false,
     };
@@ -1205,6 +1209,7 @@ pub fn elaborate_pkg(
         }
     }
     cx.ffi = module_ffi;
+    derived::unmet_expects(&mut cx);
     profile::check(&m.items, profile.as_deref(), &mut cx);
     exports::duplicates(&m.items, &mut cx);
     exports::library_error(&m.items, &mut cx);
@@ -1609,7 +1614,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 for (_, f) in &t.sigs {
                     ms.push((f.name.clone(), sig(g, f, cx)?));
                 }
+                let declared = supers::declare(g, t, it.span, cx);
                 g.scope.borrow_mut().clear();
+                declared?;
                 if it.decorators.iter().any(|d| d.path == ["output_only"]) {
                     g.output_only.insert(t.name.clone());
                 }
@@ -1617,7 +1624,6 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     g.derived_blocks.insert(t.name.clone());
                 }
                 g.traits.insert(t.name.clone(), ms);
-                supers::declare(g, t);
             }
             _ => {}
         }
@@ -2366,7 +2372,9 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                     bounds: Vec::new(),
                 })
                 .collect(),
-            supers: t.supers.clone(),
+            supers: (g.supers.get(&t.name).into_iter().flatten())
+                .map(tybounds::Bound::core)
+                .collect(),
             assoc: t.assoc.clone(),
             sigs: g.traits[&t.name]
                 .iter()

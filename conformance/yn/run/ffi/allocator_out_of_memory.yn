@@ -1,6 +1,6 @@
 -- spec: 5.5, 7.1, 7.3
 -- rows: R1267
--- note: RFC 0136 D4; a handler of alloc reports exhaustion as a failure, which a try_ sibling returns
+-- note: RFC 0141 D4; a handler of alloc reports exhaustion as a failure, which a try_ sibling returns
 -- stdout:
 -- out of memory
 -- 0

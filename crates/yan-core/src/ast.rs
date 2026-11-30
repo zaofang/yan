@@ -176,13 +176,13 @@ pub struct Newtype {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trait {
-    /// `unsafe trait` (10.2, R1267).
+    /// `unsafe trait` (10.2, R1269).
     pub is_unsafe: bool,
     pub vis: Vis,
     pub path: Path,
     pub tparams: Vec<TParam>,
     /// The supertraits (10.2, RFC 0112), in written order.
-    pub supers: Vec<Path>,
+    pub supers: Vec<Named>,
     pub assoc: Vec<Name>,
     pub sigs: Vec<FnDef>,
     /// The `derived` block (10.4, RFC 0106): method definitions in impl form.
