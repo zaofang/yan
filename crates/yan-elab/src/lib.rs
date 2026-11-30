@@ -74,6 +74,8 @@ pub struct Options {
     pub strict: bool,
     /// `--level release` (8.5).
     pub release: bool,
+    /// `--level prove` (8.5).
+    pub prove: bool,
     /// The module came from Yan, whose lints differ from Yan Agent's (15.3).
     pub yn: bool,
     /// The module is an ffi module, under the package's `ffi/` directory (12).
@@ -414,6 +416,10 @@ pub(crate) struct Cx<'s> {
     pub src: &'s str,
     pub strict: bool,
     pub release: bool,
+    /// The code of an unproven contract goal when the `prove` level applies: E603 in a
+    /// `@@prove` module, W420 under `--level prove` (8.5).
+    pub(crate) prove: Option<&'static str>,
+    pub(crate) pres: bounds::Pres,
     pub yn: bool,
     pub ffi: bool,
     pub library: bool,
@@ -925,6 +931,12 @@ pub fn elaborate_pkg(
         src,
         strict: opts.strict,
         release: opts.release,
+        prove: if m.attrs.iter().any(|d| d.path == ["prove"]) {
+            Some("E603")
+        } else {
+            opts.prove.then_some("W420")
+        },
+        pres: bounds::pres(m),
         yn: opts.yn,
         ffi: opts.ffi,
         library: opts.library,

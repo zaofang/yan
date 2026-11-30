@@ -1132,9 +1132,10 @@ fn function_body_with(
     let item = l.item.clone();
     // A name the item could not resolve may be a misspelt use of an "unused" binding (R291).
     let unresolved = l.cx.diags[first_diag..].iter().any(|d| d.code == "E200");
-    for b in bounds::check(&body.stmts, &l.sites, l.cx.release) {
+    let prove = bounds::Prove::of(l.cx, f, body).map(|p| (p, f.name_span));
+    for b in bounds::check(&body.stmts, &l.sites, l.cx.release, prove) {
         match b.code {
-            "E501" => l.cx.err(b.code, b.span, &item, b.message),
+            "E501" | "E603" => l.cx.err(b.code, b.span, &item, b.message),
             // Yan shows a kept check as an editor hint, not W820 (R372).
             "W820" if l.cx.yn => {}
             _ => l.cx.warn(b.code, b.span, &item, b.message),
