@@ -1,0 +1,6 @@
+spec = "10.4"
+rows = "R1168, R1159"
+note = "the module that applies a type function of another module does not name a private field of the reified record, which is declared in the module that holds the reifier call (RFC 0103 D3.4, #2035 item 2)"
+command = ["check"]
+code = "E290"
+at = "src/main.yn:5:23"
