@@ -31,7 +31,7 @@ impl Lower<'_, '_, '_> {
                 return self.variadic_call(name, sig, args, at);
             }
             if let Some((sp, msg)) = crate::ffi::count_written(self.g, name, args, recv.is_some()) {
-                self.err(crate::ffi::E_COUNT, sp, msg);
+                self.err("E919", sp, msg);
                 return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
             }
         }
