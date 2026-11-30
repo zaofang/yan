@@ -3,6 +3,7 @@
 //! (R558). Spans are the first token of each node.
 
 mod claim;
+pub mod doc;
 pub mod raise;
 
 pub use yan_core::ast::Vis;
