@@ -109,7 +109,65 @@ pub(crate) fn reachable(
     }
     let mut ix: Vec<usize> = seen.into_iter().collect();
     ix.sort_unstable();
-    ix.into_iter().map(|i| m.items[i].clone()).collect()
+    let mut out: Vec<j::Item> = ix.into_iter().map(|i| m.items[i].clone()).collect();
+    // `impl` items carry no name to reach them by. An impl of a reached trait for a reached
+    // type is kept as its header, so `meta.implements` can answer; its methods run nowhere.
+    let reached: HashSet<String> = out.iter().map(|i| i.kind.name().to_owned()).collect();
+    let stubs: Vec<j::Item> = m
+        .items
+        .iter()
+        .filter_map(|it| {
+            let j::ItemKind::Impl(i) = &it.kind else {
+                return None;
+            };
+            let head = |t: &j::Type| match t {
+                j::Type::Named { path, .. } => path.last().is_some_and(|n| reached.contains(n)),
+                _ => false,
+            };
+            let kept = i.trait_.last().is_some_and(|n| reached.contains(n)) && head(&i.for_ty);
+            kept.then(|| j::Item {
+                kind: j::ItemKind::Impl(j::Impl {
+                    fns: Vec::new(),
+                    subs: Vec::new(),
+                    ..i.clone()
+                }),
+                ..it.clone()
+            })
+        })
+        .collect();
+    // A `@derive(Tr)` of a reached trait on a reached, non-generic type is the same header.
+    let derived: Vec<j::Item> = out
+        .iter()
+        .filter(|it| matches!(&it.kind, j::ItemKind::Type(t) if t.tparams.is_empty()))
+        .flat_map(|it| {
+            let trs = it.decorators.iter().filter(|d| d.path == ["derive"]);
+            let trs = trs.flat_map(|d| d.args.iter().flatten());
+            trs.filter_map(move |a| match &a.kind {
+                j::ArgKind::Expr(j::Expr {
+                    kind: j::ExprKind::Name(tr),
+                    ..
+                }) => Some(j::Item {
+                    decorators: Vec::new(),
+                    kind: j::ItemKind::Impl(j::Impl {
+                        trait_: vec![tr.clone()],
+                        args: Vec::new(),
+                        for_ty: j::Type::Named {
+                            path: vec![it.kind.name().to_owned()],
+                            args: Vec::new(),
+                        },
+                        assoc: Vec::new(),
+                        fns: Vec::new(),
+                        subs: Vec::new(),
+                    }),
+                    ..it.clone()
+                }),
+                _ => None,
+            })
+        })
+        .collect();
+    out.extend(stubs);
+    out.extend(derived);
+    out
 }
 
 fn is_pending(it: &j::Item) -> bool {

@@ -526,6 +526,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1187 | `ModuleInfo.items` is the module as checked: written declarations and those its attribute functions add, an added one with the visibility of its declaration; an application whose function reaches `info` of a module that waits for it, its own included, is E294, and no module is listed in part (RFC 0105 D4, #2035) | 17.3, 25 |
 | R1188 | in Yan Core text an anonymous error union is written after `fail` or as a type argument, as the `E` of `Result[T, E]` and the argument of a generic call (RFC 0108 D2, #2067) | 3.5 |
 | R1190 | `implements(p, tr)` of `std.meta` is true for a parameter handle `p` exactly when the trait `tr` is one of the bounds `info(p)` lists (RFC 0107 D5, #2023 item 18) | 17.3 |
+| R1191 | `implements(T, Tr)` of `std.meta` for a non-generic type the module declares is true exactly when an `impl Tr for T` is written; any other type is unsupported at stage 0 (#2023 item 18) | 10.4, 17.3 |
 
 <!-- /rows -->
 

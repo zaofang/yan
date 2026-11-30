@@ -2595,3 +2595,8 @@ sections = "3.5"
 rows = "R1190"
 topic = "`implements(p, tr)` of `std.meta` is true for a parameter handle `p` exactly when the trait `tr` is one of the bounds `info(p)` lists (RFC 0107 D5, #2023 item 18)"
 sections = "17.3"
+
+[[entry]]
+rows = "R1191"
+topic = "`implements(T, Tr)` of `std.meta` for a non-generic type the module declares is true exactly when an `impl Tr for T` is written; any other type is unsupported at stage 0 (#2023 item 18)"
+sections = "10.4, 17.3"

@@ -1,0 +1,40 @@
+-- spec: 17.3
+-- rows: R1191
+-- note: implements(T, Tr) of a type the module declares is true with an impl of Tr, false without (#2023 item 18)
+-- stdout:
+-- P yes no | Q no yes | D no no
+
+@attribute
+shaped(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("shape_" + d.name.lower(), shape(ty))]
+    _ -> []
+
+shape(t: Type) -> str =
+  "\(yn(meta.implements(t, Named))) \(yn(meta.implements(t, Sized)))"
+
+yn(b: bool) -> str = if b then "yes" else "no"
+
+trait Named
+  name_of(self) -> str
+
+trait Sized
+  size(self) -> int
+
+@shaped
+type P = { v: int }
+
+@shaped
+type Q = { v: int }
+
+@shaped
+type D = { v: int }
+
+impl Named for P
+  name_of(self) -> str = "p"
+
+impl Sized for Q
+  size(self) -> int = 3
+
+main() uses io =
+  io.print("P \(shape_p) | Q \(shape_q) | D \(shape_d)")
