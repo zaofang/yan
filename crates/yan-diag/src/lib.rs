@@ -216,25 +216,31 @@ mod generated {
 }
 
 /// The message for `key` in `messages.toml` with each `{name}` replaced by its argument, in one
-/// pass, so an argument holding braces is kept as it is. A key or placeholder with no entry is a
-/// bug in the caller, so it panics.
+/// pass, so an argument holding braces is kept as it is; `{{` and `}}` are literal braces. A key
+/// or placeholder with no entry is a bug in the caller, so it panics.
 pub fn message(key: &str, args: &[(&str, &str)]) -> String {
     let template = generated::template(key).unwrap_or_else(|| panic!("no message template {key}"));
     let mut out = String::with_capacity(template.len());
     let mut rest = template;
-    while let Some(open) = rest.find('{') {
-        out.push_str(&rest[..open]);
-        let close = open
-            + rest[open..]
-                .find('}')
-                .unwrap_or_else(|| panic!("unclosed placeholder in {key}"));
-        let name = &rest[open + 1..close];
+    while let Some(i) = rest.find(['{', '}']) {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        if tail.starts_with("{{") || tail.starts_with("}}") {
+            out.push_str(&tail[..1]);
+            rest = &tail[2..];
+            continue;
+        }
+        let close = tail
+            .find('}')
+            .filter(|_| tail.starts_with('{'))
+            .unwrap_or_else(|| panic!("unbalanced brace in {key}"));
+        let name = &tail[1..close];
         let (_, value) = args
             .iter()
             .find(|(n, _)| *n == name)
             .unwrap_or_else(|| panic!("unfilled placeholder {{{name}}} in {key}"));
         out.push_str(value);
-        rest = &rest[close + 1..];
+        rest = &tail[close + 1..];
     }
     out.push_str(rest);
     out
@@ -520,6 +526,14 @@ mod selftest {
         assert_eq!(
             message("E024.reserved", &[("name", "{x}")]),
             "`{x}` is a reserved root name and cannot be a top-level module"
+        );
+    }
+
+    #[test]
+    fn message_doubled_braces_are_literal() {
+        assert_eq!(
+            message("W854", &[]),
+            "Yan prints `${...}` literally; interpolate with `\\(...)`"
         );
     }
 

@@ -86,7 +86,7 @@ pub fn lower_in(
                     Err(e) => l.err(
                         "E017",
                         it.span,
-                        &format!("{}: not supported by this toolchain yet", e.what),
+                        &yan_diag::message("E017.unsupported", &[("what", &e.what)]),
                     ),
                 }
                 continue;
@@ -96,7 +96,7 @@ pub fn lower_in(
                 Err(e) => l.err(
                     "E017",
                     it.span,
-                    &format!("{}: not supported by this toolchain yet", e.what),
+                    &yan_diag::message("E017.unsupported", &[("what", &e.what)]),
                 ),
             }
             continue;
@@ -106,7 +106,7 @@ pub fn lower_in(
             Ok(None) => {}
             // R649: report the construct and go on lowering the other items.
             Err(u) => {
-                let msg = format!("{}: not supported by this toolchain yet", u.what);
+                let msg = yan_diag::message("E017.unsupported", &[("what", &u.what)]);
                 l.err("E017", u.at.unwrap_or(it.span), &msg);
             }
         }
@@ -180,7 +180,7 @@ fn invalid_temporal(text: &str) -> Option<(&'static str, String)> {
     let num = |r: std::ops::Range<usize>| text.get(r)?.parse::<i16>().ok();
     let date = jiff::civil::Date::new(num(0..4)?, num(5..7)? as i8, num(8..10)? as i8);
     let Ok(date) = date else {
-        return Some(("E540", format!("`{text}` is not a valid date")));
+        return Some(("E540", yan_diag::message("E540.date", &[("text", text)])));
     };
     let rest = text.get(11..)?;
     let clock = rest.split(['Z', '+', '[', '-']).next()?;
@@ -203,7 +203,7 @@ fn invalid_temporal(text: &str) -> Option<(&'static str, String)> {
         nanos.get(..9)?.parse().ok()?,
     );
     let Ok(time) = time else {
-        return Some(("E540", format!("`{text}` is not a valid time")));
+        return Some(("E540", yan_diag::message("E540.time", &[("text", text)])));
     };
     let zone = rest.split_once('[')?.1.strip_suffix(']')?;
     let has_offset = rest.split('[').next()?.contains(['Z', '+', '-']);
@@ -214,10 +214,13 @@ fn invalid_temporal(text: &str) -> Option<(&'static str, String)> {
     let dt = date.to_datetime(time);
     let why = match tz.to_ambiguous_zoned(dt).offset() {
         AmbiguousOffset::Unambiguous { .. } => return None,
-        AmbiguousOffset::Gap { .. } => "does not exist (gap)",
-        AmbiguousOffset::Fold { .. } => "is ambiguous (fold); give an offset",
+        AmbiguousOffset::Gap { .. } => yan_diag::message("E541.gap", &[]),
+        AmbiguousOffset::Fold { .. } => yan_diag::message("E541.fold", &[]),
     };
-    Some(("E541", format!("`{text}` {why} in {zone}")))
+    Some((
+        "E541",
+        yan_diag::message("E541", &[("text", text), ("why", &why), ("zone", zone)]),
+    ))
 }
 
 /// R1132: `S[if c then a else d]` with a diverging `d` is `if not c: d` and then `S[a]`; the
@@ -323,7 +326,7 @@ impl Lower<'_> {
             );
         }
         if !pkg.modules.contains(&path.join(".")) {
-            let msg = format!("`use {}`: the package has no such module", path.join("."));
+            let msg = yan_diag::message("E200.use", &[("path", &path.join("."))]);
             self.err("E200", at, &msg);
             return Ok(());
         }
@@ -360,10 +363,7 @@ impl Lower<'_> {
             &path[..path.len() - 1]
         };
         if module_part.is_empty() || !is_module(module_part) {
-            let msg = format!(
-                "`pub use {}`: the package has no such module or item",
-                path.join(".")
-            );
+            let msg = yan_diag::message("E200.reexport", &[("path", &path.join("."))]);
             self.err("E200", at, &msg);
             return Ok(None);
         }
@@ -885,7 +885,7 @@ impl Lower<'_> {
                         Some(t) => self.ty(t)?,
                         None if name == "self" => self.self_ty.clone(),
                         None => {
-                            self.err("E240", *span, "parameters are always annotated; add `: T`");
+                            self.err("E240", *span, &yan_diag::message("E240", &[]));
                             named(&["_"], Vec::new())
                         }
                     };
@@ -1580,8 +1580,7 @@ impl Lower<'_> {
                         if !COMPILE_TIME_CAPS.contains(&name.as_str()) {
                             return unsupported("`with name = dyn e`");
                         }
-                        let msg =
-                            format!("`{name}` must be bound to a handler resolved at compile time");
+                        let msg = yan_diag::message("E307", &[("name", name)]);
                         self.err("E307", *at, &msg);
                         h::WithKind::Bind(name.clone(), self.expr(value)?)
                     }
@@ -1658,7 +1657,7 @@ impl Lower<'_> {
             self.err(
                 "E402",
                 *at,
-                &format!("`{xs}` is borrowed by `for var` for the whole loop; use `{x}`"),
+                &yan_diag::message("E402.for_var", &[("collection", xs), ("element", x)]),
             );
         }
         self.fresh += 1;
