@@ -8070,6 +8070,19 @@
    "exit": 0
   },
   {
+   "path": "yag/run/failure/closure_fail_become.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "ok 15\nBad(code=-1)\n100000\n7\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/failure/closure_fail_transparent.yag",
    "kind": "run",
    "milestone": "M1",
