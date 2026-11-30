@@ -551,6 +551,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1217 | the std trait `Ord` has the supertrait `Eq`, as a declared trait lists one: an `impl Ord` or a `@derive(Ord)` for a type without `Eq` is E296, a bound on `Ord` satisfies `Eq`, and `implements(p, Eq)` is true of a parameter bounded by `Ord`; no other std trait has a supertrait (RFC 0112 D1, #2140 item 1) | 10.2 |
 | R1215 | an impl of a trait, written or derived, has the trait's methods: its own definitions and the trait's default for each method it leaves out, specialized with `Self` bound to the for-type (RFC 0115 D1) | 10.2 |
 | R1216 | a written impl defines every method without a default once, defines no name the trait does not declare and fixes every associated type once, and each definition has the trait's signature with the for-type and the impl's associated types substituted; a breach is E298 at the impl (RFC 0115 D2, D3) | 10.2, 25 |
+| R1225 | an impl of a trait of another module of the package, named by its path, is completed and compared like one of the module's own trait (RFC 0115 D2, D3, #2143) | 10.2 |
+| R1226 | `impl From[E] for T` defines `convert(e: E) -> T` once and `impl Index[K] for T` the subscript `at(self, k: K)` once, with no other member and no associated type; a breach is E298 (RFC 0115 D4, #2143) | 10.2, 4.4, 8.1, 25 |
 
 <!-- /rows -->
 

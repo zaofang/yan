@@ -1524,6 +1524,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             continue;
         }
         if let j::ItemKind::Impl(i) = &it.kind {
+            if reported_std_impl(g, i) {
+                continue;
+            }
             let (Some(tr), true) = (impl_trait(i), i.args.is_empty()) else {
                 return unsupported("generic impls");
             };
@@ -1583,6 +1586,12 @@ fn is_index_impl(i: &j::Impl) -> bool {
         && i.args.len() == 1
         && i.fns.is_empty()
         && matches!(i.subs.as_slice(), [s] if s.name == "at")
+}
+
+/// An impl of `From` or `Index` that is neither of their lowered forms: E298 reports it (RFC 0115 D4).
+fn reported_std_impl(g: &Globals, i: &j::Impl) -> bool {
+    matches!(i.trait_.as_slice(), [t] if (t == "From" || t == "Index") && !g.traits.contains_key(t))
+        && i.args.len() == 1
 }
 
 fn impl_trait(i: &j::Impl) -> Option<String> {
@@ -2122,7 +2131,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                 .collect(),
             derived: None,
         }),
-        j::ItemKind::Impl(i) if is_index_impl(i) => return Ok(None),
+        j::ItemKind::Impl(i) if is_index_impl(i) || reported_std_impl(g, i) => return Ok(None),
         j::ItemKind::Impl(i) if let Some((_, f)) = from_impl(i) => {
             let name = from_fn_name(i);
             let f = j::FuncDef {

@@ -1,0 +1,33 @@
+-- spec: 10.2, 4.4, 8.1, 25
+-- rows: R1226
+-- note: an impl of `From` defines `convert(e: E) -> T` once and an impl of `Index` the subscript `at(self, k: K)` once, and nothing else; each breach is E298 (RFC 0115 D4)
+-- expect: E298 at 18:3
+-- expect: E298 at 22:3
+-- expect: E298 at 24:1
+-- expect: E298 at 25:3
+-- expect: E298 at 28:7
+-- expect: E298 at 31:1
+-- expect: E298 at 32:7
+
+type A = { m: int }
+type B = { m: int }
+type C = { m: int }
+type D = { m: int }
+
+impl From[A] for B
+  convert(e: A) -> int = e.m
+
+impl From[B] for C
+  convert(e: B) -> C = C(m: e.m)
+  other(e: B) -> int = e.m
+
+impl From[C] for D
+  nothing(e: C) -> int = e.m
+
+impl Index[int] for A
+  sub at(self, k: bool) -> int =
+    yield self.m
+
+impl Index[int] for B
+  sub get(self, k: int) -> int =
+    yield self.m
