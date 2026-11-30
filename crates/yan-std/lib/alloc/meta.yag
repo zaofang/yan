@@ -86,6 +86,7 @@ pub class MethodInfo:
 pub class TraitInfo:
     pub name: str
     pub methods: list[MethodInfo]
+    pub supers: list[Type]
 
 @since("1.0")
 pub class BuiltinInfo:

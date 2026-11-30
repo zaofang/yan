@@ -1,0 +1,41 @@
+-- spec: 10.4
+-- rows: R1197
+-- note: stage-0 code sees the impls @derive gives: an attribute function and a derived body's stage-0 function each call a method of another type's derived impl (RFC 0110 D1)
+-- stdout:
+-- 7 6
+
+trait A
+  a(self) -> int
+  derived
+    a(self) -> int = 5
+
+@derive(A)
+type P = { x: int }
+
+fields(t: Type) -> List[FieldInfo] =
+  let keep = P(x: 0).a() > 4
+  match meta.info(t)
+    Record(info:) -> info.fields.filter(f -> keep and f.name != "y")
+    _ -> []
+
+trait B
+  b(self) -> int
+  derived
+    b(self) -> int =
+      var t = 0
+      #for f in fields(Self)
+        t += self.(f)
+      t + P(x: 0).a()
+
+@derive(B)
+type Q = { y: int, z: int }
+
+@attribute
+sized(d: DeclInfo) -> List[Decl] =
+  [meta.const_item("seven", P(x: 0).a() + 2)]
+
+@sized
+type Tag = { n: int }
+
+main() uses io =
+  io.print("\(seven) \(Q(y: 1, z: 2).b() - 1)")

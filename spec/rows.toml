@@ -2608,6 +2608,16 @@ topic = "`diverged` is a panic kind whose message names the task, index, expecte
 sections = "8.3"
 
 [[entry]]
+rows = "R1197"
+topic = "stage-0 code sees the impls `@derive` gives the types it names, so a method of a derived impl is callable at stage 0 as at run time (RFC 0110 D1, #2113 item 1)"
+sections = "10.4"
+
+[[entry]]
+rows = "R1198"
+topic = "a stage-0 run inside the expansion of a derive that calls a method of that derive's own impl, directly or through another derive's expansion, is E339 at the `@derive` argument with the reaching call as a label (RFC 0110 D2, #2113 item 1)"
+sections = "10.4, 25"
+
+[[entry]]
 rows = "R1191"
 topic = "a generic record or sum takes `Nat` value parameters, `n: Nat`, beside its type parameters in any order; an instance gives a `Nat` literal in that position (`Vec[3, i64]`) and instances with different `Nat` arguments are different types (RFC 0107 D2, #2023 item 16)"
 sections = "10.1"
@@ -2656,6 +2666,31 @@ sections = "8, 14.1"
 rows = "R1195"
 topic = "the error type of `Result` is invariant: a `Result[T, A]` is not a `Result[T, A | B]`, and a value moves to the wider union through `?`, `match` or `else`, never by assignment (RFC 0108 D3)"
 sections = "14.1"
+
+[[entry]]
+rows = "R1210"
+topic = "a trait lists its supertraits after its name and parameters, joined by `+` and kept in written order: `trait Ord: Eq + Show` in Yan and `trait Ord is Eq + Show { ... }` in Yan Core; each names a trait, E200 otherwise (RFC 0112 D1, #2023 item 18)"
+sections = "3, 10.2, 15"
+
+[[entry]]
+rows = "R1211"
+topic = "an impl of a trait for a type requires an impl of each of the trait's supertraits for that type, written, derived or built in; an `impl` or a `@derive` without one is E296 (RFC 0112 D1)"
+sections = "10.2, 25"
+
+[[entry]]
+rows = "R1212"
+topic = "a bound on a trait satisfies a bound on each trait it reaches through supertraits, E221 otherwise, and a value of the bounded parameter calls the functions of those traits (RFC 0112 D1)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1213"
+topic = "a trait that reaches itself through its supertraits, directly or through another trait, is E297 at each trait of the cycle (RFC 0112 D1)"
+sections = "10.2, 25"
+
+[[entry]]
+rows = "R1214"
+topic = "`implements(p, Tr)` of `std.meta` for a parameter handle is also true when one of the parameter's bounds reaches `Tr` through supertraits; `info(p).bounds` lists the written bounds only, and `TraitInfo.supers` lists the supertraits a trait lists, in written order (RFC 0112 D1)"
+sections = "10.4, 17.3"
 
 [[entry]]
 rows = "R1205"

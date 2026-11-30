@@ -318,6 +318,7 @@ impl Conv {
                 let def = TraitDef {
                     name: t.name.clone(),
                     tparams: tparams(&t.tparams)?,
+                    supers: t.supers.clone(),
                     assoc: t.assoc.clone(),
                     methods: t
                         .sigs
