@@ -454,36 +454,7 @@ impl Lower<'_, '_, '_> {
 
     /// `t` implements trait `b`: an `impl`, or a type parameter bounded by it.
     pub(super) fn implements(&self, t: &Ty, b: &str) -> bool {
-        match t {
-            Ty::Err => true,
-            Ty::Param(p) => self
-                .sig
-                .tparams
-                .iter()
-                .any(|(n, bs)| n == p && bs.iter().any(|x| x == b)),
-            Ty::Int | Ty::Float | Ty::BigInt | Ty::Fixed(_) if b == "Num" => true,
-            Ty::Int | Ty::Float | Ty::BigInt | Ty::Fixed(_) | Ty::Str | Ty::Char | Ty::Bool
-                if matches!(b, "Eq" | "Ord" | "Hash") =>
-            {
-                !(b == "Hash" && matches!(t, Ty::Float | Ty::Fixed("f32" | "f64")))
-            }
-            Ty::Tuple(ts) if matches!(b, "Eq" | "Ord" | "Hash") => {
-                ts.iter().all(|t| self.implements(t, b))
-            }
-            Ty::List(t) if matches!(b, "Eq" | "Ord") => self.implements(t, b),
-            Ty::Coll("bytes", _) => matches!(b, "Eq" | "Ord" | "Hash"),
-            Ty::Coll("bytearray", _) => b == "Eq",
-            Ty::Coll("Secret", ts) if b == "Eq" => self.implements(&ts[0], b),
-            Ty::Coll("Path" | "WindowsPath", _) if matches!(b, "Eq" | "Ord" | "Hash") => true,
-            Ty::Str | Ty::Coll("Path", _) if b == "AsPath" => true,
-            Ty::Coll("Duration" | "Instant", _) => matches!(b, "Eq" | "Ord" | "Hash"),
-            Ty::Coll("MonoInstant", _) => matches!(b, "Eq" | "Ord"),
-            Ty::Coll("PlainDate" | "PlainTime" | "PlainDateTime", _) => {
-                matches!(b, "Eq" | "Ord" | "Hash")
-            }
-            Ty::Coll("Period" | "TimeZone", _) => matches!(b, "Eq" | "Hash"),
-            t => self.g.impls.contains(&(b.to_owned(), t.to_string())),
-        }
+        self.g.implements(t, b, &self.sig.tparams)
     }
 
     pub(super) fn ctor(
