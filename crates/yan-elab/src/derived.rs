@@ -60,9 +60,10 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
                     "E017",
                     at,
                     name,
-                    crate::unsupported_message(
-                        "an impl for a generic type, which this derive needs",
-                    ),
+                    crate::unsupported_message(&yan_diag::message(
+                        "derived.impl_generic_type",
+                        &[],
+                    )),
                 );
                 continue;
             }
@@ -380,7 +381,7 @@ pub(crate) fn at_fields(rounds: &[(Option<Span>, std::ops::Range<usize>)], cx: &
             if d.span.line < crate::package::PULLED {
                 d.labels.push(yan_diag::Label {
                     span: d.span,
-                    text: "in the `derived` block".into(),
+                    text: yan_diag::message("derived.derived_block", &[]),
                 });
             }
             d.span = ty;
@@ -403,7 +404,7 @@ pub(crate) fn resite(start: usize, cx: &mut Cx) {
             if d.span.line < crate::package::PULLED {
                 d.labels.push(yan_diag::Label {
                     span: d.span,
-                    text: "in the `derived` block".into(),
+                    text: yan_diag::message("derived.derived_block", &[]),
                 });
             }
             d.span = at;

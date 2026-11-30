@@ -119,12 +119,21 @@ fn lint(
     let precs: Vec<Option<u64>> = exact.iter().map(|r| r.1).collect();
     let best =
         search(expr, params, inputs, &precs, rules).filter(|(err, _)| *err + MIN_GAIN_BITS < orig);
-    let mut message = format!(
-        "float expression loses {orig:.1} bits on average over {} sampled inputs",
-        inputs.len()
+    let mut message = yan_diag::message(
+        "W852.float_expression_loses",
+        &[
+            ("orig", &format!("{:.1}", orig)),
+            ("inputs", &inputs.len().to_string()),
+        ],
     );
     if let Some((err, term)) = &best {
-        message += &format!("; `{}` loses {err:.1}", print(term, sqrt));
+        message += &yan_diag::message(
+            "W852.loses",
+            &[
+                ("print", &(print(term, sqrt)).to_string()),
+                ("err", &format!("{:.1}", err)),
+            ],
+        );
     }
     let span = extent(e, cx);
     cx.warn("W852", span, item, message);
