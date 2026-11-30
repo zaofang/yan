@@ -643,12 +643,14 @@ impl Lower<'_> {
         if i.unsafe_ {
             return unsupported("`unsafe impl`");
         }
+        let tparams = self.tparams(&i.tparams)?;
         let for_ty = self.ty(&i.for_type)?;
         let outer = std::mem::replace(&mut self.self_ty, for_ty.clone());
         let fns = self.impl_fns(&i.items, FnKind::Plain);
         let subs = self.impl_fns(&i.items, FnKind::Sub);
         self.self_ty = outer;
         Ok(h::Impl {
+            tparams,
             trait_: i.trait_path.clone(),
             args: i.trait_args.iter().map(|t| self.ty(t)).collect::<R<_>>()?,
             for_ty,

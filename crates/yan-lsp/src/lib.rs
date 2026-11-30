@@ -176,7 +176,10 @@ impl Server {
         Ok(match yan_ide::hover(&self.db, file, line, col) {
             None => Value::Null,
             Some(h) => json!({
-                "contents": { "kind": "plaintext", "value": h.text },
+                "contents": {
+                    "kind": if h.markdown { "markdown" } else { "plaintext" },
+                    "value": h.text,
+                },
                 "range": range(h.span, text, self.encoding),
             }),
         })

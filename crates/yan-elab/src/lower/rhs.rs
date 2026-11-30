@@ -75,13 +75,7 @@ impl Lower<'_, '_, '_> {
             }
             K::Reflect(_, f) => {
                 self.last_use.mark_read(f);
-                self.err(
-                    "E291",
-                    at,
-                    format!(
-                        "`{f}` is not a `FieldInfo` known at stage 0; `x.(f)` needs `f` bound by a `#for` over reflected fields"
-                    ),
-                );
+                self.err("E291", at, yan_diag::message("E291", &[("f", f)]));
                 (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)
             }
             K::Stage(x) => match fold(x, &self.stage) {
@@ -113,18 +107,14 @@ impl Lower<'_, '_, '_> {
                 } else if let Some(t) = self.g.consts.get(n) {
                     (Rhs::Atom(Atom::Name(n.clone(), at)), t.clone())
                 } else if self.g.unsafe_fns.contains(n) {
-                    self.err(
-                        "E912",
-                        at,
-                        format!("`{n}` is an `unsafe fn`; only call it, inside `unsafe`"),
-                    );
+                    self.err("E912", at, yan_diag::message("E912", &[("n", n)]));
                     (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)
                 } else if let Some(s) = self.g.variant_of.get(n).cloned() {
                     if self.g.shared_variants.contains(n) {
                         self.err(
                             "E200",
                             at,
-                            format!("is a variant of several sums; write `Sum.{n}`"),
+                            yan_diag::message("E200.variant_several_sums", &[("n", n)]),
                         );
                         (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)
                     } else {
@@ -209,11 +199,7 @@ impl Lower<'_, '_, '_> {
                     }
                     return unsupported("a binding used after the block that made it");
                 } else if self.ghosts.contains(n) {
-                    self.err(
-                        "E604",
-                        at,
-                        format!("`{n}` is ghost; it exists only in proofs"),
-                    );
+                    self.err("E604", at, yan_diag::message("E604", &[("n", n)]));
                     (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)
                 } else {
                     let names = self.names_in_scope();
@@ -266,12 +252,8 @@ impl Lower<'_, '_, '_> {
                     && !unicode_normalization::is_nfc(value)
                 {
                     let item = self.item.clone();
-                    self.cx.warn(
-                        "W840",
-                        at,
-                        &item,
-                        "this string is not in NFC; normalize it (R338)".into(),
-                    );
+                    self.cx
+                        .warn("W840", at, &item, yan_diag::message("W840", &[]));
                 }
                 if let (j::Lit::Str { prefix, value }, Some(Ty::Char)) = (l, want)
                     && (prefix.is_empty() || prefix == "r")
@@ -336,7 +318,11 @@ impl Lower<'_, '_, '_> {
                 }
                 let Some(et) = et else {
                     if !matches!(want, Some(Ty::Err)) {
-                        self.err("E241", at, "annotate the type of this empty list".into());
+                        self.err(
+                            "E241",
+                            at,
+                            yan_diag::message("E241.annotate_type_empty_2", &[]),
+                        );
                     }
                     return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err));
                 };
@@ -380,7 +366,11 @@ impl Lower<'_, '_, '_> {
                 }
                 let (Some(kt), Some(vt)) = (kt, vt) else {
                     if !matches!(want, Some(Ty::Err)) {
-                        self.err("E241", at, "annotate the type of this empty dict".into());
+                        self.err(
+                            "E241",
+                            at,
+                            yan_diag::message("E241.annotate_type_empty_3", &[]),
+                        );
                     }
                     return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err));
                 };
@@ -484,12 +474,8 @@ impl Lower<'_, '_, '_> {
                     }
                     None if t == Ty::Str && !self.cx.strict => {
                         let item = self.item.clone();
-                        self.cx.note(
-                            "N12",
-                            at,
-                            &item,
-                            "`s[i]` normalized to `s.char_at(i)`, which costs O(n)".into(),
-                        );
+                        self.cx
+                            .note("N12", at, &item, yan_diag::message("N12", &[]));
                         let s = self.tmp(&t, Rhs::Proj(p), b.span);
                         let (ia, ity) = self.atom(k, Some(&Ty::Int))?;
                         self.expect(&ity, &Ty::Int, k.span);
@@ -530,11 +516,7 @@ impl Lower<'_, '_, '_> {
                             (Rhs::Try(c), got)
                         }
                         _ => {
-                            self.err(
-                                "E315",
-                                at,
-                                "the failure of this call is not handled; add `?` or `else`".into(),
-                            );
+                            self.err("E315", at, yan_diag::message("E315", &[]));
                             if let (Some(whole), true) =
                                 (self.call_span(at), self.sig.fail.is_some())
                             {
@@ -646,7 +628,10 @@ impl Lower<'_, '_, '_> {
                             self.err(
                                 "E201",
                                 x.span,
-                                format!("cannot negate a `{t}`", t = self.ty_text(&t)),
+                                yan_diag::message(
+                                    "E201.negate",
+                                    &[("t", &self.ty_text(&t).to_string())],
+                                ),
                             );
                             return Ok((Rhs::Atom(a), Ty::Err));
                         }
@@ -660,7 +645,11 @@ impl Lower<'_, '_, '_> {
                         Ty::Fixed(n) if !n.starts_with('f') => {}
                         Ty::Err => return Ok((Rhs::Atom(a), Ty::Err)),
                         t => {
-                            self.err("E201", x.span, format!("`~` on a `{t}`"));
+                            self.err(
+                                "E201",
+                                x.span,
+                                yan_diag::message("E201.message_2", &[("t", &t.to_string())]),
+                            );
                             return Ok((Rhs::Atom(a), Ty::Err));
                         }
                     }
@@ -758,7 +747,11 @@ impl Lower<'_, '_, '_> {
                     Ty::Err => return Ok((Rhs::Atom(xs), Ty::Err)),
                     Ty::Str if self.cx.strict => {
                         let s = self.cx.text(b.span);
-                        self.err("E504", at, format!("a slice of a `str`; use `{s}.chars()`"));
+                        self.err(
+                            "E504",
+                            at,
+                            yan_diag::message("E504.slice_str_use", &[("s", s)]),
+                        );
                         return Ok((Rhs::Atom(xs), Ty::Err));
                     }
                     Ty::Str => {
@@ -773,7 +766,7 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E201",
                             b.span,
-                            format!("cannot slice a `{t}`", t = self.ty_text(t)),
+                            yan_diag::message("E201.slice", &[("t", &self.ty_text(t).to_string())]),
                         );
                         return Ok((Rhs::Atom(xs), Ty::Err));
                     }
@@ -837,9 +830,9 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E201",
                             at,
-                            format!(
-                                "`try` of a call that cannot fail; it returns `{t}`",
-                                t = self.ty_text(&t)
+                            yan_diag::message(
+                                "E201.try_call_fail",
+                                &[("t", &self.ty_text(&t).to_string())],
                             ),
                         );
                         (r, t)

@@ -2,11 +2,13 @@
 
     uv run python formal/drt.py cases [--yan CMD] [--yancore CMD]
     uv run python formal/drt.py gen --count N [--seed S] [--keep DIR] [--yan CMD] [--yancore CMD]
+    uv run python formal/drt.py {cases,gen} --typecheck [--count N] [--seed S]
 
 `cases` runs every conformance/yir/run case on both. `gen` writes N random Yan-K programs
 and runs each on both. A run is compared on stdout, exit status and panic kind. Exit status 2
 from either side means "not supported yet" and skips the program. Any other difference is a
 bug in one implementation or a gap in the spec; the program is kept for a report.
+`--typecheck` runs only the model's T1 checker (`yancore check`) and counts the programs it accepts.
 """
 
 import argparse
@@ -390,6 +392,18 @@ class Gen:
         return "\n".join(lines)
 
 
+def typecheck(files: list[Path], yancore: str) -> int:
+    """Run the T1 checker; every generated program is meant to be well typed."""
+    counts = {0: 0, 1: 0, 2: 0}
+    for f in files:
+        p = subprocess.run([*shlex.split(yancore), "check", str(f)], capture_output=True, text=True)
+        counts[p.returncode] = counts.get(p.returncode, 0) + 1
+        if p.returncode == 1:
+            print(f"{f.name}: {p.stderr.strip()}")
+    print(f"{counts[0]} well typed, {counts[1]} ill-typed, {counts[2]} not parsed")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("mode", choices=["cases", "gen"])
@@ -404,9 +418,12 @@ def main() -> int:
         default=True,
         help="emit `ensures` clauses",
     )
+    ap.add_argument("--typecheck", action="store_true", help="run only the T1 checker")
     a = ap.parse_args()
     if a.mode == "cases":
         files = sorted((ROOT / "conformance/yir/run").glob("*.yir"))
+        if a.typecheck:
+            return typecheck(files, a.yancore)
         return compare(files, a.yan, a.yancore, a.keep)
     with tempfile.TemporaryDirectory() as d:
         files = []
@@ -414,6 +431,8 @@ def main() -> int:
             p = Path(d) / f"g{a.seed}_{i}.yir"
             p.write_text(Gen(random.Random(a.seed * 1_000_003 + i), a.ensures).program(f"g{i}"))
             files.append(p)
+        if a.typecheck:
+            return typecheck(files, a.yancore)
         return compare(files, a.yan, a.yancore, a.keep)
 
 

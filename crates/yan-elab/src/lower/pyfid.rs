@@ -23,7 +23,11 @@ impl Lower<'_, '_, '_> {
             "set" if args.is_empty() => {
                 let Some(Ty::Set(e)) = want else {
                     if !matches!(want, Some(Ty::Err)) {
-                        self.err("E241", at, "annotate the type of this empty set".into());
+                        self.err(
+                            "E241",
+                            at,
+                            yan_diag::message("E241.annotate_type_empty", &[]),
+                        );
                     }
                     return Ok(Some((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)));
                 };
@@ -83,9 +87,9 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E201",
                             xs[0].span,
-                            format!(
-                                "`bool` does not take a `{t}`; compare it explicitly",
-                                t = self.ty_text(&t)
+                            yan_diag::message(
+                                "E201.bool_does_take",
+                                &[("t", &self.ty_text(&t).to_string())],
                             ),
                         );
                         return Ok(Some((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)));
@@ -104,9 +108,9 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E201",
                             xs[0].span,
-                            format!(
-                                "`tuple` of a `{t}`: a tuple has a fixed arity; index or destructure the elements",
-                                t = self.ty_text(&t)
+                            yan_diag::message(
+                                "E201.tuple_tuple_fixed",
+                                &[("t", &self.ty_text(&t).to_string())],
                             ),
                         );
                         Ok(Some((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)))

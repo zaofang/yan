@@ -9,7 +9,7 @@
 
 mod co;
 pub mod ffi;
-mod layout;
+pub mod layout;
 mod lower;
 mod mnemonic;
 mod parse;
@@ -881,14 +881,25 @@ pub enum RtFn {
 
 impl RtFn {
     /// Whether a call may run on a pool worker (`pool`): it touches no thread-local state that
-    /// a worker would not share with its forking thread, no handler and no I/O. A list of what
-    /// is safe, so a new `RtFn` is refused until it is audited (RFC 0086 D4).
+    /// a worker would not share with its forking thread, no handler and no I/O but `print` and
+    /// `eprint`, which the pool holds for the join (`yan-rt/src/pool.rs`). The hook calls around
+    /// a recorded operation are safe because the pool does not start while a recorder or
+    /// `replay` is on, so they take the live path, which keeps its state on the worker's thread.
+    /// A list of what is safe, so a new `RtFn` is refused until it is audited (RFC 0086 D4).
     pub fn pool_safe(self) -> bool {
         use RtFn::*;
         matches!(
             self,
             Concat
                 | Print
+                | Eprint
+                | HookArg
+                | HookBegin
+                | HookEnd
+                | HookEndF
+                | HookOut
+                | HookOutF
+                | ReplayDiv
                 | RandSeeded
                 | RandSplit
                 | RandNext
@@ -1146,6 +1157,14 @@ pub enum Term {
     TailCall {
         func: FuncId,
         args: Vec<Operand>,
+    },
+    /// A tail call of a code address with the tail convention and these slot types, whose
+    /// results are this function's (`become` of a closure).
+    TailCallIndirect {
+        code: Operand,
+        args: Vec<Operand>,
+        params: Vec<Ty>,
+        ret: Vec<Ty>,
     },
     /// A panic of this kind (8.3).
     Panic(&'static str),

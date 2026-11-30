@@ -500,7 +500,10 @@ fn spec_check(
                 &file,
                 x.span,
                 &x.func,
-                yan_diag::message("E619", &[("line", &x.k.to_string()), ("func", &x.func)]),
+                yan_diag::message(
+                    "E619",
+                    &[("line", &x.k.to_string()), ("func", &x.func.to_string())],
+                ),
             ),
             Err(Stop::Limit(what)) => {
                 return Err(format!(

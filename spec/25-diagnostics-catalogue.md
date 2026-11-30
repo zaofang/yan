@@ -136,6 +136,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E296 | an `impl` or a `@derive` of a trait for a type that has no impl of one of the trait's supertraits (RFC 0112, R1211) | 10.2 |
 | E297 | a trait that reaches itself through its supertraits, directly or through another trait (RFC 0112, R1213) | 10.2 |
 | E298 | a written impl that does not conform to its trait: a method without a default or an associated type is not defined, a method or type is defined twice, a method or type member is not one the trait declares, or a definition differs from the trait's signature (RFC 0115 D2, D3, R1216) | 10.2 |
+| E299 | an impl with type parameters whose for-type is not a record, sum or newtype in which every parameter appears, a bare parameter among them (RFC 0114, R1228) | 10.2 |
 | E233 | str or f-string where a Template is expected (R452) new | 13.1 |
 
 ### 25.5 Capabilities, handlers and failure
@@ -345,6 +346,11 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | E911 | `asm` register or register class invalid for the target *new* | 12.9 |
 | E912 | `unsafe fn` named other than as the callee of a call (R1016) *new* | 3 |
 | E913 | library named like a built-in capability (R1059) *new* | 12.2 |
+| E914 | `core.mem` layout query of a default-layout type outside an `ffi` module or std (R1232) *new* | 5.2 |
+| E915 | `core.mem` layout query of a capability or `dyn` type (R1232) *new* | 5.2 |
+| E916 | field of a fixed layout whose type has default layout or none (R1235) *new* | 5.2 |
+| E917 | inout argument of a `packed` field the packing under-aligns (R1236) *new* | 5.2 |
+| E918 | `@layout` arguments that name no layout (R1237) *new* | 5.2 |
 
 ### 25.12 Patches, notes, internal errors and panics
 

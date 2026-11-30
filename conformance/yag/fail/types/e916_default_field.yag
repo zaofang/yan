@@ -1,0 +1,9 @@
+# spec: 5.2
+# rows: R1235
+# note: a str field has default layout, so an ordered class cannot hold it
+# expect: E916 at 9:11
+
+@layout(ordered)
+class Named:
+    n: uint8
+    name: str

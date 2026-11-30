@@ -288,7 +288,7 @@ p_item_kind(pl: Pools, n: int, k: ItemKind) -> str uses none =
     ItemSum(v, pth, tps, vs) -> p_line(n, p_vis(v) + "sum " + p_path(pth) + p_tparams(tps) + " { " + cm(vs, (x) -> p_variant(pl, x)) + " }")
     ItemNewtype(v, pth, tps, t, pred) -> p_line(n, p_vis(v) + "newtype " + p_path(pth) + p_tparams(tps) + " = " + p_ty(pl, t) + opt(pred, (e) -> " where " + p_expr(pl, e)))
     ItemTrait(v, pth, tps, supers, assoc, sigs, derived) -> p_trait(pl, n, v, pth, tps, supers, assoc, sigs, derived)
-    ItemImpl(is_unsafe, tr, for_ty, assoc, fns) -> p_impl(pl, n, is_unsafe, tr, for_ty, assoc, fns)
+    ItemImpl(is_unsafe, tps, tr, for_ty, assoc, fns) -> p_impl(pl, n, is_unsafe, tps, tr, for_ty, assoc, fns)
     ItemConst(v, pth, t, value) -> p_line(n, p_vis(v) + "const " + p_path(pth) + ": " + p_ty(pl, t) + " = " + p_const(value))
     ItemTest(pth, body) -> p_block(pl, n, "test " + p_path(pth) + " ", id: body)
     ItemExtern(abi, lib, link, items) -> p_extern(pl, n, abi, lib, link, items)
@@ -326,9 +326,9 @@ p_derived(pl: Pools, n: int, fns: List[int]) -> str uses none =
     out = out + p_function(pl, n: n + 1, f: f, keyword: "fn", brackets: p_tparams(f.tparams))
   out + p_line(n, "}")
 
-p_impl(pl: Pools, n: int, is_unsafe: bool, tr: Named, for_ty: int, assoc: List[AssocTy], fns: List[int]) -> str uses none =
+p_impl(pl: Pools, n: int, is_unsafe: bool, tps: List[TParam], tr: Named, for_ty: int, assoc: List[AssocTy], fns: List[int]) -> str uses none =
   let u = if is_unsafe then "unsafe " else ""
-  var out = p_line(n, u + "impl " + p_named(pl, tr) + " for " + p_ty(pl, for_ty) + " {")
+  var out = p_line(n, u + "impl" + p_tparams(tps) + " " + p_named(pl, tr) + " for " + p_ty(pl, for_ty) + " {")
   for a in assoc
     out = out + p_line(n + 1, "type " + a.name + " = " + p_ty(pl, a.ty))
   for s in fns

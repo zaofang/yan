@@ -223,7 +223,7 @@ fn column(
             "E291",
             at,
             &item,
-            "the sequence of a `#for` that reflects on its target must be a `List[FieldInfo]` known at stage 0".into(),
+            yan_diag::message("E291.sequence_reflects_target", &[]),
         );
     }
     Ok(Vec::new())
@@ -293,12 +293,7 @@ fn sequence(
     }
     if cx.diags.len() == before {
         let item = it.kind.name().to_owned();
-        cx.err(
-            "E340",
-            at,
-            &item,
-            "the sequence of a `#for` must be iterable and known at stage 0".into(),
-        );
+        cx.err("E340", at, &item, yan_diag::message("E340", &[]));
     }
     Ok(Vec::new())
 }

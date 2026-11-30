@@ -114,6 +114,50 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(())
     }
 
+    /// `become f(..)` of a local function value: an indirect tail call, whose results must be
+    /// this function's.
+    fn become_closure(&mut self, c: &y::Call, name: &str) -> R<()> {
+        let Some(call::ClosureCall {
+            code,
+            args,
+            params,
+            ret,
+        }) = self.closure_call(c)?
+        else {
+            return unsupported(format!("`become` of `{name}`"));
+        };
+        if !self.inout.is_empty() {
+            return unsupported("`become` with `inout` parameters");
+        }
+        if ret != self.sig(self.me as FuncId).ret {
+            return unsupported("`become` across failure types");
+        }
+        let ret = ret.tys();
+        if !self.cost_tokens.is_empty() {
+            // The callee's work counts against this frame's bounds, so the frame stays.
+            let dst: Vec<Local> = ret.iter().map(|t| self.local(*t)).collect();
+            self.emit(Inst::CallIndirect {
+                dst: dst.clone(),
+                code,
+                args,
+                params,
+                ret,
+            });
+            self.ret(dst.into_iter().map(Operand::Local).collect());
+            return Ok(());
+        }
+        if self.costing {
+            self.count(0);
+        }
+        self.end(Term::TailCallIndirect {
+            code,
+            args,
+            params,
+            ret,
+        });
+        Ok(())
+    }
+
     pub(super) fn jump(&mut self, name: &str, args: &[y::Atom]) -> R<()> {
         let mut open = 0;
         let mut found = None;
@@ -415,7 +459,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
                 let name = c.path.join(".");
                 let Some(func) = self.callee(c)? else {
-                    return unsupported(format!("`become` of `{name}`"));
+                    return self.become_closure(c, &name);
                 };
                 if !self.inout.is_empty() || !self.sig(func).inout().is_empty() {
                     return unsupported("`become` with `inout` parameters");

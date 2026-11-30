@@ -232,7 +232,7 @@ theorem sound_execStmt : execStmt (n+1) p s st = r → r.oof = false → ExecStm
   intro hr hno; subst hr
   rw [execStmt_succ] at hno ⊢
   cases s with
-  | let_ m pat rhs => exact .let_ (ih.evalRhs rfl (Res.andThen_oof hno))
+  | let_ m pat t rhs => exact .let_ (ih.evalRhs rfl (Res.andThen_oof hno))
   | assign pl rhs => exact .assign (ih.evalRhs rfl (Res.andThen_oof hno))
   | assert rhs => exact .assert (ih.evalRhs rfl (Res.andThen_oof hno))
   | rhs rhs => exact .rhs (ih.evalRhs rfl (Res.andThen_oof hno))
@@ -472,7 +472,7 @@ theorem cmp_runJp_jump (hl : jps.lookup k = some (ps, body))
     rw [runJp_succ, hl]; dsimp only; rw [h1 i (by omega)]; exact h2 i (by omega)
 
 theorem cmp_execStmt_let (_ : EvalRhs p st rh r1) (ih : Ev[evalRhs m p rh st, r1]) :
-    Ev[execStmt m p (.let_ md pat rh) st, r1.andThen (letTail p pat)] := by
+    Ev[execStmt m p (.let_ md pat t rh) st, r1.andThen (letTail p pat)] := by
   obtain ⟨N, h⟩ := ih
   exact ev_succ N fun k hk => by rw [execStmt_succ]; dsimp only; rw [h k hk]
 

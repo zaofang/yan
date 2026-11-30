@@ -10,8 +10,12 @@ impl Lower<'_, '_, '_> {
     ) -> R<(Rhs, Ty, Option<Ty>)> {
         if self.g.deprecated.contains(name) {
             let item = self.item.clone();
-            self.cx
-                .warn("W815", at, &item, format!("`{name}` is deprecated"));
+            self.cx.warn(
+                "W815",
+                at,
+                &item,
+                yan_diag::message("W815", &[("name", name)]),
+            );
         }
         let Some(sig) = self.g.fns.get(name) else {
             return unsupported(format!("`{name}`"));
@@ -21,11 +25,7 @@ impl Lower<'_, '_, '_> {
         }
         if let Some(&(safe, variadic)) = self.g.externs.get(name) {
             if !safe && !self.in_unsafe {
-                self.err(
-                    "E903",
-                    at,
-                    format!("`{name}` is an unsafe extern function; call it inside `unsafe`"),
-                );
+                self.err("E903", at, yan_diag::message("E903", &[("name", name)]));
             }
             if variadic {
                 return self.variadic_call(name, sig, args, at);
@@ -127,7 +127,14 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E540",
                 at,
-                format!("`{name}({})` is not a valid {what}", shown.join(", ")),
+                yan_diag::message(
+                    "E540.valid",
+                    &[
+                        ("name", name),
+                        ("shown", &shown.join(", ").to_string()),
+                        ("what", what),
+                    ],
+                ),
             );
         }
     }
@@ -203,9 +210,9 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E905",
                     e.span,
-                    format!(
-                        "a `{vt}` passed to a C variadic is promoted; convert it to `{to}`",
-                        vt = self.ty_text(&vt)
+                    yan_diag::message(
+                        "E905",
+                        &[("vt", &self.ty_text(&vt).to_string()), ("to", to)],
                     ),
                 );
             }
@@ -226,14 +233,18 @@ impl Lower<'_, '_, '_> {
                                 self.err(
                                     "E911",
                                     value.span,
-                                    format!("no register class `{n}` on this target"),
+                                    yan_diag::message("E911", &[("n", n)]),
                                 );
                             }
                             y::AsmReg::Class(n.clone())
                         }
                         j::AsmReg::Explicit(n, sp) => {
                             if !ffi::register_ok(false, n) {
-                                self.err("E911", *sp, format!("no register `{n}` on this target"));
+                                self.err(
+                                    "E911",
+                                    *sp,
+                                    yan_diag::message("E911.register_target", &[("n", n)]),
+                                );
                             }
                             y::AsmReg::Explicit(n.clone())
                         }
@@ -247,10 +258,7 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E910",
                             value.span,
-                            format!(
-                                "an `asm` operand is a scalar or `Vec`, not `{t}`",
-                                t = self.ty_text(&t)
-                            ),
+                            yan_diag::message("E910", &[("t", &self.ty_text(&t).to_string())]),
                         );
                     }
                     let dir = match dir.as_str() {
@@ -310,7 +318,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E903",
                 at,
-                format!("`{path}` is an `unsafe fn`; call it inside `unsafe`"),
+                yan_diag::message("E903.unsafe_fn_call", &[("path", path)]),
             );
         }
         let mut out: Vec<Arg> = sig
@@ -389,7 +397,7 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E221",
                         sp,
-                        format!("`{t}` does not implement `{b}`", t = self.ty_text(t)),
+                        yan_diag::message("E221", &[("t", &self.ty_text(t).to_string()), ("b", b)]),
                     );
                 }
             }
@@ -437,7 +445,7 @@ impl Lower<'_, '_, '_> {
             return Some(s.clone());
         }
         let Ty::Param(p) = t else {
-            return None;
+            return self.g.generic_method(t, m);
         };
         let (_, bounds) = self.sig.tparams.iter().find(|(n, _)| n == p)?;
         let map = [("Self".to_owned(), t.clone())];
@@ -508,7 +516,7 @@ impl Lower<'_, '_, '_> {
                 Arg::Cap(..) => unreachable!("constructors take no capabilities"),
             })
             .collect();
-        if self.g.layout_bits.contains_key(name) {
+        if self.g.bits(name).is_some() {
             return self.bits_ctor(name, fields.into_iter().map(|(_, a)| a).collect(), at);
         }
         let path = match sum {
@@ -539,11 +547,7 @@ impl Lower<'_, '_, '_> {
                 }
             });
             if let Some((n, sp)) = hit {
-                self.err(
-                    "E406",
-                    sp,
-                    format!("this closure escapes but captures the view, guard or `var` `{n}`"),
-                );
+                self.err("E406", sp, yan_diag::message("E406", &[("n", &n)]));
             }
             return;
         }
@@ -557,7 +561,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E414",
                 e.span,
-                format!("this value borrows from the local `{root}`, which ends with the function"),
+                yan_diag::message("E414.value_borrows_from", &[("root", &root)]),
             );
             return;
         }
@@ -592,7 +596,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E414",
                     e.span,
-                    format!("this view borrows from the local `{x}`, which ends with the function"),
+                    yan_diag::message("E414.view_borrows_from", &[("x", x)]),
                 );
             }
         }
@@ -620,7 +624,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E414",
                 e.span,
-                format!("this value borrows from the local `{root}`, which ends with the function"),
+                yan_diag::message("E414.value_borrows_from", &[("root", &root)]),
             );
         }
     }
@@ -664,8 +668,7 @@ impl Lower<'_, '_, '_> {
                             self.err(
                                 "E143",
                                 a.span,
-                                "`become` in a constructor must be its last-evaluated argument"
-                                    .into(),
+                                yan_diag::message("E143.become_constructor_last", &[]),
                             );
                         }
                         j::ArgKind::Expr(x.clone())

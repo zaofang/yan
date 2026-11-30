@@ -3,6 +3,7 @@
 //! (R558). Spans are the first token of each node.
 
 mod claim;
+pub mod doc;
 pub mod raise;
 
 pub use yan_core::ast::Vis;
@@ -281,6 +282,8 @@ pub struct Trait {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Impl {
+    /// The type parameters the impl ranges over (10.2, RFC 0114).
+    pub tparams: Vec<TParam>,
     pub trait_: Path,
     pub args: Vec<Type>,
     pub for_ty: Type,

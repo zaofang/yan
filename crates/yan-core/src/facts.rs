@@ -1,0 +1,517 @@
+//! Structural type facts (RFC 0083 D1; #1502 items 4, 9, 10): Send, Sync, Freeze and the layout
+//! class of a type, folded once over its declarations. Every site that asks one of these asks
+//! here (practice 12); `auto_traits` reads its result.
+
+use std::collections::HashMap;
+
+use crate::ast::{
+    Attr, AttrArg, ConstVal, Field, Item, ItemKind, Literal, Name, TArg, TParam, Type,
+};
+use crate::subst;
+
+/// The layout a `@layout` attribute fixes (5.2, RFC 0083 D5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Base {
+    /// Declaration order; on a sum, a tag of `tag` bits (the smallest that holds the variants
+    /// when `None`), then the variants overlaid.
+    Ordered {
+        tag: Option<u32>,
+    },
+    C,
+    Transparent,
+    /// One `uN`, the fields packed into it LSB first.
+    Bits(u32),
+}
+
+/// A `@layout` attribute: its base, and the `packed(n)` and `align(n)` that modify `ordered`
+/// and `c`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Repr {
+    pub base: Base,
+    pub packed: Option<u64>,
+    pub align: Option<u64>,
+}
+
+fn path(n: &str) -> ConstVal {
+    ConstVal::Path {
+        path: vec![n.into()],
+        fields: None,
+    }
+}
+
+fn call(n: &str, name: Option<&str>, v: ConstVal) -> AttrArg {
+    AttrArg {
+        name: None,
+        value: ConstVal::Call(
+            vec![n.into()],
+            vec![AttrArg {
+                name: name.map(Into::into),
+                value: v,
+            }],
+        ),
+    }
+}
+
+fn int(n: u64) -> ConstVal {
+    ConstVal::Lit(Literal::Int(n.to_string()))
+}
+
+impl Repr {
+    /// The Yan Core attribute, `@layout(ordered, packed(2))`.
+    pub fn attr(&self) -> Attr {
+        let unsigned = |n: u32| path(&format!("u{n}"));
+        let mut args = vec![match self.base {
+            Base::Ordered { tag: None } => AttrArg {
+                name: None,
+                value: path("ordered"),
+            },
+            Base::Ordered { tag: Some(n) } => call("ordered", Some("tag"), unsigned(n)),
+            Base::C => AttrArg {
+                name: None,
+                value: path("c"),
+            },
+            Base::Transparent => AttrArg {
+                name: None,
+                value: path("transparent"),
+            },
+            Base::Bits(n) => call("bits", None, unsigned(n)),
+        }];
+        args.extend(self.packed.map(|n| call("packed", None, int(n))));
+        args.extend(self.align.map(|n| call("align", None, int(n))));
+        Attr {
+            name: "layout".into(),
+            args: Some(args),
+        }
+    }
+
+    /// The `@layout` among `attrs`, as [`Repr::attr`] writes it.
+    pub fn of(attrs: &[Attr]) -> Option<Repr> {
+        let a = attrs.iter().find(|a| a.name == "layout")?;
+        let bits = |v: &ConstVal| match v {
+            ConstVal::Path { path, .. } => path.last()?.strip_prefix('u')?.parse().ok(),
+            _ => None,
+        };
+        let num = |v: &ConstVal| match v {
+            ConstVal::Lit(Literal::Int(n)) => n.parse().ok(),
+            _ => None,
+        };
+        let mut r = Repr {
+            base: Base::Ordered { tag: None },
+            packed: None,
+            align: None,
+        };
+        for x in a.args.as_deref()? {
+            match &x.value {
+                ConstVal::Path { path, .. } => match path.last()?.as_str() {
+                    "ordered" => r.base = Base::Ordered { tag: None },
+                    "c" => r.base = Base::C,
+                    "transparent" => r.base = Base::Transparent,
+                    _ => return None,
+                },
+                ConstVal::Call(f, a) => {
+                    let v = &a.first()?.value;
+                    match f.last()?.as_str() {
+                        "ordered" => r.base = Base::Ordered { tag: bits(v) },
+                        "bits" => r.base = Base::Bits(bits(v)?),
+                        "packed" => r.packed = num(v),
+                        "align" => r.align = num(v),
+                        _ => return None,
+                    }
+                }
+                _ => return None,
+            }
+        }
+        Some(r)
+    }
+}
+
+/// What a record, sum or newtype declares, as the facts read it.
+#[derive(Clone, Debug)]
+pub enum Body {
+    Record(Vec<(Name, Type)>),
+    Sum(Vec<(Name, Vec<(Name, Type)>)>),
+    Newtype(Type),
+    /// A capability trait used as a type (7.1): it has no layout (RFC 0083 D8).
+    Capability,
+}
+
+#[derive(Clone, Debug)]
+pub struct Decl {
+    pub params: Vec<TParam>,
+    pub body: Body,
+    pub repr: Option<Repr>,
+}
+
+impl Decl {
+    /// The body at type arguments `args`.
+    pub fn at(&self, args: &[TArg]) -> Body {
+        if self.params.is_empty() {
+            return self.body.clone();
+        }
+        let s = |t: &Type| subst::apply(t, &self.params, args);
+        let fields = |fs: &[(Name, Type)]| fs.iter().map(|(n, t)| (n.clone(), s(t))).collect();
+        match &self.body {
+            Body::Record(fs) => Body::Record(fields(fs)),
+            Body::Sum(vs) => Body::Sum(vs.iter().map(|(n, fs)| (n.clone(), fields(fs))).collect()),
+            Body::Newtype(t) => Body::Newtype(s(t)),
+            Body::Capability => Body::Capability,
+        }
+    }
+
+    fn parts(&self, args: &[TArg]) -> Vec<Type> {
+        match self.at(args) {
+            Body::Record(fs) => fs.into_iter().map(|(_, t)| t).collect(),
+            Body::Sum(vs) => vs
+                .into_iter()
+                .flat_map(|(_, fs)| fs)
+                .map(|(_, t)| t)
+                .collect(),
+            Body::Newtype(t) => vec![t],
+            Body::Capability => Vec::new(),
+        }
+    }
+}
+
+/// The declaration of a user type by name; `None` for a name the caller does not declare (a type
+/// parameter, a std type).
+pub type Decls<'a> = &'a dyn Fn(&str) -> Option<Decl>;
+
+/// The records, sums and newtypes among `items`, by path.
+pub fn decls(items: &[Item]) -> HashMap<String, Decl> {
+    items
+        .iter()
+        .filter_map(|it| decl(&it.attrs, &it.kind))
+        .collect()
+}
+
+/// The declaration an item makes, with its path, when it is a record, sum or newtype.
+pub fn decl(attrs: &[Attr], kind: &ItemKind) -> Option<(String, Decl)> {
+    let fields = |fs: &[Field]| fs.iter().map(|f| (f.name.clone(), f.ty.clone())).collect();
+    let (path, params, body) = match kind {
+        ItemKind::Record(r) => (&r.path, &r.tparams, Body::Record(fields(&r.fields))),
+        ItemKind::Sum(s) => {
+            let vs = s.variants.iter().map(|v| {
+                let fs = v.fields.as_deref().map(fields).unwrap_or_default();
+                (v.name.clone(), fs)
+            });
+            (&s.path, &s.tparams, Body::Sum(vs.collect()))
+        }
+        ItemKind::Newtype(n) => (&n.path, &n.tparams, Body::Newtype(n.ty.clone())),
+        _ => return None,
+    };
+    let d = Decl {
+        params: params.clone(),
+        body,
+        repr: Repr::of(attrs),
+    };
+    Some((path.join("."), d))
+}
+
+/// The layout classes of RFC 0083 D1, ordered so that an aggregate has the greatest class of its
+/// parts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Class {
+    /// A function of the type alone: equal on every target and release.
+    Portable,
+    /// A function of the type and the target's C ABI.
+    Target,
+    /// Unspecified to programs (D2); observable only in ffi modules and std.
+    Default,
+    /// No layout a program may observe: a capability or `dyn` type (D3, D8).
+    None,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Facts {
+    pub send: bool,
+    pub sync: bool,
+    /// No `Mutex` reachable without going through another handle (R1041).
+    pub freeze: bool,
+    pub class: Class,
+}
+
+const UNIT: Facts = Facts {
+    send: true,
+    sync: true,
+    freeze: true,
+    class: Class::Portable,
+};
+
+impl Facts {
+    fn and(self, o: Self) -> Self {
+        Facts {
+            send: self.send && o.send,
+            sync: self.sync && o.sync,
+            freeze: self.freeze && o.freeze,
+            class: self.class.max(o.class),
+        }
+    }
+
+    fn class(self, class: Class) -> Self {
+        Facts { class, ..self }
+    }
+}
+
+/// `(size, align)` in bytes of a portable scalar by its Yan Core name (RFC 0083 D4).
+pub fn scalar(name: &str) -> Option<(u64, u64)> {
+    let bytes = |bits: u32| u64::from(bits).div_ceil(8).next_power_of_two().min(16);
+    let n = match name {
+        "bool" => 1,
+        "char" => 4,
+        "Unit" => return Some((0, 1)),
+        "f16" | "bf16" => 2,
+        "f32" => 4,
+        "f64" => 8,
+        "f128" | "dec128" => 16,
+        _ => {
+            let (sign, bits) = name.split_at_checked(1)?;
+            if !matches!(sign, "i" | "u") || bits.starts_with('0') {
+                return None;
+            }
+            let bits: u32 = bits.parse().ok().filter(|b| (1..=128).contains(b))?;
+            bytes(bits)
+        }
+    };
+    Some((n, n))
+}
+
+/// The facts of `t`.
+pub fn facts(d: Decls, t: &Type) -> Facts {
+    walk(d, t, &mut Vec::new())
+}
+
+fn fold<'t>(d: Decls, ts: impl IntoIterator<Item = &'t Type>, open: &mut Vec<String>) -> Facts {
+    ts.into_iter()
+        .fold(UNIT, |acc, t| acc.and(walk(d, t, open)))
+}
+
+fn walk(d: Decls, t: &Type, open: &mut Vec<String>) -> Facts {
+    match t {
+        Type::Named(n) => {
+            let targs: Vec<&Type> = n
+                .args
+                .iter()
+                .filter_map(|a| match a {
+                    TArg::Type(t) => Some(t),
+                    TArg::Nat(_) => None,
+                })
+                .collect();
+            let args = fold(d, targs.iter().copied(), open);
+            let last = n.path.last().map(String::as_str).unwrap_or_default();
+            let handle = args.class(Class::Default);
+            match last {
+                "Rc" | "Weak" | "MutexGuard" => {
+                    return Facts {
+                        send: false,
+                        sync: false,
+                        ..handle
+                    };
+                }
+                // A handle sends messages; the actor owns its state, so `T` is never shared.
+                "Actor" => {
+                    return Facts {
+                        send: true,
+                        sync: true,
+                        ..handle
+                    };
+                }
+                "Cell" => {
+                    return Facts {
+                        sync: false,
+                        ..handle
+                    };
+                }
+                "Mutex" => {
+                    return Facts {
+                        sync: args.send,
+                        freeze: false,
+                        ..handle
+                    };
+                }
+                "Once" | "Lazy" => {
+                    return Facts {
+                        sync: args.send,
+                        ..handle
+                    };
+                }
+                // Every clone reaches the one value, from whichever task holds it.
+                "Arc" => {
+                    let both = args.send && args.sync;
+                    return Facts {
+                        send: both,
+                        sync: both,
+                        ..handle
+                    };
+                }
+                _ => {}
+            }
+            let name = n.path.join(".");
+            if let Some(decl) = d(&name) {
+                return declared(d, &name, &decl, &n.args, args, open);
+            }
+            if scalar(last).is_some() {
+                return UNIT;
+            }
+            match last {
+                "Addr" | "Ptr" | "Owned" => args.class(Class::Target),
+                // The `Option` forms of 12.4 have C pointer layout.
+                "Option"
+                    if matches!(targs.as_slice(), [Type::Named(x)]
+                        if matches!(x.path.last().map(String::as_str), Some("Ptr" | "Owned"))) =>
+                {
+                    args.class(Class::Target)
+                }
+                _ if yan_std::registry::is_capability(last) => args.class(Class::None),
+                _ => handle,
+            }
+        }
+        Type::Tuple(ts) | Type::Union(ts) => {
+            let f = fold(d, ts, open);
+            f.class(f.class.max(Class::Default))
+        }
+        Type::Refined { ty, .. } => walk(d, ty, open),
+        Type::Fn(_) => UNIT.class(Class::Default),
+        Type::Dyn(_) => UNIT.class(Class::None),
+    }
+}
+
+/// A user type: what its components have, its class fixed by its `@layout`.
+fn declared(
+    d: Decls,
+    name: &str,
+    decl: &Decl,
+    targs: &[TArg],
+    args: Facts,
+    open: &mut Vec<String>,
+) -> Facts {
+    if matches!(decl.body, Body::Capability) {
+        return args.class(Class::None);
+    }
+    // A recursive type adds nothing on the way back to itself.
+    if open.iter().any(|o| o == name) {
+        return args;
+    }
+    open.push(name.to_owned());
+    let parts = fold(d, &decl.parts(targs), open);
+    open.pop();
+    let all = args.and(parts);
+    let floor = match (&decl.body, decl.repr.map(|r| r.base)) {
+        (Body::Newtype(_), _) => Class::Portable,
+        (_, Some(Base::C)) => Class::Target,
+        (_, Some(_)) => Class::Portable,
+        (_, None) => Class::Default,
+    };
+    all.class(parts.class.max(floor))
+}
+
+#[cfg(test)]
+mod selftest {
+    use super::*;
+    use crate::ast::Named;
+
+    fn named(n: &str, args: Vec<Type>) -> Type {
+        Type::Named(Named {
+            path: vec![n.into()],
+            args: args.into_iter().map(TArg::Type).collect(),
+        })
+    }
+
+    fn rec(fs: Vec<Type>, repr: Option<Base>) -> Decl {
+        Decl {
+            params: Vec::new(),
+            body: Body::Record(
+                fs.into_iter()
+                    .enumerate()
+                    .map(|(i, t)| (format!("f{i}"), t))
+                    .collect(),
+            ),
+            repr: repr.map(|base| Repr {
+                base,
+                packed: None,
+                align: None,
+            }),
+        }
+    }
+
+    fn decls(n: &str) -> Option<Decl> {
+        let u8 = || named("u8", vec![]);
+        let ordered = Some(Base::Ordered { tag: None });
+        Some(match n {
+            "P" => rec(vec![u8(), named("i32", vec![])], ordered),
+            "Plain" => rec(vec![u8()], None),
+            "C" => rec(
+                vec![named("P", vec![]), named("Ptr", vec![u8()])],
+                Some(Base::C),
+            ),
+            "Bad" => rec(vec![named("Plain", vec![])], ordered),
+            "Cap" => rec(vec![named("Io", vec![])], ordered),
+            "N" => Decl {
+                params: Vec::new(),
+                body: Body::Newtype(named("P", vec![])),
+                repr: None,
+            },
+            _ => return None,
+        })
+    }
+
+    fn class(t: Type) -> Class {
+        facts(&decls, &t).class
+    }
+
+    #[test]
+    fn layout_class_folds_over_fields() {
+        assert_eq!(class(named("u8", vec![])), Class::Portable);
+        assert_eq!(class(named("P", vec![])), Class::Portable);
+        assert_eq!(class(named("N", vec![])), Class::Portable);
+        assert_eq!(class(named("Plain", vec![])), Class::Default);
+        assert_eq!(class(named("C", vec![])), Class::Target);
+        assert_eq!(class(named("Bad", vec![])), Class::Default);
+        assert_eq!(class(named("Cap", vec![])), Class::None);
+        assert_eq!(class(named("Io", vec![])), Class::None);
+        assert_eq!(
+            class(Type::Tuple(vec![named("u8", vec![])])),
+            Class::Default
+        );
+        assert_eq!(class(named("Str", vec![])), Class::Default);
+    }
+
+    #[test]
+    fn scalar_sizes_follow_d4() {
+        assert_eq!(scalar("bool"), Some((1, 1)));
+        assert_eq!(scalar("char"), Some((4, 4)));
+        assert_eq!(scalar("u3"), Some((1, 1)));
+        assert_eq!(scalar("i24"), Some((4, 4)));
+        assert_eq!(scalar("u128"), Some((16, 16)));
+        assert_eq!(scalar("Unit"), Some((0, 1)));
+        assert_eq!(scalar("Str"), None);
+        assert_eq!(scalar("Addr"), None);
+    }
+
+    #[test]
+    fn repr_round_trips_through_its_attribute() {
+        for r in [
+            Repr {
+                base: Base::Ordered { tag: Some(16) },
+                packed: Some(2),
+                align: None,
+            },
+            Repr {
+                base: Base::C,
+                packed: None,
+                align: Some(16),
+            },
+            Repr {
+                base: Base::Bits(8),
+                packed: None,
+                align: None,
+            },
+            Repr {
+                base: Base::Transparent,
+                packed: None,
+                align: None,
+            },
+        ] {
+            assert_eq!(Repr::of(&[r.attr()]), Some(r));
+        }
+    }
+}

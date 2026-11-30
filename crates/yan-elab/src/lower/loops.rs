@@ -105,7 +105,11 @@ impl Lower<'_, '_, '_> {
                 }
                 3 => return unsupported("`range` with a step that is not a nonzero literal"),
                 _ => {
-                    self.err("E202", iter.span, "`range` takes 1 to 3 arguments".into());
+                    self.err(
+                        "E202",
+                        iter.span,
+                        yan_diag::message("E202.range_takes_arguments_2", &[]),
+                    );
                     return Ok(());
                 }
             };
@@ -144,7 +148,7 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E201",
                         iter.span,
-                        "a `heap` is not iterable; use `h.into_sorted()`".into(),
+                        yan_diag::message("E201.heap_iterable_use", &[]),
                     );
                     return Ok(());
                 }
@@ -172,7 +176,7 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E504",
                         iter.span,
-                        format!("a `str` is not iterable; use `{s}.chars()`"),
+                        yan_diag::message("E504.str_iterable_use", &[("s", s)]),
                     );
                     return Ok(());
                 }
@@ -182,7 +186,7 @@ impl Lower<'_, '_, '_> {
                         "N21",
                         iter.span,
                         &item,
-                        "`for c in s` normalized to `for c in s.chars()`".into(),
+                        yan_diag::message("N21.c_s_normalized", &[]),
                     );
                     let chars = call("std.text.chars", vec![], vec![let_arg(xs)], at);
                     let it = Ty::Coll("iter", vec![Ty::Char]);
@@ -231,10 +235,9 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E201",
                         iter.span,
-                        format!(
-                            "a `{t}` has elements of different types; only a tuple of one type \
-                             can be iterated",
-                            t = self.ty_text(&t)
+                        yan_diag::message(
+                            "E201.elements_different_types",
+                            &[("t", &self.ty_text(&t).to_string())],
                         ),
                     );
                     return Ok(());

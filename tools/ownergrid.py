@@ -26,7 +26,7 @@ from tools import difftest, nativelive
 ROOT = difftest.ROOT
 ALLOWLIST = ROOT / "tools" / "ownergrid_allow.toml"
 MOVE_CODES = {"E401", "E413"}
-DIAG = re.compile(r"^(E\d{3,4}) \S+?:(\d+):(\d+) ", re.M)
+DIAG = re.compile(r"^([EWN]\d{2,4}) \S+?:(\d+):(\d+) ", re.M)
 LIVE = re.compile(r"^live: (\d+)$", re.M)
 
 PRELUDE = """\
@@ -168,6 +168,7 @@ class Result:
     cell: Cell
     verdict: str  # "rejected", "ran" or a finding
     detail: str
+    diags: tuple[tuple[str, str, str], ...] = ()
 
 
 def run(yan: Path, args: list[str], file: Path) -> subprocess.CompletedProcess[str]:
@@ -186,14 +187,15 @@ def judge(yan: Path, dir: Path, c: Cell) -> Result:
     file.write_text(program(c), encoding="utf-8")
     try:
         check = run(yan, ["check"], file)
-        codes = DIAG.findall(check.stdout + check.stderr)
+        diags = DIAG.findall(check.stdout + check.stderr)
+        codes = [d for d in diags if d[0].startswith("E")]
         if codes:
             code, line, col = codes[0]
             if c.later == "none" and not (c.src == "element" and code == "E413"):
                 return Result(c, "finding", f"single use rejected: {code} at {line}:{col}")
             if {k for k, _, _ in codes} - MOVE_CODES:
                 return Result(c, "finding", f"rejected with {code} at {line}:{col}")
-            return Result(c, "rejected", f"{code} at {line}:{col}")
+            return Result(c, "rejected", f"{code} at {line}:{col}", tuple(diags))
         interp = run(yan, ["run"], file)
         native = run(yan, ["run", "--backend", "cranelift", "--report-live"], file)
         ub = run(yan, ["run", "--ub=deny-leaks"], file)
@@ -215,10 +217,13 @@ def judge(yan: Path, dir: Path, c: Cell) -> Result:
 
 
 def case(r: Result) -> str:
+    """The cell as a case. Expected positions move down by the header and its blank line."""
     c = r.cell
     note = f"# note: ownership grid (#2161): {c.pos} of a {c.src} source, later use {c.later}\n"
     if r.verdict == "rejected":
-        head = f"# spec: 4.2\n# rows: R1\n# expect: {r.detail}\n{note}"
+        shift = 4 + len(r.diags)
+        expect = "".join(f"# expect: {k} at {int(ln) + shift}:{col}\n" for k, ln, col in r.diags)
+        head = f"# spec: 4.2\n# rows: R1\n{expect}{note}"
     else:
         out = "".join(f"# {x}\n" for x in r.detail.splitlines())
         head = f"# spec: 4.1, 4.2\n# rows: R1\n{note}# stdout:\n{out}"
