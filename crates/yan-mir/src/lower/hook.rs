@@ -14,6 +14,8 @@ enum Arg {
     StrPairs,
     IntList,
     StrList,
+    BoolList,
+    FloatList,
     /// A `bytearray`: the codec records any non-scalar argument as the opaque `value`.
     Opaque,
     /// A `Command`: the program, then the argument list, as kinds 10 and 11.
@@ -130,10 +132,20 @@ impl<'a, 'm> Fn<'a, 'm> {
         let listed = match (id, args.as_slice()) {
             (id::STD_RAND_CHOICE | id::STD_RAND_SHUFFLE, [(_, xs)]) => {
                 let (_, shape) = self.atom_any(xs)?;
-                matches!(&shape, Shape::List(e) if matches!(**e, Shape::Scalar(I64))).then_some((
-                    &[Arg::IntList][..],
+                let Shape::List(e) = &shape else {
+                    return Ok(false);
+                };
+                let (kinds, item): (&[Arg], Res) = match **e {
+                    Shape::Scalar(I64) => (&[Arg::IntList], Res::Int),
+                    Shape::Scalar(Ty::Bool) => (&[Arg::BoolList], Res::Bool),
+                    Shape::Scalar(Ty::F64) => (&[Arg::FloatList], Res::Float),
+                    Shape::Str => (&[Arg::StrList], Res::Str),
+                    _ => (&[], Res::Unit),
+                };
+                (!kinds.is_empty()).then_some((
+                    kinds,
                     if id == id::STD_RAND_CHOICE {
-                        Res::Int
+                        item
                     } else {
                         Res::Unit
                     },
@@ -176,6 +188,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Arg::StrPairs => (6, vec![self.scalar1(a)?]),
                 Arg::IntList => (7, vec![self.scalar1(a)?]),
                 Arg::StrList => (9, vec![self.scalar1(a)?]),
+                Arg::BoolList => (12, vec![self.scalar1(a)?]),
+                Arg::FloatList => (13, vec![self.scalar1(a)?]),
                 Arg::Opaque => (8, vec![Operand::Int(0)]),
                 Arg::Int => (0, vec![self.scalar1(a)?]),
                 Arg::Str => (1, vec![self.scalar1(a)?]),
