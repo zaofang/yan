@@ -22,8 +22,9 @@ HERE = pathlib.Path(__file__).parent
 SERVER = HERE.parents[1] / "target/release/examples/yag_decode"
 ROUNDS = 6  # rejected candidate sets before giving up on a position
 
-# A model's next tokens: id, text, and the likeliest alternatives at that position.
-Tokens = Iterator[tuple[int, str, list[tuple[int, str]]]]
+# A model's next tokens: id, bytes, and the likeliest alternatives at that position. Bytes, as a
+# byte-level token may hold part of a character.
+Tokens = Iterator[tuple[int, bytes, list[tuple[int, bytes]]]]
 
 
 class Engine:
@@ -38,19 +39,19 @@ class Engine:
         self.proc.stdin.flush()
         return json.loads(self.proc.stdout.readline())
 
-    def vocab(self, tokens: list[str]) -> None:
-        """The tokenizer's entries as text, by token id. An empty entry is never allowed."""
-        self.ask(op="vocab", tokens=tokens)
+    def vocab(self, tokens: list[bytes]) -> None:
+        """The tokenizer's entries, by token id. An empty entry is never allowed."""
+        self.ask(op="vocab", bytes=[t.hex() for t in tokens])
 
     def start(self, strict: bool = True) -> None:
         self.ask(op="start", strict=strict)
 
-    def viable(self, text: str) -> bool:
-        return self.ask(op="viable", text=text)["viable"]
+    def viable(self, data: bytes) -> bool:
+        return self.ask(op="viable", bytes=data.hex())["viable"]
 
-    def feed(self, text: str) -> tuple[int, bool]:
-        """Characters of `text` taken, and whether the reply is closed."""
-        r = self.ask(op="feed", text=text)
+    def feed(self, data: bytes) -> tuple[int, bool]:
+        """Bytes of `data` taken, and whether the reply is closed."""
+        r = self.ask(op="feed", bytes=data.hex())
         return r["taken"], r["done"]
 
     def mask(self) -> tuple[list[int], bool]:
@@ -67,7 +68,7 @@ def guided(
     ids and how many of them replaced a token the model sampled outside the mask."""
     engine.start()
     ids: list[int] = []
-    reply, banned, rounds, replaced = "", [], 0, 0
+    reply, banned, rounds, replaced = b"", [], 0, 0
     while len(ids) < max_tokens:
         pick = None
         for tid, text, alts in stream(ids, banned):
@@ -84,29 +85,29 @@ def guided(
             reply += pick[1]
             replaced += bool(banned)
             if engine.feed(pick[1])[1]:
-                return reply, ids, replaced
+                return reply.decode(errors="replace"), ids, replaced
             if banned:  # this stream was sampled past a rejected token, or under a ban list
                 banned, rounds = [], 0
                 break
         else:
-            return reply, ids, replaced  # the stream ran out of tokens
+            return reply.decode(errors="replace"), ids, replaced  # the stream ran out of tokens
         if rounds == ROUNDS:
             raise RuntimeError(
                 f"no viable token among the model's top {len(banned)} after {reply!r}"
             )
-    return reply, ids, replaced
+    return reply.decode(errors="replace"), ids, replaced
 
 
-def byte_level_vocab(tokenizer_json: pathlib.Path) -> list[str]:
-    """The text of each id of a byte-level BPE tokenizer; empty for special and partial entries."""
+def byte_level_vocab(tokenizer_json: pathlib.Path) -> list[bytes]:
+    """The bytes of each id of a byte-level BPE tokenizer; empty for special entries."""
     model = json.loads(tokenizer_json.read_text())["model"]
     printable = [*range(33, 127), *range(161, 173), *range(174, 256)]
     rest = [b for b in range(256) if b not in printable]
     byte_of = {chr(b): b for b in printable} | {chr(256 + n): b for n, b in enumerate(rest)}
-    out = [""] * (max(model["vocab"].values()) + 1)
+    out = [b""] * (max(model["vocab"].values()) + 1)
     for token, i in model["vocab"].items():
-        with contextlib.suppress(KeyError, UnicodeDecodeError):
-            out[i] = bytes(byte_of[c] for c in token).decode()
+        with contextlib.suppress(KeyError):
+            out[i] = bytes(byte_of[c] for c in token)
     return out
 
 
