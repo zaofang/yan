@@ -1,0 +1,12 @@
+# spec: 12.8
+# expect: E909 at 10:9
+
+@export
+pub def add(a: int, b: int) -> int:
+    """Adds."""
+    return a + b
+
+@export(name="add")
+pub def plus(a: int, b: int) -> int:
+    """Adds too."""
+    return a + b

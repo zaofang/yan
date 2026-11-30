@@ -309,12 +309,53 @@ pub enum RtFn {
     FsListDir,
     /// `(dict[str, str]) -> handler`
     FsFake,
+    /// `(handler, list[str]) -> handler`: `fs.only` over the read grants.
+    FsOnly,
+    /// `(handler, Str) -> handler`
+    FsSub,
     /// `(sink, min level) -> handler`
     LogNew,
     /// `(handler, Str, list[tuple[str, str]]) -> handler`
     LogSpan,
     /// `(handler, level, Str, list[tuple[str, str]])`
     LogEvent,
+    /// `(handler, Str, delta) -> status` (1: the replay diverged)
+    MetricsCounter,
+    /// `(handler, kind (gauge 1, histogram 2), Str, float) -> status`
+    MetricsFloat,
+    /// `() -> recorder`: starts the recorder of `record()` (R305).
+    RecStart,
+    /// `(part) -> block`: a part of the `Trace` of `trace()`: 0 toolchain, 1 bindings, 2 seeds,
+    /// 3 entries.
+    RecPart,
+    /// `(entries) -> handler`: the handler of `replay(trace)`.
+    ReplayNew,
+    /// `(part) -> word`: a field of the last `ReplayDiverged` (0 task, 1 index, 2 expected,
+    /// 3 got); 4 is 1 when the last replayed operation diverged.
+    ReplayDiv,
+    /// `(handler) -> word`: `rand.next_u64`, hooked for record and replay.
+    RandNextOp,
+    /// `(kind, word)`: the next argument of a hooked operation (0 int, 1 `Str`).
+    HookArg,
+    /// `(handler, capability, op) -> mode`: 0 run live, 1 replayed (`HookOut`), 2 diverged.
+    HookBegin,
+    /// `(handler, capability, op, kind, a, b)`: a live operation's result, for the recorder.
+    HookEnd,
+    /// `(handler, capability, op, float)`: `HookEnd` of a float.
+    HookEndF,
+    /// `(kind) -> word`: the replayed result.
+    HookOut,
+    /// `() -> float`: the replayed float result.
+    HookOutF,
+    /// `(handler, capability, op)`: fails when a recorder or `replay` is on, for an operation no
+    /// hook records yet.
+    HookRefuse,
+    /// `(bytes)`: the replayed `bytes` result into a `bytearray` block of the same length.
+    HookFill,
+    /// `(bytes)`: fills a `bytearray` block from the OS generator.
+    CryptoFill,
+    /// `(n) -> bytes`: a new `bytes` block of `n` OS-random bytes.
+    CryptoBytes,
     /// `(op name, 10 words) -> status`: a civil time operation (`yan_rt::civil`).
     Civil,
     /// `(i) -> word i` of the last civil result.
@@ -337,6 +378,8 @@ pub enum RtFn {
     EnvVars,
     /// `env` handler or zone function.
     EnvZone,
+    /// `() -> Str`, the path the last failed `FsRead` or `FsListDir` reached
+    FsFailedAt,
     /// `() -> Str`, why the last `FsRead` failed
     FsReason,
     /// `(Str, Str) -> Str`
@@ -1025,6 +1068,7 @@ impl RtFn {
                 | RtFn::FsRead
                 | RtFn::FsListDir
                 | RtFn::FsReason
+                | RtFn::FsFailedAt
                 | RtFn::ShowI64
                 | RtFn::ShowU64
                 | RtFn::ShowF64

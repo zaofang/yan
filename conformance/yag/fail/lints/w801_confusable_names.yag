@@ -1,0 +1,5 @@
+# spec: 13.1
+# expect: W801 at 4:16
+
+def f(l1: int, ll: int) -> int:
+    return l1 + ll

@@ -1,0 +1,6 @@
+spec = "3.5"
+rows = "R1160"
+note = "a record literal names every field of the record, a field with a default included: a module that cannot see one cannot build the record and calls the function its module offers"
+command = ["check"]
+code = "E290"
+at = "src/main.yag:3:9"

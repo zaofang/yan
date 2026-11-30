@@ -36,6 +36,8 @@ pub(crate) struct Std {
     /// By bare name; std class names do not repeat across modules.
     classes: HashMap<String, Class>,
     pub(crate) caps: HashSet<String>,
+    /// The `@output_only` capability traits (7.6, E316).
+    pub(crate) output_only: HashSet<String>,
     /// Sum types by bare name, as classes.
     sums: HashMap<String, (&'static str, j::TypeDef)>,
     /// `@non_exhaustive` sums: a match outside std needs a wildcard (20.6).
@@ -101,6 +103,9 @@ pub(crate) static STD: LazyLock<Std> = LazyLock::new(|| {
                     out.fns.insert(path, decl(def, has("intrinsic"), false));
                 }
                 j::ItemKind::Trait(t) if has("capability") => {
+                    if has("output_only") {
+                        out.output_only.insert(t.name.clone());
+                    }
                     out.caps.insert(t.name);
                     for (_, def) in t.sigs {
                         let path = format!("std.{module}.{}", def.name);
@@ -460,6 +465,10 @@ fn words(m: &j::Module) -> HashSet<String> {
     if w.contains("Remote") || w.contains("RemoteError") || w.contains("Group") {
         w.insert("cluster".into());
     }
+    // A `DeclInfo` reaches the reflection records through `Subject` (RFC 0104 D1).
+    if w.contains("DeclInfo") {
+        w.insert("meta".into());
+    }
     // A std alias names its members.
     for (name, ts) in &STD.aliases {
         if w.contains(name) {
@@ -548,6 +557,7 @@ pub(crate) fn classes(g: &mut Globals, m: &j::Module) -> R<Vec<String>> {
         for f in &c.class.fields {
             fs.push(crate::Field {
                 attrs: Vec::new(),
+                vis: f.vis,
                 name: f.name.clone(),
                 ty: g.ty(&f.ty, &mut cx, c.span)?,
                 ty_span: f.ty_span,
@@ -599,7 +609,15 @@ fn declare_classes(g: &mut Globals, m: &j::Module) -> Vec<(&'static String, &'st
 }
 
 /// Std classes named only by the signature of the method whose failure they are.
-const CLASS_RETURNED_BY: &[(&str, &str)] = &[("Full", "try_send")];
+const CLASS_RETURNED_BY: &[(&str, &str)] = &[
+    ("Full", "try_send"),
+    ("Recorder", "record"),
+    ("Trace", "trace"),
+    ("TraceEntry", "trace"),
+    ("TraceEntry", "Trace"),
+    ("TraceHeader", "trace"),
+    ("TraceHeader", "Trace"),
+];
 
 /// Std sums named only by the signature of the method that returns them.
 const RETURNED_BY: &[(&str, &str)] = &[("TryRecv", "try_recv")];
@@ -670,6 +688,7 @@ pub(crate) fn sums(g: &mut Globals, m: &j::Module) -> R<Vec<String>> {
             for f in &v.fields {
                 fs.push(crate::Field {
                     attrs: Vec::new(),
+                    vis: f.vis,
                     name: f.name.clone(),
                     ty: g.ty(&f.ty, &mut cx, span)?,
                     ty_span: f.ty_span,
@@ -934,6 +953,7 @@ fn std_cx(module: &str) -> Cx<'static> {
         yn: false,
         // `core.ptr` names `Ptr`, a `core.ffi` type.
         ffi: module.ends_with("ptr"),
+        library: false,
         untrusted: false,
         previews: Vec::new(),
         diags: Vec::new(),
@@ -941,6 +961,8 @@ fn std_cx(module: &str) -> Cx<'static> {
         lits: Vec::new(),
         origins: Vec::new(),
         nondet_ops: 0,
+        links: Default::default(),
+        reflected: Default::default(),
     }
 }
 

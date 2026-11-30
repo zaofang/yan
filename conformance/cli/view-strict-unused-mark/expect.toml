@@ -1,0 +1,5 @@
+spec = "16.5"
+rows = ["R841"]
+command = ["view", "--as", "yag", "--strict", "m.yag"]
+code = "E279"
+milestone = "M1"

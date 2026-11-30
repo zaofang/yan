@@ -266,6 +266,7 @@ fn expr(e: &mut j::Expr, v: V) {
             parts.iter_mut().flatten().for_each(|p| expr(p, v));
         }
         K::Attr(x, ..)
+        | K::Reflect(x, _)
         | K::Try(x)
         | K::Unary(_, x)
         | K::Not(x)

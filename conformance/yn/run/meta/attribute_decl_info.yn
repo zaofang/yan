@@ -1,0 +1,34 @@
+-- spec: 10.4
+-- rows: R1157
+-- note: DeclInfo gives the name, the module and the subject of a type and of a function (RFC 0104 D1)
+-- stdout:
+-- Point attribute_decl_info 2
+-- add attribute_decl_info 2 1
+-- 3
+
+@attribute
+describe(d: DeclInfo, key: str) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item(key, "\(d.name) \(d.module) \(count(ty))")]
+    Fn(sig:) -> [meta.const_item(key, "\(d.name) \(d.module) \(shape(sig))")]
+    _ -> []
+
+shape(sig: FnInfo) -> str = "\(sig.params.len()) \(sig.uses.len())"
+
+count(t: Type) -> int =
+  match meta.info(t)
+    Record(info:) -> info.fields.len()
+    _ -> 0
+
+@describe(key: "point_decl")
+type Point = { x: int, y: float }
+
+@describe(key: "add_decl")
+add(a: int, b: int) -> int uses io =
+  io.print(add_decl)
+  a + b
+
+main() uses io =
+  io.print(point_decl)
+  let n = add(1, 2)
+  io.print("\(n)")

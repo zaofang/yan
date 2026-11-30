@@ -1,0 +1,6 @@
+pub width(t: Type) -> int =
+  match meta.info(t)
+    Record(info:) ->
+      assert info.hidden == 0
+      info.fields.len()
+    _ -> 0

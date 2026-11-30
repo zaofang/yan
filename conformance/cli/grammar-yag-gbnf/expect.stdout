@@ -20,15 +20,15 @@ modattr-d5 ::= "                    " "@@" ws path ("(" ws (args)? ")" ws)? nl
 modattr-d6 ::= "                        " "@@" ws path ("(" ws (args)? ")" ws)? nl
 modattr-d7 ::= "                            " "@@" ws path ("(" ws (args)? ")" ws)? nl
 modattr-d8 ::= "                                " "@@" ws path ("(" ws (args)? ")" ws)? nl
-item-d0 ::= (decorator-d0)* ("pub")? (funcdef-d0 | classdef-d0 | typedef | traitdef-d0 | impldef-d0 | constdef | lemmadef-d0)
-item-d1 ::= (decorator-d1)* "    " ("pub")? (funcdef-d1 | classdef-d1 | typedef | traitdef-d1 | impldef-d1 | constdef | lemmadef-d1)
-item-d2 ::= (decorator-d2)* "        " ("pub")? (funcdef-d2 | classdef-d2 | typedef | traitdef-d2 | impldef-d2 | constdef | lemmadef-d2)
-item-d3 ::= (decorator-d3)* "            " ("pub")? (funcdef-d3 | classdef-d3 | typedef | traitdef-d3 | impldef-d3 | constdef | lemmadef-d3)
-item-d4 ::= (decorator-d4)* "                " ("pub")? (funcdef-d4 | classdef-d4 | typedef | traitdef-d4 | impldef-d4 | constdef | lemmadef-d4)
-item-d5 ::= (decorator-d5)* "                    " ("pub")? (funcdef-d5 | classdef-d5 | typedef | traitdef-d5 | impldef-d5 | constdef | lemmadef-d5)
-item-d6 ::= (decorator-d6)* "                        " ("pub")? (funcdef-d6 | classdef-d6 | typedef | traitdef-d6 | impldef-d6 | constdef | lemmadef-d6)
-item-d7 ::= (decorator-d7)* "                            " ("pub")? (funcdef-d7 | classdef-d7 | typedef | traitdef-d7 | impldef-d7 | constdef | lemmadef-d7)
-item-d8 ::= (decorator-d8)* "                                " ("pub")? (typedef | impldef-d8 | constdef)
+item-d0 ::= (decorator-d0)* (("pub" | "pkg") sp)? (funcdef-d0 | classdef-d0 | typedef | traitdef-d0 | impldef-d0 | constdef | lemmadef-d0)
+item-d1 ::= (decorator-d1)* "    " (("pub" | "pkg") sp)? (funcdef-d1 | classdef-d1 | typedef | traitdef-d1 | impldef-d1 | constdef | lemmadef-d1)
+item-d2 ::= (decorator-d2)* "        " (("pub" | "pkg") sp)? (funcdef-d2 | classdef-d2 | typedef | traitdef-d2 | impldef-d2 | constdef | lemmadef-d2)
+item-d3 ::= (decorator-d3)* "            " (("pub" | "pkg") sp)? (funcdef-d3 | classdef-d3 | typedef | traitdef-d3 | impldef-d3 | constdef | lemmadef-d3)
+item-d4 ::= (decorator-d4)* "                " (("pub" | "pkg") sp)? (funcdef-d4 | classdef-d4 | typedef | traitdef-d4 | impldef-d4 | constdef | lemmadef-d4)
+item-d5 ::= (decorator-d5)* "                    " (("pub" | "pkg") sp)? (funcdef-d5 | classdef-d5 | typedef | traitdef-d5 | impldef-d5 | constdef | lemmadef-d5)
+item-d6 ::= (decorator-d6)* "                        " (("pub" | "pkg") sp)? (funcdef-d6 | classdef-d6 | typedef | traitdef-d6 | impldef-d6 | constdef | lemmadef-d6)
+item-d7 ::= (decorator-d7)* "                            " (("pub" | "pkg") sp)? (funcdef-d7 | classdef-d7 | typedef | traitdef-d7 | impldef-d7 | constdef | lemmadef-d7)
+item-d8 ::= (decorator-d8)* "                                " (("pub" | "pkg") sp)? (typedef | impldef-d8 | constdef)
 decorator-d0 ::= "@" ws path ("(" ws (args)? ")" ws)? nl
 decorator-d1 ::= "    " "@" ws path ("(" ws (args)? ")" ws)? nl
 decorator-d2 ::= "        " "@" ws path ("(" ws (args)? ")" ws)? nl
@@ -62,7 +62,7 @@ tparams ::= "[" ws tparam ("," ws tparam)* "]" ws
 tparam ::= (typename ws (":" ws bound ("+" ws bound)*)? | name ws ":" ws type)
 bound ::= (path ("[" ws type ("," ws type)* "]" ws)? | "Nat")
 params ::= param ("," ws param)* (",")?
-param ::= ((("var" | "take" | "ghost"))? (name | "_") ":" ws type ("=" ws expr)? | "/" | "**" ws name ws ":" ws type)
+param ::= ((("var" | "take" | "ghost") ws)? (name | "_") ":" ws type ("=" ws expr)? | "/" | "**" ws name ws ":" ws type)
 fbody-d0 ::= nl (docstring-d1)? (contract-d1)* (stmt-d1)*
 fbody-d1 ::= nl (docstring-d2)? (contract-d2)* (stmt-d2)*
 fbody-d2 ::= nl (docstring-d3)? (contract-d3)* (stmt-d3)*
@@ -97,15 +97,15 @@ classdef-d4 ::= "class" sp typename ws (tparams)? ":" ws nl (docstring-d5)? (fie
 classdef-d5 ::= "class" sp typename ws (tparams)? ":" ws nl (docstring-d6)? (field-d6 (field-d6)* | "                        " "pass" ws nl)
 classdef-d6 ::= "class" sp typename ws (tparams)? ":" ws nl (docstring-d7)? (field-d7 (field-d7)* | "                            " "pass" ws nl)
 classdef-d7 ::= "class" sp typename ws (tparams)? ":" ws nl (docstring-d8)? (field-d8 (field-d8)* | "                                " "pass" ws nl)
-field-d0 ::= name ws ":" ws type ("=" ws expr)? nl
-field-d1 ::= "    " name ws ":" ws type ("=" ws expr)? nl
-field-d2 ::= "        " name ws ":" ws type ("=" ws expr)? nl
-field-d3 ::= "            " name ws ":" ws type ("=" ws expr)? nl
-field-d4 ::= "                " name ws ":" ws type ("=" ws expr)? nl
-field-d5 ::= "                    " name ws ":" ws type ("=" ws expr)? nl
-field-d6 ::= "                        " name ws ":" ws type ("=" ws expr)? nl
-field-d7 ::= "                            " name ws ":" ws type ("=" ws expr)? nl
-field-d8 ::= "                                " name ws ":" ws type ("=" ws expr)? nl
+field-d0 ::= (("pub" | "pkg") sp)? name ws ":" ws type ("=" ws expr)? nl
+field-d1 ::= "    " (("pub" | "pkg") sp)? name ws ":" ws type ("=" ws expr)? nl
+field-d2 ::= "        " (("pub" | "pkg") sp)? name ws ":" ws type ("=" ws expr)? nl
+field-d3 ::= "            " (("pub" | "pkg") sp)? name ws ":" ws type ("=" ws expr)? nl
+field-d4 ::= "                " (("pub" | "pkg") sp)? name ws ":" ws type ("=" ws expr)? nl
+field-d5 ::= "                    " (("pub" | "pkg") sp)? name ws ":" ws type ("=" ws expr)? nl
+field-d6 ::= "                        " (("pub" | "pkg") sp)? name ws ":" ws type ("=" ws expr)? nl
+field-d7 ::= "                            " (("pub" | "pkg") sp)? name ws ":" ws type ("=" ws expr)? nl
+field-d8 ::= "                                " (("pub" | "pkg") sp)? name ws ":" ws type ("=" ws expr)? nl
 typedef ::= "type" sp typename ws (tparams)? "=" ws (variant ("|" ws variant)* | base ("|" ws base)* | "uses" sp capref ("," ws capref)* | "newtype" ws "[" ws type "]" ws) ("where" ws expr)? nl
 variant ::= typename ws "(" ws (ifield ("," ws ifield)*)? ")" ws
 ifield ::= name ws ":" ws type ("=" ws expr)?
@@ -227,14 +227,14 @@ withstmt-d5 ::= "with" ws (expr "as" sp name ws | name ws "=" ws expr | "deadlin
 withstmt-d6 ::= "with" ws (expr "as" sp name ws | name ws "=" ws expr | "deadline" ws "(" ws expr ")" ws | "timeout" ws "(" ws expr ")" ws | "shield" ws "(" ws expr ")" ws | "supervisor" ws "(" ws expr ")" ws) ":" ws block-d6
 withstmt-d7 ::= "with" ws (expr "as" sp name ws | name ws "=" ws expr | "deadline" ws "(" ws expr ")" ws | "timeout" ws "(" ws expr ")" ws | "shield" ws "(" ws expr ")" ws | "supervisor" ws "(" ws expr ")" ws) ":" ws block-d7
 withstmt-d8 ::= "with" ws (expr "as" sp name ws | name ws "=" ws expr | "deadline" ws "(" ws expr ")" ws | "timeout" ws "(" ws expr ")" ws | "shield" ws "(" ws expr ")" ws | "supervisor" ws "(" ws expr ")" ws) ":" ws block-d8
-parstmt-d0 ::= "par" ws ("concurrent")? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d1 (stmt-d1)* | "for" ws target "in" ws expr ":" ws lbody-d0)
-parstmt-d1 ::= "par" ws ("concurrent")? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d2 (stmt-d2)* | "for" ws target "in" ws expr ":" ws lbody-d1)
-parstmt-d2 ::= "par" ws ("concurrent")? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d3 (stmt-d3)* | "for" ws target "in" ws expr ":" ws lbody-d2)
-parstmt-d3 ::= "par" ws ("concurrent")? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d4 (stmt-d4)* | "for" ws target "in" ws expr ":" ws lbody-d3)
-parstmt-d4 ::= "par" ws ("concurrent")? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d5 (stmt-d5)* | "for" ws target "in" ws expr ":" ws lbody-d4)
-parstmt-d5 ::= "par" ws ("concurrent")? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d6 (stmt-d6)* | "for" ws target "in" ws expr ":" ws lbody-d5)
-parstmt-d6 ::= "par" ws ("concurrent")? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d7 (stmt-d7)* | "for" ws target "in" ws expr ":" ws lbody-d6)
-parstmt-d7 ::= "par" ws ("concurrent")? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d8 (stmt-d8)* | "for" ws target "in" ws expr ":" ws lbody-d7)
+parstmt-d0 ::= "par" ws ("concurrent" ws)? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d1 (stmt-d1)* | "for" ws target "in" ws expr ":" ws lbody-d0)
+parstmt-d1 ::= "par" ws ("concurrent" ws)? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d2 (stmt-d2)* | "for" ws target "in" ws expr ":" ws lbody-d1)
+parstmt-d2 ::= "par" ws ("concurrent" ws)? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d3 (stmt-d3)* | "for" ws target "in" ws expr ":" ws lbody-d2)
+parstmt-d3 ::= "par" ws ("concurrent" ws)? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d4 (stmt-d4)* | "for" ws target "in" ws expr ":" ws lbody-d3)
+parstmt-d4 ::= "par" ws ("concurrent" ws)? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d5 (stmt-d5)* | "for" ws target "in" ws expr ":" ws lbody-d4)
+parstmt-d5 ::= "par" ws ("concurrent" ws)? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d6 (stmt-d6)* | "for" ws target "in" ws expr ":" ws lbody-d5)
+parstmt-d6 ::= "par" ws ("concurrent" ws)? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d7 (stmt-d7)* | "for" ws target "in" ws expr ":" ws lbody-d6)
+parstmt-d7 ::= "par" ws ("concurrent" ws)? ("(" ws "limit" ws "=" ws expr ")" ws)? (":" ws nl stmt-d8 (stmt-d8)* | "for" ws target "in" ws expr ":" ws lbody-d7)
 block-d0 ::= (simple nl | nl stmt-d1 (stmt-d1)*)
 block-d1 ::= (simple nl | nl stmt-d2 (stmt-d2)*)
 block-d2 ::= (simple nl | nl stmt-d3 (stmt-d3)*)
@@ -255,7 +255,7 @@ disj ::= conj ("or" ws conj)*
 conj ::= neg ("and" ws neg)*
 neg ::= ("not" ws neg | comp)
 comp ::= bitor (compop bitor)?
-compop ::= ("==" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "not" sp "in" ws | "is" ws ("not")?)
+compop ::= ("==" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "not" sp "in" ws | "is" ws ("not" ws)?)
 bitor ::= bitxor ("|" ws bitxor)*
 bitxor ::= bitand ("^" ws bitand)*
 bitand ::= shift ("&" ws shift)*
@@ -268,14 +268,14 @@ postfix ::= atom (("." ws (name | typename) | "(" ws (args)? ")" ws | "[" ws (ex
 args ::= arg ("," ws arg)* (",")?
 arg ::= (expr | "&" ws place | "become" ws postfix | (name | typename) "=" ws ("&" ws place | "become" ws postfix | expr))
 place ::= name ws (("." ws name ws | "[" ws expr "]" ws))*
-atom ::= (literal | fstring | name | typename | "_" | "..." | "(" ws expr ")" ws | "(" ws expr "," ws (expr ("," ws expr)* (",")?)? ")" ws | "[" ws (expr ("," ws expr)* (",")?)? "]" ws | "{" ws (kv ("," ws kv)* (",")?)? "}" ws | "{" ws expr ("," ws expr)* (",")? "}" ws | comprehension | "par" ws ("concurrent")? comprehension | "fail" ws unary)
+atom ::= (literal | fstring | name | typename | "_" | "..." | "(" ws expr ")" ws | "(" ws expr "," ws (expr ("," ws expr)* (",")?)? ")" ws | "[" ws (expr ("," ws expr)* (",")?)? "]" ws | "{" ws (kv ("," ws kv)* (",")?)? "}" ws | "{" ws expr ("," ws expr)* (",")? "}" ws | comprehension | "par" ws ("concurrent" ws)? comprehension | "fail" ws unary)
 comprehension ::= ("[" ws expr "for" ws target "in" ws disj ("if" ws disj)? "]" ws | "{" ws kv "for" ws target "in" ws disj ("if" ws disj)? "}" ws | "{" ws expr "for" ws target "in" ws disj ("if" ws disj)? "}" ws)
 kv ::= expr ":" ws expr
 slice ::= (expr)? ":" ws (expr)? (":" ws (expr)?)?
 literal ::= (int | float | string | bytes | char | "True" | "False" | "None")
 fstring ::= (fstring | tstring)
 type ::= base ("|" ws "None" ws)?
-base ::= (scalar | "str" | "bytes" | "char" | "bigint" | "decimal" | "None" | "list" ws "[" ws type "]" ws | "dict" ws "[" ws type "," ws type "]" ws | "set" ws "[" ws type "]" ws | "deque" ws "[" ws type "]" ws | "heap" ws "[" ws type "]" ws | "sorted_dict" ws "[" ws type "," ws type "]" ws | "sorted_set" ws "[" ws type "]" ws | "soa" ws "[" ws type "]" ws | "tuple" ws "[" ws type ("," ws type)* "]" ws | "Result" ws "[" ws type "," ws errtype "]" ws | "View" ws "[" ws type "]" ws | "MutView" ws "[" ws type "]" ws | "StrView" | "Array" ws "[" ws atarg ("," ws atarg)* "]" ws | "Table" ws "[" ws type "]" ws | "Quantity" ws "[" ws type "," ws dim "]" ws | ("par")? "Callable" ws "[" ws "[" ws (type ("," ws type)*)? "]" ws "," ws type (callsfx)? "]" ws | path ("[" ws (type | int) ("," ws (type | int))* "]" ws)?)
+base ::= (scalar | "str" | "bytes" | "char" | "bigint" | "decimal" | "None" | "list" ws "[" ws type "]" ws | "dict" ws "[" ws type "," ws type "]" ws | "set" ws "[" ws type "]" ws | "deque" ws "[" ws type "]" ws | "heap" ws "[" ws type "]" ws | "sorted_dict" ws "[" ws type "," ws type "]" ws | "sorted_set" ws "[" ws type "]" ws | "soa" ws "[" ws type "]" ws | "tuple" ws "[" ws type ("," ws type)* "]" ws | "Result" ws "[" ws type "," ws errtype "]" ws | "View" ws "[" ws type "]" ws | "MutView" ws "[" ws type "]" ws | "StrView" | "Array" ws "[" ws atarg ("," ws atarg)* "]" ws | "Table" ws "[" ws type "]" ws | "Quantity" ws "[" ws type "," ws dim "]" ws | ("par" sp)? "Callable" ws "[" ws "[" ws (type ("," ws type)*)? "]" ws "," ws type (callsfx)? "]" ws | path ("[" ws (type | int) ("," ws (type | int))* "]" ws)?)
 scalar ::= ("int" | "float" | "bool" | "int8" | "int16" | "int32" | "int128" | "uint8" | "uint16" | "uint32" | "uint64" | "uint128" | "float16" | "bfloat16" | "float32" | "float128")
 errtype ::= base ("|" ws base)*
 callsfx ::= "," ws ("fail" ws "(" ws errtype ")" ws ("," ws "uses" ws "(" ws name ws ("," ws name ws)* ")" ws)? | "uses" ws "(" ws name ws ("," ws name ws)* ")" ws)

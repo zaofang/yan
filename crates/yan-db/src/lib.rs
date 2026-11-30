@@ -8,6 +8,7 @@ mod docs;
 mod foreign;
 mod graph;
 mod layout;
+mod link;
 #[cfg(test)]
 use foreign::is_ffi_module;
 pub use foreign::{ForeignLib, ForeignSet, foreign_set};
@@ -19,6 +20,7 @@ pub use layout::{
     Issue as LayoutIssue, Located, Module as PackageModule, Root, dependency_issues,
     diagnostics as layout_diagnostics, locate, path_issue, scan as scan_layout,
 };
+pub use link::export_collisions;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -308,6 +310,23 @@ fn load_ordered(db: &dyn Db, file: SourceFile, reverse: bool) -> Result<Loaded, 
     })
 }
 
+/// Whether `path` is a `src/` module of a library package: one with a `lib` module and neither a
+/// `main` module nor a `bin/` root (8.1, W834).
+fn is_library(p: &Package, path: &std::path::Path) -> bool {
+    use layout::Root;
+    let has = |name: &str| {
+        p.modules
+            .iter()
+            .any(|m| m.root == Root::Src && m.path == [name])
+    };
+    has("lib")
+        && !has("main")
+        && p.modules.iter().all(|m| m.root != Root::Bin)
+        && p.modules
+            .iter()
+            .any(|m| m.root == Root::Src && m.file == path)
+}
+
 /// The shared IR to Yan Core, for both surfaces; `diags` are the front end's warnings.
 fn elaborate(db: &dyn Db, file: SourceFile, m: &yan_hir::Module, diags: Vec<Diagnostic>) -> Loaded {
     let path = file.path(db);
@@ -326,6 +345,7 @@ fn elaborate(db: &dyn Db, file: SourceFile, m: &yan_hir::Module, diags: Vec<Diag
         ),
         untrusted: settings.untrusted(db),
         tools: settings.tools(db),
+        library: pkg.is_some_and(|p| is_library(p, path)),
     };
     let name = path.display().to_string();
     let modules = pkg
@@ -413,12 +433,29 @@ fn elaborate(db: &dyn Db, file: SourceFile, m: &yan_hir::Module, diags: Vec<Diag
 /// step 3).
 pub fn dependency_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
     let packages = PackageGraph::get(db).packages(db);
-    let index = FileIndex::get(db).by_path(db);
     let Some(home) = owner(packages, file.path(db)) else {
         return Vec::new();
     };
+    linked_modules(db, file)
+        .into_iter()
+        .skip(1)
+        .filter(|sf| owner(packages, sf.path(db)).is_some_and(|o| o.root != home.root))
+        .collect()
+}
+
+/// The modules `file` can name, by dotted path, with the file of each: the paths in a trace through
+/// an item copied from another module.
+pub fn module_files(db: &dyn Db, file: SourceFile) -> Vec<(String, PathBuf)> {
+    let packages = PackageGraph::get(db).packages(db);
+    let path = file.path(db);
+    owner(packages, path).map_or_else(Vec::new, |p| visible_modules(packages, p, path))
+}
+
+/// `file` and every module of any package it names, directly or through each other.
+pub(crate) fn linked_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
+    let packages = PackageGraph::get(db).packages(db);
+    let index = FileIndex::get(db).by_path(db);
     let mut seen: Vec<SourceFile> = vec![file];
-    let mut out = Vec::new();
     let mut work = vec![file];
     while let Some(f) = work.pop() {
         let path = f.path(db);
@@ -438,17 +475,13 @@ pub fn dependency_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
             else {
                 continue;
             };
-            if seen.contains(sf) {
-                continue;
-            }
-            seen.push(*sf);
-            work.push(*sf);
-            if owner(packages, sf.path(db)).is_some_and(|o| o.root != home.root) {
-                out.push(*sf);
+            if !seen.contains(sf) {
+                seen.push(*sf);
+                work.push(*sf);
             }
         }
     }
-    out
+    seen
 }
 
 /// The modules of the package's `src/` root as (dotted path, file).

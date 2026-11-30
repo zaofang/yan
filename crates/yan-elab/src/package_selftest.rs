@@ -1,6 +1,6 @@
 use super::*;
 
-const SHAPES: &str = "pub class Rect:\n    w: int\n    h: int\n\n\
+const SHAPES: &str = "pub class Rect:\n    pub w: int\n    pub h: int\n\n\
 pub type Shape = Square(side: int) | Wide(rect: Rect)\n\n\
 pub limit: int = 100\n\n\
 pub def area(s: Shape) -> int:\n    match s:\n        case Square(side=n):\n            return n * n\n        case Wide(rect=r):\n            return r.w * r.h\n\n\

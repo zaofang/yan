@@ -1,0 +1,6 @@
+-- spec: 15.2
+-- rows: R1069
+
+pkg helper(x: int) -> int = x + 1
+
+pub twice(x: int) -> int = helper(helper(x))

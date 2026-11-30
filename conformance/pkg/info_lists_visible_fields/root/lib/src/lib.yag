@@ -1,0 +1,4 @@
+pub class Req:
+    pub n: int
+    pkg retries: int
+    secret: int

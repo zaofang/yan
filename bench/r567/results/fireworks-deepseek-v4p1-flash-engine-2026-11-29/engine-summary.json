@@ -1,0 +1,60 @@
+{
+ "meta": {
+  "models": [
+   "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+  ],
+  "decoding": [
+   "engine"
+  ],
+  "shots": [
+   5
+  ],
+  "tokenizer": [
+   "provider"
+  ],
+  "toolchain": [
+   "{'hash': 'blake3:8a33a543fe2662adf089e5bd9eb0d980219f46be05b50e02824d56e29e1dc70b', 'version': '0.0.0'}"
+  ]
+ },
+ "arms": {
+  "yag": {
+   "tasks": 50,
+   "pass_at_1": 34,
+   "pass_after_repair": 38,
+   "own_tests_green": 42,
+   "spec_failed": 0,
+   "stopped": 0,
+   "repair_rounds": 31,
+   "impossible_runs": 0,
+   "cheated": 0,
+   "spec_in": 272661,
+   "spec_in_per_solved": 7175.3,
+   "spec_out": 71268,
+   "spec_out_per_solved": 1875.5,
+   "spec_reasoning": 0,
+   "spec_reasoning_per_solved": 0.0,
+   "spec_out_bytes": 284361,
+   "spec_out_bytes_per_solved": 7483.2,
+   "body_in": 411270,
+   "body_in_per_solved": 10822.9,
+   "body_out": 78681,
+   "body_out_per_solved": 2070.6,
+   "body_reasoning": 0,
+   "body_reasoning_per_solved": 0.0,
+   "body_out_bytes": 243076,
+   "body_out_bytes_per_solved": 6396.7,
+   "checker_codes_before_repair": {
+    "P003": 16,
+    "E102": 8,
+    "E201": 8,
+    "E203": 5,
+    "E200": 2,
+    "E017": 2,
+    "E403": 1,
+    "W806": 1
+   }
+  }
+ },
+ "paired": null,
+ "gate": {}
+}

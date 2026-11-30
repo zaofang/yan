@@ -1,0 +1,5 @@
+# spec: 13.2
+# rows: R1151
+# expect: E100 at 5:21
+
+type Shape = Circle(pub r: float) | Dot()
