@@ -1736,32 +1736,37 @@
    "expect": [
     {
      "code": "E282",
-     "line": 14,
+     "line": 15,
+     "col": 8
+    },
+    {
+     "code": "E296",
+     "line": 17,
+     "col": 9
+    },
+    {
+     "code": "E282",
+     "line": 19,
      "col": 8
     },
     {
      "code": "E282",
-     "line": 18,
+     "line": 23,
      "col": 8
     },
     {
      "code": "E282",
-     "line": 22,
+     "line": 27,
      "col": 8
     },
     {
      "code": "E282",
-     "line": 26,
+     "line": 31,
      "col": 8
     },
     {
      "code": "E282",
-     "line": 30,
-     "col": 8
-    },
-    {
-     "code": "E282",
-     "line": 34,
+     "line": 35,
      "col": 8
     }
    ]
@@ -16024,6 +16029,36 @@
    ]
   },
   {
+   "path": "yn/fail/types/e296_std_ord_without_eq.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1217"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E296",
+     "line": 8,
+     "col": 9
+    },
+    {
+     "code": "E296",
+     "line": 17,
+     "col": 1
+    },
+    {
+     "code": "E221",
+     "line": 22,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e297_supertrait_cycle.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16489,6 +16524,21 @@
    "flags": [],
    "expect": [],
    "stdout": "4\nhi!\nTrue\n1.0\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/std_ord_requires_eq.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1217"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "yes yes no\n3 True False\n",
    "exit": 0
   },
   {

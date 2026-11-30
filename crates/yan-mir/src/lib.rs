@@ -826,7 +826,8 @@ pub enum RtFn {
     ScopeDrain,
     /// `(id) -> bool`: the scope, or one around it, is draining.
     ScopeDraining,
-    /// `(lib Str, symbol Str, result kind, 6 ints, 8 f64s) -> i64`: a foreign function.
+    /// `(lib Str, symbol Str, kind word, 8 ints, 8 f64s) -> i64`: a foreign function; the kind
+    /// word is `yan_rt::ffi::kind_word`.
     FfiCall,
     /// As `FfiCall`, `-> f64`.
     FfiCallF64,

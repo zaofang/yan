@@ -1,7 +1,7 @@
 import Std.Data.HashMap
 import YanCore.Syntax
 
-/-! An executable semantics for Yan-K (phase 0 of the formal core plan).
+/-! An executable semantics for Yan-K (formal core, phases 0 and 1).
 
 It states the meaning the spec gives, not the Rust implementation's:
 - `inout` is copy-in, copy-out (mutable value semantics, 4.1): the callee works on its own value
@@ -9,8 +9,10 @@ It states the meaning the spec gives, not the Rust implementation's:
 - `par` runs its branches in source order (the `sequential` handler, 9.1); the lowest failing
   branch wins (9.2) and later branches do not run.
 - panics are immediate (8.3); R380 permits an implementation to raise them later.
-These definitions are `partial`: the proofs of later phases use a separate inductive relation that
-this interpreter is tested against. -/
+
+Every recursive function takes fuel and stops with `Sig.outOfFuel` when it runs out, so all of
+them are total and the proofs can unfold them. `runMain` uses fuel no test can exhaust.
+`YanCore.Sem` gives the inductive semantics; `YanCore.Equiv` proves the two equal. -/
 
 namespace YanCore
 
@@ -35,13 +37,67 @@ inductive Sig where
   | jump (name : String) (args : List Value)
   | become (callee : String) (args : List Value)
   | unsupported (what : String)
+  /-- the fuel ran out; never caught, so it reaches the top unchanged -/
+  | outOfFuel
   deriving Inhabited
 
+abbrev Env := Std.HashMap String Value
+
 structure St where
-  env : Std.HashMap String Value := {}
+  env : Env := {}
   out : Array String := #[]
 
-abbrev M := ExceptT Sig (StateM St)
+/-- The result of running an action from a state. -/
+inductive Res (α : Type) where
+  | ok (a : α) (s : St)
+  | err (e : Sig) (s : St)
+
+/-- State and abrupt completion. A caught signal keeps the state it was raised in. -/
+def M (α : Type) : Type := St → Res α
+
+namespace M
+
+@[inline] protected def pure (a : α) : M α := fun s => .ok a s
+
+@[inline] protected def bind (x : M α) (f : α → M β) : M β := fun s =>
+  match x s with
+  | .ok a s' => f a s'
+  | .err e s' => .err e s'
+
+instance : Monad M where
+  pure := M.pure
+  bind := M.bind
+
+instance : MonadStateOf St M where
+  get := fun s => .ok s s
+  set s' := fun _ => .ok () s'
+  modifyGet f := fun s => .ok (f s).1 (f s).2
+
+instance : MonadExceptOf Sig M where
+  throw e := fun s => .err e s
+  tryCatch x h := fun s =>
+    match x s with
+    | .ok a s' => .ok a s'
+    | .err e s' => h e s'
+
+@[simp] theorem pure_apply (a : α) (s : St) : (pure a : M α) s = .ok a s := rfl
+@[simp] theorem bind_apply (x : M α) (f : α → M β) (s : St) :
+    (x >>= f) s = (match x s with | .ok a s' => f a s' | .err e s' => .err e s') := rfl
+@[simp] theorem throw_apply (e : Sig) (s : St) : (throw e : M α) s = .err e s := rfl
+@[simp] theorem tryCatch_apply (x : M α) (h : Sig → M α) (s : St) :
+    (tryCatch x h : M α) s = (match x s with | .ok a s' => .ok a s' | .err e s' => h e s') := rfl
+@[simp] theorem map_apply (f : α → β) (x : M α) (s : St) :
+    (f <$> x) s = (match x s with | .ok a s' => .ok (f a) s' | .err e s' => .err e s') := rfl
+@[simp] theorem get_apply (s : St) : (get : M St) s = .ok s s := rfl
+@[simp] theorem modify_apply (f : St → St) (s : St) : (modify f : M Unit) s = .ok () (f s) := rfl
+
+end M
+
+/-- Continue a result with an action, passing an abrupt completion through. -/
+def Res.andThen (r : Res α) (k : α → M β) : Res β :=
+  match r with
+  | .ok a s => k a s
+  | .err e s => .err e s
 
 structure Prog where
   fns : Std.HashMap String Fn
@@ -139,7 +195,15 @@ def getVar (x : String) : M Value := do
 
 def setVar (x : String) (v : Value) : M Unit := modify fun s => { s with env := s.env.insert x v }
 
-partial def readPath : Value → List Step → M Value
+def bindEnv (bs : List (String × Value)) (env : Env) : Env :=
+  bs.foldl (fun e (x, v) => e.insert x v) env
+
+def bindAll (bs : List (String × Value)) : M Unit :=
+  modify fun s => { s with env := bindEnv bs s.env }
+
+def restoreEnv (saved : Env) : M Unit := modify fun s => { s with env := saved }
+
+def readPath : Value → List Step → M Value
   | v, [] => pure v
   | .data _ fs, .field f :: rest =>
     match fs.lookup f with
@@ -148,7 +212,7 @@ partial def readPath : Value → List Step → M Value
   | _, .index _ :: _ => unsupported "indexing"
   | _, _ => unsupported "projection of a non-record"
 
-partial def writePath : Value → List Step → Value → M Value
+def writePath : Value → List Step → Value → M Value
   | _, [], new => pure new
   | .data n fs, .field f :: rest, new => do
     match fs.lookup f with
@@ -167,167 +231,281 @@ def atomValue (p : Prog) : Atom → M Value
       -- a nullary constructor written as a bare name
       if p.shapes[x]? == some [] then return .data x [] else unsupported s!"unbound `{x}`"
 
+mutual
 /-- Match `v` against `pat`, returning the bindings. A bare name that is a nullary variant is
 that variant, not a binding. -/
-partial def matchPat (p : Prog) : Pat → Value → Option (List (String × Value))
+def matchPat (p : Prog) : Pat → Value → Option (List (String × Value))
   | .wild, _ => some []
   | .lit l, v => if litEq l v then some [] else none
   | .bind x, v =>
     if p.shapes[x]? == some [] then
       match v with | .data n _ => if n == x then some [] else none | _ => none
     else some [(x, v)]
-  | .ctor n fs _, .data m vs =>
-    if n != m then none else
-    fs.foldlM (init := []) fun acc (f, q) => do
-      let v ← vs.lookup f
-      return acc ++ (← matchPat p q v)
-  | .tuple qs, .tuple vs =>
-    if qs.length != vs.length then none else
-    (qs.zip vs).foldlM (init := []) fun acc (q, v) => do return acc ++ (← matchPat p q v)
+  | .ctor n fs _, .data m vs => if n != m then none else matchFields p fs vs
+  | .tuple qs, .tuple vs => if qs.length != vs.length then none else matchItems p qs vs
   | .alt a b, v => (matchPat p a v).orElse fun _ => matchPat p b v
   | _, _ => none
 
-def bindAll (bs : List (String × Value)) : M Unit := bs.forM fun (x, v) => setVar x v
+def matchFields (p : Prog) : List (String × Pat) → List (String × Value) → Option (List (String × Value))
+  | [], _ => some []
+  | (f, q) :: rest, vs => do
+    let v ← vs.lookup f
+    let a ← matchPat p q v
+    let b ← matchFields p rest vs
+    return a ++ b
+
+def matchItems (p : Prog) : List Pat → List Value → Option (List (String × Value))
+  | q :: qs, v :: vs => do
+    let a ← matchPat p q v
+    let b ← matchItems p qs vs
+    return a ++ b
+  | _, _ => some []
+end
 
 def asBool (v : Value) : M Bool :=
   match v with | .bool b => pure b | _ => unsupported "condition is not a bool"
 
-mutual
-
-partial def evalArgs (p : Prog) (args : List Arg) : M (List Value) :=
+def evalArgs (p : Prog) (args : List Arg) : M (List Value) :=
   args.mapM fun
     | .val _ a => atomValue p a
     | .cap n => getVar n
 
-/-- Call `f` with argument values. A `become` in its body continues the loop with the new
-callee and arguments in constant stack (R260). Returns the result and the final values of the
-`inout` parameters, by position. -/
-partial def invoke (p : Prog) (f0 : Fn) (args0 : List Value) : M (Value × List (Option Value)) := do
-  let saved := (← get).env
-  let mut f := f0
-  let mut args := args0
-  let mut result : Value := .unit
-  repeat
-    modify fun s => { s with env := {} }
-    bindAll (f.params.map (·.name) |>.zip args)
-    for r in f.requires do
-      if !(← asBool (← evalRhs p r)) then panic "contract"
-    let sig ← tryCatch (do execBlock p f.body; pure none) fun s => pure (some s)
-    match sig with
-    | some (.become g gargs) =>
-      match p.fns[g]? with
-      | some g' => f := g'; args := gargs
-      | none => modify (fun s => { s with env := saved }); unsupported s!"become to `{g}`"
-    | some (.ret v) => result := v; break
-    | none => result := .unit; break
-    | some s =>
-      -- a failure still writes back `inout` parameters
-      let outs ← f.params.mapM fun q => if q.conv == .inout then some <$> getVar q.name else pure none
-      modify fun st => { st with env := saved }
-      match s with
-      | .fail v => throw (.fail (.data "__fail" [("value", v), ("outs", .tuple (outs.map (·.getD .unit)))]))
-      | s => throw s
-  setVar "out" result
-  for e in f.ensures do
-    if !(← asBool (← evalRhs p e)) then panic "contract"
-  let outs ← f.params.mapM fun q => if q.conv == .inout then some <$> getVar q.name else pure none
-  modify fun s => { s with env := saved }
-  return (result, outs)
-
-partial def writeBack (args : List Arg) (outs : List (Option Value)) : M Unit :=
+def writeBack (args : List Arg) (outs : List (Option Value)) : M Unit :=
   (args.zip outs).forM fun
     | (.val .inout (.var x), some v) => setVar x v
     | _ => pure ()
 
-partial def callFn (p : Prog) (c : Call) : M Value := do
-  let vs ← evalArgs p c.args
-  if c.callee == "std.io.print" then
-    match vs with
-    | [.cap _, .str s] => modify fun st => { st with out := st.out.push s }; return .unit
-    | _ => unsupported "std.io.print arguments"
-  if let some r := intrinsic c.callee vs then return ← r
-  match p.fns[c.callee]? with
-  | none => unsupported s!"call to `{c.callee}`"
-  | some f =>
-    let r ← tryCatch (some <$> invoke p f vs) fun
-      | .fail (.data "__fail" [("value", v), ("outs", .tuple outs)]) => do
-        writeBack c.args (f.params.zip outs |>.map fun (q, o) => if q.conv == .inout then some o else none)
-        throw (.fail v)
-      | s => throw s
-    match r with
-    | some (v, outs) => writeBack c.args outs; return v
-    | none => return .unit
+/-- The values of `f`'s `inout` parameters, by position. -/
+def inoutVals (f : Fn) : M (List (Option Value)) :=
+  f.params.mapM fun q => if q.conv == .inout then some <$> getVar q.name else pure none
 
-partial def evalRhs (p : Prog) : Rhs → M Value
+/-- The right-hand sides that call nothing. -/
+def simpleRhs (p : Prog) : Rhs → M Value
   | .atom a => atomValue p a
-  | .call c => callFn p c
-  | .prop c => callFn p c
-  | .try_ c => tryCatch (do return .data "Ok" [("value", ← callFn p c)]) fun
-      | .fail e => return .data "Err" [("error", e)]
-      | s => throw s
   | .ctor n fs => do return .data n (← fs.mapM fun (f, a) => do return (f, ← atomValue p a))
   | .tuple xs => do return .tuple (← xs.mapM (atomValue p))
   | .proj pl | .copy pl | .move pl => do readPath (← getVar pl.root) pl.path
+  | .call _ | .prop _ | .try_ _ => unsupported "a call where none was expected"
 
-partial def execBlock (p : Prog) (b : Block) : M Unit := do
-  let jps := b.filterMap fun | .jp n ps body => some (n, (ps, body)) | _ => none
-  for s in b do
-    if s matches .jp .. then continue
-    tryCatch (execStmt p s) fun
-      | .jump k args => runJp p jps k args
-      | sig => throw sig
+def Stmt.isJp : Stmt → Bool
+  | .jp .. => true
+  | _ => false
 
-/-- A jump to a join point of this block runs its body, then continues after the statement
-that jumped. -/
-partial def runJp (p : Prog) (jps : List (String × (List String × Block))) (k : String)
-    (args : List Value) : M Unit := do
-  match jps.lookup k with
-  | none => throw (.jump k args)
-  | some (ps, body) =>
-    bindAll (ps.zip args)
-    tryCatch (execBlock p body) fun
-      | .jump k' a' => runJp p jps k' a'
-      | sig => throw sig
+/-- The join points a block declares. -/
+def blockJps (b : Block) : List (String × (List String × Block)) :=
+  b.filterMap fun | .jp n ps body => some (n, (ps, body)) | _ => none
 
-partial def execStmt (p : Prog) : Stmt → M Unit
-  | .let_ _ pat r => do
-    let v ← evalRhs p r
-    match matchPat p pat v with
-    | some bs => bindAll bs
-    | none => panic "unreachable"
-  | .assign pl r => do
-    let v ← evalRhs p r
-    let old ← getVar pl.root
-    setVar pl.root (← writePath old pl.path v)
-  | .if_ c t e => do
-    if ← asBool (← atomValue p c) then execBlock p t else execBlock p e
-  | .match_ a arms => do
-    let v ← atomValue p a
-    match arms.findSome? fun (q, b) => (matchPat p q v).map (·, b) with
-    | some (bs, b) => bindAll bs; execBlock p b
-    | none => panic "unreachable"
-  | .loop l body => do
-    repeat
-      let again ← tryCatch (do execBlock p body; pure true) fun
-        | .brk l' => if l' == l then pure false else throw (.brk l')
-        | .cont l' => if l' == l then pure true else throw (.cont l')
-        | sig => throw sig
-      if !again then break
+/-- The first arm whose pattern matches, with its bindings. -/
+def selectArm (p : Prog) (arms : List (Pat × Block)) (v : Value) : Option (List (String × Value) × Block) :=
+  arms.findSome? fun (q, b) => (matchPat p q v).map (·, b)
+
+/-- How a function body that ended normally or with `ret` returns: the `ret` value or unit. -/
+def retValue : Option Sig → Value
+  | some (.ret v) => v
+  | _ => .unit
+
+/-- Leave a function whose body ended with `s` (not `ret`, `become` or out of fuel). A failure
+carries the final values of the `inout` parameters so the caller can write them back. -/
+def abort (f : Fn) (saved : Env) (s : Sig) : M (Value × List (Option Value)) := do
+  let outs ← inoutVals f
+  restoreEnv saved
+  match s with
+  | .fail v => throw (.fail (.data "__fail" [("value", v), ("outs", .tuple (outs.map (·.getD .unit)))]))
+  | s => throw s
+
+/-- Return from a function after its `ensures` clauses held. -/
+def leave (f : Fn) (saved : Env) (v : Value) : M (Value × List (Option Value)) := do
+  let outs ← inoutVals f
+  restoreEnv saved
+  return (v, outs)
+
+/-- The handler a call puts around the callee: a failure writes back `inout` arguments. -/
+def failHandler (c : Call) (f : Fn) : Sig → M (Value × List (Option Value))
+  | .fail (.data "__fail" [("value", v), ("outs", .tuple outs)]) => do
+    writeBack c.args (f.params.zip outs |>.map fun (q, o) => if q.conv == .inout then some o else none)
+    throw (.fail v)
+  | s => throw s
+
+/-- After a call returns: write back the `inout` arguments, then yield the result. -/
+def callRet (c : Call) (r : Value × List (Option Value)) : M Value := do
+  writeBack c.args r.2
+  return r.1
+
+/-- A built-in callee: `std.io.print` or an intrinsic. -/
+def builtin (c : Call) (vs : List Value) : Option (M Value) :=
+  if c.callee == "std.io.print" then
+    some (match vs with
+      | [.cap _, .str s] => do modify fun st => { st with out := st.out.push s }; return .unit
+      | _ => unsupported "std.io.print arguments")
+  else intrinsic c.callee vs
+
+/-- `become` to `c` is to a function of the program. -/
+def becomeOk (p : Prog) (c : Call) : Bool :=
+  !(intrinsic c.callee []).isSome && p.fns.contains c.callee
+
+/-- The statements that run no block or call. -/
+def simpleStmt (p : Prog) : Stmt → M Unit
   | .break_ l _ => throw (.brk l)
   | .continue_ l => throw (.cont l)
-  | .jp .. => pure ()
   | .jump k args => do throw (.jump k (← args.mapM (atomValue p)))
   | .ret a => do throw (.ret (← atomValue p a))
   | .fail a => do throw (.fail (← atomValue p a))
-  | .become c => do
-    if (intrinsic c.callee []).isSome || !p.fns.contains c.callee then unsupported "become to a non-function"
-    throw (.become c.callee (← evalArgs p c.args))
-  | .par bs => bs.forM (execBlock p)
-  | .assert r => do if !(← asBool (← evalRhs p r)) then panic "assert"
+  | .become c =>
+    if becomeOk p c then do throw (.become c.callee (← evalArgs p c.args))
+    else unsupported "become to a non-function"
   | .unreachable => panic "unreachable"
-  | .rhs r => do let _ ← evalRhs p r
+  | _ => pure ()
+
+def tryOk (v : Value) : Value := .data "Ok" [("value", v)]
+
+def tryHandler : Sig → M Value
+  | .fail e => pure (.data "Err" [("error", e)])
+  | s => throw s
+
+def loopHandler (l : String) : Sig → M Bool
+  | .brk l' => if l' == l then pure false else throw (.brk l')
+  | .cont l' => if l' == l then pure true else throw (.cont l')
+  | sig => throw sig
+
+mutual
+
+/-- Run `f` on `args` from a fresh frame; `saved` is the caller's frame. A `become` in the body
+continues with the new callee in the same call (R260). Returns the result and the final values
+of the `inout` parameters, by position. -/
+def invokeLoop : Nat → Prog → Env → Fn → List Value → M (Value × List (Option Value))
+  | 0, _, _, _, _ => throw .outOfFuel
+  | n+1, p, saved, f, args => do
+    restoreEnv {}
+    bindAll (f.params.map (·.name) |>.zip args)
+    checkAll n p f.requires
+    let sig ← tryCatch (do execBlock n p f.body; pure none) fun s => pure (some s)
+    -- `afterBody`, inlined so that `become` is a self tail call, which compiles to a loop.
+    match sig with
+    | some .outOfFuel => throw .outOfFuel
+    | some (.become g gargs) =>
+      match p.fns[g]? with
+      | some g' => invokeLoop n p saved g' gargs
+      | none => do restoreEnv saved; unsupported s!"become to `{g}`"
+    | some (.ret _) | none => do
+      setVar "out" (retValue sig)
+      checkAll n p f.ensures
+      leave f saved (retValue sig)
+    | some s => abort f saved s
+
+/-- Each clause evaluates to `true`, or the run panics with kind `contract`. -/
+def checkAll : Nat → Prog → List Rhs → M Unit
+  | 0, _, _ => throw .outOfFuel
+  | _+1, _, [] => pure ()
+  | n+1, p, r :: rs => do
+    let b ← evalRhs n p r >>= asBool
+    if b then checkAll n p rs else panic "contract"
+
+def callFn : Nat → Prog → Call → M Value
+  | 0, _, _ => throw .outOfFuel
+  | n+1, p, c => do
+    let vs ← evalArgs p c.args
+    match builtin c vs with
+    | some r => r
+    | none =>
+      match p.fns[c.callee]? with
+      | none => unsupported s!"call to `{c.callee}`"
+      | some f => do
+        let saved := (← get).env
+        tryCatch (invokeLoop n p saved f vs) (failHandler c f) >>= callRet c
+
+def evalRhs : Nat → Prog → Rhs → M Value
+  | 0, _, _ => throw .outOfFuel
+  | n+1, p, r =>
+    match r with
+    | .call c | .prop c => callFn n p c
+    | .try_ c => tryCatch (tryOk <$> callFn n p c) tryHandler
+    | r => simpleRhs p r
+
+def execBlock : Nat → Prog → Block → M Unit
+  | 0, _, _ => throw .outOfFuel
+  | n+1, p, b => execSeq n p (blockJps b) b
+
+/-- Run the statements of a block in order. A jump to one of its join points runs that join
+point, then continues after the statement that jumped (R764). -/
+def execSeq : Nat → Prog → List (String × (List String × Block)) → List Stmt → M Unit
+  | 0, _, _, _ => throw .outOfFuel
+  | _+1, _, _, [] => pure ()
+  | n+1, p, jps, s :: ss =>
+    if s.isJp then execSeq n p jps ss else do
+      tryCatch (execStmt n p s) fun
+        | .jump k args => runJp n p jps k args
+        | sig => throw sig
+      execSeq n p jps ss
+
+def runJp : Nat → Prog → List (String × (List String × Block)) → String → List Value → M Unit
+  | 0, _, _, _, _ => throw .outOfFuel
+  | n+1, p, jps, k, args =>
+    match jps.lookup k with
+    | none => throw (.jump k args)
+    | some (ps, body) => do
+      bindAll (ps.zip args)
+      tryCatch (execBlock n p body) fun
+        | .jump k' a' => runJp n p jps k' a'
+        | sig => throw sig
+
+def execStmt : Nat → Prog → Stmt → M Unit
+  | 0, _, _ => throw .outOfFuel
+  | n+1, p, s =>
+    match s with
+    | .let_ _ pat r => do
+      let v ← evalRhs n p r
+      match matchPat p pat v with
+      | some bs => bindAll bs
+      | none => panic "unreachable"
+    | .assign pl r => do
+      let v ← evalRhs n p r
+      let old ← getVar pl.root
+      let v' ← writePath old pl.path v
+      setVar pl.root v'
+    | .if_ c t e => do
+      let b ← atomValue p c >>= asBool
+      if b then execBlock n p t else execBlock n p e
+    | .match_ a arms => do
+      let v ← atomValue p a
+      match selectArm p arms v with
+      | some (bs, b) => do bindAll bs; execBlock n p b
+      | none => panic "unreachable"
+    | .loop l body => loopIter n p l body
+    | .par bs => execPar n p bs
+    | .assert r => do
+      let b ← evalRhs n p r >>= asBool
+      if b then pure () else panic "assert"
+    | .rhs r => do let _ ← evalRhs n p r; pure ()
+    | s => simpleStmt p s
+
+def loopIter : Nat → Prog → String → Block → M Unit
+  | 0, _, _, _ => throw .outOfFuel
+  | n+1, p, l, body => do
+    let again ← tryCatch (do execBlock n p body; pure true) (loopHandler l)
+    if again then loopIter n p l body else pure ()
+
+def execPar : Nat → Prog → List Block → M Unit
+  | 0, _, _ => throw .outOfFuel
+  | _+1, _, [] => pure ()
+  | n+1, p, b :: bs => do execBlock n p b; execPar n p bs
 
 end
+
+/-- Finish a call whose body ended with `sig` (`none` when it ran off its end). `invokeLoop`
+repeats this match inline; `YanCore.Step.invokeLoop_succ` proves the two agree. -/
+def afterBody (n : Nat) (p : Prog) (saved : Env) (f : Fn) (sig : Option Sig) :
+    M (Value × List (Option Value)) :=
+  match sig with
+  | some .outOfFuel => throw .outOfFuel
+  | some (.become g gargs) =>
+    match p.fns[g]? with
+    | some g' => invokeLoop n p saved g' gargs
+    | none => do restoreEnv saved; unsupported s!"become to `{g}`"
+  | some (.ret _) | none => do
+    setVar "out" (retValue sig)
+    checkAll n p f.ensures
+    leave f saved (retValue sig)
+  | some s => abort f saved s
 
 def Prog.ofModule (m : Module) : Prog :=
   { fns := m.fns.foldl (fun h f => h.insert f.name f) {}
@@ -340,19 +518,27 @@ inductive Outcome where
   | panicked (kind : String)
   | unsupported (what : String)
 
-def runMain (m : Module) : Outcome × Array String :=
+def outcome : Res α → Outcome × Array String
+  | .ok _ st => (.ok, st.out)
+  | .err (.fail _) st => (.failed, st.out)
+  | .err (.panic k) st => (.panicked k, st.out)
+  | .err (.unsupported w) st => (.unsupported w, st.out)
+  | .err .outOfFuel st => (.unsupported "out of fuel", st.out)
+  | .err _ st => (.unsupported "a jump, break or continue escaped its target", st.out)
+
+/-- The arguments `main` gets: its capabilities. -/
+def mainArgs (f : Fn) : List Value := f.params.map fun q => if q.isCap then Value.cap q.name else .unit
+
+/-- Run `main` with `fuel`. -/
+def runMainN (fuel : Nat) (m : Module) : Outcome × Array String :=
   let p := Prog.ofModule m
   match p.fns["main"]? with
   | none => (.unsupported "no `fn main`", #[])
-  | some f =>
-    let caps := f.params.map fun q => if q.isCap then Value.cap q.name else .unit
-    let (r, st) := ((invoke p f caps).run).run {}
-    let o := match r with
-      | .ok _ => .ok
-      | .error (.fail _) => .failed
-      | .error (.panic k) => .panicked k
-      | .error (.unsupported w) => .unsupported w
-      | .error _ => .unsupported "a jump, break or continue escaped its target"
-    (o, st.out)
+  | some f => outcome (invokeLoop fuel p {} f (mainArgs f) {})
+
+/-- More fuel than any run that terminates in practice can use. -/
+def bigFuel : Nat := 2 ^ 62
+
+def runMain (m : Module) : Outcome × Array String := runMainN bigFuel m
 
 end YanCore
