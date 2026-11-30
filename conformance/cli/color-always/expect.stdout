@@ -1,0 +1,10 @@
+[31m言[0m yan {version}
+
+[1;31m✗ error[E200]: unresolved name, including std items newer than the package's `yan` version[0m
+ --> m.yag:3:12
+  |
+3 |     return y
+  |            ^ cannot find `y`
+  = more: yan explain E200
+
+[1;31m✗ 1 error in 1 file[0m

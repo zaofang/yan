@@ -1,0 +1,6 @@
+spec = "18.2"
+rows = ["R1276"]
+note = "`--color=always` colours prose output when it is not a terminal; the glyph and the severity word still print, so colour is never the only signal (RFC 0145 D1)"
+command = ["check", "--format", "prose", "--color=always", "m.yag"]
+exit = 1
+milestone = "M2b"

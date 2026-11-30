@@ -143,5 +143,6 @@ conformance case in the same PR set.
 | [0126](0126-traits-with-parameters-and-bounds-with-arguments.md) | Traits with type parameters and bounds with type arguments | accepted | R1245 to R1248 |
 | [0136](0136-scoped-and-checking-attributes-on-a-derived-method.md) | Scoped and checking attributes on a method of a `derived` block | accepted | R1256 to R1259 |
 | [0137](0137-checking-attributes-on-a-sub.md) | Checking attributes on a `sub` of an impl | accepted | R1260, R1261 |
+| [0145](0145-colour-and-glyph-fallback.md) | `--color`, `FORCE_COLOR` and the ASCII fallback | accepted | R1276 |
 | [0141](0141-nat-parameter-of-a-function-in-types.md) | A function's `Nat` parameter in its types | accepted | R1270 |
 | [0142](0142-info-of-a-std-trait.md) | `info` of a std trait handle | accepted | R1271 |

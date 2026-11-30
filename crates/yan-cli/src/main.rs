@@ -59,6 +59,9 @@ struct Cli {
     /// them before `main` starts.
     #[arg(long, global = true, value_enum, default_value_t = Jit::Lazy)]
     jit: Jit,
+    /// Colour in prose output: `auto` follows `NO_COLOR`, `FORCE_COLOR` and the terminal.
+    #[arg(long, global = true, value_enum, default_value_t = term::ColorChoice::Auto)]
+    color: term::ColorChoice,
     #[command(subcommand)]
     command: Command,
 }
@@ -553,6 +556,7 @@ enum ReviewFormat {
 fn main() -> ExitCode {
     graph::install();
     let cli = Cli::parse();
+    term::set_choice(cli.color);
     let json = matches!(
         cli.command,
         Command::Check {

@@ -2931,3 +2931,8 @@ sections = "10.1"
 rows = "R1271"
 topic = "`info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117)"
 sections = "17.3"
+
+[[entry]]
+rows = "R1276"
+topic = "`--color=auto|always|never` on every command; under `auto`, `NO_COLOR` then `FORCE_COLOR` then a terminal not `dumb`; colour never the only signal; ASCII glyphs when `TERM` is `dumb` or the first of `LC_ALL`, `LC_CTYPE`, `LANG` names no UTF-8 codeset; the line format is the screen-reader format (RFC 0145 D1, #2234)"
+sections = "18.2"
