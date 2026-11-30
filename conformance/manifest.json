@@ -17924,6 +17924,21 @@
    "exit": 0
   },
   {
+   "path": "yir/run/union_type_argument.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1188"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 0
+  },
+  {
    "path": "yir/run/unreachable.yir",
    "kind": "run",
    "milestone": "M0",
