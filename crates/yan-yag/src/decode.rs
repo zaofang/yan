@@ -3,10 +3,10 @@
 //!
 //! The layout rules of 13.1 come from the lexer itself, resumed at a token boundary, and the
 //! grammar is 13.2 as `yan-ebnf` reads it, so the mask follows INDENT and DEDENT, reserved words,
-//! name shapes and joined lines exactly. Like the recognizer it treats an f-string as one token and
-//! does not know the mixes that need parentheses (E101).
+//! name shapes and joined lines exactly. Unlike the recognizer it refuses the mixes that need
+//! parentheses (E101). Like it, it treats an f-string as one token.
 
-use crate::grammar::{Contract, grammar, token_class};
+use crate::grammar::{Contract, grammar_without_mixes, token_class};
 use crate::lexer::{OPS, OpenStr, Prefix, Resume, Tail, Tok, Token, forbidden, lex_prefix};
 use crate::parser::AUGOPS;
 use std::borrow::Cow;
@@ -43,7 +43,7 @@ impl Decoder {
     /// double-quoted strings and names of at most `MAX_WORD` characters.
     pub fn new(strict: bool) -> Decoder {
         Decoder {
-            table: grammar().table(),
+            table: grammar_without_mixes().table(),
             strict,
         }
     }
@@ -746,6 +746,7 @@ impl<'a> Fenced<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::grammar::grammar;
     use std::path::Path;
 
     fn corpus() -> Vec<(String, String)> {
@@ -787,6 +788,14 @@ mod tests {
         run(d, src) == Ok(true)
     }
 
+    /// Whether the parser finds a mix that needs parentheses (E101).
+    fn mixes(src: &str) -> bool {
+        crate::parse("t.yag", src, true)
+            .1
+            .iter()
+            .any(|d| d.code == "E101")
+    }
+
     /// As `accepts`, fed a line at a time.
     fn accepts_lines(d: &Decoder, src: &str) -> bool {
         let mut s = d.start();
@@ -796,7 +805,10 @@ mod tests {
     #[test]
     fn every_prefix_of_a_module_is_viable() {
         let (d, g) = (Decoder::new(false), grammar());
-        let files: Vec<_> = corpus().into_iter().filter(|(_, s)| g.accepts(s)).collect();
+        let files: Vec<_> = corpus()
+            .into_iter()
+            .filter(|(_, s)| g.accepts(s) && !mixes(s))
+            .collect();
         assert!(files.len() > 40, "{} files", files.len());
         // Character by character for every third file, line by line for all.
         let fed = |(i, (_, s)): &(usize, &(String, String))| {
@@ -867,7 +879,7 @@ mod tests {
         let (mut rejected, mut differ) = (0, Vec::new());
         for (n, (_, src)) in corpus().iter().filter(|(_, s)| g.accepts(s)).enumerate() {
             for m in (0..2).flat_map(|k| mutants(src, n * 7 + k * 13 + 3)) {
-                let want = g.accepts(&m);
+                let want = g.accepts(&m) && !mixes(&m);
                 rejected += usize::from(!want);
                 if accepts_lines(&d, &m) != want {
                     differ.push(format!("recognizer {want}:\n{m}"));
@@ -880,6 +892,62 @@ mod tests {
             "{} differ:\n{}",
             differ.len(),
             differ[..differ.len().min(5)].join("\n---\n")
+        );
+    }
+
+    /// Random expressions over every operator: the mask takes one exactly when the parser does.
+    #[test]
+    fn mixes_agree_with_the_parser() {
+        const OPS: [&str; 20] = [
+            "and", "or", "+", "-", "*", "/", "//", "%", "@", "**", "|", "^", "&", "<<", ">>", "==",
+            "<", "in", "is", "else",
+        ];
+        const ATOMS: [&str; 4] = ["x", "1", "(x + 1)", "f(x)"];
+        const PREFIX: [&str; 5] = ["", "", "-", "not ", "~"];
+        // `%` mixes with `*`, `/` and `//` only, as 13.2 lists and `yan fmt` prints.
+        assert!(mixes("y: int = x % 2 * x\n") && mixes("y: int = x * 2 % x\n"));
+        assert!(!mixes("y: int = x % 2 @ x\n") && !mixes("y: int = x @ 2 % x\n"));
+        let d = Decoder::new(true);
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut rand = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed as usize % n
+        };
+        let (mut taken, mut refused, mut differ) = (0, 0, Vec::new());
+        for _ in 0..4000 {
+            let mut e = format!("{}{}", PREFIX[rand(5)], ATOMS[rand(4)]);
+            for _ in 0..1 + rand(3) {
+                let next = format!("{}{}", PREFIX[rand(5)], ATOMS[rand(4)]);
+                e = match rand(8) {
+                    0 => format!("{e} if {next} else x"),
+                    _ => format!("{e} {} {next}", OPS[rand(OPS.len())]),
+                };
+            }
+            let src = format!("y: int = {e}\n");
+            let want = crate::parse("t.yag", &src, true)
+                .1
+                .iter()
+                .all(|d| d.severity != yan_diag::Severity::Error);
+            if want {
+                taken += 1;
+            } else {
+                refused += usize::from(mixes(&src));
+            }
+            if accepts(&d, &src) != want {
+                differ.push(format!("parser {want}: {e}"));
+            }
+        }
+        assert!(
+            taken > 500 && refused > 500,
+            "{taken} taken, {refused} mixes"
+        );
+        assert!(
+            differ.is_empty(),
+            "{} differ:\n{}",
+            differ.len(),
+            differ[..differ.len().min(20)].join("\n")
         );
     }
 
