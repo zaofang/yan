@@ -1,0 +1,15 @@
+-- spec: 10.2, 25
+-- rows: R1240
+-- note: an attribute on a `sub` of an impl is carried like one on a method: one other than `@inline` and `@deprecated` is E295 at the attribute (RFC 0111, #2243 item 2)
+-- expect: E295 at 9:3
+
+type Grid = { w: int }
+
+impl Index[int] for Grid
+  @export
+  sub at(self, k: int) -> int =
+    yield self.w + k
+
+main() uses io =
+  let g = Grid(w: 1)
+  io.print("\(g[2])")
