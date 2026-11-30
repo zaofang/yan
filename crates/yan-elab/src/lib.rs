@@ -434,6 +434,8 @@ pub(crate) struct Cx<'s> {
     pub(crate) sequences: std::collections::HashMap<(Span, Option<derived::Site>), Vec<i128>>,
     /// The derives whose impl comes from a `derived` block (RFC 0106 D3).
     pub(crate) derive_sites: HashSet<derived::Site>,
+    /// Where each method of the impl being lowered put its diagnostics, in order (RFC 0125).
+    pub(crate) method_ranges: Vec<std::ops::Range<usize>>,
     /// The one whose impl is being elaborated.
     pub(crate) site: Option<derived::Site>,
     /// The field type annotations that a `derived` impl's diagnostics were moved to (R1184).
@@ -891,6 +893,7 @@ pub fn elaborate_pkg(
         sequences: Default::default(),
         field_sites: Default::default(),
         derive_sites: Default::default(),
+        method_ranges: Vec::new(),
         site: None,
         std: false,
     };
@@ -1060,6 +1063,7 @@ pub fn elaborate_pkg(
     for it in &m.items {
         cx.ffi = module_ffi || cx.links.copied_from_ffi(it);
         let start = cx.diags.len();
+        cx.method_ranges.clear();
         cx.site = derived::site(it, &cx);
         let checked = if kernel::is_kernel(it) {
             kernel::check(&g, it, &kernel_consts, &mut cx).and_then(|proved| {
@@ -2247,7 +2251,10 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                 name: name.clone(),
                 ..f.clone()
             };
-            y::ItemKind::Fn(lower::function(g, &f, &g.fns[&name], false, cx)?)
+            let at = cx.diags.len();
+            let def = lower::function(g, &f, &g.fns[&name], false, cx)?;
+            cx.method_ranges.push(at..cx.diags.len());
+            y::ItemKind::Fn(def)
         }
         j::ItemKind::Impl(i) => {
             let tr = impl_trait(i).expect("checked in collect");
@@ -2257,8 +2264,10 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             let mut fns = Vec::new();
             for (_, f) in &i.fns {
                 let s = &g.methods[&(key.clone(), f.name.clone())];
+                let at = cx.diags.len();
                 tybounds::signature(g, s, f, cx);
                 fns.push(lower::function(g, f, s, false, cx));
+                cx.method_ranges.push(at..cx.diags.len());
             }
             let mut assoc = Vec::new();
             for (n, t) in &i.assoc {

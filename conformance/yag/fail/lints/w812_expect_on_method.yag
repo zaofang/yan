@@ -1,0 +1,25 @@
+# spec: 10.2, 18.2
+# rows: R1244
+# note: `@expect` on a method of an impl ranges over that method only: the same lint in the next method is still reported, and an `@expect` that suppresses nothing in its own method is W810 at the attribute (RFC 0125 D1)
+# expect: W812 at 21:9
+# expect: W810 at 23:5
+
+class P:
+    x: int
+
+trait Area:
+    def area(self: Self) -> int: ...
+    def twice(self: Self) -> int: ...
+    def thrice(self: Self) -> int: ...
+
+impl Area for P:
+    @expect(W812, reason="kept for the docs")
+    def area(self: P) -> int:
+        y = 2
+        return self.x
+    def twice(self: P) -> int:
+        y = 2
+        return 2 * self.x
+    @expect(W812, reason="nothing to suppress here")
+    def thrice(self: P) -> int:
+        return 3 * self.x

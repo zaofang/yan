@@ -227,7 +227,7 @@ fn impl_of(
 fn check(it: &j::Item, t: &j::Trait, fns: &[Method], cx: &mut Cx) -> bool {
     let before = cx.diags.len();
     let name = &t.name;
-    crate::method_attrs::check(fns, name, cx);
+    crate::method_attrs::check(fns, name, false, cx);
     if !t.assoc.is_empty() {
         cx.err(
             CODE,

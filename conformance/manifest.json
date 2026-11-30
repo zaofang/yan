@@ -3411,6 +3411,41 @@
    ]
   },
   {
+   "path": "yag/fail/lints/e277_deny_on_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1245"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E277",
+     "line": 20,
+     "col": 5
+    },
+    {
+     "code": "W812",
+     "line": 25,
+     "col": 9
+    },
+    {
+     "code": "E278",
+     "line": 27,
+     "col": 5
+    },
+    {
+     "code": "W812",
+     "line": 32,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lints/e277_expect_inside_deny.yag",
    "kind": "fail",
    "milestone": "M1b",
@@ -3471,6 +3506,46 @@
      "code": "E295",
      "line": 14,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/e424_constant_time_on_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "17.4"
+   ],
+   "rows": [
+    "R1247"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E424",
+     "line": 17,
+     "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/e900_forbid_on_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "5.7",
+    "10.2"
+   ],
+   "rows": [
+    "R1246"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E900",
+     "line": 16,
+     "col": 14
     }
    ]
   },
@@ -3611,6 +3686,31 @@
      "code": "W810",
      "line": 4,
      "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/w812_expect_on_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1244"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 21,
+     "col": 9
+    },
+    {
+     "code": "W810",
+     "line": 23,
+     "col": 5
     }
    ]
   },
