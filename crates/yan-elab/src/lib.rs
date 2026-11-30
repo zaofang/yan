@@ -346,6 +346,8 @@ pub(crate) struct Globals {
     /// Functions with a stage-0 (`Nat`) parameter, and its name: lowered per instance (10.4).
     pub templates: HashMap<String, (j::FuncDef, String)>,
     pub instances: RefCell<HashMap<String, Sig>>,
+    /// The template parameter being instantiated and its value: a type argument naming it is that `Nat`.
+    pub nat_binding: RefCell<Option<(String, String)>>,
     /// The instances lowered so far.
     pub generated: RefCell<Vec<y::Item>>,
     /// Extern functions: whether each is `safe` and variadic (12.1).
@@ -699,6 +701,18 @@ impl Globals {
                 let mut a = Vec::new();
                 for (k, arg) in args.iter().enumerate() {
                     match arg {
+                        j::TArg::Type(j::Type::Named { path, args })
+                            if path.len() == 1
+                                && args.is_empty()
+                                && self
+                                    .nat_binding
+                                    .borrow()
+                                    .as_ref()
+                                    .is_some_and(|(n, _)| n == &path[0]) =>
+                        {
+                            let v = self.nat_binding.borrow().clone().expect("matched").1;
+                            a.push(Ty::Nat(v));
+                        }
                         j::TArg::Type(t) => a.push(self.ty(t, cx, span)?),
                         // `Result[T, A | B]` is the reified form of `T fail A | B` (RFC 0108).
                         j::TArg::Text(u) if *path == ["Result"] && k == 1 && args.len() == 2 => {

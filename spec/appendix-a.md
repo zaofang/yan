@@ -595,6 +595,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1265 | `@last_error` reads `GetLastError` with the forms of `@errno`; off Windows it is E920 (RFC 0135 D2) | 12.1, 25 |
 | R1266 | `core.ffi.SysError { code: i32 }` with `Eq`, `Hash`, `Show` and `Wire`, shown as `os error <code>` (RFC 0135 D3) | 12.1, 17 |
 | R1267 | `@thread_affine` on an extern block makes the library's capability neither Send nor Sync, so a `par` branch that uses it is E417 and an actor handler that declares it E415; the root task makes every call, on the first thread; the marker elsewhere is E921 (RFC 0135 D4, D6) | 12.1, 6.4, 25 |
+| R1270 | a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0141 D1, #2023 item 24) | 10.1 |
+| R1271 | `info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117) | 17.3 |
 
 <!-- /rows -->
 

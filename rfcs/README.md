@@ -1,17 +1,12 @@
 # RFCs
-
 An RFC is one batch of spec decisions: what needs one, and the pipeline, are in
 [CONTRIBUTING](../CONTRIBUTING.md#what-needs-an-rfc). Research behind an RFC is listed in
 [docs/research](../docs/research/README.md). Decisions made before 2026-11-01 have no RFC file; the
 research index links their studies and rows.
-
 ## Case with row
-
 Lead decision 2026-11-16 (#1025): the 2026-11-12 spec freeze is lifted. Every new row lands with its
 conformance case in the same PR set.
-
 ## Writing one
-
 1. Copy `0000-template.md` to `NNNN-slug.md`, with the next free number from the index below, and open
    a draft PR. If another PR takes the number first, renumber on rebase.
 2. Label each proposed decision D1, D2, and so on. Never write an R number or a diagnostic code into a
@@ -21,9 +16,7 @@ conformance case in the same PR set.
    to `spec/rows.toml`, edit the spec sections, and run `tools/rows.py render` and `check`. New codes
    take the next free code in their section 25 family.
 5. Set the status (accepted, rejected, deferred) and merge. Rejected and deferred RFCs are merged too.
-
 ## Index
-
 | RFC | Title | Status | Rows |
 | --- | --- | --- | --- |
 | [0001](0001-yan-meta.md) | Yan Meta, the third surface | accepted | R516 to R535 |
@@ -150,3 +143,5 @@ conformance case in the same PR set.
 | [0126](0126-traits-with-parameters-and-bounds-with-arguments.md) | Traits with type parameters and bounds with type arguments | accepted | R1245 to R1248 |
 | [0136](0136-scoped-and-checking-attributes-on-a-derived-method.md) | Scoped and checking attributes on a method of a `derived` block | accepted | R1256 to R1259 |
 | [0137](0137-checking-attributes-on-a-sub.md) | Checking attributes on a `sub` of an impl | accepted | R1260, R1261 |
+| [0141](0141-nat-parameter-of-a-function-in-types.md) | A function's `Nat` parameter in its types | accepted | R1270 |
+| [0142](0142-info-of-a-std-trait.md) | `info` of a std trait handle | accepted | R1271 |
