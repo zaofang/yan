@@ -2878,6 +2878,16 @@ topic = "`@constant_time` on a method of a `derived` block checks that method's 
 sections = "10.2"
 
 [[entry]]
+rows = "R1260"
+topic = "`@forbid` on a `sub` of an impl, including `at` of an `impl Index[K]`, checks the subscript body where it is written, once, by the rule it has on a function, E900 (RFC 0137 D1, #2286 item 3)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1261"
+topic = "`@constant_time` on a `sub` of an impl checks the subscript body where it is written, once, E424 (RFC 0137 D1)"
+sections = "10.2"
+
+[[entry]]
 rows = "R1245"
 topic = "a trait declares type parameters, in scope in its signatures and default bodies; an impl names the trait at one type argument for each and its definitions have the trait's signatures after substituting them (E298); a trait named with another number of type arguments, in an impl or a bound, is E343 (RFC 0126 D1, #2257)"
 sections = "10.2"
