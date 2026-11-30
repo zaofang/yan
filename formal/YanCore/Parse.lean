@@ -240,7 +240,7 @@ def place : P Place := do
 def callTail (callee : String) : P Call := do
   if ← isSym "[" then skipGroup
   sym "("
-  return ⟨callee, ← sepBy ")" arg⟩
+  return { callee, args := ← sepBy ")" arg }
 
 def call : P Call := do callTail (← path)
 
