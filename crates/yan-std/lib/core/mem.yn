@@ -10,7 +10,7 @@ unsafe trait Allocator
   alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory
   --- Grows or shrinks `block` in place; false leaves it as it was.
   unsafe resize(self, block: Ptr[u8], size: int, align: int, new_size: int) -> bool =
-    size == new_size and align > 0
+    False
   --- Moves `block` to a block of `new_size` bytes, keeping its first bytes.
   unsafe remap(self, block: Ptr[u8], size: int, align: int, new_size: int) -> Ptr[u8] fail OutOfMemory =
     unsafe

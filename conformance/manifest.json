@@ -18261,6 +18261,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/allocator_reallocate.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5"
+   ],
+   "rows": [
+    "R1272",
+    "R1274"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7 9\nmoved\n5\nfreed 3\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ffi/allocator_trait.yn",
    "kind": "run",
    "milestone": "M3",

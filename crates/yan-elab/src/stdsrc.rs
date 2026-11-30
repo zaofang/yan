@@ -107,6 +107,59 @@ mod tests {
         }
     }
 
+    /// A use of each item of a std source, so every body is lowered.
+    const USES: &[(&str, &str)] = &[(
+        "mem",
+        "
+type Fixed = { base: Ptr[u8], cap: int }
+
+unsafe impl Allocator for Fixed
+  alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
+    if size > self.cap or align > 1
+      fail OutOfMemory()
+    self.base
+  unsafe free(self, block: Ptr[u8], size: int, align: int) =
+    return
+
+main() =
+  var buf: List[u8] = [0, 0, 0, 0]
+  let a = Fixed(base: buf.as_ptr(), cap: 4)
+  let p = mem.allocate(a, size: 2, align: 1) else return
+  unsafe
+    let q = mem.reallocate(a, p, size: 2, align: 1, new_size: 4) else return
+    mem.deallocate(a, q, size: 4, align: 1)
+",
+    )];
+
+    /// The std sources elaborate without an error, with a use of each item, since a copy's
+    /// diagnostics are dropped wherever it is copied.
+    #[test]
+    fn sources_elaborate_cleanly() {
+        for &(module, file, src) in yan_std::YN_SOURCES {
+            let uses = USES
+                .iter()
+                .find(|(m, _)| *m == module)
+                .map(|(_, u)| *u)
+                .expect("a use of each std source");
+            let src = &format!("{src}{uses}");
+            let (ast, d) = yan_yn::parse(file, src);
+            assert!(d.is_empty(), "std.{module}: {d:?}");
+            let (m, d) = yan_yn::lower(file, src, &ast).expect("lowers");
+            assert!(d.is_empty(), "std.{module}: {d:?}");
+            let opts = crate::Options {
+                yn: true,
+                ffi: true,
+                ..Default::default()
+            };
+            let (_, d) = crate::elaborate(file, src, &m, opts).expect("elaborates");
+            let errors: Vec<_> = d
+                .iter()
+                .filter(|d| d.severity == yan_diag::Severity::Error)
+                .collect();
+            assert!(errors.is_empty(), "std.{module}: {errors:?}");
+        }
+    }
+
     fn module(items: Vec<j::Item>) -> j::Module {
         j::Module {
             header: Vec::new(),
