@@ -32,12 +32,94 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
         if i.header {
             continue;
         }
-        let [tr] = i.trait_.as_slice() else { continue };
-        let Some((t, _)) = traits.get(tr) else {
-            continue;
-        };
-        conform(i, t, at, cx);
+        let Some(tr) = i.trait_.last() else { continue };
+        if let Some((t, _)) = traits.get(tr) {
+            conform(i, t, at, cx);
+        } else {
+            std_conform(i, tr.clone(), at, cx);
+        }
     }
+}
+
+/// The std traits with no declaration of their own (RFC 0115 D4): `From[E]` has one function
+/// `convert(e: E) -> Self`, and `Index[K]` one subscript `at(self, k: K)`.
+fn std_conform(i: &j::Impl, tr: String, at: yan_diag::Span, cx: &mut Cx) {
+    let (members, want, arity) = match (tr.as_str(), i.args.as_slice()) {
+        ("From", [_]) => (&i.fns, "convert", 1),
+        ("Index", [_]) => (&i.subs, "at", 2),
+        _ => return,
+    };
+    let (other, kind) = if tr == "From" {
+        (&i.subs, "subscript")
+    } else {
+        (&i.fns, "method")
+    };
+    for f in other {
+        cx.err(
+            CODE,
+            f.name_span,
+            &tr,
+            format!("`{}` is not a {kind} of `{tr}`", f.name),
+        );
+    }
+    for (k, f) in members.iter().enumerate() {
+        if f.name != want {
+            cx.err(
+                CODE,
+                f.name_span,
+                &tr,
+                format!("`{}` is not a member of `{tr}`", f.name),
+            );
+        } else if let Some(first) = members[..k].iter().find(|g| g.name == want) {
+            cx.err(
+                CODE,
+                f.name_span,
+                &tr,
+                format!("`{want}` is defined a second time"),
+            );
+            cx.label(first.name_span, "first defined");
+        } else if !std_signature(f, i, tr == "From", arity) {
+            cx.err(
+                CODE,
+                f.name_span,
+                &tr,
+                format!("`{want}` does not have the signature `{tr}` declares for it"),
+            );
+        }
+    }
+    if members.iter().all(|f| f.name != want) {
+        cx.err(
+            CODE,
+            at,
+            &tr,
+            format!("the impl of `{tr}` does not define `{want}`"),
+        );
+    }
+    if !i.assoc.is_empty() {
+        cx.err(CODE, at, &tr, format!("`{tr}` has no associated types"));
+    }
+}
+
+/// `convert(e: E) -> Self` with no `fail` and no `uses`, or `at(self, k: K)` with any result.
+fn std_signature(f: &j::FuncDef, i: &j::Impl, from: bool, arity: usize) -> bool {
+    let key = &i.args[0];
+    let mut want = f.clone();
+    if f.params.len() != arity {
+        return false;
+    }
+    let Some(j::Param::Value { ty, .. }) = want.params.last_mut() else {
+        return false;
+    };
+    *ty = key.clone();
+    if from {
+        want.uses = None;
+        want.ret = Some(j::RetType {
+            ty: Some(i.for_ty.clone()),
+            fail: Vec::new(),
+            from: Vec::new(),
+        });
+    }
+    derived::same_signature(&want, f)
 }
 
 fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {

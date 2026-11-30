@@ -2738,6 +2738,16 @@ topic = "a written impl defines every method without a default once, defines no 
 sections = "10.2, 25"
 
 [[entry]]
+rows = "R1225"
+topic = "an impl of a trait of another module of the package, named by its path, is completed and compared like one of the module's own trait (RFC 0115 D2, D3, #2143)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1226"
+topic = "`impl From[E] for T` defines `convert(e: E) -> T` once and `impl Index[K] for T` the subscript `at(self, k: K)` once, with no other member and no associated type; a breach is E298 (RFC 0115 D4, #2143)"
+sections = "10.2, 4.4, 8.1, 25"
+
+[[entry]]
 rows = "R1227"
 topic = "an impl declares its type parameters after the keyword, with bounds: `impl[T: A + B] Tr for Pair[T]` in Yan and `impl[T: Type is A + B] Tr for Pair[T] { ... }` in Yan Core; they are in scope in the trait arguments, the for-type, the associated types and every method, and a name in the for-type that is neither a parameter nor a type in scope is unresolved (RFC 0114 D1, #2102 item 1)"
 sections = "3, 10.2, 15"

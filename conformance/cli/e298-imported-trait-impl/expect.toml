@@ -1,0 +1,5 @@
+spec = "10.2"
+rows = ["R1225"]
+note = "an impl of a sibling module's trait, named by its path, must conform to the trait: a different signature and a method the trait does not declare are E298 (RFC 0115, #2143)"
+commands = [["run", "src/main.yn"]]
+code = "E298"
