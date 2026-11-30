@@ -2920,6 +2920,7 @@ impl Parser {
                             line,
                             col,
                             fmt,
+                            ..
                         } => FPiece::Expr(self.sub_expr(&src, line, col)?, fmt),
                     });
                 }
