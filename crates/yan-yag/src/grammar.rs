@@ -8,25 +8,26 @@ pub fn grammar() -> Grammar {
     Grammar::of(&SURFACE)
 }
 
-/// 13.2 with its mixes that require parentheses (E101) written into the expression rules, for the
-/// decoder: the parser checks them on the tree, and a mask has to refuse a mix as it is written.
-/// The rules mirror the parser's checks: no `and` beside `or`, no `%` next to `*`, `/` or `//`, no
+/// 13.2 with its checks after parsing written into the rules, for the decoder: the parser checks
+/// them on the tree, and a mask has to refuse a mistake as it is written. These are the mixes that
+/// require parentheses (E101) and the order of `/`, `**` and keyword patterns (E100, R428).
+/// The expression rules mirror the parser's checks: no `and` beside `or`, no `%` next to `*`, `/` or `//`, no
 /// bitwise operator beside a comparison, arithmetic or another bitwise operator, no `-` over `**`,
 /// no conditional before a fallback `else`, and no conditional, arithmetic or bitwise right side.
-pub(crate) fn grammar_without_mixes() -> Grammar {
-    Grammar::parse(&without_mixes(), &SURFACE).expect("13.2 without mixes")
+pub(crate) fn decoding_grammar() -> Grammar {
+    Grammar::parse(&decoding_source(), &SURFACE).expect("13.2 for decoding")
 }
 
-/// As `grammar_without_mixes`, deriving one f-string interpolation: an expression the parser reads
+/// As `decoding_grammar`, deriving one f-string interpolation: an expression the parser reads
 /// on its own, ended as a line.
 pub(crate) fn interpolation_grammar() -> Grammar {
-    let src = format!("fstrexpr = expr NEWLINE ;\n{}", without_mixes());
+    let src = format!("fstrexpr = expr NEWLINE ;\n{}", decoding_source());
     Grammar::parse(&src, &SURFACE).expect("an interpolation")
 }
 
-fn without_mixes() -> String {
+fn decoding_source() -> String {
     let mut src = SURFACE.ebnf.to_owned();
-    for (rule, with) in NO_MIXES {
+    for (rule, with) in NO_MIXES.iter().chain(&ORDER) {
         let line = src
             .lines()
             .find(|l| l.split_whitespace().next() == Some(rule))
@@ -34,8 +35,33 @@ fn without_mixes() -> String {
             .to_owned();
         src = src.replacen(&line, with, 1);
     }
-    src
+    let args = r#"[parg {"," parg}]"#;
+    assert!(
+        src.contains(args),
+        "yag.ebnf has no class pattern arguments"
+    );
+    src.replacen(args, "[parg]", 1)
 }
+
+/// At most one `/` and one `**` in a parameter list, `/` first (`params` before a `/`, `slashed`
+/// after it, `packed` after the `**`), and keyword patterns after positional ones.
+const ORDER: [(&str, &str); 3] = [
+    (
+        "params",
+        r#"params = param ["," [params]] | "/" ["," [slashed]] | pack ["," [packed]] ;
+slashed = param ["," [slashed]] | pack ["," [packed]] ;
+packed = param ["," [packed]] ;
+pack = "**" NAME ":" type ;"#,
+    ),
+    (
+        "param",
+        r#"param = ["var" | "take" | "ghost"] (NAME | "_") ":" type ["=" expr] ;"#,
+    ),
+    (
+        "parg",
+        r#"parg = pattern ["," parg] | NAME "=" pattern {"," NAME "=" pattern} ;"#,
+    ),
+];
 
 const NO_MIXES: [(&str, &str); 10] = [
     (
