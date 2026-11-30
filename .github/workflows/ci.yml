@@ -251,6 +251,11 @@ jobs:
       - run: >-
           uv run python -m tools.ubsweep
           --yan ${{ github.workspace }}/target/release/yan
+      # Ownership grid (#2161): every consuming position x source kind x later use, through the #1500
+      # oracle. Cells that fail are listed in tools/ownergrid_allow.toml with an issue; a stale entry fails.
+      - run: >-
+          uv run python -m tools.ownergrid
+          --yan ${{ github.workspace }}/target/release/yan
       # MIR validator sweep (RFC 0097 D7, #1513): `yan view --as mir --check` over the same corpus.
       # Programs it fails are listed in tools/mirsweep_allow.toml with an issue (#1810); a stale entry fails.
       - run: >-
