@@ -65,7 +65,7 @@ traitdef  = "trait" TYPENAME [tparams] ":" NEWLINE INDENT [docstring] {assoc} {{
 assoc     = "type" TYPENAME NEWLINE
 sigdef    = "def" NAME [tparams] "(" [params] ")" ["->" rettype] [uses] ":" ("..." NEWLINE | fbody)
 impldef   = "impl" path ["[" type {"," type} "]"] "for" type ":"
-            ("..." NEWLINE | NEWLINE INDENT {"type" TYPENAME "=" type NEWLINE} funcdef {funcdef} DEDENT)   # `...`: a marker impl, for a trait with no members (R1003)
+            ("..." NEWLINE | NEWLINE INDENT {"type" TYPENAME "=" type NEWLINE} {decorator} funcdef {{decorator} funcdef} DEDENT)   # `...`: a marker impl, for a trait with no members (R1003)
 constdef  = NAME ":" type "=" expr NEWLINE                  # package: Package = Package(...) is literal-only (19.1)
 
 stmt      = simple NEWLINE | compound
