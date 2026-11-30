@@ -2057,20 +2057,6 @@ impl Lower<'_> {
                     _ => K::Attr(b(self.expr(x)?), n.clone(), at),
                 }
             }
-            // `x.len()` is the builtin `len(x)`, so E504 and the bounds solver see it (15.3).
-            ExprKind::Call(f, args)
-                if args.is_empty() && matches!(&f.kind, ExprKind::Field(_, m) if m == "len") =>
-            {
-                let ExprKind::Field(x, _) = &f.kind else {
-                    unreachable!("matched")
-                };
-                let arg = h::Arg {
-                    name: None,
-                    kind: h::ArgKind::Expr(self.expr(x)?),
-                    span: x.span,
-                };
-                K::Call(b(mk(K::Name("len".into()), f.span)), vec![arg])
-            }
             ExprKind::Call(f, args) => K::Call(b(self.expr(f)?), self.args(args)?),
             ExprKind::Index(x, ix) => match ix.as_slice() {
                 [IxArg::Expr(i)] => K::Index(b(self.expr(x)?), b(self.expr(i)?)),

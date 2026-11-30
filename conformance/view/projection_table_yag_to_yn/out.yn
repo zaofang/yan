@@ -4,9 +4,9 @@ type Shape = Circle(r: int) | Square(s: int)
 
 bump(var p: List[int]) -> int =
   p.append(1)
-  p.len()
+  len(p)
 
-eat(take p: List[int]) -> int = p.len()
+eat(take p: List[int]) -> int = len(p)
 
 parse(s: str) -> int fail str = s.char_count()
 
