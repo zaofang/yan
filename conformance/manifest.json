@@ -8270,6 +8270,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/generics/generic_nat_params.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.1"
+   ],
+   "rows": [
+    "R1188"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n2\n2\n7\n3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/generics/generic_records.yag",
    "kind": "run",
    "milestone": "M1",
@@ -16376,6 +16391,22 @@
    "flags": [],
    "expect": [],
    "stdout": "none\nnone\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/info_nat_parameter.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "17.3"
+   ],
+   "rows": [
+    "R1189"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2 n nat T type\n",
    "exit": 0
   },
   {

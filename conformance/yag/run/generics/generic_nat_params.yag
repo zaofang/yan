@@ -1,0 +1,33 @@
+# spec: 10.1
+# rows: R1188
+# stdout:
+# 1
+# 2
+# 2
+# 7
+# 3
+
+class Vec[n: Nat, T]:
+    xs: list[T]
+
+type Shape[T, n: Nat] = Dot(x: T) | Line(xs: list[T])
+
+def first(v: Vec[3, int]) -> int:
+    return v.xs[0]
+
+def total(s: Shape[int, 4]) -> int:
+    match s:
+        case Line(xs=xs):
+            return len(xs)
+        case Dot(x=x):
+            return x
+
+pub def main() uses io:
+    v: Vec[3, int] = Vec(xs=[1, 2, 3])
+    w: Vec[2, str] = Vec(xs=["a", "b"])
+    io.print(first(v))
+    io.print(len(w.xs))
+    io.print(total(Line(xs=[1, 2])))
+    io.print(total(Dot(x=7)))
+    u: Vec[3, int] = Vec(xs=[4, 5, 6])
+    io.print(len(u.xs))
