@@ -2878,16 +2878,16 @@ topic = "in Yan Core a bound of a type parameter is the trait at its arguments, 
 sections = "3.5, 10.2"
 
 [[entry]]
-rows = "R1262"
+rows = "R1272"
 topic = "No mutable globals: a top-level `let` whose type reaches a `RawCell` (`Cell`, `Atomic`, `Mutex`, `RwLock`, `Once`, or a record holding one) is E344 in every surface; recorded as a non-goal (RFC 0139 D1, #2206)"
 sections = "6.3, 26.2"
 
 [[entry]]
-rows = "R1263"
+rows = "R1273"
 topic = "A top-level `let name: Lazy[T] = Lazy(f)`, `f` a function with no parameters, is the one top-level value that is not a stage-0 constant: `f` runs once at the first `force()` from any task, uses no capability but `alloc` (E714), `T` is `Sync` (E344), and the value lives until `main` returns (RFC 0139 D2)"
 sections = "6.3, 15.2"
 
 [[entry]]
-rows = "R1264"
+rows = "R1274"
 topic = "In Yan Core a top-level `Lazy` is the item `lazy Path: Type = Path`, read by calling it, `Path()`, which returns a `let` view valid for the whole run; allocations reachable from it are not leaks (R1100) (RFC 0139 D3)"
 sections = "3.5, 6.3, 6.9"

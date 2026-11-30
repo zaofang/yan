@@ -1,5 +1,5 @@
 # spec: 6.3, 26.2
-# rows: R1262
+# rows: R1272
 # note: a top-level value with interior mutability is E344, here a Once (RFC 0139 D1)
 # expect: E344 at 7:1
 
