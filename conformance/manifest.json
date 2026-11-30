@@ -571,6 +571,19 @@
    "expect": []
   },
   {
+   "path": "yag/pass/types/widen_newtype_list.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "10.1"
+   ],
+   "rows": [
+    "R1266"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/fail/actor/e201_call_through_send_only.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -6734,6 +6747,30 @@
      "code": "E201",
      "line": 5,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e201_newtype_list_is_invariant.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.1"
+   ],
+   "rows": [
+    "R1265"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 16,
+     "col": 17
+    },
+    {
+     "code": "E201",
+     "line": 17,
+     "col": 21
     }
    ]
   },
@@ -19752,6 +19789,19 @@
    "expect": []
   },
   {
+   "path": "yir/pass/refinement_erases_to_base.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1264"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yir/pass/supertrait_with_arguments.yir",
    "kind": "pass",
    "milestone": "M0",
@@ -19872,6 +19922,27 @@
      "code": "E201",
      "line": 7,
      "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_refined_list_is_invariant.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "10.1"
+   ],
+   "rows": [
+    "R1264",
+    "R1265"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 9,
+     "col": 25
     }
    ]
   },
