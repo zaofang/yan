@@ -2612,6 +2612,16 @@ topic = "`implements(T, Tr)` of `std.meta` for a non-generic type the module dec
 sections = "10.4, 17.3"
 
 [[entry]]
+rows = "R1199"
+topic = "a direct call of a closure bound by `let` that fails is a fallible call: `?`, `else`, `else e -> h`, `try` and a `Result` binding apply with the injection and `From` rules of a named `fail`, a bare call is E315; R1173 is the same rule seen from the higher-order call (RFC 0109 D1, D3, #2067 item 3)"
+sections = "4.6, 14.1"
+
+[[entry]]
+rows = "R1200"
+topic = "the failure of a closure value is the `fail` written on the closure, else the members its `?` and `fail` raise, fixed at the closure and never taken from the caller (RFC 0109 D2, #2067 item 1)"
+sections = "4.6"
+
+[[entry]]
 rows = "R1193"
 topic = "two error unions are the same type when they hold the same members in any written order, a duplicate member is dropped, and the canonical form prints the members in one fixed order, by spelling, so that print and parse round-trip (RFC 0108 D1)"
 sections = "14.3"
