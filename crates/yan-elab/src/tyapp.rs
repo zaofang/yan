@@ -118,14 +118,14 @@ fn item_types(k: &mut j::ItemKind, v: V) {
         j::ItemKind::Trait(t) => {
             tparams(&mut t.tparams, v);
             t.sigs.iter_mut().for_each(|(_, f)| func(f, v));
-            t.derived.iter_mut().flatten().for_each(|f| func(f, v));
+            t.derived.iter_mut().flatten().for_each(|(_, f)| func(f, v));
         }
         j::ItemKind::Impl(i) => {
             tparams(&mut i.tparams, v);
             i.args.iter_mut().for_each(|t| ty(t, v));
             ty(&mut i.for_ty, v);
             i.assoc.iter_mut().for_each(|(_, t)| ty(t, v));
-            i.fns.iter_mut().for_each(|f| func(f, v));
+            i.fns.iter_mut().for_each(|(_, f)| func(f, v));
         }
         j::ItemKind::Const { ty: t, .. } => ty(t, v),
         j::ItemKind::Extern(_) | j::ItemKind::Verbatim(_) => {}

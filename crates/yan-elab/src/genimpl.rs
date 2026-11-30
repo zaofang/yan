@@ -31,9 +31,12 @@ pub(crate) type Head = (String, Vec<String>, Ty, Span);
 /// Records the generic impl `i`, giving its head for the overlap check; `None` once refused.
 pub(crate) fn collect(g: &mut Globals, i: &j::Impl, at: Span, cx: &mut Cx) -> R<Option<Head>> {
     let (Some(tr), true) = (impl_trait(i), i.args.is_empty()) else {
-        return unsupported("an impl with type parameters of a trait with arguments");
+        return unsupported(yan_diag::message("genimpl.impl_type_parameters", &[]));
     };
-    let tps = tparams(&i.tparams, Some("a value parameter of an impl"))?;
+    let tps = tparams(
+        &i.tparams,
+        Some(&yan_diag::message("genimpl.value_parameter_impl", &[])),
+    )?;
     let outer = g.scope.borrow().len();
     g.scope
         .borrow_mut()
@@ -55,15 +58,21 @@ fn head(
     let for_ty = g.ty(&i.for_ty, cx, at)?;
     let refused = match &for_ty {
         Ty::Err => return Ok(None),
-        Ty::Param(p) => Some(format!(
-            "an impl for the bare parameter `{p}` is not supported: the for-type of an impl with parameters is a record, sum or newtype"
+        Ty::Param(p) => Some(yan_diag::message(
+            "genimpl.impl_bare_parameter",
+            &[("p", &p.to_string())],
         )),
-        Ty::Data(_) | Ty::Inst(..) => tps
-            .iter()
-            .find(|(n, _)| !for_ty.mentions(n))
-            .map(|(n, _)| format!("the parameter `{n}` does not appear in `{for_ty}`")),
-        t => Some(format!(
-            "`{t}` is not a record, sum or newtype: an impl with parameters needs one as its for-type"
+        Ty::Data(_) | Ty::Inst(..) => {
+            tps.iter().find(|(n, _)| !for_ty.mentions(n)).map(|(n, _)| {
+                yan_diag::message(
+                    "genimpl.parameter_does_appear",
+                    &[("n", &n.to_string()), ("for_ty", &for_ty.to_string())],
+                )
+            })
+        }
+        t => Some(yan_diag::message(
+            "genimpl.record_sum_newtype",
+            &[("t", &t.to_string())],
         )),
     };
     if let Some(msg) = refused {
@@ -72,14 +81,15 @@ fn head(
     }
     *g.self_ty.borrow_mut() = Some(for_ty.clone());
     let mut methods = HashMap::new();
-    for f in &i.fns {
+    for (_, f) in &i.fns {
         let mut s = sig(g, f, cx)?;
         if !s.tparams.is_empty() {
-            return unsupported("a generic method in an impl with type parameters");
+            return unsupported(yan_diag::message("genimpl.generic_method_impl", &[]));
         }
         s.tparams = tps.clone();
         methods.insert(f.name.clone(), s);
     }
+    crate::method_attrs::declare(g, &for_ty.to_string(), &i.fns);
     let names = tps.iter().map(|(n, _)| n.clone()).collect();
     g.generic_impls.push(GenImpl {
         tr: tr.to_owned(),
@@ -109,7 +119,7 @@ pub(crate) fn lower(g: &Globals, i: &j::Impl, at: Span, cx: &mut Cx) -> R<Option
 
 fn lower_body(g: &Globals, gi: &GenImpl, i: &j::Impl, at: Span, cx: &mut Cx) -> R<y::ItemKind> {
     let mut fns = Vec::new();
-    for f in &i.fns {
+    for (_, f) in &i.fns {
         let s = &gi.methods[&f.name];
         tybounds::signature(g, s, f, cx);
         // The parameters belong to the impl, not to each method.
@@ -212,7 +222,7 @@ fn parts(t: &Ty) -> Option<(String, Vec<&Ty>)> {
 impl Globals {
     /// The generic impl whose for-type matches `t` and that `keep` accepts, with the binding of
     /// its parameters. Overlap is refused (E220), so at most one impl of a trait matches.
-    fn generic_impl(
+    pub(crate) fn generic_impl(
         &self,
         t: &Ty,
         keep: impl Fn(&GenImpl) -> bool,

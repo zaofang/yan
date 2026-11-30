@@ -2486,6 +2486,7 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "salsa",
+ "serde_json",
  "toml",
  "yan-check",
  "yan-core",
@@ -2620,6 +2621,9 @@ dependencies = [
 [[package]]
 name = "yan-names"
 version = "0.0.0"
+dependencies = [
+ "toml",
+]
 
 [[package]]
 name = "yan-opt"
@@ -2675,6 +2679,7 @@ dependencies = [
 name = "yan-std"
 version = "0.0.0"
 dependencies = [
+ "toml",
  "yan-rt",
 ]
 

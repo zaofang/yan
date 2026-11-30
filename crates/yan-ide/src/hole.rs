@@ -223,7 +223,7 @@ fn contains(s: Span, line: u32, col: u32) -> bool {
 fn find_in_item(it: &Item, line: u32, col: u32) -> Option<Found<'_>> {
     let funcs: Vec<&FuncDef> = match &it.kind {
         ItemKind::Func(f) | ItemKind::Lemma(f) => vec![f],
-        ItemKind::Impl(i) => i.fns.iter().collect(),
+        ItemKind::Impl(i) => i.fns.iter().map(|(_, f)| f).collect(),
         _ => return None,
     };
     funcs.into_iter().find_map(|f| {

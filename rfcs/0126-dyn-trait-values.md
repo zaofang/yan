@@ -1,4 +1,4 @@
-# 0123: `dyn Trait` values: coercion, dispatch, receivers and supertraits
+# 0126: `dyn Trait` values: coercion, dispatch, receivers and supertraits
 
 - Status: accepted
 - Research: #1244, #1273 item 3, `docs/research/2026-11-14-ub-ptr-dyn-design.md` (D7, T14)

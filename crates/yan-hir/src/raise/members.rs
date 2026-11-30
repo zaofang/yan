@@ -26,7 +26,7 @@ pub(super) fn raise(
 ) -> R<(Vis, ItemKind)> {
     let all = |xs: &[y::FnDef]| {
         xs.iter()
-            .map(|f| method(f, std, fns))
+            .map(|f| Ok((Vec::new(), method(f, std, fns)?)))
             .collect::<R<Vec<_>>>()
     };
     Ok(match kind {
@@ -38,7 +38,7 @@ pub(super) fn raise(
                 supers: t.supers.clone(),
                 doc: None,
                 assoc: t.assoc.clone(),
-                sigs: all(&t.sigs)?.into_iter().map(|f| (Vec::new(), f)).collect(),
+                sigs: all(&t.sigs)?,
                 derived: t.derived.as_deref().map(all).transpose()?,
             }),
         ),

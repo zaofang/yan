@@ -55,7 +55,13 @@ impl Lower<'_, '_, '_> {
             off += width(&fd.ty);
         }
         let names = self.g.records[r].iter().map(|fd| fd.name.as_str());
-        self.err_near("E203", at, format!("`{r}` has no field `{f}`"), f, names);
+        self.err_near(
+            "E203",
+            at,
+            yan_diag::message("E203.field", &[("r", r), ("f", f)]),
+            f,
+            names,
+        );
         Ok((c, 0, Ty::Err))
     }
 

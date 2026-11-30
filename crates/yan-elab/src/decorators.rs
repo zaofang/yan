@@ -151,6 +151,13 @@ pub(crate) fn check(
     cx: &mut Cx,
 ) -> R<()> {
     let item = it.kind.name().to_owned();
+    // A derived impl's methods are the block's, checked at the trait.
+    if let j::ItemKind::Impl(i) = &it.kind
+        && cx.site.is_none()
+    {
+        crate::method_attrs::check(&i.fns, &item, cx);
+        crate::method_attrs::check(&i.subs, &item, cx);
+    }
     deny(it, module, &item, start, cx);
     for (k, d) in it.decorators.iter().enumerate() {
         let args = d.args.as_deref().unwrap_or_default();
@@ -165,7 +172,7 @@ pub(crate) fn check(
                         return unsupported(yan_diag::message("E017.derive_argument_trait", &[]));
                     };
                     let why = if AUTO.contains(&t.as_str()) {
-                        "is an auto trait; the compiler derives it"
+                        &yan_diag::message("decorators.auto_trait_compiler", &[])
                     } else if t == "Cli" {
                         if let Err(msg) = crate::cli::schema(g, &item) {
                             cx.err("E269", a.span, &item, msg);
@@ -179,7 +186,7 @@ pub(crate) fn check(
                     } else if g.derived_blocks.contains(t) {
                         continue;
                     } else {
-                        "has no `derived` body"
+                        &yan_diag::message("decorators.derived_body", &[])
                     };
                     cx.err(
                         "E269",
@@ -227,7 +234,12 @@ pub(crate) fn check(
                     ) = &f.default
                         && let Some((code, msg)) = message_error(value)
                     {
-                        cx.err(code, e.span, &item, format!("`{}`: {msg}", f.name));
+                        cx.err(
+                            code,
+                            e.span,
+                            &item,
+                            format!("`{}`: {}", f.name, yan_diag::message(msg, &[])),
+                        );
                     }
                 }
             }
@@ -260,6 +272,13 @@ pub(crate) fn check(
             // Read when the type is declared (`item_wire`).
             "wire" => {}
             "deprecated" | "inline" | "limit" | "test_support" => {}
+            // Carried to Core, where `yan test` reads it (R301).
+            "cases" if cases(it).is_some() => {}
+            "cases" => {
+                return unsupported(
+                    "`@cases` other than one positive integer on a `test_` function",
+                );
+            }
             "capability" if matches!(it.kind, j::ItemKind::Trait(_)) => {}
             "output_only" => output_only(it, cx),
             // Read when attribute functions are applied (`attrfn`).
@@ -329,6 +348,27 @@ fn bits_container(args: &[j::Arg]) -> Option<u32> {
     int_bits(t).filter(|_| t.starts_with(['u']) || t.starts_with("uint"))
 }
 
+/// The case budget of a property test's `@cases(n)` (R301), when it is well formed.
+pub(crate) fn cases(it: &j::Item) -> Option<u32> {
+    let j::ItemKind::Func(f) = &it.kind else {
+        return None;
+    };
+    let d = it.decorators.iter().find(|d| d.path == ["cases"])?;
+    match d.args.as_deref()? {
+        [
+            j::Arg {
+                kind:
+                    j::ArgKind::Expr(j::Expr {
+                        kind: j::ExprKind::Lit(j::Lit::Int(n)),
+                        ..
+                    }),
+                ..
+            },
+        ] if f.name.starts_with("test_") => n.replace('_', "").parse().ok().filter(|&n| n > 0),
+        _ => None,
+    }
+}
+
 /// The layout `@layout(args)` fixes (5.2, RFC 0083 D5), or why the arguments name none.
 pub(crate) fn repr(args: &[j::Arg]) -> Result<Repr, String> {
     let unsigned = |a: &j::Arg| match &a.kind {
@@ -348,49 +388,57 @@ pub(crate) fn repr(args: &[j::Arg]) -> Result<Repr, String> {
     let (mut base, mut packed, mut align) = (None, None, None);
     for a in args {
         let j::ArgKind::Expr(e) = &a.kind else {
-            return Err("an argument of `@layout` is not a layout".into());
+            return Err(yan_diag::message("decorators.argument_layout_layout", &[]));
         };
         let (name, inner) = match &e.kind {
             j::ExprKind::Name(n) => (n.as_str(), None),
             j::ExprKind::Call(f, x) if let j::ExprKind::Name(n) = &f.kind => {
                 (n.as_str(), Some(x.as_slice()))
             }
-            _ => return Err("an argument of `@layout` is not a layout".into()),
+            _ => return Err(yan_diag::message("decorators.argument_layout_layout", &[])),
         };
         let b = match (name, inner) {
             ("ordered", None) => Base::Ordered { tag: None },
             ("ordered", Some([t])) if t.name.as_deref() == Some("tag") => Base::Ordered {
-                tag: Some(unsigned(t).ok_or("`ordered(tag: uN)` takes an unsigned type")?),
+                tag: Some(unsigned(t).ok_or(&yan_diag::message("decorators.ordered_tag_un", &[]))?),
             },
             ("c", None) => Base::C,
             ("transparent", None) => Base::Transparent,
             ("bits", Some([t])) => {
-                Base::Bits(unsigned(t).ok_or("`bits(uN)` takes an unsigned type")?)
+                Base::Bits(unsigned(t).ok_or(&yan_diag::message("decorators.bits_un_takes", &[]))?)
             }
             ("packed" | "align", Some([n])) if n.name.is_none() => {
-                let n = power(n).ok_or(format!("`{name}(n)` takes a power of two"))?;
+                let n = power(n).ok_or(yan_diag::message(
+                    "decorators.n_takes_power",
+                    &[("name", name)],
+                ))?;
                 let slot = if name == "packed" {
                     &mut packed
                 } else {
                     &mut align
                 };
                 if slot.replace(n).is_some() {
-                    return Err(format!("`{name}` is given twice"));
+                    return Err(yan_diag::message(
+                        "decorators.given_twice",
+                        &[("name", name)],
+                    ));
                 }
                 continue;
             }
-            _ => return Err(format!("`{name}` is not a layout")),
+            _ => {
+                return Err(yan_diag::message("decorators.layout", &[("name", name)]));
+            }
         };
         if base.replace(b).is_some() {
-            return Err("a layout has one of `ordered`, `c`, `transparent` and `bits`".into());
+            return Err(yan_diag::message("decorators.layout_one_ordered", &[]));
         }
     }
     let base = base.unwrap_or(Base::Ordered { tag: None });
     if matches!(base, Base::Transparent | Base::Bits(_)) && (packed.is_some() || align.is_some()) {
-        return Err("`packed` and `align` modify `ordered` or `c` only".into());
+        return Err(yan_diag::message("decorators.packed_align_modify", &[]));
     }
     if packed.is_some() && align.is_some() {
-        return Err("a layout is `packed` or `align`, not both".into());
+        return Err(yan_diag::message("decorators.layout_packed_align", &[]));
     }
     Ok(Repr {
         base,
@@ -424,7 +472,7 @@ fn layout(g: &Globals, it: &j::Item, args: &[j::Arg], item: &str, at: Span, cx: 
         let sized = fields.iter().filter(|f| f.ty != Ty::Unit).count();
         let one = matches!(it.kind, j::ItemKind::Record(_)) && sized == 1;
         if !one {
-            let msg = "`transparent` needs a class with exactly one field of non-zero size";
+            let msg = &yan_diag::message("E918.transparent_class_exactly", &[]);
             return cx.err("E918", at, item, msg.into());
         }
     }
@@ -437,9 +485,9 @@ fn layout(g: &Globals, it: &j::Item, args: &[j::Arg], item: &str, at: Span, cx: 
         let class = facts(&|n| g.decl(n), &f.ty.core()).class;
         if class >= Class::Default {
             let what = if class == Class::None {
-                "has no layout"
+                &yan_diag::message("decorators.layout_2", &[])
             } else {
-                "has default layout"
+                &yan_diag::message("decorators.default_layout", &[])
             };
             cx.err(
                 "E916",
@@ -623,10 +671,13 @@ fn forbid(it: &j::Item, cx: &mut Cx, what: &str, hit: impl Fn(&j::Expr) -> bool)
     let found: Vec<Span> = find(f, hit).into_iter().map(|x| x.span).collect();
     for at in found {
         let msg = match what {
-            "alloc" => format!("`{}` is `@forbid(alloc)` and this allocates", f.name),
-            _ => format!(
-                "`{}` is `@forbid({what})` and this counts a reference",
-                f.name
+            "alloc" => yan_diag::message(
+                "decorators.forbid_alloc_allocates",
+                &[("name", &f.name.to_string())],
+            ),
+            _ => yan_diag::message(
+                "decorators.forbid_counts_reference",
+                &[("name", &f.name.to_string()), ("what", what)],
             ),
         };
         cx.err("E900", at, &f.name, msg);
@@ -689,20 +740,8 @@ fn reentrant(it: &j::Item, cx: &mut Cx) {
     }
 }
 
-/// Decorators sit on the lines just above their item, one per line.
 pub(crate) fn decorator_span(it: &j::Item, k: usize) -> Span {
-    // A Yan item's span starts at its first attribute; a Yan Agent item's at the declaration.
-    let line = if it.span.line < it.name_span.line {
-        it.span.line + k as u32
-    } else {
-        it.name_span.line - (it.decorators.len() - k) as u32
-    };
-    Span {
-        line,
-        col: 1,
-        end_line: line,
-        end_col: 2,
-    }
+    it.decorators[k].span
 }
 
 /// The first MessageFormat 2 problem in `m` that 17.5 names: unbalanced braces (E551),
@@ -728,23 +767,23 @@ fn message_error(m: &str) -> Option<(&'static str, &'static str)> {
                 } else if let Some(t) = body.strip_prefix('/')
                     && tags.pop() != Some(name_of(t))
                 {
-                    return Some(("E555", "markup closes a tag it did not open"));
+                    return Some(("E555", "E555.markup_closes_tag"));
                 }
             }
             '}' => {
                 depth -= 1;
                 if depth < 0 {
-                    return Some(("E551", "`}` closes nothing"));
+                    return Some(("E551", "E551.closes_nothing"));
                 }
             }
             _ => {}
         }
     }
     if depth != 0 {
-        return Some(("E551", "a `{` is never closed"));
+        return Some(("E551", "E551.never_closed"));
     }
     if !tags.is_empty() {
-        return Some(("E555", "markup opens a tag it never closes"));
+        return Some(("E555", "E555.markup_opens_tag"));
     }
     if m.trim_start().starts_with('.') && m.contains(".match") {
         let keys: Vec<&str> = m
@@ -756,10 +795,7 @@ fn message_error(m: &str) -> Option<(&'static str, &'static str)> {
             .collect();
         let covered = keys.contains(&"*") || (keys.contains(&"one") && keys.contains(&"other"));
         if !covered {
-            return Some((
-                "E554",
-                "the `.match` misses a plural category and has no `*` arm",
-            ));
+            return Some(("E554", "E554.match_misses_plural"));
         }
     }
     None
@@ -847,7 +883,8 @@ fn fields(g: &Globals, it: &j::Item, item: &str, tr: &str, cx: &mut Cx) {
                 && has_capability(&f.ty)
                 && let Some(d) = cx.diags.last_mut()
             {
-                d.notes.push("capabilities are never `Wire` (17.4)".into());
+                d.notes
+                    .push(yan_diag::message("E282.note_capabilities_never_wire", &[]));
             }
         }
     }
@@ -886,7 +923,8 @@ pub(crate) fn instance(g: &Globals, sum: &str, args: &[Ty], span: Span, cx: &mut
                 && has_capability(t)
                 && let Some(d) = cx.diags.last_mut()
             {
-                d.notes.push("capabilities are never `Wire` (17.4)".into());
+                d.notes
+                    .push(yan_diag::message("E282.note_capabilities_never_wire", &[]));
             }
         }
     }
@@ -898,14 +936,22 @@ fn field_ok(g: &Globals, owner: &str, f: &crate::Field, tr: &str) -> Result<(), 
     }
     match offender(g, &f.ty, tr) {
         None => Ok(()),
-        Some(t) => Err(format!(
-            "`{owner}.{}` has type `{t}`, which does not {} `{tr}`",
-            f.name,
-            if matches!(t, Ty::Data(n) if !STD.caps.contains(n)) {
-                "derive"
-            } else {
-                "implement"
-            }
+        Some(t) => Err(yan_diag::message(
+            "decorators.type_which_does",
+            &[
+                ("owner", owner),
+                ("name", &f.name.to_string()),
+                ("t", &t.to_string()),
+                (
+                    "else",
+                    (if matches!(t, Ty::Data(n) if !STD.caps.contains(n)) {
+                        "derive"
+                    } else {
+                        "implement"
+                    }),
+                ),
+                ("tr", tr),
+            ],
         )),
     }
 }

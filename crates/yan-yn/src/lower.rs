@@ -416,6 +416,7 @@ impl Lower<'_> {
 
     fn attr(&mut self, a: &Attr) -> R<h::Decorator> {
         Ok(h::Decorator {
+            span: a.span,
             path: a.name.split('.').map(str::to_owned).collect(),
             args: if a.args.is_empty() {
                 None
@@ -665,7 +666,11 @@ impl Lower<'_> {
         })
     }
 
-    fn impl_fns(&mut self, items: &[Item], want: FnKind) -> R<Vec<h::FuncDef>> {
+    fn impl_fns(
+        &mut self,
+        items: &[Item],
+        want: FnKind,
+    ) -> R<Vec<(Vec<h::Decorator>, h::FuncDef)>> {
         let mut fns = Vec::new();
         for it in items {
             let ItemKind::Fn(f) = &it.kind else {
@@ -678,7 +683,8 @@ impl Lower<'_> {
                 continue;
             }
             self.doc = self.doc_above(it.span.line);
-            fns.push(self.fn_def(&f.sig, Some(&f.body), false)?);
+            let decs = it.attrs.iter().map(|a| self.attr(a)).collect::<R<_>>()?;
+            fns.push((decs, self.fn_def(&f.sig, Some(&f.body), false)?));
         }
         Ok(fns)
     }

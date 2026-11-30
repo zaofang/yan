@@ -75,27 +75,30 @@ impl Lower<'_, '_, '_> {
         };
         let module = match (d.home.package.as_str(), d.home.module.as_str()) {
             ("std", m) => format!("std.{m}"),
-            (_, "") => "the module that declares it".to_owned(),
+            (_, "") => yan_diag::message("field_vis.module_declares", &[]),
             (_, m) => format!("module `{m}`"),
         };
         let msg = if d.newtype {
-            format!(
-                "`value` of the newtype `{r}` has the newtype's visibility, and `{r}` is {}; declare `{r}` `pkg` to share it within the package or `pub` to export it",
-                level(d.vis),
+            yan_diag::message(
+                "field_vis.value_newtype_newtype",
+                &[("r", r), ("level", level(d.vis))],
             )
         } else if own > d.vis {
-            format!(
-                "field `{f}` of `{r}` is {}, but `{r}` is {} and a field is reachable only where its record is; declare `{r}` `pkg` to share it within the package or `pub` to export it",
-                level(own),
-                level(d.vis),
+            yan_diag::message(
+                "field_vis.field_but_field",
+                &[
+                    ("f", f),
+                    ("r", r),
+                    ("level", level(own)),
+                    ("level2", level(d.vis)),
+                ],
             )
         } else if d.home.package != from.package {
-            format!(
-                "field `{f}` of `{r}` is not `pub` in its package; only `pub` fields are reachable from a dependent"
-            )
+            yan_diag::message("field_vis.field_pub_package", &[("f", f), ("r", r)])
         } else {
-            format!(
-                "field `{f}` of `{r}` is private to {module}; declare it `pkg` to share it within the package or `pub` to export it"
+            yan_diag::message(
+                "field_vis.field_private_declare",
+                &[("f", f), ("r", r), ("module", &module.to_string())],
             )
         };
         let code = if self.rewritten.contains(&at) {

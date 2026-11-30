@@ -7,6 +7,7 @@ pub mod closure;
 mod docs;
 mod foreign;
 mod graph;
+pub mod ice;
 mod layout;
 mod link;
 #[cfg(test)]
@@ -920,6 +921,14 @@ mod selftest {
     #[test]
     fn args_section_diagnostics() {
         assert_eq!(codes("t.yag", ARGS), ["E280", "E281", "W860"]);
+    }
+
+    #[test]
+    fn a_uses_section_may_be_a_block() {
+        let src = "def f() uses io, log:\n    \"\"\"Does f.\n\n    Uses:\n        io, log\n    \"\"\"\n    pass\n";
+        assert!(!codes("t.yag", src).contains(&"W832".to_owned()));
+        let wrong = src.replace("        io, log", "        io");
+        assert_eq!(codes("t.yag", &wrong), ["W832"]);
     }
 
     #[test]

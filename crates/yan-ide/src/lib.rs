@@ -18,7 +18,7 @@ use yan_db::{Db, Front, Loaded};
 use yan_diag::{Diagnostic, Span};
 use yan_names::Surface;
 
-pub use yan_db::{Database, SourceFile};
+pub use yan_db::{Database, SourceFile, ice};
 
 /// The context of the typed hole at 1-based `line` and `col` of a Yan Agent file (21.2, R997).
 pub fn hole_context(
@@ -297,7 +297,7 @@ fn item_hover(it: &yan_hir::Item, span: Span, s: Surface, src: &str) -> Hover {
         } else {
             sec.entries
                 .iter()
-                .map(|(n, t)| format!("- `{n}`: {t}"))
+                .map(|e| format!("- `{}`: {}", e.name, e.text))
                 .collect::<Vec<_>>()
                 .join("\n")
         };

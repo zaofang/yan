@@ -4,7 +4,7 @@
 
 mod pos;
 
-use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response};
+use lsp_server::{Connection, ErrorCode, Message, Notification, Request, RequestId, Response};
 use pos::Encoding;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -81,13 +81,19 @@ impl Server {
         })
     }
 
-    /// The messages the server sends in answer to one from the client.
+    /// The messages the server sends in answer to one from the client. A panic while handling
+    /// one becomes an I002 record (#2231): a request fails with `InternalError`, a notification
+    /// is answered with an error log message, and the server keeps serving.
     pub fn on_message(&mut self, msg: Message) -> Vec<Message> {
-        match msg {
+        let id = match &msg {
+            Message::Request(r) => Some(r.id.clone()),
+            _ => None,
+        };
+        guarded(id, || match msg {
             Message::Request(r) => vec![Message::Response(self.request(r))],
             Message::Notification(n) => self.notification(n),
             Message::Response(_) => Vec::new(),
-        }
+        })
     }
 
     fn notification(&mut self, n: Notification) -> Vec<Message> {
@@ -346,9 +352,47 @@ fn tool_failure(msg: &str) -> Value {
     })
 }
 
+/// Runs the handler for one message; a panic becomes an I002 record under the working directory
+/// and an answer: an `InternalError` response to request `id`, or an error log message.
+fn guarded(id: Option<RequestId>, handle: impl FnOnce() -> Vec<Message>) -> Vec<Message> {
+    yan_ide::ice::catch(handle).unwrap_or_else(|ice| {
+        let line = ice.report("", std::path::Path::new(".")).render_line(None);
+        vec![match id {
+            Some(id) => {
+                Message::Response(Response::new_err(id, ErrorCode::InternalError as i32, line))
+            }
+            None => Message::Notification(Notification::new(
+                "window/logMessage".to_owned(),
+                json!({ "type": 1, "message": line }),
+            )),
+        }]
+    })
+}
+
 fn publish(uri: &str, diagnostics: Vec<Value>) -> Message {
     Message::Notification(Notification::new(
         "textDocument/publishDiagnostics".to_owned(),
         json!({ "uri": uri, "diagnostics": diagnostics }),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panicking_handler_answers_with_i002() {
+        let out = guarded(Some(RequestId::from(3)), || panic!("boom"));
+        let [Message::Response(r)] = out.as_slice() else {
+            panic!("{out:?}")
+        };
+        let e = &serde_json::to_value(r).unwrap()["error"];
+        assert_eq!(e["code"], ErrorCode::InternalError as i32);
+        assert!(e["message"].as_str().unwrap().starts_with("I002"), "{e}");
+        let out = guarded(None, || panic!("boom"));
+        assert!(
+            matches!(out.as_slice(), [Message::Notification(n)] if n.method == "window/logMessage")
+        );
+        let _ = std::fs::remove_dir_all(".yan");
+    }
 }

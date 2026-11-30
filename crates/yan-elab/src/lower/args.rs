@@ -108,11 +108,7 @@ impl Lower<'_, '_, '_> {
                     ),
                 );
             } else {
-                self.lenient(
-                    "N49",
-                    sp,
-                    "positional arguments for parameters that share a type normalized to keywords",
-                );
+                self.lenient("N49", sp, &yan_diag::message("N49", &[]));
                 // A positional argument cannot follow a keyword one, so every later one is
                 // named too.
                 for (k, slot) in slots.iter_mut().enumerate().skip(first) {
@@ -244,11 +240,21 @@ impl Lower<'_, '_, '_> {
                 (Conv::Inout, false) => {
                     self.err("E404", sp, yan_diag::message("E404", &[("name", &p.name)]));
                     let marked = format!("&{}", self.cx.text(sp));
-                    self.cx.fix(Applicability::Auto, "pass `&`", sp, &marked);
+                    self.cx.fix(
+                        Applicability::Auto,
+                        &yan_diag::message("E404.fix_pass", &[]),
+                        sp,
+                        &marked,
+                    );
                 }
                 (_, true) => {
                     self.err("E405", sp, yan_diag::message("E405", &[("name", &p.name)]));
-                    self.cx.fix(Applicability::Auto, "remove `&`", sp, "");
+                    self.cx.fix(
+                        Applicability::Auto,
+                        &yan_diag::message("E405.fix_remove", &[]),
+                        sp,
+                        "",
+                    );
                 }
                 (conv, false) => {
                     let mut map = Vec::new();

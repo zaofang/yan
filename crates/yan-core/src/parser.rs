@@ -68,13 +68,13 @@ pub fn parse(file: &str, src: &str) -> (Option<Module>, Vec<Diagnostic>) {
 
 fn describe(t: &Tok) -> String {
     match t {
-        Tok::Name(n) => format!("`{n}`"),
-        Tok::Int(s) | Tok::Float(s) => format!("number `{s}`"),
-        Tok::Str(_) => "string".into(),
-        Tok::Char(_) => "character".into(),
-        Tok::Label(l) => format!("label `'{l}`"),
-        Tok::Punct(p) => format!("`{p}`"),
-        Tok::Eof => "end of file".into(),
+        Tok::Name(n) => yan_diag::message("parse.quoted", &[("text", n)]),
+        Tok::Int(s) | Tok::Float(s) => yan_diag::message("parse.tok_number", &[("text", s)]),
+        Tok::Str(_) => yan_diag::message("parse.tok_string", &[]),
+        Tok::Char(_) => yan_diag::message("parse.tok_character", &[]),
+        Tok::Label(l) => yan_diag::message("parse.tok_label", &[("label", l)]),
+        Tok::Punct(p) => yan_diag::message("parse.quoted", &[("text", p)]),
+        Tok::Eof => yan_diag::message("parse.end_of_file", &[]),
     }
 }
 
@@ -162,7 +162,10 @@ impl Parser<'_> {
         Err(Error {
             code: "E100",
             at: self.pos,
-            message: format!("unexpected {}; expected {expected}", describe(self.peek())),
+            message: yan_diag::message(
+                "E100.unexpected",
+                &[("found", &describe(self.peek())), ("wanted", expected)],
+            ),
         })
     }
 
@@ -206,7 +209,7 @@ impl Parser<'_> {
         if self.eat_punct(p) {
             Ok(())
         } else {
-            self.unexpected(&format!("`{p}`"))
+            self.unexpected(&yan_diag::message("parse.quoted", &[("text", p)]))
         }
     }
 
@@ -214,7 +217,7 @@ impl Parser<'_> {
         if self.eat_kw(k) {
             Ok(())
         } else {
-            self.unexpected(&format!("`{k}`"))
+            self.unexpected(&yan_diag::message("parse.quoted", &[("text", k)]))
         }
     }
 
@@ -225,7 +228,7 @@ impl Parser<'_> {
             return Err(Error {
                 code: "E102",
                 at: open,
-                message: format!("unclosed {opener}"),
+                message: yan_diag::message("E102.opener", &[("opener", &opener)]),
             });
         }
         self.expect_punct(p)
@@ -238,7 +241,7 @@ impl Parser<'_> {
                 self.bump();
                 Ok(n)
             }
-            _ => self.unexpected("a name"),
+            _ => self.unexpected(&yan_diag::message("parse.name", &[])),
         }
     }
 
@@ -258,7 +261,7 @@ impl Parser<'_> {
                 self.bump();
                 Ok(s)
             }
-            _ => self.unexpected("a string"),
+            _ => self.unexpected(&yan_diag::message("parse.string", &[])),
         }
     }
 
@@ -269,7 +272,7 @@ impl Parser<'_> {
                 self.bump();
                 Ok(l)
             }
-            _ => self.unexpected("a label"),
+            _ => self.unexpected(&yan_diag::message("parse.label", &[])),
         }
     }
 
@@ -310,7 +313,7 @@ impl Parser<'_> {
         let is_unsafe = self.eat_kw("unsafe");
         let kind = match self.peek() {
             Tok::Name(k) => k.clone(),
-            _ => return self.unexpected("an item"),
+            _ => return self.unexpected(&yan_diag::message("parse.item", &[])),
         };
         let kind = match (kind.as_str(), vis != Vis::Private, is_unsafe) {
             ("fn", _, _) => {
@@ -354,7 +357,7 @@ impl Parser<'_> {
                     Ok(Variant { name, fields })
                 })?;
                 if variants.is_empty() {
-                    return self.unexpected("a variant");
+                    return self.unexpected(&yan_diag::message("parse.variant", &[]));
                 }
                 ItemKind::Sum(Sum {
                     vis,
@@ -414,7 +417,7 @@ impl Parser<'_> {
                 self.bump();
                 ItemKind::Extern(self.extern_rest()?)
             }
-            _ => return self.unexpected("an item"),
+            _ => return self.unexpected(&yan_diag::message("parse.item", &[])),
         };
         Ok(Item {
             attrs,
@@ -501,7 +504,7 @@ impl Parser<'_> {
                     } else if self.eat_kw("alloc") {
                         &mut alloc
                     } else {
-                        return self.unexpected("`steps` or `alloc`");
+                        return self.unexpected(&yan_diag::message("parse.steps_or_alloc", &[]));
                     };
                     self.expect_punct("<=")?;
                     *slot = Some(self.expr()?);
@@ -550,7 +553,7 @@ impl Parser<'_> {
             Tok::Name(n) if n == "let" => Conv::Let,
             Tok::Name(n) if n == "inout" => Conv::Inout,
             Tok::Name(n) if n == "sink" => Conv::Sink,
-            _ => return self.unexpected("`let`, `inout` or `sink`"),
+            _ => return self.unexpected(&yan_diag::message("parse.let_inout_or_sink", &[])),
         };
         self.bump();
         Ok(c)
@@ -603,7 +606,10 @@ impl Parser<'_> {
         let at = self.pos;
         if self.vis() != Vis::Private {
             self.pos = at;
-            return self.unexpected("a field name: a variant field takes no modifier");
+            return self.unexpected(&yan_diag::message(
+                "parse.field_name_variant_field_takes_no",
+                &[],
+            ));
         }
         Ok(Field {
             attrs,
@@ -625,7 +631,7 @@ impl Parser<'_> {
                 "Dim" => Kind::Dim,
                 _ => {
                     p.pos -= 1;
-                    return p.unexpected("`Type`, `Nat` or `Dim`");
+                    return p.unexpected(&yan_diag::message("parse.type_nat_or_dim", &[]));
                 }
             };
             let mut bounds = Vec::new();
@@ -643,7 +649,7 @@ impl Parser<'_> {
             })
         })?;
         if ps.is_empty() {
-            return self.unexpected("a type parameter");
+            return self.unexpected(&yan_diag::message("parse.type_parameter", &[]));
         }
         Ok(ps)
     }
@@ -697,7 +703,7 @@ impl Parser<'_> {
             let is_unsafe = self.eat_kw("unsafe");
             if !self.eat_kw("fn") {
                 if vis != Vis::Private || is_unsafe {
-                    return self.unexpected("`fn`");
+                    return self.unexpected(&yan_diag::message("parse.fn", &[]));
                 }
                 return Ok(fns);
             }
@@ -769,11 +775,14 @@ impl Parser<'_> {
         } else if self.eat_kw("unsafe") {
             false
         } else {
-            return self.unexpected("`safe`, `unsafe` or `type`");
+            return self.unexpected(&yan_diag::message("parse.safe_unsafe_or_type", &[]));
         };
         if self.eat_kw("static") {
             if !attrs.is_empty() {
-                return self.unexpected("`fn`; attributes on extern statics are not supported");
+                return self.unexpected(&yan_diag::message(
+                    "parse.fn_attributes_on_extern_statics_are",
+                    &[],
+                ));
             }
             let name = self.name()?;
             self.expect_punct(":")?;
@@ -863,7 +872,7 @@ impl Parser<'_> {
             _ => Ok(TArg::Type(p.fail_ty()?)),
         })?;
         if args.is_empty() {
-            return self.unexpected("a type argument");
+            return self.unexpected(&yan_diag::message("parse.type_argument", &[]));
         }
         Ok(args)
     }
@@ -893,7 +902,7 @@ impl Parser<'_> {
             return Ok(Type::Refined { name, ty, pred });
         }
         if !matches!(self.peek(), Tok::Name(_)) {
-            return self.unexpected("a type");
+            return self.unexpected(&yan_diag::message("parse.type", &[]));
         }
         Ok(Type::Named(self.named()?))
     }
@@ -1155,7 +1164,7 @@ impl Parser<'_> {
                     };
                     StmtKind::ComptimeIf { cond, then, els }
                 } else {
-                    return self.unexpected("`for` or `if`");
+                    return self.unexpected(&yan_diag::message("parse.for_or_if", &[]));
                 }
             }
             "assert" => {
@@ -1239,7 +1248,7 @@ impl Parser<'_> {
             Tok::Name(n) if n == "out" => AsmDir::Out,
             Tok::Name(n) if n == "inout" => AsmDir::Inout,
             Tok::Name(n) if n == "lateout" => AsmDir::Lateout,
-            _ => return self.unexpected("an asm operand"),
+            _ => return self.unexpected(&yan_diag::message("parse.asm_operand", &[])),
         };
         self.bump();
         let open = self.pos;
@@ -1265,6 +1274,16 @@ impl Parser<'_> {
         }
         if self.eat_kw("move") {
             return Ok(Rhs::Move(self.place()?));
+        }
+        if self.eat_kw("dyn") {
+            let copy = self.eat_kw("copy");
+            if !copy {
+                self.expect_kw("move")?;
+            }
+            return Ok(Rhs::Dyn {
+                copy,
+                place: self.place()?,
+            });
         }
         if self.is_kw("rest") && matches!(self.peek_at(2), Tok::Name(n) if n == "except") {
             self.bump();
@@ -1385,7 +1404,7 @@ impl Parser<'_> {
                 Some(c) => Ok(c),
                 None => {
                     self.pos -= 1;
-                    self.unexpected("an atom")
+                    self.unexpected(&yan_diag::message("parse.atom", &[]))
                 }
             };
         }
@@ -1503,7 +1522,7 @@ impl Parser<'_> {
         }
         match self.peek() {
             Tok::Name(_) => Ok(Atom::Name(self.name()?, span)),
-            _ => self.unexpected("a name or a literal"),
+            _ => self.unexpected(&yan_diag::message("parse.name_or_literal", &[])),
         }
     }
 
@@ -1552,7 +1571,7 @@ impl Parser<'_> {
             if self.eat_punct("..=") {
                 return match self.literal() {
                     Some(hi) => Ok(Pat::Range(lo, hi)),
-                    None => self.unexpected("a literal"),
+                    None => self.unexpected(&yan_diag::message("parse.literal", &[])),
                 };
             }
             return Ok(Pat::Lit(lo));
@@ -1624,7 +1643,7 @@ impl Parser<'_> {
             return Ok(ConstVal::Tuple(self.list("(", ")", Self::const_val)?));
         }
         if !matches!(self.peek(), Tok::Name(_)) {
-            return self.unexpected("a constant");
+            return self.unexpected(&yan_diag::message("parse.constant", &[]));
         }
         let path = self.path()?;
         let fields = if self.is_punct("{") {

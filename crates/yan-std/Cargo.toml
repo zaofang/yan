@@ -10,5 +10,8 @@ publish.workspace = true
 [dependencies]
 yan-rt.workspace = true
 
+[build-dependencies]
+toml.workspace = true
+
 [lints]
 workspace = true

@@ -42,15 +42,23 @@ pub(crate) fn schema(
             Schema::Named(t.to_string())
         }
         Ty::Data(n) => {
-            return Err(format!(
-                "`{owner}.{}` has type `{n}`, which does not derive `Wire`",
-                f.name
+            return Err(yan_diag::message(
+                "wire.type_which_does",
+                &[
+                    ("owner", owner),
+                    ("name", &f.name.to_string()),
+                    ("n", &n.to_string()),
+                ],
             ));
         }
         _ => {
-            return Err(format!(
-                "`{owner}.{}` has type `{t}`, which is not `Wire`",
-                f.name
+            return Err(yan_diag::message(
+                "wire.type_which_wire",
+                &[
+                    ("owner", owner),
+                    ("name", &f.name.to_string()),
+                    ("t", &t.to_string()),
+                ],
             ));
         }
     })
@@ -70,7 +78,13 @@ pub(crate) fn schemas(g: &Globals, root: &Ty) -> Result<Schemas, String> {
     };
     let at = one("value", root);
     let mut todo = Vec::new();
-    let top = schema(g, "a remote call", &at, root, &mut todo)?;
+    let top = schema(
+        g,
+        &yan_diag::message("wire.remote_call", &[]),
+        &at,
+        root,
+        &mut todo,
+    )?;
     let mut defs = HashMap::new();
     while let Some(t) = todo.pop() {
         let n = t.to_string();
@@ -91,7 +105,10 @@ pub(crate) fn schemas(g: &Globals, root: &Ty) -> Result<Schemas, String> {
                 let mut out = Vec::new();
                 for m in ms {
                     let Ty::Data(v) = m else {
-                        return Err(format!("failure `{m}` is not a class"));
+                        return Err(yan_diag::message(
+                            "wire.failure_class",
+                            &[("m", &m.to_string())],
+                        ));
                     };
                     let fs = g
                         .records
@@ -103,17 +120,18 @@ pub(crate) fn schemas(g: &Globals, root: &Ty) -> Result<Schemas, String> {
                                 .find(|(n, _)| n == v)
                                 .map(|(_, f)| f)
                         })
-                        .ok_or_else(|| format!("failure `{v}` is not a class"))?;
+                        .ok_or_else(|| {
+                            yan_diag::message("wire.failure_class_2", &[("v", &v.to_string())])
+                        })?;
                     out.push((v.clone(), fields(v, fs)?));
                 }
                 Def::Sum(out)
             }
             _ if g.records.contains_key(&n) => Def::Record(fields(&n, &g.records[&n])?),
             _ => {
-                let vs = g
-                    .sums
-                    .get(&n)
-                    .ok_or_else(|| format!("`{n}` is not a record or a sum"))?;
+                let vs = g.sums.get(&n).ok_or_else(|| {
+                    yan_diag::message("wire.record_sum", &[("n", &n.to_string())])
+                })?;
                 let mut out = Vec::new();
                 for (v, fs) in vs {
                     out.push((v.clone(), fields(v, fs)?));

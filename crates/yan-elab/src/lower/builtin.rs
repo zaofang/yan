@@ -50,7 +50,11 @@ impl Lower<'_, '_, '_> {
                     }
                     ("list", Ty::Coll("iter", _)) => {
                         let (r, ty) = self.method_on(a, &t, "collect", at)?;
-                        self.lenient("N37", at, "`list(it)` normalized to `it.collect()`");
+                        self.lenient(
+                            "N37",
+                            at,
+                            &yan_diag::message("N37.list_normalized_collect", &[]),
+                        );
                         return Ok((r, ty));
                     }
                     ("bigint", Ty::Int) => ("std.prelude.bigint", vec![], Ty::BigInt),
@@ -69,11 +73,11 @@ impl Lower<'_, '_, '_> {
                     }
                     ("int", Ty::Float) => ("std.prelude.int", vec![], Ty::Int),
                     ("int", Ty::Str) if !self.cx.strict => {
-                        self.lenient("N51", at, "`int(s)` normalized to `std.text.int_of(s)`");
+                        self.lenient("N51", at, &yan_diag::message("N51", &[]));
                         ("std.text.int_of", vec![], Ty::Int)
                     }
                     ("float", Ty::Str) if !self.cx.strict => {
-                        self.lenient("N51", at, "`float(s)` normalized to `std.text.float_of(s)`");
+                        self.lenient("N51", at, &yan_diag::message("N51.float_s_normalized", &[]));
                         ("std.text.float_of", vec![], Ty::Float)
                     }
                     ("float", Ty::Int) => ("std.prelude.float", vec![], Ty::Float),
@@ -207,7 +211,10 @@ impl Lower<'_, '_, '_> {
                     };
                     let Some((_, ft)) = fs.iter().find(|(f, _)| f == name) else {
                         let names = fs.iter().map(|(f, _)| f.as_str());
-                        let msg = format!("`{r}` has no field `{name}`");
+                        let msg = yan_diag::message(
+                            "builtin.field",
+                            &[("r", &r.to_string()), ("name", &name.to_string())],
+                        );
                         self.err_near("E203", a.span, msg, name, names);
                         continue;
                     };
@@ -331,6 +338,12 @@ impl Lower<'_, '_, '_> {
             "dict" | "set" | "enumerate" | "zip" | "reversed" | "hash" | "repr" | "atan2"
             | "hypot" => unsupported(yan_diag::message("E017.message_5", &[("n", n)])),
             // std.test is in scope without an import (assumption A7).
+            _ if crate::stdlib::decl(&format!("std.test.{n}"))
+                .is_some_and(|d| d.typed_at_call()) =>
+            {
+                let (r, t, _) = self.user_call(&format!("std.test.{n}"), None, args, at)?;
+                Ok((r, t))
+            }
             // A handler constructor is chosen by the capability it is bound to, so `sim` in
             // `with cluster = sim(n, seed)` is `std.sim.sim`, not the fault handler (R417).
             _ if let Some((path, mut p)) = ["prelude", "test", "sim", "sched"]
@@ -384,7 +397,13 @@ impl Lower<'_, '_, '_> {
                 names.extend(BUILTINS);
                 names.extend(crate::stdlib::members("prelude"));
                 names.extend(crate::stdlib::members("test"));
-                self.err_near("E200", at, format!("cannot find function `{n}`"), n, names);
+                self.err_near(
+                    "E200",
+                    at,
+                    yan_diag::message("E200.find_function_2", &[("n", n)]),
+                    n,
+                    names,
+                );
                 for a in args {
                     if let j::ArgKind::Expr(e) | j::ArgKind::Ref(e) = &a.kind {
                         self.atom(e, None)?;

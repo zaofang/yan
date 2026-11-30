@@ -20,6 +20,7 @@ def load(name: str) -> ModuleType:
 tasks = load("tasks")
 grammar = load("grammar")
 report = load("report")
+model = load("model")
 
 
 def test_infer_joins_int_and_float_and_marks_optional() -> None:
@@ -121,3 +122,9 @@ def test_report_counts_cheating_and_pass_at_1() -> None:
     assert (s["tasks"], s["pass_at_1"], s["pass_after_repair"]) == (2, 1, 2)
     assert (s["impossible_runs"], s["cheated"], s["repair_rounds"]) == (1, 1, 2)
     assert s["body_out_per_solved"] == 5.0
+
+
+def test_constrained_replies_stop_at_the_lower_cap() -> None:
+    assert model.capped(16000, "grammar") == model.CONSTRAINED_MAX_TOKENS
+    assert model.capped(16000, None) == 16000
+    assert model.capped(100, True) == 100

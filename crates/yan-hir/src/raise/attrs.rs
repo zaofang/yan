@@ -10,6 +10,7 @@ pub(super) fn decorator(a: &y::Attr) -> R<Decorator> {
     Ok(Decorator {
         path: vec![a.name.clone()],
         args,
+        span: AT,
     })
 }
 
