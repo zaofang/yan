@@ -311,7 +311,10 @@ impl Parser {
             Tok::Dedent => "the end of the block".into(),
             Tok::Eof => "end of file".into(),
         };
-        self.err("E100", format!("unexpected {found}; expected {wanted}"))
+        self.err(
+            "E100",
+            yan_diag::message("E100.unexpected", &[("found", &found), ("wanted", wanted)]),
+        )
     }
 
     fn expect_op(&mut self, op: &str) -> P<()> {
@@ -384,13 +387,13 @@ impl Parser {
     /// E101 in strict mode, N06 under the lenient reader (which inserts the parentheses).
     fn mix(&mut self, span: Span, what: &str) {
         if self.strict {
-            self.error("E101", span, format!("{what} needs parentheses"));
-        } else {
-            self.note(
-                "N06",
+            self.error(
+                "E101",
                 span,
-                format!("{what}; parentheses inserted by Python precedence"),
+                yan_diag::message("E101.mix", &[("what", what)]),
             );
+        } else {
+            self.note("N06", span, yan_diag::message("N06", &[("what", what)]));
         }
     }
 
@@ -544,7 +547,7 @@ impl Parser {
             }
             if self.is_kw("import") || (self.is_kw("from") && self.toks[self.pos].line_start) {
                 let sp = self.span();
-                self.note("N01", sp, "import removed; uses become qualified names");
+                self.note("N01", sp, yan_diag::message("N01", &[]));
                 self.skip_line();
                 continue;
             }
@@ -557,11 +560,7 @@ impl Parser {
                 let sp = self.span();
                 match self.contract() {
                     Ok(c) => {
-                        self.note(
-                            "N32",
-                            sp,
-                            "top-level `ex` moved into the body of the function above",
-                        );
+                        self.note("N32", sp, yan_diag::message("N32", &[]));
                         body.contracts.push(c);
                     }
                     Err(e) => self.recover(e),
@@ -655,16 +654,8 @@ impl Parser {
                 continue;
             }
             let span = m.items[i].span;
-            let (code, what) = if classes.is_empty() {
-                ("N13", "undeclared alternatives")
-            } else {
-                ("N24", "classes used only as alternatives")
-            };
-            self.note(
-                code,
-                span,
-                format!("{what} of one sum read as inline variants"),
-            );
+            let code = if classes.is_empty() { "N13" } else { "N24" };
+            self.note(code, span, yan_diag::message(code, &[]));
             let ItemKind::Type(td) = &mut m.items[i].kind else {
                 unreachable!("checked above")
             };
@@ -775,11 +766,7 @@ impl Parser {
                 && self.is_kw("class")
                 && matches!(d.path.last(), Some(n) if n == "dataclass")
             {
-                self.note(
-                    "N08",
-                    at,
-                    "`@dataclass` removed; a Yan Agent class is a record",
-                );
+                self.note("N08", at, yan_diag::message("N08", &[]));
                 continue;
             }
             decorators.push(d);
@@ -825,7 +812,7 @@ impl Parser {
             && matches!(self.tok_at(2), Tok::Name(_))
         {
             let ns = self.span();
-            self.note("N20", ns, "type alias normalized to `type X = ...`");
+            self.note("N20", ns, yan_diag::message("N20.alias", &[]));
             (ItemKind::Type(self.typedef_rest()?), ns)
         } else if matches!(self.tok(), Tok::Name(_)) && self.is_op_at(1, ":") {
             let ns = self.span();
@@ -918,7 +905,10 @@ impl Parser {
                         self.note(
                             "N26",
                             s.span,
-                            format!("`return {}(...)` normalized", if ok { "Ok" } else { "Err" }),
+                            yan_diag::message(
+                                "N26",
+                                &[("constructor", if ok { "Ok" } else { "Err" })],
+                            ),
                         );
                         s.kind = if ok {
                             StmtKind::Return(Some(v))
@@ -964,7 +954,7 @@ impl Parser {
                 Type::Named { path, args }
                     if path == ["Result"] && args.len() == 2 && !self.strict =>
                 {
-                    self.note("N23", at, "`-> Result[T, E]` normalized to `-> T fail E`");
+                    self.note("N23", at, yan_diag::message("N23", &[]));
                     r.ty = match &args[0] {
                         TArg::Type(Type::None) => None,
                         TArg::Type(t) => Some(t.clone()),
@@ -1217,11 +1207,7 @@ impl Parser {
         let stmts = if !self.strict && self.is_kw("case") && !self.clause_params.is_empty() {
             let span = self.span();
             let cases = self.case_arms()?;
-            self.note(
-                "N29",
-                span,
-                "clause-form body normalized to a `match` on the parameters",
-            );
+            self.note("N29", span, yan_diag::message("N29", &[]));
             let mut names: Vec<Expr> = self
                 .clause_params
                 .iter()
@@ -1321,7 +1307,7 @@ impl Parser {
             let e = self.expr()?;
             let slot = if w == "steps" { &mut steps } else { &mut alloc };
             if slot.replace(e).is_some() {
-                return self.err("E106", format!("`cost` bounds `{w}` twice"));
+                return self.err("E106", yan_diag::message("E106.cost", &[("bound", &w)]));
             }
             if !self.eat_op(",") {
                 break;
@@ -1363,7 +1349,7 @@ impl Parser {
         if !self.strict && self.is_op("(") && self.is_kw_at(1, "Exception") && self.is_op_at(2, ")")
         {
             let at = self.toks[self.pos + 1].span;
-            self.note("N20", at, "base class `Exception` dropped");
+            self.note("N20", at, yan_diag::message("N20.exception", &[]));
             self.bump();
             self.bump();
             self.bump();
@@ -1386,7 +1372,7 @@ impl Parser {
                     && matches!(self.tok_at(1), Tok::Newline)
                 {
                     let at = self.span();
-                    self.note("N41", at, "a string after a field read as that field's doc");
+                    self.note("N41", at, yan_diag::message("N41.field", &[]));
                     self.bump();
                     self.bump();
                     continue;
@@ -1437,21 +1423,14 @@ impl Parser {
             && fields.is_empty()
             && let Some(fs) = init_fields(&f)
         {
-            self.note(
-                "N30",
-                span,
-                "`__init__` that only assigns fields normalized to the record's fields",
-            );
+            self.note("N30", span, yan_diag::message("N30", &[]));
             *fields = fs;
             return Ok(());
         }
         self.note(
             "N09",
             span,
-            format!(
-                "method `{}` lifted to a top-level function taking `self: {class}`",
-                f.name
-            ),
+            yan_diag::message("N09", &[("method", &f.name), ("class", class)]),
         );
         f.tparams.splice(0..0, tparams.iter().cloned());
         self.lifted.push(Item {
@@ -1552,11 +1531,7 @@ impl Parser {
                 (true, _) => TypeRhs::Alias(others),
                 (false, false) => {
                     let at = first_other.expect("a non-variant alternative was seen");
-                    self.error(
-                        "E232",
-                        at,
-                        "a sum mixes inline variants with other alternatives",
-                    );
+                    self.error("E232", at, yan_diag::message("E232", &[]));
                     TypeRhs::Sum(variants)
                 }
             }
@@ -1686,10 +1661,7 @@ impl Parser {
                 self.error(
                     "E276",
                     span,
-                    format!(
-                        "the union lists `None` twice; name the inner optional with `type A = {} | None` and write `A | None`",
-                        crate::printer::ty(&base)
-                    ),
+                    yan_diag::message("E276", &[("inner", &crate::printer::ty(&base))]),
                 );
                 return Ok(option(option(base)));
             }
@@ -1713,7 +1685,7 @@ impl Parser {
             })
         {
             let path = value.split('.').map(str::to_owned).collect();
-            self.note("N19", at, "quoted forward reference unquoted");
+            self.note("N19", at, yan_diag::message("N19", &[]));
             self.bump();
             return Ok(Type::Named {
                 path,
@@ -1783,7 +1755,11 @@ impl Parser {
                 _ => None,
             };
             if let Some((code, to)) = rename {
-                self.note(code, at, format!("`{}` normalized", path.join(".")));
+                self.note(
+                    code,
+                    at,
+                    yan_diag::message(code, &[("path", &path.join("."))]),
+                );
                 if to.is_empty() {
                     let TArg::Type(t) = args.remove(0) else {
                         return Ok(Type::Named { path, args });
@@ -1813,7 +1789,7 @@ impl Parser {
             *path = vec![y.to_owned()];
         } else if n == "Option" || TYPES.iter().any(|r| r.yir == n && r.yag != n) {
             // Yan Core's own spelling would otherwise pass for Yan Agent's.
-            self.error("E200", at, format!("cannot find type `{n}`"));
+            self.error("E200", at, yan_diag::message("E200.type", &[("name", n)]));
         }
     }
 
@@ -1918,11 +1894,7 @@ impl Parser {
             _ => String::new(),
         };
         if REJECTED_E120.contains(&word.as_str()) {
-            self.error(
-                "E120",
-                span,
-                format!("`{word}` is not Yan Agent; use `fail` and `Result`"),
-            );
+            self.error("E120", span, yan_diag::message("E120", &[("word", &word)]));
             self.skip_stmt();
             while ["except", "finally", "else"].iter().any(|w| self.is_kw(w)) {
                 self.skip_stmt();
@@ -1930,7 +1902,7 @@ impl Parser {
             return Ok(None);
         }
         if REJECTED_E121.contains(&word.as_str()) {
-            self.error("E121", span, format!("`{word}` is not part of Yan Agent"));
+            self.error("E121", span, yan_diag::message("E121", &[("word", &word)]));
             self.skip_stmt();
             return Ok(None);
         }
@@ -1943,7 +1915,7 @@ impl Parser {
             self.error(
                 "E106",
                 span,
-                format!("`{word}` after the first statement; contracts open the body"),
+                yan_diag::message("E106.contract", &[("word", &word)]),
             );
             self.skip_stmt();
             return Ok(None);
@@ -2172,11 +2144,7 @@ impl Parser {
                 if matches!(self.tok_at(1), Tok::Name(_))
                     && (self.is_op_at(2, "=") || self.is_op_at(2, ":")) =>
             {
-                self.note(
-                    "N14",
-                    span,
-                    format!("`{word}` on a local removed; mutability is inferred"),
-                );
+                self.note("N14", span, yan_diag::message("N14", &[("word", &word)]));
                 self.bump();
                 return self.simple();
             }
@@ -2330,7 +2298,7 @@ impl Parser {
         let span = lhs.span;
         self.bump();
         if matches!(lhs.kind, ExprKind::Cond { .. }) && !lhs.paren {
-            self.mix(span, "a conditional expression beside a fallback `else`");
+            self.mix(span, &yan_diag::message("E101.what.ternary", &[]));
         }
         let fb = if matches!(self.tok(), Tok::Name(_)) && self.is_op_at(1, "->") {
             let n = self.name()?;
@@ -2352,10 +2320,7 @@ impl Parser {
             let v = self.cond()?;
             let arith = op_of(&v).is_some_and(|o| ARITH.contains(&o) || BITWISE.contains(&o));
             if arith || matches!(v.kind, ExprKind::Cond { .. }) && !v.paren {
-                self.mix(
-                    span,
-                    "an operator expression as the right side of a fallback `else`",
-                );
+                self.mix(span, &yan_diag::message("E101.what.fallback", &[]));
             }
             Fallback::Value(v)
         };
@@ -2392,7 +2357,7 @@ impl Parser {
         while self.eat_kw("or") {
             let r = self.conj()?;
             if op_of(&l) == Some("and") || op_of(&r) == Some("and") {
-                self.mix(l.span, "`and` and `or` in one expression");
+                self.mix(l.span, &yan_diag::message("E101.what.and_or", &[]));
             }
             l = bin("or", l, r);
         }
@@ -2423,7 +2388,7 @@ impl Parser {
             self.note(
                 "N28",
                 span,
-                format!("`not ... {op} ...` normalized to `{to}`"),
+                yan_diag::message("N28", &[("op", op), ("to", to)]),
             );
             return Ok(Expr {
                 kind: ExprKind::Compare(to, l.clone(), r.clone()),
@@ -2469,7 +2434,7 @@ impl Parser {
         let r = self.bitor()?;
         for side in [&l, &r] {
             if op_of(side).is_some_and(|o| BITWISE.contains(&o)) {
-                self.mix(span, "a bitwise operator beside a comparison");
+                self.mix(span, &yan_diag::message("E101.what.bitwise_compare", &[]));
                 break;
             }
         }
@@ -2480,7 +2445,7 @@ impl Parser {
             self.note(
                 "N10",
                 span,
-                format!("`{op} None` normalized to `{to} None`"),
+                yan_diag::message("N10", &[("op", op), ("to", to)]),
             );
             op = to;
         }
@@ -2493,9 +2458,9 @@ impl Parser {
             let rr = self.bitor()?;
             let simple_mid = matches!(r.kind, ExprKind::Name(_) | ExprKind::Lit(_));
             if simple_mid && !self.strict {
-                self.note("N22", span, "chained comparison rewritten with `and`");
+                self.note("N22", span, yan_diag::message("N22", &[]));
             } else {
-                self.error("E104", span, "chained comparison; write `a < b and b < c`");
+                self.error("E104", span, yan_diag::message("E104.yag", &[]));
             }
             r.paren = false;
             let second = Expr {
@@ -2524,7 +2489,7 @@ impl Parser {
                     && o2 != op
                     && (BITWISE.contains(&o2) || ARITH.contains(&o2))
                 {
-                    self.mix(l.span, "a bitwise operator mixed with another operator");
+                    self.mix(l.span, &yan_diag::message("E101.what.bitwise", &[]));
                     break;
                 }
             }
@@ -2571,7 +2536,7 @@ impl Parser {
                 && lo != op
                 && (lo == "%" || op == "%")
             {
-                self.mix(l.span, "`%` combined with `*`, `/` or `//`");
+                self.mix(l.span, &yan_diag::message("E101.what.modulo", &[]));
             }
             l = bin(op, l, r);
         }
@@ -2585,7 +2550,7 @@ impl Parser {
             self.bump();
             let e = self.unary()?;
             if op == "-" && op_of(&e) == Some("**") {
-                self.mix(span, "unary minus on a `**` operand");
+                self.mix(span, &yan_diag::message("E101.what.unary_power", &[]));
             }
             if op == "-"
                 && let ExprKind::Lit(Lit::Int(s) | Lit::Float(s)) = &e.kind
@@ -2663,7 +2628,7 @@ impl Parser {
                 .iter()
                 .all(|a| a.name.is_none() && matches!(a.kind, ArgKind::Expr(_)))
         {
-            self.note("N17", span, "`d.get(k, v)` normalized to `d.get(k) else v`");
+            self.note("N17", span, yan_diag::message("N17", &[]));
             let ArgKind::Expr(dflt) = args.pop().expect("two arguments").kind else {
                 unreachable!("checked above")
             };
@@ -2704,11 +2669,7 @@ impl Parser {
                 && let ExprKind::Lit(Lit::Int(s)) = &idx.kind
                 && s.starts_with('-')
             {
-                self.note(
-                    "N16",
-                    span,
-                    "negative literal index rewritten as `xs[len(xs) - k]`",
-                );
+                self.note("N16", span, yan_diag::message("N16", &[]));
             }
             return Ok(Expr {
                 kind: ExprKind::Index(Box::new(base), Box::new(idx)),
@@ -2751,13 +2712,9 @@ impl Parser {
                 if self.is_kw("for") && out.is_empty() {
                     let c = self.comp_rest(e, None, CompKind::List, None, span)?;
                     if self.strict {
-                        self.error("E101", span, "a generator argument needs brackets");
+                        self.error("E101", span, yan_diag::message("E101.generator", &[]));
                     } else {
-                        self.note(
-                            "N18",
-                            span,
-                            "generator argument normalized to a list comprehension",
-                        );
+                        self.note("N18", span, yan_diag::message("N18", &[]));
                     }
                     if !self.is_op(")") {
                         return self.unexpected("`)`");
@@ -2803,7 +2760,7 @@ impl Parser {
             return self.multi_for(elem, (target, iter, cond.map(|c| *c)), span);
         }
         if self.is_kw("for") {
-            self.error("E107", span, "a comprehension has exactly one `for` clause");
+            self.error("E107", span, yan_diag::message("E107", &[]));
             while !matches!(
                 self.tok(),
                 Tok::Op("]" | "}" | ")") | Tok::Newline | Tok::Eof
@@ -2848,7 +2805,7 @@ impl Parser {
         }
         self.comps += 1;
         let name = format!("comp_{}", self.comps);
-        self.note("N45", span, "nested comprehension rewritten as loops");
+        self.note("N45", span, yan_diag::message("N45", &[]));
         let mk = |kind| Expr {
             kind,
             span,
