@@ -528,6 +528,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1190 | `implements(p, tr)` of `std.meta` is true for a parameter handle `p` exactly when the trait `tr` is one of the bounds `info(p)` lists (RFC 0107 D5, #2023 item 18) | 17.3 |
 | R1191 | a generic record or sum takes `Nat` value parameters, `n: Nat`, beside its type parameters in any order; an instance gives a `Nat` literal in that position (`Vec[3, i64]`) and instances with different `Nat` arguments are different types (RFC 0107 D2, #2023 item 16) | 10.1 |
 | R1192 | a `Nat` parameter of a record or sum is an entry of `params` in declaration order, a parameter handle whose `ParamInfo.kind` is `Nat()`, and a declaration with a value parameter is a valid attribute subject (RFC 0107 D2, #2023 item 16) | 10.4, 17.3 |
+| R1196 | `implements(T, Tr)` of `std.meta` for a non-generic type the module declares is true exactly when an `impl Tr for T` is written; any other type is unsupported at stage 0 (#2023 item 18) | 10.4, 17.3 |
 | R1199 | a direct call of a closure bound by `let` that fails is a fallible call: `?`, `else`, `else e -> h`, `try` and a `Result` binding apply with the injection and `From` rules of a named `fail`, a bare call is E315; R1173 is the same rule seen from the higher-order call (RFC 0109 D1, D3, #2067 item 3) | 4.6, 14.1 |
 | R1200 | the failure of a closure value is the `fail` written on the closure, else the members its `?` and `fail` raise, fixed at the closure and never taken from the caller (RFC 0109 D2, #2067 item 1) | 4.6 |
 

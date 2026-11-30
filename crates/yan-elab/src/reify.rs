@@ -112,6 +112,36 @@ pub(crate) fn reachable(
     ix.into_iter().map(|i| m.items[i].clone()).collect()
 }
 
+/// Adds to `out`, the items a run reaches, the impls of `m` that connect them.
+pub(crate) fn add_impl_headers(m: &j::Module, out: &mut Vec<j::Item>) {
+    // `impl` items carry no name to reach them by. An impl of a reached trait for a reached
+    // type is kept as its header, so `meta.implements` can answer; its methods run nowhere.
+    let reached: HashSet<String> = out.iter().map(|i| i.kind.name().to_owned()).collect();
+    let stubs: Vec<j::Item> = m
+        .items
+        .iter()
+        .filter_map(|it| {
+            let j::ItemKind::Impl(i) = &it.kind else {
+                return None;
+            };
+            let head = |t: &j::Type| match t {
+                j::Type::Named { path, .. } => path.last().is_some_and(|n| reached.contains(n)),
+                _ => false,
+            };
+            let kept = i.trait_.last().is_some_and(|n| reached.contains(n)) && head(&i.for_ty);
+            kept.then(|| j::Item {
+                kind: j::ItemKind::Impl(j::Impl {
+                    fns: Vec::new(),
+                    subs: Vec::new(),
+                    ..i.clone()
+                }),
+                ..it.clone()
+            })
+        })
+        .collect();
+    out.extend(stubs);
+}
+
 fn is_pending(it: &j::Item) -> bool {
     matches!(&it.kind, j::ItemKind::Type(j::TypeDef { rhs: j::TypeRhs::Alias(ts), .. })
         if matches!(ts.as_slice(), [j::Type::Call { .. }]))
