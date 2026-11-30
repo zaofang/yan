@@ -2683,11 +2683,11 @@ topic = "an inout argument `&x.f` of a `packed(n)` field whose alignment exceeds
 sections = "5.2"
 
 [[entry]]
-rows = "R1210"
+rows = "R1215"
 topic = "`@layout` arguments naming two bases, a modifier on `transparent` or `bits`, both `packed` and `align`, a non-power-of-two n, `transparent` without exactly one non-zero-size field, or a tag on a record are E918 (RFC 0083 D5, L1)"
 sections = "5.2"
 
 [[entry]]
-rows = "R1211"
+rows = "R1216"
 topic = "`info(t).layout` of a record or sum of fixed layout is its `Layout`, with `offsets` in declaration order (empty for a sum), the values `core.mem` gives (RFC 0083 D3, L1)"
 sections = "17.3"

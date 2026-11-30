@@ -35,7 +35,7 @@ C bitfields are reached only through generated accessors (section 12.3).
 
 **Packed fields (R1209, D5).** An inout argument `&x.f`, where `f` is a field of a `packed(n)` type and the field's alignment exceeds n, is E917: an inout place assumes its type's alignment. Copy the field out, update the copy and store it back.
 
-**Layout arguments (R1210, D5).** `@layout` arguments that name two of `ordered`, `c`, `transparent` and `bits`, give `packed` or `align` to `transparent` or `bits`, give both `packed` and `align`, give an n that is not a power of two, put `transparent` on a type without exactly one non-zero-size field, or give a record a tag, are E918.
+**Layout arguments (R1215, D5).** `@layout` arguments that name two of `ordered`, `c`, `transparent` and `bits`, give `packed` or `align` to `transparent` or `bits`, give both `packed` and `align`, give an n that is not a power of two, put `transparent` on a type without exactly one non-zero-size field, or give a record a tag, are E918.
 
 ### 5.3 Ownership passes
 

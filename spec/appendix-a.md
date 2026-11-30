@@ -543,8 +543,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1207 | `@layout(ordered)` places fields in declaration order; on a sum, the smallest unsigned tag (or `ordered(tag: uN)`) then the variants overlaid, `c` with a `u32` tag; `packed(n)` caps alignment, `align(n)` raises it, either alone implies `ordered`; `transparent` is its one non-zero-size field (RFC 0083 D5, L1) | 5.2 |
 | R1208 | a field of a fixed layout whose type has default layout or none (capability, closure, view, `str`, unmarked record) is E916 (RFC 0083 D5, L1) | 5.2 |
 | R1209 | an inout argument `&x.f` of a `packed(n)` field whose alignment exceeds n is E917 (RFC 0083 D5, L1) | 5.2 |
-| R1210 | `@layout` arguments naming two bases, a modifier on `transparent` or `bits`, both `packed` and `align`, a non-power-of-two n, `transparent` without exactly one non-zero-size field, or a tag on a record are E918 (RFC 0083 D5, L1) | 5.2 |
-| R1211 | `info(t).layout` of a record or sum of fixed layout is its `Layout`, with `offsets` in declaration order (empty for a sum), the values `core.mem` gives (RFC 0083 D3, L1) | 17.3 |
+| R1215 | `@layout` arguments naming two bases, a modifier on `transparent` or `bits`, both `packed` and `align`, a non-power-of-two n, `transparent` without exactly one non-zero-size field, or a tag on a record are E918 (RFC 0083 D5, L1) | 5.2 |
+| R1216 | `info(t).layout` of a record or sum of fixed layout is its `Layout`, with `offsets` in declaration order (empty for a sum), the values `core.mem` gives (RFC 0083 D3, L1) | 17.3 |
 
 <!-- /rows -->
 

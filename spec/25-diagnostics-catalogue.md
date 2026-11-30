@@ -342,7 +342,7 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | E915 | `core.mem` layout query of a capability or `dyn` type (R1205) *new* | 5.2 |
 | E916 | field of a fixed layout whose type has default layout or none (R1208) *new* | 5.2 |
 | E917 | inout argument of a `packed` field the packing under-aligns (R1209) *new* | 5.2 |
-| E918 | `@layout` arguments that name no layout (R1210) *new* | 5.2 |
+| E918 | `@layout` arguments that name no layout (R1215) *new* | 5.2 |
 
 ### 25.12 Patches, notes, internal errors and panics
 
