@@ -114,7 +114,7 @@ pub fn lower_in(
     let module = h::Module {
         header: Vec::new(),
         attrs: m.attrs.iter().map(|a| l.attr(a)).collect::<R<_>>()?,
-        doc: None,
+        doc: m.doc.clone().or_else(|| l.module_doc(m)),
         items,
         reexports,
     };
@@ -300,7 +300,7 @@ impl Lower<'_> {
     fn use_alias(&mut self, u: &UseDecl, pkg: Option<&PackageCtx>, at: Span) -> R<()> {
         if !u.relative && u.path.first().is_some_and(|r| r == "std") {
             let [_, module] = u.path.as_slice() else {
-                return unsupported("`use` of a path that is not `std.<module>`");
+                return unsupported(yan_diag::message("E017.use_path_std", &[]));
             };
             if let Some(alias) = &u.alias {
                 self.aliases.insert(alias.clone(), module.clone());
@@ -308,7 +308,7 @@ impl Lower<'_> {
             return Ok(());
         }
         let Some(pkg) = pkg else {
-            return unsupported("`use` of a path that is not `std.<module>`");
+            return unsupported(yan_diag::message("E017.use_path_std", &[]));
         };
         let mut path: Vec<String> = if u.relative {
             pkg.dir.to_vec()
@@ -321,9 +321,7 @@ impl Lower<'_> {
             .iter()
             .any(|m| m.split('.').next() == Some(&path[0]));
         if !own_root {
-            return unsupported(
-                "`use` of a path that is not `std.<module>` or a module of this package",
-            );
+            return unsupported(yan_diag::message("E017.use_path_std_2", &[]));
         }
         if !pkg.modules.contains(&path.join(".")) {
             let msg = yan_diag::message("E200.use", &[("path", &path.join("."))]);
@@ -348,7 +346,7 @@ impl Lower<'_> {
         at: Span,
     ) -> R<Option<h::Reexport>> {
         let Some(pkg) = pkg else {
-            return unsupported("`pub use` outside a package");
+            return unsupported(yan_diag::message("E017.pub_use_outside", &[]));
         };
         let mut path: Vec<String> = if u.relative {
             pkg.dir.to_vec()
@@ -397,6 +395,26 @@ impl Lower<'_> {
         let quote = line.get(lo..hi).unwrap_or("");
         self.diags
             .push(Diagnostic::error(code, self.file, span, quote, msg));
+    }
+
+    /// The module's doc (13.1): the first run of `---` lines before the module's attributes and
+    /// items, unless it ends directly above the first item, whose doc it then is.
+    fn module_doc(&self, m: &Module) -> Option<String> {
+        let first = m.items.first().map(|i| i.span.line);
+        let bound = m.attrs.iter().map(|a| a.span.line).chain(first).min();
+        let start = *self
+            .docs
+            .keys()
+            .filter(|&&l| bound.is_none_or(|b| l < b))
+            .min()?;
+        let mut end = start;
+        while self.docs.contains_key(&(end + 1)) {
+            end += 1;
+        }
+        if first == Some(end + 1) {
+            return None;
+        }
+        self.doc_above(end + 1)
     }
 
     /// The consecutive `---` lines that end on the line before `line`.
@@ -493,9 +511,7 @@ impl Lower<'_> {
                             .iter()
                             .any(|a| !matches!(a.name.as_str(), "access" | "stack"))
                     {
-                        return unsupported(
-                            "attributes other than `@access`, `@stack` and `from` on extern items",
-                        );
+                        return unsupported(yan_diag::message("E017.attributes_other_than_2", &[]));
                     }
                     let mut ps = Vec::new();
                     let mut variadic = false;
@@ -536,7 +552,7 @@ impl Lower<'_> {
                     ..
                 } => {
                     if !attrs.is_empty() {
-                        return unsupported("attributes on extern items");
+                        return unsupported(yan_diag::message("E017.attributes_extern_items", &[]));
                     }
                     h::XItem::Static {
                         safe: *safe,
@@ -631,7 +647,7 @@ impl Lower<'_> {
                         .iter()
                         .any(|i| !matches!(&i.kind, ItemKind::Fn(f) if f.kind == FnKind::Plain))
                     {
-                        return unsupported("a `derived` item that is not a plain function");
+                        return unsupported(yan_diag::message("E017.derived_item_plain", &[]));
                     }
                     Some(self.impl_fns(items, FnKind::Plain)?)
                 }
@@ -674,10 +690,10 @@ impl Lower<'_> {
         let mut fns = Vec::new();
         for it in items {
             let ItemKind::Fn(f) = &it.kind else {
-                return unsupported("this impl item");
+                return unsupported(yan_diag::message("E017.impl_item", &[]));
             };
             if !matches!(f.kind, FnKind::Plain | FnKind::Sub) {
-                return unsupported("generators in an impl");
+                return unsupported(yan_diag::message("E017.generators_impl", &[]));
             }
             if f.kind != want {
                 continue;
@@ -796,7 +812,7 @@ impl Lower<'_> {
                 }
                 Ok(out)
             }
-            _ => unsupported("this failure type"),
+            _ => unsupported(yan_diag::message("E017.failure_type", &[])),
         }
     }
 
@@ -853,7 +869,9 @@ impl Lower<'_> {
                     })
                     .collect(),
             },
-            TypeKind::Union(_) => return unsupported("union types outside `fail` and aliases"),
+            TypeKind::Union(_) => {
+                return unsupported(yan_diag::message("E017.union_types_outside", &[]));
+            }
             TypeKind::Dyn { name, args } => h::Type::Dyn {
                 path: vec![name.clone()],
                 args: args
@@ -864,7 +882,9 @@ impl Lower<'_> {
             TypeKind::Ptr(t) => named(&["Ptr"], vec![h::TArg::Type(self.ty(t)?)]),
             TypeKind::Ref(t) => named(&["Ref"], vec![h::TArg::Type(self.ty(t)?)]),
             TypeKind::Vec { .. } => return unsupported("Vec types"),
-            TypeKind::Record(_) => return unsupported("anonymous record types"),
+            TypeKind::Record(_) => {
+                return unsupported(yan_diag::message("E017.anonymous_record_types", &[]));
+            }
             TypeKind::Call { path, args } => h::Type::Call {
                 path: path.clone(),
                 args: self.args(args)?,
@@ -1052,7 +1072,9 @@ impl Lower<'_> {
                     with: Vec::new(),
                 },
                 ContractKind::Decreases => h::Contract::Decreases(e),
-                ContractKind::Invariant => return unsupported("`invariant` outside a loop"),
+                ContractKind::Invariant => {
+                    return unsupported(yan_diag::message("E017.invariant_outside_loop", &[]));
+                }
                 ContractKind::CostSteps => {
                     // The `alloc` bound of the same line joins its `steps` bound.
                     let alloc = match cs.get(i) {
@@ -1274,7 +1296,9 @@ impl Lower<'_> {
                     );
                     assign(n, whole);
                 }
-                SPat::Pat(_) => return unsupported("a nested pattern inside a slice pattern"),
+                SPat::Pat(_) => {
+                    return unsupported(yan_diag::message("E017.nested_pattern_inside", &[]));
+                }
             }
         }
         Ok((check, binds))
@@ -1405,7 +1429,9 @@ impl Lower<'_> {
         use h::StmtKind as K;
         let kind = match &s.kind {
             StmtKind::Expr(e) => match &e.kind {
-                ExprKind::ParFor { .. } => return unsupported("`par for` statements"),
+                ExprKind::ParFor { .. } => {
+                    return unsupported(yan_diag::message("E017.par_statements", &[]));
+                }
                 ExprKind::Asm { template, args } => K::Asm {
                     template: template.clone(),
                     args: args
@@ -1448,7 +1474,7 @@ impl Lower<'_> {
                         body,
                     } => self.par_comp(*concurrent, p, iter, body, value.span)?,
                     ExprKind::Block(_) | ExprKind::ParFor { .. } => {
-                        return unsupported("block and `par for` values");
+                        return unsupported(yan_diag::message("E017.block_par_values", &[]));
                     }
                     _ => self.expr(value)?,
                 };
@@ -1587,7 +1613,7 @@ impl Lower<'_> {
                         value,
                     } => {
                         if !COMPILE_TIME_CAPS.contains(&name.as_str()) {
-                            return unsupported("`with name = dyn e`");
+                            return unsupported(yan_diag::message("E017.name_dyn_e", &[]));
                         }
                         let msg = yan_diag::message("E307", &[("name", name)]);
                         self.err("E307", *at, &msg);
@@ -1638,7 +1664,9 @@ impl Lower<'_> {
                 iter: self.expr(iter)?,
                 body: self.stmts(body)?,
             },
-            StmtKind::StageFor { .. } => return unsupported("`#for` over a pattern"),
+            StmtKind::StageFor { .. } => {
+                return unsupported(yan_diag::message("E017.over_pattern", &[]));
+            }
         };
         Ok(stmt(kind, s.span))
     }
@@ -1654,10 +1682,10 @@ impl Lower<'_> {
         body: &[Stmt],
     ) -> R<h::StmtKind> {
         let (PatKind::Bind(x), ExprKind::Name(xs)) = (&pattern.kind, &iter.kind) else {
-            return unsupported("`for var` over anything but a named list");
+            return unsupported(yan_diag::message("E017.var_over_anything", &[]));
         };
         if continues(body) {
-            return unsupported("`continue` in a `for var` body");
+            return unsupported(yan_diag::message("E017.continue_var_body", &[]));
         }
         let mut used = Names::new();
         body.iter()
@@ -1739,10 +1767,10 @@ impl Lower<'_> {
                 _ => None,
             };
             let Some((x, at)) = unwrapped else {
-                return unsupported("let-else with a pattern other than `Some(x)` or `Ok(x)`");
+                return unsupported(yan_diag::message("E017.let_else_pattern", &[]));
             };
             if !matches!(fb.as_ref(), Fallback::Diverge(_) | Fallback::Block(None, _)) {
-                return unsupported("this let-else");
+                return unsupported(yan_diag::message("E017.let_else", &[]));
             }
             let mut value = self.expr(value)?;
             // `let Ok(x) = try f() else d` matches the reified result `else` already handles.
@@ -1774,7 +1802,7 @@ impl Lower<'_> {
                     value: self.expr(value)?,
                 }
             }
-            _ => return unsupported("this pattern binding"),
+            _ => return unsupported(yan_diag::message("E017.pattern_binding", &[])),
         })
     }
 
@@ -1793,7 +1821,7 @@ impl Lower<'_> {
             },
         ] = body
         else {
-            return unsupported("a `par for` body of more than one expression");
+            return unsupported(yan_diag::message("E017.par_body_more", &[]));
         };
         Ok(mk(
             h::ExprKind::Comp {
@@ -1819,12 +1847,17 @@ impl Lower<'_> {
                     match &p.kind {
                         PatKind::Bind(n) => out.push(n.clone()),
                         PatKind::Wild => out.push("_".to_owned()),
-                        _ => return unsupported("nested loop patterns"),
+                        _ => {
+                            return unsupported(yan_diag::message(
+                                "E017.nested_loop_patterns",
+                                &[],
+                            ));
+                        }
                     }
                 }
                 Ok(out)
             }
-            _ => unsupported("this loop pattern"),
+            _ => unsupported(yan_diag::message("E017.loop_pattern", &[])),
         }
     }
 
@@ -1886,7 +1919,7 @@ impl Lower<'_> {
             }
             PatKind::As(p, n) => h::Pat::As(Box::new(self.pattern(p)?), n.clone()),
             PatKind::Range { .. } | PatKind::Slice(_) | PatKind::Or(_) => {
-                return unsupported("or, range and slice patterns below the top of an arm");
+                return unsupported(yan_diag::message("E017.range_slice_patterns", &[]));
             }
         })
     }
@@ -1942,7 +1975,7 @@ impl Lower<'_> {
             ));
         }
         if matches!(s.kind, StrKind::Bytes | StrKind::C) {
-            return unsupported("interpolated byte and C strings");
+            return unsupported(yan_diag::message("E017.interpolated_byte_c", &[]));
         }
         let mut pieces = Vec::new();
         for p in &s.parts {
@@ -1976,7 +2009,7 @@ impl Lower<'_> {
                 let mut cs = c.chars();
                 match (cs.next(), cs.next()) {
                     (Some(c), None) => K::Lit(h::Lit::Char(c)),
-                    _ => return unsupported("a char literal that is not one character"),
+                    _ => return unsupported(yan_diag::message("E017.char_literal_one", &[])),
                 }
             }
             ExprKind::Bool(v) => K::Lit(h::Lit::Bool(*v)),
@@ -2067,7 +2100,7 @@ impl Lower<'_> {
                     let tuple = mk(K::Tuple(idx), x.span);
                     K::Index(b(self.expr(x)?), b(tuple))
                 }
-                _ => return unsupported("multi-axis, labelled and inclusive indexing"),
+                _ => return unsupported(yan_diag::message("E017.multi_axis_labelled", &[])),
             },
             ExprKind::Question(x) => K::Try(b(self.expr(x)?)),
             ExprKind::Unary(op, x) => {
@@ -2108,7 +2141,7 @@ impl Lower<'_> {
                 )
             }
             ExprKind::Is { .. } => {
-                return unsupported("`is` with a pattern outside `if e is P`");
+                return unsupported(yan_diag::message("E017.pattern_outside_if", &[]));
             }
             ExprKind::If {
                 cond,
@@ -2120,9 +2153,7 @@ impl Lower<'_> {
                 els: b(self.expr(otherwise)?),
             },
             ExprKind::Diverge(_) => {
-                return unsupported(
-                    "a diverging branch outside a statement's whole value (`let`, `return`, assignment or tail)",
-                );
+                return unsupported(yan_diag::message("E017.diverging_branch_outside", &[]));
             }
             ExprKind::Fallback(lhs, fb) => {
                 let lhs = b(self.expr(lhs)?);
@@ -2160,7 +2191,7 @@ impl Lower<'_> {
             }
             ExprKind::Temporal { text, .. } => {
                 let Some((code, msg)) = invalid_temporal(text) else {
-                    return unsupported("date and time literals");
+                    return unsupported(yan_diag::message("E017.date_time_literals", &[]));
                 };
                 self.err(code, e.span, &msg);
                 K::Lit(h::Lit::Int("0".into()))
@@ -2184,7 +2215,7 @@ impl Lower<'_> {
             }
             ExprKind::Reflect(x, f) => K::Reflect(b(self.expr(x)?), f.clone()),
             ExprKind::Block(_) | ExprKind::ParFor { .. } => {
-                return unsupported("block and `par for` values");
+                return unsupported(yan_diag::message("E017.block_par_values", &[]));
             }
         };
         Ok(mk(kind, span))

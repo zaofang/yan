@@ -471,7 +471,7 @@ impl Cx<'_> {
             self.keep(&p.name);
         }
         for p in ps {
-            p.bounds.iter_mut().for_each(|b| self.path(b));
+            p.bounds.iter_mut().for_each(|b| self.named(b));
         }
     }
 

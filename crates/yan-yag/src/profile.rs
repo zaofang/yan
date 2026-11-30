@@ -11,7 +11,10 @@ use crate::ast;
 pub fn violations(m: &Module) -> Vec<(Span, String)> {
     let mut out = Vec::new();
     if !m.attrs.is_empty() {
-        out.push((Span::default(), "a module decorator is not data".into()));
+        out.push((
+            Span::default(),
+            yan_diag::message("E144.module_decorator_data", &[]),
+        ));
     }
     for it in &m.items {
         match &it.kind {
@@ -20,13 +23,11 @@ pub fn violations(m: &Module) -> Vec<(Span, String)> {
             {
                 value_in(value, &mut out)
             }
-            ItemKind::Const { .. } => {
-                out.push((it.span, "a data constant has no decorator or `pub`".into()))
-            }
-            _ => out.push((
+            ItemKind::Const { .. } => out.push((
                 it.span,
-                "only `NAME: Type = value` constants are data".into(),
+                yan_diag::message("E144.data_constant_decorator", &[]),
             )),
+            _ => out.push((it.span, yan_diag::message("E144.name_type_value", &[]))),
         }
     }
     out
@@ -49,19 +50,22 @@ fn value_in(e: &Expr, out: &mut Vec<(Span, String)>) {
             for a in args {
                 match (&a.name, &a.kind) {
                     (Some(_), ArgKind::Expr(x)) => value_in(x, out),
-                    _ => out.push((a.span, "a constructor argument must be named".into())),
+                    _ => out.push((
+                        a.span,
+                        yan_diag::message("E144.constructor_argument_named", &[]),
+                    )),
                 }
             }
         }
-        ExprKind::Call(..) => out.push((e.span, "a call is not data".into())),
+        ExprKind::Call(..) => out.push((e.span, yan_diag::message("E144.call_data", &[]))),
         ExprKind::Binary(..) | ExprKind::Unary(..) | ExprKind::Not(_) | ExprKind::Compare(..) => {
-            out.push((e.span, "an operator is not data".into()))
+            out.push((e.span, yan_diag::message("E144.operator_data", &[])))
         }
         ExprKind::Name(n) => out.push((
             e.span,
-            format!("`{n}` refers to a name; data holds literals only"),
+            yan_diag::message("E144.refers_name_data", &[("n", &n.to_string())]),
         )),
-        _ => out.push((e.span, "this expression is not a literal".into())),
+        _ => out.push((e.span, yan_diag::message("E144.expression_literal", &[]))),
     }
 }
 

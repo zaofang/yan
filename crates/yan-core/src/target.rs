@@ -23,9 +23,12 @@ impl Target {
     pub fn parse(src: &str) -> Result<Target, String> {
         let t: Target = toml::from_str(src).map_err(|e| format!("target description: {e}"))?;
         if t.endian != "little" {
-            return Err(format!(
-                "target `{}` is {}-endian; Yan 0.1.0 targets are little-endian",
-                t.name, t.endian
+            return Err(yan_diag::message(
+                "target.not_little_endian",
+                &[
+                    ("name", &t.name.to_string()),
+                    ("endian", &t.endian.to_string()),
+                ],
             ));
         }
         Ok(t)

@@ -369,10 +369,7 @@ pub(crate) fn walk<'e>(e: &'e j::Expr, f: &mut impl FnMut(&'e j::Expr)) {
 }
 
 fn temporary_receiver(what: &str) -> String {
-    format!(
-        "{what} changes its receiver, but the receiver is a temporary that is dropped after \
-         the call; bind it to a local first"
-    )
+    yan_diag::message("E403.temporary_receiver", &[("what", what)])
 }
 
 fn root(e: &j::Expr) -> Option<&str> {
@@ -787,7 +784,7 @@ fn tparams(sig: &Sig) -> Vec<y::TParam> {
             comptime: false,
             name: n.clone(),
             kind: y::Kind::Type,
-            bounds: bs.iter().map(|b| vec![b.clone()]).collect(),
+            bounds: bs.iter().map(crate::tybounds::Bound::core).collect(),
         })
         .collect()
 }

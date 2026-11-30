@@ -214,7 +214,7 @@ impl V {
         let end = b.stmts.last().map(|s| s.span).unwrap_or_default();
         if self.st.is_some() {
             let top = self.scopes.len() - 1;
-            self.require_gone((top, 0), end, "at the end of its scope");
+            self.require_gone((top, 0), end, &yan_diag::message("post.end_scope", &[]));
         }
         for l in self.scopes.pop().unwrap_or_default() {
             if let Some(st) = &mut self.st {
@@ -395,7 +395,7 @@ impl V {
             }
         }
         let saved = self.st.replace(st);
-        self.require_gone((0, 0), at, "on the failing edge of `?`");
+        self.require_gone((0, 0), at, &yan_diag::message("post.failing_edge", &[]));
         self.st = saved;
     }
 
@@ -621,7 +621,11 @@ impl V {
                 if self.st.is_some() {
                     let lp = self.restrict(&entry);
                     self.st = Some(lp);
-                    self.same(&entry, at, "the next loop iteration");
+                    self.same(
+                        &entry,
+                        at,
+                        &yan_diag::message("post.next_loop_iteration", &[]),
+                    );
                 }
                 let lp = self.loops.pop().expect("pushed above");
                 self.st = lp.brk;
@@ -631,7 +635,7 @@ impl V {
                 self.block(body, &[]);
                 if self.st.is_some() {
                     self.st = Some(self.restrict(&entry));
-                    self.same(&entry, at, "the next iteration");
+                    self.same(&entry, at, &yan_diag::message("post.next_iteration", &[]));
                 }
                 self.st = Some(entry);
             }
@@ -647,15 +651,19 @@ impl V {
                 };
                 self.consume(&s.kind, next, at, true);
                 let (pos, entry) = (self.loops[i].pos, self.loops[i].entry.clone());
-                self.require_gone(pos, at, "before leaving the loop body");
+                self.require_gone(pos, at, &yan_diag::message("post.before_leaving_loop", &[]));
                 self.st = Some(self.restrict(&entry));
                 if matches!(s.kind, StmtKind::Break { .. }) {
                     match self.loops[i].brk.clone() {
                         None => self.loops[i].brk = self.st.clone(),
-                        Some(t) => self.same(&t, at, "the other `break`s"),
+                        Some(t) => self.same(&t, at, &yan_diag::message("post.other_breaks", &[])),
                     }
                 } else {
-                    self.same(&entry, at, "the next loop iteration");
+                    self.same(
+                        &entry,
+                        at,
+                        &yan_diag::message("post.next_loop_iteration", &[]),
+                    );
                 }
                 self.st = None;
             }
@@ -663,11 +671,11 @@ impl V {
             StmtKind::Jump { name, .. } => {
                 self.consume(&s.kind, next, at, true);
                 if let Some(jp) = self.jps.get(name).cloned() {
-                    self.require_gone(jp.pos, at, "before the jump");
+                    self.require_gone(jp.pos, at, &yan_diag::message("post.before_jump", &[]));
                     match jp.entry {
                         Some(want) => {
                             self.st = Some(self.restrict(&want));
-                            self.same(&want, at, "the join point");
+                            self.same(&want, at, &yan_diag::message("post.join_point", &[]));
                         }
                         None => {
                             let entry = self.restrict(&jp.decl);
@@ -679,7 +687,11 @@ impl V {
             }
             StmtKind::Ret(_) | StmtKind::Fail(_) | StmtKind::Become(_) => {
                 self.consume(&s.kind, next, at, true);
-                self.require_gone((0, 0), at, "before leaving the function");
+                self.require_gone(
+                    (0, 0),
+                    at,
+                    &yan_diag::message("post.before_leaving_function", &[]),
+                );
                 self.st = None;
             }
             StmtKind::Unreachable => self.st = None,
