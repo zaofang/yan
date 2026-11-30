@@ -39,6 +39,7 @@ let status_action: i32 = 2
 null(p: Ptr[c_void]) -> bool = ptr.addr(p) == 0
 
 main() uses io, llvm =
+  -- safety: every handle passed to LLVM is one it returned and has not disposed, and every CStr is a literal (6.8: targets live)
   unsafe
     yl_init_native()
     let c = `LLVMContextCreate`()

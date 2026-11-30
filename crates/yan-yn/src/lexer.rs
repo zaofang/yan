@@ -1057,6 +1057,46 @@ fn layout(raws: Vec<Raw>, file: &str, diags: &mut Vec<Diagnostic>) -> Vec<Token>
     out
 }
 
+/// W865 (R1268): an `unsafe` block or `unsafe impl` needs a `-- safety:` comment, in the run of
+/// comment and attribute lines directly above it or at the end of its own line. `unsafe fn` and
+/// `unsafe trait` state obligations rather than meet them, and `unsafe extern` is audited as FFI.
+fn unjustified_unsafe(file: &str, src: &str, tokens: &[Token], diags: &mut Vec<Diagnostic>) {
+    let lines: Vec<&str> = src.lines().collect();
+    for (i, t) in tokens.iter().enumerate() {
+        if t.tok != Tok::Kw("unsafe") {
+            continue;
+        }
+        let next = tokens.get(i + 1).map(|n| &n.tok);
+        if matches!(next, Some(Tok::Kw("extern" | "trait") | Tok::Name(_))) {
+            continue;
+        }
+        let line = t.span.line as usize - 1;
+        let comment_above = lines[..line]
+            .iter()
+            .rev()
+            .map(|l| l.trim_start())
+            .take_while(|l| l.starts_with("--") || l.starts_with('@'))
+            .any(|l| l.starts_with("-- safety:"));
+        if comment_above || lines.get(line).is_some_and(|l| l.contains(" -- safety:")) {
+            continue;
+        }
+        let what = if next == Some(&Tok::Kw("impl")) {
+            "unsafe impl"
+        } else {
+            "unsafe"
+        };
+        let mut d = Diagnostic::error(
+            "W865",
+            file,
+            t.span,
+            "unsafe",
+            yan_diag::message("W865", &[("what", what)]),
+        );
+        d.severity = yan_diag::Severity::Warning;
+        diags.push(d);
+    }
+}
+
 pub fn lex(file: &str, src: &str) -> (Lexed, Vec<Diagnostic>) {
     let mut lx = Lexer {
         file,
@@ -1090,6 +1130,7 @@ pub fn lex(file: &str, src: &str) -> (Lexed, Vec<Diagnostic>) {
     lx.run();
     let mut diags = lx.diags;
     let tokens = layout(lx.raws, file, &mut diags);
+    unjustified_unsafe(file, src, &tokens, &mut diags);
     (
         Lexed {
             tokens,

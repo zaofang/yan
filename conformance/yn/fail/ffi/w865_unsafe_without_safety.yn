@@ -1,0 +1,29 @@
+-- spec: 6.8, 25
+-- rows: R1268
+-- expect: W865 at 9:3
+
+load(p: Ptr[int]) -> int =
+  var r = 0
+  -- the pointer comes from the caller
+  -- and is read once
+  unsafe
+    r = p.read()
+  r
+
+load_above(p: Ptr[int]) -> int =
+  var r = 0
+  -- safety: the caller passes a pointer to a live int (6.8: targets live)
+  -- and nothing writes it during the read
+  unsafe
+    r = p.read()
+  r
+
+load_trailing(p: Ptr[int]) -> int =
+  var r = 0
+  unsafe  -- safety: the caller passes a pointer to a live int (6.8: targets live)
+    r = p.read()
+  r
+
+unsafe declared(p: Ptr[int]) -> int =
+  pre ptr.addr(p) != 0
+  0
