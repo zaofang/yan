@@ -1,0 +1,41 @@
+-- spec: 10.2, 25
+-- rows: R1216
+-- note: a written impl defines each method without a default and each associated type once and nothing the trait does not declare, and each definition has the trait's signature, the `uses` clause included; each breach is E298 at the impl or the definition (RFC 0115 D2, D3)
+-- expect: E298 at 22:1
+-- expect: E298 at 27:1
+-- expect: E298 at 37:3
+-- expect: E298 at 39:3
+-- expect: E298 at 40:3
+-- expect: E298 at 41:3
+
+type P = { x: int }
+type Q = { x: int }
+type R = { x: int }
+
+trait Area
+  type Unit
+  area(self) -> int
+  scale(self, by: int) -> int
+  twice(self) -> int = 1
+  note(self) -> int uses io
+
+impl Area for P
+  type Unit = int
+  area(self) -> int = 1
+  note(self) -> int uses io = 1
+
+impl Area for Q
+  type Unit = int
+  type Other = int
+  area(self) -> int = 1
+  scale(self, by: int) -> int = by
+  note(self) -> int uses io = 1
+
+impl Area for R
+  type Unit = int
+  area(self) -> int = 1
+  area(self) -> int = 2
+  scale(self, by: int) -> int = by
+  extra(self) -> int = 1
+  twice(self, k: int) -> int = k
+  note(self) -> int = 1

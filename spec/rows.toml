@@ -2713,6 +2713,16 @@ topic = "the std trait `Ord` has the supertrait `Eq`, as a declared trait lists 
 sections = "10.2"
 
 [[entry]]
+rows = "R1215"
+topic = "an impl of a trait, written or derived, has the trait's methods: its own definitions and the trait's default for each method it leaves out, specialized with `Self` bound to the for-type (RFC 0115 D1)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1216"
+topic = "a written impl defines every method without a default once, defines no name the trait does not declare and fixes every associated type once, and each definition has the trait's signature with the for-type and the impl's associated types substituted; a breach is E298 at the impl (RFC 0115 D2, D3)"
+sections = "10.2, 25"
+
+[[entry]]
 rows = "R1218"
 topic = "`core.mem` `size_of`, `align_of` and `offset_of(t, field: str)` are stage-0 functions folded before any backend, legal for a portable or target type, for a default-layout type only in an `ffi` module or std (E914), never for a capability or `dyn` type (E915); `offset_of` of a non-field is E203 (RFC 0083 D1, D3, L1)"
 sections = "5.2"

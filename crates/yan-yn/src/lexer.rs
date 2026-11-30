@@ -244,12 +244,7 @@ impl<'a> Lexer<'a> {
                         if !tab_reported {
                             tab_reported = true;
                             let span = self.span_from(start);
-                            self.error(
-                                "E133",
-                                span,
-                                "\t",
-                                "tab in indentation; indent with 2 spaces",
-                            );
+                            self.error("E133", span, "\t", yan_diag::message("E133", &[]));
                         }
                     }
                 }
@@ -263,7 +258,12 @@ impl<'a> Lexer<'a> {
         }
         for (open, span) in std::mem::take(&mut self.brackets) {
             if open != 'v' {
-                self.error("E102", span, &open.to_string(), "unclosed bracket");
+                self.error(
+                    "E102",
+                    span,
+                    &open.to_string(),
+                    yan_diag::message("E102.bracket", &[]),
+                );
             }
         }
     }
@@ -281,12 +281,7 @@ impl<'a> Lexer<'a> {
                 end_col: start.1 + 2,
                 ..self.span_from(start)
             };
-            self.error(
-                "E132",
-                span,
-                "--",
-                "`--` starts a comment only when a space follows it",
-            );
+            self.error("E132", span, "--", yan_diag::message("E132", &[]));
         }
         while let Some(c) = self.peek() {
             if c == '\n' {
@@ -300,7 +295,7 @@ impl<'a> Lexer<'a> {
                     "E105",
                     span,
                     &format!("{:?}", c),
-                    "forbidden invisible or bidirectional character",
+                    yan_diag::message("E105.invisible", &[]),
                 );
             }
         }
@@ -354,7 +349,12 @@ impl<'a> Lexer<'a> {
                 return self.push(Tok::Name(name), start, lo, bol);
             }
             let span = self.span_from(start);
-            return self.error("E102", span, "`", "unclosed quoted name");
+            return self.error(
+                "E102",
+                span,
+                "`",
+                yan_diag::message("E102.quoted_name", &[]),
+            );
         }
         if !c.is_ascii() {
             self.bump();
@@ -365,14 +365,14 @@ impl<'a> Lexer<'a> {
                     "E105",
                     span,
                     &format!("{c:?}"),
-                    "forbidden invisible or bidirectional character",
+                    yan_diag::message("E105.invisible", &[]),
                 );
             } else {
                 self.error(
                     "E100",
                     span,
                     &quote,
-                    "non-ASCII character outside a string or comment",
+                    yan_diag::message("E100.non_ascii", &[]),
                 );
             }
             return;
@@ -380,7 +380,12 @@ impl<'a> Lexer<'a> {
         let Some(&p) = PUNCTS.iter().find(|p| self.rest().starts_with(**p)) else {
             self.bump();
             let span = self.span_from(start);
-            return self.error("E100", span, &c.to_string(), "unexpected character");
+            return self.error(
+                "E100",
+                span,
+                &c.to_string(),
+                yan_diag::message("E100.character", &[]),
+            );
         };
         let grid = self.in_grid();
         let spaced = self.space_before(lo);
@@ -406,7 +411,7 @@ impl<'a> Lexer<'a> {
                     }
                     _ => {
                         let span = self.span_from(start);
-                        self.error("E100", span, p, "unmatched closing bracket");
+                        self.error("E100", span, p, yan_diag::message("E100.closing", &[]));
                         return;
                     }
                 }
@@ -456,9 +461,9 @@ impl<'a> Lexer<'a> {
             });
             if doubled || text.contains('_') {
                 let (code, msg) = if doubled {
-                    ("E112", "type names have no two consecutive capitals")
+                    ("E112", yan_diag::message("E112", &[]))
                 } else {
-                    ("E110", "type names are PascalCase without underscores")
+                    ("E110", yan_diag::message("E110.type", &[]))
                 };
                 if self.bad_names.insert(text.to_owned()) {
                     let span = self.span_from(start);
@@ -469,12 +474,7 @@ impl<'a> Lexer<'a> {
         } else {
             if !value_name_ok(text) && self.bad_names.insert(text.to_owned()) {
                 let span = self.span_from(start);
-                self.error(
-                    "E110",
-                    span,
-                    text,
-                    "value names are lowercase words joined by single underscores",
-                );
+                self.error("E110", span, text, yan_diag::message("E110.value", &[]));
             }
             Tok::Name(text.to_owned())
         };
@@ -638,7 +638,7 @@ impl<'a> Lexer<'a> {
             match self.peek() {
                 None | Some('\n') => {
                     let span = self.span_from(start);
-                    self.error("E102", span, "c'", "unclosed char literal");
+                    self.error("E102", span, "c'", yan_diag::message("E102.char", &[]));
                     return Tok::Char(out);
                 }
                 Some('\'') => {
@@ -682,12 +682,22 @@ impl<'a> Lexer<'a> {
                     return v;
                 }
                 let span = self.span_from(start);
-                self.error("E100", span, "\\u", "malformed unicode escape");
+                self.error(
+                    "E100",
+                    span,
+                    "\\u",
+                    yan_diag::message("E100.unicode_escape", &[]),
+                );
                 return None;
             }
             _ => {
                 let span = self.span_from(start);
-                self.error("E100", span, &format!("\\{c}"), "unknown escape");
+                self.error(
+                    "E100",
+                    span,
+                    &format!("\\{c}"),
+                    yan_diag::message("E100.escape", &[]),
+                );
                 return None;
             }
         })
@@ -708,7 +718,7 @@ impl<'a> Lexer<'a> {
                     "E102",
                     span,
                     &self.src[lo..self.pos.min(lo + 1)],
-                    "unclosed string",
+                    yan_diag::message("E102.string", &[]),
                 );
                 break;
             };
@@ -720,7 +730,7 @@ impl<'a> Lexer<'a> {
             }
             if c == '\n' && !triple {
                 let span = self.span_from(start);
-                self.error("E102", span, "\"", "unclosed string");
+                self.error("E102", span, "\"", yan_diag::message("E102.string", &[]));
                 break;
             }
             let interp_open = match kind {
@@ -751,7 +761,7 @@ impl<'a> Lexer<'a> {
                     if let Some(e) = self.escape() {
                         if e == '\0' && kind == StrKind::C {
                             let span = self.span_from(at);
-                            self.error("E140", span, "\\0", "interior NUL in a C string");
+                            self.error("E140", span, "\\0", yan_diag::message("E140", &[]));
                         }
                         text.push(e);
                     }
@@ -794,20 +804,14 @@ impl<'a> Lexer<'a> {
             end_line: line,
             end_col: col + old.len() as u32,
         };
-        let mut d = Diagnostic::error(
-            "W854",
-            self.file,
-            span,
-            old,
-            "Yan prints `${...}` literally; interpolate with `\\(...)`",
-        )
-        .with_fix(
-            yan_diag::Applicability::Auto,
-            "interpolate",
-            span,
-            old,
-            &format!("\\({inner})"),
-        );
+        let mut d = Diagnostic::error("W854", self.file, span, old, yan_diag::message("W854", &[]))
+            .with_fix(
+                yan_diag::Applicability::Auto,
+                "interpolate",
+                span,
+                old,
+                &format!("\\({inner})"),
+            );
         d.severity = yan_diag::Severity::Warning;
         self.diags.push(d);
     }
@@ -829,7 +833,12 @@ impl<'a> Lexer<'a> {
             match self.peek() {
                 None | Some('\n') => {
                     let span = self.span_from(start);
-                    self.error("E102", span, "\\(", "unclosed interpolation");
+                    self.error(
+                        "E102",
+                        span,
+                        "\\(",
+                        yan_diag::message("E102.interpolation", &[]),
+                    );
                     return LexPart::Text(String::new());
                 }
                 Some('"') => {
@@ -1015,9 +1024,13 @@ fn layout(raws: Vec<Raw>, file: &str, diags: &mut Vec<Diagnostic>) -> Vec<Token>
                         file,
                         tok.span,
                         "",
-                        format!(
-                            "indent of {ind} matches no enclosing block; use {outer} to close \
-                             the inner block or {inner} to stay in it"
+                        yan_diag::message(
+                            "E100.indent",
+                            &[
+                                ("indent", &ind.to_string()),
+                                ("outer", &outer.to_string()),
+                                ("inner", &inner.to_string()),
+                            ],
                         ),
                     ));
                     stack.push(ind);
@@ -1065,7 +1078,12 @@ pub fn lex(file: &str, src: &str) -> (Lexed, Vec<Diagnostic>) {
             end_line: 1,
             end_col: 4,
         };
-        lx.error("E105", span, "\\u{feff}", "byte order mark; run yan fmt");
+        lx.error(
+            "E105",
+            span,
+            "\\u{feff}",
+            yan_diag::message("E105.bom", &[]),
+        );
         lx.pos = 3;
         lx.col = 4;
     }

@@ -10,6 +10,7 @@ fn main() {
         let value = value
             .as_str()
             .unwrap_or_else(|| panic!("{key}: template must be a string"));
+        check_braces(key, value);
         writeln!(out, "        {key:?} => Some({value:?}),").unwrap();
     }
     out.push_str("        _ => None,\n    }\n}\n");
@@ -18,4 +19,26 @@ fn main() {
         out,
     )
     .unwrap();
+}
+
+/// Every `{` opens a `{name}` placeholder or is doubled; every `}` closes one or is doubled.
+fn check_braces(key: &str, template: &str) {
+    let mut rest = template;
+    while let Some(i) = rest.find(['{', '}']) {
+        let tail = &rest[i..];
+        if tail.starts_with("{{") || tail.starts_with("}}") {
+            rest = &tail[2..];
+            continue;
+        }
+        let close = tail
+            .find('}')
+            .filter(|_| tail.starts_with('{'))
+            .unwrap_or_else(|| panic!("{key}: unbalanced brace"));
+        let name = &tail[1..close];
+        assert!(
+            !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_'),
+            "{key}: placeholder `{{{name}}}` is not a lowercase name"
+        );
+        rest = &tail[close + 1..];
+    }
 }

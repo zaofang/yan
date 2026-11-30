@@ -26,7 +26,7 @@ pub fn export_collisions(db: &dyn Db, file: SourceFile) -> Vec<Diagnostic> {
                     &f.path(db).display().to_string(),
                     span,
                     &name,
-                    format!("export name `{sym}` is already exported by {other}"),
+                    yan_diag::message("E909", &[("symbol", &sym), ("other", other)]),
                 )),
                 _ => {
                     first

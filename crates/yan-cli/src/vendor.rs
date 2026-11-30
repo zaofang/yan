@@ -45,9 +45,12 @@ pub fn approve(root: &Path, spec: &str) -> Result<String, Failure> {
         .map(|i| (&spec[..i], &spec[i + 1..]))
         .ok_or_else(|| Failure::Msg(format!("`{spec}` is not `@org/name@x.y.z`")))?;
     let index = Registries::load(root)?.index(name)?;
-    let info = index
-        .info(name, version)?
-        .ok_or_else(|| fail("E003", format!("`{name}` {version} is not in the index")))?;
+    let info = index.info(name, version)?.ok_or_else(|| {
+        fail(
+            "E003",
+            yan_diag::message("E003.index", &[("name", name), ("version", version)]),
+        )
+    })?;
     let record = serde_json::json!({
         "package": name,
         "version": version,
@@ -100,10 +103,13 @@ fn prune(dir: &Path, keep: &HashSet<String>, out: &mut Vec<String>) {
 /// `yan.lock` references, each digest verified while copying; deterministic and idempotent.
 pub fn vendor(root: &Path) -> Result<Vec<String>, Failure> {
     let text = std::fs::read_to_string(root.join("yan.lock"))
-        .map_err(|_| fail("E020", "`yan.lock` is missing; run `yan lock`".into()))?;
-    let table: toml::Table = text
-        .parse()
-        .map_err(|e| fail("E020", format!("`yan.lock` does not parse: {e}")))?;
+        .map_err(|_| fail("E020", yan_diag::message("E020.lock_missing_run", &[])))?;
+    let table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
+        fail(
+            "E020",
+            yan_diag::message("E020.lock_parse", &[("error", &e.to_string())]),
+        )
+    })?;
     let records = table
         .get("package")
         .and_then(toml::Value::as_array)
@@ -130,13 +136,19 @@ pub fn vendor(root: &Path) -> Result<Vec<String>, Failure> {
                     .ok_or_else(|| {
                         fail(
                             "E020",
-                            format!("no archive for `{name}` {version} in any store or its index"),
+                            yan_diag::message(
+                                "E020.no_archive",
+                                &[("name", name), ("version", version)],
+                            ),
                         )
                     })?;
                 if store::sha256(&bytes) != hex {
                     return Err(fail(
                         "E020",
-                        format!("the archive of `{name}` {version} does not hash to `{digest}`"),
+                        yan_diag::message(
+                            "E020.archive_hash",
+                            &[("name", name), ("version", version), ("digest", digest)],
+                        ),
                     )
                     .into());
                 }
@@ -165,7 +177,7 @@ pub fn vendor(root: &Path) -> Result<Vec<String>, Failure> {
             let Some(body) = found.filter(|body| store::sha256(body) == b) else {
                 return Err(fail(
                     "E020",
-                    format!("approval bundle `sha256:{b}` of `{name}` is missing or corrupt"),
+                    yan_diag::message("E020.bundle", &[("bundle", b), ("name", name)]),
                 )
                 .into());
             };
