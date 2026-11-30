@@ -1,5 +1,5 @@
 -- spec: 6.4, 9.1
--- rows: R1266
+-- rows: R1268
 -- note: `main_thread` relaxes only a `par` written in its scope; a `par` in a function called from the scope is checked as anywhere else
 -- expect: E417 at 16:17
 

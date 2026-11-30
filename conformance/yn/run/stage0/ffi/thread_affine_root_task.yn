@@ -1,5 +1,5 @@
 -- spec: 12.1, 9.1
--- rows: R1265
+-- rows: R1267
 -- note: every call through a `@thread_affine` library is made by the root task, which stays on one thread across `par` and `par for`
 -- stdout:
 -- after par True 13

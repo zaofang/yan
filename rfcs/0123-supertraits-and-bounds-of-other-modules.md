@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: none
-- Rows: R1241, R1242 (D1); D2 rows land with its implementation
+- Rows: R1241, R1242 (D1); R1262, R1263 (D2)
 
 ## Summary
 
@@ -29,8 +29,8 @@ Options:
 
 A keeps one grammar for "a trait at arguments" in both places it is written. It depends on bounds with type arguments (`T: From[str]`) and on user-declared generic traits, both refused by the toolchain today (E017), so it is accepted here and implemented with them; until then `trait A: From[int]` stays a syntax error (E100).
 
-- Decision: option A, accepted under the lead's standing acceptance of 2026-11-30 (cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh); implementation deferred, not dropped
-- Row: assigned in the implementing PR
+- Decision: option A, accepted under the lead's standing acceptance of 2026-11-30 (cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh); implemented after RFC 0126
+- Rows: R1262, R1263; implemented in #2257
 
 ## Spec changes
 

@@ -1,5 +1,5 @@
 -- spec: 12.1, 6.4, 9.6
--- rows: R1265
+-- rows: R1267
 -- note: an actor handler runs on the actor's task, so it may not declare the capability of a `@thread_affine` library, which is not Send
 -- expect: E415 at 17:15
 

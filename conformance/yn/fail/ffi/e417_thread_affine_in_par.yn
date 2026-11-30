@@ -1,5 +1,5 @@
 -- spec: 12.1, 6.4
--- rows: R1265
+-- rows: R1267
 -- note: the capability of a `@thread_affine` library is not Sync, so a `par` branch may not use it, through a call or a closure made in the branch
 -- expect: E417 at 17:17
 -- expect: E417 at 20:11

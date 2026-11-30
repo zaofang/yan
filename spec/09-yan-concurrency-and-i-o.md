@@ -9,7 +9,7 @@ There is no language runtime. `par`, `par for` and `par concurrent` lower to cal
 | Handler | Behavior |
 | --- | --- |
 | `sequential` | runs plain par branches to completion in source order on the current thread; runs par concurrent branches and actors cooperatively, switching at blocking operations to the lowest-index runnable task, so it gives concurrent progress deterministically (R390). Tasks are ordered by task path (R398): a par concurrent branch is its parent's path plus its branch index, an actor is its supervisor scope's path plus its spawn index, and a handler runs as its actor's task; the runnable task with the lexicographically lowest path runs next, and under `seeded(seed)` the seeded generator chooses among the runnable tasks (R959) |
-| `main_thread` | as `sequential`, on the process's first thread; bound only as `with sched = main_thread()` in the body of `main`, outside any `par` block, `par for` body or closure, and any other call is E921 (R1266). In a `par` block written in its scope, the capability of a `@thread_affine` library (12.1) is Send and Sync |
+| `main_thread` | as `sequential`, on the process's first thread; bound only as `with sched = main_thread()` in the body of `main`, outside any `par` block, `par for` body or closure, and any other call is E921 (R1268). In a `par` block written in its scope, the capability of a `@thread_affine` library (12.1) is Send and Sync |
 | `seeded(seed)` | deterministic interleavings for tests, uniform or PCT, over baton-passing OS threads |
 | `pool` | fork-join over OS threads, one per core (the hosted default) |
 | `explore(bound)` | exhaustive model checking in the reference interpreter (6.9) |

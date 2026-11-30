@@ -1,5 +1,5 @@
 -- spec: 9.1, 25
--- rows: R1266
+-- rows: R1268
 -- note: `main_thread` is bound only as `with sched = main_thread()` in the body of `main`, outside `par`, `par for` and closures; any other call is E921
 -- expect: E921 at 9:16
 -- expect: E921 at 15:18
