@@ -17091,6 +17091,26 @@
    ]
   },
   {
+   "path": "yn/fail/traits/e424_constant_time_on_sub.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "17.4"
+   ],
+   "rows": [
+    "R1261"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E424",
+     "line": 11,
+     "col": 16
+    }
+   ]
+  },
+  {
    "path": "yn/fail/traits/e900_forbid_on_derived_method.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -17107,6 +17127,26 @@
      "code": "E900",
      "line": 14,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/e900_forbid_on_sub.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.7",
+    "10.2"
+   ],
+   "rows": [
+    "R1260"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E900",
+     "line": 11,
+     "col": 14
     }
    ]
   },
