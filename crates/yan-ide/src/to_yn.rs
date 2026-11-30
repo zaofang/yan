@@ -315,6 +315,7 @@ impl Conv {
             h::ItemKind::Trait(t) => {
                 self.self_ty = Some(h::Type::bare("Self"));
                 let def = TraitDef {
+                    unsafe_: t.unsafe_,
                     name: t.name.clone(),
                     tparams: tparams(&t.tparams)?,
                     supers: t.supers.iter().map(bound).collect::<R<_>>()?,
@@ -326,6 +327,7 @@ impl Conv {
                             let d = self.func(f, FnKind::Plain)?;
                             Ok(TraitMethod {
                                 attrs: decs.iter().map(attr).collect::<R<_>>()?,
+                                unsafe_: d.unsafe_,
                                 sig: d.sig,
                                 default: match d.body {
                                     Body::Block { contracts, stmts }

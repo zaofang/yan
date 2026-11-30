@@ -119,6 +119,11 @@ trait Show[T: Type] {
     derived {}
 }
 
+unsafe trait Sealed {
+    fn tag(let x: i64) -> i64
+    unsafe fn poke(let x: i64) -> i64
+}
+
 unsafe impl Show[i64] for dyn Box[T] {
     type Out = Str
     pub fn show(let x: i64) -> Str {

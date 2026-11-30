@@ -33,6 +33,7 @@ pub(super) fn raise(
         y::ItemKind::Trait(t) => (
             t.vis,
             ItemKind::Trait(Trait {
+                unsafe_: t.is_unsafe,
                 name: last(&t.path),
                 tparams: tparams(&t.tparams)?,
                 supers: t.supers.iter().map(bound).collect::<R<_>>()?,
@@ -43,9 +44,6 @@ pub(super) fn raise(
             }),
         ),
         y::ItemKind::Impl(i) => {
-            if i.is_unsafe {
-                return no("unsafe impls");
-            }
             let args = i
                 .trait_
                 .args
@@ -58,6 +56,7 @@ pub(super) fn raise(
             (
                 Vis::Private,
                 ItemKind::Impl(Impl {
+                    unsafe_: i.is_unsafe,
                     tparams: tparams(&i.tparams)?,
                     trait_: i.trait_.path.clone(),
                     args,
