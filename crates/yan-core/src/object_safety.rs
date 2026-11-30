@@ -54,7 +54,7 @@ fn walk<'a>(
     }
     t.supers
         .iter()
-        .filter_map(|s| get(&s.join(".")))
+        .filter_map(|s| get(&s.path.join(".")))
         .find_map(|s| walk(s, get, seen))
 }
 

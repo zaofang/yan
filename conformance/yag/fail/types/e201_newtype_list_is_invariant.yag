@@ -1,5 +1,5 @@
 # spec: 10.1
-# rows: R1261
+# rows: R1265
 # note: type parameters are invariant: a list of a newtype over int is not a list[int], as an argument or an assignment (RFC 0134 D2)
 # expect: E201 at 16:17
 # expect: E201 at 17:21

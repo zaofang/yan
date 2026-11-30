@@ -639,6 +639,11 @@ impl<'a> Parser<'a> {
             self.bump();
             return Ok(Bound::Nat);
         }
+        self.trait_at()
+    }
+
+    /// A trait at its type arguments, as a bound or a supertrait names it.
+    fn trait_at(&mut self) -> P<Bound> {
         let path = self.tpath()?;
         let args = if self.eat_p("[") {
             self.types_until("]")?
@@ -902,9 +907,9 @@ impl<'a> Parser<'a> {
         };
         let mut supers = Vec::new();
         if self.eat_p(":") {
-            supers.push(self.tpath()?);
+            supers.push(self.trait_at()?);
             while self.eat_p("+") {
-                supers.push(self.tpath()?);
+                supers.push(self.trait_at()?);
             }
         }
         self.open_block()?;
