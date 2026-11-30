@@ -1205,7 +1205,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     .and_then(|[a, b]| Some(vec![self.atom(&a).ok()?, self.atom(&b).ok()?]))
                     .unwrap_or_default();
                 self.code.asserts.push(AssertC {
-                    line: s.span.line,
+                    line: s.span.unlinked().line,
                     sides,
                     vars,
                 });
