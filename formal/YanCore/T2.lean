@@ -2231,4 +2231,171 @@ theorem sim_execPar_ok (_ : YanCore.ExecBlock p st b (.ok () s)) (_ : YanCore.Ex
   obtain ⟨r', h2, hs, hb⟩ := ih2 ρ t io hp hr hc.2
   exact ⟨r', by simp only [Stmt.renBranches]; exact .ok h1 h2, hs.mono hm, hb⟩
 
+/-! ## Function bodies -/
+
+theorem fnClean_parts {f : Fn} (hf : f.clean p = true) :
+    f.requires.all (Rhs.clean p) = true ∧ f.ensures.all (Rhs.clean p) = true ∧
+      Block.clean p f.inouts f.body = true := by
+  simp only [Fn.clean, Bool.and_eq_true] at hf
+  exact ⟨hf.1.1.2, hf.1.2, hf.2⟩
+
+theorem Sim.parts {r r' : Res Unit} (hs : Sim p ρ G r r') :
+    OSigRel r.sig r'.sig ∧ r.st.out = r'.st.out ∧ (OStrong r.sig → Rel p ρ r.st r'.st ∧ Mono p ρ G r'.st) := by
+  obtain ⟨h1, h2⟩ := hs
+  cases r with
+  | ok a s =>
+    cases r' with
+    | err => exact h1.elim
+    | ok b t => exact ⟨trivial, h1.2.out, fun _ => ⟨h1.2, h2 trivial⟩⟩
+  | err e s =>
+    cases r' with
+    | ok => exact h1.elim
+    | err e' t =>
+      obtain ⟨hse, hr⟩ := h1
+      refine ⟨hse, ?_, fun hw => ?_⟩
+      · by_cases hw : e.weak = true
+        · rw [if_pos hw] at hr; exact hr
+        · rw [if_neg hw] at hr; exact hr.out
+      · have hw' : ¬ e.weak = true := by simp only [OStrong, Res.sig] at hw; simp [hw]
+        rw [if_neg hw'] at hr; exact ⟨hr, h2 hw⟩
+
+theorem BecOk.of_sig {r : Res Unit} (h : BecOk p io r) (e : r.sig = some x) : BecOk p io (.err x r.st : Res Unit) := by
+  cases r with
+  | ok => cases e
+  | err e' s => cases e; exact h
+
+theorem SigRel.plain (h : SigRel e e') (hp : e.plain = true) : e'.plain = true := by
+  cases e <;> simp only [SigRel] at h <;> first | (obtain ⟨w, rfl⟩ := h; rfl) | (subst h; exact hp)
+
+theorem Step.trans (h1 : Step tgt G0 G) (h2 : Step tgt G G') : Step tgt G0 G' :=
+  ⟨Nat.le_trans h1.next h2.next, fun z hz => h2.grow z (h1.grow z hz),
+   fun z hz ht => by rw [h2.keep z (hz.mono h1.next) ht, h1.keep z hz ht], h2.clean⟩
+
+theorem CallRel.lift (hs : Step tgt G0 G) (h : CallRel saved tgt G r r') : CallRel saved tgt G0 r r' := by
+  cases r with
+  | ok a s =>
+    obtain ⟨v, outs⟩ := a
+    cases r' with
+    | ok v' G' => obtain ⟨e1, e2, e3, e4, e5⟩ := h; exact ⟨e1, e2, e3, e4, hs.trans e5⟩
+    | err => exact h.elim
+  | err e s =>
+    cases r' with
+    | ok => exact h.elim
+    | err e' G' =>
+      obtain ⟨ho, h⟩ := h
+      refine ⟨ho, ?_⟩
+      by_cases hw : e.weak = true
+      · rw [if_pos hw] at h ⊢; exact h
+      · rw [if_neg hw] at h ⊢
+        obtain ⟨v, outs, e1, e2, e3, e4, e5⟩ := h
+        exact ⟨v, outs, e1, e2, e3, e4, hs.trans e5⟩
+
+/-- The arguments of a `become` sit at the targets of the call it replaces. -/
+theorem bec_tgt {s : St} {m : Nat} : ∀ (ps : List Param) (ts : List (Option String)) (gargs : List Value)
+    (gps : List Param),
+    All2 (fun (q : Param) (t : Option String) => t.isSome → q.conv = .inout) ps ts →
+    OutsOk (ps.map fun q => if q.conv == .inout then s.env[q.name]? else none) ts G →
+    All2 (fun (xa : Option String × Value) (q : Param) => ∀ y, xa.1 = some y →
+      q.conv = .inout ∧ s.env[y]? = some xa.2)
+      ((ps.map fun q => if q.conv == .inout then some q.name else none).zip gargs) gps →
+    gargs.length = ps.length → (∀ k, some k ∈ ts → Keyed k m) →
+    All2 (fun (q : Param) (t : Option String) => t.isSome → q.conv = .inout) gps ts ∧
+    All2 (fun (a : Value) (t : Option String) => ∀ k, t = some k → Keyed k m ∧ G.env[k]? = some a) gargs ts
+  | [], [], [], [], _, _, _, _, _ => ⟨trivial, trivial⟩
+  | [], [], [], _ :: _, _, _, h, _, _ => h.elim
+  | [], [], _ :: _, _, _, _, _, hl, _ => by simp at hl
+  | _ :: _, _ :: _, [], _, _, _, _, hl, _ => by simp at hl
+  | _ :: _, _ :: _, _ :: _, [], _, _, h, _, _ => h.elim
+  | [], _ :: _, _, _, h, _, _, _, _ | _ :: _, [], _, _, h, _, _, _, _ => h.elim
+  | q :: ps, t :: ts, a :: gargs, g :: gps, ⟨h1, h2⟩, ⟨o1, o2⟩, ⟨b1, b2⟩, hl, hk => by
+    obtain ⟨ih1, ih2⟩ := bec_tgt ps ts gargs gps h2 o2 b2 (by simpa using hl)
+      fun k hm => hk k (List.mem_cons_of_mem _ hm)
+    refine ⟨⟨fun ht => ?_, ih1⟩, ⟨fun k e => ?_, ih2⟩⟩
+    · exact (b1 q.name (by simp [h1 ht])).1
+    · subst e
+      have hq := h1 rfl
+      obtain ⟨w, hw, hg⟩ := o1 k rfl
+      have hb := (b1 q.name (by simp [hq])).2
+      simp only [hq, beq_self_eq_true, ↓reduceIte] at hw
+      refine ⟨hk k List.mem_cons_self, ?_⟩
+      rw [hg, ← hw, hb]
+
+theorem sim_invokeLoop_requiresErr (_ : YanCore.CheckAll p (frame f args st) f.requires (.err e s))
+    (ih : MCheck p (frame f args st) f.requires (.err e s)) : MInvoke p saved f args st (abort f saved e s) :=
+  fun tgt G hp hf ht hc ho => by
+  obtain ⟨hreq, -, -⟩ := fnClean_parts hf
+  have hr := enter_rel hp hf ht hc ho
+  have hF := enter_frame hp hf ht hc (ht.val.length.trans ht.conv.length.symm) ho
+  obtain ⟨r1, h1, hs1⟩ := ih _ _ hp hr hreq
+  obtain ⟨hsig, hout, hstr⟩ := hs1.parts
+  cases r1 with
+  | ok => exact hsig.elim
+  | err e' t =>
+    exact ⟨_, .requiresErr h1, abort_call hf ht.conv hout hsig fun hw =>
+      let ⟨a, b⟩ := hstr hw; ⟨a, hF.mono b a.inv.clean⟩⟩
+
+theorem sim_invokeLoop_body (_ : YanCore.CheckAll p (frame f args st) f.requires (.ok () s))
+    (_ : YanCore.ExecBlock p s f.body r) (_ : YanCore.AfterBody p saved f r.sig r.st r')
+    (ih1 : MCheck p (frame f args st) f.requires (.ok () s)) (ih2 : MBlock p s f.body r)
+    (ih3 : MAfter p saved f r.sig r.st r') : MInvoke p saved f args st r' := fun tgt G hp hf ht hc ho => by
+  obtain ⟨hreq, -, hbody⟩ := fnClean_parts hf
+  have hr := enter_rel hp hf ht hc ho
+  have hF := enter_frame hp hf ht hc (ht.val.length.trans ht.conv.length.symm) ho
+  obtain ⟨r1, h1, hs1⟩ := ih1 _ _ hp hr hreq
+  obtain ⟨t, rfl, hrt, hmt⟩ := hs1.okInv
+  obtain ⟨rb, h2, hsb, hbec⟩ := ih2 _ _ _ hp hrt hbody
+  obtain ⟨hsig, hout, hstr⟩ := hsb.parts
+  obtain ⟨r'', h3, hcr⟩ := ih3 tgt G rb.st rb.sig hp hf ht.conv ht.nodup hsig hout
+    (fun hs => let ⟨a, b⟩ := hstr hs; ⟨a, (hF.mono hmt hrt.inv.clean).mono b a.inv.clean⟩)
+    (fun _ _ e => hbec.of_sig e)
+  exact ⟨r'', .body h1 h2 h3, hcr⟩
+
+theorem sim_afterBody_become (h1 : p.fns[g]? = some g') (_ : YanCore.InvokeLoop p saved g' gargs st r)
+    (ih : MInvoke p saved g' gargs st r) : MAfter p saved f (some (.become g gargs)) st r :=
+  fun tgt G0 G sig' hp hf hconv hnd hsig ho hst hbec => by
+  cases sig' with
+  | none => exact hsig.elim
+  | some e' =>
+    simp only [OSigRel, SigRel] at hsig
+    subst hsig
+    obtain ⟨hr, hF⟩ := hst rfl
+    obtain ⟨hl, hb⟩ := hbec g gargs rfl g gargs st rfl g' h1
+    obtain ⟨-, hout⟩ := outsOk_frame hf hconv hr hF
+    obtain ⟨hc', hv⟩ := bec_tgt f.params tgt gargs g'.params hconv hout hb
+      (hl.symm.trans (by simp [Fn.inouts])) fun k hk => (hF.keyed k hk).mono (Nat.le_of_lt hF.next)
+    obtain ⟨r', h2, hcr⟩ := ih tgt G hp (hp.fns g g' h1) ⟨hc', hv, hnd⟩ hF.clean ho
+    exact ⟨r', .become h1 h2, hcr.lift hF.step⟩
+
+theorem sim_afterBody_becomeUnknown (h1 : p.fns[g]? = none) :
+    MAfter p saved f (some (.become g gargs)) st
+      (.err (.unsupported s!"become to `{g}`") (withEnv saved st)) :=
+  fun tgt G0 G sig' _ _ _ _ hsig ho _ _ => by
+  cases sig' with
+  | none => exact hsig.elim
+  | some e' =>
+    simp only [OSigRel, SigRel] at hsig
+    subst hsig
+    exact ⟨_, .becomeUnknown h1, ho, by simp [Sig.weak, SigRel]⟩
+
+theorem sim_afterBody_ret (h1 : sig = none ∨ ∃ v, sig = some (.ret v))
+    (_ : YanCore.CheckAll p (setOut (retValue sig) st) f.ensures r)
+    (ih : MCheck p (setOut (retValue sig) st) f.ensures r) :
+    MAfter p saved f sig st (r.elim (abort f saved) fun _ => leave f saved (retValue sig)) :=
+  fun tgt G0 G sig' hp hf hconv _ hsig _ hst _ => by
+  obtain ⟨-, hens, -⟩ := fnClean_parts hf
+  have e1 : sig' = sig := by
+    rcases h1 with rfl | ⟨v, rfl⟩ <;> cases sig' <;> simp only [OSigRel, SigRel] at hsig <;>
+      first | rfl | rw [hsig]
+  subst e1
+  obtain ⟨hr, hF⟩ := hst (by rcases h1 with rfl | ⟨v, rfl⟩ <;> simp [OStrong, Sig.weak])
+  have hx := out_nnul hf
+  obtain ⟨r', h2, hs⟩ := ih _ _ hp (hr.insert hp hx _) hens
+  exact ⟨_, .ret h1 (by rw [rn_of hx]; exact h2), ret_call hf hconv hr hF _ hs⟩
+
+theorem sim_afterBody_abort (h1 : s.plain = true) : MAfter p saved f (some s) st (abort f saved s st) :=
+  fun tgt G0 G sig' _ hf hconv _ hsig ho hst _ => by
+  cases sig' with
+  | none => exact hsig.elim
+  | some e' => exact ⟨_, .abort (hsig.plain h1), abort_call hf hconv ho hsig hst⟩
+
 end YanCore.Ref
