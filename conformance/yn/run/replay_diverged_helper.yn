@@ -1,5 +1,5 @@
 -- spec: 7.6
--- rows: R1199, R1200
+-- rows: R1201, R1202
 -- note: the rule follows the function containing the operation: a helper without the failure panics even when its caller declares it
 -- stdout:
 -- recorded
