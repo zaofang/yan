@@ -1,5 +1,5 @@
 -- spec: 12.1, 12.5
--- rows: R1244
+-- rows: R1245
 -- note: a view crosses as its data pointer; a count bound with `len` is filled from the views' common length and never written at the call
 -- stdout:
 -- True

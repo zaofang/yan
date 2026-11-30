@@ -6,7 +6,7 @@ Foreign code is reached through C. A module is an `ffi` module when its file liv
 
 `unsafe extern "C" lib name link "x"` declares a foreign library (Yan L6). Writing the block is the unsafe act. Each item is `safe` (callable from safe code; the declaration asserts that no well-typed argument causes UB) or `unsafe` (a call needs an `unsafe` block, E903). Extern statics are declared the same way.
 
-**Bound counts (R1244, R1245).** A parameter of an extern item whose default is `len(v)` or `len(v, w, ...)`, naming `View` or `MutView` parameters of the same item, is a bound count, as C's `__counted_by` (12.6): `` `LLVMFunctionType`(ret: Ptr[c_void], params: View[Ptr[c_void]], count: c_uint = len(params), vararg: i32) ``. Its type is a C integer type. A call never writes it: the call passes the views' common length. Views bound to one count whose lengths differ panic with `contract`, and a length the count's type cannot hold panics with `conversion`, before the call (R1244). Any other default on an extern parameter, a `len` naming anything but a view parameter of the item, a bound count of another type, a view bound by two counts, and a bound count written at a call are E919 (R1245).
+**Bound counts (R1245, R1246).** A parameter of an extern item whose default is `len(v)` or `len(v, w, ...)`, naming `View` or `MutView` parameters of the same item, is a bound count, as C's `__counted_by` (12.6): `` `LLVMFunctionType`(ret: Ptr[c_void], params: View[Ptr[c_void]], count: c_uint = len(params), vararg: i32) ``. Its type is a C integer type. A call never writes it: the call passes the views' common length. Views bound to one count whose lengths differ panic with `contract`, and a length the count's type cannot hold panics with `conversion`, before the call (R1245). Any other default on an extern parameter, a `len` naming anything but a view parameter of the item, a bound count of another type, a view bound by two counts, and a bound count written at a call are E919 (R1246).
 
 ### 12.2 Libraries are capabilities
 
@@ -28,14 +28,14 @@ Types say who owns what:
 
 | Type | Meaning | Lowering |
 | --- | --- | --- |
-| `View[T]`, `MutView[T]` | borrowed for the call, not retained | pointer to the first element; the length only through a bound count (12.1, R1244) |
+| `View[T]`, `MutView[T]` | borrowed for the call, not retained | pointer to the first element; the length only through a bound count (12.1, R1245) |
 | `-> View[T] from p` | the result borrows `p` | ptr and len |
 | `Owned[T, free_fn]` | C-allocated, dropped by calling `free_fn` once | pointer |
 | `sink` parameter (take in Yan Agent and Yan) | ownership passes to C | by value |
 | `extern type T drop f` | unsized opaque handle, dropped by `f` | pointer |
 | `Ptr[T]` | anything else, unsafe | pointer |
 
-A view's elements are C values (E904). A `MutView` holds what C wrote to it after the call, on every backend. An out-parameter is a `MutView[T]` with no bound count, passed as `&a` of a one-element array (R919); `yan ffi import` wrappers turn out-parameters into return values (R1246).
+A view's elements are C values (E904). A `MutView` holds what C wrote to it after the call, on every backend. An out-parameter is a `MutView[T]` with no bound count, passed as `&a` of a one-element array (R919); `yan ffi import` wrappers turn out-parameters into return values (R1247).
 
 **Callbacks.** `scoped fn(...)` (or C `__noescape`) accepts any closure, including captured views and capabilities, valid only during the call, with no allocation. `escaping fn(...)` accepts closures with owned captures only (no capabilities or views, E406), passed with a drop thunk; registration returns an `Owned` token whose drop unregisters. A callback on a thread Yan did not start runs with only `alloc` and the `sequential` scheduler.
 
