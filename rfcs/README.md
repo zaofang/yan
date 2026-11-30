@@ -148,4 +148,4 @@ conformance case in the same PR set.
 | [0137](0137-checking-attributes-on-a-sub.md) | Checking attributes on a `sub` of an impl | accepted | R1260, R1261 |
 | [0141](0141-nat-parameter-of-a-function-in-types.md) | A function's `Nat` parameter in its types | accepted | R1270 |
 | [0142](0142-info-of-a-std-trait.md) | `info` of a std trait handle | accepted | R1271 |
-| [0147](0147-the-allocator-trait.md) | The Allocator trait and unsafe traits | accepted | R1272 to R1278 |
+| [0149](0149-the-allocator-trait.md) | The Allocator trait and unsafe traits | accepted | R1272 to R1278 |
