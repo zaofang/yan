@@ -279,11 +279,11 @@ pub struct Reified {
 
 /// Evaluate nullary `fn f` of `m` at stage 0, on a thread with room for deep recursion.
 #[cfg(not(target_family = "wasm"))]
-pub fn stage0(m: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0> {
+pub fn stage0(m: &Module, written: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0> {
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
-            .spawn_scoped(s, || stage0_here(m, f, limits, access))
+            .spawn_scoped(s, || stage0_here(m, written, f, limits, access))
             .expect("spawn the stage-0 thread")
             .join()
             .unwrap_or_else(|_| unsupported("the stage-0 evaluator crashed"))
@@ -292,12 +292,20 @@ pub fn stage0(m: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0>
 
 /// WebAssembly in the browser has no threads; the playground links a large stack instead.
 #[cfg(target_family = "wasm")]
-pub fn stage0(m: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0> {
-    stage0_here(m, f, limits, access)
+pub fn stage0(m: &Module, written: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0> {
+    stage0_here(m, written, f, limits, access)
 }
 
-fn stage0_here(m: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0> {
-    let program = compile::compile_for(m, Some(f));
+/// Runs `f` of `m`. Reflection reads `written`, the module before monomorphization: an impl
+/// with parameters and a generic declaration are in it as written.
+fn stage0_here(
+    m: &Module,
+    written: &Module,
+    f: &str,
+    limits: Limits,
+    access: &Access,
+) -> R<Stage0> {
+    let program = compile::compile_for(m, written, Some(f));
     let Some(code) = program.fns.get(f).copied() else {
         return unsupported(format!("no `fn {f}` to evaluate"));
     };

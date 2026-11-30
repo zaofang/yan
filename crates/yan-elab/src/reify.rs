@@ -327,11 +327,38 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         at,
         call,
         ret,
-        items,
+        mut items,
         callee,
         call_errors,
         tparams,
     } = r;
+    // The run makes a derived impl itself, from the `@derive` its type carries. A written impl
+    // of the same trait for that type is E220 where it is written, and is no part of the run.
+    let derives: HashSet<(String, String)> = items
+        .iter()
+        .flat_map(|i| {
+            let derives = i.decorators.iter().filter(|d| d.path == ["derive"]);
+            derives
+                .flat_map(|d| d.args.iter().flatten())
+                .filter_map(|a| match &a.kind {
+                    j::ArgKind::Expr(j::Expr {
+                        kind: j::ExprKind::Name(tr),
+                        ..
+                    }) => Some((tr.clone(), i.kind.name().to_owned())),
+                    _ => None,
+                })
+        })
+        .collect();
+    items.retain(|i| {
+        let j::ItemKind::Impl(im) = &i.kind else {
+            return true;
+        };
+        let j::Type::Named { path, .. } = &im.for_ty else {
+            return true;
+        };
+        crate::derived::site(i, cx).is_none()
+            && !derives.contains(&(im.trait_.join("."), path.join(".")))
+    });
     let name = it.kind.name().to_owned();
     if cx.untrusted {
         cx.err("E261", at, &name, yan_diag::message("E261", &[]));
@@ -378,6 +405,7 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
     let active = crate::derived::active(cx);
     crate::derived::strip(&mut pre.items, &active);
     let mut stubs = crate::s0impls::rejected(&mut pre.items, &callee);
+    let inside = crate::s0impls::inside(&mut pre.items, it, &callee, &mut stubs);
     if let Some(what) = crate::s0caps::violation(&pre.items) {
         cx.err(
             "E268",
@@ -403,8 +431,11 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         tools: false,
         library: cx.library,
     };
+    let within = |f: &mut dyn FnMut() -> R<(y::Module, Vec<yan_diag::Diagnostic>)>| {
+        crate::s0impls::within(inside.clone(), || crate::derived::within(active.clone(), f))
+    };
     let elaborate = |pre: &j::Module| {
-        crate::derived::within(active.clone(), || {
+        within(&mut || {
             let (core, _, diags) = crate::elaborate_in(cx.file, cx.src, pre, opts, None)?;
             let errors: Vec<_> = diags
                 .into_iter()
@@ -446,6 +477,7 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
     }
     // An impl for an instance of a generic type dispatches on type arguments, so stage 0 runs
     // it monomorphized, as every backend does.
+    let written = core.clone();
     if yan_opt::has_instance_impls(&core) {
         core = match yan_opt::monomorphize(cx.file, &core) {
             Ok(m) => m,
@@ -464,8 +496,10 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
     let ran = {
         let access = crate::package::reflects(&cx.links.homes, &std, &std);
         let limits = stage0::limits(it)?;
-        crate::derived::within(active.clone(), || {
-            yan_interp::stage0(&core, &fname, limits, &access)
+        crate::s0impls::within(inside.clone(), || {
+            crate::derived::within(active.clone(), || {
+                yan_interp::stage0(&core, &written, &fname, limits, &access)
+            })
         })
     };
     let (code, msg) = match ran {

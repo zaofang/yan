@@ -2939,5 +2939,5 @@ sections = "10.4"
 
 [[entry]]
 rows = "R1273"
-topic = "a method of a written impl that names an item an application generates, or does what stage 0 rejects, stops only a stage-0 run that calls it: the method's own diagnostic (E268 for a rejected construct) at the stage-0 use, the method as a label (RFC 0144 D2)"
+topic = "a method of a written impl that names an item an application generates, or does what stage 0 rejects, stops only a stage-0 run that calls it: the method's own diagnostic (E268 for a rejected construct) at the stage-0 use, the method as a label; a run inside a method of a written impl that calls a method of that impl is E339 (RFC 0144 D2)"
 sections = "10.4"

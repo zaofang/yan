@@ -594,7 +594,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1270 | a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0141 D1, #2023 item 24) | 10.1 |
 | R1271 | `info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117) | 17.3 |
 | R1272 | stage-0 code sees every written impl for a type the run reaches, and for a type that is no declaration of the package: a method is callable at stage 0 as at run time, directly, through a bound, as a trait default and for an impl with parameters (RFC 0144 D1, #2320 item 5) | 10.4 |
-| R1273 | a method of a written impl that names an item an application generates, or does what stage 0 rejects, stops only a stage-0 run that calls it: the method's own diagnostic (E268 for a rejected construct) at the stage-0 use, the method as a label (RFC 0144 D2) | 10.4 |
+| R1273 | a method of a written impl that names an item an application generates, or does what stage 0 rejects, stops only a stage-0 run that calls it: the method's own diagnostic (E268 for a rejected construct) at the stage-0 use, the method as a label; a run inside a method of a written impl that calls a method of that impl is E339 (RFC 0144 D2) | 10.4 |
 
 <!-- /rows -->
 

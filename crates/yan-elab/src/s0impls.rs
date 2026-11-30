@@ -79,3 +79,46 @@ pub(crate) fn called<'a>(p: &yan_interp::Panic, stubs: &'a [Stub]) -> Option<&'a
     }
     stubs.iter().find(|s| p.trace.iter().any(|f| f.at == s.at))
 }
+
+thread_local! {
+    /// The written impls whose stage-0 runs are under way, by item position.
+    static ACTIVE: std::cell::RefCell<Vec<Span>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Stubs every method of the impls a run in `it` is inside: `it` when it is an impl, and those
+/// of the runs this one is nested in. A run that calls one reached its own impl (E339). Gives
+/// the impls, for `within`.
+pub(crate) fn inside(
+    items: &mut [j::Item],
+    it: &j::Item,
+    callee: &str,
+    out: &mut Vec<Stub>,
+) -> Vec<Span> {
+    let mut active = ACTIVE.with(|a| a.borrow().clone());
+    if matches!(it.kind, j::ItemKind::Impl(_)) {
+        active.push(it.span);
+    }
+    for it in items.iter_mut().filter(|it| active.contains(&it.span)) {
+        let j::ItemKind::Impl(i) = &mut it.kind else {
+            continue;
+        };
+        let tr = i.trait_.join(".");
+        for (_, f) in &mut i.fns {
+            stub(f);
+            out.push(Stub {
+                at: f.name_span,
+                code: "E339".into(),
+                message: yan_diag::message("E339.written", &[("tr", &tr), ("callee", callee)]),
+            });
+        }
+    }
+    active
+}
+
+/// Runs `f` with `impls` as the impls the stage-0 runs below it are inside.
+pub(crate) fn within<T>(impls: Vec<Span>, f: impl FnOnce() -> T) -> T {
+    let saved = ACTIVE.with(|a| std::mem::replace(&mut *a.borrow_mut(), impls));
+    let out = f();
+    ACTIVE.with(|a| *a.borrow_mut() = saved);
+    out
+}
