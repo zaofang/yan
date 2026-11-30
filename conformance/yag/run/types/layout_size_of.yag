@@ -1,0 +1,52 @@
+# spec: 5.2
+# rows: R1232 R1233 R1234
+# note: size_of, align_of and offset_of of portable scalars and of ordered, packed, align, transparent and tagged layouts fold to the same values on every backend
+# stdout:
+# 1 4 16 8
+# 1 4 4 8
+# 12 4 4 8
+# 5 1 1
+# 16 16
+# 8 8
+# 16 8
+# 4 2
+# 8 4
+
+@layout(ordered)
+class Header:
+    tag: uint8
+    len: uint32
+    flags: uint16
+
+@layout(ordered, packed(1))
+class Wire:
+    tag: uint8
+    len: uint32
+
+@layout(ordered, align(16))
+class Line:
+    a: uint8
+
+@layout(transparent)
+class Meters:
+    v: float
+
+@layout(ordered)
+type Msg = Ping() | Data(n: uint64) | Pair(a: uint8, b: uint8)
+
+@layout(ordered(tag=uint16))
+type Small = A(x: uint8) | B()
+
+@layout(c)
+type Cmsg = On(level: uint8) | Off()
+
+pub def main() uses io:
+    io.print(f"{mem.size_of(uint8)} {mem.size_of(int24)} {mem.size_of(uint128)} {mem.size_of(int)}")
+    io.print(f"{mem.size_of(bool)} {mem.size_of(char)} {mem.size_of(float32)} {mem.size_of(float)}")
+    io.print(f"{mem.size_of(Header)} {mem.align_of(Header)} {mem.offset_of(Header, 'len')} {mem.offset_of(Header, 'flags')}")
+    io.print(f"{mem.size_of(Wire)} {mem.align_of(Wire)} {mem.offset_of(Wire, 'len')}")
+    io.print(f"{mem.size_of(Line)} {mem.align_of(Line)}")
+    io.print(f"{mem.size_of(Meters)} {mem.align_of(Meters)}")
+    io.print(f"{mem.size_of(Msg)} {mem.align_of(Msg)}")
+    io.print(f"{mem.size_of(Small)} {mem.align_of(Small)}")
+    io.print(f"{mem.size_of(Cmsg)} {mem.align_of(Cmsg)}")

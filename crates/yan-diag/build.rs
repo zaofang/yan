@@ -36,7 +36,10 @@ fn check_braces(key: &str, template: &str) {
             .unwrap_or_else(|| panic!("{key}: unbalanced brace"));
         let name = &tail[1..close];
         assert!(
-            !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_'),
+            name.starts_with(|c: char| c.is_ascii_lowercase())
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'),
             "{key}: placeholder `{{{name}}}` is not a lowercase name"
         );
         rest = &tail[close + 1..];

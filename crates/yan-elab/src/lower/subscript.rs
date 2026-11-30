@@ -19,7 +19,7 @@ pub(crate) fn check_yields(at: &j::FuncDef, cx: &mut Cx) {
             "E422",
             at.name_span,
             &at.name,
-            "a subscript body must yield exactly once on every path".into(),
+            yan_diag::message("E422", &[]),
         );
     }
 }
@@ -406,7 +406,10 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E202",
                 used.span,
-                format!("expected {} arguments", keyps.len()),
+                yan_diag::message(
+                    "E202.expected_arguments_2",
+                    &[("keyps", &keyps.len().to_string())],
+                ),
             );
             return Ok(Vec::new());
         }
@@ -414,17 +417,15 @@ impl Lower<'_, '_, '_> {
         for ((name, inout), slot) in keyps.iter().zip(slots) {
             let (x, by_ref) = slot.expect("checked above");
             match (inout, by_ref) {
-                (true, false) => self.err(
-                    "E404",
-                    x.span,
-                    format!("`{name}` is a `var` parameter; pass `&place`"),
-                ),
-                (false, true) => self.err(
-                    "E405",
-                    x.span,
-                    format!("`{name}` is not a `var` parameter; remove `&`"),
-                ),
-                _ if by_ref && !is_place(x) => self.err("E405", x.span, "`&` needs a place".into()),
+                (true, false) => {
+                    self.err("E404", x.span, yan_diag::message("E404", &[("name", name)]))
+                }
+                (false, true) => {
+                    self.err("E405", x.span, yan_diag::message("E405", &[("name", name)]))
+                }
+                _ if by_ref && !is_place(x) => {
+                    self.err("E405", x.span, yan_diag::message("E405.place", &[]))
+                }
                 _ => {}
             }
             keys.push((x, by_ref));
@@ -486,8 +487,7 @@ impl Lower<'_, '_, '_> {
                     "E423",
                     y.span,
                     &self.item.clone(),
-                    "the yielded place is not reachable from `self`, so the inout mode cannot write it"
-                        .into(),
+                    yan_diag::message("E423.yielded_place_reachable", &[]),
                 );
             }
             if failed {
@@ -521,12 +521,8 @@ impl Lower<'_, '_, '_> {
         let item = self.item.clone();
         out.extend(weave(stmts, &mut |p| {
             if !is_place(&p) {
-                self.cx.err(
-                    "E423",
-                    p.span,
-                    &item,
-                    "the yielded value is not a place, so the inout mode cannot write it".into(),
-                );
+                self.cx
+                    .err("E423", p.span, &item, yan_diag::message("E423", &[]));
                 return Vec::new();
             }
             let mut copy = proto.clone();

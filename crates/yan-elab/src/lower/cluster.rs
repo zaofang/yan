@@ -106,11 +106,7 @@ impl Lower<'_, '_, '_> {
             let sc = match crate::wire::schemas(self.g, &p.ty) {
                 Ok(sc) => sc,
                 Err(why) => {
-                    self.err(
-                        "E720",
-                        sp,
-                        format!("a start argument carries Wire values: {why}"),
-                    );
+                    self.err("E720", sp, yan_diag::message("E720", &[("why", &why)]));
                     continue;
                 }
             };
@@ -184,7 +180,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E201",
                     e.span,
-                    "`monitor` watches a `Remote` actor handle".to_string(),
+                    yan_diag::message("E201.monitor_watches_remote", &[]),
                 );
             }
             return Ok((Rhs::Atom(x), Ty::Err, None));
@@ -224,11 +220,7 @@ impl Lower<'_, '_, '_> {
             return;
         };
         if !self.g.remote.contains(&f) {
-            self.err(
-                "E721",
-                span,
-                format!("an off-node start names a `@remote` function; mark `{f}` `@remote`"),
-            );
+            self.err("E721", span, yan_diag::message("E721", &[("f", &f)]));
         } else if let Some(p) = sig.params.iter().find(|p| !wire(&p.ty)) {
             let msg = format!(
                 "an off-node start takes Wire arguments, but `{f}` takes `{}` that is not",
@@ -271,7 +263,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E720",
                     at,
-                    format!("a call through `Remote` carries Wire values: {why}"),
+                    yan_diag::message("E720.call_through_remote", &[("why", &why)]),
                 );
                 return Ok(x);
             }
@@ -300,7 +292,7 @@ impl Lower<'_, '_, '_> {
                 self.err(
                     "E720",
                     at,
-                    format!("a send through `Remote` carries Wire values: {why}"),
+                    yan_diag::message("E720.send_through_remote", &[("why", &why)]),
                 );
                 return Ok(x);
             }

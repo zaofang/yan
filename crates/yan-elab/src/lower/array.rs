@@ -24,11 +24,13 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E201",
                 i.span,
-                format!(
-                    "a `{}` takes {} indices, found {}",
-                    self.ty_text(t),
-                    dims.len(),
-                    parts.len()
+                yan_diag::message(
+                    "E201.takes_indices_found",
+                    &[
+                        ("ty_text", &self.ty_text(t).to_string()),
+                        ("dims", &dims.len().to_string()),
+                        ("parts", &parts.len().to_string()),
+                    ],
                 ),
             );
             return Ok((p, Ty::Err));
@@ -111,9 +113,9 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E201",
                 span,
-                format!(
-                    "this literal does not have the shape of `{}`",
-                    self.ty_text(want)
+                yan_diag::message(
+                    "E201.literal_does_shape",
+                    &[("ty_text", &self.ty_text(want).to_string())],
                 ),
             );
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err));

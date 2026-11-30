@@ -147,10 +147,7 @@ pub(crate) fn check(items: &[j::Item], cx: &mut Cx) {
                             "W814",
                             *at,
                             &f.name,
-                            format!(
-                                "`par` branch spins on `{atom}`, which another branch writes; \
-                                 plain `par` gives no forward progress to the writer"
-                            ),
+                            yan_diag::message("W814", &[("atom", atom)]),
                         );
                     }
                 }

@@ -131,7 +131,10 @@ pub(crate) fn check(g: &Globals, t: &Ty, scope: &Scope, at: Span, item: &str, cx
             "E221",
             at,
             item,
-            format!("`{a}` does not implement `{tr}`, which `{ty}` requires of its type argument"),
+            yan_diag::message(
+                "E221.does_implement_which",
+                &[("a", &a), ("tr", &tr), ("ty", &ty)],
+            ),
         );
     }
 }

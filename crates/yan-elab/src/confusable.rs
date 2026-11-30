@@ -25,7 +25,7 @@ fn declare(scope: &mut Scope, name: &str, at: Span, item: &str, cx: &mut Cx) {
             "W801",
             at,
             item,
-            format!("`{name}` is easily mistaken for `{first}`"),
+            yan_diag::message("W801", &[("name", name), ("first", first)]),
         ),
         Some(_) => {}
         None => {

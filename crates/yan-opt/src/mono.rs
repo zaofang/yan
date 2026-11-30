@@ -297,7 +297,10 @@ impl Mono<'_> {
                     self.file,
                     at,
                     "",
-                    yan_diag::message("E275", &[("name", &name), ("depth", &DEPTH.to_string())]),
+                    yan_diag::message(
+                        "E275",
+                        &[("name", &name.to_string()), ("depth", &DEPTH.to_string())],
+                    ),
                 )
                 .with_item(name);
                 return Err(Error::Diag(Box::new(d)));

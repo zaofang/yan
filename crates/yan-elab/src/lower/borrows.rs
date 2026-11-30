@@ -96,7 +96,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E402",
                 at,
-                format!("`{r}.set` writes the target while the view `{v}` of it is live"),
+                yan_diag::message("E402.set_writes_target", &[("r", r), ("v", &v)]),
             );
             self.cx.label(later, "view used here");
         }

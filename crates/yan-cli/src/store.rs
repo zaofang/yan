@@ -208,7 +208,7 @@ fn extract(
         let io = |e: std::io::Error| {
             e022(yan_diag::message(
                 "E022.entry_io",
-                &[("name", &name), ("error", &e.to_string())],
+                &[("name", &name.to_string()), ("error", &e.to_string())],
             ))
         };
         if f.is_dir() {

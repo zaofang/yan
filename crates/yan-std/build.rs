@@ -112,8 +112,9 @@ fn files(dir: &Path, root: &Path, tier: Tier, out: &mut Vec<File>) {
     }
 }
 
-/// The registry rows of one `.yag` source, whose declarations are one signature per line.
-fn scan(module: &str, src: &str, rows: &mut Vec<Row>) {
+/// The registry rows of one `.yag` source, whose declarations are one signature per line, and
+/// the names of its capability traits.
+fn scan(module: &str, src: &str, rows: &mut Vec<Row>, caps: &mut Vec<String>) {
     let (mut intrinsic, mut cap) = (false, false);
     for line in src.lines() {
         if line == "@intrinsic" {
@@ -128,7 +129,10 @@ fn scan(module: &str, src: &str, rows: &mut Vec<Row>) {
             }
             intrinsic = false;
             cap = false;
-        } else if line.starts_with("pub trait ") {
+        } else if let Some(t) = line.strip_prefix("pub trait ") {
+            if cap {
+                caps.push(t.split([':', '[']).next().unwrap().to_owned());
+            }
             intrinsic = false;
         } else if let Some(def) = line.strip_prefix("    def ").filter(|_| cap) {
             let name = def.split(['[', '(']).next().unwrap();
@@ -217,10 +221,11 @@ fn main() {
     )
     .unwrap();
 
-    let mut rows = Vec::new();
+    let (mut rows, mut caps) = (Vec::new(), Vec::new());
     for f in &yag {
-        scan(&f.module, &f.src, &mut rows);
+        scan(&f.module, &f.src, &mut rows, &mut caps);
     }
+    caps.sort();
     scalars(&mut rows);
     rows.sort_by(|a, b| a.path.cmp(&b.path));
     let mut out = String::new();
@@ -243,6 +248,12 @@ fn main() {
         writeln!(out, "    pub const {c}: Id = Id({i});").unwrap();
     }
     writeln!(out, "}}").unwrap();
+    writeln!(
+        out,
+        "\n/// The std capability traits, sorted.\npub static CAPABILITIES: [&str; {}] = {caps:?};",
+        caps.len()
+    )
+    .unwrap();
     fs::write(out_dir.join("registry.rs"), out).unwrap();
     println!("cargo::rerun-if-changed=src/intrinsics.rs");
 }

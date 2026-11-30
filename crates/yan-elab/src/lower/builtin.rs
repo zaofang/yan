@@ -33,18 +33,14 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E504",
                             at,
-                            format!("`len` of a `str`; use `{s}.char_count()` or `{s}.byte_len()`"),
+                            yan_diag::message("E504.len_str_use", &[("s", s)]),
                         );
                         return Ok(err);
                     }
                     ("len", Ty::Str) => {
                         let item = self.item.clone();
-                        self.cx.note(
-                            "N21",
-                            at,
-                            &item,
-                            "`len(s)` normalized to `s.char_count()`".into(),
-                        );
+                        self.cx
+                            .note("N21", at, &item, yan_diag::message("N21", &[]));
                         ("std.text.char_count", vec![], Ty::Int)
                     }
                     ("sorted", Ty::List(e)) => ("std.prelude.sorted", vec![e.targ()], t.clone()),
@@ -88,7 +84,10 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E201",
                             xs[0].span,
-                            format!("`{n}` does not take a `{t}`", t = self.ty_text(&t)),
+                            yan_diag::message(
+                                "E201.does_take",
+                                &[("n", n), ("t", &self.ty_text(&t).to_string())],
+                            ),
                         );
                         return Ok(err);
                     }
@@ -160,7 +159,11 @@ impl Lower<'_, '_, '_> {
             }
             "evolve" => {
                 let Some(first) = args.first().filter(|a| a.name.is_none()) else {
-                    self.err("E202", at, "`evolve` takes a record first".into());
+                    self.err(
+                        "E202",
+                        at,
+                        yan_diag::message("E202.evolve_takes_record", &[]),
+                    );
                     return Ok(err);
                 };
                 let j::ArgKind::Expr(c) = &first.kind else {
@@ -171,7 +174,10 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E201",
                         c.span,
-                        format!("`evolve` takes a record, found `{t}`", t = self.ty_text(&t)),
+                        yan_diag::message(
+                            "E201.evolve_takes_record",
+                            &[("t", &self.ty_text(&t).to_string())],
+                        ),
                     );
                     return Ok(err);
                 };
@@ -179,7 +185,10 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E201",
                         c.span,
-                        format!("`evolve` takes a record, found `{t}`", t = self.ty_text(&t)),
+                        yan_diag::message(
+                            "E201.evolve_takes_record",
+                            &[("t", &self.ty_text(&t).to_string())],
+                        ),
                     );
                     return Ok(err);
                 };
@@ -189,7 +198,11 @@ impl Lower<'_, '_, '_> {
                 self.bind(&v, true, &t, Rhs::Copy(p), at, at);
                 for a in &args[1..] {
                     let (Some(name), j::ArgKind::Expr(e)) = (&a.name, &a.kind) else {
-                        self.err("E202", a.span, "`evolve` takes fields by keyword".into());
+                        self.err(
+                            "E202",
+                            a.span,
+                            yan_diag::message("E202.evolve_takes_fields", &[]),
+                        );
                         continue;
                     };
                     let Some((_, ft)) = fs.iter().find(|(f, _)| f == name) else {
@@ -253,7 +266,7 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E202",
                         at,
-                        format!("`range` takes 1 or 2 arguments, {n} given"),
+                        yan_diag::message("E202.range_takes_arguments", &[("n", &n.to_string())]),
                     );
                     return Ok(err);
                 }
@@ -333,7 +346,7 @@ impl Lower<'_, '_, '_> {
                         self.err(
                             "E201",
                             at,
-                            "`live:` takes capability handles such as `[metrics]`, not text".into(),
+                            yan_diag::message("E201.live_takes_capability", &[]),
                         );
                     }
                     &named[..]

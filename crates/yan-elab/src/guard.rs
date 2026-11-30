@@ -49,12 +49,7 @@ fn scan(stmts: &[y::Stmt], waits: &HashSet<String>, item: &str, cx: &mut Cx) {
             && is_guard(ty)
             && let Some(at) = suspension(&stmts[i + 1..], waits)
         {
-            cx.err(
-                "E323",
-                at,
-                item,
-                "a `MutexGuard` is held across an operation that can wait on another task".into(),
-            );
+            cx.err("E323", at, item, yan_diag::message("E323", &[]));
         }
     }
 }
