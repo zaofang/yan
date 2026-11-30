@@ -463,10 +463,12 @@ impl Lower<'_, '_, '_> {
         if let Some(s) = self.g.methods.get(&(t.to_string(), m.to_owned())) {
             return Some(s.clone());
         }
-        let Ty::Param(p) = t else {
-            return self.g.generic_method(t, m);
+        let bounds = match t {
+            Ty::Param(p) => &self.sig.tparams.iter().find(|(n, _)| n == p)?.1,
+            // A method of `dyn Trait` is one of the trait or its supertraits (RFC 0126 D2).
+            Ty::Dyn(tr, _) => &vec![tr.clone()],
+            _ => return self.g.generic_method(t, m),
         };
-        let (_, bounds) = self.sig.tparams.iter().find(|(n, _)| n == p)?;
         let map = [("Self".to_owned(), t.clone())];
         let bounds = bounds.iter().flat_map(|b| self.g.with_supers(b));
         bounds.into_iter().find_map(|b| {

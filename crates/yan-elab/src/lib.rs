@@ -597,7 +597,26 @@ impl Globals {
         Ok(match t {
             j::Type::None => Ty::Unit,
             j::Type::Call { path, args } => typefn::applied(self, path, args)?,
-            j::Type::Dyn { .. } => return unsupported(yan_diag::message("E017.dyn_types", &[])),
+            j::Type::Dyn { path, args } => {
+                let name = path.join(".");
+                if !self.traits.contains_key(&name) {
+                    cx.err(
+                        "E200",
+                        span,
+                        &name,
+                        yan_diag::message("E200.unresolved_trait", &[("s", &name)]),
+                    );
+                    return Ok(Ty::Err);
+                }
+                let mut a = Vec::new();
+                for arg in args {
+                    let j::TArg::Type(t) = arg else {
+                        return unsupported(yan_diag::message("E017.value_type_arguments", &[]));
+                    };
+                    a.push(self.ty(t, cx, span)?);
+                }
+                Ty::Dyn(name, a)
+            }
             j::Type::Callable {
                 par,
                 params,

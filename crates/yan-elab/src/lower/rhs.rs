@@ -817,6 +817,46 @@ impl Lower<'_, '_, '_> {
                     .int_conv("checked_as", &path[0], x, at)
                     .map(|(r, t, _)| (r, t));
             }
+            // `x as dyn Trait` boxes `x`, moved at its last use and copied otherwise (RFC 0126 D1).
+            K::Cast(x, t @ j::Type::Dyn { .. }) => {
+                let target = self.g.ty(t, self.cx, at)?;
+                let (a, xt) = self.atom(x, None)?;
+                let Ty::Dyn(tr, _) = &target else {
+                    return Ok((Rhs::Atom(a), Ty::Err));
+                };
+                if !self.implements(&xt, tr) {
+                    let msg = yan_diag::message(
+                        "E221",
+                        &[("t", &self.ty_text(&xt).to_string()), ("b", tr)],
+                    );
+                    self.err("E221", x.span, msg);
+                    return Ok((Rhs::Atom(a), Ty::Err));
+                }
+                let a = match a {
+                    Atom::Name(..) => a,
+                    a => {
+                        let n = self.fresh("t");
+                        self.bind(&n, false, &xt, Rhs::Atom(a), x.span, x.span);
+                        Atom::Name(n, x.span)
+                    }
+                };
+                let r = match self.consume(Rhs::Atom(a.clone()), &xt, x.span) {
+                    Rhs::Move(place) => Rhs::Dyn { copy: false, place },
+                    Rhs::Copy(place) => Rhs::Dyn { copy: true, place },
+                    _ => {
+                        let Atom::Name(root, root_span) = a else {
+                            unreachable!()
+                        };
+                        let place = Place {
+                            root,
+                            root_span,
+                            projs: Vec::new(),
+                        };
+                        Rhs::Dyn { copy: true, place }
+                    }
+                };
+                (r, target)
+            }
             K::Cast(..) => return unsupported(yan_diag::message("E017.fixed_width_type", &[])),
             // Yan's `try f(x)`: the call's failure as a `Result` value, as Yan Agent reifies a failing
             // call bound at a `Result` type.

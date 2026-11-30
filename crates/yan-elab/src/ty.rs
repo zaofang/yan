@@ -49,6 +49,8 @@ pub enum Ty {
     Array(Vec<Axis>, Box<Ty>),
     /// A stage-0 type handle (10.4, RFC 0051 D1).
     Type,
+    /// `dyn Trait[args]` (R1004, RFC 0126): the trait's path, joined by `.`, and its arguments.
+    Dyn(String, Vec<Ty>),
     /// Produced after an error was reported; compatible with every type.
     Err,
 }
@@ -221,6 +223,10 @@ impl Ty {
                     })
                     .chain([t.targ()])
                     .collect(),
+            }),
+            Ty::Dyn(t, ts) => y::Type::Dyn(Named {
+                path: t.split('.').map(str::to_owned).collect(),
+                args: ts.iter().map(Ty::targ).collect(),
             }),
             Ty::Fn(_, ps, r) => y::Type::Fn(y::FnType {
                 params: ps.iter().map(|t| (y::Conv::Let, t.core())).collect(),
@@ -493,6 +499,8 @@ impl Ty {
             Ty::Option(t) => format!("{}?", t.yn()),
             Ty::Result(t, e) => format!("Result[{}, {}]", t.yn(), e.canonical().yn()),
             Ty::Union(ts) => ts.iter().map(Ty::yn).collect::<Vec<_>>().join(" | "),
+            Ty::Dyn(t, ts) if ts.is_empty() => format!("dyn {t}"),
+            Ty::Dyn(t, ts) => format!("dyn {t}[{}]", all(ts)),
             Ty::Fn(p, ps, r) => {
                 format!(
                     "{}({}) -> {}",
@@ -555,6 +563,11 @@ impl std::fmt::Display for Ty {
                     write!(f, "{t}")?;
                 }
                 write!(f, "]")
+            }
+            Ty::Dyn(t, ts) if ts.is_empty() => write!(f, "dyn {t}"),
+            Ty::Dyn(t, ts) => {
+                let ts: Vec<String> = ts.iter().map(Ty::to_string).collect();
+                write!(f, "dyn {t}[{}]", ts.join(", "))
             }
             Ty::Option(t) => write!(f, "{t} | None"),
             Ty::Result(t, e) => write!(f, "Result[{t}, {}]", e.canonical()),
