@@ -2580,3 +2580,8 @@ sections = "10.4"
 rows = "R1186"
 topic = "the std derivable traits keep their toolchain derives, which a later rewrite as `derived` blocks must not change; deriving a trait with no `derived` block, or an auto trait, stays E269; Yan Core and Yan write `derived` blocks and Yan Agent only applies derives (RFC 0106 D6)"
 sections = "10.4"
+
+[[entry]]
+rows = "R1187"
+topic = "`ModuleInfo.items` is the module as checked: written declarations and those its attribute functions add, an added one with the visibility of its declaration; an application whose function reaches `info` of a module that waits for it, its own included, is E294, and no module is listed in part (RFC 0105 D4, #2035)"
+sections = "17.3, 25"
