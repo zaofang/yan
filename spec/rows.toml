@@ -2597,11 +2597,11 @@ topic = "`implements(p, tr)` of `std.meta` is true for a parameter handle `p` ex
 sections = "17.3"
 
 [[entry]]
-rows = "R1193"
+rows = "R1197"
 topic = "stage-0 code sees the impls `@derive` gives the types it names, so a method of a derived impl is callable at stage 0 as at run time (RFC 0110 D1, #2113 item 1)"
 sections = "10.4"
 
 [[entry]]
-rows = "R1194"
+rows = "R1198"
 topic = "a stage-0 run inside the expansion of a derive that calls a method of that derive's own impl, directly or through another derive's expansion, is E339 at the `@derive` argument with the reaching call as a label (RFC 0110 D2, #2113 item 1)"
 sections = "10.4, 25"

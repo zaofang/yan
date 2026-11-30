@@ -1,5 +1,5 @@
 -- spec: 10.4
--- rows: R1194
+-- rows: R1198
 -- note: a stage-0 function that calls a method of the impl whose expansion runs it is E339 at the @derive argument, the #for it was reached from as a label (RFC 0110 D2)
 -- expect: E339 at 21:9
 

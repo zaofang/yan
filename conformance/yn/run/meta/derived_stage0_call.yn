@@ -1,5 +1,5 @@
 -- spec: 10.4
--- rows: R1193
+-- rows: R1197
 -- note: stage-0 code sees the impls @derive gives: an attribute function and a derived body's stage-0 function each call a method of another type's derived impl (RFC 0110 D1)
 -- stdout:
 -- 7 6
