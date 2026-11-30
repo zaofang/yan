@@ -40,7 +40,7 @@ impl Lower<'_, '_, '_> {
         // A message crosses to the actor's task, so every argument is Send (6.4).
         for (p, a) in sig.params.iter().skip(1).zip(args) {
             if !yan_core::auto_traits::auto_traits(&|n| self.g.decl(n), &p.ty.core()).send {
-                self.err("E415", a.span, super::call_expr::NOT_SEND.into());
+                self.err("E415", a.span, yan_diag::message("E415.not_send", &[]));
             }
         }
         if kind == "SendOnly"

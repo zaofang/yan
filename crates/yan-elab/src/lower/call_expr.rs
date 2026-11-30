@@ -1,8 +1,6 @@
 use super::*;
 use yan_core::auto_traits::auto_traits;
 
-pub(crate) const NOT_SEND: &str = "this value is not Send (it holds an `Rc` or a `MutexGuard`), so it cannot cross to another task";
-
 impl Lower<'_, '_, '_> {
     /// Lower a call. Returns the right-hand side, its success type and its failure type.
     pub(super) fn call_expr(
@@ -199,11 +197,14 @@ impl Lower<'_, '_, '_> {
             {
                 crate::refuse(
                     crate::kernel::MISUSE,
-                    if n == "TileOrigin" {
-                        "only `gpu.launch` builds a `TileOrigin`"
-                    } else {
-                        "a `@kernel` function is not called directly: launch it with `gpu.launch`"
-                    },
+                    yan_diag::message(
+                        if n == "TileOrigin" {
+                            "E286.gpu_launch_builds"
+                        } else {
+                            "E286.kernel_function_called"
+                        },
+                        &[],
+                    ),
                 )
             }
             j::ExprKind::Attr(m, op, _)
@@ -522,7 +523,7 @@ impl Lower<'_, '_, '_> {
                     self.lenient(
                         "N39",
                         at,
-                        &format!("`math.{m}` normalized to `int(math.{m}(...))`"),
+                        &yan_diag::message("N39", &[("m", &m.to_string())]),
                     );
                     let a = self.tmp(&Ty::Float, r, at);
                     // The conversion has its own span so the mark joins it, not the inner call.
@@ -536,7 +537,14 @@ impl Lower<'_, '_, '_> {
                     && !self.cx.strict
                     && let Some((e, to)) = math_alias(m, b, *name_at, args, at)
                 {
-                    self.lenient("N39", at, &format!("`math.{m}` normalized to `{to}`"));
+                    self.lenient(
+                        "N39",
+                        at,
+                        &yan_diag::message(
+                            "N39.math_normalized",
+                            &[("m", &m.to_string()), ("to", &to.to_string())],
+                        ),
+                    );
                     self.mark_call(at, yan_surface::Mark::Lenient("N39".into()));
                     return match &e.kind {
                         j::ExprKind::Call(f, args) => self.call_expr(f, args, at, want),
@@ -585,9 +593,7 @@ impl Lower<'_, '_, '_> {
                         self.lenient(
                             "N40",
                             at,
-                            &format!(
-                                "`re.{m}(compiled, ...)` normalized to `compiled.{meth}(...)`"
-                            ),
+                            &yan_diag::message("N40", &[("m", &m.to_string()), ("meth", meth)]),
                         );
                         self.mark_call(at, yan_surface::Mark::Lenient("N40".into()));
                         return self.method(p, meth, *name_at, rest, at);
@@ -677,7 +683,7 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E415",
                         a.span,
-                        NOT_SEND.into(),
+                        yan_diag::message("E415.not_send", &[]),
                     );
                 }
                 Ok(r)

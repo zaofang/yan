@@ -67,9 +67,11 @@ impl Lower<'_, '_, '_> {
             return;
         }
         let msg = match directives(value) {
-            Err(d) => format!("`{d}` is not a format directive"),
+            Err(d) => yan_diag::message("calls.format_directive", &[("d", &d.to_string())]),
             Ok(ds) => match ds.into_iter().find(|(_, need)| need & !has != 0) {
-                Some((d, _)) => format!("`{d}` does not apply to a `{ty}`"),
+                Some((d, _)) => {
+                    yan_diag::message("calls.does_apply", &[("d", &d.to_string()), ("ty", ty)])
+                }
                 None => return,
             },
         };
@@ -165,7 +167,15 @@ impl Lower<'_, '_, '_> {
             .insert(name.clone(), sig.clone());
         let start = self.cx.diags.len();
         let fd = function_body(self.g, &f, &sig, false, vec![(param, v)], self.cx)?;
-        let site = format!("in `{n}[{shown}]`, instantiated at {}:{}", at.line, at.col);
+        let site = yan_diag::message(
+            "calls.instantiated",
+            &[
+                ("n", n),
+                ("shown", &shown.to_string()),
+                ("line", &at.line.to_string()),
+                ("col", &at.col.to_string()),
+            ],
+        );
         for d in &mut self.cx.diags[start..] {
             if d.severity == yan_diag::Severity::Error
                 && !matches!(d.code.as_str(), "E270" | "E264")
@@ -385,10 +395,12 @@ impl Lower<'_, '_, '_> {
             match map.iter().find(|(n, _)| n == k) {
                 None => map.push((k.clone(), tv)),
                 Some((_, kv)) if *kv != tv && !matches!(kv, Ty::Err) && !matches!(tv, Ty::Err) => {
-                    let msg = format!(
-                        "expected `{tv}`, found `{kv}`",
-                        tv = self.ty_text(&tv),
-                        kv = self.ty_text(kv)
+                    let msg = yan_diag::message(
+                        "calls.expected_found",
+                        &[
+                            ("tv", &self.ty_text(&tv).to_string()),
+                            ("kv", &self.ty_text(kv).to_string()),
+                        ],
                     );
                     self.err("E201", at, msg);
                 }

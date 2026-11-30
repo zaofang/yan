@@ -463,12 +463,14 @@ impl<'a> Linker<'a> {
             return;
         }
         let what = if decl.package == from.package {
-            format!(
-                "`{module}.{item}` is private to module `{module}`; declare it `pkg` to share it within the package or `pub` to export it"
+            yan_diag::message(
+                "package.private_module_declare",
+                &[("module", module), ("item", item)],
             )
         } else {
-            format!(
-                "`{module}.{item}` is not `pub` in its package; only `pub` items are reachable from a dependent"
+            yan_diag::message(
+                "package.pub_package_pub",
+                &[("module", module), ("item", item)],
             )
         };
         self.error.get_or_insert(LinkError {
@@ -495,8 +497,9 @@ impl<'a> Linker<'a> {
             _ => return,
         };
         self.error.get_or_insert(LinkError {
-            what: format!(
-                "`{item}` is {how} but the signature of `pub` `{owner}` names it; a public signature may only name `pub` items, so declare `{item}` `pub`"
+            what: yan_diag::message(
+                "package.but_signature_pub",
+                &[("item", item), ("how", how), ("owner", &owner.to_string())],
             ),
             code: Some("E336"),
             at: Some(self.site),
@@ -569,8 +572,9 @@ impl<'a> Linker<'a> {
         if found.is_none() {
             let shown = path.join(".");
             self.error.get_or_insert(LinkError {
-                what: format!(
-                    "`pub use {shown}` in `{module}` names no item of the package; the target of a re-export must be an item that exists"
+                what: yan_diag::message(
+                    "package.pub_use_names",
+                    &[("shown", &shown.to_string()), ("module", module)],
                 ),
                 code: Some("E337"),
                 at: Some(at),
@@ -626,8 +630,9 @@ impl<'a> Linker<'a> {
         match self.variants.get(variant) {
             Some(m) if m != module => {
                 let first = if m.is_empty() { "this module" } else { m };
-                let what = format!(
-                    "variant name `{variant}` is declared by `{first}` and by `{module}`; variant names are wire tags and stay unique within a package"
+                let what = yan_diag::message(
+                    "package.variant_name_declared",
+                    &[("variant", variant), ("first", first), ("module", module)],
                 );
                 self.fail(what);
             }

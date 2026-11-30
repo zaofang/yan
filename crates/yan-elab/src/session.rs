@@ -122,7 +122,7 @@ impl Parser<'_> {
         let start = self.i;
         let rest = &self.s[start..];
         if !rest.starts_with(|c: char| c.is_alphabetic() || c == '_') {
-            return self.fail("expected a name");
+            return self.fail(yan_diag::message("session.expected_name", &[]));
         }
         let n = rest
             .find(|c: char| !(c.is_alphanumeric() || c == '_'))
@@ -150,7 +150,7 @@ impl Parser<'_> {
                 break;
             }
             if matches!(steps.last(), Some((Step::End | Step::Var(_), _))) {
-                return self.fail("nothing can follow `end` or a recursion");
+                return self.fail(yan_diag::message("session.nothing_follow_end", &[]));
             }
             let at = self.here();
             steps.push((self.step()?, at));
@@ -205,7 +205,7 @@ impl Parser<'_> {
             }
             self.expect("}")?;
             if branches.len() < 2 {
-                return self.fail("a choice has two or more branches, separated by `|`");
+                return self.fail(yan_diag::message("session.choice_two_more", &[]));
             }
             return Ok(Step::Choice(by, (start, self.i), branches));
         }
@@ -218,7 +218,7 @@ impl Parser<'_> {
             self.expect("}")?;
             if !guarded(&body) {
                 return Err((
-                    format!("`rec {x}` repeats without a message"),
+                    yan_diag::message("session.rec_repeats_without", &[("x", &x.to_string())]),
                     (start, self.i),
                     Vec::new(),
                 ));
@@ -230,7 +230,11 @@ impl Parser<'_> {
         if keyword || self.recs.contains(&name) && !self.s[self.i..].trim_start().starts_with("->")
         {
             if !self.recs.contains(&name) {
-                return Err((format!("no `rec {name}` encloses this"), at, Vec::new()));
+                return Err((
+                    yan_diag::message("session.rec_encloses", &[("name", &name.to_string())]),
+                    at,
+                    Vec::new(),
+                ));
             }
             return Ok(Step::Var(name));
         }
@@ -240,7 +244,10 @@ impl Parser<'_> {
         let to = self.role(to);
         if to == from {
             return Err((
-                format!("`{}` sends to itself", self.roles[from]),
+                yan_diag::message(
+                    "session.sends_itself",
+                    &[("from", &self.roles[from].to_string())],
+                ),
                 to_at,
                 Vec::new(),
             ));
@@ -367,9 +374,9 @@ fn check_choices(g: &G, roles: &[String]) -> Result<(), Fail> {
                 let mut labels = Vec::new();
                 if !first_sends(b, *by, &mut labels) {
                     return Err((
-                        format!(
-                            "this branch of `choice {r}` does not start with a message `{r}` sends, so `{r}` cannot make the choice",
-                            r = roles[*by]
+                        yan_diag::message(
+                            "session.branch_choice_does",
+                            &[("r", &(roles[*by]).to_string())],
                         ),
                         *bat,
                         vec![(*at, "the choice".into())],
@@ -378,12 +385,12 @@ fn check_choices(g: &G, roles: &[String]) -> Result<(), Fail> {
                 for l in labels {
                     if let Some((_, first)) = seen.iter().find(|(s, _)| *s == l) {
                         return Err((
-                            format!(
-                                "two branches of `choice {}` start with `{l}`, so its receiver cannot tell them apart",
-                                roles[*by]
+                            yan_diag::message(
+                                "session.two_branches_choice",
+                                &[("by", &(roles[*by]).to_string()), ("l", &l.to_string())],
                             ),
                             *bat,
-                            vec![(*first, "the other branch".into())],
+                            vec![(*first, yan_diag::message("session.other_branch", &[]))],
                         ));
                     }
                     seen.push((l, *bat));
@@ -438,10 +445,12 @@ fn project(g: &G, r: usize, roles: &[String]) -> Result<L, Fail> {
                     None => {
                         let i = (0..k).find(|&i| merge(&ls[i], l).is_none()).unwrap_or(0);
                         return Err((
-                            format!(
-                                "the protocol cannot be projected onto `{r}`: `{r}` cannot see which branch of `choice {by}` was taken, and its part differs between them",
-                                r = roles[r],
-                                by = roles[*by]
+                            yan_diag::message(
+                                "session.protocol_projected_onto",
+                                &[
+                                    ("r", &roles[r].to_string()),
+                                    ("by", &(roles[*by]).to_string()),
+                                ],
                             ),
                             *at,
                             vec![
@@ -612,7 +621,7 @@ pub(crate) fn protocol(name: &str, spec: &str, span: Span, cx: &mut Cx) -> Optio
     let parsed = p.seq().and_then(|g| {
         p.ws();
         if p.i < spec.len() {
-            return p.fail("expected `;` or the end of the protocol");
+            return p.fail(yan_diag::message("session.expected_end_protocol", &[]));
         }
         Ok(g)
     });
@@ -636,7 +645,7 @@ pub(crate) fn protocol(name: &str, spec: &str, span: Span, cx: &mut Cx) -> Optio
         report(
             "E270",
             (
-                "a protocol has two or more roles".into(),
+                yan_diag::message("session.protocol_two_more", &[]),
                 (0, spec.len()),
                 Vec::new(),
             ),

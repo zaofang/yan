@@ -63,7 +63,14 @@ impl Lower<'_, '_, '_> {
             }
             _ => return Ok(None),
         };
-        self.lenient(code, at, &format!("`{n}(...)` normalized to `{to}`"));
+        self.lenient(
+            code,
+            at,
+            &yan_diag::message(
+                "lenient_names.normalized",
+                &[("n", n), ("to", &to.to_string())],
+            ),
+        );
         self.mark_call(at, yan_surface::Mark::Lenient(code.into()));
         self.rhs(&e, want).map(Some)
     }
@@ -94,7 +101,7 @@ impl Lower<'_, '_, '_> {
             self.lenient(
                 "N54",
                 at,
-                &format!("`{module}.{m}(...)` normalized to `{m}(...)`"),
+                &yan_diag::message("N54", &[("module", module), ("m", m)]),
             );
             let f = j::Expr {
                 kind: j::ExprKind::Name(m.to_owned()),
@@ -111,7 +118,7 @@ impl Lower<'_, '_, '_> {
         self.err_near(
             "E200",
             name_at,
-            format!("`std.{module}` has no `{m}`"),
+            yan_diag::message("E200.std", &[("module", module), ("m", m)]),
             m,
             names,
         );
