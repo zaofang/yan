@@ -55,5 +55,12 @@ which `inout` passes a pointer and `sink` moves, and T2 proves that for a module
 accepts, both semantics reach the same outcome and print the same output, and one ends exactly when
 the other does. The only difference allowed is the text of an unsupported-construct message, which can
 name a renamed variable. So `inout` as copy-in, copy-out is a sound model of passing by reference.
-Closures (RFC 0121) and views with `from` follow; phases 3 and 4 add T3 to T5 of the study. A
-proof with `sorry` never merges.
+Closures (RFC 0121) come next, in three steps. The first is in: the reader lifts each closure body
+to a function whose first parameters are its captures, a call of a closure in the function that
+makes it becomes a direct call with the captures passed by their conventions, a closure passed on
+is a value that carries its captures (`Arg.clos`), and a call through a parameter is
+`Call.viaVar`. An `inout` capture is written back by the argument's write-back, so the model takes
+a closure that captures by reference only when it is passed `inout`; the reader says so otherwise.
+The checker still rejects closures, so T1 and T2 hold with the new rules unused. Typing with T1,
+then the reference semantics with T2, follow, then views with `from`; phases 3 and 4 add T3 to T5
+of the study. A proof with `sorry` never merges.

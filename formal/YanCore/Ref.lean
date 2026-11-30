@@ -37,6 +37,7 @@ def Atom.ren : Atom → Atom
 def Arg.ren : Arg → Arg
   | .val k a => .val k (Atom.ren p ρ a)
   | .cap n => .cap (rn p ρ n)
+  | .clos f caps => .clos f (caps.map fun (k, x) => (k, rn p ρ x))
 
 def Step.ren : Step → Step
   | .index a => .index (Atom.ren p ρ a)
@@ -56,6 +57,7 @@ def Rhs.ren : Rhs → Rhs
   | .proj pl => .proj (Place.ren p ρ pl)
   | .copy pl => .copy (Place.ren p ρ pl)
   | .move pl => .move (Place.ren p ρ pl)
+  | .closure f caps => .closure f (caps.map fun (k, x) => (k, rn p ρ x))
 
 mutual
 def Pat.ren : Pat → Pat

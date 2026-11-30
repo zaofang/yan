@@ -315,6 +315,7 @@ theorem evalArgs_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope sc
     obtain ⟨v, hv, hvt⟩ := var_ok he hs h.1 h.2
     exact ⟨v, getVar_ok hv, hvt⟩
   · exact atomOk_ok hp he hs h
+  · cases h
 
 /-! ## Records and paths -/
 
@@ -708,7 +709,8 @@ theorem inoutVals_ok (f : Fn) (he : EnvOk c st.env) (hs : InScope (f.params.map 
 
 /-- A write-back writes each `inout` variable with a value of its type. -/
 def WbOk (c : Ctx) (L : List (Arg × Option Value)) : Prop :=
-  ∀ x v, (Arg.val .inout (.var x), some v) ∈ L → ∃ t, c.Γ.lookup x = some t ∧ VTy c.S v t ∧ nullary c.S x = false
+  (∀ x v, (Arg.val .inout (.var x), some v) ∈ L → ∃ t, c.Γ.lookup x = some t ∧ VTy c.S v t ∧ nullary c.S x = false) ∧
+  ∀ g caps o, (Arg.clos g caps, o) ∉ L
 
 theorem writeBack_ok (he : EnvOk c st.env) (h : WbOk c (args.zip outs)) :
     ∃ s, writeBack args outs st = .ok () s ∧ EnvOk c s.env ∧ Grows st.env s.env := by
@@ -718,25 +720,34 @@ theorem writeBack_ok (he : EnvOk c st.env) (h : WbOk c (args.zip outs)) :
   | nil => exact ⟨st, rfl, he, Grows.refl _⟩
   | cons a L ih =>
     obtain ⟨arg, o⟩ := a
-    have hL : WbOk c L := fun x v hx => h x v (by simp [hx])
+    have hL : WbOk c L := ⟨fun x v hx => h.1 x v (by simp [hx]), fun g caps o hx => h.2 g caps o (by simp [hx])⟩
     simp only [List.forM]
     split
     · rename_i _ x v heq
       simp only [Prod.mk.injEq] at heq; obtain ⟨rfl, rfl⟩ := heq
-      obtain ⟨t, ht, hvt, hn⟩ := h x v (by simp)
+      obtain ⟨t, ht, hvt, hn⟩ := h.1 x v (by simp)
       obtain ⟨s, e, hs, hg⟩ := ih (st := { st with env := st.env.insert x v }) (he.insert ht hvt hn) hL
       exact ⟨s, by simp [setVar]; exact e, hs, (grows_insert _ _ _).trans hg⟩
+    · rename_i _ g caps _ _ heq
+      simp only [Prod.mk.injEq] at heq; obtain ⟨rfl, rfl⟩ := heq
+      exact (h.2 g caps _ (List.mem_cons.2 (Or.inl rfl))).elim
     · obtain ⟨s, e, hs, hg⟩ := ih he hL
       exact ⟨s, by simp; exact e, hs, hg⟩
 
 theorem wbOk_of_args (he : EnvOk c env) (hs : InScope sc env) :
     ∀ (args : List Arg) (ps : List Param) (outs : List (Option Value)),
     c.argsOk sc args (ps.map (·.ty)) = true → OutsOk c.S ps outs → WbOk c (args.zip outs)
-  | [], _, _, _, _ => fun _ _ h => by simp at h
+  | [], _, _, _, _ => ⟨fun _ _ h => by simp at h, fun _ _ _ h => by simp at h⟩
   | a :: as, q :: qs, o :: os, ha, ho => by
     simp only [List.map_cons, Ctx.argsOk, Bool.and_eq_true] at ha
     have ih := wbOk_of_args he hs as qs os ha.2 ho.2
-    intro x v hx
+    refine ⟨fun x v hx => ?_, fun g caps o hx => ?_⟩
+    case refine_2 =>
+      rw [List.zip_cons_cons] at hx
+      rcases List.mem_cons.1 hx with h | h
+      · simp only [Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
+        simp [Ctx.argOk] at ha
+      · exact ih.2 g caps o h
     rw [List.zip_cons_cons] at hx
     rcases List.mem_cons.1 hx with h | h
     · simp only [Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
@@ -749,7 +760,7 @@ theorem wbOk_of_args (he : EnvOk c env) (hs : InScope sc env) :
         obtain ⟨_, _, _, hn⟩ := he x u hu
         exact ⟨q.ty, h1.2, hwt, hn⟩
       · cases h2
-    · exact ih x v h
+    · exact ih.1 x v h
   | _ :: _, [], _, ha, _ => by simp [Ctx.argsOk] at ha
   | _ :: _, _ :: _, [], _, ho => ho.elim
 
@@ -841,6 +852,8 @@ theorem callSig_cases (h : c.callSig sc cl = some (t, fs)) :
     (∃ g, c.userFn cl.callee = some g ∧ c.argsOk sc cl.args (g.params.map (·.ty)) = true ∧ t = g.ret ∧ fs = g.fails) := by
   unfold Ctx.callSig at h
   split at h
+  · cases h
+  split at h
   · rename_i hp
     split at h
     · rename_i ha; cases h; exact .inl ⟨by simpa using hp, ha, rfl, rfl⟩
@@ -859,6 +872,12 @@ theorem callSig_cases (h : c.callSig sc cl = some (t, fs)) :
           exact .inr (.inr ⟨g, hg, ha.1.1, rfl, rfl⟩)
         · cases h
       · cases h
+
+theorem callSig_viaVar (h : c.callSig sc cl = some (t, fs)) : cl.viaVar = false := by
+  unfold Ctx.callSig at h
+  cases hv : cl.viaVar
+  · rfl
+  · simp [hv] at h
 
 /-! ## Well-typed modules -/
 
@@ -1025,6 +1044,7 @@ theorem simpleRhs_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope s
       obtain ⟨w, hw, hwt⟩ := readPath_ok (st := st) hp pl.path v tr t hvt hpt
       exact ⟨w, by simp only [simpleRhs, M.bind_apply, getVar_ok hv, hw], hwt⟩
     · cases h
+  | closure _ _ => simp [Ctx.rhsOk, Ctx.rhsTy] at h
 
 theorem vty_str (h : VTy S v (tyName "Str")) : ∃ x, v = .str x := by
   rcases vty_builtin_inv h (by decide) with ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨x, rfl, _⟩ | ⟨_, h1⟩ | ⟨_, _, h1⟩
@@ -1118,7 +1138,8 @@ theorem t1_callFn_argsErr (ha : evalArgs p cl.args st = .err e s) : MCall p st c
   obtain ⟨vs, e', _⟩ := evalArgs_ok hp he hs hts
   rw [ha] at e'; cases e'
 
-theorem t1_callFn_builtin (ha : evalArgs p cl.args st = .ok vs s) (hb : builtin cl vs = some act) :
+theorem t1_callFn_builtin (ha : evalArgs p cl.args st = .ok vs s) (_ : cl.viaVar = false)
+    (hb : builtin cl vs = some act) :
     MCall p st cl (act s) := by
   intro c sc t fs hcp hp hc he hs; subst hcp
   rcases callSig_cases hc with ⟨hpr, hargs, rfl, rfl⟩ | ⟨hpr, ts, hi, hargs, rfl⟩ | ⟨g, hg, _, _, _⟩
@@ -1141,7 +1162,7 @@ theorem t1_callFn_builtin (ha : evalArgs p cl.args st = .ok vs s) (hb : builtin 
     · rw [hk]; trivial
   · rw [builtin_user hg] at hb; cases hb
 
-theorem t1_callFn_unknown (ha : evalArgs p cl.args st = .ok vs s) (hb : builtin cl vs = none)
+theorem t1_callFn_unknown (ha : evalArgs p cl.args st = .ok vs s) (_ : cl.viaVar = false) (hb : builtin cl vs = none)
     (hf : p.fns[cl.callee]? = none) : MCall p st cl (.err (.unsupported s!"call to `{cl.callee}`") s) := by
   intro c sc t fs hcp hp hc he hs; subst hcp
   rcases callSig_cases hc with ⟨hpr, _, _, _⟩ | ⟨hpr, ts, hi, hargs, _⟩ | ⟨g, hg, _, _, _⟩
@@ -1152,7 +1173,27 @@ theorem t1_callFn_unknown (ha : evalArgs p cl.args st = .ok vs s) (hb : builtin 
     simp only [builtin, beq_iff_eq, hpr, if_false, ha'] at hb; cases hb
   · rw [(userFn_spec hg).2.2.2] at hf; cases hf
 
-theorem t1_callFn_fn (ha : evalArgs p cl.args st = .ok vs s) (hb : builtin cl vs = none)
+/-- A call through a closure value has no signature yet (RFC 0121, step 2). -/
+theorem t1_callFn_viaVar (hv : cl.viaVar = true) : MCall p st cl r := by
+  intro c sc t fs _ _ hc
+  rw [callSig_viaVar hc] at hv; cases hv
+
+theorem t1_callFn_closNone (_ : evalArgs p cl.args st = .ok vs s) (hv : cl.viaVar = true)
+    (_ : closAt s cl.callee = none) : MCall p st cl (.err (.unsupported s!"`{cl.callee}` is not a closure") s) :=
+  t1_callFn_viaVar hv
+
+theorem t1_callFn_closUnknown (_ : evalArgs p cl.args st = .ok vs s) (hv : cl.viaVar = true)
+    (_ : closAt s cl.callee = some (g, cv)) (_ : p.fns[g]? = none) :
+    MCall p st cl (.err (.unsupported s!"closure of `{g}`") s) :=
+  t1_callFn_viaVar hv
+
+theorem t1_callFn_clos (_ : evalArgs p cl.args st = .ok vs s) (hv : cl.viaVar = true)
+    (_ : closAt s cl.callee = some (g, cv)) (_ : p.fns[g]? = some f) (_ : InvokeLoop p s.env f (cv ++ vs) s r)
+    (_ : MInvoke p s.env f (cv ++ vs) r) :
+    MCall p st cl (r.catchThen (closFailHandler cl f cv.length) (closRet cl cv.length)) :=
+  t1_callFn_viaVar hv
+
+theorem t1_callFn_fn (ha : evalArgs p cl.args st = .ok vs s) (_ : cl.viaVar = false) (hb : builtin cl vs = none)
     (hf : p.fns[cl.callee]? = some f) (_ : InvokeLoop p s.env f vs s r) (ih : MInvoke p s.env f vs r) :
     MCall p st cl (r.catchThen (failHandler cl f) (callRet cl)) := by
   intro c sc t fs hcp hp hc he hs; subst hcp
@@ -1958,6 +1999,7 @@ theorem invoke_safe (h : InvokeLoop p saved f args st r) : MInvoke p saved f arg
     t1_afterBecome t1_afterBecomeUnknown t1_afterRet t1_afterAbort
     t1_checkAll_nil t1_checkAll_err t1_checkAll_notBool t1_checkAll_false t1_checkAll_true
     t1_callFn_argsErr t1_callFn_builtin t1_callFn_unknown t1_callFn_fn
+    t1_callFn_closNone t1_callFn_closUnknown t1_callFn_clos
     t1_evalRhs_call t1_evalRhs_prop t1_evalRhs_try t1_evalRhs_simple
     t1_execBlock
     t1_execSeq_nil t1_execSeq_jp t1_execSeq_ok t1_execSeq_err t1_execSeq_jumpOk t1_execSeq_jumpErr

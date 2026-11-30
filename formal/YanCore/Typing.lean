@@ -17,7 +17,9 @@ Restrictions beyond 3.5, each a choice of this model:
 - `become` needs a callee with the same parameters and return type;
 - a `become` passes the function's own `inout` parameters in place, at the same positions;
 - a variable a function binds, or passes `inout`, is not the name of a nullary variant;
-- the one capability type is `Io` and the string type is `Str`.
+- the one capability type is `Io` and the string type is `Str`;
+- no closure yet: a closure, an argument that passes one and a call through one are rejected
+  (RFC 0121; the semantics has them, the checker does not).
 
 `YanCore.Safety` proves T1: a run of a well-typed module ends normally, fails or panics. -/
 
@@ -133,6 +135,7 @@ def Arg.inoutVar? : Arg → Option String
 def Arg.convOk : Arg → Param → Bool
   | .val k _, q => k == q.conv
   | .cap _, _ => true
+  | .clos .., _ => false
 
 /-- The law of exclusivity (4.3) for a call, whose `inout` arguments in Yan-K are whole
 variables: no variable passed `inout` is named by any other argument. -/
@@ -174,6 +177,7 @@ def atomsOk (sc : List String) : List Atom → List Ty → Bool
 def argOk (sc : List String) : Arg → Ty → Bool
   | .val .inout (.var x), t | .cap x, t => decide (x ∈ sc) && c.Γ.lookup x == some t
   | .val _ a, t => c.atomOk sc a t
+  | .clos .., _ => false
 
 def argsOk (sc : List String) : List Arg → List Ty → Bool
   | [], [] => true
@@ -187,6 +191,7 @@ def userFn (name : String) : Option Fn :=
 
 /-- A call's result type and the failure types it can raise. -/
 def callSig (sc : List String) (cl : Call) : Option (Ty × List Ty) :=
+  if cl.viaVar then none else
   if cl.callee == "std.io.print" then
     if c.argsOk sc cl.args [tyName "Io", tyName "Str"] then some (tyName "Unit", []) else none
   else
@@ -236,6 +241,7 @@ def rhsTy (sc : List String) : Rhs → Option Ty
     | none => none
   | .tuple _ => none
   | .proj pl | .copy pl | .move pl => c.placeTy sc pl
+  | .closure .. => none
 
 def rhsOk (sc : List String) (r : Rhs) (t : Ty) : Bool :=
   match r with
@@ -416,18 +422,20 @@ def Prog.nul (p : Prog) (x : String) : Bool := p.shapes[x]? == some []
 
 def Arg.clean (p : Prog) : Arg → Bool
   | .val .inout (.var x) | .cap x => !p.nul x
+  | .clos .. => false
   | _ => true
 
 /-- A call that `YanCore.Ref` passes the same way as `YanCore.Sem`: clean arguments, the law of
 exclusivity, and each argument with its parameter's convention. -/
 def Call.clean (p : Prog) (c : Call) : Bool :=
-  c.args.all (Arg.clean p) && exclusiveArgs c.args &&
+  !c.viaVar && c.args.all (Arg.clean p) && exclusiveArgs c.args &&
     match p.fns[c.callee]? with
     | some f => c.args.length == f.params.length && (c.args.zip f.params).all fun (a, q) => a.convOk q
     | none => true
 
 def Rhs.clean (p : Prog) : Rhs → Bool
   | .call c | .prop c | .try_ c => c.clean p
+  | .closure .. => false
   | _ => true
 
 mutual

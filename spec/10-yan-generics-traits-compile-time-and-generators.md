@@ -92,7 +92,7 @@ Generators are the only control handlers. A generator (Yan L5 `gen name(params) 
 | `@shared` | capability is used by concurrent branches at once, by let access (7.1) | L3 |
 | `@linear` | values must be consumed exactly once by a `sink` function such as `close` (E412), except on a path already propagating a failure, where the handler's release intrinsic frees them (R443) | L4 |
 | `@non_exhaustive` | outside the package, matches need a wildcard and literals and destructuring need `..` (20.6) | L1 |
-| `@prove` | module (written @@prove at the top of the file, R466) or function or method of a written impl (R1278) uses the `prove` level | Contracts |
+| `@prove` | module (written @@prove at the top of the file, R466) or function or method of a written impl (R1286) uses the `prove` level | Contracts |
 | `@forbid(rc, alloc, copy, panic)`, any subset (R447); on a module as `@@forbid` (R820) | proof obligations (5.7) | L4 |
 | `@vectorize` | `par for` bodies run in SIMD lanes, as a proof obligation (5.7, R624) | L4 |
 | `@access(...)` | access pattern of a kernel, extern or engine item, used for fusion; binding syntax in 11.2 (R627, R952) | L4 |
