@@ -109,7 +109,26 @@ large to allocate) and `crypto_rand` (the operating system generator failed), wh
 names. The list becomes:
 
 `overflow`, `div_zero`, `contract`, `exclusivity`, `bounds`, `shape`, `unreachable`, `assert`,
-`deadlock`, `diverged`, `value`, `conversion`, `alloc`, `crypto_rand`, `shutdown`, `supervisor`.
+`deadlock`, `diverged`, `value`, `conversion`, `alloc`, `crypto_rand`, `shutdown`, `supervisor`,
+`wire`.
+
+`wire` joins the list too: the interpreter and the abstract machine panic with it when a start
+argument of `cluster.spawn` cannot be encoded (R989), a call that has no failure to report it with.
+
+The code on main be15183 also uses kinds that do not join the list, each for a stated reason:
+
+- `match` and `pattern` (interpreter): a `match` with no arm that fits and an irrefutable pattern
+  that does not fit. Exhaustiveness checking rules both out, and native panics `unreachable` at the
+  same point, so they become `unreachable`.
+- `ref` (interpreter): a `Ref` used after its arena was dropped, the run-time net behind E414
+  (R1002). E414 rejects every such program, so a run that reaches it is a compiler bug, and it
+  becomes `unreachable` with the same message.
+- `forged` (MIR, native): reading a capability through a `Ptr`, undefined behaviour of 6.7 item 9.
+  Under `--ub` it is reported as that item; without `--ub` the behaviour is undefined, so it is no
+  kind a correct program can be tested for.
+- `compile_error` and `toolchain` (interpreter): stage-0 `compile_error` (E270) and the `query`
+  toolchain capability run at compile time and are reported as diagnostics, never as a run-time
+  panic.
 
 A new kind is added to this list by the RFC that introduces it (as #2204 will add `stack`). The
 compiler reads the list from one table, which checks D1's kind names and which `PanicKind` of D2 is
