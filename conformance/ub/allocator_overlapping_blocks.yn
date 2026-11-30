@@ -1,5 +1,5 @@
 -- spec: 5.5, 6.7, 6.9
--- rows: R1263
+-- rows: R1265
 -- note: RFC 0136 D2; an allocator that hands out the same block twice while both are live breaks its contract (assumption A11)
 -- ub: 17
 

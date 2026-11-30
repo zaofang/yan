@@ -148,4 +148,4 @@ conformance case in the same PR set.
 | [0124](0124-attributes-on-a-method-in-yan-agent.md) | Attributes on a method in Yan Agent | accepted | R1243 |
 | [0125](0125-scoped-and-checking-attributes-on-a-method.md) | Scoped and checking attributes on a method: `@expect`, `@deny`, `@forbid`, `@constant_time` | accepted | R1249 to R1252 |
 | [0126](0126-traits-with-parameters-and-bounds-with-arguments.md) | Traits with type parameters and bounds with type arguments | accepted | R1245 to R1248 |
-| [0136](0136-the-allocator-trait.md) | The Allocator trait and unsafe traits | accepted | R1262 to R1268 |
+| [0136](0136-the-allocator-trait.md) | The Allocator trait and unsafe traits | accepted | R1264 to R1270 |

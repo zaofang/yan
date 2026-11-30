@@ -23,7 +23,7 @@ Effects are capabilities: second-class values passed as explicit parameters in Y
 | `toolchain` | `Toolchain` | read-only queries over the query database (section 21.4); never bound in release builds (E318) |
 | `nondet` | none | marks scheduler-visible nondeterminism, shared mutable state across tasks, `@unordered`, `@fast_math` and observing hash values |
 | `shield` | none | marks code that opens a `shield` block (9.4, R812); like `nondet`, a marker with no operations |
-| `alloc` | `Allocator` | `alloc`, `resize`, `remap`, `free`, the methods of the `Allocator` trait (5.5, R1265); ambient (5.5) |
+| `alloc` | `Allocator` | `alloc`, `resize`, `remap`, `free`, the methods of the `Allocator` trait (5.5, R1267); ambient (5.5) |
 | `sched` | `Sched` | task placement for `par`, `par for`, `par_fold` and actors |
 | `cluster` | `Cluster` | remote spawn and calls between nodes (9.6.1, R400) |
 | `gpu` | `Gpu` | device memory and kernel launch, `launch` (17.1, R327, R377, R971) |
