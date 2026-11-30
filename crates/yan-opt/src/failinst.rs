@@ -288,7 +288,7 @@ impl<'p, 'a> Walk<'p, 'a> {
     fn rhs(&mut self, r: &mut Rhs) -> Result<(), Error> {
         match r {
             Rhs::Call(c) => {
-                if self.call(c)? {
+                if self.call(c, true)? {
                     if self.fail.is_none() {
                         return unsupported(format!(
                             "the failure of `{}`, which calls a failing closure, is not handled \
@@ -307,13 +307,11 @@ impl<'p, 'a> Walk<'p, 'a> {
                 }
             }
             Rhs::Propagate { call, .. } => {
-                self.call(call)?;
+                self.call(call, true)?;
             }
+            // A `try` of the closure itself needs no rewrite: its `let` is typed `fail` by now.
             Rhs::Try(c) => {
-                if matches!(c.path.as_slice(), [n] if self.failing.contains_key(n)) {
-                    return unsupported("`try` on a call of a failing closure");
-                }
-                self.pass_on(c, false)?;
+                self.call(c, false)?;
             }
             Rhs::Closure(c) => {
                 if c.fail.is_none() && raises(&c.body) {
@@ -337,7 +335,8 @@ impl<'p, 'a> Walk<'p, 'a> {
     }
 
     /// Rewrites a call that calls or passes a failing function value; whether it fails now.
-    fn call(&mut self, c: &mut Call) -> Result<bool, Error> {
+    /// `propagates` is false for a `try` call, whose caller need not admit the failure.
+    fn call(&mut self, c: &mut Call, propagates: bool) -> Result<bool, Error> {
         if let [n] = c.path.as_slice()
             && self.failing.contains_key(n)
         {
@@ -348,11 +347,11 @@ impl<'p, 'a> Walk<'p, 'a> {
             }
             return Ok(true);
         }
-        self.pass_on(c, true)
+        self.pass_on(c, propagates)
     }
 
     /// Points a call that passes failing function values at its instance; whether it passes
-    /// any. `propagates` is false for a `try` call, whose caller need not admit the failure.
+    /// any.
     fn pass_on(&mut self, c: &mut Call, propagates: bool) -> Result<bool, Error> {
         let mut at = Vec::new();
         let mut e: Option<&Type> = None;
@@ -397,7 +396,7 @@ impl<'p, 'a> Walk<'p, 'a> {
                 c.path.join(".")
             ));
         }
-        self.call(c)?;
+        self.call(c, true)?;
         Ok(())
     }
 
@@ -644,6 +643,32 @@ mod tests {
                  let r: i64 = std.missing(let f, let x)\n ret r\n}}\n"
             )),
             "a failing closure passed to `std.missing`"
+        );
+    }
+
+    #[test]
+    fn a_try_on_a_call_of_the_closure_is_kept() {
+        let text = opt(&format!(
+            "fn go(let x: i64) -> i64 fail Bad {{\n let f: Fn(let i64) -> i64 = {FAILING}\n\
+             let r: Result[i64, Bad] = try f(let x)\n ret x\n}}\n"
+        ))
+        .expect("instantiates");
+        assert!(
+            text.contains(
+                "let f: Fn(let i64) -> i64 fail Bad = fn [](let v: i64) -> i64 fail Bad {"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains("let r: Result[i64, Bad] = try f(let x)\n"),
+            "{text}"
+        );
+        assert_eq!(
+            what(&format!(
+                "fn go(let x: i64) -> i64 fail Bad {{\n let f: Fn(let i64) -> i64 = {FAILING}\n\
+                 let r: Result[i64, Bad] = try f(let f)\n ret x\n}}\n"
+            )),
+            "the failing closure `f` used as a value"
         );
     }
 }

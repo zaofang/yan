@@ -127,10 +127,10 @@ literal   = INT | FLOAT | STRING | BYTES | CHAR | TSTRING | UNITNUM | DATE | TIM
 
 pattern   = alt {"|" alt}
 alt       = "_" | literal [".." ["="] literal] | NAME
-          | vpath ["(" [ppat {"," ppat}] ")"]                          -- ".." only last, checked after parsing
+          | vpath ["(" [ppat {"," ppat} [","]] ")"]                          -- ".." only last, checked after parsing
 vpath     = {(NAME | TYPENAME) "."} TYPENAME                           -- a variant of another module, as schema.Grocery (R652), or of a sum, as Shape.Circle (R1110)
-          | "(" pattern "," pattern {"," pattern} ")"
-          | "[" [spat {"," spat}] "]" | alt "as" NAME
+          | "(" pattern "," pattern {"," pattern} [","] ")"
+          | "[" [spat {"," spat} [","]] "]" | alt "as" NAME
 ppat      = pattern | NAME ":" [pattern] | ".."
 spat      = pattern | ".." [NAME]
 
