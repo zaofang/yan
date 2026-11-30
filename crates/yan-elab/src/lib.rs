@@ -505,12 +505,28 @@ impl<'s> Cx<'s> {
     /// Adds to the last diagnostic a fix that deletes the whole-line block starting at `line` and
     /// running over the lines indented deeper than it.
     pub fn fix_remove_block(&mut self, applicability: Applicability, title: &str, line: u32) {
+        self.fix_remove_lines(applicability, title, line, line);
+    }
+
+    /// Adds to the last diagnostic a fix that deletes the whole lines from `line` through
+    /// `last_head` and the lines after `last_head` indented deeper than it.
+    pub fn fix_remove_lines(
+        &mut self,
+        applicability: Applicability,
+        title: &str,
+        line: u32,
+        last_head: u32,
+    ) {
         let lines: Vec<&str> = self.src.split('\n').collect();
         let first = line.saturating_sub(1) as usize;
-        let Some(head) = lines.get(first) else { return };
+        let tail = last_head.saturating_sub(1) as usize;
+        let Some(head) = lines.get(tail) else { return };
+        if first > tail {
+            return;
+        }
         let indent = head.len() - head.trim_start().len();
-        let mut last = first;
-        for (i, l) in lines.iter().enumerate().skip(first + 1) {
+        let mut last = tail;
+        for (i, l) in lines.iter().enumerate().skip(tail + 1) {
             if l.trim().is_empty() {
                 continue;
             }

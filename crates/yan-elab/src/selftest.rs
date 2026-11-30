@@ -668,7 +668,7 @@ fn a_cancel_scope_needs_timeout_in_the_fail_type() {
 #[test]
 fn channels_run_and_their_waits_time_out() {
     let src = "def pair() -> int fail Cancelled | Timeout:\n    tx, rx = Channel[int](2)\n    tx.send(1)?\n    tx.send(2)?\n    a = rx.recv()? else 0\n    b = rx.recv()? else 0\n    return a + b\n\n\
-               def empty() -> int fail Cancelled | Timeout uses time:\n    tx, rx = Channel[int](1)\n    with timeout(5 * ms):\n        return rx.recv()? else 0\n    tx.send(0)?\n    return 0\n\n\
+               def empty() -> int fail Cancelled | Timeout uses time:\n    tx, rx = Channel[int](1)\n    with timeout(5 * ms):\n        n = rx.recv()? else 0\n    tx.send(n)?\n    return n\n\n\
                def full() -> int fail Cancelled | Timeout uses time:\n    tx, _ = Channel[int](1)\n    with timeout(5 * ms):\n        tx.send(1)?\n        tx.send(2)?\n    return 0\n\n\
                pub def main() uses io, time:\n    p = pair() else _ -> -1\n    e = empty() else _ -> -1\n    f = full() else _ -> -1\n    io.print(f\"{p} {e} {f}\")\n";
     assert_eq!(run(src), "3 -1 -1\n");
@@ -677,7 +677,7 @@ fn channels_run_and_their_waits_time_out() {
 #[cfg(unix)]
 #[test]
 fn a_deadline_stops_a_host_process() {
-    let src = "def slow() -> int fail ProcError | Timeout uses proc, time:\n    with timeout(50 * ms):\n        _ = proc.run(Command(\"sleep\").arg(\"5\"))?\n        return 1\n    return 0\n\n\
+    let src = "def slow() -> int fail ProcError | Timeout uses proc, time:\n    with timeout(50 * ms):\n        _ = proc.run(Command(\"sleep\").arg(\"5\"))?\n        return 1\n\n\
                pub def main() uses io, proc, time:\n    n = slow() else _ -> -1\n    io.print(f\"{n}\")\n";
     let t = std::time::Instant::now();
     assert_eq!(run(src), "-1\n");

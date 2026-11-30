@@ -2,12 +2,16 @@
 //! form becomes a match on the parameters, a block's last expression its result, the implicit
 //! subject a lambda, and non-`pub` functions get the capabilities their bodies use.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use yan_diag::{Diagnostic, Span};
 use yan_hir as h;
 
 use crate::ast::*;
+
+/// Placeholder until RFC 0133 is accepted and the code is numbered.
+const UNUSED_IMPORT: &str = "W8UI";
 
 /// A construct the shared IR has no node for yet, at the innermost statement or expression
 /// that was being lowered (E017, R649).
@@ -74,9 +78,11 @@ pub fn lower_in(
         aliases: HashMap::new(),
         modules: HashMap::new(),
         ctors: ctor_fields(m),
+        heads: RefCell::new(HashSet::new()),
     };
     let mut items = Vec::new();
     let mut reexports = Vec::new();
+    let mut imports = Vec::new();
     for it in &m.items {
         if let ItemKind::Use(u) = &it.kind {
             if it.vis == Vis::Pub {
@@ -92,7 +98,7 @@ pub fn lower_in(
                 continue;
             }
             match l.use_alias(u, pkg, it.span) {
-                Ok(()) => {}
+                Ok(()) => imports.push((u, it.span)),
                 Err(e) => l.err(
                     "E017",
                     it.span,
@@ -110,6 +116,9 @@ pub fn lower_in(
                 l.err("E017", u.at.unwrap_or(it.span), &msg);
             }
         }
+    }
+    for (u, at) in imports {
+        l.unused_import(u, at);
     }
     let module = h::Module {
         header: Vec::new(),
@@ -141,6 +150,8 @@ struct Lower<'a> {
     modules: HashMap<String, Vec<String>>,
     /// Constructor name to its declared field names, for `..` in patterns.
     ctors: HashMap<String, Vec<String>>,
+    /// Every name a path or a field access starts with, for the unused-import lint (RFC 0133).
+    heads: RefCell<HashSet<String>>,
 }
 
 fn ctor_fields(m: &Module) -> HashMap<String, Vec<String>> {
@@ -380,9 +391,44 @@ impl Lower<'_> {
 
     /// A path whose first name is a `use` alias, with the alias replaced by the module path.
     fn expand(&self, path: &[String]) -> Vec<String> {
+        self.heads.borrow_mut().insert(path[0].clone());
         match self.modules.get(&path[0]) {
             Some(m) => m.iter().chain(&path[1..]).cloned().collect(),
             None => path.to_vec(),
+        }
+    }
+
+    /// The unused-import lint (RFC 0133 D1): a private `use` whose alias no name starts with, with
+    /// a fix that deletes its line.
+    fn unused_import(&mut self, u: &UseDecl, at: Span) {
+        let Some(alias) = u.alias.as_ref().or(u.path.last()) else {
+            return;
+        };
+        if self.heads.borrow().contains(alias) {
+            return;
+        }
+        let msg = yan_diag::message("W8UI", &[("alias", alias)]);
+        self.err(UNUSED_IMPORT, at, &msg);
+        let line = self.src.split('\n').nth(at.line as usize - 1).unwrap_or("");
+        let whole = at.line == at.end_line
+            && line.len() - line.trim_start().len() + 1 == at.col as usize
+            && line[at.col as usize - 1..].trim_end().len() + at.col as usize
+                == at.end_col as usize;
+        if let Some(d) = self.diags.pop() {
+            let mut d = d;
+            d.severity = yan_diag::Severity::Warning;
+            if whole {
+                let span = Span {
+                    line: at.line,
+                    col: 1,
+                    end_line: at.line,
+                    end_col: line.len() as u32 + 1,
+                };
+                let search = format!("{line}\n");
+                let title = yan_diag::message("W8UI.fix", &[]);
+                d = d.with_fix(yan_diag::Applicability::Auto, title, span, &search, "");
+            }
+            self.diags.push(d);
         }
     }
 
@@ -1981,7 +2027,10 @@ impl Lower<'_> {
             }
             ExprKind::Bool(v) => K::Lit(h::Lit::Bool(*v)),
             ExprKind::NoneLit | ExprKind::Unit => K::Lit(h::Lit::None),
-            ExprKind::Name(n) | ExprKind::TypeName(n) => K::Name(n.clone()),
+            ExprKind::Name(n) | ExprKind::TypeName(n) => {
+                self.heads.borrow_mut().insert(n.clone());
+                K::Name(n.clone())
+            }
             ExprKind::SelfValue => K::Name("self".to_owned()),
             ExprKind::Hole => K::Hole,
             ExprKind::Paren(inner) => {
@@ -2003,6 +2052,9 @@ impl Lower<'_> {
                     col: span.end_col.saturating_sub(n.len() as u32),
                     ..span
                 };
+                if let ExprKind::Name(a) = &x.kind {
+                    self.heads.borrow_mut().insert(a.clone());
+                }
                 match &x.kind {
                     ExprKind::Name(a) if self.modules.contains_key(a) => {
                         let mut segs = self.modules[a].iter();

@@ -122,26 +122,30 @@ fn verify_fixes(db: &dyn Db, file: SourceFile, diags: &mut [Diagnostic]) {
     }
 }
 
-/// `src` with each single-line edit applied, or `None` when an edit's span does not hold its
-/// `search` text.
+/// `src` with each edit applied, or `None` when an edit's text does not hold its `search` text.
+/// An edit runs from its span's start for the length of `search`, as `yan fix` applies it.
 fn apply_edits(src: &str, edits: &serde_json::Value) -> Option<String> {
-    let mut lines: Vec<String> = src.split('\n').map(str::to_owned).collect();
-    let mut edits: Vec<_> = edits.as_array()?.iter().collect();
-    edits.sort_by_key(|e| (e["span"]["line"].as_u64(), e["span"]["col"].as_u64()));
-    for e in edits.into_iter().rev() {
+    let starts: Vec<usize> = std::iter::once(0)
+        .chain(src.match_indices('\n').map(|(i, _)| i + 1))
+        .collect();
+    let mut ranges = Vec::new();
+    for e in edits.as_array()? {
         let span = &e["span"];
-        if span["line"] != span["end_line"] {
+        let search = e["search"].as_str()?;
+        let from = starts.get((span["line"].as_u64()? as usize).checked_sub(1)?)?
+            + (span["col"].as_u64()? as usize).checked_sub(1)?;
+        let to = from + search.len();
+        if src.get(from..to)? != search {
             return None;
         }
-        let line = lines.get_mut((span["line"].as_u64()? as usize).checked_sub(1)?)?;
-        let from = (span["col"].as_u64()? as usize).checked_sub(1)?;
-        let to = (span["end_col"].as_u64()? as usize).checked_sub(1)?;
-        if line.get(from..to)? != e["search"].as_str()? {
-            return None;
-        }
-        line.replace_range(from..to, e["text"].as_str()?);
+        ranges.push((from, to, e["text"].as_str()?));
     }
-    Some(lines.join("\n"))
+    ranges.sort_by_key(|r| std::cmp::Reverse(r.0));
+    let mut text = src.to_owned();
+    for (from, to, replacement) in ranges {
+        text.replace_range(from..to, replacement);
+    }
+    Some(text)
 }
 
 /// The diagnostics reported in item `name` of the module.

@@ -33,6 +33,7 @@ mod consume;
 mod conv;
 mod fallback;
 mod field_vis;
+mod flow;
 mod fmtspec;
 mod generic_sum;
 mod last_use;
@@ -717,28 +718,6 @@ fn is_outcome(e: &j::Expr) -> bool {
     matches!(&e.kind, j::ExprKind::Call(f, _) if matches!(&f.kind, j::ExprKind::Name(n) if n == "Ok" || n == "Err"))
 }
 
-/// Whether control can leave the end of `stmts` without a `return`, `fail` or `become`.
-fn falls_through(stmts: &[j::Stmt]) -> bool {
-    use j::StmtKind as K;
-    if ends(stmts) {
-        return false;
-    }
-    match stmts.last().map(|s| &s.kind) {
-        Some(K::If {
-            arms,
-            els: Some(els),
-        }) => arms.iter().any(|(_, b)| falls_through(&b.stmts)) || falls_through(&els.stmts),
-        Some(K::Match { cases, .. }) => cases.iter().any(|c| falls_through(&c.body.stmts)),
-        Some(K::Select(arms)) => arms.iter().any(|a| falls_through(&a.body.stmts)),
-        Some(K::With { body, .. }) => falls_through(&body.stmts),
-        Some(K::Unsafe(b)) => falls_through(b),
-        Some(K::While { cond, body, .. }) => {
-            !matches!(cond.kind, j::ExprKind::Lit(j::Lit::Bool(true))) || breaks(body)
-        }
-        _ => true,
-    }
-}
-
 /// Whether a loop body has a `break` that leaves this loop.
 fn breaks(stmts: &[j::Stmt]) -> bool {
     use j::StmtKind as K;
@@ -1083,7 +1062,7 @@ fn function_body_with(
             l.bind(&v, false, &t, Rhs::Copy(place), f.name_span, f.name_span);
             l.olds.push((p, v));
         }
-        let falls = !matches!(sig.ret, Ty::Unit | Ty::Err) && falls_through(&body.stmts);
+        let falls = !matches!(sig.ret, Ty::Unit | Ty::Err) && flow::falls_through(&body.stmts);
         let reach_end = |l: &mut Lower, fix: &str| {
             let at = body.stmts.last().map_or(f.name_span, |s| s.span);
             l.err(
@@ -1118,6 +1097,7 @@ fn function_body_with(
         }
         Ok(())
     })?;
+    l.unreachable_code(&body.stmts);
     for (sp, msg) in special_cases(f, &body.contracts, &body.stmts) {
         let item = l.item.clone();
         l.cx.warn("W806", sp, &item, yan_diag::message(msg, &[]));
