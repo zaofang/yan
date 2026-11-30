@@ -407,7 +407,8 @@ enum Command {
         #[arg(default_value = ".")]
         dir: PathBuf,
     },
-    /// Run the package's tests (18.4): its `test_` functions, under the current directory.
+    /// Run the package's tests (18.4): its `test_` functions, `ex` lines and doc fences, under the
+    /// current directory.
     Test {
         #[arg(long, value_enum, default_value_t = Format::Line)]
         format: Format,
@@ -415,7 +416,7 @@ enum Command {
         /// test fails the run, and proposed tests only report.
         #[arg(long)]
         gate: bool,
-        /// Run only this test (`module.test_name`, `module.f#ex1`), or the tests under a module
+        /// Run only this test (`module.test_name`, `module.f#ex1`, `module.f#fence1`), or the tests under a module
         /// or function prefix.
         #[arg(long)]
         only: Option<String>,

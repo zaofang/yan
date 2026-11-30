@@ -543,8 +543,8 @@ main() uses io =
 "#;
     assert_eq!(
         run(src),
-        "param T 2 ? param U 1 Named
-param T 1 ?
+        "param T 2 Eq param U 1 Named
+param T 1 Eq
 3
 2
 "
