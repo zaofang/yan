@@ -15283,6 +15283,26 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e293_derived_uses_clause_differs.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "25"
+   ],
+   "rows": [
+    "R1182"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E293",
+     "line": 9,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e339_derive_reaches_own_expansion.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16890,6 +16910,38 @@
    "expect": [],
    "stdout": "diverged at 0 in task ''\n",
    "exit": 0
+  },
+  {
+   "path": "yn/run/replay_diverged_helper.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1201",
+    "R1202"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "recorded\n",
+   "exit": 101
+  },
+  {
+   "path": "yn/run/replay_diverged_undeclared.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1201",
+    "R1202"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "recorded\n",
+   "exit": 101
   },
   {
    "path": "yn/run/replay_env_derived.yn",
