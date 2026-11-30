@@ -1,14 +1,61 @@
 //! The static HTML site of `yan doc` (R312, R314, R316): a package page, one page per module, the
 //! guide pages, an offline search index and `llms.txt`, all from the doc index.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use pulldown_cmark::{BrokenLink, CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{
+    BrokenLink, CodeBlockKind, CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd,
+};
 use yan_ide::docs::{self, Doc, ImplOf, ItemDocs, ModuleDocs};
 
 const STYLE: &str = include_str!("doc_site.css");
 const SEARCH: &str = include_str!("doc_site.js");
+
+/// What `yan test` checked (R314, R315): the tests whose current code has a passing verdict in
+/// the cache, by id, with what each printed; and the numbered fences of each item doc
+/// (`module.item`) and guide page (`docs.page`).
+#[derive(Default)]
+pub struct Checks {
+    pub verdicts: BTreeMap<String, String>,
+    pub fences: HashMap<String, Vec<(usize, String)>>,
+}
+
+/// The fences of one doc or guide page as `markdown` meets them.
+struct Marks<'a> {
+    key: String,
+    checks: &'a Checks,
+    /// A guide page's fence runs the fences before it too (R316), so its own output follows
+    /// theirs.
+    cumulative: bool,
+    used: Vec<usize>,
+}
+
+impl Marks<'_> {
+    /// The mark under the fence whose body is `body`, and the output its run printed.
+    fn after(&mut self, body: &str) -> Option<String> {
+        let list = self.checks.fences.get(&self.key)?;
+        let i = (0..list.len())
+            .find(|&i| !self.used.contains(&i) && list[i].1.trim_end() == body.trim_end())?;
+        self.used.push(i);
+        let verdict = |k: usize| self.checks.verdicts.get(&format!("{}#fence{k}", self.key));
+        let Some(out) = verdict(list[i].0) else {
+            return Some(UNCHECKED.into());
+        };
+        let own = match (self.cumulative, i) {
+            (false, _) | (true, 0) => Some(out.as_str()),
+            (true, _) => verdict(list[i - 1].0).and_then(|p| out.strip_prefix(p.as_str())),
+        };
+        let mut html = String::from(CHECKED);
+        if let Some(o) = own.filter(|o| !o.is_empty()) {
+            html += &format!("<pre class=\"output\"><code>{}</code></pre>\n", escape(o));
+        }
+        Some(html)
+    }
+}
+
+const CHECKED: &str = "<p class=\"check\" title=\"yan test passed on this code\">checked</p>\n";
+const UNCHECKED: &str = "<p class=\"check unchecked\" title=\"yan test has no verdict for this code\">not checked</p>\n";
 
 /// A guide page (R316): `docs/<stem>.md`.
 pub struct Guide {
@@ -123,7 +170,12 @@ fn guide_page(stem: &str) -> String {
 }
 
 /// Writes the site into `out`, which is created if missing.
-pub fn write(modules: &[ModuleDocs], guides: &[Guide], out: &Path) -> Result<(), String> {
+pub fn write(
+    modules: &[ModuleDocs],
+    guides: &[Guide],
+    checks: &Checks,
+    out: &Path,
+) -> Result<(), String> {
     let shown: Vec<&ModuleDocs> = modules
         .iter()
         .filter(|m| m.doc.is_some() || m.items.iter().any(|i| i.public))
@@ -141,14 +193,17 @@ pub fn write(modules: &[ModuleDocs], guides: &[Guide], out: &Path) -> Result<(),
         ("style.css".into(), STYLE.into()),
         ("search.js".into(), search_index(&shown, guides) + SEARCH),
         ("llms.txt".into(), docs::agent_view(modules)),
-        ("index.html".into(), package_page(&shown, guides, &targets)),
+        (
+            "index.html".into(),
+            package_page(&shown, guides, &targets, checks),
+        ),
     ];
     for g in guides.iter().filter(|g| g.stem != "index") {
-        let body = markdown(g.body(), "", &targets);
+        let body = markdown(g.body(), "", &targets, Some(&mut guide_marks(g, checks)));
         files.push((guide_page(&g.stem), shell(&g.title, &body)));
     }
     for m in &shown {
-        files.push((page(&m.module), module_page(m, &targets, &impls)));
+        files.push((page(&m.module), module_page(m, &targets, &impls, checks)));
     }
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     for (name, text) in files {
@@ -199,6 +254,7 @@ fn package_page(
     modules: &[&ModuleDocs],
     guides: &[Guide],
     targets: &HashMap<String, String>,
+    checks: &Checks,
 ) -> String {
     let mut caps: Vec<&str> = modules
         .iter()
@@ -209,7 +265,7 @@ fn package_page(
     caps.sort_unstable();
     caps.dedup();
     let mut body = match guides.iter().find(|g| g.stem == "index") {
-        Some(g) => markdown(g.body(), "", targets),
+        Some(g) => markdown(g.body(), "", targets, Some(&mut guide_marks(g, checks))),
         None => String::from("<h1>Package</h1>\n"),
     };
     let rest: Vec<&Guide> = guides.iter().filter(|g| g.stem != "index").collect();
@@ -246,13 +302,14 @@ fn module_page(
     m: &ModuleDocs,
     targets: &HashMap<String, String>,
     impls: &[(&str, &ImplOf)],
+    checks: &Checks,
 ) -> String {
     let mut body = format!("<h1>module {}</h1>\n", escape(&m.module));
     if let Some(d) = &m.doc {
-        body += &markdown(&d.body, &m.module, targets);
+        body += &markdown(&d.body, &m.module, targets, None);
     }
     for i in public(m) {
-        body += &item(m, i, targets, impls);
+        body += &item(m, i, targets, impls, checks);
     }
     shell(&format!("module {}", m.module), &body)
 }
@@ -264,6 +321,7 @@ fn item(
     i: &ItemDocs,
     targets: &HashMap<String, String>,
     impls: &[(&str, &ImplOf)],
+    checks: &Checks,
 ) -> String {
     let id = escape(&i.name);
     let mut out = format!(
@@ -282,8 +340,14 @@ fn item(
         out += &format!("<p class=\"badges\">{b}</p>\n");
     }
     let doc: Option<&Doc> = i.doc.as_ref();
+    let mut marks = Marks {
+        key: format!("{}.{}", m.module, i.name),
+        checks,
+        cumulative: false,
+        used: Vec::new(),
+    };
     if let Some(d) = doc {
-        out += &markdown(&d.body, &m.module, targets);
+        out += &markdown(&d.body, &m.module, targets, Some(&mut marks));
     }
     let contracts = |words: &[&str]| -> Vec<&str> {
         i.contracts
@@ -301,23 +365,39 @@ fn item(
     }
     let examples = contracts(&["ex "]);
     if !examples.is_empty() {
-        let lines: Vec<&str> = examples.iter().map(|e| &e[3..]).collect();
+        let lines: Vec<String> = examples
+            .iter()
+            .zip(1..)
+            .map(|(e, k)| {
+                let id = format!("{}#ex{k}", marks.key);
+                let mark = if checks.verdicts.contains_key(&id) {
+                    CHECKED
+                } else {
+                    UNCHECKED
+                };
+                format!(
+                    "<li><code>{}</code>{}</li>",
+                    escape(&e[3..]),
+                    mark.trim_end()
+                )
+            })
+            .collect();
         out += &format!(
-            "<h3>Examples</h3>\n<pre class=\"examples\"><code>{}</code></pre>\n",
-            escape(&lines.join("\n"))
+            "<h3>Examples</h3>\n<ul class=\"examples\">\n{}\n</ul>\n",
+            lines.join("\n")
         );
     }
     for s in doc.iter().flat_map(|d| &d.sections) {
         out += &format!("<h3>{}</h3>\n", s.tag);
         if s.entries.is_empty() {
-            out += &markdown(&s.text, &m.module, targets);
+            out += &markdown(&s.text, &m.module, targets, Some(&mut marks));
         } else {
             out += "<table class=\"entries\">\n";
             for e in &s.entries {
                 out += &format!(
                     "<tr><td><code>{}</code></td><td>{}</td></tr>\n",
                     escape(&e.name),
-                    inline(&markdown(&e.text, &m.module, targets))
+                    inline(&markdown(&e.text, &m.module, targets, None))
                 );
             }
             out += "</table>\n";
@@ -396,7 +476,23 @@ fn badges(names: &[impl AsRef<str>], word: &str) -> String {
 
 /// CommonMark with GFM tables (R310). Item links resolve against `targets`, first in the
 /// module's own scope; raw HTML is shown as text, since a doc is not trusted markup.
-fn markdown(text: &str, module: &str, targets: &HashMap<String, String>) -> String {
+fn guide_marks<'a>(g: &Guide, checks: &'a Checks) -> Marks<'a> {
+    Marks {
+        key: format!("docs.{}", g.stem),
+        checks,
+        cumulative: true,
+        used: Vec::new(),
+    }
+}
+
+/// `text` as HTML, with item links resolved and, given `marks`, each fence that `yan test` runs
+/// marked checked or not, followed by what it printed (R315).
+fn markdown(
+    text: &str,
+    module: &str,
+    targets: &HashMap<String, String>,
+    mut marks: Option<&mut Marks>,
+) -> String {
     let mut resolve = |link: BrokenLink| {
         let name = link.reference.trim_matches('`');
         targets
@@ -431,8 +527,30 @@ fn markdown(text: &str, module: &str, targets: &HashMap<String, String>) -> Stri
                 }
                 e => e,
             });
+    let mut events = Vec::new();
+    let mut code: Option<String> = None;
+    for e in parser {
+        match &e {
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) => code = Some(String::new()),
+            Event::Text(t) => {
+                if let Some(c) = code.as_mut() {
+                    c.push_str(t);
+                }
+            }
+            Event::End(TagEnd::CodeBlock) => {
+                let body = code.take();
+                events.push(e);
+                if let (Some(b), Some(m)) = (body, marks.as_mut()) {
+                    events.extend(m.after(&b).map(|h| Event::Html(h.into())));
+                }
+                continue;
+            }
+            _ => {}
+        }
+        events.push(e);
+    }
     let mut out = String::new();
-    pulldown_cmark::html::push_html(&mut out, parser);
+    pulldown_cmark::html::push_html(&mut out, events.into_iter());
     out
 }
 
@@ -534,7 +652,7 @@ mod tests {
         let stems: Vec<&str> = guides.iter().map(|g| g.stem.as_str()).collect();
         assert_eq!(stems, ["index", "moving", "about"]);
         assert_eq!(guides[2].title, "about");
-        write(&modules, &guides, &out).unwrap();
+        write(&modules, &guides, &Checks::default(), &out).unwrap();
         let index = std::fs::read_to_string(out.join("index.html")).unwrap();
         assert!(index.contains("<h1>Points</h1>"), "{index}");
         assert!(index.contains("href=\"guide-moving.html#back\""), "{index}");

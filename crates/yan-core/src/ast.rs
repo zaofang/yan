@@ -255,6 +255,13 @@ pub enum XParam {
         escaping: bool,
         ty: FnType,
     },
+    /// A C integer parameter bound to the common length of view parameters of the same item,
+    /// `count: u32 = len(params)` (12.5, #2191 D1): a call never passes it; the backends fill it.
+    Count {
+        name: Name,
+        ty: Type,
+        views: Vec<Name>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -28,6 +28,7 @@ mod ct;
 mod encoding;
 mod env;
 mod fault;
+mod ffi_views;
 mod iter;
 mod json;
 mod jsonwire;
@@ -1501,14 +1502,57 @@ end
     /// An extern call neither backend can make yet says why (practice 13), not "call of `x`".
     #[test]
     fn an_extern_call_that_cannot_cross_names_its_reason() {
-        let src = "module t\nunsafe extern \"C\" lib c link \"c\" {\n    unsafe fn fill(xs: MutView[Ptr[Unit]]) -> Unit\n}\n\
-                   fn main(cap c: C) -> Unit {\n unsafe {\n var ps: List[Ptr[Unit]] = std.list.new[Ptr[Unit]]()\n fill(cap c, inout ps)\n }\n ret ()\n}\n";
+        // A view crosses since #2191; a view with an `f64` result still cannot.
+        let src = "module t\nunsafe extern \"C\" lib c link \"c\" {\n    unsafe fn fill(xs: MutView[Ptr[Unit]]) -> f64\n}\n\
+                   fn main(cap c: C) -> Unit {\n unsafe {\n var ps: List[Ptr[Unit]] = std.list.new[Ptr[Unit]]()\n let r: f64 = fill(cap c, inout ps)\n }\n ret ()\n}\n";
         let (m, d) = yan_core::parse("t.yir", src);
         assert!(d.is_empty(), "{d:?}");
         let Err(Stop::Unsupported(w)) = run(&m.unwrap(), &mut Vec::new()) else {
             panic!("expected a refusal")
         };
-        assert_eq!(w, "extern type `MutView[Ptr[Unit]]`, in the call of `fill`");
+        assert_eq!(
+            w,
+            "an extern with view parameters and an `f64` result, in the call of `fill`"
+        );
+    }
+
+    /// The views of an extern call cross as C arrays and its bound count as their common length;
+    /// a `MutView` comes back written (12.5, #2191 D1).
+    const VIEWS: &str = "module t\nunsafe extern \"C\" lib c link \"c\" {\n\
+         \x20   unsafe fn memcpy(dst: MutView[u8], src: View[u8], n: u64 = len(dst, src)) -> Ptr[Unit]\n\
+         \x20   unsafe fn strnlen(s: View[u8], n: u64 = len(s)) -> u64\n}\n\
+         fn main(cap io: Io, cap c: C) -> Unit {\n unsafe {\n\
+         var dst: List[u8] = std.list.new[u8]()\n std.list.append[u8](inout dst, sink 0)\n\
+         std.list.append[u8](inout dst, sink 0)\n\
+         var src: List[u8] = std.list.new[u8]()\n std.list.append[u8](inout src, sink 97)\n\
+         SECOND\
+         let p: Ptr[Unit] = memcpy(cap c, inout dst, let src)\n\
+         let s: Str = std.fmt.show[List[u8]](let dst)\n std.io.print(cap io, let s)\n\
+         let k: u64 = strnlen(cap c, let dst)\n let t: Str = std.fmt.show[u64](let k)\n\
+         std.io.print(cap io, let t)\n }\n ret ()\n}\n";
+
+    #[test]
+    fn a_view_crosses_with_its_bound_count() {
+        let src = VIEWS.replace("SECOND", "std.list.append[u8](inout src, sink 0)\n");
+        let (m, d) = yan_core::parse("t.yir", &src);
+        assert!(d.is_empty(), "{d:?}");
+        let mut out = Vec::new();
+        assert_eq!(run(&m.unwrap(), &mut out).ok(), Some(0));
+        assert_eq!(String::from_utf8(out).unwrap(), "[97, 0]\n1\n");
+    }
+
+    /// Views bound to one count with different lengths panic before C runs.
+    #[test]
+    fn unequal_bound_views_panic_before_the_call() {
+        let src = VIEWS.replace("SECOND", "");
+        let (m, d) = yan_core::parse("t.yir", &src);
+        assert!(d.is_empty(), "{d:?}");
+        let mut out = Vec::new();
+        let Err(Stop::Panic(p)) = run(&m.unwrap(), &mut out) else {
+            panic!("expected a panic")
+        };
+        assert_eq!(p.kind, "contract");
+        assert!(out.is_empty());
     }
 
     #[test]

@@ -518,7 +518,12 @@ impl Lower<'_> {
                     for p in params {
                         match p {
                             XParam::Variadic => variadic = true,
-                            XParam::Typed { name, callback, ty } => ps.push(h::XParam {
+                            XParam::Typed {
+                                name,
+                                callback,
+                                ty,
+                                default,
+                            } => ps.push(h::XParam {
                                 name: name.clone(),
                                 callback: callback.map(|c| match c {
                                     Callback::Scoped => h::Callback::Scoped,
@@ -526,6 +531,7 @@ impl Lower<'_> {
                                 }),
                                 ty: self.ty(ty)?,
                                 ty_span: ty.span,
+                                default: default.as_ref().map(|d| self.expr(d)).transpose()?,
                             }),
                         }
                     }

@@ -14969,6 +14969,25 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e922_bound_count.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1"
+   ],
+   "rows": [
+    "R1281"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E922",
+     "line": 6,
+     "col": 43
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/extern_halo_accepted.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -15449,6 +15468,44 @@
      "code": "E315",
      "line": 14,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/kernel/e320_kernel_calls_function_value.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R320"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E320",
+     "line": 14,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/kernel/e320_kernel_calls_non_gpu_type.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R320"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E320",
+     "line": 11,
+     "col": 1
     }
    ]
   },
@@ -19614,6 +19671,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/stage0/ffi/extern_out_parameter.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.5"
+   ],
+   "rows": [
+    "R1282"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "42\n2\n0\nTrue\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/stage0/ffi/extern_scalar_calls.yn",
    "kind": "run",
    "milestone": "M3",
@@ -19626,6 +19698,37 @@
    "expect": [],
    "stdout": "2.0\n1.0\n1024.0\n24.0\n9000000000\n2147483647\n",
    "exit": 0
+  },
+  {
+   "path": "yn/run/stage0/ffi/extern_view_bound_count.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "12.5"
+   ],
+   "rows": [
+    "R1280"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\n[7, 8, 9]\n2\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/stage0/ffi/extern_view_unequal_lengths.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.5"
+   ],
+   "rows": [
+    "R1280"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "before\n",
+   "exit": 101
   },
   {
    "path": "yn/run/stage0/folded_constant.yn",

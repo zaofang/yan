@@ -413,7 +413,9 @@ impl Cx<'_> {
                         XItem::Fn { params, ret, .. } => {
                             for p in params {
                                 match p {
-                                    XParam::Value { ty, .. } => self.ty(ty),
+                                    XParam::Value { ty, .. } | XParam::Count { ty, .. } => {
+                                        self.ty(ty)
+                                    }
                                     XParam::Callback { ty, .. } => self.fn_type(ty),
                                 }
                             }
