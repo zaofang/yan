@@ -7,6 +7,7 @@ pub mod facts;
 pub mod failing;
 pub mod hash;
 pub mod path;
+pub mod prelude;
 pub mod subst;
 pub mod target;
 pub use yan_std::intrinsics;

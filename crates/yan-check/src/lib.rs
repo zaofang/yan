@@ -392,10 +392,7 @@ impl<'m> Globals<'m> {
             fns: HashMap::new(),
             gens: HashSet::new(),
             records: HashMap::new(),
-            sums: HashMap::from([
-                ("Option".into(), vec!["Some".into(), "None".into()]),
-                ("Result".into(), vec!["Ok".into(), "Err".into()]),
-            ]),
+            sums: HashMap::new(),
             variant_of: HashMap::new(),
             variant_fields: HashMap::new(),
             sum_defs: HashMap::new(),
@@ -405,7 +402,7 @@ impl<'m> Globals<'m> {
             other_fns: HashSet::new(),
             decls: yan_core::facts::decls(&m.items),
         };
-        for it in &m.items {
+        for it in yan_core::prelude::items().iter().chain(&m.items) {
             let linear = it.attrs.iter().any(|a| a.name == "linear");
             match &it.kind {
                 ItemKind::Fn(f) => {
@@ -1747,7 +1744,14 @@ impl<'g, 'm> Cx<'g, 'm> {
                 match self.g.records.get(&name) {
                     Some(r) if r.tparams.is_empty() => Some(name),
                     Some(_) => None,
-                    None => self.g.variant_of.get(&name).cloned(),
+                    // A generic sum's variant without type arguments (`Some { value: v }`, R476)
+                    // takes them from context.
+                    None => self
+                        .g
+                        .variant_of
+                        .get(&name)
+                        .cloned()
+                        .filter(|s| self.g.sum_defs.get(s).is_none_or(|d| d.tparams.is_empty())),
                 }
             }
             Rhs::Proj(p) => self.place(p, How::Read).as_ref().map(type_text),
