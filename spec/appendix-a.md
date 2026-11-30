@@ -548,6 +548,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1207 | the sequence of a non-reflecting `#for` is any expression the stage-0 evaluator runs once and whose type implements `IntoIter`; the body unrolls once per element in iteration order, counts against the step budget, and the target is a stage-0 constant of the element type, materialized at a run-time use (RFC 0117 D1, D2, #2102 item 6) | 10.4 |
 | R1208 | a non-reflecting `#for` over a sequence that reads a run-time value or has no `IntoIter` is E340 at the sequence expression (RFC 0117 D3, #2102 item 6) | 10.4, 25 |
 | R1209 | `continue` in a `#for` ends that copy and `break` ends the unrolling; both are legal only when reached under `#if` alone, otherwise E341 at the statement (RFC 0117 D4, #2102 item 6) | 10.4, 25 |
+| R1217 | the std trait `Ord` has the supertrait `Eq`, as a declared trait lists one: an `impl Ord` or a `@derive(Ord)` for a type without `Eq` is E296, a bound on `Ord` satisfies `Eq`, and `implements(p, Eq)` is true of a parameter bounded by `Ord`; no other std trait has a supertrait (RFC 0112 D1, #2140 item 1) | 10.2 |
 
 <!-- /rows -->
 

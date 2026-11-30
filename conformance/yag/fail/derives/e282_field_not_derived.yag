@@ -1,10 +1,11 @@
 # spec: 10.4, 17.4
-# expect: E282 at 14:8
-# expect: E282 at 18:8
-# expect: E282 at 22:8
-# expect: E282 at 26:8
-# expect: E282 at 30:8
-# expect: E282 at 34:8
+# expect: E282 at 15:8
+# expect: E296 at 17:9
+# expect: E282 at 19:8
+# expect: E282 at 23:8
+# expect: E282 at 27:8
+# expect: E282 at 31:8
+# expect: E282 at 35:8
 
 class Plain:
     n: int
