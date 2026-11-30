@@ -78,7 +78,10 @@ pub(crate) fn end(name: &str, chan: usize) -> Value {
 /// The dynamic net behind E414: a `Ref` used after its arena's value was dropped.
 fn live(it: &Interp, arena: usize) -> R<()> {
     if it.arenas[arena].dead.get() {
-        return panic_with("ref", "a `Ref` was used after its arena was dropped");
+        return panic_with(
+            "unreachable",
+            "a `Ref` was used after its arena was dropped",
+        );
     }
     Ok(())
 }

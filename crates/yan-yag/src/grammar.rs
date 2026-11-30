@@ -14,6 +14,17 @@ pub fn grammar() -> Grammar {
 /// bitwise operator beside a comparison, arithmetic or another bitwise operator, no `-` over `**`,
 /// no conditional before a fallback `else`, and no conditional, arithmetic or bitwise right side.
 pub(crate) fn grammar_without_mixes() -> Grammar {
+    Grammar::parse(&without_mixes(), &SURFACE).expect("13.2 without mixes")
+}
+
+/// As `grammar_without_mixes`, deriving one f-string interpolation: an expression the parser reads
+/// on its own, ended as a line.
+pub(crate) fn interpolation_grammar() -> Grammar {
+    let src = format!("fstrexpr = expr NEWLINE ;\n{}", without_mixes());
+    Grammar::parse(&src, &SURFACE).expect("an interpolation")
+}
+
+fn without_mixes() -> String {
     let mut src = SURFACE.ebnf.to_owned();
     for (rule, with) in NO_MIXES {
         let line = src
@@ -23,7 +34,7 @@ pub(crate) fn grammar_without_mixes() -> Grammar {
             .to_owned();
         src = src.replacen(&line, with, 1);
     }
-    Grammar::parse(&src, &SURFACE).expect("13.2 without mixes")
+    src
 }
 
 const NO_MIXES: [(&str, &str); 10] = [

@@ -3,7 +3,7 @@
 
 use super::*;
 
-use crate::chan_names::{CHANNEL_HINT, HABIT_NAMES, HABIT_PATHS};
+use crate::chan_names::{HABIT_NAMES, HABIT_PATHS, channel_hint};
 
 impl Lower<'_, '_, '_> {
     fn defined(&self, n: &str) -> bool {
@@ -40,7 +40,7 @@ impl Lower<'_, '_, '_> {
         self.err(
             "E200",
             f.span,
-            yan_diag::message("E200.find", &[("n", &n), ("channel_hint", CHANNEL_HINT)]),
+            yan_diag::message("E200.find", &[("n", &n), ("channel_hint", &channel_hint())]),
         );
         Some((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None))
     }
