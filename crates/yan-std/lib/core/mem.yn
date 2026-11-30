@@ -1,0 +1,51 @@
+--- Allocators (5.5, 6.7, 10.2; RFC 0141). A module that names `Allocator`, `OutOfMemory` or one of
+--- `mem.allocate`, `mem.reallocate` and `mem.deallocate` gets a copy of what it names.
+
+--- A request an allocator could not serve.
+type OutOfMemory = OutOfMemory()
+
+--- A source of memory blocks. An implementation serves only nonzero sizes and a power-of-two
+--- alignment; it is called through `mem.allocate`, `mem.reallocate` and `mem.deallocate`.
+unsafe trait Allocator
+  alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory
+  --- Grows or shrinks `block` in place; false leaves it as it was.
+  unsafe resize(self, block: Ptr[u8], size: int, align: int, new_size: int) -> bool =
+    size == new_size and align > 0
+  --- Moves `block` to a block of `new_size` bytes, keeping its first bytes.
+  unsafe remap(self, block: Ptr[u8], size: int, align: int, new_size: int) -> Ptr[u8] fail OutOfMemory =
+    unsafe
+      if self.resize(block, size: size, align: align, new_size: new_size)
+        return block
+    let fresh = self.alloc(size: new_size, align: align)?
+    var i = 0
+    unsafe
+      while i < size and i < new_size
+        fresh.offset(i).write(block.offset(i).read())
+        i += 1
+      self.free(block, size: size, align: align)
+    fresh
+  unsafe free(self, block: Ptr[u8], size: int, align: int)
+
+--- A block of `size` bytes from `a`; a zero-size request returns a dangling pointer and never
+--- reaches the allocator.
+allocate[A: Allocator](a: A, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
+  if size == 0
+    return ptr.without_provenance[u8](align as u64)
+  a.alloc(size: size, align: align)?
+
+--- `block` resized to `new_size` bytes; a zero size on either side allocates or frees.
+unsafe reallocate[A: Allocator](a: A, block: Ptr[u8], size: int, align: int, new_size: int) -> Ptr[u8] fail OutOfMemory =
+  if size == 0
+    return mem.allocate(a, size: new_size, align: align)?
+  if new_size == 0
+    unsafe
+      a.free(block, size: size, align: align)
+    return ptr.without_provenance[u8](align as u64)
+  unsafe
+    a.remap(block, size: size, align: align, new_size: new_size)?
+
+--- Returns `block` to `a`; a zero-size block never came from it.
+unsafe deallocate[A: Allocator](a: A, block: Ptr[u8], size: int, align: int) =
+  if size != 0
+    unsafe
+      a.free(block, size: size, align: align)

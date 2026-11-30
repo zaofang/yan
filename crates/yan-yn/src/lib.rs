@@ -25,6 +25,20 @@ pub fn parse(file: &str, src: &str) -> (ast::Module, Vec<Diagnostic>) {
     (module, diags)
 }
 
+/// [`parse`] for a std source copied into the modules that name it (RFC 0141): every span is
+/// [`yan_diag::PULLED`] lines down, so a diagnostic about the copy is told apart and dropped.
+pub fn parse_pulled(file: &str, src: &str) -> (ast::Module, Vec<Diagnostic>) {
+    let (mut lexed, mut diags) = lexer::lex(file, src);
+    for t in &mut lexed.tokens {
+        t.span.line += yan_diag::PULLED;
+        t.span.end_line += yan_diag::PULLED;
+    }
+    let mut p = parser::Parser::new(&lexed.tokens, file, src);
+    let module = p.module();
+    diags.append(&mut p.diags);
+    (module, diags)
+}
+
 /// The lossless tree over `src` (R995): the lexer's tokens and comments and the parser's nodes.
 fn syntax(
     src: &str,

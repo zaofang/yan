@@ -44,6 +44,7 @@ mod session;
 mod spin;
 mod stage0;
 mod stdlib;
+mod stdsrc;
 mod supers;
 mod tools;
 mod ty;
@@ -65,6 +66,7 @@ pub use desugar::{DepKind, DepName, Manifest, manifest};
 pub use exports::export_symbols;
 pub use package::{DepScope, PULLED, PackageEnv, referenced};
 pub use stdlib::{StdInfo, StdModule, install_std};
+pub use stdsrc::{StdSrc, install_std_src};
 pub use ty::Ty;
 
 /// How the module is checked.
@@ -883,21 +885,17 @@ pub fn elaborate_pkg(
     manifest: Option<Manifest>,
     env: Option<&PackageEnv>,
 ) -> Result<(y::Module, TriviaTable, Vec<Diagnostic>), Unsupported> {
-    let linked;
     let mut links = package::Linked::default();
-    let m = match env {
-        Some(env) => {
-            let mut c = m.clone();
-            links = package::link(&mut c, env).map_err(|e| Unsupported {
-                what: e.what,
-                at: e.at,
-                code: e.code,
-            })?;
-            linked = c;
-            &linked
-        }
-        None => m,
-    };
+    let mut linked = m.clone();
+    if let Some(env) = env {
+        links = package::link(&mut linked, env).map_err(|e| Unsupported {
+            what: e.what,
+            at: e.at,
+            code: e.code,
+        })?;
+    }
+    stdsrc::include(&mut linked, &mut links.homes);
+    let m = &linked;
     let mut cx = Cx {
         file,
         src,
