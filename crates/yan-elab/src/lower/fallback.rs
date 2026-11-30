@@ -148,7 +148,7 @@ impl Lower<'_, '_, '_> {
         let (s, ok_ty, err_ty) = match &x.kind {
             j::ExprKind::Call(f, args) => {
                 let (r, t, fail) = self.call_expr(f, args, x.span, None)?;
-                match (fail, r) {
+                match (self.handled_fail(fail), r) {
                     (Some(e), Rhs::Call(c)) => {
                         let rt = Ty::Result(Box::new(t.clone()), Box::new(e.clone()));
                         (self.tmp(&rt, Rhs::Try(c), x.span), t, Some(e))

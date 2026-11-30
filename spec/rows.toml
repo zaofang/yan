@@ -2510,3 +2510,8 @@ sections = "10.4"
 rows = "R1172"
 topic = "an `f` in `x.(f)` that is not a `FieldInfo` known at stage 0, or a reflecting `#for` over a sequence that is not a `List[FieldInfo]` known at stage 0, is E291 (RFC 0103 D6, #2018)"
 sections = "10.4, 25"
+
+[[entry]]
+rows = "R1173"
+topic = "`else`, `try` and a `Result` binding on a call that takes a failing closure see the callee's `fail` members then the closure's; a callee without `fail` is fallible at that call (#2064)"
+sections = "4.6"

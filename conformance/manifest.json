@@ -8099,6 +8099,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/failure/closure_fail_handled.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1173"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "ok 4\n5\nkept 5\n5\nhandled Bad(code=-2)\n-2\nkept bad -2\n-2\nhandled Worse(why='big')\n201\nkept 201\n201\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/failure/closure_fail_transparent.yag",
    "kind": "run",
    "milestone": "M1",
@@ -16166,6 +16181,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/reflected_field_access_in_impl.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1171"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n10 20 p\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/reflected_loop_target_fields.yn",
    "kind": "run",
    "milestone": "M3",
@@ -22715,6 +22745,34 @@
       "log"
      ]
     ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/panic-trace-names-module-file",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.3"
+   ],
+   "rows": [
+    "R1128"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3",
+    "rows": [
+     "R1128"
+    ],
+    "note": "a panic trace frame in an item of another module names that module's file and its own line, not the entry file or the linker's offset",
+    "commands": [
+     [
+      "run",
+      "src/main.yag"
+     ]
+    ],
+    "exit": 101,
     "milestone": "M1"
    }
   },

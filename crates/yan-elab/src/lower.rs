@@ -128,6 +128,10 @@ struct Lower<'a, 'c, 's> {
     in_unsafe: bool,
     /// A call that can fail `Cancelled` was lowered since the innermost open shield began (W855).
     blocking_seen: bool,
+    /// The locals bound to a closure that fails or propagates (4.6).
+    failing: HashSet<String>,
+    /// The last call lowered was given one of them.
+    passes_failing: bool,
     /// Lowering `gpu.launch`, the one place a `TileOrigin` is built and a kernel called.
     in_launch: bool,
     /// The handle a message of `actor.send` calls through, which may be a `SendOnly` (R975).
@@ -870,6 +874,8 @@ fn function_body_with(
         target: None,
         in_unsafe: false,
         blocking_seen: false,
+        failing: HashSet::new(),
+        passes_failing: false,
         stage,
         reflect: Vec::new(),
         rewritten: Default::default(),
@@ -1510,6 +1516,12 @@ impl Lower<'_, '_, '_> {
             && p.projs.iter().any(|x| matches!(x, Proj::Index(_)))
         {
             self.index_views.insert(name.to_owned(), span);
+        }
+        if matches!(&rhs, Rhs::Closure(c) if c.fail.is_none() && yan_core::failing::raises(&c.body))
+        {
+            self.failing.insert(name.to_owned());
+        } else {
+            self.failing.remove(name);
         }
         self.emit(
             StmtKind::Let {
