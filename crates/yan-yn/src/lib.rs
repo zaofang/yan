@@ -25,7 +25,7 @@ pub fn parse(file: &str, src: &str) -> (ast::Module, Vec<Diagnostic>) {
     (module, diags)
 }
 
-/// [`parse`] for a std source copied into the modules that name it (RFC 0141): every span is
+/// [`parse`] for a std source copied into the modules that name it (RFC 0147): every span is
 /// [`yan_diag::PULLED`] lines down, so a diagnostic about the copy is told apart and dropped.
 pub fn parse_pulled(file: &str, src: &str) -> (ast::Module, Vec<Diagnostic>) {
     let (mut lexed, mut diags) = lexer::lex(file, src);

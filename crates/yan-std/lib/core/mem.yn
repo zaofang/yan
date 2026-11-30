@@ -1,4 +1,4 @@
---- Allocators (5.5, 6.7, 10.2; RFC 0141). A module that names `Allocator`, `OutOfMemory` or one of
+--- Allocators (5.5, 6.7, 10.2; RFC 0147). A module that names `Allocator`, `OutOfMemory` or one of
 --- `mem.allocate`, `mem.reallocate` and `mem.deallocate` gets a copy of what it names.
 
 --- A request an allocator could not serve.

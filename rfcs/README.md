@@ -150,4 +150,4 @@ conformance case in the same PR set.
 | [0126](0126-traits-with-parameters-and-bounds-with-arguments.md) | Traits with type parameters and bounds with type arguments | accepted | R1245 to R1248 |
 | [0136](0136-scoped-and-checking-attributes-on-a-derived-method.md) | Scoped and checking attributes on a method of a `derived` block | accepted | R1256 to R1259 |
 | [0137](0137-checking-attributes-on-a-sub.md) | Checking attributes on a `sub` of an impl | accepted | R1260, R1261 |
-| [0141](0141-the-allocator-trait.md) | The Allocator trait and unsafe traits | accepted | R1264 to R1270 |
+| [0147](0147-the-allocator-trait.md) | The Allocator trait and unsafe traits | accepted | R1272 to R1278 |

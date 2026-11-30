@@ -1,6 +1,6 @@
 -- spec: 5.5, 6.7, 6.9
--- rows: R1265
--- note: RFC 0141 D2; an allocator that hands out the same block twice while both are live breaks its contract (assumption A11)
+-- rows: R1273
+-- note: RFC 0147 D2; an allocator that hands out the same block twice while both are live breaks its contract (assumption A11)
 -- ub: 17
 
 type Twice = { base: Ptr[u8] }

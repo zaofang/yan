@@ -1,6 +1,6 @@
 -- spec: 5.5, 10.2
--- rows: R1264, R1266
--- note: RFC 0141 D1, D3; an allocator needs only alloc and free, and a zero-size request never reaches it
+-- rows: R1272, R1274
+-- note: RFC 0147 D1, D3; an allocator needs only alloc and free, and a zero-size request never reaches it
 -- stdout:
 -- 7
 -- zero
