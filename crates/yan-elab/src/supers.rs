@@ -5,7 +5,7 @@
 use yan_hir as j;
 
 use crate::ty::Ty;
-use crate::{Cx, Globals, R, decorators, impl_trait, unsupported};
+use crate::{Cx, Globals, R, decorators, impl_trait};
 
 /// The supertraits of the std traits, which have no declaration (R1217).
 const STD: [(&str, &[&str]); 1] = [("Ord", &["Eq"])];
@@ -45,19 +45,13 @@ impl Globals {
     }
 }
 
-/// Records the supertraits of `t`.
-pub(crate) fn declare(g: &mut Globals, t: &j::Trait) -> R<()> {
-    let mut supers = Vec::new();
-    for p in &t.supers {
-        let [s] = p.as_slice() else {
-            return unsupported(yan_diag::message("E017.supertrait_another_module", &[]));
-        };
-        supers.push(s.clone());
-    }
-    if !supers.is_empty() {
+/// Records the supertraits of `t`. The linker leaves a path of several names only when it
+/// resolves to no item, so the joined path is a trait nothing declares (E200 in `check`).
+pub(crate) fn declare(g: &mut Globals, t: &j::Trait) {
+    if !t.supers.is_empty() {
+        let supers = t.supers.iter().map(|p| p.join(".")).collect();
         g.supers.insert(t.name.clone(), supers);
     }
-    Ok(())
 }
 
 /// Checks the supertraits of the module once its traits and impls are known.

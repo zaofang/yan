@@ -1,0 +1,5 @@
+spec = "10.2"
+rows = ["R1241"]
+note = "a supertrait path to a private trait of another module is E287, as a type's path is (RFC 0123 D1, #2140 item 2)"
+commands = [["run", "src/main.yn"]]
+code = "E287"

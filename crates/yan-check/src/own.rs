@@ -42,7 +42,11 @@ fn rhs(r: &Rhs) -> Vec<&Name> {
             fields.iter().filter_map(|(_, a)| name(a)).collect()
         }
         Rhs::Ctor(Ctor::Tuple(xs)) => xs.iter().filter_map(name).collect(),
-        Rhs::Move(p) => vec![&p.root],
+        Rhs::Move(p)
+        | Rhs::Dyn {
+            copy: false,
+            place: p,
+        } => vec![&p.root],
         Rhs::Rest { root, .. } => vec![root],
         Rhs::Closure(c) => c
             .captures
@@ -50,7 +54,7 @@ fn rhs(r: &Rhs) -> Vec<&Name> {
             .filter(|(cv, ..)| *cv == Conv::Sink)
             .map(|(_, n, _)| n)
             .collect(),
-        Rhs::Proj(_) | Rhs::Copy(_) => Vec::new(),
+        Rhs::Proj(_) | Rhs::Copy(_) | Rhs::Dyn { copy: true, .. } => Vec::new(),
     }
 }
 

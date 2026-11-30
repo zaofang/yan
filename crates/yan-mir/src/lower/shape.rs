@@ -565,6 +565,7 @@ impl Types<'_> {
                     })
                     .collect::<R<_>>()?,
             )),
+            y::Type::Dyn(_) => unsupported("`dyn` values on the native backends (#1244)"),
             _ => unsupported("a compound type"),
         }
     }

@@ -1418,9 +1418,15 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     };
                     if variant == field {
                         let why = if variant {
-                            format!("`{key}` is both a variant and a field of `{name}`")
+                            yan_diag::message(
+                                "E331.both_variant_field",
+                                &[("key", &key.to_string()), ("name", &name.to_string())],
+                            )
                         } else {
-                            format!("`{name}` has no variant or field `{key}`")
+                            yan_diag::message(
+                                "E331.variant_field",
+                                &[("name", &name.to_string()), ("key", &key.to_string())],
+                            )
                         };
                         cx.err("E331", *at, name, why);
                     } else if again {
@@ -1571,7 +1577,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     g.derived_blocks.insert(t.name.clone());
                 }
                 g.traits.insert(t.name.clone(), ms);
-                supers::declare(g, t)?;
+                supers::declare(g, t);
             }
             _ => {}
         }
@@ -1588,7 +1594,10 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                         "E220",
                         at,
                         &tr,
-                        format!("this impl of `{tr}` for `{for_ty}` overlaps an earlier one"),
+                        yan_diag::message(
+                            "E220.impl_overlaps_earlier",
+                            &[("tr", &tr.to_string()), ("for_ty", &for_ty.to_string())],
+                        ),
                     );
                     cx.label(first, "first implemented");
                 }
@@ -1719,9 +1728,8 @@ fn tparams(ps: &[j::TParam], value: Option<&str>) -> R<Vec<(String, Vec<String>)
         let mut bs = Vec::new();
         for b in bounds {
             match b {
-                j::Bound::Path { path, args } if path.len() == 1 && args.is_empty() => {
-                    bs.push(path[0].clone())
-                }
+                // A path of several names is one the linker resolved to no item.
+                j::Bound::Path { path, args } if args.is_empty() => bs.push(path.join(".")),
                 _ => return unsupported(yan_diag::message("E017.generic_nat_bounds", &[])),
             }
         }
@@ -1745,7 +1753,10 @@ fn value_kinds(ps: &[j::TParam]) -> Option<Vec<bool>> {
 }
 
 pub(crate) fn sig(g: &Globals, f: &j::FuncDef, cx: &mut Cx) -> R<Sig> {
-    let tparams = tparams(&f.tparams, Some("value type parameters"))?;
+    let tparams = tparams(
+        &f.tparams,
+        Some(&yan_diag::message("elab.value_type_parameters", &[])),
+    )?;
     let outer = g.scope.borrow().len();
     g.scope
         .borrow_mut()

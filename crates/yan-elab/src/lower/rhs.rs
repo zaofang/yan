@@ -207,7 +207,13 @@ impl Lower<'_, '_, '_> {
                 } else {
                     let names = self.names_in_scope();
                     let names = names.iter().map(String::as_str);
-                    self.err_near("E200", at, format!("cannot find `{n}`"), n, names);
+                    self.err_near(
+                        "E200",
+                        at,
+                        yan_diag::message("E200.find_2", &[("n", &n.to_string())]),
+                        n,
+                        names,
+                    );
                     (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)
                 }
             }
@@ -760,11 +766,7 @@ impl Lower<'_, '_, '_> {
                         return Ok((Rhs::Atom(xs), Ty::Err));
                     }
                     Ty::Str => {
-                        self.lenient(
-                            "N50",
-                            at,
-                            "`s[a:b]` slices chars, normalized to `std.text.slice_clamped`",
-                        );
+                        self.lenient("N50", at, &yan_diag::message("N50", &[]));
                         Ty::Str
                     }
                     t => {

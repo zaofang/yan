@@ -1,0 +1,15 @@
+trait Ranked: traits.Shown + traits.Same
+  rank(self) -> int
+
+pkg type P = { v: int }
+
+impl traits.Shown for P
+  text(self) -> str = "p\(self.v)"
+
+impl Ranked for P
+  rank(self) -> int = self.v
+
+alike[T: traits.Same](x: T) -> bool = x.same(x)
+
+pub main() uses io =
+  io.print("\(alike(P(v: 1)))")

@@ -1638,8 +1638,16 @@ impl Parser {
         }
         let mut fns = Vec::new();
         while !matches!(self.tok(), Tok::Dedent | Tok::Eof) {
+            let mut decs = Vec::new();
+            loop {
+                let at = self.span();
+                if !self.eat_op("@") {
+                    break;
+                }
+                decs.push(self.decorator_rest(at)?);
+            }
             self.expect_kw("def")?;
-            fns.push((Vec::new(), self.funcdef_rest(false)?));
+            fns.push((decs, self.funcdef_rest(false)?));
         }
         if matches!(self.tok(), Tok::Dedent) {
             self.bump();
