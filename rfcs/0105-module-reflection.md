@@ -1,8 +1,8 @@
 # 0105: Module reflection: `info(module)`, `Module` and `ModuleInfo`
 
-- Status: draft
+- Status: accepted
 - Research: #2035 item 1 (gap issue of RFC 0103 stage 2, tracker #1968); RFC 0103 D3 and D4; RFC 0104 D1
-- Rows: filled in when accepted
+- Rows: pending
 
 ## Summary
 
@@ -37,8 +37,8 @@ Options weighed:
 3. No argument: only the current module can be reflected. Smallest, and enough for a registry, but a tool
    cannot walk a dependency's API, and 10.4's wording takes an argument.
 
-- Decision: (lead's answer, date)
-- Row: (R number once accepted)
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
+- Row: pending
 
 ### D2: `ModuleInfo` is a record over `DeclInfo`
 
@@ -58,8 +58,8 @@ Options weighed:
 3. `items: list[str]`, names only. The caller cannot turn a name into a `Type` or a signature at stage 0, so
    the list is good for printing and nothing else.
 
-- Decision: (lead's answer, date)
-- Row: (R number once accepted)
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
+- Row: pending
 
 ### D3: what is listed
 
@@ -84,8 +84,8 @@ Options weighed:
 3. Declarations only, aliases not reflected. A facade module made of `pub use` lines (the R1135 use) then
    reflects as empty, and its dependents' API cannot be walked.
 
-- Decision: (lead's answer, date)
-- Row: (R number once accepted)
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
+- Row: pending
 
 ### D4: the list is the module after its attribute functions ran
 
@@ -111,8 +111,8 @@ Options weighed:
 If the registry use (an attribute function that reads the written items of its own module) is wanted, it is
 a later addition beside option 1, a second function or a flag on the request; it does not change option 1.
 
-- Decision: (lead's answer, date)
-- Row: (R number once accepted)
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
+- Row: pending
 
 ### D5: order is by name
 
@@ -127,8 +127,8 @@ Options weighed:
 2. Declaration order, as `info(T)` lists fields. Field order is semantic (layout, positional construction);
    item order is not, and a generated item (D4) has no source position to order by.
 
-- Decision: (lead's answer, date)
-- Row: (R number once accepted)
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
+- Row: pending
 
 ### D6: the filter is silent, and `ModuleInfo` has no `hidden`
 
@@ -147,8 +147,8 @@ Options weighed:
 2. `hidden: int`, for symmetry with `RecordInfo`. Leaks exactly the fact visibility withholds.
 3. `info(m)` fails when anything is hidden. Then no dependency can be reflected at all.
 
-- Decision: (lead's answer, date)
-- Row: (R number once accepted)
+- Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
+- Row: pending
 
 ## Spec changes
 
