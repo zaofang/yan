@@ -1214,4 +1214,226 @@ theorem call_sim (hp : Good p) (h : Rel p ρ st G) {c : Call} (hc : c.clean p = 
         simp only [Res.catchThen, this, Res.andThen]
         exact Sim.weakErr hw hr ho
 
+/-! ## Calls: entering the callee -/
+
+theorem lookup_cons' (k x : String) (b : β) (l : List (String × β)) :
+    ((k, b) :: l).lookup x = if x = k then some b else l.lookup x := by
+  simp only [List.lookup]
+  cases h : x == k <;> simp_all
+
+theorem lookup_none : ∀ {l : List (String × β)} {x : String}, x ∉ l.map Prod.fst → l.lookup x = none
+  | [], _, _ => rfl
+  | (k, b) :: l, x, h => by
+    simp only [List.map_cons, List.mem_cons, not_or] at h
+    rw [lookup_cons', if_neg h.1, lookup_none h.2]
+
+theorem lookup_mem : ∀ {l : List (String × β)} {x : String} {b : β}, l.lookup x = some b → (x, b) ∈ l
+  | [], _, _, h => by cases h
+  | (k, c) :: l, x, b, h => by
+    rw [lookup_cons'] at h
+    split at h
+    · cases h; subst_vars; simp
+    · exact List.mem_cons_of_mem _ (lookup_mem h)
+
+theorem bindEnv_get : ∀ (bs : List (String × Value)) (e : Env), (bs.map Prod.fst).Nodup → ∀ x,
+    (YanCore.bindEnv bs e)[x]? = (bs.lookup x).or e[x]?
+  | [], e, _, x => by simp [YanCore.bindEnv, List.lookup]
+  | (y, v) :: bs, e, hn, x => by
+    simp only [List.map_cons, List.nodup_cons] at hn
+    have ih := bindEnv_get bs (e.insert y v) hn.2 x
+    simp only [YanCore.bindEnv, List.foldl_cons] at ih ⊢
+    rw [ih, getElem?_insert_env, lookup_cons']
+    by_cases hxy : x = y
+    · subst hxy; simp [lookup_none hn.1]
+    · simp [hxy, Ne.symm hxy]
+
+def entryBinds (n : Nat) (ps : List Param) (args : List Value) (tgt : List (Option String)) :
+    List (String × Value) :=
+  ((ps.zip args).zip tgt).filterMap fun
+    | ((q, v), none) => some (key n q.name, v)
+    | _ => none
+
+theorem enter_env : (enter f tgt args st).env =
+    YanCore.bindEnv (entryBinds st.next f.params args tgt) st.env := rfl
+
+theorem entryBinds_cons : entryBinds n (q :: ps) (a :: as) (t :: ts) =
+    (match t with | none => [(key n q.name, a)] | some _ => []) ++ entryBinds n ps as ts := by
+  cases t <;> rfl
+
+theorem entryBinds_keys : ∀ {ps : List Param} {as : List Value} {ts : List (Option String)} {z : String},
+    z ∈ (entryBinds n ps as ts).map Prod.fst → ∃ y ∈ ps.map (·.name), z = key n y
+  | [], _, _, _, h => by simp [entryBinds] at h
+  | _ :: _, [], _, _, h => by simp [entryBinds] at h
+  | _ :: _, _ :: _, [], _, h => by simp [entryBinds] at h
+  | q :: ps, a :: as, t :: ts, z, h => by
+    rw [entryBinds_cons] at h
+    cases t with
+    | none =>
+      simp only [List.singleton_append, List.map_cons, List.mem_cons] at h
+      rcases h with rfl | h
+      · exact ⟨q.name, by simp, rfl⟩
+      · obtain ⟨y, hy, e⟩ := entryBinds_keys h; exact ⟨y, by simp [hy], e⟩
+    | some _ =>
+      simp only [List.nil_append] at h
+      obtain ⟨y, hy, e⟩ := entryBinds_keys h; exact ⟨y, by simp [hy], e⟩
+
+theorem entryBinds_nodup : ∀ {ps : List Param} {as : List Value} {ts : List (Option String)},
+    (ps.map (·.name)).Nodup → ((entryBinds n ps as ts).map Prod.fst).Nodup
+  | [], _, _, _ => by simp [entryBinds]
+  | _ :: _, [], _, _ => by simp [entryBinds]
+  | _ :: _, _ :: _, [], _ => by simp [entryBinds]
+  | q :: ps, a :: as, t :: ts, h => by
+    simp only [List.map_cons, List.nodup_cons] at h
+    rw [entryBinds_cons]
+    cases t with
+    | none =>
+      simp only [List.singleton_append, List.map_cons, List.nodup_cons]
+      refine ⟨fun hm => ?_, entryBinds_nodup h.2⟩
+      obtain ⟨y, hy, e⟩ := entryBinds_keys hm
+      exact h.1 (by rw [(key_inj e).2]; exact hy)
+    | some _ => exact entryBinds_nodup h.2
+
+/-- The location of `x` in frame `n` whose `inout` names `ns` stand for `ts`. -/
+def fr (n : Nat) (ns : List String) (ts : List (Option String)) (x : String) : String :=
+  ((ns.zip ts).lookup x).join.getD (key n x)
+
+theorem frameRen_eq : frameRen f tgt n = fr n (f.params.map (·.name)) tgt := rfl
+
+theorem fr_cons : fr n (y :: ns) (t :: ts) x = if x = y then t.getD (key n x) else fr n ns ts x := by
+  unfold fr; rw [List.zip_cons_cons, lookup_cons']; split <;> (try cases t) <;> rfl
+
+theorem fr_cases (n : Nat) (ns : List String) (ts : List (Option String)) (x : String) :
+    (∃ k, some k ∈ ts ∧ fr n ns ts x = k ∧ (ns.zip ts).lookup x = some (some k)) ∨ fr n ns ts x = key n x := by
+  unfold fr
+  cases h : (ns.zip ts).lookup x with
+  | none => right; rfl
+  | some t =>
+    cases t with
+    | none => right; rfl
+    | some k => exact .inl ⟨k, (List.of_mem_zip (lookup_mem h)).2, rfl, rfl⟩
+
+theorem lookup_inj : ∀ (ns : List String) (ts : List (Option String)), (ts.filterMap id).Nodup →
+    (ns.zip ts).lookup x = some (some k) → (ns.zip ts).lookup y = some (some k) → x = y
+  | [], _, _, hx, _ => by cases hx
+  | _ :: _, [], _, hx, _ => by cases hx
+  | n0 :: ns, t :: ts, hn, hx, hy => by
+    rw [List.zip_cons_cons, lookup_cons'] at hx hy
+    have hmem : ∀ z, (ns.zip ts).lookup z = some (some k) → k ∈ ts.filterMap id := fun z hz =>
+      List.mem_filterMap.2 ⟨some k, (List.of_mem_zip (lookup_mem hz)).2, rfl⟩
+    by_cases h1 : x = n0 <;> by_cases h2 : y = n0
+    · rw [h1, h2]
+    · rw [if_pos h1] at hx; rw [if_neg h2] at hy
+      cases hx; simp only [List.filterMap_cons, id, List.nodup_cons] at hn; exact (hn.1 (hmem y hy)).elim
+    · rw [if_neg h1] at hx; rw [if_pos h2] at hy
+      cases hy; simp only [List.filterMap_cons, id, List.nodup_cons] at hn; exact (hn.1 (hmem x hx)).elim
+    · rw [if_neg h1] at hx; rw [if_neg h2] at hy
+      refine lookup_inj ns ts ?_ hx hy
+      cases t with
+      | none => simpa using hn
+      | some _ => simp only [List.filterMap_cons, id, List.nodup_cons] at hn; exact hn.2
+
+theorem fr_inj (hn : (ts.filterMap id).Nodup) (hk : ∀ k, some k ∈ ts → ∀ y, k ≠ key n y)
+    (h : fr n ns ts x = fr n ns ts y) : x = y := by
+  rcases fr_cases n ns ts x with ⟨k, hm, e1, l1⟩ | e1 <;> rcases fr_cases n ns ts y with ⟨k', hm', e2, l2⟩ | e2
+  · rw [e1, e2] at h; subst h; exact lookup_inj ns ts hn l1 l2
+  · rw [e1, e2] at h; exact (hk k hm y h).elim
+  · rw [e1, e2] at h; exact (hk k' hm' x h.symm).elim
+  · rw [e1, e2] at h; exact (key_inj h).2
+
+theorem enter_get {E : Env} : ∀ (ps : List Param) (as : List Value) (ts : List (Option String)),
+    ps.length = ts.length → All2 (fun (a : Value) (t : Option String) => ∀ k, t = some k → E[k]? = some a) as ts →
+    (∀ k, some k ∈ ts → ∀ y, k ≠ key n y) → (∀ y, E[key n y]? = none) → ∀ x,
+    ((ps.map (·.name)).zip as).lookup x =
+      ((entryBinds n ps as ts).lookup (fr n (ps.map (·.name)) ts x)).or E[fr n (ps.map (·.name)) ts x]?
+  | [], [], [], _, _, _, hf, x => by simp [entryBinds, fr, hf]
+  | q :: ps, a :: as, t :: ts, hl, ⟨h1, h2⟩, hk, hf, x => by
+    have ih := enter_get ps as ts (by simpa using hl) h2 (fun k hm => hk k (by simp [hm])) hf x
+    simp only [List.map_cons, List.zip_cons_cons, lookup_cons', fr_cons, entryBinds_cons]
+    have hkt : ∀ k, t = some k → (entryBinds n ps as ts).lookup k = none := fun k e =>
+      lookup_none fun hm => by
+        obtain ⟨y, -, e'⟩ := entryBinds_keys hm
+        exact hk k (by simp [e]) y e'
+    by_cases hx : x = q.name
+    · rw [if_pos hx, if_pos hx]
+      cases t with
+      | none => simp [hx]
+      | some k => simp [hkt k rfl, h1 k rfl]
+    · rw [if_neg hx, if_neg hx, ih]
+      cases t with
+      | some k => simp
+      | none =>
+        simp only [List.singleton_append, lookup_cons']
+        rw [if_neg]
+        rcases fr_cases n (ps.map (·.name)) ts x with ⟨k, hm, e1, -⟩ | e1 <;> rw [e1]
+        · exact hk k (by simp [hm]) q.name
+        · exact fun e => hx (key_inj e).2
+  | [], _, _ :: _, hl, _, _, _, _ => by simp at hl
+  | _ :: _, _, [], hl, _, _, _, _ => by simp at hl
+  | _, [], _ :: _, _, hv, _, _, _ => hv.elim
+  | _, _ :: _, [], _, hv, _, _, _ => hv.elim
+
+theorem All2.mem_right {R : α → β → Prop} : ∀ {as : List α} {bs : List β}, All2 R as bs → b ∈ bs →
+    ∃ a ∈ as, R a b
+  | [], [], _, h => by cases h
+  | a :: _, _ :: _, ⟨h1, h2⟩, hm => by
+    rcases List.mem_cons.1 hm with rfl | hm
+    · exact ⟨a, by simp, h1⟩
+    · obtain ⟨a', ha, hr⟩ := All2.mem_right h2 hm; exact ⟨a', by simp [ha], hr⟩
+  | [], _ :: _, h, _ | _ :: _, [], h, _ => h.elim
+
+/-- Entering a function: the copy semantics' fresh frame and the store with the new frame agree
+through the frame's renaming. -/
+theorem enter_rel (hp : Good p) (hf : f.clean p = true) (ht : TgtOk f args tgt G) (hc : Clean G)
+    (ho : st.out = G.out) :
+    Rel p (frameRen f tgt G.next) (frame f args st) (enter f tgt args G) := by
+  simp only [Fn.clean, Bool.and_eq_true, decide_eq_true_eq] at hf
+  obtain ⟨⟨⟨⟨⟨hpn, hnd⟩, -⟩, -⟩, -⟩, -⟩ := hf
+  have hlp : f.params.length = tgt.length := ht.conv.length
+  have hla : args.length = tgt.length := ht.val.length
+  have hk : ∀ k, some k ∈ tgt → Keyed k G.next := fun k hm => by
+    obtain ⟨a, -, hr⟩ := All2.mem_right ht.val hm; exact (hr k rfl).1
+  have hk' : ∀ k, some k ∈ tgt → ∀ y, k ≠ key G.next y := fun k hm y e => by
+    obtain ⟨m, z, e', hm'⟩ := hk k hm
+    rw [e] at e'; have := (key_inj e').1; omega
+  have hpos : ∀ x, x ∈ f.params.map (·.name) → p.nul x = false := fun x hx => by
+    obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hx
+    simpa using List.all_eq_true.1 hpn q hq
+  have hframe : ∀ x, (frame f args st).env[x]? = ((f.params.map (·.name)).zip args).lookup x := fun x => by
+    simp only [frame]
+    rw [bindEnv_get _ _ (by rw [List.map_fst_zip (by simp; omega)]; exact hnd)]
+    simp
+  have hnul : ∀ x, p.nul x = true → (frame f args st).env[x]? = none := fun x hx => by
+    rw [hframe]
+    exact lookup_none fun hm => by
+      rw [List.map_fst_zip (by simp; omega)] at hm
+      rw [hpos x hm] at hx; cases hx
+  have henter : ∀ z, (enter f tgt args G).env[z]? =
+      ((entryBinds G.next f.params args tgt).lookup z).or G.env[z]? := fun z => by
+    rw [enter_env, bindEnv_get _ _ (entryBinds_nodup (by simpa using hnd))]
+  refine ⟨ho, fun x => ?_, hnul, ⟨fun x _ => ?_, fun x y _ _ e => ?_, fun z hz => ?_⟩⟩
+  · cases hx : p.nul x
+    · rw [rn_of hx, hframe, henter, frameRen_eq]
+      exact enter_get _ _ _ hlp (All2.imp (fun a t h k e => (h k e).2) ht.val) hk' (fun y => hc.fresh (Nat.le_refl _)) x
+    · rw [rn_nul hx, hnul x hx, henter, Clean.nul hp hc hx]
+      rw [lookup_none fun hm => by
+        obtain ⟨y, -, e⟩ := entryBinds_keys hm
+        rw [e, nul_key hp] at hx; cases hx]
+      rfl
+  · rw [frameRen_eq]
+    show Keyed _ (G.next + 1)
+    rcases fr_cases G.next (f.params.map (·.name)) tgt x with ⟨k, hm, e1, -⟩ | e1 <;> rw [e1]
+    · exact (hk k hm).mono (Nat.le_succ _)
+    · exact ⟨G.next, x, rfl, Nat.lt_succ_self _⟩
+  · rw [frameRen_eq] at e
+    exact fr_inj ht.nodup hk' e
+  · show Keyed z (G.next + 1)
+    rw [henter] at hz
+    cases e : (entryBinds G.next f.params args tgt).lookup z with
+    | some b =>
+      obtain ⟨y, -, e'⟩ := entryBinds_keys (List.mem_map.2 ⟨_, lookup_mem e, rfl⟩)
+      exact ⟨G.next, y, e', Nat.lt_succ_self _⟩
+    | none =>
+      rw [e] at hz
+      exact (hc z (by simpa using hz)).mono (Nat.le_succ _)
+
 end YanCore.Ref
