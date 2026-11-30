@@ -530,8 +530,8 @@ fn prop_seed(test_hash: &str) -> u64 {
     u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().expect("8 bytes"))
 }
 
-/// `.yan/examples/<test hash>`: the failing choice sequences of a property test, one per line,
-/// replayed before new cases (R301).
+/// `.yan/examples/<test hash>`: the failing or best-target choice sequences of a property test,
+/// one per line, replayed before new cases (R301).
 fn examples_file(root: &Path, test_hash: &str) -> PathBuf {
     let hex = test_hash.strip_prefix("blake3:").unwrap_or(test_hash);
     root.join(".yan/examples").join(hex)
@@ -545,7 +545,7 @@ fn read_examples(file: &Path) -> Vec<Vec<u64>> {
         .collect()
 }
 
-/// Keep `choices` as the test's failing example, or drop the file when the test passes.
+/// Keep `choices` as the test's failing or best-target example, or drop the file.
 fn write_examples(file: &Path, choices: Option<&[u64]>) -> Result<(), String> {
     let err = |e: std::io::Error| format!("{}: {e}", file.display());
     match choices {
@@ -699,7 +699,9 @@ pub fn run_sim(
                                 );
                                 if !matches!(p.result, Err(Stop::Unsupported(_))) {
                                     let failed = !p.choices.is_empty() || p.gave_up;
-                                    write_examples(&file, failed.then_some(&p.choices[..]))?;
+                                    let keep = if failed { &p.choices } else { &p.best };
+                                    let keep = (failed || !keep.is_empty()).then_some(&keep[..]);
+                                    write_examples(&file, keep)?;
                                 }
                                 if p.gave_up {
                                     counterexample = None;
@@ -896,6 +898,51 @@ mod tests {
         assert!(never.verdict == Verdict::Fail("gave up: more than 1000 cases discarded".into()));
         // The simplest case, n = 0, is discarded; the test still passes.
         assert!(by("m.test_pos").verdict == Verdict::Pass);
+    }
+
+    #[test]
+    fn target_climbs_to_a_failure_and_a_pass_keeps_its_best_case() {
+        let dir = package(
+            "target",
+            "def test_climb(n: int):\n    if n >= 0 and n < 100000:\n        target(float(n))\n    \
+             assert n < 99990 or n >= 100000\n\n\
+             def test_flat(n: int):\n    target(1.0)\n\n\
+             def test_inf(n: int):\n    target(float(\"inf\"))\n",
+        );
+        let r = run_sim(&dir, None, false, None, None, None, None).unwrap();
+        let by = |id: &str| r.tests.iter().find(|t| t.id == id).unwrap();
+        // Random draws almost never land in 99990..100000; climbing on the score does.
+        assert_eq!(
+            by("m.test_climb").counterexample.as_deref(),
+            Some("n = 99990")
+        );
+        let flat = by("m.test_flat");
+        assert!(flat.verdict == Verdict::Pass);
+        let hex = flat.hash.trim_start_matches("blake3:");
+        assert!(dir.join(".yan/examples").join(hex).exists());
+        assert!(
+            by("m.test_inf").verdict
+                == Verdict::Fail("panic(contract): target score inf is not finite".into())
+        );
+    }
+
+    #[test]
+    fn std_collections_and_results_generate_and_shrink() {
+        let dir = package(
+            "colls",
+            "def test_d(d: deque[int]):\n    assert len(d) < 3\n\n\
+             def test_sd(s: sorted_dict[int, str]):\n    assert len(s) < 2\n\n\
+             def test_r(r: Result[int, str]):\n    match r:\n        case Ok(v):\n            \
+             assert v < 50\n        case Err(e):\n            pass\n",
+        );
+        let r = run_sim(&dir, None, false, None, None, None, None).unwrap();
+        let cx = |id: &str| {
+            let t = r.tests.iter().find(|t| t.id == id).unwrap();
+            t.counterexample.clone().unwrap_or_default()
+        };
+        assert_eq!(cx("m.test_d"), "d = deque([0, 0, 0])");
+        assert_eq!(cx("m.test_sd"), "s = sorted_dict({0: '', 1: ''})");
+        assert_eq!(cx("m.test_r"), "r = Ok(value=50)");
     }
 
     #[test]

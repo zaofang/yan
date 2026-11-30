@@ -68,7 +68,6 @@
 "E017.decorator_field_variant" = "decorator `@{path}` on a field or variant"
 "E017.decreases_measure_one" = "a `decreases` measure that is not one operation"
 "E017.derive_argument_trait" = "a `@derive` argument that is not a trait name"
-"E017.dyn_types" = "`dyn` types"
 "E017.element_array_whose" = "an element of an `Array` whose sizes are not literals"
 "E017.element_stage_constant" = "a `#for` element that is not a stage-0 constant"
 "E017.embed_other_than" = "`embed` with other than one string literal"

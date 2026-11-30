@@ -1391,7 +1391,7 @@ mod selftest {
         );
     }
 
-    /// A supertrait method through `dyn Sub`, and an upcast to `dyn Super` (RFC 0126 D2, D6).
+    /// A supertrait method through `dyn Sub`, and an upcast to `dyn Super` (RFC 0127 D2, D6).
     #[test]
     fn dyn_supertraits_and_upcasts() {
         let (s, out) = run_src(

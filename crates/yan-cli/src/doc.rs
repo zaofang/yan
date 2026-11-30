@@ -140,11 +140,18 @@ mod tests {
     fn indexes_yan_bodies_that_yan_agent_cannot_spell() {
         let tally = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/tally/package/src");
         let m = index(&tally).unwrap();
-        let fee = m
-            .iter()
-            .flat_map(|m| &m.items)
-            .find(|i| i.name == "fee")
-            .unwrap();
+        let fees = m.iter().find(|m| m.module == "fees").unwrap();
+        assert_eq!(
+            fees.doc.as_ref().unwrap().summary,
+            "Interchange fee rules: pure functions over Money, reviewed by people."
+        );
+        let fee = fees.items.iter().find(|i| i.name == "fee").unwrap();
         assert_eq!(fee.contracts.len(), 4);
+        assert_eq!(
+            fee.doc.as_ref().unwrap().summary,
+            "Interchange fee, rounded down to the currency's minor unit."
+        );
+        let bps = fees.items.iter().find(|i| i.name == "bps").unwrap();
+        assert!(bps.doc.is_none());
     }
 }
