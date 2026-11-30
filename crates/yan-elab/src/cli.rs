@@ -71,20 +71,26 @@ fn fields(
     let (mut rest, mut cmd) = (false, false);
     for f in fs {
         if cmd {
-            return Err(format!("`{owner}.{}` follows the command field", f.name));
+            return Err(yan_diag::message(
+                "cli.follows_command_field",
+                &[("owner", owner), ("name", &f.name.to_string())],
+            ));
         }
         let default = match &f.default {
             Some(d) => Some(literal(d).ok_or_else(|| {
-                format!("`{owner}.{}` has a default that is not a literal", f.name)
+                yan_diag::message(
+                    "cli.default_literal",
+                    &[("owner", owner), ("name", &f.name.to_string())],
+                )
             })?),
             None => None,
         };
         let mut s = match (&f.ty, &default) {
             (Ty::Bool, None | Some(J::Bool(false))) => json!({"kind": "flag", "ty": "bool"}),
             (Ty::Bool, _) => {
-                return Err(format!(
-                    "`{owner}.{}` is a flag, so its default is `False`",
-                    f.name
+                return Err(yan_diag::message(
+                    "cli.flag_so_default",
+                    &[("owner", owner), ("name", &f.name.to_string())],
                 ));
             }
             (Ty::Option(t), None | Some(J::Null)) => {
@@ -95,7 +101,10 @@ fn fields(
             }
             (Ty::List(t), None) => {
                 if rest {
-                    return Err(format!("`{owner}` has two list fields"));
+                    return Err(yan_diag::message(
+                        "cli.two_list_fields",
+                        &[("owner", owner)],
+                    ));
                 }
                 rest = true;
                 let mut v = value_ty(g, t).ok_or_else(|| unsupported(owner, f))?;
@@ -137,9 +146,13 @@ fn fields(
 }
 
 fn unsupported(owner: &str, f: &Field) -> String {
-    format!(
-        "`{owner}.{}` has type `{}`, which `Cli` cannot parse",
-        f.name, f.ty
+    yan_diag::message(
+        "cli.type_which_cli",
+        &[
+            ("owner", owner),
+            ("name", &f.name.to_string()),
+            ("ty", &f.ty.to_string()),
+        ],
     )
 }
 
@@ -149,15 +162,16 @@ pub(crate) fn schema(g: &Globals, name: &str) -> Result<String, String> {
     let fs = g
         .records
         .get(name)
-        .ok_or_else(|| format!("`{name}` is not a record"))?;
+        .ok_or_else(|| yan_diag::message("cli.record", &[("name", name)]))?;
     for k in help.keys() {
         if k != "about" && !fs.iter().any(|f| f.name == *k) {
             let cmd_named = fs.iter().any(|f| {
                 matches!(&f.ty, Ty::Data(n) if g.sums.get(n).is_some_and(|vs| vs.iter().any(|(v, _)| v == k)))
             });
             if !cmd_named {
-                return Err(format!(
-                    "`@help` names `{k}`, which is not a field of `{name}`"
+                return Err(yan_diag::message(
+                    "cli.help_names_which",
+                    &[("k", &k.to_string()), ("name", name)],
                 ));
             }
         }
@@ -185,7 +199,7 @@ pub(crate) fn help(d: &j::Decorator) -> Result<HashMap<String, String>, String> 
             ) => {
                 out.insert(k.clone(), value.clone());
             }
-            _ => return Err("`@help` takes keyword arguments with string values".into()),
+            _ => return Err(yan_diag::message("cli.help_takes_keyword", &[])),
         }
     }
     Ok(out)

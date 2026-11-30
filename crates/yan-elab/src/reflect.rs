@@ -201,7 +201,7 @@ fn column(
         call: ex(j::ExprKind::Call(name(HELPER), vec![arg(iter.clone())])),
         ret: strs,
         items,
-        callee: "the sequence of this `#for`".into(),
+        callee: yan_diag::message("reflect.sequence", &[]),
         call_errors: true,
         tparams: Vec::new(),
     };
@@ -276,7 +276,7 @@ fn sequence(
         call: comp,
         ret: ints,
         items,
-        callee: "the sequence of this `#for`".into(),
+        callee: yan_diag::message("reflect.sequence", &[]),
         call_errors: false,
         tparams: Vec::new(),
     };

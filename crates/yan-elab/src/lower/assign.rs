@@ -311,11 +311,7 @@ impl Lower<'_, '_, '_> {
                         && !matches!(r, Rhs::Atom(Atom::Name(..)) | Rhs::Proj(_))
                         && self.indexed.contains(n) =>
                     {
-                        self.lenient(
-                            "N37",
-                            at,
-                            "an `iter` bound to a name that is indexed or measured normalized to `.collect()`",
-                        );
+                        self.lenient("N37", at, &yan_diag::message("N37", &[]));
                         self.collect(r, &t, at)?
                     }
                     None => (r, t),
@@ -643,7 +639,8 @@ impl Lower<'_, '_, '_> {
                     }
                     None => {
                         let names = self.g.records[r].iter().map(|fd| fd.name.as_str());
-                        let msg = format!("`{r}` has no field `{f}`");
+                        let msg =
+                            yan_diag::message("assign.field", &[("r", &r.to_string()), ("f", f)]);
                         self.err_near("E203", fsp, msg, f, names);
                         Ty::Err
                     }
@@ -658,7 +655,8 @@ impl Lower<'_, '_, '_> {
                     }
                     None => {
                         let names = self.g.records[r].iter().map(|fd| fd.name.as_str());
-                        let msg = format!("`{r}` has no field `{f}`");
+                        let msg =
+                            yan_diag::message("assign.field", &[("r", &r.to_string()), ("f", f)]);
                         self.err_near("E203", fsp, msg, f, names);
                         Ty::Err
                     }
@@ -709,7 +707,7 @@ impl Lower<'_, '_, '_> {
                 self.lenient(
                     "N37",
                     b.span,
-                    "an indexed `iter` normalized to `.collect()`",
+                    &yan_diag::message("N37.indexed_iter_normalized", &[]),
                 );
                 let (r, lt) = self.collect(Rhs::Proj(p), &t, b.span)?;
                 let Atom::Name(root, root_span) = self.tmp(&lt, r, b.span) else {

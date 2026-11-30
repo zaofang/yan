@@ -108,7 +108,7 @@ impl Lower<'_, '_, '_> {
                 self.lenient(
                     "N25",
                     c.span,
-                    &format!("`case {n}:` normalized to `case {n}():`", n = path[0]),
+                    &yan_diag::message("N25", &[("n", &path[0].to_string())]),
                 );
             }
             if c.guard.is_none() {

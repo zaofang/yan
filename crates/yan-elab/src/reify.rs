@@ -455,9 +455,13 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
                 &[("callee", &callee.to_string())],
             ));
             notes.extend(p.trace.iter().filter(|f| f.item != fname).map(|f| {
-                format!(
-                    "stage-0 backtrace: at {} {}:{}",
-                    f.item, f.at.line, f.at.col
+                yan_diag::message(
+                    "reify.stage_backtrace",
+                    &[
+                        ("item", &f.item.to_string()),
+                        ("line", &f.at.line.to_string()),
+                        ("col", &f.at.col.to_string()),
+                    ],
                 )
             }));
             return Ok(None);
@@ -469,11 +473,17 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         }
         Err(yan_interp::Stop::Panic(p)) => (
             "E260",
-            format!("stage-0 evaluation panicked: {}: {}", p.kind, p.message),
+            yan_diag::message(
+                "reify.stage_evaluation_panicked",
+                &[
+                    ("kind", &p.kind.to_string()),
+                    ("message", &p.message.to_string()),
+                ],
+            ),
         ),
         Err(yan_interp::Stop::Limit(what)) => (
             "E261",
-            format!("stage-0 evaluation exceeded its {what} limit; raise it with `@limit`"),
+            yan_diag::message("reify.stage_evaluation_exceeded", &[("what", what)]),
         ),
         Err(yan_interp::Stop::Unsupported(what)) => {
             return unsupported(yan_diag::message(
@@ -527,7 +537,10 @@ fn run(
         Some(Stage0::Type(r)) => Ok(Some(r)),
         Some(_) => {
             let name = it.kind.name().to_owned();
-            let msg = format!("`{}` did not give a `Type`", path.join("."));
+            let msg = yan_diag::message(
+                "reify.did_give_type",
+                &[("path", &path.join(".").to_string())],
+            );
             cx.err("E262", it.span, &name, msg);
             Ok(None)
         }
@@ -696,9 +709,9 @@ pub(crate) fn stage0_only(g: &crate::Globals, item: &str, callee: &str, at: Span
             at,
             item,
             if g.fns[callee].ret == crate::Ty::Type {
-                format!("`{callee}` returns a `Type`, which exists only at stage 0; call it in a type position or under `#`")
+                yan_diag::message("reify.returns_type_which", &[("callee", callee)])
             } else {
-                format!("`{callee}` returns `Decl`s, which exist only at stage 0; apply it as `@{callee}`")
+                yan_diag::message("reify.returns_decl_s", &[("callee", callee)])
             },
         );
     }
