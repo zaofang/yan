@@ -127,6 +127,7 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
             attrs.push(Decorator {
                 path: vec!["prove".into()],
                 args: None,
+                span: AT,
             });
         }
         consumed.extend(marks.finish());
@@ -729,6 +730,7 @@ fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
         _ => None,
     });
     let derive = (!traits.is_empty()).then(|| Decorator {
+        span: AT,
         path: vec!["derive".into()],
         args: Some(
             traits
@@ -781,6 +783,7 @@ fn extern_block(x: &y::Extern) -> R<Extern> {
                         .iter()
                         .map(|a| {
                             Ok(Decorator {
+                                span: AT,
                                 path: vec![a.name.clone()],
                                 args: a.args.as_deref().map(crate::claim::args).transpose()?,
                             })
@@ -830,6 +833,7 @@ fn field(f: &y::Field) -> R<Field> {
             None => Ok(Decorator {
                 path: vec![a.name.clone()],
                 args: None,
+                span: AT,
             }),
             Some(_) => no("attributes with arguments"),
         })
@@ -1300,6 +1304,7 @@ impl<'a> Fold<'a> {
             }
             y::Rhs::Proj(p) | y::Rhs::Move(p) => self.place(p),
             y::Rhs::Rest { .. } => no("`rest` (optimized Yan Core)"),
+            y::Rhs::Dyn { .. } => no("`dyn` values on the native backends (#1244)"),
             y::Rhs::Copy(p) => {
                 let x = self.place(p)?;
                 Ok(call(attr(x, "copy"), Vec::new()))
@@ -2019,7 +2024,9 @@ fn count_rhs(r: &y::Rhs, uses: &mut HashMap<String, usize>) {
             fields.iter().for_each(|(_, a)| count_atom(a, uses))
         }
         y::Rhs::Ctor(y::Ctor::Tuple(xs)) => xs.iter().for_each(|a| count_atom(a, uses)),
-        y::Rhs::Proj(p) | y::Rhs::Copy(p) | y::Rhs::Move(p) => count_place(p, uses),
+        y::Rhs::Proj(p) | y::Rhs::Copy(p) | y::Rhs::Move(p) | y::Rhs::Dyn { place: p, .. } => {
+            count_place(p, uses)
+        }
         y::Rhs::Rest { root, .. } => count_name(root, uses),
         // A closure's body is counted when it is raised.
         y::Rhs::Closure(c) => c.captures.iter().for_each(|(_, n, _)| count_name(n, uses)),

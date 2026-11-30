@@ -1,0 +1,33 @@
+-- spec: 10.2, 15
+-- rows: R1028
+-- note: a generic call whose argument is a constructor applied to a generic instance binds the parameter from the argument (#2172)
+-- stdout:
+-- tag1
+-- tag2
+-- none
+
+trait Shown
+  text(self) -> str
+
+type Tag = { n: int }
+
+type Box[T] = { item: T }
+
+impl Shown for Tag
+  text(self) -> str = "tag\(self.n)"
+
+first[T: Shown](o: Option[Box[T]]) -> str =
+  match o
+    Some(b) -> b.item.text()
+    None -> "none"
+
+wrap[T: Shown](o: Option[T]) -> str =
+  match o
+    Some(t) -> t.text()
+    None -> "none"
+
+main() uses io =
+  io.print(first(Some(Box(item: Tag(n: 1)))))
+  io.print(wrap(Some(Tag(n: 2))))
+  let none: Option[Box[Tag]] = None
+  io.print(first(none))

@@ -1162,6 +1162,13 @@ pub fn elaborate_pkg(
                         args: None,
                     })
                     // 5.2: the layout facts of Core read it (RFC 0083 D5).
+                    .chain(decorators::cases(it).map(|n| y::Attr {
+                        name: "cases".into(),
+                        args: Some(vec![y::AttrArg {
+                            name: None,
+                            value: y::ConstVal::Lit(y::Literal::Int(n.to_string())),
+                        }]),
+                    }))
                     .chain(
                         matches!(it.kind, j::ItemKind::Record(_) | j::ItemKind::Type(_))
                             .then(|| g.layouts.get(it.kind.name()))
@@ -1473,7 +1480,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     yan_diag::message("E250", &[("name", &f.name)]),
                 );
                 if let Some(&at) = first.get(&f.name) {
-                    cx.label(at, "first defined");
+                    cx.label(at, &yan_diag::message("E250.label_first_defined", &[]));
                 }
             }
             j::ItemKind::Sub(f) => {
@@ -1485,7 +1492,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                         yan_diag::message("E250", &[("name", &f.name)]),
                     );
                     if let Some(&at) = first.get(&f.name) {
-                        cx.label(at, "first defined");
+                        cx.label(at, &yan_diag::message("E250.label_first_defined", &[]));
                     }
                 } else {
                     lower::subscript::check_yields(f, cx);
@@ -1567,7 +1574,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     g.derived_blocks.insert(t.name.clone());
                 }
                 g.traits.insert(t.name.clone(), ms);
-                supers::declare(g, t)?;
+                supers::declare(g, t);
             }
             _ => {}
         }
@@ -1601,15 +1608,17 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             let s = sig(g, f, cx)?;
             g.fns.insert(name.clone(), s);
             g.froms.insert((a.to_string(), for_ty.to_string()), name);
+            method_attrs::declare_from(g, &a, &for_ty, &i.fns[0].0);
             continue;
         }
         if let j::ItemKind::Impl(i) = &it.kind
             && is_index_impl(i)
         {
             let for_ty = g.ty(&i.for_ty, cx, it.span)?;
-            let at = &i.subs[0];
+            let at = &i.subs[0].1;
             lower::subscript::check_yields(at, cx);
             g.subs.insert(for_ty.to_string(), at.clone());
+            method_attrs::declare(g, &for_ty.to_string(), &i.subs);
             continue;
         }
         if let j::ItemKind::Impl(i) = &it.kind {
@@ -1635,7 +1644,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     &tr,
                     yan_diag::message("E220.already_implements", &[("key", &key), ("tr", &tr)]),
                 );
-                cx.label(at, "first implemented");
+                cx.label(at, &yan_diag::message("E220.label_first_implemented", &[]));
             } else {
                 g.impls.insert((tr.clone(), key));
             }
@@ -1677,7 +1686,7 @@ fn is_index_impl(i: &j::Impl) -> bool {
     matches!(i.trait_.as_slice(), [t] if t == "Index")
         && i.args.len() == 1
         && i.fns.is_empty()
-        && matches!(i.subs.as_slice(), [s] if s.name == "at")
+        && matches!(i.subs.as_slice(), [(_, s)] if s.name == "at")
 }
 
 /// An impl of `From` or `Index` that is neither of their lowered forms: E298 reports it (RFC 0115 D4).
@@ -1713,9 +1722,8 @@ fn tparams(ps: &[j::TParam], value: Option<&str>) -> R<Vec<(String, Vec<String>)
         let mut bs = Vec::new();
         for b in bounds {
             match b {
-                j::Bound::Path { path, args } if path.len() == 1 && args.is_empty() => {
-                    bs.push(path[0].clone())
-                }
+                // A path of several names is one the linker resolved to no item.
+                j::Bound::Path { path, args } if args.is_empty() => bs.push(path.join(".")),
                 _ => return unsupported(yan_diag::message("E017.generic_nat_bounds", &[])),
             }
         }

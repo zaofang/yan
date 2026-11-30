@@ -123,6 +123,11 @@ uv run python bench/r567/run.py ... --model fireworks:accounts/fireworks/models/
 - Not covered: the Python arm, f-string interpolations (one token, as in the recognizer) and the
   mixes that need parentheses (E101).
 - Result and its caveats (runaway replies): `results/fireworks-deepseek-v4p1-flash-engine-2026-11-29/`.
+- Under a grammar or the engine a reply stops at 2,048 tokens, not 16,000 (`CONSTRAINED_MAX_TOKENS`
+  in `model.py`, #2021 item 10). In the 2026-11-28 and 2026-11-29 Fireworks runs, no reply below
+  the 16,000 cap had more than 583 tokens. Every constrained reply over 449 tokens was a loop that
+  ran to the cap, and those loops were most of the engine run's cost. Runs before this change used
+  16,000.
 
 ## Inputs to review before the gate runs
 

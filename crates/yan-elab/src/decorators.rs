@@ -156,6 +156,7 @@ pub(crate) fn check(
         && cx.site.is_none()
     {
         crate::method_attrs::check(&i.fns, &item, cx);
+        crate::method_attrs::check(&i.subs, &item, cx);
     }
     deny(it, module, &item, start, cx);
     for (k, d) in it.decorators.iter().enumerate() {
@@ -266,6 +267,13 @@ pub(crate) fn check(
             // Read when the type is declared (`item_wire`).
             "wire" => {}
             "deprecated" | "inline" | "limit" | "test_support" => {}
+            // Carried to Core, where `yan test` reads it (R301).
+            "cases" if cases(it).is_some() => {}
+            "cases" => {
+                return unsupported(
+                    "`@cases` other than one positive integer on a `test_` function",
+                );
+            }
             "capability" if matches!(it.kind, j::ItemKind::Trait(_)) => {}
             "output_only" => output_only(it, cx),
             // Read when attribute functions are applied (`attrfn`).
@@ -333,6 +341,27 @@ fn bits_container(args: &[j::Arg]) -> Option<u32> {
     };
     (f == "bits").then_some(())?;
     int_bits(t).filter(|_| t.starts_with(['u']) || t.starts_with("uint"))
+}
+
+/// The case budget of a property test's `@cases(n)` (R301), when it is well formed.
+pub(crate) fn cases(it: &j::Item) -> Option<u32> {
+    let j::ItemKind::Func(f) = &it.kind else {
+        return None;
+    };
+    let d = it.decorators.iter().find(|d| d.path == ["cases"])?;
+    match d.args.as_deref()? {
+        [
+            j::Arg {
+                kind:
+                    j::ArgKind::Expr(j::Expr {
+                        kind: j::ExprKind::Lit(j::Lit::Int(n)),
+                        ..
+                    }),
+                ..
+            },
+        ] if f.name.starts_with("test_") => n.replace('_', "").parse().ok().filter(|&n| n > 0),
+        _ => None,
+    }
 }
 
 /// The layout `@layout(args)` fixes (5.2, RFC 0083 D5), or why the arguments name none.
@@ -695,20 +724,8 @@ fn reentrant(it: &j::Item, cx: &mut Cx) {
     }
 }
 
-/// Decorators sit on the lines just above their item, one per line.
 pub(crate) fn decorator_span(it: &j::Item, k: usize) -> Span {
-    // A Yan item's span starts at its first attribute; a Yan Agent item's at the declaration.
-    let line = if it.span.line < it.name_span.line {
-        it.span.line + k as u32
-    } else {
-        it.name_span.line - (it.decorators.len() - k) as u32
-    };
-    Span {
-        line,
-        col: 1,
-        end_line: line,
-        end_col: 2,
-    }
+    it.decorators[k].span
 }
 
 /// The first MessageFormat 2 problem in `m` that 17.5 names: unbalanced braces (E551),
@@ -853,7 +870,8 @@ fn fields(g: &Globals, it: &j::Item, item: &str, tr: &str, cx: &mut Cx) {
                 && has_capability(&f.ty)
                 && let Some(d) = cx.diags.last_mut()
             {
-                d.notes.push("capabilities are never `Wire` (17.4)".into());
+                d.notes
+                    .push(yan_diag::message("E282.note_capabilities_never_wire", &[]));
             }
         }
     }
@@ -892,7 +910,8 @@ pub(crate) fn instance(g: &Globals, sum: &str, args: &[Ty], span: Span, cx: &mut
                 && has_capability(t)
                 && let Some(d) = cx.diags.last_mut()
             {
-                d.notes.push("capabilities are never `Wire` (17.4)".into());
+                d.notes
+                    .push(yan_diag::message("E282.note_capabilities_never_wire", &[]));
             }
         }
     }

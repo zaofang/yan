@@ -940,6 +940,7 @@ pub(crate) fn items(p: &Protocol, is_pub: bool, at: Span) -> Vec<j::Item> {
             vec![j::Decorator {
                 path: vec!["linear".into()],
                 args: None,
+                span: Default::default(),
             }]
         } else {
             Vec::new()

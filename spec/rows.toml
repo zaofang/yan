@@ -2818,6 +2818,16 @@ topic = "any other attribute on a method of an impl or of a `derived` block is E
 sections = "10.2"
 
 [[entry]]
+rows = "R1241"
+topic = "the path of a supertrait or of a bound resolves as a type's path does: `trait Ranked: traits.Shown` and `T: traits.Shown` name the trait `Shown` of module `traits`, and a path to a private trait of another module is E287 (RFC 0123 D1, #2140 item 2)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1242"
+topic = "supertraits and bounds hold whichever module declares each trait: an impl without an impl of a supertrait of another module is E296, a bound on a trait satisfies a bound on each trait of another module it reaches, E221 otherwise, and `implements` and `TraitInfo.supers` follow them (RFC 0123 D1)"
+sections = "10.2"
+
+[[entry]]
 rows = "R1243"
 topic = "a `View` or `MutView` parameter of an extern item crosses as a pointer to its first element; a parameter whose default is `len(v, ...)` of view parameters of the item is a bound count of a C integer type, filled at the call with the views' common length; unequal lengths panic with `contract` and a length out of the count's range with `conversion`, before the call; a view with no bound count is a bare pointer (RFC 0121 D1, D3)"
 sections = "12.1, 12.5, 15.2, 3"

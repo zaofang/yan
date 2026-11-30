@@ -133,7 +133,7 @@ fn lint(
     {
         cx.fix(
             Applicability::Choice,
-            "use the more accurate rewrite",
+            &yan_diag::message("W852.fix_use_more_accurate", &[]),
             span,
             &print(&term, sqrt),
         );

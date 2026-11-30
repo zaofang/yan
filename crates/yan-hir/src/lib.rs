@@ -36,6 +36,8 @@ pub struct Reexport {
 pub struct Decorator {
     pub path: Path,
     pub args: Option<Vec<Arg>>,
+    /// From the `@` to the end of the line; the default for a decorator no source wrote.
+    pub span: Span,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -293,7 +295,7 @@ pub struct Impl {
     pub assoc: Vec<(Name, Type)>,
     pub fns: Vec<(Vec<Decorator>, FuncDef)>,
     /// `sub` items (4.4, R457): inlined at each use, never lowered on their own.
-    pub subs: Vec<FuncDef>,
+    pub subs: Vec<(Vec<Decorator>, FuncDef)>,
     /// Only the head of an impl, kept so `implements` can answer in a stage-0 run (no methods).
     pub header: bool,
 }

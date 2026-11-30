@@ -37,6 +37,14 @@ import constrain
 
 Usage = dict[str, int]
 SEP = "    # ---\n"  # in an oracle file: the spec part above, the body part below
+# Reply cap under a grammar or the engine (#2021 item 10). In the 2026-11-28 and 2026-11-29
+# Fireworks runs every reply below the 16,000 cap had at most 583 tokens, and every reply above
+# 449 under a constraint was a loop that ran to the cap. 2048 keeps 3.5 times the longest reply.
+CONSTRAINED_MAX_TOKENS = 2048
+
+
+def capped(max_tokens: int, constrained: object) -> int:
+    return min(max_tokens, CONSTRAINED_MAX_TOKENS) if constrained else max_tokens
 
 
 def transcript(msgs: list[dict]) -> str:
@@ -118,7 +126,7 @@ class Compat:
 
     def __call__(self, system: str, msgs: list[dict], max_tokens: int) -> dict:
         body: dict = {
-            "model": self.model, "max_tokens": max_tokens, "temperature": 0,
+            "model": self.model, "max_tokens": capped(max_tokens, self.grammar), "temperature": 0,
             "messages": [{"role": "system", "content": system}, *msgs],
         }  # fmt: skip
         if self.grammar:
@@ -175,7 +183,8 @@ class OpenRouter:
             raise RuntimeError(f"spend cap ${self.cap} reached")
         t0 = time.time()
         body: dict = {
-            "model": self.model, "max_tokens": max_tokens, "temperature": self.temperature,
+            "model": self.model, "max_tokens": capped(max_tokens, self.grammar),
+            "temperature": self.temperature,
             "messages": [{"role": "system", "content": system}, *msgs],
             "usage": {"include": True},
         }  # fmt: skip
@@ -247,7 +256,8 @@ class Fireworks(OpenRouter):
             raise RuntimeError(f"spend cap ${self.cap} reached")
         t0 = time.time()
         body: dict = {
-            "model": self.model, "max_tokens": max_tokens, "temperature": self.temperature,
+            "model": self.model, "max_tokens": capped(max_tokens, self.grammar),
+            "temperature": self.temperature,
             "messages": [{"role": "system", "content": system}, *msgs],
         }  # fmt: skip
         body["reasoning_effort"] = "none"  # else the grammar binds the thinking channel
@@ -338,10 +348,9 @@ class FireworksEngine(Fireworks):
             raise RuntimeError(f"fireworks: {json.dumps(r.get('error', r))[:300]}")
         prompt = r["choices"][0]["raw_output"]["prompt_token_ids"]
         self.log(r["usage"]["prompt_tokens"], r["usage"]["completion_tokens"], t0, "render")
+        limit = capped(max_tokens, True)
         reply, ids, replaced = constrain.guided(
-            self.engine,
-            lambda ids, banned: self.stream(prompt + ids, max_tokens, banned),
-            max_tokens,
+            self.engine, lambda ids, banned: self.stream(prompt + ids, limit, banned), limit
         )
         self.log(0, 0, t0, "reply", tokens=len(ids), replaced=replaced)  # no cost: a summary row
         return {"text": reply, "usage": {"in": len(prompt), "out": len(ids), "reasoning": 0},

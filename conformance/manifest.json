@@ -17759,6 +17759,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/builtin_type_impl.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1028"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "int7\nint7\nstr:a\nyes\n1.5f\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/field_modifier.yn",
    "kind": "run",
    "milestone": "M3",
@@ -17772,6 +17787,22 @@
    "flags": [],
    "expect": [],
    "stdout": "ACME 7\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/generic_arg_ctor_binds.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "15"
+   ],
+   "rows": [
+    "R1028"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "tag1\ntag2\nnone\n",
    "exit": 0
   },
   {
@@ -17819,6 +17850,21 @@
    "flags": [],
    "expect": [],
    "stdout": "yes yes no\n3 True False\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/sum_impl_through_bound.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1028"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "dot\nbox3\n",
    "exit": 0
   },
   {
@@ -25291,6 +25337,60 @@
    }
   },
   {
+   "path": "cli/e287-private-supertrait",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1241"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1241"
+    ],
+    "note": "a supertrait path to a private trait of another module is E287, as a type's path is (RFC 0123 D1, #2140 item 2)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "code": "E287"
+   }
+  },
+  {
+   "path": "cli/e296-supertrait-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1242"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1242"
+    ],
+    "note": "an impl of a trait for a type without an impl of a supertrait that is a trait of a sibling module is E296, and the type does not satisfy a bound on that trait (E221) (RFC 0123 D1, #2140 item 2)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "code": "E296"
+   }
+  },
+  {
    "path": "cli/e298-imported-trait-impl",
    "kind": "cli",
    "milestone": "M1",
@@ -25477,6 +25577,40 @@
      "skill"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/supertrait-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1241",
+    "R1242"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1241",
+     "R1242"
+    ],
+    "note": "a supertrait list and a bound name a trait of a sibling module by its path: an impl of the trait is accepted when the type implements each supertrait, a bound on the trait satisfies bounds on the sibling module's traits and calls their functions, and `implements` and `TraitInfo.supers` follow them (RFC 0123 D1, #2140 item 2)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yn"
+     ]
+    ]
    }
   },
   {

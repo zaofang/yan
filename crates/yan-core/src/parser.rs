@@ -1281,6 +1281,16 @@ impl Parser<'_> {
         if self.eat_kw("move") {
             return Ok(Rhs::Move(self.place()?));
         }
+        if self.eat_kw("dyn") {
+            let copy = self.eat_kw("copy");
+            if !copy {
+                self.expect_kw("move")?;
+            }
+            return Ok(Rhs::Dyn {
+                copy,
+                place: self.place()?,
+            });
+        }
         if self.is_kw("rest") && matches!(self.peek_at(2), Tok::Name(n) if n == "except") {
             self.bump();
             let root = self.name()?;

@@ -881,6 +881,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
             }
             let span = a.at;
             it.decorators.push(j::Decorator {
+                span: Default::default(),
                 path: vec!["derive".into()],
                 args: Some(vec![j::Arg {
                     name: None,
