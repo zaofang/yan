@@ -8,7 +8,28 @@ inductive Conv where
 
 inductive Ty where
   | named (path : String) (args : List Ty)
-  deriving Repr, Inhabited, BEq
+  deriving Repr, Inhabited
+
+mutual
+def Ty.decEq : (a b : Ty) → Decidable (a = b)
+  | .named p as, .named q bs =>
+    if h : p = q then
+      match Ty.decEqList as bs with
+      | isTrue h' => isTrue (by subst h; subst h'; rfl)
+      | isFalse h' => isFalse (by intro e; cases e; exact h' rfl)
+    else isFalse (by intro e; cases e; exact h rfl)
+
+def Ty.decEqList : (as bs : List Ty) → Decidable (as = bs)
+  | [], [] => isTrue rfl
+  | a :: as, b :: bs =>
+    match Ty.decEq a b, Ty.decEqList as bs with
+    | isTrue h1, isTrue h2 => isTrue (by subst h1; subst h2; rfl)
+    | isFalse h, _ => isFalse (by intro e; cases e; exact h rfl)
+    | _, isFalse h => isFalse (by intro e; cases e; exact h rfl)
+  | [], _ :: _ | _ :: _, [] => isFalse (by intro e; cases e)
+end
+
+instance : DecidableEq Ty := Ty.decEq
 
 inductive Lit where
   | int (n : Int)

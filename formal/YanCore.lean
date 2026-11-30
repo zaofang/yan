@@ -5,3 +5,4 @@ import YanCore.Sem
 import YanCore.Step
 import YanCore.Equiv
 import YanCore.Check
+import YanCore.Typing
