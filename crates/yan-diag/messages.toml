@@ -21,6 +21,7 @@
 "E016.prerelease" = "`{requirement}` is a pre-release dependency of a package at 1.0 or later"
 "E017.actor_send_handler" = "`actor.send` of a handler with `uses`, before actors hold their supervisor's capabilities (R397)"
 "E017.actor_send_name" = "`actor.send` of a name that is not a handler of the state"
+"E017.alloc_handler" = "binding an `alloc` handler with `with` (RFC 0150 D4, #2324)"
 "E017.anonymous_record_types" = "anonymous record types"
 "E017.argument_packs" = "argument packs"
 "E017.arguments_c_variadic" = "`&` arguments to a C variadic"
