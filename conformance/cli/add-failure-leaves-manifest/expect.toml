@@ -1,0 +1,7 @@
+spec = "19.1"
+rows = ["R894"]
+note = "an add whose lock fails (here E020, a foreign set the archive does not have) leaves package.yag as it was (#2359)"
+command = ["add", "@r/lib"]
+code = "E020"
+files = ["package.yag"]
+milestone = "M2b"
