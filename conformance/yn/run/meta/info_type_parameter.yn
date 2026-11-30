@@ -1,5 +1,5 @@
 -- spec: 17.3
--- rows: R1175
+-- rows: R1178
 -- note: info of a parameter handle is Param with its name, kind and bounds, never Builtin (RFC 0107 D1)
 -- stdout:
 -- param T type 0 param U type 0 builtin List

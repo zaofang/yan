@@ -2522,16 +2522,16 @@ topic = "the `Subject` of a generic record or sum is `Type(ty)` with `ty` the de
 sections = "10.4"
 
 [[entry]]
-rows = "R1175"
+rows = "R1178"
 topic = "`TypeInfo` has `Param(info: ParamInfo)`, with `ParamInfo` `name`, `kind: ParamKind` (`Type() | Nat() | Dim()`, `@non_exhaustive`) and `bounds: list[Type]`; `info` of a parameter handle is `Param`, never `Builtin` (RFC 0107 D1, #2023 item 14)"
 sections = "17.3"
 
 [[entry]]
-rows = "R1176"
+rows = "R1179"
 topic = "a parameter handle is identified by its declaration and position: the handle in `params` and the one a field's `ty` names are the same, and parameter handles appear only in the reflection of a declaration over its own parameters (RFC 0107 D3, #2023 item 14)"
 sections = "10.4"
 
 [[entry]]
-rows = "R1177"
+rows = "R1180"
 topic = "`record_type` and `sum_type` given a `params` list of parameter handles declare a generic type whose fields name its parameters; a `params` that mixes parameter handles with other types or repeats one, or a field naming a parameter handle not in `params`, is E292, and `newtype` stays non-generic (RFC 0107 D4, #2023 item 15)"
 sections = "17.3, 25"

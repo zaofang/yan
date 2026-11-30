@@ -1,5 +1,5 @@
 -- spec: 17.3
--- rows: R1177
+-- rows: R1180
 -- note: the field b names U, a parameter handle that params leaves out
 -- expect: E292 at 25:1
 

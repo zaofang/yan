@@ -130,7 +130,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E289 | an attribute function applied to a declaration that is not a record, sum, newtype, trait or function (RFC 0104 D1, D5, R1157) | 10.4 |
 | E290 | a field is named where it is not visible: a private field outside the module that declares its record, a `pkg` field outside its package, or a field of a record that is itself not reachable there; `pkg` shares it within the package and `pub` exports it (RFC 0103 D1, R1159) *new* | 3.5 |
 | E291 | `x.(f)` where `f` is not a `FieldInfo` known at stage 0, or a `#for` that reflects on its target over a sequence that is not a `List[FieldInfo]` known at stage 0 (R1172) | 10.4 |
-| E292 | a reifier's `params` mixes parameter handles with other types or names one twice, or a reified field names a parameter handle not in `params` (R1177) | 17.3 |
+| E292 | a reifier's `params` mixes parameter handles with other types or names one twice, or a reified field names a parameter handle not in `params` (R1180) | 17.3 |
 | E233 | str or f-string where a Template is expected (R452) new | 13.1 |
 
 ### 25.5 Capabilities, handlers and failure

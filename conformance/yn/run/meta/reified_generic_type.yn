@@ -1,5 +1,5 @@
 -- spec: 17.3
--- rows: R1177
+-- rows: R1180
 -- note: record_type and sum_type given parameter handles declare generic types (RFC 0107 D4)
 -- stdout:
 -- 1 x y True True

@@ -1,5 +1,5 @@
 -- spec: 10.4
--- rows: R1176
+-- rows: R1179
 -- note: the handle in params and the one a field's ty names are the same; two parameters of one declaration differ (RFC 0107 D3)
 -- stdout:
 -- True False True False

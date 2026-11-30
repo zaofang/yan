@@ -1,5 +1,5 @@
 -- spec: 17.3
--- rows: R1177
+-- rows: R1180
 -- note: params mixes a parameter handle with int
 -- expect: E292 at 25:1
 

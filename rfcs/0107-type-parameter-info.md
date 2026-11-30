@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2090 (decision issue), found under #2023 items 14 to 16
-- Rows: D1 R1175, D3 R1176, D4 R1177 (code E292); D2 and D5 pending
+- Rows: D1 R1178, D3 R1179, D4 R1180 (code E292); D2 and D5 pending
 
 ## Summary
 
@@ -23,7 +23,7 @@ Options weighed:
 3. `info` of a parameter handle is a compile error. Every function that walks field types must compare against `params` before each `info` call.
 
 - Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
-- Row: R1175 (#2023 item 14)
+- Row: R1178 (#2023 item 14)
 
 ### D2: value parameters are in `params`
 
@@ -47,7 +47,7 @@ Options weighed:
 2. By name. Two declarations' `T` would compare equal.
 
 - Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
-- Row: R1176
+- Row: R1179
 
 ### D4: the reifiers declare generic types
 
@@ -59,7 +59,7 @@ Options weighed:
 2. A separate `generic_record_type(names, ...)` reifier. A second way to say what `params` already says.
 
 - Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
-- Row: R1177; code E292 (#2023 item 15)
+- Row: R1180; code E292 (#2023 item 15)
 
 ### D5: the other stage-0 operations on a parameter handle
 
