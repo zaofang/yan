@@ -14679,12 +14679,17 @@
    "expect": [
     {
      "code": "E201",
-     "line": 24,
-     "col": 13
+     "line": 26,
+     "col": 31
+    },
+    {
+     "code": "E201",
+     "line": 26,
+     "col": 42
     },
     {
      "code": "E220",
-     "line": 27,
+     "line": 28,
      "col": 9
     }
    ]
