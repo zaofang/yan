@@ -47,6 +47,10 @@ pub enum Slot<'a> {
     StrPairs(Vec<(String, String)>),
     /// A `list[int]`.
     IntList(Vec<i64>),
+    /// A `list[bool]`.
+    BoolList(Vec<bool>),
+    /// A `list[float]`.
+    FloatList(Vec<f64>),
     /// A `Command`: its program and arguments, every other field at its default.
     Command(&'a str, Vec<&'a str>),
     /// A finished `proc.run`: the `Output` with its exit code, signal, stdout and stderr.
@@ -133,6 +137,18 @@ impl Slot<'_> {
                 LIST,
                 vec![Val::List(
                     xs.iter().map(|x| Slot::Int(*x).to_dyn()).collect(),
+                )],
+            ),
+            Slot::BoolList(xs) => Val::Variant(
+                LIST,
+                vec![Val::List(
+                    xs.iter().map(|x| Slot::Bool(*x).to_dyn()).collect(),
+                )],
+            ),
+            Slot::FloatList(xs) => Val::Variant(
+                LIST,
+                vec![Val::List(
+                    xs.iter().map(|x| Slot::Float(*x).to_dyn()).collect(),
                 )],
             ),
             Slot::Node(id) => data("Node", vec![("id", Slot::Str(id).to_dyn())]),
@@ -571,7 +587,7 @@ fn recording(h: i64) -> bool {
 }
 
 /// A hooked operation's argument, in order: kind 0 an int, 1 a `Str` block, 2 a `Duration` or
-/// 3 a `Mono` by its low word, 5 a `log` level's rank, 6 a `list[tuple[str, str]]` block, 7 a `list[int]` block, 8 a `bytearray` (recorded as the opaque `value`), 9 a `list[str]` block. Kind 4 follows a time argument with its high word, which must be
+/// 3 a `Mono` by its low word, 5 a `log` level's rank, 6 a `list[tuple[str, str]]` block, 7 a `list[int]` block, 8 a `bytearray` (recorded as the opaque `value`), 9 a `list[str]` block, 12 a `list[bool]` block, 13 a `list[float]` block. Kind 4 follows a time argument with its high word, which must be
 /// the sign of the low one: the codec records 64-bit nanoseconds.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_arg(kind: i64, word: i64) {
@@ -643,6 +659,22 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
                     .data
                     .iter()
                     .map(|&x| x as i64)
+                    .collect(),
+            ),
+            // SAFETY: the lowering passes a `list[bool]` block for kind 12.
+            12 => Slot::BoolList(
+                unsafe { &*(w as *const List) }
+                    .data
+                    .iter()
+                    .map(|&x| x != 0)
+                    .collect(),
+            ),
+            // SAFETY: the lowering passes a `list[float]` block for kind 13.
+            13 => Slot::FloatList(
+                unsafe { &*(w as *const List) }
+                    .data
+                    .iter()
+                    .map(|&x| f64::from_bits(x))
                     .collect(),
             ),
             _ => Slot::Int(w),
