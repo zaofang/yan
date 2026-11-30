@@ -1001,6 +1001,7 @@ fn std_cx(module: &str) -> Cx<'static> {
         sequences: Default::default(),
         field_sites: Default::default(),
         derive_sites: Default::default(),
+        method_ranges: Vec::new(),
         site: None,
         std: true,
     }

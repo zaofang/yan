@@ -1,0 +1,20 @@
+# spec: 5.7, 10.2
+# rows: R1251
+# note: `@forbid(alloc)` on a method of an impl checks that method's body and no other (RFC 0125 D2)
+# expect: E900 at 16:14
+
+class P:
+    x: int
+
+trait Area:
+    def area(self: Self) -> int: ...
+    def twice(self: Self) -> int: ...
+
+impl Area for P:
+    @forbid(alloc)
+    def area(self: P) -> int:
+        xs = [self.x, 2, 3]
+        return len(xs)
+    def twice(self: P) -> int:
+        xs = [self.x, self.x]
+        return len(xs)
