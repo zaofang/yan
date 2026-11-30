@@ -160,7 +160,7 @@ fn a_misused_count_is_e9xx_at_check() {
         text(&o.stdout) + &text(&o.stderr)
     };
     let ok = "unsafe strnlen(s: View[u8], n: c_size = len(s)) -> c_size";
-    assert!(!check(ok, "strnlen(s)").contains("E919"));
+    assert!(!check(ok, "strnlen(s)").contains("E922"));
     for (decl, call) in [
         (
             "unsafe strnlen(s: View[u8], n: c_size = 4) -> c_size",
@@ -181,6 +181,6 @@ fn a_misused_count_is_e9xx_at_check() {
         (ok, "strnlen(s, 1)"),
     ] {
         let out = check(decl, call);
-        assert!(out.contains("E919"), "{decl} / {call}: {out}");
+        assert!(out.contains("E922"), "{decl} / {call}: {out}");
     }
 }

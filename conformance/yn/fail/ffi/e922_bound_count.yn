@@ -1,6 +1,6 @@
 -- spec: 12.1
--- rows: R1246
--- expect: E919 at 6:43
+-- rows: R1281
+-- expect: E922 at 6:43
 
 unsafe extern "C" lib c link "c"
   unsafe strnlen(s: View[u8], n: c_size = 4) -> c_size

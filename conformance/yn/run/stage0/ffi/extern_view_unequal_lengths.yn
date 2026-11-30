@@ -1,5 +1,5 @@
 -- spec: 12.5
--- rows: R1245
+-- rows: R1280
 -- note: views bound to one count with unequal lengths panic before the call
 -- stdout:
 -- before

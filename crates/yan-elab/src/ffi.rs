@@ -332,7 +332,7 @@ fn is_c_int(t: &Ty) -> bool {
 
 /// The counts of extern item `item` bound with `= len(v, ...)`, checked once here for both
 /// backends (12.5, #2191 D1). Any other default, a `len` of something that is not a view
-/// parameter of the item, a count of a non-integer type and a view bound twice are E919.
+/// parameter of the item, a count of a non-integer type and a view bound twice are E922.
 fn counts(item: &str, params: &[j::XParam], tys: &[Ty], cx: &mut Cx) -> Vec<Bound> {
     let is_view = |n: &str| {
         params
@@ -362,25 +362,25 @@ fn counts(item: &str, params: &[j::XParam], tys: &[Ty], cx: &mut Cx) -> Vec<Boun
                     .collect::<Result<Vec<_>, Span>>()
             }
             _ => {
-                cx.err("E919", d.span, item, yan_diag::message("E919", &[]));
+                cx.err("E922", d.span, item, yan_diag::message("E922", &[]));
                 continue;
             }
         };
         let names = match names {
             Ok(ns) => ns,
             Err(at) => {
-                cx.err("E919", at, item, yan_diag::message("E919", &[]));
+                cx.err("E922", at, item, yan_diag::message("E922", &[]));
                 continue;
             }
         };
         if let Some(v) = names.iter().find(|v| !is_view(v)) {
-            let msg = yan_diag::message("E919.not_view", &[("arg", v), ("name", item)]);
-            cx.err("E919", d.span, item, msg);
+            let msg = yan_diag::message("E922.not_view", &[("arg", v), ("name", item)]);
+            cx.err("E922", d.span, item, msg);
             continue;
         }
         if !is_c_int(t) {
-            let msg = yan_diag::message("E919.type", &[("name", &p.name), ("t", &t.to_string())]);
-            cx.err("E919", p.ty_span, item, msg);
+            let msg = yan_diag::message("E922.type", &[("name", &p.name), ("t", &t.to_string())]);
+            cx.err("E922", p.ty_span, item, msg);
             continue;
         }
         let twice = names.iter().enumerate().find_map(|(i, v)| {
@@ -393,10 +393,10 @@ fn counts(item: &str, params: &[j::XParam], tys: &[Ty], cx: &mut Cx) -> Vec<Boun
         });
         if let Some((v, first)) = twice {
             let msg = yan_diag::message(
-                "E919.twice",
+                "E922.twice",
                 &[("view", &v), ("first", &first), ("second", &p.name)],
             );
-            cx.err("E919", d.span, item, msg);
+            cx.err("E922", d.span, item, msg);
             continue;
         }
         out.push(Bound {
@@ -409,7 +409,7 @@ fn counts(item: &str, params: &[j::XParam], tys: &[Ty], cx: &mut Cx) -> Vec<Boun
     out
 }
 
-/// E919 when a call of an extern item writes one of its bound counts, by name or as a
+/// E922 when a call of an extern item writes one of its bound counts, by name or as a
 /// positional argument past the ones the call passes; the compiler passes them (12.5).
 pub(crate) fn count_written(
     g: &Globals,
@@ -421,7 +421,7 @@ pub(crate) fn count_written(
     let passed = g.fns.get(name)?.params.len();
     let msg = |b: &Bound| {
         yan_diag::message(
-            "E919.written",
+            "E922.written",
             &[("count", &b.name), ("views", &b.views.join("`, `"))],
         )
     };

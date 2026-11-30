@@ -1,5 +1,5 @@
 -- spec: 12.5
--- rows: R1247
+-- rows: R1282
 -- note: an out-parameter is a `MutView` with no bound count, passed as `&a` of a one-element array; C's write is in `a` after the call
 -- stdout:
 -- 42
