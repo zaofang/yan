@@ -1,6 +1,6 @@
 -- spec: 5.5
 -- rows: R1278, R1280
--- note: RFC 0149 D1, D3; the default remap moves a block and keeps its first bytes, and reallocate to size 0 frees
+-- note: RFC 0150 D1, D3; the default remap moves a block and keeps its first bytes, and reallocate to size 0 frees
 -- stdout:
 -- 7 9
 -- moved

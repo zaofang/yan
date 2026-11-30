@@ -46,7 +46,7 @@ pub fn std_modules() -> Vec<(&'static str, String, &'static str, yan_hir::Module
         .collect()
 }
 
-/// The std items written in Yan (RFC 0149), as HIR whose spans are `PULLED` lines down: the
+/// The std items written in Yan (RFC 0150), as HIR whose spans are `PULLED` lines down: the
 /// elaborator copies them into a module that names them.
 pub fn std_yn_modules() -> Vec<(&'static str, yan_hir::Module)> {
     yan_std::YN_SOURCES

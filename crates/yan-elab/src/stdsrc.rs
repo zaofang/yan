@@ -1,4 +1,4 @@
-//! Std items written in Yan (RFC 0149): `core.mem`'s `Allocator`, `OutOfMemory` and the functions
+//! Std items written in Yan (RFC 0150): `core.mem`'s `Allocator`, `OutOfMemory` and the functions
 //! callers reach them through. A module that names one gets a copy of it and of what it names, as
 //! a package module gets the items of its siblings (`package`). Types and traits keep their bare
 //! names, as std classes do; a function is copied as `mem.allocate`, the path a call writes.

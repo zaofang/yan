@@ -1,6 +1,6 @@
 -- spec: 10.2, 25
 -- rows: R1283
--- note: RFC 0149 D6; an unsafe trait needs unsafe impl, and a safe trait refuses it
+-- note: RFC 0150 D6; an unsafe trait needs unsafe impl, and a safe trait refuses it
 -- expect: E920 at 15:1
 -- expect: E920 at 18:1
 

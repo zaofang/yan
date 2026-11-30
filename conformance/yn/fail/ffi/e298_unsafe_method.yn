@@ -1,6 +1,6 @@
 -- spec: 3, 10.2
 -- rows: R1284
--- note: RFC 0149 D7; an impl defines a trait's unsafe method with an unsafe method and a safe one
+-- note: RFC 0150 D7; an impl defines a trait's unsafe method with an unsafe method and a safe one
 -- note: with a safe one, and a call of an unsafe method is an unsafe operation
 -- expect: E298 at 16:3
 -- expect: E298 at 17:10

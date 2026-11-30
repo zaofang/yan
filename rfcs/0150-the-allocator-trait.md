@@ -1,4 +1,4 @@
-# 0149: The Allocator trait
+# 0150: The Allocator trait
 
 - Status: accepted
 - Research: #2210, from the completeness gap audit (`docs/research/2026-11-30-completeness-gap-audit.md`); RFC 0083 (`size_of`, `align_of`)

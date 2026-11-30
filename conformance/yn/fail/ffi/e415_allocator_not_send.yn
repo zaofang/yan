@@ -1,6 +1,6 @@
 -- spec: 5.5, 6.4
 -- rows: R1282
--- note: RFC 0149 D5; an allocator holding a Ptr is not Send, so a list over it cannot cross a channel
+-- note: RFC 0150 D5; an allocator holding a Ptr is not Send, so a list over it cannot cross a channel
 -- expect: W863 at 16:3
 -- expect: E415 at 16:11
 
