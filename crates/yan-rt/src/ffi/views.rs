@@ -272,7 +272,8 @@ fn bytes_mut(buf: &mut [u64]) -> &mut [u8] {
 /// Calls `sym` of `link` with the views of `plan`: `data` holds each view's element words, in
 /// the order of [`Plan::views`]. Counts are filled and checked, each view is packed into a C
 /// array whose address takes its slot, and a `MutView` is written back after the call. The
-/// result is narrowed to `kind` as [`super::call`] does.
+/// result is narrowed to `kind` as [`super::call`] does, and `check` holds its error-slot bits.
+#[allow(clippy::too_many_arguments)]
 pub fn call(
     link: &str,
     sym: &str,
@@ -486,6 +487,7 @@ mod tests {
             "c",
             "memcpy",
             0,
+            0,
             &copy,
             [0; INTS],
             [0.0; FLOATS],
@@ -497,6 +499,7 @@ mod tests {
         let r = call(
             "c",
             "memcpy",
+            0,
             0,
             &copy,
             [0; INTS],
@@ -527,6 +530,7 @@ mod tests {
             "c",
             "strnlen",
             kind,
+            0,
             &len,
             [0; INTS],
             [0.0; FLOATS],
@@ -550,6 +554,7 @@ mod tests {
             "c",
             "strnlen",
             kind,
+            0,
             &tiny,
             [0; INTS],
             [0.0; FLOATS],
