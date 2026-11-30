@@ -7,3 +7,15 @@ case = "conformance/golden/g3_portfolio.yag"
 executor = "interp"
 issue = "#1527"
 reason = "M2b std (`http`, `json.parse_float`, `sim_net`) is not implemented; fails loud (E017)."
+
+[[fail]]
+case = "conformance/cli/panic-backtrace-cranelift"
+executor = "interp"
+issue = "#2350"
+reason = "native code prints `panic(assert): assertion failed` with no frames; backtraces from frame pointers and DWARF are #2350 items 2 and 4."
+
+[[fail]]
+case = "conformance/cli/panic-backtrace-machine"
+executor = "interp"
+issue = "#2350"
+reason = "native code prints `panic(assert): assertion failed` with no frames; backtraces from frame pointers and DWARF are #2350 items 2 and 4."

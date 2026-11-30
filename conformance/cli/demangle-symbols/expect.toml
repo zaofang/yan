@@ -1,0 +1,5 @@
+spec = "18.7"
+rows = ["R1272", "R1273"]
+note = "`yan demangle` prints a plain path, an escaped scoped package with a leading-underscore name, and a trait impl's closure; text that is not a well-formed symbol prints unchanged (RFC 0143 D1, D2)"
+command = ["demangle", "_Y0P4demo4util3sumh0123456789abcdef", "_Y0Pe14__40acme_2fhttp6client6__retryh0123456789abcdef", "_Y0P4demo3geo5PointT4Show4showGc0_Ih0123456789abcdef", "_Y0P4demo3sumh0123"]
+milestone = "M2b"

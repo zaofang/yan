@@ -358,6 +358,13 @@ enum Command {
         #[arg(required = true)]
         files: Vec<PathBuf>,
     },
+    /// Demangle Yan symbols (18.7, RFC 0141): each argument, or every symbol in stdin's lines
+    Demangle {
+        /// Also print the symbol's hash, and whether it names an instance
+        #[arg(long)]
+        hash: bool,
+        symbols: Vec<String>,
+    },
     /// Print the item hashes (3.6): key, salted hash and identity hash, one item per line.
     Hash {
         #[arg(long, value_enum, default_value_t = Format::Line)]
@@ -868,6 +875,7 @@ fn run(cli: Cli) -> ExitCode {
             json,
             files,
         } => fix(&files, dry_run, json),
+        Command::Demangle { hash, symbols } => demangle(&symbols, hash),
         Command::Hash {
             format,
             reverse_items,
@@ -1252,6 +1260,25 @@ fn fmt(files: &[PathBuf], check: bool) -> ExitCode {
     } else {
         ExitCode::SUCCESS
     }
+}
+
+fn demangle(symbols: &[String], hash: bool) -> ExitCode {
+    use std::io::BufRead;
+    let show = |t: &str| println!("{}", yan_core::mangle::demangle_text(t, hash));
+    if symbols.is_empty() {
+        for line in std::io::stdin().lock().lines() {
+            match line {
+                Ok(l) => show(&l),
+                Err(e) => {
+                    eprintln!("yan: {e}");
+                    return ExitCode::from(2);
+                }
+            }
+        }
+    } else {
+        symbols.iter().for_each(|s| show(s));
+    }
+    ExitCode::SUCCESS
 }
 
 fn hash(file: &Path, reverse: bool, format: Format) -> ExitCode {
