@@ -4,7 +4,7 @@ Foreign code is reached through C. A module is an `ffi` module when its file liv
 
 ### 12.1 Extern blocks
 
-`unsafe extern "C" lib name link "x"` declares a foreign library (Yan L6). Writing the block is the unsafe act. Each item is `safe` (callable from safe code; the declaration asserts that no well-typed argument causes UB) or `unsafe` (a call needs an `unsafe` block, E903). Extern statics are declared the same way.
+`unsafe extern "C" lib name link "x"` declares a foreign library (Yan L6). Writing the block is the unsafe act. The link name is a bare library name, which the platform loader finds as `libx`: ASCII letters, digits, `_`, `-`, `.` and `+`, not starting with `.`. Any other link name, a path among them, is E919, and no backend hands a path to the loader (R1253). Each item is `safe` (callable from safe code; the declaration asserts that no well-typed argument causes UB) or `unsafe` (a call needs an `unsafe` block, E903). Extern statics are declared the same way.
 
 ### 12.2 Libraries are capabilities
 

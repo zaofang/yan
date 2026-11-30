@@ -2836,3 +2836,68 @@ sections = "10.2"
 rows = "R1244"
 topic = "an internal compiler error is caught at the command or request boundary: one I002 diagnostic, a record at `.yan/ice/<hash>.json` without source, exit status 70; the language server and MCP servers answer -32603 and keep serving (#2231)"
 sections = "18.2, 25.12"
+
+[[entry]]
+rows = "R1249"
+topic = "`@expect` on a method of a written impl ranges over that method only: W810 at the attribute when it suppresses nothing there, and the innermost `@expect` takes a diagnostic first (RFC 0125 D1, #2243 item 1)"
+sections = "10.2, 18.2"
+
+[[entry]]
+rows = "R1250"
+topic = "`@deny` on a method of a written impl makes the lint an error in that method only; an `@expect` on a method of a code the method, its impl or its module denies is E277, and a `@deny` of a code that is not a W8xx lint is E278 (RFC 0125 D1)"
+sections = "10.2, 18.2"
+
+[[entry]]
+rows = "R1251"
+topic = "`@forbid` on a method of a written impl checks that method's body by the rule it has on a function, E900 (RFC 0125 D2)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1252"
+topic = "`@constant_time` on a method of a written impl checks that method's body by the rule it has on a function, E424 (RFC 0125 D2)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1256"
+topic = "`@deny` on a method of a `derived` block makes the lint an error in that method in every impl the block produces (RFC 0136 D1, #2286 item 1)"
+sections = "10.2, 18.2"
+
+[[entry]]
+rows = "R1257"
+topic = "`@expect` on a method of a `derived` block suppresses its code in that method in every produced impl; W810 at the attribute only when it suppressed nothing in any of them (RFC 0136 D2)"
+sections = "10.2, 18.2"
+
+[[entry]]
+rows = "R1258"
+topic = "`@forbid` on a method of a `derived` block checks that method's body in every produced impl, E900 (RFC 0136 D1)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1259"
+topic = "`@constant_time` on a method of a `derived` block checks that method's body in every produced impl, E424 (RFC 0136 D1)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1245"
+topic = "a trait declares type parameters, in scope in its signatures and default bodies; an impl names the trait at one type argument for each and its definitions have the trait's signatures after substituting them (E298); a trait named with another number of type arguments, in an impl or a bound, is E343 (RFC 0126 D1, #2257)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1246"
+topic = "a bound at type arguments, `T: Into[str]`, holds of a type with an impl of the trait at equal arguments and of a type parameter with the same bound, E221 otherwise; the arguments may name other type parameters, and a value of the parameter calls the trait's functions at the bound's arguments (RFC 0126 D2)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1247"
+topic = "a type parameter that only a bound's arguments name is the argument at which the type given for the bounded parameter implements the trait, when exactly one impl or one bound says so (RFC 0126 D3)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1248"
+topic = "in Yan Core a bound of a type parameter is the trait at its arguments, `T: Type is Into[str]`, as an impl's trait is (RFC 0126 D4)"
+sections = "3.5, 10.2"
+
+[[entry]]
+rows = "R1253"
+topic = "an extern block's link name is a bare library name (ASCII letters, digits, `_`, `-`, `.`, `+`, not starting with `.`); any other, a path among them, is E919, and no backend hands a path to the loader (#1391)"
+sections = "12.1, 25"

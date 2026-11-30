@@ -82,24 +82,23 @@ contains = ["E020 yan.lock:0:0"]
 
 [[attack]]
 id = "08"
-name = "extern `link \"../evil\"`: refused when the program runs"
+name = "extern `link \"../evil\"`: refused before the program runs"
 dir = "attacks/08-link-name"
 args = ["run", "ffi/sys.yn"]
 status = "refused"
-stage = "run"
-exit = 2
-contains = ["cannot load library `../evil`"]
+stage = "check"
+exit = 1
+contains = ["E919 ffi/sys.yn:1:1"]
 
 [[attack]]
 id = "08b"
-name = "extern `link \"../evil\"`: no diagnostic at check"
+name = "extern `link \"../evil\"`: E919 at check"
 dir = "attacks/08-link-name"
 args = ["check"]
-status = "gap"
+status = "refused"
 stage = "check"
-exit = 0
-issue = 1391
-note = "wanted: a diagnostic at the extern block"
+exit = 1
+contains = ["E919 ffi/sys.yn:1:1"]
 
 [[attack]]
 id = "09"
