@@ -454,3 +454,35 @@ fn info_reports_no_layout_for_bits_records_until_l1() {
                \x20 io.print(a)\n";
     assert_eq!(run(src), "none\n");
 }
+
+/// #2023 item 8: a function with a callable parameter or `/` is a subject.
+#[test]
+fn attribute_function_reads_a_callable_parameter() {
+    let src = "\
+         @attribute\n\
+         describe(d: DeclInfo, key: str) -> List[Decl] =\n\
+         \x20 match d.subject\n\
+         \x20   Fn(sig:) -> [meta.const_item(key, \"\\(d.name) \\(sig.params.len()) \\(shape(sig.params[0]))\")]\n\
+         \x20   _ -> []\n\
+         \n\
+         shape(t: Type) -> str =\n\
+         \x20 match meta.info(t)\n\
+         \x20   Fn(info:) -> \"fn \\(info.params.len()) \\(info.ret == int)\"\n\
+         \x20   Scalar(info:) -> info.name\n\
+         \x20   _ -> \"other\"\n\
+         \n\
+         @describe(key: \"apply_decl\")\n\
+         apply(f: (int, int) -> int, a: int, b: int) -> int = f(a, b)\n\
+         \n\
+         @describe(key: \"clamp_decl\")\n\
+         clamp(x: int, /, lo: int, hi: int) -> int = if x < lo then lo else if x > hi then hi else x\n\
+         \n\
+         add(a: int, b: int) -> int = a + b\n\
+         \n\
+         main() uses io =\n\
+         \x20 io.print(apply_decl)\n\
+         \x20 io.print(clamp_decl)\n\
+         \x20 io.print(\"\\(apply(add, 1, 2)) \\(clamp(9, lo: 0, hi: 5))\")\n\
+";
+    assert_eq!(run(src), "apply 3 fn 2 True\nclamp 3 i64\n3 5\n");
+}

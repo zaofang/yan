@@ -1,0 +1,32 @@
+-- spec: 10.4
+-- rows: R1157
+-- note: the Subject of a function with a callable parameter or `/` is its FnInfo; a callable parameter reads as `Fn` (RFC 0104 D1, #2023 item 8)
+-- stdout:
+-- apply 3 fn 2 True
+-- clamp 3 i64
+-- 3 5
+
+@attribute
+describe(d: DeclInfo, key: str) -> List[Decl] =
+  match d.subject
+    Fn(sig:) -> [meta.const_item(key, "\(d.name) \(sig.params.len()) \(shape(sig.params[0]))")]
+    _ -> []
+
+shape(t: Type) -> str =
+  match meta.info(t)
+    Fn(info:) -> "fn \(info.params.len()) \(info.ret == int)"
+    Scalar(info:) -> info.name
+    _ -> "other"
+
+@describe(key: "apply_decl")
+apply(f: (int, int) -> int, a: int, b: int) -> int = f(a, b)
+
+@describe(key: "clamp_decl")
+clamp(x: int, /, lo: int, hi: int) -> int = if x < lo then lo else if x > hi then hi else x
+
+add(a: int, b: int) -> int = a + b
+
+main() uses io =
+  io.print(apply_decl)
+  io.print(clamp_decl)
+  io.print("\(apply(add, 1, 2)) \(clamp(9, lo: 0, hi: 5))")

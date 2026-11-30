@@ -1,0 +1,29 @@
+-- spec: 10.4
+-- rows: R1171
+-- note: in the body of a reflecting #for, f.name is the field name as a str and f.vis its declared level, beside x.(f); a loop that names only f.name unrolls too (RFC 0103 D6, #2051 item 3)
+-- stdout:
+-- x private 1
+-- y pub 2
+-- x, y
+
+type Point = { x: int, pub y: int }
+
+fields(t: Type) -> List[FieldInfo] =
+  match meta.info(t)
+    Record(info:) -> info.fields
+    _ -> []
+
+level(v: Vis) -> str =
+  match v
+    Private() -> "private"
+    Pkg() -> "pkg"
+    Pub() -> "pub"
+
+main() uses io =
+  let p = Point(x: 1, y: 2)
+  #for f in fields(Point)
+    io.print("\(f.name) \(level(f.vis)) \(p.(f))")
+  var names: List[str] = []
+  #for f in fields(Point)
+    names = names + [f.name]
+  io.print(", ".join(names))
