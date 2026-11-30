@@ -12,8 +12,11 @@ shaped(d: DeclInfo) -> List[Decl] =
 
 shape(t: Type) -> str =
   match meta.info(t)
-    Record(info:) -> "\(describe(info.params[0])) | \(describe(info.params[1])) | \(describe(info.params[2]))"
+    Record(info:) -> join3(info.params)
     _ -> "other"
+
+join3(ps: List[Type]) -> str =
+  "\(describe(ps[0])) | \(describe(ps[1])) | \(describe(ps[2]))"
 
 describe(p: Type) -> str =
   match meta.info(p)
