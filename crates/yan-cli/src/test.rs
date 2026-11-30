@@ -1,5 +1,6 @@
-//! `yan test` (18.4, R300, R309): run the `test_` functions of a package, and with `--gate`
-//! hold the approved tests in `tests.lock` to their hashes. Verdicts are cached as 18.4 allows.
+//! `yan test` (18.4, R300, R309, R315): run the `test_` functions, `ex` lines and doc fences of a
+//! package, and with `--gate` hold the approved tests in `tests.lock` to their hashes. Verdicts
+//! are cached as 18.4 allows.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -291,7 +292,7 @@ fn test_hash(m: &y::Module, it: &y::Item) -> String {
 
 /// `assert failed at f.yag:7: \`x == 1\`; left is 0, right is 1`, from the panic's
 /// `line N[: values]` message.
-fn assert_failed(file: &str, src: &str, msg: &str) -> String {
+fn assert_failed(file: &str, src: &str, msg: &str, at: impl Fn(usize) -> usize) -> String {
     let (line, values) = msg.split_once(": ").unwrap_or((msg, ""));
     let Some(n) = line
         .strip_prefix("line ")
@@ -301,11 +302,41 @@ fn assert_failed(file: &str, src: &str, msg: &str) -> String {
     };
     let text = src.lines().nth(n - 1).unwrap_or("").trim();
     let text = text.strip_prefix("assert ").unwrap_or(text);
-    let mut out = format!("assert failed at {file}:{n}: `{text}`");
+    let mut out = format!("assert failed at {file}:{}: `{text}`", at(n));
     if !values.is_empty() {
         out += &format!("; {values}");
     }
     out
+}
+
+/// The files under `docs/fixtures/` by their path there, which the file system of a doc fence
+/// holds (R315); `None` without the directory.
+fn fixtures(root: &Path) -> Result<Option<BTreeMap<String, String>>, String> {
+    fn walk(dir: &Path, at: &Path, out: &mut BTreeMap<String, String>) -> Result<(), String> {
+        let err = |e: std::io::Error| format!("{}: {e}", dir.display());
+        for e in std::fs::read_dir(dir).map_err(err)? {
+            let p = e.map_err(err)?.path();
+            if p.is_dir() {
+                walk(&p, at, out)?;
+                continue;
+            }
+            let rel = p.strip_prefix(at).unwrap_or(&p);
+            let key: Vec<String> = rel
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            let text = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            out.insert(key.join("/"), text);
+        }
+        Ok(())
+    }
+    let dir = root.join("docs/fixtures");
+    if !dir.is_dir() {
+        return Ok(None);
+    }
+    let mut out = BTreeMap::new();
+    walk(&dir, &dir, &mut out)?;
+    Ok(Some(out))
 }
 
 /// Whether test `id` is selected by `filter`: the id itself, or a module or function prefix.
@@ -488,8 +519,8 @@ pub fn cache_file(root: &Path) -> PathBuf {
     root.join(".yan/cache/verdicts.json")
 }
 
-/// Run every test of the package at `root` that `filter` selects: `test_` functions and `ex`
-/// lines (R309), reusing verdicts from `cache`.
+/// Run every test of the package at `root` that `filter` selects: `test_` functions, `ex` lines
+/// (R309) and doc fences (R315), reusing verdicts from `cache`.
 pub fn run(
     root: &Path,
     filter: Option<&str>,
@@ -586,24 +617,108 @@ pub fn run_sim(
     filter: Option<&str>,
     gate: bool,
     cache: Option<&Path>,
+    budget: Option<&mut Budget>,
+    sim: Option<Sim>,
+    cases: Option<u32>,
+) -> Result<Report, String> {
+    run_all(root, filter, gate, cache, budget, sim, cases, false)
+}
+
+/// The tests of the package at `root` whose current code has a passing verdict in the cache,
+/// with the output that run printed; nothing is run (R314, R315).
+pub fn checked(root: &Path) -> Result<BTreeMap<String, String>, String> {
+    let file = cache_file(root);
+    let r = run_all(root, None, false, Some(&file), None, None, None, true)?;
+    Ok(r.tests
+        .into_iter()
+        .filter(|t| t.verdict == Verdict::Pass)
+        .map(|t| (t.id, t.output))
+        .collect())
+}
+
+/// `run_sim`, or with `replay` only the tests the cache holds a verdict for, without running
+/// any.
+#[allow(clippy::too_many_arguments)]
+fn run_all(
+    root: &Path,
+    filter: Option<&str>,
+    gate: bool,
+    cache: Option<&Path>,
     mut budget: Option<&mut Budget>,
     sim: Option<Sim>,
     cases: Option<u32>,
+    replay: bool,
 ) -> Result<Report, String> {
     let locked = lock(root)?;
     let mut cache = cache.map(Cache::open);
     let mut diags = Vec::new();
     let mut tests = Vec::new();
     let mut found = BTreeMap::new();
+    let fixtures = fixtures(root)?;
+    let ceiling = crate::lock::manifest_at(root).and_then(|m| m.capabilities);
+    let mut units = Vec::new();
     for (name, file) in modules(root)? {
-        let mut db = Database::new(false, false);
         let shown = file
             .strip_prefix(root)
             .unwrap_or(&file)
             .display()
             .to_string();
         let src = std::fs::read_to_string(&file).map_err(|e| format!("{shown}: {e}"))?;
-        let (text, exs) = examples::augment(&shown, &src, false);
+        let (text, mut exs) = examples::augment(&shown, &src, false);
+        let (text, fenced, elsewhere) = examples::fences(
+            &shown,
+            &src,
+            text,
+            &name,
+            fixtures.as_ref(),
+            ceiling.as_deref(),
+        );
+        exs.extend(fenced);
+        units.push((name, file, shown, text, exs, elsewhere, false));
+    }
+    let yag = !root.join("package.yn").is_file();
+    for page in crate::doc_site::guides(&root.join("docs"))? {
+        let (text, exs, elsewhere) = examples::guide(
+            &page.stem,
+            &page.text,
+            yag,
+            fixtures.as_ref(),
+            ceiling.as_deref(),
+        );
+        let ext = if yag { "yag" } else { "yn" };
+        let file = root
+            .join("examples/.docs")
+            .join(format!("{}.{ext}", page.stem));
+        let shown = format!("docs/{}.md", page.stem);
+        units.push(("docs".into(), file, shown, text, exs, elsewhere, true));
+    }
+    for (name, file, shown, text, exs, elsewhere, page) in units {
+        if page && exs.is_empty() && elsewhere.is_empty() {
+            continue;
+        }
+        let mut db = Database::new(false, false);
+        for id in elsewhere.into_iter().filter(|id| selected(id, filter)) {
+            tests.push(Record {
+                id,
+                hash: String::new(),
+                approved: false,
+                verdict: Verdict::Fail(
+                    "not supported yet: a fence in another surface than its file's".into(),
+                ),
+                output: String::new(),
+                cached: false,
+                reach: Vec::new(),
+                sim: None,
+                counterexample: None,
+            });
+        }
+        // A guide page's diagnostics name the page, not the module it was run as.
+        let named = |mut d: Diagnostic| {
+            if page {
+                d.file.clone_from(&shown);
+            }
+            d
+        };
         let f = db.file(&file, &text);
         for d in db.graph_diagnostics() {
             if !diags.contains(&d) {
@@ -614,18 +729,24 @@ pub fn run_sim(
             Ok(Loaded::Ready(m, _, _)) => {
                 let d = examples::remap(yan_ide::diagnostics(&db, f)?, &exs);
                 let errors = d.iter().any(|d| d.severity == Severity::Error);
-                diags.extend(d.into_iter().filter(|d| d.severity == Severity::Error));
+                for d in d.into_iter().filter(|d| d.severity == Severity::Error) {
+                    let d = named(d);
+                    if !diags.contains(&d) {
+                        diags.push(d);
+                    }
+                }
                 if errors {
                     continue;
                 }
                 m.clone()
             }
             Ok(Loaded::Stopped(d)) => {
-                diags.extend(
-                    examples::remap(d.clone(), &exs)
-                        .into_iter()
-                        .filter(|d| d.severity == Severity::Error),
-                );
+                for d in examples::remap(d.clone(), &exs) {
+                    let d = named(d);
+                    if d.severity == Severity::Error && !diags.contains(&d) {
+                        diags.push(d);
+                    }
+                }
                 continue;
             }
             Err(msg) => return Err(msg.clone()),
@@ -676,6 +797,10 @@ pub fn run_sim(
                     .filter(|(v, _)| *v == Verdict::Pass || !(simulated || prop.is_some()));
                 let (v, out) = match hit {
                     Some(v) => v,
+                    None if replay => {
+                        cached = false;
+                        break;
+                    }
                     None => {
                         cached = false;
                         let mut out = Vec::new();
@@ -728,14 +853,20 @@ pub fn run_sim(
                                 ))
                             }
                             Ok(false) => Verdict::Fail("returned a failure".into()),
-                            Err(Stop::Panic(p)) if p.kind == "assert" && ex.is_some() => {
+                            Err(Stop::Panic(p))
+                                if p.kind == "assert" && ex.is_some_and(|x| !x.is_fence()) =>
+                            {
                                 Verdict::Fail(format!(
                                     "`{}` does not hold",
                                     ex.expect("an ex line").text
                                 ))
                             }
                             Err(Stop::Panic(p)) if p.kind == "assert" => {
-                                Verdict::Fail(assert_failed(&shown, &text, &p.message))
+                                let at = |n: usize| {
+                                    ex.and_then(|x| x.source_line(n as u32))
+                                        .map_or(n, |l| l as usize)
+                                };
+                                Verdict::Fail(assert_failed(&shown, &text, &p.message, at))
                             }
                             Err(Stop::Panic(p)) => {
                                 Verdict::Fail(format!("panic({}): {}", p.kind, p.message))
@@ -762,6 +893,9 @@ pub fn run_sim(
                     break;
                 }
                 output = out;
+            }
+            if replay && !cached {
+                continue;
             }
             let sim_fail = failed_run.and_then(|(s, p)| s.map(|s| (s, p)));
             let counterexample = counterexample.filter(|_| verdict != Verdict::Pass);

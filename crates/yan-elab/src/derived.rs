@@ -55,18 +55,6 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
             let Some(Some(fns)) = blocks.get(tr) else {
                 continue;
             };
-            if !tparams.is_empty() {
-                cx.err(
-                    "E017",
-                    at,
-                    name,
-                    crate::unsupported_message(&yan_diag::message(
-                        "derived.impl_generic_type",
-                        &[],
-                    )),
-                );
-                continue;
-            }
             cx.derive_sites.insert((at, name.clone()));
             let limits: Vec<_> = it
                 .decorators
@@ -74,7 +62,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
                 .filter(|d| d.path == ["limit"])
                 .cloned()
                 .collect();
-            impls.push(impl_of(name, tr, at, fns.clone(), &limits));
+            impls.push(impl_of(name, tparams, tr, at, fns.clone(), &limits));
         }
     }
     m.items.extend(impls);
@@ -84,9 +72,9 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
             && let j::Type::Named { path, args } = &i.for_ty
             && let ([name], []) = (path.as_slice(), args.as_slice())
         {
-            let name = name.clone();
+            let this = j::ExprKind::Name(name.clone());
             for (_, f) in &mut i.fns {
-                bind_self(f, &name);
+                bind_self(f, &this);
             }
         }
     }
@@ -96,12 +84,12 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
 /// A method with the attributes written on it (RFC 0111 D3).
 type Method = (Vec<j::Decorator>, j::FuncDef);
 
-pub(crate) fn bind_self(f: &mut j::FuncDef, name: &str) {
+pub(crate) fn bind_self(f: &mut j::FuncDef, this: &j::ExprKind) {
     tyapp::func(f, &mut |n| {
         if let Node::Expr(e) = n
             && matches!(&e.kind, j::ExprKind::Name(n) if n == "Self")
         {
-            e.kind = j::ExprKind::Name(name.to_owned());
+            e.kind = this.clone();
         }
     });
 }
@@ -145,6 +133,7 @@ pub(crate) fn strip(items: &mut Vec<j::Item>, active: &[Site]) {
     let mut stubs = Vec::new();
     for it in items.iter_mut() {
         let name = it.kind.name().to_owned();
+        let tparams = crate::attrfn::tparams(it).to_vec();
         for d in it.decorators.iter_mut().filter(|d| d.path == ["derive"]) {
             let Some(args) = &mut d.args else { continue };
             args.retain(|a| {
@@ -172,7 +161,7 @@ pub(crate) fn strip(items: &mut Vec<j::Item>, active: &[Site]) {
                         }],
                     });
                 }
-                stubs.push(impl_of(&name, tr, a.span, fns, &[]));
+                stubs.push(impl_of(&name, &tparams, tr, a.span, fns, &[]));
                 false
             });
         }
@@ -194,24 +183,39 @@ fn methods(t: &j::Trait, fns: &[Method]) -> Vec<Method> {
 
 /// The impl of `tr` for the type `name`, with `Self` bound; `limits` are the stage-0 limits of
 /// the deriving type (D4).
+/// The impl of `tr` for the type `name`, over the type's own parameters (R1183).
 fn impl_of(
     name: &str,
+    tparams: &[j::TParam],
     tr: &str,
     at: Span,
     mut fns: Vec<Method>,
     limits: &[j::Decorator],
 ) -> j::Item {
+    let for_ty = j::Type::Named {
+        path: vec![name.to_owned()],
+        args: tparams
+            .iter()
+            .map(|p| match p {
+                j::TParam::Type { name, .. } | j::TParam::Value { name, .. } => {
+                    j::TArg::Type(j::Type::bare(name))
+                }
+            })
+            .collect(),
+    };
+    let this = crate::attrfn::type_expr(&for_ty, at)
+        .map_or(j::ExprKind::Name(name.to_owned()), |e| e.kind);
     for (_, f) in &mut fns {
-        bind_self(f, name);
+        bind_self(f, &this);
     }
     j::Item {
         decorators: limits.to_vec(),
         vis: j::Vis::Private,
         kind: j::ItemKind::Impl(j::Impl {
-            tparams: Vec::new(),
+            tparams: tparams.to_vec(),
             trait_: vec![tr.to_owned()],
             args: Vec::new(),
-            for_ty: j::Type::bare(name),
+            for_ty,
             assoc: Vec::new(),
             fns,
             subs: Vec::new(),
@@ -227,7 +231,21 @@ fn impl_of(
 fn check(it: &j::Item, t: &j::Trait, fns: &[Method], cx: &mut Cx) -> bool {
     let before = cx.diags.len();
     let name = &t.name;
-    crate::method_attrs::check(fns, name, false, cx);
+    crate::method_attrs::check(fns, name, true, cx);
+    for (decs, _) in fns {
+        for d in decs.iter().filter(|d| d.path == ["expect"]) {
+            let code = d
+                .args
+                .as_deref()
+                .unwrap_or_default()
+                .first()
+                .and_then(crate::decorators::code_of);
+            if let Some(code) = code {
+                cx.derived_expects
+                    .insert(d.span, (name.to_string(), code.to_owned(), 0));
+            }
+        }
+    }
     if !t.assoc.is_empty() {
         cx.err(
             CODE,
@@ -419,5 +437,24 @@ pub(crate) fn resite(start: usize, cx: &mut Cx) {
         } else {
             k += 1;
         }
+    }
+}
+
+/// RFC 0127: an `@expect` on a method of a `derived` block that suppressed nothing in any impl the
+/// block produced is W810, at the attribute.
+pub(crate) fn unmet_expects(cx: &mut Cx) {
+    let unmet: Vec<_> = cx
+        .derived_expects
+        .iter()
+        .filter(|(_, (_, _, n))| *n == 0)
+        .map(|(at, (tr, code, _))| (*at, tr.clone(), code.clone()))
+        .collect();
+    for (at, tr, code) in unmet {
+        cx.warn(
+            "W810",
+            at,
+            &tr,
+            yan_diag::message("W810", &[("code", &code)]),
+        );
     }
 }

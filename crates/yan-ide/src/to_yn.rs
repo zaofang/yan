@@ -203,24 +203,23 @@ fn union(ts: &[h::Type]) -> R<Option<Type>> {
     })
 }
 
+fn bound(b: &h::Bound) -> R<Bound> {
+    Ok(match b {
+        h::Bound::Nat => Bound::Nat,
+        h::Bound::Path { path, args } => Bound::Trait {
+            path: path.clone(),
+            args: args.iter().map(ty).collect::<R<_>>()?,
+        },
+    })
+}
+
 fn tparams(ts: &[h::TParam]) -> R<Vec<TParam>> {
     ts.iter()
         .map(|t| {
             Ok(match t {
                 h::TParam::Type { name, bounds } => TParam::Type {
                     name: name.clone(),
-                    bounds: bounds
-                        .iter()
-                        .map(|b| {
-                            Ok(match b {
-                                h::Bound::Nat => Bound::Nat,
-                                h::Bound::Path { path, args } => Bound::Trait {
-                                    path: path.clone(),
-                                    args: args.iter().map(ty).collect::<R<_>>()?,
-                                },
-                            })
-                        })
-                        .collect::<R<_>>()?,
+                    bounds: bounds.iter().map(bound).collect::<R<_>>()?,
                 },
                 h::TParam::Value { name, ty: t } => TParam::Value {
                     name: name.clone(),
@@ -318,7 +317,7 @@ impl Conv {
                 let def = TraitDef {
                     name: t.name.clone(),
                     tparams: tparams(&t.tparams)?,
-                    supers: t.supers.clone(),
+                    supers: t.supers.iter().map(bound).collect::<R<_>>()?,
                     assoc: t.assoc.clone(),
                     methods: t
                         .sigs
@@ -1477,6 +1476,18 @@ mod tests {
         let (m, d) = yan_yn::parse("t.yn", &out);
         assert!(d.is_empty(), "{d:?}");
         assert_eq!(yan_yn::print(&m), out);
+    }
+
+    #[test]
+    fn else_handler_first_line_is_not_a_clause() {
+        let src = "def f(c: Actor[Cell]) -> None:\n    c.add(1) else e -> None\n    c.add(2) else e -> None\n";
+        let out = yn(src);
+        let (m, d) = yan_yn::parse("t.yn", &out);
+        assert!(d.is_empty(), "{out}\n{d:?}");
+        assert!(matches!(
+            &m.items[0].kind,
+            yan_yn::ast::ItemKind::Fn(f) if matches!(f.body, yan_yn::ast::Body::Block { .. })
+        ));
     }
 
     #[test]

@@ -407,7 +407,8 @@ enum Command {
         #[arg(default_value = ".")]
         dir: PathBuf,
     },
-    /// Run the package's tests (18.4): its `test_` functions, under the current directory.
+    /// Run the package's tests (18.4): its `test_` functions, `ex` lines and doc fences, under the
+    /// current directory.
     Test {
         #[arg(long, value_enum, default_value_t = Format::Line)]
         format: Format,
@@ -415,7 +416,7 @@ enum Command {
         /// test fails the run, and proposed tests only report.
         #[arg(long)]
         gate: bool,
-        /// Run only this test (`module.test_name`, `module.f#ex1`), or the tests under a module
+        /// Run only this test (`module.test_name`, `module.f#ex1`, `module.f#fence1`), or the tests under a module
         /// or function prefix.
         #[arg(long)]
         only: Option<String>,
@@ -606,7 +607,8 @@ fn run(cli: Cli) -> ExitCode {
             (locked, offline),
             format,
             max_errors,
-            Database::new(strict, level.as_deref() == Some("release")),
+            Database::new(strict, level.as_deref() == Some("release"))
+                .prove(level.as_deref() == Some("prove")),
         ),
         Command::New {
             name,
@@ -715,7 +717,8 @@ fn run(cli: Cli) -> ExitCode {
             record,
             args,
         } => {
-            let db = Database::new(strict, level.as_deref() == Some("release"));
+            let db = Database::new(strict, level.as_deref() == Some("release"))
+                .prove(level.as_deref() == Some("prove"));
             if report_live {
                 yan_rt::heap::report_live_at_exit();
             }
@@ -745,7 +748,8 @@ fn run(cli: Cli) -> ExitCode {
             &file,
             &output,
             verify,
-            Database::new(strict, release || level.as_deref() == Some("release")),
+            Database::new(strict, release || level.as_deref() == Some("release"))
+                .prove(level.as_deref() == Some("prove")),
         ),
         Command::Test {
             format,
@@ -1092,7 +1096,8 @@ fn explain(code: &str) -> ExitCode {
         let mut db = Database::new(
             flags.contains("--strict"),
             flags.contains("--level release"),
-        );
+        )
+        .prove(flags.contains("--level prove"));
         let f = db.file(Path::new(path), text);
         let Ok(diags) = yan_ide::diagnostics(&db, f) else {
             continue;

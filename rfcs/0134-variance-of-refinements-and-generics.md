@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2209, from the completeness gap audit (`docs/research/2026-11-30-completeness-gap-audit.md`)
-- Rows: R1253 to R1255
+- Rows: R1264 to R1266
 
 ## Summary
 
@@ -17,7 +17,7 @@ Recommended: a refined type `{x: T | p}` is structural. A value of it is accepte
 Prior art: Liquid Haskell takes `{v: Int | v > 0}` as a subtype of `Int` by implication of the predicates; F* and Dafny's subset types do the same. Alternatives: no implicit conversion at all, which forces a cast at every use of a refined parameter and buys nothing, since erasure cannot fail; or full subtyping by implication between two refinements, which needs the solver at every assignment and belongs with 8.6, not with the checker.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1253
+- Row: R1264
 
 ### D2: every type parameter is invariant
 
@@ -26,7 +26,7 @@ Recommended: every type parameter is invariant: `list`, `dict`, `set`, `Option`,
 Prior art: TypeScript's covariant arrays are its documented unsound hole (a `Dog[]` used as an `Animal[]` accepts a `Cat`); Java's covariant arrays need a store check at run time (`ArrayStoreException`). Kotlin and Scala are sound with declaration-site variance, at the cost of annotations on every generic type. Rust and Swift user generics are invariant.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1254
+- Row: R1265
 
 ### D3: `widen()`
 
@@ -35,7 +35,7 @@ Recommended: `widen(x)` converts a value whose type differs from the expected ty
 Prior art: Haskell's `coerce` with role annotations (Breitner, Eisenberg, Peyton Jones and Weirich, "Safe zero-cost coercions for Haskell", JFP 2016), which is sound exactly because it respects the newtype's visibility; Rust's `bytemuck::TransparentWrapper` does the same for `#[repr(transparent)]` wrappers.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1255
+- Row: R1266
 
 ### D4: the Lean core
 
@@ -46,8 +46,8 @@ Recommended: the Lean model of the core (#425) gets D1 and D2 as typing rules: e
 
 ## Spec changes
 
-- 3.5, rules on the grammar: D1 and D2 (R1253, R1254).
-- 10.1: variance and `widen()` (R1254, R1255).
+- 3.5, rules on the grammar: D1 and D2 (R1264, R1265).
+- 10.1: variance and `widen()` (R1265, R1266).
 
 ## Implementation
 

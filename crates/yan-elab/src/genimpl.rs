@@ -83,10 +83,7 @@ fn head(
     let mut methods = HashMap::new();
     for (_, f) in &i.fns {
         let mut s = sig(g, f, cx)?;
-        if !s.tparams.is_empty() {
-            return unsupported(yan_diag::message("genimpl.generic_method_impl", &[]));
-        }
-        s.tparams = tps.clone();
+        s.tparams.splice(0..0, tps.iter().cloned());
         methods.insert(f.name.clone(), s);
     }
     crate::method_attrs::declare(g, &for_ty.to_string(), &i.fns);
@@ -123,10 +120,10 @@ fn lower_body(g: &Globals, gi: &GenImpl, i: &j::Impl, at: Span, cx: &mut Cx) -> 
         let s = &gi.methods[&f.name];
         let at = cx.diags.len();
         tybounds::signature(g, s, f, cx);
-        // The parameters belong to the impl, not to each method.
+        // The impl's parameters belong to the impl; a method keeps its own.
         let mut def = lower::function(g, f, s, false, cx)?;
         cx.method_ranges.push(at..cx.diags.len());
-        def.tparams.clear();
+        def.tparams.drain(..gi.tparams.len());
         fns.push(def);
     }
     let mut assoc = Vec::new();
@@ -243,7 +240,10 @@ impl Globals {
     pub(crate) fn generic_method(&self, t: &Ty, m: &str) -> Option<Sig> {
         let (i, map) = self.generic_impl(t, |i| i.methods.contains_key(m))?;
         let mut s = i.methods[m].clone();
-        s.tparams.clear();
+        s.tparams.drain(..i.tparams.len());
+        for (_, bounds) in &mut s.tparams {
+            bounds.iter_mut().for_each(|b| *b = b.subst(&map));
+        }
         for p in &mut s.params {
             p.ty = p.ty.subst(&map);
         }

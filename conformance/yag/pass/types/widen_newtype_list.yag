@@ -1,5 +1,5 @@
 # spec: 10.1
-# rows: R1255
+# rows: R1266
 # note: widen() turns a list of a newtype over int into a list[int] at no cost, where the newtype's value is visible (RFC 0134 D3)
 
 type Pos = newtype[int]

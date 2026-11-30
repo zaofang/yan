@@ -578,7 +578,7 @@
     "10.1"
    ],
    "rows": [
-    "R1255"
+    "R1266"
    ],
    "flags": [],
    "expect": []
@@ -5816,6 +5816,35 @@
    ]
   },
   {
+   "path": "yag/fail/proof/e603_goal_not_proven.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1277"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E603",
+     "line": 14,
+     "col": 5
+    },
+    {
+     "code": "E603",
+     "line": 18,
+     "col": 5
+    },
+    {
+     "code": "E603",
+     "line": 23,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yag/fail/proof/e604_ghost_read.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5854,6 +5883,38 @@
      "code": "E605",
      "line": 10,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/proof/w420_fell_back.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1277"
+   ],
+   "flags": [
+    "--level",
+    "prove"
+   ],
+   "expect": [
+    {
+     "code": "W420",
+     "line": 14,
+     "col": 5
+    },
+    {
+     "code": "W420",
+     "line": 18,
+     "col": 5
+    },
+    {
+     "code": "W420",
+     "line": 23,
+     "col": 18
     }
    ]
   },
@@ -6758,7 +6819,7 @@
     "10.1"
    ],
    "rows": [
-    "R1254"
+    "R1265"
    ],
    "flags": [],
    "expect": [
@@ -9278,6 +9339,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/generics/function_nat_parameter_in_types.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.1"
+   ],
+   "rows": [
+    "R1270"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/generics/generic_fail_types.yag",
    "kind": "run",
    "milestone": "M1",
@@ -10816,6 +10892,22 @@
    "flags": [],
    "expect": [],
    "stdout": "3 4\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/proof/prove_level_proven.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5",
+    "8.6"
+   ],
+   "rows": [
+    "R1277"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n2\n",
    "exit": 0
   },
   {
@@ -13166,6 +13258,19 @@
    "exit": 0
   },
   {
+   "path": "yag/run/types/trait_method_receiver_once.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "make\nt1\n3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/wire/csv_dump_quoting.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14845,6 +14950,25 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e919_link_not_bare_name.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1"
+   ],
+   "rows": [
+    "R1253"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E919",
+     "line": 5,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/extern_halo_accepted.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -15325,6 +15449,44 @@
      "code": "E315",
      "line": 14,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/kernel/e320_kernel_calls_function_value.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R320"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E320",
+     "line": 14,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/kernel/e320_kernel_calls_non_gpu_type.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R320"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E320",
+     "line": 11,
+     "col": 1
     }
    ]
   },
@@ -17108,6 +17270,126 @@
    ]
   },
   {
+   "path": "yn/fail/traits/e424_constant_time_on_derived_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "17.4"
+   ],
+   "rows": [
+    "R1259"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E424",
+     "line": 13,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/e424_constant_time_on_sub.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "17.4"
+   ],
+   "rows": [
+    "R1261"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E424",
+     "line": 11,
+     "col": 16
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/e900_forbid_on_derived_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.7",
+    "10.2"
+   ],
+   "rows": [
+    "R1258"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E900",
+     "line": 14,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/e900_forbid_on_sub.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.7",
+    "10.2"
+   ],
+   "rows": [
+    "R1260"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E900",
+     "line": 11,
+     "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/w810_expect_on_derived_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1257"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W810",
+     "line": 17,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/w812_deny_on_derived_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1256"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 14,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yn/fail/traits/w815_deprecated_index_and_from.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -17483,6 +17765,41 @@
    ]
   },
   {
+   "path": "yn/fail/types/e296_supertrait_arguments.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1262"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E296",
+     "line": 26,
+     "col": 1
+    },
+    {
+     "code": "E296",
+     "line": 29,
+     "col": 1
+    },
+    {
+     "code": "E296",
+     "line": 32,
+     "col": 1
+    },
+    {
+     "code": "E221",
+     "line": 37,
+     "col": 36
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e297_supertrait_cycle.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -17569,6 +17886,26 @@
    ],
    "rows": [
     "R1245"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E343",
+     "line": 9,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e343_supertrait_argument_count.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1262"
    ],
    "flags": [],
    "expect": [
@@ -18054,6 +18391,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/function_nat_parameter_in_types.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.1"
+   ],
+   "rows": [
+    "R1270"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 2 3\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/generic_arg_ctor_binds.yn",
    "kind": "run",
    "milestone": "M3",
@@ -18086,6 +18438,23 @@
    "flags": [],
    "expect": [],
    "stdout": "(t1, t2)\n(t3, t4)\n((t1, t2), (t5, t6))\n((t1, t2), (t5, t6))\nnone\nby tag: t1 o2\nby other: by tag: t3 o4\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/generic_impl_methods.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "15"
+   ],
+   "rows": [
+    "R1227",
+    "R772"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "box1 t2\nbox1 o3\nbox1 t4|box1 t4\nt1t2 t3\nt1t2 o4\nt1t2 (t1, t2)\no5o6 t7\nby tag: o2 t3\nby other: t2 o3\nbox1 t9\nt1t2 o10\nline2 t11\ndot (t1, t2)\nint7 t12\nint8 t13\n",
    "exit": 0
   },
   {
@@ -18129,6 +18498,21 @@
    "flags": [],
    "expect": [],
    "stdout": "dot\nbox3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/supertrait_arguments.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1262"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "named:p3\np4\np5\n21\n6\n42\n",
    "exit": 0
   },
   {
@@ -18390,6 +18774,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/derived_generic_type.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1183"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7 14\n7\n7\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/derived_stage0_call.yn",
    "kind": "run",
    "milestone": "M3",
@@ -18558,6 +18957,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/info_std_trait.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1271"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Ord 0 Eq|Eq 0\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/info_type_parameter.yn",
    "kind": "run",
    "milestone": "M3",
@@ -18675,6 +19089,22 @@
    "flags": [],
    "expect": [],
    "stdout": "3 2\n4\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/supers_at_arguments.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "17.3"
+   ],
+   "rows": [
+    "R1263"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Named: Into Shown | Conv: Into | Into:\n",
    "exit": 0
   },
   {
@@ -19207,6 +19637,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/shadow_std_type_generic.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1274"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "c1\nc7\n12\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/stage0/ffi/extern_scalar_calls.yn",
    "kind": "run",
    "milestone": "M3",
@@ -19466,7 +19911,20 @@
     "3.5"
    ],
    "rows": [
-    "R1253"
+    "R1264"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yir/pass/supertrait_with_arguments.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3"
+   ],
+   "rows": [
+    "R1263"
    ],
    "flags": [],
    "expect": []
@@ -19591,8 +20049,8 @@
     "10.1"
    ],
    "rows": [
-    "R1253",
-    "R1254"
+    "R1264",
+    "R1265"
    ],
    "flags": [],
    "expect": [
@@ -25724,6 +26182,32 @@
      "m.yag"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/generic-impl-bound-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1227"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1227"
+    ],
+    "note": "a bound of an impl parameter names a trait of a sibling module: `impl[T: traits.Describe] traits.Wrapped for Pair[T]` matches an instance whose argument implements it, directly, through a bound and nested (#2320 item 4)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ]
    }
   },
   {

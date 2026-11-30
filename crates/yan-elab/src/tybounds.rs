@@ -105,27 +105,33 @@ impl Globals {
         }
         match t {
             Ty::Err => true,
-            Ty::Param(p) => scope.iter().any(|(n, bs)| n == p && bs.contains(b)),
+            Ty::Param(p) => scope
+                .iter()
+                .filter(|(n, _)| n == p)
+                .flat_map(|(_, bs)| bs)
+                .any(|x| self.with_supers(x, t).contains(b)),
             t => self.impls.get(&(b.tr.clone(), t.to_string())) == Some(&b.args),
         }
     }
 
     /// The arguments at which `t` implements the trait `tr`, when one impl or one bound of
     /// `scope` says so.
-    pub(crate) fn bound_args<'a>(&'a self, t: &Ty, tr: &str, scope: &'a Scope) -> Option<&'a [Ty]> {
+    pub(crate) fn bound_args(&self, t: &Ty, tr: &str, scope: &Scope) -> Option<Vec<Ty>> {
         match t {
             Ty::Param(p) => {
                 let (_, bs) = scope.iter().find(|(n, _)| n == p)?;
-                let mut at = bs.iter().filter(|b| b.tr == tr);
-                match (at.next(), at.next()) {
-                    (Some(b), None) => Some(&b.args),
+                let mut at: Vec<Bound> = Vec::new();
+                for b in bs.iter().flat_map(|b| self.with_supers(b, t)) {
+                    if b.tr == tr && !at.contains(&b) {
+                        at.push(b);
+                    }
+                }
+                match at.as_slice() {
+                    [b] => Some(b.args.clone()),
                     _ => None,
                 }
             }
-            t => self
-                .impls
-                .get(&(tr.to_owned(), t.to_string()))
-                .map(Vec::as_slice),
+            t => self.impls.get(&(tr.to_owned(), t.to_string())).cloned(),
         }
     }
 

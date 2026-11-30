@@ -985,6 +985,8 @@ fn std_cx(module: &str) -> Cx<'static> {
         src,
         strict: true,
         release: false,
+        prove: None,
+        pres: Default::default(),
         yn: false,
         // `core.ptr` names `Ptr`, a `core.ffi` type.
         ffi: module.ends_with("ptr"),
@@ -1002,6 +1004,7 @@ fn std_cx(module: &str) -> Cx<'static> {
         field_sites: Default::default(),
         derive_sites: Default::default(),
         method_ranges: Vec::new(),
+        derived_expects: Default::default(),
         site: None,
         std: true,
     }
