@@ -14673,7 +14673,7 @@
    ],
    "rows": [
     "R1183",
-    "R1178"
+    "R1184"
    ],
    "flags": [],
    "expect": [
@@ -14970,7 +14970,7 @@
     "10.4"
    ],
    "rows": [
-    "R1180"
+    "R1186"
    ],
    "flags": [],
    "expect": [
@@ -15075,7 +15075,45 @@
    ]
   },
   {
-   "path": "yn/fail/stage0/e292_derived_block_malformed.yn",
+   "path": "yn/fail/stage0/e292_reified_field_parameter_not_in_params.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1180"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E292",
+     "line": 25,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e292_reified_params_mixed.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1180"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E292",
+     "line": 25,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e293_derived_block_malformed.yn",
    "kind": "fail",
    "milestone": "M3",
    "spec": [
@@ -15088,27 +15126,27 @@
    "flags": [],
    "expect": [
     {
-     "code": "E292",
+     "code": "E293",
      "line": 10,
      "col": 1
     },
     {
-     "code": "E292",
+     "code": "E293",
      "line": 16,
      "col": 5
     },
     {
-     "code": "E292",
+     "code": "E293",
      "line": 18,
      "col": 5
     },
     {
-     "code": "E292",
+     "code": "E293",
      "line": 19,
      "col": 5
     },
     {
-     "code": "E292",
+     "code": "E293",
      "line": 21,
      "col": 1
     }
@@ -16303,7 +16341,7 @@
    "rows": [
     "R1181",
     "R1183",
-    "R1178"
+    "R1184"
    ],
    "flags": [],
    "expect": [],
@@ -16338,6 +16376,36 @@
    "flags": [],
    "expect": [],
    "stdout": "none\nnone\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/info_type_parameter.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1178"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "param T type 0 param U type 0 builtin List\nparam T type 0\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/parameter_handle_identity.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1179"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True False True False\n",
    "exit": 0
   },
   {
@@ -16383,6 +16451,21 @@
    "flags": [],
    "expect": [],
    "stdout": "x private 1\ny pub 2\nx, y\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/reified_generic_type.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1180"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 x y True True\nkept 7\n",
    "exit": 0
   },
   {
@@ -22924,7 +23007,7 @@
    ],
    "rows": [
     "R1183",
-    "R1179"
+    "R1185"
    ],
    "flags": [],
    "expect": [],
@@ -22932,7 +23015,7 @@
     "spec": "10.4",
     "rows": [
      "R1183",
-     "R1179"
+     "R1185"
     ],
     "note": "a type derives a trait of a sibling module through its `derived` block: info(Self) in the block lists the private field of the deriving type, which the trait's module could not name, and `prefix` in the block is the function of the trait's module, not the one the deriving module declares (RFC 0106 D3, D5)",
     "commands": [

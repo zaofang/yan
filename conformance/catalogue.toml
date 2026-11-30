@@ -99,6 +99,7 @@ E288 = { section = "10.4", status = "active", meaning = "a function marked @attr
 E289 = { section = "10.4", status = "active", meaning = "an attribute function applied to a declaration that is not a record, sum, newtype, trait or function (R1157)" }
 E290 = { section = "3.5", status = "active", meaning = "a field is named where it is not visible: private outside its module, pkg outside its package, or a field of a record not reachable there; pkg shares it within the package and pub exports it (R1159)" }
 E291 = { section = "10.4", status = "active", meaning = "x.(f) where f is not a FieldInfo known at stage 0, or a #for that reflects on its target over a sequence that is not a List[FieldInfo] known at stage 0 (R1172)" }
+E292 = { section = "17.3", status = "active", meaning = "a reifier's params mixes parameter handles with other types or names one twice, or a reified field names a parameter handle not in params (R1180)" }
 E293 = { section = "10.4", status = "active", meaning = "a malformed derived block, at the trait: a method without a default not defined, a method defined twice, a definition that names no method of the trait or differs from its signature, or a trait with an associated type (RFC 0106 D2, R1182)" }
 E301 = { section = "7.2", status = "active", meaning = "missing capability (fix inserts uses)" }
 E306 = { section = "7.2", status = "active", meaning = "capability stored, returned or captured by an escaping closure" }

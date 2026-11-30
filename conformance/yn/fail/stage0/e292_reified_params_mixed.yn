@@ -1,0 +1,29 @@
+-- spec: 17.3
+-- rows: R1180
+-- note: params mixes a parameter handle with int
+-- expect: E292 at 25:1
+
+@attribute
+build(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.type_item(builder(ty)), meta.derived_impl(Eq, builder(ty))]
+    _ -> []
+
+builder(t: Type) -> Type =
+  match meta.info(t)
+    Record(info:) -> meta.record_type(
+        RecordInfo(
+            name: info.name + "Builder",
+            params: [info.params[0], int],
+            fields: info.fields,
+            annotations: [],
+            layout: None,
+        ),
+    )
+    _ -> t
+
+@build
+type Pair[T, U] = { a: T, b: U }
+
+main() uses io =
+  io.print("unreached")
