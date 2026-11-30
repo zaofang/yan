@@ -39,6 +39,8 @@ pub enum Ty {
     Inst(String, Vec<Ty>),
     /// A type parameter of the enclosing function, or `Self` in a trait.
     Param(String),
+    /// A `Nat` argument of a generic record or sum (`Vec[3]`), as written.
+    Nat(String),
     /// `Callable[[params], ret]`; `par` when prefixed `par` (R436).
     Fn(bool, Vec<Ty>, Box<Ty>),
     /// A `core.ffi` type in an ffi module (12.3, 12.5): `Ptr[T]`, `CStr`, `View[T]` and so on.
@@ -183,8 +185,11 @@ impl Ty {
             Ty::Option(t) => named("Option", vec![t.core()]),
             Ty::Result(t, e) => named("Result", vec![t.core(), e.core()]),
             Ty::Union(ts) => y::Type::Union(ts.iter().map(Ty::core).collect()),
-            Ty::Data(n) | Ty::Param(n) => named(n, vec![]),
-            Ty::Inst(n, ts) => named(n, ts.iter().map(Ty::core).collect()),
+            Ty::Data(n) | Ty::Param(n) | Ty::Nat(n) => named(n, vec![]),
+            Ty::Inst(n, ts) => y::Type::Named(Named {
+                path: vec![n.clone()],
+                args: ts.iter().map(Ty::targ).collect(),
+            }),
             Ty::Foreign(n, ts) => named(n, ts.iter().map(Ty::core).collect()),
             // Literal positional axes are stored flat, row-major, as one list (11.2).
             Ty::Array(_, t) if self.dims().is_some() => named("List", vec![t.core()]),
@@ -209,7 +214,10 @@ impl Ty {
     }
 
     pub fn targ(&self) -> TArg {
-        TArg::Type(self.core())
+        match self {
+            Ty::Nat(n) => TArg::Nat(n.clone()),
+            t => TArg::Type(t.core()),
+        }
     }
 
     pub fn is_copy(&self) -> bool {
@@ -266,6 +274,18 @@ impl Ty {
             }
             // A list passes as a view of its elements (12.5).
             (Ty::List(a), Ty::Foreign("View" | "MutView", b)) => b.len() == 1 && a.fits(&b[0]),
+            // A size that is a name is a `Nat` parameter, bound where the arguments are unified.
+            (Ty::Array(a, x), Ty::Array(b, y)) => {
+                a.len() == b.len()
+                    && a.iter().zip(b).all(|(p, q)| match (p, q) {
+                        (Axis::Size(p), Axis::Size(q)) => {
+                            p == q || !q.starts_with(|c: char| c.is_ascii_digit())
+                        }
+                        (Axis::Label(p), Axis::Label(q)) => p.fits(q),
+                        _ => false,
+                    })
+                    && x.fits(y)
+            }
             (a, Ty::Option(b)) => a.option_depth() == b.option_depth() && a.fits(b),
             (Ty::Union(xs), Ty::Union(ys)) => xs.iter().all(|x| ys.contains(x)),
             (a, Ty::Union(ms)) => ms.contains(a),
@@ -365,6 +385,18 @@ impl Ty {
                 r.unify(s, map);
             }
             (Ty::Option(a), b) => a.unify(b, map),
+            (Ty::Array(a, x), Ty::Array(b, y)) => {
+                for (p, q) in a.iter().zip(b) {
+                    match (p, q) {
+                        (Axis::Size(n), Axis::Size(v)) if !map.iter().any(|(m, _)| m == n) => {
+                            map.push((n.clone(), Ty::Nat(v.clone())))
+                        }
+                        (Axis::Label(p), Axis::Label(q)) => p.unify(q, map),
+                        _ => {}
+                    }
+                }
+                x.unify(y, map);
+            }
             _ => {}
         }
     }
@@ -396,6 +428,19 @@ impl Ty {
             Ty::Coll(n, ts) => Ty::Coll(n, ts.iter().map(|t| t.subst(map)).collect()),
             Ty::Inst(n, ts) => Ty::Inst(n.clone(), ts.iter().map(|t| t.subst(map)).collect()),
             Ty::Fn(p, ps, r) => Ty::Fn(*p, ps.iter().map(|t| t.subst(map)).collect(), s(r)),
+            Ty::Array(axes, t) => {
+                let axes = axes
+                    .iter()
+                    .map(|a| match a {
+                        Axis::Size(n) => match map.iter().find(|(m, _)| m == n) {
+                            Some((_, Ty::Nat(v))) => Axis::Size(v.clone()),
+                            _ => a.clone(),
+                        },
+                        Axis::Label(l) => Axis::Label(l.subst(map)),
+                    })
+                    .collect();
+                Ty::Array(axes, s(t))
+            }
             t => t.clone(),
         }
     }
@@ -499,7 +544,7 @@ impl std::fmt::Display for Ty {
                 let ts: Vec<String> = ts.iter().map(Ty::to_string).collect();
                 write!(f, "{}", ts.join(" | "))
             }
-            Ty::Data(n) | Ty::Param(n) => write!(f, "{n}"),
+            Ty::Data(n) | Ty::Param(n) | Ty::Nat(n) => write!(f, "{n}"),
             Ty::Inst(n, ts) => {
                 let ts: Vec<String> = ts.iter().map(Ty::to_string).collect();
                 write!(f, "{n}[{}]", ts.join(", "))
