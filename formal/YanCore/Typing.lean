@@ -17,7 +17,9 @@ Restrictions beyond 3.5, each a choice of this model:
 - `become` needs a callee with the same parameters and return type;
 - a `become` passes the function's own `inout` parameters in place, at the same positions;
 - a variable a function binds, or passes `inout`, is not the name of a nullary variant;
-- the one capability type is `Io` and the string type is `Str`.
+- the one capability type is `Io` and the string type is `Str`;
+- no closure yet: a closure, an argument that passes one and a call through one are rejected
+  (RFC 0121; the semantics has them, the checker does not).
 
 `YanCore.Safety` proves T1: a run of a well-typed module ends normally, fails or panics. -/
 
