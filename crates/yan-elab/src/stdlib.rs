@@ -989,6 +989,8 @@ fn std_cx(module: &str) -> Cx<'static> {
         src,
         strict: true,
         release: false,
+        prove: None,
+        pres: Default::default(),
         yn: false,
         // `core.ptr` names `Ptr`, a `core.ffi` type.
         ffi: module.ends_with("ptr"),

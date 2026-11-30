@@ -8,6 +8,7 @@ decision lands. Accepted rows are registered in [`spec/rows.toml`](../../spec/ro
 | --- | --- | --- |
 | 2026-11-30 | [Design: property test generators, `assume`, `note`, `target`, `gen`](../../rfcs/0131-property-test-generators.md) | #2249; RFC 0131: D1 to D4 await lead; D1 already implemented in #2269 and #2285; no rows |
 | 2026-11-30 | [Design: platform tiers and target introspection](../../rfcs/0132-platform-tiers-and-target-introspection.md) | #2202, #2203; RFC 0132: D1 to D6 await lead; no rows |
+| 2026-11-30 | [Design: unused and unreachable lints](../../rfcs/0133-unused-and-unreachable-lints.md) | #2212; RFC 0133: D1 to D5 await lead; no rows |
 | 2026-11-30 | [Completeness gap audit: what mature languages define that Yan does not](2026-11-30-completeness-gap-audit.md) | 22 areas checked against eleven languages at `57ec14a`; 38 gaps, each decided under the lead's standing instruction of 2026-11-30 and filed as #2196 to #2234 (tracker #2235); top five: byte streams, M1 test tools and panic tests, target introspection and tiers, stack overflow, variance of refinements; five spec contradictions in #2198; rows land in each issue's RFC or spec PR; no rows here |
 | 2026-11-30 | [Study: documentation in programming languages, prior art and evidence for Yan](https://claude.ai/artifact/8Zj2A8djvRDdKxqe6nSWRW) | RFC 0120 D1 to D14, accepted as recommended by the lead 2026-11-30 ("Accept everything"); tracking #2183; rows in #2184 |
 | 2026-11-18 | [Survey: open-source compilers to study (UB checking, self-hosting, ownership)](https://claude.ai/artifact/6zWq8pCbL2CRTJ2ikxB8M6) | Study only, ideas not code; review notes on #1661, #1664, #1665; #1706 (snapshot refresh and bisect); no rows |
@@ -149,3 +150,4 @@ decision lands. Accepted rows are registered in [`spec/rows.toml`](../../spec/ro
 | 2026-11-17 | Module, file and package structure: keep and avoid across 16 ecosystems | RFC 0084; D1 to D12; no rows |
 | 2026-11-17 | Design: one ownership analysis in `yan-check`, Drop/`@linear` partial-move rejection | #1583; D1 to D6, slices 1 to 4; D5 accepted 2026-11-17; no rows |
 | 2026-11-19 | Self-hosting sizing: stages, blockers, sizes, critical path | #851; estimates with stated assumptions A1 to A4; files #1737, #1738, #1739; no calendar date; no rows |
+| 2026-11-30 | [Study: extern views across the C boundary](https://claude.ai/artifact/E8zbFpb3pAzXaZfodWLd2g) | #2191, #2150 item 2; RFC 0148: R1280 to R1282, E922 |

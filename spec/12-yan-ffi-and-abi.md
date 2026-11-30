@@ -8,6 +8,8 @@ Foreign code is reached through C. A module is an `ffi` module when its file liv
 
 **Error slots (R1283 to R1285).** An extern function item may carry `@errno`. Its generated wrapper makes the call and reads the calling thread's `errno` before any other code runs, Yan or runtime: no allocation, drop, handler, scheduler switch or check sits between the call and the read. The item's type gains `fail SysError`. `@errno(v)`, where `v` is an integer literal of the result type, fails when the call returned `v`; `@errno(null)`, on a result that is a `Ptr`, an `Owned` or an `Option` of either, fails when it returned NULL; bare `@errno` sets `errno` to 0 before the call and fails when it is not 0 after it, the rule of functions such as `strtol` whose every result is valid. A condition that does not fit the result, a marker on an item with no result, or two markers on one item is E920 at the marker. The marker may be combined with `uses none`, `nonblocking`, `safe` and `unsafe`, and a test fake implements the item with its full type (R1283). `@last_error` has the same three forms and reads `GetLastError` instead, the bare form calling `SetLastError(0)` before the call; on a target whose OS is not Windows it is E920 (R1284). `core.ffi.SysError` is a record `{ code: i32 }` with `Eq`, `Hash`, `Show` and `Wire`: the slot's value as the OS gives it, a `GetLastError` value read as the bit pattern of its `DWORD`. It shows as `os error <code>`, never the C library's text, which depends on the locale (R1285).
 
+**Bound counts (R1280, R1281).** A parameter of an extern item whose default is `len(v)` or `len(v, w, ...)`, naming `View` or `MutView` parameters of the same item, is a bound count, as C's `__counted_by` (12.6): `` `LLVMFunctionType`(ret: Ptr[c_void], params: View[Ptr[c_void]], count: c_uint = len(params), vararg: i32) ``. Its type is a C integer type. A call never writes it: the call passes the views' common length. Views bound to one count whose lengths differ panic with `contract`, and a length the count's type cannot hold panics with `conversion`, before the call (R1280). Any other default on an extern parameter, a `len` naming anything but a view parameter of the item, a bound count of another type, a view bound by two counts, and a bound count written at a call are E922 (R1281).
+
 ### 12.2 Libraries are capabilities
 
 `lib zlib` declares trait `Zlib`, capability `zlib` and a native handler that calls the linked symbols. Callers need `uses zlib`, the package ceiling must list it (E314), and tests may bind a fake. An item marked `uses none` is pure: it needs no capability, is deterministic and is cacheable (18.4); this is a trusted claim, listed by `yan audit`. Its library still appears in the package ceiling and needs the root's `allow_ffi` consent, so a `uses none` claim never moves code outside the ceiling (R673). A library MUST NOT be named like a built-in capability (7.1): that is E913 (R1059). The library is also a ceiling entry of every package that has its package in its normal-dependency closure (R1031), spelled with the declaring package's name, `"@a/b:zlib"`, while a package's own libraries stay bare; two packages that both declare `lib zlib` declare two capabilities (R1032). Calls through a library capability are nondeterministic like I/O and blocking unless the item is declared `nonblocking`. Extern libraries that std binds inside its own handlers (aws-lc, io\_uring syscalls) never appear in user signatures.
@@ -28,14 +30,14 @@ Types say who owns what:
 
 | Type | Meaning | Lowering |
 | --- | --- | --- |
-| `View[T]`, `MutView[T]` | borrowed for the call, not retained | ptr and len |
+| `View[T]`, `MutView[T]` | borrowed for the call, not retained | pointer to the first element; the length only through a bound count (12.1, R1280) |
 | `-> View[T] from p` | the result borrows `p` | ptr and len |
 | `Owned[T, free_fn]` | C-allocated, dropped by calling `free_fn` once | pointer |
 | `sink` parameter (take in Yan Agent and Yan) | ownership passes to C | by value |
 | `extern type T drop f` | unsized opaque handle, dropped by `f` | pointer |
 | `Ptr[T]` | anything else, unsafe | pointer |
 
-Out parameters become return values.
+A view's elements are C values (E904). A `MutView` holds what C wrote to it after the call, on every backend. An out-parameter is a `MutView[T]` with no bound count, passed as `&a` of a one-element array (R919); `yan ffi import` wrappers turn out-parameters into return values (R1282).
 
 **Callbacks.** `scoped fn(...)` (or C `__noescape`) accepts any closure, including captured views and capabilities, valid only during the call, with no allocation. `escaping fn(...)` accepts closures with owned captures only (no capabilities or views, E406), passed with a drop thunk; registration returns an `Owned` token whose drop unregisters. A callback on a thread Yan did not start runs with only `alloc` and the `sequential` scheduler.
 

@@ -281,24 +281,24 @@ theorem back_callFn_argsErr (h1 : evalArgs p c.args G = .err e s) : BCall p G c 
     exact ⟨_, .argsErr e1, Sim.weakErr rfl ⟨w', rfl⟩ h.out, fun _ _ _ e => by cases e⟩
 
 theorem back_callFn_builtin (h1 : evalArgs p c.args G = .ok vs s) (h2 : builtin c vs = some act) :
-    BCall p G c (act s) := fun ρ st c0 he hp h _ => by
+    BCall p G c (act s) := fun ρ st c0 he hp h hc => by
   subst he
   have h1' : evalArgs p (c0.args.map (Arg.ren p ρ)) G = .ok vs s := h1
   rcases evalArgs_ren hp h c0.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e2] at h1'
   · cases h1'
     have h2' : builtin c0 vs = some act := h2
     have hm := builtin_outOnly h2'
-    exact ⟨_, .builtin e1 h2', hm.sim h, hm.noBec _⟩
+    exact ⟨_, .builtin e1 (Call.clean_viaVar hc) h2', hm.sim h, hm.noBec _⟩
   · cases h1'
 
 theorem back_callFn_unknown (h1 : evalArgs p c.args G = .ok vs s) (h2 : builtin c vs = none)
     (h3 : p.fns[c.callee]? = none) :
-    BCall p G c (.err (.unsupported s!"call to `{c.callee}`") s) := fun ρ st c0 he hp h _ => by
+    BCall p G c (.err (.unsupported s!"call to `{c.callee}`") s) := fun ρ st c0 he hp h hc => by
   subst he
   have h1' : evalArgs p (c0.args.map (Arg.ren p ρ)) G = .ok vs s := h1
   rcases evalArgs_ren hp h c0.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e2] at h1'
   · cases h1'
-    exact ⟨_, .unknown e1 h2 h3, Sim.weakErr rfl ⟨_, rfl⟩ h.out, fun _ _ _ e => by cases e⟩
+    exact ⟨_, .unknown e1 (Call.clean_viaVar hc) h2 h3, Sim.weakErr rfl ⟨_, rfl⟩ h.out, fun _ _ _ e => by cases e⟩
   · cases h1'
 
 theorem back_callFn_fn (h1 : evalArgs p c.args G = .ok vs s) (h2 : builtin c vs = none)
@@ -311,7 +311,7 @@ theorem back_callFn_fn (h1 : evalArgs p c.args G = .ok vs s) (h2 : builtin c vs 
     have h3' : p.fns[c0.callee]? = some f := h3
     rw [targets_eq hp hc h3'] at ih
     obtain ⟨r0, h4, hr⟩ := ih st.env st hp (hp.fns _ _ h3') (tgtOk_call hp h hc h3' e1) h.inv.clean h.out
-    exact ⟨_, .fn e1 h2 h3' h4, call_sim hp h hc h3' hr, callRes_noBec hr.noBec⟩
+    exact ⟨_, .fn e1 (Call.clean_viaVar hc) h2 h3' h4, call_sim hp h hc h3' hr, callRes_noBec hr.noBec⟩
   · cases h1'
 
 /-! ## Function bodies -/
@@ -704,10 +704,10 @@ theorem t2_equiv (hp : Good (Prog.ofModule m)) :
   · obtain ⟨o1, h3, hr⟩ := t2_back hp h2
     rw [YanCore.RunsTo.det h1 h3]; exact hr
 
-/-- T2 for a well-typed module. -/
-theorem t2_equiv_typed (hm : m.typeOk = true) :
+/-- T2 for a well-typed module without closures. -/
+theorem t2_equiv_typed (hm : m.typeOk = true) (hc : m.clean = true) :
     ((∃ o, YanCore.RunsTo m o) ↔ ∃ o', RunsTo m o') ∧
       ∀ o o', YanCore.RunsTo m o → RunsTo m o' → OutcomeRel o o' :=
-  t2_equiv (good_of_typeOk hm)
+  t2_equiv (good_of_typeOk hm hc)
 
 end YanCore.Ref

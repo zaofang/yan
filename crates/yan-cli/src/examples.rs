@@ -243,6 +243,43 @@ fn runs_here(tag: &str, yag: bool) -> Option<bool> {
     }
 }
 
+/// The fences `yan test` numbers (R315): closed ones in a code surface, counted from 1, each with
+/// whether it runs in a file of this surface.
+fn numbered<'f, 'a>(
+    fs: &'f [yan_hir::doc::Fence<'a>],
+    yag: bool,
+) -> impl Iterator<Item = (usize, &'f yan_hir::doc::Fence<'a>, bool)> {
+    fs.iter()
+        .filter(|fe| fe.close.is_some())
+        .filter_map(move |fe| Some((fe, runs_here(fe.tag, yag)?)))
+        .zip(1..)
+        .map(|((fe, here), k)| (k, fe, here))
+}
+
+/// The fences of `lines` that `yan test` numbers, each with its number and its body without the
+/// fence's indentation.
+pub fn fence_bodies(lines: &[&str]) -> Vec<(usize, String)> {
+    let fs = yan_hir::doc::fences(lines.iter().copied());
+    numbered(&fs, true)
+        .map(|(k, fe, _)| {
+            let body: Vec<&str> = dedent(fe, fe.open).into_iter().map(|(_, l)| l).collect();
+            (k, body.join("\n"))
+        })
+        .collect()
+}
+
+/// `fence_bodies` of the doc of each item of `src` that has fences, by item name.
+pub fn doc_fences(file: &str, src: &str) -> Vec<(String, Vec<(usize, String)>)> {
+    docs(file, src, !file.ends_with(".yn"))
+        .into_iter()
+        .map(|(item, doc)| {
+            let lines: Vec<&str> = doc.iter().map(|(_, l)| l.as_str()).collect();
+            (item, fence_bodies(&lines))
+        })
+        .filter(|(_, fs)| !fs.is_empty())
+        .collect()
+}
+
 /// Lines of a fence, without the fence's indentation, each with its written line counted from 0.
 fn dedent<'a>(fe: &yan_hir::doc::Fence<'a>, open: usize) -> Vec<(usize, &'a str)> {
     fe.body
@@ -351,12 +388,7 @@ pub fn fences(
     let (mut found, mut other) = (Vec::new(), Vec::new());
     for (item, doc) in docs(file, src, yag) {
         let fs = yan_hir::doc::fences(doc.iter().map(|(_, l)| l.as_str()));
-        let mut k = 0;
-        for fe in fs.iter().filter(|fe| fe.close.is_some()) {
-            let Some(here) = runs_here(fe.tag, yag) else {
-                continue;
-            };
-            k += 1;
+        for (k, fe, here) in numbered(&fs, yag) {
             let at = doc[fe.open].0;
             let tick = lines[at].find("```").unwrap_or(0);
             let mut x = Example {
@@ -424,11 +456,7 @@ pub fn guide(
     let mut steps: Vec<(Block, usize)> = Vec::new();
     let mut ks: Vec<(usize, usize, usize)> = Vec::new();
     let fences = yan_hir::doc::fences(lines.iter().copied());
-    for fe in fences.iter().filter(|fe| fe.close.is_some()) {
-        let Some(here) = runs_here(fe.tag, yag) else {
-            continue;
-        };
-        let k = ks.len() + other.len() + 1;
+    for (k, fe, here) in numbered(&fences, yag) {
         let tick = lines[fe.open].find("```").unwrap_or(0);
         if !here {
             other.push(format!("docs.{stem}#fence{k}"));
