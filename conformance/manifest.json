@@ -18151,6 +18151,23 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/generic_impl_methods.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "15"
+   ],
+   "rows": [
+    "R1227",
+    "R772"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "box1 t2\nbox1 o3\nbox1 t4|box1 t4\nt1t2 t3\nt1t2 o4\nt1t2 (t1, t2)\no5o6 t7\nby tag: o2 t3\nby other: t2 o3\nbox1 t9\nt1t2 o10\nline2 t11\ndot (t1, t2)\nint7 t12\nint8 t13\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/module_constants.yn",
    "kind": "run",
    "milestone": "M3",
@@ -18449,6 +18466,21 @@
    "flags": [],
    "expect": [],
    "stdout": "3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/derived_generic_type.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1183"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7 14\n7\n7\n",
    "exit": 0
   },
   {
@@ -25752,6 +25784,32 @@
      "m.yag"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/generic-impl-bound-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1227"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1227"
+    ],
+    "note": "a bound of an impl parameter names a trait of a sibling module: `impl[T: traits.Describe] traits.Wrapped for Pair[T]` matches an instance whose argument implements it, directly, through a bound and nested (#2320 item 4)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ]
    }
   },
   {
