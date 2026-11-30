@@ -8,15 +8,7 @@ impl Lower<'_, '_, '_> {
     /// function's failure, with E310 and E313 reported on the way.
     pub(super) fn fail_conversion(&mut self, e: &Ty, at: Span) -> Option<Vec<String>> {
         if self.sig.fail.is_none() {
-            self.err(
-                "E310",
-                at,
-                format!(
-                    "`?` passes a `{e}` failure up, but `{}` cannot fail; \
-                     declare `fail {e}` on it or handle the failure with `else`",
-                    self.item
-                ),
-            );
+            self.raise(e, at);
         }
         // `?` injects any failure into `Error` with no `From` (R432).
         let into_error = *e != Ty::Data("Error".into())
