@@ -559,7 +559,7 @@ end
 /-- Both results come from states that agree on the output, and change nothing else. -/
 def ROut (r r' : Res α) (s t : St) : Prop :=
   (∃ a o, r = .ok a { s with out := o } ∧ r' = .ok a { t with out := o }) ∨
-    (∃ e o, r = .err e { s with out := o } ∧ r' = .err e { t with out := o })
+    (∃ e o, e.weak = true ∧ r = .err e { s with out := o } ∧ r' = .err e { t with out := o })
 
 /-- An action whose result and output depend on the output alone. -/
 def OutOnly (m : M α) : Prop := ∀ s t : St, s.out = t.out → ROut (m s) (m t) s t
@@ -567,8 +567,8 @@ def OutOnly (m : M α) : Prop := ∀ s t : St, s.out = t.out → ROut (m s) (m t
 theorem OutOnly.pure (a : α) : OutOnly (Pure.pure a : M α) := fun s t h =>
   .inl ⟨a, s.out, by simp, by simp [h]⟩
 
-theorem OutOnly.throw (e : Sig) : OutOnly (MonadExcept.throw e : M α) := fun s t h =>
-  .inr ⟨e, s.out, by simp, by simp [h]⟩
+theorem OutOnly.throw (e : Sig) (he : e.weak = true) : OutOnly (MonadExcept.throw e : M α) :=
+  fun s t h => .inr ⟨e, s.out, he, by simp, by simp [h]⟩
 
 theorem OutOnly.ite {c : Prop} [Decidable c] {a b : M α} (ha : OutOnly a) (hb : OutOnly b) :
     OutOnly (if c then a else b) := by split <;> assumption
@@ -586,7 +586,7 @@ theorem intrinsic_outOnly (h : intrinsic name vs = some act) : OutOnly act := by
   all_goals (try simp only [Option.some.injEq, reduceCtorEq] at h)
   all_goals subst h
   all_goals (try dsimp only)
-  all_goals (repeat' (first | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _))
+  all_goals (repeat' (first | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl))
 
 theorem builtin_outOnly (h : builtin c vs = some act) : OutOnly act := by
   unfold builtin at h
@@ -594,7 +594,7 @@ theorem builtin_outOnly (h : builtin c vs = some act) : OutOnly act := by
   · simp only [Option.some.injEq] at h; subst h
     split
     · exact OutOnly.print _
-    · exact OutOnly.throw _
+    · exact OutOnly.throw _ rfl
   · exact intrinsic_outOnly h
 
 theorem Rel.withOut (h : Rel p ρ st G) (o : Array String) :
@@ -602,9 +602,14 @@ theorem Rel.withOut (h : Rel p ρ st G) (o : Array String) :
   ⟨rfl, h.env, h.nonul, ⟨h.inv.range, h.inv.inj, h.inv.clean⟩⟩
 
 theorem OutOnly.sim {m : M α} (hm : OutOnly m) (h : Rel p ρ st G) : Sim p ρ G (m st) (m G) := by
-  rcases hm st G h.out with ⟨a, o, h1, h2⟩ | ⟨e, o, h1, h2⟩ <;> rw [h1, h2]
+  rcases hm st G h.out with ⟨a, o, h1, h2⟩ | ⟨e, o, he, h1, h2⟩ <;> rw [h1, h2]
   · exact Sim.ok (h.withOut o) (Mono.of_env rfl rfl)
   · exact Sim.err (h.withOut o) (Mono.of_env rfl rfl)
+
+theorem OutOnly.noBec {m : M α} (hm : OutOnly m) (st : St) : ∀ g a s, m st ≠ .err (.become g a) s := by
+  intro g a s e
+  rcases hm st st rfl with ⟨a, o, h1, -⟩ | ⟨e', o, he, h1, -⟩ <;> rw [h1] at e <;> cases e
+  simp [Sig.weak] at he
 
 /-! ## Plain statements -/
 
@@ -899,5 +904,250 @@ theorem simpleStmt_bec (s : Stmt) (hc : Stmt.clean p io s = true) :
   | ret | fail => exact BecOk.uerr atomValue_uerr fun _ _ _ => BecOk.of_err fun _ _ _ e => by cases e
   | jump => exact BecOk.uerr atoms_uerr fun _ _ _ => BecOk.of_err fun _ _ _ e => by cases e
   | _ => exact BecOk.of_err fun _ _ _ e => by cases e
+
+/-! ## Calls: the caller's side -/
+
+/-- The callee's `inout` locations, by position: only for `inout` parameters, in older frames,
+holding the arguments, and distinct. -/
+structure TgtOk (f : Fn) (args : List Value) (tgt : List (Option String)) (G : St) : Prop where
+  conv : All2 (fun (q : Param) (t : Option String) => t.isSome → q.conv = .inout) f.params tgt
+  val : All2 (fun (a : Value) (t : Option String) => ∀ k, t = some k → Keyed k G.next ∧ G.env[k]? = some a)
+    args tgt
+  nodup : (tgt.filterMap id).Nodup
+
+def OutsOk (outs : List (Option Value)) (tgt : List (Option String)) (G : St) : Prop :=
+  All2 (fun o (t : Option String) => ∀ k, t = some k → ∃ w, o = some w ∧ G.env[k]? = some w) outs tgt
+
+def FailOutsOk (outs : List Value) (tgt : List (Option String)) (G : St) : Prop :=
+  All2 (fun o (t : Option String) => ∀ k, t = some k → G.env[k]? = some o) outs tgt
+
+/-- What a call does to the store: it grows, and keeps every location of the caller's frames
+but the targets. -/
+structure Step (tgt : List (Option String)) (G G' : St) : Prop where
+  next : G.next ≤ G'.next
+  grow : ∀ z : String, (G.env[z]?).isSome → (G'.env[z]?).isSome
+  keep : ∀ z : String, Keyed z G.next → some z ∉ tgt → G'.env[z]? = G.env[z]?
+  clean : Clean G'
+
+def failV (v : Value) (outs : List Value) : Value :=
+  .data "__fail" [("value", v), ("outs", .tuple outs)]
+
+/-- A call of the copy semantics (caller frame `saved`) and of the reference semantics (from
+store `G`, `inout` locations `tgt`) end the same way. -/
+def CallRel (saved : Env) (tgt : List (Option String)) (G : St) :
+    Res (Value × List (Option Value)) → Res Value → Prop
+  | .ok (v, outs) s, .ok v' G' =>
+      v' = v ∧ s.env = saved ∧ s.out = G'.out ∧ OutsOk outs tgt G' ∧ Step tgt G G'
+  | .err e s, .err e' G' => s.out = G'.out ∧
+      if e.weak then SigRel e e' else
+        ∃ v outs, e = .fail (failV v outs) ∧ e' = .fail v ∧ s.env = saved ∧
+          FailOutsOk outs tgt G' ∧ Step tgt G G'
+  | _, _ => False
+
+theorem targets_ren (hp : Good p) : ∀ (ps : List Param) (args : List Arg),
+    All2 (fun a q => a.convOk q = true) args ps → args.all (Arg.clean p) = true →
+    (ps.zip (args.map (Arg.ren p ρ))).map (fun
+      | ({ conv := .inout, .. }, .val _ (.var k)) => some k
+      | _ => none) = args.map fun a => a.inoutVar?.map ρ
+  | [], [], _, _ => rfl
+  | q :: ps, a :: args, ⟨hq, hs⟩, hc => by
+    simp only [List.all_cons, Bool.and_eq_true] at hc
+    simp only [List.map_cons, List.zip_cons_cons, targets_ren hp ps args hs hc.2, List.cons.injEq, and_true]
+    obtain ⟨cv, nm, ty, cap⟩ := q
+    cases a with
+    | cap n => cases cv <;> rfl
+    | val k b =>
+      simp only [Arg.convOk, beq_iff_eq] at hq
+      subst hq
+      cases k <;> cases b <;> simp [Arg.ren, Atom.ren, Arg.inoutVar?]
+      rename_i x
+      have hn : p.nul x = false := by simpa [Arg.clean] using hc.1
+      exact rn_of hn
+  | [], _ :: _, h, _ | _ :: _, [], h, _ => h.elim
+
+theorem targets_eq (hp : Good p) (hc : c.clean p = true) (hf : p.fns[c.callee]? = some f) :
+    targets (Call.ren p ρ c) f = c.args.map fun a => a.inoutVar?.map ρ := by
+  simp only [Call.clean, Bool.and_eq_true, hf, beq_iff_eq] at hc
+  obtain ⟨⟨hargs, -⟩, hlen, hconv⟩ := hc
+  exact targets_ren hp _ _ (All2.of_zip (f := Arg.convOk) hlen hconv) hargs
+
+theorem All2.zip_map {R : α → β → Prop} : ∀ {as : List α} {bs : List β}, All2 R as bs →
+    ∀ (g : α → γ), All2 (fun c b => ∃ a, c = g a ∧ R a b) (as.map g) bs
+  | [], [], _, _ => trivial
+  | _ :: _, _ :: _, ⟨h1, h2⟩, g => ⟨⟨_, rfl, h1⟩, All2.zip_map h2 g⟩
+  | [], _ :: _, h, _ | _ :: _, [], h, _ => h.elim
+
+theorem nodup_map_on {f : α → β} : ∀ {l : List α}, l.Nodup →
+    (∀ x ∈ l, ∀ y ∈ l, f x = f y → x = y) → (l.map f).Nodup
+  | [], _, _ => List.nodup_nil
+  | a :: l, h, hf => by
+    rw [List.nodup_cons] at h
+    rw [List.map_cons, List.nodup_cons]
+    refine ⟨fun hm => ?_, nodup_map_on h.2 fun x hx y hy => hf x (by simp [hx]) y (by simp [hy])⟩
+    obtain ⟨b, hb, e⟩ := List.mem_map.1 hm
+    exact h.1 (by rw [← hf b (by simp [hb]) a (by simp) e]; exact hb)
+
+theorem filterMap_inout (args : List Arg) :
+    (args.map fun a => a.inoutVar?.map ρ).filterMap id = (args.filterMap Arg.inoutVar?).map ρ := by
+  induction args with
+  | nil => rfl
+  | cons a as ih =>
+    simp only [List.map_cons, List.filterMap_cons, ih]
+    cases a.inoutVar? <;> rfl
+
+theorem inoutVar_clean {args : List Arg} (hc : args.all (Arg.clean p) = true) (hx : x ∈ args.filterMap Arg.inoutVar?) :
+    p.nul x = false := by
+  obtain ⟨a, ha, hx⟩ := List.mem_filterMap.1 hx
+  have := List.all_eq_true.1 hc a ha
+  cases a with
+  | cap => cases hx
+  | val k b => cases k <;> cases b <;> simp_all [Arg.inoutVar?, Arg.clean]
+
+theorem nodup_filterMap_map (hi : Inv p ρ G) (args : List Arg)
+    (hc : args.all (Arg.clean p) = true) (hn : (args.filterMap Arg.inoutVar?).Nodup) :
+    ((args.map fun a => a.inoutVar?.map ρ).filterMap id).Nodup := by
+  rw [filterMap_inout]
+  exact nodup_map_on hn fun x hx y hy e => hi.inj x y (inoutVar_clean hc hx) (inoutVar_clean hc hy) e
+
+theorem inoutVar_eq {a : Arg} (h : a.inoutVar? = some x) : a = .val .inout (.var x) := by
+  cases a with
+  | cap => cases h
+  | val k b => cases k <;> cases b <;> simp_all [Arg.inoutVar?]
+
+theorem evArg_var (hn : p.nul x = false) (h : evArg p (.val k (.var x)) st = .ok v st) :
+    st.env[x]? = some v := by
+  simp only [evArg, atomValue, bind_apply, get_apply] at h
+  revert h
+  cases st.env[x]? with
+  | some w => simp
+  | none =>
+    have : (p.shapes[x]? == some []) = false := hn
+    simp only [this]; simp [unsupported]
+
+theorem tgt_conv : ∀ {args : List Arg} {ps : List Param}, All2 (fun a q => a.convOk q = true) args ps →
+    All2 (fun (q : Param) (t : Option String) => t.isSome → q.conv = .inout) ps
+      (args.map fun a => a.inoutVar?.map ρ)
+  | [], [], _ => trivial
+  | a :: args, q :: ps, ⟨h1, h2⟩ => by
+    refine ⟨fun ht => ?_, tgt_conv h2⟩
+    cases e : a.inoutVar? with
+    | none => simp [e] at ht
+    | some x =>
+      rw [inoutVar_eq e] at h1
+      simp only [Arg.convOk, beq_iff_eq] at h1
+      exact h1.symm
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem tgt_val (hp : Good p) (h : Rel p ρ st G) : ∀ {args : List Arg} {vs : List Value},
+    All2 (fun a v => evArg p a st = .ok v st) args vs → args.all (Arg.clean p) = true →
+    All2 (fun (v : Value) (t : Option String) => ∀ k, t = some k → Keyed k G.next ∧ G.env[k]? = some v)
+      vs (args.map fun a => a.inoutVar?.map ρ)
+  | [], [], _, _ => trivial
+  | a :: args, v :: vs, ⟨h1, h2⟩, hc => by
+    simp only [List.all_cons, Bool.and_eq_true] at hc
+    refine ⟨fun k hk => ?_, tgt_val hp h h2 hc.2⟩
+    cases e : a.inoutVar? with
+    | none => simp [e] at hk
+    | some x =>
+      simp only [e, Option.map_some, Option.some.injEq] at hk
+      subst hk
+      have ha := inoutVar_eq e
+      subst ha
+      have hn : p.nul x = false := by simpa [Arg.clean] using hc.1
+      refine ⟨h.inv.range x hn, ?_⟩
+      rw [← rn_of (ρ := ρ) hn, ← h.env x]
+      exact evArg_var hn h1
+  | [], _ :: _, h, _ | _ :: _, [], h, _ => h.elim
+
+theorem tgtOk_call {c : Call} {f : Fn} (hp : Good p) (h : Rel p ρ st G) (hc : c.clean p = true)
+    (hf : p.fns[c.callee]? = some f) (he : evalArgs p c.args st = .ok vs st) :
+    TgtOk f vs (c.args.map fun a => a.inoutVar?.map ρ) G := by
+  obtain ⟨-, hall⟩ := evalArgs_inv he
+  simp only [Call.clean, Bool.and_eq_true, hf, beq_iff_eq] at hc
+  obtain ⟨⟨hargs, hex⟩, hlen, hconv⟩ := hc
+  have hcv := All2.of_zip (f := Arg.convOk) hlen hconv
+  refine ⟨?_, ?_, nodup_filterMap_map h.inv _ hargs ?_⟩
+  · exact tgt_conv hcv
+  · exact tgt_val hp h hall hargs
+  · simp only [exclusiveArgs, Bool.and_eq_true, decide_eq_true_eq] at hex; exact hex.1
+
+/-! ## Calls: writing back -/
+
+def wbStep (e : Env) (ao : Arg × Option Value) : Env :=
+  match ao.1.inoutVar?, ao.2 with
+  | some x, some v => e.insert x v
+  | _, _ => e
+
+theorem writeBack_eq : ∀ (args : List Arg) (outs : List (Option Value)) (s : St),
+    writeBack args outs s = .ok () { s with env := (args.zip outs).foldl wbStep s.env }
+  | [], _, s => rfl
+  | _ :: _, [], s => rfl
+  | a :: args, o :: outs, s => by
+    unfold writeBack
+    simp only [List.zip_cons_cons, List.forM_cons, bind_apply, List.foldl_cons]
+    have ih := writeBack_eq args outs
+    unfold writeBack at ih
+    cases a with
+    | cap n => exact ih s
+    | val k b =>
+      cases k <;> cases b <;> try exact ih s
+      cases o with
+      | none => exact ih s
+      | some v => exact ih _
+
+theorem wb_get (V : String → Option Value) : ∀ (args : List Arg) (outs : List (Option Value)) (e : Env),
+    All2 (fun a o => ∀ x, a.inoutVar? = some x → ∃ w, o = some w ∧ V x = some w) args outs →
+    (args.filterMap Arg.inoutVar?).Nodup → ∀ y,
+      ((args.zip outs).foldl wbStep e)[y]? = if y ∈ args.filterMap Arg.inoutVar? then V y else e[y]?
+  | [], [], e, _, _, y => by simp
+  | a :: args, o :: outs, e, ⟨h1, h2⟩, hn, y => by
+    simp only [List.zip_cons_cons, List.foldl_cons]
+    rw [wb_get V args outs _ h2 (by cases e : a.inoutVar? <;> simp_all [List.filterMap_cons]) y]
+    cases e1 : a.inoutVar? with
+    | none =>
+      simp only [List.filterMap_cons, e1]
+      split <;> simp [wbStep, e1]
+    | some x =>
+      obtain ⟨w, rfl, hw⟩ := h1 x e1
+      simp only [List.filterMap_cons, e1, List.nodup_cons] at hn ⊢
+      simp only [wbStep, e1, getElem?_insert_env, List.mem_cons]
+      by_cases hy : y ∈ args.filterMap Arg.inoutVar?
+      · simp [hy]
+      · by_cases hxy : x = y
+        · subst hxy; simp [hw]
+        · simp [hy, hxy, Ne.symm hxy]
+  | [], _ :: _, _, h, _, _ | _ :: _, [], _, h, _, _ => h.elim
+
+theorem mem_tgt {args : List Arg} (h : some z ∈ args.map fun a => a.inoutVar?.map ρ) :
+    ∃ x ∈ args.filterMap Arg.inoutVar?, ρ x = z := by
+  obtain ⟨a, ha, e⟩ := List.mem_map.1 h
+  cases e1 : a.inoutVar? with
+  | none => simp [e1] at e
+  | some x => simp [e1] at e; exact ⟨x, List.mem_filterMap.2 ⟨a, ha, e1⟩, e⟩
+
+theorem wb_rel (hp : Good p) (h : Rel p ρ st G) {args : List Arg} (hargs : args.all (Arg.clean p) = true)
+    (hnd : (args.filterMap Arg.inoutVar?).Nodup) (hstep : Step (args.map fun a => a.inoutVar?.map ρ) G G')
+    (hw : All2 (fun a o => ∀ x, a.inoutVar? = some x → ∃ w, o = some w ∧ G'.env[ρ x]? = some w) args outs)
+    (s : St) (hs : s.env = st.env) (ho : s.out = G'.out) :
+    Rel p ρ { s with env := (args.zip outs).foldl wbStep s.env } G' ∧ Mono p ρ G G' := by
+  have hget := wb_get (fun x => G'.env[ρ x]?) args outs s.env hw hnd
+  have hnt : ∀ y, p.nul y = false → y ∉ args.filterMap Arg.inoutVar? →
+      some (ρ y) ∉ args.map fun a => a.inoutVar?.map ρ := fun y hy hn hm => by
+    obtain ⟨x, hx, e⟩ := mem_tgt hm
+    exact hn (by rw [h.inv.inj y x hy (inoutVar_clean hargs hx) e.symm]; exact hx)
+  refine ⟨⟨ho, fun y => ?_, fun y hy => ?_, ⟨fun x hx => (h.inv.range x hx).mono hstep.next, h.inv.inj,
+    hstep.clean⟩⟩, ⟨hstep.next, hstep.grow, fun z hz hr => hstep.keep z hz fun hm => ?_⟩⟩
+  · rw [hget y]
+    split
+    · rename_i hy; rw [rn_of (inoutVar_clean hargs hy)]
+    · rename_i hy
+      rw [hs, h.env y]
+      cases hn : p.nul y
+      · rw [rn_of hn]; exact (hstep.keep _ (h.inv.range y hn) (hnt y hn hy)).symm
+      · rw [rn_nul hn, hstep.clean.nul hp hn, ← rn_nul (ρ := ρ) hn, ← h.env y, h.nonul y hn]
+  · have : y ∉ args.filterMap Arg.inoutVar? := fun hm => by rw [inoutVar_clean hargs hm] at hy; cases hy
+    rw [hget y, if_neg this, hs]; exact h.nonul y hy
+  · obtain ⟨x, hx, e⟩ := mem_tgt hm
+    exact hr x (inoutVar_clean hargs hx) e.symm
 
 end YanCore.Ref
