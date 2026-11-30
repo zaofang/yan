@@ -1,0 +1,64 @@
+-- spec: 10.4, 17.3
+-- rows: R1211
+-- note: implements(p, Tr) of a parameter is true when a bound of the parameter is Tr or reaches it through supertraits, bounds lists the written bounds only, and TraitInfo.supers lists the supertraits a trait lists in written order (RFC 0112 D1)
+-- stdout:
+-- T 1 yes yes yes yes | U 1 yes no no no | V 2 yes yes yes no
+-- Ranked: Same Shown | Top: Ranked | Same:
+
+@attribute
+shaped(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("shape_" + d.name.lower(), shape(ty))]
+    _ -> []
+
+shape(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) -> "\(describe(info.params[0])) | \(describe(info.params[1])) | \(describe(info.params[2]))"
+    _ -> "other"
+
+describe(p: Type) -> str =
+  match meta.info(p)
+    Param(info:) -> "\(info.name) \(len(info.bounds)) \(yn(meta.implements(p, Same))) \(yn(meta.implements(p, Shown))) \(yn(meta.implements(p, Ranked))) \(yn(meta.implements(p, Top)))"
+    _ -> "other"
+
+@attribute
+listed(d: DeclInfo) -> List[Decl] =
+  [meta.const_item("supers_of", "\(supers(Ranked)) | \(supers(Top)) | \(supers(Same))")]
+
+supers(t: Type) -> str =
+  match meta.info(t)
+    Trait(info:) -> info.name + ":" + names(info.supers)
+    _ -> "other"
+
+names(ts: List[Type]) -> str =
+  var out = ""
+  for t in ts
+    out = out + " " + name_of(t)
+  out
+
+name_of(t: Type) -> str =
+  match meta.info(t)
+    Trait(info:) -> info.name
+    _ -> "other"
+
+yn(b: bool) -> str = if b then "yes" else "no"
+
+trait Same
+  same(self, other: Self) -> bool
+
+trait Shown
+  text(self) -> str
+
+trait Ranked: Same + Shown
+  rank(self) -> int
+
+trait Top: Ranked
+  top(self) -> bool
+
+@shaped
+@listed
+type Trio[T: Top, U: Same, V: Ranked + Shown] = { a: T, b: U, c: V }
+
+main() uses io =
+  io.print(shape_trio)
+  io.print(supers_of)

@@ -529,6 +529,11 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1191 | a generic record or sum takes `Nat` value parameters, `n: Nat`, beside its type parameters in any order; an instance gives a `Nat` literal in that position (`Vec[3, i64]`) and instances with different `Nat` arguments are different types (RFC 0107 D2, #2023 item 16) | 10.1 |
 | R1192 | a `Nat` parameter of a record or sum is an entry of `params` in declaration order, a parameter handle whose `ParamInfo.kind` is `Nat()`, and a declaration with a value parameter is a valid attribute subject (RFC 0107 D2, #2023 item 16) | 10.4, 17.3 |
 | R1196 | `implements(T, Tr)` of `std.meta` for a non-generic type the module declares is true exactly when an `impl Tr for T` is written; any other type is unsupported at stage 0 (#2023 item 18) | 10.4, 17.3 |
+| R1207 | a trait lists its supertraits after its name and parameters, joined by `+` and kept in written order: `trait Ord: Eq + Show` in Yan and `trait Ord is Eq + Show { ... }` in Yan Core; each names a trait, E200 otherwise (RFC 0112 D1, #2023 item 18) | 3, 10.2, 15 |
+| R1208 | an impl of a trait for a type requires an impl of each of the trait's supertraits for that type, written, derived or built in; an `impl` or a `@derive` without one is E295 (RFC 0112 D1) | 10.2, 25 |
+| R1209 | a bound on a trait satisfies a bound on each trait it reaches through supertraits, E221 otherwise, and a value of the bounded parameter calls the functions of those traits (RFC 0112 D1) | 10.2 |
+| R1210 | a trait that reaches itself through its supertraits, directly or through another trait, is E296 at each trait of the cycle (RFC 0112 D1) | 10.2, 25 |
+| R1211 | `implements(p, Tr)` of `std.meta` for a parameter handle is also true when one of the parameter's bounds reaches `Tr` through supertraits; `info(p).bounds` lists the written bounds only, and `TraitInfo.supers` lists the supertraits a trait lists, in written order (RFC 0112 D1) | 10.4, 17.3 |
 
 <!-- /rows -->
 

@@ -50,12 +50,7 @@ pub(crate) fn check(g: &Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             j::ItemKind::Trait(t) => {
                 for s in g.supers.get(&t.name).into_iter().flatten() {
                     if !g.traits.contains_key(s) && !decorators::DERIVABLE.contains(&s.as_str()) {
-                        cx.err(
-                            "E200",
-                            it.span,
-                            &t.name,
-                            format!("unresolved trait `{s}`"),
-                        );
+                        cx.err("E200", it.span, &t.name, format!("unresolved trait `{s}`"));
                     } else if g.implies(s, &t.name) {
                         cx.err(
                             "E296",

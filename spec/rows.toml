@@ -2610,3 +2610,28 @@ sections = "10.4, 17.3"
 rows = "R1196"
 topic = "`implements(T, Tr)` of `std.meta` for a non-generic type the module declares is true exactly when an `impl Tr for T` is written; any other type is unsupported at stage 0 (#2023 item 18)"
 sections = "10.4, 17.3"
+
+[[entry]]
+rows = "R1207"
+topic = "a trait lists its supertraits after its name and parameters, joined by `+` and kept in written order: `trait Ord: Eq + Show` in Yan and `trait Ord is Eq + Show { ... }` in Yan Core; each names a trait, E200 otherwise (RFC 0112 D1, #2023 item 18)"
+sections = "3, 10.2, 15"
+
+[[entry]]
+rows = "R1208"
+topic = "an impl of a trait for a type requires an impl of each of the trait's supertraits for that type, written, derived or built in; an `impl` or a `@derive` without one is E295 (RFC 0112 D1)"
+sections = "10.2, 25"
+
+[[entry]]
+rows = "R1209"
+topic = "a bound on a trait satisfies a bound on each trait it reaches through supertraits, E221 otherwise, and a value of the bounded parameter calls the functions of those traits (RFC 0112 D1)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1210"
+topic = "a trait that reaches itself through its supertraits, directly or through another trait, is E296 at each trait of the cycle (RFC 0112 D1)"
+sections = "10.2, 25"
+
+[[entry]]
+rows = "R1211"
+topic = "`implements(p, Tr)` of `std.meta` for a parameter handle is also true when one of the parameter's bounds reaches `Tr` through supertraits; `info(p).bounds` lists the written bounds only, and `TraitInfo.supers` lists the supertraits a trait lists, in written order (RFC 0112 D1)"
+sections = "10.4, 17.3"

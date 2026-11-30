@@ -1,0 +1,74 @@
+-- spec: 10.2
+-- rows: R1208, R1209
+-- note: an impl of a trait is accepted when the type implements each supertrait by a written impl, a `@derive` or a built-in impl, and a parameter bounded by a trait satisfies bounds on the traits it reaches through supertraits and calls their functions (RFC 0112 D1)
+-- stdout:
+-- p3 3 yes no
+-- p12 12 no yes
+-- p5
+-- rank of q7
+-- 4
+
+trait Same
+  same(self, other: Self) -> bool
+
+trait Shown
+  text(self) -> str
+
+trait Ranked: Same + Shown
+  rank(self) -> int
+
+trait Top: Ranked
+  top(self) -> bool
+
+trait Titled: Shown
+  title(self) -> str
+  derived
+    title(self) -> str = "rank of " + self.text()
+
+trait Keyed: Eq
+  key(self) -> int
+
+type P = { v: int }
+
+impl Same for P
+  same(self, other: P) -> bool = self.v == other.v
+
+impl Shown for P
+  text(self) -> str = "p\(self.v)"
+
+impl Ranked for P
+  rank(self) -> int = self.v
+
+impl Top for P
+  top(self) -> bool = self.v > 9
+
+@derive(Titled)
+type Q = { v: int }
+
+impl Shown for Q
+  text(self) -> str = "q\(self.v)"
+
+@derive(Eq)
+type K = { v: int }
+
+impl Keyed for K
+  key(self) -> int = self.v
+
+impl Keyed for int
+  key(self) -> int = self
+
+type Box[T: Same] = { item: T }
+
+wrap[T: Top](x: T) -> Box[T] = Box(item: x)
+
+label[T: Top](x: T, y: T) -> str =
+  "\(x.text()) \(x.rank()) \(yn(x.same(y))) \(yn(x.top()))"
+
+yn(b: bool) -> str = if b then "yes" else "no"
+
+main() uses io =
+  io.print(label(P(v: 3), P(v: 3)))
+  io.print(label(P(v: 12), P(v: 3)))
+  io.print(wrap(P(v: 5)).item.text())
+  io.print(Q(v: 7).title())
+  io.print("\(K(v: 4).key())")
