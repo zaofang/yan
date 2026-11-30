@@ -1,0 +1,17 @@
+# spec: 10.1
+# rows: R1255
+# note: widen() turns a list of a newtype over int into a list[int] at no cost, where the newtype's value is visible (RFC 0134 D3)
+
+type Pos = newtype[int]
+
+
+def total(xs: list[int]) -> int:
+    t = 0
+    for x in xs:
+        t += x
+    return t
+
+
+def main() -> None:
+    ps = [Pos(1), Pos(2)]
+    print(total(widen(ps)))

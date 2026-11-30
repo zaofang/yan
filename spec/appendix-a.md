@@ -578,6 +578,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1250 | `@deny` on a method of a written impl makes the lint an error in that method only; an `@expect` on a method of a code the method, its impl or its module denies is E277, and a `@deny` of a code that is not a W8xx lint is E278 (RFC 0125 D1) | 10.2, 18.2 |
 | R1251 | `@forbid` on a method of a written impl checks that method's body by the rule it has on a function, E900 (RFC 0125 D2) | 10.2 |
 | R1252 | `@constant_time` on a method of a written impl checks that method's body by the rule it has on a function, E424 (RFC 0125 D2) | 10.2 |
+| R1253 | A refined type erases to its base: a value of `{x: T | p}` is accepted where `T` is expected, `T` enters the refinement only through the R340 check, and only the outermost refinement erases (RFC 0134 D1, #2209) | 3.5 |
+| R1254 | Every type parameter is invariant, `Fn` parameter and result types included: `list[Pos]` is not a `list[int]` (E201); no declaration-site variance (RFC 0134 D2) | 3.5, 10.1 |
+| R1255 | `widen(x)` converts a value whose type differs from the expected one only where a newtype or refined type stands for its base, at any depth, at no run-time cost; it consumes `x`, needs the newtype's `value` visible (else E201), and E201 proposes it (RFC 0134 D3) | 10.1 |
 
 <!-- /rows -->
 
