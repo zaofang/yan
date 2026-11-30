@@ -28,7 +28,7 @@ pub(crate) fn expand(m: &j::Module, cx: &mut Cx) -> R<()> {
     for it in &m.items {
         let fns = match &it.kind {
             j::ItemKind::Func(f) => vec![f],
-            j::ItemKind::Impl(i) => i.fns.iter().collect(),
+            j::ItemKind::Impl(i) => i.fns.iter().map(|(_, f)| f).collect(),
             _ => continue,
         };
         cx.site = derived::site(it, cx);
@@ -201,7 +201,7 @@ fn column(
         call: ex(j::ExprKind::Call(name(HELPER), vec![arg(iter.clone())])),
         ret: strs,
         items,
-        callee: "the sequence of this `#for`".into(),
+        callee: yan_diag::message("reflect.sequence", &[]),
         call_errors: true,
         tparams: Vec::new(),
     };
@@ -276,7 +276,7 @@ fn sequence(
         call: comp,
         ret: ints,
         items,
-        callee: "the sequence of this `#for`".into(),
+        callee: yan_diag::message("reflect.sequence", &[]),
         call_errors: false,
         tparams: Vec::new(),
     };

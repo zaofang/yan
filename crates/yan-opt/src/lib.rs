@@ -3,6 +3,7 @@
 
 mod drops;
 mod failinst;
+mod impls;
 mod joins;
 mod mono;
 mod owned;
@@ -18,6 +19,17 @@ pub enum Error {
     /// What the pass cannot specialize yet.
     Unsupported(String),
     Diag(Box<Diagnostic>),
+}
+
+/// Whether `m` has an impl for an instance of a generic type (`Pair[i64]`, or `Pair[T]` of an
+/// impl with parameters, RFC 0114). Its methods dispatch on type arguments, so a module that
+/// has one runs monomorphized on every backend.
+pub fn has_instance_impls(m: &Module) -> bool {
+    use yan_core::ast::{ItemKind, Type};
+    m.items.iter().any(|it| {
+        matches!(&it.kind, ItemKind::Impl(i)
+            if !i.tparams.is_empty() || matches!(&i.for_ty, Type::Named(n) if !n.args.is_empty()))
+    })
 }
 
 /// The passes native builds always run (R773): monomorphization, the instances of functions

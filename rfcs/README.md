@@ -1,17 +1,12 @@
 # RFCs
-
 An RFC is one batch of spec decisions: what needs one, and the pipeline, are in
 [CONTRIBUTING](../CONTRIBUTING.md#what-needs-an-rfc). Research behind an RFC is listed in
 [docs/research](../docs/research/README.md). Decisions made before 2026-11-01 have no RFC file; the
 research index links their studies and rows.
-
 ## Case with row
-
 Lead decision 2026-11-16 (#1025): the 2026-11-12 spec freeze is lifted. Every new row lands with its
 conformance case in the same PR set.
-
 ## Writing one
-
 1. Copy `0000-template.md` to `NNNN-slug.md`, with the next free number from the index below, and open
    a draft PR. If another PR takes the number first, renumber on rebase.
 2. Label each proposed decision D1, D2, and so on. Never write an R number or a diagnostic code into a
@@ -21,9 +16,7 @@ conformance case in the same PR set.
    to `spec/rows.toml`, edit the spec sections, and run `tools/rows.py render` and `check`. New codes
    take the next free code in their section 25 family.
 5. Set the status (accepted, rejected, deferred) and merge. Rejected and deferred RFCs are merged too.
-
 ## Index
-
 | RFC | Title | Status | Rows |
 | --- | --- | --- | --- |
 | [0001](0001-yan-meta.md) | Yan Meta, the third surface | accepted | R516 to R535 |
@@ -46,12 +39,12 @@ conformance case in the same PR set.
 | [0018](0018-session-protocols.md) | Session protocols | accepted | R633, R634 |
 | [0019](0019-std-system-modules.md) | std.bits, std.rand, std.env, std.log, std.proc and std.cli | accepted | R681 to R695 |
 | [0020](0020-packaging-and-ecosystem.md) | Packaging and ecosystem | accepted | R635 to R647 |
-| [0022](0022-formal-core.md) | A formal model of the core in Lean 4 | accepted (D1, D3, D4); D2 open | R680, R764, R765 |
-| [0026](0026-security-model.md) | Security model: unforgeable handlers, unconfined capabilities, agent confinement | accepted | R672 to R677 |
-| [0024](0024-learnability.md) | Learnability for Python and TypeScript developers | accepted | R655 to R664 |
-| [0027](0027-loop-invariants.md) | Inferred loop invariants for the bounds solver | accepted | R760 to R763 |
 | [0021](0021-error-messages.md) | Error messages: E545, E017 for unsupported constructs, line format, near names | accepted | R648 to R651 |
+| [0022](0022-formal-core.md) | A formal model of the core in Lean 4 | accepted (D1, D3, D4); D2 open | R680, R764, R765 |
 | [0023](0023-yan-review.md) | `yan review`, a report for agent PRs | accepted | R665 to R671 |
+| [0024](0024-learnability.md) | Learnability for Python and TypeScript developers | accepted | R655 to R664 |
+| [0026](0026-security-model.md) | Security model: unforgeable handlers, unconfined capabilities, agent confinement | accepted | R672 to R677 |
+| [0027](0027-loop-invariants.md) | Inferred loop invariants for the bounds solver | accepted | R760 to R763 |
 | [0028](0028-drops-and-yan-opt.md) | Ownership facts, drop elaboration and the `yan-opt` contract | accepted | R769 to R773 |
 | [0029](0029-yan-meta.md) | Yan Meta, the lab and canary surface | accepted | R776 to R786 |
 | [0030](0030-nested-optionals.md) | Nested optionals keep two levels | accepted | R793 to R795 |
@@ -137,7 +130,7 @@ conformance case in the same PR set.
 | [0111](0111-attributes-on-methods.md) | Attributes on a method | accepted | pending |
 | [0112](0112-supertraits.md) | Supertraits | accepted | R1210 to R1214 |
 | [0113](0113-replay-divergence-outside-a-declaring-function.md) | Replay divergence in a function that does not declare it | accepted | pending |
-| [0114](0114-impls-of-generic-types.md) | Impls of a generic type | accepted | pending |
+| [0114](0114-impls-of-generic-types.md) | Impls of a generic type | accepted | R1227 to R1231 (D5 pending) |
 | [0115](0115-written-impl-conformance.md) | A written impl against its trait: defaults and conformance | accepted | pending |
 | [0116](0116-self-as-a-type-expression.md) | `Self` as a type expression | accepted | pending |
 | [0117](0117-stage-for-over-stage0-sequences.md) | `#for` over a stage-0 sequence | accepted | pending |
@@ -145,3 +138,11 @@ conformance case in the same PR set.
 | [0119](0119-writing-a-moved-out-field.md) | Writing a field back after it was moved out | accepted | pending |
 | [0120](0120-documentation-first.md) | Documentation first: every declaration documentable, one doc index, docs on hover | accepted | pending |
 | [0121](0121-closure-capture-modes.md) | How a closure captures a `var` | accepted | pending |
+| [0123](0123-supertraits-and-bounds-of-other-modules.md) | Supertraits and bounds that name a trait of another module; supertraits with type arguments | accepted | R1241, R1242 (D1); R1262, R1263 (D2) |
+| [0124](0124-attributes-on-a-method-in-yan-agent.md) | Attributes on a method in Yan Agent | accepted | R1243 |
+| [0125](0125-scoped-and-checking-attributes-on-a-method.md) | Scoped and checking attributes on a method: `@expect`, `@deny`, `@forbid`, `@constant_time` | accepted | R1249 to R1252 |
+| [0126](0126-traits-with-parameters-and-bounds-with-arguments.md) | Traits with type parameters and bounds with type arguments | accepted | R1245 to R1248 |
+| [0136](0136-scoped-and-checking-attributes-on-a-derived-method.md) | Scoped and checking attributes on a method of a `derived` block | accepted | R1256 to R1259 |
+| [0137](0137-checking-attributes-on-a-sub.md) | Checking attributes on a `sub` of an impl | accepted | R1260, R1261 |
+| [0141](0141-nat-parameter-of-a-function-in-types.md) | A function's `Nat` parameter in its types | accepted | R1270 |
+| [0142](0142-info-of-a-std-trait.md) | `info` of a std trait handle | accepted | R1271 |

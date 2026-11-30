@@ -14,10 +14,7 @@ struct Walk {
     hits: Vec<(Span, String)>,
 }
 
-pub(crate) fn check(it: &j::Item, cx: &mut Cx) {
-    let j::ItemKind::Func(f) = &it.kind else {
-        return;
-    };
+pub(crate) fn check(f: &j::FuncDef, cx: &mut Cx) {
     let Some(body) = &f.body else { return };
     let mut w = Walk {
         tainted: HashSet::new(),
@@ -79,14 +76,20 @@ impl Walk {
         match &e.kind {
             K::Binary(op @ ("and" | "or"), a, b) => {
                 if self.secret(a) {
-                    self.hit(a.span, &format!("the short-circuit `{op}`"));
+                    self.hit(
+                        a.span,
+                        &yan_diag::message("consttime.short_circuit", &[("op", op)]),
+                    );
                 }
                 self.expr(a);
                 self.expr(b);
             }
             K::Binary(op @ ("/" | "//" | "%"), a, b) => {
                 if self.secret(e) {
-                    self.hit(e.span, &format!("the `{op}` operation"));
+                    self.hit(
+                        e.span,
+                        &yan_diag::message("consttime.operation", &[("op", op)]),
+                    );
                 }
                 self.expr(a);
                 self.expr(b);
@@ -100,7 +103,10 @@ impl Walk {
             }
             K::Cond { then, cond, els } => {
                 if self.secret(cond) {
-                    self.hit(cond.span, "a conditional expression");
+                    self.hit(
+                        cond.span,
+                        &yan_diag::message("consttime.conditional_expression", &[]),
+                    );
                 }
                 self.expr(then);
                 self.expr(cond);
@@ -180,7 +186,10 @@ impl Walk {
             }
             S::While { cond, body, .. } => self.looped(|w| {
                 if w.secret(cond) {
-                    w.hit(cond.span, "a loop condition");
+                    w.hit(
+                        cond.span,
+                        &yan_diag::message("consttime.loop_condition", &[]),
+                    );
                 }
                 w.expr(cond);
                 w.stmts(body);
@@ -189,7 +198,7 @@ impl Walk {
                 target, iter, body, ..
             } => self.looped(|w| {
                 if w.secret(iter) {
-                    w.hit(iter.span, "a loop bound");
+                    w.hit(iter.span, &yan_diag::message("consttime.loop_bound", &[]));
                     w.tainted.extend(target.iter().cloned());
                 }
                 w.expr(iter);

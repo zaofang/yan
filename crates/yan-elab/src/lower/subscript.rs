@@ -359,13 +359,21 @@ impl Lower<'_, '_, '_> {
             base,
             args,
         } = self.sub_use(used).expect("a subscript use");
+        if let E::Index(b, _) = &used.kind
+            && let Some(t) = self.ty_of_local(b)
+            && self.g.deprecated.contains(&format!("{t}.at"))
+        {
+            let (item, name) = (self.item.clone(), format!("{t}.at"));
+            let msg = yan_diag::message("W815", &[("name", &name)]);
+            self.cx.warn("W815", used.span, &item, msg);
+        }
         let n = self.g.sub_n.get() + 1;
         if n > 4096 {
-            return unsupported("a recursive subscript");
+            return unsupported(yan_diag::message("E017.recursive_subscript", &[]));
         }
         self.g.sub_n.set(n);
         let Some(body) = &at.body else {
-            return unsupported("a subscript without a body");
+            return unsupported(yan_diag::message("E017.subscript_without_body", &[]));
         };
         let params: Vec<(&str, bool)> = at
             .params
@@ -378,7 +386,7 @@ impl Lower<'_, '_, '_> {
             })
             .collect();
         let Some((&(selfp, _), keyps)) = params.split_first() else {
-            return unsupported("a subscript without `self`");
+            return unsupported(yan_diag::message("E017.subscript_without_self", &[]));
         };
         // Positional arguments fill the parameters after `self` in order; keywords name one.
         let mut slots: Vec<Option<(&j::Expr, bool)>> = vec![None; keyps.len()];
@@ -388,7 +396,7 @@ impl Lower<'_, '_, '_> {
             let (x, by_ref) = match &a.kind {
                 j::ArgKind::Expr(x) => (x, false),
                 j::ArgKind::Ref(x) => (x, true),
-                _ => return unsupported("a `become` argument to a subscript"),
+                _ => return unsupported(yan_diag::message("E017.become_argument_subscript", &[])),
             };
             let i = match &a.name {
                 Some(n) => keyps.iter().position(|(k, _)| k == n),
@@ -515,7 +523,7 @@ impl Lower<'_, '_, '_> {
         }
         if matches!(s.kind, K::Bind { .. }) && !stmts.iter().any(|x| matches!(x.kind, K::Yield(_)))
         {
-            return unsupported("a subscript yielding in a branch, read into a new name");
+            return unsupported(yan_diag::message("E017.subscript_yielding_branch", &[]));
         }
         let proto = s.clone();
         let item = self.item.clone();

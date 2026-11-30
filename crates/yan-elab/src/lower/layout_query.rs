@@ -41,20 +41,22 @@ impl Lower<'_, '_, '_> {
         let l = match fixed(&|n| self.g.decl(n), Target::host(), &t) {
             Ok(l) => l,
             Err(NoLayout::Default) if self.cx.ffi || self.cx.std => {
-                return unsupported(format!(
-                    "the layout of `{text}`, a type of default layout (byte layout L2)"
+                return unsupported(yan_diag::message(
+                    "E017.layout_type_default",
+                    &[("text", &text.to_string())],
                 ));
             }
             Err(NoLayout::Default) => {
-                let msg = format!(
-                    "`{text}` has default layout, which only an ffi module or std may observe; \
-                     give it `@layout(ordered)` or `@layout(c)`"
-                );
+                let msg = yan_diag::message("E914", &[("text", &text.to_string())]);
                 self.err("E914", span, msg);
                 return Ok(Some(err));
             }
             Err(NoLayout::None) => {
-                self.err("E915", span, format!("`{text}` has no layout to ask for"));
+                self.err(
+                    "E915",
+                    span,
+                    yan_diag::message("E915", &[("text", &text.to_string())]),
+                );
                 return Ok(Some(err));
             }
         };
@@ -69,7 +71,10 @@ impl Lower<'_, '_, '_> {
                     _ => Vec::new(),
                 };
                 let Some(k) = names.iter().position(|n| *n == name) else {
-                    let msg = format!("`{text}` has no field `{name}`");
+                    let msg = yan_diag::message(
+                        "layout_query.field",
+                        &[("text", &text.to_string()), ("name", &name.to_string())],
+                    );
                     self.err_near("E203", fspan, msg, &name, names.iter().map(String::as_str));
                     return Ok(Some(err));
                 };
@@ -105,10 +110,14 @@ impl Lower<'_, '_, '_> {
         if let Ok(l) = fixed(&|n| self.g.decl(n), Target::host(), &ft.ty.core())
             && l.align > packed
         {
-            let msg = format!(
-                "`{r}.{f}` needs alignment {} but `packed({packed})` places it at {packed}; \
-                 copy it out, update the copy and store it back",
-                l.align
+            let msg = yan_diag::message(
+                "E917",
+                &[
+                    ("r", &r.to_string()),
+                    ("f", &f.to_string()),
+                    ("align", &l.align.to_string()),
+                    ("packed", &packed.to_string()),
+                ],
             );
             self.err("E917", at, msg);
         }

@@ -40,7 +40,7 @@ impl Lower<'_, '_, '_> {
         // A message crosses to the actor's task, so every argument is Send (6.4).
         for (p, a) in sig.params.iter().skip(1).zip(args) {
             if !yan_core::auto_traits::auto_traits(&|n| self.g.decl(n), &p.ty.core()).send {
-                self.err("E415", a.span, super::call_expr::NOT_SEND.into());
+                self.err("E415", a.span, yan_diag::message("E415.not_send", &[]));
             }
         }
         if kind == "SendOnly"
@@ -151,7 +151,10 @@ impl Lower<'_, '_, '_> {
                             out
                         }
                         (Some(_), _) => {
-                            return unsupported("a fallible handler call that is not a plain call");
+                            return unsupported(yan_diag::message(
+                                "E017.fallible_handler_call",
+                                &[],
+                            ));
                         }
                         (None, r) => {
                             let mut v = l.tmp(&t, r, at);
@@ -449,7 +452,7 @@ impl Lower<'_, '_, '_> {
             .cloned();
         match sig {
             None => {
-                return unsupported("`actor.send` of a name that is not a handler of the state");
+                return unsupported(yan_diag::message("E017.actor_send_name", &[]));
             }
             Some(s) if s.ret != Ty::Unit || s.fail.is_some() => {
                 let what = match (&s.ret, &s.fail) {
@@ -466,10 +469,7 @@ impl Lower<'_, '_, '_> {
             // R397 runs a message under its supervisor's capabilities, which no actor holds yet;
             // the sender's would escape in the message (E306).
             Some(s) if !s.caps.is_empty() => {
-                return unsupported(
-                    "`actor.send` of a handler with `uses`, before actors hold their \
-                     supervisor's capabilities (R397)",
-                );
+                return unsupported(yan_diag::message("E017.actor_send_handler", &[]));
             }
             Some(_) => {}
         }
@@ -501,7 +501,7 @@ impl Lower<'_, '_, '_> {
         let mut tys = Vec::with_capacity(args.len());
         for a in args {
             let j::ArgKind::Expr(e) = &a.kind else {
-                return unsupported("a reference argument to `actor.send`");
+                return unsupported(yan_diag::message("E017.reference_argument_actor", &[]));
             };
             let (v, t) = self.atom(e, None)?;
             let n = self.fresh("m");
@@ -652,12 +652,12 @@ impl Lower<'_, '_, '_> {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         };
         if sig.fail.is_some() {
-            return unsupported("a `ChildSpec` start function with a fail type");
+            return unsupported(yan_diag::message("E017.childspec_start_function", &[]));
         }
         // R958 gives a start the capabilities of the scope that binds the supervisor, which no
         // actor holds yet; the starter's would escape in the child.
         if !sig.caps.is_empty() {
-            return unsupported("a `ChildSpec` start function with `uses`");
+            return unsupported(yan_diag::message("E017.childspec_start_function_2", &[]));
         }
         let name = |n: String, span: Span| j::Expr {
             kind: j::ExprKind::Name(n),

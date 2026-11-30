@@ -84,7 +84,7 @@ fn scalar(t: &y::Type) -> Result<Scalar, String> {
     Err(format!("extern type `{}`", yan_core::type_text(t)))
 }
 
-/// The callable externs of `m` by name, or why one cannot be called yet.
+/// The callable externs of `m` by name, or why one cannot be called yet on either backend.
 pub fn collect(m: &y::Module) -> HashMap<String, Result<ExternFn, String>> {
     let mut out = HashMap::new();
     for it in &m.items {
@@ -103,11 +103,7 @@ pub fn collect(m: &y::Module) -> HashMap<String, Result<ExternFn, String>> {
                 continue;
             };
             let symbol = name.rsplit('.').next().unwrap_or(name);
-            out.insert(
-                name.clone(),
-                signature(x, symbol, params, *variadic, ret)
-                    .map_err(|m| format!("{m} in native code")),
-            );
+            out.insert(name.clone(), signature(x, symbol, params, *variadic, ret));
         }
     }
     out

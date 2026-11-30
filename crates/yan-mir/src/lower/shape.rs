@@ -448,18 +448,12 @@ impl Types<'_> {
                     ("SortedSet", [y::TArg::Type(t)]) => {
                         return Ok(super::sorted::sorted_set(self.shape_in(t, stack)?));
                     }
-                    ("Option", [y::TArg::Type(t)]) => {
-                        let t = self.shape_in(t, stack)?;
-                        return Ok(Shape::Sum(
-                            "Option".into(),
-                            vec![
-                                ("Some".into(), vec![("value".into(), t)]),
-                                ("None".into(), vec![]),
-                            ],
-                        ));
-                    }
-                    ("Result", [y::TArg::Type(t), y::TArg::Type(e)]) => {
-                        return Ok(result(self.shape_in(t, stack)?, self.shape_in(e, stack)?));
+                    (_, [_, ..]) if is_prelude_sum(name, n.args.len()) => {
+                        let args = n.args.iter().map(|a| match a {
+                            y::TArg::Type(t) => self.shape_in(t, stack),
+                            _ => unsupported(format!("type `{name}[..]` with a value argument")),
+                        });
+                        return Ok(prelude_sum(name, &args.collect::<R<Vec<_>>>()?));
                     }
                     ("Sender" | "Receiver", [y::TArg::Type(e)]) => {
                         let sender = name == "Sender";
@@ -571,6 +565,7 @@ impl Types<'_> {
                     })
                     .collect::<R<_>>()?,
             )),
+            y::Type::Dyn(_) => unsupported("`dyn` values on the native backends (#1244)"),
             _ => unsupported("a compound type"),
         }
     }
@@ -643,12 +638,47 @@ pub(super) fn failure_union(names: &[&str]) -> Shape {
     )
 }
 
+pub(super) fn option(t: Shape) -> Shape {
+    prelude_sum("Option", &[t])
+}
+
 pub(super) fn result(ok: Shape, err: Shape) -> Shape {
-    Shape::Sum(
-        "Result".into(),
-        vec![
-            ("Ok".into(), vec![("value".into(), ok)]),
-            ("Err".into(), vec![("error".into(), err)]),
-        ],
-    )
+    prelude_sum("Result", &[ok, err])
+}
+
+fn prelude_decl(name: &str) -> Option<&'static y::Sum> {
+    yan_core::prelude::items()
+        .iter()
+        .find_map(|it| match &it.kind {
+            y::ItemKind::Sum(s) if s.path == [name] => Some(s),
+            _ => None,
+        })
+}
+
+/// Whether `name` with `arity` type arguments is a sum the `yan-core` prelude declares.
+fn is_prelude_sum(name: &str, arity: usize) -> bool {
+    prelude_decl(name).is_some_and(|s| s.tparams.len() == arity)
+}
+
+/// The instance of the `yan-core` prelude sum `name` at the shapes `args`. Its shape keeps the
+/// sum's own name: prelude names are unique, and lowering builds these instances from shapes,
+/// which have no type text to name an instance by (decided 2026-11-30 on #1260).
+fn prelude_sum(name: &str, args: &[Shape]) -> Shape {
+    let s = prelude_decl(name).expect("a prelude sum");
+    let arg = |t: &y::Type| match t {
+        y::Type::Named(n) if n.path.len() == 1 && n.args.is_empty() => s
+            .tparams
+            .iter()
+            .position(|p| p.name == n.path[0])
+            .map(|i| args[i].clone()),
+        _ => None,
+    };
+    let variants = s.variants.iter().map(|v| {
+        let fs = v.fields.iter().flatten().map(|f| {
+            let t = arg(&f.ty).expect("a prelude field is a type parameter");
+            (f.name.clone(), t)
+        });
+        (v.name.clone(), fs.collect())
+    });
+    Shape::Sum(name.into(), variants.collect())
 }

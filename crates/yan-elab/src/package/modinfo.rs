@@ -189,34 +189,43 @@ impl Linker<'_> {
     ) -> Result<Option<Listed>, String> {
         let name = it.kind.name();
         let refuse = |what: &str| {
-            Err(format!(
-                "`meta.info` of module `{module}`, which declares {what} `{name}`"
+            Err(yan_diag::message(
+                "modinfo.meta_info_module",
+                &[("module", module), ("what", what), ("name", name)],
             ))
         };
         let built = |s: crate::R<Option<j::Expr>>| match s {
             Ok(Some(s)) => Ok(s),
             Ok(None) => unreachable!("a listed kind has a subject"),
-            Err(u) => Err(format!(
-                "`meta.info` of module `{module}`, for `{name}`: {}",
-                u.what
+            Err(u) => Err(yan_diag::message(
+                "modinfo.meta_info_module_2",
+                &[
+                    ("module", module),
+                    ("name", name),
+                    ("what", &u.what.to_string()),
+                ],
             )),
         };
         let mut listed = match &it.kind {
-            j::ItemKind::Func(f) if !f.tparams.is_empty() => return refuse("the generic function"),
+            j::ItemKind::Func(f) if !f.tparams.is_empty() => {
+                return refuse(&yan_diag::message("modinfo.generic_function", &[]));
+            }
             j::ItemKind::Func(_) => Listed::Item(built(subject(it, span))?),
             j::ItemKind::Record(r) if !r.tparams.is_empty() => {
-                return refuse("the generic record");
+                return refuse(&yan_diag::message("modinfo.generic_record", &[]));
             }
             j::ItemKind::Record(_) => Listed::Item(built(subject(it, span))?),
             j::ItemKind::Type(t) => match &t.rhs {
-                _ if !t.tparams.is_empty() => return refuse("the generic type"),
+                _ if !t.tparams.is_empty() => {
+                    return refuse(&yan_diag::message("modinfo.generic_type", &[]));
+                }
                 j::TypeRhs::Sum(_) | j::TypeRhs::Newtype(_) => {
                     Listed::Item(built(subject(it, span))?)
                 }
                 // `type M = f(T)` declares the type the function reifies, which no handle
                 // written before the reifier ran can name.
                 j::TypeRhs::Alias(ts) if matches!(ts.as_slice(), [j::Type::Call { .. }]) => {
-                    return refuse("the reified type");
+                    return refuse(&yan_diag::message("modinfo.reified_type", &[]));
                 }
                 j::TypeRhs::Alias(ts) => match ts.as_slice() {
                     [t] => Listed::Alias(variant(
@@ -225,18 +234,24 @@ impl Linker<'_> {
                         vec![field("ty", built(type_expr(t, span).map(Some))?)],
                         span,
                     )),
-                    _ => return refuse("the union alias"),
+                    _ => return refuse(&yan_diag::message("modinfo.union_alias", &[])),
                 },
-                j::TypeRhs::Caps(_) => return refuse("the capability set"),
+                j::TypeRhs::Caps(_) => {
+                    return refuse(&yan_diag::message("modinfo.capability_set", &[]));
+                }
             },
-            j::ItemKind::Trait(t) if !t.tparams.is_empty() => return refuse("the generic trait"),
+            j::ItemKind::Trait(t) if !t.tparams.is_empty() => {
+                return refuse(&yan_diag::message("modinfo.generic_trait", &[]));
+            }
             // The linker copies no trait of another module.
             j::ItemKind::Trait(_) if module != self.env.this => return refuse("the trait"),
             j::ItemKind::Trait(_) => Listed::Item(built(subject(it, span))?),
             j::ItemKind::Const { ty, .. } => {
                 Listed::Item(built(const_subject(ty, span).map(Some))?)
             }
-            j::ItemKind::Extern(_) => return refuse("the extern block"),
+            j::ItemKind::Extern(_) => {
+                return refuse(&yan_diag::message("modinfo.extern_block", &[]));
+            }
             j::ItemKind::Lemma(_)
             | j::ItemKind::Sub(_)
             | j::ItemKind::Verbatim(_)
@@ -303,8 +318,9 @@ impl Linker<'_> {
         let from = self.home(&self.at.clone().unwrap_or_else(|| self.env.this.clone()));
         let decl = self.home(module);
         let Some((items, reexports)) = self.items_of(module) else {
-            return Err(format!(
-                "`meta.info` of module `{module}`, which has no source"
+            return Err(yan_diag::message(
+                "modinfo.meta_info_module_3",
+                &[("module", module)],
             ));
         };
         // The declarations that carry an application of an attribute function (RFC 0105 D4).

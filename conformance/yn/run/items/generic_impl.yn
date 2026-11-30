@@ -1,0 +1,57 @@
+-- spec: 10.2, 15
+-- rows: R1227, R1228, R1230, R1231
+-- note: an impl declares its type parameters with their bounds and ranges over the instances its for-type matches; a call on an instance, a call through a bound, a nested instance and a receiver bound by a pattern each reach the impl instantiated at that type; two impls whose for-types share a head and do not unify are both legal, and each instance selects the one that matches it (RFC 0114 D1 to D4)
+-- stdout:
+-- (t1, t2)
+-- (t3, t4)
+-- ((t1, t2), (t5, t6))
+-- ((t1, t2), (t5, t6))
+-- none
+-- by tag: t1 o2
+-- by other: by tag: t3 o4
+
+trait Shown
+  text(self) -> str
+
+type Tag = { n: int }
+
+type Other = { n: int }
+
+type Pair[T] = { a: T, b: T }
+
+type Keyed[K, V] = { key: K, value: V }
+
+impl Shown for Tag
+  text(self) -> str = "t\(self.n)"
+
+impl Shown for Other
+  text(self) -> str = "o\(self.n)"
+
+impl[T: Shown] Shown for Pair[T]
+  text(self) -> str = "(" + self.a.text() + ", " + self.b.text() + ")"
+
+impl[V: Shown] Shown for Keyed[Tag, V]
+  text(self) -> str = "by tag: " + self.key.text() + " " + self.value.text()
+
+impl[V: Shown] Shown for Keyed[Other, V]
+  text(self) -> str = "by other: " + self.value.text()
+
+show[U: Shown](x: U) -> str = x.text()
+
+first[T: Shown](o: Option[Pair[T]]) -> str =
+  match o
+    Some(p) -> p.text()
+    None -> "none"
+
+main() uses io =
+  let p = Pair(a: Tag(n: 1), b: Tag(n: 2))
+  io.print(p.text())
+  io.print(show(Pair(a: Tag(n: 3), b: Tag(n: 4))))
+  let r = Pair(a: p, b: Pair(a: Tag(n: 5), b: Tag(n: 6)))
+  io.print(r.text())
+  let some: Option[Pair[Pair[Tag]]] = Some(r)
+  io.print(first(some))
+  let none: Option[Pair[Tag]] = None
+  io.print(first(none))
+  io.print(Keyed(key: Tag(n: 1), value: Other(n: 2)).text())
+  io.print(show(Keyed(key: Other(n: 1), value: Keyed(key: Tag(n: 3), value: Other(n: 4)))))

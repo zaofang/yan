@@ -406,7 +406,9 @@ function scheduleHover() {
     const [line, col] = caret();
     const r = await viewer.ask("hover", `${surface}:${line}:${col}`, src.value);
     const h = r.ok;
-    $("#hover").innerHTML = h ? `<b>${esc(h.text)}</b>` : `${line}:${col}`;
+    // The status line shows one line: a Markdown hover's first line inside its signature fence.
+    const text = h && (h.markdown ? h.text.split("\n")[1] : h.text);
+    $("#hover").innerHTML = h ? `<b>${esc(text)}</b>` : `${line}:${col}`;
   }, 180);
 }
 

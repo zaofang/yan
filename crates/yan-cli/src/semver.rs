@@ -204,15 +204,18 @@ fn func(old: &FuncDef, new: &FuncDef, possible: &mut Vec<String>) -> (Bump, Stri
         && np[..op.len()] == op[..]
         && np[op.len()..].iter().all(|(_, default)| *default);
     if op != np && !extended {
-        return (Bump::Major, "parameters changed".into());
+        return (
+            Bump::Major,
+            yan_diag::message("semver.parameters_changed", &[]),
+        );
     }
     let (or, nr) = (ret(old), ret(new));
     if or.0 != nr.0 || or.2 != nr.2 {
-        return (Bump::Major, "return type changed".into());
+        return (Bump::Major, yan_diag::message("semver.return_changed", &[]));
     }
     let mut bump = if op != np { Bump::Minor } else { Bump::None };
     let mut why = if op != np {
-        "parameter with default added".to_owned()
+        yan_diag::message("semver.parameter_default_added", &[])
     } else {
         String::new()
     };
@@ -223,34 +226,50 @@ fn func(old: &FuncDef, new: &FuncDef, possible: &mut Vec<String>) -> (Bump, Stri
         }
     };
     if !subset(&nr.1, &or.1) {
-        raise(Bump::Major, "`fail` grew");
+        raise(Bump::Major, &yan_diag::message("semver.fail_grew", &[]));
     } else if nr.1.len() < or.1.len() {
-        raise(Bump::Minor, "`fail` shrank");
+        raise(Bump::Minor, &yan_diag::message("semver.fail_shrank", &[]));
     }
     let (oc, nc) = (caps(old), caps(new));
     if !subset(&nc, &oc) {
-        raise(Bump::Major, "capability added to `uses`");
+        raise(
+            Bump::Major,
+            &yan_diag::message("semver.capability_added", &[]),
+        );
     } else if nc.len() < oc.len() {
-        raise(Bump::Minor, "capability removed from `uses`");
+        raise(
+            Bump::Minor,
+            &yan_diag::message("semver.capability_removed", &[]),
+        );
     }
     let (ok, nk) = (contracts(old), contracts(new));
     match stronger(&ok.pre, &nk.pre) {
-        Some(true) => raise(Bump::Major, "`pre` strengthened"),
-        Some(false) if ok.pre != nk.pre => raise(Bump::Minor, "`pre` weakened"),
-        None => possible.push("`pre` changed".into()),
+        Some(true) => raise(
+            Bump::Major,
+            &yan_diag::message("semver.pre_strengthened", &[]),
+        ),
+        Some(false) if ok.pre != nk.pre => {
+            raise(Bump::Minor, &yan_diag::message("semver.pre_weakened", &[]))
+        }
+        None => possible.push(yan_diag::message("W014.pre_changed", &[])),
         Some(false) => {}
     }
     // `post` is the dual: a stronger post only helps callers.
     match stronger(&ok.post, &nk.post) {
-        Some(true) => raise(Bump::Minor, "`post` strengthened"),
-        Some(false) if ok.post != nk.post => raise(Bump::Major, "`post` weakened"),
-        None => possible.push("`post` changed".into()),
+        Some(true) => raise(
+            Bump::Minor,
+            &yan_diag::message("semver.post_strengthened", &[]),
+        ),
+        Some(false) if ok.post != nk.post => {
+            raise(Bump::Major, &yan_diag::message("semver.post_weakened", &[]))
+        }
+        None => possible.push(yan_diag::message("W014.post_changed", &[])),
         Some(false) => {}
     }
     if !subset(&ok.ex, &nk.ex) {
-        raise(Bump::Major, "`ex` result changed");
+        raise(Bump::Major, &yan_diag::message("semver.ex_changed", &[]));
     } else if nk.ex.len() > ok.ex.len() {
-        raise(Bump::Minor, "`ex` added");
+        raise(Bump::Minor, &yan_diag::message("semver.ex_added", &[]));
     }
     (bump, why)
 }
@@ -288,11 +307,14 @@ fn item(old: &Item, new: &Item, possible: &mut Vec<String>) -> (Bump, String) {
             match grown(&fields(&public(&a.fields)), &fields(&public(&b.fields))) {
                 _ if !hidden(&a.fields) && hidden(&b.fields) => (
                     Bump::Major,
-                    "record gained its first field that is not `pub`: a dependent can no longer write its literal".into(),
+                    yan_diag::message("semver.record_hidden_field", &[]),
                 ),
                 Some([]) => (Bump::None, String::new()),
-                Some(_) => (grow, "record field added".into()),
-                None => (Bump::Major, "record fields changed".into()),
+                Some(_) => (grow, yan_diag::message("semver.record_field_added", &[])),
+                None => (
+                    Bump::Major,
+                    yan_diag::message("semver.record_fields_changed", &[]),
+                ),
             }
         }
         (ItemKind::Type(a), ItemKind::Type(b)) => match (&a.rhs, &b.rhs) {
@@ -307,12 +329,15 @@ fn item(old: &Item, new: &Item, possible: &mut Vec<String>) -> (Bump, String) {
                 };
                 match grown(&flat(x), &flat(y)) {
                     Some([]) => (Bump::None, String::new()),
-                    Some(_) => (grow, "sum variant added".into()),
-                    None => (Bump::Major, "sum variants changed".into()),
+                    Some(_) => (grow, yan_diag::message("semver.variant_added", &[])),
+                    None => (
+                        Bump::Major,
+                        yan_diag::message("semver.variants_changed", &[]),
+                    ),
                 }
             }
             (x, y) if format!("{x:?}") == format!("{y:?}") => (Bump::None, String::new()),
-            _ => (Bump::Major, "type definition changed".into()),
+            _ => (Bump::Major, yan_diag::message("semver.type_changed", &[])),
         },
         (ItemKind::Trait(a), ItemKind::Trait(b)) => {
             let sig = |t: &yan_hir::Trait| -> BTreeMap<String, (String, bool)> {
@@ -330,17 +355,20 @@ fn item(old: &Item, new: &Item, possible: &mut Vec<String>) -> (Bump, String) {
             let mut why = String::new();
             for (name, (s, default)) in &ns {
                 let (b, w) = match os.get(name) {
-                    None if *default => (Bump::Minor, "trait method with default added"),
-                    None => (Bump::Major, "trait method without default added"),
-                    Some((o, _)) if o != s => (Bump::Major, "trait method signature changed"),
+                    None if *default => (Bump::Minor, "semver.trait_default_added"),
+                    None => (Bump::Major, "semver.trait_method_added"),
+                    Some((o, _)) if o != s => (Bump::Major, "semver.trait_signature_changed"),
                     Some(_) => continue,
                 };
                 if b > bump {
-                    (bump, why) = (b, format!("{w}: `{name}`"));
+                    (bump, why) = (b, format!("{}: `{name}`", yan_diag::message(w, &[])));
                 }
             }
             if os.keys().any(|k| !ns.contains_key(k)) {
-                (bump, why) = (Bump::Major, "trait method removed".into());
+                (bump, why) = (
+                    Bump::Major,
+                    yan_diag::message("semver.trait_method_removed", &[]),
+                );
             }
             (bump, why)
         }
@@ -348,16 +376,16 @@ fn item(old: &Item, new: &Item, possible: &mut Vec<String>) -> (Bump, String) {
             if print_type(a) == print_type(b) {
                 (Bump::None, String::new())
             } else {
-                (Bump::Major, "constant type changed".into())
+                (Bump::Major, yan_diag::message("semver.const_changed", &[]))
             }
         }
-        _ => (Bump::Major, "kind of item changed".into()),
+        _ => (Bump::Major, yan_diag::message("semver.kind_changed", &[])),
     };
     if bump == Bump::None
         && !has(&old.decorators, "deprecated")
         && has(&new.decorators, "deprecated")
     {
-        return (Bump::Minor, "item deprecated".into());
+        return (Bump::Minor, yan_diag::message("semver.deprecated", &[]));
     }
     (bump, why)
 }
@@ -379,7 +407,7 @@ pub fn compare(base: &Path, new: &Path) -> Result<Report, String> {
     };
     for (name, o) in &old {
         match cur.get(name) {
-            None => note(name, Bump::Major, "item removed or renamed".into()),
+            None => note(name, Bump::Major, yan_diag::message("semver.removed", &[])),
             Some(n) => {
                 let mut possible = Vec::new();
                 let (bump, why) = item(o, n, &mut possible);
@@ -391,7 +419,7 @@ pub fn compare(base: &Path, new: &Path) -> Result<Report, String> {
         }
     }
     for name in cur.keys().filter(|k| !old.contains_key(*k)) {
-        note(name, Bump::Minor, "item added".into());
+        note(name, Bump::Minor, yan_diag::message("semver.added", &[]));
     }
     // Public items are the only ones compared; a private-only change is still a patch.
     if report.bump == Bump::None && sources_differ(base, new)? {
@@ -427,9 +455,9 @@ fn parts(v: &str) -> Option<[u64; 3]> {
 
 /// The bump from `base` to `new`; in 0.y.z, y is the major (19.1).
 pub fn declared(base: &str, new: &str) -> Result<Bump, String> {
-    let (b, n) = parts(base)
-        .zip(parts(new))
-        .ok_or_else(|| format!("`{base}` or `{new}` is not a version"))?;
+    let (b, n) = parts(base).zip(parts(new)).ok_or_else(|| {
+        yan_diag::message("semver.not_a_version", &[("base", base), ("new", new)])
+    })?;
     let lead = usize::from(b[0] == 0 && n[0] == 0);
     Ok(match (0..3).find(|&i| b[i] != n[i]) {
         Some(i) if i <= lead => Bump::Major,

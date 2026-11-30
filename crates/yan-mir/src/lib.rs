@@ -715,9 +715,10 @@ pub enum RtFn {
     EnvFree,
     /// `() -> Ptr`: an empty arena.
     ArenaNew,
-    /// `(Ptr arena, words) -> Ptr` to that many zeroed words, owned by the arena.
+    /// `(Ptr arena, words, Ptr drop) -> Ptr` to that many zeroed words, owned by the arena. `drop`
+    /// is a `Drop` thunk for the slot's value, or 0 when it holds no heap blocks.
     ArenaAlloc,
-    /// `(Ptr arena)`: free the arena and every slot it handed out.
+    /// `(Ptr arena)`: drop each slot's value with its thunk, then free the slots and the arena.
     ArenaFree,
     /// `(cap, words) -> Ptr`: a channel of `words`-slot elements, shared by both ends.
     ChanNew,
@@ -881,14 +882,25 @@ pub enum RtFn {
 
 impl RtFn {
     /// Whether a call may run on a pool worker (`pool`): it touches no thread-local state that
-    /// a worker would not share with its forking thread, no handler and no I/O. A list of what
-    /// is safe, so a new `RtFn` is refused until it is audited (RFC 0086 D4).
+    /// a worker would not share with its forking thread, no handler and no I/O but `print` and
+    /// `eprint`, which the pool holds for the join (`yan-rt/src/pool.rs`). The hook calls around
+    /// a recorded operation are safe because the pool does not start while a recorder or
+    /// `replay` is on, so they take the live path, which keeps its state on the worker's thread.
+    /// A list of what is safe, so a new `RtFn` is refused until it is audited (RFC 0086 D4).
     pub fn pool_safe(self) -> bool {
         use RtFn::*;
         matches!(
             self,
             Concat
                 | Print
+                | Eprint
+                | HookArg
+                | HookBegin
+                | HookEnd
+                | HookEndF
+                | HookOut
+                | HookOutF
+                | ReplayDiv
                 | RandSeeded
                 | RandSplit
                 | RandNext

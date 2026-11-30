@@ -187,9 +187,10 @@ pub(crate) fn type_expr(t: &j::Type, span: Span) -> R<j::Expr> {
                 match a {
                     j::TArg::Type(t) => xs.push(type_expr(t, span)?),
                     _ => {
-                        return unsupported(
-                            "an attribute function on a function with a parameter of this type",
-                        );
+                        return unsupported(yan_diag::message(
+                            "E017.attribute_function_function",
+                            &[],
+                        ));
                     }
                 }
             }
@@ -213,12 +214,12 @@ pub(crate) fn type_expr(t: &j::Type, span: Span) -> R<j::Expr> {
             ))
         }
         j::Type::None => Ok(expr(j::ExprKind::Name("unit".into()), span)),
-        _ => unsupported("an attribute function on a function with a parameter of this type"),
+        _ => unsupported(yan_diag::message("E017.attribute_function_function", &[])),
     }
 }
 
 /// The type parameters a type declaration's `Subject` is written over.
-fn tparams(it: &j::Item) -> &[j::TParam] {
+pub(crate) fn tparams(it: &j::Item) -> &[j::TParam] {
     match &it.kind {
         j::ItemKind::Record(r) => &r.tparams,
         j::ItemKind::Type(t) => &t.tparams,
@@ -275,7 +276,7 @@ pub(crate) fn subject(it: &j::Item, span: Span) -> R<Option<j::Expr>> {
         j::ItemKind::Trait(t) => ty(&t.name, &t.tparams),
         j::ItemKind::Func(f) => {
             if !f.tparams.is_empty() {
-                return unsupported("an attribute function on a generic declaration");
+                return unsupported(yan_diag::message("E017.attribute_function_generic", &[]));
             }
             let mut params = Vec::new();
             for p in &f.params {
@@ -284,7 +285,10 @@ pub(crate) fn subject(it: &j::Item, span: Span) -> R<Option<j::Expr>> {
                     // `/` marks the parameters before it; it is not one.
                     j::Param::Slash => {}
                     j::Param::Pack { .. } => {
-                        return unsupported("an attribute function on a function with a pack");
+                        return unsupported(yan_diag::message(
+                            "E017.attribute_function_function_2",
+                            &[],
+                        ));
                     }
                 }
             }
@@ -362,7 +366,9 @@ fn value_expr(v: &y::ConstVal, span: Span) -> R<j::Expr> {
                 }
             }
         }
-        C::Lit(L::Unit) | C::Call(..) => return unsupported("a `const_item` value of this form"),
+        C::Lit(L::Unit) | C::Call(..) => {
+            return unsupported(yan_diag::message("E017.const_item_value", &[]));
+        }
     })
 }
 
@@ -476,7 +482,7 @@ fn check(
     };
     for d in decls {
         match d {
-            DeclOut::Forged => e266(cx, "returned a `Decl` that `std.meta` did not build".into()),
+            DeclOut::Forged => e266(cx, yan_diag::message("attrfn.returned_decl_std", &[])),
             DeclOut::Type(r) => {
                 for d in &r.decls {
                     if let Some(a) = d
@@ -485,13 +491,16 @@ fn check(
                         .find(|a| BUILTIN.contains(&a.name.as_str()) || fns.contains(&a.name))
                     {
                         let what = if fns.contains(&a.name) {
-                            "an attribute function"
+                            &yan_diag::message("attrfn.attribute_function", &[])
                         } else {
-                            "a built-in attribute"
+                            &yan_diag::message("attrfn.built_attribute", &[])
                         };
                         e266(
                             cx,
-                            format!("returned a type carrying `@{}`, {what}", a.name),
+                            yan_diag::message(
+                                "attrfn.returned_type_carrying",
+                                &[("name", &a.name.to_string()), ("what", &what.to_string())],
+                            ),
                         );
                         continue;
                     }
@@ -522,10 +531,7 @@ fn check(
             },
             DeclOut::Impl { tr, ty } => {
                 let (y::Type::Named(tr), y::Type::Named(ty)) = (&tr, &ty) else {
-                    e266(
-                        cx,
-                        "returned a `derived_impl` of a type that is not nominal".into(),
-                    );
+                    e266(cx, yan_diag::message("attrfn.returned_derived_impl", &[]));
                     continue;
                 };
                 out.derives.push((ty.path.join("."), tr.path.join(".")));
@@ -536,8 +542,9 @@ fn check(
     if made.contains(&target) {
         e266(
             cx,
-            format!(
-                "returned an item named `{target}`, which would replace the declaration it is on"
+            yan_diag::message(
+                "attrfn.returned_item_named",
+                &[("target", &target.to_string())],
             ),
         );
     }
@@ -545,8 +552,13 @@ fn check(
         if !(made.contains(ty) || is_type && ty == qualified) {
             e266(
                 cx,
-                format!(
-                    "returned an impl of `{tr}` for `{ty}`, which is neither `{target}` nor a type this call made"
+                yan_diag::message(
+                    "attrfn.returned_impl_which",
+                    &[
+                        ("tr", &tr.to_string()),
+                        ("ty", &ty.to_string()),
+                        ("target", &target.to_string()),
+                    ],
                 ),
             );
         }
@@ -614,9 +626,9 @@ fn lister(r: &crate::package::Reflected, generated: &[(j::Vis, j::Item)], yn: bo
         let name = name.strip_prefix(&prefix).unwrap_or(name);
         let s = match &it.kind {
             j::ItemKind::Const { ty, .. } => const_subject(ty, span),
-            _ if !tparams(it).is_empty() => unsupported(
-                "`meta.info` of a module to which an attribute function adds a generic type",
-            ),
+            _ if !tparams(it).is_empty() => {
+                unsupported(yan_diag::message("E017.meta_info_module", &[]))
+            }
             _ => subject(it, span).map(|s| s.expect("an added type has a subject")),
         };
         let s = s.map_err(|u| u.at(span))?;
@@ -799,7 +811,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                 call,
                 ret,
                 items,
-                callee: format!("attribute function `{f}`"),
+                callee: yan_diag::message("attrfn.attribute_function_2", &[("f", &f.to_string())]),
                 call_errors: true,
                 tparams: tparams(it).to_vec(),
             };
@@ -808,7 +820,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                 // An empty list holds no `Decl` to tell it from other lists.
                 Some(Stage0::Value(y::ConstVal::List(xs))) if xs.is_empty() => Vec::new(),
                 Some(_) => {
-                    return unsupported("an attribute function result that is not `Decl`s")
+                    return unsupported(yan_diag::message("E017.attribute_function_result", &[]))
                         .map_err(|u| u.at(span));
                 }
                 None => continue,
@@ -875,6 +887,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
             }
             let span = a.at;
             it.decorators.push(j::Decorator {
+                span: Default::default(),
                 path: vec!["derive".into()],
                 args: Some(vec![j::Arg {
                     name: None,

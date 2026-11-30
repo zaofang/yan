@@ -3,6 +3,7 @@
 //! (R558). Spans are the first token of each node.
 
 mod claim;
+pub mod doc;
 pub mod raise;
 
 pub use yan_core::ast::Vis;
@@ -35,6 +36,8 @@ pub struct Reexport {
 pub struct Decorator {
     pub path: Path,
     pub args: Option<Vec<Arg>>,
+    /// From the `@` to the end of the line; the default for a decorator no source wrote.
+    pub span: Span,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -270,24 +273,26 @@ pub struct Trait {
     pub name: Name,
     pub tparams: Vec<TParam>,
     /// The supertraits (10.2, RFC 0112), in written order.
-    pub supers: Vec<Path>,
+    pub supers: Vec<Bound>,
     pub doc: Option<String>,
     pub assoc: Vec<Name>,
     pub sigs: Vec<(Vec<Decorator>, FuncDef)>,
     /// The `derived` block (10.4, RFC 0106): the methods of the impl each `@derive` produces,
     /// with `Self` still unbound.
-    pub derived: Option<Vec<FuncDef>>,
+    pub derived: Option<Vec<(Vec<Decorator>, FuncDef)>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Impl {
+    /// The type parameters the impl ranges over (10.2, RFC 0114).
+    pub tparams: Vec<TParam>,
     pub trait_: Path,
     pub args: Vec<Type>,
     pub for_ty: Type,
     pub assoc: Vec<(Name, Type)>,
-    pub fns: Vec<FuncDef>,
+    pub fns: Vec<(Vec<Decorator>, FuncDef)>,
     /// `sub` items (4.4, R457): inlined at each use, never lowered on their own.
-    pub subs: Vec<FuncDef>,
+    pub subs: Vec<(Vec<Decorator>, FuncDef)>,
     /// Only the head of an impl, kept so `implements` can answer in a stage-0 run (no methods).
     pub header: bool,
 }

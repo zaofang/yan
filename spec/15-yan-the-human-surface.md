@@ -40,7 +40,8 @@ bound     = ("steps" | "alloc") "<=" expr
 capitem   = NAME [":" TYPENAME] | TYPENAME | "none"                  -- TYPENAME: a capability set (R431)
 tparams   = "[" tparam {"," tparam} "]"
 tparam    = TYPENAME [":" bound {"+" bound}] | NAME ":" type          -- type or compile-time value
-bound     = tpath ["[" type {"," type} "]"] | "Nat"
+bound     = traitat | "Nat"
+traitat   = tpath ["[" type {"," type} "]"]
 params    = param {"," param} [","]                                   -- at most one "/" and one "**", in that order, checked after parsing (R460)
 param     = ["var" | "take" | "ghost"] (NAME | "self") [":" type] ["=" expr] | "/" | "**" NAME ":" type   -- type omitted only for self; ghost (R458, R465)
 
@@ -49,7 +50,7 @@ record    = "{" rfield {"," rfield} [","] "}"                          -- R437
 rfield    = field | "/"                                                -- at most one "/", checked after parsing
 field     = {attr} [vis] NAME ":" type ["=" expr]                      -- vis only in the record of a typedef, never in a variant or a record type (R1151)
 variant   = attr variant | TYPENAME "(" [field {"," field}] ")"       -- B() when field-less; a sum iff every alternative is a variant (R423, R371)
-traitdef  = "trait" TYPENAME [tparams] [":" tpath {"+" tpath}] NEWLINE INDENT {"type" TYPENAME NEWLINE}   -- supertraits (R1210)
+traitdef  = "trait" TYPENAME [tparams] [":" traitat {"+" traitat}] NEWLINE INDENT {"type" TYPENAME NEWLINE}   -- supertraits (R1210, R1262)
             {{attr} sig ["=" body] NEWLINE} ["derived" NEWLINE INDENT {{attr} fundef} DEDENT] DEDENT   -- R1181
 impldef   = ["unsafe"] "impl" tpath ["[" type {"," type} "]"] "for" type NEWLINE INDENT
             {"type" TYPENAME "=" type NEWLINE} {{attr} fundef} DEDENT
@@ -175,7 +176,7 @@ sync_prices(src: Url, dst: Path, since: PlainDate) -> Report
 
 **Records, sums, aliases and newtypes (R371).** `type R = { a: A, b: B = d }` declares a record, built as `R(a: 1, b: 2)` and immutable unless bound with `var`; `evolve(r, a: 3)` returns a changed copy. Records derive Eq, Hash and Show, as in Yan Agent. `type S = A(x: X) | B()` declares a sum whose variants are introduced here; a field-less variant is written `B()` in the declaration and in patterns. Any other `type X = T` is an alias with Yan Agent's meaning (14.1): `X` and `T` are the same type. `type N = newtype[T]` declares a newtype, built with `N(v)` and unwrapped with `.value`, optionally refined with `where`. **Field modifiers (R1151, R1152).** A field of a declared record may be written `pub` or `pkg` before its name and after its attributes, as in `type P = { pub sym: str, pkg qty: int }`; `pkg` is soft as it is before an item (R1069), so `pkg: int` declares a field named `pkg`. A variant field and a field of a record type `{ a: A }` written in type position take no modifier, and writing one is E100. The modifier is the `Vis` of the Yan Core field (3.5), a field with none has none there, and the canonical form prints it as written. Fields and variants take attributes and --- doc comments on the line above; when any field has one, the formatter prints one field per line with a trailing comma. A dict, list or tuple literal that holds a documented entry is printed one entry per line, and a signature that documents a parameter above it is printed one parameter per line (R845, R846). A record may end its fields with / to make the fields before it positional-only, so V2(1.0, 2.0) is legal and exempt from E210. std attributes include @wire(name: "customSlug") on a field or variant, and @wire(names: {a: "x"}) on the type (R886) and @cli(short: "b"); field docs feed --help and yan doc (R437).
 
-**Generics and traits.** `name[T: A + B, N: Nat](...)` declares type and `Nat` parameters with bounds; there is no where-clause. A trait takes an indented list of signatures, each with an optional `= body` default, and `type Item` declares an associated type. `impl Trait[Args] for Type` takes indented definitions. `dyn Trait` is a type.
+**Generics and traits.** `name[T: A + B, N: Nat](...)` declares type and `Nat` parameters with bounds; there is no where-clause. A trait takes an indented list of signatures, each with an optional `= body` default, and `type Item` declares an associated type. `impl Trait[Args] for Type` takes indented definitions, and `impl[T: A + B] Trait[Args] for Type` declares the type parameters the impl ranges over (R1227). `dyn Trait` is a type.
 
 **Optional values.** `T?` is `Option[T]`. `x is None` and `x is not None` narrow as in Yan Agent. `x?` propagates None in a function returning an optional type, and `x else y` falls back.
 
