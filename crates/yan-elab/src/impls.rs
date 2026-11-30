@@ -247,7 +247,7 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
         for (_, s) in &t.sigs {
             if s.body.is_some() && i.fns.iter().all(|(_, f)| f.name != s.name) {
                 let mut f = subst(s, i, t, true);
-                derived::bind_self(&mut f, &name);
+                derived::bind_self(&mut f, &j::ExprKind::Name(name.clone()));
                 i.fns.push((Vec::new(), f));
             }
         }

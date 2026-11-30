@@ -1021,7 +1021,6 @@
 "decorators.packed_align_modify" = "`packed` and `align` modify `ordered` or `c` only"
 "decorators.type_which_does" = "`{owner}.{name}` has type `{t}`, which does not {else} `{tr}`"
 "derived.derived_block" = "in the `derived` block"
-"derived.impl_generic_type" = "an impl for a generic type, which this derive needs"
 "elab.value_parameter_trait" = "a value parameter of a trait"
 "elab.value_type_parameters" = "value type parameters"
 "field_vis.field_but_field" = "field `{f}` of `{r}` is {level}, but `{r}` is {level2} and a field is reachable only where its record is; declare `{r}` `pkg` to share it within the package or `pub` to export it"
