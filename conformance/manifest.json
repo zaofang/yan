@@ -16349,6 +16349,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/implements_param.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1190"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "T yes no | U no yes | V yes yes\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/info_field_vis.yn",
    "kind": "run",
    "milestone": "M3",
