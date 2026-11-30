@@ -47,11 +47,15 @@ inductive Atom where
 inductive Arg where
   | val (conv : Conv) (a : Atom)
   | cap (name : String)
+  /-- a closure created in this function, passed on: its lifted function and captures (RFC 0121) -/
+  | clos (fn : String) (caps : List (Conv × String))
   deriving Repr, Inhabited
 
 structure Call where
   callee : String
   args : List Arg
+  /-- the callee is a local closure value, not a function of the module -/
+  viaVar : Bool := false
   deriving Repr, Inhabited
 
 inductive Step where
@@ -74,6 +78,9 @@ inductive Rhs where
   | proj (p : Place)
   | copy (p : Place)
   | move (p : Place)
+  /-- a closure: the function the parser lifted its body to, whose first parameters are the
+  captures, and the captured names with their conventions (RFC 0121) -/
+  | closure (fn : String) (caps : List (Conv × String))
   deriving Repr, Inhabited
 
 inductive Pat where
