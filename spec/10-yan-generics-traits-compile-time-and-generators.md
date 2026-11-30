@@ -11,6 +11,7 @@ Functions and types take type, `Nat`, axis and dimension parameters, user-define
 ### 10.2 Traits
 
 - A trait declares functions whose first parameter is `self`, of type `Self`. Default bodies are allowed.
+- **`Self` (R1203, R1204).** Inside an impl, `Self` names the impl's for-type, and inside a trait the implementing type. It may be written wherever a type name may: signatures, `let` annotations, type arguments, constructors and variant paths (`Self(x: 1)`, `Self.Variant()`), patterns, and where a stage-0 `Type` is expected (`info(Self)`, `implements(Self, Tr)`). It compares by type identity with the for-type, and a written impl method and a `derived` definition read it by one rule. Outside a trait and an impl `Self` names nothing, and is the ordinary unresolved-name error.
 - **Associated types.** A trait may declare type members, `type Item`, which each impl fixes once. There are no generic associated types and no associated constants; lending iterators use `from` (4.5). The iteration protocol is `trait Iterator { type Item; fn next(inout self) -> Option[Item] }`, and `for` desugars through `IntoIter`. Adapters are lazy with guaranteed fusion, and an exhausted iterator keeps returning `None`.
 - **Coherence.** `impl Trait for Type` is legal only in the module that declares `Trait` or the one that declares `Type`. Overlapping impls are E220. There is no specialization.
 - Trait resolution happens entirely at compile time, except for `dyn`.

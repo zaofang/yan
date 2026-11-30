@@ -6962,6 +6962,20 @@
    "exit": 0
   },
   {
+   "path": "yag/run/bounds/derive_satisfies_bound.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.4",
+    "17.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\nFalse\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/bounds/runtime_check_panics.yag",
    "kind": "run",
    "milestone": "M1",
@@ -15288,6 +15302,25 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/self_outside_trait_and_impl.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1204"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 7,
+     "col": 15
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/w816_compile_warn.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -17143,6 +17176,21 @@
    "flags": [],
    "expect": [],
    "stdout": "True True 3\ntime:now\ntime:monotonic\ntime:sleep\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/self_in_written_impl.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1203"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\nx y\n",
    "exit": 0
   },
   {

@@ -77,6 +77,29 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
         }
     }
     m.items.extend(impls);
+    // A written impl reads `Self` by the same rule as a `derived` definition (RFC 0116 D1).
+    for it in &mut m.items {
+        if let j::ItemKind::Impl(i) = &mut it.kind
+            && let j::Type::Named { path, args } = &i.for_ty
+            && let ([name], []) = (path.as_slice(), args.as_slice())
+        {
+            let name = name.clone();
+            for f in &mut i.fns {
+                bind_self(f, &name);
+            }
+        }
+    }
+}
+
+/// Binds the expression `Self` in `f` to the type `name`.
+fn bind_self(f: &mut j::FuncDef, name: &str) {
+    tyapp::func(f, &mut |n| {
+        if let Node::Expr(e) = n
+            && matches!(&e.kind, j::ExprKind::Name(n) if n == "Self")
+        {
+            e.kind = j::ExprKind::Name(name.to_owned());
+        }
+    });
 }
 
 thread_local! {
@@ -175,13 +198,7 @@ fn impl_of(
     limits: &[j::Decorator],
 ) -> j::Item {
     for f in &mut fns {
-        tyapp::func(f, &mut |n| {
-            if let Node::Expr(e) = n
-                && matches!(&e.kind, j::ExprKind::Name(n) if n == "Self")
-            {
-                e.kind = j::ExprKind::Name(name.to_owned());
-            }
-        });
+        bind_self(f, name);
     }
     j::Item {
         decorators: limits.to_vec(),
