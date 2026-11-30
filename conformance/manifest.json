@@ -10102,6 +10102,19 @@
    "exit": 0
   },
   {
+   "path": "yag/run/numbers/float_str_tie_even.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "-577486135484599.2\n1.5|0.1|1e+16\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/numbers/floor_division.yag",
    "kind": "run",
    "milestone": "M1",

@@ -1,0 +1,10 @@
+# spec: 17.3
+# note: str of a float is CPython's repr; exactly halfway between two shortest round-trip strings, the even one (#2379)
+# stdout:
+# -577486135484599.2
+# 1.5|0.1|1e+16
+
+def main() uses io:
+    x = -577486135484599.25
+    io.print(f"{x}")
+    io.print(f"{1.5}|{0.1}|{1e16}")
