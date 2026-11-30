@@ -1,0 +1,32 @@
+-- spec: 10.2
+-- rows: R1199
+-- note: in a written impl `Self` is the for-type as an expression: a constructor, a `let` annotation and `info(Self)` in a reflecting `#for` (RFC 0116 D1)
+-- stdout:
+-- 2
+-- x y
+
+type P = { x: int, y: int }
+
+trait Describe
+  bump(self) -> int
+  names(self) -> str
+
+impl Describe for P
+  bump(self) -> int =
+    let q: Self = Self(x: self.x + 1, y: self.y)
+    q.x
+  names(self) -> str =
+    var out = ""
+    #for f in fields(meta.info(Self))
+      out = out + f.name + " "
+    out.strip()
+
+fields(i: TypeInfo) -> List[FieldInfo] =
+  match i
+    Record(info:) -> info.fields
+    _ -> []
+
+main() uses io =
+  let p = P(x: 1, y: 2)
+  io.print("\(p.bump())")
+  io.print(p.names())

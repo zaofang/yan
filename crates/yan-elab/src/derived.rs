@@ -74,13 +74,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
             }
             let mut fns = fns.clone();
             for f in &mut fns {
-                tyapp::func(f, &mut |n| {
-                    if let Node::Expr(e) = n
-                        && matches!(&e.kind, j::ExprKind::Name(n) if n == "Self")
-                    {
-                        e.kind = j::ExprKind::Name(name.clone());
-                    }
-                });
+                bind_self(f, name);
             }
             cx.derive_sites.insert((at, name.clone()));
             impls.push(j::Item {
@@ -106,6 +100,29 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
         }
     }
     m.items.extend(impls);
+    // A written impl reads `Self` by the same rule as a `derived` definition (RFC 0116 D1).
+    for it in &mut m.items {
+        if let j::ItemKind::Impl(i) = &mut it.kind
+            && let j::Type::Named { path, args } = &i.for_ty
+            && let ([name], []) = (path.as_slice(), args.as_slice())
+        {
+            let name = name.clone();
+            for f in &mut i.fns {
+                bind_self(f, &name);
+            }
+        }
+    }
+}
+
+/// Binds the expression `Self` in `f` to the type `name`.
+fn bind_self(f: &mut j::FuncDef, name: &str) {
+    tyapp::func(f, &mut |n| {
+        if let Node::Expr(e) = n
+            && matches!(&e.kind, j::ExprKind::Name(n) if n == "Self")
+        {
+            e.kind = j::ExprKind::Name(name.to_owned());
+        }
+    });
 }
 
 /// Takes the `derived` blocks and their derives out of the items of a stage-0 run: a block's own
