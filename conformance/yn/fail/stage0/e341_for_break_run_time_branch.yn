@@ -1,0 +1,10 @@
+-- spec: 10.4
+-- rows: R1206
+-- note: break in a #for body that a run-time if guards is E341 at the statement (RFC 0117 D4)
+-- expect: E341 at 9:7
+
+main(n: int) uses io =
+  #for k in range(0, 5)
+    if n > 0
+      break
+    io.print("\(k)")

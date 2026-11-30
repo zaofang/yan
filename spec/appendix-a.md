@@ -528,6 +528,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1190 | `implements(p, tr)` of `std.meta` is true for a parameter handle `p` exactly when the trait `tr` is one of the bounds `info(p)` lists (RFC 0107 D5, #2023 item 18) | 17.3 |
 | R1191 | a generic record or sum takes `Nat` value parameters, `n: Nat`, beside its type parameters in any order; an instance gives a `Nat` literal in that position (`Vec[3, i64]`) and instances with different `Nat` arguments are different types (RFC 0107 D2, #2023 item 16) | 10.1 |
 | R1192 | a `Nat` parameter of a record or sum is an entry of `params` in declaration order, a parameter handle whose `ParamInfo.kind` is `Nat()`, and a declaration with a value parameter is a valid attribute subject (RFC 0107 D2, #2023 item 16) | 10.4, 17.3 |
+| R1204 | the sequence of a non-reflecting `#for` is any expression the stage-0 evaluator runs once and whose type implements `IntoIter`; the body unrolls once per element in iteration order, counts against the step budget, and the target is a stage-0 constant of the element type, materialized at a run-time use (RFC 0117 D1, D2, #2102 item 6) | 10.4 |
+| R1205 | a non-reflecting `#for` over a sequence that reads a run-time value or has no `IntoIter` is E340 at the sequence expression (RFC 0117 D3, #2102 item 6) | 10.4, 25 |
+| R1206 | `continue` in a `#for` ends that copy and `break` ends the unrolling; both are legal only when reached under `#if` alone, otherwise E341 at the statement (RFC 0117 D4, #2102 item 6) | 10.4, 25 |
 
 <!-- /rows -->
 

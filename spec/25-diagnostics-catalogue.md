@@ -170,6 +170,8 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E336 | a `pub` function, record, constant or type declaration names a `pkg` or private item in its signature; a public signature may only name `pub` items (RFC 0084 D3, R1134, R1136) *new* | 3.5 |
 | E337 | a `pub use` names a target that is no item of the package (RFC 0084 D5, R1137) *new* | 19.1 |
 | E338 | an operation of an `@output_only` capability trait returns a value or declares `fail`, or `@output_only` marks an item that is not a `@capability` trait (RFC 0101 D2, R1149) *new* | 10.5 |
+| E340 | the sequence of a `#for` that does not reflect on its target reads a run-time value or has no `IntoIter` (RFC 0117 D3, R1205) *new* | 10.4 |
+| E341 | `break` or `continue` in a `#for` body that is not reached under `#if` alone (RFC 0117 D4, R1206) *new* | 10.4 |
 
 ### 25.6 Ownership, views, memory and thread safety
 

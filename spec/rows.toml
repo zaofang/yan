@@ -2605,3 +2605,18 @@ sections = "10.1"
 rows = "R1192"
 topic = "a `Nat` parameter of a record or sum is an entry of `params` in declaration order, a parameter handle whose `ParamInfo.kind` is `Nat()`, and a declaration with a value parameter is a valid attribute subject (RFC 0107 D2, #2023 item 16)"
 sections = "10.4, 17.3"
+
+[[entry]]
+rows = "R1204"
+topic = "the sequence of a non-reflecting `#for` is any expression the stage-0 evaluator runs once and whose type implements `IntoIter`; the body unrolls once per element in iteration order, counts against the step budget, and the target is a stage-0 constant of the element type, materialized at a run-time use (RFC 0117 D1, D2, #2102 item 6)"
+sections = "10.4"
+
+[[entry]]
+rows = "R1205"
+topic = "a non-reflecting `#for` over a sequence that reads a run-time value or has no `IntoIter` is E340 at the sequence expression (RFC 0117 D3, #2102 item 6)"
+sections = "10.4, 25"
+
+[[entry]]
+rows = "R1206"
+topic = "`continue` in a `#for` ends that copy and `break` ends the unrolling; both are legal only when reached under `#if` alone, otherwise E341 at the statement (RFC 0117 D4, #2102 item 6)"
+sections = "10.4, 25"

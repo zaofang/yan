@@ -15192,6 +15192,44 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e340_for_sequence_run_time.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1205"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E340",
+     "line": 7,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e341_for_break_run_time_branch.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1206"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E341",
+     "line": 9,
+     "col": 7
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/w816_compile_warn.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16400,6 +16438,22 @@
    "flags": [],
    "expect": [],
    "stdout": "3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/for_over_iterables.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1204",
+    "R1206"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "6\n0\n2\n4\n3\n1\n",
    "exit": 0
   },
   {
