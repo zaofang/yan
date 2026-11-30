@@ -69,7 +69,10 @@ impl Lower<'_, '_, '_> {
         let mut next = 0;
         for a in args {
             let j::ArgKind::Expr(e) = &a.kind else {
-                return unsupported(format!("reference arguments to `{what}`"));
+                return unsupported(yan_diag::message(
+                    "E017.reference_arguments",
+                    &[("what", what)],
+                ));
             };
             let i = match &a.name {
                 None => next,
@@ -200,7 +203,7 @@ impl Lower<'_, '_, '_> {
         {
             let (a, t) = self.atom(b, None)?;
             let Atom::Name(n, _) = a else {
-                return unsupported(format!("`.{m}()` on a literal"));
+                return unsupported(yan_diag::message("E017.literal_3", &[("m", m)]));
             };
             let recv = j::Expr {
                 kind: j::ExprKind::Name(n),
@@ -259,8 +262,16 @@ impl Lower<'_, '_, '_> {
         let (p, t) = self.place(b)?;
         let mut stores = mem::take(&mut self.dict_places);
         if let Some(sig) = self.trait_method(&t, m) {
+            if let Some(name) = self.g.deprecated_method(&t, m) {
+                let item = self.item.clone();
+                let msg = yan_diag::message("W815", &[("name", &name)]);
+                self.cx.warn("W815", at, &item, msg);
+            }
             for (a, b) in self.g.generic_unmet(&t, m, &self.sig.tparams) {
-                let msg = format!("`{a}` does not implement `{b}`", a = self.ty_text(&a));
+                let msg = yan_diag::message(
+                    "method.does_implement",
+                    &[("a", &self.ty_text(&a).to_string()), ("b", &b.to_string())],
+                );
                 self.err("E221", at, msg);
             }
             // Qualified by the receiver's type, which a sum value does not carry at run time
@@ -311,7 +322,7 @@ impl Lower<'_, '_, '_> {
         }
         let m = if self.cx.strict { m } else { canon };
         let m = if !self.cx.strict && t == Ty::Str && m == "len" {
-            self.lenient("N53", at, "`s.len()` normalized to `s.char_count()`");
+            self.lenient("N53", at, &yan_diag::message("N53", &[]));
             "char_count"
         } else {
             m
@@ -408,7 +419,10 @@ impl Lower<'_, '_, '_> {
             self.err_near(
                 "E203",
                 name_at,
-                format!("`{t}` has no method `{m}`", t = self.ty_text(&t)),
+                yan_diag::message(
+                    "E203.method",
+                    &[("t", &self.ty_text(&t).to_string()), ("m", m)],
+                ),
                 m,
                 names,
             );
@@ -464,7 +478,13 @@ impl Lower<'_, '_, '_> {
             fail,
         }) = d.method(&t)
         else {
-            return unsupported(format!("`{path}` on `{t}`", t = self.ty_text(&t)));
+            return unsupported(yan_diag::message(
+                "E017.message_7",
+                &[
+                    ("path", &path.to_string()),
+                    ("t", &self.ty_text(&t).to_string()),
+                ],
+            ));
         };
         let targs: Vec<_> = targs.iter().map(Ty::targ).collect();
         let mut writeback = None;
@@ -483,7 +503,10 @@ impl Lower<'_, '_, '_> {
             }
         } else if take {
             if !p.projs.is_empty() {
-                return unsupported(format!("`{m}` consuming a place inside a value"));
+                return unsupported(yan_diag::message(
+                    "E017.consuming_place_inside",
+                    &[("m", m)],
+                ));
             }
             Arg::Value(Conv::Sink, Atom::Name(p.root, p.root_span), b.span)
         } else {
@@ -530,7 +553,10 @@ impl Lower<'_, '_, '_> {
             return Ok((rhs, ret, fail));
         }
         if fail.is_some() {
-            return unsupported(format!("a fallible `{m}` on a field or element"));
+            return unsupported(yan_diag::message(
+                "E017.fallible_field_element",
+                &[("m", m)],
+            ));
         }
         let r = self.tmp(&ret, rhs, at);
         if let Some((place, v)) = writeback {

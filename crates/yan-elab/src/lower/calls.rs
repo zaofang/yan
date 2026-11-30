@@ -18,7 +18,7 @@ impl Lower<'_, '_, '_> {
             );
         }
         let Some(sig) = self.g.fns.get(name) else {
-            return unsupported(format!("`{name}`"));
+            return unsupported(yan_diag::message("E017.message", &[("name", name)]));
         };
         if self.g.stage0_fn(name) && sig.params.iter().all(|p| p.ty != Ty::Type) {
             crate::reify::stage0_only(self.g, &self.item, name, at, self.cx);
@@ -63,9 +63,11 @@ impl Lower<'_, '_, '_> {
             return;
         }
         let msg = match directives(value) {
-            Err(d) => format!("`{d}` is not a format directive"),
+            Err(d) => yan_diag::message("calls.format_directive", &[("d", &d.to_string())]),
             Ok(ds) => match ds.into_iter().find(|(_, need)| need & !has != 0) {
-                Some((d, _)) => format!("`{d}` does not apply to a `{ty}`"),
+                Some((d, _)) => {
+                    yan_diag::message("calls.does_apply", &[("d", &d.to_string()), ("ty", ty)])
+                }
                 None => return,
             },
         };
@@ -161,7 +163,15 @@ impl Lower<'_, '_, '_> {
             .insert(name.clone(), sig.clone());
         let start = self.cx.diags.len();
         let fd = function_body(self.g, &f, &sig, false, vec![(param, v)], self.cx)?;
-        let site = format!("in `{n}[{shown}]`, instantiated at {}:{}", at.line, at.col);
+        let site = yan_diag::message(
+            "calls.instantiated",
+            &[
+                ("n", n),
+                ("shown", &shown.to_string()),
+                ("line", &at.line.to_string()),
+                ("col", &at.col.to_string()),
+            ],
+        );
         for d in &mut self.cx.diags[start..] {
             if d.severity == yan_diag::Severity::Error
                 && !matches!(d.code.as_str(), "E270" | "E264")
@@ -195,7 +205,7 @@ impl Lower<'_, '_, '_> {
         };
         for a in &args[n..] {
             let j::ArgKind::Expr(e) = &a.kind else {
-                return unsupported("`&` arguments to a C variadic");
+                return unsupported(yan_diag::message("E017.arguments_c_variadic", &[]));
             };
             let (v, vt) = self.atom(e, None)?;
             if matches!(
@@ -266,11 +276,18 @@ impl Lower<'_, '_, '_> {
                         "out" => y::AsmDir::Out,
                         "inout" => y::AsmDir::Inout,
                         "lateout" => y::AsmDir::Lateout,
-                        d => return unsupported(format!("`asm` operand direction `{d}`")),
+                        d => {
+                            return unsupported(yan_diag::message(
+                                "E017.asm_operand_direction",
+                                &[("d", d)],
+                            ));
+                        }
                     };
                     y::AsmOperand::Reg { dir, reg, value: v }
                 }
-                j::AsmArg::Typed { .. } => return unsupported("typed `asm` outputs"),
+                j::AsmArg::Typed { .. } => {
+                    return unsupported(yan_diag::message("E017.typed_asm_outputs", &[]));
+                }
                 j::AsmArg::ClobberAbi(s) => y::AsmOperand::ClobberAbi(s.clone()),
                 j::AsmArg::Option(n) => y::AsmOperand::Options(vec![n.clone()]),
             });
@@ -374,10 +391,12 @@ impl Lower<'_, '_, '_> {
             match map.iter().find(|(n, _)| n == k) {
                 None => map.push((k.clone(), tv)),
                 Some((_, kv)) if *kv != tv && !matches!(kv, Ty::Err) && !matches!(tv, Ty::Err) => {
-                    let msg = format!(
-                        "expected `{tv}`, found `{kv}`",
-                        tv = self.ty_text(&tv),
-                        kv = self.ty_text(kv)
+                    let msg = yan_diag::message(
+                        "calls.expected_found",
+                        &[
+                            ("tv", &self.ty_text(&tv).to_string()),
+                            ("kv", &self.ty_text(kv).to_string()),
+                        ],
                     );
                     self.err("E201", at, msg);
                 }
@@ -444,10 +463,12 @@ impl Lower<'_, '_, '_> {
         if let Some(s) = self.g.methods.get(&(t.to_string(), m.to_owned())) {
             return Some(s.clone());
         }
-        let Ty::Param(p) = t else {
-            return self.g.generic_method(t, m);
+        let bounds = match t {
+            Ty::Param(p) => &self.sig.tparams.iter().find(|(n, _)| n == p)?.1,
+            // A method of `dyn Trait` is one of the trait or its supertraits (RFC 0127 D2).
+            Ty::Dyn(tr, _) => &vec![tr.clone()],
+            _ => return self.g.generic_method(t, m),
         };
-        let (_, bounds) = self.sig.tparams.iter().find(|(n, _)| n == p)?;
         let map = [("Self".to_owned(), t.clone())];
         let bounds = bounds.iter().flat_map(|b| self.g.with_supers(b));
         bounds.into_iter().find_map(|b| {

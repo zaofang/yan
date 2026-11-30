@@ -96,7 +96,7 @@ impl Lower<'_, '_, '_> {
                     .warn("W853", c.span, &item, yan_diag::message("W853", &[]));
                 self.cx.fix_remove_block(
                     yan_diag::Applicability::Auto,
-                    "remove the arm",
+                    &yan_diag::message("W853.fix_remove_arm", &[]),
                     c.span.line,
                 );
             }
@@ -108,7 +108,7 @@ impl Lower<'_, '_, '_> {
                 self.lenient(
                     "N25",
                     c.span,
-                    &format!("`case {n}:` normalized to `case {n}():`", n = path[0]),
+                    &yan_diag::message("N25", &[("n", &path[0].to_string())]),
                 );
             }
             if c.guard.is_none() {
@@ -243,9 +243,9 @@ impl Lower<'_, '_, '_> {
                         j::ExprKind::Lit(j::Lit::Int(s)) => {
                             (Literal::Int(format!("-{}", int_text(s)?)), Ty::Int)
                         }
-                        _ => return unsupported("this literal pattern"),
+                        _ => return unsupported(yan_diag::message("E017.literal_pattern", &[])),
                     },
-                    _ => return unsupported("this literal pattern"),
+                    _ => return unsupported(yan_diag::message("E017.literal_pattern", &[])),
                 };
                 self.expect(&lt, ty, e.span);
                 (y::Pat::Lit(l), Vec::new())
@@ -305,8 +305,9 @@ impl Lower<'_, '_, '_> {
                         .find(|(v, _)| v == n)
                         .map(|(_, fs)| fs.iter().map(|f| (f.name.clone(), f.ty.clone())).collect()),
                     (Ty::Data(r), _) if r == n && self.g.bits(r).is_some() => {
-                        return unsupported(format!(
-                            "a pattern on `@layout(bits)` record `{r}`; read its fields instead"
+                        return unsupported(yan_diag::message(
+                            "E017.pattern_layout_bits",
+                            &[("r", &r.to_string())],
                         ));
                     }
                     (Ty::Data(r), _) if r == n && self.g.records.contains_key(r) => Some(
@@ -430,7 +431,7 @@ impl Lower<'_, '_, '_> {
                 }
                 (y::Pat::Tuple(out), binds)
             }
-            _ => return unsupported("qualified and `as` patterns"),
+            _ => return unsupported(yan_diag::message("E017.qualified_patterns", &[])),
         })
     }
 }

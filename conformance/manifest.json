@@ -3411,6 +3411,41 @@
    ]
   },
   {
+   "path": "yag/fail/lints/e277_deny_on_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1250"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E277",
+     "line": 20,
+     "col": 5
+    },
+    {
+     "code": "W812",
+     "line": 25,
+     "col": 9
+    },
+    {
+     "code": "E278",
+     "line": 27,
+     "col": 5
+    },
+    {
+     "code": "W812",
+     "line": 32,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lints/e277_expect_inside_deny.yag",
    "kind": "fail",
    "milestone": "M1b",
@@ -3446,6 +3481,71 @@
      "code": "E278",
      "line": 7,
      "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/e295_attribute_on_impl_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1243"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W815",
+     "line": 24,
+     "col": 11
+    },
+    {
+     "code": "E295",
+     "line": 14,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/e424_constant_time_on_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "17.4"
+   ],
+   "rows": [
+    "R1252"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E424",
+     "line": 17,
+     "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/e900_forbid_on_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "5.7",
+    "10.2"
+   ],
+   "rows": [
+    "R1251"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E900",
+     "line": 16,
+     "col": 14
     }
    ]
   },
@@ -3586,6 +3686,31 @@
      "code": "W810",
      "line": 4,
      "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/w812_expect_on_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1249"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 21,
+     "col": 9
+    },
+    {
+     "code": "W810",
+     "line": 23,
+     "col": 5
     }
    ]
   },
@@ -16818,6 +16943,56 @@
    ]
   },
   {
+   "path": "yn/fail/traits/e295_attribute_on_sub.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1240"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E295",
+     "line": 9,
+     "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/e295_attribute_without_effect_on_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1240"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E295",
+     "line": 17,
+     "col": 5
+    },
+    {
+     "code": "E295",
+     "line": 21,
+     "col": 3
+    },
+    {
+     "code": "E295",
+     "line": 24,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/traits/e298_std_trait_impls.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16911,6 +17086,56 @@
      "code": "E298",
      "line": 41,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/w815_deprecated_index_and_from.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "20.5"
+   ],
+   "rows": [
+    "R1239"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W815",
+     "line": 22,
+     "col": 25
+    },
+    {
+     "code": "W815",
+     "line": 26,
+     "col": 15
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/w815_deprecated_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "20.5"
+   ],
+   "rows": [
+    "R1239"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W815",
+     "line": 32,
+     "col": 15
+    },
+    {
+     "code": "W815",
+     "line": 33,
+     "col": 15
     }
    ]
   },
@@ -17704,6 +17929,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/builtin_type_impl.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1028"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "int7\nint7\nstr:a\nyes\n1.5f\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/field_modifier.yn",
    "kind": "run",
    "milestone": "M3",
@@ -17717,6 +17957,22 @@
    "flags": [],
    "expect": [],
    "stdout": "ACME 7\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/generic_arg_ctor_binds.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "15"
+   ],
+   "rows": [
+    "R1028"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "tag1\ntag2\nnone\n",
    "exit": 0
   },
   {
@@ -17764,6 +18020,21 @@
    "flags": [],
    "expect": [],
    "stdout": "yes yes no\n3 True False\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/sum_impl_through_bound.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1028"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "dot\nbox3\n",
    "exit": 0
   },
   {
@@ -18896,6 +19167,21 @@
    "flags": [],
    "expect": [],
    "stdout": "1\n17\n26\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/traits/method_attributes.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1239"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "9\n6\n7\n",
    "exit": 0
   },
   {
@@ -25175,6 +25461,60 @@
    }
   },
   {
+   "path": "cli/e287-private-supertrait",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1241"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1241"
+    ],
+    "note": "a supertrait path to a private trait of another module is E287, as a type's path is (RFC 0123 D1, #2140 item 2)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "code": "E287"
+   }
+  },
+  {
+   "path": "cli/e296-supertrait-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1242"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1242"
+    ],
+    "note": "an impl of a trait for a type without an impl of a supertrait that is a trait of a sibling module is E296, and the type does not satisfy a bound on that trait (E221) (RFC 0123 D1, #2140 item 2)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "code": "E296"
+   }
+  },
+  {
    "path": "cli/e298-imported-trait-impl",
    "kind": "cli",
    "milestone": "M1",
@@ -25252,6 +25592,34 @@
      "--format",
      "gbnf"
     ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/ice-exits-70",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.2"
+   ],
+   "rows": [
+    "R1244"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.2",
+    "rows": [
+     "R1244"
+    ],
+    "note": "a panic inside a query becomes one I002 diagnostic and exit status 70; `debug-ice` runs a query that always panics",
+    "commands": [
+     [
+      "debug-ice",
+      "src/main.yag"
+     ]
+    ],
+    "exit": 70,
     "milestone": "M1"
    }
   },
@@ -25361,6 +25729,40 @@
      "skill"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/supertrait-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1241",
+    "R1242"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1241",
+     "R1242"
+    ],
+    "note": "a supertrait list and a bound name a trait of a sibling module by its path: an impl of the trait is accepted when the type implements each supertrait, a bound on the trait satisfies bounds on the sibling module's traits and calls their functions, and `implements` and `TraitInfo.supers` follow them (RFC 0123 D1, #2140 item 2)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yn"
+     ]
+    ]
    }
   },
   {

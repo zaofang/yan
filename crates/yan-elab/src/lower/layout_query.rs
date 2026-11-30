@@ -41,8 +41,9 @@ impl Lower<'_, '_, '_> {
         let l = match fixed(&|n| self.g.decl(n), Target::host(), &t) {
             Ok(l) => l,
             Err(NoLayout::Default) if self.cx.ffi || self.cx.std => {
-                return unsupported(format!(
-                    "the layout of `{text}`, a type of default layout (byte layout L2)"
+                return unsupported(yan_diag::message(
+                    "E017.layout_type_default",
+                    &[("text", &text.to_string())],
                 ));
             }
             Err(NoLayout::Default) => {
@@ -54,7 +55,11 @@ impl Lower<'_, '_, '_> {
                 return Ok(Some(err));
             }
             Err(NoLayout::None) => {
-                self.err("E915", span, format!("`{text}` has no layout to ask for"));
+                self.err(
+                    "E915",
+                    span,
+                    yan_diag::message("E915", &[("text", &text.to_string())]),
+                );
                 return Ok(Some(err));
             }
         };
@@ -69,7 +74,10 @@ impl Lower<'_, '_, '_> {
                     _ => Vec::new(),
                 };
                 let Some(k) = names.iter().position(|n| *n == name) else {
-                    let msg = format!("`{text}` has no field `{name}`");
+                    let msg = yan_diag::message(
+                        "layout_query.field",
+                        &[("text", &text.to_string()), ("name", &name.to_string())],
+                    );
                     self.err_near("E203", fspan, msg, &name, names.iter().map(String::as_str));
                     return Ok(Some(err));
                 };

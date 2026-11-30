@@ -102,6 +102,7 @@ E291 = { section = "10.4", status = "active", meaning = "x.(f) where f is not a 
 E292 = { section = "17.3", status = "active", meaning = "a reifier's params mixes parameter handles with other types or names one twice, or a reified field names a parameter handle not in params (R1180)" }
 E293 = { section = "10.4", status = "active", meaning = "a malformed derived block, at the trait: a method without a default not defined, a method defined twice, a definition that names no method of the trait or differs from its signature, or a trait with an associated type (RFC 0106 D2, R1182)" }
 E294 = { section = "10.4", status = "active", meaning = "an application of an attribute function whose function reaches info of a module that waits for that application, its own module included (R1187)" }
+E295 = { section = "10.2", status = "active", meaning = "an attribute on a method of an impl or of a derived block other than @inline and @deprecated (RFC 0111, R1240)" }
 E296 = { section = "10.2", status = "active", meaning = "an impl or a @derive of a trait for a type that has no impl of one of the trait's supertraits (RFC 0112, R1211)" }
 E297 = { section = "10.2", status = "active", meaning = "a trait that reaches itself through its supertraits, directly or through another trait (RFC 0112, R1213)" }
 E298 = { section = "10.2", status = "active", meaning = "a written impl that does not conform to its trait: a method without a default or an associated type not defined, a second definition, a method or type member the trait does not declare, or a definition whose signature differs (RFC 0115 D2, D3, R1216)" }
@@ -288,6 +289,7 @@ W860 = { section = "18.9", status = "active", meaning = "an Args:, Attributes: o
 W861 = { section = "18.9", status = "active", meaning = "off by default, on in yan.toml: a public parameter, field or variant without a doc (R848)" }
 W862 = { section = "6.9", status = "active", meaning = "`yan run --ub`: an allocation still live when `main` returns (R1095)" }
 W863 = { section = "9.4", status = "active", meaning = "`?` on a std blocking call whose failure `Cancelled | Timeout` is not covered by the function's fail type (R1111)" }
+I002 = { section = "25.12", status = "active", meaning = "an internal compiler error: a panic caught at a command or request boundary, with its record under `.yan/ice/` (R1244)" }
 I101 = { section = "25.12", status = "active", meaning = "a MIR local, function, string, pinned member or `main` signature that does not exist or does not fit (R1115)" }
 I102 = { section = "25.12", status = "active", meaning = "a MIR function with no entry block, or a terminator naming a block that does not exist (R1116)" }
 I103 = { section = "25.12", status = "active", meaning = "a MIR local read where it is not written on every path from the entry (R1117)" }

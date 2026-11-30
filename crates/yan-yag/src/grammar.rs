@@ -8,14 +8,75 @@ pub fn grammar() -> Grammar {
     Grammar::of(&SURFACE)
 }
 
+/// 13.2 with its mixes that require parentheses (E101) written into the expression rules, for the
+/// decoder: the parser checks them on the tree, and a mask has to refuse a mix as it is written.
+/// The rules mirror the parser's checks: no `and` beside `or`, no `%` next to `*`, `/` or `//`, no
+/// bitwise operator beside a comparison, arithmetic or another bitwise operator, no `-` over `**`,
+/// no conditional before a fallback `else`, and no conditional, arithmetic or bitwise right side.
+pub(crate) fn grammar_without_mixes() -> Grammar {
+    Grammar::parse(&without_mixes(), &SURFACE).expect("13.2 without mixes")
+}
+
+/// As `grammar_without_mixes`, deriving one f-string interpolation: an expression the parser reads
+/// on its own, ended as a line.
+pub(crate) fn interpolation_grammar() -> Grammar {
+    let src = format!("fstrexpr = expr NEWLINE ;\n{}", without_mixes());
+    Grammar::parse(&src, &SURFACE).expect("an interpolation")
+}
+
+fn without_mixes() -> String {
+    let mut src = SURFACE.ebnf.to_owned();
+    for (rule, with) in NO_MIXES {
+        let line = src
+            .lines()
+            .find(|l| l.split_whitespace().next() == Some(rule))
+            .unwrap_or_else(|| panic!("yag.ebnf has no rule {rule}"))
+            .to_owned();
+        src = src.replacen(&line, with, 1);
+    }
+    src
+}
+
+const NO_MIXES: [(&str, &str); 10] = [
+    (
+        "fallback",
+        r#"fallback = disj ["if" disj "else" cond | "else" (NAME "->" cond | fbvalue | "return" [cond] | "fail" cond | "break" | "continue")] ;
+fbvalue = neg ("and" neg {"and" neg} | "or" neg {"or" neg}) | "not" neg | arith compop arith | unary ;"#,
+    ),
+    (
+        "disj",
+        r#"disj = neg ({"and" neg} | "or" neg {"or" neg}) ;"#,
+    ),
+    ("conj", ""),
+    ("comp", r#"comp = bitor | arith compop arith ;"#),
+    (
+        "bitor",
+        r#"bitor = arith | unary ("|" unary {"|" unary} | "^" unary {"^" unary} | "&" unary {"&" unary} | "<<" unary {"<<" unary} | ">>" unary {">>" unary}) ;"#,
+    ),
+    ("bitxor", ""),
+    ("bitand", ""),
+    ("shift", ""),
+    (
+        "term",
+        r#"term = unary [termany] ;
+termany = "%" unary [termmod] | ("*" | "/" | "//") unary [termmul] | "@" unary [termany] ;
+termmod = "%" unary [termmod] | "@" unary [termany] ;
+termmul = ("*" | "/" | "//") unary [termmul] | "@" unary [termany] ;"#,
+    ),
+    (
+        "unary",
+        r#"unary = "-" (("-" | "+" | "~") unary | postfix) | ("+" | "~") unary | power ;"#,
+    ),
+];
+
 static SURFACE: Surface = Surface {
     title: "Yan Agent",
     cmd: "yag",
     path: "crates/yan-yag/grammar/yag.ebnf",
     ebnf: include_str!("../grammar/yag.ebnf"),
-    notes: "Indentation is unrolled to eight levels. Not expressed: reserved words excluded from\n`name`, comments, and lines broken inside brackets. Soft keywords are ordinary names.",
-    lexical: LEXICAL,
-    lark_lexical: LARK_LEXICAL,
+    notes: include_str!("../grammar/yag.notes.txt"),
+    lexical: concat!("\n", include_str!("../grammar/yag.lexical.gbnf")),
+    lark_lexical: concat!("\n", include_str!("../grammar/yag.lexical.lark")),
     tokens,
 };
 
@@ -172,77 +233,40 @@ fn tokens(src: &str) -> Option<Vec<Tk>> {
 }
 
 pub(crate) fn classify(tok: &Tok, keyword: bool) -> Tk {
-    let (lit, terms) = match tok {
-        Tok::Op(o) => (Some((*o).to_owned()), vec![]),
-        Tok::Name(n) => {
-            let mut terms = vec![];
-            if is_name(n) && !keyword {
-                terms.push(Term::Name);
-            }
-            if is_typename(n) {
-                terms.push(Term::TypeName);
-            }
-            (Some(n.clone()), terms)
-        }
-        Tok::Int(_) => (None, vec![Term::Int]),
-        Tok::Float(_) => (None, vec![Term::Float]),
-        Tok::Str { prefix, .. } => (
-            None,
-            vec![if prefix == "b" {
-                Term::Bytes
-            } else {
-                Term::Str
-            }],
-        ),
-        Tok::Char(_) => (None, vec![Term::Char]),
-        Tok::FStr { template, .. } => (None, vec![if *template { Term::TStr } else { Term::FStr }]),
-        Tok::Newline => (None, vec![Term::Newline]),
-        Tok::Indent => (None, vec![Term::Indent]),
-        Tok::Dedent => (None, vec![Term::Dedent]),
-        _ => (None, vec![]),
-    };
-    Tk { lit, terms }
+    let (lit, terms) = token_class(tok, keyword);
+    Tk {
+        lit: lit.map(str::to_owned),
+        terms: terms.into_iter().flatten().collect(),
+    }
 }
 
-const LEXICAL: &str = r#"
-ws ::= " "*
-sp ::= " "+
-nl ::= "\n"
-name ::= [a-z] [a-z0-9]* ("_" [a-z0-9]+)* | "_"
-typename ::= [A-Z] [a-z0-9]* ([A-Z] [a-z0-9]*)*
-digits ::= [0-9] ("_"? [0-9])*
-int ::= "0x" [0-9a-fA-F_]+ | "0o" [0-7_]+ | "0b" [01_]+ | digits
-float ::= digits "." digits? exp? | digits exp | "." digits exp?
-exp ::= [eE] [+-]? digits
-strbody ::= ([^"\\\n] | "\\" [^\n])*
-string ::= "r"? "\"" strbody "\"" | "c\"" strbody "\"" | "r"? "\"\"\"" tqbody "\"\"\""
-tqbody ::= ([^"\\] | "\\" . | "\"" [^"] | "\"\"" [^"])*
-bytes ::= "b\"" strbody "\""
-char ::= "c'" ([^'\\\n] | "\\" [^\n]) "'"
-fbody ::= ([^"\\{}\n] | "\\" [^\n] | "{{" | "}}" | "{" [^{}\n]+ "}")*
-fstring ::= "f\"" fbody "\""
-tstring ::= "t\"" fbody "\""
-"#;
-
-const LARK_LEXICAL: &str = r#"
-ws: /[ ]*/
-sp: /[ ]+/
-nl: "\n"
-name: /[a-z][a-z0-9]*(_[a-z0-9]+)*|_/
-typename: /[A-Z][a-z0-9]*([A-Z][a-z0-9]*)*/
-digits: /[0-9](_?[0-9])*/
-int: /0x[0-9a-fA-F_]+|0o[0-7_]+|0b[01_]+/ | digits
-float: digits "." digits? exp? | digits exp | "." digits exp?
-exp: /[eE][+-]?/ digits
-strbody: /([^"\\\n]|\\[^\n])*/
-string: "r"? "\"" strbody "\"" | "c\"" strbody "\"" | "r"? "\"\"\"" tqbody "\"\"\""
-tqbody: /([^"\\]|\\(?s:.)|"[^"]|""[^"])*/
-bytes: "b\"" strbody "\""
-char: "c'" /[^'\\\n]|\\[^\n]/ "'"
-fbody: /([^"\\{}\n]|\\[^\n]|\{\{|\}\}|\{[^{}\n]+\})*/
-fstring: "f\"" fbody "\""
-tstring: "t\"" fbody "\""
-"#;
+/// `classify` without allocating: the literal and at most two terminal classes, `Term::Name` first.
+pub(crate) fn token_class(tok: &Tok, keyword: bool) -> (Option<&str>, [Option<Term>; 2]) {
+    let one = |t| (None, [Some(t), None]);
+    match tok {
+        Tok::Op(o) => (Some(o), [None, None]),
+        Tok::Name(n) => (
+            Some(n),
+            [
+                (is_name(n) && !keyword).then_some(Term::Name),
+                is_typename(n).then_some(Term::TypeName),
+            ],
+        ),
+        Tok::Int(_) => one(Term::Int),
+        Tok::Float(_) => one(Term::Float),
+        Tok::Str { prefix, .. } => one(if prefix == "b" {
+            Term::Bytes
+        } else {
+            Term::Str
+        }),
+        Tok::Char(_) => one(Term::Char),
+        Tok::FStr { template, .. } => one(if *template { Term::TStr } else { Term::FStr }),
+        Tok::Newline => one(Term::Newline),
+        Tok::Indent => one(Term::Indent),
+        Tok::Dedent => one(Term::Dedent),
+        _ => (None, [None, None]),
+    }
+}
 
 #[cfg(test)]
 mod tests {

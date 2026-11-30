@@ -364,7 +364,20 @@ impl Decl {
                     },
                     _ => false,
                 })
-                || self.tparam_past_receiver())
+                || self.tparam_past_receiver()
+                || self.any_value())
+    }
+
+    /// A std.test function on a value of any type, as `note[T](value: T)`: there is no
+    /// receiver type to dispatch on. (Prelude functions like `abs` resolve by their own path.)
+    fn any_value(&self) -> bool {
+        let tps = self.tparams();
+        self.module == "test"
+            && matches!(
+                self.def.params.first(),
+                Some(j::Param::Value { ty: j::Type::Named { path, args }, .. })
+                    if args.is_empty() && matches!(&path[..], [n] if tps.contains(&n.as_str()))
+            )
     }
 
     /// A type parameter that the receiver's type does not fix, as `P` in `join[P: AsPath]`.
@@ -524,7 +537,7 @@ fn raw_words(m: &j::Module) -> HashSet<String> {
                 t.doc = None;
                 t.sigs.iter_mut().for_each(|(_, f)| undoc(f));
             }
-            j::ItemKind::Impl(i) => i.fns.iter_mut().for_each(undoc),
+            j::ItemKind::Impl(i) => i.fns.iter_mut().for_each(|(_, f)| undoc(f)),
             j::ItemKind::Type(_) | j::ItemKind::Const { .. } | j::ItemKind::Extern(_) => {}
         }
     }
@@ -988,6 +1001,7 @@ fn std_cx(module: &str) -> Cx<'static> {
         sequences: Default::default(),
         field_sites: Default::default(),
         derive_sites: Default::default(),
+        method_ranges: Vec::new(),
         site: None,
         std: true,
     }

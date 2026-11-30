@@ -856,6 +856,19 @@ impl<'o> Vm<'o> {
             let op = code.ops[*pc];
             *pc += 1;
             match op {
+                Op::Dyn { dst, src, ty } => {
+                    let v = match self.val(code, base, src) {
+                        // An upcast keeps the datum and its type (RFC 0127 D6).
+                        d @ Value::Dyn(..) => d.clone(),
+                        v => {
+                            let Value::Str(t) = self.val(code, base, ty) else {
+                                unreachable!("the type of a `dyn` is a string constant")
+                            };
+                            Value::Dyn(t.clone(), Box::new(v.clone()))
+                        }
+                    };
+                    self.stack[base + dst as usize] = v;
+                }
                 Op::Move { dst, src } => {
                     let v = match *self.val(code, base, src) {
                         Value::Int(n) => Scalar::I(n),
@@ -1033,7 +1046,11 @@ impl<'o> Vm<'o> {
                     let s = &code.sites[site as usize];
                     let new_base = self.stack.len();
                     self.push_args(code, base, s);
-                    let (g, clo) = match self.target_at(s, base, new_base) {
+                    let target = match self.unbox(s, new_base) {
+                        Some((f, _)) => Target::Code(f, None),
+                        None => self.target_at(s, base, new_base),
+                    };
+                    let (g, clo) = match target {
                         Target::Code(g, clo) => (g, clo),
                         Target::Native | Target::Extern(_) => {
                             return unsupported("`become` of a std function or intrinsic");
@@ -1282,6 +1299,23 @@ impl<'o> Vm<'o> {
         }
     }
 
+    /// A call through a `dyn` value (R1004): the type it carries picks the method, and its datum
+    /// takes its place as the receiver. Gives the method and the type.
+    fn unbox(&mut self, s: &Site, args: usize) -> Option<(usize, Rc<str>)> {
+        let Callee::Dyn { methods, .. } = &s.callee else {
+            return None;
+        };
+        let Some(Value::Dyn(t, _)) = self.stack.get(args) else {
+            return None;
+        };
+        let f = methods.iter().find(|(k, _)| k == t)?.1;
+        let Value::Dyn(t, v) = mem::take(&mut self.stack[args]) else {
+            unreachable!("checked above")
+        };
+        self.stack[args] = *v;
+        Some((f, t))
+    }
+
     /// What `s` calls, given the caller frame at `base` and the arguments pushed at `args`.
     fn target_at(&self, s: &Site, base: usize, args: usize) -> Target {
         match &s.callee {
@@ -1358,7 +1392,12 @@ impl<'o> Vm<'o> {
         let new_base = self.stack.len();
         self.push_args(code, base, s);
         let nargs = s.args.len();
-        let outcome = match self.target_at(s, base, new_base) {
+        let unboxed = self.unbox(s, new_base);
+        let target = match &unboxed {
+            Some((f, _)) => Target::Code(*f, None),
+            None => self.target_at(s, base, new_base),
+        };
+        let outcome = match target {
             Target::Code(f, clo) => {
                 if let Some((l, depth, ..)) = &mut self.limits {
                     *depth += 1;
@@ -1375,6 +1414,11 @@ impl<'o> Vm<'o> {
                         *depth -= 1;
                     }
                     return Ok(Ok(Value::Unit));
+                }
+                // An `inout` receiver goes back into its `dyn` box.
+                if let (Some((_, t)), Some(ArgC::Inout(_))) = (unboxed, s.args.first()) {
+                    let v = mem::take(&mut self.stack[new_base]);
+                    self.stack[new_base] = Value::Dyn(t, Box::new(v));
                 }
                 return Ok(self.finish_code_call(base, s, new_base, r));
             }

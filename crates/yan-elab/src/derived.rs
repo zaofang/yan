@@ -35,7 +35,7 @@ pub(crate) fn args(it: &j::Item) -> impl Iterator<Item = (&str, Span)> {
 /// Checks each `derived` block of `m` and appends the impl of every derive of a trait with one.
 pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
     // `None` for a block that is malformed: it was reported at the trait and derives nothing.
-    let mut blocks: HashMap<&str, Option<Vec<j::FuncDef>>> = HashMap::new();
+    let mut blocks: HashMap<&str, Option<Vec<Method>>> = HashMap::new();
     for it in &m.items {
         if let j::ItemKind::Trait(t) = &it.kind
             && let Some(fns) = &t.derived
@@ -60,9 +60,10 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
                     "E017",
                     at,
                     name,
-                    crate::unsupported_message(
-                        "an impl for a generic type, which this derive needs",
-                    ),
+                    crate::unsupported_message(&yan_diag::message(
+                        "derived.impl_generic_type",
+                        &[],
+                    )),
                 );
                 continue;
             }
@@ -84,7 +85,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
             && let ([name], []) = (path.as_slice(), args.as_slice())
         {
             let name = name.clone();
-            for f in &mut i.fns {
+            for (_, f) in &mut i.fns {
                 bind_self(f, &name);
             }
         }
@@ -92,6 +93,9 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
 }
 
 /// Binds the expression `Self` in `f` to the type `name`.
+/// A method with the attributes written on it (RFC 0111 D3).
+type Method = (Vec<j::Decorator>, j::FuncDef);
+
 pub(crate) fn bind_self(f: &mut j::FuncDef, name: &str) {
     tyapp::func(f, &mut |n| {
         if let Node::Expr(e) = n
@@ -128,7 +132,7 @@ pub(crate) fn within<T>(sites: Vec<Site>, f: impl FnOnce() -> T) -> T {
 /// is inside. Their impls are stubs that stop the run when a method is called, which is the
 /// cycle of D2.
 pub(crate) fn strip(items: &mut Vec<j::Item>, active: &[Site]) {
-    let blocks: HashMap<String, Vec<j::FuncDef>> = items
+    let blocks: HashMap<String, Vec<Method>> = items
         .iter()
         .filter_map(|it| match &it.kind {
             j::ItemKind::Trait(t) => t
@@ -158,7 +162,7 @@ pub(crate) fn strip(items: &mut Vec<j::Item>, active: &[Site]) {
                     return true;
                 }
                 let mut fns = fns.clone();
-                for f in &mut fns {
+                for (_, f) in &mut fns {
                     f.body = Some(j::Body {
                         doc: None,
                         contracts: Vec::new(),
@@ -179,13 +183,13 @@ pub(crate) fn strip(items: &mut Vec<j::Item>, active: &[Site]) {
 }
 
 /// The methods of a derived impl of `t`: the block's definitions and the defaults it leaves out.
-fn methods(t: &j::Trait, fns: &[j::FuncDef]) -> Vec<j::FuncDef> {
+fn methods(t: &j::Trait, fns: &[Method]) -> Vec<Method> {
     let defaults = t
         .sigs
         .iter()
-        .map(|(_, f)| f)
-        .filter(|f| f.body.is_some() && fns.iter().all(|d| d.name != f.name));
-    fns.iter().chain(defaults).cloned().collect()
+        .filter(|(_, f)| f.body.is_some() && fns.iter().all(|(_, d)| d.name != f.name))
+        .map(|(_, f)| (Vec::new(), f.clone()));
+    fns.iter().cloned().chain(defaults).collect()
 }
 
 /// The impl of `tr` for the type `name`, with `Self` bound; `limits` are the stage-0 limits of
@@ -194,10 +198,10 @@ fn impl_of(
     name: &str,
     tr: &str,
     at: Span,
-    mut fns: Vec<j::FuncDef>,
+    mut fns: Vec<Method>,
     limits: &[j::Decorator],
 ) -> j::Item {
-    for f in &mut fns {
+    for (_, f) in &mut fns {
         bind_self(f, name);
     }
     j::Item {
@@ -220,55 +224,68 @@ fn impl_of(
 
 /// D2, at the trait: every required method defined once, each definition a method of the trait
 /// with its signature, and no associated type.
-fn check(it: &j::Item, t: &j::Trait, fns: &[j::FuncDef], cx: &mut Cx) -> bool {
+fn check(it: &j::Item, t: &j::Trait, fns: &[Method], cx: &mut Cx) -> bool {
     let before = cx.diags.len();
     let name = &t.name;
+    crate::method_attrs::check(fns, name, false, cx);
     if !t.assoc.is_empty() {
         cx.err(
             CODE,
             it.name_span,
             name,
-            format!("`{name}` has an associated type, so it cannot have a `derived` block"),
+            yan_diag::message("E293", &[("name", &name.to_string())]),
         );
     }
-    for (k, f) in fns.iter().enumerate() {
+    for (k, (_, f)) in fns.iter().enumerate() {
         let m = &f.name;
         let Some((_, sig)) = t.sigs.iter().find(|(_, s)| s.name == *m) else {
             cx.err(
                 CODE,
                 f.name_span,
                 name,
-                format!("`derived` defines `{m}`, which is not a method of `{name}`"),
+                yan_diag::message(
+                    "E293.derived_defines_which",
+                    &[("m", &m.to_string()), ("name", &name.to_string())],
+                ),
             );
             continue;
         };
-        if let Some(first) = fns[..k].iter().find(|g| g.name == *m) {
+        if let Some((_, first)) = fns[..k].iter().find(|(_, g)| g.name == *m) {
             cx.err(
                 CODE,
                 f.name_span,
                 name,
-                format!("`derived` defines `{m}` a second time"),
+                yan_diag::message("E293.derived_defines_second", &[("m", &m.to_string())]),
             );
-            cx.label(first.name_span, "first defined");
+            cx.label(
+                first.name_span,
+                &yan_diag::message("E293.label_first_defined", &[]),
+            );
         } else if !same_signature(sig, f) {
             cx.err(
                 CODE,
                 f.name_span,
                 name,
-                format!("`{m}` in `derived` does not have the signature `{name}` declares for it"),
+                yan_diag::message(
+                    "E293.derived_does_signature",
+                    &[("m", &m.to_string()), ("name", &name.to_string())],
+                ),
             );
-            cx.label(sig.name_span, "declared");
+            cx.label(
+                sig.name_span,
+                &yan_diag::message("E293.label_declared", &[]),
+            );
         }
     }
     for (_, s) in &t.sigs {
-        if s.body.is_none() && fns.iter().all(|f| f.name != s.name) {
+        if s.body.is_none() && fns.iter().all(|(_, f)| f.name != s.name) {
             cx.err(
                 CODE,
                 it.name_span,
                 name,
-                format!(
-                    "the `derived` block of `{name}` does not define `{}`, a method with no default",
-                    s.name
+                yan_diag::message(
+                    "E293.derived_block_does",
+                    &[("name", &name.to_string()), ("name2", &s.name.to_string())],
                 ),
             );
         }
@@ -312,9 +329,12 @@ pub(crate) fn report_cycle(derive: Span, ty: &str, from: Span, callee: &str, cx:
         CYCLE,
         derive,
         ty,
-        format!("the derive of `{tr}` is reached from its own expansion: {callee} calls a method of the impl being derived"),
+        yan_diag::message("E339", &[("tr", &tr.to_string()), ("callee", callee)]),
     );
-    cx.label(from, "reached from here");
+    cx.label(
+        from,
+        &yan_diag::message("E339.label_reached_from_here", &[]),
+    );
 }
 
 /// A cycle found while a nested run elaborated a derived impl belongs to the run that asked.
@@ -361,7 +381,7 @@ pub(crate) fn at_fields(rounds: &[(Option<Span>, std::ops::Range<usize>)], cx: &
             if d.span.line < crate::package::PULLED {
                 d.labels.push(yan_diag::Label {
                     span: d.span,
-                    text: "in the `derived` block".into(),
+                    text: yan_diag::message("derived.derived_block", &[]),
                 });
             }
             d.span = ty;
@@ -384,7 +404,7 @@ pub(crate) fn resite(start: usize, cx: &mut Cx) {
             if d.span.line < crate::package::PULLED {
                 d.labels.push(yan_diag::Label {
                     span: d.span,
-                    text: "in the `derived` block".into(),
+                    text: yan_diag::message("derived.derived_block", &[]),
                 });
             }
             d.span = at;

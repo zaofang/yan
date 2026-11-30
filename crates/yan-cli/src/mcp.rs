@@ -114,24 +114,39 @@ fn session_db(trusted: bool) -> Database {
 
 pub fn serve(root: &Path) -> Result<(), String> {
     let server = Server::new(root, trust::is_trusted(root));
-    let stdin = std::io::stdin();
+    serve_lines(root, |req| respond(&server, req))
+}
+
+/// Answers JSON-RPC lines from stdin with `respond` until stdin closes.
+pub(crate) fn serve_lines(
+    root: &Path,
+    respond: impl Fn(&Value) -> Option<Value>,
+) -> Result<(), String> {
     let mut out = std::io::stdout().lock();
-    for line in stdin.lock().lines() {
+    for line in std::io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;
-        if line.trim().is_empty() {
-            continue;
-        }
-        let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(req) => respond(&server, &req),
-            Err(e) => Some(error(Value::Null, -32700, &e.to_string())),
-        };
-        if let Some(r) = reply {
+        if let Some(r) = answer(&line, &respond, root) {
             writeln!(out, "{r}")
                 .and_then(|()| out.flush())
                 .map_err(|e| e.to_string())?;
         }
     }
     Ok(())
+}
+
+/// The reply to one line. A panic inside `respond` fails that request with I002, its record
+/// written under `root` (#2231), and the server goes on to the next line.
+fn answer(line: &str, respond: impl Fn(&Value) -> Option<Value>, root: &Path) -> Option<Value> {
+    if line.trim().is_empty() {
+        return None;
+    }
+    match serde_json::from_str::<Value>(line) {
+        Ok(req) => yan_db::ice::catch(|| respond(&req)).unwrap_or_else(|ice| {
+            let line = ice.report("", root).render_line(None);
+            Some(error(req.get("id")?.clone(), -32603, &line))
+        }),
+        Err(e) => Some(error(Value::Null, -32700, &e.to_string())),
+    }
 }
 
 /// The reply to one message; notifications get none.
@@ -819,6 +834,39 @@ fn tools() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_panicking_request_fails_with_i002_and_the_server_goes_on() {
+        let root = std::env::temp_dir().join(format!("yan-ice-{}", std::process::id()));
+        let respond = |req: &Value| -> Option<Value> {
+            match req["method"].as_str() {
+                Some("boom") => panic!("boom"),
+                _ => Some(json!({"jsonrpc": "2.0", "id": req["id"], "result": {}})),
+            }
+        };
+        let r = answer(
+            r#"{"jsonrpc":"2.0","id":7,"method":"boom"}"#,
+            respond,
+            &root,
+        )
+        .unwrap();
+        assert_eq!(r["id"], 7);
+        assert_eq!(r["error"]["code"], -32603);
+        assert!(
+            r["error"]["message"].as_str().unwrap().starts_with("I002"),
+            "{r}"
+        );
+        assert_eq!(std::fs::read_dir(root.join(".yan/ice")).unwrap().count(), 1);
+        let ok = answer(
+            r#"{"jsonrpc":"2.0","id":8,"method":"ping"}"#,
+            respond,
+            &root,
+        )
+        .unwrap();
+        assert_eq!(ok["id"], 8);
+        assert!(answer(r#"{"jsonrpc":"2.0","method":"boom"}"#, respond, &root).is_none());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn notifications_get_no_reply() {

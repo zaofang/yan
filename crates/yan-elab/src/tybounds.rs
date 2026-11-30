@@ -58,6 +58,8 @@ impl Globals {
             Ty::Param(p) => scope
                 .iter()
                 .any(|(n, bs)| n == p && bs.iter().any(|x| self.implies(x, b))),
+            // `dyn Trait` implements its trait and every supertrait (RFC 0127 D2).
+            Ty::Dyn(tr, _) => self.implies(tr, b),
             Ty::Int | Ty::Float | Ty::BigInt | Ty::Fixed(_) if b == "Num" => true,
             Ty::Int | Ty::Float | Ty::BigInt | Ty::Fixed(_) | Ty::Str | Ty::Char | Ty::Bool
                 if matches!(b, "Eq" | "Ord" | "Hash") =>

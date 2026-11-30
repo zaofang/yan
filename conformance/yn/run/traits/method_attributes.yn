@@ -1,0 +1,35 @@
+-- spec: 10.2
+-- rows: R1239
+-- note: a method of an impl and a method of a `derived` block carry `@inline` and `@deprecated` and run as without them, on the interpreter and native (RFC 0111 D1, D3)
+-- stdout:
+-- 9
+-- 6
+-- 7
+
+type P = { x: int }
+
+trait Area
+  area(self) -> int
+  twice(self) -> int
+
+trait Tag
+  tag(self) -> int
+  derived
+    @inline
+    @deprecated
+    tag(self) -> int = 7
+
+impl Area for P
+  @inline
+  area(self) -> int = self.x * self.x
+  @deprecated
+  twice(self) -> int = 2 * self.x
+
+@derive(Tag)
+type T = { x: int }
+
+main() uses io =
+  let p = P(x: 3)
+  io.print("\(p.area())")
+  io.print("\(p.twice())")
+  io.print("\(T(x: 1).tag())")

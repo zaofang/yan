@@ -114,7 +114,7 @@ pub fn lower_in(
     let module = h::Module {
         header: Vec::new(),
         attrs: m.attrs.iter().map(|a| l.attr(a)).collect::<R<_>>()?,
-        doc: None,
+        doc: m.doc.clone().or_else(|| l.module_doc(m)),
         items,
         reexports,
     };
@@ -399,6 +399,26 @@ impl Lower<'_> {
             .push(Diagnostic::error(code, self.file, span, quote, msg));
     }
 
+    /// The module's doc (13.1): the first run of `---` lines before the module's attributes and
+    /// items, unless it ends directly above the first item, whose doc it then is.
+    fn module_doc(&self, m: &Module) -> Option<String> {
+        let first = m.items.first().map(|i| i.span.line);
+        let bound = m.attrs.iter().map(|a| a.span.line).chain(first).min();
+        let start = *self
+            .docs
+            .keys()
+            .filter(|&&l| bound.is_none_or(|b| l < b))
+            .min()?;
+        let mut end = start;
+        while self.docs.contains_key(&(end + 1)) {
+            end += 1;
+        }
+        if first == Some(end + 1) {
+            return None;
+        }
+        self.doc_above(end + 1)
+    }
+
     /// The consecutive `---` lines that end on the line before `line`.
     fn doc_above(&self, line: u32) -> Option<String> {
         let mut lines = Vec::new();
@@ -416,6 +436,7 @@ impl Lower<'_> {
 
     fn attr(&mut self, a: &Attr) -> R<h::Decorator> {
         Ok(h::Decorator {
+            span: a.span,
             path: a.name.split('.').map(str::to_owned).collect(),
             args: if a.args.is_empty() {
                 None
@@ -665,7 +686,11 @@ impl Lower<'_> {
         })
     }
 
-    fn impl_fns(&mut self, items: &[Item], want: FnKind) -> R<Vec<h::FuncDef>> {
+    fn impl_fns(
+        &mut self,
+        items: &[Item],
+        want: FnKind,
+    ) -> R<Vec<(Vec<h::Decorator>, h::FuncDef)>> {
         let mut fns = Vec::new();
         for it in items {
             let ItemKind::Fn(f) = &it.kind else {
@@ -678,7 +703,8 @@ impl Lower<'_> {
                 continue;
             }
             self.doc = self.doc_above(it.span.line);
-            fns.push(self.fn_def(&f.sig, Some(&f.body), false)?);
+            let decs = it.attrs.iter().map(|a| self.attr(a)).collect::<R<_>>()?;
+            fns.push((decs, self.fn_def(&f.sig, Some(&f.body), false)?));
         }
         Ok(fns)
     }

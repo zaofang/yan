@@ -607,3 +607,52 @@ main() uses io =
         "{d:?}"
     );
 }
+
+/// R1004: `x as dyn Trait` boxes `x` by an explicit coercion, moved at its last use and copied
+/// from a literal; the source must implement the trait (E221) and the trait must exist (E200).
+#[test]
+fn as_dyn_coerces_by_last_use() {
+    let src = r#"trait Area
+  area(self) -> int
+
+type Sq = { s: int }
+
+impl Area for Sq
+  area(self) -> int = self.s * self.s
+
+impl Area for int
+  area(self) -> int = self
+
+total[T: Area](x: T) -> int = x.area()
+
+main() uses io =
+  let q = Sq(s: 3)
+  let d: dyn Area = q as dyn Area
+  let n = 2 as dyn Area
+  io.print(total(d) + n.area())
+"#;
+    let (m, d) = yn(src);
+    assert!(d.iter().all(|d| !d.starts_with('E')), "{d:?}");
+    let core = yan_core::print(&m);
+    assert!(core.contains("dyn move q"), "{core}");
+    assert!(core.contains("dyn copy _t1"), "{core}");
+    assert!(core.contains(": dyn Area"), "{core}");
+
+    let bad = r#"trait Area
+  area(self) -> int
+
+type Sq = { s: int }
+
+main() uses io =
+  let a = Sq(s: 1) as dyn Area
+  let b = 2 as dyn Nope
+  io.print(1)
+"#;
+    let (_, d) = yn(bad);
+    let at: Vec<_> = d
+        .iter()
+        .filter(|d| d.starts_with('E'))
+        .map(|d| d.split(' ').take(2).collect::<Vec<_>>().join(" "))
+        .collect();
+    assert_eq!(at, ["E221 7:11", "E200 8:11"], "{d:?}");
+}

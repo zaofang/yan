@@ -1,8 +1,6 @@
 use super::*;
 use yan_core::auto_traits::auto_traits;
 
-pub(crate) const NOT_SEND: &str = "this value is not Send (it holds an `Rc` or a `MutexGuard`), so it cannot cross to another task";
-
 impl Lower<'_, '_, '_> {
     /// Lower a call. Returns the right-hand side, its success type and its failure type.
     pub(super) fn call_expr(
@@ -199,11 +197,14 @@ impl Lower<'_, '_, '_> {
             {
                 crate::refuse(
                     crate::kernel::MISUSE,
-                    if n == "TileOrigin" {
-                        "only `gpu.launch` builds a `TileOrigin`"
-                    } else {
-                        "a `@kernel` function is not called directly: launch it with `gpu.launch`"
-                    },
+                    yan_diag::message(
+                        if n == "TileOrigin" {
+                            "E286.gpu_launch_builds"
+                        } else {
+                            "E286.kernel_function_called"
+                        },
+                        &[],
+                    ),
                 )
             }
             j::ExprKind::Attr(m, op, _)
@@ -273,7 +274,7 @@ impl Lower<'_, '_, '_> {
             j::ExprKind::Index(b, k) if matches!(&b.kind, j::ExprKind::Name(n) if n == "Channel" && !self.value_bound(n)) =>
             {
                 let j::ExprKind::Name(tn) = &k.kind else {
-                    return unsupported("`Channel` of a type that is not a name");
+                    return unsupported(yan_diag::message("E017.channel_type_name", &[]));
                 };
                 let tn = yan_names::type_name(tn, yan_names::Surface::Yag, yan_names::Surface::Yir)
                     .unwrap_or(tn);
@@ -297,7 +298,7 @@ impl Lower<'_, '_, '_> {
             j::ExprKind::Index(b, k) if matches!(&b.kind, j::ExprKind::Name(n) if n == "Atomic" && !self.value_bound(n)) =>
             {
                 let j::ExprKind::Name(tn) = &k.kind else {
-                    return unsupported("`Atomic` of a type that is not a name");
+                    return unsupported(yan_diag::message("E017.atomic_type_name", &[]));
                 };
                 let tn = yan_names::type_name(tn, yan_names::Surface::Yag, yan_names::Surface::Yir)
                     .unwrap_or(tn);
@@ -326,7 +327,7 @@ impl Lower<'_, '_, '_> {
                 };
                 let (cn, once) = (if cn == "Once" { "Once" } else { "Lazy" }, cn == "Once");
                 let Some(named) = self.type_expr(k) else {
-                    return unsupported("`Once` or `Lazy` of a type that is not a type expression");
+                    return unsupported(yan_diag::message("E017.once_lazy_type", &[]));
                 };
                 let t = self.g.ty(&named, self.cx, k.span)?;
                 let Some(xs) = self.positional(args, usize::from(!once), cn, at)? else {
@@ -346,7 +347,7 @@ impl Lower<'_, '_, '_> {
             j::ExprKind::Index(b, k) if matches!(&b.kind, j::ExprKind::Name(n) if n == "Mutex" && !self.value_bound(n)) =>
             {
                 let Some(named) = self.type_expr(k) else {
-                    return unsupported("`Mutex` of a type that is not a type expression");
+                    return unsupported(yan_diag::message("E017.mutex_type_type", &[]));
                 };
                 let t = self.g.ty(&named, self.cx, k.span)?;
                 let Some(xs) = self.positional(args, 1, "Mutex", at)? else {
@@ -368,7 +369,7 @@ impl Lower<'_, '_, '_> {
                     unreachable!("matched")
                 };
                 let Some(v) = fold(k, &self.stage) else {
-                    return unsupported("a stage-0 argument that is not a constant");
+                    return unsupported(yan_diag::message("E017.stage_argument_constant", &[]));
                 };
                 let (name, sig) = self.instance(n, v, at)?;
                 self.call_sig(&name, &sig, None, args, at)
@@ -378,7 +379,10 @@ impl Lower<'_, '_, '_> {
                 let mut tys = Vec::new();
                 for a in args {
                     let (j::ArgKind::Expr(e), None) = (&a.kind, &a.name) else {
-                        return unsupported("keyword, `&` or `become` arguments to a lambda");
+                        return unsupported(yan_diag::message(
+                            "E017.keyword_become_arguments",
+                            &[],
+                        ));
                     };
                     let (x, t) = self.atom(e, None)?;
                     vals.push(let_arg(x));
@@ -519,7 +523,7 @@ impl Lower<'_, '_, '_> {
                     self.lenient(
                         "N39",
                         at,
-                        &format!("`math.{m}` normalized to `int(math.{m}(...))`"),
+                        &yan_diag::message("N39", &[("m", &m.to_string())]),
                     );
                     let a = self.tmp(&Ty::Float, r, at);
                     // The conversion has its own span so the mark joins it, not the inner call.
@@ -533,7 +537,14 @@ impl Lower<'_, '_, '_> {
                     && !self.cx.strict
                     && let Some((e, to)) = math_alias(m, b, *name_at, args, at)
                 {
-                    self.lenient("N39", at, &format!("`math.{m}` normalized to `{to}`"));
+                    self.lenient(
+                        "N39",
+                        at,
+                        &yan_diag::message(
+                            "N39.math_normalized",
+                            &[("m", &m.to_string()), ("to", &to.to_string())],
+                        ),
+                    );
                     self.mark_call(at, yan_surface::Mark::Lenient("N39".into()));
                     return match &e.kind {
                         j::ExprKind::Call(f, args) => self.call_expr(f, args, at, want),
@@ -582,9 +593,7 @@ impl Lower<'_, '_, '_> {
                         self.lenient(
                             "N40",
                             at,
-                            &format!(
-                                "`re.{m}(compiled, ...)` normalized to `compiled.{meth}(...)`"
-                            ),
+                            &yan_diag::message("N40", &[("m", &m.to_string()), ("meth", meth)]),
                         );
                         self.mark_call(at, yan_surface::Mark::Lenient("N40".into()));
                         return self.method(p, meth, *name_at, rest, at);
@@ -674,7 +683,7 @@ impl Lower<'_, '_, '_> {
                     self.err(
                         "E415",
                         a.span,
-                        NOT_SEND.into(),
+                        yan_diag::message("E415.not_send", &[]),
                     );
                 }
                 Ok(r)
@@ -685,7 +694,7 @@ impl Lower<'_, '_, '_> {
                     (Atom::Name(n, _), Ty::Fn(..)) => {
                         self.call_local(&n, t.clone(), f.span, args, at)
                     }
-                    _ => unsupported("calling a value"),
+                    _ => unsupported(yan_diag::message("E017.calling_value", &[])),
                 }
             }
         }

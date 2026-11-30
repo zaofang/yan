@@ -30,6 +30,8 @@ pub struct Record {
     pub reach: Vec<String>,
     /// The seed and fault plan hash of a failing simulated run (RFC 0070 D3).
     pub sim: Option<(i128, String)>,
+    /// The shrunk arguments of a failing property test (R301), `name = value` each.
+    pub counterexample: Option<String>,
 }
 
 /// `yan test --sim[=N]` (RFC 0070): `sweep` seeds per simulated test, or exactly `seed`.
@@ -108,6 +110,7 @@ impl Report {
                     _ => None,
                 },
                 "cached": t.cached,
+                "counterexample": t.counterexample,
                 "repro": repro(&t.id, t.sim.as_ref()),
             })
         }));
@@ -125,6 +128,10 @@ impl Report {
                     None => format!("failed: {k}"),
                 },
                 Verdict::Budget => "ran out of its step budget".to_owned(),
+            };
+            let why = match &t.counterexample {
+                Some(c) => format!("{why} | counterexample: {c}"),
+                None => why,
             };
             out.push(format!(
                 "FAIL {} ({status}) {why}{} | repro: {}",
@@ -396,6 +403,7 @@ fn cache_key(
     reached: &[usize],
     test: &str,
     seed: Option<i128>,
+    cases: Option<u32>,
 ) -> Option<String> {
     let bound = match binds(m, reached) {
         Binds::Real => return None,
@@ -419,6 +427,10 @@ fn cache_key(
     if let Some(s) = seed {
         h.update(b"\0seed\0");
         h.update(&s.to_le_bytes());
+    }
+    if let Some(n) = cases {
+        h.update(b"\0cases\0");
+        h.update(&n.to_le_bytes());
     }
     h.update(b"\0");
     h.update(toolchain_hash().as_bytes());
@@ -485,7 +497,68 @@ pub fn run(
     cache: Option<&Path>,
     budget: Option<&mut Budget>,
 ) -> Result<Report, String> {
-    run_sim(root, filter, gate, cache, budget, None)
+    run_sim(root, filter, gate, cache, budget, None, None)
+}
+
+/// The case budget of a property test (R301): its `@cases(n)`, else `--cases N`, else 100.
+fn case_budget(it: &y::Item, run: Option<u32>) -> u32 {
+    let attr = it
+        .attrs
+        .iter()
+        .find(|a| a.name == "cases")
+        .and_then(|a| match a.args.as_deref() {
+            Some(
+                [
+                    y::AttrArg {
+                        value: y::ConstVal::Lit(y::Literal::Int(n)),
+                        ..
+                    },
+                ],
+            ) => n.parse().ok(),
+            _ => None,
+        });
+    attr.or(run).unwrap_or(100)
+}
+
+/// The generator seed of a property test: a function of its hash and the toolchain's (R301).
+fn prop_seed(test_hash: &str) -> u64 {
+    let mut h = blake3::Hasher::new();
+    h.update(b"yan prop seed 1\0");
+    h.update(test_hash.as_bytes());
+    h.update(b"\0");
+    h.update(toolchain_hash().as_bytes());
+    u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().expect("8 bytes"))
+}
+
+/// `.yan/examples/<test hash>`: the failing or best-target choice sequences of a property test,
+/// one per line, replayed before new cases (R301).
+fn examples_file(root: &Path, test_hash: &str) -> PathBuf {
+    let hex = test_hash.strip_prefix("blake3:").unwrap_or(test_hash);
+    root.join(".yan/examples").join(hex)
+}
+
+fn read_examples(file: &Path) -> Vec<Vec<u64>> {
+    std::fs::read_to_string(file)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.split_whitespace().map(|n| n.parse().ok()).collect())
+        .collect()
+}
+
+/// Keep `choices` as the test's failing or best-target example, or drop the file.
+fn write_examples(file: &Path, choices: Option<&[u64]>) -> Result<(), String> {
+    let err = |e: std::io::Error| format!("{}: {e}", file.display());
+    match choices {
+        Some(c) => {
+            if let Some(d) = file.parent() {
+                std::fs::create_dir_all(d).map_err(err)?;
+            }
+            let line: Vec<String> = c.iter().map(u64::to_string).collect();
+            std::fs::write(file, line.join(" ") + "\n").map_err(err)
+        }
+        None if file.exists() => std::fs::remove_file(file).map_err(err),
+        None => Ok(()),
+    }
 }
 
 /// The sweep seeds of a test are a function of its hash and an index, the same on every
@@ -515,6 +588,7 @@ pub fn run_sim(
     cache: Option<&Path>,
     mut budget: Option<&mut Budget>,
     sim: Option<Sim>,
+    cases: Option<u32>,
 ) -> Result<Report, String> {
     let locked = lock(root)?;
     let mut cache = cache.map(Cache::open);
@@ -575,6 +649,12 @@ pub fn run_sim(
             let hash = found[&id].0.clone();
             let reached = reach(&hashes, i);
             let simulated = matches!(binds(&m, &reached), Binds::Sim(_));
+            let prop = fd
+                .params
+                .iter()
+                .any(|p| matches!(p, y::Param::Value { .. }))
+                .then(|| case_budget(it, cases));
+            let mut counterexample = None;
             let seeds: Vec<Option<i128>> = match sim {
                 Some(Sim { seed: Some(s), .. }) if simulated => vec![Some(s)],
                 Some(Sim { sweep, .. }) if simulated => {
@@ -587,12 +667,13 @@ pub fn run_sim(
             for seed in seeds {
                 let key = cache
                     .as_ref()
-                    .and_then(|_| cache_key(&m, &hashes, &reached, &hash, seed));
+                    .and_then(|_| cache_key(&m, &hashes, &reached, &hash, seed, prop));
                 let hit = key
                     .as_ref()
                     .and_then(|k| cache.as_ref().and_then(|c| c.get(k)))
-                    // A failing simulated run reruns so its fault plan can be printed.
-                    .filter(|(v, _)| *v == Verdict::Pass || !simulated);
+                    // A failing simulated run reruns so its fault plan can be printed, and a
+                    // failing property test so its counterexample can.
+                    .filter(|(v, _)| *v == Verdict::Pass || !(simulated || prop.is_some()));
                 let (v, out) = match hit {
                     Some(v) => v,
                     None => {
@@ -602,13 +683,50 @@ pub fn run_sim(
                             .as_ref()
                             .map_or(Limits::default(), |b| b.limits(Limits::default()));
                         let (start, mut steps) = (Instant::now(), 0);
-                        let (r, fired) =
-                            yan_interp::test_sim(&m, &fname, limits, &mut out, &mut steps, seed);
+                        let (r, fired) = match prop {
+                            Some(n) => {
+                                let file = examples_file(root, &hash);
+                                let p = yan_interp::test_prop(
+                                    &m,
+                                    &fname,
+                                    limits,
+                                    &mut out,
+                                    &mut steps,
+                                    seed,
+                                    prop_seed(&hash),
+                                    n,
+                                    &read_examples(&file),
+                                );
+                                if !matches!(p.result, Err(Stop::Unsupported(_))) {
+                                    let failed = !p.choices.is_empty() || p.gave_up;
+                                    let keep = if failed { &p.choices } else { &p.best };
+                                    let keep = (failed || !keep.is_empty()).then_some(&keep[..]);
+                                    write_examples(&file, keep)?;
+                                }
+                                if p.gave_up {
+                                    counterexample = None;
+                                    (Ok(false), p.fired)
+                                } else {
+                                    counterexample =
+                                        (!p.args.is_empty()).then(|| p.args.join(", "));
+                                    (p.result, p.fired)
+                                }
+                            }
+                            None => {
+                                yan_interp::test_sim(&m, &fname, limits, &mut out, &mut steps, seed)
+                            }
+                        };
                         if let Some(b) = budget.as_mut() {
                             b.spend(steps, start.elapsed());
                         }
                         let v = match r {
                             Ok(true) => Verdict::Pass,
+                            Ok(false) if prop.is_some() && counterexample.is_none() => {
+                                Verdict::Fail(format!(
+                                    "gave up: more than {} cases discarded",
+                                    prop.unwrap_or(0).saturating_mul(10)
+                                ))
+                            }
                             Ok(false) => Verdict::Fail("returned a failure".into()),
                             Err(Stop::Panic(p)) if p.kind == "assert" && ex.is_some() => {
                                 Verdict::Fail(format!(
@@ -646,7 +764,9 @@ pub fn run_sim(
                 output = out;
             }
             let sim_fail = failed_run.and_then(|(s, p)| s.map(|s| (s, p)));
+            let counterexample = counterexample.filter(|_| verdict != Verdict::Pass);
             tests.push(Record {
+                counterexample,
                 approved: false,
                 hash,
                 id,
@@ -684,7 +804,10 @@ pub fn run_sim(
                     yan_diag::message("E014", &[("path", &l.path)]),
                 )
                 .with_item(&l.path)
-                .with_note(format!("locked {}, now {hash}", l.hash)),
+                .with_note(yan_diag::message(
+                    "E014.note_locked_now",
+                    &[("hash", &l.hash.to_string()), ("hash2", &hash.to_string())],
+                )),
             ),
             _ => {}
         }
@@ -710,5 +833,129 @@ fn line_span(line: u32) -> Span {
         col: 1,
         end_line: line,
         end_col: 1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Verdict, run_sim};
+
+    fn package(name: &str, src: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("yan-prop-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("m.yag"), src).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_property_failure_shrinks_to_the_least_counterexample() {
+        let dir = package(
+            "shrink",
+            "def test_bound(a: int, xs: list[int]):\n    assert a < 1000 or len(xs) < 2\n",
+        );
+        let r = run_sim(&dir, None, false, None, None, None, None).unwrap();
+        let t = &r.tests[0];
+        assert!(matches!(&t.verdict, Verdict::Fail(_)), "{:?}", t.id);
+        assert_eq!(t.counterexample.as_deref(), Some("a = 1000, xs = [0, 0]"));
+        let saved = std::fs::read_dir(dir.join(".yan/examples"))
+            .unwrap()
+            .count();
+        assert_eq!(saved, 1);
+    }
+
+    #[test]
+    fn a_passing_property_runs_its_budget_and_drops_its_example() {
+        let dir = package(
+            "pass",
+            "@cases(7)\ndef test_rev(xs: list[int]):\n    assert len(xs) >= 0\n",
+        );
+        let ex = dir.join(".yan/examples");
+        std::fs::create_dir_all(&ex).unwrap();
+        let r = run_sim(&dir, None, false, None, None, None, Some(3)).unwrap();
+        assert!(r.tests[0].verdict == Verdict::Pass);
+        assert_eq!(r.tests[0].counterexample, None);
+        let hex = r.tests[0].hash.trim_start_matches("blake3:").to_owned();
+        std::fs::write(ex.join(&hex), "1 2 3\n").unwrap();
+        run_sim(&dir, None, false, None, None, None, None).unwrap();
+        assert!(!ex.join(hex).exists());
+    }
+
+    #[test]
+    fn assume_discards_cases_and_note_shows_with_the_failure() {
+        let dir = package(
+            "assume",
+            "def test_even(n: int, xs: list[int]):\n    assume(n % 2 == 0)\n    note(f\"n is {n}\")\n    note(xs)\n    assert n < 10\n\n\
+             def test_never(n: int):\n    assume(False)\n\n\
+             def test_pos(n: int):\n    assume(n > 0)\n    assert n > 0\n",
+        );
+        let r = run_sim(&dir, None, false, None, None, None, None).unwrap();
+        let by = |id: &str| r.tests.iter().find(|t| t.id == id).unwrap();
+        let even = by("m.test_even");
+        assert_eq!(even.counterexample.as_deref(), Some("n = 10, xs = []"));
+        assert_eq!(even.output, "n is 10\n[]\n");
+        let never = by("m.test_never");
+        assert!(never.verdict == Verdict::Fail("gave up: more than 1000 cases discarded".into()));
+        // The simplest case, n = 0, is discarded; the test still passes.
+        assert!(by("m.test_pos").verdict == Verdict::Pass);
+    }
+
+    #[test]
+    fn target_climbs_to_a_failure_and_a_pass_keeps_its_best_case() {
+        let dir = package(
+            "target",
+            "def test_climb(n: int):\n    if n >= 0 and n < 100000:\n        target(float(n))\n    \
+             assert n < 99990 or n >= 100000\n\n\
+             def test_flat(n: int):\n    target(1.0)\n\n\
+             def test_inf(n: int):\n    target(float(\"inf\"))\n",
+        );
+        let r = run_sim(&dir, None, false, None, None, None, None).unwrap();
+        let by = |id: &str| r.tests.iter().find(|t| t.id == id).unwrap();
+        // Random draws almost never land in 99990..100000; climbing on the score does.
+        assert_eq!(
+            by("m.test_climb").counterexample.as_deref(),
+            Some("n = 99990")
+        );
+        let flat = by("m.test_flat");
+        assert!(flat.verdict == Verdict::Pass);
+        let hex = flat.hash.trim_start_matches("blake3:");
+        assert!(dir.join(".yan/examples").join(hex).exists());
+        assert!(
+            by("m.test_inf").verdict
+                == Verdict::Fail("panic(contract): target score inf is not finite".into())
+        );
+    }
+
+    #[test]
+    fn std_collections_and_results_generate_and_shrink() {
+        let dir = package(
+            "colls",
+            "def test_d(d: deque[int]):\n    assert len(d) < 3\n\n\
+             def test_sd(s: sorted_dict[int, str]):\n    assert len(s) < 2\n\n\
+             def test_r(r: Result[int, str]):\n    match r:\n        case Ok(v):\n            \
+             assert v < 50\n        case Err(e):\n            pass\n",
+        );
+        let r = run_sim(&dir, None, false, None, None, None, None).unwrap();
+        let cx = |id: &str| {
+            let t = r.tests.iter().find(|t| t.id == id).unwrap();
+            t.counterexample.clone().unwrap_or_default()
+        };
+        assert_eq!(cx("m.test_d"), "d = deque([0, 0, 0])");
+        assert_eq!(cx("m.test_sd"), "s = sorted_dict({0: '', 1: ''})");
+        assert_eq!(cx("m.test_r"), "r = Ok(value=50)");
+    }
+
+    #[test]
+    fn the_cases_attribute_is_part_of_the_test_hash() {
+        let it = |src: &str| {
+            let dir = package("cases", src);
+            let r = run_sim(&dir, None, false, None, None, None, Some(5)).unwrap();
+            r.tests[0].hash.clone()
+        };
+        // `@cases` is part of the test, so it changes the test hash (R300).
+        assert_ne!(
+            it("def test_a(n: int):\n    assert n == n\n"),
+            it("@cases(9)\ndef test_a(n: int):\n    assert n == n\n")
+        );
     }
 }

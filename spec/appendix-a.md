@@ -568,6 +568,16 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1229 | two impls of one trait overlap when their for-types and trait arguments unify, E220 at the second with the first as a label, whether or not a program uses the common instance; bounds do not make two impls disjoint (RFC 0114 D3) | 10.2 |
 | R1230 | a type implements a trait when one impl's for-type matches it and that impl's bounds hold for the matched arguments, a bound that does not hold being E221 naming the bound, at the use; `implements` of `std.meta` answers the same for an instance of a generic type (RFC 0114 D3) | 10.2, 17.3 |
 | R1231 | an impl with parameters is checked once under its bounds, a method body asking of a parameter only what its bounds give, and is monomorphized per instantiation (RFC 0114 D4) | 10.2 |
+| R1239 | a method of an impl or of a `derived` block may carry `@inline` and `@deprecated` with the meaning each has on a function: a call of a `@deprecated` method is W815 naming `Type.method`, and a `derived` definition carries its attributes into every impl the block produces (RFC 0111 D1, D3) | 10.2 |
+| R1240 | any other attribute on a method of an impl or of a `derived` block is E295 at the attribute, never dropped silently (RFC 0111 D2) | 10.2 |
+| R1241 | the path of a supertrait or of a bound resolves as a type's path does: `trait Ranked: traits.Shown` and `T: traits.Shown` name the trait `Shown` of module `traits`, and a path to a private trait of another module is E287 (RFC 0123 D1, #2140 item 2) | 10.2 |
+| R1242 | supertraits and bounds hold whichever module declares each trait: an impl without an impl of a supertrait of another module is E296, a bound on a trait satisfies a bound on each trait of another module it reaches, E221 otherwise, and `implements` and `TraitInfo.supers` follow them (RFC 0123 D1) | 10.2 |
+| R1243 | in Yan Agent a method of an impl takes attributes on the lines above its `def`, one per line, as a trait method does; R1239 and R1240 apply to them (RFC 0124 D1) | 10.2 |
+| R1244 | an internal compiler error is caught at the command or request boundary: one I002 diagnostic, a record at `.yan/ice/<hash>.json` without source, exit status 70; the language server and MCP servers answer -32603 and keep serving (#2231) | 18.2, 25.12 |
+| R1249 | `@expect` on a method of a written impl ranges over that method only: W810 at the attribute when it suppresses nothing there, and the innermost `@expect` takes a diagnostic first (RFC 0125 D1, #2243 item 1) | 10.2, 18.2 |
+| R1250 | `@deny` on a method of a written impl makes the lint an error in that method only; an `@expect` on a method of a code the method, its impl or its module denies is E277, and a `@deny` of a code that is not a W8xx lint is E278 (RFC 0125 D1) | 10.2, 18.2 |
+| R1251 | `@forbid` on a method of a written impl checks that method's body by the rule it has on a function, E900 (RFC 0125 D2) | 10.2 |
+| R1252 | `@constant_time` on a method of a written impl checks that method's body by the rule it has on a function, E424 (RFC 0125 D2) | 10.2 |
 | R1253 | an extern block's link name is a bare library name (ASCII letters, digits, `_`, `-`, `.`, `+`, not starting with `.`); any other, a path among them, is E919, and no backend hands a path to the loader (#1391) | 12.1, 25 |
 
 <!-- /rows -->
