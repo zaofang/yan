@@ -784,7 +784,7 @@ fn tparams(sig: &Sig) -> Vec<y::TParam> {
             comptime: false,
             name: n.clone(),
             kind: y::Kind::Type,
-            bounds: bs.iter().map(|b| vec![b.clone()]).collect(),
+            bounds: bs.iter().map(crate::tybounds::Bound::core).collect(),
         })
         .collect()
 }

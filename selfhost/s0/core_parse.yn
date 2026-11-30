@@ -38,7 +38,7 @@ type ConstVal = ConstLit(l: Lit) | ConstPath(path: List[str], fields: Option[Lis
 
 type Attr = { name: str, args: Option[List[AttrArg]] }
 
-type TParam = { is_comptime: bool, name: str, kind: str, bounds: List[List[str]] }
+type TParam = { is_comptime: bool, name: str, kind: str, bounds: List[Named] }
 
 type Param = ParValue(is_comptime: bool, conv: str, name: str, ty: int) | ParCap(name: str, ty: Named)
 
@@ -566,11 +566,11 @@ tparam_list(var p: P) -> List[TParam] fail PErr =
       else
         p.pos -= 1
         fail unexpected(p, "`Type`, `Nat` or `Dim`")
-      var bounds: List[List[str]] = []
+      var bounds: List[Named] = []
       if eat_kw(&p, "is")
-        bounds.append(path(&p)?)
+        bounds.append(named(&p)?)
         while eat_punct(&p, "+")
-          bounds.append(path(&p)?)
+          bounds.append(named(&p)?)
       out.append(TParam(is_comptime: ct, name: n, kind: kind, bounds: bounds))
       if not more(&p, "]", o.at)?
         break
