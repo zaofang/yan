@@ -19228,6 +19228,27 @@
    }
   },
   {
+   "path": "pkg/attribute_info_access_is_attribute_module",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1168"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R1168",
+    "note": "info in an attribute function's body has the access of the module that body is written in, not of the annotated declaration: an attribute function of a sibling module does not see the private field of the record it annotates, and one of the record's own module does (RFC 0103 D3.3, #2035 item 3)",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
    "path": "pkg/dependency_qualified_names",
    "kind": "pkg",
    "milestone": "M1",
@@ -20408,6 +20429,30 @@
    }
   },
   {
+   "path": "pkg/e290_reified_private_field_of_reifier_module",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1168",
+    "R1159"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R1168, R1159",
+    "note": "the module that applies a type function of another module does not name a private field of the reified record, which is declared in the module that holds the reifier call (RFC 0103 D3.4, #2035 item 2)",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yn:5:23"
+   }
+  },
+  {
    "path": "pkg/e314_dep_lib_missing_from_intermediate_ceiling",
    "kind": "pkg",
    "milestone": "M1",
@@ -21424,6 +21469,27 @@
    "expect_toml": {
     "spec": "3.5",
     "note": "a path whose first names are a sibling module resolves to that module's item: functions, records, sum variants, constants and patterns, through a third module",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
+   "path": "pkg/reified_type_declared_where_reifier_is_written",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1168"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R1168",
+    "note": "a type reified by a type function of another module is declared in the module that holds the reifier call, applied by path or through a local type function: the applying module names its pub and pkg fields, info there leaves the private one out, and info in the reifier's module lists all three (RFC 0103 D3.4, #2035 item 2)",
     "command": [
      "check"
     ]
