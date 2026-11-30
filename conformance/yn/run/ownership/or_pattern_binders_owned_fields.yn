@@ -1,0 +1,16 @@
+-- spec: 4.2
+-- rows: R1
+-- note: an or-pattern binds one owned field of either variant; the other owned field of the matched variant is dropped once, so native ends with no live block (#1628 item 3, #1573 item 1)
+-- stdout:
+-- A
+-- N
+
+type T = A(s: str, t: str) | B(n: str, m: str)
+
+pick(v: T) -> str =
+  match v
+    A(s: s) | B(n: s) -> s
+
+main() uses io =
+  io.print(pick(A(s: "a".upper(), t: "b".upper())))
+  io.print(pick(B(n: "n".upper(), m: "m".upper())))

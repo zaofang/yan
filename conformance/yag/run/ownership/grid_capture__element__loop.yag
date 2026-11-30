@@ -1,0 +1,29 @@
+# spec: 4.1, 4.2
+# rows: R1
+# note: ownership grid (#2161): capture of a element source, later use loop
+# stdout:
+# 2
+
+class H:
+    s: str
+
+type T = A(s: str) | B()
+
+def sink(take s: str) -> int:
+    return s.char_count()
+
+def nothing(k: int) -> str | None:
+    if k > 9:
+        return "n".upper()
+    return None
+
+def cell(k: int) -> str:
+    v0 = ["x".upper()]
+    n = 0
+    for i in range(2):
+        g = lambda: v0[0]
+        n += g().char_count()
+    return f"{n}"
+
+def main() uses io:
+    io.print(cell(1))
