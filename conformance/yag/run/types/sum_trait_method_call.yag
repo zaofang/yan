@@ -1,0 +1,23 @@
+# spec: 16.5
+# note: a trait method called on a sum value dispatches by the sum type on the interpreter and native, for unit and payload variants (#2138)
+# stdout:
+# 0 7 3
+
+type S = A() | B(n: int)
+
+trait Tag:
+    def tag(self: Self) -> int: ...
+
+impl Tag for S:
+    def tag(self: Self) -> int:
+        match self:
+            case A():
+                return 0
+            case B(n):
+                return n
+
+def via(x: S) -> int:
+    return x.tag()
+
+pub def main() uses io:
+    print(f"{S.A().tag()} {S.B(n=7).tag()} {via(S.B(n=3))}")
