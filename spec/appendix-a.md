@@ -578,6 +578,15 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1250 | `@deny` on a method of a written impl makes the lint an error in that method only; an `@expect` on a method of a code the method, its impl or its module denies is E277, and a `@deny` of a code that is not a W8xx lint is E278 (RFC 0125 D1) | 10.2, 18.2 |
 | R1251 | `@forbid` on a method of a written impl checks that method's body by the rule it has on a function, E900 (RFC 0125 D2) | 10.2 |
 | R1252 | `@constant_time` on a method of a written impl checks that method's body by the rule it has on a function, E424 (RFC 0125 D2) | 10.2 |
+| R1256 | `@deny` on a method of a `derived` block makes the lint an error in that method in every impl the block produces (RFC 0136 D1, #2286 item 1) | 10.2, 18.2 |
+| R1257 | `@expect` on a method of a `derived` block suppresses its code in that method in every produced impl; W810 at the attribute only when it suppressed nothing in any of them (RFC 0136 D2) | 10.2, 18.2 |
+| R1258 | `@forbid` on a method of a `derived` block checks that method's body in every produced impl, E900 (RFC 0136 D1) | 10.2 |
+| R1259 | `@constant_time` on a method of a `derived` block checks that method's body in every produced impl, E424 (RFC 0136 D1) | 10.2 |
+| R1245 | a trait declares type parameters, in scope in its signatures and default bodies; an impl names the trait at one type argument for each and its definitions have the trait's signatures after substituting them (E298); a trait named with another number of type arguments, in an impl or a bound, is E343 (RFC 0126 D1, #2257) | 10.2 |
+| R1246 | a bound at type arguments, `T: Into[str]`, holds of a type with an impl of the trait at equal arguments and of a type parameter with the same bound, E221 otherwise; the arguments may name other type parameters, and a value of the parameter calls the trait's functions at the bound's arguments (RFC 0126 D2) | 10.2 |
+| R1247 | a type parameter that only a bound's arguments name is the argument at which the type given for the bounded parameter implements the trait, when exactly one impl or one bound says so (RFC 0126 D3) | 10.2 |
+| R1248 | in Yan Core a bound of a type parameter is the trait at its arguments, `T: Type is Into[str]`, as an impl's trait is (RFC 0126 D4) | 3.5, 10.2 |
+| R1253 | an extern block's link name is a bare library name (ASCII letters, digits, `_`, `-`, `.`, `+`, not starting with `.`); any other, a path among them, is E919, and no backend hands a path to the loader (#1391) | 12.1, 25 |
 | R1262 | `@errno(v)`, `@errno(null)` and bare `@errno` on an extern function: the wrapper reads `errno` right after the call and the item fails with `SysError`; a condition that does not fit the result, no result, or two markers is E920 (RFC 0135 D1, D6) | 12.1, 25 |
 | R1263 | `@last_error` reads `GetLastError` with the forms of `@errno`; off Windows it is E920 (RFC 0135 D2) | 12.1, 25 |
 | R1264 | `core.ffi.SysError { code: i32 }` with `Eq`, `Hash`, `Show` and `Wire`, shown as `os error <code>` (RFC 0135 D3) | 12.1, 17 |

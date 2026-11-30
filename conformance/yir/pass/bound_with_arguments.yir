@@ -1,0 +1,23 @@
+-- spec: 3
+-- rows: R1248
+-- note: in Yan Core a bound of a type parameter is the trait at its type arguments, joined by `+` as paths are (RFC 0126 D4)
+
+module conf.bound_with_arguments
+
+trait Into[A: Type] {
+    fn into(let self: Self) -> A
+}
+
+trait Shown {
+    fn text(let self: Self) -> Str
+}
+
+fn text[T: Type is Into[Str] + Shown](let x: T) -> Str {
+    let r: Str = into(let x)
+    ret r
+}
+
+fn via[A: Type, T: Type is Into[A]](let x: T) -> A {
+    let r: A = into(let x)
+    ret r
+}

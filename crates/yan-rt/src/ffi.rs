@@ -131,7 +131,8 @@ type FloatFn = extern "C" fn(
 static SYMBOLS: Mutex<Option<HashMap<(String, String), usize>>> = Mutex::new(None);
 
 /// A link name is a bare library name: a `/` would make `dlopen` load a path relative to the cwd.
-fn valid_link(link: &str) -> bool {
+/// The extern-block check (E919) and every lookup use this one test.
+pub fn valid_link(link: &str) -> bool {
     !link.is_empty()
         && link
             .bytes()

@@ -690,7 +690,7 @@ fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
             r.vis,
             ItemKind::Record(Record {
                 name: last(&r.path),
-                tparams: tparams(&r.tparams),
+                tparams: tparams(&r.tparams)?,
                 doc: None,
                 fields: r.fields.iter().map(field).collect::<R<_>>()?,
                 positional: 0,
@@ -700,7 +700,7 @@ fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
             s.vis,
             ItemKind::Type(TypeDef {
                 name: last(&s.path),
-                tparams: tparams(&s.tparams),
+                tparams: tparams(&s.tparams)?,
                 rhs: TypeRhs::Sum(
                     s.variants
                         .iter()
@@ -873,18 +873,31 @@ fn field(f: &y::Field) -> R<Field> {
     })
 }
 
-fn tparams(ps: &[y::TParam]) -> Vec<TParam> {
+fn tparams(ps: &[y::TParam]) -> R<Vec<TParam>> {
     ps.iter()
-        .map(|p| TParam::Type {
-            name: p.name.clone(),
-            bounds: p
-                .bounds
-                .iter()
-                .map(|b| Bound::Path {
-                    path: b.clone(),
-                    args: Vec::new(),
-                })
-                .collect(),
+        .map(|p| {
+            Ok(TParam::Type {
+                name: p.name.clone(),
+                bounds: p
+                    .bounds
+                    .iter()
+                    .map(|b| {
+                        Ok(Bound::Path {
+                            path: b.path.clone(),
+                            args: bound_args(&b.args)?,
+                        })
+                    })
+                    .collect::<R<_>>()?,
+            })
+        })
+        .collect()
+}
+
+fn bound_args(args: &[y::TArg]) -> R<Vec<Type>> {
+    args.iter()
+        .map(|a| match a {
+            y::TArg::Type(t) => ty(t),
+            y::TArg::Nat(_) => no("a value argument of a bound"),
         })
         .collect()
 }
@@ -1109,7 +1122,7 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
         unsafe_at: f.is_unsafe.then_some(f.name_span),
         name: last(&f.path),
         name_span: f.name_span,
-        tparams: tparams(&f.tparams),
+        tparams: tparams(&f.tparams)?,
         params,
         ret: ret.transpose()?,
         uses: (!caps.is_empty()).then_some(Uses::Caps(caps)),
