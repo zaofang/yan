@@ -1592,6 +1592,8 @@ fn is_index_impl(i: &j::Impl) -> bool {
 fn reported_std_impl(g: &Globals, i: &j::Impl) -> bool {
     matches!(i.trait_.as_slice(), [t] if (t == "From" || t == "Index") && !g.traits.contains_key(t))
         && i.args.len() == 1
+        && from_impl(i).is_none()
+        && !is_index_impl(i)
 }
 
 fn impl_trait(i: &j::Impl) -> Option<String> {
