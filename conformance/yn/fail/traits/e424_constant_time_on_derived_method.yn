@@ -1,0 +1,17 @@
+-- spec: 10.2, 17.4
+-- rows: R1259
+-- note: `@constant_time` on a method of a `derived` block checks that method's body in every produced impl (RFC 0136 D1)
+-- expect: E424 at 13:9
+
+trait Tag
+  tag(self, s: Secret[int]) -> int
+  derived
+    @constant_time
+    tag(self, s: Secret[int]) -> int =
+      if s.expose() > 0 then self.x else 0
+
+@derive(Tag)
+type T = { x: int }
+
+main() uses io =
+  io.print("\(T(x: 1).tag(Secret(1)))")

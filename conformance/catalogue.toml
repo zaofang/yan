@@ -102,7 +102,7 @@ E291 = { section = "10.4", status = "active", meaning = "x.(f) where f is not a 
 E292 = { section = "17.3", status = "active", meaning = "a reifier's params mixes parameter handles with other types or names one twice, or a reified field names a parameter handle not in params (R1180)" }
 E293 = { section = "10.4", status = "active", meaning = "a malformed derived block, at the trait: a method without a default not defined, a method defined twice, a definition that names no method of the trait or differs from its signature, or a trait with an associated type (RFC 0106 D2, R1182)" }
 E294 = { section = "10.4", status = "active", meaning = "an application of an attribute function whose function reaches info of a module that waits for that application, its own module included (R1187)" }
-E295 = { section = "10.2", status = "active", meaning = "an attribute on a method of an impl or of a derived block other than @inline and @deprecated (RFC 0111, R1240)" }
+E295 = { section = "10.2", status = "active", meaning = "an attribute on a method of an impl or of a derived block other than @inline and @deprecated, @expect, @deny, @forbid and @constant_time (RFC 0111, RFC 0125, RFC 0136, R1240)" }
 E296 = { section = "10.2", status = "active", meaning = "an impl or a @derive of a trait for a type that has no impl of one of the trait's supertraits (RFC 0112, R1211)" }
 E297 = { section = "10.2", status = "active", meaning = "a trait that reaches itself through its supertraits, directly or through another trait (RFC 0112, R1213)" }
 E298 = { section = "10.2", status = "active", meaning = "a written impl that does not conform to its trait: a method without a default or an associated type not defined, a second definition, a method or type member the trait does not declare, or a definition whose signature differs (RFC 0115 D2, D3, R1216)" }
@@ -270,6 +270,7 @@ E915 = { section = "5.2", status = "active", meaning = "core.mem layout query of
 E916 = { section = "5.2", status = "active", meaning = "field of a fixed layout whose type has default layout or none" }
 E917 = { section = "5.2", status = "active", meaning = "inout argument of a packed field the packing under-aligns" }
 E918 = { section = "5.2", status = "active", meaning = "@layout arguments that name no layout" }
+E919 = { section = "12.1", status = "active", meaning = "extern block link name that is not a bare library name (R1241)" }
 P001 = { section = "18.3", status = "active", meaning = "base hash mismatch (current text returned)" }
 P002 = { section = "18.3", status = "active", meaning = "edit search text matched zero or many times" }
 P003 = { section = "18.3", status = "active", meaning = "patch introduces errors (under --check)" }

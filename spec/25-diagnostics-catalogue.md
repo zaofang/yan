@@ -133,7 +133,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E292 | a reifier's `params` mixes parameter handles with other types or names one twice, or a reified field names a parameter handle not in `params` (R1180) | 17.3 |
 | E293 | a malformed `derived` block, at the trait: a method without a default is not defined, a method is defined twice, a definition names no method of the trait or differs from its signature, or the trait has an associated type (RFC 0106 D2, R1182) | 10.4 |
 | E294 | an application of an attribute function whose function reaches `info` of a module that waits for that application, its own module included: the list of a module holds what its attribute functions add (RFC 0105 D4, R1187) | 10.4, 17.3 |
-| E295 | an attribute on a method of an impl or of a `derived` block other than `@inline` and `@deprecated`, and on a method of a written impl other than those, `@expect`, `@deny`, `@forbid` and `@constant_time` (RFC 0111, RFC 0125, R1240) | 10.2 |
+| E295 | an attribute on a method of an impl or of a `derived` block other than `@inline` and `@deprecated`, and on a method of a written impl or of a `derived` block other than those, `@expect`, `@deny`, `@forbid` and `@constant_time` (RFC 0111, RFC 0125, RFC 0136, R1240) | 10.2 |
 | E296 | an `impl` or a `@derive` of a trait for a type that has no impl of one of the trait's supertraits (RFC 0112, R1211) | 10.2 |
 | E297 | a trait that reaches itself through its supertraits, directly or through another trait (RFC 0112, R1213) | 10.2 |
 | E298 | a written impl that does not conform to its trait: a method without a default or an associated type is not defined, a method or type is defined twice, a method or type member is not one the trait declares, or a definition differs from the trait's signature (RFC 0115 D2, D3, R1216) | 10.2 |
@@ -353,6 +353,7 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | E916 | field of a fixed layout whose type has default layout or none (R1235) *new* | 5.2 |
 | E917 | inout argument of a `packed` field the packing under-aligns (R1236) *new* | 5.2 |
 | E918 | `@layout` arguments that name no layout (R1237) *new* | 5.2 |
+| E919 | extern block link name that is not a bare library name (R1253) *new* | 12.1 |
 
 ### 25.12 Patches, notes, internal errors and panics
 

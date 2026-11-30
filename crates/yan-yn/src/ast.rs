@@ -20,12 +20,16 @@ pub struct Module {
 }
 
 impl Module {
-    /// `---` doc comments: line and text.
+    /// `---` doc comments: line and text, without the marker and the one space after it, so an
+    /// indented section entry or fence line keeps its indent (R846).
     pub fn docs(&self) -> Vec<(u32, String)> {
         self.cst
             .docs()
             .into_iter()
-            .map(|(line, text)| (line, text[3..].trim().to_owned()))
+            .map(|(line, text)| {
+                let t = &text[3..];
+                (line, t.strip_prefix(' ').unwrap_or(t).trim_end().to_owned())
+            })
             .collect()
     }
 }

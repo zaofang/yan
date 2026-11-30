@@ -14808,6 +14808,25 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e919_link_not_bare_name.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1"
+   ],
+   "rows": [
+    "R1253"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E919",
+     "line": 5,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/extern_halo_accepted.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -17067,6 +17086,86 @@
      "code": "E298",
      "line": 41,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/e424_constant_time_on_derived_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "17.4"
+   ],
+   "rows": [
+    "R1259"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E424",
+     "line": 13,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/e900_forbid_on_derived_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.7",
+    "10.2"
+   ],
+   "rows": [
+    "R1258"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E900",
+     "line": 14,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/w810_expect_on_derived_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1257"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W810",
+     "line": 17,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/w812_deny_on_derived_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1256"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 14,
+     "col": 9
     }
    ]
   },
