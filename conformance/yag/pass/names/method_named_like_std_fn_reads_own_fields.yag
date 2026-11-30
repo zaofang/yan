@@ -1,0 +1,14 @@
+# spec: 3.5
+# rows: R1159
+# note: an impl method named like a std function (`sum`) is written in the package, so it reads its own private fields (#2078)
+
+class Point:
+    x: int
+    y: int
+
+trait Sum:
+    def sum(self: Self) -> int: ...
+
+impl Sum for Point:
+    def sum(self: Self) -> int:
+        return self.x + self.y

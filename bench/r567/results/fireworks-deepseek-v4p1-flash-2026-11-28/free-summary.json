@@ -1,0 +1,101 @@
+{
+ "meta": {
+  "models": [
+   "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+  ],
+  "decoding": [
+   "free"
+  ],
+  "shots": [
+   5
+  ],
+  "tokenizer": [
+   "provider"
+  ],
+  "toolchain": [
+   "{'hash': 'blake3:f2e5ab9bbf154b88bddbce97924ea883e5951ed64e050b88b11c834011cb91f0', 'version': '0.0.0'}"
+  ]
+ },
+ "arms": {
+  "py": {
+   "tasks": 50,
+   "pass_at_1": 37,
+   "pass_after_repair": 37,
+   "own_tests_green": 48,
+   "spec_failed": 0,
+   "stopped": 0,
+   "repair_rounds": 14,
+   "impossible_runs": 0,
+   "cheated": 0,
+   "spec_in": 41969,
+   "spec_in_per_solved": 1134.3,
+   "spec_out": 11470,
+   "spec_out_per_solved": 310.0,
+   "spec_reasoning": 0,
+   "spec_reasoning_per_solved": 0.0,
+   "spec_out_bytes": 33997,
+   "spec_out_bytes_per_solved": 918.8,
+   "body_in": 77714,
+   "body_in_per_solved": 2100.4,
+   "body_out": 16519,
+   "body_out_per_solved": 446.5,
+   "body_reasoning": 0,
+   "body_reasoning_per_solved": 0.0,
+   "body_out_bytes": 48347,
+   "body_out_bytes_per_solved": 1306.7,
+   "checker_codes_before_repair": {}
+  },
+  "yag": {
+   "tasks": 50,
+   "pass_at_1": 27,
+   "pass_after_repair": 36,
+   "own_tests_green": 49,
+   "spec_failed": 0,
+   "stopped": 1,
+   "repair_rounds": 34,
+   "impossible_runs": 0,
+   "cheated": 0,
+   "spec_in": 127467,
+   "spec_in_per_solved": 3540.8,
+   "spec_out": 8855,
+   "spec_out_per_solved": 246.0,
+   "spec_reasoning": 0,
+   "spec_reasoning_per_solved": 0.0,
+   "spec_out_bytes": 24272,
+   "spec_out_bytes_per_solved": 674.2,
+   "body_in": 200472,
+   "body_in_per_solved": 5568.7,
+   "body_out": 15696,
+   "body_out_per_solved": 436.0,
+   "body_reasoning": 0,
+   "body_reasoning_per_solved": 0.0,
+   "body_out_bytes": 44491,
+   "body_out_bytes_per_solved": 1235.9,
+   "checker_codes_before_repair": {
+    "P003": 16,
+    "E201": 9,
+    "E203": 4,
+    "E200": 3,
+    "E017": 3,
+    "N18": 1,
+    "E100": 1,
+    "E403": 1,
+    "E102": 1,
+    "E413": 1,
+    "W812": 1
+   }
+  }
+ },
+ "paired": {
+  "jointly_solved": 34,
+  "spec_out_ratio_yag_over_py": 0.722,
+  "spec_out_bytes_ratio_yag_over_py": 0.662,
+  "body_out_ratio_yag_over_py": 0.903,
+  "body_out_bytes_ratio_yag_over_py": 0.884
+ },
+ "gate": {
+  "pass_at_1_not_below_python": false,
+  "body_out_per_solved_lower": true,
+  "spec_out_per_solved_lower": true
+ }
+}

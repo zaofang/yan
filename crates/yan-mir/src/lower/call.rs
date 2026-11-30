@@ -1,6 +1,17 @@
 use super::*;
 
 impl<'a, 'm> Fn<'a, 'm> {
+    /// The `fs` handler a call is made through; an unbound one is the ambient real file system (0).
+    fn fs_handler(&self, c: &y::Call) -> Operand {
+        match c.args.iter().find_map(|a| match a {
+            y::Arg::Cap(n, _) => self.names.get(n),
+            y::Arg::Value(..) => None,
+        }) {
+            Some(v) => Self::ops(v)[0].clone(),
+            None => Operand::Int(0),
+        }
+    }
+
     pub(super) fn call(&mut self, c: &y::Call, dst: Option<Var>) -> R<()> {
         let name = c.path.join(".");
         if let Some(func) = self.callee(c)? {
@@ -74,6 +85,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         let Some(id) = registry::id(&name) else {
             return unsupported(format!("call of `{name}`"));
         };
+        if self.hooked_call(id, c, dst.clone())? {
+            return Ok(());
+        }
         let args = Self::value_args(c)?;
         if [
             id::STD_ITER_OPS_DONE,
@@ -119,6 +133,12 @@ impl<'a, 'm> Fn<'a, 'm> {
             return Ok(());
         }
         if self.log_call(id, c, dst.clone())? {
+            return Ok(());
+        }
+        if self.metrics_call(id, c, dst.clone())? {
+            return Ok(());
+        }
+        if self.replay_call(id, c, dst.clone())? {
             return Ok(());
         }
         if self.time_call(id, c, dst.clone())? {
@@ -328,6 +348,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         if super::ptr::PTR_IDS.contains(&id) {
             return self.ptr_call(id, c, dst);
         }
+        if super::crypto_rand::CRYPTO_RAND_IDS.contains(&id) {
+            return self.crypto_rand_call(id, c, dst);
+        }
         if super::rand::RAND_IDS.contains(&id) {
             return self.rand_call(id, c, dst);
         }
@@ -382,21 +405,13 @@ impl<'a, 'm> Fn<'a, 'm> {
                     return unsupported(format!("`{name}` with another failure type"));
                 }
                 let path = self.scalar1(path)?;
-                // An unbound handler is the ambient real file system.
-                let h = match c.args.iter().find_map(|a| match a {
-                    y::Arg::Cap(n, _) => self.names.get(n),
-                    y::Arg::Value(..) => None,
-                }) {
-                    Some(v) => Self::ops(v)[0].clone(),
-                    None => Operand::Int(0),
-                };
+                let h = self.fs_handler(c);
                 let p = self.rt(f, Ty::Ptr, vec![h, path.clone()]);
                 let failed = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
                 let (e, o) = self.branch(failed);
                 let join = self.block_new();
                 self.cur = e;
-                let empty = self.lit("");
-                let at = self.rt(RtFn::Concat, Ty::Ptr, vec![path, empty]);
+                let at = self.rt(RtFn::FsFailedAt, Ty::Ptr, vec![]);
                 let reason = self.rt(RtFn::FsReason, Ty::Ptr, vec![]);
                 let err = Self::variant_value(&dst.shape, "Err", vec![at, reason]);
                 self.copy_to(&dst.locals, err);
@@ -413,6 +428,27 @@ impl<'a, 'm> Fn<'a, 'm> {
                     self.glue(&s, &m);
                 }
                 set(self, h);
+            }
+            (id::STD_FS_ONLY, [(c1, read), (c2, write)]) => {
+                let h = self.fs_handler(c);
+                let ((r, sr), (w, sw)) = (self.atom_any(read)?, self.atom_any(write)?);
+                let derived = self.rt(RtFn::FsOnly, I64, vec![h, r[0].clone()]);
+                if matches!(c1, y::Conv::Sink) {
+                    self.glue(&sr, &r);
+                }
+                if matches!(c2, y::Conv::Sink) {
+                    self.glue(&sw, &w);
+                }
+                set(self, derived);
+            }
+            (id::STD_FS_SUB, [(conv, dir)]) => {
+                let h = self.fs_handler(c);
+                let (d, s) = self.atom_any(dir)?;
+                let derived = self.rt(RtFn::FsSub, I64, vec![h, d[0].clone()]);
+                if matches!(conv, y::Conv::Sink) {
+                    self.glue(&s, &d);
+                }
+                set(self, derived);
             }
             (id::STD_IO_READ_ALL, []) => {
                 let r = self.rt(RtFn::ReadAll, Ty::Ptr, vec![]);

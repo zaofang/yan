@@ -1,0 +1,5 @@
+pkg def retries() -> int:
+    return 3
+
+pkg def tries(r: lib.Req) -> int:
+    return r.retries

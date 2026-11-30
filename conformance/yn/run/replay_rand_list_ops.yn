@@ -1,0 +1,21 @@
+-- spec: 7.6
+-- rows: R305
+-- note: recorded rand.choice and rand.shuffle on a list of ints replay as the same draw on both backends
+-- stdout:
+-- True True
+
+main() uses io, rand =
+  with rand = seeded(7)
+    r = record()
+    xs = [10, 20, 30, 40, 50]
+    a = rand.choice(xs)
+    var ys = [1, 2, 3, 4, 5]
+    rand.shuffle(&ys)
+    b = rand.choice(xs)
+    t = trace(r)
+    with rand = replay(t)
+      a2 = rand.choice(xs)
+      var zs = [1, 2, 3, 4, 5]
+      rand.shuffle(&zs)
+      b2 = rand.choice(xs)
+      io.print("\(a == a2) \(b == b2)")

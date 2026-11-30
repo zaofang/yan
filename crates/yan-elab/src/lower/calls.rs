@@ -16,7 +16,7 @@ impl Lower<'_, '_, '_> {
         let Some(sig) = self.g.fns.get(name) else {
             return unsupported(format!("`{name}`"));
         };
-        if sig.ret == Ty::Type && sig.params.iter().all(|p| p.ty != Ty::Type) {
+        if self.g.stage0_fn(name) && sig.params.iter().all(|p| p.ty != Ty::Type) {
             crate::reify::stage0_only(self.g, &self.item, name, at, self.cx);
         }
         if let Some(&(safe, variadic)) = self.g.externs.get(name) {
@@ -156,7 +156,9 @@ impl Lower<'_, '_, '_> {
         let fd = function_body(self.g, &f, &sig, false, vec![(param, v)], self.cx)?;
         let site = format!("in `{n}[{shown}]`, instantiated at {}:{}", at.line, at.col);
         for d in &mut self.cx.diags[start..] {
-            if d.severity == yan_diag::Severity::Error && d.code != "E270" {
+            if d.severity == yan_diag::Severity::Error
+                && !matches!(d.code.as_str(), "E270" | "E264")
+            {
                 d.code = "E272".into();
             }
             d.item = n.to_owned();
@@ -452,36 +454,7 @@ impl Lower<'_, '_, '_> {
 
     /// `t` implements trait `b`: an `impl`, or a type parameter bounded by it.
     pub(super) fn implements(&self, t: &Ty, b: &str) -> bool {
-        match t {
-            Ty::Err => true,
-            Ty::Param(p) => self
-                .sig
-                .tparams
-                .iter()
-                .any(|(n, bs)| n == p && bs.iter().any(|x| x == b)),
-            Ty::Int | Ty::Float | Ty::BigInt | Ty::Fixed(_) if b == "Num" => true,
-            Ty::Int | Ty::Float | Ty::BigInt | Ty::Fixed(_) | Ty::Str | Ty::Char | Ty::Bool
-                if matches!(b, "Eq" | "Ord" | "Hash") =>
-            {
-                !(b == "Hash" && matches!(t, Ty::Float | Ty::Fixed("f32" | "f64")))
-            }
-            Ty::Tuple(ts) if matches!(b, "Eq" | "Ord" | "Hash") => {
-                ts.iter().all(|t| self.implements(t, b))
-            }
-            Ty::List(t) if matches!(b, "Eq" | "Ord") => self.implements(t, b),
-            Ty::Coll("bytes", _) => matches!(b, "Eq" | "Ord" | "Hash"),
-            Ty::Coll("bytearray", _) => b == "Eq",
-            Ty::Coll("Secret", ts) if b == "Eq" => self.implements(&ts[0], b),
-            Ty::Coll("Path" | "WindowsPath", _) if matches!(b, "Eq" | "Ord" | "Hash") => true,
-            Ty::Str | Ty::Coll("Path", _) if b == "AsPath" => true,
-            Ty::Coll("Duration" | "Instant", _) => matches!(b, "Eq" | "Ord" | "Hash"),
-            Ty::Coll("MonoInstant", _) => matches!(b, "Eq" | "Ord"),
-            Ty::Coll("PlainDate" | "PlainTime" | "PlainDateTime", _) => {
-                matches!(b, "Eq" | "Ord" | "Hash")
-            }
-            Ty::Coll("Period" | "TimeZone", _) => matches!(b, "Eq" | "Hash"),
-            t => self.g.impls.contains(&(b.to_owned(), t.to_string())),
-        }
+        self.g.implements(t, b, &self.sig.tparams)
     }
 
     pub(super) fn ctor(
@@ -492,6 +465,9 @@ impl Lower<'_, '_, '_> {
         args: &[j::Arg],
         at: Span,
     ) -> R<Rhs> {
+        if sum.is_none_or(|s| s == name) {
+            self.name_all_fields(name, at);
+        }
         let before = self.cx.marks.len();
         let Some(vals) = self.args(ps, None, args, at)? else {
             return Ok(Rhs::Atom(Atom::Lit(Literal::Unit, at)));

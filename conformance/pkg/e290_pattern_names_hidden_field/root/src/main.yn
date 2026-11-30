@@ -1,0 +1,3 @@
+pub main() uses io =
+  match shapes.make(3)
+    shapes.Rect(a, b) -> io.print("\(a + b)")

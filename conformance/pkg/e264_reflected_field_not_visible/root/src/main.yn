@@ -1,0 +1,7 @@
+pub main() uses io =
+  let r = shapes.rect(2, 3)
+  io.print("\(shapes.sum(r))")
+  var seen = 0
+  #for f in shapes.fields(shapes.Rect)
+    seen += r.(f)
+  io.print("\(seen)")

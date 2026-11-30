@@ -1,0 +1,36 @@
+# spec: 4.6
+# note: a function that passes its closure parameter on by `become` is called with a failing closure: the failure leaves the tail calls and reaches the caller (#2032)
+# stdout:
+# ok 15
+# Bad(code=-1)
+# 100000
+# 7
+
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def count(f: Callable[[int], int], x: int, n: int) -> int:
+    if n == 0:
+        return x
+    become count(f, f(x), n - 1)
+
+def down(x: int) -> int fail Bad:
+    return count(lambda v: check(v - 3)?, x, 3)
+
+def text(x: int) -> str fail Bad:
+    v = down(x)?
+    return f"ok {v}"
+
+def deep(n: int) -> int fail Bad:
+    return count(lambda v: check(v)? + 1, 0, n)
+
+pub def main() uses io:
+    io.print(text(24) else e -> f"{e}")
+    io.print(text(5) else e -> f"{e}")
+    io.print(deep(100000) else e -> e.code)
+    io.print(count(lambda v: v + 2, 1, 3))

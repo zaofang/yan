@@ -1,0 +1,461 @@
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1860, "out": 1, "reasoning": 0, "cost": 0.0005592, "secs": 0.75, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1870, "out": 1, "reasoning": 0, "cost": 0.0005622, "secs": 0.76, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1857, "out": 1, "reasoning": 0, "cost": 0.0005583, "secs": 0.77, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1865, "out": 1, "reasoning": 0, "cost": 0.0005607, "secs": 0.77, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1857, "out": 82, "reasoning": 0, "cost": 0.0006554999999999999, "secs": 0.58, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.36, "finish": "reply", "tokens": 82, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1860, "out": 79, "reasoning": 0, "cost": 0.0006528, "secs": 0.63, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.38, "finish": "reply", "tokens": 79, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1865, "out": 103, "reasoning": 0, "cost": 0.0006831, "secs": 0.66, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.43, "finish": "reply", "tokens": 103, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2009, "out": 1, "reasoning": 0, "cost": 0.0006039, "secs": 0.33, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1870, "out": 211, "reasoning": 0, "cost": 0.0008142, "secs": 1.02, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.78, "finish": "reply", "tokens": 211, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2009, "out": 1, "reasoning": 0, "cost": 0.0006039, "secs": 0.44, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2038, "out": 1, "reasoning": 0, "cost": 0.0006126, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2151, "out": 1, "reasoning": 0, "cost": 0.0006465, "secs": 0.4, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2009, "out": 90, "reasoning": 0, "cost": 0.0007107, "secs": 0.58, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.01, "finish": "reply", "tokens": 90, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2009, "out": 145, "reasoning": 0, "cost": 0.0007767, "secs": 0.72, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.05, "finish": "reply", "tokens": 145, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2038, "out": 124, "reasoning": 0, "cost": 0.0007601999999999999, "secs": 0.63, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.99, "finish": "reply", "tokens": 124, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1862, "out": 1, "reasoning": 0, "cost": 0.0005598000000000001, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1856, "out": 1, "reasoning": 0, "cost": 0.000558, "secs": 0.42, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1874, "out": 1, "reasoning": 0, "cost": 0.0005634, "secs": 0.81, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1862, "out": 98, "reasoning": 0, "cost": 0.0006762000000000001, "secs": 0.57, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.95, "finish": "reply", "tokens": 98, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2151, "out": 327, "reasoning": 0, "cost": 0.0010377, "secs": 1.33, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.73, "finish": "reply", "tokens": 327, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1856, "out": 80, "reasoning": 0, "cost": 0.0006528, "secs": 0.63, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.05, "finish": "reply", "tokens": 80, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2030, "out": 1, "reasoning": 0, "cost": 0.0006102, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2578, "out": 1, "reasoning": 0, "cost": 0.0007746, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2006, "out": 1, "reasoning": 0, "cost": 0.000603, "secs": 0.42, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1874, "out": 119, "reasoning": 0, "cost": 0.000705, "secs": 0.87, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.68, "finish": "reply", "tokens": 119, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2030, "out": 140, "reasoning": 0, "cost": 0.0007769999999999999, "secs": 0.72, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.09, "finish": "reply", "tokens": 140, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2063, "out": 1, "reasoning": 0, "cost": 0.0006201, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2006, "out": 126, "reasoning": 0, "cost": 0.000753, "secs": 0.65, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.07, "finish": "reply", "tokens": 126, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2578, "out": 311, "reasoning": 0, "cost": 0.0011465999999999998, "secs": 1.12, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.49, "finish": "reply", "tokens": 311, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1931, "out": 1, "reasoning": 0, "cost": 0.0005805, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1893, "out": 1, "reasoning": 0, "cost": 0.0005691, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2063, "out": 143, "reasoning": 0, "cost": 0.0007905, "secs": 0.78, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.12, "finish": "reply", "tokens": 143, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1931, "out": 45, "reasoning": 0, "cost": 0.0006332999999999999, "secs": 0.49, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1863, "out": 1, "reasoning": 0, "cost": 0.0005601, "secs": 0.41, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2288, "out": 1, "reasoning": 0, "cost": 0.0006876, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2288, "out": 1, "reasoning": 0, "cost": 0.0006876, "secs": 0.28, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1863, "out": 72, "reasoning": 0, "cost": 0.0006453, "secs": 0.53, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.94, "finish": "reply", "tokens": 72, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1893, "out": 151, "reasoning": 0, "cost": 0.0007490999999999999, "secs": 0.87, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.23, "finish": "reply", "tokens": 151, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1976, "out": 53, "reasoning": 0, "cost": 0.0006564, "secs": 0.74, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.57, "finish": "reply", "tokens": 98, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2005, "out": 1, "reasoning": 0, "cost": 0.0006027, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2099, "out": 1, "reasoning": 0, "cost": 0.0006309, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2289, "out": 142, "reasoning": 0, "cost": 0.0008571, "secs": 0.67, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.31, "finish": "reply", "tokens": 143, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2114, "out": 1, "reasoning": 0, "cost": 0.0006354, "secs": 0.64, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2005, "out": 100, "reasoning": 0, "cost": 0.0007214999999999999, "secs": 0.61, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.95, "finish": "reply", "tokens": 100, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2513, "out": 1, "reasoning": 0, "cost": 0.0007551, "secs": 0.39, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2202, "out": 1, "reasoning": 0, "cost": 0.0006618, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2513, "out": 1, "reasoning": 0, "cost": 0.0007551, "secs": 0.34, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2099, "out": 178, "reasoning": 0, "cost": 0.0008433, "secs": 0.83, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.17, "finish": "reply", "tokens": 178, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2114, "out": 218, "reasoning": 0, "cost": 0.0008958, "secs": 0.94, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.59, "finish": "reply", "tokens": 218, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2202, "out": 96, "reasoning": 0, "cost": 0.0007758, "secs": 0.55, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.92, "finish": "reply", "tokens": 96, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2078, "out": 1, "reasoning": 0, "cost": 0.0006246, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2514, "out": 142, "reasoning": 0, "cost": 0.0009246, "secs": 0.66, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.39, "finish": "reply", "tokens": 143, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1867, "out": 1, "reasoning": 0, "cost": 0.0005613, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2395, "out": 1, "reasoning": 0, "cost": 0.0007197, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2738, "out": 1, "reasoning": 0, "cost": 0.0008226, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2738, "out": 1, "reasoning": 0, "cost": 0.0008226, "secs": 0.3, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2078, "out": 117, "reasoning": 0, "cost": 0.0007638, "secs": 0.79, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.16, "finish": "reply", "tokens": 117, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2395, "out": 95, "reasoning": 0, "cost": 0.0008324999999999999, "secs": 0.64, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.99, "finish": "reply", "tokens": 95, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1867, "out": 138, "reasoning": 0, "cost": 0.0007257, "secs": 0.86, "finish": "stop"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.21, "finish": "reply", "tokens": 138, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2265, "out": 1, "reasoning": 0, "cost": 0.0006807, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2587, "out": 1, "reasoning": 0, "cost": 0.0007773, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2067, "out": 1, "reasoning": 0, "cost": 0.0006213, "secs": 0.29, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2739, "out": 142, "reasoning": 0, "cost": 0.0009920999999999999, "secs": 0.68, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.33, "finish": "reply", "tokens": 143, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2587, "out": 96, "reasoning": 0, "cost": 0.0008912999999999999, "secs": 0.61, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.97, "finish": "reply", "tokens": 96, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1942, "out": 1, "reasoning": 0, "cost": 0.0005838, "secs": 0.42, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2067, "out": 137, "reasoning": 0, "cost": 0.0007844999999999999, "secs": 0.71, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.01, "finish": "reply", "tokens": 137, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2265, "out": 285, "reasoning": 0, "cost": 0.0010214999999999998, "secs": 1.09, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.46, "finish": "reply", "tokens": 285, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2274, "out": 1, "reasoning": 0, "cost": 0.0006834, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1869, "out": 1, "reasoning": 0, "cost": 0.0005619, "secs": 0.38, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1942, "out": 106, "reasoning": 0, "cost": 0.0007098, "secs": 0.66, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.08, "finish": "reply", "tokens": 106, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1860, "out": 1, "reasoning": 0, "cost": 0.0005592, "secs": 0.38, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2118, "out": 1, "reasoning": 0, "cost": 0.0006366, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1860, "out": 66, "reasoning": 0, "cost": 0.0006372, "secs": 0.43, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.81, "finish": "reply", "tokens": 66, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1869, "out": 155, "reasoning": 0, "cost": 0.0007467, "secs": 0.88, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.27, "finish": "reply", "tokens": 155, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2274, "out": 227, "reasoning": 0, "cost": 0.0009546, "secs": 0.91, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.26, "finish": "reply", "tokens": 227, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1996, "out": 1, "reasoning": 0, "cost": 0.0006000000000000001, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2601, "out": 1, "reasoning": 0, "cost": 0.0007815, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2094, "out": 1, "reasoning": 0, "cost": 0.0006294, "secs": 0.41, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2118, "out": 193, "reasoning": 0, "cost": 0.0008669999999999999, "secs": 0.83, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.18, "finish": "reply", "tokens": 193, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1996, "out": 90, "reasoning": 0, "cost": 0.0007068, "secs": 0.52, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.88, "finish": "reply", "tokens": 90, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1862, "out": 1, "reasoning": 0, "cost": 0.0005598000000000001, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2601, "out": 204, "reasoning": 0, "cost": 0.0010251, "secs": 0.89, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.26, "finish": "reply", "tokens": 204, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2094, "out": 182, "reasoning": 0, "cost": 0.0008466, "secs": 0.85, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.26, "finish": "reply", "tokens": 182, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1886, "out": 1, "reasoning": 0, "cost": 0.000567, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2951, "out": 1, "reasoning": 0, "cost": 0.0008865, "secs": 0.38, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1921, "out": 1, "reasoning": 0, "cost": 0.0005775, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1862, "out": 177, "reasoning": 0, "cost": 0.000771, "secs": 0.87, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.23, "finish": "reply", "tokens": 177, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1886, "out": 219, "reasoning": 0, "cost": 0.0008286, "secs": 0.96, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.31, "finish": "reply", "tokens": 219, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2109, "out": 1, "reasoning": 0, "cost": 0.0006339, "secs": 0.4, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1921, "out": 111, "reasoning": 0, "cost": 0.0007095, "secs": 0.63, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.0, "finish": "reply", "tokens": 111, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2951, "out": 209, "reasoning": 0, "cost": 0.0011361, "secs": 0.88, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.26, "finish": "reply", "tokens": 209, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2175, "out": 1, "reasoning": 0, "cost": 0.0006537, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2102, "out": 1, "reasoning": 0, "cost": 0.0006318, "secs": 0.33, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2109, "out": 212, "reasoning": 0, "cost": 0.0008870999999999999, "secs": 0.94, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.34, "finish": "reply", "tokens": 212, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1876, "out": 1, "reasoning": 0, "cost": 0.000564, "secs": 0.55, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2102, "out": 155, "reasoning": 0, "cost": 0.0008165999999999999, "secs": 0.78, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.12, "finish": "reply", "tokens": 155, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2175, "out": 309, "reasoning": 0, "cost": 0.0010233, "secs": 1.19, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.55, "finish": "reply", "tokens": 309, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1864, "out": 1, "reasoning": 0, "cost": 0.0005604, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1876, "out": 139, "reasoning": 0, "cost": 0.0007296, "secs": 0.79, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.34, "finish": "reply", "tokens": 139, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2760, "out": 1, "reasoning": 0, "cost": 0.0008292, "secs": 0.52, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2085, "out": 1, "reasoning": 0, "cost": 0.0006267, "secs": 0.33, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1864, "out": 85, "reasoning": 0, "cost": 0.0006611999999999999, "secs": 0.77, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1859, "out": 1, "reasoning": 0, "cost": 0.0005589, "secs": 1.18, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1949, "out": 9, "reasoning": 0, "cost": 0.0005955, "secs": 0.33, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2085, "out": 160, "reasoning": 0, "cost": 0.0008175, "secs": 0.7, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.04, "finish": "reply", "tokens": 160, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1958, "out": 8, "reasoning": 0, "cost": 0.000597, "secs": 0.31, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1966, "out": 3, "reasoning": 0, "cost": 0.0005934, "secs": 0.3, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2760, "out": 342, "reasoning": 0, "cost": 0.0012384, "secs": 1.25, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.78, "finish": "reply", "tokens": 342, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1858, "out": 1, "reasoning": 0, "cost": 0.0005586, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1859, "out": 149, "reasoning": 0, "cost": 0.0007365, "secs": 0.84, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.01, "finish": "reply", "tokens": 149, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1969, "out": 3, "reasoning": 0, "cost": 0.0005943, "secs": 0.27, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1881, "out": 1, "reasoning": 0, "cost": 0.0005655, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1972, "out": 2, "reasoning": 0, "cost": 0.0005939999999999999, "secs": 0.32, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2078, "out": 1, "reasoning": 0, "cost": 0.0006246, "secs": 0.41, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1858, "out": 114, "reasoning": 0, "cost": 0.0006942, "secs": 0.76, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.11, "finish": "reply", "tokens": 114, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1974, "out": 2, "reasoning": 0, "cost": 0.0005945999999999999, "secs": 0.3, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2042, "out": 1, "reasoning": 0, "cost": 0.0006138, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2078, "out": 176, "reasoning": 0, "cost": 0.0008346, "secs": 0.76, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.17, "finish": "reply", "tokens": 176, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1881, "out": 203, "reasoning": 0, "cost": 0.0008079, "secs": 0.92, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.26, "finish": "reply", "tokens": 203, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2042, "out": 1, "reasoning": 0, "cost": 0.0006138, "secs": 0.27, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2154, "out": 1, "reasoning": 0, "cost": 0.0006474, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1862, "out": 1, "reasoning": 0, "cost": 0.0005598000000000001, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2043, "out": 170, "reasoning": 0, "cost": 0.0008169, "secs": 0.83, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.44, "finish": "reply", "tokens": 171, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1862, "out": 152, "reasoning": 0, "cost": 0.000741, "secs": 0.79, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.15, "finish": "reply", "tokens": 152, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2293, "out": 1, "reasoning": 0, "cost": 0.0006891, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2154, "out": 278, "reasoning": 0, "cost": 0.0009797999999999999, "secs": 1.09, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.46, "finish": "reply", "tokens": 278, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2084, "out": 1, "reasoning": 0, "cost": 0.0006264, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2557, "out": 1, "reasoning": 0, "cost": 0.0007683, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2293, "out": 171, "reasoning": 0, "cost": 0.0008931, "secs": 0.75, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.1, "finish": "reply", "tokens": 171, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2524, "out": 1, "reasoning": 0, "cost": 0.0007584, "secs": 0.39, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2084, "out": 187, "reasoning": 0, "cost": 0.0008496, "secs": 0.8, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.16, "finish": "reply", "tokens": 187, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1859, "out": 1, "reasoning": 0, "cost": 0.0005589, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2557, "out": 315, "reasoning": 0, "cost": 0.0011451, "secs": 1.16, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.52, "finish": "reply", "tokens": 315, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2524, "out": 171, "reasoning": 0, "cost": 0.0009624, "secs": 0.74, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.14, "finish": "reply", "tokens": 171, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1859, "out": 77, "reasoning": 0, "cost": 0.0006500999999999999, "secs": 0.5, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.86, "finish": "reply", "tokens": 77, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2775, "out": 1, "reasoning": 0, "cost": 0.0008337, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1875, "out": 1, "reasoning": 0, "cost": 0.0005637, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2775, "out": 1, "reasoning": 0, "cost": 0.0008337, "secs": 0.26, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2006, "out": 1, "reasoning": 0, "cost": 0.000603, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1875, "out": 85, "reasoning": 0, "cost": 0.0006644999999999999, "secs": 0.6, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.97, "finish": "reply", "tokens": 85, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2006, "out": 89, "reasoning": 0, "cost": 0.0007086, "secs": 0.52, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.89, "finish": "reply", "tokens": 89, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2030, "out": 1, "reasoning": 0, "cost": 0.0006102, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2776, "out": 170, "reasoning": 0, "cost": 0.0010368, "secs": 0.76, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.37, "finish": "reply", "tokens": 171, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1877, "out": 1, "reasoning": 0, "cost": 0.0005643, "secs": 0.4, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1864, "out": 1, "reasoning": 0, "cost": 0.0005604, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2030, "out": 141, "reasoning": 0, "cost": 0.0007781999999999999, "secs": 0.65, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.0, "finish": "reply", "tokens": 141, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1877, "out": 129, "reasoning": 0, "cost": 0.0007178999999999999, "secs": 0.7, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.1, "finish": "reply", "tokens": 129, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1864, "out": 106, "reasoning": 0, "cost": 0.0006864, "secs": 0.62, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.97, "finish": "reply", "tokens": 106, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1870, "out": 1, "reasoning": 0, "cost": 0.0005622, "secs": 0.4, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2076, "out": 1, "reasoning": 0, "cost": 0.000624, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2040, "out": 1, "reasoning": 0, "cost": 0.0006132, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1870, "out": 52, "reasoning": 0, "cost": 0.0006234, "secs": 0.51, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1922, "out": 1, "reasoning": 0, "cost": 0.0005778, "secs": 0.26, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2040, "out": 114, "reasoning": 0, "cost": 0.0007488, "secs": 0.61, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2076, "out": 159, "reasoning": 0, "cost": 0.0008135999999999999, "secs": 0.75, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.11, "finish": "reply", "tokens": 159, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1923, "out": 4, "reasoning": 0, "cost": 0.0005817, "secs": 0.27, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2154, "out": 2, "reasoning": 0, "cost": 0.0006485999999999999, "secs": 0.32, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1927, "out": 45, "reasoning": 0, "cost": 0.0006321, "secs": 0.41, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.85, "finish": "reply", "tokens": 102, "replaced": 3}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1863, "out": 1, "reasoning": 0, "cost": 0.0005601, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2156, "out": 12, "reasoning": 0, "cost": 0.0006612, "secs": 0.33, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2175, "out": 1, "reasoning": 0, "cost": 0.0006537, "secs": 0.39, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1863, "out": 84, "reasoning": 0, "cost": 0.0006596999999999999, "secs": 0.54, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.88, "finish": "reply", "tokens": 84, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2017, "out": 1, "reasoning": 0, "cost": 0.0006063, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2175, "out": 88, "reasoning": 0, "cost": 0.0007580999999999999, "secs": 0.57, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.97, "finish": "reply", "tokens": 88, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2333, "out": 1, "reasoning": 0, "cost": 0.0007011, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2017, "out": 101, "reasoning": 0, "cost": 0.0007263, "secs": 0.59, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.95, "finish": "reply", "tokens": 101, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2333, "out": 106, "reasoning": 0, "cost": 0.0008270999999999999, "secs": 0.63, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.99, "finish": "reply", "tokens": 106, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1860, "out": 1, "reasoning": 0, "cost": 0.0005592, "secs": 0.45, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1878, "out": 1, "reasoning": 0, "cost": 0.0005646, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1860, "out": 131, "reasoning": 0, "cost": 0.0007152, "secs": 0.91, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.36, "finish": "reply", "tokens": 131, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1878, "out": 152, "reasoning": 0, "cost": 0.0007457999999999999, "secs": 0.84, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.18, "finish": "reply", "tokens": 152, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2061, "out": 1, "reasoning": 0, "cost": 0.0006195, "secs": 0.39, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2100, "out": 1, "reasoning": 0, "cost": 0.0006312, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2061, "out": 234, "reasoning": 0, "cost": 0.0008991, "secs": 0.91, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.31, "finish": "reply", "tokens": 234, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2100, "out": 218, "reasoning": 0, "cost": 0.0008915999999999999, "secs": 0.86, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.21, "finish": "reply", "tokens": 218, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1863, "out": 1, "reasoning": 0, "cost": 0.0005601, "secs": 0.38, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1863, "out": 1, "reasoning": 0, "cost": 0.0005601, "secs": 0.54, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1863, "out": 83, "reasoning": 0, "cost": 0.0006585, "secs": 0.66, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.04, "finish": "reply", "tokens": 83, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2016, "out": 1, "reasoning": 0, "cost": 0.000606, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1863, "out": 220, "reasoning": 0, "cost": 0.0008228999999999999, "secs": 1.05, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.59, "finish": "reply", "tokens": 220, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2016, "out": 111, "reasoning": 0, "cost": 0.0007379999999999999, "secs": 0.55, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.9, "finish": "reply", "tokens": 111, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2153, "out": 1, "reasoning": 0, "cost": 0.0006471, "secs": 0.39, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1940, "out": 1, "reasoning": 0, "cost": 0.0005832, "secs": 0.39, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1940, "out": 104, "reasoning": 0, "cost": 0.0007067999999999999, "secs": 0.59, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.98, "finish": "reply", "tokens": 104, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2153, "out": 306, "reasoning": 0, "cost": 0.0010130999999999999, "secs": 1.18, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.56, "finish": "reply", "tokens": 306, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2114, "out": 1, "reasoning": 0, "cost": 0.0006354, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2556, "out": 1, "reasoning": 0, "cost": 0.000768, "secs": 0.5, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2114, "out": 144, "reasoning": 0, "cost": 0.000807, "secs": 0.66, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.01, "finish": "reply", "tokens": 144, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1872, "out": 1, "reasoning": 0, "cost": 0.0005628, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2556, "out": 305, "reasoning": 0, "cost": 0.0011328, "secs": 1.09, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.59, "finish": "reply", "tokens": 305, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 3130, "out": 1, "reasoning": 0, "cost": 0.0009402, "secs": 0.39, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1872, "out": 186, "reasoning": 0, "cost": 0.0007848, "secs": 0.9, "finish": "stop"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.26, "finish": "reply", "tokens": 186, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 3130, "out": 1, "reasoning": 0, "cost": 0.0009402, "secs": 0.3, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2121, "out": 1, "reasoning": 0, "cost": 0.0006375, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2121, "out": 187, "reasoning": 0, "cost": 0.0008607, "secs": 0.79, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.15, "finish": "reply", "tokens": 187, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 3131, "out": 304, "reasoning": 0, "cost": 0.0013040999999999999, "secs": 1.29, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.99, "finish": "reply", "tokens": 305, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2378, "out": 1, "reasoning": 0, "cost": 0.0007146, "secs": 0.51, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 3704, "out": 1, "reasoning": 0, "cost": 0.0011124, "secs": 0.41, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 3704, "out": 1, "reasoning": 0, "cost": 0.0011124, "secs": 0.28, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 3705, "out": 304, "reasoning": 0, "cost": 0.0014762999999999998, "secs": 1.12, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.81, "finish": "reply", "tokens": 305, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2378, "out": 449, "reasoning": 0, "cost": 0.0012522, "secs": 1.56, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.07, "finish": "reply", "tokens": 449, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1865, "out": 1, "reasoning": 0, "cost": 0.0005607, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1862, "out": 1, "reasoning": 0, "cost": 0.0005598000000000001, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1865, "out": 61, "reasoning": 0, "cost": 0.0006326999999999999, "secs": 0.48, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.83, "finish": "reply", "tokens": 61, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1862, "out": 130, "reasoning": 0, "cost": 0.0007146, "secs": 0.76, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.12, "finish": "reply", "tokens": 130, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1996, "out": 1, "reasoning": 0, "cost": 0.0006000000000000001, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2062, "out": 1, "reasoning": 0, "cost": 0.0006198, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1996, "out": 65, "reasoning": 0, "cost": 0.0006768, "secs": 0.46, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.8, "finish": "reply", "tokens": 65, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1867, "out": 1, "reasoning": 0, "cost": 0.0005613, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2062, "out": 149, "reasoning": 0, "cost": 0.0007974, "secs": 0.74, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.08, "finish": "reply", "tokens": 149, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1864, "out": 1, "reasoning": 0, "cost": 0.0005604, "secs": 0.29, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1867, "out": 111, "reasoning": 0, "cost": 0.0006933, "secs": 0.71, "finish": "stop"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.07, "finish": "reply", "tokens": 111, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2040, "out": 1, "reasoning": 0, "cost": 0.0006132, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1864, "out": 121, "reasoning": 0, "cost": 0.0007044, "secs": 0.79, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.08, "finish": "reply", "tokens": 121, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2040, "out": 111, "reasoning": 0, "cost": 0.0007452, "secs": 0.57, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.91, "finish": "reply", "tokens": 111, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2055, "out": 1, "reasoning": 0, "cost": 0.0006177, "secs": 0.38, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2221, "out": 1, "reasoning": 0, "cost": 0.0006675, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2055, "out": 191, "reasoning": 0, "cost": 0.0008457, "secs": 0.85, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.24, "finish": "reply", "tokens": 191, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2221, "out": 152, "reasoning": 0, "cost": 0.0008487, "secs": 0.77, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.13, "finish": "reply", "tokens": 152, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2367, "out": 1, "reasoning": 0, "cost": 0.0007113, "secs": 0.44, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2472, "out": 1, "reasoning": 0, "cost": 0.0007428, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2367, "out": 1, "reasoning": 0, "cost": 0.0007113, "secs": 0.29, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2472, "out": 156, "reasoning": 0, "cost": 0.0009287999999999999, "secs": 0.77, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.14, "finish": "reply", "tokens": 156, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2368, "out": 190, "reasoning": 0, "cost": 0.0009383999999999999, "secs": 0.81, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.54, "finish": "reply", "tokens": 191, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2725, "out": 1, "reasoning": 0, "cost": 0.0008187, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2679, "out": 1, "reasoning": 0, "cost": 0.0008049, "secs": 0.41, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2679, "out": 1, "reasoning": 0, "cost": 0.0008049, "secs": 0.32, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2725, "out": 161, "reasoning": 0, "cost": 0.0010107, "secs": 0.73, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.09, "finish": "reply", "tokens": 161, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2983, "out": 1, "reasoning": 0, "cost": 0.0008960999999999999, "secs": 0.38, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2983, "out": 1, "reasoning": 0, "cost": 0.0008960999999999999, "secs": 0.29, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2680, "out": 190, "reasoning": 0, "cost": 0.001032, "secs": 0.84, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.58, "finish": "reply", "tokens": 191, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2991, "out": 1, "reasoning": 0, "cost": 0.0008985, "secs": 0.52, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2984, "out": 155, "reasoning": 0, "cost": 0.0010812, "secs": 0.75, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.42, "finish": "reply", "tokens": 156, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2991, "out": 1, "reasoning": 0, "cost": 0.0008985, "secs": 0.33, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1868, "out": 1, "reasoning": 0, "cost": 0.0005616, "secs": 0.31, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2992, "out": 190, "reasoning": 0, "cost": 0.0011255999999999998, "secs": 1.04, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.91, "finish": "reply", "tokens": 191, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1868, "out": 177, "reasoning": 0, "cost": 0.0007727999999999999, "secs": 0.9, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.21, "finish": "reply", "tokens": 177, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2115, "out": 1, "reasoning": 0, "cost": 0.0006357, "secs": 0.33, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1862, "out": 1, "reasoning": 0, "cost": 0.0005598000000000001, "secs": 0.38, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1862, "out": 79, "reasoning": 0, "cost": 0.0006534, "secs": 0.63, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.01, "finish": "reply", "tokens": 79, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2115, "out": 250, "reasoning": 0, "cost": 0.0009345, "secs": 0.97, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.31, "finish": "reply", "tokens": 250, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2011, "out": 1, "reasoning": 0, "cost": 0.0006045, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2526, "out": 1, "reasoning": 0, "cost": 0.000759, "secs": 0.38, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2011, "out": 103, "reasoning": 0, "cost": 0.0007268999999999999, "secs": 0.54, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.91, "finish": "reply", "tokens": 103, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2526, "out": 1, "reasoning": 0, "cost": 0.000759, "secs": 0.28, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1894, "out": 1, "reasoning": 0, "cost": 0.0005694, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1894, "out": 70, "reasoning": 0, "cost": 0.0006521999999999999, "secs": 0.52, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2527, "out": 249, "reasoning": 0, "cost": 0.0010569, "secs": 0.97, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.62, "finish": "reply", "tokens": 250, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1964, "out": 2, "reasoning": 0, "cost": 0.0005916, "secs": 0.29, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2937, "out": 1, "reasoning": 0, "cost": 0.0008823, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1966, "out": 2, "reasoning": 0, "cost": 0.0005922, "secs": 0.31, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2937, "out": 1, "reasoning": 0, "cost": 0.0008823, "secs": 0.28, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1968, "out": 12, "reasoning": 0, "cost": 0.0006048, "secs": 0.29, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1980, "out": 2, "reasoning": 0, "cost": 0.0005964, "secs": 0.26, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1982, "out": 4, "reasoning": 0, "cost": 0.0005993999999999999, "secs": 0.31, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2938, "out": 249, "reasoning": 0, "cost": 0.0011802, "secs": 1.1, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.74, "finish": "reply", "tokens": 250, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 3348, "out": 1, "reasoning": 0, "cost": 0.0010056, "secs": 0.41, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 3348, "out": 250, "reasoning": 0, "cost": 0.0013043999999999998, "secs": 0.98, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.4, "finish": "reply", "tokens": 250, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1871, "out": 1, "reasoning": 0, "cost": 0.0005625, "secs": 0.41, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1871, "out": 107, "reasoning": 0, "cost": 0.0006896999999999999, "secs": 0.63, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.04, "finish": "reply", "tokens": 107, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2048, "out": 1, "reasoning": 0, "cost": 0.0006156, "secs": 0.42, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2048, "out": 126, "reasoning": 0, "cost": 0.0007656, "secs": 0.7, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.12, "finish": "reply", "tokens": 126, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1865, "out": 1, "reasoning": 0, "cost": 0.0005607, "secs": 0.38, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1865, "out": 102, "reasoning": 0, "cost": 0.0006819, "secs": 0.77, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1967, "out": 2, "reasoning": 0, "cost": 0.0005924999999999999, "secs": 0.32, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1969, "out": 2, "reasoning": 0, "cost": 0.0005930999999999999, "secs": 0.29, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1976, "out": 16000, "reasoning": 0, "cost": 0.0197928, "secs": 42.53, "finish": "length"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 45.5, "finish": "reply", "tokens": 16112, "replaced": 7}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 34065, "out": 1, "reasoning": 0, "cost": 0.0102207, "secs": 1.94, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 34065, "out": 85, "reasoning": 0, "cost": 0.010321499999999999, "secs": 0.63, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 34150, "out": 9, "reasoning": 0, "cost": 0.010255799999999999, "secs": 0.52, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2168, "out": 16000, "reasoning": 0, "cost": 0.019850399999999997, "secs": 42.93, "finish": "length"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 44.53, "finish": "reply", "tokens": 16128, "replaced": 3}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 18210, "out": 1, "reasoning": 0, "cost": 0.0054642, "secs": 0.99, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 18210, "out": 114, "reasoning": 0, "cost": 0.0055998, "secs": 0.67, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1986, "out": 16000, "reasoning": 0, "cost": 0.0197958, "secs": 43.0, "finish": "length"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 45.33, "finish": "reply", "tokens": 16092, "replaced": 6}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 34074, "out": 1, "reasoning": 0, "cost": 0.010223399999999999, "secs": 1.4, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 34074, "out": 88, "reasoning": 0, "cost": 0.0103278, "secs": 0.73, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.14, "finish": "reply", "tokens": 88, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 34232, "out": 1, "reasoning": 0, "cost": 0.0102708, "secs": 0.92, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 34232, "out": 131, "reasoning": 0, "cost": 0.0104268, "secs": 0.84, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.77, "finish": "reply", "tokens": 131, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1878, "out": 1, "reasoning": 0, "cost": 0.0005646, "secs": 0.39, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1971, "out": 16000, "reasoning": 0, "cost": 0.019791299999999998, "secs": 42.23, "finish": "length"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 44.0, "finish": "reply", "tokens": 16106, "replaced": 3}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1878, "out": 265, "reasoning": 0, "cost": 0.0008813999999999998, "secs": 1.16, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.56, "finish": "reply", "tokens": 265, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2213, "out": 1, "reasoning": 0, "cost": 0.0006651, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 34041, "out": 1, "reasoning": 0, "cost": 0.010213499999999999, "secs": 1.44, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2213, "out": 377, "reasoning": 0, "cost": 0.0011163, "secs": 1.34, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.69, "finish": "reply", "tokens": 377, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 34041, "out": 164, "reasoning": 0, "cost": 0.0104091, "secs": 0.99, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.43, "finish": "reply", "tokens": 164, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1876, "out": 1, "reasoning": 0, "cost": 0.000564, "secs": 0.34, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 34275, "out": 1, "reasoning": 0, "cost": 0.0102837, "secs": 0.83, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1876, "out": 93, "reasoning": 0, "cost": 0.0006744, "secs": 0.6, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.94, "finish": "reply", "tokens": 93, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2039, "out": 1, "reasoning": 0, "cost": 0.0006129, "secs": 0.32, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 34159, "out": 16000, "reasoning": 0, "cost": 0.0294477, "secs": 42.23, "finish": "length"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 45.34, "finish": "reply", "tokens": 16094, "replaced": 2}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 34275, "out": 179, "reasoning": 0, "cost": 0.0104973, "secs": 0.92, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.75, "finish": "reply", "tokens": 179, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2039, "out": 116, "reasoning": 0, "cost": 0.0007509, "secs": 0.59, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.91, "finish": "reply", "tokens": 116, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1861, "out": 1, "reasoning": 0, "cost": 0.0005595, "secs": 0.4, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1854, "out": 1, "reasoning": 0, "cost": 0.0005574, "secs": 0.41, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1861, "out": 114, "reasoning": 0, "cost": 0.0006950999999999999, "secs": 0.74, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.14, "finish": "reply", "tokens": 114, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1854, "out": 77, "reasoning": 0, "cost": 0.0006485999999999999, "secs": 0.6, "finish": "stop"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.02, "finish": "reply", "tokens": 77, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2045, "out": 1, "reasoning": 0, "cost": 0.0006147, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1994, "out": 1, "reasoning": 0, "cost": 0.0005994, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 66230, "out": 1, "reasoning": 0, "cost": 0.019870199999999998, "secs": 1.76, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1994, "out": 78, "reasoning": 0, "cost": 0.0006918, "secs": 0.62, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.98, "finish": "reply", "tokens": 78, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2045, "out": 136, "reasoning": 0, "cost": 0.0007767, "secs": 0.72, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.09, "finish": "reply", "tokens": 136, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2142, "out": 1, "reasoning": 0, "cost": 0.0006438, "secs": 0.39, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1867, "out": 1, "reasoning": 0, "cost": 0.0005613, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 66230, "out": 184, "reasoning": 0, "cost": 0.020089799999999998, "secs": 0.93, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.7, "finish": "reply", "tokens": 184, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2142, "out": 95, "reasoning": 0, "cost": 0.0007566, "secs": 0.57, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.96, "finish": "reply", "tokens": 95, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 1867, "out": 94, "reasoning": 0, "cost": 0.0006729, "secs": 0.62, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.98, "finish": "reply", "tokens": 94, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2333, "out": 1, "reasoning": 0, "cost": 0.0007011, "secs": 0.35, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2031, "out": 1, "reasoning": 0, "cost": 0.0006105, "secs": 0.36, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2333, "out": 100, "reasoning": 0, "cost": 0.0008198999999999999, "secs": 0.57, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 0.92, "finish": "reply", "tokens": 100, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 66484, "out": 1, "reasoning": 0, "cost": 0.0199464, "secs": 1.06, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2031, "out": 119, "reasoning": 0, "cost": 0.0007521, "secs": 0.74, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.1, "finish": "reply", "tokens": 119, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2266, "out": 1, "reasoning": 0, "cost": 0.000681, "secs": 0.37, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 66484, "out": 184, "reasoning": 0, "cost": 0.020166, "secs": 0.93, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.01, "finish": "reply", "tokens": 184, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 2266, "out": 143, "reasoning": 0, "cost": 0.0008514, "secs": 0.69, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 1.06, "finish": "reply", "tokens": 143, "replaced": 0}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 18324, "out": 16000, "reasoning": 0, "cost": 0.0246972, "secs": 42.43, "finish": "length"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 44.09, "finish": "reply", "tokens": 16114, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 34366, "out": 1, "reasoning": 0, "cost": 0.010310999999999999, "secs": 1.1, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 34366, "out": 114, "reasoning": 0, "cost": 0.010446599999999999, "secs": 0.64, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 34480, "out": 16000, "reasoning": 0, "cost": 0.029543999999999997, "secs": 44.72, "finish": "length"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 46.47, "finish": "reply", "tokens": 16114, "replaced": 1}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 50522, "out": 1, "reasoning": 0, "cost": 0.015157799999999999, "secs": 1.41, "finish": "render"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 50522, "out": 114, "reasoning": 0, "cost": 0.015293399999999999, "secs": 0.73, "finish": "cut"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 50636, "out": 16000, "reasoning": 0, "cost": 0.0343908, "secs": 42.96, "finish": "length"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 45.11, "finish": "reply", "tokens": 16114, "replaced": 1}

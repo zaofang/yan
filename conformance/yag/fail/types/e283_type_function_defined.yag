@@ -1,0 +1,13 @@
+# spec: 10.4
+# rows: R941
+# note: Yan Agent applies type functions but does not define them
+# expect: E283 at 9:5
+
+class Point:
+    x: int
+
+def same(t: Type) -> Type:
+    return t
+
+def main() -> None:
+    pass

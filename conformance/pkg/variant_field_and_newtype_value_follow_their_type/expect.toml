@@ -1,0 +1,4 @@
+spec = "3.5"
+rows = "R1163"
+note = "a variant field has the visibility of its sum and a newtype's value that of the newtype: a sibling module builds, matches and unwraps a pkg sum and a pkg newtype with no field modifier anywhere"
+command = ["check"]

@@ -41,6 +41,7 @@ Some names and forms differ by surface on purpose, so each reads natively. The t
 | closure | `lambda x: e` | `x -> e`, or the implicit subject `.f` |
 | record | `class C:` with fields | `type C = { ... }` |
 | sum | `type S = A(...) \| B()` (R423) | `type S = A(...) \| B()` (R371) |
+| field `Vis` (3.5) | `pub f: T`, `pkg f: T` in a class; none when unmarked (R1152) | `pub f: T`, `pkg f: T` in a declared record; none when unmarked (R1152) |
 | loop forever, while | `while True:`, `while c:` | `loop`, `while c` |
 | cancel scope | `with deadline(t):` | `with deadline(t)` |
 | `par for` | `par [e for x in xs]` for values, `par for x in xs:` for effects (R427) | `par for x in xs` |

@@ -1,0 +1,5 @@
+-- spec: 15.2
+-- rows: R1151
+-- expect: E100 at 5:8
+
+f(p: { pkg x: int }) -> int = p.x

@@ -3,18 +3,18 @@
 @since("1.0")
 pub class Cut:
     """An explicit partition (R417): from `at` after the binding it lasts `heal`, and the nodes in `side` cannot reach the rest."""
-    at: Duration
-    heal: Duration
-    side: set[int]
+    pub at: Duration
+    pub heal: Duration
+    pub side: set[int]
 
 @since("1.0")
 pub class FaultPlan:
     """What `Faults(...)` built: the faults of a `sim` cluster (R417)."""
-    drop: float
-    delay: Duration
-    partition: Duration
-    heal: Duration
-    cuts: list[Cut]
+    pub drop: float
+    pub delay: Duration
+    pub partition: Duration
+    pub heal: Duration
+    pub cuts: list[Cut]
 
 @intrinsic
 @since("1.0")
@@ -30,27 +30,27 @@ pub type TraceVerdict = Accepted() | Rejected(index: int, actor: str, event: str
 @since("1.0")
 pub class Step:
     """One recorded event of a trace (R999): the actor it happened at and the event's name."""
-    actor: str
-    event: str
+    pub actor: str
+    pub event: str
 
 @since("1.0")
 pub class Edge:
     """A transition of a machine (R999): in `src`, `event` is allowed and leads to `dst`."""
-    src: str
-    event: str
-    dst: str
+    pub src: str
+    pub event: str
+    pub dst: str
 
 @since("1.0")
 pub class Machine:
     """The state machine of one actor (R999), in `start` at the first step."""
-    actor: str
-    start: str
-    edges: list[Edge]
+    pub actor: str
+    pub start: str
+    pub edges: list[Edge]
 
 @since("1.0")
 pub class Spec:
     """A spec for `check_trace` (R999): one state machine per actor."""
-    machines: list[Machine]
+    pub machines: list[Machine]
 
 @intrinsic
 @concurrent

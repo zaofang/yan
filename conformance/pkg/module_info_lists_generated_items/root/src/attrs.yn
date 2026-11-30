@@ -1,0 +1,14 @@
+--- Attribute functions the package shares.
+label(d: DeclInfo, n: int) -> str uses none = "\(d.module).\(d.name) \(n)"
+
+--- Adds the constant `key` and the `Eq` impl of the declaration.
+@attribute
+pub tag(d: DeclInfo, key: str, n: int = 1) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item(key, label(d, n)), meta.derived_impl(Eq, ty)]
+    _ -> []
+
+--- Adds the newtype `<Name>Id`.
+@attribute
+pub keyed(d: DeclInfo) -> List[Decl] =
+  [meta.type_item(meta.newtype(NewtypeInfo(name: d.name + "Id", inner: int, annotations: [])))]

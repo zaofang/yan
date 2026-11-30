@@ -1,0 +1,7 @@
+pkg check(t: Type, seen: int, hidden: int) -> bool =
+  match meta.info(t)
+    Record(info:) ->
+      assert info.fields.len() == seen
+      assert info.hidden == hidden
+      True
+    _ -> False

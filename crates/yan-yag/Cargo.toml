@@ -14,5 +14,8 @@ yan-diag.workspace = true
 yan-hir.workspace = true
 yan-names.workspace = true
 
+[dev-dependencies]
+serde_json.workspace = true
+
 [lints]
 workspace = true

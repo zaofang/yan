@@ -1,0 +1,6 @@
+spec = "3.5"
+rows = "R1159"
+note = "a field with no modifier is named in the module that declares its record only: a sibling that reads it gets E290, which proposes pkg or pub; the pkg field beside it is read"
+command = ["check"]
+code = "E290"
+at = "src/main.yag:4:20"

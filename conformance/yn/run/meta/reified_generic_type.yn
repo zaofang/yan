@@ -1,0 +1,52 @@
+-- spec: 17.3
+-- rows: R1180
+-- note: record_type and sum_type given parameter handles declare generic types (RFC 0107 D4)
+-- stdout:
+-- 1 x y True True
+-- kept 7
+
+@attribute
+build(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.type_item(builder(ty)), meta.derived_impl(Eq, builder(ty))]
+    _ -> []
+
+builder(t: Type) -> Type =
+  match meta.info(t)
+    Record(info:) -> meta.record_type(
+        RecordInfo(
+            name: info.name + "Builder",
+            params: info.params,
+            fields: info.fields,
+            annotations: [],
+            layout: None,
+        ),
+    )
+    Sum(info:) -> meta.sum_type(
+        SumInfo(
+            name: info.name + "Alt",
+            params: info.params,
+            variants: [
+                VariantInfo(name: "Kept", fields: info.variants[1].fields.copy()),
+                VariantInfo(name: "Gone", fields: []),
+            ],
+            annotations: [],
+            layout: None,
+        ),
+    )
+    _ -> t
+
+@build
+type Pair[T, U] = { a: T, b: U }
+
+@build
+type Tree[T] = Leaf() | Node(v: T)
+
+main() uses io =
+  let p = PairBuilder(a: 1, b: "x")
+  let q: PairBuilder[str, bool] = PairBuilder(a: "y", b: True)
+  io.print("\(p.a) \(p.b) \(q.a) \(q.b) \(p == p)")
+  let k: TreeAlt[int] = Kept(v: 7)
+  match k
+    Kept(v:) -> io.print("kept \(v)")
+    Gone() -> io.print("gone")

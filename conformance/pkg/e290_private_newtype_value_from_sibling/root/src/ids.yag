@@ -1,0 +1,7 @@
+type Id = newtype[int]
+
+pkg def make(n: int) -> Id:
+    return Id(n)
+
+pkg def show(i: Id) -> str:
+    return str(i.value)

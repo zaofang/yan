@@ -20,6 +20,15 @@ enum Env {
     },
 }
 
+/// The arguments a host that runs a program in-process hands it; a standalone binary has none set
+/// and reads its own.
+static PROGRAM_ARGS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+
+/// Sets the arguments `env.args()` returns on the host handler.
+pub fn set_program_args(args: Vec<String>) {
+    let _ = PROGRAM_ARGS.set(args);
+}
+
 static ENVS: Mutex<Vec<Env>> = Mutex::new(Vec::new());
 static ZONES: Mutex<Option<HashMap<String, i64>>> = Mutex::new(None);
 
@@ -183,7 +192,10 @@ fn str_list(xs: impl Iterator<Item = String>) -> *mut List {
 pub fn args(h: u64) -> Vec<String> {
     with_envs(|e| match base(e, h) {
         Env::Fake { args, .. } => args.clone(),
-        _ => std::env::args().skip(1).collect(),
+        _ => PROGRAM_ARGS
+            .get()
+            .cloned()
+            .unwrap_or_else(|| std::env::args().skip(1).collect()),
     })
 }
 

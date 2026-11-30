@@ -1,0 +1,19 @@
+--- A shape that carries a tag and a key.
+@attrs.tag(key: "rect_tag", n: 2)
+@attrs.keyed
+pub type Rect = { pub w: int, pub h: int }
+
+@attrs.tag(key: "hidden_tag")
+type Hidden = { w: int }
+
+pkg names(m: ModuleInfo) -> str =
+  var out = m.path + ":"
+  for d in m.items
+    out = out + " " + d.name
+  out
+
+pkg seen(m: ModuleInfo, want: str) -> bool =
+  assert names(m) == want
+  True
+
+pkg let own: bool = #seen(meta.info(shapes), "shapes: Hidden Rect RectId hidden_tag names own rect_tag seen")

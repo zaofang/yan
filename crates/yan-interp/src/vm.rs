@@ -37,6 +37,8 @@ pub(crate) struct Vm<'o> {
     chain: bool,
     /// The called frames of a parking task, innermost first, while the park unwinds.
     unwinding: Vec<Saved>,
+    /// What reflection may see, at stage 0; everything where none is given.
+    pub(crate) access: Option<&'o crate::meta::Access<'o>>,
     /// Steps taken and allocations made, counted at run time too, for `cost` counters (R610).
     counts: [u64; 2],
     /// The running `cost` counters, outermost first.
@@ -364,6 +366,7 @@ impl<'o> Vm<'o> {
             suspended: HashMap::new(),
             chain: false,
             unwinding: Vec::new(),
+            access: None,
             counts: [0; 2],
             costs: Vec::new(),
             cost_next: [u64::MAX; 2],
@@ -1381,14 +1384,40 @@ impl<'o> Vm<'o> {
                 let before = self
                     .counting_allocs()
                     .then(|| self.inout_sizes(s, new_base));
+                let digest = self
+                    .it
+                    .rec
+                    .is_some()
+                    .then(|| crate::record::digest(id, &self.stack[new_base..]));
+                let handler = digest
+                    .is_some()
+                    .then(|| self.stack.get(new_base).cloned().unwrap_or_default());
+                let replayed = crate::replay::handler(&self.stack[new_base..])
+                    .zip(crate::record::digest(id, &self.stack[new_base..]));
                 let r = match b {
+                    _ if let Some((h, args)) = replayed => {
+                        let mut r = self.it.replay_step(h, id, &self.task_path, args)?;
+                        crate::crypto_rand::restore(id, &mut self.stack[new_base..], &mut r)?;
+                        r
+                    }
                     Bind::Plain(f) => Ok(f(&mut self.stack[new_base..])?),
                     Bind::Cap(f) => Ok(f(&mut self.it, &mut self.stack[new_base..])?),
                     Bind::CapFallible(f) => f(&mut self.it, &mut self.stack[new_base..])?,
                     Bind::Fallible(f) => f(&self.stack[new_base..])?,
                     Bind::Vm(f) => Ok(self.native_vm(new_base, |vm, a| f(vm, id, a))?),
+                    Bind::Site(f) => {
+                        // A closure reflects with the access of the item it is written in.
+                        let item = code.name.rsplit("closure in ").next().unwrap_or_default();
+                        Ok(self.native_vm(new_base, |vm, a| f(vm, item, a))?)
+                    }
                     Bind::VmFallible(f) => self.native_vm(new_base, f)?,
                 };
+                if let (Some(args), Some(h), Some(rec)) =
+                    (digest.flatten(), &handler, &mut self.it.rec)
+                {
+                    let logged = crate::crypto_rand::filled(id, &self.stack[new_base..], &r);
+                    rec.log(id, h, &self.task_path, args, logged.as_ref().unwrap_or(&r));
+                }
                 if let Some(before) = before {
                     self.count_allocs(s, new_base, &before, &r)?;
                 }

@@ -196,6 +196,7 @@ pub enum TypeRhs {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Field {
     pub attrs: Vec<Attr>,
+    pub vis: Vis,
     pub name: Name,
     pub ty: Type,
     pub default: Option<Expr>,
@@ -216,7 +217,8 @@ pub struct TraitDef {
     pub tparams: Vec<TParam>,
     pub assoc: Vec<Name>,
     pub methods: Vec<TraitMethod>,
-    pub derived: Option<Body>,
+    /// The `derived` block (10.4, RFC 0106): function items only, as in an impl.
+    pub derived: Option<Vec<Item>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

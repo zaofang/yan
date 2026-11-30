@@ -32,7 +32,18 @@ fn tokens(src: &str) -> Option<Vec<Tk>> {
             .iter()
             .map(|t| &t.tok)
             .take_while(|t| !matches!(t, Tok::Eof))
-            .map(classify)
+            .scan(false, |after_dot, t| {
+                // The parser takes a reserved word after `.` as a field name (`env.var`).
+                let tk = match t {
+                    Tok::Kw(k) if *after_dot => Tk {
+                        lit: Some((*k).to_owned()),
+                        terms: vec![Term::Name],
+                    },
+                    _ => classify(t),
+                };
+                *after_dot = matches!(t, Tok::Punct("."));
+                Some(tk)
+            })
             .collect(),
     )
 }
@@ -205,6 +216,15 @@ mod tests {
         assert!(rejected.is_empty(), "{rejected:#?}");
     }
 
+    #[test]
+    fn recognizer_accepts_trailing_commas_in_wrapped_patterns() {
+        let g = grammar();
+        for p in ["Record(\n        info:,\n    )", "(a, b,)", "[a, ..rest,]"] {
+            let src = format!("f(x: int) -> int =\n  match x\n    {p} -> 1\n    _ -> 0\n");
+            assert!(g.check_source(&src).is_ok(), "{p}");
+        }
+    }
+
     /// Token deleted, adjacent tokens swapped, or one line's indent broken, at deterministic places.
     fn mutants(src: &str, seed: usize) -> Vec<String> {
         let lines: Vec<&str> = src.lines().collect();
@@ -277,6 +297,13 @@ mod tests {
             disagree.len(),
             disagree.join("\n---\n")
         );
+    }
+
+    #[test]
+    fn reserved_word_after_dot_is_a_field_name() {
+        let src = "main() uses env =\n  v = env.var(\"X\")\n";
+        assert!(parses(src));
+        assert!(grammar().accepts(src));
     }
 
     #[test]

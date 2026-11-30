@@ -5,7 +5,7 @@ deadline, timeout or shield scope, and `drain` starts its drain phase. `drain` n
 @since("1.0")
 pub class Scope:
     """A handle to a cancel scope; `Send`. It may outlive its scope: an ended scope is not draining and draining it does nothing."""
-    id: int
+    pub id: int
 
 @intrinsic
 @since("1.0")

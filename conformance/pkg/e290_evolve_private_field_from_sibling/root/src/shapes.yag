@@ -1,0 +1,9 @@
+pkg class Rect:
+    pkg w: int
+    h: int = 2
+
+pkg def make(w: int) -> Rect:
+    return Rect(w=w)
+
+pkg def height(r: Rect) -> int:
+    return r.h

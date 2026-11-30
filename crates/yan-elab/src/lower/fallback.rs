@@ -44,6 +44,11 @@ impl Lower<'_, '_, '_> {
         });
         let mut rt = Ty::Err;
         let nondet_before = self.cx.nondet_ops;
+        let outer = self
+            .sig
+            .fail
+            .is_none()
+            .then(|| self.raised.replace(Vec::new()));
         let block = self.block_with(|l| {
             for (n, t) in names.iter().zip(&ps) {
                 l.declare(n, t.clone());
@@ -69,8 +74,32 @@ impl Lower<'_, '_, '_> {
             };
             rt = ret.clone().unwrap_or(t);
             l.emit(StmtKind::Ret(a), body.span);
+            l.unhandled();
             Ok(())
-        })?;
+        });
+        let raised = match outer {
+            Some(outer) => std::mem::replace(&mut self.raised, outer).unwrap_or_default(),
+            None => Vec::new(),
+        };
+        let block = block?;
+        let mut members: Vec<Ty> = Vec::new();
+        for (e, _) in &raised {
+            let ms = match e {
+                Ty::Union(ms) => ms.as_slice(),
+                e => std::slice::from_ref(e),
+            };
+            for m in ms {
+                if !members.contains(m) {
+                    members.push(m.clone());
+                }
+            }
+        }
+        let fail = match members.len() {
+            0 => None,
+            1 => members.pop(),
+            _ => Some(Ty::Union(members)),
+        };
+        self.own_fail = fail.clone().zip(raised.into_iter().next());
         let params = names
             .iter()
             .zip(&ps)
@@ -89,7 +118,7 @@ impl Lower<'_, '_, '_> {
             // given to must declare it (R1025).
             uses: (self.cx.nondet_ops > nondet_before)
                 .then(|| y::CapSet::Names(vec!["nondet".to_owned()])),
-            fail: None,
+            fail: fail.as_ref().map(Ty::core),
             body: block,
         };
         Ok((Rhs::Closure(Box::new(clo)), Ty::Fn(par, ps, Box::new(rt))))
@@ -148,7 +177,7 @@ impl Lower<'_, '_, '_> {
         let (s, ok_ty, err_ty) = match &x.kind {
             j::ExprKind::Call(f, args) => {
                 let (r, t, fail) = self.call_expr(f, args, x.span, None)?;
-                match (fail, r) {
+                match (self.handled_fail(fail), r) {
                     (Some(e), Rhs::Call(c)) => {
                         let rt = Ty::Result(Box::new(t.clone()), Box::new(e.clone()));
                         (self.tmp(&rt, Rhs::Try(c), x.span), t, Some(e))

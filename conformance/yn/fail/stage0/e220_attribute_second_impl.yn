@@ -1,0 +1,17 @@
+-- spec: 10.4
+-- rows: R1154
+-- note: derived_impl of a trait the declaration already derives is a second impl
+-- expect: E220 at 12:1
+
+@attribute
+eq(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.derived_impl(Eq, ty)]
+    _ -> []
+
+@eq
+@derive(Eq)
+type User = { name: str }
+
+main() uses io =
+  io.print("")

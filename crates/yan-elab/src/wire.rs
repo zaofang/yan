@@ -60,6 +60,7 @@ pub(crate) fn schema(
 /// one field of the record `$`, so any `Wire` type, a result or a failure union can be a root.
 pub(crate) fn schemas(g: &Globals, root: &Ty) -> Result<Schemas, String> {
     let one = |name: &str, ty: &Ty| Field {
+        vis: Default::default(),
         name: name.into(),
         ty: ty.clone(),
         ty_span: Default::default(),
