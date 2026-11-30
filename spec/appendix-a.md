@@ -570,6 +570,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1231 | an impl with parameters is checked once under its bounds, a method body asking of a parameter only what its bounds give, and is monomorphized per instantiation (RFC 0114 D4) | 10.2 |
 | R1239 | a method of an impl or of a `derived` block may carry `@inline` and `@deprecated` with the meaning each has on a function: a call of a `@deprecated` method is W815 naming `Type.method`, and a `derived` definition carries its attributes into every impl the block produces (RFC 0111 D1, D3) | 10.2 |
 | R1240 | any other attribute on a method of an impl or of a `derived` block is E295 at the attribute, never dropped silently (RFC 0111 D2) | 10.2 |
+| R1241 | the path of a supertrait or of a bound resolves as a type's path does: `trait Ranked: traits.Shown` and `T: traits.Shown` name the trait `Shown` of module `traits`, and a path to a private trait of another module is E287 (RFC 0123 D1, #2140 item 2) | 10.2 |
+| R1242 | supertraits and bounds hold whichever module declares each trait: an impl without an impl of a supertrait of another module is E296, a bound on a trait satisfies a bound on each trait of another module it reaches, E221 otherwise, and `implements` and `TraitInfo.supers` follow them (RFC 0123 D1) | 10.2 |
 
 <!-- /rows -->
 

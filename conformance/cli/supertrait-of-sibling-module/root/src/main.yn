@@ -1,0 +1,60 @@
+trait Ranked: traits.Shown + traits.Same
+  rank(self) -> int
+
+trait Top: Ranked
+  top(self) -> bool
+
+pkg type P = { v: int }
+
+impl traits.Shown for P
+  text(self) -> str = "p\(self.v)"
+
+impl traits.Same for P
+  same(self, other: P) -> bool = self.v == other.v
+
+impl Ranked for P
+  rank(self) -> int = self.v
+
+impl Top for P
+  top(self) -> bool = self.v > 9
+
+type Box[T: traits.Same] = { item: T }
+
+wrap[T: Top](x: T) -> Box[T] = Box(item: x)
+
+label[T: Top](x: T, y: T) -> str =
+  "\(x.text()) \(x.rank()) \(yn(x.same(y))) \(yn(x.top()))"
+
+shown[T: traits.Shown](x: T) -> str = x.text()
+
+both[T: traits.Shown + traits.Same](x: T) -> str = "\(shown(x)) \(yn(x.same(x)))"
+
+has(p: Type, tr: Type) -> str = if meta.implements(p, tr) then "yes" else "no"
+
+@attribute
+listed(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("facts", "\(supers(Ranked)) | \(shape(ty))")]
+    _ -> []
+
+shape(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) -> "\(has(info.params[0], traits.Shown)) \(has(info.params[0], traits.Same)) \(has(info.params[0], Top))"
+    _ -> "other"
+
+supers(t: Type) -> str =
+  match meta.info(t)
+    Trait(info:) -> "\(info.name) \(len(info.supers))"
+    _ -> "other"
+
+@listed
+type Pair[T: Ranked] = { a: T }
+
+yn(b: bool) -> str = if b then "yes" else "no"
+
+pub main() uses io =
+  io.print(label(P(v: 3), P(v: 3)))
+  io.print(label(P(v: 12), P(v: 3)))
+  io.print(wrap(P(v: 5)).item.text())
+  io.print(both(P(v: 4)))
+  io.print(facts)
