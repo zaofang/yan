@@ -6,3 +6,4 @@ import YanCore.Step
 import YanCore.Equiv
 import YanCore.Check
 import YanCore.Typing
+import YanCore.Safety
