@@ -1,4 +1,4 @@
-# 0115: `Self` as a type expression
+# 0116: `Self` as a type expression
 
 - Status: accepted
 - Research: #2102 item 5
@@ -12,7 +12,7 @@ In a `derived` block `info(Self)` works, because the `derived` pass substitutes 
 
 ### D1: `Self` names the for-type wherever a type can be written
 
-Inside an impl, `Self` is an alias of the impl's for-type (over the impl's parameters when it has them, RFC 0113), and inside a trait it is the implementing type. It may be written in every position a type name may: signatures, `let` annotations, type arguments, constructors and variant paths (`Self(x: 1)`, `Self.Variant()`), patterns, and where a stage-0 `Type` is expected (`info(Self)`, `implements(Self, Tr)`, an argument of a type function). It compares by type identity with the for-type, as any alias does (10.4 Reflection). A `derived` definition and a written impl method read `Self` by this one rule; the `derived` pass's substitution becomes an instance of it, not a second mechanism.
+Inside an impl, `Self` is an alias of the impl's for-type (over the impl's parameters when it has them, RFC 0114), and inside a trait it is the implementing type. It may be written in every position a type name may: signatures, `let` annotations, type arguments, constructors and variant paths (`Self(x: 1)`, `Self.Variant()`), patterns, and where a stage-0 `Type` is expected (`info(Self)`, `implements(Self, Tr)`, an argument of a type function). It compares by type identity with the for-type, as any alias does (10.4 Reflection). A `derived` definition and a written impl method read `Self` by this one rule; the `derived` pass's substitution becomes an instance of it, not a second mechanism.
 
 Options:
 
@@ -24,7 +24,7 @@ Options:
 
 ### D2: `Self` in a default body
 
-A trait's default body may use `Self` as D1 allows. Code in it that depends on `Self` at stage 0 (`info(Self)`, a reflecting `#for`, `x.(f)`) is checked at each impl that takes the default, in the two phases of R346, with the impl as the instantiation site; the rest is checked once at the trait (RFC 0114 D1). Reflection in a default body has the access of the trait's module, as any written code has the access of the module that holds it (R1168); only a `derived` body gets the deriving module's access (R1185).
+A trait's default body may use `Self` as D1 allows. Code in it that depends on `Self` at stage 0 (`info(Self)`, a reflecting `#for`, `x.(f)`) is checked at each impl that takes the default, in the two phases of R346, with the impl as the instantiation site; the rest is checked once at the trait (RFC 0115 D1). Reflection in a default body has the access of the trait's module, as any written code has the access of the module that holds it (R1168); only a `derived` body gets the deriving module's access (R1185).
 
 Options:
 

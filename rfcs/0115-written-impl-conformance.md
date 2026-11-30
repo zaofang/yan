@@ -1,4 +1,4 @@
-# 0114: A written impl against its trait: defaults and conformance
+# 0115: A written impl against its trait: defaults and conformance
 
 - Status: accepted
 - Research: #2102 item 4
