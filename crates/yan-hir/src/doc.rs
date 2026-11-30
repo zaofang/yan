@@ -54,6 +54,62 @@ impl Doc {
     }
 }
 
+/// A fenced code block of a doc (R310).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fence<'a> {
+    /// The info string, trimmed: a surface (`yag`, `yn!`), `text`, another language, or empty.
+    pub tag: &'a str,
+    /// The opening line, as an index into the lines scanned.
+    pub open: usize,
+    /// The closing line; `None` when the lines end first.
+    pub close: Option<usize>,
+    /// The indentation of the opening marker.
+    pub indent: usize,
+    /// The lines between the markers, as written.
+    pub body: Vec<&'a str>,
+}
+
+/// The fences in `lines`: a line that starts with three backticks after its indentation opens a
+/// fence, and the next such line closes it.
+pub fn fences<'a>(lines: impl IntoIterator<Item = &'a str>) -> Vec<Fence<'a>> {
+    let mut out: Vec<Fence> = Vec::new();
+    let mut open = false;
+    for (k, line) in lines.into_iter().enumerate() {
+        let t = line.trim_start();
+        match t.strip_prefix("```") {
+            Some(_) if open => {
+                out.last_mut().expect("an open fence").close = Some(k);
+                open = false;
+            }
+            Some(tag) => {
+                out.push(Fence {
+                    tag: tag.trim(),
+                    open: k,
+                    close: None,
+                    indent: line.len() - t.len(),
+                    body: Vec::new(),
+                });
+                open = true;
+            }
+            None if open => out.last_mut().expect("an open fence").body.push(line),
+            None => {}
+        }
+    }
+    out
+}
+
+/// The first and last lines of the Yan Agent docstring of the item declared on line `def`
+/// (counted from 1), as indexes into the lines of its file.
+pub fn docstring(lines: &[&str], def: usize) -> Option<(usize, usize)> {
+    let first = (def..lines.len()).find(|&k| lines[k].trim_start().starts_with("\"\"\""))?;
+    let rest = &lines[first].trim_start()[3..];
+    if rest.contains("\"\"\"") {
+        return Some((first, first));
+    }
+    let last = (first + 1..lines.len()).find(|&k| lines[k].contains("\"\"\""))?;
+    Some((first, last))
+}
+
 /// Parses a docstring's value or the joined text of `---` lines. Indentation common to every line
 /// after the first is removed, as PEP 257 trims a docstring. A section runs from its tag line to the
 /// next tag line or to the first line indented no deeper than the tag, which is prose again; a tag
@@ -227,6 +283,21 @@ fn summary(body: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fences_keep_tags_lines_and_an_unclosed_end() {
+        let lines = ["Prose.", "  ```yn!", "  x", "  ```", "```", "y"];
+        let f = super::fences(lines);
+        assert_eq!(
+            (f[0].tag, f[0].open, f[0].close, f[0].indent),
+            ("yn!", 1, Some(3), 2)
+        );
+        assert_eq!(f[0].body, ["  x"]);
+        assert_eq!(
+            (f[1].tag, f[1].close, &f[1].body[..]),
+            ("", None, &["y"][..])
+        );
+    }
+
     use super::*;
 
     #[test]
