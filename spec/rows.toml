@@ -2605,8 +2605,9 @@ sections = "7.6"
 rows = "R1200"
 topic = "`diverged` is a panic kind whose message names the task, index, expected and got operations and whose operand field is the index (RFC 0113 D3, #2030)"
 
-[[entry]]
 sections = "8.3"
+
+[[entry]]
 rows = "R1191"
 topic = "a generic record or sum takes `Nat` value parameters, `n: Nat`, beside its type parameters in any order; an instance gives a `Nat` literal in that position (`Vec[3, i64]`) and instances with different `Nat` arguments are different types (RFC 0107 D2, #2023 item 16)"
 sections = "10.1"
