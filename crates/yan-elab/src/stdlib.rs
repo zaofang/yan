@@ -466,7 +466,7 @@ fn words(m: &j::Module) -> HashSet<String> {
         w.insert("cluster".into());
     }
     // A `DeclInfo` reaches the reflection records through `Subject` (RFC 0104 D1).
-    if w.contains("DeclInfo") {
+    if w.contains("DeclInfo") || w.contains("ModuleInfo") {
         w.insert("meta".into());
     }
     // A std alias names its members.

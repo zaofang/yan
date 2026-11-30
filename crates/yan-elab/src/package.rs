@@ -13,6 +13,8 @@ use yan_hir as j;
 /// from the module's own by its span being `PULLED` lines down, and dropped.
 pub use yan_diag::PULLED;
 
+mod modinfo;
+
 /// The package as one module sees it: its sibling modules by dotted path, and their HIR on demand.
 pub struct PackageEnv<'a> {
     /// The module being elaborated, so an item that names it resolves to the module's own names.
@@ -190,6 +192,7 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkEr
         .map(|v| (v.to_owned(), String::new()))
         .collect();
     l.own_items = m.items.clone();
+    l.own_reexports = m.reexports.clone();
     for it in &m.items {
         l.homes.insert(
             it.kind.name().to_owned(),
@@ -268,6 +271,7 @@ struct Linker<'a> {
     own_types: HashSet<String>,
     /// The module being elaborated, for the visibility of its own items.
     own_items: Vec<j::Item>,
+    own_reexports: Vec<j::Reexport>,
     /// Set while the signature of a `pub` item is walked, with the item's name (E336).
     exported: Option<String>,
     locals: HashSet<String>,
@@ -300,6 +304,7 @@ impl<'a> Linker<'a> {
             own: HashSet::new(),
             own_types: HashSet::new(),
             own_items: Vec::new(),
+            own_reexports: Vec::new(),
             exported: None,
             locals: HashSet::new(),
             tparams: HashSet::new(),
@@ -611,26 +616,7 @@ impl<'a> Linker<'a> {
             return Ok(None);
         };
         let m = self.module(module).expect("loaded above");
-        let mut own = HashSet::new();
-        let mut own_types = HashSet::new();
-        for it in &m.items {
-            match &it.kind {
-                j::ItemKind::Func(f) => {
-                    own.insert(f.name.clone());
-                }
-                j::ItemKind::Const { name, .. } => {
-                    own.insert(name.clone());
-                }
-                j::ItemKind::Record(r) => {
-                    own.insert(r.name.clone());
-                    own_types.insert(r.name.clone());
-                }
-                j::ItemKind::Type(t) => {
-                    own_types.insert(t.name.clone());
-                }
-                _ => {}
-            }
-        }
+        let (own, own_types) = modinfo::own_names(&m.items);
         let mut it = found;
         self.homes.insert(
             format!("{module}.{item}"),
@@ -1266,6 +1252,19 @@ impl<'a> Linker<'a> {
     fn expr(&mut self, e: &mut j::Expr) {
         use j::ExprKind as K;
         self.sp(&mut e.span);
+        if let Some(module) = self.reflected_module(e) {
+            match self.module_info(&module, e.span) {
+                Ok(info) => *e = info,
+                Err(what) => {
+                    self.error.get_or_insert(LinkError {
+                        what,
+                        code: None,
+                        at: Some(e.span),
+                    });
+                }
+            }
+            return;
+        }
         if let K::Attr(..) = &e.kind
             && let Some(path) = Self::spelled(e)
             && let Some((module, item)) = self.split(&path)

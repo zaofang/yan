@@ -1,0 +1,5 @@
+pub type Rect = { pub w: int, pub h: int }
+pub type Width = int
+--- The area of `r`.
+--- ex: area(Rect(w: 2, h: 3)) == 6
+pub area(r: Rect) -> int = r.w * r.h
