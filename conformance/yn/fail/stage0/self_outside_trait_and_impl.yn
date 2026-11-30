@@ -1,0 +1,7 @@
+-- spec: 10.2
+-- rows: R1204
+-- note: outside a trait and an impl `Self` names nothing: the ordinary unresolved-name error, never E017 (RFC 0116 D3)
+-- expect: E200 at 7:15
+
+main() uses io =
+  io.print("\(Self.x)")

@@ -581,6 +581,23 @@ impl Lower<'_, '_, '_> {
                     (false, None) => {}
                 }
             }
+            K::StageFor { target, iter, body }
+                if self
+                    .cx
+                    .reflected
+                    .contains_key(&(iter.span, self.cx.site.clone())) =>
+            {
+                let mut rounds = Vec::new();
+                for field in self.cx.reflected[&(iter.span, self.cx.site.clone())].clone() {
+                    let start = self.cx.diags.len();
+                    self.reflect.push((target.clone(), field.clone()));
+                    let r = self.stmts(body);
+                    self.reflect.pop();
+                    rounds.push((field.ty_span, start..self.cx.diags.len()));
+                    r?;
+                }
+                crate::derived::at_fields(&rounds, self.cx);
+            }
             K::StageFor { target, iter, body } => {
                 let j::ExprKind::List(xs) = &iter.kind else {
                     return unsupported("`#for` over a sequence other than a list literal");

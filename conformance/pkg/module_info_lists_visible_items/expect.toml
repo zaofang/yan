@@ -1,0 +1,4 @@
+spec = "17.3"
+rows = ["R1175", "R1176"]
+note = "info of a module path lists the declarations the module holding the call can name, sorted by name, each with its declared level: every item of its own module, pkg and pub of a sibling module's, pub only of a dependency's; nothing counts what is left out"
+command = ["check"]

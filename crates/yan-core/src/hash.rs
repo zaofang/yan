@@ -388,9 +388,7 @@ impl Cx<'_> {
                 }
                 cx.keep(&"Self".to_owned());
                 t.sigs.iter_mut().for_each(|f| cx.func(f));
-                if let Some(b) = &mut t.derived {
-                    cx.block(b);
-                }
+                t.derived.iter_mut().flatten().for_each(|f| cx.func(f));
             }),
             ItemKind::Impl(i) => self.scoped(|cx| {
                 cx.path(&mut i.trait_.path);

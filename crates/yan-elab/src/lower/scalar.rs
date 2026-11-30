@@ -6,10 +6,14 @@ impl Lower<'_, '_, '_> {
             && let Some(jt) = self.type_expr(e)
         {
             let t = self.g.handle(&jt, self.cx, e.span)?;
-            // A function with a `Type` parameter runs only at stage 0 (10.4).
+            // A function with a `Type` or `ModuleInfo` parameter runs only at stage 0 (10.4).
+            let reflection = Ty::Data("ModuleInfo".into());
             if !self.item.starts_with("__stage0_")
                 && !self.g.stage0_fn(&self.item)
-                && !self.locals.values().any(|l| l.ty == Ty::Type)
+                && !self
+                    .locals
+                    .values()
+                    .any(|l| l.ty == Ty::Type || l.ty == reflection)
             {
                 self.err(
                     "E262",
@@ -36,6 +40,32 @@ impl Lower<'_, '_, '_> {
                 path: vec![core_type_name(n)],
                 args: Vec::new(),
             },
+            j::ExprKind::Index(b, k) if matches!(&b.kind, j::ExprKind::Name(n) if n == "Callable") =>
+            {
+                let j::ExprKind::Tuple(ks) = &k.kind else {
+                    return None;
+                };
+                let [
+                    j::Expr {
+                        kind: j::ExprKind::List(ps),
+                        ..
+                    },
+                    ret,
+                ] = ks.as_slice()
+                else {
+                    return None;
+                };
+                j::Type::Callable {
+                    par: false,
+                    params: ps
+                        .iter()
+                        .map(|p| self.type_expr(p))
+                        .collect::<Option<_>>()?,
+                    ret: Box::new(self.type_expr(ret)?),
+                    fail: Vec::new(),
+                    uses: Vec::new(),
+                }
+            }
             j::ExprKind::Index(b, k) => {
                 let j::Type::Named { path, .. } = self.type_expr(b)? else {
                     return None;

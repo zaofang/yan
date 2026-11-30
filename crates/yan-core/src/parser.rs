@@ -662,7 +662,11 @@ impl Parser<'_> {
             sigs.push(self.fn_rest(Vis::Private, false, false, false, None)?);
         }
         let derived = if self.eat_kw("derived") {
-            Some(self.block()?)
+            let open = self.pos;
+            self.expect_punct("{")?;
+            let fns = self.methods()?;
+            self.close("}", open)?;
+            Some(fns)
         } else {
             None
         };
@@ -677,6 +681,22 @@ impl Parser<'_> {
         })
     }
 
+    /// The method definitions of an impl or of a trait's `derived` block.
+    fn methods(&mut self) -> PResult<Vec<FnDef>> {
+        let mut fns = Vec::new();
+        loop {
+            let vis = self.vis();
+            let is_unsafe = self.eat_kw("unsafe");
+            if !self.eat_kw("fn") {
+                if vis != Vis::Private || is_unsafe {
+                    return self.unexpected("`fn`");
+                }
+                return Ok(fns);
+            }
+            fns.push(self.fn_rest(vis, is_unsafe, true, false, None)?);
+        }
+    }
+
     fn impl_rest(&mut self, is_unsafe: bool) -> PResult<Impl> {
         let trait_ = self.named()?;
         self.expect_kw("for")?;
@@ -689,18 +709,7 @@ impl Parser<'_> {
             self.expect_punct("=")?;
             assoc.push((n, self.ty()?));
         }
-        let mut fns = Vec::new();
-        loop {
-            let vis = self.vis();
-            let is_unsafe = self.eat_kw("unsafe");
-            if !self.eat_kw("fn") {
-                if vis != Vis::Private || is_unsafe {
-                    return self.unexpected("`fn`");
-                }
-                break;
-            }
-            fns.push(self.fn_rest(vis, is_unsafe, true, false, None)?);
-        }
+        let fns = self.methods()?;
         self.close("}", open)?;
         Ok(Impl {
             is_unsafe,
@@ -841,7 +850,7 @@ impl Parser<'_> {
                 p.bump();
                 Ok(TArg::Nat(n))
             }
-            _ => Ok(TArg::Type(p.ty()?)),
+            _ => Ok(TArg::Type(p.fail_ty()?)),
         })?;
         if args.is_empty() {
             return self.unexpected("a type argument");

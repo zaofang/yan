@@ -9,6 +9,9 @@ impl Lower<'_, '_, '_> {
         at: Span,
     ) -> R<()> {
         let ann = ann.map(|t| self.g.ty(t, self.cx, at)).transpose()?;
+        if let Some(t) = &ann {
+            crate::tybounds::check(self.g, t, &self.sig.tparams, at, &self.item, self.cx);
+        }
         let aliased = self.get_mut_alias(target);
         let target = aliased.as_ref().unwrap_or(target);
         if value.paren && matches!(&value.kind, j::ExprKind::Tuple(vs) if vs.len() > 1) {
@@ -205,6 +208,9 @@ impl Lower<'_, '_, '_> {
         t: Ty,
         at: Span,
     ) -> R<()> {
+        if let Some(a) = self.unreflect(target) {
+            return self.store(&a, ann, r, t, at);
+        }
         let r = match &target.kind {
             j::ExprKind::Name(n) if n != "_" => self.consume(r, &t, at),
             _ => {
@@ -515,6 +521,9 @@ impl Lower<'_, '_, '_> {
 
     pub(super) fn place_inner(&mut self, e: &j::Expr) -> R<(Place, Ty)> {
         if let Some(a) = self.get_mut_alias(e) {
+            return self.place_inner(&a);
+        }
+        if let Some(a) = self.unreflect(e) {
             return self.place_inner(&a);
         }
         match &e.kind {

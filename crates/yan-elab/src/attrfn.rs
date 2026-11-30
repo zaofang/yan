@@ -85,7 +85,7 @@ pub(crate) fn surface(m: &j::Module, cx: &mut Cx) {
     }
 }
 
-fn expr(kind: j::ExprKind, span: Span) -> j::Expr {
+pub(crate) fn expr(kind: j::ExprKind, span: Span) -> j::Expr {
     j::Expr {
         kind,
         span,
@@ -93,7 +93,7 @@ fn expr(kind: j::ExprKind, span: Span) -> j::Expr {
     }
 }
 
-fn text(s: &str, span: Span) -> j::Expr {
+pub(crate) fn text(s: &str, span: Span) -> j::Expr {
     expr(
         j::ExprKind::Lit(j::Lit::Str {
             prefix: String::new(),
@@ -103,7 +103,7 @@ fn text(s: &str, span: Span) -> j::Expr {
     )
 }
 
-fn field(name: &str, value: j::Expr) -> j::Arg {
+pub(crate) fn field(name: &str, value: j::Expr) -> j::Arg {
     j::Arg {
         name: Some(name.into()),
         span: value.span,
@@ -111,42 +111,124 @@ fn field(name: &str, value: j::Expr) -> j::Arg {
     }
 }
 
-fn construct(what: j::Expr, fields: Vec<j::Arg>, span: Span) -> j::Expr {
+pub(crate) fn construct(what: j::Expr, fields: Vec<j::Arg>, span: Span) -> j::Expr {
     expr(j::ExprKind::Call(Box::new(what), fields), span)
 }
 
-/// A type as the expression that denotes its handle at stage 0.
-fn type_expr(t: &j::Type, span: Span) -> R<j::Expr> {
-    let j::Type::Named { path, args } = t else {
-        return unsupported("an attribute function on a function with a parameter of this type");
+/// The `std.meta.Vis` of a declared level.
+pub(crate) fn vis_expr(vis: j::Vis, span: Span) -> j::Expr {
+    let v = match vis {
+        j::Vis::Private => "Private",
+        j::Vis::Pkg => "Pkg",
+        j::Vis::Pub => "Pub",
     };
-    let head = expr(j::ExprKind::Name(path.join(".")), span);
-    let mut xs = Vec::new();
-    for a in args {
-        match a {
-            j::TArg::Type(t) => xs.push(type_expr(t, span)?),
-            _ => {
-                return unsupported(
-                    "an attribute function on a function with a parameter of this type",
-                );
-            }
+    let head = expr(j::ExprKind::Name("Vis".into()), span);
+    construct(
+        expr(j::ExprKind::Attr(Box::new(head), v.into(), span), span),
+        Vec::new(),
+        span,
+    )
+}
+
+/// The `DeclInfo` of a declaration (RFC 0104 D1): what an attribute function receives and what
+/// a module lists (RFC 0105 D2).
+pub(crate) fn decl_info(
+    name: &str,
+    module: &str,
+    subject: j::Expr,
+    vis: j::Vis,
+    span: Span,
+) -> j::Expr {
+    construct(
+        expr(j::ExprKind::Name("DeclInfo".into()), span),
+        vec![
+            field("name", text(name, span)),
+            field("module", text(module, span)),
+            field("subject", subject),
+            field("vis", vis_expr(vis, span)),
+        ],
+        span,
+    )
+}
+
+/// The `Subject` of a constant of type `ty`.
+pub(crate) fn const_subject(ty: &j::Type, span: Span) -> R<j::Expr> {
+    let head = expr(j::ExprKind::Name("Subject".into()), span);
+    Ok(construct(
+        expr(
+            j::ExprKind::Attr(Box::new(head), "Const".into(), span),
+            span,
+        ),
+        vec![field("ty", type_expr(ty, span)?)],
+        span,
+    ))
+}
+
+/// A type as the expression that denotes its handle at stage 0.
+pub(crate) fn type_expr(t: &j::Type, span: Span) -> R<j::Expr> {
+    let index = |head: &str, mut xs: Vec<j::Expr>| {
+        let head = expr(j::ExprKind::Name(head.to_owned()), span);
+        match xs.len() {
+            0 => head,
+            1 => expr(
+                j::ExprKind::Index(Box::new(head), Box::new(xs.remove(0))),
+                span,
+            ),
+            _ => expr(
+                j::ExprKind::Index(Box::new(head), Box::new(expr(j::ExprKind::Tuple(xs), span))),
+                span,
+            ),
         }
+    };
+    match t {
+        j::Type::Named { path, args } => {
+            let mut xs = Vec::new();
+            for a in args {
+                match a {
+                    j::TArg::Type(t) => xs.push(type_expr(t, span)?),
+                    _ => {
+                        return unsupported(
+                            "an attribute function on a function with a parameter of this type",
+                        );
+                    }
+                }
+            }
+            Ok(index(&path.join("."), xs))
+        }
+        // `Callable[[params], ret]`, the form `Lower::type_expr` reads as a callable type.
+        j::Type::Callable {
+            params,
+            ret,
+            fail,
+            uses,
+            ..
+        } if fail.is_empty() && uses.is_empty() => {
+            let ps = params
+                .iter()
+                .map(|p| type_expr(p, span))
+                .collect::<R<Vec<_>>>()?;
+            Ok(index(
+                "Callable",
+                vec![expr(j::ExprKind::List(ps), span), type_expr(ret, span)?],
+            ))
+        }
+        j::Type::None => Ok(expr(j::ExprKind::Name("unit".into()), span)),
+        _ => unsupported("an attribute function on a function with a parameter of this type"),
     }
-    Ok(match xs.len() {
-        0 => head,
-        1 => expr(
-            j::ExprKind::Index(Box::new(head), Box::new(xs.remove(0))),
-            span,
-        ),
-        _ => expr(
-            j::ExprKind::Index(Box::new(head), Box::new(expr(j::ExprKind::Tuple(xs), span))),
-            span,
-        ),
-    })
+}
+
+/// The type parameters a type declaration's `Subject` is written over.
+fn tparams(it: &j::Item) -> &[j::TParam] {
+    match &it.kind {
+        j::ItemKind::Record(r) => &r.tparams,
+        j::ItemKind::Type(t) => &t.tparams,
+        j::ItemKind::Trait(t) => &t.tparams,
+        _ => &[],
+    }
 }
 
 /// D1: the `Subject` of the declaration, or none when its kind takes no attribute function.
-fn subject(it: &j::Item, span: Span) -> R<Option<j::Expr>> {
+pub(crate) fn subject(it: &j::Item, span: Span) -> R<Option<j::Expr>> {
     let variant = |v: &str| {
         expr(
             j::ExprKind::Attr(
@@ -157,11 +239,28 @@ fn subject(it: &j::Item, span: Span) -> R<Option<j::Expr>> {
             span,
         )
     };
-    let ty = |name: &str, generic: bool| {
-        if generic {
-            return unsupported("an attribute function on a generic declaration");
+    // A generic declaration is its own parameters' instance: `Pair[T]` for `Pair[T]`.
+    let ty = |name: &str, ps: &[j::TParam]| {
+        let mut args = Vec::new();
+        for p in ps {
+            let (j::TParam::Type { name, .. } | j::TParam::Value { name, .. }) = p;
+            args.push(expr(j::ExprKind::Name(name.clone()), span));
         }
-        let handle = expr(j::ExprKind::Name(name.to_owned()), span);
+        let head = expr(j::ExprKind::Name(name.to_owned()), span);
+        let handle = match args.len() {
+            0 => head,
+            1 => expr(
+                j::ExprKind::Index(Box::new(head), Box::new(args.remove(0))),
+                span,
+            ),
+            _ => expr(
+                j::ExprKind::Index(
+                    Box::new(head),
+                    Box::new(expr(j::ExprKind::Tuple(args), span)),
+                ),
+                span,
+            ),
+        };
         Ok(Some(construct(
             variant("Type"),
             vec![field("ty", handle)],
@@ -169,11 +268,11 @@ fn subject(it: &j::Item, span: Span) -> R<Option<j::Expr>> {
         )))
     };
     match &it.kind {
-        j::ItemKind::Record(r) => ty(&r.name, !r.tparams.is_empty()),
+        j::ItemKind::Record(r) => ty(&r.name, &r.tparams),
         j::ItemKind::Type(t) if matches!(t.rhs, j::TypeRhs::Sum(_) | j::TypeRhs::Newtype(_)) => {
-            ty(&t.name, !t.tparams.is_empty())
+            ty(&t.name, &t.tparams)
         }
-        j::ItemKind::Trait(t) => ty(&t.name, !t.tparams.is_empty()),
+        j::ItemKind::Trait(t) => ty(&t.name, &t.tparams),
         j::ItemKind::Func(f) => {
             if !f.tparams.is_empty() {
                 return unsupported("an attribute function on a generic declaration");
@@ -182,10 +281,10 @@ fn subject(it: &j::Item, span: Span) -> R<Option<j::Expr>> {
             for p in &f.params {
                 match p {
                     j::Param::Value { ty, .. } => params.push(type_expr(ty, span)?),
-                    _ => {
-                        return unsupported(
-                            "an attribute function on a function with `/` or a pack",
-                        );
+                    // `/` marks the parameters before it; it is not one.
+                    j::Param::Slash => {}
+                    j::Param::Pack { .. } => {
+                        return unsupported("an attribute function on a function with a pack");
                     }
                 }
             }
@@ -344,6 +443,8 @@ fn derives(it: &j::Item, tr: &str) -> bool {
 struct Added {
     items: Vec<j::Item>,
     derives: Vec<(String, String)>,
+    /// The application.
+    at: Span,
 }
 
 /// Check the `Decl`s of the application of `f` at `span` on `from` (D5) and give what they add.
@@ -361,7 +462,10 @@ fn check(
     let (qualified, target) = (from.kind.name(), target.to_owned());
     let is_type = !matches!(from.kind, j::ItemKind::Func(_));
     let before = cx.diags.len();
-    let mut out = Added::default();
+    let mut out = Added {
+        at: span,
+        ..Added::default()
+    };
     let e266 = |cx: &mut Cx, why: String| {
         cx.err(
             "E266",
@@ -490,6 +594,75 @@ fn check(
     Ok(ok.then_some(out))
 }
 
+/// The function a `meta.info` of a module reads its items from (RFC 0105 D4): the written
+/// declarations the call may name and, of those the module's applications added (`generated`),
+/// the ones visible to it, sorted by name. It takes a `Type` so that it runs at stage 0 only.
+fn lister(r: &crate::package::Reflected, generated: &[(j::Vis, j::Item)], yn: bool) -> R<j::Item> {
+    let span = r.span;
+    let mut decls = r.written.clone();
+    let prefix = format!("{}.", r.module);
+    // An added item has the visibility of the declaration it was added beside (RFC 0104 D4).
+    let visible = |(vis, _): &&(j::Vis, j::Item)| crate::package::visible(*vis, &r.decl, &r.from);
+    for (vis, it) in generated.iter().filter(visible) {
+        let name = it.kind.name();
+        let name = name.strip_prefix(&prefix).unwrap_or(name);
+        let s = match &it.kind {
+            j::ItemKind::Const { ty, .. } => const_subject(ty, span),
+            _ if !tparams(it).is_empty() => unsupported(
+                "`meta.info` of a module to which an attribute function adds a generic type",
+            ),
+            _ => subject(it, span).map(|s| s.expect("an added type has a subject")),
+        };
+        let s = s.map_err(|u| u.at(span))?;
+        decls.push((name.to_owned(), decl_info(name, &r.module, s, *vis, span)));
+    }
+    decls.sort_by(|a, b| a.0.cmp(&b.0));
+    let named = |n: &str| j::Type::Named {
+        path: vec![n.to_owned()],
+        args: Vec::new(),
+    };
+    let list = expr(
+        j::ExprKind::List(decls.into_iter().map(|(_, e)| e).collect()),
+        span,
+    );
+    Ok(j::Item {
+        decorators: Vec::new(),
+        vis: j::Vis::Private,
+        kind: j::ItemKind::Func(j::FuncDef {
+            unsafe_at: None,
+            name: r.lister.clone(),
+            name_span: span,
+            tparams: Vec::new(),
+            params: vec![j::Param::Value {
+                conv: None,
+                name: "_".into(),
+                span,
+                ty: named("Type"),
+                default: None,
+            }],
+            ret: Some(j::RetType {
+                ty: Some(j::Type::Named {
+                    path: vec![if yn { "List" } else { "list" }.into()],
+                    args: vec![j::TArg::Type(named("DeclInfo"))],
+                }),
+                fail: Vec::new(),
+                from: Vec::new(),
+            }),
+            uses: None,
+            body: Some(j::Body {
+                doc: None,
+                contracts: Vec::new(),
+                stmts: vec![j::Stmt {
+                    kind: j::StmtKind::Return(Some(list)),
+                    span,
+                }],
+            }),
+        }),
+        span,
+        name_span: span,
+    })
+}
+
 /// Run every application of an attribute function in `m` (D4) and add what they return.
 pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
     let mut fns: HashSet<String> = HashSet::new();
@@ -518,6 +691,9 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
         for it in &mut m.items {
             strip(it, &marked);
         }
+        for r in &cx.links.reflected {
+            m.items.push(lister(r, &[], cx.yn)?);
+        }
         return Ok(());
     }
     let this = cx.links.this.clone().unwrap_or_else(|| {
@@ -527,14 +703,48 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
             .unwrap_or("main")
             .to_owned()
     });
-    let mut added: Vec<Added> = Vec::new();
-    for at in 0..m.items.len() {
-        let it = &m.items[at];
+    let mut added: Vec<(String, j::Vis, Added)> = Vec::new();
+    let mut pending: Vec<(usize, usize)> = Vec::new();
+    for (at, it) in m.items.iter().enumerate() {
         for (k, d) in it.decorators.iter().enumerate() {
-            let [f] = d.path.as_slice() else { continue };
-            if !fns.contains(f) {
+            if matches!(d.path.as_slice(), [f] if fns.contains(f)) {
+                pending.push((at, k));
+            }
+        }
+    }
+    // A module some `meta.info` reflects is listed once every application in it ran (RFC 0105
+    // D4), so an application that reaches such a call waits for those of the reflected module.
+    let reflected = cx.links.reflected.clone();
+    let mut listed: HashSet<&str> = HashSet::new();
+    let mut moved: std::collections::HashMap<&str, Vec<(j::Vis, j::Item)>> = Default::default();
+    loop {
+        let mut progress = false;
+        for r in &reflected {
+            let applies =
+                |&(at, _): &(usize, usize)| written(&m.items[at]).0.unwrap_or(&this) == r.module;
+            if listed.contains(r.lister.as_str()) || pending.iter().any(applies) {
                 continue;
             }
+            // What the module's applications added becomes items now, for every lister of it.
+            let generated = moved.entry(r.module.as_str()).or_insert_with(|| {
+                let mut generated = Vec::new();
+                for (module, vis, a) in &mut added {
+                    if *module == r.module {
+                        generated.extend(a.items.drain(..).map(|it| (*vis, it)));
+                    }
+                }
+                m.items.extend(generated.iter().map(|(_, it)| it.clone()));
+                generated
+            });
+            m.items.push(lister(r, generated, cx.yn)?);
+            listed.insert(&r.lister);
+            progress = true;
+        }
+        let mut waiting = Vec::new();
+        for (at, k) in std::mem::take(&mut pending) {
+            let it = &m.items[at];
+            let d = &it.decorators[k];
+            let [f] = d.path.as_slice() else { continue };
             let span = decorators::decorator_span(it, k);
             let (module, name) = written(it);
             let (module, name) = (module.unwrap_or(&this).to_owned(), name.to_owned());
@@ -547,15 +757,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                 );
                 continue;
             };
-            let info = construct(
-                expr(j::ExprKind::Name("DeclInfo".into()), span),
-                vec![
-                    field("name", text(&name, span)),
-                    field("module", text(&module, span)),
-                    field("subject", subject),
-                ],
-                span,
-            );
+            let info = decl_info(&name, &module, subject, it.vis, span);
             let mut args = vec![j::Arg {
                 name: None,
                 span,
@@ -580,6 +782,16 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                 format!("{it:?}")
             };
             let mut items = reify::reachable(m, &[seed], |i| is_fn && i == at);
+            reify::add_impl_headers(m, &mut items);
+            let reached = format!("{call:?}{items:?}");
+            let unlisted = |r: &&crate::package::Reflected| {
+                !listed.contains(r.lister.as_str()) && reached.contains(&r.lister)
+            };
+            if let Some(r) = reflected.iter().find(unlisted) {
+                waiting.push((at, k, r.module.clone()));
+                continue;
+            }
+            progress = true;
             for i in &mut items {
                 strip(i, &fns);
             }
@@ -591,6 +803,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                 items,
                 callee: format!("attribute function `{f}`"),
                 call_errors: true,
+                tparams: tparams(it).to_vec(),
             };
             let decls = match reify::eval(m, run, cx)? {
                 Some(Stage0::Decls(ds)) => ds,
@@ -612,7 +825,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                         .any(|i| i.kind.name() == ty && derives(i, tr));
                     let again = added
                         .iter()
-                        .any(|b| b.derives.contains(&(ty.clone(), tr.clone())));
+                        .any(|(_, _, b)| b.derives.contains(&(ty.clone(), tr.clone())));
                     if written || again {
                         cx.err(
                             "E220",
@@ -622,14 +835,38 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                         );
                     }
                 }
-                added.push(a);
+                // A copied declaration is private here; the linker kept what it was declared.
+                let vis = cx.links.homes.get(it.kind.name()).map_or(it.vis, |d| d.vis);
+                added.push((module, vis, a));
             }
         }
+        if waiting.is_empty() {
+            if listed.len() == reflected.len() {
+                break;
+            }
+            // The last applications ran; what is left is to list their modules.
+            continue;
+        }
+        if !progress {
+            for (at, k, reflects) in waiting {
+                let it = &m.items[at];
+                let f = it.decorators[k].path.join(".");
+                cx.err(
+                    "E294",
+                    decorators::decorator_span(it, k),
+                    it.kind.name(),
+                    format!("attribute function `{f}` reaches `meta.info` of module `{reflects}`, whose items wait for this application; the list of a module holds what its attribute functions add, so an application cannot read it"),
+                );
+            }
+            // The modules are listed without what these would have added.
+            continue;
+        }
+        pending = waiting.into_iter().map(|(at, k, _)| (at, k)).collect();
     }
     for it in &mut m.items {
         strip(it, &marked);
     }
-    for a in added {
+    for (_, _, a) in added {
         m.items.extend(a.items);
         for (ty, tr) in a.derives {
             let Some(it) = m.items.iter_mut().find(|i| i.kind.name() == ty) else {
@@ -638,7 +875,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
             if derives(it, &tr) {
                 continue;
             }
-            let span = it.span;
+            let span = a.at;
             it.decorators.push(j::Decorator {
                 path: vec!["derive".into()],
                 args: Some(vec![j::Arg {

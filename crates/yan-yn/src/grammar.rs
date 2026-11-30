@@ -216,6 +216,15 @@ mod tests {
         assert!(rejected.is_empty(), "{rejected:#?}");
     }
 
+    #[test]
+    fn recognizer_accepts_trailing_commas_in_wrapped_patterns() {
+        let g = grammar();
+        for p in ["Record(\n        info:,\n    )", "(a, b,)", "[a, ..rest,]"] {
+            let src = format!("f(x: int) -> int =\n  match x\n    {p} -> 1\n    _ -> 0\n");
+            assert!(g.check_source(&src).is_ok(), "{p}");
+        }
+    }
+
     /// Token deleted, adjacent tokens swapped, or one line's indent broken, at deterministic places.
     fn mutants(src: &str, seed: usize) -> Vec<String> {
         let lines: Vec<&str> = src.lines().collect();

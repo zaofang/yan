@@ -443,6 +443,26 @@ pub fn dependency_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
         .collect()
 }
 
+/// The modules `file` can name, by dotted path, with the file of each: the paths in a trace through
+/// an item copied from another module.
+pub fn module_files(db: &dyn Db, file: SourceFile) -> Vec<(String, PathBuf)> {
+    let packages = PackageGraph::get(db).packages(db);
+    let path = file.path(db);
+    owner(packages, path).map_or_else(Vec::new, |p| visible_modules(packages, p, path))
+}
+
+/// The file of the module that defines `item` (a dotted path), the longest module that prefixes it.
+pub fn file_of_item<'a>(files: &'a [(String, PathBuf)], item: &str) -> Option<&'a Path> {
+    files
+        .iter()
+        .filter(|(m, _)| {
+            item.strip_prefix(m.as_str())
+                .is_some_and(|r| r.starts_with('.'))
+        })
+        .max_by_key(|(m, _)| m.len())
+        .map(|(_, f)| f.as_path())
+}
+
 /// `file` and every module of any package it names, directly or through each other.
 pub(crate) fn linked_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
     let packages = PackageGraph::get(db).packages(db);
@@ -574,31 +594,52 @@ fn package_manifest(packages: &[Package], path: &Path) -> Option<yan_elab::Manif
     Some(manifest)
 }
 
+/// A diagnostic of an item copied from a module this one names, put back on that module's file and
+/// lines. The item is named `<this module>.<module>.<item>`; a module that cannot be found keeps the
+/// diagnostic here, at line 1, saying so.
+fn unlink_pulled(mut x: Diagnostic, module: &str, files: &[(String, PathBuf)]) -> Diagnostic {
+    if !x.span.is_pulled() {
+        return x;
+    }
+    x.quote.clear();
+    let item = x
+        .item
+        .strip_prefix(&format!("{module}."))
+        .unwrap_or(&x.item);
+    match file_of_item(files, item) {
+        Some(f) => {
+            x.file = f.display().to_string();
+            x.item = item.to_owned();
+            x.span = x.span.unlinked();
+            for l in &mut x.labels {
+                l.span = l.span.unlinked();
+            }
+        }
+        None => {
+            x.span = Span {
+                line: 1,
+                col: 1,
+                end_line: 1,
+                end_col: 1,
+            };
+            x.message = format!("in an item of a module this module names: {}", x.message);
+        }
+    }
+    x
+}
+
 /// Every diagnostic of the module: the front end's, the elaborator's and the Yan Core checker's.
 #[salsa::tracked(returns(ref))]
 pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, String> {
     Ok(match load(db, file).clone()? {
         Loaded::Ready(m, _, mut d) => {
             let path = file.path(db).display().to_string();
+            let module = m.path.join(".");
+            let files = module_files(db, file);
             d.extend(
                 yan_check::check_in(&path, file.text(db), &m, Settings::get(db).release(db))
                     .into_iter()
-                    .map(|mut x| {
-                        // An error in an item copied from a module this one names, which that module's
-                        // own check reports on its file.
-                        if x.span.line >= yan_elab::PULLED {
-                            x.span = Span {
-                                line: 1,
-                                col: 1,
-                                end_line: 1,
-                                end_col: 1,
-                            };
-                            x.message =
-                                format!("in an item of a module this module names: {}", x.message);
-                            x.quote.clear();
-                        }
-                        x
-                    }),
+                    .map(|x| unlink_pulled(x, &module, &files)),
             );
             // One cause, one diagnostic: an unconsumed `@linear` binding is E412, not also W812.
             let unconsumed: Vec<_> = d
@@ -791,6 +832,34 @@ mod selftest {
             .iter()
             .map(|d| d.code.clone())
             .collect()
+    }
+
+    fn pulled(item: &str) -> Diagnostic {
+        let at = Span {
+            line: yan_diag::PULLED + 5,
+            col: 7,
+            end_line: yan_diag::PULLED + 5,
+            end_col: 8,
+        };
+        let mut d = Diagnostic::error("E412", "src/main.yag", at, "h", "never consumed");
+        d.item = item.to_owned();
+        d
+    }
+
+    #[test]
+    fn a_pulled_diagnostic_returns_to_its_module_file() {
+        let files = vec![("gen".to_owned(), PathBuf::from("src/gen.yn"))];
+        let d = unlink_pulled(pulled("main.gen.f"), "main", &files);
+        assert_eq!((d.file.as_str(), d.item.as_str()), ("src/gen.yn", "gen.f"));
+        assert_eq!((d.span.line, d.span.col), (5, 7));
+        assert_eq!(d.message, "never consumed");
+    }
+
+    #[test]
+    fn a_pulled_diagnostic_of_an_unknown_module_stays_at_line_1() {
+        let d = unlink_pulled(pulled("main.gen.f"), "main", &[]);
+        assert_eq!((d.file.as_str(), d.span.line), ("src/main.yag", 1));
+        assert!(d.message.starts_with("in an item of a module"));
     }
 
     #[test]

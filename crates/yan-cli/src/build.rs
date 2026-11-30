@@ -10,6 +10,10 @@ use yan_diag::{Diagnostic, Span};
 use crate::{checked, lower_native, print_diags, tool_failure};
 
 pub fn run(file: &Path, output: &Path, verify: bool, mut db: Database) -> ExitCode {
+    let files = db
+        .open(file)
+        .map(|f| yan_db::module_files(&db, f))
+        .unwrap_or_default();
     let module = match checked(&mut db, file) {
         Ok(m) => m,
         Err(code) => return code,
@@ -24,8 +28,10 @@ pub fn run(file: &Path, output: &Path, verify: bool, mut db: Database) -> ExitCo
     };
     let name = output.file_name().unwrap_or(output.as_os_str());
     let build = |root: &Path| -> Result<Vec<u8>, String> {
-        let object = yan_cg_cranelift::compile_object_debug(&program, &source)
-            .map_err(|what| format!("not supported yet: {what}"))?;
+        let object = yan_cg_cranelift::compile_object_debug_in(&program, &source, &|item| {
+            yan_db::file_of_item(&files, item).map(Path::to_path_buf)
+        })
+        .map_err(|what| format!("not supported yet: {what}"))?;
         let exe = root.join(name);
         link(&object, &rt, root, &exe)?;
         std::fs::read(&exe).map_err(|e| format!("{}: {e}", exe.display()))

@@ -177,6 +177,8 @@ pub(crate) fn check(
                             fields(g, it, &item, t, cx);
                         }
                         continue;
+                    } else if g.derived_blocks.contains(t) {
+                        continue;
                     } else {
                         "has no `derived` body"
                     };

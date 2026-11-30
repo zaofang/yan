@@ -35,7 +35,7 @@ mod keyed;
 mod log;
 mod math;
 mod meta;
-pub use meta::Access;
+pub use meta::{Access, PARAMS as REIFY_PARAMS};
 mod metrics;
 mod native;
 mod net;
@@ -294,7 +294,7 @@ pub fn stage0(m: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0>
 }
 
 fn stage0_here(m: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0> {
-    let program = compile::compile(m);
+    let program = compile::compile_for(m, Some(f));
     let Some(code) = program.fns.get(f).copied() else {
         return unsupported(format!("no `fn {f}` to evaluate"));
     };
@@ -448,9 +448,21 @@ pub struct Frame {
 impl Panic {
     /// `panic(kind): message` and one `  at item line:col` line per frame (8.3).
     pub fn render(&self, path: &str) -> String {
+        self.render_in(path, &|_| None)
+    }
+
+    /// As `render`, with the file of a frame in an item copied from another module taken from
+    /// `file_of(item)`, falling back to `path`.
+    pub fn render_in(&self, path: &str, file_of: &dyn Fn(&str) -> Option<String>) -> String {
         let mut s = format!("panic({}): {}", self.kind, self.message);
         for f in &self.trace {
-            s += &format!("\n  at {} {path}:{}:{}", f.item, f.at.line, f.at.col);
+            let file =
+                f.at.is_pulled()
+                    .then(|| file_of(&f.item))
+                    .flatten()
+                    .unwrap_or_else(|| path.to_owned());
+            let (line, col) = (f.at.unlinked().line, f.at.col);
+            s += &format!("\n  at {} {file}:{line}:{col}", f.item);
         }
         s
     }
@@ -1395,6 +1407,36 @@ mod selftest {
         assert_eq!(
             p.render("t.yir"),
             "panic(div_zero): floor division of 7 by zero\n  at half t.yir:3:2\n  at main t.yir:8:2"
+        );
+    }
+
+    #[test]
+    fn a_pulled_frame_names_its_own_file_and_line() {
+        let at = |line| Span {
+            line,
+            col: 3,
+            end_line: line,
+            end_col: 4,
+        };
+        let p = Panic {
+            kind: "assert".into(),
+            message: "line 2".into(),
+            trace: vec![
+                Frame {
+                    item: "gen.boom".into(),
+                    at: at(yan_diag::PULLED + 2),
+                },
+                Frame {
+                    item: "main".into(),
+                    at: at(5),
+                },
+            ],
+            fields: Vec::new(),
+        };
+        let file_of = |item: &str| item.starts_with("gen.").then(|| "src/gen.yn".to_owned());
+        assert_eq!(
+            p.render_in("src/main.yag", &file_of),
+            "panic(assert): line 2\n  at gen.boom src/gen.yn:2:3\n  at main src/main.yag:5:3"
         );
     }
 

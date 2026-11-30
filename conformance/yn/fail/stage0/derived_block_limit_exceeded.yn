@@ -1,0 +1,28 @@
+-- spec: 10.4
+-- rows: R1184
+-- note: without `@limit` the same derive exceeds the stage-0 depth limit, reported at the derive (E261, #2102 item 10)
+-- expect: E261 at 24:9
+
+deep(n: int) -> int =
+  decreases 2000 - n
+  if n >= 2000 then 0 else 1 + deep(n + 1)
+
+fields(t: Type) -> List[FieldInfo] =
+  match meta.info(t)
+    Record(info:) -> if deep(0) == 2000 then info.fields else []
+    _ -> []
+
+trait Count
+  count(self) -> int
+  derived
+    count(self) -> int =
+      var n = 0
+      #for f in fields(Self)
+        n += self.(f)
+      n
+
+@derive(Count)
+type Raised = { a: int, b: int }
+
+main() uses io =
+  io.print("\(Raised(a: 1, b: 2).count())")

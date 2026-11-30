@@ -1,0 +1,18 @@
+pub class Point:
+    pub x: int
+    y: int
+
+pkg class Inner:
+    pub a: int
+
+pub def norm(p: Point) -> int:
+    """The x of `p`.
+
+    ex: norm(Point(x=1, y=2)) == 1
+    """
+    return p.x
+
+def helper(a: int) -> int:
+    return a
+
+pub origin: int = 0

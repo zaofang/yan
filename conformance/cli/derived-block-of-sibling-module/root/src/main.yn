@@ -1,0 +1,7 @@
+@derive(traits.Describe)
+pkg type Mine = { pub a: int, pkg b: int, c: int }
+
+prefix() -> str = "mine:"
+
+pub main() uses io =
+  io.print(Mine(a: 1, b: 2, c: 3).describe())

@@ -1,0 +1,3 @@
+panic(assert): line 2: left is 1, right is 0
+  at gen.boom src/gen.yag:2:5
+  at main src/main.yag:2:18
