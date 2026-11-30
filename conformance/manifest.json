@@ -254,6 +254,19 @@
    "expect": []
   },
   {
+   "path": "yag/pass/names/method_named_like_std_fn_reads_own_fields.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1159"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/pass/ownership/distinct_indices.yag",
    "kind": "pass",
    "milestone": "M1",
