@@ -114,7 +114,7 @@ pub fn lower_in(
     let module = h::Module {
         header: Vec::new(),
         attrs: m.attrs.iter().map(|a| l.attr(a)).collect::<R<_>>()?,
-        doc: None,
+        doc: m.doc.clone().or_else(|| l.module_doc(m)),
         items,
         reexports,
     };
@@ -397,6 +397,22 @@ impl Lower<'_> {
         let quote = line.get(lo..hi).unwrap_or("");
         self.diags
             .push(Diagnostic::error(code, self.file, span, quote, msg));
+    }
+
+    /// The module's doc (13.1): the first run of `---` lines before the module's attributes and
+    /// items, unless it ends directly above the first item, whose doc it then is.
+    fn module_doc(&self, m: &Module) -> Option<String> {
+        let first = m.items.first().map(|i| i.span.line);
+        let bound = m.attrs.iter().map(|a| a.span.line).chain(first).min();
+        let start = *self.docs.keys().filter(|&&l| bound.is_none_or(|b| l < b)).min()?;
+        let mut end = start;
+        while self.docs.contains_key(&(end + 1)) {
+            end += 1;
+        }
+        if first == Some(end + 1) {
+            return None;
+        }
+        self.doc_above(end + 1)
     }
 
     /// The consecutive `---` lines that end on the line before `line`.
