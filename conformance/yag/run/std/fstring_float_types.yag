@@ -1,5 +1,5 @@
 # spec: 17.3
-# rows: R1283
+# rows: R1297
 # note: e, E, g, G, %, a bare precision, #, z and f on an int print what CPython 3.12 prints; NaN shows no sign
 # stdout:
 # 1.234500e+03|1.23E+03|1234.5|1e-05|1.23457e+06|1.23e+03|1.0|1e+02|123450.000000%|12.5%

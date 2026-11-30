@@ -1,5 +1,5 @@
 # spec: 17.3
-# rows: R1285
+# rows: R1299
 # note: fill 0 after the sign pads inside the groups and never starts with a separator; the 0 flag fills a str on the right; a precision cuts a str
 # stdout:
 # 0,001,234|001,234|-0,001,234|00_001_234|0001,234|0x00_001f|00,001,234.5|0000000inf

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2227, from the completeness gap audit (`docs/research/2026-11-30-completeness-gap-audit.md`)
-- Rows: R1283 to R1285
+- Rows: R1297 to R1299
 
 ## Summary
 
@@ -17,7 +17,7 @@ Recommended: a `float`, or an `int` converted as `float(x)`, takes `e`, `E`, `f`
 Prior art: CPython 3.12 `format()`, whose layouts are defined by `PyOS_double_to_string`; Rust's `{:e}` and `{:.N}` give the same correctly rounded digits. Checked by 120,064 calls against CPython 3.13 (300 random bit patterns, 300 uniform and 300 log-uniform values, every type with and without `#` at precisions 0 to 17): all equal but two `repr` ties, a separate bug of plain `str(x)` (#2379).
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1283
+- Row: R1297
 
 ### D2: integer radix types and `_`
 
@@ -26,7 +26,7 @@ Recommended: an `int` or `bigint` takes `x`, `X`, `b` and `o`; `#` prefixes `0x`
 Prior art: CPython 3.12 (PEP 515 for `_`); Rust's `{:#x}` agrees on the prefixes. Alternative: Rust's layout, where `{:#010x}` counts the prefix in the zero padding the same way; CPython was kept because the surface already follows it.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance)
-- Row: R1284
+- Row: R1298
 
 ### D3: zero padding with groups, and `str` options
 
@@ -35,18 +35,18 @@ Recommended: fill `0` after the sign (the `0` flag, or `0=`) pads inside the gro
 Prior art: CPython 3.12 (`_PyUnicode_InsertThousandsGrouping` with a minimum width; the `0` flag change of bpo-27772 in 3.10).
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance)
-- Row: R1285
+- Row: R1299
 
 ### D4: what stays E017
 
 Recommended: `n` stays E017. It is CPython's locale-aware `d` or `g`; Yan has no process locale, and localized formats are `@yan/i18n` as for `strftime` (R602), so a program that wants grouping writes `,` or `_`. The `c` type and the float types on a `bigint` stay E017 until their conversions are settled (#2384).
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance)
-- Row: R1283
+- Row: R1297
 
 ## Spec changes
 
-- 17.3, the format specs paragraph (R1029, R1283 to R1285).
+- 17.3, the format specs paragraph (R1029, R1297 to R1299).
 
 ## Implementation
 
