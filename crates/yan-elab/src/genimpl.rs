@@ -121,9 +121,11 @@ fn lower_body(g: &Globals, gi: &GenImpl, i: &j::Impl, at: Span, cx: &mut Cx) -> 
     let mut fns = Vec::new();
     for (_, f) in &i.fns {
         let s = &gi.methods[&f.name];
+        let at = cx.diags.len();
         tybounds::signature(g, s, f, cx);
         // The parameters belong to the impl, not to each method.
         let mut def = lower::function(g, f, s, false, cx)?;
+        cx.method_ranges.push(at..cx.diags.len());
         def.tparams.clear();
         fns.push(def);
     }

@@ -574,6 +574,10 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1242 | supertraits and bounds hold whichever module declares each trait: an impl without an impl of a supertrait of another module is E296, a bound on a trait satisfies a bound on each trait of another module it reaches, E221 otherwise, and `implements` and `TraitInfo.supers` follow them (RFC 0123 D1) | 10.2 |
 | R1243 | in Yan Agent a method of an impl takes attributes on the lines above its `def`, one per line, as a trait method does; R1239 and R1240 apply to them (RFC 0124 D1) | 10.2 |
 | R1244 | an internal compiler error is caught at the command or request boundary: one I002 diagnostic, a record at `.yan/ice/<hash>.json` without source, exit status 70; the language server and MCP servers answer -32603 and keep serving (#2231) | 18.2, 25.12 |
+| R1249 | `@expect` on a method of a written impl ranges over that method only: W810 at the attribute when it suppresses nothing there, and the innermost `@expect` takes a diagnostic first (RFC 0125 D1, #2243 item 1) | 10.2, 18.2 |
+| R1250 | `@deny` on a method of a written impl makes the lint an error in that method only; an `@expect` on a method of a code the method, its impl or its module denies is E277, and a `@deny` of a code that is not a W8xx lint is E278 (RFC 0125 D1) | 10.2, 18.2 |
+| R1251 | `@forbid` on a method of a written impl checks that method's body by the rule it has on a function, E900 (RFC 0125 D2) | 10.2 |
+| R1252 | `@constant_time` on a method of a written impl checks that method's body by the rule it has on a function, E424 (RFC 0125 D2) | 10.2 |
 
 <!-- /rows -->
 
