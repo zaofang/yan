@@ -61,8 +61,13 @@ pub fn check(dir: &Path) -> Result<String, Result<Box<Diagnostic>, String>> {
             "package.yag",
             Span::default(),
             "",
-            format!(
-                "{name} requires yan {req}, installed {INSTALLED}; fetching toolchains is not available yet"
+            yan_diag::message(
+                "E025",
+                &[
+                    ("name", &name),
+                    ("requirement", &req),
+                    ("installed", INSTALLED),
+                ],
             ),
         ))));
     }

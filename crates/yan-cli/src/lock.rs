@@ -36,27 +36,34 @@ pub fn check(
     let path = root.join("yan.lock");
     let Ok(text) = std::fs::read_to_string(&path) else {
         return if locked && !requirements.is_empty() {
-            Err(fail("E020", "`yan.lock` is missing".into()))
+            Err(fail("E020", yan_diag::message("E020.lock_missing", &[])))
         } else {
             Ok(())
         };
     };
-    let table: toml::Table = text
-        .parse()
-        .map_err(|e| fail("E020", format!("`yan.lock` does not parse: {e}")))?;
+    let table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
+        fail(
+            "E020",
+            yan_diag::message("E020.lock_parse", &[("error", &e.to_string())]),
+        )
+    })?;
     let format = table.get("format").and_then(toml::Value::as_integer);
     match format {
         Some(f) if f > FORMAT => {
             return Err(fail(
                 "E019",
-                format!(
-                    "`yan.lock` has format {f}; yan {} reads up to {FORMAT}",
-                    env!("CARGO_PKG_VERSION")
+                yan_diag::message(
+                    "E019",
+                    &[
+                        ("format", &f.to_string()),
+                        ("version", env!("CARGO_PKG_VERSION")),
+                        ("max", &FORMAT.to_string()),
+                    ],
                 ),
             ));
         }
         Some(_) => {}
-        None => return Err(fail("E020", "`yan.lock` has no integer `format`".into())),
+        None => return Err(fail("E020", yan_diag::message("E020.lock_format", &[]))),
     }
     if let Some(want) = table.get("pylock").and_then(toml::Value::as_str) {
         let have = std::fs::read(root.join("pylock.toml"))
@@ -64,7 +71,7 @@ pub fn check(
         if have.as_deref().ok() != Some(want) {
             return Err(fail(
                 "E020",
-                format!("`pylock.toml` does not hash to the locked `{want}`"),
+                yan_diag::message("E020.pylock_hash", &[("want", want)]),
             ));
         }
     }
@@ -116,7 +123,10 @@ pub fn check(
         match requirement(r) {
             Some(id) if pinned.contains(&id) => {}
             _ => {
-                return Err(fail("E020", format!("`yan.lock` does not pin `{r}`")));
+                return Err(fail(
+                    "E020",
+                    yan_diag::message("E020.unpinned", &[("requirement", r)]),
+                ));
             }
         }
     }
@@ -135,9 +145,7 @@ pub fn check(
             None if offline => {
                 return Err(fail(
                     "E020",
-                    format!(
-                        "offline: no archive for `{digest}` in the workspace store, `vendor` or the user store"
-                    ),
+                    yan_diag::message("E020.offline", &[("digest", digest)]),
                 ));
             }
             None => {}
@@ -164,9 +172,9 @@ fn unpinned_record_is_local(
     }
     Err(fail(
         "E020",
-        format!(
-            "`yan.lock` record for `{}` has neither `digest`, `path` nor a member `source`",
-            text("name").unwrap_or("")
+        yan_diag::message(
+            "E020.record_source",
+            &[("name", text("name").unwrap_or(""))],
         ),
     ))
 }
@@ -208,7 +216,7 @@ fn verify_set(record: &toml::Value, dir: &Path) -> Result<(), Box<Diagnostic>> {
         .unwrap_or("");
     Err(fail(
         "E020",
-        format!("`yan.lock` records a foreign set for `{name}` that its archive does not have"),
+        yan_diag::message("E020.record_set", &[("name", name)]),
     ))
 }
 
@@ -233,20 +241,38 @@ fn verify_info(
                 .ok_or_else(|| {
                     fail(
                         "E020",
-                        format!("no archive for `{name}` {} in its index", info.version),
+                        yan_diag::message(
+                            "E020.index_archive",
+                            &[("name", name), ("version", &info.version)],
+                        ),
                     )
                 })?;
             if crate::store::sha256(&bytes) != digest {
                 return Err(fail(
                     "E020",
-                    format!(
-                        "the archive of `{name}` {} does not hash to `sha256:{digest}`",
-                        info.version
+                    yan_diag::message(
+                        "E020.archive_hash",
+                        &[
+                            ("name", name),
+                            ("version", &info.version),
+                            ("digest", &format!("sha256:{digest}")),
+                        ],
                     ),
                 ));
             }
             let store = &roots[0];
-            let io = |e: std::io::Error| fail("E020", format!("store `{}`: {e}", store.display()));
+            let io = |e: std::io::Error| {
+                fail(
+                    "E020",
+                    yan_diag::message(
+                        "E020.store_io",
+                        &[
+                            ("store", &store.display().to_string()),
+                            ("error", &e.to_string()),
+                        ],
+                    ),
+                )
+            };
             std::fs::create_dir_all(store.join("archives")).map_err(io)?;
             std::fs::write(store.join("archives").join(format!("{digest}.zip")), &bytes)
                 .map_err(io)?;
@@ -263,9 +289,9 @@ fn verify_info(
     }
     Err(fail(
         "E020",
-        format!(
-            "the index states a foreign set for `{name}` {} that its archive does not have",
-            info.version
+        yan_diag::message(
+            "E020.index_set",
+            &[("name", name), ("version", &info.version)],
         ),
     ))
 }
@@ -282,12 +308,14 @@ fn verify_identity(record: &toml::Value, dir: &Path) -> Result<(), Box<Diagnosti
     {
         return Err(fail(
             "E020",
-            format!(
-                "`yan.lock` pins `{} {}`, but its archive is `{} {}`",
-                field("name").unwrap_or(""),
-                field("version").unwrap_or(""),
-                m.name.as_deref().unwrap_or(""),
-                m.version.as_deref().unwrap_or("")
+            yan_diag::message(
+                "E020.identity",
+                &[
+                    ("name", field("name").unwrap_or("")),
+                    ("version", field("version").unwrap_or("")),
+                    ("archive_name", m.name.as_deref().unwrap_or("")),
+                    ("archive_version", m.version.as_deref().unwrap_or("")),
+                ],
             ),
         ));
     }
@@ -373,7 +401,10 @@ struct Min {
 
 fn raise(mins: &mut BTreeMap<Key, Min>, requirer: &str, req: &str) -> Result<(), Box<Diagnostic>> {
     let Some((name, want)) = req.split_once(' ') else {
-        return Err(fail("E018", format!("`{req}` is not `@org/name x.y[.z]`")));
+        return Err(fail(
+            "E018",
+            yan_diag::message("E018.requirement", &[("requirement", req)]),
+        ));
     };
     let want = want.trim();
     let min = mins.entry(identity(name, want)).or_insert_with(|| Min {
@@ -411,11 +442,13 @@ fn select(index: &Index, m: &Min, pinned: Option<&str>) -> Result<Info, Box<Diag
     let chosen = best.ok_or_else(|| {
         fail(
             "E021",
-            format!(
-                "no published version of `{}` satisfies {} (required by {})",
-                m.name,
-                m.want,
-                m.requirers.join(", ")
+            yan_diag::message(
+                "E021.unsatisfied",
+                &[
+                    ("name", &m.name),
+                    ("want", &m.want),
+                    ("requirers", &m.requirers.join(", ")),
+                ],
             ),
         )
     })?;
@@ -439,10 +472,14 @@ pub(crate) fn malicious(index: &Index, name: &str, bad: &Info, advisory: &str) -
         .min_by_key(|i| parts(&i.version));
     fail(
         "E007",
-        format!(
-            "`{name}` {} is marked malicious: {advisory}; nearest clean version: {}",
-            bad.version,
-            clean.map_or("none".into(), |c| c.version)
+        yan_diag::message(
+            "E007",
+            &[
+                ("name", name),
+                ("version", &bad.version),
+                ("advisory", advisory),
+                ("clean", &clean.map_or("none".into(), |c| c.version)),
+            ],
         ),
     )
 }
@@ -451,16 +488,12 @@ pub(crate) fn malicious(index: &Index, name: &str, bad: &Info, advisory: &str) -
 /// first (19.1: members share one lock), then against the indexes `registries` maps (R894,
 /// R895). A namespace with no mapping is E021.
 fn resolve(root: &Path) -> Result<Vec<Locked>, Box<Diagnostic>> {
-    let top = manifest_at(root)
-        .ok_or_else(|| fail("E018", "`package.yag` is missing or unreadable".into()))?;
+    let top =
+        manifest_at(root).ok_or_else(|| fail("E018", yan_diag::message("E018.manifest", &[])))?;
     let mut members = Vec::new();
     for dir in &top.members {
-        let m = manifest_at(&root.join(dir)).ok_or_else(|| {
-            fail(
-                "E018",
-                format!("member `{dir}` has no readable `package.yag`"),
-            )
-        })?;
+        let m = manifest_at(&root.join(dir))
+            .ok_or_else(|| fail("E018", yan_diag::message("E018.member", &[("dir", dir)])))?;
         members.push((dir.clone(), m));
     }
     let registries = Registries::load(root)?;
@@ -485,7 +518,10 @@ fn resolve(root: &Path) -> Result<Vec<Locked>, Box<Diagnostic>> {
     let mut mins: BTreeMap<Key, Min> = BTreeMap::new();
     for (requirer, r) in wanted {
         let Some((name, version)) = r.split_once(' ') else {
-            return Err(fail("E018", format!("`{r}` is not `@org/name x.y[.z]`")));
+            return Err(fail(
+                "E018",
+                yan_diag::message("E018.requirement", &[("requirement", r)]),
+            ));
         };
         let key = identity(name, version.trim());
         let found = members.iter().find_map(|(dir, m)| {
@@ -497,7 +533,13 @@ fn resolve(root: &Path) -> Result<Vec<Locked>, Box<Diagnostic>> {
             continue;
         };
         if parts(&v) < parts(version.trim()) {
-            return Err(fail("E021", format!("member `{n}` is {v}, below `{r}`")));
+            return Err(fail(
+                "E021",
+                yan_diag::message(
+                    "E021.member_below",
+                    &[("name", &n), ("version", &v), ("requirement", r)],
+                ),
+            ));
         }
         if !out.iter().any(|l| l.key == key) {
             out.push(Locked {
@@ -557,10 +599,7 @@ fn resolve(root: &Path) -> Result<Vec<Locked>, Box<Diagnostic>> {
         }
     }
     if !settled {
-        return Err(fail(
-            "E021",
-            "the requirements do not settle on one set of versions".into(),
-        ));
+        return Err(fail("E021", yan_diag::message("E021.unsettled", &[])));
     }
     // The index is untrusted for consent (RFC 0079, #1485): a registry version's `.info` foreign
     // set must equal the one recomputed from its archive before consent reads it.
@@ -711,9 +750,12 @@ fn load_overrides(
 ) -> Result<BTreeMap<Key, Overridden>, Box<Diagnostic>> {
     let mut out = BTreeMap::new();
     for (key, path) in &top.overrides {
-        let (name, major) = key
-            .split_once(' ')
-            .ok_or_else(|| fail("E018", format!("override `{key}` is not `@org/name x.y`")))?;
+        let (name, major) = key.split_once(' ').ok_or_else(|| {
+            fail(
+                "E018",
+                yan_diag::message("E018.override_key", &[("key", key)]),
+            )
+        })?;
         let (recorded, dir, digest) = match path.strip_prefix("git+") {
             Some(spec) => {
                 let (url, commit, digest) = git_spec(key, spec)?;
@@ -727,9 +769,7 @@ fn load_overrides(
             None if path.contains("://") => {
                 return Err(fail(
                     "E017",
-                    format!(
-                        "override `{key}`: a URL must be `git+https://host/repo@<commit> sha256:<hex>`"
-                    ),
+                    yan_diag::message("E017.override_url", &[("key", key)]),
                 ));
             }
             None => (path.clone(), root.join(path), None),
@@ -737,13 +777,19 @@ fn load_overrides(
         let manifest = manifest_at(&dir).ok_or_else(|| {
             fail(
                 "E018",
-                format!("override `{key}`: `{recorded}` has no readable `package.yag`"),
+                yan_diag::message(
+                    "E018.override_manifest",
+                    &[("key", key), ("recorded", &recorded)],
+                ),
             )
         })?;
         if manifest.name.as_deref() != Some(name) {
             return Err(fail(
                 "E018",
-                format!("override `{key}`: `{recorded}` is not `{name}`"),
+                yan_diag::message(
+                    "E018.override_name",
+                    &[("key", key), ("recorded", &recorded), ("name", name)],
+                ),
             ));
         }
         let ffi = yan_db::foreign_set(&dir);
@@ -763,9 +809,7 @@ pub(crate) fn git_spec<'a>(
     let bad = || {
         fail(
             "E018",
-            format!(
-                "override `{key}`: `git+{spec}` is not `git+https://host/repo@<commit> sha256:<hex>`"
-            ),
+            yan_diag::message("E018.override_git", &[("key", key), ("spec", spec)]),
         )
     };
     let (at, digest) = spec.split_once(" sha256:").ok_or_else(bad)?;
@@ -795,22 +839,41 @@ pub(crate) fn fetch_git(
                     .args(args)
                     .current_dir(dir)
                     .output()
-                    .map_err(|e| fail("E017", format!("override `{key}`: cannot run git: {e}")))?;
+                    .map_err(|e| {
+                        fail(
+                            "E017",
+                            yan_diag::message(
+                                "E017.git_run",
+                                &[("key", key), ("error", &e.to_string())],
+                            ),
+                        )
+                    })?;
                 if out.status.success() {
                     Ok(out.stdout)
                 } else {
                     Err(fail(
                         "E017",
-                        format!(
-                            "override `{key}`: git {}: {}",
-                            args[0],
-                            String::from_utf8_lossy(&out.stderr).trim()
+                        yan_diag::message(
+                            "E017.git_failed",
+                            &[
+                                ("key", key),
+                                ("command", args[0]),
+                                ("stderr", String::from_utf8_lossy(&out.stderr).trim()),
+                            ],
                         ),
                     ))
                 }
             };
             let tmp = store.join(format!("git-{digest}"));
-            let io = |e: std::io::Error| fail("E017", format!("override `{key}`: {e}"));
+            let io = |e: std::io::Error| {
+                fail(
+                    "E017",
+                    yan_diag::message(
+                        "E017.override_io",
+                        &[("key", key), ("error", &e.to_string())],
+                    ),
+                )
+            };
             let _ = std::fs::remove_dir_all(&tmp);
             std::fs::create_dir_all(&tmp).map_err(io)?;
             git(&tmp, &["init", "--quiet"])?;
@@ -823,12 +886,23 @@ pub(crate) fn fetch_git(
     if crate::store::sha256(&bytes) != digest {
         return Err(fail(
             "E020",
-            format!("override `{key}`: commit {commit} does not archive to `sha256:{digest}`"),
+            yan_diag::message(
+                "E020.override_archive",
+                &[("key", key), ("commit", commit), ("digest", digest)],
+            ),
         ));
     }
     std::fs::create_dir_all(store.join("archives"))
         .and_then(|()| std::fs::write(&kept, &bytes))
-        .map_err(|e| fail("E017", format!("override `{key}`: {e}")))?;
+        .map_err(|e| {
+            fail(
+                "E017",
+                yan_diag::message(
+                    "E017.override_io",
+                    &[("key", key), ("error", &e.to_string())],
+                ),
+            )
+        })?;
     crate::store::unpack(store, digest, &bytes)
 }
 
@@ -844,12 +918,15 @@ fn overridden(
     if parts(&version) < parts(&m.want) {
         return Err(fail(
             "E021",
-            format!(
-                "override `{path}` is {} of `{}`, below {} (required by {})",
-                version,
-                m.name,
-                m.want,
-                m.requirers.join(", ")
+            yan_diag::message(
+                "E021.override_below",
+                &[
+                    ("path", path),
+                    ("version", &version),
+                    ("name", &m.name),
+                    ("want", &m.want),
+                    ("requirers", &m.requirers.join(", ")),
+                ],
             ),
         ));
     }
@@ -882,9 +959,7 @@ fn consent(
     match foreign {
         Some(first) if !top.allow_ffi.iter().any(|a| a == name) => Err(fail(
             "E023",
-            format!(
-                "`{name}` holds foreign code (`{first}`) and the root's `allow_ffi` does not name it"
-            ),
+            yan_diag::message("E023.resolved", &[("name", name), ("first", first)]),
         )),
         _ => Ok(()),
     }
@@ -952,8 +1027,8 @@ fn render(packages: &[Locked], pylock: Option<&str>) -> String {
 /// The digest of `pylock.toml` when the root or a member declares `python` requirements: the
 /// environment is `uv`'s, the lock pins its result (R950). A missing file is E021.
 fn pylock_digest(root: &Path) -> Result<Option<String>, Box<Diagnostic>> {
-    let top = manifest_at(root)
-        .ok_or_else(|| fail("E018", "`package.yag` is missing or unreadable".into()))?;
+    let top =
+        manifest_at(root).ok_or_else(|| fail("E018", yan_diag::message("E018.manifest", &[])))?;
     let python = !top.python.is_empty()
         || top
             .members
@@ -962,12 +1037,8 @@ fn pylock_digest(root: &Path) -> Result<Option<String>, Box<Diagnostic>> {
     if !python {
         return Ok(None);
     }
-    let bytes = std::fs::read(root.join("pylock.toml")).map_err(|_| {
-        fail(
-            "E021",
-            "`python` requirements need a `pylock.toml` at the root; resolve one with uv".into(),
-        )
-    })?;
+    let bytes = std::fs::read(root.join("pylock.toml"))
+        .map_err(|_| fail("E021", yan_diag::message("E021.pylock", &[])))?;
     Ok(Some(format!("sha256:{}", crate::store::sha256(&bytes))))
 }
 
@@ -984,8 +1055,12 @@ pub fn write(root: &Path) -> Result<bool, Box<Diagnostic>> {
     if std::fs::read_to_string(&path).is_ok_and(|old| old == text) {
         return Ok(false);
     }
-    std::fs::write(&path, text)
-        .map_err(|e| fail("E020", format!("cannot write `yan.lock`: {e}")))?;
+    std::fs::write(&path, text).map_err(|e| {
+        fail(
+            "E020",
+            yan_diag::message("E020.lock_write", &[("error", &e.to_string())]),
+        )
+    })?;
     Ok(true)
 }
 

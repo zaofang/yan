@@ -458,10 +458,13 @@ pub fn findings(root: &Path, base: &Path, code: &str) -> Result<Vec<Diagnostic>,
             "package.yag",
             Span::default(),
             "",
-            format!(
-                "declared {} bump is below the minimum {} {detail}",
-                have.name(),
-                report.bump.name()
+            yan_diag::message(
+                code,
+                &[
+                    ("have", have.name()),
+                    ("minimum", report.bump.name()),
+                    ("detail", &detail),
+                ],
             ),
         ));
     }

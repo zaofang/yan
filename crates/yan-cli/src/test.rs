@@ -666,7 +666,7 @@ pub fn run_sim(
                     "tests.lock",
                     line_span(l.line),
                     &l.path,
-                    format!("the approved test `{}` is missing", l.path),
+                    yan_diag::message("E015", &[("path", &l.path)]),
                 )
                 .with_item(&l.path),
             ),
@@ -681,11 +681,7 @@ pub fn run_sim(
                         end_col: span.col,
                     },
                     &l.path,
-                    format!(
-                        "the approved test `{}` changed since tests.lock was signed; \
-                         approve it again with `yan approve tests`",
-                        l.path
-                    ),
+                    yan_diag::message("E014", &[("path", &l.path)]),
                 )
                 .with_item(&l.path)
                 .with_note(format!("locked {}, now {hash}", l.hash)),

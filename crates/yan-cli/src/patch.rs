@@ -124,7 +124,7 @@ pub fn plan(
                     &file,
                     whole(),
                     "",
-                    format!("the base hash of {} is not current", stale.join(", ")),
+                    yan_diag::message("P001", &[("items", &stale.join(", "))]),
                 );
                 d.notes = stale
                     .iter()
@@ -137,7 +137,11 @@ pub fn plan(
                 for it in parse(&file, &s)?.items {
                     let name = it.kind.name().to_owned();
                     let Some(k) = items.iter().position(|x| x.kind.name() == name) else {
-                        return refuse("P004", it.span, format!("no item `{name}` to replace"));
+                        return refuse(
+                            "P004",
+                            it.span,
+                            yan_diag::message("P004.replace", &[("name", &name)]),
+                        );
                     };
                     items[k] = it;
                     touched.push(name);
@@ -147,7 +151,11 @@ pub fn plan(
                 for it in parse(&file, &s)?.items {
                     let name = it.kind.name().to_owned();
                     if let Some(old) = find(&items, &name) {
-                        return refuse("P005", old.span, format!("`{name}` already exists"));
+                        return refuse(
+                            "P005",
+                            old.span,
+                            yan_diag::message("P005", &[("name", &name)]),
+                        );
                     }
                     items.push(it);
                     touched.push(name);
@@ -155,7 +163,11 @@ pub fn plan(
             }
             for name in strings(&v["delete"]) {
                 let Some(k) = items.iter().position(|x| x.kind.name() == name) else {
-                    return refuse("P004", whole(), format!("no item `{name}` to delete"));
+                    return refuse(
+                        "P004",
+                        whole(),
+                        yan_diag::message("P004.delete", &[("name", &name)]),
+                    );
                 };
                 items.remove(k);
                 touched.push(name);
@@ -169,7 +181,11 @@ pub fn plan(
                     return Err("an edit needs item, search and replace".into());
                 };
                 let Some(k) = items.iter().position(|x| x.kind.name() == name) else {
-                    return refuse("P004", whole(), format!("no item `{name}` to edit"));
+                    return refuse(
+                        "P004",
+                        whole(),
+                        yan_diag::message("P004.edit", &[("name", name)]),
+                    );
                 };
                 let text = item_text(&items[k]);
                 let n = text.matches(search).count();
@@ -177,7 +193,14 @@ pub fn plan(
                     return refuse(
                         "P002",
                         items[k].span,
-                        format!("`{search}` matches {n} times in `{name}`; it must match once"),
+                        yan_diag::message(
+                            "P002.matches",
+                            &[
+                                ("search", search),
+                                ("count", &n.to_string()),
+                                ("name", name),
+                            ],
+                        ),
                     );
                 }
                 let mut new = parse(&file, &text.replacen(search, replace, 1))?.items;
@@ -185,7 +208,7 @@ pub fn plan(
                     return refuse(
                         "P002",
                         items[k].span,
-                        format!("the edit to `{name}` does not leave one item `{name}`"),
+                        yan_diag::message("P002.one_item", &[("name", name)]),
                     );
                 }
                 items[k] = new.remove(0);
@@ -202,9 +225,7 @@ pub fn plan(
             return refuse(
                 "P006",
                 at,
-                format!(
-                    "`{name}` shadows a name a contract clause uses, without a human confirmation token"
-                ),
+                yan_diag::message("P006.shadow", &[("name", name)]),
             );
         }
         if let Some(why) = protected(old, new) {
@@ -212,7 +233,7 @@ pub fn plan(
             return refuse(
                 "P006",
                 at,
-                format!("`{name}`: {why} without a human confirmation token"),
+                yan_diag::message("P006.protected", &[("name", name), ("why", why)]),
             );
         }
     }
@@ -230,7 +251,7 @@ pub fn plan(
                 &file,
                 whole(),
                 "",
-                format!("the patch introduces {} error(s)", introduced.len()),
+                yan_diag::message("P003", &[("count", &introduced.len().to_string())]),
             )];
             out.extend(introduced);
             return Ok(Err(out));
