@@ -95,12 +95,13 @@ mod tests {
     fn spans_are_pulled() {
         for (module, m) in SRC.iter() {
             let text = format!("{m:?}");
-            for part in text.split("line: ").skip(1) {
-                let n: u32 = part
-                    .split(|c: char| !c.is_ascii_digit())
-                    .next()
-                    .and_then(|d| d.parse().ok())
-                    .expect("a line number");
+            // `line: 3` and `end_line: 3`; `inline: true` is no span.
+            let lines = text
+                .split("line: ")
+                .skip(1)
+                .filter_map(|p| p.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
+            for n in lines {
+                let n: u32 = n;
                 assert!(n >= crate::package::PULLED, "std.{module}: line {n}");
             }
         }
