@@ -2833,6 +2833,11 @@ topic = "in Yan Agent a method of an impl takes attributes on the lines above it
 sections = "10.2"
 
 [[entry]]
+rows = "R1244"
+topic = "an internal compiler error is caught at the command or request boundary: one I002 diagnostic, a record at `.yan/ice/<hash>.json` without source, exit status 70; the language server and MCP servers answer -32603 and keep serving (#2231)"
+sections = "18.2, 25.12"
+
+[[entry]]
 rows = "R1245"
 topic = "a `View` or `MutView` parameter of an extern item crosses as a pointer to its first element; a parameter whose default is `len(v, ...)` of view parameters of the item is a bound count of a C integer type, filled at the call with the views' common length; unequal lengths panic with `contract` and a length out of the count's range with `conversion`, before the call; a view with no bound count is a bare pointer (RFC 0121 D1, D3)"
 sections = "12.1, 12.5, 15.2, 3"

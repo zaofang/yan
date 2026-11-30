@@ -314,8 +314,8 @@ class FireworksEngine(Fireworks):
         req = urllib.request.Request(self.API + "completions", json.dumps(body).encode(), headers)
         t0, seen, usage, finish = time.time(), 0, None, None
 
-        def text(e: dict) -> str:
-            return bytes(e.get("bytes") or []).decode("utf-8", "replace")
+        def text(e: dict) -> bytes:
+            return bytes(e.get("bytes") or [])
 
         try:
             with urllib.request.urlopen(req, timeout=900) as r:

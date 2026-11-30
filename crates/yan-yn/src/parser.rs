@@ -169,10 +169,10 @@ impl<'a> Parser<'a> {
     fn quote(&self) -> String {
         let t = &self.toks[self.pos];
         match &t.tok {
-            Tok::Newline => "end of line".into(),
-            Tok::Indent => "indent".into(),
-            Tok::Dedent => "dedent".into(),
-            Tok::Eof => "end of file".into(),
+            Tok::Newline => yan_diag::message("parse.end_of_line", &[]),
+            Tok::Indent => yan_diag::message("parse.tok_indent", &[]),
+            Tok::Dedent => yan_diag::message("parse.tok_dedent", &[]),
+            Tok::Eof => yan_diag::message("parse.end_of_file", &[]),
             _ => self.src.get(t.start..t.end).unwrap_or("").to_owned(),
         }
     }
@@ -213,7 +213,7 @@ impl<'a> Parser<'a> {
         if self.is_p(p) {
             Ok(self.bump().span)
         } else {
-            self.fail(&format!("`{p}`"))
+            self.fail(&yan_diag::message("parse.quoted", &[("text", p)]))
         }
     }
 
@@ -221,7 +221,7 @@ impl<'a> Parser<'a> {
         if self.is_kw(k) {
             Ok(self.bump().span)
         } else {
-            self.fail(&format!("`{k}`"))
+            self.fail(&yan_diag::message("parse.quoted", &[("text", k)]))
         }
     }
 
@@ -229,7 +229,7 @@ impl<'a> Parser<'a> {
         if self.is_word(w) {
             Ok(self.bump().span)
         } else {
-            self.fail(&format!("`{w}`"))
+            self.fail(&yan_diag::message("parse.quoted", &[("text", w)]))
         }
     }
 
@@ -239,7 +239,7 @@ impl<'a> Parser<'a> {
                 let s = self.bump().span;
                 Ok((n.clone(), s))
             }
-            _ => self.fail("a name"),
+            _ => self.fail(&yan_diag::message("parse.name", &[])),
         }
     }
 
@@ -249,7 +249,7 @@ impl<'a> Parser<'a> {
                 let s = self.bump().span;
                 Ok((n.clone(), s))
             }
-            _ => self.fail("a type name"),
+            _ => self.fail(&yan_diag::message("parse.type_name", &[])),
         }
     }
 
@@ -259,10 +259,12 @@ impl<'a> Parser<'a> {
                 self.bump();
                 match &s.parts[0] {
                     LexPart::Text(t) => Ok(t.clone()),
-                    LexPart::Interp { .. } => self.fail("a plain string"),
+                    LexPart::Interp { .. } => {
+                        self.fail(&yan_diag::message("parse.plain_string", &[]))
+                    }
                 }
             }
-            _ => self.fail("a string"),
+            _ => self.fail(&yan_diag::message("parse.string", &[])),
         }
     }
 
@@ -273,7 +275,7 @@ impl<'a> Parser<'a> {
                 Ok(())
             }
             Tok::Eof | Tok::Dedent => Ok(()),
-            _ => self.fail("end of line"),
+            _ => self.fail(&yan_diag::message("parse.end_of_line", &[])),
         }
     }
 
@@ -457,7 +459,7 @@ impl<'a> Parser<'a> {
                 ItemKind::Fn(self.fn_def(Some(at))?)
             }
             Tok::Name(_) => ItemKind::Fn(self.fn_def(None)?),
-            _ => return self.fail("an item"),
+            _ => return self.fail(&yan_diag::message("parse.item", &[])),
         };
         Ok(Item {
             doc: None,
@@ -486,7 +488,7 @@ impl<'a> Parser<'a> {
         let kind = self.fn_kind_word();
         if kind != FnKind::Plain {
             if unsafe_.is_some() {
-                return self.fail("a plain function after `unsafe`");
+                return self.fail(&yan_diag::message("parse.plain_function_after_unsafe", &[]));
             }
             self.bump();
         }
@@ -588,7 +590,7 @@ impl<'a> Parser<'a> {
                 self.bump();
                 Ok(CapItem::Set(n.clone()))
             }
-            _ => self.fail("a capability"),
+            _ => self.fail(&yan_diag::message("parse.capability", &[])),
         }
     }
 
@@ -622,7 +624,7 @@ impl<'a> Parser<'a> {
                     let ty = self.ty()?;
                     out.push(TParam::Value { name, ty });
                 }
-                _ => return self.fail("a type parameter"),
+                _ => return self.fail(&yan_diag::message("parse.type_parameter", &[])),
             }
             if !self.eat_p(",") {
                 break;
@@ -732,7 +734,10 @@ impl<'a> Parser<'a> {
             let mut variants = vec![self.variant()?];
             while self.eat_p("|") {
                 if !self.at_variant() {
-                    return self.fail("a variant, as every alternative of a sum is one");
+                    return self.fail(&yan_diag::message(
+                        "parse.variant_as_every_alternative_of_sum",
+                        &[],
+                    ));
                 }
                 variants.push(self.variant()?);
             }
@@ -810,8 +815,10 @@ impl<'a> Parser<'a> {
         let vis = self.field_vis();
         if vis != Vis::Private && !declared {
             self.pos = at;
-            return self
-                .fail("a field name; only a field of a record declaration takes `pub` or `pkg`");
+            return self.fail(&yan_diag::message(
+                "parse.field_name_only_field_of_record",
+                &[],
+            ));
         }
         let (name, _) = self.name()?;
         self.expect_p(":")?;
@@ -852,7 +859,7 @@ impl<'a> Parser<'a> {
 
     fn open_block(&mut self) -> P<()> {
         if !self.at_block() {
-            return self.fail("an indented block");
+            return self.fail(&yan_diag::message("parse.indented_block", &[]));
         }
         self.bump();
         self.bump();
@@ -866,7 +873,7 @@ impl<'a> Parser<'a> {
                 Ok(())
             }
             Tok::Eof => Ok(()),
-            _ => self.fail("end of block"),
+            _ => self.fail(&yan_diag::message("parse.end_of_block", &[])),
         }
     }
 
@@ -900,7 +907,7 @@ impl<'a> Parser<'a> {
                 self.newline()?;
             } else if self.is_word("derived") && *self.peek_n(1) == Tok::Newline {
                 if def.derived.is_some() {
-                    return self.fail("one `derived` block in a trait");
+                    return self.fail(&yan_diag::message("parse.one_derived_block_in_trait", &[]));
                 }
                 self.bump();
                 self.open_block()?;
@@ -2076,7 +2083,7 @@ impl<'a> Parser<'a> {
                             self.expect_p(")")?;
                             self.mk(start, ExprKind::Reflect(Box::new(e), n))
                         }
-                        _ => return self.fail("a field name"),
+                        _ => return self.fail(&yan_diag::message("parse.field_name", &[])),
                     };
                 }
                 Tok::Punct("(") => {
@@ -2245,7 +2252,7 @@ impl<'a> Parser<'a> {
                     sub.reported = std::mem::take(&mut self.reported);
                     let r = sub.expr().and_then(|e| match sub.peek() {
                         Tok::Eof => Ok(e),
-                        _ => sub.fail("the end of the interpolation"),
+                        _ => sub.fail(&yan_diag::message("parse.end_of_interpolation", &[])),
                     });
                     self.reported = sub.reported;
                     self.diags.append(&mut sub.diags);
@@ -2316,7 +2323,7 @@ impl<'a> Parser<'a> {
                 self.sign_binary = outer;
                 r?
             }
-            _ => return self.fail("an expression"),
+            _ => return self.fail(&yan_diag::message("parse.expression", &[])),
         };
         Ok(self.mk(start, kind))
     }
@@ -2424,7 +2431,7 @@ impl<'a> Parser<'a> {
                 continue;
             }
             if !self.at_gelem() && !self.is_p("(") {
-                return self.fail("a grid element, `;` or `]`");
+                return self.fail(&yan_diag::message("parse.grid_element_or", &[]));
             }
             let start = self.span();
             let sign = match self.peek() {
@@ -2455,7 +2462,7 @@ impl<'a> Parser<'a> {
                         self.expect_p(")")?;
                         self.mk(operand_start, ExprKind::Paren(Box::new(e)))
                     }
-                    _ => return self.fail("a grid element"),
+                    _ => return self.fail(&yan_diag::message("parse.grid_element", &[])),
                 }
             };
             let row = rows.last_mut().expect("rows start non-empty");
@@ -2613,7 +2620,7 @@ impl<'a> Parser<'a> {
                 let inclusive = self.is_p("..=");
                 self.bump();
                 let Some(hi) = self.pat_literal()? else {
-                    return self.fail("a literal");
+                    return self.fail(&yan_diag::message("parse.literal", &[]));
                 };
                 PatKind::Range {
                     lo: Box::new(lit),
@@ -2702,7 +2709,7 @@ impl<'a> Parser<'a> {
                 self.expect_p("]")?;
                 PatKind::Slice(ps)
             }
-            _ => return self.fail("a pattern"),
+            _ => return self.fail(&yan_diag::message("parse.pattern", &[])),
         };
         Ok(Pattern {
             kind,
@@ -2860,7 +2867,7 @@ impl<'a> Parser<'a> {
                     self.bump();
                     return Ok(path);
                 }
-                _ => return self.fail("a type name"),
+                _ => return self.fail(&yan_diag::message("parse.type_name", &[])),
             }
         }
     }
@@ -2929,7 +2936,7 @@ impl<'a> Parser<'a> {
                         self.bump();
                         s
                     }
-                    _ => return self.fail("a lane count"),
+                    _ => return self.fail(&yan_diag::message("parse.lane_count", &[])),
                 };
                 self.expect_p(",")?;
                 let (elem, _) = self.name()?;
@@ -2964,7 +2971,7 @@ impl<'a> Parser<'a> {
                     args: Vec::new(),
                 }
             }
-            _ => return self.fail("a type"),
+            _ => return self.fail(&yan_diag::message("parse.type", &[])),
         };
         Ok(Type {
             kind,
