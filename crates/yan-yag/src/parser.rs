@@ -2558,8 +2558,10 @@ impl Parser {
             let op = *o;
             self.bump();
             let r = self.unary()?;
+            let muldiv = ["*", "/", "//", "%"];
             if let Some(lo) = op_of(&l)
-                && ["*", "/", "//", "%"].contains(&lo)
+                && muldiv.contains(&lo)
+                && muldiv.contains(&op)
                 && lo != op
                 && (lo == "%" || op == "%")
             {
