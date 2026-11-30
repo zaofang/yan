@@ -137,6 +137,8 @@ E336 = { section = "3.5", status = "active", meaning = "a pub function, record, 
 E337 = { section = "19.1", status = "active", meaning = "a pub use names a target that is no item of the package (R1137)" }
 E338 = { section = "10.5", status = "active", meaning = "an operation of an @output_only capability trait returns a value or declares fail, or @output_only marks an item that is not a @capability trait (R1149)" }
 E339 = { section = "10.4", status = "active", meaning = "a stage-0 run inside the expansion of a derive that calls a method of that derive's own impl, directly or through another derive's expansion (RFC 0110 D2, R1198)" }
+E340 = { section = "10.4", status = "active", meaning = "the sequence of a #for that does not reflect on its target reads a run-time value or has no IntoIter (R1208)" }
+E341 = { section = "10.4", status = "active", meaning = "break or continue in a #for body that is not reached under #if alone (R1209)" }
 E401 = { section = "4.1", status = "active", meaning = "use after move" }
 E402 = { section = "4.3", status = "active", meaning = "exclusivity violation" }
 E403 = { section = "4.1", status = "active", meaning = "assignment to an immutable binding" }

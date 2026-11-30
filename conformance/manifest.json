@@ -15322,6 +15322,44 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e340_for_sequence_run_time.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1208"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E340",
+     "line": 7,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e341_for_break_run_time_branch.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1209"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E341",
+     "line": 9,
+     "col": 7
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/self_outside_trait_and_impl.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16707,6 +16745,22 @@
    "flags": [],
    "expect": [],
    "stdout": "7 6\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/for_over_iterables.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1207",
+    "R1209"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "6\n0\n2\n4\n3\n1\n",
    "exit": 0
   },
   {
@@ -21125,6 +21179,29 @@
    }
   },
   {
+   "path": "pkg/e287_type_function_private",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R942"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R942",
+    "note": "applying a private type function of a sibling module is E287 at the alias",
+    "command": [
+     "check"
+    ],
+    "code": "E287",
+    "at": "src/main.yn:3:10"
+   }
+  },
+  {
    "path": "pkg/e290_evolve_private_field_from_sibling",
    "kind": "pkg",
    "milestone": "M1",
@@ -21843,6 +21920,26 @@
     ],
     "code": "E337",
     "at": "src/main.yag:2:18"
+   }
+  },
+  {
+   "path": "pkg/e909_across_packages",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "12.8"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.8",
+    "note": "two modules linked in one program, here the entry and a dependency, export the same symbol: E909 at link time",
+    "command": [
+     "check",
+     "src/main.yag"
+    ],
+    "code": "E909"
    }
   },
   {
@@ -22575,6 +22672,27 @@
     "note": "yan toolchain reports no error when the installed toolchain meets the package's yan requirement",
     "command": [
      "toolchain"
+    ]
+   }
+  },
+  {
+   "path": "pkg/type_function_of_sibling_module",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R942"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": "R942",
+    "note": "a module applies a type function of a sibling module, `type X = m.f(args)`, and names the type it reifies",
+    "command": [
+     "check"
     ]
    }
   },
