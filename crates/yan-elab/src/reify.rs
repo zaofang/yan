@@ -112,6 +112,36 @@ pub(crate) fn reachable(
     ix.into_iter().map(|i| m.items[i].clone()).collect()
 }
 
+/// Adds to `out`, the items a run reaches, the impls of `m` that connect them.
+pub(crate) fn add_impl_headers(m: &j::Module, out: &mut Vec<j::Item>) {
+    // `impl` items carry no name to reach them by. An impl of a reached trait for a reached
+    // type is kept as its header, so `meta.implements` can answer; its methods run nowhere.
+    let reached: HashSet<String> = out.iter().map(|i| i.kind.name().to_owned()).collect();
+    let stubs: Vec<j::Item> = m
+        .items
+        .iter()
+        .filter_map(|it| {
+            let j::ItemKind::Impl(i) = &it.kind else {
+                return None;
+            };
+            let head = |t: &j::Type| match t {
+                j::Type::Named { path, .. } => path.last().is_some_and(|n| reached.contains(n)),
+                _ => false,
+            };
+            let kept = i.trait_.last().is_some_and(|n| reached.contains(n)) && head(&i.for_ty);
+            kept.then(|| j::Item {
+                kind: j::ItemKind::Impl(j::Impl {
+                    fns: Vec::new(),
+                    subs: Vec::new(),
+                    ..i.clone()
+                }),
+                ..it.clone()
+            })
+        })
+        .collect();
+    out.extend(stubs);
+}
+
 fn is_pending(it: &j::Item) -> bool {
     matches!(&it.kind, j::ItemKind::Type(j::TypeDef { rhs: j::TypeRhs::Alias(ts), .. })
         if matches!(ts.as_slice(), [j::Type::Call { .. }]))
@@ -305,7 +335,16 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         unsafe_at: None,
         name: fname.clone(),
         name_span: at,
-        tparams,
+        tparams: tparams
+            .iter()
+            .map(|p| match p {
+                j::TParam::Value { name, .. } => j::TParam::Type {
+                    name: name.clone(),
+                    bounds: Vec::new(),
+                },
+                p => p.clone(),
+            })
+            .collect(),
         params: Vec::new(),
         ret: Some(j::RetType {
             ty: Some(ret),
@@ -355,7 +394,22 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         tools: false,
         library: cx.library,
     };
-    let (core, _, diags) = crate::elaborate_in(cx.file, cx.src, &pre, opts, None)?;
+    let (mut core, _, diags) = crate::elaborate_in(cx.file, cx.src, &pre, opts, None)?;
+    // The driver is written over a value parameter as over a type one, and reads as `Nat` in Core.
+    for item in &mut core.items {
+        if let y::ItemKind::Fn(f) = &mut item.kind
+            && f.path == [fname.clone()]
+        {
+            for p in &mut f.tparams {
+                if tparams
+                    .iter()
+                    .any(|t| matches!(t, j::TParam::Value { name, .. } if *name == p.name))
+                {
+                    (p.comptime, p.kind) = (true, y::Kind::Nat);
+                }
+            }
+        }
+    }
     let errors: Vec<_> = diags
         .into_iter()
         .filter(|d| d.severity == yan_diag::Severity::Error)

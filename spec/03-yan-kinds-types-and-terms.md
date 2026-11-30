@@ -110,7 +110,7 @@ Type     ::= Scalar | "Str" | "StrView" | "Bytes" | "OsStr" | "Unit" | "Addr" | 
            | "dyn" Path ["[" TArg {"," TArg} "]"]
            | FnType
            | "{" Name ":" Type "|" Pred "}"             -- refinement
-           | Type "|" Type                              -- anonymous error union, only after "fail"
+           | Type "|" Type                              -- anonymous error union, after "fail" or as a TArg (R1188)
            | "Ref[" Type "]" | "Ptr[" Type "]" | "Uninit[" Type "]" | "Vec[" Nat "," Scalar "]"
 FnType   ::= "Fn(" [Conv Type {"," Conv Type}] ")" "->" Type ["uses" CapSet] ["fail" Type]
 Scalar   ::= "i8" | "i16" | "i32" | "i64" | "i128" | "u8" | "u16" | "u32" | "u64" | "u128"

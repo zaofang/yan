@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2035 item 1 (gap issue of RFC 0103 stage 2, tracker #1968); RFC 0103 D3 and D4; RFC 0104 D1
-- Rows: pending
+- Rows: R1175 to R1177, R1187; code E294
 
 ## Summary
 
@@ -38,7 +38,7 @@ Options weighed:
    cannot walk a dependency's API, and 10.4's wording takes an argument.
 
 - Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
-- Row: pending
+- Row: R1175
 
 ### D2: `ModuleInfo` is a record over `DeclInfo`
 
@@ -59,7 +59,7 @@ Options weighed:
    the list is good for printing and nothing else.
 
 - Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
-- Row: pending
+- Row: R1176
 
 ### D3: what is listed
 
@@ -85,7 +85,7 @@ Options weighed:
    reflects as empty, and its dependents' API cannot be walked.
 
 - Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
-- Row: pending
+- Row: R1176, R1177
 
 ### D4: the list is the module after its attribute functions ran
 
@@ -112,7 +112,7 @@ If the registry use (an attribute function that reads the written items of its o
 a later addition beside option 1, a second function or a flag on the request; it does not change option 1.
 
 - Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
-- Row: pending
+- Row: R1187; code E294
 
 ### D5: order is by name
 
@@ -128,7 +128,7 @@ Options weighed:
    item order is not, and a generated item (D4) has no source position to order by.
 
 - Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
-- Row: pending
+- Row: R1176
 
 ### D6: the filter is silent, and `ModuleInfo` has no `hidden`
 
@@ -148,7 +148,7 @@ Options weighed:
 3. `info(m)` fails when anything is hidden. Then no dependency can be reflected at all.
 
 - Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
-- Row: pending
+- Row: R1176
 
 ## Spec changes
 

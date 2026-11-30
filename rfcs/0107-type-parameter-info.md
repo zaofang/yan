@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2090 (decision issue), found under #2023 items 14 to 16
-- Rows: D1 R1178, D3 R1179, D4 R1180 (code E292); D2 and D5 pending
+- Rows: D1 R1178, D3 R1179, D4 R1180 (code E292); D2 R1191, R1192; D5 pending
 
 ## Summary
 
@@ -35,7 +35,7 @@ Options weighed:
 2. A second list for value parameters. Keeps `params` to types only, but loses the declaration order across the two lists.
 
 - Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
-- Row: pending (the toolchain refuses a value parameter on a generic record or sum, E017, before any attribute function runs)
+- Row: R1191, R1192 (#2023 item 16)
 
 ### D3: identity of a parameter handle
 

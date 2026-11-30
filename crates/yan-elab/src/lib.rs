@@ -44,6 +44,7 @@ mod stdlib;
 mod tools;
 mod ty;
 mod tyapp;
+mod tybounds;
 mod typefn;
 mod wire;
 
@@ -286,6 +287,10 @@ pub(crate) struct Globals {
     pub sums: HashMap<String, Vec<(String, Vec<Field>)>>,
     /// The type parameters of each generic sum or record; its field types mention them as `Ty::Param`.
     pub type_params: HashMap<String, Vec<String>>,
+    /// The traits that bound each of those parameters, by position, for a type with a bound.
+    pub type_bounds: HashMap<String, Vec<Vec<String>>>,
+    /// The positions of the `Nat` value parameters of a generic sum or record that has one.
+    pub value_params: HashMap<String, Vec<bool>>,
     pub variant_of: HashMap<String, String>,
     /// Variant names declared by two or more sums: written bare they are ambiguous (E200), and
     /// Core names them by `[sum, variant]` paths (R799).
@@ -348,6 +353,8 @@ pub(crate) struct Globals {
     pub methods: HashMap<(String, String), Sig>,
     /// The type parameters in scope while a signature or body is resolved.
     pub scope: RefCell<Vec<String>>,
+    /// The `Nat` parameters among `scope`, which read as sizes in an `Array` and as `Nat` arguments.
+    pub vscope: RefCell<Vec<String>>,
     /// What `Self` names inside an `impl`.
     pub self_ty: RefCell<Option<Ty>>,
     /// Each type-function application by its identity (10.4), to the type it gives.
@@ -391,6 +398,8 @@ pub(crate) struct Cx<'s> {
     pub(crate) derive_sites: HashSet<derived::Site>,
     /// The one whose impl is being elaborated.
     pub(crate) site: Option<derived::Site>,
+    /// The field type annotations that a `derived` impl's diagnostics were moved to (R1184).
+    pub(crate) field_sites: HashSet<Span>,
     /// Elaborating a std body, whose items are written in `std`, not in the package.
     pub std: bool,
 }
@@ -519,8 +528,9 @@ impl Globals {
             && !self.records.contains_key(n)
             && !self.sums.contains_key(n)
             && !self.aliases.contains_key(n)
-            && !self.scope.borrow().iter().any(|p| p == n)
-            && !n.starts_with(char::is_uppercase)
+            && (self.vscope.borrow().contains(n)
+                || !self.scope.borrow().iter().any(|p| p == n)
+                    && !n.starts_with(char::is_uppercase))
     }
 
     /// A type expression read as a stage-0 handle (10.4): a type, or a trait of the module.
@@ -620,10 +630,24 @@ impl Globals {
             }
             j::Type::Named { path, args } => {
                 let mut a = Vec::new();
-                for arg in args {
+                for (k, arg) in args.iter().enumerate() {
                     match arg {
                         j::TArg::Type(t) => a.push(self.ty(t, cx, span)?),
-                        _ => return unsupported("value or union type arguments"),
+                        // `Result[T, A | B]` is the reified form of `T fail A | B` (RFC 0108).
+                        j::TArg::Text(u) if *path == ["Result"] && k == 1 && args.len() == 2 => {
+                            let mut members = Vec::new();
+                            for m in u.split(" | ") {
+                                let path = m.split('.').map(str::to_owned).collect();
+                                let t = j::Type::Named {
+                                    path,
+                                    args: Vec::new(),
+                                };
+                                union_add(&mut members, self.ty(&t, cx, span)?);
+                            }
+                            a.push(ty::union(members));
+                        }
+                        j::TArg::Int(n) => a.push(Ty::Nat(n.replace('_', ""))),
+                        _ => return unsupported("union type arguments"),
                     }
                 }
                 let mut name = path.join(".");
@@ -644,6 +668,22 @@ impl Globals {
                                 a.len(),
                                 self.type_params[n].len()
                             ));
+                        }
+                        for (k, t) in a.iter().enumerate() {
+                            let want = self.value_params.get(n).is_some_and(|v| v[k]);
+                            // A parameter is checked where it is declared, not where it is passed on.
+                            let is_nat = match t {
+                                Ty::Nat(_) => true,
+                                Ty::Param(_) => want,
+                                _ => false,
+                            };
+                            if want != is_nat {
+                                let (what, p) = (
+                                    self.type_params[n][k].as_str(),
+                                    if want { "a `Nat`" } else { "a type" },
+                                );
+                                return unsupported(format!("`{n}` takes {p} for `{what}`"));
+                            }
                         }
                         decorators::instance(self, n, a, span, cx);
                         Ty::Inst(n.to_owned(), a.to_vec())
@@ -780,6 +820,7 @@ pub fn elaborate_pkg(
         nondet_ops: 0,
         links,
         reflected: Default::default(),
+        field_sites: Default::default(),
         derive_sites: Default::default(),
         site: None,
         std: false,
@@ -837,6 +878,7 @@ pub fn elaborate_pkg(
     let std_sums = stdlib::sums(&mut g, m)?;
     let std_classes = stdlib::classes(&mut g, m)?;
     collect(&mut g, m, &mut cx)?;
+    tybounds::declared(&g, m, &mut cx);
     g.kernels = kernel::grids(&m.items, &kernel_consts);
     if m.items.iter().any(kernel::is_kernel) {
         g.records
@@ -1143,14 +1185,8 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     }
                     g.sums.insert(t.name.clone(), Vec::new());
                     if !t.tparams.is_empty() {
-                        let ps = t.tparams.iter().map(|p| match p {
-                            j::TParam::Type { name, bounds } if bounds.is_empty() => {
-                                Ok(name.clone())
-                            }
-                            _ => unsupported("bounds and value parameters on a generic sum"),
-                        });
-                        let ps = ps.collect::<Result<_, _>>().map_err(|u| u.at(it.span))?;
-                        g.type_params.insert(t.name.clone(), ps);
+                        let ps = tparams(&t.tparams, None).map_err(|u| u.at(it.span))?;
+                        g.declare_tparams(&t.name, ps, value_kinds(&t.tparams));
                     }
                 }
                 j::TypeRhs::Alias(ts) => {
@@ -1163,12 +1199,8 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             j::ItemKind::Record(c) => {
                 g.records.insert(c.name.clone(), Vec::new());
                 if !c.tparams.is_empty() {
-                    let ps = c.tparams.iter().map(|p| match p {
-                        j::TParam::Type { name, bounds } if bounds.is_empty() => Ok(name.clone()),
-                        _ => unsupported("bounds and value parameters on a generic class"),
-                    });
-                    let ps = ps.collect::<Result<_, _>>().map_err(|u| u.at(it.span))?;
-                    g.type_params.insert(c.name.clone(), ps);
+                    let ps = tparams(&c.tparams, None).map_err(|u| u.at(it.span))?;
+                    g.declare_tparams(&c.name, ps, value_kinds(&c.tparams));
                 }
                 let c_layout = |d: &j::Decorator| {
                     d.path == ["layout"]
@@ -1241,11 +1273,11 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
         match &it.kind {
             j::ItemKind::Record(c) => {
                 let outer = g.scope.borrow().len();
-                g.scope
-                    .borrow_mut()
-                    .extend(g.type_params.get(&c.name).into_iter().flatten().cloned());
+                let vouter = g.vscope.borrow().len();
+                g.enter_tparams(&c.name);
                 let fs = fields(g, &c.fields, cx, it.span);
                 g.scope.borrow_mut().truncate(outer);
+                g.vscope.borrow_mut().truncate(vouter);
                 let mut fs = fs?;
                 let w = decorators::item_wire(it, &c.name, cx);
                 for (key, wire, at) in &w.names {
@@ -1274,14 +1306,16 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             }) => {
                 let mut out = Vec::new();
                 let outer = g.scope.borrow().len();
-                g.scope
-                    .borrow_mut()
-                    .extend(g.type_params.get(name).into_iter().flatten().cloned());
+                let vouter = g.vscope.borrow().len();
+                g.enter_tparams(name);
                 for v in vs {
                     let fs = fields(g, &v.fields, cx, it.span);
                     out.push((
                         v.name.clone(),
-                        fs.inspect_err(|_| g.scope.borrow_mut().truncate(outer))?,
+                        fs.inspect_err(|_| {
+                            g.scope.borrow_mut().truncate(outer);
+                            g.vscope.borrow_mut().truncate(vouter);
+                        })?,
                     ));
                     if let Some(w) =
                         decorators::wire_name(&v.decorators).map_err(|u| u.at(it.span))?
@@ -1290,6 +1324,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     }
                 }
                 g.scope.borrow_mut().truncate(outer);
+                g.vscope.borrow_mut().truncate(vouter);
                 let w = decorators::item_wire(it, name, cx);
                 for (key, wire, at) in &w.names {
                     let variant = out.iter().any(|(v, _)| v == key);
@@ -1547,11 +1582,20 @@ fn impl_trait(i: &j::Impl) -> Option<String> {
     }
 }
 
-pub(crate) fn sig(g: &Globals, f: &j::FuncDef, cx: &mut Cx) -> R<Sig> {
-    let mut tparams = Vec::new();
-    for t in &f.tparams {
-        let j::TParam::Type { name, bounds } = t else {
-            return unsupported("value type parameters");
+/// Type parameters with the traits that bound each; `value` names the refused value parameter.
+fn tparams(ps: &[j::TParam], value: Option<&str>) -> R<Vec<(String, Vec<String>)>> {
+    let mut out = Vec::new();
+    for t in ps {
+        let (name, bounds) = match (t, value) {
+            (j::TParam::Type { name, bounds }, _) => (name, bounds),
+            (j::TParam::Value { name, ty }, None) if nat_ty(ty) => {
+                out.push((name.clone(), Vec::new()));
+                continue;
+            }
+            (j::TParam::Value { .. }, None) => {
+                return unsupported("a value parameter that is not a `Nat`");
+            }
+            (j::TParam::Value { .. }, Some(v)) => return unsupported(v),
         };
         let mut bs = Vec::new();
         for b in bounds {
@@ -1562,8 +1606,27 @@ pub(crate) fn sig(g: &Globals, f: &j::FuncDef, cx: &mut Cx) -> R<Sig> {
                 _ => return unsupported("generic or `Nat` bounds"),
             }
         }
-        tparams.push((name.clone(), bs));
+        out.push((name.clone(), bs));
     }
+    Ok(out)
+}
+
+/// The `Nat` of a value parameter `n: Nat`.
+fn nat_ty(t: &j::Type) -> bool {
+    matches!(t, j::Type::Named { path, args } if path == &["Nat"] && args.is_empty())
+}
+
+/// Which of the parameters of a generic declaration are values, when one is.
+fn value_kinds(ps: &[j::TParam]) -> Option<Vec<bool>> {
+    let ks: Vec<bool> = ps
+        .iter()
+        .map(|p| matches!(p, j::TParam::Value { .. }))
+        .collect();
+    ks.contains(&true).then_some(ks)
+}
+
+pub(crate) fn sig(g: &Globals, f: &j::FuncDef, cx: &mut Cx) -> R<Sig> {
+    let tparams = tparams(&f.tparams, Some("value type parameters"))?;
     let outer = g.scope.borrow().len();
     g.scope
         .borrow_mut()
@@ -1831,11 +1894,19 @@ fn core_tparams(g: &Globals, name: &str) -> Vec<y::TParam> {
         .get(name)
         .into_iter()
         .flatten()
-        .map(|n| y::TParam {
-            comptime: false,
-            name: n.clone(),
-            kind: y::Kind::Type,
-            bounds: Vec::new(),
+        .enumerate()
+        .map(|(k, n)| {
+            let value = g.value_params.get(name).is_some_and(|v| v[k]);
+            y::TParam {
+                comptime: value,
+                name: n.clone(),
+                kind: if value { y::Kind::Nat } else { y::Kind::Type },
+                bounds: g
+                    .type_bounds
+                    .get(name)
+                    .map(|bs| bs[k].iter().map(|b| vec![b.clone()]).collect())
+                    .unwrap_or_default(),
+            }
         })
         .collect()
 }
@@ -2015,6 +2086,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             };
             let outer = cx.ffi;
             cx.ffi |= f.unsafe_at.is_some();
+            tybounds::signature(g, sig, f, cx);
             let def = lower::function(g, f, sig, it.vis.is_pub(), cx);
             cx.ffi = outer;
             let def = def?;
@@ -2057,6 +2129,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             let mut fns = Vec::new();
             for f in &i.fns {
                 let s = &g.methods[&(key.clone(), f.name.clone())];
+                tybounds::signature(g, s, f, cx);
                 fns.push(lower::function(g, f, s, false, cx));
             }
             let mut assoc = Vec::new();

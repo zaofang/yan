@@ -2580,3 +2580,68 @@ sections = "10.4"
 rows = "R1186"
 topic = "the std derivable traits keep their toolchain derives, which a later rewrite as `derived` blocks must not change; deriving a trait with no `derived` block, or an auto trait, stays E269; Yan Core and Yan write `derived` blocks and Yan Agent only applies derives (RFC 0106 D6)"
 sections = "10.4"
+
+[[entry]]
+rows = "R1187"
+topic = "`ModuleInfo.items` is the module as checked: written declarations and those its attribute functions add, an added one with the visibility of its declaration; an application whose function reaches `info` of a module that waits for it, its own included, is E294, and no module is listed in part (RFC 0105 D4, #2035)"
+sections = "17.3, 25"
+
+[[entry]]
+rows = "R1188"
+topic = "in Yan Core text an anonymous error union is written after `fail` or as a type argument, as the `E` of `Result[T, E]` and the argument of a generic call (RFC 0108 D2, #2067)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1190"
+topic = "`implements(p, tr)` of `std.meta` is true for a parameter handle `p` exactly when the trait `tr` is one of the bounds `info(p)` lists (RFC 0107 D5, #2023 item 18)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1191"
+topic = "a generic record or sum takes `Nat` value parameters, `n: Nat`, beside its type parameters in any order; an instance gives a `Nat` literal in that position (`Vec[3, i64]`) and instances with different `Nat` arguments are different types (RFC 0107 D2, #2023 item 16)"
+sections = "10.1"
+
+[[entry]]
+rows = "R1192"
+topic = "a `Nat` parameter of a record or sum is an entry of `params` in declaration order, a parameter handle whose `ParamInfo.kind` is `Nat()`, and a declaration with a value parameter is a valid attribute subject (RFC 0107 D2, #2023 item 16)"
+sections = "10.4, 17.3"
+
+[[entry]]
+rows = "R1203"
+topic = "inside an impl, `Self` names the impl's for-type in every position a type name may be written, as an expression too: a constructor `Self(x: 1)`, a variant path `Self.Variant()`, `info(Self)` and `implements(Self, Tr)`, read by the one rule a `derived` definition uses (RFC 0116 D1)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1204"
+topic = "outside a trait and an impl `Self` names nothing and is the ordinary unresolved-name error, never E017 (RFC 0116 D3)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1196"
+topic = "`implements(T, Tr)` of `std.meta` for a non-generic type the module declares is true exactly when an `impl Tr for T` is written; any other type is unsupported at stage 0 (#2023 item 18)"
+sections = "10.4, 17.3"
+
+[[entry]]
+rows = "R1199"
+topic = "a direct call of a closure bound by `let` that fails is a fallible call: `?`, `else`, `else e -> h`, `try` and a `Result` binding apply with the injection and `From` rules of a named `fail`, a bare call is E315; R1173 is the same rule seen from the higher-order call (RFC 0109 D1, D3, #2067 item 3)"
+sections = "4.6, 14.1"
+
+[[entry]]
+rows = "R1200"
+topic = "the failure of a closure value is the `fail` written on the closure, else the members its `?` and `fail` raise, fixed at the closure and never taken from the caller (RFC 0109 D2, #2067 item 1)"
+sections = "4.6"
+
+[[entry]]
+rows = "R1193"
+topic = "two error unions are the same type when they hold the same members in any written order, a duplicate member is dropped, and the canonical form prints the members in one fixed order, by spelling, so that print and parse round-trip (RFC 0108 D1)"
+sections = "14.3"
+
+[[entry]]
+rows = "R1194"
+topic = "`Result[T, A | B]` is accepted wherever `Result[T, E]` is and is the type of the reified call of a function declared `-> T fail A | B`, under the member rules of a `fail` union (RFC 0108 D2)"
+sections = "8, 14.1"
+
+[[entry]]
+rows = "R1195"
+topic = "the error type of `Result` is invariant: a `Result[T, A]` is not a `Result[T, A | B]`, and a value moves to the wider union through `?`, `match` or `else`, never by assignment (RFC 0108 D3)"
+sections = "14.1"

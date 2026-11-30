@@ -7,8 +7,8 @@ use yan_core::ast::*;
 use yan_std::registry::{
     Id,
     id::{
-        STD_META_CONST_ITEM, STD_META_DERIVED_IMPL, STD_META_INFO, STD_META_NEWTYPE,
-        STD_META_RECORD_TYPE, STD_META_SUM_TYPE, STD_META_TYPE_ITEM,
+        STD_META_CONST_ITEM, STD_META_DERIVED_IMPL, STD_META_IMPLEMENTS, STD_META_INFO,
+        STD_META_NEWTYPE, STD_META_RECORD_TYPE, STD_META_SUM_TYPE, STD_META_TYPE_ITEM,
     },
 };
 
@@ -25,6 +25,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         STD_META_INFO,
         Bind::Site(|vm, item, a| info(vm.access, item, a)),
     ),
+    (STD_META_IMPLEMENTS, Bind::Plain(implements)),
     (
         STD_META_RECORD_TYPE,
         Bind::Site(|_, item, a| reify(item, a, Reifier::Record)),
@@ -61,9 +62,25 @@ pub(crate) struct Types {
     /// The parameters of the declaration this run reflects on (RFC 0107 D3). A run has one such
     /// declaration, so a parameter's name stands for its declaration and position.
     params: Vec<TParam>,
+    /// The `impl` items of the module: trait path and implementing type.
+    impls: Vec<(Path, Type)>,
 }
 
 impl Types {
+    /// `ty` is declared in this module and implements trait `tr`, by an `impl` or a `@derive`;
+    /// `None` for a type this module does not declare.
+    fn conforms(&self, ty: &Type, tr: &[Name]) -> Option<bool> {
+        let Type::Named(n) = ty else { return None };
+        let (attrs, _) = self.decls.get(&n.path.join("."))?;
+        let derived = attrs.iter().any(|a| {
+            a.name == "derive"
+                && a.args.iter().flatten().any(
+                    |x| matches!(&x.value, ConstVal::Path { path, fields: None } if path == tr),
+                )
+        });
+        Some(derived || self.impls.iter().any(|(t, f)| t == tr && f == ty))
+    }
+
     /// The parameter `ty` is a handle to.
     fn param(&self, ty: &Type) -> Option<&TParam> {
         match ty {
@@ -108,10 +125,19 @@ impl Types {
                 Some((path.join("."), (it.attrs.clone(), it.kind.clone())))
             })
             .collect();
+        let impls = m
+            .items
+            .iter()
+            .filter_map(|it| match &it.kind {
+                ItemKind::Impl(i) => Some((i.trait_.path.clone(), i.for_ty.clone())),
+                _ => None,
+            })
+            .collect();
         Types {
             decls,
             reified: Vec::new(),
             params,
+            impls,
         }
     }
 }
@@ -792,6 +818,24 @@ fn reify(item: &str, args: &[Value], how: Reifier) -> R<Value> {
         ty,
         types: Rc::new(types),
     })))
+}
+
+/// `std.meta.implements(p, tr)` (RFC 0107 D5): `tr` is one of the bounds of parameter `p`, or
+/// `p` is a type of this module with an `impl` or `@derive` of `tr`.
+fn implements(args: &mut [Value]) -> R<Value> {
+    let [Value::Type(p), Value::Type(tr)] = args else {
+        return unsupported("`std.meta.implements` without two types");
+    };
+    let Type::Named(t) = &tr.ty else {
+        return unsupported("`std.meta.implements` of a trait that is not a named type");
+    };
+    if let Some(param) = p.types.param(&p.ty) {
+        return Ok(Value::Bool(param.bounds.contains(&t.path)));
+    }
+    match p.types.conforms(&p.ty, &t.path) {
+        Some(b) => Ok(Value::Bool(b)),
+        None => unsupported("`std.meta.implements` of a type this module does not declare"),
+    }
 }
 
 /// A `Decl` (RFC 0104 D3): its kind and the constructor's arguments. `const_item` gets the
