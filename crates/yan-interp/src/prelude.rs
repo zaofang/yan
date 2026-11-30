@@ -334,6 +334,7 @@ pub(super) fn show(v: &Value, nested: bool) -> String {
         ByteArray(b) => format!("bytearray({})", super::encoding::repr(b)),
         Ptr(p) => format!("Ptr({:#x})", p.addr),
         Arena(_) => "Arena".into(),
+        Dyn(_, v) => show(v, nested),
     }
 }
 

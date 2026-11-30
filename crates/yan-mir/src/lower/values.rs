@@ -546,6 +546,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let v = self.read(&at, &s);
                 self.clone_value(v, &s)
             }
+            y::Rhs::Dyn { .. } => unsupported("`dyn` values on the native backends (#1244)"),
             y::Rhs::Ctor(c) => self.ctor(c, want),
             y::Rhs::Try(c) => {
                 let v = self.var(want.clone());

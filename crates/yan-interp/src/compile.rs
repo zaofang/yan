@@ -96,6 +96,12 @@ pub(crate) enum Op {
         dst: Reg,
         src: Opnd,
     },
+    /// `dyn move src`: box `src` as a `dyn` value of the type named by the constant `ty`.
+    Dyn {
+        dst: Reg,
+        src: Opnd,
+        ty: Opnd,
+    },
     Read {
         dst: Reg,
         place: u32,
@@ -1590,6 +1596,18 @@ impl<'g, 'm> FnC<'g, 'm> {
     fn rhs(&mut self, r: &Rhs, dst: Reg) {
         match r {
             Rhs::Atom(a) => self.atom_into(a, dst),
+            Rhs::Dyn { place, .. } => {
+                let Some(t) = self.tys.get(&place.root).filter(|_| place.projs.is_empty()) else {
+                    return self.unsupported("`dyn` of a field or of a name with no declared type");
+                };
+                let ty = self.konst(Value::Str(yan_core::type_text(t).into()));
+                match self.lookup(&place.root) {
+                    Ok(src) => {
+                        self.emit(Op::Dyn { dst, src, ty });
+                    }
+                    Err(m) => self.unsupported(m),
+                }
+            }
             Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) => {
                 if p.projs.is_empty() || !self.regs.contains_key(&p.root) {
                     match self.lookup(&p.root) {
