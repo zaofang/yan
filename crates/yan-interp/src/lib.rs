@@ -43,6 +43,7 @@ mod once;
 mod path;
 mod prelude;
 mod proc;
+mod prop;
 mod ptr;
 mod rand;
 mod record;
@@ -682,6 +683,7 @@ pub(crate) fn unsupported<T>(what: impl Into<String>) -> R<T> {
 }
 
 /// Run `fn main` of `m`, writing program output to `out`. Returns the exit status.
+pub use prop::{Prop, test_prop};
 pub use toolchain::Host;
 
 pub fn run(m: &Module, out: &mut dyn Write) -> R<i32> {
@@ -913,6 +915,8 @@ enum Mode<'a> {
     Record(&'a mut Vec<u8>),
     Query(&'a dyn Host),
     Tool(ToolCall),
+    /// A test run with these value arguments, as a property test draws them (R301).
+    Args(Vec<Value>),
 }
 
 /// A served tool call: its decoded arguments and the root its `fs` is confined beneath.
@@ -946,13 +950,30 @@ fn entry(
     mode: Mode,
     exit: &mut Option<i32>,
 ) -> R<Result<Value, Value>> {
-    let (host, tool, record) = match mode {
-        Mode::Run => (None, None, None),
-        Mode::Record(buf) => (None, None, Some(buf)),
-        Mode::Query(h) => (Some(h), None, None),
-        Mode::Tool(t) => (None, Some(t), None),
-    };
     let program = compile::compile(m);
+    entry_in(m, program, f, out, limits, argv, spent, mode, exit)
+}
+
+/// [`entry`] with `m` already compiled.
+#[allow(clippy::too_many_arguments)]
+fn entry_in(
+    m: &Module,
+    program: compile::Program,
+    f: &str,
+    out: &mut dyn Write,
+    limits: Option<Limits>,
+    argv: Vec<String>,
+    spent: &mut u64,
+    mode: Mode,
+    exit: &mut Option<i32>,
+) -> R<Result<Value, Value>> {
+    let (host, tool, record, given) = match mode {
+        Mode::Run => (None, None, None, Vec::new()),
+        Mode::Record(buf) => (None, None, Some(buf), Vec::new()),
+        Mode::Query(h) => (Some(h), None, None, Vec::new()),
+        Mode::Tool(t) => (None, Some(t), None, Vec::new()),
+        Mode::Args(a) => (None, None, None, a),
+    };
     let methods = program.methods.clone();
     let Some(code) = program.fns.get(f).copied() else {
         return unsupported(format!("no `fn {f}` in the module"));
@@ -968,7 +989,7 @@ fn entry(
         .expect("a fn item");
     let (mut vals, root) = match tool {
         Some(t) => (t.args.into_iter(), Some(t.root)),
-        None => (Vec::new().into_iter(), None),
+        None => (given.into_iter(), None),
     };
     let args = def
         .params

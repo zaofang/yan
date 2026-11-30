@@ -382,6 +382,7 @@ pub(crate) struct AssertC {
     pub vars: Vec<(Name, Reg)>,
 }
 
+#[derive(Clone)]
 pub(crate) struct Program {
     pub codes: Vec<Rc<Code>>,
     pub fns: Map<Name, usize>,

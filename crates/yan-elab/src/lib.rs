@@ -1137,6 +1137,13 @@ pub fn elaborate_pkg(
                         args: None,
                     })
                     // 5.2: the layout facts of Core read it (RFC 0083 D5).
+                    .chain(decorators::cases(it).map(|n| y::Attr {
+                        name: "cases".into(),
+                        args: Some(vec![y::AttrArg {
+                            name: None,
+                            value: y::ConstVal::Lit(y::Literal::Int(n.to_string())),
+                        }]),
+                    }))
                     .chain(
                         matches!(it.kind, j::ItemKind::Record(_) | j::ItemKind::Type(_))
                             .then(|| g.layouts.get(it.kind.name()))
