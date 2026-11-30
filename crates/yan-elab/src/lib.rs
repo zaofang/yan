@@ -280,7 +280,7 @@ pub(crate) struct Sig {
     pub from: Vec<String>,
     /// Erased ghost parameters, by position among all written parameters, and name.
     pub ghosts: Vec<(usize, String)>,
-    /// Written `unsafe`: calls need `unsafe` (E903), no value use (E912) (RFC 0076, R1278).
+    /// Written `unsafe`: calls need `unsafe` (E903), no value use (E912) (RFC 0076, R1284).
     pub is_unsafe: bool,
 }
 

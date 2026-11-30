@@ -176,7 +176,7 @@ pub struct Newtype {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trait {
-    /// `unsafe trait` (10.2, R1277).
+    /// `unsafe trait` (10.2, R1283).
     pub is_unsafe: bool,
     pub vis: Vis,
     pub path: Path,

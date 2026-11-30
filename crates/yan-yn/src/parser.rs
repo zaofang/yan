@@ -1019,7 +1019,7 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// The `unsafe` before a method name in a trait or impl (R1278).
+    /// The `unsafe` before a method name in a trait or impl (R1284).
     fn unsafe_method(&mut self) -> Option<Span> {
         if *self.peek() == Tok::Kw("unsafe") && matches!(self.peek_n(1), Tok::Name(_)) {
             let at = self.span();

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2210, from the completeness gap audit (`docs/research/2026-11-30-completeness-gap-audit.md`); RFC 0083 (`size_of`, `align_of`)
-- Rows: R1272 to R1278; code E920; implementation #2324
+- Rows: R1278 to R1284; code E920; implementation #2324
 
 ## Summary
 
@@ -38,7 +38,7 @@ Size and alignment are two `int` arguments, the values `size_of` and `align_of` 
 Implementing `Allocator` is `unsafe impl` (L6), legal only in std and `ffi` modules (E901) and listed by `yan audit`, because a wrong implementation breaks memory safety of every safe container over it (D2). Using an allocator, as the `A` of a collection or through `arena.allocator()`, is ordinary code at L4. Yan Agent has no `Allocator`: its collections take `Global` and the parameter is not written.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1272
+- Row: R1278
 
 ### D2: contracts, and a wrong implementation is UB
 
@@ -51,7 +51,7 @@ The implementation: `alloc` and a successful `remap` return a block of at least 
 `yan test --ub` records the live blocks of each allocator value and reports item 17 at the return of a block that is misaligned, outside a live allocation, or overlapping another live block of the same allocator, and item 16 at a `resize`, `remap` or `free` of a block the allocator does not hold live with that size and alignment.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1273
+- Row: R1279
 
 ### D3: zero size
 
@@ -64,7 +64,7 @@ Recommended: an allocator never sees a zero-size request (D2's `pre`). Callers g
 `Ptr.dangling(align)` is non-null and aligned to `align` and has no provenance: an access of zero bytes at it is defined, any other access is item 2. This is Zig's split between the allocator interface and its callers, and Rust's `NonNull::dangling`; it keeps zero-size types free of allocator calls (R385 already lets the optimizer remove them).
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1274
+- Row: R1280
 
 ### D4: the `alloc` capability is an Allocator, and exhaustion fails
 
@@ -73,7 +73,7 @@ Recommended: the interface of the `alloc` capability (7.1) is `Allocator`, so it
 5.5 says today that the default handler aborts. That leaves the `try_` siblings nothing to report, since the abort happens below them. Rust has the same layering (`Global` returns `AllocError`, `Vec` aborts through `handle_alloc_error`, `try_reserve` does not). Options weighed: a second capability interface beside `Allocator` (two interfaces for one thing, practice 12), or keeping the abort in the handler (the `try_` API could not be implemented).
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1275
+- Row: R1281
 
 ### D5: which allocators cross tasks
 
@@ -82,7 +82,7 @@ Recommended: an allocator type is Send and Sync by the one structural computatio
 No new rule is needed for this beyond naming the allocator in the fold, which is what keeps a `List[T, Arena]` from crossing a `par` boundary while the arena is borrowed by another branch (E415, E417).
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1276
+- Row: R1282
 
 ### D6: unsafe traits
 
@@ -91,7 +91,7 @@ Recommended: `unsafe trait` declares a trait whose impls assert a contract the c
 Rust has the same pair of errors (E0199, E0200). Without the marker, `impl Allocator for T` would read as safe code that nothing audits.
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1277
+- Row: R1283
 
 ### D7: unsafe methods in a trait
 
@@ -100,7 +100,7 @@ Recommended: D1 needs `resize`, `remap` and `free` to be unsafe to call, since a
 Rust allows `unsafe fn` in a trait with the same matching rule. Options weighed: the three methods safe to call, with the contract only in prose (a safe call could then cause UB, which 6.7 rules out); or the three as free `unsafe fn`s in `core.mem` over hidden trait methods (the trait methods stay callable by anyone who names them).
 
 - Decision: Accepted as written (Antonio, 2026-11-30, standing acceptance, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1278
+- Row: R1284
 
 ## Spec changes
 
