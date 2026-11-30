@@ -31,6 +31,27 @@ end
 
 instance : DecidableEq Ty := Ty.decEq
 
+def Conv.kw : Conv → String
+  | .let_ => "let" | .inout => "inout" | .sink => "sink"
+
+def Conv.ofKw? : String → Option Conv
+  | "let" => some .let_ | "inout" => some .inout | "sink" => some .sink | _ => none
+
+/-- The function type `Fn(k1 A1, ...) -> R fail E1 | ...` (3.4): each parameter as its convention
+over its type, then the result, then the failure types. `uses` is not modelled. -/
+def Ty.fn (ps : List (Conv × Ty)) (r : Ty) (fs : List Ty) : Ty :=
+  .named "Fn" [.named "(" (ps.map fun (k, t) => .named k.kw [t]), r, .named "fail" fs]
+
+def Ty.fnParams? : List Ty → Option (List (Conv × Ty))
+  | [] => some []
+  | .named k [t] :: rest => do return (← Conv.ofKw? k, t) :: (← Ty.fnParams? rest)
+  | _ => none
+
+/-- The parts of a function type. -/
+def Ty.fnSig? : Ty → Option (List (Conv × Ty) × Ty × List Ty)
+  | .named "Fn" [.named "(" ps, r, .named "fail" fs] => do return (← Ty.fnParams? ps, r, fs)
+  | _ => none
+
 inductive Lit where
   | int (n : Int)
   | float (f : Float)

@@ -15,7 +15,7 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 | `YanCore/Typing.lean` | the types of values (`VTy`) and the checker `Module.typeOk`, with its restrictions beyond 3.5 |
 | `YanCore/Safety.lean` | T1, type safety: `t1` for the inductive semantics, `t1_fuel` for the interpreter at any fuel |
 | `YanCore/Ref.lean` | the reference semantics: `inout` arguments are pointers into the caller's frame and `sink` transfers; callee variables are renamed apart into one shared environment |
-| `YanCore/T2.lean` | T2, forward: a copy-in, copy-out run of a clean module is a reference run with the same outcome and output (`t2`, `t2_typed`) |
+| `YanCore/T2.lean` | T2, forward: a copy-in, copy-out run of a clean module (`Module.clean`: no closures yet) is a reference run with the same outcome and output (`t2`, `t2_typed`) |
 | `YanCore/T2Back.lean` | T2, converse and equivalence: a module ends under one semantics exactly when it ends under the other, and the runs agree (`t2_equiv`, `t2_equiv_typed`) |
 | `Main.lean` | `yancore run FILE`, with the exit statuses of the conformance runner (0, 1, 101; 2 for unsupported); `yancore check FILE` runs the T1 checker |
 | `drt.py` | differential testing against `yan run` |
@@ -52,7 +52,7 @@ counts the programs it accepts.
 
 Phase 2 starts with T2 (no observable aliasing). `YanCore/Ref.lean` gives a second semantics in
 which `inout` passes a pointer and `sink` moves, and T2 proves that for a module `Module.typeOk`
-accepts, both semantics reach the same outcome and print the same output, and one ends exactly when
+accepts and `Module.clean` passes, both semantics reach the same outcome and print the same output, and one ends exactly when
 the other does. The only difference allowed is the text of an unsupported-construct message, which can
 name a renamed variable. So `inout` as copy-in, copy-out is a sound model of passing by reference.
 Closures (RFC 0121) come next, in three steps. The first is in: the reader lifts each closure body
@@ -61,6 +61,11 @@ makes it becomes a direct call with the captures passed by their conventions, a 
 is a value that carries its captures (`Arg.clos`), and a call through a parameter is
 `Call.viaVar`. An `inout` capture is written back by the argument's write-back, so the model takes
 a closure that captures by reference only when it is passed `inout`; the reader says so otherwise.
-The checker still rejects closures, so T1 and T2 hold with the new rules unused. Typing with T1,
-then the reference semantics with T2, follow, then views with `from`; phases 3 and 4 add T3 to T5
-of the study. A proof with `sorry` never merges.
+The second is typing with T1: a closure has the `Fn` type of its own parameters, result and
+failure (R1200), the reader infers a closure's failure from its `?` and `fail` when none is
+written, and a call through a variable takes the signature of its `Fn` type. T1 holds for every
+module `Module.typeOk` accepts, closures included. The write-back of a closure's captures only
+applies when the callee left a closure of the same function in place, so it never changes a
+variable's type. T2 still needs `Module.clean`, which excludes closures, until the reference
+semantics passes captures by reference; that is the third step. Then views with `from`; phases 3
+and 4 add T3 to T5 of the study. A proof with `sorry` never merges.

@@ -704,10 +704,10 @@ theorem t2_equiv (hp : Good (Prog.ofModule m)) :
   · obtain ⟨o1, h3, hr⟩ := t2_back hp h2
     rw [YanCore.RunsTo.det h1 h3]; exact hr
 
-/-- T2 for a well-typed module. -/
-theorem t2_equiv_typed (hm : m.typeOk = true) :
+/-- T2 for a well-typed module without closures. -/
+theorem t2_equiv_typed (hm : m.typeOk = true) (hc : m.clean = true) :
     ((∃ o, YanCore.RunsTo m o) ↔ ∃ o', RunsTo m o') ∧
       ∀ o o', YanCore.RunsTo m o → RunsTo m o' → OutcomeRel o o' :=
-  t2_equiv (good_of_typeOk hm)
+  t2_equiv (good_of_typeOk hm hc)
 
 end YanCore.Ref
