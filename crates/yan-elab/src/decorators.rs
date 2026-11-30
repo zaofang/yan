@@ -151,6 +151,12 @@ pub(crate) fn check(
     cx: &mut Cx,
 ) -> R<()> {
     let item = it.kind.name().to_owned();
+    // A derived impl's methods are the block's, checked at the trait.
+    if let j::ItemKind::Impl(i) = &it.kind
+        && cx.site.is_none()
+    {
+        crate::method_attrs::check(&i.fns, &item, cx);
+    }
     deny(it, module, &item, start, cx);
     for (k, d) in it.decorators.iter().enumerate() {
         let args = d.args.as_deref().unwrap_or_default();

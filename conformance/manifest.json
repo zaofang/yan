@@ -16799,6 +16799,36 @@
    ]
   },
   {
+   "path": "yn/fail/traits/e295_attribute_without_effect_on_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1240"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E295",
+     "line": 17,
+     "col": 5
+    },
+    {
+     "code": "E295",
+     "line": 21,
+     "col": 3
+    },
+    {
+     "code": "E295",
+     "line": 24,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/traits/e298_std_trait_impls.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16892,6 +16922,31 @@
      "code": "E298",
      "line": 41,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/traits/w815_deprecated_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "20.5"
+   ],
+   "rows": [
+    "R1239"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W815",
+     "line": 32,
+     "col": 15
+    },
+    {
+     "code": "W815",
+     "line": 33,
+     "col": 15
     }
    ]
   },
@@ -18877,6 +18932,21 @@
    "flags": [],
    "expect": [],
    "stdout": "1\n17\n26\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/traits/method_attributes.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1239"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "9\n6\n7\n",
    "exit": 0
   },
   {

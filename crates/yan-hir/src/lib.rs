@@ -277,7 +277,7 @@ pub struct Trait {
     pub sigs: Vec<(Vec<Decorator>, FuncDef)>,
     /// The `derived` block (10.4, RFC 0106): the methods of the impl each `@derive` produces,
     /// with `Self` still unbound.
-    pub derived: Option<Vec<FuncDef>>,
+    pub derived: Option<Vec<(Vec<Decorator>, FuncDef)>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -288,7 +288,7 @@ pub struct Impl {
     pub args: Vec<Type>,
     pub for_ty: Type,
     pub assoc: Vec<(Name, Type)>,
-    pub fns: Vec<FuncDef>,
+    pub fns: Vec<(Vec<Decorator>, FuncDef)>,
     /// `sub` items (4.4, R457): inlined at each use, never lowered on their own.
     pub subs: Vec<FuncDef>,
     /// Only the head of an impl, kept so `implements` can answer in a stage-0 run (no methods).

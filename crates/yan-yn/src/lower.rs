@@ -660,12 +660,16 @@ impl Lower<'_> {
                 .map(|(n, t)| Ok((n.clone(), self.ty(t)?)))
                 .collect::<R<_>>()?,
             fns: fns?,
-            subs: subs?,
+            subs: subs?.into_iter().map(|(_, f)| f).collect(),
             header: false,
         })
     }
 
-    fn impl_fns(&mut self, items: &[Item], want: FnKind) -> R<Vec<h::FuncDef>> {
+    fn impl_fns(
+        &mut self,
+        items: &[Item],
+        want: FnKind,
+    ) -> R<Vec<(Vec<h::Decorator>, h::FuncDef)>> {
         let mut fns = Vec::new();
         for it in items {
             let ItemKind::Fn(f) = &it.kind else {
@@ -678,7 +682,12 @@ impl Lower<'_> {
                 continue;
             }
             self.doc = self.doc_above(it.span.line);
-            fns.push(self.fn_def(&f.sig, Some(&f.body), false)?);
+            // A `sub` is inlined at each use, so nothing reads an attribute on it.
+            if want == FnKind::Sub && !it.attrs.is_empty() {
+                return unsupported("an attribute on a `sub` in an impl");
+            }
+            let decs = it.attrs.iter().map(|a| self.attr(a)).collect::<R<_>>()?;
+            fns.push((decs, self.fn_def(&f.sig, Some(&f.body), false)?));
         }
         Ok(fns)
     }

@@ -43,16 +43,20 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
 
 /// The std traits with no declaration of their own (RFC 0115 D4): `From[E]` has one function
 /// `convert(e: E) -> Self`, and `Index[K]` one subscript `at(self, k: K)`.
+fn methods(i: &j::Impl) -> Vec<&j::FuncDef> {
+    i.fns.iter().map(|(_, f)| f).collect()
+}
+
 fn std_conform(i: &j::Impl, tr: String, at: yan_diag::Span, cx: &mut Cx) {
     let (members, want, arity) = match (tr.as_str(), i.args.as_slice()) {
-        ("From", [_]) => (&i.fns, "convert", 1),
-        ("Index", [_]) => (&i.subs, "at", 2),
+        ("From", [_]) => (methods(i), "convert", 1),
+        ("Index", [_]) => (i.subs.iter().collect(), "at", 2),
         _ => return,
     };
     let (other, kind) = if tr == "From" {
-        (&i.subs, "subscript")
+        (i.subs.iter().collect(), "subscript")
     } else {
-        (&i.fns, "method")
+        (methods(i), "method")
     };
     for f in other {
         cx.err(
@@ -146,7 +150,7 @@ fn std_signature(f: &j::FuncDef, i: &j::Impl, from: bool, arity: usize) -> bool 
 fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
     let tr = &t.name;
     let mut missing = Vec::new();
-    for (k, f) in i.fns.iter().enumerate() {
+    for (k, (_, f)) in i.fns.iter().enumerate() {
         let Some((_, sig)) = t.sigs.iter().find(|(_, s)| s.name == f.name) else {
             cx.err(
                 CODE,
@@ -159,7 +163,7 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
             );
             continue;
         };
-        if let Some(first) = i.fns[..k].iter().find(|g| g.name == f.name) {
+        if let Some((_, first)) = i.fns[..k].iter().find(|(_, g)| g.name == f.name) {
             cx.err(
                 CODE,
                 f.name_span,
@@ -184,7 +188,7 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
         }
     }
     for (_, s) in &t.sigs {
-        if s.body.is_none() && i.fns.iter().all(|f| f.name != s.name) {
+        if s.body.is_none() && i.fns.iter().all(|(_, f)| f.name != s.name) {
             missing.push(format!("method `{}`", s.name));
         }
     }
@@ -232,10 +236,10 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
     {
         let name = name.clone();
         for (_, s) in &t.sigs {
-            if s.body.is_some() && i.fns.iter().all(|f| f.name != s.name) {
+            if s.body.is_some() && i.fns.iter().all(|(_, f)| f.name != s.name) {
                 let mut f = s.clone();
                 derived::bind_self(&mut f, &name);
-                i.fns.push(f);
+                i.fns.push((Vec::new(), f));
             }
         }
     }

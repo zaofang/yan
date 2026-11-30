@@ -524,7 +524,7 @@ fn raw_words(m: &j::Module) -> HashSet<String> {
                 t.doc = None;
                 t.sigs.iter_mut().for_each(|(_, f)| undoc(f));
             }
-            j::ItemKind::Impl(i) => i.fns.iter_mut().for_each(undoc),
+            j::ItemKind::Impl(i) => i.fns.iter_mut().for_each(|(_, f)| undoc(f)),
             j::ItemKind::Type(_) | j::ItemKind::Const { .. } | j::ItemKind::Extern(_) => {}
         }
     }

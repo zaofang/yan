@@ -488,6 +488,7 @@
 "E293.derived_defines_which" = "`derived` defines `{m}`, which is not a method of `{name}`"
 "E293.derived_does_signature" = "`{m}` in `derived` does not have the signature `{name}` declares for it"
 "E294" = "attribute function `{f}` reaches `meta.info` of module `{reflects}`, whose items wait for this application; the list of a module holds what its attribute functions add, so an application cannot read it"
+"E295" = "`@{attr}` has no effect on the method `{method}`"
 "E296" = "`{for_ty}` implements `{tr}` without its supertrait `{s}`"
 "E296.implements_without_supertrait" = "`{name}` implements `{tr}` without its supertrait `{s}`"
 "E297" = "`{name}` is its own supertrait, through `{s}`"

@@ -2806,3 +2806,13 @@ sections = "10.2, 17.3"
 rows = "R1231"
 topic = "an impl with parameters is checked once under its bounds, a method body asking of a parameter only what its bounds give, and is monomorphized per instantiation (RFC 0114 D4)"
 sections = "10.2"
+
+[[entry]]
+rows = "R1239"
+topic = "a method of an impl or of a `derived` block may carry `@inline` and `@deprecated` with the meaning each has on a function: a call of a `@deprecated` method is W815 naming `Type.method`, and a `derived` definition carries its attributes into every impl the block produces (RFC 0111 D1, D3)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1240"
+topic = "any other attribute on a method of an impl or of a `derived` block is E295 at the attribute, never dropped silently (RFC 0111 D2)"
+sections = "10.2"

@@ -78,13 +78,15 @@ pub(crate) fn module(m: &j::Module, cx: &mut Cx) -> j::Module {
                 }
             }
             j::ItemKind::Func(f) | j::ItemKind::Lemma(f) => expand(f, &sets, &cyclic),
-            j::ItemKind::Impl(i) => i.fns.iter_mut().for_each(|f| expand(f, &sets, &cyclic)),
+            j::ItemKind::Impl(i) => i
+                .fns
+                .iter_mut()
+                .for_each(|(_, f)| expand(f, &sets, &cyclic)),
             j::ItemKind::Trait(t) => t
                 .sigs
                 .iter_mut()
-                .map(|(_, f)| f)
                 .chain(t.derived.iter_mut().flatten())
-                .for_each(|f| expand(f, &sets, &cyclic)),
+                .for_each(|(_, f)| expand(f, &sets, &cyclic)),
             _ => {}
         }
     }
