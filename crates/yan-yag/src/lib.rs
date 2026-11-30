@@ -262,6 +262,26 @@ def opt(x: int | None, f: Callable[[int], int, fail(E), uses(io)]) -> int | None
         );
     }
 
+    /// R428: `/` and `**` order and keyword patterns are checked after parsing.
+    #[test]
+    fn parameter_and_pattern_order() {
+        let fine = "def f(a: int, /, b: int, **k: int) -> int:\n    match a:\n        case P(1, y=2):\n            return 1\n    return 0\n";
+        assert_eq!(codes(fine, false), []);
+        let src = "def f(a: int, /, b: int, /) -> int:\n    return a\n\n\
+                   def g(**k: int, **j: int) -> int:\n    return 0\n\n\
+                   def h(a: int, **k: int, /) -> int:\n    return a\n\n\
+                   def m(p: int) -> int:\n    match p:\n        case P(x=1, 2):\n            return 1\n    return 0\n";
+        assert_eq!(
+            codes(src, false),
+            [
+                ("E100".into(), 1, 26),
+                ("E100".into(), 4, 17),
+                ("E100".into(), 7, 25),
+                ("E100".into(), 12, 21),
+            ]
+        );
+    }
+
     #[test]
     fn types_are_spelled_as_yir_in_hir() {
         let src = "def f(x: int, y: list[str] | None, z: sorted_dict[int8, bytes]) -> dict[str, float]:\n    return {}\n";
