@@ -1,5 +1,5 @@
 -- spec: 3
--- rows: R1247
+-- rows: R1248
 -- note: in Yan Core a bound of a type parameter is the trait at its type arguments, joined by `+` as paths are (RFC 0126 D4)
 
 module conf.bound_with_arguments

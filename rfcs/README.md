@@ -147,4 +147,4 @@ conformance case in the same PR set.
 | [0123](0123-supertraits-and-bounds-of-other-modules.md) | Supertraits and bounds that name a trait of another module; supertraits with type arguments | accepted | R1241, R1242 (D1); D2 pending |
 | [0124](0124-attributes-on-a-method-in-yan-agent.md) | Attributes on a method in Yan Agent | accepted | R1243 |
 | [0125](0125-scoped-and-checking-attributes-on-a-method.md) | Scoped and checking attributes on a method: `@expect`, `@deny`, `@forbid`, `@constant_time` | accepted | pending |
-| [0126](0126-traits-with-parameters-and-bounds-with-arguments.md) | Traits with type parameters and bounds with type arguments | accepted | R1244 to R1247 |
+| [0126](0126-traits-with-parameters-and-bounds-with-arguments.md) | Traits with type parameters and bounds with type arguments | accepted | R1245 to R1248 |

@@ -1,5 +1,5 @@
 -- spec: 10.2, 25
--- rows: R1244, R1245
+-- rows: R1245, R1246
 -- note: an impl of a trait with parameters defines the trait's signatures at its arguments, E298 otherwise, and a second impl at equal arguments is E220; a bound at arguments is not met by an impl at other arguments nor by a parameter bounded at other arguments, E221 (RFC 0126 D1, D2)
 -- expect: E220 at 19:1
 -- expect: E298 at 23:3

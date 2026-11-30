@@ -176,7 +176,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E337 | a `pub use` names a target that is no item of the package (RFC 0084 D5, R1137) *new* | 19.1 |
 | E338 | an operation of an `@output_only` capability trait returns a value or declares `fail`, or `@output_only` marks an item that is not a `@capability` trait (RFC 0101 D2, R1149) *new* | 10.5 |
 | E342 | a type argument is given where the declaration takes a `Nat`, or a `Nat` where it takes a type (RFC 0118 D3, R1220) *new* | 10.1 |
-| E343 | a trait is named, in an impl or in a bound, with a number of type arguments other than the number of its parameters (RFC 0126 D1, R1244) *new* | 10.2 |
+| E343 | a trait is named, in an impl or in a bound, with a number of type arguments other than the number of its parameters (RFC 0126 D1, R1245) *new* | 10.2 |
 | E339 | a stage-0 run inside the expansion of a derive calls a method of that derive's own impl, directly or through another derive's expansion (RFC 0110 D2, R1198) *new* | 10.4 |
 | E340 | the sequence of a `#for` that does not reflect on its target reads a run-time value or has no `IntoIter` (RFC 0117 D3, R1208) *new* | 10.4 |
 | E341 | `break` or `continue` in a `#for` body that is not reached under `#if` alone (RFC 0117 D4, R1209) *new* | 10.4 |
