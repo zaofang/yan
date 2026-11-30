@@ -1096,6 +1096,18 @@ impl Parser {
         self.expect_op("(")?;
         let mut out = Vec::new();
         while !self.is_op(")") {
+            // At most one `/` and one `**`, in that order (13.2, R428).
+            let slash = out.iter().any(|p| matches!(p, Param::Slash));
+            let pack = out.iter().any(|p| matches!(p, Param::Pack { .. }));
+            let wrong = match self.tok() {
+                Tok::Op("/") if slash => Some("E100.params_slash"),
+                Tok::Op("/") if pack => Some("E100.params_order"),
+                Tok::Op("**") if pack => Some("E100.params_pack"),
+                _ => None,
+            };
+            if let Some(key) = wrong {
+                self.error("E100", self.span(), yan_diag::message(key, &[]));
+            }
             if self.eat_op("/") {
                 out.push(Param::Slash);
             } else if self.eat_op("**") {
@@ -2247,13 +2259,18 @@ impl Parser {
         }
         let path = self.path()?;
         let args = if self.eat_op("(") {
-            let mut args = Vec::new();
+            let mut args: Vec<(Option<String>, Pat)> = Vec::new();
             while !self.is_op(")") {
                 let name = if matches!(self.tok(), Tok::Name(_)) && self.is_op_at(1, "=") {
                     let n = self.name()?;
                     self.bump();
                     Some(n)
                 } else {
+                    // Keyword patterns follow positional ones (13.2, R428).
+                    if args.iter().any(|(n, _)| n.is_some()) {
+                        let msg = yan_diag::message("E100.pattern_order", &[]);
+                        self.error("E100", self.span(), msg);
+                    }
                     None
                 };
                 args.push((name, self.pattern()?));
