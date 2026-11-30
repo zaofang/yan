@@ -1,0 +1,14 @@
+-- spec: 7.6
+-- rows: R305
+-- note: a replayed io.print writes nothing, so only the live prints show
+-- stdout:
+-- hello
+-- done
+
+main() uses io =
+  r = record()
+  io.print("hello")
+  t = trace(r)
+  with io = replay(t)
+    io.print("hello")
+  io.print("done")

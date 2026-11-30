@@ -1,0 +1,22 @@
+# spec: 17.3
+# rows: R342
+# note: metrics counters, gauges and histograms as metric= lines; handlers bind with `with`; discard_metrics drops records (#1958)
+# stdout:
+# metric=counter name=jobs value=3
+# metric=gauge name=depth value=1.5
+# metric=histogram name=latency value=0.25
+# metric=counter name=done value=1
+# end
+
+def work(n: int) -> None uses metrics:
+    metrics.counter("jobs", n)
+    metrics.gauge("depth", 1.5)
+    metrics.histogram("latency", 0.25)
+
+pub def main() uses io:
+    with metrics = metrics_stdout():
+        work(3)
+        metrics.counter("done", 1)
+    with metrics = discard_metrics():
+        metrics.counter("hidden", 1)
+    io.print("end")

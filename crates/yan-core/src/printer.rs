@@ -406,8 +406,18 @@ impl Printer {
                 for s in &t.sigs {
                     self.function(s, "fn", &tparams(&s.tparams));
                 }
-                if let Some(d) = &t.derived {
-                    self.block("derived ", d);
+                if let Some(fns) = &t.derived
+                    && fns.is_empty()
+                {
+                    self.line("derived {}");
+                } else if let Some(fns) = &t.derived {
+                    self.line("derived {");
+                    self.indent += 1;
+                    for f in fns {
+                        self.function(f, "fn", &tparams(&f.tparams));
+                    }
+                    self.indent -= 1;
+                    self.line("}");
                 }
                 self.indent -= 1;
                 self.line("}");
@@ -793,5 +803,13 @@ mod tests {
             printed.contains("@access(a = rows(0, halo = 1), out = tile(4, 8))"),
             "{printed}"
         );
+    }
+
+    #[test]
+    fn a_union_type_argument_round_trips() {
+        let src = "module m\n\nfn f[T: Type](let x: T) -> Unit {\n    ret ()\n}\n\nfn g(let r: Result[i64, A | B], let e: A) -> Unit {\n    let _t1: Unit = f[A | B](let e)\n    ret _t1\n}\n";
+        let (m, d) = crate::parser::parse("t.ycore", src);
+        assert!(d.is_empty(), "{d:?}");
+        assert_eq!(super::print(&m.expect("parses")), src);
     }
 }

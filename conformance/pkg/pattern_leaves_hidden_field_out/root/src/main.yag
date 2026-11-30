@@ -1,0 +1,5 @@
+pub def main() -> None uses io:
+    r = shapes.make(3)
+    match r:
+        case shapes.Rect(w=a):
+            io.print(str(a + width.width(r) + shapes.height(r)))

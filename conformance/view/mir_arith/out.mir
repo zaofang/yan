@@ -1,25 +1,51 @@
 mir 1
 main fn0
+str 0 "io"
+str 1 "print"
 
 fn 0 "main"() -> (unit) {
   local %0: i64
   local %1: i64
-  local %2: ptr
+  local %2: i64
   local %3: ptr
   local %4: ptr
-  local %5: unit
+  local %5: ptr
+  local %6: i64
+  local %7: bool
+  local %8: i64
+  local %9: bool
+  local %10: i64
+  local %11: unit
 bb0:
-  %0 = call fn1(10) @7
-  %1 = copy %0 @7
-  %3 = rt.show_i64(%1) @7
-  %2 = copy %3 @7
-  %4 = copy %2 @7
-  rt.print(%4) @7
-  rt.str_free(%4) @7
-  move %4 @7
-  %5 = copy () @7
-  ret ()
+  %0 = copy 0 @6
+  %1 = call fn1(10) @7
+  %2 = copy %1 @7
+  %4 = rt.show_i64(%2) @7
+  %3 = copy %4 @7
+  %5 = copy %3 @7
+  rt.hook_arg(1, %5) @7
+  %6 = rt.hook_begin(%0, s0, s1) @7
+  %7 = i64.eq %6, 0 @7
+  br %7, bb1, bb2
 bb1:
+  rt.print(%5) @7
+  rt.hook_end(%0, s0, s1, 0, 0, 0) @7
+  jump bb3
+bb2:
+  %8 = rt.replay_div(4) @7
+  %9 = i64.eq %8, 0 @7
+  br %9, bb4, bb5
+bb3:
+  rt.str_free(%5) @7
+  move %5 @7
+  %11 = copy () @7
+  ret ()
+bb4:
+  %10 = rt.hook_out(0) @7
+  jump bb3
+bb5:
+  panic "diverged"
+bb6:
   panic "unreachable"
 }
 

@@ -104,7 +104,6 @@ pub struct Machine<'p> {
     scratch: Option<u64>,
     civil_out: Vec<i64>,
     /// `fake_fs` file systems by handler minus one; handler 0 is the real one.
-    fs_fakes: Vec<HashMap<String, String>>,
     fs_reason: String,
     race: RefCell<Race>,
     /// Where each moved-from word of memory was moved, by address (under `--ub`).
@@ -147,7 +146,6 @@ pub fn run_seeded(prog: &Program, ub: bool, seed: u64) -> Result<Vec<Leak>, Stop
         arenas: HashMap::new(),
         scratch: None,
         civil_out: Vec::new(),
-        fs_fakes: Vec::new(),
         fs_reason: String::new(),
         race: RefCell::new(Race::seeded(seed)),
         move_sites: HashMap::new(),

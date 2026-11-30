@@ -1,0 +1,19 @@
+-- spec: 7.6
+-- rows: R305
+-- note: a recorded log.event replays as the recorded unit result without writing the event, on both backends
+-- stdout:
+-- live
+-- log:event
+-- replayed 1
+
+main() uses io, log =
+  with log = discard_log()
+    r = record()
+    log.event(InfoLevel(), "hello", [("n", "1")])
+    t = trace(r)
+    io.print("live")
+    for e in t.entries
+      io.print("\(e.capability):\(e.op)")
+    with log = replay(t)
+      log.event(InfoLevel(), "hello", [("n", "1")])
+      io.print("replayed \(t.entries.len())")

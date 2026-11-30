@@ -1,0 +1,2 @@
+pub def main() -> None uses io:
+    io.print(shapes.hidden_tag)

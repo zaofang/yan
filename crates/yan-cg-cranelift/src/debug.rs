@@ -1,6 +1,7 @@
 //! DWARF line tables and function entries for object emission (T32).
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use gimli::write::{
     Address, AttributeValue, DwarfUnit, EndianVec, LineProgram, LineString, Range, RangeList,
@@ -13,11 +14,14 @@ use object::write::SymbolSection;
 use object::write::{Object, Relocation as ObjRelocation, SectionId, SymbolId};
 use object::{BinaryFormat, RelocationEncoding, RelocationFlags, RelocationKind};
 use object::{Object as _, ObjectSection as _};
+use yan_diag::PULLED;
 
 /// One compiled function: its symbol, extent and `(offset, line)` rows.
 pub struct Func {
     pub symbol: SymbolId,
     pub name: String,
+    /// The file of the module the function was copied from, when not the entry file.
+    pub file: Option<PathBuf>,
     pub size: u64,
     pub rows: Vec<(u32, u32)>,
 }
@@ -73,6 +77,7 @@ pub fn add(obj: &mut Object, file: &Path, funcs: &[Func]) -> Result<(), String> 
     );
     let dir_id = lp.default_directory();
     let fid = lp.add_file(LineString::String(bytes(name)), dir_id, None);
+    let mut files: HashMap<&Path, _> = HashMap::new();
 
     let root = dw.unit.root();
     let cu = dw.unit.get_mut(root);
@@ -123,9 +128,27 @@ pub fn add(obj: &mut Object, file: &Path, funcs: &[Func]) -> Result<(), String> 
                 began = true;
             }
             prev = line;
+            let (file_id, line) = match &f.file {
+                Some(path) if line >= PULLED => {
+                    let id = match files.get(path.as_path()) {
+                        Some(id) => *id,
+                        None => {
+                            let d = path.parent().unwrap_or(Path::new("."));
+                            let d = lp.add_directory(LineString::String(bytes(d.as_os_str())));
+                            let n = path.file_name().ok_or("source file has no name")?;
+                            let id = lp.add_file(LineString::String(bytes(n)), d, None);
+                            files.insert(path.as_path(), id);
+                            id
+                        }
+                    };
+                    (id, line - PULLED)
+                }
+                _ if line >= PULLED => (fid, line - PULLED),
+                _ => (fid, line),
+            };
             let row = lp.row();
             row.address_offset = u64::from(off);
-            row.file = fid;
+            row.file = file_id;
             row.line = u64::from(line);
             row.is_statement = true;
             lp.generate_row();
@@ -272,4 +295,36 @@ fn macho_function_addresses(obj: &Object, funcs: &[Func]) -> Result<Vec<(Section
             Ok((id, base + sym.value))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use object::Architecture;
+
+    #[test]
+    fn pulled_rows_name_their_module_file() {
+        let mut obj = Object::new(
+            BinaryFormat::Elf,
+            Architecture::X86_64,
+            object::Endianness::Little,
+        );
+        let text = obj.add_section(Vec::new(), b".text".to_vec(), SectionKind::Text);
+        let symbol = obj.section_symbol(text);
+        let func = |file: Option<&str>, line| Func {
+            symbol,
+            name: "gen.boom".into(),
+            file: file.map(PathBuf::from),
+            size: 8,
+            rows: vec![(0, line)],
+        };
+        add(
+            &mut obj,
+            Path::new("/p/src/main.yag"),
+            &[func(Some("/p/src/gen.yag"), PULLED + 2)],
+        )
+        .unwrap();
+        let bytes = obj.write().unwrap();
+        assert!(bytes.windows(7).any(|w| w == b"gen.yag"));
+    }
 }

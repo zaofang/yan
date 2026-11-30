@@ -1,0 +1,61 @@
+# spec: 4.6
+# rows: R1173
+# note: in a function without `fail`, `else` and a `Result` binding on a call that takes a failing closure handle the closure's own failure (#2067)
+# stdout:
+# ok 4
+# 5
+# kept 5
+# 5
+# handled Bad(code=-2)
+# -2
+# kept bad -2
+# -2
+# handled Worse(why='big')
+# 201
+# kept 201
+# 201
+
+class Bad:
+    code: int
+
+class Worse:
+    why: str
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def apply(f: Callable[[int], int], x: int) -> str fail Worse:
+    if x > 100:
+        fail Worse(why="big")
+    v = f(x)
+    return f"ok {v}"
+
+def plain(f: Callable[[int], int], x: int) -> int:
+    return f(x) + 1
+
+def go(x: int) -> str:
+    return apply(lambda v: check(v)?, x) else e -> f"handled {e}"
+
+def quiet(x: int) -> int:
+    return plain(lambda v: check(v)?, x) else e -> e.code
+
+def kept(x: int) -> str:
+    r: Result[int, Bad] = plain(lambda v: check(v)?, x)
+    match r:
+        case Ok(value=v):
+            return f"kept {v}"
+        case Err(error=e):
+            return f"kept bad {e.code}"
+
+def named(x: int) -> int:
+    f: Callable[[int], int] = lambda v: check(v)?
+    return plain(f, x) else e -> e.code
+
+pub def main() uses io:
+    for x in [4, -2, 200]:
+        io.print(go(x))
+        io.print(quiet(x))
+        io.print(kept(x))
+        io.print(named(x))

@@ -1,0 +1,42 @@
+-- spec: 17.3
+-- rows: R1170
+-- note: FieldInfo.vis is the declared level of the field, and a reifier declares each field at the level it is given (RFC 0103 D5)
+-- stdout:
+-- a:pub b:pkg c:private
+-- a2:pub b2:pkg c2:private
+-- 7
+
+type Mine = { pub a: int, pkg b: int, c: int }
+
+level(v: Vis) -> str =
+  match v
+    Private() -> "private"
+    Pkg() -> "pkg"
+    Pub() -> "pub"
+
+levels(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) -> " ".join(info.fields.map(f -> f.name + ":" + level(f.vis)))
+    _ -> "other"
+
+mirror(t: Type) -> Type =
+  match meta.info(t)
+    Record(info:) ->
+      let fields = info.fields.map(
+          f -> FieldInfo(name: f.name + "2", ty: f.ty, vis: f.vis, annotations: []),
+      )
+      meta.record_type(
+          RecordInfo(name: "Kept", params: [], fields: fields, annotations: [], layout: None),
+      )
+    _ -> t
+
+type Twin = mirror(Mine)
+
+let written: str = #levels(Mine)
+let reified: str = #levels(Kept)
+
+main() uses io =
+  let k: Twin = Kept(a2: 7, b2: 1, c2: 2)
+  io.print(written)
+  io.print(reified)
+  io.print("\(k.a2)")

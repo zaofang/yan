@@ -150,6 +150,12 @@ impl Lower<'_, '_, '_> {
         Ok((Rhs::Call(call(path, vec![], lead, at)), p.ret, p.fail))
     }
 
+    /// The receiver is a local whose type has a trait method `m`.
+    fn has_trait_method(&self, b: &j::Expr, m: &str) -> bool {
+        self.ty_of_local(b)
+            .is_some_and(|t| self.trait_method(&t, m).is_some())
+    }
+
     pub(super) fn method(
         &mut self,
         b: &j::Expr,
@@ -179,6 +185,7 @@ impl Lower<'_, '_, '_> {
         if self.g.fns.contains_key(m)
             && crate::stdlib::decl(&format!("std.prelude.{m}")).is_some()
             && crate::stdlib::decl(&format!("std.iter.ops.{m}")).is_some()
+            && !self.has_trait_method(b, m)
         {
             let (a, t) = self.atom(b, None)?;
             let Atom::Name(n, _) = a else {
@@ -220,8 +227,10 @@ impl Lower<'_, '_, '_> {
             .as_ref()
             .and_then(Ty::module)
             .filter(|module| crate::stdlib::decl(&format!("std.{module}.{m}")).is_some());
+        // A std function of this name does not hide a trait method of the receiver's type.
+        let own_method = self.g.std_fns.contains(m) && self.has_trait_method(b, m);
         // The module that declares the receiver's type is searched before this module (17.2, R1028).
-        if self.g.fns.contains_key(m) && recv_decl.is_none() {
+        if self.g.fns.contains_key(m) && recv_decl.is_none() && !own_method {
             return self.user_call(m, Some(b), args, at);
         }
         if let Some(module) = recv_decl
@@ -239,7 +248,12 @@ impl Lower<'_, '_, '_> {
         let (p, t) = self.place(b)?;
         let mut stores = mem::take(&mut self.dict_places);
         if let Some(sig) = self.trait_method(&t, m) {
-            return self.call_sig(m, &sig, Some(b), args, at);
+            // Qualified, so a std function of the same name is not the callee downstream.
+            let path = match &t {
+                Ty::Data(r) if self.g.std_fns.contains(m) => format!("{r}.{m}"),
+                _ => m.to_owned(),
+            };
+            return self.call_sig(&path, &sig, Some(b), args, at);
         }
         let e = || Ty::Err;
         if t == Ty::Err {

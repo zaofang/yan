@@ -1,0 +1,5 @@
+class Rect:
+    pub w: int
+
+pkg def make(w: int) -> Rect:
+    return Rect(w=w)

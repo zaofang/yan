@@ -14,6 +14,7 @@ fn diags(src: &str) -> (Globals, Vec<Diagnostic>) {
         release: false,
         yn: false,
         ffi: false,
+        library: false,
         untrusted: false,
         previews: Vec::new(),
         diags: Vec::new(),
@@ -21,6 +22,11 @@ fn diags(src: &str) -> (Globals, Vec<Diagnostic>) {
         lits: Vec::new(),
         origins: Vec::new(),
         nondet_ops: 0,
+        links: Default::default(),
+        reflected: Default::default(),
+        derive_sites: Default::default(),
+        site: None,
+        std: false,
     };
     let e = typefn::expand(&mut m, &mut cx).expect("supported");
     let mut g = Globals {

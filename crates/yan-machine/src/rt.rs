@@ -734,6 +734,20 @@ impl Machine<'_> {
                 a[1].int() == 1,
             ))),
             RtFn::RandNext => Val::I(i128::from(yan_rt::rand::next(a[0].int() as i64) as i64)),
+            RtFn::CryptoFill => {
+                if !yan_rt::crypto_rand::fill_bytes(self.bytes_mut(a[0])?) {
+                    return Err(Stop::Panic("crypto_rand"));
+                }
+                Val::U
+            }
+            RtFn::CryptoBytes => {
+                let n = usize::try_from(a[0].int() as i64).map_err(|_| Stop::Panic("value"))?;
+                let mut buf = vec![0u8; n];
+                if !yan_rt::crypto_rand::fill_bytes(&mut buf) {
+                    return Err(Stop::Panic("crypto_rand"));
+                }
+                self.new_bytes(buf)
+            }
             RtFn::RandF64 => Val::F(yan_rt::rand::f64_from(
                 yan_rt::rand::next(a[0].int() as i64),
             )),
@@ -911,16 +925,19 @@ impl Machine<'_> {
                     .chunks(2)
                     .map(|e| Ok((self.str_of(e[0])?, self.str_of(e[1])?)))
                     .collect::<Result<_, Stop>>()?;
-                self.fs_fakes.push(files);
-                Val::I(self.fs_fakes.len() as i128)
+                Val::I(i128::from(yan_rt::fshandler::fake(files)))
+            }
+            RtFn::FsOnly => {
+                let read = self.strs(a[1])?;
+                Val::I(i128::from(yan_rt::fshandler::only(a[0].int() as u64, read)))
+            }
+            RtFn::FsSub => {
+                let dir = self.str_of(a[1].addr())?;
+                Val::I(i128::from(yan_rt::fshandler::sub(a[0].int() as u64, dir)))
             }
             RtFn::FsRead => {
                 let path = self.str_of(a[1].addr())?;
-                let read = match a[0].int() {
-                    0 => yan_rt::abi::fs_read(&path),
-                    h => yan_rt::fshandler::fake_read(&self.fs_fakes[h as usize - 1], &path),
-                };
-                match read {
+                match yan_rt::fshandler::read(a[0].int() as u64, &path) {
                     Ok(text) => Val::I(i128::from(self.new_str(&text))),
                     Err(reason) => {
                         self.fs_reason = reason;
@@ -930,14 +947,7 @@ impl Machine<'_> {
             }
             RtFn::FsListDir => {
                 let path = self.str_of(a[1].addr())?;
-                let names = match a[0].int() {
-                    0 => yan_rt::abi::fs_list_dir(&path),
-                    h => yan_rt::fshandler::fake_list(
-                        self.fs_fakes[h as usize - 1].keys().map(String::as_str),
-                        &path,
-                    ),
-                };
-                match names {
+                match yan_rt::fshandler::list(a[0].int() as u64, &path) {
                     Ok(names) => {
                         let ws: Vec<u64> = yan_rt::abi::list_entries(&path, names)
                             .iter()
@@ -950,6 +960,10 @@ impl Machine<'_> {
                         Val::I(0)
                     }
                 }
+            }
+            RtFn::FsFailedAt => {
+                let at = yan_rt::fshandler::failed_at();
+                Val::I(i128::from(self.new_str(&at)))
             }
             RtFn::FsReason => {
                 let reason = self.fs_reason.clone();
@@ -1139,6 +1153,31 @@ impl Machine<'_> {
                 let fields = self.log_fields(a[3])?;
                 yan_rt::loghandler::event(a[0].int() as u64, a[1].int() as i64, &msg, &fields);
                 Val::U
+            }
+            // The machine neither records nor replays: every hooked operation runs live.
+            RtFn::HookBegin => Val::I(0),
+            RtFn::HookArg | RtFn::HookEnd | RtFn::HookEndF | RtFn::HookRefuse | RtFn::HookFill => {
+                Val::U
+            }
+            RtFn::MetricsCounter => {
+                let name = self.str_of(a[1].addr())?;
+                yan_rt::metricshandler::record(
+                    a[0].int() as i64,
+                    yan_rt::metricshandler::COUNTER,
+                    &name,
+                    &(a[2].int() as i64).to_string(),
+                );
+                Val::I(0)
+            }
+            RtFn::MetricsFloat => {
+                let name = self.str_of(a[2].addr())?;
+                yan_rt::metricshandler::record(
+                    a[0].int() as i64,
+                    a[1].int() as i64,
+                    &name,
+                    &format!("{:?}", a[3].float()),
+                );
+                Val::I(0)
             }
             RtFn::StrEq => Val::B(self.str_of(a[0].addr())? == self.str_of(a[1].addr())?),
             RtFn::StrFree => {

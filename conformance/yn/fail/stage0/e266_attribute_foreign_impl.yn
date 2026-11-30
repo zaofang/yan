@@ -1,0 +1,16 @@
+-- spec: 10.4
+-- rows: R1155
+-- note: an attribute function returns an impl for a type it is not on and did not make
+-- expect: E266 at 12:1
+
+type Point = { x: int, y: float }
+
+@attribute
+foreign(d: DeclInfo) -> List[Decl] =
+  [meta.derived_impl(Eq, Point), meta.const_item(d.name.lower(), 1)]
+
+@foreign
+type User = { name: str }
+
+main() uses io =
+  io.print("")

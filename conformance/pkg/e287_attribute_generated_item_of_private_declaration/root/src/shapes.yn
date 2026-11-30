@@ -1,0 +1,7 @@
+--- A shape that carries a tag and a key.
+@attrs.tag(key: "rect_tag", n: 2)
+@attrs.keyed
+pub type Rect = { pub w: int, pub h: int }
+
+@attrs.tag(key: "hidden_tag")
+type Hidden = { w: int }

@@ -24,7 +24,8 @@ mod debug;
 use yan_mir::{AtomicOp, Func, Inst, IntTy, Operand, Program, RtFn, ScalarOp, Term, Ty};
 use yan_rt::{
     abi, actor, bigint, bytes, chan, chars, civil, cluster, deadline, dq, envhandler, ffi,
-    fshandler, futex, loghandler, map, pathabi, pool, pq, regexabi, sched, select, slice, timeabi,
+    fshandler, futex, loghandler, map, metricshandler, pathabi, pool, pq, regexabi, sched, select,
+    slice, timeabi,
 };
 
 type R<T> = Result<T, String>;
@@ -291,10 +292,25 @@ pub fn compile_object(p: &Program) -> R<Vec<u8>> {
 
 /// As [`compile_object`], with DWARF line tables that map the code to lines of `source`.
 pub fn compile_object_debug(p: &Program, source: &std::path::Path) -> R<Vec<u8>> {
-    object(p, Some(source))
+    compile_object_debug_in(p, source, &|_| None)
 }
 
-fn object(p: &Program, source: Option<&std::path::Path>) -> R<Vec<u8>> {
+/// As [`compile_object_debug`], with the lines of an item copied from another module mapped to
+/// the file `file_of(item)` names, falling back to `source`.
+pub fn compile_object_debug_in(
+    p: &Program,
+    source: &std::path::Path,
+    file_of: &dyn Fn(&str) -> Option<std::path::PathBuf>,
+) -> R<Vec<u8>> {
+    object(p, Some((source, file_of)))
+}
+
+type Source<'a> = (
+    &'a std::path::Path,
+    &'a dyn Fn(&str) -> Option<std::path::PathBuf>,
+);
+
+fn object(p: &Program, source: Option<Source>) -> R<Vec<u8>> {
     let builder =
         ObjectBuilder::new(host_isa(true)?, "yan", default_libcall_names()).map_err(err)?;
     let mut module = ObjectModule::new(builder);
@@ -412,7 +428,7 @@ fn object(p: &Program, source: Option<&std::path::Path>) -> R<Vec<u8>> {
     }
     module.define_function(entry, &mut ctx).map_err(err)?;
     let mut product = module.finish();
-    if let Some(source) = source {
+    if let Some((source, file_of)) = source {
         let funcs: Vec<_> = lines
             .into_iter()
             .zip(&p.funcs)
@@ -420,6 +436,7 @@ fn object(p: &Program, source: Option<&std::path::Path>) -> R<Vec<u8>> {
             .map(|(((size, rows), f), id)| debug::Func {
                 symbol: product.function_symbol(*id),
                 name: f.name.clone(),
+                file: file_of(&f.name),
                 size,
                 rows,
             })
@@ -672,9 +689,29 @@ const RT: &[RtFn] = &[
     RtFn::FsRead,
     RtFn::FsListDir,
     RtFn::FsFake,
+    RtFn::FsOnly,
+    RtFn::FsFailedAt,
+    RtFn::FsSub,
     RtFn::LogNew,
     RtFn::LogSpan,
     RtFn::LogEvent,
+    RtFn::MetricsCounter,
+    RtFn::MetricsFloat,
+    RtFn::RecStart,
+    RtFn::RecPart,
+    RtFn::ReplayNew,
+    RtFn::ReplayDiv,
+    RtFn::RandNextOp,
+    RtFn::HookArg,
+    RtFn::HookBegin,
+    RtFn::HookEnd,
+    RtFn::HookEndF,
+    RtFn::HookOut,
+    RtFn::HookOutF,
+    RtFn::HookRefuse,
+    RtFn::HookFill,
+    RtFn::CryptoFill,
+    RtFn::CryptoBytes,
     RtFn::Civil,
     RtFn::CivilOut,
     RtFn::CivilOutF,
@@ -1076,6 +1113,126 @@ fn rt_fn(
             loghandler::yan_rt_log_event as *const u8,
             &[I64, I64, I64, I64],
             None,
+        ),
+        RtFn::MetricsCounter => (
+            "yan_rt_metrics_counter",
+            metricshandler::yan_rt_metrics_counter as *const u8,
+            &[I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::MetricsFloat => (
+            "yan_rt_metrics_float",
+            metricshandler::yan_rt_metrics_float as *const u8,
+            &[I64, I64, I64, F64],
+            Some(I64),
+        ),
+        RtFn::RecStart => (
+            "yan_rt_rec_start",
+            yan_rt::replay::yan_rt_rec_start as *const u8,
+            &[],
+            Some(I64),
+        ),
+        RtFn::RecPart => (
+            "yan_rt_rec_part",
+            yan_rt::replay::yan_rt_rec_part as *const u8,
+            &[I64],
+            Some(I64),
+        ),
+        RtFn::ReplayNew => (
+            "yan_rt_replay_new",
+            yan_rt::replay::yan_rt_replay_new as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::ReplayDiv => (
+            "yan_rt_replay_div",
+            yan_rt::replay::yan_rt_replay_div as *const u8,
+            &[I64],
+            Some(I64),
+        ),
+        RtFn::HookArg => (
+            "yan_rt_hook_arg",
+            yan_rt::replay::yan_rt_hook_arg as *const u8,
+            &[I64, I64],
+            None,
+        ),
+        RtFn::HookBegin => (
+            "yan_rt_hook_begin",
+            yan_rt::replay::yan_rt_hook_begin as *const u8,
+            &[I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::HookEnd => (
+            "yan_rt_hook_end",
+            yan_rt::replay::yan_rt_hook_end as *const u8,
+            &[I64, I64, I64, I64, I64, I64],
+            None,
+        ),
+        RtFn::HookEndF => (
+            "yan_rt_hook_end_f",
+            yan_rt::replay::yan_rt_hook_end_f as *const u8,
+            &[I64, I64, I64, F64],
+            None,
+        ),
+        RtFn::HookOut => (
+            "yan_rt_hook_out",
+            yan_rt::replay::yan_rt_hook_out as *const u8,
+            &[I64],
+            Some(I64),
+        ),
+        RtFn::HookOutF => (
+            "yan_rt_hook_out_f",
+            yan_rt::replay::yan_rt_hook_out_f as *const u8,
+            &[],
+            Some(F64),
+        ),
+        RtFn::HookRefuse => (
+            "yan_rt_hook_refuse",
+            yan_rt::replay::yan_rt_hook_refuse as *const u8,
+            &[I64, I64, I64],
+            None,
+        ),
+        RtFn::HookFill => (
+            "yan_rt_hook_fill",
+            yan_rt::replay::yan_rt_hook_fill as *const u8,
+            &[I64],
+            None,
+        ),
+        RtFn::CryptoFill => (
+            "yan_rt_crypto_fill",
+            yan_rt::crypto_rand::yan_rt_crypto_fill as *const u8,
+            &[I64],
+            None,
+        ),
+        RtFn::CryptoBytes => (
+            "yan_rt_crypto_bytes",
+            yan_rt::crypto_rand::yan_rt_crypto_bytes as *const u8,
+            &[I64],
+            Some(I64),
+        ),
+        RtFn::RandNextOp => (
+            "yan_rt_rand_next_op",
+            abi::yan_rt_rand_next_op as *const u8,
+            &[I64],
+            Some(I64),
+        ),
+        RtFn::FsFailedAt => (
+            "yan_rt_fs_failed_at",
+            fshandler::yan_rt_fs_failed_at as *const u8,
+            &[],
+            Some(I64),
+        ),
+        RtFn::FsOnly => (
+            "yan_rt_fs_only",
+            fshandler::yan_rt_fs_only as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::FsSub => (
+            "yan_rt_fs_sub",
+            fshandler::yan_rt_fs_sub as *const u8,
+            &[I64, I64],
+            Some(I64),
         ),
         RtFn::FsFake => (
             "yan_rt_fs_fake",
@@ -3650,7 +3807,7 @@ mod selftest {
     #[test]
     fn runs_sums_lists_inout_and_show() {
         let src = "module t\n\
-            sum S { A { pub x: i64 }, B { pub w: i64, pub h: bool }, C }\n\
+            sum S { A { x: i64 }, B { w: i64, h: bool }, C }\n\
             record P { pub s: S, pub t: Tuple(f64, Str) }\n\
             fn bump(inout n: i64, let by: i64) -> Unit {\n n = add_checked_i64(let n, let by)\n ret ()\n}\n\
             fn main() -> Unit {\n var xs: List[S] = std.list.new[S]()\n let a: S = A { x: 7 }\n\

@@ -350,7 +350,9 @@ pub fn expr(e: &Expr, min: u8) -> String {
         ExprKind::Name(n) => n.clone(),
         ExprKind::Lit(l) => lit(l),
         ExprKind::Hole => "...".into(),
-        ExprKind::Stage(_) => unreachable!("Yan Agent has no stage-0 expressions"),
+        ExprKind::Stage(_) | ExprKind::Reflect(..) => {
+            unreachable!("Yan Agent has no stage-0 expressions")
+        }
         ExprKind::Wild => "_".into(),
         ExprKind::FStr { template, pieces } => {
             let q = QUOTE.get();
@@ -837,8 +839,14 @@ impl Printer {
 
 fn field(f: &Field) -> String {
     match &f.default {
-        Some(e) => format!("{}: {} = {}", f.name, ty(&f.ty), expr(e, 0)),
-        None => format!("{}: {}", f.name, ty(&f.ty)),
+        Some(e) => format!(
+            "{}{}: {} = {}",
+            f.vis.prefix(),
+            f.name,
+            ty(&f.ty),
+            expr(e, 0)
+        ),
+        None => format!("{}{}: {}", f.vis.prefix(), f.name, ty(&f.ty)),
     }
 }
 

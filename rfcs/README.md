@@ -125,3 +125,11 @@ conformance case in the same PR set.
 | [0099](0099-with-tail-value.md) | The tail value of `with` and `unsafe` blocks, and diverging branches of a conditional | accepted | R1131, D2 pending |
 | [0100](0100-yan-x-and-toolchain.md) | `yan x` tool entry points and `yan toolchain` at M1 | accepted | R1140, R1141 |
 | [0101](0101-output-only-capability-marker.md) | The `@output_only` capability marker | accepted | pending |
+| [0102](0102-replay-live-capability-handles.md) | `replay(..., live:)` names capability handles | accepted | pending |
+| [0103](0103-field-visibility-and-reflected-access.md) | Field visibility and reflected field access | accepted | pending |
+| [0104](0104-attribute-functions-and-declinfo.md) | Attribute functions, `DeclInfo` and `Decl` | accepted | pending |
+| [0105](0105-module-reflection.md) | Module reflection: `info(module)`, `Module` and `ModuleInfo` | accepted | R1175 to R1177, R1187 |
+| [0106](0106-derived-bodies.md) | The `derived` body of a trait | accepted | pending |
+| [0107](0107-type-parameter-info.md) | `info` of a type parameter | accepted | pending |
+| [0108](0108-union-error-in-result-annotation.md) | A union error type in a `Result` annotation | accepted | pending |
+| [0109](0109-direct-call-of-fail-closure.md) | A direct call of a failing closure | accepted | pending |

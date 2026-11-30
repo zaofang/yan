@@ -7,10 +7,13 @@
 mod access;
 mod accuracy;
 mod affine;
+mod attrfn;
+mod blocks;
 mod bounds;
 mod calls;
 mod chan_names;
 mod cli;
+mod confusable;
 mod consttime;
 mod copy_out;
 mod cost;
@@ -20,7 +23,9 @@ mod config;
 mod coverage;
 mod csvwire;
 mod decorators;
+mod derived;
 mod desugar;
+mod exports;
 mod ffi;
 mod guard;
 mod jsonwire;
@@ -29,14 +34,17 @@ mod lower;
 pub mod marks;
 mod package;
 mod profile;
+mod reflect;
 mod reify;
 mod s0caps;
 mod session;
+mod spin;
 mod stage0;
 mod stdlib;
 mod tools;
 mod ty;
 mod tyapp;
+mod tybounds;
 mod typefn;
 mod wire;
 
@@ -50,6 +58,7 @@ use yan_surface::{Attach, Mark, Trivia, TriviaTable};
 
 pub use config::{Config, config};
 pub use desugar::{DepKind, DepName, Manifest, manifest};
+pub use exports::export_symbols;
 pub use package::{DepScope, PULLED, PackageEnv, referenced};
 pub use stdlib::{StdInfo, StdModule, install_std};
 pub use ty::Ty;
@@ -70,6 +79,8 @@ pub struct Options {
     /// The module is served by `yan mcp package`: its public functions carry tool schemas
     /// (RFC 0062).
     pub tools: bool,
+    /// The module belongs to a library package (W834).
+    pub library: bool,
 }
 
 /// A construct the elaborator does not lower yet, at the innermost statement or expression
@@ -115,6 +126,7 @@ pub fn unsupported_message(what: &str) -> String {
 }
 
 pub(crate) struct Field {
+    pub vis: j::Vis,
     pub name: String,
     pub ty: Ty,
     pub ty_span: Span,
@@ -144,6 +156,11 @@ fn check_wire_names(owner: &str, fs: &[Field], at: Span, cx: &mut Cx) {
 }
 
 impl Globals {
+    /// Whether capability trait `t`, std or declared here, is marked `@output_only` (7.6).
+    pub(crate) fn is_output_only(&self, t: &str) -> bool {
+        self.output_only.contains(t) || stdlib::STD.output_only.contains(t)
+    }
+
     /// A record's field types or a sum's variant payload types, for the auto traits (6.4).
     pub(crate) fn components(&self, name: &str) -> Option<Vec<yan_core::ast::Type>> {
         if let Some(fs) = self.records.get(name) {
@@ -270,6 +287,8 @@ pub(crate) struct Globals {
     pub sums: HashMap<String, Vec<(String, Vec<Field>)>>,
     /// The type parameters of each generic sum or record; its field types mention them as `Ty::Param`.
     pub type_params: HashMap<String, Vec<String>>,
+    /// The traits that bound each of those parameters, by position, for a type with a bound.
+    pub type_bounds: HashMap<String, Vec<Vec<String>>>,
     pub variant_of: HashMap<String, String>,
     /// Variant names declared by two or more sums: written bare they are ambiguous (E200), and
     /// Core names them by `[sum, variant]` paths (R799).
@@ -305,8 +324,12 @@ pub(crate) struct Globals {
     pub wires: HashSet<String>,
     /// `(trait, type)` for each `@derive` on a record or sum.
     pub derived: HashSet<(String, String)>,
+    /// The traits with a `derived` block (RFC 0106).
+    pub derived_blocks: HashSet<String>,
     /// Functions marked `@deprecated`, for W815.
     pub deprecated: HashSet<String>,
+    /// Capability traits marked `@output_only` (7.6, E316).
+    pub output_only: HashSet<String>,
     /// Functions marked `@reentrant` (9.6).
     pub reentrant: HashSet<String>,
     /// Functions marked `@remote`, which an off-node start may name (R407, E721).
@@ -347,6 +370,7 @@ pub(crate) struct Cx<'s> {
     pub release: bool,
     pub yn: bool,
     pub ffi: bool,
+    pub library: bool,
     pub untrusted: bool,
     /// The previews the package opts into (20.6).
     pub previews: Vec<String>,
@@ -360,6 +384,18 @@ pub(crate) struct Cx<'s> {
     /// Operations that depend on other tasks seen so far (E709), so a closure can tell whether its
     /// body used one (R1025).
     pub nondet_ops: usize,
+    /// What the package linker left for the attribute pass.
+    pub links: package::Linked,
+    /// The fields a reflecting `#for` unrolls over, by the span of its sequence (RFC 0103 D6).
+    /// A `derived` body is unrolled once per derive, so the derive is part of the key.
+    pub(crate) reflected:
+        std::collections::HashMap<(Span, Option<derived::Site>), Vec<reflect::Field>>,
+    /// The derives whose impl comes from a `derived` block (RFC 0106 D3).
+    pub(crate) derive_sites: HashSet<derived::Site>,
+    /// The one whose impl is being elaborated.
+    pub(crate) site: Option<derived::Site>,
+    /// Elaborating a std body, whose items are written in `std`, not in the package.
+    pub std: bool,
 }
 
 impl<'s> Cx<'s> {
@@ -491,11 +527,18 @@ impl Globals {
     }
 
     /// A type expression read as a stage-0 handle (10.4): a type, or a trait of the module.
+    /// Whether `f` gives a `Type` or `Decl`s, so it runs only at stage 0 (10.4, RFC 0104).
+    pub(crate) fn stage0_fn(&self, f: &str) -> bool {
+        self.fns.get(f).is_some_and(|s| {
+            s.ret == Ty::Type || s.ret == Ty::List(Box::new(Ty::Data("Decl".into())))
+        })
+    }
+
     pub(crate) fn handle(&self, t: &j::Type, cx: &mut Cx, span: Span) -> R<y::TArg> {
         if let j::Type::Named { path, args } = t
             && let [n] = path.as_slice()
             && args.is_empty()
-            && self.traits.contains_key(n)
+            && (self.traits.contains_key(n) || decorators::DERIVABLE.contains(&n.as_str()))
         {
             return Ok(y::TArg::Type(y::Type::Named(y::Named {
                 path: path.clone(),
@@ -709,10 +752,11 @@ pub fn elaborate_pkg(
     env: Option<&PackageEnv>,
 ) -> Result<(y::Module, TriviaTable, Vec<Diagnostic>), Unsupported> {
     let linked;
+    let mut links = package::Linked::default();
     let m = match env {
         Some(env) => {
             let mut c = m.clone();
-            package::link(&mut c, env).map_err(|e| Unsupported {
+            links = package::link(&mut c, env).map_err(|e| Unsupported {
                 what: e.what,
                 at: e.at,
                 code: e.code,
@@ -729,6 +773,7 @@ pub fn elaborate_pkg(
         release: opts.release,
         yn: opts.yn,
         ffi: opts.ffi,
+        library: opts.library,
         untrusted: opts.untrusted,
         previews: Vec::new(),
         diags: Vec::new(),
@@ -736,6 +781,11 @@ pub fn elaborate_pkg(
         lits: Vec::new(),
         origins: Vec::new(),
         nondet_ops: 0,
+        links,
+        reflected: Default::default(),
+        derive_sites: Default::default(),
+        site: None,
+        std: false,
     };
     let manifest = manifest.or_else(|| desugar::manifest(m));
     desugar::edition(m, &mut cx);
@@ -748,6 +798,10 @@ pub fn elaborate_pkg(
     let reified_broken = reify::expand(&mut m, &mut cx)?;
     let mut expanded = typefn::expand(&mut m, &mut cx)?;
     expanded.broken.extend(reified_broken);
+    attrfn::surface(&m, &mut cx);
+    attrfn::expand(&mut m, &mut cx)?;
+    derived::expand(&mut m, &mut cx);
+    reflect::expand(&m, &mut cx)?;
     if let Some(caps) = manifest.as_ref().and_then(|p| p.capabilities.as_ref()) {
         desugar::ceiling(&m, caps, &mut cx);
     }
@@ -786,6 +840,7 @@ pub fn elaborate_pkg(
     let std_sums = stdlib::sums(&mut g, m)?;
     let std_classes = stdlib::classes(&mut g, m)?;
     collect(&mut g, m, &mut cx)?;
+    tybounds::declared(&g, m, &mut cx);
     g.kernels = kernel::grids(&m.items, &kernel_consts);
     if m.items.iter().any(kernel::is_kernel) {
         g.records
@@ -895,6 +950,7 @@ pub fn elaborate_pkg(
         .collect();
     for it in &m.items {
         let start = cx.diags.len();
+        cx.site = derived::site(it, &cx);
         let checked = if kernel::is_kernel(it) {
             kernel::check(&g, it, &kernel_consts, &mut cx).and_then(|proved| {
                 if proved {
@@ -927,9 +983,11 @@ pub fn elaborate_pkg(
                     Some(code) => cx.err(code, at, it.kind.name(), u.what),
                     None => cx.err("E017", at, it.kind.name(), unsupported_message(&u.what)),
                 }
+                derived::resite(start, &mut cx);
                 continue;
             }
         };
+        derived::resite(start, &mut cx);
         if k.is_none() && matches!(it.kind, j::ItemKind::Lemma(_)) && !cx.yn {
             lemmas.push(lines_text(cx.src, it.span));
         }
@@ -997,6 +1055,10 @@ pub fn elaborate_pkg(
         }
     }
     profile::check(&m.items, profile.as_deref(), &mut cx);
+    exports::duplicates(&m.items, &mut cx);
+    exports::library_error(&m.items, &mut cx);
+    confusable::check(&m.items, &mut cx);
+    spin::check(&m.items, &mut cx);
     items.extend(stdlib::lower(&g, &std_fns)?);
     items.extend(g.generated.take());
     for it in &m.items {
@@ -1085,14 +1147,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     }
                     g.sums.insert(t.name.clone(), Vec::new());
                     if !t.tparams.is_empty() {
-                        let ps = t.tparams.iter().map(|p| match p {
-                            j::TParam::Type { name, bounds } if bounds.is_empty() => {
-                                Ok(name.clone())
-                            }
-                            _ => unsupported("bounds and value parameters on a generic sum"),
-                        });
-                        let ps = ps.collect::<Result<_, _>>().map_err(|u| u.at(it.span))?;
-                        g.type_params.insert(t.name.clone(), ps);
+                        let ps = tparams(&t.tparams, "value parameters on a generic sum")
+                            .map_err(|u| u.at(it.span))?;
+                        g.declare_tparams(&t.name, ps);
                     }
                 }
                 j::TypeRhs::Alias(ts) => {
@@ -1105,12 +1162,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             j::ItemKind::Record(c) => {
                 g.records.insert(c.name.clone(), Vec::new());
                 if !c.tparams.is_empty() {
-                    let ps = c.tparams.iter().map(|p| match p {
-                        j::TParam::Type { name, bounds } if bounds.is_empty() => Ok(name.clone()),
-                        _ => unsupported("bounds and value parameters on a generic class"),
-                    });
-                    let ps = ps.collect::<Result<_, _>>().map_err(|u| u.at(it.span))?;
-                    g.type_params.insert(c.name.clone(), ps);
+                    let ps = tparams(&c.tparams, "value parameters on a generic class")
+                        .map_err(|u| u.at(it.span))?;
+                    g.declare_tparams(&c.name, ps);
                 }
                 let c_layout = |d: &j::Decorator| {
                     d.path == ["layout"]
@@ -1157,6 +1211,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
         fs.iter()
             .map(|f| {
                 Ok(Field {
+                    vis: f.vis,
                     name: f.name.clone(),
                     ty: g.ty(&f.ty, cx, at)?,
                     ty_span: f.ty_span,
@@ -1386,6 +1441,12 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     ms.push((f.name.clone(), sig(g, f, cx)?));
                 }
                 g.scope.borrow_mut().clear();
+                if it.decorators.iter().any(|d| d.path == ["output_only"]) {
+                    g.output_only.insert(t.name.clone());
+                }
+                if t.derived.is_some() {
+                    g.derived_blocks.insert(t.name.clone());
+                }
                 g.traits.insert(t.name.clone(), ms);
             }
             _ => {}
@@ -1482,11 +1543,12 @@ fn impl_trait(i: &j::Impl) -> Option<String> {
     }
 }
 
-pub(crate) fn sig(g: &Globals, f: &j::FuncDef, cx: &mut Cx) -> R<Sig> {
-    let mut tparams = Vec::new();
-    for t in &f.tparams {
+/// Type parameters with the traits that bound each; `value` names the refused value parameter.
+fn tparams(ps: &[j::TParam], value: &str) -> R<Vec<(String, Vec<String>)>> {
+    let mut out = Vec::new();
+    for t in ps {
         let j::TParam::Type { name, bounds } = t else {
-            return unsupported("value type parameters");
+            return unsupported(value);
         };
         let mut bs = Vec::new();
         for b in bounds {
@@ -1497,8 +1559,13 @@ pub(crate) fn sig(g: &Globals, f: &j::FuncDef, cx: &mut Cx) -> R<Sig> {
                 _ => return unsupported("generic or `Nat` bounds"),
             }
         }
-        tparams.push((name.clone(), bs));
+        out.push((name.clone(), bs));
     }
+    Ok(out)
+}
+
+pub(crate) fn sig(g: &Globals, f: &j::FuncDef, cx: &mut Cx) -> R<Sig> {
+    let tparams = tparams(&f.tparams, "value type parameters")?;
     let outer = g.scope.borrow().len();
     g.scope
         .borrow_mut()
@@ -1752,7 +1819,7 @@ fn core_fields(fs: &[Field]) -> R<Vec<y::Field>> {
         .map(|f| {
             Ok(y::Field {
                 attrs: f.attrs.clone(),
-                vis: j::Vis::Pub,
+                vis: f.vis,
                 name: f.name.clone(),
                 ty: f.ty.core(),
                 default: f.default.as_ref().map(const_val).transpose()?,
@@ -1766,11 +1833,16 @@ fn core_tparams(g: &Globals, name: &str) -> Vec<y::TParam> {
         .get(name)
         .into_iter()
         .flatten()
-        .map(|n| y::TParam {
+        .enumerate()
+        .map(|(k, n)| y::TParam {
             comptime: false,
             name: n.clone(),
             kind: y::Kind::Type,
-            bounds: Vec::new(),
+            bounds: g
+                .type_bounds
+                .get(name)
+                .map(|bs| bs[k].iter().map(|b| vec![b.clone()]).collect())
+                .unwrap_or_default(),
         })
         .collect()
 }
@@ -1950,6 +2022,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             };
             let outer = cx.ffi;
             cx.ffi |= f.unsafe_at.is_some();
+            tybounds::signature(g, sig, f, cx);
             let def = lower::function(g, f, sig, it.vis.is_pub(), cx);
             cx.ffi = outer;
             let def = def?;
@@ -1992,6 +2065,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             let mut fns = Vec::new();
             for f in &i.fns {
                 let s = &g.methods[&(key.clone(), f.name.clone())];
+                tybounds::signature(g, s, f, cx);
                 fns.push(lower::function(g, f, s, false, cx));
             }
             let mut assoc = Vec::new();
@@ -2020,6 +2094,8 @@ mod auto_traits_selftest;
 #[cfg(test)]
 mod supervisor_selftest;
 
+#[cfg(test)]
+mod lints_selftest;
 #[cfg(test)]
 mod selftest;
 

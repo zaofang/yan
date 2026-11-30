@@ -21,7 +21,7 @@ const CWD: usize = 4;
 const INPUT: usize = 5;
 const UNCONFINED: usize = 6;
 
-fn command(program: Value, args: Value) -> Value {
+pub(super) fn command(program: Value, args: Value) -> Value {
     Value::Data {
         name: COMMAND.into(),
         fields: vec![

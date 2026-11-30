@@ -1,0 +1,33 @@
+# spec: 4.6
+# note: a failing closure passed to a function that has its own `fail` type: both failures reach the caller, whose `fail` type admits them (#2032)
+# stdout:
+# ok 4
+# Bad(code=-2)
+# Worse(why='big')
+
+class Bad:
+    code: int
+
+class Worse:
+    why: str
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def apply(f: Callable[[int], int], x: int) -> int fail Worse:
+    if x > 100:
+        fail Worse(why="big")
+    return f(x)
+
+def go(x: int) -> int fail Bad | Worse:
+    return apply(lambda v: check(v)?, x)?
+
+def text(x: int) -> str fail Bad | Worse:
+    v = go(x)?
+    return f"ok {v}"
+
+pub def main() uses io:
+    for x in [4, -2, 200]:
+        io.print(text(x) else e -> f"{e}")

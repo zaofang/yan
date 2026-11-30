@@ -1,6 +1,6 @@
 pkg class Rect:
-    w: int
-    h: int
+    pkg w: int
+    pkg h: int
 
 pkg type Shape = Square(side: int) | Wide(rect: Rect)
 

@@ -9,7 +9,7 @@ pub type Name = String;
 pub type Path = Vec<Name>;
 
 /// Who may name an item: its module, its package, or dependents too (RFC 0084 D3).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Vis {
     #[default]
     Private,
@@ -181,7 +181,8 @@ pub struct Trait {
     pub tparams: Vec<TParam>,
     pub assoc: Vec<Name>,
     pub sigs: Vec<FnDef>,
-    pub derived: Option<Block>,
+    /// The `derived` block (10.4, RFC 0106): method definitions in impl form.
+    pub derived: Option<Vec<FnDef>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

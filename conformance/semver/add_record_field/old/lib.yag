@@ -1,2 +1,2 @@
 pub class Point:
-    x: int
+    pub x: int

@@ -304,14 +304,23 @@ p_item_fn(pl: Pools, n: int, kw: str, args: List[TArg], def: int) -> str uses no
   let f = pl.fns[def]
   p_function(pl, n, f, keyword: kw, brackets: p_tparams(f.tparams))
 
-p_trait(pl: Pools, n: int, v: str, pth: List[str], tps: List[TParam], assoc: List[str], sigs: List[int], derived: Option[int]) -> str uses none =
+p_trait(pl: Pools, n: int, v: str, pth: List[str], tps: List[TParam], assoc: List[str], sigs: List[int], derived: Option[List[int]]) -> str uses none =
   var out = p_line(n, p_vis(v) + "trait " + p_path(pth) + p_tparams(tps) + " {")
   for a in assoc
     out = out + p_line(n + 1, "type " + a)
   for s in sigs
     let f = pl.fns[s]
     out = out + p_function(pl, n: n + 1, f: f, keyword: "fn", brackets: p_tparams(f.tparams))
-  out = out + opt(derived, (b) -> p_block(pl, n: n + 1, head: "derived ", id: b))
+  out = out + opt(derived, (fns) -> p_derived(pl, n: n + 1, fns: fns))
+  out + p_line(n, "}")
+
+p_derived(pl: Pools, n: int, fns: List[int]) -> str uses none =
+  if len(fns) == 0
+    return p_line(n, "derived {}")
+  var out = p_line(n, "derived {")
+  for s in fns
+    let f = pl.fns[s]
+    out = out + p_function(pl, n: n + 1, f: f, keyword: "fn", brackets: p_tparams(f.tparams))
   out + p_line(n, "}")
 
 p_impl(pl: Pools, n: int, is_unsafe: bool, tr: Named, for_ty: int, assoc: List[AssocTy], fns: List[int]) -> str uses none =

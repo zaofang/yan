@@ -6,17 +6,17 @@ pub type ProcReason = NotFound() | PermissionDenied() | OsError() | Unconfined()
 @since("1.0")
 pub class ProcError:
     """A child that could not start or be read; `show` prints `<program>: <reason>`."""
-    program: str
-    reason: ProcReason
-    message: str
+    pub program: str
+    pub reason: ProcReason
+    pub message: str
 
 @since("1.0")
 pub class Output:
     """A finished child: `code` is `None` when a signal ended it."""
-    code: int | None
-    signal: int | None
-    stdout: bytes
-    stderr: bytes
+    pub code: int | None
+    pub signal: int | None
+    pub stdout: bytes
+    pub stderr: bytes
 
 @intrinsic
 @since("1.0")

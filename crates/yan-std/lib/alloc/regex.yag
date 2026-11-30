@@ -3,22 +3,22 @@
 @since("1.0")
 pub class RegexError:
     """A pattern that was rejected and why."""
-    pattern: str
-    reason: str
+    pub pattern: str
+    pub reason: str
 
 @since("1.0")
 pub class Regex:
     """A compiled pattern."""
-    pattern: str
+    pub pattern: str
 
 @since("1.0")
 pub class Match:
     """One match: its text, char offsets and groups (group 0 is the whole match)."""
-    whole: str
-    begin: int
-    finish: int
-    groups: list[str | None]
-    names: dict[str, int]
+    pub whole: str
+    pub begin: int
+    pub finish: int
+    pub groups: list[str | None]
+    pub names: dict[str, int]
 
 @intrinsic
 @since("1.0")

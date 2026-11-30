@@ -1,0 +1,61 @@
+-- spec: 17.3
+-- rows: R1178
+-- note: bounds of a parameter of a generic record or sum are in ParamInfo.bounds, in written order (#2023 item 19)
+-- stdout:
+-- T 0 | U 2 Named Sized
+-- T 1 Named
+-- 3
+
+@attribute
+shaped(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("shape_" + d.name.lower(), shape(ty))]
+    _ -> []
+
+shape(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) -> "\(describe(info.params[0])) | \(describe(info.params[1]))"
+    Sum(info:) -> describe(info.params[0])
+    _ -> "other"
+
+describe(p: Type) -> str =
+  match meta.info(p)
+    Param(info:) -> bounds(info)
+    _ -> "other"
+
+bounds(p: ParamInfo) -> str =
+  match p.bounds.len()
+    0 -> "\(p.name) 0"
+    1 -> "\(p.name) 1 \(name(p.bounds[0]))"
+    _ -> "\(p.name) 2 \(name(p.bounds[0])) \(name(p.bounds[1]))"
+
+name(t: Type) -> str =
+  match meta.info(t)
+    Trait(info:) -> info.name
+    _ -> "other"
+
+trait Named
+  name_of(self) -> str
+
+trait Sized
+  size(self) -> int
+
+type P = { v: int }
+
+impl Named for P
+  name_of(self) -> str = "p"
+
+impl Sized for P
+  size(self) -> int = 3
+
+@shaped
+type Pair[T, U: Named + Sized] = { a: T, b: U }
+
+@shaped
+type Tree[T: Named] = Leaf() | Node(v: T)
+
+main() uses io =
+  io.print(shape_pair)
+  io.print(shape_tree)
+  let p = Pair(a: 1, b: P(v: 1))
+  io.print(p.b.size())

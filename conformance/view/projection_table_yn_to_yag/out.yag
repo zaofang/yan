@@ -1,0 +1,27 @@
+class Pt:
+    x: int
+    y: int
+
+type Shape = Circle(r: int) | Square(s: int)
+
+def bump(var p: list[int]) -> int:
+    p.append(1)
+    return len(p)
+
+def eat(take p: list[int]) -> int:
+    return len(p)
+
+def parse(s: str) -> int fail str:
+    return s.char_count()
+
+pub def main() uses io:
+    xs = [1, 2]
+    ys = [3]
+    n = bump(&xs)
+    m = eat(ys)
+    while True:
+        break
+    io.print(f"{n} {m} {n}")
+    t: Pt = Pt(x=1, y=2)
+    g = lambda p: p.x
+    io.print(f"{g(t)}")

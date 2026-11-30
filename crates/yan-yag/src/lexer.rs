@@ -63,14 +63,14 @@ pub struct Rename {
     pub auto: bool,
 }
 
-const OPS: [&str; 49] = [
+pub(crate) const OPS: [&str; 49] = [
     "**=", "//=", "<<=", ">>=", "...", "->", "**", "//", "<<", ">>", "<=", ">=", "==", "!=", "+=",
     "-=", "*=", "/=", "%=", "&=", "|=", "^=", "@@", "+", "-", "*", "/", "%", "@", "&", "|", "^",
     "~", "<", ">", "=", ".", ",", ":", "(", ")", "[", "]", "{", "}", "?", "!", ";", "\\",
 ];
 
 /// Bidirectional controls, zero-width characters and tag characters (13.1, E105).
-fn forbidden(c: char) -> bool {
+pub(crate) fn forbidden(c: char) -> bool {
     matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200B}'..='\u{200F}' | '\u{2060}' | '\u{FEFF}')
         || ('\u{E0000}'..='\u{E007F}').contains(&c)
 }
@@ -87,6 +87,114 @@ struct Lexer<'a> {
     at_line_start: bool,
     fresh_line: bool,
     comments: Vec<(usize, usize)>,
+    /// What stands in for the previous token when `toks` is empty.
+    after_newline: bool,
+    marks: Option<Vec<Mark>>,
+    open_str: Option<OpenStr>,
+    open_width: Option<u32>,
+    last_end: usize,
+    loose: bool,
+}
+
+/// Lexer state at a token boundary: enough to lex the rest of a source on its own.
+#[derive(Clone, Debug)]
+pub struct Resume {
+    indents: Vec<u32>,
+    brackets: Vec<(u8, Span)>,
+    at_line_start: bool,
+    after_newline: bool,
+}
+
+impl Default for Resume {
+    fn default() -> Resume {
+        Resume {
+            indents: vec![0],
+            brackets: Vec::new(),
+            at_line_start: true,
+            after_newline: true,
+        }
+    }
+}
+
+/// Where a step that produced tokens began.
+pub struct Mark {
+    pub at: usize,
+    /// Tokens produced before it.
+    pub tokens: usize,
+    pub resume: Resume,
+}
+
+/// A string literal the input ends inside.
+pub struct OpenStr {
+    pub start: usize,
+    pub prefix: String,
+    pub quote: char,
+    pub triple: bool,
+}
+
+/// How a source prefix ends.
+pub enum Tail {
+    /// At the start of a logical line, after this much indentation.
+    Line(u32),
+    Comment,
+    Str(OpenStr),
+    /// The last token touches the end, so more input may extend it.
+    Token,
+    Gap,
+}
+
+/// The tokens of a source prefix, with no closing NEWLINE or DEDENT.
+pub struct Prefix {
+    pub tokens: Vec<Token>,
+    pub marks: Vec<Mark>,
+    pub error: bool,
+    pub tail: Tail,
+    pub indents: Vec<u32>,
+    /// Open brackets.
+    pub depth: usize,
+    pub after_newline: bool,
+    /// A tab, a carriage return, or an indent step other than four spaces.
+    pub loose: bool,
+}
+
+/// Lexes a prefix of a source from a token boundary. A string still open at the end is the tail,
+/// not an error.
+pub fn lex_prefix(src: &str, from: &Resume, marks: bool) -> Prefix {
+    let mut lx = Lexer::new(src);
+    lx.indents.clone_from(&from.indents);
+    lx.brackets.clone_from(&from.brackets);
+    lx.at_line_start = from.at_line_start;
+    lx.after_newline = from.after_newline;
+    lx.marks = marks.then(Vec::new);
+    let _ = lx.scan();
+    let mut marks = lx.marks.take().unwrap_or_default();
+    if marks.last().is_some_and(|m| m.tokens == lx.toks.len()) {
+        marks.pop();
+    }
+    let errors = lx.issues.iter().filter(|i| i.severity == Severity::Error);
+    let error = errors.count() > usize::from(lx.open_str.is_some());
+    let after_newline = lx.after_newline();
+    let tail = if let Some(s) = lx.open_str.take() {
+        Tail::Str(s)
+    } else if lx.comments.last().is_some_and(|c| c.1 == src.len()) {
+        Tail::Comment
+    } else if let Some(w) = lx.open_width {
+        Tail::Line(w)
+    } else if lx.last_end == src.len() {
+        Tail::Token
+    } else {
+        Tail::Gap
+    };
+    Prefix {
+        tokens: lx.toks,
+        marks,
+        error,
+        tail,
+        depth: lx.brackets.len(),
+        indents: lx.indents,
+        after_newline,
+        loose: lx.loose,
+    }
 }
 
 pub struct Lexed {
@@ -99,19 +207,7 @@ pub struct Lexed {
 }
 
 pub fn lex(src: &str) -> Lexed {
-    let mut lx = Lexer {
-        src,
-        i: 0,
-        line: 1,
-        line_start: 0,
-        toks: Vec::new(),
-        issues: Vec::new(),
-        brackets: Vec::new(),
-        indents: vec![0],
-        at_line_start: true,
-        fresh_line: true,
-        comments: Vec::new(),
-    };
+    let mut lx = Lexer::new(src);
     let fatal = lx.run().is_err();
     let at = lx.here();
     if !fatal {
@@ -132,7 +228,52 @@ pub fn lex(src: &str) -> Lexed {
     }
 }
 
-impl Lexer<'_> {
+impl<'a> Lexer<'a> {
+    fn new(src: &'a str) -> Lexer<'a> {
+        Lexer {
+            src,
+            i: 0,
+            line: 1,
+            line_start: 0,
+            toks: Vec::new(),
+            issues: Vec::new(),
+            brackets: Vec::new(),
+            indents: vec![0],
+            at_line_start: true,
+            fresh_line: true,
+            comments: Vec::new(),
+            after_newline: true,
+            marks: None,
+            open_str: None,
+            open_width: None,
+            last_end: usize::MAX,
+            loose: false,
+        }
+    }
+
+    fn after_newline(&self) -> bool {
+        match self.toks.last() {
+            Some(t) => t.tok == Tok::Newline,
+            None => self.after_newline,
+        }
+    }
+
+    /// Records where this step begins, replacing the mark of a step that produced no token.
+    fn mark(&mut self) {
+        let resume = Resume {
+            indents: self.indents.clone(),
+            brackets: self.brackets.clone(),
+            at_line_start: self.at_line_start,
+            after_newline: self.after_newline(),
+        };
+        let (at, tokens) = (self.i, self.toks.len());
+        let Some(marks) = &mut self.marks else { return };
+        if marks.last().is_some_and(|m| m.tokens == tokens) {
+            marks.pop();
+        }
+        marks.push(Mark { at, tokens, resume });
+    }
+
     fn col(&self, at: usize) -> u32 {
         (at - self.line_start) as u32 + 1
     }
@@ -180,6 +321,7 @@ impl Lexer<'_> {
             span,
             line_start,
         });
+        self.last_end = self.i;
     }
 
     fn peek(&self) -> Option<char> {
@@ -198,7 +340,19 @@ impl Lexer<'_> {
     }
 
     fn run(&mut self) -> Result<(), ()> {
+        self.scan()?;
+        if let Some((_, sp)) = self.brackets.first().copied() {
+            self.issue("E102", Severity::Error, sp, "this bracket is never closed");
+            return Err(());
+        }
+        Ok(())
+    }
+
+    fn scan(&mut self) -> Result<(), ()> {
         loop {
+            if self.marks.is_some() {
+                self.mark();
+            }
             if self.at_line_start && self.brackets.is_empty() {
                 self.layout();
                 self.at_line_start = false;
@@ -207,11 +361,12 @@ impl Lexer<'_> {
             let start = self.i;
             let (line, ls) = (self.line, self.line_start);
             match c {
-                ' ' | '\t' | '\r' => self.i += 1,
+                ' ' | '\t' | '\r' => {
+                    self.loose |= c != ' ';
+                    self.i += 1;
+                }
                 '\n' => {
-                    if self.brackets.is_empty()
-                        && !matches!(self.toks.last().map(|t| &t.tok), None | Some(Tok::Newline))
-                    {
+                    if self.brackets.is_empty() && !self.after_newline() {
                         let at = self.here();
                         self.toks.push(Token {
                             tok: Tok::Newline,
@@ -311,10 +466,6 @@ impl Lexer<'_> {
                 }
             }
         }
-        if let Some((_, sp)) = self.brackets.first().copied() {
-            self.issue("E102", Severity::Error, sp, "this bracket is never closed");
-            return Err(());
-        }
         Ok(())
     }
 
@@ -326,7 +477,10 @@ impl Lexer<'_> {
             while let Some(c) = self.src[j..].chars().next() {
                 match c {
                     ' ' => width += 1,
-                    '\t' => width = (width / 8 + 1) * 8,
+                    '\t' => {
+                        self.loose = true;
+                        width = (width / 8 + 1) * 8;
+                    }
                     _ => break,
                 }
                 j += 1;
@@ -334,6 +488,7 @@ impl Lexer<'_> {
             match self.src[j..].chars().next() {
                 None => {
                     self.i = j;
+                    self.open_width = Some(width);
                     return;
                 }
                 Some('\n') | Some('\r') => {
@@ -357,6 +512,7 @@ impl Lexer<'_> {
                     let at = self.here();
                     let top = *self.indents.last().expect("indent stack is never empty");
                     if width > top {
+                        self.loose |= width != top + 4;
                         self.indents.push(width);
                         self.toks.push(Token {
                             tok: Tok::Indent,
@@ -480,7 +636,15 @@ impl Lexer<'_> {
         let (body_line, body_ls) = (self.line, self.line_start);
         loop {
             match self.peek() {
-                None => return self.unclosed(start, line, ls),
+                None => {
+                    self.open_str = Some(OpenStr {
+                        start,
+                        prefix: prefix.to_owned(),
+                        quote,
+                        triple,
+                    });
+                    return self.unclosed(start, line, ls);
+                }
                 Some('\n') if !triple => return self.unclosed(start, line, ls),
                 Some('\n') => self.newline(),
                 Some('\\') => {

@@ -1,0 +1,25 @@
+-- spec: 7.6
+-- rows: R305
+-- note: a divergence inside a par concurrent task names that task's path and its own index
+-- stdout:
+-- diverged at 0 in task '1'
+
+replayed(t: Trace) -> int fail ReplayDiverged uses nondet =
+  with metrics = replay(t)
+    with sched = sequential()
+      par concurrent
+        metrics.counter("a", 1)
+        metrics.counter("b", 3)
+  1
+
+main() uses io, metrics, nondet =
+  with metrics = discard_metrics()
+    r = record()
+    with sched = sequential()
+      par concurrent
+        metrics.counter("a", 1)
+        metrics.counter("b", 2)
+    t = trace(r)
+    match try replayed(t)
+      Ok(_) -> io.print("ok")
+      Err(e) -> io.print("diverged at \(e.index) in task '\(e.task)'")

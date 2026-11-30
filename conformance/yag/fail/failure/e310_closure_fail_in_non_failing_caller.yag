@@ -1,0 +1,17 @@
+# spec: 4.6
+# expect: E310 at 17:28
+# note: the closure's failure is the caller's, and `go` declares none
+
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def apply(f: Callable[[int], int], x: int) -> int:
+    return f(x)
+
+def go(x: int) -> int:
+    return apply(lambda v: check(v)?, x)

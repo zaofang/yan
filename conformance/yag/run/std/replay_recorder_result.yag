@@ -1,0 +1,19 @@
+# spec: 7.6
+# rows: R305
+# note: an entry holds the operation's result, so two draws of a seeded stream differ and the entry's digest ignores the handler
+# stdout:
+# 3
+# True
+# True
+
+pub def main() uses io:
+    with rand = seeded(0):
+        r = record()
+        a = rand.next_u64()
+        b = rand.next_u64()
+        c = rand.next_u64()
+        t = trace(r)
+        es = t.entries
+        io.print(f"{len(es)}")
+        io.print(f"{es[0].result != es[1].result}")
+        io.print(f"{es[0].args == es[2].args and a != b and b != c}")
