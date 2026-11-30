@@ -1,4 +1,5 @@
 import YanCore.Sem
+import YanCore.Typing
 
 /-! The reference semantics of Yan-K (formal core, phase 2, T2).
 
@@ -27,7 +28,7 @@ section
 variable (p : Prog) (ρ : String → String)
 
 /-- A bare name that is a nullary variant stays itself; any other name becomes its location. -/
-def rn (x : String) : String := if p.shapes[x]? == some [] then x else ρ x
+def rn (x : String) : String := if p.nul x then x else ρ x
 
 def Atom.ren : Atom → Atom
   | .var x => .var (rn p ρ x)
@@ -114,9 +115,7 @@ def targets (c : Call) (f : Fn) : List (Option String) :=
 
 /-- Frame `n` of `f` with `inout` locations `tgt`: each name to its location. -/
 def frameRen (f : Fn) (tgt : List (Option String)) (n : Nat) (x : String) : String :=
-  match ((f.params.map (·.name)).zip tgt).find? (fun (q, t) => q == x && t.isSome) with
-  | some (_, some k) => k
-  | _ => key n x
+  (((f.params.map (·.name)).zip tgt).lookup x).join.getD (key n x)
 
 /-- The store a call starts from: a new frame number, and a location of the frame's own for each
 parameter that is not `inout`, holding its argument. -/

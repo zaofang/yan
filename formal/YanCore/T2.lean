@@ -1150,4 +1150,68 @@ theorem wb_rel (hp : Good p) (h : Rel p ρ st G) {args : List Arg} (hargs : args
   · obtain ⟨x, hx, e⟩ := mem_tgt hm
     exact hr x (inoutVar_clean hargs hx) e.symm
 
+theorem outs_wb {g : Arg → Option String} : ∀ {args : List Arg} {outs : List (Option Value)},
+    All2 (fun o (t : Option String) => ∀ k, t = some k → ∃ w, o = some w ∧ G.env[k]? = some w) outs
+      (args.map g) →
+    All2 (fun a o => ∀ k, g a = some k → ∃ w, o = some w ∧ G.env[k]? = some w) args outs
+  | [], [], _ => trivial
+  | _ :: _, _ :: _, ⟨h1, h2⟩ => ⟨h1, outs_wb h2⟩
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem failOuts_wb : ∀ {args : List Arg} {ps : List Param} {outs : List Value},
+    All2 (fun a q => a.convOk q = true) args ps →
+    All2 (fun o (t : Option String) => ∀ k, t = some k → G.env[k]? = some o) outs
+      (args.map fun a => a.inoutVar?.map ρ) →
+    All2 (fun a o => ∀ x, a.inoutVar? = some x → ∃ w, o = some w ∧ G.env[ρ x]? = some w) args
+      ((ps.zip outs).map fun (q, o) => if q.conv == .inout then some o else none)
+  | [], [], [], _, _ => trivial
+  | a :: args, q :: ps, o :: outs, ⟨c1, c2⟩, ⟨h1, h2⟩ => by
+    refine ⟨fun x hx => ?_, failOuts_wb c2 h2⟩
+    rw [inoutVar_eq hx] at c1
+    simp only [Arg.convOk, beq_iff_eq] at c1
+    simp only [← c1, beq_self_eq_true, ↓reduceIte, Option.some.injEq, exists_eq_left']
+    exact h1 _ (by simp [hx])
+  | [], [], _ :: _, _, h | _ :: _, _ :: _, [], _, h => h.elim
+  | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => h.elim
+
+/-- The caller's side of a call to a function of the program: given callee runs that end the
+same way, the write-back keeps the caller's frame related. -/
+theorem call_sim (hp : Good p) (h : Rel p ρ st G) {c : Call} (hc : c.clean p = true)
+    (hf : p.fns[c.callee]? = some f)
+    (hr : CallRel st.env (c.args.map fun a => a.inoutVar?.map ρ) G r r') :
+    Sim p ρ G (r.catchThen (failHandler c f) (callRet c)) r' := by
+  simp only [Call.clean, Bool.and_eq_true, hf, beq_iff_eq] at hc
+  obtain ⟨⟨hargs, hex⟩, hlen, hconv⟩ := hc
+  have hnd : (c.args.filterMap Arg.inoutVar?).Nodup := by
+    simp only [exclusiveArgs, Bool.and_eq_true, decide_eq_true_eq] at hex; exact hex.1
+  cases r with
+  | ok a s =>
+    obtain ⟨v, outs⟩ := a
+    cases r' with
+    | err => exact hr.elim
+    | ok v' G' =>
+      obtain ⟨rfl, hs, ho, hout, hstep⟩ := hr
+      have hw : All2 (fun a o => ∀ x, a.inoutVar? = some x → ∃ w, o = some w ∧ G'.env[ρ x]? = some w)
+          c.args outs := All2.imp (fun a o hh x hx => hh (ρ x) (by simp [hx])) (outs_wb hout)
+      obtain ⟨hrel, hm⟩ := wb_rel hp h hargs hnd hstep hw s hs ho
+      simp only [Res.catchThen, callRet, bind_apply, writeBack_eq, pure_apply]
+      exact Sim.ok hrel hm
+  | err e s =>
+    cases r' with
+    | ok => exact hr.elim
+    | err e' G' =>
+      obtain ⟨ho, hr⟩ := hr
+      cases hw : e.weak
+      · rw [if_neg (by simp [hw])] at hr
+        obtain ⟨v, outs, rfl, rfl, hs, hout, hstep⟩ := hr
+        have hw := failOuts_wb (All2.of_zip (f := Arg.convOk) hlen hconv) hout
+        obtain ⟨hrel, hm⟩ := wb_rel hp h hargs hnd hstep hw s hs ho
+        simp only [Res.catchThen, failV, failHandler, bind_apply, writeBack_eq, throw_apply, Res.andThen]
+        exact Sim.strongErr hrel hm rfl
+      · rw [if_pos hw] at hr
+        have : failHandler c f e s = .err e s := by
+          cases e <;> simp_all [Sig.weak, failHandler]
+        simp only [Res.catchThen, this, Res.andThen]
+        exact Sim.weakErr hw hr ho
+
 end YanCore.Ref
