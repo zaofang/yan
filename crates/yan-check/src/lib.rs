@@ -377,6 +377,8 @@ struct Globals<'m> {
     ctors: own::Ctors,
     /// Trait methods and extern functions: callable, but their types are not tracked yet.
     other_fns: HashSet<String>,
+    /// The module's traits, by name.
+    traits: HashMap<String, &'m Trait>,
     decls: HashMap<String, yan_core::facts::Decl>,
 }
 
@@ -400,6 +402,7 @@ impl<'m> Globals<'m> {
             obs: own::Observable::new(m),
             ctors: own::ctors(&m.items),
             other_fns: HashSet::new(),
+            traits: HashMap::new(),
             decls: yan_core::facts::decls(&m.items),
         };
         for it in yan_core::prelude::items().iter().chain(&m.items) {
@@ -436,7 +439,10 @@ impl<'m> Globals<'m> {
                     g.sums
                         .insert(name, s.variants.iter().map(|v| v.name.clone()).collect());
                 }
-                ItemKind::Trait(t) => g.other_fns.extend(t.sigs.iter().map(|f| f.path.join("."))),
+                ItemKind::Trait(t) => {
+                    g.other_fns.extend(t.sigs.iter().map(|f| f.path.join(".")));
+                    g.traits.insert(t.path.join("."), t);
+                }
                 ItemKind::Impl(i) => {
                     let ty = type_text(&i.for_ty);
                     g.other_fns.extend(i.fns.iter().flat_map(|f| {
@@ -1254,6 +1260,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let closure_traits = self.closure_traits(rhs);
                 let got = self.rhs(rhs, *rhs_span);
                 self.compatible(ty, got, *rhs_span);
+                if matches!(rhs, Rhs::Dyn { .. }) {
+                    self.dyn_target(ty, *rhs_span);
+                }
                 self.consume(&s.kind, s.span);
                 match (rhs, pat) {
                     (Rhs::Proj(p), Pat::Bind(n)) if !own::is_copy(ty) => {
@@ -1564,6 +1573,30 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     /// E201 when `got` is known and cannot have the declared type.
+    /// `dyn move p` boxes into a `dyn Trait` the `let` declares, of an object-safe trait
+    /// (R1004, R1005).
+    fn dyn_target(&mut self, decl: &Type, at: Span) {
+        let Type::Dyn(n) = decl else {
+            let d = type_text(decl);
+            self.err(
+                "E201",
+                at,
+                format!("`dyn` boxes a value as a `dyn` type, not as `{d}`"),
+            );
+            return;
+        };
+        let traits = &self.g.traits;
+        if let Some(t) = traits.get(&n.path.join("."))
+            && let Some(why) = yan_core::object_safety::violation(t, &|s| traits.get(s).copied())
+        {
+            self.err(
+                "E333",
+                at,
+                format!("`{}` is not object-safe: {why}", type_text(decl)),
+            );
+        }
+    }
+
     fn compatible(&mut self, decl: &Type, got: Option<String>, at: Span) {
         let (Type::Named(_), Some(got)) = (decl, got) else {
             return;
@@ -1773,6 +1806,11 @@ impl<'g, 'm> Cx<'g, 'm> {
             Rhs::Move(p) => {
                 let t = self.place(p, How::Move);
                 t.as_ref().map(type_text)
+            }
+            // The `let` declares the `dyn` type (R1004); `dyn_target` checks it.
+            Rhs::Dyn { copy, place } => {
+                self.place(place, if *copy { How::Read } else { How::Move });
+                None
             }
             Rhs::Closure(c) => {
                 for (cv, n, sp) in &c.captures {
@@ -2137,6 +2175,22 @@ mod selftest {
             .into_iter()
             .map(|d| (d.code, d.span.line, d.span.col))
             .collect()
+    }
+
+    #[test]
+    fn dyn_needs_a_dyn_target_and_an_object_safe_trait() {
+        let src = "record P { x: i64 }
+                   trait Mk {
+    fn mk(let self: Self) -> Self
+}
+                   fn f(sink p: P, sink q: P) -> Unit {
+    let d: dyn Mk = dyn move p
+                       let n: P = dyn move q
+    ret ()
+}
+";
+        let got: Vec<_> = codes(src).into_iter().map(|(c, l, _)| (c, l)).collect();
+        assert_eq!(got, [("E333".into(), 7), ("E201".into(), 8)]);
     }
 
     #[test]
