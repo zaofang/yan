@@ -17764,6 +17764,21 @@
    "exit": 101
   },
   {
+   "path": "yir/run/try_failing_closure_call.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1173"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 0
+  },
+  {
    "path": "yir/run/unreachable.yir",
    "kind": "run",
    "milestone": "M0",
