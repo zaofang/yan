@@ -18,6 +18,7 @@ pub(crate) fn print_with(m: &Module, trivia: Comments) -> String {
         out: String::new(),
         trivia,
         pending: None,
+        next_item: u32::MAX,
     };
     for h in &m.header {
         p.out.push_str(h);
@@ -41,6 +42,7 @@ pub(crate) fn print_with(m: &Module, trivia: Comments) -> String {
         let (lead, blank) = p.trivia.leading(None, it.span.line);
         p.comments(0, &lead, blank);
         p.pending = p.trivia.trailing(it.span.line);
+        p.next_item = m.items.get(i + 1).map_or(u32::MAX, |n| n.span.line);
         p.item(it);
         end = Some(it.span.end_line);
     }
@@ -57,6 +59,8 @@ struct Printer {
     trivia: Comments,
     /// A trailing comment for the next line printed.
     pending: Option<String>,
+    /// The first line of the item after the one being printed; items carry only their first line.
+    next_item: u32,
 }
 
 fn comma<T>(xs: &[T], f: impl Fn(&T) -> String) -> String {
@@ -542,6 +546,23 @@ impl Printer {
         }
     }
 
+    /// A sum in block layout (R1279): one `| Variant(...)` per line, each with the comments the
+    /// author wrote above it, so a `#:` variant doc stays on its variant.
+    fn block_sum(&mut self, it: &Item, t: &TypeDef, vs: &[Variant], bars: &[u32], pubs: &str) {
+        self.line(
+            0,
+            &format!("{pubs}type {}{} =", t.name, tparams(&t.tparams)),
+        );
+        let mut prev = it.span.line;
+        for (v, &at) in vs.iter().zip(bars) {
+            let (lead, blank) = self.trivia.leading(Some(prev), at);
+            self.comments(1, &lead, blank);
+            self.pending = self.trivia.trailing(at);
+            self.line(1, &format!("| {}({})", v.name, comma(&v.fields, field)));
+            prev = at;
+        }
+    }
+
     /// A comment or source text kept as written.
     fn raw(&mut self, depth: usize, s: &str) {
         self.out.push_str(&"    ".repeat(depth));
@@ -589,6 +610,13 @@ impl Printer {
                 }
             }
             ItemKind::Type(t) => {
+                if let TypeRhs::Sum(vs) = &t.rhs {
+                    let bars = self.trivia.bars(it.span.line, self.next_item - 1);
+                    if !vs.is_empty() && bars.len() == vs.len() && t.where_.is_none() {
+                        self.block_sum(it, t, vs, &bars, pubs);
+                        return;
+                    }
+                }
                 let rhs = match &t.rhs {
                     TypeRhs::Sum(vs) => vs
                         .iter()

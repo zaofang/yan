@@ -1,14 +1,14 @@
 -- spec: 17.3
 -- rows: R1283
--- note: FieldInfo.doc is the field's doc as DocText, None for a field without one (RFC 0120 D8)
+-- note: FieldInfo.doc is the field's doc (its Attributes: entry) as DocText, None for a field without one (RFC 0120 D8)
 -- stdout:
 -- a: The count.|b: none
 
-type Mine = {
-  --- The count.
-  a: int,
-  b: int,
-}
+--- Two counts.
+---
+--- Attributes:
+---   a: The count.
+type Mine = { a: int, b: int }
 
 summary(d: DocText?) -> str =
   match d

@@ -15,12 +15,6 @@ issue = "#2311"
 reason = "`widen()` (R1266) is not implemented; fails loud (E200)."
 
 [[fail]]
-case = "conformance/yag/pass/docs/block_sum_layout.yag"
-executor = "interp"
-issue = "#2186"
-reason = "the block layout of a sum (R1279) is not implemented; E100."
-
-[[fail]]
 case = "conformance/yag/pass/docs/example_attribute.yag"
 executor = "interp"
 issue = "#2186"
@@ -31,3 +25,9 @@ case = "conformance/yn/run/meta/info_field_doc.yn"
 executor = "interp"
 issue = "#2186"
 reason = "`DocText` and `doc` on reflection records (R1283) are not implemented; fails loud (E017)."
+
+[[fail]]
+case = "conformance/cli/grammar-yag-gbnf"
+executor = "interp"
+issue = "#2402"
+reason = "`yag.ebnf` gained the block layout of a sum (R1279); the expected GBNF is regenerated in a lead PR."

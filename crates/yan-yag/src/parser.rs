@@ -1519,27 +1519,31 @@ impl Parser {
             let t = self.ty()?;
             self.expect_op("]")?;
             TypeRhs::Newtype(t)
+        } else if matches!(self.tok(), Tok::Newline) && matches!(self.tok_at(1), Tok::Indent) {
+            // Block layout of a sum (R1279): one `| Variant(...)` per line.
+            self.expect_newline_then_indent()?;
+            let mut variants = Vec::new();
+            while !matches!(self.tok(), Tok::Dedent | Tok::Eof) {
+                self.expect_op("|")?;
+                variants.push(self.variant()?);
+                self.expect_newline()?;
+            }
+            if matches!(self.tok(), Tok::Dedent) {
+                self.bump();
+            }
+            return Ok(TypeDef {
+                name,
+                tparams,
+                rhs: TypeRhs::Sum(variants),
+                where_: None,
+            });
         } else {
             let mut variants = Vec::new();
             let mut others = Vec::new();
             let mut first_other = None;
             loop {
                 if matches!(self.tok(), Tok::Name(n) if is_type_name(n)) && self.is_op_at(1, "(") {
-                    let vname = self.name()?;
-                    self.bump();
-                    let mut fields = Vec::new();
-                    while !self.is_op(")") {
-                        fields.push(self.field(false)?);
-                        if !self.eat_op(",") {
-                            break;
-                        }
-                    }
-                    self.expect_op(")")?;
-                    variants.push(Variant {
-                        decorators: Vec::new(),
-                        name: vname,
-                        fields,
-                    });
+                    variants.push(self.variant()?);
                 } else {
                     first_other.get_or_insert(self.span());
                     others.push(self.base_ty()?);
@@ -1569,6 +1573,24 @@ impl Parser {
             tparams,
             rhs,
             where_,
+        })
+    }
+
+    fn variant(&mut self) -> P<Variant> {
+        let name = self.name()?;
+        self.expect_op("(")?;
+        let mut fields = Vec::new();
+        while !self.is_op(")") {
+            fields.push(self.field(false)?);
+            if !self.eat_op(",") {
+                break;
+            }
+        }
+        self.expect_op(")")?;
+        Ok(Variant {
+            decorators: Vec::new(),
+            name,
+            fields,
         })
     }
 
