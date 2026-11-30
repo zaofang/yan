@@ -2956,3 +2956,73 @@ sections = "10.1"
 rows = "R1277"
 topic = "the `prove` level applies to a @@prove module and under `--level prove`; `requires` is a goal at each call by name in the module and `ensures` at each return, decided by R345; a goal not proven keeps its runtime check and is W420, or E603 in a @@prove module (RFC 0147, #2334)"
 sections = "8.5"
+
+[[entry]]
+rows = "R1278"
+topic = "every declaration has one doc position per surface: a docstring for a module, def, class, trait and lemma, a `#:` run above any other Yan Agent item, ` --- ` above in Yan; a `#:` run and a docstring on one declaration is E145; N58 and N59 move the lenient forms (RFC 0120 D1)"
+sections = "13.1, 14.4, 15"
+
+[[entry]]
+rows = "R1279"
+topic = "a sum may be written in block layout, `type S =` then one `| V(...)` per indented line with an optional doc above each; a `Variants:` entry stays a second spelling kept by the `DocInSection` mark; amends R847 (RFC 0120 D2)"
+sections = "13.2, 15, 16.5, 18.9"
+
+[[entry]]
+rows = "R1280"
+topic = "`Returns:` and `Yields:` sections; type parameters take `Args:` entries; W860 also on a `Returns:` of a unit function, a `Yields:` of a non-generator and an `Args:` entry naming no parameter; N60 (RFC 0120 D3)"
+sections = "14.4, 18.9"
+
+[[entry]]
+rows = "R1281"
+topic = "a declaration without a doc inherits the doc it stands for (impl method from its trait method, `pub use` from its target), recorded as inherited and counted as present for W830, W861 and E026 (RFC 0120 D4)"
+sections = "18.9"
+
+[[entry]]
+rows = "R1282"
+topic = "a `#:` or ` --- ` run that attaches to no declaration is W864, always on, fixed to a plain comment (RFC 0120 D5)"
+sections = "13.1, 15, 18.9"
+
+[[entry]]
+rows = "R1283"
+topic = "each `Doc` node is parsed once into one doc index record that every consumer reads; the record is the frozen JSON schema of R312 (`id`, `summary`, `body`, `sections`, `inherited_from`, `facts`, `examples`) (RFC 0120 D6)"
+sections = "18.9"
+
+[[entry]]
+rows = "R1284"
+topic = "the hover, signature help and completion contract, read from the doc index and never from source (RFC 0120 D7)"
+sections = "18.9"
+
+[[entry]]
+rows = "R1285"
+topic = "`doc: DocText | None` on the reflection records and `param_docs` on `FnInfo`; a stage-0 read bakes the text into what it produces; `derive(Cli)` takes help from docs and `@help` overrides (RFC 0120 D8)"
+sections = "17.3, 21.4"
+
+[[entry]]
+rows = "R1286"
+topic = "doc skeletons from a code action, `yan fix --doc` and the MCP `doc_stub` tool; a summary of `...` counts as no doc; `yan doc --coverage` orders gaps by callers (RFC 0120 D9)"
+sections = "18.9, 21.4"
+
+[[entry]]
+rows = "R1287"
+topic = "`@example(f)` on a parameterless top-level function attaches a whole-program example to `f`, run by `yan test` and shown with generated output (RFC 0120 D10)"
+sections = "18.9"
+
+[[entry]]
+rows = "R1288"
+topic = "`@deprecated` takes an optional `use` replacement pinned by hash, named by W815 and used by `yan fix`; a registry package's `since` is computed, not authored (RFC 0120 D11)"
+sections = "20.5"
+
+[[entry]]
+rows = "R1289"
+topic = "`yan publish` and `--level release` refuse a `pub` item with no doc summary after inheritance (E026) (RFC 0120 D12)"
+sections = "8.4, 19.4"
+
+[[entry]]
+rows = "R1290"
+topic = "math (`$...$`, `$$...$$`, `math` fences) and GFM alerts in the doc language; `yan doc` renders math at build time (RFC 0120 D13)"
+sections = "18.9"
+
+[[entry]]
+rows = "R1291"
+topic = "the `yan doc` site search and the MCP `query` tool search by type as `search_type` does (RFC 0120 D14)"
+sections = "18.9, 21.4"

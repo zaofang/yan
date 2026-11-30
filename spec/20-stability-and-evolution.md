@@ -31,7 +31,7 @@ A package that builds and passes its tests on toolchain 1.a MUST build, pass and
 
 ### 20.5 Deprecation
 
-`@deprecated(since, note)` warns at uses (W815). A deprecated function whose body is one expression, or a forwarding type or const alias, is inlined at call sites by `yan fix` and the language server. std removes nothing in 0.1.x; an edition may hide deprecated std items from code in that edition. Incompatible std redesigns ship as `.v2` modules. Packages remove items only at a major.
+`@deprecated(since, note, use)` warns at uses (W815). The optional `use` names the replacement, resolved like a doc item link and pinned by its hash; W815, hover, completion and item pages name it (R1288). A deprecated function whose body is one expression, or a forwarding type or const alias, is inlined at call sites by `yan fix` and the language server, and a call to a deprecated function whose `use` replacement accepts the same arguments is rewritten to call the replacement. For a registry package, the version in which each `pub` item first appeared is computed by the registry and `yan semver` from the published versions and shown as its `since`; authors do not write it, and `@since` stays authored in std until std is versioned through the registry (R1288). std removes nothing in 0.1.x; an edition may hide deprecated std items from code in that edition. Incompatible std redesigns ship as `.v2` modules. Packages remove items only at a major.
 
 ### 20.6 API evolution and enforced versions
 

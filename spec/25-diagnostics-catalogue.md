@@ -18,7 +18,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | W8xx | lints |
 | E9xx | unsafe, FFI, layout, linking and inline assembly |
 | P0xx | patches |
-| N01 to N57 | lenient-reader notes (14.4) |
+| N01 to N60 | lenient-reader notes (14.4) |
 | I001 to I999 | internal errors |
 
 ### 25.2 Packages, registry and stability
@@ -43,6 +43,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E016 | `yan publish` refuses the manifest: `overrides`, a dev dependency reached from non-test code, or a pre-release dependency at 1.0 or later *new* | 19.4 |
 | E023 | package with an `ffi` module or extern block not named in the root's `allow_ffi`, at compile or at dependency resolution (R1018, R1019) *new* | 12, 19.1, 19.2 |
 | E024 | layout error in a package: two files with one module path, a file or directory name that is not a value name or is a Windows device name, a reserved top-level module name, or a dependency local name that is reserved, equals an own top-level module or repeats another dependency's (R1064, R1074) *new* | 19.1 |
+| E026 | `yan publish` or `--level release`: a `pub` item with no doc summary after inheritance, a summary of `...` counting as none (R1289) *new* | 8.4, 19.4 |
 | E025 | the installed toolchain is older than the `yan` requirement of the package or one of its locked dependencies (R1141) *new* | 18, 20.3 |
 | E018 | `package.yag` or `.yan/config.yag` has a field not in its table, or lacks `name`, `version`, `edition` or `yan` where required *new* | 19.1 |
 | E019 | `yan.lock` has a `format` newer than this toolchain reads *new* | 19.1 |
@@ -77,6 +78,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E140 | interior NUL in a `c"..."` literal *new* | 12.3 |
 | E141 | `yield` outside a generator body *new* | 10.5 |
 | E143 | become inside a constructor not in last-evaluated argument position (R456) new | 3.5 |
+| E145 | a declaration documented both by a `#:` run and by a docstring, at the docstring (R1278) *new* | 13.1 |
 | E144 | data file outside the data profile: an item other than a literal constant, or an operator, call or name in a value (R827) *new* | 17.3, 19.1 |
 
 ### 25.4 Names, types, generics and stage 0
@@ -325,9 +327,10 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | W857 | send to a `DropOldest` or `DropNew` actor inside a `shield` (R814) *new* | 9.6 |
 | W858 | relaxed float block with no float operator (R822) *new* | 7.7 |
 | W859 | `with fast_math:` nested in a relaxed scope (R822) *new* | 7.7 |
-| W860 | an `Args:`, `Attributes:` or `Variants:` entry names no parameter, field or variant (R848) *new* | 18.9 |
+| W860 | an `Args:`, `Attributes:` or `Variants:` entry names no parameter, field or variant (R848); a `Returns:` on a unit function, a `Yields:` on a non-generator, or an `Args:` entry naming no value or type parameter (R1280) *new* | 18.9 |
 | W861 | off by default, on in `yan.toml`: a public parameter, field or variant without a doc (R848) *new* | 18.9 |
 | W862 | `yan run --ub`: an allocation still live when `main` returns (R1098) *new* | 6.9 |
+| W864 | a doc run (`#:` or ` ---  `) that attaches to no declaration; fix: a plain comment (R1282) *new* | 13.1, 15, 18.9 |
 | W863 | `?` on a std blocking call whose failure `Cancelled \| Timeout` is not covered by the function's fail type (R1111) *new* | 9.4 |
 
 ### 25.11 Unsafe, FFI, layout and assembly
@@ -365,7 +368,7 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | P004 | replaced or deleted item missing |
 | P005 | added item already exists |
 | P006 | patch touches a protected target without a human confirmation token |
-| N01 to N57 | lenient-reader normalizations (14.4) |
+| N01 to N60 | lenient-reader normalizations (14.4) |
 | I001 to I999 | internal errors, including Yan validator failures |
 | I002 | an internal compiler error: a panic caught at a command or request boundary, with its record under `.yan/ice/` (R1244) |
 | I101 | a MIR local, function, string, pinned member or `main` signature that does not exist or does not fit (R1115) |

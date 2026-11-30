@@ -1,0 +1,26 @@
+-- spec: 17.3
+-- rows: R1285
+-- note: FieldInfo.doc is the field's doc as DocText, None for a field without one (RFC 0120 D8)
+-- stdout:
+-- a: The count.|b: none
+
+type Mine = {
+  --- The count.
+  a: int,
+  b: int,
+}
+
+summary(d: DocText?) -> str =
+  match d
+    None -> "none"
+    t -> t.summary
+
+docs(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) -> "|".join(info.fields.map(f -> f.name + ": " + summary(f.doc)))
+    _ -> "other"
+
+let written: str = #docs(Mine)
+
+main() uses io =
+  io.print(written)

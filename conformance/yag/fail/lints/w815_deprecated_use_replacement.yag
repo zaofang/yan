@@ -1,0 +1,14 @@
+# spec: 20.5
+# rows: R1288
+# note: use= names the replacement, resolved like an item link; the warning stays W815 at the use
+# expect: W815 at 14:12
+
+def g() -> int:
+    return 1
+
+@deprecated(since="0.1", note="g is simpler", use=g)
+def f() -> int:
+    return 1
+
+def h() -> int:
+    return f()

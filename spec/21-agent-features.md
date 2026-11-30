@@ -52,8 +52,9 @@ A Model Context Protocol server (protocol 2026-07-28, stateless) over stdio. Eve
 | `apply_fixes` | fix ids from a diagnostics result, e.g. #2.1 | as apply\_patch, for the one patch formed by those fixes (R295) |
 | `undo` | number of operations, default 1 | the reverted operations and new hashes |
 | `sig` | module name, optional budget | signatures, contracts, examples |
-| `pack_context` | task description, budget in tokens | the most relevant signatures, contracts and examples, ranked by dependency distance from the items named in the task |
+| `pack_context` | task description, budget in tokens | the most relevant signatures, contracts, examples and doc summaries (R1283), ranked by dependency distance from the items named in the task |
 | `search_type` | a type, e.g. `Callable[[Table[Trade]], Array[Str, float]]` | matching functions with signatures, best first |
+| `doc_stub` | item name | the patch inserting the doc skeleton of R1286 at the item's canonical doc position |
 | `type_at` | file, line, column | inferred type and capabilities |
 | `hole_context` | file, line, column; optional max\_tokens | as 21.2 (R997) |
 | `spec_check` | an item with body `...` | phase-1 results (21.1) |
@@ -64,6 +65,8 @@ A Model Context Protocol server (protocol 2026-07-28, stateless) over stdio. Eve
 | `debug` | a trace or a running test; a query (why, last\_write, step, back) | the answer of the one trace query engine of 18.4 (R306, R378) |
 | `explain` | code | long-form text |
 | `query` | a Yan Agent body using only the `toolchain` capability; step and token budgets | the body's return value as JSON, or its diagnostics |
+
+**Docs for agents (RFC 0120, R1285, R1291).** `pack_context` and `query` read docs from the doc index (R1283) and carry them in the untrusted channel; `query` searches by type as `search_type` does. A package's MCP tools (R984) put each property's doc in its `description` in the input and output schemas.
 
 **Model adapters (R618).** `yan agent --model` takes `stub:FILE`, a JSON array of scripted replies for tests and CI, or `cmd:PROGRAM ARGS`, a process that reads one JSON line per turn, `{"system", "messages", "max_tokens"}`, and writes one line, `{"text", "usage": {"in", "out", "reasoning"}, "model"}` or `{"error"}`. Hosted models are reached through `cmd:` adapters that the harness ships; the toolchain makes no HTTPS calls and holds no API keys.
 

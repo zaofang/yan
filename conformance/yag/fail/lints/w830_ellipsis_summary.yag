@@ -1,0 +1,9 @@
+# spec: 18.9
+# rows: R1286
+# note: a summary of ... is an unfilled doc skeleton and counts as no doc
+# expect: W830 at 6:9
+
+pub def one() -> int:
+    """..."""
+    ex one() == 1
+    return 1

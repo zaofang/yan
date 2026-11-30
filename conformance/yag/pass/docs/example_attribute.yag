@@ -1,0 +1,16 @@
+# spec: 18.9
+# rows: R1287
+# note: @example(total) marks a parameterless function as a whole-program example of total
+
+def total(xs: list[int]) -> int:
+    """The sum of `xs`."""
+    ex total([1, 2]) == 3
+    t = 0
+    for x in xs:
+        t += x
+    return t
+
+@example(total)
+def total_of_prices():
+    prices = [3, 4, 5]
+    assert total(prices) == 12

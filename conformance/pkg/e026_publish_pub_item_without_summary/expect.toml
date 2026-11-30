@@ -1,0 +1,6 @@
+spec = "8.4"
+rows = "R1289"
+milestone = "M2a"
+command = ["publish", "--dry-run"]
+code = "E026"
+at = "src/app.yag:1:9"
