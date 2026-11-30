@@ -444,7 +444,7 @@ pub enum Rhs {
     Copy(Place),
     Move(Place),
     /// `dyn copy p` or `dyn move p`: the value boxed as the `dyn Trait` the `let` declares
-    /// (R1004, RFC 0123 D1).
+    /// (R1004, RFC 0127 D1).
     Dyn {
         copy: bool,
         place: Place,

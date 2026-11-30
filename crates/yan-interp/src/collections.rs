@@ -30,7 +30,7 @@ pub(super) fn ascending(h: &[Value]) -> Vec<Value> {
     xs
 }
 
-fn sorted(mut xs: Vec<Value>) -> Vec<Value> {
+pub(super) fn sorted(mut xs: Vec<Value>) -> Vec<Value> {
     xs.sort_by(cmp);
     xs.dedup_by(|a, b| cmp(a, b) == Ordering::Equal);
     xs

@@ -27,6 +27,7 @@ fn diags(src: &str) -> (Globals, Vec<Diagnostic>) {
         sequences: Default::default(),
         field_sites: Default::default(),
         derive_sites: Default::default(),
+        method_ranges: Vec::new(),
         site: None,
         std: false,
     };

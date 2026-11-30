@@ -3,12 +3,13 @@
 //!
 //! The layout rules of 13.1 come from the lexer itself, resumed at a token boundary, and the
 //! grammar is 13.2 as `yan-ebnf` reads it, so the mask follows INDENT and DEDENT, reserved words,
-//! name shapes and joined lines exactly. Like the recognizer it treats an f-string as one token and
-//! does not know the mixes that need parentheses (E101).
+//! name shapes and joined lines exactly. Unlike the recognizer it refuses the mixes that need
+//! parentheses (E101). Like it, it treats an f-string as one token.
 
-use crate::grammar::{Contract, grammar, token_class};
+use crate::grammar::{Contract, grammar_without_mixes, token_class};
 use crate::lexer::{OPS, OpenStr, Prefix, Resume, Tail, Tok, Token, forbidden, lex_prefix};
 use crate::parser::AUGOPS;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::rc::Rc;
@@ -42,7 +43,7 @@ impl Decoder {
     /// double-quoted strings and names of at most `MAX_WORD` characters.
     pub fn new(strict: bool) -> Decoder {
         Decoder {
-            table: grammar().table(),
+            table: grammar_without_mixes().table(),
             strict,
         }
     }
@@ -506,6 +507,11 @@ impl<'a> State<'a> {
 
     /// For each vocabulary entry, whether the text may continue with it.
     pub fn mask(&mut self, vocab: &Vocab) -> Vec<bool> {
+        self.mask_after(vocab, &[])
+    }
+
+    /// As `mask`, after `pending`, the bytes of a character cut short at the end of the text.
+    fn mask_after(&mut self, vocab: &Vocab, pending: &[u8]) -> Vec<bool> {
         // Inside a comment or a string, an entry that cannot end it continues it.
         let p = lex_prefix(&self.tail, &self.resume, false);
         let inert: Box<dyn Fn(&str) -> bool> = match p.tail {
@@ -520,10 +526,16 @@ impl<'a> State<'a> {
         let mut first: Map<char, bool> = Map::default();
         let mut out = vec![false; vocab.entries.len()];
         for &i in &vocab.order {
-            let t = &vocab.entries[i];
-            let Some(c) = t.chars().next() else {
+            let e = &vocab.entries[i];
+            let t = match pending {
+                [] => text_of(e),
+                _ if e.is_empty() => None,
+                _ => text_of(&[pending, e].concat()).map(|t| Cow::Owned(t.into_owned())),
+            };
+            let Some(c) = t.as_deref().and_then(|t| t.chars().next()) else {
                 continue;
             };
+            let t = t.as_deref().unwrap_or_default();
             out[i] = inert(t)
                 || vocab.prefix[i].is_none_or(|p| out[p])
                     && *first
@@ -535,9 +547,39 @@ impl<'a> State<'a> {
     }
 }
 
-/// A tokenizer's vocabulary, indexed by token id.
+/// `bytes` as text for a probe: its whole characters, then, when the last one is cut short, a
+/// character that completes it. A non-ASCII character may stand only in a string or a comment, and
+/// a comment refuses the E105 characters, so the first completion that is not one stands for them
+/// all. None when `bytes` is not UTF-8 cut short at most inside its last character.
+fn text_of(bytes: &[u8]) -> Option<Cow<'_, str>> {
+    let (head, cut) = match std::str::from_utf8(bytes) {
+        Ok(t) => return Some(Cow::Borrowed(t)),
+        Err(e) if e.error_len().is_none() => bytes.split_at(e.valid_up_to()),
+        Err(_) => return None,
+    };
+    let (len, lead) = match cut[0] {
+        0xC0..=0xDF => (2, cut[0] & 0x1F),
+        0xE0..=0xEF => (3, cut[0] & 0x0F),
+        _ => (4, cut[0] & 0x07),
+    };
+    let known = cut[1..]
+        .iter()
+        .fold(u32::from(lead), |cp, b| cp << 6 | u32::from(b & 0x3F));
+    let free = 6 * (len - cut.len()) as u32;
+    let least = [0x80, 0x800, 0x1_0000][len - 2];
+    let mut chars = ((known << free).max(least)..=(known << free | ((1 << free) - 1)))
+        .filter_map(char::from_u32)
+        .filter(|c| c.encode_utf8(&mut [0; 4]).as_bytes().starts_with(cut));
+    let first = chars.clone().next()?;
+    let c = chars.find(|c| !forbidden(*c)).unwrap_or(first);
+    let head = std::str::from_utf8(head).expect("valid up to the cut");
+    Some(Cow::Owned(format!("{head}{c}")))
+}
+
+/// A tokenizer's vocabulary, indexed by token id. An entry is bytes: a byte-level tokenizer has
+/// entries that hold part of a character.
 pub struct Vocab {
-    entries: Vec<String>,
+    entries: Vec<Vec<u8>>,
     /// Each entry's longest proper prefix that is also an entry.
     prefix: Vec<Option<usize>>,
     /// The ids, shortest entry first, so a prefix comes before the entries it starts.
@@ -545,19 +587,15 @@ pub struct Vocab {
 }
 
 impl Vocab {
-    pub fn new(entries: Vec<String>) -> Vocab {
-        let ids: HashMap<&str, usize> = entries
+    pub fn new(entries: Vec<Vec<u8>>) -> Vocab {
+        let ids: HashMap<&[u8], usize> = entries
             .iter()
             .enumerate()
-            .map(|(i, t)| (t.as_str(), i))
+            .map(|(i, t)| (t.as_slice(), i))
             .collect();
         let prefix = entries
             .iter()
-            .map(|t| {
-                let mut cuts = t.char_indices().map(|(i, _)| i).skip(1).collect::<Vec<_>>();
-                cuts.reverse();
-                cuts.into_iter().find_map(|i| ids.get(&t[..i]).copied())
-            })
+            .map(|t| (1..t.len()).rev().find_map(|i| ids.get(&t[..i]).copied()))
             .collect();
         let mut order: Vec<usize> = (0..entries.len()).collect();
         order.sort_by_key(|i| entries[*i].len());
@@ -568,7 +606,12 @@ impl Vocab {
         }
     }
 
-    pub fn entries(&self) -> &[String] {
+    /// A vocabulary of whole texts.
+    pub fn of_text(entries: Vec<String>) -> Vocab {
+        Vocab::new(entries.into_iter().map(String::into_bytes).collect())
+    }
+
+    pub fn entries(&self) -> &[Vec<u8>] {
         &self.entries
     }
 }
@@ -586,6 +629,8 @@ pub struct Fenced<'a> {
     closed: usize,
     /// The module may close here.
     ready: bool,
+    /// The bytes of a character cut short at the end of the reply.
+    pending: Vec<u8>,
 }
 
 impl<'a> Fenced<'a> {
@@ -595,6 +640,7 @@ impl<'a> Fenced<'a> {
             opened: 0,
             closed: 0,
             ready: false,
+            pending: Vec::new(),
         }
     }
 
@@ -655,15 +701,30 @@ impl<'a> Fenced<'a> {
         true
     }
 
-    pub fn viable(&mut self, text: &str) -> bool {
-        self.step(text, false)
+    /// Whether the reply may continue with `bytes`, which may end inside a character.
+    pub fn viable(&mut self, bytes: &[u8]) -> bool {
+        let all = [self.pending.as_slice(), bytes].concat();
+        text_of(&all).is_some_and(|t| self.step(&t, false))
     }
 
-    /// Extends the reply by the longest part of `text` that keeps it viable; returns its length.
-    pub fn feed(&mut self, text: &str) -> usize {
-        let fits = |(_, c): &(usize, char)| self.step(c.encode_utf8(&mut [0; 4]), true);
-        let taken = text.char_indices().take_while(fits).last();
-        taken.map_or(0, |(i, c)| i + c.len_utf8())
+    /// Extends the reply by the longest part of `bytes` that keeps it viable; returns its length.
+    pub fn feed(&mut self, bytes: &[u8]) -> usize {
+        for (i, b) in bytes.iter().enumerate() {
+            let all = [self.pending.as_slice(), &[*b]].concat();
+            let fits = match String::from_utf8(all) {
+                Ok(c) => self.step(&c, true),
+                Err(e) if self.viable(&[*b]) => {
+                    self.pending = e.into_bytes();
+                    continue;
+                }
+                Err(_) => false,
+            };
+            if !fits {
+                return i;
+            }
+            self.pending.clear();
+        }
+        bytes.len()
     }
 
     pub fn mask(&mut self, vocab: &Vocab) -> Vec<bool> {
@@ -674,9 +735,9 @@ impl<'a> Fenced<'a> {
                 .map(|t| !t.is_empty() && self.viable(t))
                 .collect();
         }
-        let mut out = self.state.mask(vocab);
+        let mut out = self.state.mask_after(vocab, &self.pending);
         for (ok, t) in out.iter_mut().zip(&vocab.entries) {
-            *ok = *ok || t.contains('`') && self.viable(t);
+            *ok = *ok || t.contains(&b'`') && self.viable(t);
         }
         out
     }
@@ -685,6 +746,7 @@ impl<'a> Fenced<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::grammar::grammar;
     use std::path::Path;
 
     fn corpus() -> Vec<(String, String)> {
@@ -726,6 +788,14 @@ mod tests {
         run(d, src) == Ok(true)
     }
 
+    /// Whether the parser finds a mix that needs parentheses (E101).
+    fn mixes(src: &str) -> bool {
+        crate::parse("t.yag", src, true)
+            .1
+            .iter()
+            .any(|d| d.code == "E101")
+    }
+
     /// As `accepts`, fed a line at a time.
     fn accepts_lines(d: &Decoder, src: &str) -> bool {
         let mut s = d.start();
@@ -735,7 +805,10 @@ mod tests {
     #[test]
     fn every_prefix_of_a_module_is_viable() {
         let (d, g) = (Decoder::new(false), grammar());
-        let files: Vec<_> = corpus().into_iter().filter(|(_, s)| g.accepts(s)).collect();
+        let files: Vec<_> = corpus()
+            .into_iter()
+            .filter(|(_, s)| g.accepts(s) && !mixes(s))
+            .collect();
         assert!(files.len() > 40, "{} files", files.len());
         // Character by character for every third file, line by line for all.
         let fed = |(i, (_, s)): &(usize, &(String, String))| {
@@ -806,7 +879,7 @@ mod tests {
         let (mut rejected, mut differ) = (0, Vec::new());
         for (n, (_, src)) in corpus().iter().filter(|(_, s)| g.accepts(s)).enumerate() {
             for m in (0..2).flat_map(|k| mutants(src, n * 7 + k * 13 + 3)) {
-                let want = g.accepts(&m);
+                let want = g.accepts(&m) && !mixes(&m);
                 rejected += usize::from(!want);
                 if accepts_lines(&d, &m) != want {
                     differ.push(format!("recognizer {want}:\n{m}"));
@@ -819,6 +892,62 @@ mod tests {
             "{} differ:\n{}",
             differ.len(),
             differ[..differ.len().min(5)].join("\n---\n")
+        );
+    }
+
+    /// Random expressions over every operator: the mask takes one exactly when the parser does.
+    #[test]
+    fn mixes_agree_with_the_parser() {
+        const OPS: [&str; 20] = [
+            "and", "or", "+", "-", "*", "/", "//", "%", "@", "**", "|", "^", "&", "<<", ">>", "==",
+            "<", "in", "is", "else",
+        ];
+        const ATOMS: [&str; 4] = ["x", "1", "(x + 1)", "f(x)"];
+        const PREFIX: [&str; 5] = ["", "", "-", "not ", "~"];
+        // `%` mixes with `*`, `/` and `//` only, as 13.2 lists and `yan fmt` prints.
+        assert!(mixes("y: int = x % 2 * x\n") && mixes("y: int = x * 2 % x\n"));
+        assert!(!mixes("y: int = x % 2 @ x\n") && !mixes("y: int = x @ 2 % x\n"));
+        let d = Decoder::new(true);
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut rand = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed as usize % n
+        };
+        let (mut taken, mut refused, mut differ) = (0, 0, Vec::new());
+        for _ in 0..4000 {
+            let mut e = format!("{}{}", PREFIX[rand(5)], ATOMS[rand(4)]);
+            for _ in 0..1 + rand(3) {
+                let next = format!("{}{}", PREFIX[rand(5)], ATOMS[rand(4)]);
+                e = match rand(8) {
+                    0 => format!("{e} if {next} else x"),
+                    _ => format!("{e} {} {next}", OPS[rand(OPS.len())]),
+                };
+            }
+            let src = format!("y: int = {e}\n");
+            let want = crate::parse("t.yag", &src, true)
+                .1
+                .iter()
+                .all(|d| d.severity != yan_diag::Severity::Error);
+            if want {
+                taken += 1;
+            } else {
+                refused += usize::from(mixes(&src));
+            }
+            if accepts(&d, &src) != want {
+                differ.push(format!("parser {want}: {e}"));
+            }
+        }
+        assert!(
+            taken > 500 && refused > 500,
+            "{taken} taken, {refused} mixes"
+        );
+        assert!(
+            differ.is_empty(),
+            "{} differ:\n{}",
+            differ.len(),
+            differ[..differ.len().min(20)].join("\n")
         );
     }
 
@@ -955,7 +1084,7 @@ mod tests {
     #[test]
     fn no_dead_ends() {
         let d = Decoder::new(true);
-        let alphabet = Vocab::new((' '..='~').chain(['\n']).map(String::from).collect());
+        let alphabet = Vocab::of_text((' '..='~').chain(['\n']).map(String::from).collect());
         let g = grammar();
         let files: Vec<_> = corpus()
             .into_iter()
@@ -979,12 +1108,12 @@ mod tests {
             let mut text = src[..cut].to_owned();
             for _ in 0..60 {
                 let mask = s.mask(&alphabet);
-                let live: Vec<&String> = alphabet
+                let live: Vec<&str> = alphabet
                     .entries()
                     .iter()
                     .zip(&mask)
                     .filter(|(_, m)| **m)
-                    .map(|(c, _)| c)
+                    .map(|(c, _)| std::str::from_utf8(c).unwrap())
                     .collect();
                 assert!(!live.is_empty(), "{path}: dead end after\n{text}");
                 let c = live[rand() % live.len()];
@@ -1014,7 +1143,7 @@ mod tests {
         .iter()
         .map(|s| (*s).to_owned())
         .collect();
-        let vocab = Vocab::new(vocab);
+        let vocab = Vocab::of_text(vocab);
         let mut s = d.start();
         s.advance("def f(x: int) -> int:\n").unwrap();
         let allowed: Vec<&str> = vocab
@@ -1022,7 +1151,7 @@ mod tests {
             .iter()
             .zip(s.mask(&vocab))
             .filter(|(_, m)| *m)
-            .map(|(t, _)| t.as_str())
+            .map(|(t, _)| std::str::from_utf8(t).unwrap())
             .collect();
         assert_eq!(
             allowed,
@@ -1031,23 +1160,54 @@ mod tests {
     }
 
     #[test]
+    fn characters_cut_across_entries() {
+        let d = Decoder::new(true);
+        let head = "```yag\ndef f() -> str:\n    ";
+        let tail = "return \"é→😀\"  # ünï\n```";
+        let all = [head, tail].concat().into_bytes();
+        let mut f = Fenced::new(d.start());
+        for chunk in all.chunks(1) {
+            assert!(f.viable(chunk), "{chunk:?}");
+            assert_eq!(f.feed(chunk), 1);
+        }
+        assert!(f.done());
+        // Outside a string or comment no character but ASCII stands; the cut byte is refused.
+        let mut f = Fenced::new(d.start());
+        f.feed(head.as_bytes());
+        assert!(!f.viable("é".as_bytes()) && !f.viable(&"é".as_bytes()[..1]));
+        assert_eq!(f.feed(b"return \"\xC3"), 9);
+        let vocab = Vocab::new(vec![
+            vec![0xA9],
+            b"\xA9\"".to_vec(),
+            vec![0x41],
+            vec![0xFF],
+            "😀".as_bytes()[..2].to_vec(),
+        ]);
+        assert_eq!(f.mask(&vocab), [true, true, false, false, false]);
+        // A comment takes any character but the E105 ones, such as a bidirectional override.
+        let mut f = Fenced::new(d.start());
+        f.feed([head, "return 1  # "].concat().as_bytes());
+        assert!(f.viable(&"é".as_bytes()[..1]) && !f.viable("\u{202E}".as_bytes()));
+    }
+
+    #[test]
     fn fenced_reply() {
         let d = Decoder::new(true);
         let reply = "```yag\ndef f(x: int) -> int:\n    return x\n```";
         let mut f = Fenced::new(d.start());
-        assert_eq!(f.feed(reply), reply.len());
+        assert_eq!(f.feed(reply.as_bytes()), reply.len());
         assert!(f.done());
-        assert!(!f.viable("x") && f.viable("\n"));
+        assert!(!f.viable(b"x") && f.viable(b"\n"));
         // No empty module, no fence inside a block's line, nothing but the fence first.
         let mut f = Fenced::new(d.start());
-        assert_eq!(f.feed("```yag\n```"), "```yag\n".len());
+        assert_eq!(f.feed(b"```yag\n```"), "```yag\n".len());
         assert_eq!(
-            f.feed("def f() -> int:\n    return 1```"),
+            f.feed(b"def f() -> int:\n    return 1```"),
             "def f() -> int:\n    return 1".len()
         );
-        assert!(f.viable("\n```") && f.viable("\n``") && !f.viable("\n    ```"));
-        assert_eq!(Fenced::new(d.start()).feed("Here is"), 0);
+        assert!(f.viable(b"\n```") && f.viable(b"\n``") && !f.viable(b"\n    ```"));
+        assert_eq!(Fenced::new(d.start()).feed(b"Here is"), 0);
         let mut f = Fenced::new(d.start());
-        assert!(f.viable("```yag\ndef") && !f.viable("```py") && !f.viable("```yag\n  def"));
+        assert!(f.viable(b"```yag\ndef") && !f.viable(b"```py") && !f.viable(b"```yag\n  def"));
     }
 }
