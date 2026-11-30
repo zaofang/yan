@@ -86,6 +86,8 @@ instance : MonadExceptOf Sig M where
 @[simp] theorem throw_apply (e : Sig) (s : St) : (throw e : M α) s = .err e s := rfl
 @[simp] theorem tryCatch_apply (x : M α) (h : Sig → M α) (s : St) :
     (tryCatch x h : M α) s = (match x s with | .ok a s' => .ok a s' | .err e s' => h e s') := rfl
+@[simp] theorem map_apply (f : α → β) (x : M α) (s : St) :
+    (f <$> x) s = (match x s with | .ok a s' => .ok (f a) s' | .err e s' => .err e s') := rfl
 @[simp] theorem get_apply (s : St) : (get : M St) s = .ok s s := rfl
 @[simp] theorem modify_apply (f : St → St) (s : St) : (modify f : M Unit) s = .ok () (f s) := rfl
 
@@ -285,15 +287,9 @@ def simpleRhs (p : Prog) : Rhs → M Value
   | .proj pl | .copy pl | .move pl => do readPath (← getVar pl.root) pl.path
   | .call _ | .prop _ | .try_ _ => unsupported "a call where none was expected"
 
-/-- The statements that run no block or call. -/
-def simpleStmt (p : Prog) : Stmt → M Unit
-  | .break_ l _ => throw (.brk l)
-  | .continue_ l => throw (.cont l)
-  | .jump k args => do throw (.jump k (← args.mapM (atomValue p)))
-  | .ret a => do throw (.ret (← atomValue p a))
-  | .fail a => do throw (.fail (← atomValue p a))
-  | .unreachable => panic "unreachable"
-  | _ => pure ()
+def Stmt.isJp : Stmt → Bool
+  | .jp .. => true
+  | _ => false
 
 /-- The join points a block declares. -/
 def blockJps (b : Block) : List (String × (List String × Block)) :=
@@ -330,6 +326,11 @@ def failHandler (c : Call) (f : Fn) : Sig → M (Value × List (Option Value))
     throw (.fail v)
   | s => throw s
 
+/-- After a call returns: write back the `inout` arguments, then yield the result. -/
+def callRet (c : Call) (r : Value × List (Option Value)) : M Value := do
+  writeBack c.args r.2
+  return r.1
+
 /-- A built-in callee: `std.io.print` or an intrinsic. -/
 def builtin (c : Call) (vs : List Value) : Option (M Value) :=
   if c.callee == "std.io.print" then
@@ -341,6 +342,19 @@ def builtin (c : Call) (vs : List Value) : Option (M Value) :=
 /-- `become` to `c` is to a function of the program. -/
 def becomeOk (p : Prog) (c : Call) : Bool :=
   !(intrinsic c.callee []).isSome && p.fns.contains c.callee
+
+/-- The statements that run no block or call. -/
+def simpleStmt (p : Prog) : Stmt → M Unit
+  | .break_ l _ => throw (.brk l)
+  | .continue_ l => throw (.cont l)
+  | .jump k args => do throw (.jump k (← args.mapM (atomValue p)))
+  | .ret a => do throw (.ret (← atomValue p a))
+  | .fail a => do throw (.fail (← atomValue p a))
+  | .become c =>
+    if becomeOk p c then do throw (.become c.callee (← evalArgs p c.args))
+    else unsupported "become to a non-function"
+  | .unreachable => panic "unreachable"
+  | _ => pure ()
 
 def tryOk (v : Value) : Value := .data "Ok" [("value", v)]
 
@@ -365,6 +379,7 @@ def invokeLoop : Nat → Prog → Env → Fn → List Value → M (Value × List
     bindAll (f.params.map (·.name) |>.zip args)
     checkAll n p f.requires
     let sig ← tryCatch (do execBlock n p f.body; pure none) fun s => pure (some s)
+    -- `afterBody`, inlined so that `become` is a self tail call, which compiles to a loop.
     match sig with
     | some .outOfFuel => throw .outOfFuel
     | some (.become g gargs) =>
@@ -396,9 +411,7 @@ def callFn : Nat → Prog → Call → M Value
       | none => unsupported s!"call to `{c.callee}`"
       | some f => do
         let saved := (← get).env
-        let (v, outs) ← tryCatch (invokeLoop n p saved f vs) (failHandler c f)
-        writeBack c.args outs
-        return v
+        tryCatch (invokeLoop n p saved f vs) (failHandler c f) >>= callRet c
 
 def evalRhs : Nat → Prog → Rhs → M Value
   | 0, _, _ => throw .outOfFuel
@@ -418,7 +431,7 @@ def execSeq : Nat → Prog → List (String × (List String × Block)) → List 
   | 0, _, _, _ => throw .outOfFuel
   | _+1, _, _, [] => pure ()
   | n+1, p, jps, s :: ss =>
-    if s matches .jp .. then execSeq n p jps ss else do
+    if s.isJp then execSeq n p jps ss else do
       tryCatch (execStmt n p s) fun
         | .jump k args => runJp n p jps k args
         | sig => throw sig
@@ -463,9 +476,6 @@ def execStmt : Nat → Prog → Stmt → M Unit
       let b ← evalRhs n p r >>= asBool
       if b then pure () else panic "assert"
     | .rhs r => do let _ ← evalRhs n p r; pure ()
-    | .become c =>
-      if becomeOk p c then do throw (.become c.callee (← evalArgs p c.args))
-      else unsupported "become to a non-function"
     | s => simpleStmt p s
 
 def loopIter : Nat → Prog → String → Block → M Unit
@@ -480,6 +490,22 @@ def execPar : Nat → Prog → List Block → M Unit
   | n+1, p, b :: bs => do execBlock n p b; execPar n p bs
 
 end
+
+/-- Finish a call whose body ended with `sig` (`none` when it ran off its end). `invokeLoop`
+repeats this match inline; `YanCore.Step.invokeLoop_succ` proves the two agree. -/
+def afterBody (n : Nat) (p : Prog) (saved : Env) (f : Fn) (sig : Option Sig) :
+    M (Value × List (Option Value)) :=
+  match sig with
+  | some .outOfFuel => throw .outOfFuel
+  | some (.become g gargs) =>
+    match p.fns[g]? with
+    | some g' => invokeLoop n p saved g' gargs
+    | none => do restoreEnv saved; unsupported s!"become to `{g}`"
+  | some (.ret _) | none => do
+    setVar "out" (retValue sig)
+    checkAll n p f.ensures
+    leave f saved (retValue sig)
+  | some s => abort f saved s
 
 def Prog.ofModule (m : Module) : Prog :=
   { fns := m.fns.foldl (fun h f => h.insert f.name f) {}
