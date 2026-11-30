@@ -1,0 +1,394 @@
+import YanCore.Sem
+
+/-! The type system of Yan-K (formal core, phase 1, T1).
+
+`VTy` gives the values of each type. The checker is a function on syntax: `Module.typeOk`. It
+works per function against a fixed list `Γ` of the types of the function's variables, and every
+binder must agree with `Γ`. The list comes from `gamma`, which the proofs never look at: a wrong
+guess makes the checker reject the function, never accept it.
+
+Restrictions beyond 3.5, each a choice of this model:
+- a jump goes only to a join point already declared, and a join point's body does not jump to
+  a join point of its own block;
+- a variable bound in a `par` branch is visible after the `par` only when no branch jumps out;
+- `try` needs a callee with one failure type, and contract clauses call nothing that fails;
+- a function whose return type is not `Unit` has a `ret`, `fail`, `become` or `unreachable`
+  among the top-level statements of its body;
+- `become` needs a callee with the same parameters and return type;
+- the one capability type is `Io` and the string type is `Str`.
+
+`YanCore.Safety` proves T1: a run of a well-typed module ends normally, fails or panics. -/
+
+namespace YanCore
+
+abbrev Shapes := Std.HashMap String Shape
+
+def Shapes.ofModule (m : Module) : Shapes := m.shapes.foldl (fun h s => h.insert s.name s) {}
+
+def tyName (t : String) : Ty := .named t []
+
+def isCapTy (t : String) : Bool := t == "Io"
+
+/-- Type names that are not records or sums. -/
+def builtinTy (t : String) : Bool :=
+  (intRange t).isSome || t == "f64" || t == "bool" || t == "Str" || t == "Unit" || t == "Result" ||
+    isCapTy t
+
+/-- A record or variant with no fields: its bare name is a value, not a variable. -/
+def nullary (S : Shapes) (x : String) : Bool :=
+  match S[x]? with
+  | some sh => sh.fields.isEmpty
+  | none => false
+
+mutual
+
+/-- `v` is a value of type `t`. A record's type is its name; a variant's is its sum's. -/
+inductive VTy (S : Shapes) : Value → Ty → Prop
+  | int : (intRange t).isSome → VTy S (.int n) (tyName t)
+  | float : VTy S (.float x) (tyName "f64")
+  | bool : VTy S (.bool b) (tyName "bool")
+  | str : VTy S (.str s) (tyName "Str")
+  | unit : VTy S .unit (tyName "Unit")
+  | cap : isCapTy t → VTy S (.cap c) (tyName t)
+  | data : S[n]? = some sh → builtinTy (sh.sum.getD n) = false → FTy S fs sh.fields →
+      VTy S (.data n fs) (tyName (sh.sum.getD n))
+  | ok : VTy S v a → VTy S (.data "Ok" [("value", v)]) (.named "Result" [a, e])
+  | err : VTy S v e → VTy S (.data "Err" [("error", v)]) (.named "Result" [a, e])
+
+/-- Fields, in declaration order, each of its declared type. -/
+inductive FTy (S : Shapes) : List (String × Value) → List (String × Ty) → Prop
+  | nil : FTy S [] []
+  | cons : VTy S v t → FTy S fs ts → FTy S ((f, v) :: fs) ((f, t) :: ts)
+
+end
+
+/-- Argument and result types of an intrinsic. It follows `intrinsic` case by case;
+`exclusive_check` has none. -/
+def intrinsicSig (name : String) : Option (List Ty × Ty) :=
+  if name == "exclusive_check" then none
+  else if name == "not_bool" then some ([tyName "bool"], tyName "bool") else
+  match name.splitOn "_" |>.reverse with
+  | [] => none
+  | ty :: rest =>
+    let op := "_".intercalate rest.reverse
+    let t := tyName ty
+    if (intRange ty).isSome then
+      if op ∈ ["add_checked", "sub_checked", "mul_checked", "floordiv", "mod"] then some ([t, t], t)
+      else if op == "div" then some ([t, t], tyName "f64")
+      else if op ∈ ["eq", "ne", "lt", "le", "gt", "ge"] then some ([t, t], tyName "bool")
+      else none
+    else if ty == "f64" then
+      if op ∈ ["add", "sub", "mul", "div"] then some ([t, t], t)
+      else if op ∈ ["eq", "ne", "lt", "le", "gt", "ge"] then some ([t, t], tyName "bool")
+      else none
+    else if ty == "bool" then
+      if op ∈ ["and", "or", "eq", "ne"] then some ([t, t], t) else none
+    else none
+
+/-- A block's join points that are declared so far, with the scope at the declaration and the
+parameter types. `rt` is the list the interpreter looks a jump up in. -/
+structure Frame where
+  rt : List (String × (List String × Block))
+  decl : List (String × (List String × List Ty)) := []
+
+/-- What the checker knows inside a function body. -/
+structure Ctx where
+  p : Prog
+  S : Shapes
+  Γ : List (String × Ty)
+  ret : Ty
+  sig : List (Conv × Ty)
+  fails : List Ty
+  labels : List String := []
+  jps : List Frame := []
+
+/-- The join point a jump to `k` reaches: the first enclosing block that has one named `k`. -/
+def resolve (k : String) : List Frame → Option (List String × List Ty)
+  | [] => none
+  | fr :: rest => if (fr.rt.lookup k).isSome then fr.decl.lookup k else resolve k rest
+
+def isIntTy : Ty → Bool
+  | .named t [] => (intRange t).isSome
+  | _ => false
+
+def terminal : Stmt → Bool
+  | .ret _ | .fail _ | .become _ | .unreachable => true
+  | _ => false
+
+namespace Ctx
+
+variable (c : Ctx)
+
+/-- A binder of `x` at `t`: `Γ` agrees, and `x` is not a nullary shape. -/
+def binder (x : String) (t : Ty) : Bool := c.Γ.lookup x == some t && !nullary c.S x
+
+def atomTy (sc : List String) : Atom → Option Ty
+  | .var x =>
+    if x ∈ sc then c.Γ.lookup x else
+    match c.S[x]? with
+    | some sh => if sh.fields.isEmpty && !builtinTy (sh.sum.getD x) then some (tyName (sh.sum.getD x)) else none
+    | none => none
+  | .lit (.int _) => some (tyName "i64")
+  | .lit (.float _) => some (tyName "f64")
+  | .lit (.bool _) => some (tyName "bool")
+  | .lit (.str _) => some (tyName "Str")
+  | .lit .unit => some (tyName "Unit")
+
+/-- An integer literal has every integer type. -/
+def atomOk (sc : List String) (a : Atom) (t : Ty) : Bool :=
+  match a with
+  | .lit (.int _) => isIntTy t
+  | a => c.atomTy sc a == some t
+
+def atomsOk (sc : List String) : List Atom → List Ty → Bool
+  | [], [] => true
+  | a :: as, t :: ts => c.atomOk sc a t && atomsOk sc as ts
+  | _, _ => false
+
+/-- An `inout` argument is a variable in scope, so the call can write it back. -/
+def argOk (sc : List String) : Arg → Ty → Bool
+  | .val .inout (.var x), t | .cap x, t => decide (x ∈ sc) && c.Γ.lookup x == some t
+  | .val _ a, t => c.atomOk sc a t
+
+def argsOk (sc : List String) : List Arg → List Ty → Bool
+  | [], [] => true
+  | a :: as, t :: ts => c.argOk sc a t && argsOk sc as ts
+  | _, _ => false
+
+/-- A callee that is a function of the program, not a built-in. -/
+def userFn (name : String) : Option Fn :=
+  if name == "std.io.print" || name == "exclusive_check" || (intrinsicSig name).isSome then none
+  else c.p.fns[name]?
+
+/-- A call's result type and the failure types it can raise. -/
+def callSig (sc : List String) (cl : Call) : Option (Ty × List Ty) :=
+  if cl.callee == "std.io.print" then
+    if c.argsOk sc cl.args [tyName "Io", tyName "Str"] then some (tyName "Unit", []) else none
+  else
+  match intrinsicSig cl.callee with
+  | some (ts, r) => if c.argsOk sc cl.args ts then some (r, []) else none
+  | none =>
+    match c.userFn cl.callee with
+    | some g => if c.argsOk sc cl.args (g.params.map (·.ty)) then some (g.ret, g.fails) else none
+    | none => none
+
+def fieldsOk (sc : List String) : List (String × Atom) → List (String × Ty) → Bool
+  | [], [] => true
+  | (f, a) :: fs, (g, t) :: ts => f == g && c.atomOk sc a t && fieldsOk sc fs ts
+  | _, _ => false
+
+def stepTy : Ty → Step → Option Ty
+  | .named n [], .field f =>
+    match c.S[n]? with
+    | some sh => if sh.sum.isNone && !builtinTy n then sh.fields.lookup f else none
+    | none => none
+  | _, _ => none
+
+def pathTy : Ty → List Step → Option Ty
+  | t, [] => some t
+  | t, s :: rest => (c.stepTy t s).bind (pathTy · rest)
+
+def placeTy (sc : List String) (pl : Place) : Option Ty :=
+  if pl.root ∈ sc then (c.Γ.lookup pl.root).bind (c.pathTy · pl.path) else none
+
+def rhsTy (sc : List String) : Rhs → Option Ty
+  | .atom a => c.atomTy sc a
+  | .call cl | .prop cl =>
+    match c.callSig sc cl with
+    | some (t, fs) => if fs.all (· ∈ c.fails) then some t else none
+    | none => none
+  | .try_ cl =>
+    match c.callSig sc cl with
+    | some (t, [e]) => some (.named "Result" [t, e])
+    | _ => none
+  | .ctor n fs =>
+    match c.S[n]? with
+    | some sh =>
+      if !builtinTy (sh.sum.getD n) && c.fieldsOk sc fs sh.fields then some (tyName (sh.sum.getD n))
+      else none
+    | none => none
+  | .tuple _ => none
+  | .proj pl | .copy pl | .move pl => c.placeTy sc pl
+
+def rhsOk (sc : List String) (r : Rhs) (t : Ty) : Bool :=
+  match r with
+  | .atom a => c.atomOk sc a t
+  | r => c.rhsTy sc r == some t
+
+/-- The fields a pattern for constructor `n` sees in a value of type `t`. -/
+def ctorFields (t : Ty) (n : String) : Option (List (String × Ty)) :=
+  match t with
+  | .named "Result" [a, e] =>
+    if n == "Ok" then some [("value", a)] else if n == "Err" then some [("error", e)] else none
+  | .named tn [] =>
+    match c.S[n]? with
+    | some sh => if sh.sum.getD n == tn && !builtinTy tn then some sh.fields else none
+    | none => none
+  | _ => none
+
+mutual
+/-- The variables a pattern binds when it matches a value of type `t`. -/
+def patOk : Pat → Ty → Option (List String)
+  | .wild, _ | .lit _, _ => some []
+  | .bind x, t => if nullary c.S x then some [] else if c.binder x t then some [x] else none
+  | .ctor n fs _, t => (c.ctorFields t n).bind (patFields fs)
+  | .tuple _, _ => none
+  | .alt a b, t =>
+    match patOk a t, patOk b t with
+    | some xs, some ys => if xs.all (· ∈ ys) && ys.all (· ∈ xs) then some xs else none
+    | _, _ => none
+
+def patFields : List (String × Pat) → List (String × Ty) → Option (List String)
+  | [], _ => some []
+  | (f, q) :: rest, fts =>
+    match fts.lookup f with
+    | some t =>
+      match patOk q t, patFields rest fts with
+      | some xs, some ys => some (xs ++ ys)
+      | _, _ => none
+    | none => none
+end
+
+end Ctx
+
+/-- Enter a block: its join points become the first frame. -/
+def Ctx.push (c : Ctx) (b : Block) : Ctx := { c with jps := { rt := blockJps b } :: c.jps }
+
+mutual
+
+/-- The scope after the statement, or `none` if it is ill-typed. Join points are `seqOk`'s. -/
+def stmtOk (c : Ctx) (sc : List String) : Stmt → Option (List String)
+  | .let_ _ pat t r => if c.rhsOk sc r t then (c.patOk pat t).map (sc ++ ·) else none
+  | .assign pl r =>
+    match c.placeTy sc pl with
+    | some t => if c.rhsOk sc r t then some sc else none
+    | none => none
+  | .if_ a t e =>
+    if c.atomOk sc a (tyName "bool") && (seqOk (c.push t) sc t).isSome && (seqOk (c.push e) sc e).isSome
+    then some sc else none
+  | .match_ a arms =>
+    match c.atomTy sc a with
+    | some t => if armsOk c sc t arms then some sc else none
+    | none => none
+  | .loop l b =>
+    if (seqOk ({ c with labels := l :: c.labels }.push b) sc b).isSome then some sc else none
+  | .break_ l _ | .continue_ l => if l ∈ c.labels then some sc else none
+  | .jp .. => none
+  | .jump k as =>
+    match resolve k c.jps with
+    | some (dk, ts) => if dk.all (· ∈ sc) && c.atomsOk sc as ts then some sc else none
+    | none => none
+  | .ret a => if c.atomOk sc a c.ret then some sc else none
+  | .fail a => if c.fails.any (c.atomOk sc a) then some sc else none
+  | .become cl =>
+    match c.userFn cl.callee with
+    | some g =>
+      if g.params.map (fun q => (q.conv, q.ty)) == c.sig && g.ret == c.ret && g.fails.all (· ∈ c.fails)
+        && c.argsOk sc cl.args (g.params.map (·.ty)) then some sc
+      else none
+    | none => none
+  | .par bs =>
+    match parOk { c with jps := [] } sc bs with
+    | some xs => some (sc ++ xs)
+    | none => if (parOk c sc bs).isSome then some sc else none
+  | .assert r => if c.rhsOk sc r (tyName "bool") then some sc else none
+  | .unreachable => some sc
+  | .rhs r => if (c.rhsTy sc r).isSome then some sc else none
+
+/-- The first frame of `c.jps` is the block's. Its join point names are distinct. A join
+point's body may not jump to its own block, so it is checked with that frame's declarations
+cleared. -/
+def seqOk (c : Ctx) (sc : List String) : List Stmt → Option (List String)
+  | [] => some sc
+  | .jp k ps body :: ss =>
+    match c.jps with
+    | fr :: rest =>
+      let ns := ps.map (·.1)
+      if fr.rt.countP (·.1 == k) == 1 && ps.all (fun (x, t) => c.binder x t) &&
+        (seqOk ({ c with jps := { fr with decl := [] } :: rest }.push body) (sc ++ ns) body).isSome then
+        seqOk { c with jps := { fr with decl := (k, (sc, ps.map (·.2))) :: fr.decl } :: rest } sc ss
+      else none
+    | [] => none
+  | s :: ss =>
+    match stmtOk c sc s with
+    | some sc' => seqOk c sc' ss
+    | none => none
+
+def armsOk (c : Ctx) (sc : List String) (t : Ty) : List (Pat × Block) → Bool
+  | [] => true
+  | (q, b) :: arms =>
+    match c.patOk q t with
+    | some xs => (seqOk (c.push b) (sc ++ xs) b).isSome && armsOk c sc t arms
+    | none => false
+
+/-- Every branch checks from `sc`; the result is what they bind. -/
+def parOk (c : Ctx) (sc : List String) : List Block → Option (List String)
+  | [] => some []
+  | b :: bs =>
+    match seqOk (c.push b) sc b, parOk c sc bs with
+    | some xs, some ys => some (xs ++ ys)
+    | _, _ => none
+
+end
+
+def blockOk (c : Ctx) (sc : List String) (b : Block) : Option (List String) := seqOk (c.push b) sc b
+
+def Fn.ctx (p : Prog) (S : Shapes) (Γ : List (String × Ty)) (f : Fn) : Ctx :=
+  { p, S, Γ, ret := f.ret, sig := f.params.map (fun q => (q.conv, q.ty)), fails := f.fails }
+
+/-- `f` is well typed with its variables at `Γ`. `out` is the result in `ensures`. -/
+def fnOk (p : Prog) (S : Shapes) (Γ : List (String × Ty)) (f : Fn) : Bool :=
+  let c := Fn.ctx p S Γ f
+  let ps := f.params.map (·.name)
+  f.params.all (fun q => c.binder q.name q.ty) && c.binder "out" f.ret &&
+  f.requires.all (fun r => { c with fails := [] }.rhsOk ps r (tyName "bool")) &&
+  f.ensures.all (fun r => { c with fails := [] }.rhsOk (ps ++ ["out"]) r (tyName "bool")) &&
+  (blockOk c ps f.body).isSome &&
+  (f.ret == tyName "Unit" || f.body.any terminal)
+
+/-! `gamma` guesses `Γ` from the binders in order. Nothing depends on it being right. -/
+
+partial def patBinders (S : Shapes) : Pat → Ty → List (String × Ty)
+  | .bind x, t => if nullary S x then [] else [(x, t)]
+  | .ctor n fs _, t =>
+    let fts : List (String × Ty) := match t with
+      | .named "Result" [a, e] => [("Ok.value", a), ("Err.error", e)]
+      | _ => match S[n]? with | some sh => sh.fields | none => []
+    let key := fun (f : String) => if n == "Ok" || n == "Err" then n ++ "." ++ f else f
+    fs.flatMap fun (f, q) =>
+      match fts.lookup (key f) with | some t => patBinders S q t | none => []
+  | .alt a _, t => patBinders S a t
+  | _, _ => []
+
+partial def gammaBlock (S : Shapes) (Γ : List (String × Ty)) : Block → List (String × Ty)
+  | [] => Γ
+  | s :: ss => gammaBlock S (stmt Γ s) ss
+where
+  stmt (Γ : List (String × Ty)) : Stmt → List (String × Ty)
+    | .let_ _ pat t _ => Γ ++ patBinders S pat t
+    | .if_ _ t e => gammaBlock S (gammaBlock S Γ t) e
+    | .match_ a arms =>
+      let t := match a with
+        | .var x => (Γ.lookup x).getD (match S[x]? with | some sh => tyName (sh.sum.getD x) | none => tyName "")
+        | _ => tyName "i64"
+      arms.foldl (fun g (q, b) => gammaBlock S (g ++ patBinders S q t) b) Γ
+    | .loop _ b => gammaBlock S Γ b
+    | .jp _ ps b => gammaBlock S (Γ ++ ps) b
+    | .par bs => bs.foldl (gammaBlock S) Γ
+    | _ => Γ
+
+def gamma (S : Shapes) (f : Fn) : List (String × Ty) :=
+  gammaBlock S (f.params.map (fun q => (q.name, q.ty)) ++ [("out", f.ret)]) f.body
+
+/-- The module is well typed: no sum shares a name with a record or variant, no shape repeats a
+field, every function checks, and `main` takes only capabilities and unit values. -/
+def Module.typeOk (m : Module) : Bool :=
+  let p := Prog.ofModule m
+  let S := Shapes.ofModule m
+  m.shapes.all (fun sh => sh.sum.all (fun t => S[t]?.isNone) && decide (sh.fields.map (·.1)).Nodup) &&
+  m.fns.all (fun f => fnOk p S (gamma S f) f) &&
+  match p.fns["main"]? with
+  | some f => f.params.all fun q => if q.isCap then q.ty == tyName "Io" else q.ty == tyName "Unit"
+  | none => false
+
+end YanCore

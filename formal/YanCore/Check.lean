@@ -11,7 +11,7 @@ where
     | .call c | .prop c | .try_ c => [c.callee]
     | _ => []
   stmt : Stmt → List String
-    | .let_ _ _ r | .assign _ r | .assert r | .rhs r => rhs r
+    | .let_ _ _ _ r | .assign _ r | .assert r | .rhs r => rhs r
     | .if_ _ t e => callees t ++ callees e
     | .match_ _ arms => arms.foldl (fun a (_, b) => a ++ callees b) []
     | .loop _ b | .jp _ _ b => callees b
