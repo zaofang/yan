@@ -790,6 +790,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                 format!("{it:?}")
             };
             let mut items = reify::reachable(m, &[seed], |i| is_fn && i == at);
+            reify::add_impl_headers(m, &mut items);
             let reached = format!("{call:?}{items:?}");
             let unlisted = |r: &&crate::package::Reflected| {
                 !listed.contains(r.lister.as_str()) && reached.contains(&r.lister)

@@ -109,7 +109,11 @@ pub(crate) fn reachable(
     }
     let mut ix: Vec<usize> = seen.into_iter().collect();
     ix.sort_unstable();
-    let mut out: Vec<j::Item> = ix.into_iter().map(|i| m.items[i].clone()).collect();
+    ix.into_iter().map(|i| m.items[i].clone()).collect()
+}
+
+/// Adds to `out`, the items a run reaches, the impls of `m` that connect them.
+pub(crate) fn add_impl_headers(m: &j::Module, out: &mut Vec<j::Item>) {
     // `impl` items carry no name to reach them by. An impl of a reached trait for a reached
     // type is kept as its header, so `meta.implements` can answer; its methods run nowhere.
     let reached: HashSet<String> = out.iter().map(|i| i.kind.name().to_owned()).collect();
@@ -135,39 +139,7 @@ pub(crate) fn reachable(
             })
         })
         .collect();
-    // A `@derive(Tr)` of a reached trait on a reached, non-generic type is the same header.
-    let derived: Vec<j::Item> = out
-        .iter()
-        .filter(|it| matches!(&it.kind, j::ItemKind::Type(t) if t.tparams.is_empty()))
-        .flat_map(|it| {
-            let trs = it.decorators.iter().filter(|d| d.path == ["derive"]);
-            let trs = trs.flat_map(|d| d.args.iter().flatten());
-            trs.filter_map(move |a| match &a.kind {
-                j::ArgKind::Expr(j::Expr {
-                    kind: j::ExprKind::Name(tr),
-                    ..
-                }) => Some(j::Item {
-                    decorators: Vec::new(),
-                    kind: j::ItemKind::Impl(j::Impl {
-                        trait_: vec![tr.clone()],
-                        args: Vec::new(),
-                        for_ty: j::Type::Named {
-                            path: vec![it.kind.name().to_owned()],
-                            args: Vec::new(),
-                        },
-                        assoc: Vec::new(),
-                        fns: Vec::new(),
-                        subs: Vec::new(),
-                    }),
-                    ..it.clone()
-                }),
-                _ => None,
-            })
-        })
-        .collect();
     out.extend(stubs);
-    out.extend(derived);
-    out
 }
 
 fn is_pending(it: &j::Item) -> bool {
