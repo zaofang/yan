@@ -400,7 +400,10 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                 None if matches!(name.as_str(), "Eq" | "Ord" | "Hash" | "Show" | "Default") => {
                     // A std trait is not a declared item, so it lists no methods (R1271).
                     let supers: Vec<Type> = if name == "Ord" {
-                        vec![trait_ty(&vec!["Eq".to_owned()])]
+                        vec![Type::Named(Named {
+                            path: vec!["Eq".to_owned()],
+                            args: Vec::new(),
+                        })]
                     } else {
                         Vec::new()
                     };
