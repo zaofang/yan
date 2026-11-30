@@ -1,0 +1,16 @@
+# spec: 10.4, 17.3
+# note: a type with `@derive(Eq)` satisfies a `T: Eq` bound, as a written impl does (#2023 item 21)
+# stdout:
+# True
+# False
+
+@derive(Eq)
+class P:
+    x: int
+
+def same[T: Eq](a: T, b: T) -> bool:
+    return a == b
+
+def main() uses io:
+    io.print(f"{same(P(x=1), P(x=1))}")
+    io.print(f"{same(P(x=1), P(x=2))}")
