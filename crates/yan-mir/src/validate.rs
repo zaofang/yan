@@ -136,6 +136,7 @@ fn successors(t: &Term) -> Vec<BlockId> {
         Term::Unwind { drops } => vec![*drops],
         Term::Return(_)
         | Term::TailCall { .. }
+        | Term::TailCallIndirect { .. }
         | Term::Panic(_)
         | Term::PanicFields { .. }
         | Term::TaskEnd => {
@@ -415,6 +416,19 @@ impl Checker<'_> {
                     }
                 }
             }
+            Term::TailCallIndirect {
+                args, params, ret, ..
+            } => {
+                if *ret != self.f.ret {
+                    self.report(
+                        Rule::Type,
+                        Some(b),
+                        None,
+                        "indirect tail call whose results differ from this function's".into(),
+                    );
+                }
+                self.signature(b, None, "indirect callee", &[], args, params, &[]);
+            }
             _ => {}
         }
     }
@@ -511,6 +525,7 @@ fn term_operands(t: &Term) -> Box<dyn Iterator<Item = &Operand> + '_> {
     match t {
         Term::Branch { cond, .. } => Box::new(std::iter::once(cond)),
         Term::Return(v) | Term::TailCall { args: v, .. } => Box::new(v.iter()),
+        Term::TailCallIndirect { code, args, .. } => Box::new(std::iter::once(code).chain(args)),
         Term::PanicFields { fields, .. } => Box::new(fields.iter().flat_map(|(a, b)| [a, b])),
         _ => Box::new(std::iter::empty()),
     }

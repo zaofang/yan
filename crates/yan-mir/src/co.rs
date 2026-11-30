@@ -139,19 +139,36 @@ impl Cx {
     /// A tail call from `b` becomes a call and a return, so a callee that suspends can resume
     /// into it (always, in a coroutine variant, whose results go to the frame).
     fn untail(&self, f: &mut Func, b: BlockId, always: bool, ret: &[Ty]) {
-        let Term::TailCall { func, args } = f.blocks[b as usize].term.clone() else {
-            return;
-        };
-        if !always && self.co_id[func as usize].is_none() {
-            return;
+        let term = f.blocks[b as usize].term.clone();
+        match term {
+            Term::TailCall { func, .. } if always || self.co_id[func as usize].is_some() => {}
+            // An indirect callee never suspends (`may_suspend`), so only a variant untails it.
+            Term::TailCallIndirect { .. } if always => {}
+            _ => return,
         }
         let dst: Vec<Local> = ret.iter().map(|t| new_local(f, *t)).collect();
+        let call = match term {
+            Term::TailCall { func, args } => Inst::Call {
+                dst: dst.clone(),
+                func,
+                args,
+            },
+            Term::TailCallIndirect {
+                code,
+                args,
+                params,
+                ret,
+            } => Inst::CallIndirect {
+                dst: dst.clone(),
+                code,
+                args,
+                params,
+                ret,
+            },
+            _ => unreachable!("matched above"),
+        };
         let blk = &mut f.blocks[b as usize];
-        blk.insts.push(Inst::Call {
-            dst: dst.clone(),
-            func,
-            args,
-        });
+        blk.insts.push(call);
         blk.lines.push(0);
         blk.term = Term::Return(dst.into_iter().map(Operand::Local).collect());
     }
@@ -499,6 +516,7 @@ pub(crate) fn succs(t: &Term) -> Vec<BlockId> {
         Term::TaskEnd
         | Term::Return(_)
         | Term::TailCall { .. }
+        | Term::TailCallIndirect { .. }
         | Term::Panic(_)
         | Term::PanicFields { .. } => Vec::new(),
     }
@@ -526,6 +544,7 @@ fn swap_targets(t: &mut Term, a: BlockId, b: BlockId) {
         Term::TaskEnd
         | Term::Return(_)
         | Term::TailCall { .. }
+        | Term::TailCallIndirect { .. }
         | Term::Panic(_)
         | Term::PanicFields { .. } => {}
     }
@@ -603,6 +622,9 @@ pub(crate) fn map_term(t: &mut Term, m: &mut impl FnMut(Local) -> Local) {
         Term::Return(os) | Term::TailCall { args: os, .. } => {
             os.iter_mut().for_each(|o| map_op(o, m))
         }
+        Term::TailCallIndirect { code, args, .. } => std::iter::once(code)
+            .chain(args.iter_mut())
+            .for_each(|o| map_op(o, m)),
         Term::PanicFields { fields, .. } => fields.iter_mut().for_each(|(a, b)| {
             map_op(a, m);
             map_op(b, m);
@@ -672,6 +694,9 @@ pub(crate) fn term_uses(t: &Term) -> Vec<Local> {
         Term::Branch { cond, .. } => l(cond).into_iter().collect(),
         Term::Switch { on, .. } => vec![*on],
         Term::Return(os) | Term::TailCall { args: os, .. } => os.iter().filter_map(l).collect(),
+        Term::TailCallIndirect { code, args, .. } => {
+            std::iter::once(code).chain(args).filter_map(l).collect()
+        }
         Term::PanicFields { fields, .. } => fields
             .iter()
             .flat_map(|(a, b)| [l(a), l(b)])

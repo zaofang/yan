@@ -169,6 +169,55 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// A `src/` module calls a function of the package's own `ffi` module as `ffi.c.f` (R1064),
+    /// run by the interpreter; a black-box root does not see `ffi.c`, and the foreign set is
+    /// still the `ffi/` directory's.
+    #[test]
+    fn a_src_module_calls_the_package_ffi_module() {
+        install();
+        let d = tmp("ffi-src");
+        for dir in ["src", "ffi", "tests"] {
+            std::fs::create_dir_all(d.join(dir)).unwrap();
+        }
+        let extra = ", edition=\"next\", capabilities=[\"io\", \"libc\"], allow_ffi=[\"@t/p\"]";
+        std::fs::write(d.join("package.yag"), manifest("@t/p", extra)).unwrap();
+        std::fs::write(
+            d.join("ffi/c.yn"),
+            "unsafe extern \"C\" lib libc link \"c\"\n  unsafe abs(x: i32) -> i32\n\n\
+pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
+        )
+        .unwrap();
+        std::fs::write(
+            d.join("src/main.yn"),
+            "main() uses io, libc =\n  io.print(str(ffi.c.magnitude(-5)))\n",
+        )
+        .unwrap();
+        std::fs::write(d.join("tests/t.yn"), "test_t() =\n  assert 1 == 1\n").unwrap();
+        let mut db = yan_db::Database::new(false, false);
+        let f = db.open(&d.join("src/main.yn")).unwrap();
+        let names: Vec<String> = yan_db::module_files(&db, f)
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect();
+        assert!(names.contains(&"ffi.c".to_owned()), "{names:?}");
+        let diags = yan_db::diagnostics(&db, f).as_ref().unwrap();
+        assert!(!yan_db::has_error(diags), "{diags:?}");
+        let Ok(yan_db::Loaded::Ready(m, _, _)) = yan_db::load(&db, f) else {
+            panic!("main loads");
+        };
+        let mut out = Vec::new();
+        yan_interp::run(m, &mut out).expect("runs");
+        assert_eq!(String::from_utf8(out).unwrap(), "5\n");
+        let t = db.open(&d.join("tests/t.yn")).unwrap();
+        let names: Vec<String> = yan_db::module_files(&db, t)
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect();
+        assert!(!names.iter().any(|n| n.starts_with("ffi")), "{names:?}");
+        assert_eq!(foreign_set(&d).modules, ["ffi/c.yn"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn a_script_outside_any_package_has_no_graph() {
         let d = tmp("lone");

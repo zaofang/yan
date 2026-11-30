@@ -558,7 +558,17 @@ fn inst(c: &mut Cur) -> Res<Inst> {
 }
 
 const TERMS: &[&str] = &[
-    "jump", "br", "switch", "ret", "tailcall", "panic", "par", "suspend", "task_end", "unwind",
+    "jump",
+    "br",
+    "switch",
+    "ret",
+    "tailcall",
+    "tailcall_indirect",
+    "panic",
+    "par",
+    "suspend",
+    "task_end",
+    "unwind",
 ];
 
 fn term(c: &mut Cur) -> Res<Term> {
@@ -595,6 +605,24 @@ fn term(c: &mut Cur) -> Res<Term> {
             Term::TailCall {
                 func,
                 args: c.args()?,
+            }
+        }
+        "tailcall_indirect" => {
+            c.ws();
+            let code = c.operand()?;
+            let args = c.args()?;
+            c.ws();
+            c.expect(":")?;
+            c.ws();
+            let params = c.tys()?;
+            c.ws();
+            c.expect("->")?;
+            c.ws();
+            Term::TailCallIndirect {
+                code,
+                args,
+                params,
+                ret: c.tys()?,
             }
         }
         "panic" => {
@@ -951,6 +979,7 @@ mod tests {
             "switch %2 [bb1, bb3]",
             "tailcall fn2()",
             "tailcall fn2(())",
+            "tailcall_indirect %0(%1, 4) : (ptr, i64) -> (i64)",
             "ret",
             "ret (), 1.5",
             "panic \"value\" (s0: %1, s1: nan:0x7ff8000000000000)",

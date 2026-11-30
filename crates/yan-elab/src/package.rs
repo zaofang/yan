@@ -22,6 +22,9 @@ pub struct PackageEnv<'a> {
     /// The package's own modules and, for each dependency, its modules under the local name:
     /// `http` for the dependency's `lib`, `http.client` for its `client` (RFC 0084 D4).
     pub modules: Vec<String>,
+    /// The package's own `ffi` modules among `modules` (12): their items are ffi code wherever
+    /// they are copied, so a copy is elaborated as its own module would elaborate it.
+    pub ffi: Vec<String>,
     /// The dependencies, so a name written inside one of their modules resolves against its own.
     pub deps: Vec<DepScope>,
     pub load: &'a dyn Fn(&str) -> Option<j::Module>,
@@ -152,6 +155,81 @@ pub(crate) struct Linked {
     pub homes: Homes,
     /// The reflected modules whose items wait for the attribute pass (RFC 0105 D4).
     pub reflected: Vec<Reflected>,
+    /// The package's own `ffi` modules, from [`PackageEnv::ffi`].
+    pub ffi: Vec<String>,
+}
+
+impl Linked {
+    /// Whether `it` is a copy of an item of one of the package's own `ffi` modules (12): the
+    /// module it is written in, not the one it is copied into, decides whether it may hold
+    /// `unsafe`, C types and extern declarations (E901, E902).
+    pub(crate) fn copied_from_ffi(&self, it: &j::Item) -> bool {
+        let name = match &it.kind {
+            j::ItemKind::Extern(x) => x.items.first().map(xitem_name),
+            k => Some(k.name()),
+        };
+        name.and_then(|n| self.homes.get(n))
+            .is_some_and(|d| d.home.package.is_empty() && self.ffi.contains(&d.home.module))
+    }
+}
+
+fn xitem_name(xi: &j::XItem) -> &str {
+    match xi {
+        j::XItem::Fn { name, .. } | j::XItem::Static { name, .. } | j::XItem::Type { name, .. } => {
+            name
+        }
+    }
+}
+
+/// The extern function or static `item` of `items`, as a block of its own that keeps the
+/// declaring block's ABI, library and link name.
+fn extern_item(items: &[j::Item], item: &str) -> Option<j::Item> {
+    items.iter().find_map(|it| {
+        let j::ItemKind::Extern(x) = &it.kind else {
+            return None;
+        };
+        let xi = x.items.iter().find(|xi| {
+            matches!(xi, j::XItem::Fn { .. } | j::XItem::Static { .. }) && xitem_name(xi) == item
+        })?;
+        let mut one = it.clone();
+        if let j::ItemKind::Extern(y) = &mut one.kind {
+            y.items = vec![xi.clone()];
+        }
+        Some(one)
+    })
+}
+
+/// The extern items copied from one module's block into one block, as the module declared them:
+/// one block per module, library and link name.
+fn merge_externs(items: &mut Vec<j::Item>, homes: &Homes) {
+    let key = |it: &j::Item| match &it.kind {
+        j::ItemKind::Extern(x) => {
+            let home = x.items.first().and_then(|xi| homes.get(xitem_name(xi)));
+            Some((
+                home.map(|d| d.home.module.clone()),
+                x.abi.clone(),
+                x.lib.clone(),
+                x.link.clone(),
+            ))
+        }
+        _ => None,
+    };
+    let mut out: Vec<j::Item> = Vec::with_capacity(items.len());
+    for it in items.drain(..) {
+        let k = key(&it);
+        let into = k
+            .as_ref()
+            .and_then(|k| out.iter().position(|o| key(o).as_ref() == Some(k)));
+        match (into, it.kind) {
+            (Some(i), j::ItemKind::Extern(x)) => {
+                if let j::ItemKind::Extern(y) = &mut out[i].kind {
+                    y.items.extend(x.items);
+                }
+            }
+            (_, kind) => out.push(j::Item { kind, ..it }),
+        }
+    }
+    *items = out;
 }
 
 /// `meta.info` of a module in which attribute functions are applied: the call reads its items
@@ -180,6 +258,7 @@ pub fn referenced(m: &j::Module, modules: &[String]) -> Vec<String> {
     let env = PackageEnv {
         this: String::new(),
         modules: modules.to_vec(),
+        ffi: Vec::new(),
         deps: Vec::new(),
         load: &|_| None,
     };
@@ -229,6 +308,7 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkEr
     if let Some(e) = l.error {
         return Err(e);
     }
+    merge_externs(&mut pulled, &l.homes);
     pulled.append(&mut m.items);
     m.items = pulled;
     Ok(Linked {
@@ -236,6 +316,7 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkEr
         unwritten: l.unwritten,
         homes: l.homes,
         reflected: l.reflected,
+        ffi: env.ffi.clone(),
     })
 }
 
@@ -256,6 +337,8 @@ fn item_vis(items: &[j::Item], item: &str) -> Option<j::Vis> {
         {
             Some(it.vis)
         }
+        // An extern function or static has its block's visibility.
+        j::ItemKind::Extern(_) => extern_item(std::slice::from_ref(it), item).map(|_| it.vis),
         _ => None,
     })
 }
@@ -610,6 +693,7 @@ impl<'a> Linker<'a> {
                 ) && it.kind.name() == item
             })
             .cloned()
+            .or_else(|| extern_item(&m.items, item))
         else {
             // A name no written item has may be one an attribute application adds (RFC 0104 D4):
             // the declarations that carry one are copied, and their applications run here.
@@ -677,6 +761,14 @@ impl<'a> Linker<'a> {
             }
             j::ItemKind::Const { name, .. } => *name = q,
             j::ItemKind::Trait(t) => t.name = q,
+            // The copy is named `ffi.c.abs`; its C symbol stays the declared name.
+            j::ItemKind::Extern(x) => {
+                for xi in &mut x.items {
+                    if let j::XItem::Fn { name, .. } | j::XItem::Static { name, .. } = xi {
+                        *name = q.clone();
+                    }
+                }
+            }
             _ => {}
         }
         it.vis = j::Vis::Private;
@@ -791,8 +883,40 @@ impl<'a> Linker<'a> {
                         self.func(f);
                     }
                 }
+                j::ItemKind::Extern(x) => {
+                    for xi in &mut x.items {
+                        self.xitem(xi);
+                    }
+                }
                 _ => {}
             }
+        }
+    }
+
+    /// The types an extern declaration names.
+    fn xitem(&mut self, xi: &mut j::XItem) {
+        match xi {
+            j::XItem::Fn {
+                name_span,
+                params,
+                ret,
+                ..
+            } => {
+                self.sp(name_span);
+                for p in params {
+                    self.sp(&mut p.ty_span);
+                    self.ty(&mut p.ty);
+                }
+                if let Some((t, at)) = ret {
+                    self.sp(at);
+                    self.ty(t);
+                }
+            }
+            j::XItem::Static { ty, ty_span, .. } => {
+                self.sp(ty_span);
+                self.ty(ty);
+            }
+            j::XItem::Type { .. } => {}
         }
     }
 

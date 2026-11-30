@@ -584,6 +584,18 @@ impl Machine<'_> {
                         func = *g;
                         continue 'call;
                     }
+                    Term::TailCallIndirect { code, args: a, .. } => {
+                        let c = self.eval(&fr, code, f)?.int();
+                        let Ok(g) = FuncId::try_from(c - FUNC_TAG) else {
+                            return Err(Stop::Fault(format!(
+                                "call of {c:#x}, which is not a function"
+                            )));
+                        };
+                        args = self.evals(&fr, a, f)?;
+                        self.release(&fr);
+                        func = g;
+                        continue 'call;
+                    }
                     Term::Panic("forged") if self.ub => {
                         return Err(Stop::Ub(
                             9,

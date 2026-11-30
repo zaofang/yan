@@ -20,6 +20,7 @@ fn run(main: &str) -> Result<String, String> {
     let env = PackageEnv {
         this: "main".into(),
         modules: ["main", "report", "shapes"].map(String::from).to_vec(),
+        ffi: Vec::new(),
         deps: Vec::new(),
         load: &load,
     };
@@ -66,4 +67,88 @@ fn two_modules_declaring_one_variant_name_are_refused() {
     let main = "type Shape = Square(side: int)\n\npub def main() uses io:\n    io.print(str(shapes.area(shapes.Square(side=1))))\n";
     let err = run(main).expect_err("refused");
     assert!(err.contains("variant name `Square`"), "{err}");
+}
+
+const FFI_C: &str = "unsafe extern \"C\" lib libc link \"c\"\n  unsafe abs(x: i32) -> i32\n  unsafe labs(x: i64) -> i64\n\n\
+pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n\n\
+pub wide(x: i64) -> i64 uses libc =\n  unsafe\n    labs(x)\n";
+
+fn parse_yn(src: &str) -> j::Module {
+    let (ast, d) = yan_yn::parse("t.yn", src);
+    assert!(d.is_empty(), "{d:?}");
+    yan_yn::lower("t.yn", src, &ast).expect("lowers").0
+}
+
+/// `main`, a module under `src/`, elaborated beside the package's `ffi` module `ffi.c` (R1064).
+fn elab_with_ffi(main: &str) -> Result<(y::Module, Vec<Diagnostic>), Unsupported> {
+    let load = |n: &str| (n == "ffi.c").then(|| parse_yn(FFI_C));
+    let env = PackageEnv {
+        this: "main".into(),
+        modules: ["main", "ffi.c"].map(String::from).to_vec(),
+        ffi: vec!["ffi.c".into()],
+        deps: Vec::new(),
+        load: &load,
+    };
+    let opts = Options {
+        strict: true,
+        yn: true,
+        ..Options::default()
+    };
+    elaborate_pkg("main.yn", main, &parse_yn(main), opts, None, Some(&env)).map(|(y, _, d)| (y, d))
+}
+
+fn codes(d: &[Diagnostic]) -> Vec<&str> {
+    d.iter().map(|d| d.code.as_str()).collect()
+}
+
+#[test]
+fn a_src_module_calls_a_function_of_the_package_ffi_module() {
+    let main = "main() uses io, libc =\n  io.print(str(ffi.c.magnitude(-5) + ffi.c.magnitude(-2)))\n  io.print(str(ffi.c.wide(-7)))\n";
+    let (y, d) = elab_with_ffi(main).unwrap_or_else(|u| panic!("{}", u.what));
+    assert!(d.is_empty(), "{d:?}");
+    let checked = yan_check::check("main.yn", main, &y);
+    assert!(checked.is_empty(), "{checked:?}\n{}", yan_core::print(&y));
+    // One block for the module's library, keeping its link name.
+    let blocks: Vec<&y::Extern> = y
+        .items
+        .iter()
+        .filter_map(|it| match &it.kind {
+            y::ItemKind::Extern(x) => Some(x),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(blocks.len(), 1, "{}", yan_core::print(&y));
+    assert_eq!(
+        (blocks[0].lib.as_str(), blocks[0].link.as_deref()),
+        ("libc", Some("c"))
+    );
+    let mut out = Vec::new();
+    yan_interp::run(&y, &mut out).expect("runs");
+    assert_eq!(String::from_utf8(out).expect("utf-8"), "7\n7\n");
+}
+
+#[test]
+fn ffi_code_written_in_a_src_module_is_still_refused() {
+    let main = "unsafe extern \"C\" lib libc link \"c\"\n  unsafe abs(x: i32) -> i32\n\n\
+main() uses io, libc =\n  io.print(str(ffi.c.magnitude(-5)))\n";
+    let (_, d) = elab_with_ffi(main).unwrap_or_else(|u| panic!("{}", u.what));
+    assert_eq!(codes(&d), ["E902"], "{d:?}");
+    assert_eq!(d[0].span.line, 1, "{d:?}");
+}
+
+#[test]
+fn a_src_module_that_calls_ffi_code_still_cannot_use_unsafe() {
+    let main = "main() uses io, libc =\n  unsafe\n    io.print(str(ffi.c.magnitude(-5)))\n";
+    let (_, d) = elab_with_ffi(main).unwrap_or_else(|u| panic!("{}", u.what));
+    assert_eq!(codes(&d), ["E901"], "{d:?}");
+    let main = "unsafe f() -> i32 uses libc =\n  ffi.c.magnitude(-5)\n\nmain() uses io =\n  io.print(\"x\")\n";
+    let (_, d) = elab_with_ffi(main).unwrap_or_else(|u| panic!("{}", u.what));
+    assert_eq!(codes(&d), ["E901"], "{d:?}");
+}
+
+#[test]
+fn an_extern_declaration_has_its_blocks_visibility() {
+    let main = "main() uses io, libc =\n  io.print(str(ffi.c.abs(-5)))\n";
+    let err = elab_with_ffi(main).expect_err("refused");
+    assert_eq!(err.code, Some("E287"), "{}", err.what);
 }
