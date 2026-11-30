@@ -591,9 +591,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1253 | an extern block's link name is a bare library name (ASCII letters, digits, `_`, `-`, `.`, `+`, not starting with `.`); any other, a path among them, is E919, and no backend hands a path to the loader (#1391) | 12.1, 25 |
 | R1262 | a supertrait is written as a bound is, at type arguments that may name `Self` and the trait's own parameters: an impl of the trait requires an impl of the supertrait at those arguments (E296), a bound on the trait satisfies a bound on the supertrait at them and at no others (E221), and a wrong number of arguments is E343 (RFC 0123 D2) | 10.2, 15 |
 | R1263 | in Yan Core a supertrait is the trait at its arguments, `trait Named is Into[Str]`, and `TraitInfo.supers` lists a handle of each supertrait's trait in written order (RFC 0123 D2) | 3.5, 10.2, 17.3 |
-| R1275 | `@errno(v)`, `@errno(null)` and bare `@errno` on an extern function: the wrapper reads `errno` right after the call and the item fails with `SysError`; a condition that does not fit the result, no result, or two markers is E920 (RFC 0135 D1, D6) | 12.1, 25 |
-| R1276 | `@last_error` reads `GetLastError` with the forms of `@errno`; off Windows it is E920 (RFC 0135 D2) | 12.1, 25 |
-| R1277 | `core.ffi.SysError { code: i32 }` with `Eq`, `Hash`, `Show` and `Wire`, shown as `os error <code>` (RFC 0135 D3) | 12.1, 17 |
+| R1283 | `@errno(v)`, `@errno(null)` and bare `@errno` on an extern function: the wrapper reads `errno` right after the call and the item fails with `SysError`; a condition that does not fit the result, no result, or two markers is E920 (RFC 0135 D1, D6) | 12.1, 25 |
+| R1284 | `@last_error` reads `GetLastError` with the forms of `@errno`; off Windows it is E920 (RFC 0135 D2) | 12.1, 25 |
+| R1285 | `core.ffi.SysError { code: i32 }` with `Eq`, `Hash`, `Show` and `Wire`, shown as `os error <code>` (RFC 0135 D3) | 12.1, 17 |
 | R1267 | `@thread_affine` on an extern block makes the library's capability neither Send nor Sync, so a `par` branch that uses it is E417 and an actor handler that declares it E415; the root task makes every call, on the first thread; the marker elsewhere is E921 (RFC 0135 D4, D6) | 12.1, 6.4, 25 |
 | R1270 | a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0141 D1, #2023 item 24) | 10.1 |
 | R1271 | `info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117) | 17.3 |
@@ -601,6 +601,10 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1264 | A refined type erases to its base: a value of `{x: T | p}` is accepted where `T` is expected, `T` enters the refinement only through the R340 check, and only the outermost refinement erases (RFC 0134 D1, #2209) | 3.5 |
 | R1265 | Every type parameter is invariant, `Fn` parameter and result types included: `list[Pos]` is not a `list[int]` (E201); no declaration-site variance (RFC 0134 D2) | 3.5, 10.1 |
 | R1266 | `widen(x)` converts a value whose type differs from the expected one only where a newtype or refined type stands for its base, at any depth, at no run-time cost; it consumes `x`, needs the newtype's `value` visible (else E201), and E201 proposes it (RFC 0134 D3) | 10.1 |
+| R1277 | the `prove` level applies to a @@prove module and under `--level prove`; `requires` is a goal at each call by name in the module and `ensures` at each return, decided by R345; a goal not proven keeps its runtime check and is W420, or E603 in a @@prove module (RFC 0147, #2334) | 8.5 |
+| R1280 | a `View` or `MutView` parameter of an extern item crosses as a pointer to its first element; a parameter whose default is `len(v, ...)` of view parameters of the item is a bound count of a C integer type, filled at the call with the views' common length; unequal lengths panic with `contract` and a length out of the count's range with `conversion`, before the call; a view with no bound count is a bare pointer (RFC 0148 D1, D3) | 12.1, 12.5, 15.2, 3 |
+| R1281 | a default on an extern parameter other than a bound count, a `len` of anything but a view parameter of the item, a bound count of a non-integer type, a view bound by two counts, and a bound count written at a call are E922 (RFC 0148 D1) | 12.1 |
+| R1282 | an out-parameter of an extern item is a `MutView[T]` with no bound count passed as `&a` of a one-element array; C's writes are in `a` after the call on every backend, and yan-machine's host table stays closed (RFC 0148 D2) | 12.5 |
 
 <!-- /rows -->
 

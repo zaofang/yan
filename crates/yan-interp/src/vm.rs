@@ -1492,7 +1492,17 @@ impl<'o> Vm<'o> {
                 }
                 r
             }
-            Target::Extern(e) => foreign_call(&e, &s.name, &self.stack[new_base..])?,
+            Target::Extern(e) => {
+                let r = foreign_call(&e, &s.name, &mut self.stack[new_base..]);
+                // A `MutView` argument comes back written (12.5).
+                for (i, a) in s.args.iter().enumerate() {
+                    if let ArgC::Inout(r) = a {
+                        let v = mem::take(&mut self.stack[new_base + i]);
+                        self.stack[base + *r as usize] = v;
+                    }
+                }
+                r?
+            }
             Target::Native => {
                 let before = self
                     .counting_allocs()
@@ -1784,15 +1794,36 @@ mod cancel_like_tests {
 
 /// Calls the foreign function `name` of `e`, its C symbol, with `args`, as native code does through
 /// `yan_rt::ffi`; a call that reads the error slot fails with `SysError` (RFC 0135 D1).
-fn foreign_call(e: &yan_mir::ffi::ExternFn, name: &str, args: &[Value]) -> R<Result<Value, Value>> {
+/// A `MutView` argument is written back into its `List` in `args` (12.5).
+fn foreign_call(
+    e: &yan_mir::ffi::ExternFn,
+    name: &str,
+    args: &mut [Value],
+) -> R<Result<Value, Value>> {
     use yan_mir::ffi::{Fails, Scalar};
     let mut ints = [0i64; yan_rt::ffi::INTS];
     let mut floats = [0f64; yan_rt::ffi::FLOATS];
     let mut keep = Vec::new();
     let (mut i, mut f) = (0, 0);
     let host = |m: String| Stop::Unsupported(m);
-    for (a, p) in args.iter().zip(&e.params) {
+    if args.len() != e.args() {
+        return unsupported(format!("call of `{name}` with these arguments"));
+    }
+    // The argument of each view, by integer slot.
+    let mut views: Vec<(usize, usize)> = Vec::new();
+    let mut at = 0;
+    for p in &e.params {
+        if let Scalar::Count(_) = p {
+            i += 1;
+            continue;
+        }
+        let a = &args[at];
+        at += 1;
         match (a, p) {
+            (Value::List(_), Scalar::View(_)) => {
+                views.push((i, at - 1));
+                i += 1;
+            }
             (Value::Int(n), Scalar::Int(_)) => {
                 ints[i] = *n as i64;
                 i += 1;
@@ -1816,6 +1847,10 @@ fn foreign_call(e: &yan_mir::ffi::ExternFn, name: &str, args: &[Value]) -> R<Res
     }
     let check = e.check_bits();
     let (r, value) = match e.ret {
+        _ if let Some(plan) = &e.plan => {
+            let r = crate::ffi_views::call(e, plan, check, ints, floats, &views, args)?;
+            (r, foreign_value(e, r))
+        }
         Some(Scalar::F64) => {
             let x = yan_rt::ffi::call_f64(&e.link, &e.symbol, check, ints, floats).map_err(host)?;
             (0, Value::Float(x))

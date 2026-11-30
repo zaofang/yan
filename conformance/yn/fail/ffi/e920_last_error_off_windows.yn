@@ -1,5 +1,5 @@
 -- spec: 12.1, 25
--- rows: R1276
+-- rows: R1284
 -- note: the suite runs on Linux and macOS, where `GetLastError` does not exist
 -- expect: E920 at 7:3
 

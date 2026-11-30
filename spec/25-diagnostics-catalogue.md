@@ -354,8 +354,9 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | E917 | inout argument of a `packed` field the packing under-aligns (R1236) *new* | 5.2 |
 | E918 | `@layout` arguments that name no layout (R1237) *new* | 5.2 |
 | E919 | extern block link name that is not a bare library name (R1253) *new* | 12.1 |
-| E920 | `@errno` or `@last_error` that is malformed, does not fit the result, is doubled, or is `@last_error` off Windows (R1275, R1276) *new* | 12.1 |
+| E920 | `@errno` or `@last_error` that is malformed, does not fit the result, is doubled, or is `@last_error` off Windows (R1283, R1284) *new* | 12.1 |
 | E921 | `@thread_affine` anywhere but on an extern block (R1267) *new* | 12.1 |
+| E922 | extern parameter default other than a bound count `len(...)` of view parameters of the item, a bound count of a non-integer type or bound twice, or written at a call (R1281) *new* | 12.1 |
 
 ### 25.12 Patches, notes, internal errors and panics
 
