@@ -24287,14 +24287,14 @@
     "6.7"
    ],
    "rows": [
-    "R1240"
+    "R1273"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "6.7",
     "rows": [
-     "R1240"
+     "R1273"
     ],
     "command": [
      "run",
@@ -24597,14 +24597,14 @@
     "6.7"
    ],
    "rows": [
-    "R1239"
+    "R1272"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "6.7",
     "rows": [
-     "R1239"
+     "R1272"
     ],
     "command": [
      "view",
