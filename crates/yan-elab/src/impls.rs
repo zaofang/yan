@@ -10,7 +10,7 @@ use yan_hir as j;
 use crate::Cx;
 use crate::derived;
 
-const CODE: &str = "E295";
+const CODE: &str = "E298";
 
 pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
     let traits: HashMap<String, (j::Trait, yan_diag::Span)> = m

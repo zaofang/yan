@@ -1,12 +1,12 @@
 -- spec: 10.2, 25
--- rows: R1208
--- note: a written impl defines each method without a default and each associated type once and nothing the trait does not declare, and each definition has the trait's signature, the `uses` clause included; each breach is E295 at the impl or the definition (RFC 0115 D2, D3)
--- expect: E295 at 22:1
--- expect: E295 at 27:1
--- expect: E295 at 37:3
--- expect: E295 at 39:3
--- expect: E295 at 40:3
--- expect: E295 at 41:3
+-- rows: R1216
+-- note: a written impl defines each method without a default and each associated type once and nothing the trait does not declare, and each definition has the trait's signature, the `uses` clause included; each breach is E298 at the impl or the definition (RFC 0115 D2, D3)
+-- expect: E298 at 22:1
+-- expect: E298 at 27:1
+-- expect: E298 at 37:3
+-- expect: E298 at 39:3
+-- expect: E298 at 40:3
+-- expect: E298 at 41:3
 
 type P = { x: int }
 type Q = { x: int }

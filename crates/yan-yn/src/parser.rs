@@ -878,10 +878,18 @@ impl<'a> Parser<'a> {
         } else {
             Vec::new()
         };
+        let mut supers = Vec::new();
+        if self.eat_p(":") {
+            supers.push(self.tpath()?);
+            while self.eat_p("+") {
+                supers.push(self.tpath()?);
+            }
+        }
         self.open_block()?;
         let mut def = TraitDef {
             name,
             tparams,
+            supers,
             assoc: Vec::new(),
             methods: Vec::new(),
             derived: None,

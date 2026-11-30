@@ -1605,6 +1605,7 @@ impl Parser {
         Ok(Trait {
             name,
             tparams,
+            supers: Vec::new(),
             doc,
             assoc,
             sigs,

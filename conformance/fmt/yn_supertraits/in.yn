@@ -1,0 +1,14 @@
+trait Same
+  same(self, other: Self) -> bool
+
+trait Shown
+  text(self) -> str
+
+trait Ranked :Same+Shown
+  rank(self) -> int
+
+pub trait Top:   Ranked
+
+  top(self) -> bool
+  derived
+    top(self) -> bool   = True

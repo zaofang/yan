@@ -393,11 +393,14 @@ impl Printer {
                 self.line(&s)
             }
             ItemKind::Trait(t) => {
+                let supers: Vec<_> = t.supers.iter().map(|p| path(p)).collect();
                 self.line(&format!(
-                    "{}trait {}{} {{",
+                    "{}trait {}{}{}{} {{",
                     vis(t.vis),
                     path(&t.path),
-                    tparams(&t.tparams)
+                    tparams(&t.tparams),
+                    if supers.is_empty() { "" } else { " is " },
+                    supers.join(" + ")
                 ));
                 self.indent += 1;
                 for a in &t.assoc {

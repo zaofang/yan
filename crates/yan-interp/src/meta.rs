@@ -67,6 +67,27 @@ pub(crate) struct Types {
 }
 
 impl Types {
+    /// A bound on trait `have` satisfies trait `want`: the same trait, or one `have` requires
+    /// through its supertraits (RFC 0112).
+    fn implies(&self, have: &[Name], want: &[Name]) -> bool {
+        let mut seen = vec![have.to_vec()];
+        let mut k = 0;
+        while k < seen.len() {
+            if seen[k] == want {
+                return true;
+            }
+            if let Some((_, ItemKind::Trait(t))) = self.decls.get(&seen[k].join(".")) {
+                for s in &t.supers {
+                    if !seen.contains(s) {
+                        seen.push(s.clone());
+                    }
+                }
+            }
+            k += 1;
+        }
+        false
+    }
+
     /// `ty` is declared in this module and implements trait `tr`, by an `impl` or a `@derive`;
     /// `None` for a type this module does not declare.
     fn conforms(&self, ty: &Type, tr: &[Name]) -> Option<bool> {
@@ -207,16 +228,7 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                 Kind::Nat => "Nat",
                 Kind::Dim => "Dim",
             };
-            let bounds: Vec<Type> = p
-                .bounds
-                .iter()
-                .map(|b| {
-                    Type::Named(Named {
-                        path: b.clone(),
-                        args: Vec::new(),
-                    })
-                })
-                .collect();
+            let bounds: Vec<Type> = p.bounds.iter().map(trait_ty).collect();
             one(
                 "Param",
                 "ParamInfo",
@@ -249,10 +261,15 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                             )
                         })
                         .collect();
+                    let supers: Vec<Type> = tr.supers.iter().map(trait_ty).collect();
                     return Ok(one(
                         "Trait",
                         "TraitInfo",
-                        vec![("name", s(&name)), ("methods", Value::List(methods))],
+                        vec![
+                            ("name", s(&name)),
+                            ("methods", Value::List(methods)),
+                            ("supers", ts(&supers)),
+                        ],
                     ));
                 }
                 Some((attrs, kind)) => {
@@ -820,7 +837,16 @@ fn reify(item: &str, args: &[Value], how: Reifier) -> R<Value> {
     })))
 }
 
-/// `std.meta.implements(p, tr)` (RFC 0107 D5): `tr` is one of the bounds of parameter `p`, or
+/// The type that names trait `p`.
+fn trait_ty(p: &Path) -> Type {
+    Type::Named(Named {
+        path: p.clone(),
+        args: Vec::new(),
+    })
+}
+
+/// `std.meta.implements(p, tr)` (RFC 0107 D5): a bound of parameter `p` is `tr` or has it as a
+/// supertrait (RFC 0112), or
 /// `p` is a type of this module with an `impl` or `@derive` of `tr`.
 fn implements(args: &mut [Value]) -> R<Value> {
     let [Value::Type(p), Value::Type(tr)] = args else {
@@ -830,7 +856,9 @@ fn implements(args: &mut [Value]) -> R<Value> {
         return unsupported("`std.meta.implements` of a trait that is not a named type");
     };
     if let Some(param) = p.types.param(&p.ty) {
-        return Ok(Value::Bool(param.bounds.contains(&t.path)));
+        return Ok(Value::Bool(
+            param.bounds.iter().any(|b| p.types.implies(b, &t.path)),
+        ));
     }
     match p.types.conforms(&p.ty, &t.path) {
         Some(b) => Ok(Value::Bool(b)),

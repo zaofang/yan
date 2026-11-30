@@ -1,5 +1,5 @@
 -- spec: 10.2
--- rows: R1207
+-- rows: R1215
 -- note: a written impl gets the trait's default for each method it leaves out, specialized to the for-type, and a definition replaces the default
 -- stdout:
 -- 8
