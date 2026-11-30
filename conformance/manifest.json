@@ -5816,6 +5816,26 @@
    ]
   },
   {
+   "path": "yag/fail/proof/e603_fn_scope.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.5",
+    "10.2"
+   ],
+   "rows": [
+    "R1278"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E603",
+     "line": 13,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/proof/e603_goal_not_proven.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5841,6 +5861,26 @@
      "code": "E603",
      "line": 23,
      "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/proof/e603_method_scope.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.5",
+    "10.2"
+   ],
+   "rows": [
+    "R1278"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E603",
+     "line": 21,
+     "col": 9
     }
    ]
   },
@@ -10892,6 +10932,22 @@
    "flags": [],
    "expect": [],
    "stdout": "3 4\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/proof/prove_fn_proven.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5",
+    "10.2"
+   ],
+   "rows": [
+    "R1278"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n4\n",
    "exit": 0
   },
   {

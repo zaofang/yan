@@ -2956,3 +2956,8 @@ sections = "10.1"
 rows = "R1277"
 topic = "the `prove` level applies to a @@prove module and under `--level prove`; `requires` is a goal at each call by name in the module and `ensures` at each return, decided by R345; a goal not proven keeps its runtime check and is W420, or E603 in a @@prove module (RFC 0147, #2334)"
 sections = "8.5"
+
+[[entry]]
+rows = "R1278"
+topic = "`@prove` on a function or a method of a written impl puts the goals sited in its body under the `prove` level: unproven is E603; a `sub` or a derived method is E295 (RFC 0148, #2334)"
+sections = "8.5, 10.2"

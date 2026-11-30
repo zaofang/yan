@@ -1,5 +1,5 @@
 # spec: 8.5, 10.2
-# rows: R_FN
+# rows: R1278
 # note: @prove on a function and a method whose goals the solver of 8.6 proves is no error
 # stdout:
 # 5

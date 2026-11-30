@@ -2455,7 +2455,9 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                 let s = &g.methods[&(key.clone(), f.name.clone())];
                 let at = cx.diags.len();
                 tybounds::signature(g, s, f, cx);
-                fns.push(with_prove(decs, cx, |cx| lower::function(g, f, s, false, cx)));
+                fns.push(with_prove(decs, cx, |cx| {
+                    lower::function(g, f, s, false, cx)
+                }));
                 cx.method_ranges.push(at..cx.diags.len());
             }
             let mut assoc = Vec::new();

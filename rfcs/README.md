@@ -155,4 +155,4 @@ conformance case in the same PR set.
 | [0145](0145-par-callables-and-par-for-in-yan-core.md) | `par` callables and `par for` in Yan Core | accepted | pending |
 | [0134](0134-variance-of-refinements-and-generics.md) | Variance of refinements and generics: erasure, invariance, `widen()` | accepted | R1264 to R1266 |
 | [0147](0147-prove-level-goals.md) | The goals of the `prove` level | accepted | R1277 |
-| [0148](0148-prove-on-a-function-or-method.md) | `@prove` on a function or method | accepted | R_FN |
+| [0148](0148-prove-on-a-function-or-method.md) | `@prove` on a function or method | accepted | R1278 |
