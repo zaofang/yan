@@ -63,6 +63,7 @@ mod time;
 mod toolchain;
 mod tracewire;
 mod vm;
+mod widen;
 
 pub const EXIT_FAILURE: i32 = 1;
 pub const EXIT_PANIC: i32 = 101;
