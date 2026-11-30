@@ -1,6 +1,6 @@
-type Point = { pub x: int }
+pub type Point = { pub x: int }
 
-type Twin = shapes.mirror(Point)
+pub type Twin = shapes.mirror(Point)
 
 total(m: Twin) -> int = m.x2
 
