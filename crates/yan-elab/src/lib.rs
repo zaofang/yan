@@ -1571,7 +1571,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     g.derived_blocks.insert(t.name.clone());
                 }
                 g.traits.insert(t.name.clone(), ms);
-                supers::declare(g, t)?;
+                supers::declare(g, t);
             }
             _ => {}
         }
@@ -1719,9 +1719,8 @@ fn tparams(ps: &[j::TParam], value: Option<&str>) -> R<Vec<(String, Vec<String>)
         let mut bs = Vec::new();
         for b in bounds {
             match b {
-                j::Bound::Path { path, args } if path.len() == 1 && args.is_empty() => {
-                    bs.push(path[0].clone())
-                }
+                // A path of several names is one the linker resolved to no item.
+                j::Bound::Path { path, args } if args.is_empty() => bs.push(path.join(".")),
                 _ => return unsupported(yan_diag::message("E017.generic_nat_bounds", &[])),
             }
         }

@@ -812,13 +812,13 @@ impl<'a> Linker<'a> {
             match &mut it.kind {
                 j::ItemKind::Func(f) => self.func(f),
                 j::ItemKind::Record(r) => {
-                    self.tps(&r.tparams);
+                    self.tps(&mut r.tparams);
                     for f in &mut r.fields {
                         self.record_field(f);
                     }
                 }
                 j::ItemKind::Type(t) => {
-                    self.tps(&t.tparams);
+                    self.tps(&mut t.tparams);
                     match &mut t.rhs {
                         j::TypeRhs::Sum(vs) => {
                             for v in vs {
@@ -842,16 +842,9 @@ impl<'a> Linker<'a> {
                     self.expr(value);
                 }
                 j::ItemKind::Trait(t) => {
-                    self.tps(&t.tparams);
+                    self.tps(&mut t.tparams);
                     for p in &mut t.supers {
-                        let mut named = j::Type::Named {
-                            path: std::mem::take(p),
-                            args: Vec::new(),
-                        };
-                        self.ty(&mut named);
-                        if let j::Type::Named { path, .. } = named {
-                            *p = path;
-                        }
+                        self.trait_path(p);
                     }
                     for (_, f) in &mut t.sigs {
                         self.exported = owner.clone();
@@ -867,7 +860,7 @@ impl<'a> Linker<'a> {
                 }
                 j::ItemKind::Impl(i) => {
                     // A method inherits the visibility of its trait or type (RFC 0084 D3).
-                    self.tps(&i.tparams);
+                    self.tps(&mut i.tparams);
                     let public = self.at.is_none() && self.impl_is_pub(i);
                     let owner = public
                         .then(|| format!("{} for {}", i.trait_.join("."), ty_name(&i.for_ty)));
@@ -1001,10 +994,33 @@ impl<'a> Linker<'a> {
         }
     }
 
-    fn tps(&mut self, ps: &[j::TParam]) {
-        for p in ps {
+    fn tps(&mut self, ps: &mut [j::TParam]) {
+        for p in ps.iter() {
             let (j::TParam::Type { name, .. } | j::TParam::Value { name, .. }) = p;
             self.tparams.insert(name.clone());
+        }
+        for p in ps {
+            let j::TParam::Type { bounds, .. } = p else {
+                continue;
+            };
+            for b in bounds {
+                if let j::Bound::Path { path, args } = b {
+                    self.trait_path(path);
+                    args.iter_mut().for_each(|t| self.ty(t));
+                }
+            }
+        }
+    }
+
+    /// A trait a bound or a supertrait list names resolves as a type's path does.
+    fn trait_path(&mut self, p: &mut j::Path) {
+        let mut named = j::Type::Named {
+            path: std::mem::take(p),
+            args: Vec::new(),
+        };
+        self.ty(&mut named);
+        if let j::Type::Named { path, .. } = named {
+            *p = path;
         }
     }
 
@@ -1033,7 +1049,7 @@ impl<'a> Linker<'a> {
         if self.exported.is_some() {
             self.site = f.name_span;
         }
-        self.tps(&f.tparams);
+        self.tps(&mut f.tparams);
         // A name bound anywhere in the function is a local throughout: bare names are resolved
         // flow-insensitively, so a local that shares a module item's name wins.
         let mut probe = Linker::new(self.env);
