@@ -9,12 +9,12 @@
 
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
-use yan_yag::decode::{Decoder, Fenced};
+use yan_yag::decode::{Decoder, Fenced, Vocab};
 
 fn main() {
     let (strict, loose) = (Decoder::new(true), Decoder::new(false));
-    let ascii: Vec<String> = (' '..='~').chain(['\n']).map(String::from).collect();
-    let mut vocab: Vec<String> = Vec::new();
+    let ascii = Vocab::new((' '..='~').chain(['\n']).map(String::from).collect());
+    let mut vocab = Vocab::new(Vec::new());
     let mut reply = Fenced::new(strict.start());
     let mut out = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
@@ -24,11 +24,13 @@ fn main() {
         let res = match req["op"].as_str() {
             Some("vocab") => {
                 let tokens = req["tokens"].as_array().expect("tokens");
-                vocab = tokens
-                    .iter()
-                    .map(|t| t.as_str().unwrap_or("").to_owned())
-                    .collect();
-                json!({"size": vocab.len()})
+                vocab = Vocab::new(
+                    tokens
+                        .iter()
+                        .map(|t| t.as_str().unwrap_or("").to_owned())
+                        .collect(),
+                );
+                json!({"size": vocab.entries().len()})
             }
             Some("start") => {
                 let d = if req["strict"] == false {
@@ -49,7 +51,7 @@ fn main() {
             Some("chars") => {
                 let chars: String = ids(reply.mask(&ascii))
                     .iter()
-                    .map(|i| ascii[*i].as_str())
+                    .map(|i| ascii.entries()[*i].as_str())
                     .collect();
                 json!({"chars": chars, "done": reply.done()})
             }
