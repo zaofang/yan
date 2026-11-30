@@ -8,6 +8,7 @@ use yan_hir as j;
 use crate::stdlib::STD;
 use crate::ty::Ty;
 use crate::{Cx, Globals, R, ffi, lower, unsupported};
+use yan_core::facts::{Base, Class, Repr, facts};
 
 /// std traits with a `derived` body (10.4); `From` derives on sums (R432).
 pub(crate) const DERIVABLE: [&str; 9] = [
@@ -246,11 +247,7 @@ pub(crate) fn check(
                     }
                 }
             }
-            "layout" if g.layout_c.contains(&item) => {}
-            "layout" if bits_container(args).is_some() => bits_layout(it, args, &item, cx),
-            "layout" => {
-                return unsupported("`@layout` other than `@layout(c)` and `@layout(bits)`");
-            }
+            "layout" => layout(g, it, args, &item, decorator_span(it, k), cx),
             "linear" | "newtype" if matches!(it.kind, j::ItemKind::Record(_)) => {}
             "reentrant" => reentrant(it, cx),
             // Read where an off-node start names it (`cluster_spawn`, E721).
@@ -296,7 +293,7 @@ fn int_bits(name: &str) -> Option<u32> {
 }
 
 /// The `N` of `@layout(bits(uN))`: the first argument is `bits(...)` of one unsigned type.
-pub(crate) fn bits_container(args: &[j::Arg]) -> Option<u32> {
+fn bits_container(args: &[j::Arg]) -> Option<u32> {
     let [
         j::Arg {
             kind:
@@ -328,6 +325,131 @@ pub(crate) fn bits_container(args: &[j::Arg]) -> Option<u32> {
     };
     (f == "bits").then_some(())?;
     int_bits(t).filter(|_| t.starts_with(['u']) || t.starts_with("uint"))
+}
+
+/// The layout `@layout(args)` fixes (5.2, RFC 0083 D5), or why the arguments name none.
+pub(crate) fn repr(args: &[j::Arg]) -> Result<Repr, String> {
+    let unsigned = |a: &j::Arg| match &a.kind {
+        j::ArgKind::Expr(j::Expr {
+            kind: j::ExprKind::Name(t),
+            ..
+        }) if t.starts_with('u') => int_bits(t),
+        _ => None,
+    };
+    let power = |a: &j::Arg| match &a.kind {
+        j::ArgKind::Expr(j::Expr {
+            kind: j::ExprKind::Lit(j::Lit::Int(n)),
+            ..
+        }) => n.parse::<u64>().ok().filter(|n| n.is_power_of_two()),
+        _ => None,
+    };
+    let (mut base, mut packed, mut align) = (None, None, None);
+    for a in args {
+        let j::ArgKind::Expr(e) = &a.kind else {
+            return Err("an argument of `@layout` is not a layout".into());
+        };
+        let (name, inner) = match &e.kind {
+            j::ExprKind::Name(n) => (n.as_str(), None),
+            j::ExprKind::Call(f, x) if let j::ExprKind::Name(n) = &f.kind => {
+                (n.as_str(), Some(x.as_slice()))
+            }
+            _ => return Err("an argument of `@layout` is not a layout".into()),
+        };
+        let b = match (name, inner) {
+            ("ordered", None) => Base::Ordered { tag: None },
+            ("ordered", Some([t])) if t.name.as_deref() == Some("tag") => Base::Ordered {
+                tag: Some(unsigned(t).ok_or("`ordered(tag: uN)` takes an unsigned type")?),
+            },
+            ("c", None) => Base::C,
+            ("transparent", None) => Base::Transparent,
+            ("bits", Some([t])) => {
+                Base::Bits(unsigned(t).ok_or("`bits(uN)` takes an unsigned type")?)
+            }
+            ("packed" | "align", Some([n])) if n.name.is_none() => {
+                let n = power(n).ok_or(format!("`{name}(n)` takes a power of two"))?;
+                let slot = if name == "packed" {
+                    &mut packed
+                } else {
+                    &mut align
+                };
+                if slot.replace(n).is_some() {
+                    return Err(format!("`{name}` is given twice"));
+                }
+                continue;
+            }
+            _ => return Err(format!("`{name}` is not a layout")),
+        };
+        if base.replace(b).is_some() {
+            return Err("a layout has one of `ordered`, `c`, `transparent` and `bits`".into());
+        }
+    }
+    let base = base.unwrap_or(Base::Ordered { tag: None });
+    if matches!(base, Base::Transparent | Base::Bits(_)) && (packed.is_some() || align.is_some()) {
+        return Err("`packed` and `align` modify `ordered` or `c` only".into());
+    }
+    if packed.is_some() && align.is_some() {
+        return Err("a layout is `packed` or `align`, not both".into());
+    }
+    Ok(Repr {
+        base,
+        packed,
+        align,
+    })
+}
+
+/// `@layout(..)` (5.2, RFC 0083 D5): E918 for arguments that name no layout, E916 for a field
+/// whose own layout is not fixed, and E908 for a `bits` record whose widths do not fit.
+fn layout(g: &Globals, it: &j::Item, args: &[j::Arg], item: &str, at: Span, cx: &mut Cx) {
+    let r = match repr(args) {
+        Ok(r) => r,
+        Err(msg) => return cx.err("E918", at, item, msg),
+    };
+    if let Base::Bits(_) = r.base {
+        return bits_layout(it, args, item, cx);
+    }
+    let fields: Vec<&crate::Field> = match &it.kind {
+        j::ItemKind::Record(c) => g.records.get(&c.name).into_iter().flatten().collect(),
+        j::ItemKind::Type(t) if matches!(t.rhs, j::TypeRhs::Sum(_)) => g
+            .sums
+            .get(&t.name)
+            .into_iter()
+            .flatten()
+            .flat_map(|(_, fs)| fs)
+            .collect(),
+        _ => return cx.err("E918", at, item, "`@layout` needs a class or a sum".into()),
+    };
+    if r.base == Base::Transparent {
+        let sized = fields.iter().filter(|f| f.ty != Ty::Unit).count();
+        let one = matches!(it.kind, j::ItemKind::Record(_)) && sized == 1;
+        if !one {
+            let msg = "`transparent` needs a class with exactly one field of non-zero size";
+            return cx.err("E918", at, item, msg.into());
+        }
+    }
+    if let Base::Ordered { tag: Some(_) } = r.base
+        && matches!(it.kind, j::ItemKind::Record(_))
+    {
+        return cx.err("E918", at, item, "a class has no tag".into());
+    }
+    for f in fields {
+        let class = facts(&|n| g.decl(n), &f.ty.core()).class;
+        if class >= Class::Default {
+            let what = if class == Class::None {
+                "has no layout"
+            } else {
+                "has default layout"
+            };
+            cx.err(
+                "E916",
+                f.ty_span,
+                item,
+                format!(
+                    "field `{}` of a fixed layout {what}; its type must be fixed too",
+                    f.name
+                ),
+            );
+        }
+    }
 }
 
 /// E908: the field widths of a `@layout(bits(uN))` record sum to `N`.

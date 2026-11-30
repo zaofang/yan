@@ -438,7 +438,7 @@ fn info_reports_no_layout_for_default_layout() {
 }
 
 #[test]
-fn info_reports_no_layout_for_bits_records_until_l1() {
+fn info_reports_the_layout_of_a_bits_record() {
     let src = "@layout(bits(u16))\n\
                type Reg = { lo: u8, hi: u8 }\n\n\
                show(l: Layout?) -> str =\n\
@@ -452,7 +452,7 @@ fn info_reports_no_layout_for_bits_records_until_l1() {
                let a: str = #lay(Reg)\n\n\
                main() uses io =\n\
                \x20 io.print(a)\n";
-    assert_eq!(run(src), "none\n");
+    assert_eq!(run(src), "2 2\n");
 }
 
 /// #2023 item 8: a function with a callable parameter or `/` is a subject.

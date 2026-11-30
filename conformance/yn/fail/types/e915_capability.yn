@@ -1,0 +1,7 @@
+-- spec: 5.2
+-- rows: R1232
+-- note: a capability has no layout
+-- expect: E915 at 7:27
+
+main() uses io =
+  io.print("\(mem.size_of(Io))")

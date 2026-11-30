@@ -2529,6 +2529,7 @@ dependencies = [
  "yan-flow",
  "yan-hir",
  "yan-interp",
+ "yan-mir",
  "yan-names",
  "yan-rt",
  "yan-std",
