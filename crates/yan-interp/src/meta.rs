@@ -90,12 +90,12 @@ impl Types {
             }
             // The std `Ord` has no declaration; its supertrait is `Eq` (R1217).
             let std_ord = [vec!["Eq".to_owned()]];
-            let supers: &[Path] = match self.decls.get(&seen[k].join(".")) {
-                Some((_, ItemKind::Trait(t))) => &t.supers,
-                None if seen[k] == ["Ord"] => &std_ord,
-                _ => &[],
+            let supers: Vec<Path> = match self.decls.get(&seen[k].join(".")) {
+                Some((_, ItemKind::Trait(t))) => t.supers.iter().map(|s| s.path.clone()).collect(),
+                None if seen[k] == ["Ord"] => std_ord.to_vec(),
+                _ => Vec::new(),
             };
-            for s in supers.iter().cloned() {
+            for s in supers {
                 if !seen.contains(&s) {
                     seen.push(s);
                 }
@@ -386,7 +386,7 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                             )
                         })
                         .collect();
-                    let supers: Vec<Type> = tr.supers.iter().map(trait_ty).collect();
+                    let supers: Vec<Type> = tr.supers.iter().cloned().map(Type::Named).collect();
                     return Ok(one(
                         "Trait",
                         "TraitInfo",
@@ -398,7 +398,7 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                     ));
                 }
                 None if matches!(name.as_str(), "Eq" | "Ord" | "Hash" | "Show" | "Default") => {
-                    // A std trait is not a declared item, so it lists no methods (R1261).
+                    // A std trait is not a declared item, so it lists no methods (R1271).
                     let supers: Vec<Type> = if name == "Ord" {
                         vec![trait_ty(&vec!["Eq".to_owned()])]
                     } else {
@@ -1000,14 +1000,6 @@ fn reify(item: &str, args: &[Value], how: Reifier) -> R<Value> {
         ty,
         types: Rc::new(types),
     })))
-}
-
-/// The type that names trait `p`.
-fn trait_ty(p: &Path) -> Type {
-    Type::Named(Named {
-        path: p.clone(),
-        args: Vec::new(),
-    })
 }
 
 /// `std.meta.implements(p, tr)` (RFC 0107 D5): a bound of parameter `p` is `tr` or has it as a

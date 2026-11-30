@@ -1,5 +1,5 @@
 -- spec: 17.3
--- rows: R1261
+-- rows: R1271
 -- note: info of a std trait handle is Trait with no methods; Ord lists Eq as its supertrait (#2023 item 22 of #2117)
 -- stdout:
 -- Ord 0 Eq|Eq 0

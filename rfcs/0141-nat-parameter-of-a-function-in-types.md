@@ -1,8 +1,8 @@
-# 0137: a function's `Nat` parameter in its types
+# 0141: a function's `Nat` parameter in its types
 
 - Status: accepted
 - Research: #2023 items 23, 24, 27
-- Rows: R1260
+- Rows: R1270
 
 ## Summary
 
@@ -20,7 +20,7 @@ Options:
 2. A generic function over `Nat` checked once. Needs value arithmetic in types (`n + 1`) to be useful and a monomorphizer for value parameters; larger, and not asked for.
 
 - Decision: accepted as recommended (Antonio, blanket acceptance, message cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh, 2026-11-30)
-- Row: R1260
+- Row: R1270
 
 ### D2: `Dim` parameters (item 23), deferred
 
@@ -36,4 +36,4 @@ Native code has no `Array` type, so a field `Array[n, T]` runs on the interprete
 
 ## Spec changes
 
-10.1 (one sentence), row R1260, cases `function_nat_parameter_in_types` in both surfaces.
+10.1 (one sentence), row R1270, cases `function_nat_parameter_in_types` in both surfaces.

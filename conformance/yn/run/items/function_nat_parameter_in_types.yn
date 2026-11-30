@@ -1,5 +1,5 @@
 -- spec: 10.1
--- rows: R1260
+-- rows: R1270
 -- note: a function's Nat parameter names a Nat in its own signature and body types; each instance has its own result type
 -- stdout:
 -- 1 2 3

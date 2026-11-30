@@ -1,8 +1,8 @@
-# 0138: `info` of a std trait handle
+# 0142: `info` of a std trait handle
 
 - Status: accepted
 - Research: #2023 item 22 of the #2117 list
-- Rows: R1261
+- Rows: R1271
 
 ## Summary
 
@@ -20,8 +20,8 @@ Options:
 2. Invent signatures for the std methods. Nothing in the spec or toolchain fixes them, and `Self` has no `Type` handle in a `FnInfo`; deferred until the std traits are declared as `derived` blocks (10.2).
 
 - Decision: accepted as recommended (Antonio, blanket acceptance, message cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh, 2026-11-30)
-- Row: R1261
+- Row: R1271
 
 ## Spec changes
 
-17.3 (`TraitInfo`), row R1261, case `info_std_trait`.
+17.3 (`TraitInfo`), row R1271, case `info_std_trait`.
