@@ -2583,15 +2583,30 @@ sections = "10.4"
 
 [[entry]]
 rows = "R1187"
+topic = "`ModuleInfo.items` is the module as checked: written declarations and those its attribute functions add, an added one with the visibility of its declaration; an application whose function reaches `info` of a module that waits for it, its own included, is E294, and no module is listed in part (RFC 0105 D4, #2035)"
+sections = "17.3, 25"
+
+[[entry]]
+rows = "R1188"
+topic = "in Yan Core text an anonymous error union is written after `fail` or as a type argument, as the `E` of `Result[T, E]` and the argument of a generic call (RFC 0108 D2, #2067)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1190"
+topic = "`implements(p, tr)` of `std.meta` is true for a parameter handle `p` exactly when the trait `tr` is one of the bounds `info(p)` lists (RFC 0107 D5, #2023 item 18)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1193"
 topic = "two error unions are the same type when they hold the same members in any written order, a duplicate member is dropped, and the canonical form prints the members in one fixed order, by spelling, so that print and parse round-trip (RFC 0108 D1)"
 sections = "14.3"
 
 [[entry]]
-rows = "R1188"
+rows = "R1194"
 topic = "`Result[T, A | B]` is accepted wherever `Result[T, E]` is and is the type of the reified call of a function declared `-> T fail A | B`, under the member rules of a `fail` union (RFC 0108 D2)"
 sections = "8, 14.1"
 
 [[entry]]
-rows = "R1189"
+rows = "R1195"
 topic = "the error type of `Result` is invariant: a `Result[T, A]` is not a `Result[T, A | B]`, and a value moves to the wider union through `?`, `match` or `else`, never by assignment (RFC 0108 D3)"
 sections = "14.1"

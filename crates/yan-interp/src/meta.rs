@@ -7,8 +7,8 @@ use yan_core::ast::*;
 use yan_std::registry::{
     Id,
     id::{
-        STD_META_CONST_ITEM, STD_META_DERIVED_IMPL, STD_META_INFO, STD_META_NEWTYPE,
-        STD_META_RECORD_TYPE, STD_META_SUM_TYPE, STD_META_TYPE_ITEM,
+        STD_META_CONST_ITEM, STD_META_DERIVED_IMPL, STD_META_IMPLEMENTS, STD_META_INFO,
+        STD_META_NEWTYPE, STD_META_RECORD_TYPE, STD_META_SUM_TYPE, STD_META_TYPE_ITEM,
     },
 };
 
@@ -25,6 +25,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         STD_META_INFO,
         Bind::Site(|vm, item, a| info(vm.access, item, a)),
     ),
+    (STD_META_IMPLEMENTS, Bind::Plain(implements)),
     (
         STD_META_RECORD_TYPE,
         Bind::Site(|_, item, a| reify(item, a, Reifier::Record)),
@@ -792,6 +793,17 @@ fn reify(item: &str, args: &[Value], how: Reifier) -> R<Value> {
         ty,
         types: Rc::new(types),
     })))
+}
+
+/// `std.meta.implements(p, tr)` (RFC 0107 D5): `tr` is one of the bounds of parameter `p`.
+fn implements(args: &mut [Value]) -> R<Value> {
+    let [Value::Type(p), Value::Type(tr)] = args else {
+        return unsupported("`std.meta.implements` without two types");
+    };
+    let (Some(param), Type::Named(t)) = (p.types.param(&p.ty), &tr.ty) else {
+        return unsupported("`std.meta.implements` of a type that is not a parameter handle");
+    };
+    Ok(Value::Bool(param.bounds.contains(&t.path)))
 }
 
 /// A `Decl` (RFC 0104 D3): its kind and the constructor's arguments. `const_item` gets the

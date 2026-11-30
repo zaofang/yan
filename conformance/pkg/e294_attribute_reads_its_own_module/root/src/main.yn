@@ -1,0 +1,2 @@
+pub main() uses io =
+  io.print("unreached")

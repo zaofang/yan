@@ -1,5 +1,5 @@
 # spec: 14.1
-# rows: R1189
+# rows: R1195
 # note: a `Result[int, A]` does not widen to `Result[int, A | B]` by assignment
 # expect: E201 at 16:29
 

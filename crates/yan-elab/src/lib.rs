@@ -44,6 +44,7 @@ mod stdlib;
 mod tools;
 mod ty;
 mod tyapp;
+mod tybounds;
 mod typefn;
 mod wire;
 
@@ -286,6 +287,8 @@ pub(crate) struct Globals {
     pub sums: HashMap<String, Vec<(String, Vec<Field>)>>,
     /// The type parameters of each generic sum or record; its field types mention them as `Ty::Param`.
     pub type_params: HashMap<String, Vec<String>>,
+    /// The traits that bound each of those parameters, by position, for a type with a bound.
+    pub type_bounds: HashMap<String, Vec<Vec<String>>>,
     pub variant_of: HashMap<String, String>,
     /// Variant names declared by two or more sums: written bare they are ambiguous (E200), and
     /// Core names them by `[sum, variant]` paths (R799).
@@ -391,6 +394,8 @@ pub(crate) struct Cx<'s> {
     pub(crate) derive_sites: HashSet<derived::Site>,
     /// The one whose impl is being elaborated.
     pub(crate) site: Option<derived::Site>,
+    /// The field type annotations that a `derived` impl's diagnostics were moved to (R1184).
+    pub(crate) field_sites: HashSet<Span>,
     /// Elaborating a std body, whose items are written in `std`, not in the package.
     pub std: bool,
 }
@@ -793,6 +798,7 @@ pub fn elaborate_pkg(
         nondet_ops: 0,
         links,
         reflected: Default::default(),
+        field_sites: Default::default(),
         derive_sites: Default::default(),
         site: None,
         std: false,
@@ -850,6 +856,7 @@ pub fn elaborate_pkg(
     let std_sums = stdlib::sums(&mut g, m)?;
     let std_classes = stdlib::classes(&mut g, m)?;
     collect(&mut g, m, &mut cx)?;
+    tybounds::declared(&g, m, &mut cx);
     g.kernels = kernel::grids(&m.items, &kernel_consts);
     if m.items.iter().any(kernel::is_kernel) {
         g.records
@@ -1156,14 +1163,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     }
                     g.sums.insert(t.name.clone(), Vec::new());
                     if !t.tparams.is_empty() {
-                        let ps = t.tparams.iter().map(|p| match p {
-                            j::TParam::Type { name, bounds } if bounds.is_empty() => {
-                                Ok(name.clone())
-                            }
-                            _ => unsupported("bounds and value parameters on a generic sum"),
-                        });
-                        let ps = ps.collect::<Result<_, _>>().map_err(|u| u.at(it.span))?;
-                        g.type_params.insert(t.name.clone(), ps);
+                        let ps = tparams(&t.tparams, "value parameters on a generic sum")
+                            .map_err(|u| u.at(it.span))?;
+                        g.declare_tparams(&t.name, ps);
                     }
                 }
                 j::TypeRhs::Alias(ts) => {
@@ -1176,12 +1178,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             j::ItemKind::Record(c) => {
                 g.records.insert(c.name.clone(), Vec::new());
                 if !c.tparams.is_empty() {
-                    let ps = c.tparams.iter().map(|p| match p {
-                        j::TParam::Type { name, bounds } if bounds.is_empty() => Ok(name.clone()),
-                        _ => unsupported("bounds and value parameters on a generic class"),
-                    });
-                    let ps = ps.collect::<Result<_, _>>().map_err(|u| u.at(it.span))?;
-                    g.type_params.insert(c.name.clone(), ps);
+                    let ps = tparams(&c.tparams, "value parameters on a generic class")
+                        .map_err(|u| u.at(it.span))?;
+                    g.declare_tparams(&c.name, ps);
                 }
                 let c_layout = |d: &j::Decorator| {
                     d.path == ["layout"]
@@ -1560,11 +1559,12 @@ fn impl_trait(i: &j::Impl) -> Option<String> {
     }
 }
 
-pub(crate) fn sig(g: &Globals, f: &j::FuncDef, cx: &mut Cx) -> R<Sig> {
-    let mut tparams = Vec::new();
-    for t in &f.tparams {
+/// Type parameters with the traits that bound each; `value` names the refused value parameter.
+fn tparams(ps: &[j::TParam], value: &str) -> R<Vec<(String, Vec<String>)>> {
+    let mut out = Vec::new();
+    for t in ps {
         let j::TParam::Type { name, bounds } = t else {
-            return unsupported("value type parameters");
+            return unsupported(value);
         };
         let mut bs = Vec::new();
         for b in bounds {
@@ -1575,8 +1575,13 @@ pub(crate) fn sig(g: &Globals, f: &j::FuncDef, cx: &mut Cx) -> R<Sig> {
                 _ => return unsupported("generic or `Nat` bounds"),
             }
         }
-        tparams.push((name.clone(), bs));
+        out.push((name.clone(), bs));
     }
+    Ok(out)
+}
+
+pub(crate) fn sig(g: &Globals, f: &j::FuncDef, cx: &mut Cx) -> R<Sig> {
+    let tparams = tparams(&f.tparams, "value type parameters")?;
     let outer = g.scope.borrow().len();
     g.scope
         .borrow_mut()
@@ -1844,11 +1849,16 @@ fn core_tparams(g: &Globals, name: &str) -> Vec<y::TParam> {
         .get(name)
         .into_iter()
         .flatten()
-        .map(|n| y::TParam {
+        .enumerate()
+        .map(|(k, n)| y::TParam {
             comptime: false,
             name: n.clone(),
             kind: y::Kind::Type,
-            bounds: Vec::new(),
+            bounds: g
+                .type_bounds
+                .get(name)
+                .map(|bs| bs[k].iter().map(|b| vec![b.clone()]).collect())
+                .unwrap_or_default(),
         })
         .collect()
 }
@@ -2028,6 +2038,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             };
             let outer = cx.ffi;
             cx.ffi |= f.unsafe_at.is_some();
+            tybounds::signature(g, sig, f, cx);
             let def = lower::function(g, f, sig, it.vis.is_pub(), cx);
             cx.ffi = outer;
             let def = def?;
@@ -2070,6 +2081,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             let mut fns = Vec::new();
             for f in &i.fns {
                 let s = &g.methods[&(key.clone(), f.name.clone())];
+                tybounds::signature(g, s, f, cx);
                 fns.push(lower::function(g, f, s, false, cx));
             }
             let mut assoc = Vec::new();

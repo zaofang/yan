@@ -1,5 +1,5 @@
 # spec: 8, 14.1, 14.3
-# rows: R1187, R1188
+# rows: R1193, R1194
 # note: `Result[T, A | B]` binds the reified call of a `fail A | B` function, and `B | A` is the same type
 # stdout:
 # 2

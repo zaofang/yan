@@ -9,6 +9,9 @@ impl Lower<'_, '_, '_> {
         at: Span,
     ) -> R<()> {
         let ann = ann.map(|t| self.g.ty(t, self.cx, at)).transpose()?;
+        if let Some(t) = &ann {
+            crate::tybounds::check(self.g, t, &self.sig.tparams, at, &self.item, self.cx);
+        }
         let aliased = self.get_mut_alias(target);
         let target = aliased.as_ref().unwrap_or(target);
         if value.paren && matches!(&value.kind, j::ExprKind::Tuple(vs) if vs.len() > 1) {
