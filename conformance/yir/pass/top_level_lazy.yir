@@ -1,5 +1,5 @@
 -- spec: 3.5, 6.3
--- rows: R1279
+-- rows: R1280
 -- note: a top-level Lazy in Yan Core is a `lazy` item, read by calling the item, a `let` view (RFC 0139 D3)
 
 module conf.top_level_lazy

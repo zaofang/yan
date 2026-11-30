@@ -86,7 +86,7 @@ Sig      ::= "fn" Name [TParams] "(" [Param {"," Param}] ")" "->" Type [From] ["
 Impl     ::= ["unsafe"] "impl" [TParams] Path ["[" TArg {"," TArg} "]"] "for" Type
              "{" {"type" Name "=" Type} {Fn} "}"
 Const    ::= [Vis] "const" Path ":" Type "=" ConstVal
-Lazy     ::= [Vis] "lazy" Path ":" Type "=" Path            -- top-level `Lazy`, read by calling it, `Path()` (R1279)
+Lazy     ::= [Vis] "lazy" Path ":" Type "=" Path            -- top-level `Lazy`, read by calling it, `Path()` (R1280)
 Test     ::= "test" Path Block
 Extern   ::= "unsafe" "extern" String "lib" Name ["link" String] "{" {XItem} "}"
 XItem    ::= ("safe" | "unsafe") "fn" Name "(" [XParam {"," XParam}] ["," "..."] ")" "->" Type
