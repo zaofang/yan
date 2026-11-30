@@ -1,19 +1,22 @@
-//! Calls of foreign-library functions (12.1, 12.2) with integer and `f64` arguments: the
-//! interpreter calls `call` and native code calls `yan_rt_ffi_call` and `yan_rt_ffi_call_f64`,
-//! so both backends reach the symbol the same way.
+//! Calls of foreign-library functions (12.1, 12.2) with integer, pointer, C-string and `f64`
+//! arguments: the interpreter calls `call` and native code calls `yan_rt_ffi_call` and
+//! `yan_rt_ffi_call_f64`, so both backends reach the symbol the same way.
 //!
 //! The System V x86-64 and AAPCS64 conventions assign integer and floating arguments to separate
 //! register files in declaration order, so a function of up to `INTS` integers and `FLOATS`
-//! floats is called through one signature that fills every register.
+//! floats is called through one signature that fills every register. AAPCS64 has eight integer
+//! registers; System V has six and passes the seventh and eighth on the stack in order, where a
+//! callee with seven or eight integer parameters reads them.
 
 #[cfg(unix)]
 use std::collections::HashMap;
+use std::ffi::CString;
 #[cfg(unix)]
-use std::ffi::{CString, c_void};
+use std::ffi::c_void;
 #[cfg(unix)]
 use std::sync::Mutex;
 
-pub const INTS: usize = 6;
+pub const INTS: usize = 8;
 pub const FLOATS: usize = 8;
 
 /// The result type code: low 7 bits the width, bit 7 set for signed; 0 for no result.
@@ -21,10 +24,53 @@ pub fn int_kind(bits: u8, signed: bool) -> u8 {
     bits | (u8::from(signed) << 7)
 }
 
-type IntFn =
-    extern "C" fn(i64, i64, i64, i64, i64, i64, f64, f64, f64, f64, f64, f64, f64, f64) -> i64;
-type FloatFn =
-    extern "C" fn(i64, i64, i64, i64, i64, i64, f64, f64, f64, f64, f64, f64, f64, f64) -> f64;
+/// The `kind` word native code passes: the result type code in the low byte, then one bit per
+/// integer slot that holds a `*const String` to pass as a C string.
+pub fn kind_word(kind: u8, cstr_mask: u32) -> i64 {
+    i64::from(kind) | i64::from(cstr_mask) << 8
+}
+
+/// A NUL-terminated copy of `s` for one call; interior NUL cannot cross as a `CStr` (12.3).
+pub fn c_string(s: &str) -> Result<CString, String> {
+    CString::new(s).map_err(|_| "a `CStr` argument with an interior NUL".to_owned())
+}
+
+type IntFn = extern "C" fn(
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+    f64,
+    f64,
+    f64,
+    f64,
+    f64,
+    f64,
+    f64,
+    f64,
+) -> i64;
+type FloatFn = extern "C" fn(
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+    f64,
+    f64,
+    f64,
+    f64,
+    f64,
+    f64,
+    f64,
+    f64,
+) -> f64;
 
 #[cfg(unix)]
 static SYMBOLS: Mutex<Option<HashMap<(String, String), usize>>> = Mutex::new(None);
@@ -115,8 +161,8 @@ pub fn call(
     // register arguments are ignored by a callee that does not read them.
     let f = unsafe { std::mem::transmute::<usize, IntFn>(a) };
     let r = f(
-        ints[0], ints[1], ints[2], ints[3], ints[4], ints[5], floats[0], floats[1], floats[2],
-        floats[3], floats[4], floats[5], floats[6], floats[7],
+        ints[0], ints[1], ints[2], ints[3], ints[4], ints[5], ints[6], ints[7], floats[0],
+        floats[1], floats[2], floats[3], floats[4], floats[5], floats[6], floats[7],
     );
     Ok(narrow(r, kind))
 }
@@ -133,8 +179,8 @@ pub fn call_f64(
     // SAFETY: as in `call`.
     let f = unsafe { std::mem::transmute::<usize, FloatFn>(a) };
     Ok(f(
-        ints[0], ints[1], ints[2], ints[3], ints[4], ints[5], floats[0], floats[1], floats[2],
-        floats[3], floats[4], floats[5], floats[6], floats[7],
+        ints[0], ints[1], ints[2], ints[3], ints[4], ints[5], ints[6], ints[7], floats[0],
+        floats[1], floats[2], floats[3], floats[4], floats[5], floats[6], floats[7],
     ))
 }
 
@@ -145,11 +191,30 @@ fn fatal(m: &str) -> ! {
     std::process::exit(1)
 }
 
+/// Replaces each slot of `mask` in `ints`, a `*const String`, with a C copy that `keep` holds.
+///
+/// # Safety
+/// Each masked slot holds a pointer to a live `String`.
+unsafe fn c_args(ints: &mut [i64; INTS], mask: i64, keep: &mut Vec<CString>) -> Result<(), String> {
+    for (i, slot) in ints.iter_mut().enumerate() {
+        if mask >> i & 1 == 1 {
+            // SAFETY: the caller's contract.
+            let s = unsafe { &*(*slot as *const String) };
+            let c = c_string(s)?;
+            *slot = c.as_ptr() as i64;
+            keep.push(c);
+        }
+    }
+    Ok(())
+}
+
 macro_rules! entry {
     ($name:ident, $ret:ty, |$link:ident, $sym:ident, $kind:ident, $ints:ident, $floats:ident| $call:expr) => {
         /// # Safety
-        /// `link` and `sym` point to live `String`s.
+        /// `link` and `sym` point to live `String`s, and so does each slot `kind` marks as a C
+        /// string.
         #[allow(clippy::too_many_arguments)]
+        #[unsafe(no_mangle)]
         pub unsafe extern "C" fn $name(
             link: *const String,
             sym: *const String,
@@ -160,6 +225,8 @@ macro_rules! entry {
             i3: i64,
             i4: i64,
             i5: i64,
+            i6: i64,
+            i7: i64,
             f0: f64,
             f1: f64,
             f2: f64,
@@ -172,8 +239,13 @@ macro_rules! entry {
             // SAFETY: the caller passes live strings.
             let ($link, $sym) = unsafe { (&*link, &*sym) };
             let $kind = kind as u8;
-            let $ints = [i0, i1, i2, i3, i4, i5];
+            let mut $ints = [i0, i1, i2, i3, i4, i5, i6, i7];
             let $floats = [f0, f1, f2, f3, f4, f5, f6, f7];
+            let mut keep = Vec::new();
+            // SAFETY: the caller's contract.
+            if let Err(m) = unsafe { c_args(&mut $ints, kind >> 8, &mut keep) } {
+                fatal(&m);
+            }
             match $call {
                 Ok(v) => v,
                 Err(m) => fatal(&m),
@@ -193,7 +265,7 @@ entry!(
 
 #[cfg(all(test, unix))]
 mod link_tests {
-    use super::{symbol, valid_link};
+    use super::{int_kind, kind_word, symbol, valid_link, yan_rt_ffi_call};
 
     #[test]
     fn link_names_are_bare() {
@@ -211,5 +283,72 @@ mod link_tests {
             symbol("../evil", "f"),
             Err("cannot load library `../evil`".to_owned())
         );
+    }
+
+    /// A slot the kind word marks crosses as a C string: `strncmp(s, t, n)` and `strlen(s)` read
+    /// the copies, and the unmarked slot stays an integer.
+    #[test]
+    #[allow(unsafe_code)]
+    fn marked_slots_cross_as_c_strings() {
+        let (link, strncmp, strlen) = ("c".to_owned(), "strncmp".to_owned(), "strlen".to_owned());
+        let (a, b) = ("yan".to_owned(), "yak".to_owned());
+        let p = |s: &String| s as *const String as i64;
+        let kind = kind_word(int_kind(32, true), 0b011);
+        // SAFETY: every pointer is to a live `String`.
+        let same = unsafe {
+            yan_rt_ffi_call(
+                &link,
+                &strncmp,
+                kind,
+                p(&a),
+                p(&b),
+                2,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+            )
+        };
+        assert_eq!(same, 0);
+        let kind = kind_word(0, 0b1);
+        // SAFETY: as above.
+        let len = unsafe {
+            yan_rt_ffi_call(
+                &link,
+                &strlen,
+                kind,
+                p(&a),
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+            )
+        };
+        assert_eq!(len, 3);
+    }
+
+    #[test]
+    fn an_interior_nul_cannot_cross() {
+        assert!(super::c_string("a\0b").is_err());
     }
 }

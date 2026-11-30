@@ -874,6 +874,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             if self.owns(&root)
                 && let Some(id) = self.env.get(&root).map(|b| b.id)
             {
+                // Moving the part reads it: a view taken before an earlier move of the same
+                // part (`P(a: x.f, b: Q(c: x.f))`) is E401 here, not a second owner.
+                self.flow.read(id, &path, at);
                 self.flow.move_path(id, &path, at);
             }
         }
@@ -2146,6 +2149,15 @@ mod selftest {
                    fn f(let c: bool, sink xs: List[i64]) -> i64 {\n    if c {\n        let n: i64 = keep(sink xs)\n    }\n\
                    \x20   let m: i64 = keep(sink xs)\n    ret m\n}\n";
         assert_eq!(codes(src), [("E401".into(), 9, 28)]);
+    }
+
+    #[test]
+    fn a_view_of_a_part_moved_since_it_was_taken_is_e401() {
+        // #1758: `B(a: h.xs, b: A(xs: h.xs))` takes both views before either moves.
+        let src = "record A { xs: List[i64] }\nrecord B { a: List[i64], b: A }\n\
+                   fn f(sink h: A) -> B {\n    let t1: List[i64] = h.xs\n    let t2: List[i64] = h.xs\n\
+                   \x20   let t3: A = A { xs: t2 }\n    let r: B = B { a: t1, b: t3 }\n    ret r\n}\n";
+        assert_eq!(codes(src), [("E401".into(), 8, 5)]);
     }
 
     #[test]

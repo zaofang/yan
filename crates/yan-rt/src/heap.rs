@@ -2,10 +2,11 @@
 //! its global allocator; otherwise [`live`] stays 0 and no heap budget trips.
 
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static BLOCKS: AtomicUsize = AtomicUsize::new(0);
+static REPORT: AtomicBool = AtomicBool::new(false);
 
 pub struct Counting;
 
@@ -17,6 +18,17 @@ pub fn live() -> usize {
 /// [`Counting`]: the interpreter never takes blocks, so this stays 0 there.
 pub fn live_blocks() -> usize {
     BLOCKS.load(Relaxed)
+}
+
+/// Have [`crate::abi::yan_rt_exit`] print `live: N`, as `YAN_REPORT_LIVE` does: `yan run
+/// --report-live` sets it, because a failing `main` exits from the runtime and never returns to
+/// the caller that would print it.
+pub fn report_live_at_exit() {
+    REPORT.store(true, Relaxed);
+}
+
+pub(crate) fn reports_live_at_exit() -> bool {
+    REPORT.load(Relaxed) || std::env::var_os("YAN_REPORT_LIVE").is_some()
 }
 
 /// Count the block at `p`; `release` frees it shallowly, should a panicking pool arm be

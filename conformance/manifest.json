@@ -1736,32 +1736,37 @@
    "expect": [
     {
      "code": "E282",
-     "line": 14,
+     "line": 15,
+     "col": 8
+    },
+    {
+     "code": "E296",
+     "line": 17,
+     "col": 9
+    },
+    {
+     "code": "E282",
+     "line": 19,
      "col": 8
     },
     {
      "code": "E282",
-     "line": 18,
+     "line": 23,
      "col": 8
     },
     {
      "code": "E282",
-     "line": 22,
+     "line": 27,
      "col": 8
     },
     {
      "code": "E282",
-     "line": 26,
+     "line": 31,
      "col": 8
     },
     {
      "code": "E282",
-     "line": 30,
-     "col": 8
-    },
-    {
-     "code": "E282",
-     "line": 34,
+     "line": 35,
      "col": 8
     }
    ]
@@ -15432,6 +15437,44 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e340_for_sequence_run_time.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1208"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E340",
+     "line": 7,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e341_for_break_run_time_branch.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1209"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E341",
+     "line": 9,
+     "col": 7
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e914_type_value.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16070,6 +16113,36 @@
    ]
   },
   {
+   "path": "yn/fail/types/e296_std_ord_without_eq.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1217"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E296",
+     "line": 8,
+     "col": 9
+    },
+    {
+     "code": "E296",
+     "line": 17,
+     "col": 1
+    },
+    {
+     "code": "E221",
+     "line": 22,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e297_supertrait_cycle.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16557,6 +16630,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/std_ord_requires_eq.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1217"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "yes yes no\n3 True False\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/supertrait_bounds.yn",
    "kind": "run",
    "milestone": "M3",
@@ -16810,6 +16898,22 @@
    "flags": [],
    "expect": [],
    "stdout": "7 6\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/for_over_iterables.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1207",
+    "R1209"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "6\n0\n2\n4\n3\n1\n",
    "exit": 0
   },
   {
@@ -17125,6 +17229,22 @@
    "flags": [],
    "expect": [],
    "stdout": "200 0 0\n1 200\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ownership/match_copy_payload.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1",
+    "R769"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n0\n4\n0\n8\n",
    "exit": 0
   },
   {

@@ -87,11 +87,16 @@ impl Types {
             if seen[k] == want {
                 return true;
             }
-            if let Some((_, ItemKind::Trait(t))) = self.decls.get(&seen[k].join(".")) {
-                for s in &t.supers {
-                    if !seen.contains(s) {
-                        seen.push(s.clone());
-                    }
+            // The std `Ord` has no declaration; its supertrait is `Eq` (R1217).
+            let std_ord = [vec!["Eq".to_owned()]];
+            let supers: &[Path] = match self.decls.get(&seen[k].join(".")) {
+                Some((_, ItemKind::Trait(t))) => &t.supers,
+                None if seen[k] == ["Ord"] => &std_ord,
+                _ => &[],
+            };
+            for s in supers.iter().cloned() {
+                if !seen.contains(&s) {
+                    seen.push(s);
                 }
             }
             k += 1;

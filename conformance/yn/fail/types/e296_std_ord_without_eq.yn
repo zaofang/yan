@@ -1,0 +1,25 @@
+-- spec: 10.2, 25
+-- rows: R1217
+-- note: a `@derive(Ord)` or an `impl` of a trait that lists `Ord` for a type without `Eq` is E296, at the trait's name in the derive or at the impl; a bound on `Eq` does not satisfy `Ord`, E221 (RFC 0112 D1, #2140 item 1)
+-- expect: E296 at 8:9
+-- expect: E296 at 17:1
+-- expect: E221 at 22:1
+
+@derive(Ord)
+type A = { v: int }
+
+@derive(Eq)
+type B = { v: int }
+
+trait Keyed: Ord
+  key(self) -> int
+
+impl Keyed for B
+  key(self) -> int = self.v
+
+type Sorted[T: Ord] = { items: List[T] }
+
+wrap[T: Eq](x: T) -> Sorted[T] = Sorted(items: [x])
+
+main() uses io =
+  io.print("ok")
