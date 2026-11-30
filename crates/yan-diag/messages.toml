@@ -838,6 +838,8 @@
 "W8UR.fix" = "delete the unreachable statements"
 "W8UI" = "`{alias}` is never used; delete the `use`"
 "W8UI.fix" = "delete the `use`"
+"W8UP" = "`{local}` in `{field}` is never named; remove it"
+"W8UP.fix" = "remove `{local}`"
 "W854" = "Yan prints `${{...}}` literally; interpolate with `\\(...)`"
 "W855" = "this shield has no blocking operation, so it holds back nothing; remove it (R812)"
 "W856" = "this shield lasts at least the default cancel grace (10 s), so drain clamps it; use a shorter duration (R812)"

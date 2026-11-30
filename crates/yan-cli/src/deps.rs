@@ -30,49 +30,8 @@ fn manifest(root: &Path) -> Result<(String, yan_elab::Manifest), Failure> {
     Ok((src, m))
 }
 
-/// The byte range of the `[...]` or `{...}` after `dependencies=`, brackets included.
 fn deps_span(src: &str) -> Option<(usize, usize)> {
-    let mut from = 0;
-    while let Some(i) = src[from..].find("dependencies") {
-        let at = from + i;
-        from = at + "dependencies".len();
-        if src[..at]
-            .chars()
-            .next_back()
-            .is_some_and(|c| c.is_alphanumeric() || c == '_')
-        {
-            continue;
-        }
-        let Some(rest) = src[from..].trim_start().strip_prefix('=') else {
-            continue;
-        };
-        let start = src.len() - rest.trim_start().len();
-        let open = src[start..].chars().next()?;
-        let close = match open {
-            '[' => ']',
-            '{' => '}',
-            _ => return None,
-        };
-        let (mut depth, mut in_str, mut escaped) = (0, false, false);
-        for (j, c) in src[start..].char_indices() {
-            match c {
-                _ if escaped => escaped = false,
-                '\\' if in_str => escaped = true,
-                '"' => in_str = !in_str,
-                _ if in_str => {}
-                c if c == open => depth += 1,
-                c if c == close => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return Some((start, start + j + 1));
-                    }
-                }
-                _ => {}
-            }
-        }
-        return None;
-    }
-    None
+    yan_db::manifest_text::field_span(src, "dependencies")
 }
 
 /// `src` with the requirement `req` added to `dependencies`, which is created when absent.
@@ -106,31 +65,6 @@ fn with_dependency(src: &str, local: &str, req: &str) -> Result<String, Failure>
         &src[..start],
         &src[end..]
     ))
-}
-
-/// `src` without the `dependencies` entry that requires `name`.
-fn without_dependency(src: &str, name: &str) -> Option<String> {
-    let (start, end) = deps_span(src)?;
-    let needle = format!("\"{name} ");
-    let items: Vec<&str> = src[start + 1..end - 1]
-        .split(',')
-        .map(str::trim)
-        .filter(|i| !i.is_empty())
-        .collect();
-    let kept: Vec<&str> = items
-        .iter()
-        .copied()
-        .filter(|i| !i.contains(&needle))
-        .collect();
-    (kept.len() < items.len()).then(|| {
-        format!(
-            "{}{}{}{}",
-            &src[..=start],
-            kept.join(", "),
-            &src[end - 1..end],
-            &src[end..]
-        )
-    })
 }
 
 fn local_name(name: &str) -> &str {
@@ -253,8 +187,10 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
 /// `yan remove @org/name`: drop the requirement from `dependencies` and rewrite the lock.
 pub fn remove(root: &Path, name: &str) -> Result<String, Failure> {
     let (src, _) = manifest(root)?;
-    let out = without_dependency(&src, name)
-        .ok_or_else(|| Failure::Msg(format!("`{name}` is not in `dependencies`")))?;
+    let out = yan_db::manifest_text::without_entry(&src, "dependencies", |e| {
+        e.contains(&format!("\"{name} "))
+    })
+    .ok_or_else(|| Failure::Msg(format!("`{name}` is not in `dependencies`")))?;
     std::fs::write(root.join("package.yag"), out)
         .map_err(|e| Failure::Msg(format!("cannot write package.yag: {e}")))?;
     lock::write(root)?;

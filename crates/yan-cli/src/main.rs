@@ -1578,7 +1578,15 @@ fn fix(files: &[PathBuf], dry_run: bool, json: bool) -> ExitCode {
     let diagnose = |p: &Path, src: &str| {
         let mut db = db.borrow_mut();
         let f = db.file(p, src);
-        yan_ide::diagnostics(&*db, f)
+        let mut diags = yan_ide::diagnostics(&*db, f)?;
+        // A manifest's own lints, such as an unused dependency, are package diagnostics.
+        let here = std::fs::canonicalize(p).ok();
+        diags.extend(
+            db.graph_diagnostics()
+                .into_iter()
+                .filter(|d| std::fs::canonicalize(&d.file).ok() == here),
+        );
+        Ok(diags)
     };
     let mut report = Vec::new();
     for file in files {
@@ -1606,7 +1614,15 @@ fn apply_patch(file: &Path, module: Option<&str>, check: bool, format: Format) -
     let diagnose = |p: &Path, src: &str| {
         let mut db = db.borrow_mut();
         let f = db.file(p, src);
-        yan_ide::diagnostics(&*db, f)
+        let mut diags = yan_ide::diagnostics(&*db, f)?;
+        // A manifest's own lints, such as an unused dependency, are package diagnostics.
+        let here = std::fs::canonicalize(p).ok();
+        diags.extend(
+            db.graph_diagnostics()
+                .into_iter()
+                .filter(|d| std::fs::canonicalize(&d.file).ok() == here),
+        );
+        Ok(diags)
     };
     match patch::apply_file(file, module, check, &diagnose) {
         Err(msg) => tool_failure(&msg),

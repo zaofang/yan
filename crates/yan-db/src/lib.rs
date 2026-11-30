@@ -10,6 +10,8 @@ mod graph;
 pub mod ice;
 mod layout;
 mod link;
+pub mod manifest_text;
+mod unused_deps;
 #[cfg(test)]
 use foreign::is_ffi_module;
 pub use foreign::{ForeignLib, ForeignSet, foreign_set};
@@ -511,7 +513,7 @@ pub(crate) fn linked_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
 }
 
 /// The modules of the package's `src/` root as (dotted path, file).
-fn source_modules(p: &Package) -> Vec<(String, PathBuf)> {
+pub(crate) fn source_modules(p: &Package) -> Vec<(String, PathBuf)> {
     p.modules
         .iter()
         .filter(|m| m.root == Root::Src)

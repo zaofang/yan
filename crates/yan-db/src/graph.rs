@@ -32,6 +32,8 @@ pub struct Package {
     /// The source root of the workspace root this package belongs to.
     pub workspace: PathBuf,
     pub manifest: yan_elab::Manifest,
+    /// The text of `package.yag`, for diagnostics and fixes on its lines.
+    pub manifest_src: String,
     pub foreign: ForeignSet,
     /// Layout errors of the source roots (RFC 0084 D1, D4), found by the driver with the foreign set.
     pub layout: Vec<crate::layout::Issue>,
@@ -180,6 +182,9 @@ pub fn graph_diagnostics(db: &dyn Db, graph: PackageGraph) -> Vec<Diagnostic> {
                 ));
             }
         }
+    }
+    for p in packages.iter().filter(|p| local(p)) {
+        out.extend(crate::unused_deps::diagnostics(db, packages, p, &at(p)));
     }
     for (i, message) in closure::violations(&nodes) {
         if local(&packages[i]) {

@@ -27,6 +27,7 @@ fn package(root: PathBuf, workspace: &Path, role: Role) -> Option<Package> {
         sub_item_lint: missing_sub_item_docs(&root),
         workspace: workspace.to_owned(),
         manifest,
+        manifest_src: std::fs::read_to_string(root.join("package.yag")).unwrap_or_default(),
         root,
     })
 }
