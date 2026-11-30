@@ -1700,6 +1700,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             .fns
             .get(&instance_key(&c.path, &c.targs))
             .or_else(|| self.g.fns.get(&name))
+            .or_else(|| self.g.methods.get(&name))
         {
             Callee::Item(*f)
         } else if let Some(e) = self.g.externs.get(&name) {

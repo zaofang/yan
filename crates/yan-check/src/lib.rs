@@ -448,7 +448,13 @@ impl<'m> Globals<'m> {
                         .insert(name, s.variants.iter().map(|v| v.name.clone()).collect());
                 }
                 ItemKind::Trait(t) => g.other_fns.extend(t.sigs.iter().map(|f| f.path.join("."))),
-                ItemKind::Impl(i) => g.other_fns.extend(i.fns.iter().map(|f| f.path.join("."))),
+                ItemKind::Impl(i) => {
+                    let ty = type_text(&i.for_ty);
+                    g.other_fns.extend(i.fns.iter().flat_map(|f| {
+                        let n = f.path.join(".");
+                        [format!("{ty}.{n}"), n]
+                    }));
+                }
                 ItemKind::Extern(x) => {
                     for xi in &x.items {
                         if let XItem::Fn { name, .. } = xi {
