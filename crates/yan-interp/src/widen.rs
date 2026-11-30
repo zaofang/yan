@@ -9,6 +9,9 @@ use yan_core::facts::{Body, Decl};
 use crate::{Key, Value};
 
 /// The std collections whose elements `widen` reaches, by their Yan Core names.
+/// A record's or variant's fields, by name.
+type Fields = Vec<(Name, Type)>;
+
 const COLLECTIONS: [&str; 7] = [
     "List",
     "Set",
@@ -102,7 +105,7 @@ impl Decls {
                 };
                 let (from, to) = (decl.at(&s.args), decl.at(&d.args));
                 let short = s.path.last().cloned().unwrap_or_default();
-                let shapes: Vec<(Name, Vec<(Name, Type)>, Vec<(Name, Type)>)> = match (from, to) {
+                let shapes: Vec<(Name, Fields, Fields)> = match (from, to) {
                     (Body::Record(a), Body::Record(b)) => vec![(short, a, b)],
                     (Body::Sum(a), Body::Sum(b)) => a
                         .into_iter()
