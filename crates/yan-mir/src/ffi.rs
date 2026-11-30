@@ -1,5 +1,6 @@
-//! Extern functions (12.1) that both backends can call: integer and `f64` parameters and
-//! results, bound to the symbol of the declaring block's library.
+//! Extern functions (12.1) that both backends can call: integer, `f64`, `Ptr[T]` and `CStr`
+//! parameters, integer, `f64` and `Ptr[T]` results, bound to the symbol of the declaring block's
+//! library.
 
 use std::collections::HashMap;
 
@@ -12,6 +13,17 @@ use crate::IntTy;
 pub enum Scalar {
     Int(IntTy),
     F64,
+    /// `Ptr[T]` (12.3): the address crosses; a returned pointer has no provenance (6.6).
+    Ptr,
+    /// `CStr` (12.3), a parameter only: a NUL-terminated copy of the text lives for the call.
+    CStr,
+}
+
+impl Scalar {
+    /// Passed in an integer register.
+    pub fn is_int_class(self) -> bool {
+        !matches!(self, Scalar::F64)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -23,20 +35,35 @@ pub struct ExternFn {
 }
 
 impl ExternFn {
-    /// The result type code of `yan_rt::ffi::call`; 0 for no result.
+    /// The result type code of `yan_rt::ffi::call`; 0 for no result or a full-width one.
     pub fn kind(&self) -> u8 {
         match self.ret {
             Some(Scalar::Int(t)) => yan_rt::ffi::int_kind(t.bits, t.signed),
             _ => 0,
         }
     }
+
+    /// The integer-register slots that hold a `CStr` argument.
+    pub fn cstr_mask(&self) -> u32 {
+        let ints = self.params.iter().filter(|p| p.is_int_class());
+        ints.enumerate()
+            .filter(|(_, p)| **p == Scalar::CStr)
+            .fold(0, |m, (i, _)| m | 1 << i)
+    }
 }
 
 fn scalar(t: &y::Type) -> Result<Scalar, String> {
     if let y::Type::Named(n) = t
         && let [name] = n.path.as_slice()
-        && n.args.is_empty()
     {
+        match (name.as_str(), n.args.as_slice()) {
+            ("Ptr", [_]) => return Ok(Scalar::Ptr),
+            ("CStr", []) => return Ok(Scalar::CStr),
+            _ if !n.args.is_empty() => {
+                return Err(format!("extern type `{}`", yan_core::type_text(t)));
+            }
+            _ => {}
+        }
         let int = |bits, signed| Ok(Scalar::Int(IntTy { bits, signed }));
         match name.as_str() {
             "i8" => return int(8, true),
@@ -97,14 +124,17 @@ fn signature(
             y::XParam::Callback { .. } => Err("an extern callback".into()),
         })
         .collect::<Result<Vec<_>, _>>()?;
-    if ps.iter().filter(|p| matches!(p, Scalar::Int(_))).count() > INTS
+    if ps.iter().filter(|p| p.is_int_class()).count() > INTS
         || ps.iter().filter(|p| matches!(p, Scalar::F64)).count() > FLOATS
     {
         return Err("an extern call with this many arguments".into());
     }
     let ret = match ret {
         y::Type::Named(n) if n.path == ["Unit"] => None,
-        t => Some(scalar(t)?),
+        t => match scalar(t)? {
+            Scalar::CStr => return Err("a `CStr` result".into()),
+            s => Some(s),
+        },
     };
     Ok(ExternFn {
         link: x.link.clone().unwrap_or_else(|| x.lib.clone()),
