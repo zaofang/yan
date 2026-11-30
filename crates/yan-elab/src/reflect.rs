@@ -15,11 +15,15 @@ use crate::{Cx, R};
 /// Fills `cx.reflected` with the field names of every `#for` in `m` that reflects on its target.
 pub(crate) fn expand(m: &j::Module, cx: &mut Cx) -> R<()> {
     for it in &m.items {
-        if let j::ItemKind::Func(j::FuncDef {
-            body: Some(body), ..
-        }) = &it.kind
-        {
-            loops(m, it, &body.stmts, cx)?;
+        let fns = match &it.kind {
+            j::ItemKind::Func(f) => vec![f],
+            j::ItemKind::Impl(i) => i.fns.iter().collect(),
+            _ => continue,
+        };
+        for f in fns {
+            if let Some(body) = &f.body {
+                loops(m, it, &body.stmts, cx)?;
+            }
         }
     }
     Ok(())
