@@ -205,7 +205,7 @@ fn same_signature(a: &j::FuncDef, b: &j::FuncDef) -> bool {
             })
             .collect()
     };
-    params(a) == params(b) && a.ret == b.ret
+    params(a) == params(b) && a.ret == b.ret && a.uses == b.uses
 }
 
 const CODE: &str = "E293";
