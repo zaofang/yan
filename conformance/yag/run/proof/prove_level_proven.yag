@@ -1,5 +1,5 @@
 # spec: 8.5, 8.6
-# rows: R1262
+# rows: R1277
 # note: every requires and ensures here is in the fragment of 8.6, so the @@prove module has no E603
 # stdout:
 # 5

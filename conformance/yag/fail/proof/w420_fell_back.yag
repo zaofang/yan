@@ -1,5 +1,5 @@
 # spec: 8.5
-# rows: R1262
+# rows: R1277
 # flags: --level prove
 # note: 100 // n and n * n are outside the fragment of 8.6, and x comes from a list
 # expect: W420 at 14:5

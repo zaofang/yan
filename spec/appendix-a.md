@@ -589,7 +589,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1247 | a type parameter that only a bound's arguments name is the argument at which the type given for the bounded parameter implements the trait, when exactly one impl or one bound says so (RFC 0126 D3) | 10.2 |
 | R1248 | in Yan Core a bound of a type parameter is the trait at its arguments, `T: Type is Into[str]`, as an impl's trait is (RFC 0126 D4) | 3.5, 10.2 |
 | R1253 | an extern block's link name is a bare library name (ASCII letters, digits, `_`, `-`, `.`, `+`, not starting with `.`); any other, a path among them, is E919, and no backend hands a path to the loader (#1391) | 12.1, 25 |
-| R1262 | the `prove` level applies to a @@prove module and under `--level prove`; `requires` is a goal at each call by name in the module and `ensures` at each return, decided by R345; a goal not proven keeps its runtime check and is W420, or E603 in a @@prove module (RFC 0143, #2334) | 8.5 |
+| R1272 | the `prove` level applies to a @@prove module and under `--level prove`; `requires` is a goal at each call by name in the module and `ensures` at each return, decided by R345; a goal not proven keeps its runtime check and is W420, or E603 in a @@prove module (RFC 0143, #2334) | 8.5 |
 
 <!-- /rows -->
 

@@ -1,5 +1,5 @@
 # spec: 8.5
-# rows: R1262
+# rows: R1277
 # note: 100 // n and n * n are outside the fragment of 8.6, and x comes from a list
 # expect: E603 at 14:5
 # expect: E603 at 18:5
