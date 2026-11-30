@@ -297,7 +297,7 @@ impl Mono<'_> {
                     self.file,
                     at,
                     "",
-                    format!("instantiation depth exceeded: `{name}` nests past {DEPTH} instances"),
+                    yan_diag::message("E275", &[("name", &name), ("depth", &DEPTH.to_string())]),
                 )
                 .with_item(name);
                 return Err(Error::Diag(Box::new(d)));
@@ -448,9 +448,9 @@ impl<'a> Walk<'a> {
                             self.file,
                             *span,
                             "",
-                            format!(
-                                "`{n}` passed to a `comptime` function parameter of `{}` cannot be specialized away: only a let-bound closure is accepted",
-                                c.path.join(".")
+                            yan_diag::message(
+                                "E263",
+                                &[("name", n), ("function", &c.path.join("."))],
                             ),
                         );
                         self.err.get_or_insert(Error::Diag(Box::new(d)));

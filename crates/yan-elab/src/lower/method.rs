@@ -252,9 +252,10 @@ impl Lower<'_, '_, '_> {
                 let msg = format!("`{a}` does not implement `{b}`", a = self.ty_text(&a));
                 self.err("E221", at, msg);
             }
-            // Qualified, so a std function of the same name is not the callee downstream.
+            // Qualified by the receiver's type, which a sum value does not carry at run time
+            // and a std function of the same name would otherwise hide downstream.
             let path = match &t {
-                Ty::Data(r) if self.g.std_fns.contains(m) => format!("{r}.{m}"),
+                Ty::Data(r) => format!("{r}.{m}"),
                 _ => m.to_owned(),
             };
             return self.call_sig(&path, &sig, Some(b), args, at);

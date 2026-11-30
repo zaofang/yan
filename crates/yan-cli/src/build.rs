@@ -65,10 +65,13 @@ pub fn run(file: &Path, output: &Path, verify: bool, mut db: Database) -> ExitCo
             &file.display().to_string(),
             Span::default(),
             "",
-            format!(
-                "build is not reproducible: two roots differ at byte {at} ({} and {} bytes)",
-                a.len(),
-                b.len()
+            yan_diag::message(
+                "E010",
+                &[
+                    ("at", &at.to_string()),
+                    ("left", &a.len().to_string()),
+                    ("right", &b.len().to_string()),
+                ],
             ),
         )]);
         return ExitCode::FAILURE;

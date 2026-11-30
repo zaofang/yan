@@ -290,6 +290,8 @@ pub struct Impl {
     pub fns: Vec<FuncDef>,
     /// `sub` items (4.4, R457): inlined at each use, never lowered on their own.
     pub subs: Vec<FuncDef>,
+    /// Only the head of an impl, kept so `implements` can answer in a stage-0 run (no methods).
+    pub header: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

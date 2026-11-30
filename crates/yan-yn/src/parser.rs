@@ -185,7 +185,7 @@ impl<'a> Parser<'a> {
             self.file,
             span,
             &quote,
-            format!("unexpected token; expected {expected}"),
+            yan_diag::message("E100.token", &[("expected", expected)]),
         ));
         Err(())
     }
@@ -1317,11 +1317,7 @@ impl<'a> Parser<'a> {
             Tok::Name(w) if w == "yield" && !is_assign_op(self.peek_n(1)) => {
                 self.bump();
                 if !matches!(self.fn_kind, Some(FnKind::Gen | FnKind::Sub)) {
-                    self.report(
-                        "E141",
-                        start,
-                        "`yield` is legal only in a generator or subscript body",
-                    );
+                    self.report("E141", start, &yan_diag::message("E141", &[]));
                 }
                 let e = self.expr()?;
                 simple(self, StmtKind::Yield(e))
@@ -1659,7 +1655,7 @@ impl<'a> Parser<'a> {
             end_col: e.span.col + 1,
             ..e.span
         };
-        self.report("E101", span, "operator mix that requires parentheses");
+        self.report("E101", span, &yan_diag::message("E101", &[]));
     }
 
     pub fn expr(&mut self) -> P<Expr> {
@@ -1798,7 +1794,7 @@ impl<'a> Parser<'a> {
             self.report(
                 "E100",
                 otherwise.span,
-                "both branches diverge; one branch must give a value",
+                &yan_diag::message("E100.diverge", &[]),
             );
         }
         Ok(self.mk(
@@ -1878,11 +1874,7 @@ impl<'a> Parser<'a> {
                 end_col: e.span.col + 1,
                 ..e.span
             };
-            self.report(
-                "E104",
-                span,
-                "chained comparison; join the comparisons with `and`",
-            );
+            self.report("E104", span, &yan_diag::message("E104", &[]));
             let _ = self.comp_rest(start, e.clone())?;
         }
         Ok(e)
@@ -2117,7 +2109,7 @@ impl<'a> Parser<'a> {
         for (i, a) in args.iter().enumerate() {
             if matches!(a.kind, ArgKind::Become(_)) && i != last {
                 let span = a.span;
-                self.report("E143", span, "`become` must be the last-evaluated argument");
+                self.report("E143", span, &yan_diag::message("E143", &[]));
             }
         }
         Ok(args)
@@ -2292,11 +2284,7 @@ impl<'a> Parser<'a> {
             Tok::Punct(".") => {
                 self.bump();
                 if self.subject_depth > 0 {
-                    self.report(
-                        "E135",
-                        start,
-                        "implicit-subject closures may not nest; name the inner parameter",
-                    );
+                    self.report("E135", start, &yan_diag::message("E135", &[]));
                 }
                 let (n, _) = self.name()?;
                 ExprKind::Subject(n)
@@ -2420,11 +2408,7 @@ impl<'a> Parser<'a> {
     fn grid_rest(&mut self, first: Expr) -> P<ExprKind> {
         if !Self::is_gelem(&first) {
             let span = first.span;
-            self.report(
-                "E100",
-                span,
-                "a grid element is a literal, a name or a parenthesized expression",
-            );
+            self.report("E100", span, &yan_diag::message("E100.grid", &[]));
             return Err(());
         }
         let mut rows = vec![vec![first]];
@@ -2475,11 +2459,7 @@ impl<'a> Parser<'a> {
                         && !(Self::is_literal(prev) && Self::is_literal(&operand))
                     {
                         let span = join(prev.span, operand.span);
-                        self.report(
-                            "E134",
-                            span,
-                            "`a -b` in a grid reads as two elements; write `a - b` or `(a) (-b)`",
-                        );
+                        self.report("E134", span, &yan_diag::message("E134", &[]));
                     }
                     let op = if s == "-" { UnOp::Neg } else { UnOp::Pos };
                     let span = self.since(start);

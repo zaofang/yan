@@ -450,7 +450,7 @@ fn unused_spellings(
                 &file,
                 at,
                 "",
-                format!("spelling not used by raise: {}", u.what),
+                yan_diag::message("E279", &[("spelling", &u.what)]),
             )
             .with_item(&u.item)
         })

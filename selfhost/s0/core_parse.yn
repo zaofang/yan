@@ -382,6 +382,23 @@ field_list(var p: P) -> List[Field] fail PErr =
         break
   out
 
+--- A variant field takes no modifier: it has its sum's visibility (R1163).
+variant_field_list(var p: P) -> List[Field] fail PErr =
+  var out: List[Field] = []
+  let o = begin_list(&p, "{", "}")?
+  if not o.empty
+    loop
+      let attrs = attr_list(&p)?
+      let at = p.pos
+      if vis(&p) != "private"
+        p.pos = at
+        fail unexpected(p, "a field name: a variant field takes no modifier")
+      let f = field_rest(&p, attrs)?
+      out.append(f)
+      if not more(&p, "}", o.at)?
+        break
+  out
+
 variant_list(var p: P) -> List[Variant] fail PErr =
   var out: List[Variant] = []
   let o = begin_list(&p, "{", "}")?
@@ -390,7 +407,7 @@ variant_list(var p: P) -> List[Variant] fail PErr =
       let n = name(&p)?
       var fs: Option[List[Field]] = None
       if is_punct(p, "{")
-        fs = Some(field_list(&p)?)
+        fs = Some(variant_field_list(&p)?)
       out.append(Variant(name: n, fields: fs))
       if not more(&p, "}", o.at)?
         break
@@ -516,6 +533,9 @@ param(var p: P) -> Param fail PErr =
 
 field(var p: P) -> Field fail PErr =
   let attrs = attr_list(&p)?
+  field_rest(&p, attrs)?
+
+field_rest(var p: P, attrs: List[Attr]) -> Field fail PErr =
   let v = vis(&p)
   let n = name(&p)?
   expect_punct(&p, ":")?
@@ -697,7 +717,7 @@ targs(var p: P) -> List[TArg] fail PErr =
         out.append(TargNat(n: text_at(p, 0)))
         advance(&p)
       else
-        out.append(TargTy(t: ty(&p)?))
+        out.append(TargTy(t: fail_ty(&p)?))
       if not more(&p, "]", o.at)?
         break
   if len(out) == 0

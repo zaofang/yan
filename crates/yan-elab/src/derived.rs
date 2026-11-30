@@ -92,7 +92,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
 }
 
 /// Binds the expression `Self` in `f` to the type `name`.
-fn bind_self(f: &mut j::FuncDef, name: &str) {
+pub(crate) fn bind_self(f: &mut j::FuncDef, name: &str) {
     tyapp::func(f, &mut |n| {
         if let Node::Expr(e) = n
             && matches!(&e.kind, j::ExprKind::Name(n) if n == "Self")
@@ -211,6 +211,7 @@ fn impl_of(
             assoc: Vec::new(),
             fns,
             subs: Vec::new(),
+            header: false,
         }),
         span: at,
         name_span: at,
@@ -276,7 +277,7 @@ fn check(it: &j::Item, t: &j::Trait, fns: &[j::FuncDef], cx: &mut Cx) -> bool {
 }
 
 /// Whether two definitions of one method agree on what a caller sees.
-fn same_signature(a: &j::FuncDef, b: &j::FuncDef) -> bool {
+pub(crate) fn same_signature(a: &j::FuncDef, b: &j::FuncDef) -> bool {
     let params = |f: &j::FuncDef| -> Vec<_> {
         f.params
             .iter()

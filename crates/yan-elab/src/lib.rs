@@ -29,6 +29,7 @@ mod exports;
 mod ffi;
 mod genimpl;
 mod guard;
+mod impls;
 mod jsonwire;
 mod kernel;
 mod lower;
@@ -691,7 +692,8 @@ impl Globals {
                                     self.type_params[n][k].as_str(),
                                     if want { "a `Nat`" } else { "a type" },
                                 );
-                                return unsupported(format!("`{n}` takes {p} for `{what}`"));
+                                return refuse("E342", format!("`{n}` takes {p} for `{what}`"))
+                                    .map_err(|e| e.at(span));
                             }
                         }
                         decorators::instance(self, n, a, span, cx);
@@ -849,6 +851,7 @@ pub fn elaborate_pkg(
     attrfn::surface(&m, &mut cx);
     attrfn::expand(&mut m, &mut cx)?;
     derived::expand(&mut m, &mut cx);
+    impls::check(&mut m, &mut cx);
     reflect::expand(&m, &mut cx)?;
     if let Some(caps) = manifest.as_ref().and_then(|p| p.capabilities.as_ref()) {
         desugar::ceiling(&m, caps, &mut cx);

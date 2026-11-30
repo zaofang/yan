@@ -135,6 +135,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E294 | an application of an attribute function whose function reaches `info` of a module that waits for that application, its own module included: the list of a module holds what its attribute functions add (RFC 0105 D4, R1187) | 10.4, 17.3 |
 | E296 | an `impl` or a `@derive` of a trait for a type that has no impl of one of the trait's supertraits (RFC 0112, R1211) | 10.2 |
 | E297 | a trait that reaches itself through its supertraits, directly or through another trait (RFC 0112, R1213) | 10.2 |
+| E298 | a written impl that does not conform to its trait: a method without a default or an associated type is not defined, a method or type is defined twice, a method or type member is not one the trait declares, or a definition differs from the trait's signature (RFC 0115 D2, D3, R1216) | 10.2 |
 | E299 | an impl with type parameters whose for-type is not a record, sum or newtype in which every parameter appears, a bare parameter among them (RFC 0114, R1228) | 10.2 |
 | E233 | str or f-string where a Template is expected (R452) new | 13.1 |
 
@@ -173,6 +174,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E336 | a `pub` function, record, constant or type declaration names a `pkg` or private item in its signature; a public signature may only name `pub` items (RFC 0084 D3, R1134, R1136) *new* | 3.5 |
 | E337 | a `pub use` names a target that is no item of the package (RFC 0084 D5, R1137) *new* | 19.1 |
 | E338 | an operation of an `@output_only` capability trait returns a value or declares `fail`, or `@output_only` marks an item that is not a `@capability` trait (RFC 0101 D2, R1149) *new* | 10.5 |
+| E342 | a type argument is given where the declaration takes a `Nat`, or a `Nat` where it takes a type (RFC 0118 D3, R1220) *new* | 10.1 |
 | E339 | a stage-0 run inside the expansion of a derive calls a method of that derive's own impl, directly or through another derive's expansion (RFC 0110 D2, R1198) *new* | 10.4 |
 | E340 | the sequence of a `#for` that does not reflect on its target reads a run-time value or has no `IntoIter` (RFC 0117 D3, R1208) *new* | 10.4 |
 | E341 | `break` or `continue` in a `#for` body that is not reached under `#if` alone (RFC 0117 D4, R1209) *new* | 10.4 |
