@@ -208,7 +208,7 @@ fn same_signature(a: &j::FuncDef, b: &j::FuncDef) -> bool {
     params(a) == params(b) && a.ret == b.ret
 }
 
-const CODE: &str = "E292";
+const CODE: &str = "E293";
 
 /// The derive `it` is the impl of, when this pass made it.
 pub(crate) fn site(it: &j::Item, cx: &Cx) -> Option<Site> {

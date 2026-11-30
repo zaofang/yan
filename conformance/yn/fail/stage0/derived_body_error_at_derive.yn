@@ -1,5 +1,5 @@
 -- spec: 10.4
--- rows: R1183, R1178
+-- rows: R1183, R1184
 -- note: the impl a derive produces is checked like a written one, and what is wrong in it is reported at the @derive argument, once per derive, with the place in the `derived` block as a label: a body that adds a str field to an int, and a second impl of the trait for the type (RFC 0106 D3, D4)
 -- expect: E201 at 24:13
 -- expect: E220 at 27:9
