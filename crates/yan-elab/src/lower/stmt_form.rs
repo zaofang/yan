@@ -95,6 +95,7 @@ impl Lower<'_, '_, '_> {
                 }
             }
             K::Bind {
+                mutable,
                 target,
                 target_span,
                 ty,
@@ -121,6 +122,13 @@ impl Lower<'_, '_, '_> {
                     .is_some_and(|t| t.starts_with(super::matching::TRY_LOCK_TMP))
                 {
                     self.try_lock_named(value);
+                }
+                // The declaration says, not the name: a `let` of the same name in a sibling
+                // branch does not make this `var` immutable.
+                if *mutable {
+                    self.mutable.insert(target.clone());
+                } else {
+                    self.mutable.remove(target);
                 }
                 self.assign(&t, ty.as_ref(), value, at)?;
                 self.note_borrow(target, borrowed);
@@ -369,7 +377,8 @@ impl Lower<'_, '_, '_> {
             } if j::is_lock_call(h) => {
                 let bind = j::Stmt {
                     kind: K::Bind {
-                        mutable: false,
+                        // A guard written through (`g.value += 1`) is mutable.
+                        mutable: self.mutable.contains(name),
                         target: name.clone(),
                         target_span: h.span,
                         ty: None,

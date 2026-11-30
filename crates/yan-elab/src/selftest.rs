@@ -1758,3 +1758,40 @@ fn virtual_time_under_pool_is_e710() {
     assert_eq!(codes("pool()"), ["E710"]);
     assert!(codes("sequential()").is_empty());
 }
+
+fn run_yn(src: &str) -> String {
+    let (ast, d) = yan_yn::parse("t.yn", src);
+    assert!(d.is_empty(), "{d:?}");
+    let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+    assert!(d.is_empty(), "{d:?}");
+    let (m, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+    assert!(d.is_empty(), "{d:?}");
+    let checked = yan_check::check("t.yn", src, &m);
+    assert!(checked.is_empty(), "{checked:?}");
+    let mut out = Vec::new();
+    yan_interp::run(&m, &mut out).expect("runs");
+    String::from_utf8(out).expect("utf-8")
+}
+
+#[test]
+fn a_let_in_a_sibling_branch_leaves_a_var_mutable() {
+    // #1744: mutability is the declaration's, not the name's.
+    let src = "f(n: int) -> str =\n  if n == 0\n    var s = \"\"\n    s = s + \"a\"\n    return s\n\
+               \x20 else if n == 1\n    let s = n\n    return \"\\(s)\"\n  \"z\"\n\n\
+               pub main() uses io =\n  io.print(f(0) + f(1))\n";
+    assert_eq!(run_yn(src), "a1\n");
+}
+
+#[test]
+fn std_classes_are_found_after_a_quote_in_a_literal() {
+    // #1744: `fs` after a `"\""` literal still declares `FsError`, which native code lays out.
+    let src = "q() -> str = \"\\\"\"\n\n\
+               pub main() uses io, fs =\n  let s = fs.read(\"/nonexistent\") else \"none\"\n\
+               \x20 io.print(s + q())\n";
+    let (ast, _) = yan_yn::parse("t.yn", src);
+    let (h, _) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+    let (m, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+    assert!(d.is_empty(), "{d:?}");
+    assert!(yan_core::print(&m).contains("record FsError"));
+    assert_eq!(run_yn(src), "none\"\n");
+}
