@@ -2826,3 +2826,8 @@ sections = "10.2"
 rows = "R1242"
 topic = "supertraits and bounds hold whichever module declares each trait: an impl without an impl of a supertrait of another module is E296, a bound on a trait satisfies a bound on each trait of another module it reaches, E221 otherwise, and `implements` and `TraitInfo.supers` follow them (RFC 0123 D1)"
 sections = "10.2"
+
+[[entry]]
+rows = "R1243"
+topic = "in Yan Agent a method of an impl takes attributes on the lines above its `def`, one per line, as a trait method does; R1239 and R1240 apply to them (RFC 0124 D1)"
+sections = "10.2"
