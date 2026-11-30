@@ -1,5 +1,5 @@
 -- spec: 10.4, 17.3
--- rows: R1189
+-- rows: R1192
 -- note: a Nat parameter is an entry of params in declaration order with kind Nat, and its declaration is an attribute subject (RFC 0107 D2)
 -- stdout:
 -- 2 n nat T type

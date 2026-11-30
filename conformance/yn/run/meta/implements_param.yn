@@ -1,0 +1,46 @@
+-- spec: 17.3
+-- rows: R1190
+-- note: implements(p, Tr) is true when Tr is one of the parameter's bounds (RFC 0107 D5, #2023 item 18)
+-- stdout:
+-- T yes no | U no yes | V yes yes
+
+@attribute
+shaped(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("shape_" + d.name.lower(), shape(ty))]
+    _ -> []
+
+shape(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) -> join3(info.params)
+    _ -> "other"
+
+join3(ps: List[Type]) -> str =
+  "\(describe(ps[0])) | \(describe(ps[1])) | \(describe(ps[2]))"
+
+describe(p: Type) -> str =
+  match meta.info(p)
+    Param(info:) -> "\(info.name) \(yn(meta.implements(p, Named))) \(yn(meta.implements(p, Sized)))"
+    _ -> "other"
+
+yn(b: bool) -> str = if b then "yes" else "no"
+
+trait Named
+  name_of(self) -> str
+
+trait Sized
+  size(self) -> int
+
+type P = { v: int }
+
+impl Named for P
+  name_of(self) -> str = "p"
+
+impl Sized for P
+  size(self) -> int = 3
+
+@shaped
+type Trio[T: Named, U: Sized, V: Named + Sized] = { a: T, b: U, c: V }
+
+main() uses io =
+  io.print(shape_trio)

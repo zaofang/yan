@@ -79,7 +79,10 @@ impl Globals {
                 matches!(b, "Eq" | "Ord" | "Hash")
             }
             Ty::Coll("Period" | "TimeZone", _) => matches!(b, "Eq" | "Hash"),
-            t => self.impls.contains(&(b.to_owned(), t.to_string())),
+            t => {
+                self.impls.contains(&(b.to_owned(), t.to_string()))
+                    || matches!(t, Ty::Data(n) | Ty::Inst(n, _) if self.derived.contains(&(b.to_owned(), n.clone())))
+            }
         }
     }
 

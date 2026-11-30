@@ -113,6 +113,10 @@ pub def info(t: Type) -> TypeInfo: ...
 
 @intrinsic
 @since("1.0")
+pub def implements(p: Type, tr: Type) -> bool: ...
+
+@intrinsic
+@since("1.0")
 pub def record_type(r: RecordInfo) -> Type: ...
 
 @intrinsic
