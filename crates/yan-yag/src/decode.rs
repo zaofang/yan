@@ -6,7 +6,7 @@
 //! name shapes and joined lines exactly. Unlike the recognizer it refuses the mixes that need
 //! parentheses (E101). Like it, it treats an f-string as one token.
 
-use crate::grammar::{Contract, grammar_without_mixes, interpolation_grammar, token_class};
+use crate::grammar::{Contract, decoding_grammar, interpolation_grammar, token_class};
 use crate::lexer::{
     FPart, OPS, OpenStr, Prefix, Resume, Tail, Tok, Token, forbidden, interpolation_end, lex_prefix,
 };
@@ -49,7 +49,7 @@ impl Decoder {
     /// four-space indents, no tabs, at most two spaces between tokens, at most two blank lines,
     /// double-quoted strings and names of at most `MAX_WORD` characters.
     pub fn new(strict: bool) -> Decoder {
-        let table = grammar_without_mixes().table();
+        let table = decoding_grammar().table();
         let mut names: Vec<String> = table.literals().into_iter().map(str::to_owned).collect();
         names.sort_unstable();
         let lits = names
@@ -1084,6 +1084,42 @@ mod tests {
     }
 
     /// Random expressions over every operator: the mask takes one exactly when the parser does.
+    /// Every parameter list and class pattern of up to four items: the mask takes one exactly when
+    /// the parser accepts its order (R428).
+    #[test]
+    fn orders_agree_with_the_parser() {
+        let d = Decoder::new(true);
+        let mut differ = Vec::new();
+        let mut lists = |items: &[&str], shape: &dyn Fn(&str) -> String| {
+            let mut n = 0;
+            for len in 0..=4 {
+                for mut k in 0..items.len().pow(len) {
+                    let mut list = Vec::new();
+                    for i in 0..len {
+                        list.push(items[k % items.len()].replace('#', &i.to_string()));
+                        k /= items.len();
+                    }
+                    let src = shape(&list.join(", "));
+                    n += usize::from(parses(&src));
+                    if accepts(&d, &src) != parses(&src) {
+                        differ.push(src);
+                    }
+                }
+            }
+            n
+        };
+        let params = |l: &str| format!("def f({l}) -> int:\n    return 0\n");
+        let taken = lists(&["a#: int", "/", "**k#: int"], &params);
+        let pattern = |l: &str| {
+            format!(
+                "def f(p: int) -> int:\n    match p:\n        case P({l}):\n            return 1\n    return 0\n"
+            )
+        };
+        let matched = lists(&["#", "y#=_"], &pattern);
+        assert!(taken > 20 && matched > 10, "{taken} {matched}");
+        assert!(differ.is_empty(), "{differ:#?}");
+    }
+
     #[test]
     fn mixes_agree_with_the_parser() {
         const OPS: [&str; 20] = [
