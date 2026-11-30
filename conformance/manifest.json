@@ -6112,7 +6112,7 @@
     "5.2"
    ],
    "rows": [
-    "R1221"
+    "R1232"
    ],
    "flags": [],
    "expect": [
@@ -6470,7 +6470,7 @@
     "5.2"
    ],
    "rows": [
-    "R1221"
+    "R1232"
    ],
    "flags": [],
    "expect": [
@@ -6489,7 +6489,7 @@
     "5.2"
    ],
    "rows": [
-    "R1224"
+    "R1235"
    ],
    "flags": [],
    "expect": [
@@ -6508,7 +6508,7 @@
     "5.2"
    ],
    "rows": [
-    "R1225"
+    "R1236"
    ],
    "flags": [],
    "expect": [
@@ -6527,7 +6527,7 @@
     "5.2"
    ],
    "rows": [
-    "R1226"
+    "R1237"
    ],
    "flags": [],
    "expect": [
@@ -12011,7 +12011,7 @@
     "5.2"
    ],
    "rows": [
-    "R1221 R1222 R1223"
+    "R1232 R1233 R1234"
    ],
    "flags": [],
    "expect": [],
@@ -15533,7 +15533,7 @@
     "5.2"
    ],
    "rows": [
-    "R1221"
+    "R1232"
    ],
    "flags": [],
    "expect": [
@@ -15934,6 +15934,58 @@
    ]
   },
   {
+   "path": "yn/fail/traits/e298_std_trait_impls.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "4.4",
+    "8.1",
+    "25"
+   ],
+   "rows": [
+    "R1226"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E298",
+     "line": 18,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 22,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 24,
+     "col": 1
+    },
+    {
+     "code": "E298",
+     "line": 25,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 28,
+     "col": 7
+    },
+    {
+     "code": "E298",
+     "line": 31,
+     "col": 1
+    },
+    {
+     "code": "E298",
+     "line": 32,
+     "col": 7
+    }
+   ]
+  },
+  {
    "path": "yn/fail/traits/e298_written_impl_not_conforming.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16281,7 +16333,7 @@
     "5.2"
    ],
    "rows": [
-    "R1221"
+    "R1232"
    ],
    "flags": [],
    "expect": [
@@ -17096,7 +17148,7 @@
     "17.3"
    ],
    "rows": [
-    "R1227 R1221"
+    "R1238 R1232"
    ],
    "flags": [],
    "expect": [],
@@ -24084,6 +24136,33 @@
       "src/main.yn"
      ]
     ]
+   }
+  },
+  {
+   "path": "cli/e298-imported-trait-impl",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1225"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1225"
+    ],
+    "note": "an impl of a sibling module's trait, named by its path, must conform to the trait: a different signature and a method the trait does not declare are E298 (RFC 0115, #2143)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "code": "E298"
    }
   },
   {

@@ -345,11 +345,11 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | E911 | `asm` register or register class invalid for the target *new* | 12.9 |
 | E912 | `unsafe fn` named other than as the callee of a call (R1016) *new* | 3 |
 | E913 | library named like a built-in capability (R1059) *new* | 12.2 |
-| E914 | `core.mem` layout query of a default-layout type outside an `ffi` module or std (R1221) *new* | 5.2 |
-| E915 | `core.mem` layout query of a capability or `dyn` type (R1221) *new* | 5.2 |
-| E916 | field of a fixed layout whose type has default layout or none (R1224) *new* | 5.2 |
-| E917 | inout argument of a `packed` field the packing under-aligns (R1225) *new* | 5.2 |
-| E918 | `@layout` arguments that name no layout (R1226) *new* | 5.2 |
+| E914 | `core.mem` layout query of a default-layout type outside an `ffi` module or std (R1232) *new* | 5.2 |
+| E915 | `core.mem` layout query of a capability or `dyn` type (R1232) *new* | 5.2 |
+| E916 | field of a fixed layout whose type has default layout or none (R1235) *new* | 5.2 |
+| E917 | inout argument of a `packed` field the packing under-aligns (R1236) *new* | 5.2 |
+| E918 | `@layout` arguments that name no layout (R1237) *new* | 5.2 |
 
 ### 25.12 Patches, notes, internal errors and panics
 

@@ -1,5 +1,5 @@
 # spec: 5.2
-# rows: R1221 R1222 R1223
+# rows: R1232 R1233 R1234
 # note: size_of, align_of and offset_of of portable scalars and of ordered, packed, align, transparent and tagged layouts fold to the same values on every backend
 # stdout:
 # 1 4 16 8

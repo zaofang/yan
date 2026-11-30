@@ -1,5 +1,5 @@
 -- spec: 17.3
--- rows: R1227 R1221
+-- rows: R1238 R1232
 -- note: info(T).layout reports a fixed layout with its field offsets, and core.mem answers for a Type value at stage 0
 -- stdout:
 -- 12 4 [0, 4, 8]
