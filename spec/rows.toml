@@ -2898,16 +2898,16 @@ topic = "in Yan Core a bound of a type parameter is the trait at its arguments, 
 sections = "3.5, 10.2"
 
 [[entry]]
-rows = "R1253"
+rows = "R1260"
 topic = "A refined type erases to its base: a value of `{x: T | p}` is accepted where `T` is expected, `T` enters the refinement only through the R340 check, and only the outermost refinement erases (RFC 0134 D1, #2209)"
 sections = "3.5"
 
 [[entry]]
-rows = "R1254"
+rows = "R1261"
 topic = "Every type parameter is invariant, `Fn` parameter and result types included: `list[Pos]` is not a `list[int]` (E201); no declaration-site variance (RFC 0134 D2)"
 sections = "3.5, 10.1"
 
 [[entry]]
-rows = "R1255"
+rows = "R1262"
 topic = "`widen(x)` converts a value whose type differs from the expected one only where a newtype or refined type stands for its base, at any depth, at no run-time cost; it consumes `x`, needs the newtype's `value` visible (else E201), and E201 proposes it (RFC 0134 D3)"
 sections = "10.1"

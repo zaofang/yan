@@ -1,5 +1,5 @@
 -- spec: 3.5
--- rows: R1253
+-- rows: R1260
 -- note: a refined value is accepted where its base type is expected, from a parameter and from a call's result (RFC 0134 D1)
 
 module conf.refinement_erases_to_base

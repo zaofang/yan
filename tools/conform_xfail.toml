@@ -12,4 +12,4 @@ reason = "M2b std (`http`, `json.parse_float`, `sim_net`) is not implemented; fa
 case = "conformance/yag/pass/types/widen_newtype_list.yag"
 executor = "interp"
 issue = "#2311"
-reason = "`widen()` (R1255) is not implemented; fails loud (E200)."
+reason = "`widen()` (R1262) is not implemented; fails loud (E200)."
