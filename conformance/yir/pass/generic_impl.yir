@@ -1,0 +1,35 @@
+-- spec: 3
+-- rows: R1218
+-- note: in Yan Core an impl declares its type parameters after the keyword, each with its kind and bounds as a function declares them, and they are in scope in the for-type and in every method (RFC 0114 D1)
+
+module conf.generic_impl
+
+record Tag { n: i64 }
+
+record Pair[T: Type] { a: T, b: T }
+
+trait Shown {
+    fn text(let self: Self) -> Str
+}
+
+impl Shown for Tag {
+    fn text(let self: Tag) -> Str {
+        ret "tag"
+    }
+}
+
+impl[T: Type is Shown] Shown for Pair[T] {
+    fn text(let self: Pair[T]) -> Str {
+        let x: T = self.a
+        let s: Str = text(let x)
+        ret s
+    }
+}
+
+fn main() -> Unit {
+    let t: Tag = Tag { n: 1 }
+    let u: Tag = Tag { n: 2 }
+    let p: Pair[Tag] = Pair[Tag] { a: t, b: u }
+    let s: Str = text(let p)
+    ret ()
+}

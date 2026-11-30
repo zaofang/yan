@@ -1,0 +1,36 @@
+-- spec: 17.3
+-- rows: R1221
+-- note: implements(T, Tr) of an instance of a generic type is true when an impl with parameters matches the instance and its bounds hold for the matched arguments, at any depth (RFC 0114 D3)
+-- stdout:
+-- yes no yes
+-- box of box of p
+
+@attribute
+shaped(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("shape_" + d.name.lower(), shape(Box[P]) + " " + shape(Box[D]) + " " + shape(Box[Box[P]]))]
+    _ -> []
+
+shape(t: Type) -> str = yn(meta.implements(t, Named))
+
+yn(b: bool) -> str = if b then "yes" else "no"
+
+trait Named
+  name_of(self) -> str
+
+@shaped
+type P = { v: int }
+
+type D = { v: int }
+
+type Box[T] = { item: T }
+
+impl Named for P
+  name_of(self) -> str = "p"
+
+impl[T: Named] Named for Box[T]
+  name_of(self) -> str = "box of " + self.item.name_of()
+
+main() uses io =
+  io.print(shape_p)
+  io.print(Box(item: Box(item: P(v: 1))).name_of())

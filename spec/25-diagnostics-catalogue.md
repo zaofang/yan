@@ -135,6 +135,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E294 | an application of an attribute function whose function reaches `info` of a module that waits for that application, its own module included: the list of a module holds what its attribute functions add (RFC 0105 D4, R1187) | 10.4, 17.3 |
 | E296 | an `impl` or a `@derive` of a trait for a type that has no impl of one of the trait's supertraits (RFC 0112, R1211) | 10.2 |
 | E297 | a trait that reaches itself through its supertraits, directly or through another trait (RFC 0112, R1213) | 10.2 |
+| E298 | an impl with type parameters whose for-type is not a record, sum or newtype in which every parameter appears, a bare parameter among them (RFC 0114, R1219) | 10.2 |
 | E233 | str or f-string where a Template is expected (R452) new | 13.1 |
 
 ### 25.5 Capabilities, handlers and failure

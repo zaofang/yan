@@ -1,0 +1,42 @@
+-- spec: 10.2
+-- rows: R1220
+-- note: two impls of one trait overlap when their for-types unify, and the second is E220 with the first as a label, whether or not the program uses a common instance: an instance beside the impl over the parameter, two impls with different bounds on one head, and two partial instances with a common instance; partial instances that do not unify are legal (RFC 0114 D3)
+-- expect: E220 at 26:1
+-- expect: E220 at 29:1
+-- expect: E220 at 35:1
+
+trait Shown
+  text(self) -> str
+
+trait Named
+  name(self) -> str
+
+type Tag = { n: int }
+
+type Box[T] = { item: T }
+
+type Pair[T, U] = { a: T, b: U }
+
+impl Shown for Tag
+  text(self) -> str = "t\(self.n)"
+
+impl[T: Shown] Shown for Box[T]
+  text(self) -> str = self.item.text()
+
+impl Shown for Box[int]
+  text(self) -> str = "ints"
+
+impl[T: Named] Shown for Box[T]
+  text(self) -> str = self.item.name()
+
+impl[T] Shown for Pair[Tag, List[T]]
+  text(self) -> str = self.a.text()
+
+impl[U] Shown for Pair[U, List[Tag]]
+  text(self) -> str = "tags"
+
+impl Shown for Pair[int, int]
+  text(self) -> str = "ints"
+
+main() uses io =
+  io.print(Box(item: Tag(n: 1)).text())

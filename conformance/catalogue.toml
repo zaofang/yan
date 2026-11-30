@@ -104,6 +104,7 @@ E293 = { section = "10.4", status = "active", meaning = "a malformed derived blo
 E294 = { section = "10.4", status = "active", meaning = "an application of an attribute function whose function reaches info of a module that waits for that application, its own module included (R1187)" }
 E296 = { section = "10.2", status = "active", meaning = "an impl or a @derive of a trait for a type that has no impl of one of the trait's supertraits (RFC 0112, R1211)" }
 E297 = { section = "10.2", status = "active", meaning = "a trait that reaches itself through its supertraits, directly or through another trait (RFC 0112, R1213)" }
+E298 = { section = "10.2", status = "active", meaning = "an impl with type parameters whose for-type is not a record, sum or newtype in which every parameter appears, a bare parameter among them (RFC 0114, R1219)" }
 E301 = { section = "7.2", status = "active", meaning = "missing capability (fix inserts uses)" }
 E306 = { section = "7.2", status = "active", meaning = "capability stored, returned or captured by an escaping closure" }
 E307 = { section = "7.3", status = "active", meaning = "dynamic handler for a capability that must be static" }

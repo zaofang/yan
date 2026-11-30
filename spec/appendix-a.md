@@ -549,6 +549,11 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1208 | a non-reflecting `#for` over a sequence that reads a run-time value or has no `IntoIter` is E340 at the sequence expression (RFC 0117 D3, #2102 item 6) | 10.4, 25 |
 | R1209 | `continue` in a `#for` ends that copy and `break` ends the unrolling; both are legal only when reached under `#if` alone, otherwise E341 at the statement (RFC 0117 D4, #2102 item 6) | 10.4, 25 |
 | R1217 | the std trait `Ord` has the supertrait `Eq`, as a declared trait lists one: an `impl Ord` or a `@derive(Ord)` for a type without `Eq` is E296, a bound on `Ord` satisfies `Eq`, and `implements(p, Eq)` is true of a parameter bounded by `Ord`; no other std trait has a supertrait (RFC 0112 D1, #2140 item 1) | 10.2 |
+| R1218 | an impl declares its type parameters after the keyword, with bounds: `impl[T: A + B] Tr for Pair[T]` in Yan and `impl[T: Type is A + B] Tr for Pair[T] { ... }` in Yan Core; they are in scope in the trait arguments, the for-type, the associated types and every method, and a name in the for-type that is neither a parameter nor a type in scope is unresolved (RFC 0114 D1, #2102 item 1) | 3, 10.2, 15 |
+| R1219 | the for-type of an impl with parameters is a record, sum or newtype applied to arguments, each a parameter, a concrete type or a type built from both, and every parameter appears in it; any other for-type, a bare parameter among them, is E298 at the impl (RFC 0114 D2) | 10.2, 25 |
+| R1220 | two impls of one trait overlap when their for-types and trait arguments unify, E220 at the second with the first as a label, whether or not a program uses the common instance; bounds do not make two impls disjoint (RFC 0114 D3) | 10.2 |
+| R1221 | a type implements a trait when one impl's for-type matches it and that impl's bounds hold for the matched arguments, a bound that does not hold being E221 naming the bound, at the use; `implements` of `std.meta` answers the same for an instance of a generic type (RFC 0114 D3) | 10.2, 17.3 |
+| R1222 | an impl with parameters is checked once under its bounds, a method body asking of a parameter only what its bounds give, and is monomorphized per instantiation (RFC 0114 D4) | 10.2 |
 
 <!-- /rows -->
 

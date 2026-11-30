@@ -121,7 +121,11 @@ impl Types {
                     continue;
                 };
                 for b in &p.bounds {
-                    let written = || self.impls.iter().any(|(t, ps, f)| t == b && ps.is_empty() && f == a);
+                    let written = || {
+                        self.impls
+                            .iter()
+                            .any(|(t, ps, f)| t == b && ps.is_empty() && f == a)
+                    };
                     if !self.conforms(a, b).or_else(|| written().then_some(true))? {
                         return Some(false);
                     }
@@ -180,7 +184,9 @@ impl Types {
             .items
             .iter()
             .filter_map(|it| match &it.kind {
-                ItemKind::Impl(i) => Some((i.trait_.path.clone(), i.tparams.clone(), i.for_ty.clone())),
+                ItemKind::Impl(i) => {
+                    Some((i.trait_.path.clone(), i.tparams.clone(), i.for_ty.clone()))
+                }
                 _ => None,
             })
             .collect();
