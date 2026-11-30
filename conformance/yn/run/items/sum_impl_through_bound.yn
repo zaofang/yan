@@ -1,0 +1,23 @@
+-- spec: 10.2
+-- rows: R1028
+-- note: a trait method called through a bound on a value of a sum reaches the impl of the sum, whichever variant the value is (#2172)
+-- stdout:
+-- dot
+-- box3
+
+trait Shown
+  text(self) -> str
+
+type Shape = Dot() | Box(side: int)
+
+impl Shown for Shape
+  text(self) -> str =
+    match self
+      Dot() -> "dot"
+      Box(side) -> "box\(side)"
+
+show[U: Shown](x: U) -> str = x.text()
+
+main() uses io =
+  io.print(show(Dot()))
+  io.print(show(Box(side: 3)))
