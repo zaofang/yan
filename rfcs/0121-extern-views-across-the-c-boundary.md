@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: [Study: extern views across the C boundary](https://claude.ai/artifact/E8zbFpb3pAzXaZfodWLd2g), #2191, #2150 item 2
-- Rows: R1243, R1244, R1245; E919
+- Rows: R1244, R1245, R1246; E919
 
 ## Summary
 
@@ -27,7 +27,7 @@ Options:
 3. Pointer only with a bound count (recommended). Every shape, checked at the call, reuses the parameter-default grammar and matches `__counted_by`.
 
 - Decision: accepted as recommended (Antonio, standing acceptance of recommended options, 2026-11-30; recorded in #2191)
-- Row: R1243, R1244, E919
+- Row: R1244, R1245, E919
 
 ### D2: out-parameters
 
@@ -39,14 +39,14 @@ Options:
 2. Length-1 `MutView` (recommended). Needs D1's unbound view, no new surface.
 
 - Decision: accepted as recommended (Antonio, standing acceptance of recommended options, 2026-11-30; recorded in #2191)
-- Row: R1245
+- Row: R1246
 
 ### D3: before byte layout
 
 RFC 0083 D10 and #1524 item 2 put views crossing at L4, after L2 byte layout; today a native `View[Ptr[T]]` element is two words. Until L4 the runtime copies the elements into a C array before the call and, for a `MutView`, back after it, in one function shared by native code and the interpreter. The copy is not observable and is deleted at L4.
 
 - Decision: accepted as recommended (Antonio, standing acceptance of recommended options, 2026-11-30; recorded in #2191)
-- Row: R1243 (the copy is not observable, so it has no row of its own; #1524 item 2 removes it)
+- Row: R1244 (the copy is not observable, so it has no row of its own; #1524 item 2 removes it)
 
 ## Spec changes
 

@@ -59,7 +59,7 @@ externdef = "unsafe" "extern" STRING "lib" NAME ["link" STRING] NEWLINE INDENT
 xitem     = {attr} ("safe" | "unsafe") (NAME "(" [xparam {"," xparam}] ")" ["->" vtype ["from" NAME {"," NAME}]]
             ["uses" "none"] ["nonblocking"] | "static" NAME ":" type) NEWLINE
           | "type" TYPENAME "drop" NAME NEWLINE
-xparam    = NAME ":" (type ["=" "len" "(" NAME {"," NAME} ")"] | ("scoped" | "escaping") fntype) | "..."   -- bound count (R1243)
+xparam    = NAME ":" (type ["=" "len" "(" NAME {"," NAME} ")"] | ("scoped" | "escaping") fntype) | "..."   -- bound count (R1244)
 
 stmt      = simple NEWLINE | compound
 simple    = fallback [assignop expr] | bind | "ghost" bind            -- the left side of assignop is reinterpreted as a place; ghost (R465)

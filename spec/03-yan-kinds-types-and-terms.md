@@ -92,7 +92,7 @@ XItem    ::= ("safe" | "unsafe") "fn" Name "(" [XParam {"," XParam}] ["," "..."]
              [From] ["uses" "none"] ["nonblocking"]
            | "type" Name "drop" Path
            | ("safe" | "unsafe") "static" Name ":" Type
-XParam   ::= Name ":" Type ["=" "len" "(" Name {"," Name} ")"] | Name ":" ("scoped" | "escaping") FnType   -- bound count (R1243)
+XParam   ::= Name ":" Type ["=" "len" "(" Name {"," Name} ")"] | Name ":" ("scoped" | "escaping") FnType   -- bound count (R1244)
 
 TParams  ::= "[" TParam {"," TParam} "]"
 TParam   ::= ["comptime"] Name ":" Kind ["is" Path {"+" Path}]
