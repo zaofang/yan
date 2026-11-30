@@ -36,11 +36,7 @@ impl Lower<'_, '_, '_> {
         };
         let d = declared(&self.cx.links.homes, r, self.g.std_records.contains(r));
         let own = if d.newtype { j::Vis::Pub } else { fd.vis };
-        let from = written_in(
-            &self.cx.links.homes,
-            &self.item,
-            self.g.std_fns.contains(&self.item),
-        );
+        let from = written_in(&self.cx.links.homes, &self.item, self.cx.std);
         if visible(field_vis(fd.vis, &d), &d.home, &from) {
             return;
         }
