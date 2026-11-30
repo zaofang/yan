@@ -509,6 +509,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1170 | `FieldInfo.vis: Vis` replaces `public: bool`: `Vis` is the `std.meta` sum `Private() | Pkg() | Pub()`, the level the field is declared with, and a reifier declares each field at the level it is given (RFC 0103 D5, #2017) | 17.3 |
 | R1171 | `x.(f)` is a field place named at stage 0: `f` is a stage-0 `FieldInfo` bound by a `#for` over a `List[FieldInfo]`, elaboration reads only its `name` and rewrites to `x.name` before type and ownership checking; no such field is E203 and a field not visible from the access module is E264, both at `x.(f)` (RFC 0103 D6, #2018) | 10.4 |
 | R1172 | an `f` in `x.(f)` that is not a `FieldInfo` known at stage 0, or a reflecting `#for` over a sequence that is not a `List[FieldInfo]` known at stage 0, is E291 (RFC 0103 D6, #2018) | 10.4, 25 |
+| R1173 | the `Subject` of a generic record or sum is `Type(ty)` with `ty` the declaration applied to its own type parameters: `info(ty)` lists them in `params` and field types name them, and `derived_impl(tr, ty)` is the impl `@derive(tr)` gives the declaration (RFC 0104 D1, #2023 item 2) | 10.4 |
 
 <!-- /rows -->
 

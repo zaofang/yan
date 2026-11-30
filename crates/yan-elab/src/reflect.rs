@@ -125,6 +125,7 @@ fn names(m: &j::Module, it: &j::Item, iter: &j::Expr, cx: &mut Cx) -> R<Vec<Stri
         items,
         callee: "the sequence of this `#for`".into(),
         call_errors: true,
+        tparams: Vec::new(),
     };
     let before = cx.diags.len();
     let ran = eval(m, run, cx)?;
