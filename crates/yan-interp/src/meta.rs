@@ -535,7 +535,7 @@ fn declared(
     let applied = || {
         Type::Named(Named {
             path: name.split('.').map(Into::into).collect(),
-            args: args.iter().cloned().map(TArg::Type).collect(),
+            args: args.to_vec(),
         })
     };
     let marked = attrs.iter().any(|a| a.name == "newtype");
