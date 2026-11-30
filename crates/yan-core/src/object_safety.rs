@@ -22,31 +22,39 @@ fn walk<'a>(
         return None;
     }
     if let Some(a) = t.assoc.first() {
-        return Some(format!(
-            "`{name}` has the associated type `{a}`, which a `dyn` type cannot fix yet"
+        return Some(yan_diag::message(
+            "E333.associated_type_which",
+            &[("name", &name.to_string()), ("a", &a.to_string())],
         ));
     }
     for f in &t.sigs {
         let m = f.path.last().map_or("", String::as_str);
         if !f.tparams.is_empty() {
-            return Some(format!("`{name}.{m}` is generic"));
+            return Some(yan_diag::message(
+                "E333.generic",
+                &[("name", &name.to_string()), ("m", m)],
+            ));
         }
         let selfish = f.params.iter().skip(1).any(|p| match p {
             Param::Value { ty, .. } => names_self(ty),
             Param::Cap { .. } => false,
         });
         if selfish {
-            return Some(format!(
-                "`{name}.{m}` takes `Self` in a parameter other than `self`"
+            return Some(yan_diag::message(
+                "E333.takes_self_parameter",
+                &[("name", &name.to_string()), ("m", m)],
             ));
         }
         if names_self(&f.ret) {
-            return Some(format!("`{name}.{m}` returns `Self`"));
+            return Some(yan_diag::message(
+                "E333.returns_self",
+                &[("name", &name.to_string()), ("m", m)],
+            ));
         }
     }
     t.supers
         .iter()
-        .filter_map(|s| get(&s.join(".")))
+        .filter_map(|s| get(&s.path.join(".")))
         .find_map(|s| walk(s, get, seen))
 }
 

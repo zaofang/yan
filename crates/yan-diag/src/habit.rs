@@ -46,32 +46,28 @@ const TABLE: &[Habit] = &[
         lang: "python",
         codes: &["E120"],
         on: |l| l.trim_start().starts_with("try") || l.trim_start().starts_with("except"),
-        text: "Python `try`/`except`: Yan Agent has no exceptions; declare `fail E` and handle a \
-               failure with `?`, `else` or a `match` on its `Result`",
+        text: "habit.python_try_except_yan",
     },
     Habit {
         ext: "yag",
         lang: "python",
         codes: &[],
         on: |l| l.contains("(Exception)"),
-        text: "Python `class E(Exception)`: an error is a plain class, named after `fail` in the \
-               signatures that can fail with it",
+        text: "habit.python_class_exception_error",
     },
     Habit {
         ext: "yag",
         lang: "python",
         codes: &[],
         on: |l| l.contains("with open("),
-        text: "Python `with open(...) as f`: files go through the `fs` capability, as \
-               `fs.read(path)`; `with name = e:` binds a handler",
+        text: "habit.python_with_open_as",
     },
     Habit {
         ext: "yag",
         lang: "python",
         codes: &["E100"],
         on: |l| l.starts_with(char::is_whitespace) && l.trim_start().starts_with("def "),
-        text: "Python nested `def` that reads a local of the enclosing function: pass the value \
-               as a parameter, or write a `lambda`",
+        text: "habit.python_nested_def_that",
     },
     Habit {
         ext: "yag",
@@ -82,8 +78,7 @@ const TABLE: &[Habit] = &[
             l.starts_with("ex ")
                 && (l.contains("raises") || l.contains("fails ") || l.contains("pytest."))
         },
-        text: "Python `pytest.raises(E)` or `fails E` in an example: state a failure as \
-               `ex f(x) == fail E`",
+        text: "habit.python_pytest_raises_or",
     },
     Habit {
         ext: "yag",
@@ -93,23 +88,21 @@ const TABLE: &[Habit] = &[
             let l = l.trim_start();
             l.starts_with("ex ") && l.contains(" fail ") && !l.contains("== fail ")
         },
-        text: "`fail E` in an `ex` line is an operand: write `ex f(x) == fail E` to state a failure",
+        text: "habit.fail_in_ex_line",
     },
     Habit {
         ext: "yag",
         lang: "python",
         codes: &["E504"],
         on: |l| l.contains('[') && !l.contains(':'),
-        text: "Python `s[i]` on a `str`: write `s.char_at(i)` (it walks the string, so it costs \
-               O(n)), or bind `cs = s.chars().collect()` once and index `cs[i]`",
+        text: "habit.python_i_on_str",
     },
     Habit {
         ext: "yag",
         lang: "python",
         codes: &["E504"],
         on: |l| l.contains('[') && l.contains(':'),
-        text: "Python slice `s[a:b]` on a `str`: bind `cs = s.chars().collect()` and slice the \
-               list `cs[a:b]`",
+        text: "habit.python_slice_b_on",
     },
     Habit {
         ext: "yag",
@@ -119,83 +112,70 @@ const TABLE: &[Habit] = &[
             let l = l.trim_start();
             l.contains(" = ") || l.contains(" += ") || l.contains(" -= ") || l.contains(" *= ")
         },
-        text: "Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a \
-               new local (`n = x`) and change that, or declare the parameter `var x: T` if the \
-               caller should see the change",
+        text: "habit.python_assigns_to_parameter",
     },
     Habit {
         ext: "yag",
         lang: "python",
         codes: &["E301"],
         on: |l| l.trim_start().starts_with("ex "),
-        text: "an `ex` line binds no capability, so it cannot call a function that declares \
-               `uses`: give that function `pre` and `post` lines and no `ex`; tests you do not see \
-               cover its behaviour",
+        text: "habit.ex_line_binds_no",
     },
     Habit {
         ext: "yag",
         lang: "python",
         codes: &["E315"],
         on: |l| l.contains('[') && l.contains(" for ") && l.contains(" in "),
-        text: "Python raises a callee's error from a comprehension implicitly; Yan Agent does not. \
-               Write `[f(x)? for x in xs]` (this function must declare the same `fail E`, and the \
-               lowest index fails first), or `[f(x) else v for x in xs]` to substitute a value",
+        text: "habit.python_raises_callee_error",
     },
     Habit {
         ext: "yn",
         lang: "python",
         codes: &["E201", "E315", "E709"],
         on: |l| l.contains(".try_send("),
-        text: "`try_send` returns no bool: it fails `Full` and needs `uses nondet`. Write \
-               `tx.try_send(x) else _ -> stop` as a statement, where `stop` is what to do when \
-               the channel is full",
+        text: "habit.try_send_returns_no",
     },
     Habit {
         ext: "yn",
         lang: "python",
         codes: &["E017"],
         on: |l| l.trim_start().starts_with("par for "),
-        text: "a `par for` takes a binding for now: write `let ys = par for x in xs` with the body \
-               indented under it as an expression; results come back in input order",
+        text: "habit.par_for_takes_binding",
     },
     Habit {
         ext: "yag",
         lang: "python",
         codes: &["E315"],
         on: |_| true,
-        text: "Python raises a callee's error implicitly; Yan Agent does not. Write `f(x)?` to \
-               pass the failure on (this function must declare the same `fail E`), or `f(x) else \
-               v` or `f(x) else err -> v` to handle it",
+        text: "habit.python_raises_callee_error_2",
     },
     Habit {
         ext: "yag",
         lang: "python",
         codes: &["W823"],
         on: |_| true,
-        text: "Python annotates locals; Yan Agent infers them. Keep an annotation only where the \
-               value alone does not give the type, as in `xs: list[int] = []`",
+        text: "habit.python_annotates_locals_yan",
     },
     Habit {
         ext: "yn",
         lang: "python",
         codes: &["E100"],
         on: |l| l.trim_end().ends_with(':'),
-        text: "Python block colon: Yan opens a block by indentation alone, so `if c`, `for x in \
-               xs` and `with fs = fs.sub(d)` take no trailing `:`",
+        text: "habit.python_block_colon_yan",
     },
     Habit {
         ext: "yn",
         lang: "javascript",
         codes: &["E203"],
         on: |l| l.contains(".push("),
-        text: "JavaScript `xs.push(v)`: the list method is `xs.append(v)` on a `var xs`",
+        text: "habit.javascript_xs_push_v",
     },
     Habit {
         ext: "yag",
         lang: "javascript",
         codes: &["E203"],
         on: |l| l.contains(".push("),
-        text: "JavaScript `xs.push(v)`: the list method is `xs.append(v)`",
+        text: "habit.javascript_xs_push_v_2",
     },
     Habit {
         ext: "yn",
@@ -205,22 +185,21 @@ const TABLE: &[Habit] = &[
             let l = l.trim();
             l.ends_with('?') && !l.contains('(')
         },
-        text: "`?` applies to a call: write it where the failure arises (`check(x)?`, inside the \
-               `par for` body for the lowest-index failure), not on a bound value",
+        text: "habit.applies_to_call_write",
     },
     Habit {
         ext: "yn",
         lang: "typescript",
         codes: &["E100"],
         on: |l| l.contains("=>"),
-        text: "TypeScript arrow function `(x) => e`: a Yan lambda is `x -> e`, or `(x, y) -> e`",
+        text: "habit.typescript_arrow_function_yan",
     },
     Habit {
         ext: "yn",
         lang: "typescript",
         codes: &["W854"],
         on: |_| true,
-        text: "TypeScript template literal `${x}`: Yan strings interpolate with `\\(x)`",
+        text: "habit.typescript_template_literal_yan",
     },
     Habit {
         ext: "yag",
@@ -230,55 +209,42 @@ const TABLE: &[Habit] = &[
             let l = l.replace("ctypes.c_", "");
             sized_call(&l, "uint") || sized_call(&l, "u")
         },
-        text: "there is no `uint8(x)` constructor: to narrow an `int`, write `checked_as[uint8](x)` \
-               (fails with `overflow` if it does not fit), `wrap_as[uint8](x)` (modulo 2**8) or \
-               `sat_as[uint8](x)` (clamped); to widen, `int(x)`. A literal that fits needs no \
-               conversion, and `bits.rotate_left(x, k)` rotates without overflow",
+        text: "habit.there_is_no_uint8",
     },
     Habit {
         ext: "yn",
         lang: "typescript",
         codes: &["E200", "E201"],
         on: |l| sized_call(l, "u"),
-        text: "there is no `u8(x)` constructor: to narrow an `int`, write `x as u8` (panics with \
-               `overflow` when it does not fit), `wrap_as[u8](x)` (modulo 2**8) or \
-               `sat_as[u8](x)` (clamped); to widen, `int(x)` or `x as int`. A literal that fits \
-               needs no conversion, and `bits.rotate_left(x, k)` rotates without overflow",
+        text: "habit.there_is_no_u8",
     },
     Habit {
         ext: "yn",
         lang: "typescript",
         codes: &["E203"],
         on: |l| l.contains(".to_int(") || l.contains(".to_u8("),
-        text: "a sized integer has no conversion methods: write `int(b)` or `b as int` to widen, \
-               and `n as u8`, `wrap_as[u8](n)` or `sat_as[u8](n)` to narrow",
+        text: "habit.sized_integer_has_no",
     },
     Habit {
         ext: "yag",
         lang: "python",
         codes: &["E201"],
         on: |l| sized_name(l, "uint") || BIT_OPS.iter().any(|o| l.contains(o)),
-        text: "a sized integer (`uint8`, `int32`, ...) never mixes with `int` or another width \
-               in arithmetic, bit operators or comparison: widen it with `int(x)` first, and \
-               narrow the result with `checked_as[uint8](r)`, `wrap_as[uint8](r)` or \
-               `sat_as[uint8](r)`",
+        text: "habit.sized_integer_uint8_int32",
     },
     Habit {
         ext: "yn",
         lang: "typescript",
         codes: &["E201"],
         on: |l| sized_name(l, "u") || BIT_OPS.iter().any(|o| l.contains(o)),
-        text: "a sized integer (`u8`, `i32`, ...) never mixes with `int` or another width in \
-               arithmetic, bit operators or comparison: widen it with `int(x)` first, and \
-               narrow the result with `r as u8`, `wrap_as[u8](r)` or `sat_as[u8](r)`",
+        text: "habit.sized_integer_u8_i32",
     },
     Habit {
         ext: "yn",
         lang: "typescript",
         codes: &["E403"],
         on: |_| true,
-        text: "TypeScript `let` for a variable that changes: a Yan `let` is immutable; declare it \
-               with `var`",
+        text: "habit.typescript_let_for_variable",
     },
 ];
 
@@ -302,7 +268,7 @@ pub fn annotate(src: &str, diags: &mut [Diagnostic]) {
             d.children.push(Child {
                 kind: "habit".into(),
                 lang: Some(h.lang.into()),
-                text: h.text.into(),
+                text: crate::message(h.text, &[]),
             });
         }
     }

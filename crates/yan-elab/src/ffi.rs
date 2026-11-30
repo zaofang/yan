@@ -123,6 +123,14 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
             yan_diag::message("E913", &[("lib", &x.lib)]),
         );
     }
+    if let Some(link) = x.link.as_deref().filter(|l| !yan_rt::ffi::valid_link(l)) {
+        cx.err(
+            "E919",
+            at,
+            &x.lib,
+            yan_diag::message("E919", &[("link", link)]),
+        );
+    }
     if !cx.ffi {
         cx.err("E902", at, &x.lib, yan_diag::message("E902", &[]));
     }

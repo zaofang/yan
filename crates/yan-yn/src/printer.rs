@@ -144,7 +144,7 @@ impl Printer {
                 self.line(&s);
             }
             ItemKind::Trait(t) => {
-                let supers: Vec<_> = t.supers.iter().map(|p| p.join(".")).collect();
+                let supers: Vec<_> = t.supers.iter().map(bound).collect();
                 self.line(&format!(
                     "{pub_}trait {}{}{}{}",
                     t.name,
@@ -682,20 +682,19 @@ fn tparams(ts: &[TParam]) -> String {
         TParam::Type { name, bounds } if bounds.is_empty() => name.clone(),
         TParam::Type { name, bounds } => format!(
             "{name}: {}",
-            bounds
-                .iter()
-                .map(|b| match b {
-                    Bound::Nat => "Nat".to_owned(),
-                    Bound::Trait { path, args } if args.is_empty() => path.join("."),
-                    Bound::Trait { path, args } =>
-                        format!("{}[{}]", path.join("."), comma(args, type_)),
-                })
-                .collect::<Vec<_>>()
-                .join(" + ")
+            bounds.iter().map(bound).collect::<Vec<_>>().join(" + ")
         ),
         TParam::Value { name, ty } => format!("{name}: {}", type_(ty)),
     });
     format!("[{body}]")
+}
+
+fn bound(b: &Bound) -> String {
+    match b {
+        Bound::Nat => "Nat".to_owned(),
+        Bound::Trait { path, args } if args.is_empty() => path.join("."),
+        Bound::Trait { path, args } => format!("{}[{}]", path.join("."), comma(args, type_)),
+    }
 }
 
 fn param(p: &Param) -> String {
@@ -1027,7 +1026,8 @@ fn escape(c: char, quote: char) -> String {
     }
 }
 
-fn quoted(s: &str) -> String {
+/// `s` as a string literal.
+pub fn quoted(s: &str) -> String {
     let body: String = s.chars().map(|c| escape(c, '"')).collect();
     format!("\"{body}\"")
 }

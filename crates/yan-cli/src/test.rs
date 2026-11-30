@@ -1,5 +1,6 @@
-//! `yan test` (18.4, R300, R309): run the `test_` functions of a package, and with `--gate`
-//! hold the approved tests in `tests.lock` to their hashes. Verdicts are cached as 18.4 allows.
+//! `yan test` (18.4, R300, R309, R315): run the `test_` functions, `ex` lines and doc fences of a
+//! package, and with `--gate` hold the approved tests in `tests.lock` to their hashes. Verdicts
+//! are cached as 18.4 allows.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -291,7 +292,7 @@ fn test_hash(m: &y::Module, it: &y::Item) -> String {
 
 /// `assert failed at f.yag:7: \`x == 1\`; left is 0, right is 1`, from the panic's
 /// `line N[: values]` message.
-fn assert_failed(file: &str, src: &str, msg: &str) -> String {
+fn assert_failed(file: &str, src: &str, msg: &str, at: impl Fn(usize) -> usize) -> String {
     let (line, values) = msg.split_once(": ").unwrap_or((msg, ""));
     let Some(n) = line
         .strip_prefix("line ")
@@ -301,11 +302,41 @@ fn assert_failed(file: &str, src: &str, msg: &str) -> String {
     };
     let text = src.lines().nth(n - 1).unwrap_or("").trim();
     let text = text.strip_prefix("assert ").unwrap_or(text);
-    let mut out = format!("assert failed at {file}:{n}: `{text}`");
+    let mut out = format!("assert failed at {file}:{}: `{text}`", at(n));
     if !values.is_empty() {
         out += &format!("; {values}");
     }
     out
+}
+
+/// The files under `docs/fixtures/` by their path there, which the file system of a doc fence
+/// holds (R315); `None` without the directory.
+fn fixtures(root: &Path) -> Result<Option<BTreeMap<String, String>>, String> {
+    fn walk(dir: &Path, at: &Path, out: &mut BTreeMap<String, String>) -> Result<(), String> {
+        let err = |e: std::io::Error| format!("{}: {e}", dir.display());
+        for e in std::fs::read_dir(dir).map_err(err)? {
+            let p = e.map_err(err)?.path();
+            if p.is_dir() {
+                walk(&p, at, out)?;
+                continue;
+            }
+            let rel = p.strip_prefix(at).unwrap_or(&p);
+            let key: Vec<String> = rel
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            let text = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            out.insert(key.join("/"), text);
+        }
+        Ok(())
+    }
+    let dir = root.join("docs/fixtures");
+    if !dir.is_dir() {
+        return Ok(None);
+    }
+    let mut out = BTreeMap::new();
+    walk(&dir, &dir, &mut out)?;
+    Ok(Some(out))
 }
 
 /// Whether test `id` is selected by `filter`: the id itself, or a module or function prefix.
@@ -488,8 +519,8 @@ pub fn cache_file(root: &Path) -> PathBuf {
     root.join(".yan/cache/verdicts.json")
 }
 
-/// Run every test of the package at `root` that `filter` selects: `test_` functions and `ex`
-/// lines (R309), reusing verdicts from `cache`.
+/// Run every test of the package at `root` that `filter` selects: `test_` functions, `ex` lines
+/// (R309) and doc fences (R315), reusing verdicts from `cache`.
 pub fn run(
     root: &Path,
     filter: Option<&str>,
@@ -530,8 +561,8 @@ fn prop_seed(test_hash: &str) -> u64 {
     u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().expect("8 bytes"))
 }
 
-/// `.yan/examples/<test hash>`: the failing choice sequences of a property test, one per line,
-/// replayed before new cases (R301).
+/// `.yan/examples/<test hash>`: the failing or best-target choice sequences of a property test,
+/// one per line, replayed before new cases (R301).
 fn examples_file(root: &Path, test_hash: &str) -> PathBuf {
     let hex = test_hash.strip_prefix("blake3:").unwrap_or(test_hash);
     root.join(".yan/examples").join(hex)
@@ -545,7 +576,7 @@ fn read_examples(file: &Path) -> Vec<Vec<u64>> {
         .collect()
 }
 
-/// Keep `choices` as the test's failing example, or drop the file when the test passes.
+/// Keep `choices` as the test's failing or best-target example, or drop the file.
 fn write_examples(file: &Path, choices: Option<&[u64]>) -> Result<(), String> {
     let err = |e: std::io::Error| format!("{}: {e}", file.display());
     match choices {
@@ -595,15 +626,71 @@ pub fn run_sim(
     let mut diags = Vec::new();
     let mut tests = Vec::new();
     let mut found = BTreeMap::new();
+    let fixtures = fixtures(root)?;
+    let ceiling = crate::lock::manifest_at(root).and_then(|m| m.capabilities);
+    let mut units = Vec::new();
     for (name, file) in modules(root)? {
-        let mut db = Database::new(false, false);
         let shown = file
             .strip_prefix(root)
             .unwrap_or(&file)
             .display()
             .to_string();
         let src = std::fs::read_to_string(&file).map_err(|e| format!("{shown}: {e}"))?;
-        let (text, exs) = examples::augment(&shown, &src, false);
+        let (text, mut exs) = examples::augment(&shown, &src, false);
+        let (text, fenced, elsewhere) = examples::fences(
+            &shown,
+            &src,
+            text,
+            &name,
+            fixtures.as_ref(),
+            ceiling.as_deref(),
+        );
+        exs.extend(fenced);
+        units.push((name, file, shown, text, exs, elsewhere, false));
+    }
+    let yag = !root.join("package.yn").is_file();
+    for page in crate::doc_site::guides(&root.join("docs"))? {
+        let (text, exs, elsewhere) = examples::guide(
+            &page.stem,
+            &page.text,
+            yag,
+            fixtures.as_ref(),
+            ceiling.as_deref(),
+        );
+        let ext = if yag { "yag" } else { "yn" };
+        let file = root
+            .join("examples/.docs")
+            .join(format!("{}.{ext}", page.stem));
+        let shown = format!("docs/{}.md", page.stem);
+        units.push(("docs".into(), file, shown, text, exs, elsewhere, true));
+    }
+    for (name, file, shown, text, exs, elsewhere, page) in units {
+        if page && exs.is_empty() && elsewhere.is_empty() {
+            continue;
+        }
+        let mut db = Database::new(false, false);
+        for id in elsewhere.into_iter().filter(|id| selected(id, filter)) {
+            tests.push(Record {
+                id,
+                hash: String::new(),
+                approved: false,
+                verdict: Verdict::Fail(
+                    "not supported yet: a fence in another surface than its file's".into(),
+                ),
+                output: String::new(),
+                cached: false,
+                reach: Vec::new(),
+                sim: None,
+                counterexample: None,
+            });
+        }
+        // A guide page's diagnostics name the page, not the module it was run as.
+        let named = |mut d: Diagnostic| {
+            if page {
+                d.file.clone_from(&shown);
+            }
+            d
+        };
         let f = db.file(&file, &text);
         for d in db.graph_diagnostics() {
             if !diags.contains(&d) {
@@ -614,18 +701,24 @@ pub fn run_sim(
             Ok(Loaded::Ready(m, _, _)) => {
                 let d = examples::remap(yan_ide::diagnostics(&db, f)?, &exs);
                 let errors = d.iter().any(|d| d.severity == Severity::Error);
-                diags.extend(d.into_iter().filter(|d| d.severity == Severity::Error));
+                for d in d.into_iter().filter(|d| d.severity == Severity::Error) {
+                    let d = named(d);
+                    if !diags.contains(&d) {
+                        diags.push(d);
+                    }
+                }
                 if errors {
                     continue;
                 }
                 m.clone()
             }
             Ok(Loaded::Stopped(d)) => {
-                diags.extend(
-                    examples::remap(d.clone(), &exs)
-                        .into_iter()
-                        .filter(|d| d.severity == Severity::Error),
-                );
+                for d in examples::remap(d.clone(), &exs) {
+                    let d = named(d);
+                    if d.severity == Severity::Error && !diags.contains(&d) {
+                        diags.push(d);
+                    }
+                }
                 continue;
             }
             Err(msg) => return Err(msg.clone()),
@@ -699,7 +792,9 @@ pub fn run_sim(
                                 );
                                 if !matches!(p.result, Err(Stop::Unsupported(_))) {
                                     let failed = !p.choices.is_empty() || p.gave_up;
-                                    write_examples(&file, failed.then_some(&p.choices[..]))?;
+                                    let keep = if failed { &p.choices } else { &p.best };
+                                    let keep = (failed || !keep.is_empty()).then_some(&keep[..]);
+                                    write_examples(&file, keep)?;
                                 }
                                 if p.gave_up {
                                     counterexample = None;
@@ -726,14 +821,20 @@ pub fn run_sim(
                                 ))
                             }
                             Ok(false) => Verdict::Fail("returned a failure".into()),
-                            Err(Stop::Panic(p)) if p.kind == "assert" && ex.is_some() => {
+                            Err(Stop::Panic(p))
+                                if p.kind == "assert" && ex.is_some_and(|x| !x.is_fence()) =>
+                            {
                                 Verdict::Fail(format!(
                                     "`{}` does not hold",
                                     ex.expect("an ex line").text
                                 ))
                             }
                             Err(Stop::Panic(p)) if p.kind == "assert" => {
-                                Verdict::Fail(assert_failed(&shown, &text, &p.message))
+                                let at = |n: usize| {
+                                    ex.and_then(|x| x.source_line(n as u32))
+                                        .map_or(n, |l| l as usize)
+                                };
+                                Verdict::Fail(assert_failed(&shown, &text, &p.message, at))
                             }
                             Err(Stop::Panic(p)) => {
                                 Verdict::Fail(format!("panic({}): {}", p.kind, p.message))
@@ -896,6 +997,51 @@ mod tests {
         assert!(never.verdict == Verdict::Fail("gave up: more than 1000 cases discarded".into()));
         // The simplest case, n = 0, is discarded; the test still passes.
         assert!(by("m.test_pos").verdict == Verdict::Pass);
+    }
+
+    #[test]
+    fn target_climbs_to_a_failure_and_a_pass_keeps_its_best_case() {
+        let dir = package(
+            "target",
+            "def test_climb(n: int):\n    if n >= 0 and n < 100000:\n        target(float(n))\n    \
+             assert n < 99990 or n >= 100000\n\n\
+             def test_flat(n: int):\n    target(1.0)\n\n\
+             def test_inf(n: int):\n    target(float(\"inf\"))\n",
+        );
+        let r = run_sim(&dir, None, false, None, None, None, None).unwrap();
+        let by = |id: &str| r.tests.iter().find(|t| t.id == id).unwrap();
+        // Random draws almost never land in 99990..100000; climbing on the score does.
+        assert_eq!(
+            by("m.test_climb").counterexample.as_deref(),
+            Some("n = 99990")
+        );
+        let flat = by("m.test_flat");
+        assert!(flat.verdict == Verdict::Pass);
+        let hex = flat.hash.trim_start_matches("blake3:");
+        assert!(dir.join(".yan/examples").join(hex).exists());
+        assert!(
+            by("m.test_inf").verdict
+                == Verdict::Fail("panic(contract): target score inf is not finite".into())
+        );
+    }
+
+    #[test]
+    fn std_collections_and_results_generate_and_shrink() {
+        let dir = package(
+            "colls",
+            "def test_d(d: deque[int]):\n    assert len(d) < 3\n\n\
+             def test_sd(s: sorted_dict[int, str]):\n    assert len(s) < 2\n\n\
+             def test_r(r: Result[int, str]):\n    match r:\n        case Ok(v):\n            \
+             assert v < 50\n        case Err(e):\n            pass\n",
+        );
+        let r = run_sim(&dir, None, false, None, None, None, None).unwrap();
+        let cx = |id: &str| {
+            let t = r.tests.iter().find(|t| t.id == id).unwrap();
+            t.counterexample.clone().unwrap_or_default()
+        };
+        assert_eq!(cx("m.test_d"), "d = deque([0, 0, 0])");
+        assert_eq!(cx("m.test_sd"), "s = sorted_dict({0: '', 1: ''})");
+        assert_eq!(cx("m.test_r"), "r = Ok(value=50)");
     }
 
     #[test]
