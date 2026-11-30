@@ -654,6 +654,8 @@
 "E338.output_trait_but" = "`{name}` is in `@output_only` trait `{name2}` but returns a value or declares `fail`"
 "E339" = "the derive of `{tr}` is reached from its own expansion: {callee} calls a method of the impl being derived"
 "E339.label_reached_from_here" = "reached from here"
+"E339.written" = "the impl of `{tr}` is reached from its own stage-0 code: {callee} calls a method of the impl it is written in"
+"reify.label_stage_method" = "in this method, which the stage-0 run calls"
 "E340" = "the sequence of a `#for` must be iterable and known at stage 0"
 "E341" = "in a `#for` body, `break` and `continue` must be reached under `#if` alone"
 "E342" = "`{n}` takes {p} for `{what}`"

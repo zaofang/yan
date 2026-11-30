@@ -96,49 +96,41 @@ pub(crate) fn reachable(
     };
     let mut seen: HashSet<usize> = HashSet::new();
     let mut todo = seeds.to_vec();
-    while let Some(text) = todo.pop() {
-        for w in words(&text) {
-            for &i in by_name.get(w).into_iter().flatten() {
-                if seen.insert(i) {
-                    todo.push(format!("{:?}", m.items[i]));
+    loop {
+        while let Some(text) = todo.pop() {
+            for w in words(&text) {
+                for &i in by_name.get(w).into_iter().flatten() {
+                    if seen.insert(i) {
+                        todo.push(format!("{:?}", m.items[i]));
+                    }
                 }
             }
+        }
+        // An impl has no name to reach it by, and a method call names neither it nor its trait:
+        // a run sees every impl for a type it reaches, and for a type that is no item of `m`.
+        for (i, it) in m.items.iter().enumerate() {
+            let j::ItemKind::Impl(im) = &it.kind else {
+                continue;
+            };
+            let for_reached = match &im.for_ty {
+                j::Type::Named { path, .. } => path.last().is_none_or(|n| {
+                    by_name
+                        .get(n.as_str())
+                        .is_none_or(|ix| ix.iter().any(|i| seen.contains(i)))
+                }),
+                _ => true,
+            };
+            if for_reached && !skip(i) && seen.insert(i) {
+                todo.push(format!("{it:?}"));
+            }
+        }
+        if todo.is_empty() {
+            break;
         }
     }
     let mut ix: Vec<usize> = seen.into_iter().collect();
     ix.sort_unstable();
     ix.into_iter().map(|i| m.items[i].clone()).collect()
-}
-
-/// Adds to `out`, the items a run reaches, the impls of `m` that connect them.
-pub(crate) fn add_impl_headers(m: &j::Module, out: &mut Vec<j::Item>) {
-    // `impl` items carry no name to reach them by. An impl of a reached trait for a reached
-    // type is kept as its header, so `meta.implements` can answer; its methods run nowhere.
-    let reached: HashSet<String> = out.iter().map(|i| i.kind.name().to_owned()).collect();
-    let stubs: Vec<j::Item> = m
-        .items
-        .iter()
-        .filter_map(|it| {
-            let j::ItemKind::Impl(i) = &it.kind else {
-                return None;
-            };
-            let head = |t: &j::Type| match t {
-                j::Type::Named { path, .. } => path.last().is_some_and(|n| reached.contains(n)),
-                _ => false,
-            };
-            let kept = i.trait_.last().is_some_and(|n| reached.contains(n)) && head(&i.for_ty);
-            kept.then(|| j::Item {
-                kind: j::ItemKind::Impl(j::Impl {
-                    fns: Vec::new(),
-                    subs: Vec::new(),
-                    header: true,
-                    ..i.clone()
-                }),
-                ..it.clone()
-            })
-        })
-        .collect();
-    out.extend(stubs);
 }
 
 fn is_pending(it: &j::Item) -> bool {
@@ -335,11 +327,38 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         at,
         call,
         ret,
-        items,
+        mut items,
         callee,
         call_errors,
         tparams,
     } = r;
+    // The run makes a derived impl itself, from the `@derive` its type carries. A written impl
+    // of the same trait for that type is E220 where it is written, and is no part of the run.
+    let derives: HashSet<(String, String)> = items
+        .iter()
+        .flat_map(|i| {
+            let derives = i.decorators.iter().filter(|d| d.path == ["derive"]);
+            derives
+                .flat_map(|d| d.args.iter().flatten())
+                .filter_map(|a| match &a.kind {
+                    j::ArgKind::Expr(j::Expr {
+                        kind: j::ExprKind::Name(tr),
+                        ..
+                    }) => Some((tr.clone(), i.kind.name().to_owned())),
+                    _ => None,
+                })
+        })
+        .collect();
+    items.retain(|i| {
+        let j::ItemKind::Impl(im) = &i.kind else {
+            return true;
+        };
+        let j::Type::Named { path, .. } = &im.for_ty else {
+            return true;
+        };
+        crate::derived::site(i, cx).is_none()
+            && !derives.contains(&(im.trait_.join("."), path.join(".")))
+    });
     let name = it.kind.name().to_owned();
     if cx.untrusted {
         cx.err("E261", at, &name, yan_diag::message("E261", &[]));
@@ -385,6 +404,8 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
     };
     let active = crate::derived::active(cx);
     crate::derived::strip(&mut pre.items, &active);
+    let mut stubs = crate::s0impls::rejected(&mut pre.items, &callee);
+    let inside = crate::s0impls::inside(&mut pre.items, it, &callee, &mut stubs);
     if let Some(what) = crate::s0caps::violation(&pre.items) {
         cx.err(
             "E268",
@@ -411,9 +432,25 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         tools: false,
         library: cx.library,
     };
-    let (mut core, _, diags) = crate::derived::within(active.clone(), || {
-        crate::elaborate_in(cx.file, cx.src, &pre, opts, None)
-    })?;
+    let within = |f: &mut dyn FnMut() -> R<(y::Module, Vec<yan_diag::Diagnostic>)>| {
+        crate::s0impls::within(inside.clone(), || crate::derived::within(active.clone(), f))
+    };
+    let elaborate = |pre: &j::Module| {
+        within(&mut || {
+            let (core, _, diags) = crate::elaborate_in(cx.file, cx.src, pre, opts, None)?;
+            let errors: Vec<_> = diags
+                .into_iter()
+                .filter(|d| d.severity == yan_diag::Severity::Error)
+                .collect();
+            Ok((core, errors))
+        })
+    };
+    let (mut core, mut errors) = elaborate(&pre)?;
+    let unchecked = crate::s0impls::unchecked(&mut pre.items, &errors);
+    if !unchecked.is_empty() {
+        stubs.extend(unchecked);
+        (core, errors) = elaborate(&pre)?;
+    }
     // The driver is written over a value parameter as over a type one, and reads as `Nat` in Core.
     for item in &mut core.items {
         if let y::ItemKind::Fn(f) = &mut item.kind
@@ -429,10 +466,6 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
             }
         }
     }
-    let errors: Vec<_> = diags
-        .into_iter()
-        .filter(|d| d.severity == yan_diag::Severity::Error)
-        .collect();
     if !errors.is_empty() {
         crate::derived::relay_cycles(&errors, cx);
         // The callee's own errors are reported where it is defined.
@@ -443,14 +476,31 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         }
         return Ok(None);
     }
+    // An impl for an instance of a generic type dispatches on type arguments, so stage 0 runs
+    // it monomorphized, as every backend does.
+    let written = core.clone();
+    if yan_opt::has_instance_impls(&core) {
+        core = match yan_opt::monomorphize(cx.file, &core) {
+            Ok(m) => m,
+            Err(yan_opt::Error::Diag(d)) => {
+                cx.err(&d.code, at, &name, d.message);
+                return Ok(None);
+            }
+            Err(yan_opt::Error::Unsupported(what)) => {
+                return unsupported(yan_diag::message("E017.stage", &[("what", &what)]));
+            }
+        };
+    }
     // The reduced module holds the package's items and, by other names, the std ones.
     let own: HashSet<&str> = pre.items.iter().map(|i| i.kind.name()).collect();
     let std = |n: &str| !own.contains(n);
     let ran = {
         let access = crate::package::reflects(&cx.links.homes, &std, &std);
         let limits = stage0::limits(it)?;
-        crate::derived::within(active.clone(), || {
-            yan_interp::stage0(&core, &fname, limits, &access)
+        crate::s0impls::within(inside.clone(), || {
+            crate::derived::within(active.clone(), || {
+                yan_interp::stage0(&core, &written, &fname, limits, &access)
+            })
         })
     };
     let (code, msg) = match ran {
@@ -484,6 +534,12 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         Err(yan_interp::Stop::Panic(p)) if crate::derived::cycle(&p, &active).is_some() => {
             let (derive, ty) = crate::derived::cycle(&p, &active).expect("matched");
             crate::derived::report_cycle(*derive, ty, at, &callee, cx);
+            return Ok(None);
+        }
+        Err(yan_interp::Stop::Panic(p)) if crate::s0impls::called(&p, &stubs).is_some() => {
+            let s = crate::s0impls::called(&p, &stubs).expect("matched");
+            cx.err(&s.code, at, &name, s.message.clone());
+            cx.label(s.at, &yan_diag::message("reify.label_stage_method", &[]));
             return Ok(None);
         }
         Err(yan_interp::Stop::Panic(p)) => (

@@ -22,6 +22,7 @@ yan-hir.workspace = true
 yan-interp.workspace = true
 yan-mir.workspace = true
 yan-names.workspace = true
+yan-opt.workspace = true
 yan-rt.workspace = true
 yan-std.workspace = true
 yan-surface.workspace = true
