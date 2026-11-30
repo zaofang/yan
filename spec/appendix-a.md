@@ -511,6 +511,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1172 | an `f` in `x.(f)` that is not a `FieldInfo` known at stage 0, or a reflecting `#for` over a sequence that is not a `List[FieldInfo]` known at stage 0, is E291 (RFC 0103 D6, #2018) | 10.4, 25 |
 | R1173 | `else`, `try` and a `Result` binding on a call that takes a failing closure see the callee's `fail` members then the closure's; a callee without `fail` is fallible at that call (#2064) | 4.6 |
 | R1174 | the `Subject` of a generic record or sum is `Type(ty)` with `ty` the declaration applied to its own type parameters: `info(ty)` lists them in `params` and field types name them, and `derived_impl(tr, ty)` is the impl `@derive(tr)` gives the declaration (RFC 0104 D1, #2023 item 2) | 10.4 |
+| R1175 | `Module` is an opaque stage-0 handle to a resolved module, written as a module path where a `Module` is expected, a module alias denoting its target; `info(m: Module) -> ModuleInfo`, so `info` takes a `Type` or a `Module` (RFC 0105 D1, #2035) | 17.3, 10.4 |
+| R1176 | `ModuleInfo` is `path`, `items: list[DeclInfo]` and `aliases`: the functions, records, sums, newtypes, traits and constants the access module can name, each with `DeclInfo.vis`, a constant as `Subject.Const`; sorted by name, never failing on visibility and with no count of what is left out (RFC 0105 D2, D3, D5, D6, #2035) | 17.3 |
+| R1177 | an alias is listed in `ModuleInfo.aliases`, not in `items`: `AliasInfo` is `name`, `vis` and `target: Subject`, a type for a type alias, the item's subject for a `pub use` of an item, `Module(m)` for a `pub use` of a module (RFC 0105 D3, #2035) | 17.3 |
 
 <!-- /rows -->
 

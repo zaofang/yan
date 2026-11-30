@@ -1,0 +1,40 @@
+pub type Rect = { pub w: int, pkg h: int }
+pkg type Kind = Round() | Square()
+type Hidden = { a: int }
+pkg scale(r: Rect, k: int) -> Rect = Rect(w: r.w * k, h: r.h * k)
+helper(x: int) -> int = x
+pub let unit: int = 1
+
+pkg names(m: ModuleInfo) -> str =
+  var out = m.path + ":"
+  for d in m.items
+    out = out + " " + d.name
+  out
+
+kind(s: Subject) -> str =
+  match s
+    Subject.Type(ty:) -> "type"
+    Subject.Fn(sig:) -> "fn/\(sig.params.len())"
+    Subject.Const(ty:) -> "const"
+    _ -> "?"
+
+level(v: Vis) -> str =
+  match v
+    Pub() -> "pub"
+    Pkg() -> "pkg"
+    Private() -> "private"
+
+pkg kinds(m: ModuleInfo) -> str =
+  var out = ""
+  for d in m.items
+    out = out + "\(d.name)=\(kind(d.subject))/\(level(d.vis)) "
+  out
+
+pkg seen(m: ModuleInfo, want: str) -> bool =
+  assert names(m) == want
+  True
+
+-- The call written here has this module's access, whoever applies the function.
+pkg written_here(m: ModuleInfo) -> bool = names(meta.info(shapes)) == names(m)
+
+pkg let own: bool = #seen(meta.info(shapes), "shapes: Hidden Kind Rect helper kind kinds level names own scale seen unit written_here")

@@ -6,10 +6,14 @@ impl Lower<'_, '_, '_> {
             && let Some(jt) = self.type_expr(e)
         {
             let t = self.g.handle(&jt, self.cx, e.span)?;
-            // A function with a `Type` parameter runs only at stage 0 (10.4).
+            // A function with a `Type` or `ModuleInfo` parameter runs only at stage 0 (10.4).
+            let reflection = Ty::Data("ModuleInfo".into());
             if !self.item.starts_with("__stage0_")
                 && !self.g.stage0_fn(&self.item)
-                && !self.locals.values().any(|l| l.ty == Ty::Type)
+                && !self
+                    .locals
+                    .values()
+                    .any(|l| l.ty == Ty::Type || l.ty == reflection)
             {
                 self.err(
                     "E262",
