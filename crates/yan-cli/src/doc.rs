@@ -1,4 +1,5 @@
-//! `yan doc [--out DIR | --json | --agent [PATH] | --coverage]` over the package's modules (18.9, R312, R317).
+//! `yan doc [--out DIR | --json | --agent [PATH] | --coverage]` over the package's modules and
+//! guide pages (18.9, R312, R316, R317).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -81,7 +82,9 @@ pub fn command(output: Output) -> ExitCode {
         Err(m) => return crate::tool_failure(&m),
     };
     if let Output::Site(out) = &output {
-        return match crate::doc_site::write(&modules, out) {
+        let written = crate::doc_site::guides(Path::new("docs"))
+            .and_then(|guides| crate::doc_site::write(&modules, &guides, out));
+        return match written {
             Ok(()) => {
                 println!("{}", out.join("index.html").display());
                 ExitCode::SUCCESS

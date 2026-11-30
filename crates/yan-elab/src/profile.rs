@@ -215,7 +215,7 @@ pub(crate) fn check(items: &[j::Item], profile: Option<&str>, cx: &mut Cx) {
                 let at = if by == name {
                     String::new()
                 } else {
-                    format!(" (in `{by}`, which it calls)")
+                    yan_diag::message("profile.in_callee", &[("by", &by.to_string())])
                 };
                 cx.err(
                     rule.code,

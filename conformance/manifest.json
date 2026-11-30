@@ -17317,6 +17317,42 @@
    ]
   },
   {
+   "path": "yn/fail/types/e221_bound_with_arguments.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1245",
+    "R1246"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E220",
+     "line": 19,
+     "col": 1
+    },
+    {
+     "code": "E298",
+     "line": 23,
+     "col": 3
+    },
+    {
+     "code": "E221",
+     "line": 29,
+     "col": 40
+    },
+    {
+     "code": "E221",
+     "line": 33,
+     "col": 19
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e230_shadowing.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -17520,6 +17556,46 @@
      "code": "E221",
      "line": 44,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e343_bound_argument_count.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1245"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E343",
+     "line": 9,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e343_trait_argument_count.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1245"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E343",
+     "line": 11,
+     "col": 1
     }
    ]
   },
@@ -18084,6 +18160,23 @@
    "flags": [],
    "expect": [],
    "stdout": "3 30\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/trait_parameters_and_bounds.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1245",
+    "R1246",
+    "R1247"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "p3\n8\n42\np5\np7!\nx\np9\n",
    "exit": 0
   },
   {
@@ -19216,6 +19309,19 @@
    "expect": [],
    "stdout": "8\np\n3\nq\n",
    "exit": 0
+  },
+  {
+   "path": "yir/pass/bound_with_arguments.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3"
+   ],
+   "rows": [
+    "R1248"
+   ],
+   "flags": [],
+   "expect": []
   },
   {
    "path": "yir/pass/calls_and_values.yir",
