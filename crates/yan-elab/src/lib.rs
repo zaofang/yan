@@ -716,7 +716,8 @@ impl Globals {
                                     self.type_params[n][k].as_str(),
                                     if want { "a `Nat`" } else { "a type" },
                                 );
-                                return unsupported(format!("`{n}` takes {p} for `{what}`"));
+                                return refuse("E342", format!("`{n}` takes {p} for `{what}`"))
+                                    .map_err(|e| e.at(span));
                             }
                         }
                         decorators::instance(self, n, a, span, cx);

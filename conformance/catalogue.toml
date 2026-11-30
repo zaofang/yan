@@ -136,6 +136,7 @@ E335 = { section = "19.1", status = "active", meaning = "a requirement names a p
 E336 = { section = "3.5", status = "active", meaning = "a pub function, record, constant or type declaration names a pkg or private item in its signature; a public signature may only name pub items (R1134)" }
 E337 = { section = "19.1", status = "active", meaning = "a pub use names a target that is no item of the package (R1137)" }
 E338 = { section = "10.5", status = "active", meaning = "an operation of an @output_only capability trait returns a value or declares fail, or @output_only marks an item that is not a @capability trait (R1149)" }
+E342 = { section = "10.1", status = "active", meaning = "a type argument is given where the declaration takes a `Nat`, or a `Nat` where it takes a type (RFC 0118 D3, R1220)" }
 E339 = { section = "10.4", status = "active", meaning = "a stage-0 run inside the expansion of a derive that calls a method of that derive's own impl, directly or through another derive's expansion (RFC 0110 D2, R1198)" }
 E340 = { section = "10.4", status = "active", meaning = "the sequence of a #for that does not reflect on its target reads a run-time value or has no IntoIter (R1208)" }
 E341 = { section = "10.4", status = "active", meaning = "break or continue in a #for body that is not reached under #if alone (R1209)" }

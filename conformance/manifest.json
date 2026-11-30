@@ -12126,6 +12126,19 @@
    "exit": 0
   },
   {
+   "path": "yag/run/types/sum_trait_method_call.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "0 7 3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/wire/csv_dump_quoting.yag",
    "kind": "run",
    "milestone": "M1",
@@ -15475,6 +15488,44 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e342_nat_where_type_expected.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "3.1"
+   ],
+   "rows": [
+    "R1220"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E342",
+     "line": 10,
+     "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e342_type_where_nat_expected.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "3.1"
+   ],
+   "rows": [
+    "R1220"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E342",
+     "line": 10,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e914_type_value.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -17023,6 +17074,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/info_instance_nat_argument.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1219"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2 3 i64 True|2 i64 4 True\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/info_layout_fixed.yn",
    "kind": "run",
    "milestone": "M3",
@@ -17171,6 +17237,21 @@
    "flags": [],
    "expect": [],
    "stdout": "1 x y True True\nkept 7\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/reified_nat_parameter.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1218"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 2\n4\n",
    "exit": 0
   },
   {

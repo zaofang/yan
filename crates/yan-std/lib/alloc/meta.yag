@@ -107,7 +107,7 @@ pub class ParamInfo:
 
 @since("1.0")
 @non_exhaustive
-pub type TypeInfo = Record(info: RecordInfo) | Sum(info: SumInfo) | Newtype(info: NewtypeInfo) | Scalar(info: ScalarInfo) | Array(info: ArrayInfo) | View(info: ViewInfo) | Optional(inner: Type) | Tuple(elems: list[Type]) | Fn(info: FnInfo) | Builtin(info: BuiltinInfo) | Trait(info: TraitInfo) | Param(info: ParamInfo)
+pub type TypeInfo = Record(info: RecordInfo) | Sum(info: SumInfo) | Newtype(info: NewtypeInfo) | Scalar(info: ScalarInfo) | Array(info: ArrayInfo) | View(info: ViewInfo) | Optional(inner: Type) | Tuple(elems: list[Type]) | Fn(info: FnInfo) | Builtin(info: BuiltinInfo) | Trait(info: TraitInfo) | Param(info: ParamInfo) | Literal(value: int)
 
 @intrinsic
 @since("1.0")

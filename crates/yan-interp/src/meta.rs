@@ -320,8 +320,15 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                 ],
             )
         }
+        Type::Named(n)
+            if let [k] = n.path.as_slice()
+                && let Ok(v) = k.replace('_', "").parse::<i128>() =>
+        {
+            data("Literal", vec![("value", Value::Int(v))])
+        }
         Type::Named(n) => {
             let name = n.path.join(".");
+            let targs = &n.args;
             let args: Vec<Type> = n
                 .args
                 .iter()
@@ -356,7 +363,7 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                 Some((attrs, kind)) => {
                     let visible =
                         |vis| access.is_none_or(|a| a(item, &name, h.types.reified_in(&name), vis));
-                    return declared(&name, &args, attrs, kind, &h.types, &visible);
+                    return declared(&name, targs, attrs, kind, &h.types, &visible);
                 }
                 None => {}
             }
@@ -466,9 +473,16 @@ fn scalar(n: &str) -> Option<(i128, bool, bool)> {
 }
 
 /// `ty` with the type parameters `ps` replaced by `args`.
-fn subst(ty: &Type, ps: &[TParam], args: &[Type]) -> Type {
-    let args: Vec<TArg> = args.iter().cloned().map(TArg::Type).collect();
-    yan_core::subst::apply(ty, ps, &args)
+fn subst(ty: &Type, ps: &[TParam], args: &[TArg]) -> Type {
+    yan_core::subst::apply(ty, ps, args)
+}
+
+/// The type a `Nat` argument reads as in a handle: a name that is the literal's digits.
+fn literal(k: &str) -> Type {
+    Type::Named(Named {
+        path: vec![k.to_owned()],
+        args: Vec::new(),
+    })
 }
 
 fn annotations(attrs: &[Attr]) -> Value {
@@ -483,13 +497,23 @@ fn annotations(attrs: &[Attr]) -> Value {
 /// A record, sum or newtype of the module, applied to `args`.
 fn declared(
     name: &str,
-    args: &[Type],
+    args: &[TArg],
     attrs: &[Attr],
     kind: &ItemKind,
     types: &Rc<Types>,
     visible: &dyn Fn(Vis) -> bool,
 ) -> R<Value> {
-    let params = || Value::List(args.iter().map(|a| handle(a.clone(), types)).collect());
+    // A `Nat` argument is the handle of its literal, so `params` lines up with the declaration's.
+    let params = || {
+        Value::List(
+            args.iter()
+                .map(|a| match a {
+                    TArg::Type(t) => handle(t.clone(), types),
+                    TArg::Nat(k) => handle(literal(k), types),
+                })
+                .collect(),
+        )
+    };
     let fields = |ps: &[TParam], fs: &[&Field]| {
         Value::List(
             fs.iter()

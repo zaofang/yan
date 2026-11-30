@@ -199,7 +199,15 @@ impl Lower<'_, '_, '_> {
             }
             return (r, Ty::Err);
         }
+        // An element of an owned list cannot leave into an implicit `Some` (4.2, #2161); one of a
+        // borrowed parameter's list leaves by `copy_out`.
+        let element = matches!(&r, Rhs::Proj(p)
+            if p.projs.iter().any(|x| matches!(x, Proj::Index(_)))
+                && !self.sig.params.iter().any(|q| q.name == p.root && q.conv != Conv::Sink));
         let a = self.tmp(&t, r, at);
+        if element {
+            self.implicit_copy(&a, &t, at);
+        }
         let ctor = y::Ctor::Named {
             path: vec!["Some".into()],
             targs: Vec::new(),

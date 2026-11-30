@@ -212,8 +212,38 @@ impl Lower<'_, '_, '_> {
             return self.store(&a, ann, r, t, at);
         }
         let r = match &target.kind {
-            j::ExprKind::Name(n) if n != "_" => self.consume(r, &t, at),
+            j::ExprKind::Name(n) if n != "_" => {
+                // Reassigning a local from a projection moves the projection out through a
+                // temporary, as a store into a field does (#2161).
+                let r = match r {
+                    Rhs::Proj(p)
+                        if !p.projs.is_empty()
+                            && !t.is_copy()
+                            && ann.is_none()
+                            && self.locals.contains_key(n) =>
+                    {
+                        let a = self.tmp(&t, Rhs::Proj(p), at);
+                        self.implicit_copy(&a, &t, at);
+                        Rhs::Atom(a)
+                    }
+                    r => r,
+                };
+                self.consume(r, &t, at)
+            }
             _ => {
+                // A projection stored into a field, element or map entry leaves through a
+                // temporary, as a constructor field does, so the source is moved out (with a
+                // `rest` of its root) or is E413, never stored as an alias of its root (#2161).
+                let r = match r {
+                    Rhs::Proj(p)
+                        if !p.projs.is_empty()
+                            && !t.is_copy()
+                            && !matches!(target.kind, j::ExprKind::Name(_)) =>
+                    {
+                        Rhs::Atom(self.tmp(&t, Rhs::Proj(p), at))
+                    }
+                    r => r,
+                };
                 if let Rhs::Atom(a) = &r {
                     self.implicit_copy(a, &t, at);
                 }
