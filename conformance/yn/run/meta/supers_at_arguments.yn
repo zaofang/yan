@@ -1,0 +1,43 @@
+-- spec: 10.4, 17.3
+-- rows: R1263
+-- note: TraitInfo.supers lists each supertrait a trait lists as a handle of the trait, in written order, whether or not it is written at type arguments (RFC 0123 D2)
+-- stdout:
+-- Named: Into Shown | Conv: Into | Into:
+
+@attribute
+listed(d: DeclInfo) -> List[Decl] =
+  [meta.const_item("supers_of_" + d.name.lower(), "\(supers(Named)) | \(supers(Conv)) | \(supers(Into))")]
+
+supers(t: Type) -> str =
+  match meta.info(t)
+    Trait(info:) -> info.name + ":" + names(info.supers)
+    _ -> "other"
+
+names(ts: List[Type]) -> str =
+  var out = ""
+  for t in ts
+    out = out + " " + name_of(t)
+  out
+
+name_of(t: Type) -> str =
+  match meta.info(t)
+    Trait(info:) -> info.name
+    _ -> "other"
+
+trait Into[A]
+  into(self) -> A
+
+trait Shown
+  text(self) -> str
+
+trait Named: Into[str] + Shown
+  tag(self) -> str
+
+trait Conv[A]: Into[A]
+  twice(self) -> A
+
+@listed
+type P = { v: int }
+
+main() uses io =
+  io.print(supers_of_p)

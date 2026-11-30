@@ -582,6 +582,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1246 | a bound at type arguments, `T: Into[str]`, holds of a type with an impl of the trait at equal arguments and of a type parameter with the same bound, E221 otherwise; the arguments may name other type parameters, and a value of the parameter calls the trait's functions at the bound's arguments (RFC 0126 D2) | 10.2 |
 | R1247 | a type parameter that only a bound's arguments name is the argument at which the type given for the bounded parameter implements the trait, when exactly one impl or one bound says so (RFC 0126 D3) | 10.2 |
 | R1248 | in Yan Core a bound of a type parameter is the trait at its arguments, `T: Type is Into[str]`, as an impl's trait is (RFC 0126 D4) | 3.5, 10.2 |
+| R1262 | a supertrait is written as a bound is, at type arguments that may name `Self` and the trait's own parameters: an impl of the trait requires an impl of the supertrait at those arguments (E296), a bound on the trait satisfies a bound on the supertrait at them and at no others (E221), and a wrong number of arguments is E343 (RFC 0123 D2) | 10.2, 15 |
+| R1263 | in Yan Core a supertrait is the trait at its arguments, `trait Named is Into[Str]`, and `TraitInfo.supers` lists a handle of each supertrait's trait in written order (RFC 0123 D2) | 3.5, 10.2, 17.3 |
 
 <!-- /rows -->
 

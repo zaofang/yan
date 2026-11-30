@@ -17446,6 +17446,41 @@
    ]
   },
   {
+   "path": "yn/fail/types/e296_supertrait_arguments.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1262"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E296",
+     "line": 26,
+     "col": 1
+    },
+    {
+     "code": "E296",
+     "line": 29,
+     "col": 1
+    },
+    {
+     "code": "E296",
+     "line": 32,
+     "col": 1
+    },
+    {
+     "code": "E221",
+     "line": 37,
+     "col": 36
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e297_supertrait_cycle.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -17532,6 +17567,26 @@
    ],
    "rows": [
     "R1245"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E343",
+     "line": 9,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e343_supertrait_argument_count.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1262"
    ],
    "flags": [],
    "expect": [
@@ -18095,6 +18150,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/supertrait_arguments.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1262"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "named:p3\np4\np5\n21\n6\n42\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/supertrait_bounds.yn",
    "kind": "run",
    "milestone": "M3",
@@ -18638,6 +18708,22 @@
    "flags": [],
    "expect": [],
    "stdout": "3 2\n4\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/supers_at_arguments.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "17.3"
+   ],
+   "rows": [
+    "R1263"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Named: Into Shown | Conv: Into | Into:\n",
    "exit": 0
   },
   {
@@ -19417,6 +19503,19 @@
    "rows": [
     "R963",
     "R964"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yir/pass/supertrait_with_arguments.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3"
+   ],
+   "rows": [
+    "R1263"
    ],
    "flags": [],
    "expect": []

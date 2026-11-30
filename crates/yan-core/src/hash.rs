@@ -383,7 +383,7 @@ impl Cx<'_> {
             }),
             ItemKind::Trait(t) => self.scoped(|cx| {
                 cx.tparams(&mut t.tparams);
-                t.supers.iter_mut().for_each(|p| cx.path(p));
+                t.supers.iter_mut().for_each(|b| cx.named(b));
                 for a in &t.assoc {
                     cx.keep(a);
                 }
