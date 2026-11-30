@@ -15303,6 +15303,25 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e339_derive_reaches_own_expansion.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1198"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E339",
+     "line": 21,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/self_outside_trait_and_impl.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16530,6 +16549,21 @@
    "flags": [],
    "expect": [],
    "stdout": "3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/derived_stage0_call.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1197"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7 6\n",
    "exit": 0
   },
   {

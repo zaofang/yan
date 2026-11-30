@@ -1,0 +1,25 @@
+-- spec: 10.4
+-- rows: R1198
+-- note: a stage-0 function that calls a method of the impl whose expansion runs it is E339 at the @derive argument, the #for it was reached from as a label (RFC 0110 D2)
+-- expect: E339 at 21:9
+
+fields(t: Type) -> List[FieldInfo] =
+  let keep = Q(y: 0, z: 0).b() > 4
+  match meta.info(t)
+    Record(info:) -> info.fields.filter(f -> keep)
+    _ -> []
+
+trait B
+  b(self) -> int
+  derived
+    b(self) -> int =
+      var t = 0
+      #for f in fields(Self)
+        t += self.(f)
+      t
+
+@derive(B)
+type Q = { y: int, z: int }
+
+main() uses io =
+  io.print("\(Q(y: 1, z: 2).b())")

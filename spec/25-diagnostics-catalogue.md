@@ -170,6 +170,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E336 | a `pub` function, record, constant or type declaration names a `pkg` or private item in its signature; a public signature may only name `pub` items (RFC 0084 D3, R1134, R1136) *new* | 3.5 |
 | E337 | a `pub use` names a target that is no item of the package (RFC 0084 D5, R1137) *new* | 19.1 |
 | E338 | an operation of an `@output_only` capability trait returns a value or declares `fail`, or `@output_only` marks an item that is not a `@capability` trait (RFC 0101 D2, R1149) *new* | 10.5 |
+| E339 | a stage-0 run inside the expansion of a derive calls a method of that derive's own impl, directly or through another derive's expansion (RFC 0110 D2, R1198) *new* | 10.4 |
 
 ### 25.6 Ownership, views, memory and thread safety
 
