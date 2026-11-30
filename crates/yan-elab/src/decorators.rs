@@ -157,10 +157,11 @@ pub(crate) fn check(
         // A derived impl's methods are the block's, checked at the trait.
         if cx.site.is_none() {
             crate::method_attrs::check(&i.fns, &item, !crate::is_index_impl(i), cx);
-            crate::method_attrs::check(&i.subs, &item, false, cx);
+            crate::method_attrs::check_subs(&i.subs, &item, cx);
         }
         let outer: Vec<_> = it.decorators.iter().chain(module).cloned().collect();
         methods(i, &outer, &item, cx)?;
+        subs(i, cx)?;
     }
     let func = match &it.kind {
         j::ItemKind::Func(f) => Some(f),
@@ -555,6 +556,21 @@ fn methods(i: &j::Impl, outer: &[j::Decorator], item: &str, cx: &mut Cx) -> R<()
         let mut end = range.end;
         for d in decs.iter().filter(|d| d.path == ["expect"]) {
             end -= expect(d, item, range.start..end, cx)?;
+        }
+    }
+    Ok(())
+}
+
+/// The checking attributes of each `sub` of an impl (RFC 0137): the check runs on the body where
+/// it is written, once, whether or not anything subscripts the type.
+fn subs(i: &j::Impl, cx: &mut Cx) -> R<()> {
+    for (decs, f) in &i.subs {
+        for d in decs {
+            match d.path.join(".").as_str() {
+                "forbid" => forbids(Some(f), d.args.as_deref().unwrap_or_default(), cx)?,
+                "constant_time" => crate::consttime::check(f, cx),
+                _ => {}
+            }
         }
     }
     Ok(())

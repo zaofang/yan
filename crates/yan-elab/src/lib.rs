@@ -363,7 +363,7 @@ pub(crate) struct Globals {
     /// The traits with a `derived` block (RFC 0106).
     pub derived_blocks: HashSet<String>,
     /// The supertraits each trait lists, in written order (RFC 0112).
-    pub supers: HashMap<String, Vec<String>>,
+    pub supers: HashMap<String, Vec<tybounds::Bound>>,
     /// Functions marked `@deprecated`, for W815; a method is `Type.method` (RFC 0111).
     pub deprecated: HashSet<String>,
     /// Capability traits marked `@output_only` (7.6, E316).
@@ -1621,7 +1621,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 for (_, f) in &t.sigs {
                     ms.push((f.name.clone(), sig(g, f, cx)?));
                 }
+                let declared = supers::declare(g, t, it.span, cx);
                 g.scope.borrow_mut().clear();
+                declared?;
                 if it.decorators.iter().any(|d| d.path == ["output_only"]) {
                     g.output_only.insert(t.name.clone());
                 }
@@ -1629,7 +1631,6 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     g.derived_blocks.insert(t.name.clone());
                 }
                 g.traits.insert(t.name.clone(), ms);
-                supers::declare(g, t);
             }
             _ => {}
         }
@@ -2376,7 +2377,9 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                     bounds: Vec::new(),
                 })
                 .collect(),
-            supers: t.supers.clone(),
+            supers: (g.supers.get(&t.name).into_iter().flatten())
+                .map(tybounds::Bound::core)
+                .collect(),
             assoc: t.assoc.clone(),
             sigs: g.traits[&t.name]
                 .iter()

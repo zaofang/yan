@@ -2878,6 +2878,16 @@ topic = "`@constant_time` on a method of a `derived` block checks that method's 
 sections = "10.2"
 
 [[entry]]
+rows = "R1260"
+topic = "`@forbid` on a `sub` of an impl, including `at` of an `impl Index[K]`, checks the subscript body where it is written, once, by the rule it has on a function, E900 (RFC 0137 D1, #2286 item 3)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1261"
+topic = "`@constant_time` on a `sub` of an impl checks the subscript body where it is written, once, E424 (RFC 0137 D1)"
+sections = "10.2"
+
+[[entry]]
 rows = "R1245"
 topic = "a trait declares type parameters, in scope in its signatures and default bodies; an impl names the trait at one type argument for each and its definitions have the trait's signatures after substituting them (E298); a trait named with another number of type arguments, in an impl or a bound, is E343 (RFC 0126 D1, #2257)"
 sections = "10.2"
@@ -2904,20 +2914,30 @@ sections = "12.1, 25"
 
 [[entry]]
 rows = "R1262"
+topic = "a supertrait is written as a bound is, at type arguments that may name `Self` and the trait's own parameters: an impl of the trait requires an impl of the supertrait at those arguments (E296), a bound on the trait satisfies a bound on the supertrait at them and at no others (E221), and a wrong number of arguments is E343 (RFC 0123 D2)"
+sections = "10.2, 15"
+
+[[entry]]
+rows = "R1263"
+topic = "in Yan Core a supertrait is the trait at its arguments, `trait Named is Into[Str]`, and `TraitInfo.supers` lists a handle of each supertrait's trait in written order (RFC 0123 D2)"
+sections = "3.5, 10.2, 17.3"
+
+[[entry]]
+rows = "R1264"
 topic = "`@errno(v)`, `@errno(null)` and bare `@errno` on an extern function: the wrapper reads `errno` right after the call and the item fails with `SysError`; a condition that does not fit the result, no result, or two markers is E920 (RFC 0135 D1, D6)"
 sections = "12.1, 25"
 
 [[entry]]
-rows = "R1263"
+rows = "R1265"
 topic = "`@last_error` reads `GetLastError` with the forms of `@errno`; off Windows it is E920 (RFC 0135 D2)"
 sections = "12.1, 25"
 
 [[entry]]
-rows = "R1264"
+rows = "R1266"
 topic = "`core.ffi.SysError { code: i32 }` with `Eq`, `Hash`, `Show` and `Wire`, shown as `os error <code>` (RFC 0135 D3)"
 sections = "12.1, 17"
 
 [[entry]]
-rows = "R1265"
+rows = "R1267"
 topic = "`@thread_affine` on an extern block makes the library's capability neither Send nor Sync, so a `par` branch that uses it is E417 and an actor handler that declares it E415; the root task makes every call, on the first thread; the marker elsewhere is E921 (RFC 0135 D4, D6)"
 sections = "12.1, 6.4, 25"
