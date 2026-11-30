@@ -25226,6 +25226,60 @@
    }
   },
   {
+   "path": "cli/e287-private-supertrait",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1241"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1241"
+    ],
+    "note": "a supertrait path to a private trait of another module is E287, as a type's path is (RFC 0123 D1, #2140 item 2)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "code": "E287"
+   }
+  },
+  {
+   "path": "cli/e296-supertrait-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1242"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1242"
+    ],
+    "note": "an impl of a trait for a type without an impl of a supertrait that is a trait of a sibling module is E296, and the type does not satisfy a bound on that trait (E221) (RFC 0123 D1, #2140 item 2)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "code": "E296"
+   }
+  },
+  {
    "path": "cli/e298-imported-trait-impl",
    "kind": "cli",
    "milestone": "M1",
@@ -25412,6 +25466,40 @@
      "skill"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/supertrait-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1241",
+    "R1242"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1241",
+     "R1242"
+    ],
+    "note": "a supertrait list and a bound name a trait of a sibling module by its path: an impl of the trait is accepted when the type implements each supertrait, a bound on the trait satisfies bounds on the sibling module's traits and calls their functions, and `implements` and `TraitInfo.supers` follow them (RFC 0123 D1, #2140 item 2)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yn"
+     ]
+    ]
    }
   },
   {

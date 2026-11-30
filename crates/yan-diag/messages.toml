@@ -187,7 +187,6 @@
 "E017.subscript_without_body" = "a subscript without a body"
 "E017.subscript_without_self" = "a subscript without `self`"
 "E017.subscript_yielding_branch" = "a subscript yielding in a branch, read into a new name"
-"E017.supertrait_another_module" = "a supertrait of another module"
 "E017.t_strings" = "t-strings"
 "E017.trunc" = "`trunc_as[{tn}]`"
 "E017.try_anything_but" = "`try` of anything but a call"

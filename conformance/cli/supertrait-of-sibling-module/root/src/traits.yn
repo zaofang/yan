@@ -1,0 +1,6 @@
+--- Traits other modules build on.
+pkg trait Shown
+  text(self) -> str
+
+pkg trait Same
+  same(self, other: Self) -> bool
