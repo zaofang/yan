@@ -817,7 +817,7 @@ impl Lower<'_, '_, '_> {
                     .int_conv("checked_as", &path[0], x, at)
                     .map(|(r, t, _)| (r, t));
             }
-            // `x as dyn Trait` boxes `x`, moved at its last use and copied otherwise (RFC 0126 D1).
+            // `x as dyn Trait` boxes `x`, moved at its last use and copied otherwise (RFC 0127 D1).
             K::Cast(x, t @ j::Type::Dyn { .. }) => {
                 let target = self.g.ty(t, self.cx, at)?;
                 let (a, xt) = self.atom(x, None)?;

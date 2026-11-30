@@ -49,7 +49,7 @@ pub enum Ty {
     Array(Vec<Axis>, Box<Ty>),
     /// A stage-0 type handle (10.4, RFC 0051 D1).
     Type,
-    /// `dyn Trait[args]` (R1004, RFC 0126): the trait's path, joined by `.`, and its arguments.
+    /// `dyn Trait[args]` (R1004, RFC 0127): the trait's path, joined by `.`, and its arguments.
     Dyn(String, Vec<Ty>),
     /// Produced after an error was reported; compatible with every type.
     Err,

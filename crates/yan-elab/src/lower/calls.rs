@@ -465,7 +465,7 @@ impl Lower<'_, '_, '_> {
         }
         let bounds = match t {
             Ty::Param(p) => &self.sig.tparams.iter().find(|(n, _)| n == p)?.1,
-            // A method of `dyn Trait` is one of the trait or its supertraits (RFC 0126 D2).
+            // A method of `dyn Trait` is one of the trait or its supertraits (RFC 0127 D2).
             Ty::Dyn(tr, _) => &vec![tr.clone()],
             _ => return self.g.generic_method(t, m),
         };
