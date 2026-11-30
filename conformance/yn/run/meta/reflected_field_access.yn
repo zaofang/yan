@@ -1,0 +1,31 @@
+-- spec: 10.4
+-- rows: R1171
+-- note: x.(f) is the ordinary field place x.name for the stage-0 FieldInfo f of each #for iteration: a read, an assignment target, and typed by the field, not by f.ty (RFC 0103 D6)
+-- stdout:
+-- 3
+-- 10 20 p
+-- 10
+-- 20
+-- p
+
+type Point = { x: int, y: int, label: str }
+
+fields(t: Type) -> List[FieldInfo] =
+  match meta.info(t)
+    Record(info:) -> info.fields
+    _ -> []
+
+ints(t: Type) -> List[FieldInfo] =
+  fields(t).filter(f -> f.name != "label")
+
+main() uses io =
+  var p = Point(x: 1, y: 2, label: "p")
+  var total = 0
+  #for f in ints(Point)
+    total += p.(f)
+  io.print("\(total)")
+  #for f in ints(Point)
+    p.(f) = p.(f) * 10
+  io.print("\(p.x) \(p.y) \(p.label)")
+  #for f in fields(Point)
+    io.print("\(p.(f))")

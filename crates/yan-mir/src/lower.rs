@@ -15,17 +15,20 @@ mod collections;
 mod compare;
 mod consts;
 mod contracts;
+mod crypto_rand;
 mod deadline;
 mod encoding;
 mod entry;
 mod env;
 mod error;
 mod extern_call;
+mod hook;
 mod iter;
 mod jsonvalue;
 mod knot;
 mod log;
 mod math;
+mod metrics;
 mod moves;
 mod mutex;
 mod once;
@@ -37,6 +40,7 @@ mod proc;
 mod ptr;
 mod rand;
 mod regex;
+mod replay;
 mod scope;
 mod sets;
 mod shape;
@@ -360,9 +364,12 @@ fn handler_cap(p: &y::Param) -> Option<(&str, &'static str)> {
         y::Param::Cap { name, ty } if ty.path == ["Rand"] => Some((name, "Rand")),
         y::Param::Cap { name, ty } if ty.path == ["Fs"] => Some((name, "Fs")),
         y::Param::Cap { name, ty } if ty.path == ["Log"] => Some((name, "Log")),
+        y::Param::Cap { name, ty } if ty.path == ["Metrics"] => Some((name, "Metrics")),
         y::Param::Cap { name, ty } if ty.path == ["Env"] => Some((name, "Env")),
         y::Param::Cap { name, ty } if ty.path == ["Time"] => Some((name, "Time")),
         y::Param::Cap { name, ty } if ty.path == ["Proc"] => Some((name, "Proc")),
+        y::Param::Cap { name, ty } if ty.path == ["Io"] => Some((name, "Io")),
+        y::Param::Cap { name, ty } if ty.path == ["CryptoRand"] => Some((name, "CryptoRand")),
         _ => None,
     }
 }
@@ -653,6 +660,8 @@ struct Fn<'a, 'm> {
     rests: HashMap<String, Vec<Vec<String>>>,
     /// Names of an enclosing frame whose `drop` in a branch waits for the exit that follows.
     deferred: Vec<String>,
+    /// The drop list of the `?` being lowered, for a capability operation whose replay can diverge.
+    replay_drops: Vec<String>,
     /// Each flagged local to its drop flag (5.3).
     flags: HashMap<String, String>,
     /// Whether the program counts steps and allocations for `cost` bounds (R610).
@@ -671,6 +680,8 @@ struct Fn<'a, 'm> {
     /// The names of `Rand` handlers, which a `par` splits per branch.
     rands: Vec<String>,
     /// Whether the codec rejected a value of the call through `Remote` being made (`cluster.rs`).
+    /// Set while a hooked capability operation lowers its live path (`hook.rs`).
+    hooking: bool,
     mismatch: Option<Local>,
 }
 
@@ -704,6 +715,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             pipes: HashMap::new(),
             rests: HashMap::new(),
             deferred: Vec::new(),
+            replay_drops: Vec::new(),
             flags: HashMap::new(),
             costing: mono.borrow().costing,
             cost_tokens: Vec::new(),
@@ -713,6 +725,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             shields: 0,
             os_rand: Vec::new(),
             rands: Vec::new(),
+            hooking: false,
             mismatch: None,
         }
     }
@@ -1093,7 +1106,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             ) => Ty::Bool,
             (ScalarOp::AddChecked | ScalarOp::SubChecked | ScalarOp::MulChecked, _) => I64,
             (ScalarOp::Add, _) => Ty::F64,
-            (ScalarOp::FloorDiv | ScalarOp::Shr, _) => I64,
+            (ScalarOp::FloorDiv | ScalarOp::Shr | ScalarOp::CtSelect, _) => I64,
             _ => unreachable!("only used for these"),
         };
         let d = self.local(out);
@@ -1303,11 +1316,10 @@ impl<'a, 'm> Fn<'a, 'm> {
         for (p, n) in caps.zip(given) {
             match handler_cap(p) {
                 // An unbound `Fs`, `Log` or `Env` is the ambient one.
-                Some((_, "Fs" | "Log" | "Env" | "Time" | "Proc"))
-                    if !self.names.contains_key(n) =>
-                {
-                    out.push(Operand::Int(0))
-                }
+                Some((
+                    _,
+                    "Fs" | "Log" | "Metrics" | "Env" | "Time" | "Proc" | "Io" | "CryptoRand",
+                )) if !self.names.contains_key(n) => out.push(Operand::Int(0)),
                 Some(_) if def.path != ["main"] => out.extend(Self::ops(self.name(n)?)),
                 _ => {}
             }
@@ -1374,7 +1386,7 @@ mod selftest {
         );
         let (m, _) = yan_core::parse(
             "t.yir",
-            "module t\nsum T { Leaf, Node { pub l: T } }\nfn main() -> Unit {\n let t: T = Leaf\n ret ()\n}\n",
+            "module t\nsum T { Leaf, Node { l: T } }\nfn main() -> Unit {\n let t: T = Leaf\n ret ()\n}\n",
         );
         // A recurrence in the type's own slots is boxed (5.1).
         lower(&m.unwrap()).expect("a boxed recurrence lowers");
@@ -1417,7 +1429,7 @@ mod selftest {
 
     #[test]
     fn a_binder_under_a_sum_variant_moves_its_field() {
-        let src = "module t\nsum S { A { pub s: Str, pub t: Str }, B { pub u: Str } }\nfn main() -> Unit {\n let v: S = A { s: \"x\", t: \"y\" }\n match v {\n  A { s: x, t: y } => {\n   let w: Str = move y\n  }\n  B { u: z } => {\n   let w: Str = move z\n  }\n }\n ret ()\n}\n";
+        let src = "module t\nsum S { A { s: Str, t: Str }, B { u: Str } }\nfn main() -> Unit {\n let v: S = A { s: \"x\", t: \"y\" }\n match v {\n  A { s: x, t: y } => {\n   let w: Str = move y\n  }\n  B { u: z } => {\n   let w: Str = move z\n  }\n }\n ret ()\n}\n";
         let m = moves(src);
         assert_eq!(m.len(), 2, "{m:?}");
         assert_eq!(m, [[Loc::Local(2)], [Loc::Local(3)]]);
@@ -1509,7 +1521,7 @@ mod selftest {
     fn splits_sums_into_a_tag_and_variant_slots() {
         let (m, d) = yan_core::parse(
             "t.yir",
-            "module t\nsum S { A { pub x: i64 }, B { pub y: f64, pub z: bool }, C }\n\
+            "module t\nsum S { A { x: i64 }, B { y: f64, z: bool }, C }\n\
              fn main() -> Unit {\n let s: S = B { y: 1.0, z: true }\n ret ()\n}\n",
         );
         assert!(d.is_empty(), "{d:?}");

@@ -1,0 +1,4 @@
+spec = "3.5, 20.6"
+rows = "R1164"
+note = "a field that is not pub is outside the exported API, so R1134 binds only the pub fields of a pub record: a private field of a pub record may have a pkg type"
+command = ["check"]

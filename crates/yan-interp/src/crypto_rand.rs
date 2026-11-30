@@ -33,6 +33,39 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
 ];
 
+/// The filled buffer of a `fill_bytes` call: what the trace records as its result.
+pub(super) fn filled(
+    id: Id,
+    args: &[Value],
+    r: &Result<Value, Value>,
+) -> Option<Result<Value, Value>> {
+    match (id, args, r) {
+        (STD_CRYPTO_RAND_FILL_BYTES, [_, Value::ByteArray(buf)], Ok(_)) => {
+            Some(Ok(Value::Bytes(buf.as_slice().into())))
+        }
+        _ => None,
+    }
+}
+
+/// Replay of `fill_bytes`: the recorded bytes go back into the buffer, whose length must match.
+pub(super) fn restore(id: Id, args: &mut [Value], r: &mut Result<Value, Value>) -> R<()> {
+    if id != STD_CRYPTO_RAND_FILL_BYTES {
+        return Ok(());
+    }
+    if let (Ok(Value::Bytes(data)), [_, Value::ByteArray(buf)]) = (&*r, args) {
+        if data.len() != buf.len() {
+            return super::unsupported(format!(
+                "replay of `crypto_rand.fill_bytes`: the buffer holds {} bytes, the trace {}",
+                buf.len(),
+                data.len()
+            ));
+        }
+        buf.copy_from_slice(data);
+        *r = Ok(Value::Unit);
+    }
+    Ok(())
+}
+
 /// `fill_bytes` on a fresh buffer of `n` bytes.
 fn random_bytes(test: bool, h: &Value, n: i128) -> R<Value> {
     let Ok(n) = usize::try_from(n) else {
@@ -77,6 +110,30 @@ mod tests {
         let mut buf = vec![0u8; n];
         fill_bytes(test, h, &mut buf).unwrap();
         buf
+    }
+
+    #[test]
+    fn a_filled_buffer_is_recorded_and_restored() {
+        let id = STD_CRYPTO_RAND_FILL_BYTES;
+        let args = [fake(), Value::ByteArray(vec![1, 2, 3])];
+        let Some(Ok(Value::Bytes(b))) = filled(id, &args, &Ok(Value::Unit)) else {
+            panic!("the buffer")
+        };
+        assert_eq!(&*b, [1, 2, 3]);
+        let mut args = [fake(), Value::ByteArray(vec![0; 3])];
+        let mut r = Ok(Value::Bytes(b));
+        restore(id, &mut args, &mut r).unwrap();
+        assert!(matches!(&args[1], Value::ByteArray(v) if v == &[1, 2, 3]));
+        assert_eq!(r, Ok(Value::Unit));
+        let mut short = [fake(), Value::ByteArray(vec![0; 2])];
+        assert!(
+            restore(
+                id,
+                &mut short,
+                &mut Ok(Value::Bytes([1u8, 2, 3].as_slice().into()))
+            )
+            .is_err()
+        );
     }
 
     #[test]

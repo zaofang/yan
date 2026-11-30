@@ -5,7 +5,7 @@
 
 module    = {modattr} [docstring] {item} ;
 modattr   = BOL "@@" path ["(" [args] ")"] NEWLINE ;
-item      = {decorator} (BOL ["pub"] (funcdef | classdef | typedef | traitdef | impldef | constdef | lemmadef)) ;
+item      = {decorator} (BOL ["pub" | "pkg"] (funcdef | classdef | typedef | traitdef | impldef | constdef | lemmadef)) ;
 decorator = BOL "@" path ["(" [args] ")"] NEWLINE ;
 docstring = BOL STRING NEWLINE ;
 
@@ -28,7 +28,7 @@ lemmadef  = "lemma" NAME [tparams] "(" [params] ")" ":" fbody ;
 
 classdef  = "class" TYPENAME [tparams] ":" NEWLINE INDENT [docstring]
             (field {field} | BOL "pass" NEWLINE) DEDENT ;
-field     = BOL NAME ":" type ["=" expr] NEWLINE ;
+field     = BOL ["pub" | "pkg"] NAME ":" type ["=" expr] NEWLINE ;
 typedef   = "type" TYPENAME [tparams] "=" (variant {"|" variant} | base {"|" base} | "uses" capref {"," capref} | "newtype" "[" type "]") ["where" expr] NEWLINE ;
 variant   = TYPENAME "(" [ifield {"," ifield}] ")" ;
 ifield    = NAME ":" type ["=" expr] ;

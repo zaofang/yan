@@ -1,0 +1,47 @@
+# spec: 17.6
+# rows: R674
+# note: fs.sub and fs.only over fake_fs resolve lexically, deny with `not granted`, nest, and report the resolved path of a failure, on both backends
+# stdout:
+# X
+# X
+# ../b/y.txt: not granted
+# /r/b/y.txt: not granted
+# /r/a/nope.txt: not found
+# d/z.txt
+# ./d,./x.txt
+# Y
+# /r/b/../a/x.txt: not granted
+# Z
+# /r/a/x.txt: not granted
+# /r/a/d/z.txt
+#
+# Y
+# ../a/d/z.txt: not granted
+
+def get(p: str) -> str uses fs:
+    return fs.read(p) else e -> f"{e.path}: {e.reason}"
+
+def names(p: str) -> str uses fs:
+    xs = fs.list_dir(p) else e -> []
+    return ",".join([x.text() for x in xs])
+
+pub def main() uses fs, io:
+    with fs = fake_fs({"/r/a/x.txt": "X", "/r/a/d/z.txt": "Z", "/r/b/y.txt": "Y"}):
+        with fs = fs.sub("/r/a"):
+            io.print(get("x.txt"))
+            io.print(get("d/../x.txt"))
+            io.print(get("../b/y.txt"))
+            io.print(get("/r/b/y.txt"))
+            io.print(get("nope.txt"))
+            io.print(names("d"))
+            io.print(names("."))
+        with fs = fs.only(read=["/r/b", "/r/a/d"]):
+            io.print(get("/r/b/y.txt"))
+            io.print(get("/r/b/../a/x.txt"))
+            io.print(get("/r/a/d/z.txt"))
+            io.print(get("/r/a/x.txt"))
+            io.print(names("/r/a/d"))
+            io.print(names("/r/a"))
+            with fs = fs.sub("/r/b"):
+                io.print(get("y.txt"))
+                io.print(get("../a/d/z.txt"))

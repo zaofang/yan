@@ -15,6 +15,30 @@ pub struct Span {
     pub end_col: u32,
 }
 
+/// The linker moves the spans of an item copied from another module this many lines down, so the
+/// copy is told apart from the module's own items; `Span::unlinked` undoes it.
+pub const PULLED: u32 = 10_000_000;
+
+impl Span {
+    /// Whether the span is in an item copied from another module.
+    pub fn is_pulled(self) -> bool {
+        self.line >= PULLED
+    }
+
+    /// The span in its own module's lines.
+    pub fn unlinked(self) -> Span {
+        if self.is_pulled() {
+            Span {
+                line: self.line - PULLED,
+                end_line: self.end_line.saturating_sub(PULLED),
+                ..self
+            }
+        } else {
+            self
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
@@ -469,6 +493,14 @@ mod selftest {
             end_line: line,
             end_col: col + 1,
         }
+    }
+
+    #[test]
+    fn unlinked_removes_the_linker_offset() {
+        let s = at(PULLED + 20, 3);
+        assert!(s.is_pulled());
+        assert_eq!(s.unlinked(), at(20, 3));
+        assert_eq!(at(20, 3).unlinked(), at(20, 3));
     }
 
     #[test]

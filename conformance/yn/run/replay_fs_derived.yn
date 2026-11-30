@@ -1,0 +1,26 @@
+-- spec: 7.6
+-- rows: R305
+-- note: recorded fs.sub and fs.only replay as the same reads and denials on both backends
+-- stdout:
+-- X not granted X not granted
+-- X not granted X not granted
+
+main() uses io, fs =
+  with fs = fake_fs({"/r/a/x.txt": "X", "/r/b/y.txt": "Y"})
+    r = record()
+    with fs = fs.sub("/r/a")
+      a1 = fs.read("x.txt") else err -> err.reason
+      a2 = fs.read("../b/y.txt") else err -> err.reason
+      with fs = fs.only(read: ["x.txt"])
+        a3 = fs.read("x.txt") else err -> err.reason
+        a4 = fs.read("y.txt") else err -> err.reason
+        io.print("\(a1) \(a2) \(a3) \(a4)")
+    t = trace(r)
+    with fs = replay(t)
+      with fs = fs.sub("/r/a")
+        b1 = fs.read("x.txt") else err -> err.reason
+        b2 = fs.read("../b/y.txt") else err -> err.reason
+        with fs = fs.only(read: ["x.txt"])
+          b3 = fs.read("x.txt") else err -> err.reason
+          b4 = fs.read("y.txt") else err -> err.reason
+          io.print("\(b1) \(b2) \(b3) \(b4)")

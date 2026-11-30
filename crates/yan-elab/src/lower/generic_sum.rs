@@ -69,6 +69,11 @@ impl Lower<'_, '_, '_> {
             }),
             r => r,
         };
-        Ok((r, Ty::Inst(s.to_owned(), targs)))
+        let t = Ty::Inst(s.to_owned(), targs);
+        // A wanted type was checked where it was written.
+        if want != Some(&t) {
+            crate::tybounds::check(self.g, &t, &self.sig.tparams, at, &self.item, self.cx);
+        }
+        Ok((r, t))
     }
 }

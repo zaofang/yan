@@ -1,0 +1,19 @@
+-- spec: 10.4
+-- rows: R1172
+-- note: f in x.(f) must be known at stage 0; a FieldInfo picked at run time is rejected at the site
+-- expect: E291 at 16:3
+
+type Point = { x: int, y: int }
+
+fields(t: Type) -> List[FieldInfo] =
+  match meta.info(t)
+    Record(info:) -> info.fields
+    _ -> []
+
+pick(fs: List[FieldInfo], i: int) -> int =
+  let f = fs[i]
+  let p = Point(x: 1, y: 2)
+  p.(f)
+
+main() uses io =
+  io.print("ok")

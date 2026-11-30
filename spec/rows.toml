@@ -2385,3 +2385,263 @@ sections = "18, 20.3, 25"
 rows = "R1142 to R1147"
 topic = "test isolation: each test file runs in its own process (R1142); env is the empty fake_env (R1143); no real working directory, relative paths stay inside the in-memory file system (R1144); a fake_fs binding is scoped (R1145); capabilities stop at the package ceiling and no binding crosses tests (R1146); a verdict is independent of which other tests ran (R1147) (#1916, #1911)"
 sections = "18.4"
+
+[[entry]]
+rows = "R1148"
+topic = "`@output_only` marks a `@capability` trait none of whose operations returns a value the program reads; `replay(trace, live=[...])` may name a capability only when its trait carries it, std `Log` and `Metrics` carry it, and E316 reads the marker with no list in the checker (RFC 0101 D1)"
+sections = "7.1, 7.6, 10.5"
+
+[[entry]]
+rows = "R1149"
+topic = "an `@output_only` trait with an operation that returns a value or declares `fail`, or `@output_only` on an item that is not a `@capability` trait, is E338 at the declaration (RFC 0101 D2)"
+sections = "10.5, 25"
+
+[[entry]]
+rows = "R1150"
+topic = "`replay(trace, live: [h, ...])` names capability handles in scope; an operation of a named capability runs on its own handler and the trace's entries of that capability are skipped, so the other operations replay in order, on both backends; a text element is E201 (RFC 0102 D1, D2)"
+sections = "7.6, 10.5"
+
+[[entry]]
+rows = "R1151"
+topic = "field modifier: a field of a Yan Agent class or of a Yan declared record may be written `pub` or `pkg` before its name, `pkg` soft as in R1069; a variant field, and in Yan a field of a record type in type position, takes none and writing one is E100 (RFC 0103 D1, stage 1a, #2015)"
+sections = "13.2, 14.1, 15.2, 15.3"
+
+[[entry]]
+rows = "R1152"
+topic = "a field modifier is the `Vis` of the Yan Core field and an unmarked field has none; both canonical forms print it as written and projection between Yan Agent and Yan keeps it in both directions (RFC 0103 D1, stage 1a, #2015)"
+sections = "14.1, 15.3, 16.3"
+
+[[entry]]
+rows = "R1153"
+topic = "`Decl` is opaque, built by `type_item`, `const_item` and `derived_impl`; an impl's bodies come only from a `derived` body, and no value denotes an extern item, export, removal or rewrite (RFC 0104 D3)"
+sections = "10.4, 17.3"
+
+[[entry]]
+rows = "R1154"
+topic = "an attribute application is one stage-0 call on the declaration as written; results are the union over applications, order-independent; no attribute function runs on a generated item; generated items join the declaration's module with its visibility and are checked like written ones (E265, E220 at the application); `info` in the function has its own module's access (RFC 0104 D4)"
+sections = "10.4"
+
+[[entry]]
+rows = "R1155"
+topic = "E266 at the application: an item named as the declaration, a `derived_impl` for a type that is neither the declaration nor one the call reified, a reified type carrying a built-in attribute or an attribute function (RFC 0104 D5)"
+sections = "10.4, 25"
+
+[[entry]]
+rows = "R1156"
+topic = "attribute functions are defined in Yan Core and Yan and applied in every surface; a Yan Agent function marked `@attribute` is E283 (RFC 0104 D6)"
+sections = "10.4, 14, 25"
+
+[[entry]]
+rows = "R1157"
+topic = "`DeclInfo` is `name`, `module` and `subject`; `Subject` is `Type(ty)` for a record, sum, newtype or trait and `Fn(sig)` for a function, reusing `Type` and `FnInfo`; an attribute function applied to any other declaration is E289 (RFC 0104 D1)"
+sections = "10.4, 17.3, 25"
+
+[[entry]]
+rows = "R1158"
+topic = "attribute arguments are the parameters after `DeclInfo`: `@f(args)` calls `f(d, args)` at stage 0, checked as any call, defaults included; a function marked `@attribute` that is not `Fn(DeclInfo, ...) -> List[Decl]` is E288 (RFC 0104 D2)"
+sections = "10.4, 25"
+
+[[entry]]
+rows = "R1159"
+topic = "field visibility: R1069 holds for record fields, a field with no modifier named only in the module that declares its record, `pkg` in its package, `pub` also by dependents, capped by its record's visibility; a read, an assignment or `&`, a literal, an `evolve` update and a pattern each name a field, and naming one that is not visible is E290 (RFC 0103 D1, #2016)"
+sections = "3.5, 25"
+
+[[entry]]
+rows = "R1160"
+topic = "a record literal names every field of its record, a field with a default included, so a module that cannot see one cannot build the record (RFC 0103 D1.1, #2016)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1161"
+topic = "a pattern names the fields it matches, by name or by position; on a record with a field not visible at the site it leaves that field out, with `..` in Yan and by naming the others in Yan Agent, and a pattern that reaches it is E290 (RFC 0103 D1.2, #2016)"
+sections = "3.5, 20.6"
+
+[[entry]]
+rows = "R1162"
+topic = "field access is by module, never by type: an `impl` for `T` written in another module does not name the private fields of `T` (RFC 0103 D1.3, #2016)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1163"
+topic = "a field of a sum variant has the visibility of its sum and takes no modifier in Yan Core either (E100); the `value` of a newtype has the visibility of the newtype; a tuple has no field visibility (RFC 0103 D1.4, #2016)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1164"
+topic = "a record field that is not `pub` is outside the exported API: adding, removing or retyping one is a patch, the first one aside (R1165), and R1134 binds only the `pub` fields of a `pub` record (RFC 0103 D1.5, #2016)"
+sections = "3.5, 20.6"
+
+[[entry]]
+rows = "R1165"
+topic = "adding a field that is not `pub` to a `pub` record all of whose fields were `pub` is major, with or without a default or `@non_exhaustive`: a literal names every field (R1160), so dependents lose the record's literal; later fields that are not `pub` stay a patch (amends RFC 0103 D1.5, lead decision 2026-11-29, #2026)"
+sections = "20.6"
+
+[[entry]]
+rows = "R1166"
+topic = "an application names its attribute function by path: `@f` of the module, `@m.f` of a sibling or dependency module, through `pub use` too, under the visibility rules (E287 at the application); Yan's `attr` takes a path as Yan Agent's `decorator` does (RFC 0104 D6)"
+sections = "10.4, 15.2"
+
+[[entry]]
+rows = "R1167"
+topic = "another module names a generated item through the declaration's module (`m.x`) wherever it could name the declaration; where it could not, the name is E287 (RFC 0104 D4)"
+sections = "10.4"
+
+[[entry]]
+rows = "R1168"
+topic = "the access module of a reflection request is the module whose source holds the `info(...)` call, not the module that applies the stage-0 function or type function; in a `derived` body it is the module of the type carrying `@derive`, and a reified type is declared in the module that holds the reifier call (RFC 0103 D3, #2017)"
+sections = "10.4"
+
+[[entry]]
+rows = "R1169"
+topic = "`info` of a record lists the fields visible from the access module by the field rule of R1159, in declaration order, and never fails on visibility; `RecordInfo.hidden: int` counts the fields left out, and the reifiers ignore it (RFC 0103 D4, #2017)"
+sections = "17.3, 10.4"
+
+[[entry]]
+rows = "R1170"
+topic = "`FieldInfo.vis: Vis` replaces `public: bool`: `Vis` is the `std.meta` sum `Private() | Pkg() | Pub()`, the level the field is declared with, and a reifier declares each field at the level it is given (RFC 0103 D5, #2017)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1171"
+topic = "`x.(f)` is a field place named at stage 0: `f` is a stage-0 `FieldInfo` bound by a `#for` over a `List[FieldInfo]`, elaboration reads only its `name` and rewrites to `x.name` before type and ownership checking; no such field is E203 and a field not visible from the access module is E264, both at `x.(f)` (RFC 0103 D6, #2018)"
+sections = "10.4"
+
+[[entry]]
+rows = "R1172"
+topic = "an `f` in `x.(f)` that is not a `FieldInfo` known at stage 0, or a reflecting `#for` over a sequence that is not a `List[FieldInfo]` known at stage 0, is E291 (RFC 0103 D6, #2018)"
+sections = "10.4, 25"
+
+[[entry]]
+rows = "R1173"
+topic = "`else`, `try` and a `Result` binding on a call that takes a failing closure see the callee's `fail` members then the closure's; a callee without `fail` is fallible at that call (#2064)"
+sections = "4.6"
+
+[[entry]]
+rows = "R1174"
+topic = "the `Subject` of a generic record or sum is `Type(ty)` with `ty` the declaration applied to its own type parameters: `info(ty)` lists them in `params` and field types name them, and `derived_impl(tr, ty)` is the impl `@derive(tr)` gives the declaration (RFC 0104 D1, #2023 item 2)"
+sections = "10.4"
+
+[[entry]]
+rows = "R1175"
+topic = "`Module` is an opaque stage-0 handle to a resolved module, written as a module path where a `Module` is expected, a module alias denoting its target; `info(m: Module) -> ModuleInfo`, so `info` takes a `Type` or a `Module` (RFC 0105 D1, #2035)"
+sections = "17.3, 10.4"
+
+[[entry]]
+rows = "R1176"
+topic = "`ModuleInfo` is `path`, `items: list[DeclInfo]` and `aliases`: the functions, records, sums, newtypes, traits and constants the access module can name, each with `DeclInfo.vis`, a constant as `Subject.Const`; sorted by name, never failing on visibility and with no count of what is left out (RFC 0105 D2, D3, D5, D6, #2035)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1177"
+topic = "an alias is listed in `ModuleInfo.aliases`, not in `items`: `AliasInfo` is `name`, `vis` and `target: Subject`, a type for a type alias, the item's subject for a `pub use` of an item, `Module(m)` for a `pub use` of a module (RFC 0105 D3, #2035)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1178"
+topic = "`TypeInfo` has `Param(info: ParamInfo)`, with `ParamInfo` `name`, `kind: ParamKind` (`Type() | Nat() | Dim()`, `@non_exhaustive`) and `bounds: list[Type]`; `info` of a parameter handle is `Param`, never `Builtin` (RFC 0107 D1, #2023 item 14)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1179"
+topic = "a parameter handle is identified by its declaration and position: the handle in `params` and the one a field's `ty` names are the same, and parameter handles appear only in the reflection of a declaration over its own parameters (RFC 0107 D3, #2023 item 14)"
+sections = "10.4"
+
+[[entry]]
+rows = "R1180"
+topic = "`record_type` and `sum_type` given a `params` list of parameter handles declare a generic type whose fields name its parameters; a `params` that mixes parameter handles with other types or repeats one, or a field naming a parameter handle not in `params`, is E292, and `newtype` stays non-generic (RFC 0107 D4, #2023 item 15)"
+sections = "17.3, 25"
+
+[[entry]]
+rows = "R1181"
+topic = "a trait's `derived` block is a list of method definitions in the form an impl's methods take, and nothing else: `derived { ... }` holding `Fn` items in Yan Core and an indented block of `{attr} fundef` in Yan; a trait has at most one (RFC 0106 D1, #2023 item 3)"
+sections = "3, 10.4, 15"
+
+[[entry]]
+rows = "R1182"
+topic = "each definition of a `derived` block names a method of the trait and has its signature, every method without a default is defined exactly once and a definition of a method with a default replaces it in derived impls; a missing or repeated definition, one that names no method or differs from its signature, and a block on a trait with an associated type are E293 at the trait, derived or not (RFC 0106 D2)"
+sections = "10.4, 25"
+
+[[entry]]
+rows = "R1183"
+topic = "`@derive(Tr)` on `T` and `derived_impl(Tr, T)`, for a trait of any module with a `derived` block, produce the impl of `Tr` for `T`: the block's definitions with `Self` bound to `T` plus the trait's defaults for the methods it leaves out, over the declaration's own type parameters, field requirements checked per instance, and checked like a written impl, a second impl being E220 at the derive (RFC 0106 D3)"
+sections = "10.4, 17.3"
+
+[[entry]]
+rows = "R1184"
+topic = "a `derived` definition may use `info(Self)`, a reflecting `#for`, `x.(f)`, `#if` and `#expr`, evaluated once per deriving type under the stage-0 limits of that type before the impl is checked; an error in the expanded body is reported at the `@derive` argument, or the attribute application for `derived_impl`, with the position in the block as a label, and a field type that does not satisfy the body at the field's type annotation (RFC 0106 D4)"
+sections = "10.4"
+
+[[entry]]
+rows = "R1185"
+topic = "reflection in a `derived` body has the access of the module of the type that carries `@derive`, also through `derived_impl`, and names in the body resolve in the trait's module (RFC 0106 D5)"
+sections = "10.4"
+
+[[entry]]
+rows = "R1186"
+topic = "the std derivable traits keep their toolchain derives, which a later rewrite as `derived` blocks must not change; deriving a trait with no `derived` block, or an auto trait, stays E269; Yan Core and Yan write `derived` blocks and Yan Agent only applies derives (RFC 0106 D6)"
+sections = "10.4"
+
+[[entry]]
+rows = "R1187"
+topic = "`ModuleInfo.items` is the module as checked: written declarations and those its attribute functions add, an added one with the visibility of its declaration; an application whose function reaches `info` of a module that waits for it, its own included, is E294, and no module is listed in part (RFC 0105 D4, #2035)"
+sections = "17.3, 25"
+
+[[entry]]
+rows = "R1188"
+topic = "in Yan Core text an anonymous error union is written after `fail` or as a type argument, as the `E` of `Result[T, E]` and the argument of a generic call (RFC 0108 D2, #2067)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1190"
+topic = "`implements(p, tr)` of `std.meta` is true for a parameter handle `p` exactly when the trait `tr` is one of the bounds `info(p)` lists (RFC 0107 D5, #2023 item 18)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1191"
+topic = "a generic record or sum takes `Nat` value parameters, `n: Nat`, beside its type parameters in any order; an instance gives a `Nat` literal in that position (`Vec[3, i64]`) and instances with different `Nat` arguments are different types (RFC 0107 D2, #2023 item 16)"
+sections = "10.1"
+
+[[entry]]
+rows = "R1192"
+topic = "a `Nat` parameter of a record or sum is an entry of `params` in declaration order, a parameter handle whose `ParamInfo.kind` is `Nat()`, and a declaration with a value parameter is a valid attribute subject (RFC 0107 D2, #2023 item 16)"
+sections = "10.4, 17.3"
+
+[[entry]]
+rows = "R1203"
+topic = "inside an impl, `Self` names the impl's for-type in every position a type name may be written, as an expression too: a constructor `Self(x: 1)`, a variant path `Self.Variant()`, `info(Self)` and `implements(Self, Tr)`, read by the one rule a `derived` definition uses (RFC 0116 D1)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1204"
+topic = "outside a trait and an impl `Self` names nothing and is the ordinary unresolved-name error, never E017 (RFC 0116 D3)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1196"
+topic = "`implements(T, Tr)` of `std.meta` for a non-generic type the module declares is true exactly when an `impl Tr for T` is written; any other type is unsupported at stage 0 (#2023 item 18)"
+sections = "10.4, 17.3"
+
+[[entry]]
+rows = "R1199"
+topic = "a direct call of a closure bound by `let` that fails is a fallible call: `?`, `else`, `else e -> h`, `try` and a `Result` binding apply with the injection and `From` rules of a named `fail`, a bare call is E315; R1173 is the same rule seen from the higher-order call (RFC 0109 D1, D3, #2067 item 3)"
+sections = "4.6, 14.1"
+
+[[entry]]
+rows = "R1200"
+topic = "the failure of a closure value is the `fail` written on the closure, else the members its `?` and `fail` raise, fixed at the closure and never taken from the caller (RFC 0109 D2, #2067 item 1)"
+sections = "4.6"
+
+[[entry]]
+rows = "R1193"
+topic = "two error unions are the same type when they hold the same members in any written order, a duplicate member is dropped, and the canonical form prints the members in one fixed order, by spelling, so that print and parse round-trip (RFC 0108 D1)"
+sections = "14.3"
+
+[[entry]]
+rows = "R1194"
+topic = "`Result[T, A | B]` is accepted wherever `Result[T, E]` is and is the type of the reified call of a function declared `-> T fail A | B`, under the member rules of a `fail` union (RFC 0108 D2)"
+sections = "8, 14.1"
+
+[[entry]]
+rows = "R1195"
+topic = "the error type of `Result` is invariant: a `Result[T, A]` is not a `Result[T, A | B]`, and a value moves to the wider union through `?`, `match` or `else`, never by assignment (RFC 0108 D3)"
+sections = "14.1"

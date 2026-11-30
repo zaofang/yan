@@ -1,0 +1,2 @@
+@attrs.census
+pub type Rect = { pub w: int, pub h: int }

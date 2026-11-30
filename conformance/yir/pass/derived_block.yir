@@ -1,0 +1,31 @@
+-- spec: 3
+-- rows: R1181
+-- note: in Yan Core a trait's `derived` block holds function definitions in the form an impl's methods take, after the signatures; an empty block is allowed by the grammar (RFC 0106 D1)
+
+module conf.derived_block
+
+record Point { x: i64, y: i64 }
+
+trait Sum {
+    fn sum(let self: Self) -> i64
+    fn zero(let self: Self) -> i64 {
+        ret 0
+    }
+    derived {
+        fn sum(let self: Self) -> i64 {
+            ret 0
+        }
+        pub fn zero(let self: Self) -> i64 {
+            ret 1
+        }
+    }
+}
+
+trait Empty {
+    fn none(let self: Self) -> i64
+    derived {}
+}
+
+fn main() -> Unit {
+    ret ()
+}

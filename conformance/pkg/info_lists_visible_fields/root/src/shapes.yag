@@ -1,0 +1,4 @@
+pub class Rect:
+    pub w: int
+    pkg h: int
+    area: int

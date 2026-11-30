@@ -6,8 +6,8 @@ pub type EncodingReason = Utf8() | Hex() | Base64() | Scalar()
 @since("1.0")
 pub class EncodingError:
     """Input a decoder rejected: the byte offset (UTF-8) or char offset (hex, base64) and the kind."""
-    at: int
-    reason: EncodingReason
+    pub at: int
+    pub reason: EncodingReason
 
 @intrinsic
 @since("1.0")

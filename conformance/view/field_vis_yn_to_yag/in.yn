@@ -1,0 +1,3 @@
+type Pos = { pub sym: str, pkg qty: int, note: str }
+
+qty(p: Pos) -> int = p.qty

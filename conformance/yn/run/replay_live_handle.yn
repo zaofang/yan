@@ -1,0 +1,19 @@
+-- spec: 7.6
+-- rows: R1150
+-- note: replay(t, live: [metrics]) skips the trace's metrics entries and runs them live, so the io operations still replay in order
+-- stdout:
+-- a
+-- b
+-- done
+
+main() uses io, metrics =
+  with metrics = discard_metrics()
+    r = record()
+    io.print("a")
+    metrics.counter("hits", 2)
+    io.print("b")
+    t = trace(r)
+    with io = replay(t, live: [metrics])
+      io.print("a")
+      io.print("b")
+    io.print("done")

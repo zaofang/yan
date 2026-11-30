@@ -880,7 +880,9 @@ impl Solver<'_> {
                     }
                 }
             }
-            K::Attr(b, _, _) | K::Try(b) | K::Unary(_, b) | K::Not(b) => self.expr(b, f),
+            K::Attr(b, _, _) | K::Reflect(b, _) | K::Try(b) | K::Unary(_, b) | K::Not(b) => {
+                self.expr(b, f)
+            }
             K::Binary(_, a, b) | K::Compare(_, a, b) => {
                 self.expr(a, f);
                 self.expr(b, f);

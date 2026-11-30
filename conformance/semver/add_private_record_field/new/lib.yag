@@ -1,0 +1,4 @@
+pub class Point:
+    pub x: int
+    cache: str = ""
+    hits: int = 0

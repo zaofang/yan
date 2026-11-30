@@ -45,7 +45,7 @@ impl Lower<'_, '_, '_> {
                 let item = self.item.clone();
                 if matches!(&f.kind, j::ExprKind::Name(n) if n == "compile_error") {
                     // In a type function it is raised when the application reaches it (10.4).
-                    if self.g.fns.get(&item).is_some_and(|s| s.ret == Ty::Type) {
+                    if self.g.stage0_fn(&item) {
                         let arg = Arg::Value(y::Conv::Let, Atom::Lit(Literal::Str(msg), at), at);
                         let c = call("std.meta.compile_error", vec![], vec![arg], at);
                         self.emit(StmtKind::Rhs(Rhs::Call(c)), at);
@@ -405,13 +405,15 @@ impl Lower<'_, '_, '_> {
                         ),
                     );
                 }
-                for (cap, at) in super::replay::live_non_output(h) {
+                for (cap, at) in super::replay::live_non_output(h, |c| {
+                    self.g.is_output_only(&self.sig.cap_trait(c))
+                }) {
                     self.err(
                         "E316",
                         at,
                         format!(
                             "`live:` names `{cap}`, whose operations return values the program \
-                             reads; only `log` and `metrics` may run live under replay"
+                             reads; only `@output_only` capabilities may run live under replay"
                         ),
                     );
                 }
@@ -578,6 +580,23 @@ impl Lower<'_, '_, '_> {
                     (false, Some(b)) => self.stmts(b)?,
                     (false, None) => {}
                 }
+            }
+            K::StageFor { target, iter, body }
+                if self
+                    .cx
+                    .reflected
+                    .contains_key(&(iter.span, self.cx.site.clone())) =>
+            {
+                let mut rounds = Vec::new();
+                for field in self.cx.reflected[&(iter.span, self.cx.site.clone())].clone() {
+                    let start = self.cx.diags.len();
+                    self.reflect.push((target.clone(), field.clone()));
+                    let r = self.stmts(body);
+                    self.reflect.pop();
+                    rounds.push((field.ty_span, start..self.cx.diags.len()));
+                    r?;
+                }
+                crate::derived::at_fields(&rounds, self.cx);
             }
             K::StageFor { target, iter, body } => {
                 let j::ExprKind::List(xs) = &iter.kind else {

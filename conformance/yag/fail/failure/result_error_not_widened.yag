@@ -1,0 +1,22 @@
+# spec: 14.1
+# rows: R1195
+# note: a `Result[int, A]` does not widen to `Result[int, A | B]` by assignment; the annotated reified binding reports a mismatch twice (also for `Result[int, B]`, #2067)
+# expect: E201 at 17:29
+# expect: E201 at 17:29
+
+class A:
+    pass
+
+class B:
+    pass
+
+def f() -> int fail A:
+    fail A()
+
+def main() -> None uses io:
+    r: Result[int, A | B] = f()
+    match r:
+        case Ok(v):
+            print(v)
+        case Err(e):
+            print(1)

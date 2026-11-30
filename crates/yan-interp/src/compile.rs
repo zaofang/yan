@@ -432,6 +432,12 @@ fn instance_key(path: &[String], args: &[TArg]) -> String {
 }
 
 pub(crate) fn compile(m: &Module) -> Program {
+    compile_for(m, None)
+}
+
+/// `compile`, for a stage-0 run of `entry` when there is one: reflection reads the parameters
+/// `entry` is written over.
+pub(crate) fn compile_for(m: &Module, entry: Option<&str>) -> Program {
     let mut g = Globals {
         fns: Map::default(),
         methods: Map::default(),
@@ -444,7 +450,7 @@ pub(crate) fn compile(m: &Module) -> Program {
             .iter()
             .any(|i| matches!(&i.kind, ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) if has_requires(f)) || matches!(&i.kind, ItemKind::Impl(i) if i.fns.iter().any(has_requires)))
             .then(|| yan_core::hash::hash_module(m)),
-        types: Rc::new(crate::meta::Types::of(m)),
+        types: Rc::new(crate::meta::Types::of(m, entry)),
         externs: yan_mir::ffi::collect(m)
             .into_iter()
             .filter_map(|(n, e)| Some((n, Rc::new(e.ok()?))))
@@ -457,9 +463,12 @@ pub(crate) fn compile(m: &Module) -> Program {
             ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => {
                 let id = g.codes.len();
                 g.codes.push(None);
-                g.fns.insert(f.path.join("."), id);
                 if let ItemKind::Inst(i) = &item.kind {
                     g.fns.insert(instance_key(&f.path, &i.args), id);
+                    // An instance beside its own function (4.6) does not take its name.
+                    g.fns.entry(f.path.join(".")).or_insert(id);
+                } else {
+                    g.fns.insert(f.path.join("."), id);
                 }
                 g.pending.push((id, f.path.join("."), f, ih));
             }
@@ -1202,7 +1211,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     .and_then(|[a, b]| Some(vec![self.atom(&a).ok()?, self.atom(&b).ok()?]))
                     .unwrap_or_default();
                 self.code.asserts.push(AssertC {
-                    line: s.span.line,
+                    line: s.span.unlinked().line,
                     sides,
                     vars,
                 });
@@ -1697,6 +1706,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             .fns
             .get(&instance_key(&c.path, &c.targs))
             .or_else(|| self.g.fns.get(&name))
+            .or_else(|| self.g.methods.get(&name))
         {
             Callee::Item(*f)
         } else if let Some(e) = self.g.externs.get(&name) {
@@ -1756,6 +1766,13 @@ impl<'g, 'm> FnC<'g, 'm> {
         let Some(site) = self.site(c, mode) else {
             return;
         };
+        // `const_item[T]` takes `T` as a handle after its written arguments (RFC 0104 D3).
+        if c.path == ["std", "meta", "const_item"]
+            && let [TArg::Type(t)] = c.targs.as_slice()
+        {
+            let h = self.konst(crate::meta::handle(t.clone(), &self.g.types));
+            self.code.sites[site as usize].args.push(ArgC::Val(h));
+        }
         let s = &self.code.sites[site as usize];
         if typed
             && matches!(s.callee, Callee::Native)

@@ -12,8 +12,8 @@ pub trait Cli:
 pub class CliError:
     """`help` is true for `-h` and `--help`, and `message` is then the help text; otherwise it is
     one error line and the usage line. `show` prints `message`."""
-    message: str
-    help: bool
+    pub message: str
+    pub help: bool
 
 @intrinsic
 @since("1.0")

@@ -6,9 +6,9 @@ pub type NetReason = Refused() | AddrInUse() | Closed() | NotGranted() | OsError
 @since("1.0")
 pub class NetError:
     """A connection that could not be made or used; `show` prints `<addr>: <message>`."""
-    addr: str
-    reason: NetReason
-    message: str
+    pub addr: str
+    pub reason: NetReason
+    pub message: str
 
 @capability
 @since("1.0")

@@ -806,6 +806,7 @@ fn st(kind: j::StmtKind, at: Span) -> j::Stmt {
 fn field(name: &str, ty: j::Type, at: Span) -> j::Field {
     j::Field {
         decorators: Vec::new(),
+        vis: j::Vis::Private,
         name: name.to_owned(),
         ty,
         ty_span: at,

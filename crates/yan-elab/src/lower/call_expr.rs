@@ -12,7 +12,19 @@ impl Lower<'_, '_, '_> {
         at: Span,
         want: Option<&Ty>,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
+        self.unhandled();
         let r = self.call_expr_inner(f, args, at, want)?;
+        // A call among the arguments was not handled either.
+        self.unhandled();
+        if let Rhs::Call(c) = &r.0 {
+            self.passes_failing = c.args.iter().find_map(|a| match a {
+                y::Arg::Value(_, Atom::Name(n, _), _) => self.failing.get_mut(n).map(|f| {
+                    f.passed = true;
+                    f.clone()
+                }),
+                _ => None,
+            });
+        }
         // A call that can fail `Cancelled` waits, so it is a blocking operation (R1111).
         let cancelled = Ty::Data("Cancelled".into());
         if match &r.2 {
@@ -23,6 +35,67 @@ impl Lower<'_, '_, '_> {
             self.blocking_seen = true;
         }
         Ok(r)
+    }
+
+    /// The last call lowered took a failing closure and nothing handled it, so the closure's
+    /// failure is this function's: E310 in one without `fail`, at the closure's first raise.
+    pub(super) fn unhandled(&mut self) {
+        if let Some((e, at)) = self.passes_failing.take().and_then(|f| f.raise) {
+            self.raise(&e, at);
+        }
+    }
+
+    /// `e` is raised at `at` in a function without `fail`: the failure of the lambda being
+    /// lowered, or E310.
+    pub(super) fn raise(&mut self, e: &Ty, at: Span) {
+        if let Some(raised) = &mut self.raised {
+            raised.push((e.clone(), at));
+            return;
+        }
+        self.err(
+            "E310",
+            at,
+            format!(
+                "`?` passes a `{e}` failure up, but `{}` cannot fail; \
+                 declare `fail {e}` on it or handle the failure with `else`",
+                self.item
+            ),
+        );
+    }
+
+    /// Reports the closures of a function without `fail` that fail and were passed to no call.
+    pub(super) fn unpassed(&mut self) {
+        self.unhandled();
+        let mut left: Vec<(Ty, Span)> = self
+            .failing
+            .drain()
+            .filter(|(_, f)| !f.passed)
+            .filter_map(|(_, f)| f.raise)
+            .collect();
+        left.sort_by_key(|(_, at)| (at.line, at.col));
+        for (e, at) in left {
+            self.raise(&e, at);
+        }
+    }
+
+    /// The failure `else` or `try` sees on the call just lowered, whose own failure is `fail`:
+    /// a failing closure's failure is the call's too (4.6).
+    pub(super) fn handled_fail(&mut self, fail: Option<Ty>) -> Option<Ty> {
+        let members = |t: &Ty| match t {
+            Ty::Union(ms) => ms.clone(),
+            t => vec![t.clone()],
+        };
+        let Some(f) = self.passes_failing.take() else {
+            return fail;
+        };
+        let own = members(&f.fail);
+        let mut ms =
+            yan_core::failing::call_fail(&fail.as_ref().map(members).unwrap_or_default(), &own);
+        Some(if ms.len() == 1 {
+            ms.remove(0)
+        } else {
+            Ty::Union(ms)
+        })
     }
 
     fn call_expr_inner(

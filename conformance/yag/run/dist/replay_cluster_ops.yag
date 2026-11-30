@@ -1,0 +1,17 @@
+# spec: 7.6, 9.6.1
+# rows: R305
+# note: cluster.nodes and cluster.self_node record under a sim and replay from the trace under another sim; `with cluster = replay(t)` opens a scope with no nodes
+# stdout:
+# 3 3 True
+
+pub def main() -> None uses io, cluster:
+    with cluster = sim(3, 7):
+        r = record()
+        a = len(cluster.nodes())
+        me = cluster.self_node().id.copy()
+        t = trace(r)
+        with cluster = sim(2, 9):
+            with cluster = replay(t):
+                b = len(cluster.nodes())
+                me2 = cluster.self_node().id.copy()
+                io.print(f"{a} {b} {me == me2}")

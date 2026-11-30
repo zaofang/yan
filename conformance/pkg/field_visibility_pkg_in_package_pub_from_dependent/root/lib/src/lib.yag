@@ -1,0 +1,10 @@
+pub class Req:
+    pub n: int
+    pkg retries: int
+    secret: int = 7
+
+pub def req(n: int) -> Req:
+    return Req(n=n, retries=policy.retries())
+
+pub def tries(r: Req) -> int:
+    return policy.tries(r) + r.secret

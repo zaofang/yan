@@ -1,0 +1,51 @@
+-- spec: 3.5
+-- rows: R1188
+-- note: an error union is written as a type argument: the `E` of `Result[T, E]` and the argument of a generic call (#2067 item 2)
+-- stdout:
+
+module conf.union_type_argument
+
+record Bad { code: i64 }
+
+record Worse { code: i64 }
+
+fn pick(let x: i64) -> i64 fail Bad | Worse {
+    let neg: bool = lt_i64(let x, let 0)
+    if neg {
+        let e: Bad = Bad { code: x }
+        fail e
+    }
+    let big: bool = gt_i64(let x, let 100)
+    if big {
+        let e: Worse = Worse { code: x }
+        fail e
+    }
+    ret x
+}
+
+fn seen[T: Type](let e: T) -> i64 {
+    ret 7
+}
+
+fn run(let x: i64) -> i64 {
+    let r: Result[i64, Bad | Worse] = try pick(let x)
+    match r {
+        Ok { value: v } => {
+            ret v
+        }
+        Err { error: e } => {
+            let n: i64 = seen[Bad | Worse](let e)
+            ret n
+        }
+    }
+}
+
+fn main() -> Unit {
+    let a: i64 = run(let 4)
+    assert eq_i64(let a, let 4)
+    let b: i64 = run(let -3)
+    assert eq_i64(let b, let 7)
+    let c: i64 = run(let 200)
+    assert eq_i64(let c, let 7)
+    ret ()
+}

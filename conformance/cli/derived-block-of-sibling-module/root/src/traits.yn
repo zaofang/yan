@@ -1,0 +1,16 @@
+--- A trait other modules derive.
+pkg trait Describe
+  describe(self) -> str
+  derived
+    describe(self) -> str =
+      var out = prefix()
+      #for f in fields(meta.info(Self))
+        out = out + " " + f.name
+      out
+
+prefix() -> str = "fields:"
+
+fields(i: TypeInfo) -> List[FieldInfo] =
+  match i
+    Record(info:) -> info.fields
+    _ -> []

@@ -1,0 +1,30 @@
+pkg type Mine = { pub a: int, pkg b: int }
+
+pkg type Other = { pub a: int }
+
+shape(t: Type, seen: int, hidden: int) -> bool =
+  match meta.info(t)
+    Record(info:) ->
+      assert info.fields.len() == seen
+      assert info.hidden == hidden
+      True
+    _ -> False
+
+wrap(t: Type) -> Type = gen.shadow(t)
+
+pkg type S = gen.shadow(Mine)
+
+pkg type W = wrap(Other)
+
+let from_gen: bool = #gen.shape(S, 3, 0)
+
+let from_here: bool = #shape(S, 2, 1)
+
+let wrapped: bool = #shape(W, 1, 1)
+
+total(s: S) -> int = s.a + s.b
+
+first(w: W) -> int = w.a
+
+pub main() uses io =
+  io.print("\(from_gen) \(from_here) \(wrapped)")
