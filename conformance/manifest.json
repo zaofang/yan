@@ -2113,6 +2113,25 @@
    ]
   },
   {
+   "path": "yag/fail/failure/e315_direct_closure_call.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1199"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E315",
+     "line": 15,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/failure/e315_in_argument.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -8096,6 +8115,22 @@
    "flags": [],
    "expect": [],
    "stdout": "15 1\nTrue True True\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/failure/closure_direct_call.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1199",
+    "R1200"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "4\n-2\nkept 4\nkept bad -2\n7\n-3\n",
    "exit": 0
   },
   {
