@@ -142,3 +142,4 @@ conformance case in the same PR set.
 | [0116](0116-self-as-a-type-expression.md) | `Self` as a type expression | accepted | pending |
 | [0117](0117-stage-for-over-stage0-sequences.md) | `#for` over a stage-0 sequence | accepted | pending |
 | [0118](0118-nat-parameters-in-reflection.md) | `Nat` parameters in reflection and kind mismatches | accepted | pending |
+| [0119](0119-writing-a-moved-out-field.md) | Writing a field back after it was moved out | accepted | pending |
