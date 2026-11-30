@@ -386,7 +386,8 @@ fn item_names(m: &j::Module) -> HashSet<String> {
     out
 }
 
-fn uses(f: &j::FuncDef) -> Vec<String> {
+/// The capabilities a function's `uses` clause names, by alias where it gives one.
+pub fn uses(f: &j::FuncDef) -> Vec<String> {
     match &f.uses {
         Some(j::Uses::Caps(cs)) => cs
             .iter()
@@ -396,7 +397,8 @@ fn uses(f: &j::FuncDef) -> Vec<String> {
     }
 }
 
-fn fails(f: &j::FuncDef) -> Vec<String> {
+/// The types a function's `fail` clause names, as Yan Agent text.
+pub fn fails(f: &j::FuncDef) -> Vec<String> {
     f.ret
         .iter()
         .flat_map(|r| r.fail.iter().map(yan_yag::print_type))

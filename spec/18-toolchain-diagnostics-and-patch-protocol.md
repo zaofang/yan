@@ -117,6 +117,8 @@ kind  = "fix" | "maybe" | "fill"
 
 **Tested and scored catalogue (R299).** Every code has at least one `fail/` conformance test asserting its code, span and quote, and every fix kind it emits has a `patch/` test that applies the fix and checks clean. `yan explain` text and its broken and fixed examples are generated from those tests. Message wording is not normative. The evaluation harness (21.6) reports, per code, the share of diagnostics repaired on the first model attempt and the tokens per repair, and template rewrites are prioritized by those numbers (law 11).
 
+**Internal errors (R1244).** A panic inside the toolchain is caught where a command or a request enters it. The command prints one I002 diagnostic in the requested format, naming the panic, where it happened and the innermost query, with a note giving the path of a record it writes to `.yan/ice/<hash>.json` under the current directory: the toolchain version and hash, the panic, its location and the query stack, never source text; `<hash>` is the first 16 hex digits of the BLAKE3 of the record. It then exits with status 70 (EX_SOFTWARE). The language server and the MCP servers answer the failed request with JSON-RPC error -32603 carrying the I002 line, drop the request, and go on serving.
+
 ### 18.3 Patch protocol
 
 Models and tools change code only through patches. A patch is JSON:
