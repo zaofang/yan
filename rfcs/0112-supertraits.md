@@ -1,6 +1,6 @@
 # 0112: Supertraits
 
-- Status: draft
+- Status: accepted
 - Research: none
 - Rows: filled in when accepted
 
@@ -18,7 +18,7 @@ Options:
 
 Consequence of A: grammar change in both parsers (`crates/yan-yn/grammar/yn.ebnf`, Yan Core `selfhost/s0/core_parse.yn`, `core_print.yn`, `parse_edge/all_forms.yir`), a `TraitInfo` field `supers: list[Type]`, and cycle detection.
 
-- Decision: (lead's answer, date)
+- Decision: option A, accepted by Antonio 2026-11-30 (cmsg_014jqsmRQfVdtFkGwF8cBScEJF9CQSKLxygCmPWEvTAb2K)
 - Row: (R number once accepted)
 
 ## Spec changes

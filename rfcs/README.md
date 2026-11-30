@@ -135,4 +135,4 @@ conformance case in the same PR set.
 | [0109](0109-direct-call-of-fail-closure.md) | A direct call of a failing closure | accepted | pending |
 | [0110](0110-stage0-calls-of-derived-methods.md) | Stage-0 calls of methods from a `derived` block | accepted | pending |
 | [0111](0111-attributes-on-methods.md) | Attributes on a method | accepted | pending |
-| [0112](0112-supertraits.md) | Supertraits | draft | pending |
+| [0112](0112-supertraits.md) | Supertraits | accepted | pending |
