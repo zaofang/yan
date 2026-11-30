@@ -17740,6 +17740,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/builtin_type_impl.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1028"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "int7\nint7\nstr:a\nyes\n1.5f\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/field_modifier.yn",
    "kind": "run",
    "milestone": "M3",
@@ -17753,6 +17768,22 @@
    "flags": [],
    "expect": [],
    "stdout": "ACME 7\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/generic_arg_ctor_binds.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "15"
+   ],
+   "rows": [
+    "R1028"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "tag1\ntag2\nnone\n",
    "exit": 0
   },
   {
@@ -17800,6 +17831,21 @@
    "flags": [],
    "expect": [],
    "stdout": "yes yes no\n3 True False\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/sum_impl_through_bound.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1028"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "dot\nbox3\n",
    "exit": 0
   },
   {
