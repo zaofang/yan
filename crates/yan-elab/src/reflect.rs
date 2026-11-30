@@ -11,7 +11,7 @@ use yan_interp::Stage0;
 
 use crate::lower::{stmt_exprs, sub_blocks, walk};
 use crate::reify::{Run, eval, reachable};
-use crate::{Cx, R};
+use crate::{Cx, R, derived};
 
 /// What a reflecting `#for` knows of the field of one iteration.
 #[derive(Clone, Debug)]
@@ -29,12 +29,16 @@ pub(crate) fn expand(m: &j::Module, cx: &mut Cx) -> R<()> {
             j::ItemKind::Impl(i) => i.fns.iter().collect(),
             _ => continue,
         };
+        cx.site = derived::site(it, cx);
+        let start = cx.diags.len();
         for f in fns {
             if let Some(body) = &f.body {
                 loops(m, it, &body.stmts, cx)?;
             }
         }
+        derived::resite(start, cx);
     }
+    cx.site = None;
     Ok(())
 }
 
@@ -61,7 +65,7 @@ fn loops(m: &j::Module, it: &j::Item, stmts: &[j::Stmt], cx: &mut Cx) -> R<()> {
                     vis: vis.get(i).cloned(),
                 })
                 .collect();
-            cx.reflected.insert(iter.span, fields);
+            cx.reflected.insert((iter.span, cx.site.clone()), fields);
         }
         for b in sub_blocks(s) {
             loops(m, it, b, cx)?;

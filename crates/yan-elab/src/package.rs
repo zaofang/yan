@@ -582,6 +582,7 @@ impl<'a> Linker<'a> {
                         | j::ItemKind::Record(_)
                         | j::ItemKind::Type(_)
                         | j::ItemKind::Const { .. }
+                        | j::ItemKind::Trait(_)
                 ) && it.kind.name() == item
             })
             .cloned()
@@ -670,6 +671,7 @@ impl<'a> Linker<'a> {
                 t.name = q
             }
             j::ItemKind::Const { name, .. } => *name = q,
+            j::ItemKind::Trait(t) => t.name = q,
             _ => {}
         }
         it.vis = j::Vis::Private;
@@ -749,6 +751,12 @@ impl<'a> Linker<'a> {
                         self.locals.clear();
                         self.func(f);
                     }
+                    // A `derived` body is not part of the trait's interface.
+                    for f in t.derived.iter_mut().flatten() {
+                        self.exported = None;
+                        self.locals.clear();
+                        self.func(f);
+                    }
                 }
                 j::ItemKind::Impl(i) => {
                     // A method inherits the visibility of its trait or type (RFC 0084 D3).
@@ -771,6 +779,13 @@ impl<'a> Linker<'a> {
     /// module `m`, and a bare `@f` on a copied item names one of the item's own module. The path
     /// becomes the one qualified name the function is copied in under. Other decorators stay.
     fn decorator(&mut self, d: &mut j::Decorator) {
+        // `@derive(m.Tr)` names a trait of module `m`, whose `derived` block comes with it.
+        if d.path == ["derive"] {
+            for a in d.args.iter_mut().flatten() {
+                self.arg(a);
+            }
+            return;
+        }
         let target = match self.split(&d.path) {
             Some((module, [item])) => Some((module, item.clone())),
             Some(_) => None,

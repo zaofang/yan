@@ -581,8 +581,13 @@ impl Lower<'_, '_, '_> {
                     (false, None) => {}
                 }
             }
-            K::StageFor { target, iter, body } if self.cx.reflected.contains_key(&iter.span) => {
-                for field in self.cx.reflected[&iter.span].clone() {
+            K::StageFor { target, iter, body }
+                if self
+                    .cx
+                    .reflected
+                    .contains_key(&(iter.span, self.cx.site.clone())) =>
+            {
+                for field in self.cx.reflected[&(iter.span, self.cx.site.clone())].clone() {
                     self.reflect.push((target.clone(), field));
                     let r = self.stmts(body);
                     self.reflect.pop();

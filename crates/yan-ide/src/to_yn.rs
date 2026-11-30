@@ -340,7 +340,22 @@ impl Conv {
                             })
                         })
                         .collect::<R<_>>()?,
-                    derived: None,
+                    derived: match &t.derived {
+                        Some(fns) => Some(
+                            fns.iter()
+                                .map(|f| {
+                                    Ok(Item {
+                                        doc: fn_doc(f),
+                                        attrs: Vec::new(),
+                                        vis: h::Vis::Private,
+                                        kind: ItemKind::Fn(self.func(f, FnKind::Plain)?),
+                                        span: NO,
+                                    })
+                                })
+                                .collect::<R<_>>()?,
+                        ),
+                        None => None,
+                    },
                 };
                 self.self_ty = None;
                 ItemKind::Trait(def)

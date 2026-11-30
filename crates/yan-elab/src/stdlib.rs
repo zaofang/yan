@@ -963,6 +963,8 @@ fn std_cx(module: &str) -> Cx<'static> {
         nondet_ops: 0,
         links: Default::default(),
         reflected: Default::default(),
+        derive_sites: Default::default(),
+        site: None,
         std: true,
     }
 }

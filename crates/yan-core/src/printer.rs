@@ -406,8 +406,18 @@ impl Printer {
                 for s in &t.sigs {
                     self.function(s, "fn", &tparams(&s.tparams));
                 }
-                if let Some(d) = &t.derived {
-                    self.block("derived ", d);
+                if let Some(fns) = &t.derived
+                    && fns.is_empty()
+                {
+                    self.line("derived {}");
+                } else if let Some(fns) = &t.derived {
+                    self.line("derived {");
+                    self.indent += 1;
+                    for f in fns {
+                        self.function(f, "fn", &tparams(&f.tparams));
+                    }
+                    self.indent -= 1;
+                    self.line("}");
                 }
                 self.indent -= 1;
                 self.line("}");
