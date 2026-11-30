@@ -1,5 +1,5 @@
 # spec: 6.3
-# rows: R1273
+# rows: R1278
 # note: a top-level Lazy with a pure initializer runs it once, at the first force, from whichever branch comes first (RFC 0139 D2)
 # stdout:
 # 3

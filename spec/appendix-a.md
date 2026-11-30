@@ -593,9 +593,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1263 | in Yan Core a supertrait is the trait at its arguments, `trait Named is Into[Str]`, and `TraitInfo.supers` lists a handle of each supertrait's trait in written order (RFC 0123 D2) | 3.5, 10.2, 17.3 |
 | R1270 | a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0141 D1, #2023 item 24) | 10.1 |
 | R1271 | `info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117) | 17.3 |
-| R1272 | No mutable globals: a top-level `let` whose type reaches a `RawCell` (`Cell`, `Atomic`, `Mutex`, `RwLock`, `Once`, or a record holding one) is E344 in every surface; recorded as a non-goal (RFC 0139 D1, #2206) | 6.3, 26.2 |
-| R1273 | A top-level `let name: Lazy[T] = Lazy(f)`, `f` a function with no parameters, is the one top-level value that is not a stage-0 constant: `f` runs once at the first `force()` from any task, uses no capability but `alloc` (E714), `T` is `Sync` (E344), and the value lives until `main` returns (RFC 0139 D2) | 6.3, 15.2 |
-| R1274 | In Yan Core a top-level `Lazy` is the item `lazy Path: Type = Path`, read by calling it, `Path()`, which returns a `let` view valid for the whole run; allocations reachable from it are not leaks (R1100) (RFC 0139 D3) | 3.5, 6.3, 6.9 |
+| R1277 | No mutable globals: a top-level `let` whose type reaches a `RawCell` (`Cell`, `Atomic`, `Mutex`, `RwLock`, `Once`, or a record holding one) is E344 in every surface; recorded as a non-goal (RFC 0139 D1, #2206) | 6.3, 26.2 |
+| R1278 | A top-level `let name: Lazy[T] = Lazy(f)`, `f` a function with no parameters, is the one top-level value that is not a stage-0 constant: `f` runs once at the first `force()` from any task, uses no capability but `alloc` (E714), `T` is `Sync` (E344), and the value lives until `main` returns (RFC 0139 D2) | 6.3, 15.2 |
+| R1279 | In Yan Core a top-level `Lazy` is the item `lazy Path: Type = Path`, read by calling it, `Path()`, which returns a `let` view valid for the whole run; allocations reachable from it are not leaks (R1100) (RFC 0139 D3) | 3.5, 6.3, 6.9 |
 
 <!-- /rows -->
 

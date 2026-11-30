@@ -144,7 +144,7 @@ conformance case in the same PR set.
 | [0125](0125-scoped-and-checking-attributes-on-a-method.md) | Scoped and checking attributes on a method: `@expect`, `@deny`, `@forbid`, `@constant_time` | accepted | R1249 to R1252 |
 | [0126](0126-traits-with-parameters-and-bounds-with-arguments.md) | Traits with type parameters and bounds with type arguments | accepted | R1245 to R1248 |
 <<<<<<< HEAD
-| [0139](0139-global-state.md) | Global state: no mutable globals, a top-level `Lazy` | accepted | R1272 to R1274 |
+| [0139](0139-global-state.md) | Global state: no mutable globals, a top-level `Lazy` | accepted | R1277 to R1279 |
 =======
 | [0127](0127-dyn-trait-values.md) | `dyn Trait` values: explicit `as dyn` coercion, built-in impl, `take self`, `@no_dyn`, bindings, upcasts | accepted | pending |
 | [0136](0136-scoped-and-checking-attributes-on-a-derived-method.md) | Scoped and checking attributes on a method of a `derived` block | accepted | R1256 to R1259 |
