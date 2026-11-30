@@ -13,9 +13,9 @@ static SURFACE: Surface = Surface {
     cmd: "yag",
     path: "crates/yan-yag/grammar/yag.ebnf",
     ebnf: include_str!("../grammar/yag.ebnf"),
-    notes: "Indentation is unrolled to eight levels. Not expressed: reserved words excluded from\n`name`, comments, and lines broken inside brackets. Soft keywords are ordinary names.",
-    lexical: LEXICAL,
-    lark_lexical: LARK_LEXICAL,
+    notes: include_str!("../grammar/yag.notes.txt"),
+    lexical: concat!("\n", include_str!("../grammar/yag.lexical.gbnf")),
+    lark_lexical: concat!("\n", include_str!("../grammar/yag.lexical.lark")),
     tokens,
 };
 
@@ -203,46 +203,6 @@ pub(crate) fn classify(tok: &Tok, keyword: bool) -> Tk {
     };
     Tk { lit, terms }
 }
-
-const LEXICAL: &str = r#"
-ws ::= " "*
-sp ::= " "+
-nl ::= "\n"
-name ::= [a-z] [a-z0-9]* ("_" [a-z0-9]+)* | "_"
-typename ::= [A-Z] [a-z0-9]* ([A-Z] [a-z0-9]*)*
-digits ::= [0-9] ("_"? [0-9])*
-int ::= "0x" [0-9a-fA-F_]+ | "0o" [0-7_]+ | "0b" [01_]+ | digits
-float ::= digits "." digits? exp? | digits exp | "." digits exp?
-exp ::= [eE] [+-]? digits
-strbody ::= ([^"\\\n] | "\\" [^\n])*
-string ::= "r"? "\"" strbody "\"" | "c\"" strbody "\"" | "r"? "\"\"\"" tqbody "\"\"\""
-tqbody ::= ([^"\\] | "\\" . | "\"" [^"] | "\"\"" [^"])*
-bytes ::= "b\"" strbody "\""
-char ::= "c'" ([^'\\\n] | "\\" [^\n]) "'"
-fbody ::= ([^"\\{}\n] | "\\" [^\n] | "{{" | "}}" | "{" [^{}\n]+ "}")*
-fstring ::= "f\"" fbody "\""
-tstring ::= "t\"" fbody "\""
-"#;
-
-const LARK_LEXICAL: &str = r#"
-ws: /[ ]*/
-sp: /[ ]+/
-nl: "\n"
-name: /[a-z][a-z0-9]*(_[a-z0-9]+)*|_/
-typename: /[A-Z][a-z0-9]*([A-Z][a-z0-9]*)*/
-digits: /[0-9](_?[0-9])*/
-int: /0x[0-9a-fA-F_]+|0o[0-7_]+|0b[01_]+/ | digits
-float: digits "." digits? exp? | digits exp | "." digits exp?
-exp: /[eE][+-]?/ digits
-strbody: /([^"\\\n]|\\[^\n])*/
-string: "r"? "\"" strbody "\"" | "c\"" strbody "\"" | "r"? "\"\"\"" tqbody "\"\"\""
-tqbody: /([^"\\]|\\(?s:.)|"[^"]|""[^"])*/
-bytes: "b\"" strbody "\""
-char: "c'" /[^'\\\n]|\\[^\n]/ "'"
-fbody: /([^"\\{}\n]|\\[^\n]|\{\{|\}\}|\{[^{}\n]+\})*/
-fstring: "f\"" fbody "\""
-tstring: "t\"" fbody "\""
-"#;
 
 #[cfg(test)]
 mod tests {

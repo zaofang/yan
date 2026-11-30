@@ -1,0 +1,2 @@
+Indentation is unrolled to eight levels. Not expressed: reserved words excluded from
+`name`, comments, and lines broken inside brackets. Soft keywords are ordinary names.
