@@ -1,0 +1,6 @@
+pub def main() -> None uses io:
+    match shapes.Wide(w=2, h=3):
+        case shapes.Square(side=n):
+            io.print(str(n))
+        case shapes.Wide(w=a, h=b):
+            io.print(str(a * b + shapes.Id(4).value))

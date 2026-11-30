@@ -117,8 +117,8 @@ dir = "attacks/01-symlink-escape"
 args = ["--backend", "cranelift", "run", "src/main.yag"]
 status = "refused"
 stage = "run"
-exit = 2
-contains = ["not supported yet: call of `std.fs.sub` in native code"]
+exit = 0
+stdout = "not granted\n"
 
 [[attack]]
 id = "10b"
@@ -127,5 +127,5 @@ dir = "attacks/01-symlink-escape"
 args = ["--backend", "machine", "run", "src/main.yag"]
 status = "refused"
 stage = "run"
-exit = 2
-contains = ["not supported yet: call of `std.fs.sub` in native code"]
+exit = 0
+stdout = "not granted\n"

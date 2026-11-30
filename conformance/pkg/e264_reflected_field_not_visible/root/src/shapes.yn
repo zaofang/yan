@@ -1,0 +1,14 @@
+pkg type Rect = { pub w: int, pkg h: int, area: int }
+
+pkg rect(w: int, h: int) -> Rect = Rect(w: w, h: h, area: w * h)
+
+pkg fields(t: Type) -> List[FieldInfo] =
+  match meta.info(t)
+    Record(info:) -> info.fields
+    _ -> []
+
+pkg sum(r: Rect) -> int =
+  var total = 0
+  #for f in fields(Rect)
+    total += r.(f)
+  total

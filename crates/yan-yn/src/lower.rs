@@ -38,8 +38,8 @@ fn unsupported<T>(what: impl Into<String>) -> R<T> {
 const COMPILE_TIME_CAPS: [&str; 5] = ["alloc", "rand", "time", "sched", "fault"];
 
 /// The std capabilities a body can name without declaring them (7.1).
-const CAPS: [&str; 10] = [
-    "io", "net", "fs", "time", "rand", "log", "nondet", "shield", "env", "proc",
+const CAPS: [&str; 11] = [
+    "io", "net", "fs", "time", "rand", "log", "metrics", "nondet", "shield", "env", "proc",
 ];
 
 /// Where a file sits in its package, for `use` (15.2): its directory's module path, for `use .m`,
@@ -116,7 +116,7 @@ pub fn lower_in(
         attrs: m.attrs.iter().map(|a| l.attr(a)).collect::<R<_>>()?,
         doc: None,
         items,
-        reexports: Vec::new(),
+        reexports,
     };
     Ok((module, l.diags))
 }
@@ -416,7 +416,7 @@ impl Lower<'_> {
 
     fn attr(&mut self, a: &Attr) -> R<h::Decorator> {
         Ok(h::Decorator {
-            path: vec![a.name.clone()],
+            path: a.name.split('.').map(str::to_owned).collect(),
             args: if a.args.is_empty() {
                 None
             } else {
@@ -428,6 +428,15 @@ impl Lower<'_> {
     fn item(&mut self, it: &Item) -> R<Option<h::Item>> {
         let decorators = it.attrs.iter().map(|a| self.attr(a)).collect::<R<_>>()?;
         self.doc = self.doc_above(it.span.line);
+        // The item's span starts at its first attribute; these kinds have no name span of
+        // their own, so theirs starts at the declaration.
+        let decl = Span {
+            line: it
+                .attrs
+                .last()
+                .map_or(it.span.line, |a| a.span.end_line + 1),
+            ..it.span
+        };
         let (kind, name_span) = match &it.kind {
             ItemKind::Fn(f) => {
                 let mut def = self.fn_def(&f.sig, Some(&f.body), !it.vis.is_pub())?;
@@ -447,11 +456,11 @@ impl Lower<'_> {
                     ty: self.ty(&c.ty)?,
                     value: self.expr(&c.value)?,
                 },
-                it.span,
+                decl,
             ),
-            ItemKind::Trait(t) => (h::ItemKind::Trait(self.trait_def(t)?), it.span),
-            ItemKind::Impl(i) => (h::ItemKind::Impl(self.impl_def(i)?), it.span),
-            ItemKind::Extern(x) => (h::ItemKind::Extern(self.extern_def(x)?), it.span),
+            ItemKind::Trait(t) => (h::ItemKind::Trait(self.trait_def(t)?), decl),
+            ItemKind::Impl(i) => (h::ItemKind::Impl(self.impl_def(i)?), decl),
+            ItemKind::Extern(x) => (h::ItemKind::Extern(self.extern_def(x)?), decl),
             ItemKind::Use(_) => return Ok(None),
         };
         Ok(Some(h::Item {
@@ -702,6 +711,7 @@ impl Lower<'_> {
     fn field(&mut self, f: &Field) -> R<h::Field> {
         Ok(h::Field {
             decorators: f.attrs.iter().map(|a| self.attr(a)).collect::<R<_>>()?,
+            vis: f.vis,
             name: f.name.clone(),
             ty: self.ty(&f.ty)?,
             ty_span: f.ty.span,
@@ -1816,8 +1826,9 @@ impl Lower<'_> {
                         let mut out = Vec::new();
                         for a in args {
                             if matches!(a, PPat::Rest) {
+                                // A pattern on another module's record names only what it writes.
                                 let Some(fields) = self.ctors.get(&path[path.len() - 1]) else {
-                                    return unsupported("`..` on a constructor declared elsewhere");
+                                    continue;
                                 };
                                 let positional =
                                     args.iter().filter(|a| matches!(a, PPat::Pos(_))).count();
@@ -2153,7 +2164,7 @@ impl Lower<'_> {
                 };
                 K::Attr(b(self.expr(x)?), n.clone(), at)
             }
-            ExprKind::Reflect(..) => return unsupported("reflection"),
+            ExprKind::Reflect(x, f) => K::Reflect(b(self.expr(x)?), f.clone()),
             ExprKind::Block(_) | ExprKind::ParFor { .. } => {
                 return unsupported("block and `par for` values");
             }

@@ -1,0 +1,14 @@
+-- spec: 10.4
+-- rows: R1157
+-- note: an attribute function applied to a constant
+-- expect: E289 at 10:1
+
+@attribute
+tag(d: DeclInfo) -> List[Decl] =
+  [meta.const_item(d.name + "_n", 1)]
+
+@tag
+let limit: int = 3
+
+main() uses io =
+  io.print("")

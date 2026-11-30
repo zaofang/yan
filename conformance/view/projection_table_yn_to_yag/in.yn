@@ -1,0 +1,23 @@
+type Pt = { x: int, y: int }
+
+type Shape = Circle(r: int) | Square(s: int)
+
+bump(var p: List[int]) -> int =
+  p.append(1)
+  p.len()
+
+eat(take p: List[int]) -> int = p.len()
+
+parse(s: str) -> int fail str = s.char_count()
+
+pub main() uses io =
+  var xs = [1, 2]
+  let ys = [3]
+  let n = bump(&xs)
+  let m = eat(ys)
+  loop
+    break
+  io.print("\(n) \(m) \(n)")
+  let t: Pt = Pt(x: 1, y: 2)
+  let g = p -> p.x
+  io.print("\(g(t))")

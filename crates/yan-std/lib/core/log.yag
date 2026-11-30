@@ -6,6 +6,7 @@ its siblings lower to `event`, with each keyword argument a field holding `show(
 pub type Level = DebugLevel() | InfoLevel() | WarnLevel() | ErrorLevel()
 
 @capability
+@output_only
 @since("1.0")
 pub trait Log:
     def event(self: Self, level: Level, msg: str, fields: list[tuple[str, str]]) -> None: ...

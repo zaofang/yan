@@ -3,8 +3,8 @@
 @since("1.0")
 pub class FsError:
     """Why a file operation failed."""
-    path: str
-    reason: str
+    pub path: str
+    pub reason: str
 
 @capability
 @since("1.0")

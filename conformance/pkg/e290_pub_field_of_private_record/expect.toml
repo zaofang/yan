@@ -1,0 +1,6 @@
+spec = "3.5"
+rows = "R1159"
+note = "a field is reachable only where its record is: a pub field of a private record, whose value a pkg function returns, is not named from a sibling module"
+command = ["check"]
+code = "E290"
+at = "src/main.yag:3:20"

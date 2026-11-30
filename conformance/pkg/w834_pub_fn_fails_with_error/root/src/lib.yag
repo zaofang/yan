@@ -1,0 +1,3 @@
+pub def load(path: str) -> int fail Error:
+    """Loads."""
+    return path.char_count()

@@ -31,7 +31,7 @@ thread_local! {
 ///
 /// # Safety
 /// `l` is such a list.
-unsafe fn pairs(l: *const List) -> Vec<(String, String)> {
+pub(crate) unsafe fn pairs(l: *const List) -> Vec<(String, String)> {
     // SAFETY: the caller's contract; each element is two `Str` blocks.
     unsafe { &*l }
         .data

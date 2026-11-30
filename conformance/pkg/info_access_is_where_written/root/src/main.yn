@@ -1,0 +1,16 @@
+pkg type Mine = { pub a: int, pkg b: int, c: int }
+
+check(t: Type, seen: int, hidden: int) -> bool =
+  match meta.info(t)
+    Record(info:) ->
+      assert info.fields.len() == seen
+      assert info.hidden == hidden
+      True
+    _ -> False
+
+let here: bool = #check(shapes.Rect, 2, 1)
+let in_shapes: bool = #shapes.all_seen(shapes.Rect)
+let from_probe: bool = #probe.check(Mine, 2, 1)
+
+pub main() uses io =
+  io.print("\(here) \(in_shapes) \(from_probe)")

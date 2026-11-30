@@ -10,7 +10,7 @@ use crate::ty::Ty;
 use crate::{Cx, Globals, R, ffi, lower, unsupported};
 
 /// std traits with a `derived` body (10.4); `From` derives on sums (R432).
-const DERIVABLE: [&str; 9] = [
+pub(crate) const DERIVABLE: [&str; 9] = [
     "Eq", "Ord", "Hash", "Show", "Default", "Wire", "Num", "From", "Cli",
 ];
 /// Derives whose fields must implement the trait too (E282).
@@ -259,6 +259,9 @@ pub(crate) fn check(
             "wire" => {}
             "deprecated" | "inline" | "limit" | "test_support" => {}
             "capability" if matches!(it.kind, j::ItemKind::Trait(_)) => {}
+            "output_only" => output_only(it, cx),
+            // Read when attribute functions are applied (`attrfn`).
+            "attribute" if matches!(it.kind, j::ItemKind::Func(_)) => {}
             // Read with `@derive(Cli)` (RFC 0019 D14).
             "help" if g.clis.contains_key(&item) => {}
             "help" => cx.err(
@@ -569,8 +572,13 @@ fn reentrant(it: &j::Item, cx: &mut Cx) {
 }
 
 /// Decorators sit on the lines just above their item, one per line.
-fn decorator_span(it: &j::Item, k: usize) -> Span {
-    let line = it.span.line - (it.decorators.len() - k) as u32;
+pub(crate) fn decorator_span(it: &j::Item, k: usize) -> Span {
+    // A Yan item's span starts at its first attribute; a Yan Agent item's at the declaration.
+    let line = if it.span.line < it.name_span.line {
+        it.span.line + k as u32
+    } else {
+        it.name_span.line - (it.decorators.len() - k) as u32
+    };
     Span {
         line,
         col: 1,
@@ -700,6 +708,7 @@ fn fields(g: &Globals, it: &j::Item, item: &str, tr: &str, cx: &mut Cx) {
                 Some(ps) => {
                     let map: Vec<_> = ps.iter().map(|p| (p.clone(), Ty::Int)).collect();
                     probe = crate::Field {
+                        vis: f.vis,
                         name: f.name.clone(),
                         ty: f.ty.subst(&map),
                         ty_span: f.ty_span,
@@ -737,6 +746,7 @@ pub(crate) fn instance(g: &Globals, sum: &str, args: &[Ty], span: Span, cx: &mut
         }
         for (p, t) in ps.iter().zip(args) {
             let f = crate::Field {
+                vis: j::Vis::Private,
                 name: p.clone(),
                 ty: t.clone(),
                 ty_span: span,
@@ -802,5 +812,41 @@ fn has_capability(t: &Ty) -> bool {
         Ty::Dict(k, v) => has_capability(k) || has_capability(v),
         Ty::Tuple(ts) => ts.iter().any(has_capability),
         _ => false,
+    }
+}
+
+/// `@output_only` on a capability trait: no operation returns a value or declares `fail` (RFC 0101 D2).
+fn output_only(it: &j::Item, cx: &mut Cx) {
+    let j::ItemKind::Trait(t) = &it.kind else {
+        return cx.err(
+            "E338",
+            it.span,
+            it.kind.name(),
+            "`@output_only` marks a `@capability` trait".into(),
+        );
+    };
+    if !it.decorators.iter().any(|d| d.path == ["capability"]) {
+        return cx.err(
+            "E338",
+            it.span,
+            &t.name,
+            "`@output_only` marks a `@capability` trait".into(),
+        );
+    }
+    for (_, f) in &t.sigs {
+        let returns = f.ret.as_ref().is_some_and(|r| {
+            !r.fail.is_empty() || r.ty.as_ref().is_some_and(|ty| *ty != j::Type::None)
+        });
+        if returns {
+            cx.err(
+                "E338",
+                f.name_span,
+                &t.name,
+                format!(
+                    "`{}` is in `@output_only` trait `{}` but returns a value or declares `fail`",
+                    f.name, t.name
+                ),
+            );
+        }
     }
 }

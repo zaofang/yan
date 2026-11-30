@@ -1,0 +1,3 @@
+pub class Point:
+    pub x: int
+    cache: int = 0

@@ -1,6 +1,7 @@
 //! `?` (14.1): the failure conversion of a propagated `E`, and `?` on a reified `Result` value.
 
 use super::*;
+use yan_std::registry;
 
 impl Lower<'_, '_, '_> {
     /// The `From` function or `Error` wrapper a propagated `e` goes through to become this
@@ -41,6 +42,14 @@ impl Lower<'_, '_, '_> {
             Some(f) => Some(vec![f.clone()]),
             None => into_error.then(|| vec!["std".into(), "error".into(), "wrap".into()]),
         }
+    }
+
+    /// A capability operation in a function failing `ReplayDiverged` can fail that way under
+    /// `replay` (R305), so it is lowered as a `?` and ownership gives it a drop list.
+    pub(super) fn replay_hook(&self, c: &y::Call) -> bool {
+        self.sig.fail == Some(Ty::Data("ReplayDiverged".into()))
+            && registry::id(&c.path.join("."))
+                .is_some_and(|id| registry::entry(id).effect == registry::Effect::Cap)
     }
 
     /// W863: a std call's declared failure `e` is not all in this function's fail type. The Yan

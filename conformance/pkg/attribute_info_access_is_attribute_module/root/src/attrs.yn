@@ -1,0 +1,12 @@
+--- Checks what `info` of the annotated type lists from this module; adds nothing.
+@attribute
+pkg seen(d: DeclInfo, fields: int, hidden: int) -> List[Decl] =
+  match d.subject
+    Type(ty:) ->
+      match meta.info(ty)
+        Record(info:) ->
+          assert info.fields.len() == fields
+          assert info.hidden == hidden
+          []
+        _ -> []
+    _ -> []

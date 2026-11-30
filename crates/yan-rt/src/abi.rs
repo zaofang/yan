@@ -239,6 +239,7 @@ pub fn panic_message(kind: &str) -> &'static str {
         "shutdown" => "a task outlived the cancel grace of a drained scope",
         "wire" => "a value the Wire codec rejects",
         "forged" => "a capability made from bytes",
+        "diverged" => "a replayed operation differs from its trace",
         _ => "invalid value",
     }
 }
@@ -1458,6 +1459,32 @@ pub extern "C" fn yan_rt_rand_split(h: i64, k: i64) -> i64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_rand_next(h: i64) -> i64 {
     crate::rand::next(h) as i64
+}
+
+/// `next_u64` as a hooked operation (R305): recorded live, or the recorded draw under `replay`.
+/// A divergence is read with `yan_rt_replay_div(4)`; the draw is then 0.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_rand_next_op(h: i64) -> i64 {
+    use crate::replay::{Run, Slot, begin, end, uint_of};
+    match begin(h, "rand", "next_u64", &[]) {
+        Run::Live(digest) => {
+            let x = crate::rand::next(h) as i64;
+            end(
+                h,
+                digest,
+                "rand",
+                "next_u64",
+                "Seeded",
+                Slot::Uint(x as u64),
+            );
+            x
+        }
+        Run::Replayed(true, v) => uint_of(&v).unwrap_or_else(|| {
+            crate::actor::unsupported("replay of a `next_u64` that is not an int")
+        }),
+        Run::Replayed(false, _) => crate::actor::unsupported("replay of a failing `next_u64`"),
+        Run::Diverged => 0,
+    }
 }
 
 #[unsafe(no_mangle)]

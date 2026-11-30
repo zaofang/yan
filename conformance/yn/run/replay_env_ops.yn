@@ -1,0 +1,16 @@
+-- spec: 7.6
+-- rows: R305
+-- note: recorded env.args and env.vars are replayed as the same list and dict on both backends
+-- stdout:
+-- ['x', 'y'] {'A': '1', 'B': '2'}
+
+main() uses io, env =
+  with env = fake_env(args: ["x", "y"], vars: {"B": "2", "A": "1"})
+    r = record()
+    a = env.args()
+    v = env.vars()
+    t = trace(r)
+    with env = replay(t)
+      a2 = env.args()
+      v2 = env.vars()
+      io.print("\(a2) \(v2)")

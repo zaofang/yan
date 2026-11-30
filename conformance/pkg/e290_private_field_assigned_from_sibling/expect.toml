@@ -1,0 +1,6 @@
+spec = "3.5"
+rows = "R1159"
+note = "assignment names a field as a read does: writing a private field of a sibling module's record is E290"
+command = ["check"]
+code = "E290"
+at = "src/main.yag:4:7"

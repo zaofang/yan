@@ -200,6 +200,8 @@ pub(crate) struct State {
     pub(crate) open: Vec<usize>,
     /// The node ids of each `sim` cluster built (RFC 0063 D3).
     pub(crate) sims: Vec<Vec<String>>,
+    /// The seed each of `sims` was built from.
+    pub(crate) sim_seeds: Vec<i64>,
     /// The nodes tasks entered, innermost last, by task path (D1).
     pub(crate) nodes: Vec<(Vec<usize>, usize)>,
     /// The node a `cluster.spawn` placed its start on, when not the caller's (D2).
@@ -236,6 +238,7 @@ impl Default for State {
             sups: vec![Sup::root()],
             open: Vec::new(),
             sims: Vec::new(),
+            sim_seeds: Vec::new(),
             nodes: Vec::new(),
             placed: None,
             faults: Default::default(),

@@ -1,0 +1,8 @@
+# spec: 13.2
+# rows: R1069
+
+pkg def helper(x: int) -> int:
+    return x + 1
+
+pub def main() -> None uses io:
+    io.print(f"{helper(1)}")
