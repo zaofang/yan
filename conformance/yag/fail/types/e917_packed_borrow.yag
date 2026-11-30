@@ -1,0 +1,21 @@
+# spec: 5.2
+# rows: R1209
+# note: packed(1) places len at offset 1, below the alignment an inout uint32 assumes; tag is fine
+# expect: E917 at 20:11
+
+@layout(ordered, packed(1))
+class Wire:
+    tag: uint8
+    len: uint32
+
+def bump(var n: uint32) -> None:
+    n += 1
+
+def bump8(var n: uint8) -> None:
+    n += 1
+
+pub def main() uses io:
+    w = Wire(tag=1, len=2)
+    bump8(&w.tag)
+    bump(&w.len)
+    io.print(str(w.len))

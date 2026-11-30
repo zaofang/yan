@@ -1,0 +1,13 @@
+-- spec: 5.2
+-- rows: R1205
+-- note: the stage-0 query over a Type value applies the same rule as the folded call
+-- expect: E914 at 10:14
+
+type Point = { x: int, y: float }
+
+size(t: Type) -> int = mem.size_of(t)
+
+let d: int = #size(Point)
+
+main() uses io =
+  io.print("\(d)")

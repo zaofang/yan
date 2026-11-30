@@ -45,7 +45,7 @@ fn is_c(g: &Globals, t: &Ty) -> bool {
         Ty::Foreign(..) => true,
         Ty::Fn(_, ps, r) => ps.iter().all(|p| is_c(g, p)) && is_c(g, r),
         Ty::Option(t) => matches!(**t, Ty::Fn(..) | Ty::Foreign("Ptr" | "Owned", _)),
-        Ty::Data(n) => g.layout_c.contains(n),
+        Ty::Data(n) => g.is_layout_c(n),
         _ => false,
     }
 }

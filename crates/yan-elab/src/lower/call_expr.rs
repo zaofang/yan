@@ -672,7 +672,7 @@ impl Lower<'_, '_, '_> {
                         "std.chan.sender.send" | "std.chan.sender.try_send"
                     )
                     && c.targs.iter().any(|t| {
-                        matches!(t, y::TArg::Type(t) if !auto_traits(&|n| self.g.components(n), t).send)
+                        matches!(t, y::TArg::Type(t) if !auto_traits(&|n| self.g.decl(n), t).send)
                     })
                     && let Some(a) = args.first()
                 {

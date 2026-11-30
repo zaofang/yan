@@ -1,0 +1,40 @@
+-- spec: 17.3
+-- rows: R1211 R1205
+-- note: info(T).layout reports a fixed layout with its field offsets, and core.mem answers for a Type value at stage 0
+-- stdout:
+-- 12 4 [0, 4, 8]
+-- 16 8 []
+-- none
+-- 12
+
+@layout(ordered)
+type Header = { tag: u8, len: u32, flags: u16 }
+
+@layout(ordered)
+type Msg = Ping() | Data(n: u64) | Pair(a: u8, b: u8)
+
+type Point = { x: int, y: float }
+
+show(l: Layout?) -> str =
+  match l
+    Some(x) -> "\(x.size) \(x.align) \(x.offsets)"
+    None -> "none"
+
+lay(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) -> show(info.layout)
+    Sum(info:) -> show(info.layout)
+    _ -> "other"
+
+size(t: Type) -> int = mem.size_of(t)
+
+let a: str = #lay(Header)
+let b: str = #lay(Msg)
+let c: str = #lay(Point)
+let d: int = #size(Header)
+
+main() uses io =
+  io.print(a)
+  io.print(b)
+  io.print(c)
+  io.print("\(d)")

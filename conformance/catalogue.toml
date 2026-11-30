@@ -255,6 +255,11 @@ E910 = { section = "12.9", status = "active", meaning = "asm operand type not su
 E911 = { section = "12.9", status = "active", meaning = "asm register or register class invalid for the target" }
 E912 = { section = "3", status = "active", meaning = "unsafe fn named other than as the callee of a call" }
 E913 = { section = "12.2", status = "active", meaning = "library named like a built-in capability" }
+E914 = { section = "5.2", status = "active", meaning = "core.mem layout query of a default-layout type outside an ffi module or std" }
+E915 = { section = "5.2", status = "active", meaning = "core.mem layout query of a capability or dyn type" }
+E916 = { section = "5.2", status = "active", meaning = "field of a fixed layout whose type has default layout or none" }
+E917 = { section = "5.2", status = "active", meaning = "inout argument of a packed field the packing under-aligns" }
+E918 = { section = "5.2", status = "active", meaning = "@layout arguments that name no layout" }
 P001 = { section = "18.3", status = "active", meaning = "base hash mismatch (current text returned)" }
 P002 = { section = "18.3", status = "active", meaning = "edit search text matched zero or many times" }
 P003 = { section = "18.3", status = "active", meaning = "patch introduces errors (under --check)" }

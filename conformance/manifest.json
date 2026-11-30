@@ -6100,6 +6100,25 @@
    ]
   },
   {
+   "path": "yag/fail/types/e203_offset_of_field.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "5.2"
+   ],
+   "rows": [
+    "R1205"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E203",
+     "line": 11,
+     "col": 40
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e210_keyword_required.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -6433,6 +6452,82 @@
    "expect": [
     {
      "code": "E908",
+     "line": 6,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e914_default_layout.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "5.2"
+   ],
+   "rows": [
+    "R1205"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E914",
+     "line": 11,
+     "col": 30
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e916_default_field.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "5.2"
+   ],
+   "rows": [
+    "R1208"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E916",
+     "line": 9,
+     "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e917_packed_borrow.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "5.2"
+   ],
+   "rows": [
+    "R1209"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E917",
+     "line": 20,
+     "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e918_two_bases.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "5.2"
+   ],
+   "rows": [
+    "R1210"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E918",
      "line": 6,
      "col": 1
     }
@@ -11904,6 +11999,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/types/layout_size_of.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "5.2"
+   ],
+   "rows": [
+    "R1205 R1206 R1207"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 4 16 8\n1 4 4 8\n12 4 4 8\n5 1 1\n16 16\n8 8\n16 8\n4 2\n8 4\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/types/nested_optional_get.yag",
    "kind": "run",
    "milestone": "M1",
@@ -15283,6 +15393,25 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e914_type_value.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.2"
+   ],
+   "rows": [
+    "R1205"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E914",
+     "line": 10,
+     "col": 14
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/self_outside_trait_and_impl.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -15851,6 +15980,25 @@
      "code": "E251",
      "line": 5,
      "col": 6
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e915_capability.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.2"
+   ],
+   "rows": [
+    "R1205"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E915",
+     "line": 7,
+     "col": 27
     }
    ]
   },
@@ -16555,6 +16703,21 @@
    "flags": [],
    "expect": [],
    "stdout": "a:pub b:pkg c:private\na2:pub b2:pkg c2:private\n7\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/info_layout_fixed.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1211 R1205"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "12 4 [0, 4, 8]\n16 8 []\nnone\n12\n",
    "exit": 0
   },
   {

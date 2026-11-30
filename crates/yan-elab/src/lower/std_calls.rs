@@ -139,6 +139,11 @@ impl Lower<'_, '_, '_> {
         if module == "bits" {
             return self.bits_call(f, args, at);
         }
+        if module == "mem"
+            && let Some(r) = self.mem_call(f, args, at)?
+        {
+            return Ok(r);
+        }
         let path = format!("std.{module}.{f}");
         if let Some(name) = crate::stdlib::decl(&path).and_then(|d| d.preview.as_ref())
             && !self.cx.previews.contains(name)
