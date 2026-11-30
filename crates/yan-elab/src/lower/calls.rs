@@ -1,7 +1,5 @@
 use super::*;
 
-static EMPTY: Vec<Ty> = Vec::new();
-
 impl Lower<'_, '_, '_> {
     pub(super) fn user_call(
         &mut self,
@@ -158,13 +156,26 @@ impl Lower<'_, '_, '_> {
         let mut f = def.clone();
         f.name = name.clone();
         f.tparams.retain(|t| !matches!(t, j::TParam::Value { .. }));
-        let sig = crate::sig(self.g, &f, self.cx)?;
+        let prev = self.g.nat_binding.replace(match v {
+            Sv::Int(i) if i >= 0 => Some((param.clone(), i.to_string())),
+            _ => None,
+        });
+        let sig = crate::sig(self.g, &f, self.cx);
+        let sig = match sig {
+            Ok(s) => s,
+            Err(e) => {
+                self.g.nat_binding.replace(prev);
+                return Err(e);
+            }
+        };
         self.g
             .instances
             .borrow_mut()
             .insert(name.clone(), sig.clone());
         let start = self.cx.diags.len();
-        let fd = function_body(self.g, &f, &sig, false, vec![(param, v)], self.cx)?;
+        let fd = function_body(self.g, &f, &sig, false, vec![(param, v)], self.cx);
+        self.g.nat_binding.replace(prev);
+        let fd = fd?;
         let site = yan_diag::message(
             "calls.instantiated",
             &[
@@ -412,7 +423,7 @@ impl Lower<'_, '_, '_> {
             };
             for b in bounds.iter().filter(|b| !b.args.is_empty()) {
                 if let Some(given) = self.g.bound_args(&t, &b.tr, &self.sig.tparams) {
-                    for (w, a) in b.args.iter().zip(given) {
+                    for (w, a) in b.args.iter().zip(&given) {
                         w.unify(a, &mut map);
                     }
                 }
@@ -488,18 +499,12 @@ impl Lower<'_, '_, '_> {
             Ty::Dyn(tr, _) => &vec![crate::tybounds::Bound::plain(tr.clone())],
             _ => return self.g.generic_method(t, m),
         };
-        // Supertraits take no arguments yet, so only the bound's own trait has any to bind.
-        let bounds = bounds.iter().flat_map(|b| {
-            let supers = self.g.with_supers(&b.tr);
-            supers
-                .into_iter()
-                .zip(std::iter::once(&b.args).chain(std::iter::repeat(&EMPTY)))
-        });
-        bounds.into_iter().find_map(|(b, args)| {
-            let (_, s) = self.g.traits.get(&b)?.iter().find(|(n, _)| n == m)?;
+        let mut bounds = bounds.iter().flat_map(|b| self.g.with_supers(b, t));
+        bounds.find_map(|b| {
+            let (_, s) = self.g.traits.get(&b.tr)?.iter().find(|(n, _)| n == m)?;
             let mut map = vec![("Self".to_owned(), t.clone())];
-            let ps = self.g.trait_params.get(&b).into_iter().flatten();
-            map.extend(ps.cloned().zip(args.iter().cloned()));
+            let ps = self.g.trait_params.get(&b.tr).into_iter().flatten();
+            map.extend(ps.cloned().zip(b.args.iter().cloned()));
             let mut s = s.clone();
             for q in &mut s.params {
                 q.ty = q.ty.subst(&map);

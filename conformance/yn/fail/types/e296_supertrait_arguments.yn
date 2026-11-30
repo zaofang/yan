@@ -1,0 +1,40 @@
+-- spec: 10.2, 25
+-- rows: R1262
+-- note: an impl of a trait for a type with no impl of a supertrait at the arguments the trait lists it at is E296, naming the supertrait at those arguments after substituting the impl's own; a bound on the trait does not satisfy a bound on the supertrait at other arguments, E221 (RFC 0123 D2)
+-- expect: E296 at 26:1
+-- expect: E296 at 29:1
+-- expect: E296 at 32:1
+-- expect: E221 at 37:36
+
+trait Into[A]
+  into(self) -> A
+
+trait Named: Into[str]
+  tag(self) -> str
+
+trait Conv[A]: Into[A]
+  twice(self) -> A
+
+trait Same: Into[Self]
+  mark(self) -> int
+
+type P = { v: int }
+
+impl Into[int] for P
+  into(self) -> int = self.v
+
+impl Named for P
+  tag(self) -> str = "named"
+
+impl Conv[str] for P
+  twice(self) -> str = "x"
+
+impl Same for P
+  mark(self) -> int = 2
+
+num[T: Into[int]](x: T) -> int = x.into()
+
+wrong[T: Named](x: T) -> int = num(x)
+
+main() uses io =
+  io.print("\(wrong(P(v: 1)))")

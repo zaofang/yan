@@ -873,21 +873,19 @@ fn field(f: &y::Field) -> R<Field> {
     })
 }
 
+fn bound(b: &y::Named) -> R<Bound> {
+    Ok(Bound::Path {
+        path: b.path.clone(),
+        args: bound_args(&b.args)?,
+    })
+}
+
 fn tparams(ps: &[y::TParam]) -> R<Vec<TParam>> {
     ps.iter()
         .map(|p| {
             Ok(TParam::Type {
                 name: p.name.clone(),
-                bounds: p
-                    .bounds
-                    .iter()
-                    .map(|b| {
-                        Ok(Bound::Path {
-                            path: b.path.clone(),
-                            args: bound_args(&b.args)?,
-                        })
-                    })
-                    .collect::<R<_>>()?,
+                bounds: p.bounds.iter().map(bound).collect::<R<_>>()?,
             })
         })
         .collect()

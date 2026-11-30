@@ -46,6 +46,8 @@ abbrev Env := Std.HashMap String Value
 structure St where
   env : Env := {}
   out : Array String := #[]
+  /-- the next frame number; only `YanCore.Ref` uses it -/
+  next : Nat := 0
 
 /-- The result of running an action from a state. -/
 inductive Res (α : Type) where
@@ -307,16 +309,24 @@ def retValue : Option Sig → Value
   | some (.ret v) => v
   | _ => .unit
 
-/-- Leave a function whose body ended with `s` (not `ret`, `become` or out of fuel). A failure
-carries the final values of the `inout` parameters so the caller can write them back. Any other
-signal leaves at once: a panic raised in a callee's frame must not read this frame's variables. -/
-def abort (f : Fn) (saved : Env) (s : Sig) : M (Value × List (Option Value)) := do
+/-- How a signal leaves the function it was raised in. A `break`, `continue`, jump, `ret` or
+`become` belongs to the function, so one that leaves it is an error, not a signal for the
+caller. -/
+def Sig.escape : Sig → Sig
+  | .brk _ | .cont _ | .jump .. | .ret _ | .become .. => .unsupported "a signal escaped its function"
+  | s => s
+
+/-- Leave a function whose body or contract clause ended with `s` (not `ret`, `become` or out of
+fuel). A failure carries the final values of the `inout` parameters so the caller can write them
+back. Any other signal leaves at once: a panic raised in a callee's frame must not read this
+frame's variables. -/
+def abort {α} (f : Fn) (saved : Env) (s : Sig) : M α := do
   match s with
   | .fail v =>
     let outs ← inoutVals f
     restoreEnv saved
     throw (.fail (.data "__fail" [("value", v), ("outs", .tuple (outs.map (·.getD .unit)))]))
-  | s => restoreEnv saved; throw s
+  | s => restoreEnv saved; throw s.escape
 
 /-- Return from a function after its `ensures` clauses held. -/
 def leave (f : Fn) (saved : Env) (v : Value) : M (Value × List (Option Value)) := do
@@ -382,7 +392,7 @@ def invokeLoop : Nat → Prog → Env → Fn → List Value → M (Value × List
   | n+1, p, saved, f, args => do
     restoreEnv {}
     bindAll (f.params.map (·.name) |>.zip args)
-    checkAll n p f.requires
+    tryCatch (checkAll n p f.requires) (abort f saved)
     let sig ← tryCatch (do execBlock n p f.body; pure none) fun s => pure (some s)
     -- `afterBody`, inlined so that `become` is a self tail call, which compiles to a loop.
     match sig with
@@ -393,7 +403,7 @@ def invokeLoop : Nat → Prog → Env → Fn → List Value → M (Value × List
       | none => do restoreEnv saved; unsupported s!"become to `{g}`"
     | some (.ret _) | none => do
       setVar "out" (retValue sig)
-      checkAll n p f.ensures
+      tryCatch (checkAll n p f.ensures) (abort f saved)
       leave f saved (retValue sig)
     | some s => abort f saved s
 
@@ -508,7 +518,7 @@ def afterBody (n : Nat) (p : Prog) (saved : Env) (f : Fn) (sig : Option Sig) :
     | none => do restoreEnv saved; unsupported s!"become to `{g}`"
   | some (.ret _) | none => do
     setVar "out" (retValue sig)
-    checkAll n p f.ensures
+    tryCatch (checkAll n p f.ensures) (abort f saved)
     leave f saved (retValue sig)
   | some s => abort f saved s
 

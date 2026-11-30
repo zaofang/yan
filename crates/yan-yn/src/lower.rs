@@ -637,7 +637,7 @@ impl Lower<'_> {
         Ok(h::Trait {
             name: t.name.clone(),
             tparams: self.tparams(&t.tparams)?,
-            supers: t.supers.clone(),
+            supers: t.supers.iter().map(|b| self.bound(b)).collect::<R<_>>()?,
             doc,
             assoc: t.assoc.clone(),
             sigs,
@@ -754,24 +754,23 @@ impl Lower<'_> {
         })
     }
 
+    fn bound(&mut self, b: &Bound) -> R<h::Bound> {
+        Ok(match b {
+            Bound::Nat => h::Bound::Nat,
+            Bound::Trait { path, args } => h::Bound::Path {
+                path: path.clone(),
+                args: args.iter().map(|t| self.ty(t)).collect::<R<_>>()?,
+            },
+        })
+    }
+
     fn tparams(&mut self, ts: &[TParam]) -> R<Vec<h::TParam>> {
         ts.iter()
             .map(|t| {
                 Ok(match t {
                     TParam::Type { name, bounds } => h::TParam::Type {
                         name: name.clone(),
-                        bounds: bounds
-                            .iter()
-                            .map(|b| {
-                                Ok(match b {
-                                    Bound::Nat => h::Bound::Nat,
-                                    Bound::Trait { path, args } => h::Bound::Path {
-                                        path: path.clone(),
-                                        args: args.iter().map(|t| self.ty(t)).collect::<R<_>>()?,
-                                    },
-                                })
-                            })
-                            .collect::<R<_>>()?,
+                        bounds: bounds.iter().map(|b| self.bound(b)).collect::<R<_>>()?,
                     },
                     TParam::Value { name, ty } => h::TParam::Value {
                         name: name.clone(),
