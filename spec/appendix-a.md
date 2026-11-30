@@ -587,9 +587,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1247 | a type parameter that only a bound's arguments name is the argument at which the type given for the bounded parameter implements the trait, when exactly one impl or one bound says so (RFC 0126 D3) | 10.2 |
 | R1248 | in Yan Core a bound of a type parameter is the trait at its arguments, `T: Type is Into[str]`, as an impl's trait is (RFC 0126 D4) | 3.5, 10.2 |
 | R1253 | an extern block's link name is a bare library name (ASCII letters, digits, `_`, `-`, `.`, `+`, not starting with `.`); any other, a path among them, is E919, and no backend hands a path to the loader (#1391) | 12.1, 25 |
-| R1262 | `@errno(v)`, `@errno(null)` and bare `@errno` on an extern function: the wrapper reads `errno` right after the call and the item fails with `SysError`; a condition that does not fit the result, no result, or two markers is E920 (RFC 0135 D1, D6) | 12.1, 25 |
-| R1263 | `@last_error` reads `GetLastError` with the forms of `@errno`; off Windows it is E920 (RFC 0135 D2) | 12.1, 25 |
-| R1264 | `core.ffi.SysError { code: i32 }` with `Eq`, `Hash`, `Show` and `Wire`, shown as `os error <code>` (RFC 0135 D3) | 12.1, 17 |
+| R1264 | `@errno(v)`, `@errno(null)` and bare `@errno` on an extern function: the wrapper reads `errno` right after the call and the item fails with `SysError`; a condition that does not fit the result, no result, or two markers is E920 (RFC 0135 D1, D6) | 12.1, 25 |
+| R1265 | `@last_error` reads `GetLastError` with the forms of `@errno`; off Windows it is E920 (RFC 0135 D2) | 12.1, 25 |
+| R1266 | `core.ffi.SysError { code: i32 }` with `Eq`, `Hash`, `Show` and `Wire`, shown as `os error <code>` (RFC 0135 D3) | 12.1, 17 |
 
 <!-- /rows -->
 
