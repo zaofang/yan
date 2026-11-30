@@ -20,7 +20,11 @@ implement, on all three surfaces, the interpreter and native.
 ### D1: explicit coercion, spelled `as dyn Trait`
 
 A value becomes a `dyn Trait` only by an explicit coercion. In Yan and Yan Agent it is the cast
-`e as dyn Trait[args]`; Yan Agent gains `dyn` as a soft keyword in type position, with the type
+`e as dyn Trait[args]`. Yan already has the cast (`cast = postfix {"as" base}`, 15.2). Yan Agent
+has no cast expression (13.2 uses `as` only in imports, `with` and patterns), so it gains one
+narrow production, `postfix "as" "dyn" path ["[" ... "]"]`, with the precedence of Yan's cast;
+`as` in an expression must be followed by `dyn` and a name, so `with e as NAME` and `pat as NAME`
+keep their meaning. Yan Agent also gains `dyn` as a soft keyword in type position, with the type
 `dyn Trait[args]` spelled as in Yan. In Yan Core it is a right-hand side of its own,
 `"dyn" ("move" | "copy") Place`, legal only where the target type is known from the `let`, `var`
 or assignment it appears in:
@@ -38,8 +42,10 @@ Options weighed: implicit coercion at an expected type (Rust's unsizing, Go's in
 assignment, Swift's `any P`, SE-0335, which made the existential type explicit but kept the
 conversion implicit), and an explicit form. Design law 5 ("nothing implicit at run time") and
 R1004 ("a coercion ... is explicit") rule out the implicit forms, since the coercion allocates. The
-cast reuses the existing `as` production of both surfaces (15.2, 13.2) and reads as a conversion; a
-Core keyword form keeps Core free of a pseudo-intrinsic taking a trait, which `TArg` cannot express.
+cast reuses Yan's `as` production (15.2) and reads as a conversion. For Yan Agent, Python's own
+spelling, `typing.cast(T, x)`, is a no-op at run time and would hide an allocation, so Yan Agent
+takes Yan's spelling, limited to `dyn` targets, rather than a general cast. A Core keyword form keeps
+Core free of a pseudo-intrinsic taking a trait, which `TArg` cannot express.
 
 - Decision: accepted as recommended, 2026-11-30, under Antonio's standing instruction of
   2026-11-30 to accept the most correct long-term option.
@@ -152,7 +158,7 @@ its drop order are the same on every backend; the differential run covers `dyn` 
   Self: Sized` by `@no_dyn` and states associated-type bindings (D4, D5); the method-attribute list
   gains `@no_dyn`.
 - 13.2 (Yan Agent grammar): `dyn` soft keyword; `base` gains `"dyn" path ["[" ... "]"]` with
-  bindings (D1, D5).
+  bindings, and a cast production `postfix "as" "dyn" path ["[" ... "]"]` (D1, D5).
 - 15.2 (Yan grammar): `nbase`'s `dyn` form gains bindings (D5).
 - 10.2: the interpreter and native agree on `dyn` dispatch and drop (D8).
 - 25: the new E code of D4; E201, E221, E333 and E262 gain the uses above.
