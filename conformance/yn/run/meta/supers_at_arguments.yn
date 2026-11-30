@@ -6,7 +6,7 @@
 
 @attribute
 listed(d: DeclInfo) -> List[Decl] =
-  [meta.const_item("supers_of_" + d.name.lower(), "\(supers(Named)) | \(supers(Conv)) | \(supers(Into))")]
+  [meta.const_item("supers_of", "\(supers(Named)) | \(supers(Conv)) | \(supers(Into))")]
 
 supers(t: Type) -> str =
   match meta.info(t)
@@ -40,4 +40,4 @@ trait Conv[A]: Into[A]
 type P = { v: int }
 
 main() uses io =
-  io.print(supers_of_p)
+  io.print(supers_of)
