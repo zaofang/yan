@@ -14680,6 +14680,25 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/derived_block_limit_exceeded.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1184"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E261",
+     "line": 24,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/derived_body_error_at_derive.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14694,12 +14713,17 @@
    "expect": [
     {
      "code": "E201",
-     "line": 24,
-     "col": 13
+     "line": 26,
+     "col": 31
+    },
+    {
+     "code": "E201",
+     "line": 26,
+     "col": 42
     },
     {
      "code": "E220",
-     "line": 27,
+     "line": 28,
      "col": 9
     }
    ]
@@ -16364,6 +16388,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/derived_block_limit.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1184"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/implements_param.yn",
    "kind": "run",
    "milestone": "M3",
@@ -17948,6 +17987,21 @@
    ],
    "rows": [
     "R1173"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/union_type_argument.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1188"
    ],
    "flags": [],
    "expect": [],
@@ -23138,6 +23192,32 @@
      "R1185"
     ],
     "note": "a type derives a trait of a sibling module through its `derived` block: info(Self) in the block lists the private field of the deriving type, which the trait's module could not name, and `prefix` in the block is the function of the trait's module, not the one the deriving module declares (RFC 0106 D3, D5)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ]
+   }
+  },
+  {
+   "path": "cli/derived-written-impl-of-sibling-trait",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1183"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": [
+     "R1183"
+    ],
+    "note": "a written `impl traits.Describe for Mine` names a trait of a sibling module and links as a derive of that trait does (#2102 item 12)",
     "commands": [
      [
       "run",
