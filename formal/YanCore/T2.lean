@@ -2085,4 +2085,150 @@ theorem sim_runJp_jump (h1 : jps.lookup k = some (ps, body))
   obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t io hp hr1 hj
   exact ⟨r', .jump (by rw [lookup_jpsRen, h1]; rfl) h2 h3, hs.mono (hm.trans hm1), hb⟩
 
+theorem sim_execStmt_let (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
+    MStmt p st (.let_ m pat t r) (r1.andThen (letTail p pat)) := fun ρ G io hp h hc => by
+  obtain ⟨r', h1, hs, hn⟩ := ih ρ G hp h hc
+  exact ⟨_, .let_ h1, hs.andThen fun a _ _ hr _ => letTail_sim hp hr pat a,
+    BecOk.of_err (hn.andThen fun a s => letTail_noBec pat a s)⟩
+
+theorem sim_execStmt_assign (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
+    MStmt p st (.assign pl r) (r1.andThen (assignTail pl)) := fun ρ G io hp h hc => by
+  obtain ⟨r', h1, hs, hn⟩ := ih ρ G hp h hc
+  exact ⟨_, .assign h1, hs.andThen fun a _ _ hr _ => assignTail_sim hp hr pl a,
+    BecOk.of_err (hn.andThen fun a s => assignTail_noBec pl a s)⟩
+
+theorem sim_execStmt_assert (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
+    MStmt p st (.assert r) (r1.andThen assertTail) := fun ρ G io hp h hc => by
+  obtain ⟨r', h1, hs, hn⟩ := ih ρ G hp h hc
+  exact ⟨_, .assert h1, hs.andThen fun a _ _ hr _ => assertTail_sim hr a,
+    BecOk.of_err (hn.andThen fun a s => assertTail_noBec a s)⟩
+
+theorem sim_execStmt_rhs (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
+    MStmt p st (.rhs r) (r1.andThen fun _ => pure ()) := fun ρ G io hp h hc => by
+  obtain ⟨r', h1, hs, hn⟩ := ih ρ G hp h hc
+  exact ⟨_, .rhs h1, hs.andThen fun _ _ _ hr _ => Sim.ok hr Mono.refl,
+    BecOk.of_err (hn.andThen fun _ _ => noBec_ok)⟩
+
+theorem cond_ro (hp : Good p) (h : Rel p ρ st G) (c : Atom) :
+    RO ((atomValue p c >>= asBool) st) ((atomValue p (Atom.ren p ρ c) >>= asBool) G) st G :=
+  RO.bind (atomValue_ren hp h c) fun v => asBool_ro v
+
+theorem sim_execStmt_ifErr (h1 : (atomValue p c >>= asBool) st = .err e s) :
+    MStmt p st (.if_ c t el) (.err e s) := fun ρ G io hp h _ => by
+  rcases cond_ro hp h c with ⟨v, e1, -⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h1
+  · cases h1
+  · cases h1
+    exact ⟨_, .ifErr e2, Sim.weakErr rfl ⟨w', rfl⟩ h.out, BecOk.of_err fun _ _ _ e => by cases e⟩
+
+theorem sim_execStmt_ifTrue (h1 : (atomValue p c >>= asBool) st = .ok true s)
+    (_ : YanCore.ExecBlock p s t r) (ih : MBlock p s t r) :
+    MStmt p st (.if_ c t el) r := fun ρ G io hp h hc => by
+  simp only [Stmt.clean, Bool.and_eq_true] at hc
+  rcases cond_ro hp h c with ⟨v, e1, e2⟩ | ⟨w, w', e1, -⟩ <;> rw [e1] at h1
+  · cases h1
+    obtain ⟨r', h2, hs, hb⟩ := ih ρ G io hp h hc.1
+    exact ⟨r', .ifTrue e2 h2, hs, hb⟩
+  · cases h1
+
+theorem sim_execStmt_ifFalse (h1 : (atomValue p c >>= asBool) st = .ok false s)
+    (_ : YanCore.ExecBlock p s el r) (ih : MBlock p s el r) :
+    MStmt p st (.if_ c t el) r := fun ρ G io hp h hc => by
+  simp only [Stmt.clean, Bool.and_eq_true] at hc
+  rcases cond_ro hp h c with ⟨v, e1, e2⟩ | ⟨w, w', e1, -⟩ <;> rw [e1] at h1
+  · cases h1
+    obtain ⟨r', h2, hs, hb⟩ := ih ρ G io hp h hc.2
+    exact ⟨r', .ifFalse e2 h2, hs, hb⟩
+  · cases h1
+
+theorem sim_execStmt_matchErr (h1 : atomValue p a st = .err e s) :
+    MStmt p st (.match_ a arms) (.err e s) := fun ρ G io hp h _ => by
+  rcases atomValue_ren hp h a with ⟨v, e1, -⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h1
+  · cases h1
+  · cases h1
+    exact ⟨_, .matchErr e2, Sim.weakErr rfl ⟨w', rfl⟩ h.out, BecOk.of_err fun _ _ _ e => by cases e⟩
+
+theorem sim_execStmt_matchArm (h1 : atomValue p a st = .ok v s) (h2 : selectArm p arms v = some (bs, b))
+    (_ : YanCore.ExecBlock p (bindSt bs s) b r) (ih : MBlock p (bindSt bs s) b r) :
+    MStmt p st (.match_ a arms) r := fun ρ G io hp h hc => by
+  rcases atomValue_ren hp h a with ⟨v', e1, e2⟩ | ⟨w, w', e1, -⟩ <;> rw [e1] at h1
+  · cases h1
+    obtain ⟨hcb, q, hq⟩ := selectArm_mem h2 hc
+    have hb := matchPat_nonul q v bs hq
+    obtain ⟨r', h3, hs, hbo⟩ := ih ρ _ io hp (h.bindEnv hp bs hb) hcb
+    refine ⟨r', .matchArm e2 ?_ h3, hs.mono (Mono.bindEnv bs h.inv hb), hbo⟩
+    rw [selectArm_ren (fun x hx => h.inv.nnul hp hx), h2]; rfl
+  · cases h1
+
+theorem sim_execStmt_matchNone (h1 : atomValue p a st = .ok v s) (h2 : selectArm p arms v = none) :
+    MStmt p st (.match_ a arms) (.err (.panic "unreachable") s) := fun ρ G io hp h _ => by
+  rcases atomValue_ren hp h a with ⟨v', e1, e2⟩ | ⟨w, w', e1, -⟩ <;> rw [e1] at h1
+  · cases h1
+    refine ⟨_, .matchNone e2 ?_, Sim.panic h.out, BecOk.of_err fun _ _ _ e => by cases e⟩
+    rw [selectArm_ren (fun x hx => h.inv.nnul hp hx), h2]; rfl
+  · cases h1
+
+theorem sim_execStmt_loop (_ : YanCore.LoopIter p st l body r) (ih : MLoop p st l body r) :
+    MStmt p st (.loop l body) r := fun ρ G io hp h hc => by
+  obtain ⟨r', h1, hs, hb⟩ := ih ρ G io hp h hc
+  exact ⟨r', .loop h1, hs, hb⟩
+
+theorem sim_execStmt_par (_ : YanCore.ExecPar p st bs r) (ih : MPar p st bs r) :
+    MStmt p st (.par bs) r := fun ρ G io hp h hc => by
+  obtain ⟨r', h1, hs, hb⟩ := ih ρ G io hp h hc
+  exact ⟨r', .par h1, hs, hb⟩
+
+theorem sim_execStmt_simple (hc : s.compound = false) : MStmt p st s (simpleStmt p s st) :=
+  fun ρ G io hp h hcl =>
+    ⟨_, .simple ((compound_ren s).trans hc), simpleStmt_sim hp h s hc, simpleStmt_bec s hcl⟩
+
+theorem BecOk.cast {α β} {e : Sig} {s : St} (h : BecOk p io (.err e s : Res α)) :
+    BecOk p io (.err e s : Res β) := fun g gargs t e' => h g gargs t (by cases e'; rfl)
+
+theorem sim_loopIter_again (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l r1 = .ok true s)
+    (_ : YanCore.LoopIter p s l body r) (ih1 : MBlock p st body r1) (ih2 : MLoop p s l body r) :
+    MLoop p st l body r := fun ρ G io hp h hc => by
+  obtain ⟨r1', h1, hs1, -⟩ := ih1 ρ G io hp h hc
+  have hl := loopStep_sim hs1 l
+  rw [h2] at hl
+  obtain ⟨t, e, hr, hm⟩ := hl.okInv
+  obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t io hp hr hc
+  exact ⟨r', .again h1 e h3, hs.mono hm, hb⟩
+
+theorem sim_loopIter_exit (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l r1 = .ok false s)
+    (ih1 : MBlock p st body r1) : MLoop p st l body (.ok () s) := fun ρ G io hp h hc => by
+  obtain ⟨r1', h1, hs1, -⟩ := ih1 ρ G io hp h hc
+  have hl := loopStep_sim hs1 l
+  rw [h2] at hl
+  obtain ⟨t, e, hr, hm⟩ := hl.okInv
+  exact ⟨_, .exit h1 e, Sim.ok hr hm, BecOk.of_err fun _ _ _ e => by cases e⟩
+
+theorem sim_loopIter_err (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l r1 = .err e s)
+    (ih1 : MBlock p st body r1) : MLoop p st l body (.err e s) := fun ρ G io hp h hc => by
+  obtain ⟨r1', h1, hs1, hb1⟩ := ih1 ρ G io hp h hc
+  have hl := loopStep_sim hs1 l
+  have hb := loopStep_bec hb1 l
+  rw [h2] at hl hb
+  cases e2 : loopStep l r1' with
+  | ok => rw [e2] at hl; exact hl.1.elim
+  | err e' t => rw [e2] at hl; exact ⟨_, .err h1 e2, hl, hb.cast⟩
+
+theorem sim_execPar_nil : MPar p st [] (.ok () st) := fun ρ G io _ h _ =>
+  ⟨_, by simp only [Stmt.renBranches]; exact .nil, Sim.ok h Mono.refl, BecOk.of_err fun _ _ _ e => by cases e⟩
+
+theorem sim_execPar_err (_ : YanCore.ExecBlock p st b (.err e s)) (ih : MBlock p st b (.err e s)) :
+    MPar p st (b :: bs) (.err e s) := fun ρ G io hp h hc => by
+  simp only [Stmt.cleanBranches, Bool.and_eq_true] at hc
+  obtain ⟨r', h1, hs, hb⟩ := ih ρ G io hp h hc.1
+  cases r' with
+  | ok => exact hs.1.elim
+  | err => exact ⟨_, by simp only [Stmt.renBranches]; exact .err h1, hs, hb⟩
+
+theorem sim_execPar_ok (_ : YanCore.ExecBlock p st b (.ok () s)) (_ : YanCore.ExecPar p s bs r)
+    (ih1 : MBlock p st b (.ok () s)) (ih2 : MPar p s bs r) : MPar p st (b :: bs) r := fun ρ G io hp h hc => by
+  simp only [Stmt.cleanBranches, Bool.and_eq_true] at hc
+  obtain ⟨r1, h1, hs1, -⟩ := ih1 ρ G io hp h hc.1
+  obtain ⟨t, rfl, hr, hm⟩ := hs1.okInv
+  obtain ⟨r', h2, hs, hb⟩ := ih2 ρ t io hp hr hc.2
+  exact ⟨r', by simp only [Stmt.renBranches]; exact .ok h1 h2, hs.mono hm, hb⟩
+
 end YanCore.Ref
