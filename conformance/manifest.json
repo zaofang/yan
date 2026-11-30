@@ -18223,6 +18223,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/closure_calls_capability_function.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [
+    "R1025"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "hi\nTrue\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/field_modifier.yn",
    "kind": "run",
    "milestone": "M3",
@@ -19482,6 +19497,23 @@
    "flags": [],
    "expect": [],
    "stdout": "2\nx y\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/stage0/ffi/closure_calls_library_function.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "12.2",
+    "7.2"
+   ],
+   "rows": [
+    "R1025"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\n",
    "exit": 0
   },
   {

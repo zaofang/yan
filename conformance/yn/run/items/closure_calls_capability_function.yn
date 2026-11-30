@@ -1,0 +1,15 @@
+-- spec: 7.2
+-- rows: R1025
+-- note: a closure whose body calls a function that uses a capability runs it with the enclosing handle (#2344 item 3)
+-- stdout:
+-- hi
+-- True
+
+greet() -> bool uses io =
+  io.print("hi")
+  True
+
+run(f: () -> bool) -> bool uses io = f()
+
+main() uses io =
+  io.print("\(run(() -> greet()))")
