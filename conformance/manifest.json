@@ -16002,6 +16002,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/trait_method_named_like_std_fn.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1028"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 30\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/kernel/kernel_constants.yn",
    "kind": "run",
    "milestone": "M3",
