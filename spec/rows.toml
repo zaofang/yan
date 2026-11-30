@@ -2816,3 +2816,8 @@ sections = "10.2"
 rows = "R1240"
 topic = "any other attribute on a method of an impl or of a `derived` block is E295 at the attribute, never dropped silently (RFC 0111 D2)"
 sections = "10.2"
+
+[[entry]]
+rows = "R1242"
+topic = "an internal compiler error is caught at the command or request boundary: one I002 diagnostic, a record at `.yan/ice/<hash>.json` without source, exit status 70; the language server and MCP servers answer -32603 and keep serving (#2231)"
+sections = "18.2, 25.12"

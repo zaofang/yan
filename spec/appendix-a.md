@@ -570,6 +570,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1231 | an impl with parameters is checked once under its bounds, a method body asking of a parameter only what its bounds give, and is monomorphized per instantiation (RFC 0114 D4) | 10.2 |
 | R1239 | a method of an impl or of a `derived` block may carry `@inline` and `@deprecated` with the meaning each has on a function: a call of a `@deprecated` method is W815 naming `Type.method`, and a `derived` definition carries its attributes into every impl the block produces (RFC 0111 D1, D3) | 10.2 |
 | R1240 | any other attribute on a method of an impl or of a `derived` block is E295 at the attribute, never dropped silently (RFC 0111 D2) | 10.2 |
+| R1242 | an internal compiler error is caught at the command or request boundary: one I002 diagnostic, a record at `.yan/ice/<hash>.json` without source, exit status 70; the language server and MCP servers answer -32603 and keep serving (#2231) | 18.2, 25.12 |
 
 <!-- /rows -->
 
