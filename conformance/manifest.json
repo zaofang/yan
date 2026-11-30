@@ -189,7 +189,7 @@
     "18.9"
    ],
    "rows": [
-    "R1287"
+    "R1285"
    ],
    "flags": [],
    "expect": []
@@ -3895,7 +3895,7 @@
     "20.5"
    ],
    "rows": [
-    "R1288"
+    "R1286"
    ],
    "flags": [],
    "expect": [
@@ -4009,7 +4009,7 @@
     "18.9"
    ],
    "rows": [
-    "R1286"
+    "R1284"
    ],
    "flags": [],
    "expect": [
@@ -18993,7 +18993,7 @@
     "17.3"
    ],
    "rows": [
-    "R1285"
+    "R1283"
    ],
    "flags": [],
    "expect": [],
@@ -23257,22 +23257,23 @@
   {
    "path": "pkg/e026_publish_pub_item_without_summary",
    "kind": "pkg",
-   "milestone": "M2a",
+   "milestone": "M1",
    "spec": [
     "8.4"
    ],
    "rows": [
-    "R1289"
+    "R1287"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "8.4",
-    "rows": "R1289",
-    "milestone": "M2a",
+    "rows": "R1287",
+    "note": "a pub function with an ex line but no doc summary is refused at the release level",
     "command": [
-     "publish",
-     "--dry-run"
+     "check",
+     "--level",
+     "release"
     ],
     "code": "E026",
     "at": "src/app.yag:1:9"

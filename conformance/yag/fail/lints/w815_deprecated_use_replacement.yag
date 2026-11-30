@@ -1,5 +1,5 @@
 # spec: 20.5
-# rows: R1288
+# rows: R1286
 # note: use= names the replacement, resolved like an item link; the warning stays W815 at the use
 # expect: W815 at 14:12
 

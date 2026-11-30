@@ -1,5 +1,5 @@
 # spec: 18.9
-# rows: R1287
+# rows: R1285
 # note: @example(total) marks a parameterless function as a whole-program example of total
 
 def total(xs: list[int]) -> int:

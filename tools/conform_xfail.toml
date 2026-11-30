@@ -15,30 +15,6 @@ issue = "#2311"
 reason = "`widen()` (R1266) is not implemented; fails loud (E200)."
 
 [[fail]]
-case = "conformance/yag/fail/docs/e145_hash_doc_and_docstring.yag"
-executor = "interp"
-issue = "#2185"
-reason = "E145 (R1278) is not implemented; no diagnostic."
-
-[[fail]]
-case = "conformance/yag/fail/docs/w860_returns_on_unit.yag"
-executor = "interp"
-issue = "#2185"
-reason = "W860 on `Returns:` (R1280) is not implemented; no diagnostic."
-
-[[fail]]
-case = "conformance/yag/fail/docs/w864_doc_attaches_to_nothing.yag"
-executor = "interp"
-issue = "#2185"
-reason = "W864 (R1282) is not implemented; no diagnostic."
-
-[[fail]]
-case = "conformance/yag/fail/lints/w830_ellipsis_summary.yag"
-executor = "interp"
-issue = "#2185"
-reason = "a `...` summary counting as no doc (R1286) is not implemented; no W830."
-
-[[fail]]
 case = "conformance/yag/pass/docs/block_sum_layout.yag"
 executor = "interp"
 issue = "#2186"
@@ -48,16 +24,10 @@ reason = "the block layout of a sum (R1279) is not implemented; E100."
 case = "conformance/yag/pass/docs/example_attribute.yag"
 executor = "interp"
 issue = "#2186"
-reason = "`@example` (R1287) is not implemented; fails loud (E017)."
+reason = "`@example` (R1285) is not implemented; fails loud (E017)."
 
 [[fail]]
 case = "conformance/yn/run/meta/info_field_doc.yn"
 executor = "interp"
 issue = "#2186"
-reason = "`DocText` and `doc` on reflection records (R1285) are not implemented; fails loud (E017)."
-
-[[fail]]
-case = "conformance/pkg/e026_publish_pub_item_without_summary"
-executor = "interp"
-issue = "#2187"
-reason = "E026 at publish (R1289) is not implemented; publish succeeds."
+reason = "`DocText` and `doc` on reflection records (R1283) are not implemented; fails loud (E017)."

@@ -28,7 +28,7 @@ E022 = { section = "19.3", status = "active", meaning = "an archive holds a symb
 E023 = { section = "12", status = "active", meaning = "package with an ffi module or extern block not named in the root's allow_ffi, at compile or at dependency resolution (R1018, R1019)" }
 E024 = { section = "19.1", status = "active", meaning = "layout error in a package: two files with one module path, a file or directory name that is not a value name or is a Windows device name, or a reserved top-level module name (R1064)" }
 E025 = { section = "20.3", status = "active", meaning = "the installed toolchain is older than the `yan` requirement of the package or one of its locked dependencies (R1141)" }
-E026 = { section = "8.4", status = "active", meaning = "`yan publish` or `--level release`: a `pub` item with no doc summary after inheritance (R1289)" }
+E026 = { section = "8.4", status = "active", meaning = "`yan publish` or `--level release`: a `pub` item with no doc summary after inheritance (R1287)" }
 E100 = { section = "13.2, 15.2", status = "active", meaning = "unexpected token; the expected set is listed" }
 E101 = { section = "13.2, 15.2", status = "active", meaning = "operator mix that requires parentheses" }
 E102 = { section = "13.1, 15.1", status = "active", meaning = "unclosed bracket, string or block" }
@@ -288,7 +288,7 @@ W856 = { section = "9.4", status = "active", meaning = "shield duration not belo
 W857 = { section = "9.6", status = "active", meaning = "send to a DropOldest or DropNew actor inside a shield (R814)" }
 W858 = { section = "7.7", status = "active", meaning = "relaxed float block with no float operator (R822)" }
 W859 = { section = "7.7", status = "active", meaning = "with fast_math: nested in a relaxed scope (R822)" }
-W860 = { section = "18.9", status = "active", meaning = "an Args:, Attributes: or Variants: entry names no parameter, field or variant (R848); a Returns: on a unit function, a Yields: on a non-generator (R1280)" }
+W860 = { section = "18.9", status = "active", meaning = "an Args:, Attributes: or Variants: entry names no parameter, field or variant (R848)" }
 W861 = { section = "18.9", status = "active", meaning = "off by default, on in yan.toml: a public parameter, field or variant without a doc (R848)" }
 W862 = { section = "6.9", status = "active", meaning = "`yan run --ub`: an allocation still live when `main` returns (R1095)" }
 W863 = { section = "9.4", status = "active", meaning = "`?` on a std blocking call whose failure `Cancelled | Timeout` is not covered by the function's fail type (R1111)" }

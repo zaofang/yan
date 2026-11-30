@@ -603,15 +603,11 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1280 | `Returns:` and `Yields:` sections; type parameters take `Args:` entries; W860 also on a `Returns:` of a unit function, a `Yields:` of a non-generator and an `Args:` entry naming no parameter; N60 (RFC 0120 D3) | 14.4, 18.9 |
 | R1281 | a declaration without a doc inherits the doc it stands for (impl method from its trait method, `pub use` from its target), recorded as inherited and counted as present for W830, W861 and E026 (RFC 0120 D4) | 18.9 |
 | R1282 | a `#:` or ` --- ` run that attaches to no declaration is W864, always on, fixed to a plain comment (RFC 0120 D5) | 13.1, 15, 18.9 |
-| R1283 | each `Doc` node is parsed once into one doc index record that every consumer reads; the record is the frozen JSON schema of R312 (`id`, `summary`, `body`, `sections`, `inherited_from`, `facts`, `examples`) (RFC 0120 D6) | 18.9 |
-| R1284 | the hover, signature help and completion contract, read from the doc index and never from source (RFC 0120 D7) | 18.9 |
-| R1285 | `doc: DocText | None` on the reflection records and `param_docs` on `FnInfo`; a stage-0 read bakes the text into what it produces; `derive(Cli)` takes help from docs and `@help` overrides (RFC 0120 D8) | 17.3, 21.4 |
-| R1286 | doc skeletons from a code action, `yan fix --doc` and the MCP `doc_stub` tool; a summary of `...` counts as no doc; `yan doc --coverage` orders gaps by callers (RFC 0120 D9) | 18.9, 21.4 |
-| R1287 | `@example(f)` on a parameterless top-level function attaches a whole-program example to `f`, run by `yan test` and shown with generated output (RFC 0120 D10) | 18.9 |
-| R1288 | `@deprecated` takes an optional `use` replacement pinned by hash, named by W815 and used by `yan fix`; a registry package's `since` is computed, not authored (RFC 0120 D11) | 20.5 |
-| R1289 | `yan publish` and `--level release` refuse a `pub` item with no doc summary after inheritance (E026) (RFC 0120 D12) | 8.4, 19.4 |
-| R1290 | math (`$...$`, `$$...$$`, `math` fences) and GFM alerts in the doc language; `yan doc` renders math at build time (RFC 0120 D13) | 18.9 |
-| R1291 | the `yan doc` site search and the MCP `query` tool search by type as `search_type` does (RFC 0120 D14) | 18.9, 21.4 |
+| R1283 | `doc: DocText | None` on the reflection records and `param_docs` on `FnInfo`; a stage-0 read bakes the text into what it produces; `derive(Cli)` takes help from docs and `@help` overrides (RFC 0120 D8) | 17.3, 21.4 |
+| R1284 | doc skeletons from a code action, `yan fix --doc` and the MCP `doc_stub` tool; a summary of `...` counts as no doc; `yan doc --coverage` orders gaps by callers (RFC 0120 D9) | 18.9, 21.4 |
+| R1285 | `@example(f)` on a parameterless top-level function attaches a whole-program example to `f`, run by `yan test` and shown with generated output (RFC 0120 D10) | 18.9 |
+| R1286 | `@deprecated` takes an optional `use` replacement pinned by hash, named by W815 and used by `yan fix`; a registry package's `since` is computed, not authored (RFC 0120 D11) | 20.5 |
+| R1287 | `yan publish` and `--level release` refuse a `pub` item with no doc summary after inheritance (E026) (RFC 0120 D12) | 8.4, 19.4 |
 
 <!-- /rows -->
 
