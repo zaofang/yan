@@ -56,7 +56,7 @@ pub fn to_yn(m: &h::Module) -> R<Module> {
 fn fns_of(i: &h::Item) -> Vec<&h::FuncDef> {
     match &i.kind {
         h::ItemKind::Func(f) | h::ItemKind::Lemma(f) | h::ItemKind::Sub(f) => vec![f],
-        h::ItemKind::Impl(i) => i.fns.iter().map(|(_, f)| f).chain(&i.subs).collect(),
+        h::ItemKind::Impl(i) => i.fns.iter().chain(&i.subs).map(|(_, f)| f).collect(),
         h::ItemKind::Trait(t) => t.sigs.iter().map(|(_, f)| f).collect(),
         _ => Vec::new(),
     }
@@ -364,9 +364,8 @@ impl Conv {
             h::ItemKind::Impl(i) => {
                 self.self_ty = Some(i.for_ty.clone());
                 let mut items = Vec::new();
-                let none = Vec::new();
                 let plain = i.fns.iter().map(|(decs, f)| (decs, f, FnKind::Plain));
-                let subs = i.subs.iter().map(|f| (&none, f, FnKind::Sub));
+                let subs = i.subs.iter().map(|(decs, f)| (decs, f, FnKind::Sub));
                 for (decs, f, k) in plain.chain(subs) {
                     items.push(Item {
                         doc: fn_doc(f),

@@ -1598,15 +1598,17 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             let s = sig(g, f, cx)?;
             g.fns.insert(name.clone(), s);
             g.froms.insert((a.to_string(), for_ty.to_string()), name);
+            method_attrs::declare_from(g, &a, &for_ty, &i.fns[0].0);
             continue;
         }
         if let j::ItemKind::Impl(i) = &it.kind
             && is_index_impl(i)
         {
             let for_ty = g.ty(&i.for_ty, cx, it.span)?;
-            let at = &i.subs[0];
+            let at = &i.subs[0].1;
             lower::subscript::check_yields(at, cx);
             g.subs.insert(for_ty.to_string(), at.clone());
+            method_attrs::declare(g, &for_ty.to_string(), &i.subs);
             continue;
         }
         if let j::ItemKind::Impl(i) = &it.kind {
@@ -1674,7 +1676,7 @@ fn is_index_impl(i: &j::Impl) -> bool {
     matches!(i.trait_.as_slice(), [t] if t == "Index")
         && i.args.len() == 1
         && i.fns.is_empty()
-        && matches!(i.subs.as_slice(), [s] if s.name == "at")
+        && matches!(i.subs.as_slice(), [(_, s)] if s.name == "at")
 }
 
 /// An impl of `From` or `Index` that is neither of their lowered forms: E298 reports it (RFC 0115 D4).

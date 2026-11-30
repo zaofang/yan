@@ -27,6 +27,18 @@ impl Lower<'_, '_, '_> {
                 yan_diag::message("E313", &[("e", &e.to_string())]),
             );
         }
+        if from.is_some()
+            && let Some(own) = &self.sig.fail
+            && let Some(name) = self.g.deprecated_from(e, own)
+        {
+            let item = self.item.clone();
+            self.cx.warn(
+                "W815",
+                at,
+                &item,
+                yan_diag::message("W815", &[("name", &name)]),
+            );
+        }
         match from {
             Some(f) => Some(vec![f.clone()]),
             None => into_error.then(|| vec!["std".into(), "error".into(), "wrap".into()]),

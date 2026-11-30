@@ -156,6 +156,7 @@ pub(crate) fn check(
         && cx.site.is_none()
     {
         crate::method_attrs::check(&i.fns, &item, cx);
+        crate::method_attrs::check(&i.subs, &item, cx);
     }
     deny(it, module, &item, start, cx);
     for (k, d) in it.decorators.iter().enumerate() {
@@ -695,20 +696,8 @@ fn reentrant(it: &j::Item, cx: &mut Cx) {
     }
 }
 
-/// Decorators sit on the lines just above their item, one per line.
 pub(crate) fn decorator_span(it: &j::Item, k: usize) -> Span {
-    // A Yan item's span starts at its first attribute; a Yan Agent item's at the declaration.
-    let line = if it.span.line < it.name_span.line {
-        it.span.line + k as u32
-    } else {
-        it.name_span.line - (it.decorators.len() - k) as u32
-    };
-    Span {
-        line,
-        col: 1,
-        end_line: line,
-        end_col: 2,
-    }
+    it.decorators[k].span
 }
 
 /// The first MessageFormat 2 problem in `m` that 17.5 names: unbalanced braces (E551),
