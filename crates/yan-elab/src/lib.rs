@@ -633,9 +633,22 @@ impl Globals {
             }
             j::Type::Named { path, args } => {
                 let mut a = Vec::new();
-                for arg in args {
+                for (k, arg) in args.iter().enumerate() {
                     match arg {
                         j::TArg::Type(t) => a.push(self.ty(t, cx, span)?),
+                        // `Result[T, A | B]` is the reified form of `T fail A | B` (RFC 0108).
+                        j::TArg::Text(u) if *path == ["Result"] && k == 1 && args.len() == 2 => {
+                            let mut members = Vec::new();
+                            for m in u.split(" | ") {
+                                let path = m.split('.').map(str::to_owned).collect();
+                                let t = j::Type::Named {
+                                    path,
+                                    args: Vec::new(),
+                                };
+                                union_add(&mut members, self.ty(&t, cx, span)?);
+                            }
+                            a.push(ty::union(members));
+                        }
                         j::TArg::Int(n) => a.push(Ty::Nat(n.replace('_', ""))),
                         _ => return unsupported("union type arguments"),
                     }

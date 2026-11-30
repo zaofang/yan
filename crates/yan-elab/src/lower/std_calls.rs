@@ -33,7 +33,12 @@ impl Lower<'_, '_, '_> {
         if !par {
             self.fn_calls.push((n.to_owned(), f_span));
         }
-        Ok((Rhs::Call(call(n, vec![], out, at)), *ret, None))
+        // A direct call of a failing closure fails with the closure's own failure (4.6, RFC 0109).
+        let fail = self.failing.get_mut(n).map(|f| {
+            f.passed = true;
+            f.fail.clone()
+        });
+        Ok((Rhs::Call(call(n, vec![], out, at)), *ret, fail))
     }
 
     /// `f(...).context(msg)`: the call's failure as an `Error` with `msg` added (R432).

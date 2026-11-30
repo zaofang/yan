@@ -2113,6 +2113,25 @@
    ]
   },
   {
+   "path": "yag/fail/failure/e315_direct_closure_call.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1199"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E315",
+     "line": 15,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/failure/e315_in_argument.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -2166,6 +2185,30 @@
      "code": "E201",
      "line": 11,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/failure/result_error_not_widened.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1195"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 17,
+     "col": 29
+    },
+    {
+     "code": "E201",
+     "line": 17,
+     "col": 29
     }
    ]
   },
@@ -6919,6 +6962,20 @@
    "exit": 0
   },
   {
+   "path": "yag/run/bounds/derive_satisfies_bound.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.4",
+    "17.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\nFalse\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/bounds/runtime_check_panics.yag",
    "kind": "run",
    "milestone": "M1",
@@ -8096,6 +8153,22 @@
    "flags": [],
    "expect": [],
    "stdout": "15 1\nTrue True True\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/failure/closure_direct_call.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1199",
+    "R1200"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "4\n-2\nkept 4\nkept bad -2\n7\n-3\n",
    "exit": 0
   },
   {
@@ -11920,6 +11993,24 @@
    "exit": 0
   },
   {
+   "path": "yag/run/types/result_union_error_any_order.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8",
+    "14.1",
+    "14.3"
+   ],
+   "rows": [
+    "R1193",
+    "R1194"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n-1\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/wire/csv_dump_quoting.yag",
    "kind": "run",
    "milestone": "M1",
@@ -15192,6 +15283,25 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/self_outside_trait_and_impl.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1204"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 7,
+     "col": 15
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/w816_compile_warn.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -17146,6 +17256,21 @@
    "flags": [],
    "expect": [],
    "stdout": "True True 3\ntime:now\ntime:monotonic\ntime:sleep\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/self_in_written_impl.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1203"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\nx y\n",
    "exit": 0
   },
   {
