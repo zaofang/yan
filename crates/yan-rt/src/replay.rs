@@ -53,6 +53,10 @@ pub enum Slot<'a> {
     ProcOut(Option<i64>, Option<i64>, &'a [u8], &'a [u8]),
     /// A failing `proc.run`: the `ProcError` with its program, reason tag and message.
     ProcErr(&'a str, usize, &'a str),
+    /// A `Node`: its id.
+    Node(&'a str),
+    /// A `list[Node]` in view order.
+    NodeList(Vec<&'a str>),
     /// A value the codec records as the opaque `value`.
     Opaque,
     /// A handler, which the codec records by its kind only.
@@ -129,6 +133,13 @@ impl Slot<'_> {
                 LIST,
                 vec![Val::List(
                     xs.iter().map(|x| Slot::Int(*x).to_dyn()).collect(),
+                )],
+            ),
+            Slot::Node(id) => data("Node", vec![("id", Slot::Str(id).to_dyn())]),
+            Slot::NodeList(ids) => Val::Variant(
+                LIST,
+                vec![Val::List(
+                    ids.iter().map(|i| Slot::Node(i).to_dyn()).collect(),
                 )],
             ),
             Slot::Opaque => Val::Variant(OPAQUE, vec![Val::Str("value".into())]),
@@ -325,7 +336,12 @@ pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &s
     if !rec.bindings.contains(&b) {
         rec.bindings.push(b);
     }
-    if let Some(seed) = crate::rand::seed_of(h).filter(|_| capability == "rand")
+    let seed = match capability {
+        "rand" => crate::rand::seed_of(h),
+        "cluster" if h < REPLAY_BASE => crate::cluster::sim_seed(h),
+        _ => None,
+    };
+    if let Some(seed) = seed
         && !rec.seeds.contains(&seed)
     {
         rec.seeds.push(seed);
@@ -653,6 +669,8 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
 fn binding(h: i64, capability: &str) -> &'static str {
     if capability == "rand" && crate::rand::seed_of(h).is_some() {
         "Seeded"
+    } else if capability == "cluster" {
+        "Sim"
     } else {
         "live"
     }
@@ -668,7 +686,8 @@ fn finish(h: i64, capability: *const String, op: *const String, r: Slot) {
 /// (`a` the block), 4 `str | None` (`a` the tag, `b` the block), 5 `Instant` or 6 `Mono` (`a` the
 /// low word, `b` the high), 7 `list[str]` (`a` the block), 8 `dict[str, str]` (`a` the block),
 /// 9 a failing `fs` operation (`a` the path block, `b` the reason block), 11 `bytes` (`a` the block),
-/// 12 a handler, 13 `Secret[str] | None` (`a` whether present).
+/// 12 a handler, 13 `Secret[str] | None` (`a` whether present), 15 a `Node` (`a` its id block),
+/// 16 a `list[Node]` (`a` the block of id blocks).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_end(
     h: i64,
@@ -714,13 +733,19 @@ pub extern "C" fn yan_rt_hook_end(
             finish(h, capability, op, r);
             return;
         }
-        7 => {
-            // SAFETY: the lowering passes a `list[str]` block.
+        7 | 16 => {
+            // SAFETY: the lowering passes a `list[str]` or `list[Node]` block.
             let l = unsafe { &*(a as *const List) };
             let xs: Vec<&str> = l.data.iter().map(|&p| name(p as *const String)).collect();
-            finish(h, capability, op, Slot::StrList(xs));
+            let r = if kind == 7 {
+                Slot::StrList(xs)
+            } else {
+                Slot::NodeList(xs)
+            };
+            finish(h, capability, op, r);
             return;
         }
+        15 => Slot::Node(name(a as *const String)),
         8 => {
             // SAFETY: the lowering passes a `dict[str, str]` block.
             let m = unsafe { &*(a as *const Map) };
@@ -761,10 +786,25 @@ fn str_field(v: &Val) -> Option<&str> {
     }
 }
 
+/// The id of a recorded `Node`.
+fn node_id(v: &Val) -> Option<&str> {
+    match v {
+        Val::Variant(DATA, f) => match &f[..] {
+            [Val::Str(n), Val::List(fs)] if n == "Node" => match fs.first() {
+                Some(Val::Tuple(p)) => p.get(1).and_then(str_field),
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// The replayed result as a word: an int or bool as is, a `str` as a new block; kind 4 reads a
 /// `str | None`, as 0 for `None`; 5 and 6 the low word of an `Instant` or `Mono`; 7 and 8 a new
 /// `list[str]` or `dict[str, str]` block; 9 whether the replayed outcome is a failing `fs` one
-/// (read without consuming it), 10 its reason as a new block, 11 a new `bytes` block.
+/// (read without consuming it), 10 its reason as a new block, 11 a new `bytes` block, 15 a `Node`'s
+/// id as a new `str` block, 16 a `list[Node]` as a new `list[str]` block.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
     if kind == 9 {
@@ -782,6 +822,14 @@ pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
             _ => bad(),
         },
         (3, _) => str_block(str_field(&v).unwrap_or_else(bad)) as i64,
+        (15, _) => str_block(node_id(&v).unwrap_or_else(bad)) as i64,
+        (16, Val::Variant(LIST, f)) => match &f[..] {
+            [Val::List(xs)] => {
+                let xs: Vec<&str> = xs.iter().map(|x| node_id(x).unwrap_or_else(bad)).collect();
+                str_list(xs.into_iter()) as i64
+            }
+            _ => bad(),
+        },
         (11, Val::Variant(BYTES, f)) => match &f[..] {
             [Val::Bytes(b)] => crate::abi::leak(b.clone()) as i64,
             _ => bad(),
