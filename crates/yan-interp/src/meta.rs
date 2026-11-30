@@ -228,7 +228,7 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                 Kind::Nat => "Nat",
                 Kind::Dim => "Dim",
             };
-            let bounds: Vec<Type> = p.bounds.iter().map(|b| trait_ty(b)).collect();
+            let bounds: Vec<Type> = p.bounds.iter().map(trait_ty).collect();
             one(
                 "Param",
                 "ParamInfo",
@@ -261,7 +261,7 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                             )
                         })
                         .collect();
-                    let supers: Vec<Type> = tr.supers.iter().map(|p| trait_ty(p)).collect();
+                    let supers: Vec<Type> = tr.supers.iter().map(trait_ty).collect();
                     return Ok(one(
                         "Trait",
                         "TraitInfo",
