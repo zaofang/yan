@@ -28,8 +28,13 @@ def test_binder_runs_inside_its_arm() -> None:
 
 def test_rejected_cell_becomes_a_fail_case() -> None:
     c = ownergrid.Cell("bind", "owned", "same")
-    text = ownergrid.case(ownergrid.Result(c, "rejected", "E413 at 17:9"))
-    assert text.startswith("# spec: 4.2\n# rows: R1\n# expect: E413 at 17:9\n")
+    diags = (("W812", "15", "4"), ("E413", "17", "9"))
+    text = ownergrid.case(ownergrid.Result(c, "rejected", "E413 at 17:9", diags))
+    assert text.startswith(
+        "# spec: 4.2\n# rows: R1\n# expect: W812 at 21:4\n# expect: E413 at 23:9\n"
+    )
+    lines = text.splitlines()
+    assert lines[22] == ownergrid.program(c).splitlines()[16]
 
 
 def test_ran_cell_records_stdout() -> None:

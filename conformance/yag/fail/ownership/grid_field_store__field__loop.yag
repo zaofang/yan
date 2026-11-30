@@ -1,0 +1,30 @@
+# spec: 4.2
+# rows: R1
+# expect: W812 at 20:10
+# expect: E401 at 25:15
+# note: ownership grid (#2161): field_store of a field source, later use loop
+
+class H:
+    s: str
+
+type T = A(s: str) | B()
+
+def sink(take s: str) -> int:
+    return s.char_count()
+
+def nothing(k: int) -> str | None:
+    if k > 9:
+        return "n".upper()
+    return None
+
+def cell(k: int) -> str:
+    h0 = H(s="x".upper())
+    n = 0
+    for i in range(2):
+        h = H(s="o".upper())
+        h.s = h0.s
+        n += f"{h.s}".char_count()
+    return f"{n}"
+
+def main() uses io:
+    io.print(cell(1))

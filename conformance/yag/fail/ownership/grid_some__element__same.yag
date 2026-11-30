@@ -1,0 +1,29 @@
+# spec: 4.2
+# rows: R1
+# expect: W812 at 20:10
+# expect: E413 at 23:21
+# note: ownership grid (#2161): some of a element source, later use same
+
+class H:
+    s: str
+
+type T = A(s: str) | B()
+
+def sink(take s: str) -> int:
+    return s.char_count()
+
+def nothing(k: int) -> str | None:
+    if k > 9:
+        return "n".upper()
+    return None
+
+def cell(k: int) -> str:
+    v0 = ["x".upper()]
+    n = 0
+    o: str | None = v0[0]
+    n += f"{o}".char_count()
+    n += f"{v0[0]}".char_count()
+    return f"{n}"
+
+def main() uses io:
+    io.print(cell(1))

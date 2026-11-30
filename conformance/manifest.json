@@ -5002,6 +5002,682 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/grid_assign__element__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 21,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 26,
+     "col": 13
+    },
+    {
+     "code": "E413",
+     "line": 26,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_assign__element__none.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 21,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 9
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_assign__element__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 13
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_assign__element__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 21,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 9
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_assign__field__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E401",
+     "line": 25,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_assign__field__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E401",
+     "line": 26,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_assign__field__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E401",
+     "line": 26,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_dict_store__element__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_dict_store__element__none.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_dict_store__element__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_dict_store__element__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_element_store__element__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 17
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_element_store__element__none.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_element_store__element__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 17
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_element_store__element__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_element_store__field__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E401",
+     "line": 25,
+     "col": 17
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_element_store__field__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E401",
+     "line": 26,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_element_store__field__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E401",
+     "line": 26,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_field_store__element__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 25,
+     "col": 15
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_field_store__element__none.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_field_store__element__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 15
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_field_store__element__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_field_store__field__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E401",
+     "line": 25,
+     "col": 15
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_field_store__field__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E401",
+     "line": 26,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_field_store__field__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E401",
+     "line": 26,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_some__element__loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 25
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_some__element__none.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 23,
+     "col": 21
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_some__element__outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 23,
+     "col": 25
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/grid_some__element__same.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 23,
+     "col": 21
+    }
+   ]
+  },
+  {
    "path": "yag/fail/proof/e604_ghost_read.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -8190,6 +8866,19 @@
    "exit": 0
   },
   {
+   "path": "yag/run/failure/closure_fail_become_closure.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "4\n0\n5\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/failure/closure_fail_handled.yag",
    "kind": "run",
    "milestone": "M1",
@@ -9357,6 +10046,182 @@
   },
   {
    "path": "yag/run/ownership/field_move_out.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_assign__field__none.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__element__loop.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__element__none.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__element__outer.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__element__same.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__field__loop.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__field__none.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__field__outer.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_capture__field__same.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_element_store__field__none.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/grid_field_store__field__none.yag",
    "kind": "run",
    "milestone": "M1",
    "spec": [
@@ -17275,6 +18140,21 @@
    "flags": [],
    "expect": [],
    "stdout": "2\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ownership/or_pattern_binders_owned_fields.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "A\nN\n",
    "exit": 0
   },
   {
