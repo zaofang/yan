@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: none
-- Rows: R1207 to R1211, E295, E296
+- Rows: R1210 to R1214, E296, E297
 
 ## Summary
 
@@ -19,7 +19,7 @@ Options:
 Consequence of A: grammar change in both parsers (`crates/yan-yn/grammar/yn.ebnf`, Yan Core `selfhost/s0/core_parse.yn`, `core_print.yn`, `parse_edge/all_forms.yir`), a `TraitInfo` field `supers: list[Type]`, and cycle detection.
 
 - Decision: option A, accepted by Antonio 2026-11-30 (cmsg_014jqsmRQfVdtFkGwF8cBScEJF9CQSKLxygCmPWEvTAb2K)
-- Row: R1207 to R1211
+- Row: R1210 to R1214
 
 ## Spec changes
 

@@ -1,5 +1,5 @@
 -- spec: 3
--- rows: R1207
+-- rows: R1210
 -- note: in Yan Core a trait lists its supertraits after its name and parameters as `is` and paths joined by `+`, as a bound of a type parameter is written (RFC 0112 D1)
 
 module conf.supertraits

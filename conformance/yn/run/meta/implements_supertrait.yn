@@ -1,5 +1,5 @@
 -- spec: 10.4, 17.3
--- rows: R1211
+-- rows: R1214
 -- note: implements(p, Tr) of a parameter is true when a bound of the parameter is Tr or reaches it through supertraits, bounds lists the written bounds only, and TraitInfo.supers lists the supertraits a trait lists in written order (RFC 0112 D1)
 -- stdout:
 -- T 1 yes yes yes yes | U 1 yes no no no | V 2 yes yes yes no

@@ -1,0 +1,25 @@
+-- spec: 10.2, 25
+-- rows: R1213
+-- note: a trait that reaches itself through its supertraits is E297 at each trait of the cycle, whether it lists itself or reaches itself through another trait; a trait that only lists a trait of a cycle is not part of it (RFC 0112 D1)
+-- expect: E297 at 9:1
+-- expect: E297 at 12:1
+-- expect: E297 at 15:1
+-- expect: E297 at 18:1
+
+trait A: B
+  a(self) -> int
+
+trait B: C
+  b(self) -> int
+
+trait C: A
+  c(self) -> int
+
+trait Loop: Loop
+  again(self) -> int
+
+trait Outside: A
+  out(self) -> int
+
+main() uses io =
+  io.print("ok")

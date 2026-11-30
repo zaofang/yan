@@ -1,11 +1,11 @@
 -- spec: 10.2, 25
--- rows: R1207, R1208, R1209
--- note: an `impl` or a `@derive` of a trait for a type with no impl of one of its supertraits is E295, at the impl or at the trait's name in the `@derive`, once per missing supertrait; a supertrait that names no trait is E200; a bound on a supertrait does not satisfy a bound on the trait that lists it, E221 (RFC 0112 D1)
+-- rows: R1210, R1211, R1212
+-- note: an `impl` or a `@derive` of a trait for a type with no impl of one of its supertraits is E296, at the impl or at the trait's name in the `@derive`, once per missing supertrait; a supertrait that names no trait is E200; a bound on a supertrait does not satisfy a bound on the trait that lists it, E221 (RFC 0112 D1)
 -- expect: E200 at 22:1
--- expect: E295 at 27:9
--- expect: E295 at 33:1
--- expect: E295 at 36:1
--- expect: E295 at 36:1
+-- expect: E296 at 27:9
+-- expect: E296 at 33:1
+-- expect: E296 at 36:1
+-- expect: E296 at 36:1
 -- expect: E221 at 41:1
 
 trait Same

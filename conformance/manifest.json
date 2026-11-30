@@ -15855,7 +15855,7 @@
    ]
   },
   {
-   "path": "yn/fail/types/e295_impl_without_supertrait.yn",
+   "path": "yn/fail/types/e296_impl_without_supertrait.yn",
    "kind": "fail",
    "milestone": "M3",
    "spec": [
@@ -15863,9 +15863,9 @@
     "25"
    ],
    "rows": [
-    "R1207",
-    "R1208",
-    "R1209"
+    "R1210",
+    "R1211",
+    "R1212"
    ],
    "flags": [],
    "expect": [
@@ -15875,22 +15875,22 @@
      "col": 1
     },
     {
-     "code": "E295",
+     "code": "E296",
      "line": 27,
      "col": 9
     },
     {
-     "code": "E295",
+     "code": "E296",
      "line": 33,
      "col": 1
     },
     {
-     "code": "E295",
+     "code": "E296",
      "line": 36,
      "col": 1
     },
     {
-     "code": "E295",
+     "code": "E296",
      "line": 36,
      "col": 1
     },
@@ -15902,7 +15902,7 @@
    ]
   },
   {
-   "path": "yn/fail/types/e296_supertrait_cycle.yn",
+   "path": "yn/fail/types/e297_supertrait_cycle.yn",
    "kind": "fail",
    "milestone": "M3",
    "spec": [
@@ -15910,27 +15910,27 @@
     "25"
    ],
    "rows": [
-    "R1210"
+    "R1213"
    ],
    "flags": [],
    "expect": [
     {
-     "code": "E296",
+     "code": "E297",
      "line": 9,
      "col": 1
     },
     {
-     "code": "E296",
+     "code": "E297",
      "line": 12,
      "col": 1
     },
     {
-     "code": "E296",
+     "code": "E297",
      "line": 15,
      "col": 1
     },
     {
-     "code": "E296",
+     "code": "E297",
      "line": 18,
      "col": 1
     }
@@ -16377,8 +16377,8 @@
     "10.2"
    ],
    "rows": [
-    "R1208",
-    "R1209"
+    "R1211",
+    "R1212"
    ],
    "flags": [],
    "expect": [],
@@ -16649,7 +16649,7 @@
     "17.3"
    ],
    "rows": [
-    "R1211"
+    "R1214"
    ],
    "flags": [],
    "expect": [],
@@ -17509,7 +17509,7 @@
     "3"
    ],
    "rows": [
-    "R1207"
+    "R1210"
    ],
    "flags": [],
    "expect": []
@@ -22832,14 +22832,14 @@
     "15"
    ],
    "rows": [
-    "R1207"
+    "R1210"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "15",
     "rows": [
-     "R1207"
+     "R1210"
     ]
    }
   },

@@ -1,6 +1,6 @@
 //! Supertraits (10.2, RFC 0112): `trait Ord: Eq` requires an impl of `Eq` of every type that
-//! implements `Ord` (E295), so a bound on `Ord` satisfies `Eq` too. A trait that reaches itself
-//! through its supertraits is E296.
+//! implements `Ord` (E296), so a bound on `Ord` satisfies `Eq` too. A trait that reaches itself
+//! through its supertraits is E297.
 
 use yan_hir as j;
 
@@ -53,7 +53,7 @@ pub(crate) fn check(g: &Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                         cx.err("E200", it.span, &t.name, format!("unresolved trait `{s}`"));
                     } else if g.implies(s, &t.name) {
                         cx.err(
-                            "E296",
+                            "E297",
                             it.span,
                             &t.name,
                             format!("`{}` is its own supertrait, through `{s}`", t.name),
@@ -69,7 +69,7 @@ pub(crate) fn check(g: &Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 let for_ty = g.ty(&i.for_ty, cx, it.span)?;
                 for s in supers.iter().filter(|s| !g.implements(&for_ty, s, &[])) {
                     cx.err(
-                        "E295",
+                        "E296",
                         it.span,
                         &tr,
                         format!("`{for_ty}` implements `{tr}` without its supertrait `{s}`"),

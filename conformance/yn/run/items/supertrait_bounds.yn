@@ -1,5 +1,5 @@
 -- spec: 10.2
--- rows: R1208, R1209
+-- rows: R1211, R1212
 -- note: an impl of a trait is accepted when the type implements each supertrait by a written impl, a `@derive` or a built-in impl, and a parameter bounded by a trait satisfies bounds on the traits it reaches through supertraits and calls their functions (RFC 0112 D1)
 -- stdout:
 -- p3 3 yes no
