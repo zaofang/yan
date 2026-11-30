@@ -50,7 +50,7 @@ rfield    = field | "/"                                                -- at mos
 field     = {attr} [vis] NAME ":" type ["=" expr]                      -- vis only in the record of a typedef, never in a variant or a record type (R1151)
 variant   = attr variant | TYPENAME "(" [field {"," field}] ")"       -- B() when field-less; a sum iff every alternative is a variant (R423, R371)
 traitdef  = "trait" TYPENAME [tparams] NEWLINE INDENT {"type" TYPENAME NEWLINE}
-            {{attr} sig ["=" body] NEWLINE} ["derived" NEWLINE INDENT {{attr} fundef} DEDENT] DEDENT   -- R1175
+            {{attr} sig ["=" body] NEWLINE} ["derived" NEWLINE INDENT {{attr} fundef} DEDENT] DEDENT   -- R1181
 impldef   = ["unsafe"] "impl" tpath ["[" type {"," type} "]"] "for" type NEWLINE INDENT
             {"type" TYPENAME "=" type NEWLINE} {{attr} fundef} DEDENT
 constdef  = "let" NAME ":" type "=" expr NEWLINE                  -- top level, stage 0 (R444)

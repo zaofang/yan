@@ -14672,7 +14672,7 @@
     "10.4"
    ],
    "rows": [
-    "R1177",
+    "R1183",
     "R1178"
    ],
    "flags": [],
@@ -15083,7 +15083,7 @@
     "25"
    ],
    "rows": [
-    "R1176"
+    "R1182"
    ],
    "flags": [],
    "expect": [
@@ -16301,8 +16301,8 @@
     "15"
    ],
    "rows": [
-    "R1175",
-    "R1177",
+    "R1181",
+    "R1183",
     "R1178"
    ],
    "flags": [],
@@ -16970,7 +16970,7 @@
     "3"
    ],
    "rows": [
-    "R1175"
+    "R1181"
    ],
    "flags": [],
    "expect": []
@@ -22211,14 +22211,14 @@
     "15"
    ],
    "rows": [
-    "R1175"
+    "R1181"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "15",
     "rows": [
-     "R1175"
+     "R1181"
     ]
    }
   },
@@ -22877,7 +22877,7 @@
     "10.4"
    ],
    "rows": [
-    "R1177",
+    "R1183",
     "R1179"
    ],
    "flags": [],
@@ -22885,7 +22885,7 @@
    "expect_toml": {
     "spec": "10.4",
     "rows": [
-     "R1177",
+     "R1183",
      "R1179"
     ],
     "note": "a type derives a trait of a sibling module through its `derived` block: info(Self) in the block lists the private field of the deriving type, which the trait's module could not name, and `prefix` in the block is the function of the trait's module, not the one the deriving module declares (RFC 0106 D3, D5)",

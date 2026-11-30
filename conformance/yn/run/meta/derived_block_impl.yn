@@ -1,5 +1,5 @@
 -- spec: 10.4, 15
--- rows: R1175, R1177, R1178
+-- rows: R1181, R1183, R1178
 -- note: a `derived` block is method definitions; each @derive and each derived_impl of the trait gives the type the impl made of them with Self bound, the stage-0 forms run once per deriving type, a default the block leaves out is kept and one it defines is replaced (RFC 0106 D1, D3, D4)
 -- stdout:
 -- x y label

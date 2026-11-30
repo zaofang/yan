@@ -2522,17 +2522,17 @@ topic = "the `Subject` of a generic record or sum is `Type(ty)` with `ty` the de
 sections = "10.4"
 
 [[entry]]
-rows = "R1175"
+rows = "R1181"
 topic = "a trait's `derived` block is a list of method definitions in the form an impl's methods take, and nothing else: `derived { ... }` holding `Fn` items in Yan Core and an indented block of `{attr} fundef` in Yan; a trait has at most one (RFC 0106 D1, #2023 item 3)"
 sections = "3, 10.4, 15"
 
 [[entry]]
-rows = "R1176"
+rows = "R1182"
 topic = "each definition of a `derived` block names a method of the trait and has its signature, every method without a default is defined exactly once and a definition of a method with a default replaces it in derived impls; a missing or repeated definition, one that names no method or differs from its signature, and a block on a trait with an associated type are E292 at the trait, derived or not (RFC 0106 D2)"
 sections = "10.4, 25"
 
 [[entry]]
-rows = "R1177"
+rows = "R1183"
 topic = "`@derive(Tr)` on `T` and `derived_impl(Tr, T)`, for a trait of any module with a `derived` block, produce the impl of `Tr` for `T`: the block's definitions with `Self` bound to `T` plus the trait's defaults for the methods it leaves out, over the declaration's own type parameters, field requirements checked per instance, and checked like a written impl, a second impl being E220 at the derive (RFC 0106 D3)"
 sections = "10.4, 17.3"
 

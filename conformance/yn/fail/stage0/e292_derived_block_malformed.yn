@@ -1,5 +1,5 @@
 -- spec: 10.4, 25
--- rows: R1176
+-- rows: R1182
 -- note: a `derived` block is checked at its trait, whether or not a type derives it: a method without a default that the block leaves out, a second definition of one method, a definition of something the trait does not declare, a definition whose signature differs and a block on a trait with an associated type are each E292 (RFC 0106 D2)
 -- expect: E292 at 10:1
 -- expect: E292 at 16:5

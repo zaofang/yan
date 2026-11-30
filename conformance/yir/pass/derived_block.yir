@@ -1,5 +1,5 @@
 -- spec: 3
--- rows: R1175
+-- rows: R1181
 -- note: in Yan Core a trait's `derived` block holds function definitions in the form an impl's methods take, after the signatures; an empty block is allowed by the grammar (RFC 0106 D1)
 
 module conf.derived_block

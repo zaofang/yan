@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2089 (decision issue), found under #2023 item 3; RFC 0104 D3 names user `derived` bodies as a prerequisite of `derived_impl`
-- Rows: D1 R1175, D2 R1176, D3 R1177, D4 R1178, D5 R1179, D6 R1180
+- Rows: D1 R1181, D2 R1182, D3 R1183, D4 R1178, D5 R1179, D6 R1180 (R1175 to R1177 went to RFC 0105 first)
 
 ## Summary
 
@@ -23,7 +23,7 @@ Options weighed:
 3. `derived` on each signature (`sig derived = body`). Clear per method, but a trait's derive is then spread over its signatures and a partly derivable trait becomes writable.
 
 - Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
-- Row: R1175
+- Row: R1181
 
 ### D2: what the definitions must cover
 
@@ -36,7 +36,7 @@ Options weighed:
 3. Allow `type Name = T` lines so traits with associated types can be derived. Needs a stage-0 type expression over `Self` in type position; deferred until a program needs it.
 
 - Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
-- Row: R1176; code E292
+- Row: R1182; code E292
 
 ### D3: what a derive produces
 
@@ -50,7 +50,7 @@ Options weighed:
 2. Implied bound `P: Tr` on every type parameter. Checked once at the declaration, but rejects instances that would work and differs from what the std derives do.
 
 - Decision: accepted as recommended (Antonio, "Accept all", message cmsg_014jqsmRQfVdtFkGwF8cBScEXBCk6vrcyuBBa9krZPzY1X, 2026-11-30)
-- Row: R1177
+- Row: R1183
 
 ### D4: what a definition may use
 
