@@ -2693,6 +2693,21 @@ topic = "`implements(p, Tr)` of `std.meta` for a parameter handle is also true w
 sections = "10.4, 17.3"
 
 [[entry]]
+rows = "R1218"
+topic = "`record_type` and `sum_type` given a `params` list with a `Nat()` parameter handle declare a generic type with that `Nat` parameter at that position; `Dim` stays refused (RFC 0118 D1, #2023 item 25)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1219"
+topic = "`info` of an instance lists one entry of `params` per declared parameter in declaration order, a `Nat` argument a handle whose `info` is `Literal(value: int)`, and substitutes every argument into the field types (RFC 0118 D2, #2023 item 26)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1220"
+topic = "a type argument where the declaration takes a `Nat`, or a `Nat` where it takes a type, is E342 at the use (RFC 0118 D3, #2023 item 22)"
+sections = "10.1, 25"
+
+[[entry]]
 rows = "R1207"
 topic = "the sequence of a non-reflecting `#for` is any expression the stage-0 evaluator runs once and whose type implements `IntoIter`; the body unrolls once per element in iteration order, counts against the step budget, and the target is a stage-0 constant of the element type, materialized at a run-time use (RFC 0117 D1, D2, #2102 item 6)"
 sections = "10.4"

@@ -1,0 +1,13 @@
+-- spec: 3.1
+-- rows: R1220
+-- note: a Nat argument where the declaration takes a type is a kind mismatch
+-- expect: E342 at 10:3
+
+type Grid[n: Nat, T] = { xs: List[T] }
+
+type Wrap[T] = { x: T }
+
+f(v: Wrap[3]) -> int = 0
+
+main() uses io =
+  io.print("unreached")

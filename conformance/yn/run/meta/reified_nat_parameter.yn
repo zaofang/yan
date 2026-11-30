@@ -1,0 +1,49 @@
+-- spec: 17.3
+-- rows: R1218
+-- note: record_type and sum_type given a Nat parameter handle declare a generic type with a value parameter
+-- stdout:
+-- 3 2
+-- 4
+
+@attribute
+mirror(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.type_item(twin(ty))]
+    _ -> []
+
+twin(t: Type) -> Type =
+  match meta.info(t)
+    Record(info:) -> meta.record_type(
+        RecordInfo(
+            name: info.name + "Twin",
+            params: info.params,
+            fields: info.fields,
+            annotations: [],
+            layout: None,
+        ),
+    )
+    Sum(info:) -> meta.sum_type(
+        SumInfo(
+            name: info.name + "Alt",
+            params: info.params,
+            variants: [VariantInfo(name: "Item", fields: info.variants[0].fields.copy())],
+            annotations: [],
+            layout: None,
+        ),
+    )
+    _ -> t
+
+@mirror
+type Vec[n: Nat, T] = { xs: List[T] }
+
+@mirror
+type Shape[T, n: Nat] = Line(xs: List[T]) | Dot(x: T)
+
+total(v: VecTwin[3, int]) -> int = v.xs.len()
+
+main() uses io =
+  let v: VecTwin[3, int] = VecTwin(xs: [1, 2, 3])
+  io.print("\(total(v)) \(v.xs[1])")
+  let s: ShapeAlt[int, 4] = Item(xs: [1, 2, 3, 4])
+  match s
+    Item(xs:) -> io.print(xs.len())
