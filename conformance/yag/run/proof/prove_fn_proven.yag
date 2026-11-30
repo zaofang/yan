@@ -1,0 +1,29 @@
+# spec: 8.5, 10.2
+# rows: R_FN
+# note: @prove on a function and a method whose goals the solver of 8.6 proves is no error
+# stdout:
+# 5
+# 4
+
+class Box:
+    n: int
+
+trait Bump:
+    def bump(self: Self, k: int) -> int: ...
+
+impl Bump for Box:
+    @prove
+    def bump(self: Self, k: int) -> int:
+        pre k >= 0
+        post out > k
+        return k + 1
+
+@prove
+def half(n: int) -> int:
+    pre n >= 0
+    post out <= n
+    return n // 2
+
+pub def main() uses io:
+    io.print(Box(n=0).bump(4))
+    io.print(half(8))

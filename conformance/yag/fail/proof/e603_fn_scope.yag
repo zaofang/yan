@@ -1,0 +1,16 @@
+# spec: 8.5, 10.2
+# rows: R_FN
+# note: only the @prove function is under E603; the same goal in `loose` stays a runtime check
+# expect: E603 at 13:5
+
+def loose(n: int) -> int:
+    post out >= 0
+    return n * n
+
+@prove
+def tight(n: int) -> int:
+    post out >= 0
+    return n * n
+
+pub def main() uses io:
+    io.print(loose(3) + tight(2))

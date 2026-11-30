@@ -1,0 +1,24 @@
+# spec: 8.5, 10.2
+# rows: R_FN
+# note: @prove on a method of a written impl puts that method's goals under E603
+# expect: E603 at 21:9
+
+class Box:
+    n: int
+
+trait Score:
+    def loose(self: Self) -> int: ...
+    def tight(self: Self) -> int: ...
+
+impl Score for Box:
+    def loose(self: Self) -> int:
+        post out >= 0
+        return self.n * self.n
+
+    @prove
+    def tight(self: Self) -> int:
+        post out >= 0
+        return self.n * self.n
+
+pub def main() uses io:
+    io.print(Box(n=3).loose() + Box(n=2).tight())
