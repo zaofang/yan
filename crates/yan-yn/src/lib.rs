@@ -9,7 +9,7 @@ mod printer;
 
 pub use grammar::grammar;
 pub use lower::{PackageCtx, Unsupported, lower, lower_in};
-pub use printer::print;
+pub use printer::{print, quoted as str_lit};
 
 use lexer::Tok;
 use yan_diag::Diagnostic;

@@ -1,0 +1,6 @@
+--- Traits other modules implement and name in bounds.
+pkg trait Describe
+  describe(self) -> str
+
+pkg trait Wrapped
+  wrapped(self) -> str

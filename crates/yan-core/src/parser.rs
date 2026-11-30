@@ -659,9 +659,9 @@ impl Parser<'_> {
         let tparams = self.tparams()?;
         let mut supers = Vec::new();
         if self.eat_kw("is") {
-            supers.push(self.path()?);
+            supers.push(self.named()?);
             while self.eat_punct("+") {
-                supers.push(self.path()?);
+                supers.push(self.named()?);
             }
         }
         let open = self.pos;

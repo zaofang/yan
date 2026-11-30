@@ -25,7 +25,8 @@ costbound = ("steps" | "alloc") "<=" expr ;
 capitem   = NAME [":" TYPENAME] | TYPENAME | "none" ;
 tparams   = "[" tparam {"," tparam} "]" ;
 tparam    = TYPENAME [":" bound {"+" bound}] | NAME ":" type ;
-bound     = tpath ["[" type {"," type} "]"] | "Nat" ;
+bound     = traitat | "Nat" ;
+traitat   = tpath ["[" type {"," type} "]"] ;
 params    = param {"," param} [","] ;
 param     = ["var" | "take" | "ghost"] (NAME | "self") [":" type] ["=" expr] | "/" | "**" NAME ":" type ;
 
@@ -34,7 +35,7 @@ record    = "{" rfield {"," rfield} [","] "}" ;
 rfield    = {attr} ["pub" | "pkg"] NAME ":" type ["=" expr] | "/" ;
 field     = {attr} NAME ":" type ["=" expr] ;
 variant   = attr variant | TYPENAME "(" [field {"," field}] ")" ;
-traitdef  = "trait" TYPENAME [tparams] [":" tpath {"+" tpath}] NEWLINE INDENT {BOL "type" TYPENAME NEWLINE}
+traitdef  = "trait" TYPENAME [tparams] [":" traitat {"+" traitat}] NEWLINE INDENT {BOL "type" TYPENAME NEWLINE}
             {{attr} BOL sig ("=" body | NEWLINE)} [BOL "derived" NEWLINE INDENT {{attr} BOL fundef} DEDENT] DEDENT ;
 impldef   = ["unsafe"] "impl" [tparams] tpath ["[" type {"," type} "]"] "for" type NEWLINE INDENT
             {BOL "type" TYPENAME "=" type NEWLINE} {{attr} BOL (fundef | gendef | subdef)} DEDENT ;

@@ -1,0 +1,13 @@
+-- spec: 10.2, 25
+-- rows: R1262
+-- note: a supertrait named with a number of type arguments other than the number of the trait's parameters is E343, as in an impl or a bound (RFC 0123 D2, RFC 0126 D1)
+-- expect: E343 at 9:1
+
+trait Into[A]
+  into(self) -> A
+
+trait Two: Into
+  two(self) -> int
+
+main() uses io =
+  io.print("x")

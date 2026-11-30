@@ -1002,6 +1002,7 @@ fn std_cx(module: &str) -> Cx<'static> {
         field_sites: Default::default(),
         derive_sites: Default::default(),
         method_ranges: Vec::new(),
+        derived_expects: Default::default(),
         site: None,
         std: true,
     }
