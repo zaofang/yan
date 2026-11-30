@@ -13144,6 +13144,19 @@
    "exit": 0
   },
   {
+   "path": "yag/run/types/trait_method_receiver_once.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "make\nt1\n3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/wire/csv_dump_quoting.yag",
    "kind": "run",
    "milestone": "M1",
