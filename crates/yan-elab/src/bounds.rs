@@ -271,6 +271,18 @@ pub(crate) fn len(n: &str) -> String {
     format!("len:{n}")
 }
 
+/// The `x` of `len(x)` or `x.len()`.
+fn len_operand<'a>(f: &'a j::Expr, args: &'a [j::Arg]) -> Option<&'a j::Expr> {
+    match (&f.kind, args) {
+        (K::Name(n), [a]) if n == "len" => match &a.kind {
+            j::ArgKind::Expr(x) => Some(x),
+            _ => None,
+        },
+        (K::Attr(x, m, _), []) if m == "len" => Some(x),
+        _ => None,
+    }
+}
+
 /// `a >= b`, `a == b` as constraints.
 fn ge(a: &Lin, b: &Lin) -> Lin {
     a.sub(b)
@@ -361,19 +373,14 @@ impl Solver<'_> {
                 }
                 t
             }
-            K::Call(f, args) if matches!(&f.kind, K::Name(n) if n == "len") && args.len() == 1 => {
-                match &args[0].kind {
-                    j::ArgKind::Expr(x) => match &x.kind {
-                        K::Name(n) => Lin::term(len(n)),
-                        _ => {
-                            let t = Lin::term(self.fresh());
-                            side.push(t.clone());
-                            t
-                        }
-                    },
-                    _ => return None,
+            K::Call(f, args) => match len_operand(f, args)?.kind {
+                K::Name(ref n) => Lin::term(len(n)),
+                _ => {
+                    let t = Lin::term(self.fresh());
+                    side.push(t.clone());
+                    t
                 }
-            }
+            },
             _ => return None,
         })
     }

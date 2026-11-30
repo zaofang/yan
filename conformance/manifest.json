@@ -25280,6 +25280,46 @@
    }
   },
   {
+   "path": "view/len_form_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R282"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "as": "yn",
+    "rows": [
+     "R282"
+    ]
+   }
+  },
+  {
+   "path": "view/len_form_yn_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R282"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "as": "yag",
+    "rows": [
+     "R282"
+    ]
+   }
+  },
+  {
    "path": "view/mir_arith",
    "kind": "view",
    "milestone": "M1",
