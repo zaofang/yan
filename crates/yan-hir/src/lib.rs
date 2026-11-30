@@ -658,7 +658,7 @@ pub enum ArgKind {
     Become(Expr),
 }
 
-/// Decodes the body of a `b"..."` literal (R1243): printable ASCII stands for itself, and the
+/// Decodes the body of a `b"..."` literal (R1245): printable ASCII stands for itself, and the
 /// escapes are `\xNN`, `\n`, `\t`, `\r`, `\\`, `\"` and `\'`. Each char of the result is one
 /// byte, U+0000 to U+00FF. `Err` holds the first character or escape that is neither.
 pub fn byte_string(body: &str) -> Result<String, String> {

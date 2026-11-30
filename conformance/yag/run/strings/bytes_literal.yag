@@ -1,5 +1,5 @@
 # spec: 17.3, 13.1
-# rows: R1243
+# rows: R1245
 # note: `\xNN` is one byte, not the UTF-8 of U+00NN, and `show` prints a literal that reads back as the same bytes
 # stdout:
 # 2

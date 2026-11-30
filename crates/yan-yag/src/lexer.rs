@@ -737,7 +737,7 @@ impl<'a> Lexer<'a> {
         Ok(())
     }
 
-    /// The bytes of a `b` literal, one char each (R1243); E100 at the first character or escape
+    /// The bytes of a `b` literal, one char each (R1245); E100 at the first character or escape
     /// that is not allowed.
     fn byte_string(&mut self, body: &str, raw: bool, sp: Span) -> String {
         let decoded = if raw {

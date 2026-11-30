@@ -570,7 +570,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1231 | an impl with parameters is checked once under its bounds, a method body asking of a parameter only what its bounds give, and is monomorphized per instantiation (RFC 0114 D4) | 10.2 |
 | R1239 | a method of an impl or of a `derived` block may carry `@inline` and `@deprecated` with the meaning each has on a function: a call of a `@deprecated` method is W815 naming `Type.method`, and a `derived` definition carries its attributes into every impl the block produces (RFC 0111 D1, D3) | 10.2 |
 | R1240 | any other attribute on a method of an impl or of a `derived` block is E295 at the attribute, never dropped silently (RFC 0111 D2) | 10.2 |
-| R1243 | a byte string literal `b"..."` holds printable ASCII and the escapes `\xNN`, `\n`, `\t`, `\r`, `\\`, `\"` and `\'`, one byte each; any other character or escape is E100; `show(b)` reads back as the same bytes (#2198) | 13.1, 15.1, 17.3 |
+| R1244 | a byte string literal `b"..."` holds printable ASCII and the escapes `\xNN`, `\n`, `\t`, `\r`, `\\`, `\"` and `\'`, one byte each; any other character or escape is E100; `show(b)` reads back as the same bytes (#2198) | 13.1, 15.1, 17.3 |
 
 <!-- /rows -->
 

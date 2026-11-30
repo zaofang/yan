@@ -1,5 +1,5 @@
 -- spec: 17.3, 15.1
--- rows: R1243
+-- rows: R1245
 -- note: Yan takes the same byte escapes as Yan Agent; `\xff` is one byte
 -- stdout:
 -- 3

@@ -782,7 +782,7 @@ impl<'a> Lexer<'a> {
         Tok::Str(LexStr { kind, parts })
     }
 
-    /// One character or escape of a `b"..."` literal, as one byte (R1243); E100 when it is
+    /// One character or escape of a `b"..."` literal, as one byte (R1245); E100 when it is
     /// neither printable ASCII nor an escape a byte string takes.
     fn byte_char(&mut self, text: &mut String) {
         let at = self.here();

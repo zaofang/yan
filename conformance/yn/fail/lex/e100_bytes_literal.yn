@@ -1,5 +1,5 @@
 -- spec: 17.3, 15.1
--- rows: R1243
+-- rows: R1245
 -- note: a non-ASCII character or a `\u{...}` escape in a byte string is E100
 -- expect: E100 at 8:13
 -- expect: E100 at 9:15

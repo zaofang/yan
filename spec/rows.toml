@@ -2818,6 +2818,6 @@ topic = "any other attribute on a method of an impl or of a `derived` block is E
 sections = "10.2"
 
 [[entry]]
-rows = "R1243"
+rows = "R1245"
 topic = "a byte string literal `b\"...\"` holds printable ASCII and the escapes `\\xNN`, `\\n`, `\\t`, `\\r`, `\\\\`, `\\\"` and `\\'`, one byte each; any other character or escape is E100; `show(b)` reads back as the same bytes (#2198)"
 sections = "13.1, 15.1, 17.3"
