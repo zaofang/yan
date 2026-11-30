@@ -78,7 +78,7 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
     }
 }
 
-/// The std traits declared `unsafe trait` (10.2, R1283).
+/// The std traits declared `unsafe trait` (10.2, R1288).
 const STD_UNSAFE: [&str; 3] = ["Allocator", "Send", "Sync"];
 
 /// An impl's `unsafe` matches its trait's (E920), and an `unsafe impl` is in an ffi module (E901).

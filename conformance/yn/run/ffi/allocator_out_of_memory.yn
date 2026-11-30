@@ -1,5 +1,5 @@
 -- spec: 5.5, 7.1, 7.3
--- rows: R1281
+-- rows: R1286
 -- note: RFC 0150 D4; a handler of alloc reports exhaustion as a failure, which a try_ sibling returns
 -- stdout:
 -- out of memory

@@ -270,7 +270,7 @@ pub struct Variant {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trait {
-    /// `unsafe trait` (10.2, R1283): its impls are `unsafe impl`.
+    /// `unsafe trait` (10.2, R1288): its impls are `unsafe impl`.
     pub unsafe_: bool,
     pub name: Name,
     pub tparams: Vec<TParam>,
@@ -286,7 +286,7 @@ pub struct Trait {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Impl {
-    /// `unsafe impl` (10.2, R1283).
+    /// `unsafe impl` (10.2, R1288).
     pub unsafe_: bool,
     /// The type parameters the impl ranges over (10.2, RFC 0114).
     pub tparams: Vec<TParam>,

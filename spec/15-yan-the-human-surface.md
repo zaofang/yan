@@ -19,7 +19,7 @@ This is the complete Yan grammar. Notation as in 13.2; NEWLINE, INDENT and DEDEN
 ```
 module    = {modattr} {item}
 modattr   = "@@" NAME ["(" [args] ")"] NEWLINE                 -- module attribute, as @@prove (R466)
-item      = {attr} [vis] (["unsafe"] fundef | gendef | subdef | lemmadef | typedef | traitdef | impldef | constdef | externdef)   -- unsafe fn (R1010); in a trait or impl only for an unsafe method (R1284)
+item      = {attr} [vis] (["unsafe"] fundef | gendef | subdef | lemmadef | typedef | traitdef | impldef | constdef | externdef)   -- unsafe fn (R1010); in a trait or impl only for an unsafe method (R1289)
           | usedecl
 attr      = "@" NAME {"." NAME} ["(" [args] ")"] NEWLINE          -- a path names an attribute function of another module (10.4)
 vis       = "pub" | "pkg"                                      -- pkg is soft: the modifier only before a name or keyword (R1069)
