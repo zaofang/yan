@@ -170,7 +170,7 @@ impl Lower<'_, '_, '_> {
             return self.atom(e, None);
         };
         let (r, t, fail) = self.call_expr(f, args, e.span, None)?;
-        let (r, t) = match (fail, r) {
+        let (r, t) = match (self.handled_fail(fail), r) {
             (Some(fl), Rhs::Call(c)) => (Rhs::Try(c), Ty::Result(Box::new(t), Box::new(fl))),
             (_, r) => (r, t),
         };

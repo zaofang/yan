@@ -501,6 +501,10 @@ impl Lower<'_, '_, '_> {
             }
             K::Call(f, args) => {
                 let (r, t, fail) = self.call_expr(f, args, at, want)?;
+                let fail = match want {
+                    Some(Ty::Result(..)) => self.handled_fail(fail),
+                    _ => fail,
+                };
                 match (fail, r) {
                     (None, Rhs::Call(c)) if self.replay_hook(&c) => (
                         Rhs::Propagate {
@@ -816,7 +820,8 @@ impl Lower<'_, '_, '_> {
                     Some(Ty::Result(ok, _)) => Some(ok.as_ref().clone()),
                     _ => None,
                 };
-                match self.call_expr(f, args, x.span, want.as_ref())? {
+                let (r, t, fail) = self.call_expr(f, args, x.span, want.as_ref())?;
+                match (r, t, self.handled_fail(fail)) {
                     (Rhs::Call(c), t, Some(fl)) => {
                         (Rhs::Try(c), Ty::Result(Box::new(t), Box::new(fl)))
                     }
