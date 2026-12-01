@@ -594,6 +594,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1306 | `@errno(v)`, `@errno(null)` and bare `@errno` on an extern function: the wrapper reads `errno` right after the call and the item fails with `SysError`; a condition that does not fit the result, no result, or two markers is E923 (RFC 0135 D1, D6) | 12.1, 25 |
 | R1307 | `@last_error` reads `GetLastError` with the forms of `@errno`; off Windows it is E923 (RFC 0135 D2) | 12.1, 25 |
 | R1308 | `core.ffi.SysError { code: i32 }` with `Eq`, `Hash`, `Show` and `Wire`, shown as `os error <code>` (RFC 0135 D3) | 12.1, 17 |
+| R1267 | `@thread_affine` on an extern block makes the library's capability neither Send nor Sync, so a `par` branch that uses it is E417 and an actor handler that declares it E415; the root task makes every call, on the first thread; the marker elsewhere is E921 (RFC 0135 D4, D6) | 12.1, 6.4, 25 |
+| R1309 | the `main_thread` sched handler runs its scope as `sequential` on the first thread and implements Concurrent; in a `par` block written in its scope a thread-affine capability is Send and Sync; it is bound only as `with sched = main_thread()` in the body of `main` outside `par`, `par for` and closures, and any other call is E921 (RFC 0135 D5, D6) | 9.1, 6.4, 12.1, 25 |
 | R1270 | a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0141 D1, #2023 item 24) | 10.1 |
 | R1271 | `info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117) | 17.3 |
 | R1274 | a type name written in a module resolves to a type the module declares before a std type of the same name, at every arity (RFC 0146, #2320 item 9) | 17.2 |
@@ -620,6 +622,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1301 | the step of a written loop `invariant` is a prove-level goal at every edge back to the loop head, the end of the body and each `continue` to the loop; a labelled `continue` that may reach the loop leaves it unproven (RFC 0158 D1, amends R1300) | 8.5 |
 | R1302 | a loop `decreases M` is a prove-level goal: `M >= 0` at the head of the body and `M` smaller at every edge back; a function `decreases M` is `M >= 0` on entry and `M` smaller at each call of the function by name; unproven when not linear or lexicographic (RFC 0158 D2) | 8.5 |
 | R1275 | a byte string literal `b"..."` holds printable ASCII and the escapes `\xNN`, `\n`, `\t`, `\r`, `\\`, `\"` and `\'`, one byte each; any other character or escape is E100; `show(b)` reads back as the same bytes (#2198) | 13.1, 15.1, 17.3 |
+| R1304 | `yan build` and `yan view --as mir` warn W864 on a plain `par` that runs inline because an arm is not pool-safe, naming the first reason; a `par` inline only by scheduler, place or `YAN_THREADS` gets none (RFC 0086 D5, #1632 item 3) | 6.7, 25.10 |
+| R1305 | a pool arm may `eprint`: what it writes to stdout and stderr is held per stream in write order and written at the join in arm order, so each stream equals the source-order run (RFC 0086 D1, #1632 item 5) | 6.7 |
 | R1268 | every `unsafe` block and `unsafe impl` carries a `-- safety:` comment above it or at the end of its line naming the 6.8 obligations it meets, W865 otherwise; `unsafe fn`, `unsafe trait` and `unsafe extern` need none (RFC 0140 D1) | 6.8, 25 |
 
 <!-- /rows -->

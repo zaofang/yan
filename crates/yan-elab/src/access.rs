@@ -126,8 +126,9 @@ pub(crate) fn lower(
 ) -> R<Vec<y::Attr>> {
     let mut out = Vec::new();
     for d in attrs {
-        // `@stack` is read by the profile check (E321), not lowered.
-        if d.path == ["stack"] {
+        // `@stack` is read by the profile check (E321), not lowered; `@thread_affine` on an item
+        // is E921 at collection.
+        if d.path == ["stack"] || d.path == ["thread_affine"] {
             continue;
         }
         // The check (E923) accepted the marker; Core keeps its condition (RFC 0135 D1).

@@ -1,0 +1,16 @@
+def fib(n: int) -> int:
+    if n < 2:
+        return n
+    return fib(n - 1) + fib(n - 2)
+
+pub def main() uses io:
+    par:
+        a = fib(20)
+        b = fib(21)
+    io.print(f"{a} {b}")
+    par:
+        c = fib(5)
+        par:
+            d = fib(6)
+            e = fib(7)
+    io.print(f"{c} {d} {e}")

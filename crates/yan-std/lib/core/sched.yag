@@ -17,3 +17,10 @@ pub def pool() -> Sched:
 pub def sequential() -> Sched:
     """Cooperative on the current thread, switching at blocking operations to the lowest-index runnable task (9.1): deterministic and concurrent."""
     ...
+
+@intrinsic
+@concurrent
+@since("1.0")
+pub def main_thread() -> Sched:
+    """Cooperative on the process's first thread, as `sequential` runs on the current one (9.1); bound only as `with sched = main_thread()` in the body of `main` (E921). Under it a `@thread_affine` library's capability is Send and Sync (6.4)."""
+    ...

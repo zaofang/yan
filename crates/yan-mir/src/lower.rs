@@ -160,6 +160,11 @@ pub fn layout_of<'a>(items: impl IntoIterator<Item = &'a y::ItemKind>, ty: &y::T
 
 /// The MIR of `m`, or what it uses that native code cannot run yet.
 pub fn lower(m: &y::Module) -> R<Program> {
+    lower_reporting(m).map(|(p, _)| p)
+}
+
+/// [`lower`], with the plain `par` blocks whose arms stay off the worker pool.
+pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> {
     let mut types = Types {
         recs: HashMap::new(),
         sums: HashMap::new(),
@@ -276,8 +281,8 @@ pub fn lower(m: &y::Module) -> R<Program> {
         prog.funcs.push(func);
     }
     crate::co::run(&mut prog);
-    crate::pool::run(&mut prog);
-    Ok(prog)
+    let inline = crate::pool::run(&mut prog);
+    Ok((prog, inline))
 }
 
 /// How a call names a definition: its path, then an instance's arguments (R772).

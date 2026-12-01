@@ -272,6 +272,7 @@ E917 = { section = "5.2", status = "active", meaning = "inout argument of a pack
 E918 = { section = "5.2", status = "active", meaning = "@layout arguments that name no layout" }
 E919 = { section = "12.1", status = "active", meaning = "extern block link name that is not a bare library name (R1241)" }
 E920 = { section = "10.2", status = "active", meaning = "impl whose unsafe does not match its trait" }
+E921 = { section = "12.1", status = "active", meaning = "@thread_affine anywhere but on an extern block, or main_thread outside a with sched binding in main" }
 E922 = { section = "12.1", status = "active", meaning = "a misused bound count on an extern item: a default other than len of view parameters of the item, a non-integer count, a view bound twice, or a count written at a call (R1281)" }
 E923 = { section = "12.1", status = "active", meaning = "@errno or @last_error malformed, not fitting the result, doubled, or @last_error off Windows" }
 P001 = { section = "18.3", status = "active", meaning = "base hash mismatch (current text returned)" }
@@ -295,6 +296,7 @@ W862 = { section = "6.9", status = "active", meaning = "`yan run --ub`: an alloc
 W863 = { section = "9.4", status = "active", meaning = "`?` on a std blocking call whose failure `Cancelled | Timeout` is not covered by the function's fail type (R1111)" }
 W865 = { section = "6.8", status = "active", meaning = "an `unsafe` block or `unsafe impl` without a `-- safety:` comment above it or at the end of its line (R1268)" }
 I002 = { section = "25.12", status = "active", meaning = "an internal compiler error: a panic caught at a command or request boundary, with its record under `.yan/ice/` (R1244)" }
+W864 = { section = "6.7", status = "active", meaning = "a plain `par` runs its arms inline, not on the native pool, because an arm is not pool-safe (R1272)" }
 I101 = { section = "25.12", status = "active", meaning = "a MIR local, function, string, pinned member or `main` signature that does not exist or does not fit (R1115)" }
 I102 = { section = "25.12", status = "active", meaning = "a MIR function with no entry block, or a terminator naming a block that does not exist (R1116)" }
 I103 = { section = "25.12", status = "active", meaning = "a MIR local read where it is not written on every path from the entry (R1117)" }
