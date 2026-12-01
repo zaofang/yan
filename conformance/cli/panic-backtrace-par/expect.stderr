@@ -1,0 +1,4 @@
+panic(assert): line 2: left is 0, right is 0
+  at check m.yag:2:5
+  at both m.yag:10:9
+  at main m.yag:14:14

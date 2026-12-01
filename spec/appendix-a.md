@@ -635,6 +635,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1320 | `@example(f)` on a parameterless top-level function attaches a whole-program example to `f`, run by `yan test` and shown with generated output (RFC 0120 D10) | 18.9 |
 | R1321 | `@deprecated` takes an optional `use` replacement pinned by hash, named by W815 and used by `yan fix`; a registry package's `since` is computed, not authored (RFC 0120 D11) | 20.5 |
 | R1322 | `yan publish` and `--level release` refuse a `pub` item with no doc summary after inheritance (E026) (RFC 0120 D12) | 8.4, 19.4 |
+| R1310 | a function not exported under a C name has the symbol `_Y0`, `P` and the package, the module and item path as length-prefixed identifiers (`T` before a trait, `G` and a kind for a generated item), `I` for an instance, and `h` with 64 bits of its salted hash (RFC 0143 D1, #2211) | 18.7 |
+| R1311 | `yan demangle` prints symbols as the package, `:` and the path in Yan's spelling, filters standard input with no arguments, appends the hash with `--hash` and leaves other text unchanged (RFC 0143 D2) | 18.1, 18.7 |
+| R1312 | a panic's stack trace is one `  at PATH file:line:col` line per frame, innermost first, `par` branches continuing into their parent, spawned tasks adding `  spawned at` and the spawner's frames, foreign frames as `<foreign>`, truncated past 100 frames, the same on every backend (RFC 0143 D3) | 8.3, 18.7 |
 | R1295 | `.info` carries a version's `yan` requirement; `yan add` and `yan update` prefer versions within the root's `yan` requirement (else the installed toolchain), `add` naming the newest it passed over or falling back to the newest candidate, `update` holding back and reporting the newest above the bound (RFC 0160 D1, #2218) | 19.3, 19.4, 20.3 |
 
 <!-- /rows -->
