@@ -24,6 +24,21 @@ Restrictions beyond 3.5, each a choice of this model:
   fail-transparency at a `Fn` type without `fail` (R1173) is not typed;
 - a closure with an `inout` capture is passed only `inout` (RFC 0121 D3).
 
+T2 covers the modules `Module.clean` also passes, which restricts further:
+- no parameter, join point parameter, variable passed `inout` or variable a closure argument
+  captures by reference is the name of a nullary variant, nor is `out`, and a function names its
+  parameters once;
+- the law of exclusivity: a call names no variable it writes in another argument
+  (`exclusiveArgs`), and names a variable a closure argument captures by reference only once
+  among all its arguments (`exclusiveCaps`, RFC 0121 D2, E402);
+- a closure that captures by reference is passed on only in a call of a function of the module,
+  to a parameter the callee keeps (`Fn.keeps`): no part of the callee binds, assigns, passes
+  `inout`, captures by reference or `become`s it, so the closure the callee calls is the one
+  passed, with the caller's variables as its captures;
+- a call through a closure variable and a `become` pass no closure that captures by reference,
+  and a call through a variable does not pass that variable `inout`;
+- a `become` passes the function's own `inout` parameters in place.
+
 `YanCore.Safety` proves T1: a run of a well-typed module ends normally, fails or panics. -/
 
 namespace YanCore
@@ -484,23 +499,110 @@ def gamma (S : Shapes) (f : Fn) : List (String × Ty) :=
 
 def Prog.nul (p : Prog) (x : String) : Bool := p.shapes[x]? == some []
 
-/-- A closure passed on is clean when it captures by copy only: `YanCore.Ref` does not yet hold
-the by-reference captures of a closure passed on in the caller's locations. A closure that
-captures by reference is clean where it is made, since the reader turns each call of it there
-into a direct call that passes the captured variables themselves. -/
+/-- An argument `YanCore.Ref` passes as `YanCore.Sem` does, at any call: a variable it writes is
+not a nullary variant, and a closure passed on captures by copy only. -/
 def Arg.clean (p : Prog) : Arg → Bool
   | .val .inout (.var x) | .cap x => !p.nul x
   | .clos _ caps => caps.all (·.1 != .inout)
   | _ => true
 
+/-- The variables a closure passed on captures by reference. -/
+def Arg.refCaps : Arg → List String
+  | .clos _ caps => caps.filterMap fun c => if c.1 == .inout then some c.2 else none
+  | _ => []
+
+/-- An argument of a call to a function of the module: as `Arg.clean`, but a closure passed on
+may capture by reference, a variable that is not a nullary variant. `YanCore.Ref` passes the
+captured variables' locations with it (RFC 0121 D3). -/
+def Arg.cleanRef (p : Prog) : Arg → Bool
+  | .clos _ caps => caps.all fun c => c.1 != .inout || !p.nul c.2
+  | a => a.clean p
+
+/-- The variables an argument names: its variable, or a closure's captures. -/
+def Arg.names : Arg → List String
+  | .clos _ caps => caps.map (·.2)
+  | a => a.var?.toList
+
+/-- The variables an argument writes: an `inout` variable, or a by-reference capture. -/
+def Arg.writes (a : Arg) : List String := a.inoutVar?.toList ++ a.refCaps
+
+/-- The law of exclusivity (4.3) for by-reference captures (RFC 0121 D2, E402): a variable a
+closure passed on captures by reference is named once among all the call's arguments. With
+`exclusiveArgs`, no variable a call writes is named by another argument. -/
+def exclusiveCaps (args : List Arg) : Bool :=
+  (args.flatMap Arg.refCaps).all fun x => (args.flatMap Arg.names).count x == 1
+
+mutual
+/-- The variables a pattern binds. -/
+def Pat.names : Pat → List String
+  | .bind x => [x]
+  | .ctor _ fs _ => Pat.namesFields fs
+  | .tuple qs => Pat.namesItems qs
+  | .alt a b => Pat.names a ++ Pat.names b
+  | _ => []
+
+def Pat.namesFields : List (String × Pat) → List String
+  | [] => []
+  | (_, q) :: rest => Pat.names q ++ Pat.namesFields rest
+
+def Pat.namesItems : List Pat → List String
+  | [] => []
+  | q :: qs => Pat.names q ++ Pat.namesItems qs
+end
+
+def Call.noWrite (x : String) (c : Call) : Bool := !(c.args.flatMap Arg.writes).contains x
+
+def Rhs.noWrite (x : String) : Rhs → Bool
+  | .call c | .prop c | .try_ c => c.noWrite x
+  | _ => true
+
+mutual
+/-- No statement writes `x`: binds it, assigns it, passes it `inout`, captures it by reference
+in a closure passed on, or `become`s. A call through `x` may change its closure's captures. -/
+def Stmt.noWrite (x : String) : Stmt → Bool
+  | .let_ _ pat _ r => !(Pat.names pat).contains x && Rhs.noWrite x r
+  | .assign pl r => pl.root != x && Rhs.noWrite x r
+  | .if_ _ t e => Block.noWrite x t && Block.noWrite x e
+  | .match_ _ arms => Stmt.noWriteArms x arms
+  | .loop _ b => Block.noWrite x b
+  | .jp _ ps b => ps.all (·.1 != x) && Block.noWrite x b
+  | .become _ => false
+  | .par bs => Stmt.noWriteBranches x bs
+  | .assert r | .rhs r => Rhs.noWrite x r
+  | _ => true
+
+def Block.noWrite (x : String) : Block → Bool
+  | [] => true
+  | s :: ss => Stmt.noWrite x s && Block.noWrite x ss
+
+def Stmt.noWriteArms (x : String) : List (Pat × Block) → Bool
+  | [] => true
+  | (q, b) :: rest => !(Pat.names q).contains x && Block.noWrite x b && Stmt.noWriteArms x rest
+
+def Stmt.noWriteBranches (x : String) : List Block → Bool
+  | [] => true
+  | b :: bs => Block.noWrite x b && Stmt.noWriteBranches x bs
+end
+
+/-- `f` keeps its parameter `x`: nothing in it writes `x`. A closure that captures by reference
+is passed on only to a parameter its callee keeps, so the closure stays the one passed and its
+captures stay the caller's variables. -/
+def Fn.keeps (f : Fn) (x : String) : Bool :=
+  x != "out" && f.requires.all (Rhs.noWrite x) && f.ensures.all (Rhs.noWrite x) && Block.noWrite x f.body
+
 /-- A call that `YanCore.Ref` passes the same way as `YanCore.Sem`: clean arguments, the law of
 exclusivity, and each argument with its parameter's convention. A call through a variable does
-not pass that variable `inout`, so the write-back leaves the closure in place. -/
+not pass that variable `inout`, so the write-back leaves the closure in place, and passes no
+closure that captures by reference. A call of a function of the module may pass a closure that
+captures by reference, to a parameter the callee keeps. -/
 def Call.clean (p : Prog) (c : Call) : Bool :=
-  c.args.all (Arg.clean p) && exclusiveArgs c.args &&
-    if c.viaVar then c.args.all (·.inoutVar? != some c.callee) else
+  if c.viaVar then
+    c.args.all (Arg.clean p) && exclusiveArgs c.args && c.args.all (·.inoutVar? != some c.callee)
+  else
+    c.args.all (Arg.cleanRef p) && exclusiveArgs c.args && exclusiveCaps c.args &&
     match p.fns[c.callee]? with
-    | some f => c.args.length == f.params.length && (c.args.zip f.params).all fun (a, q) => a.convOk q
+    | some f => c.args.length == f.params.length && (c.args.zip f.params).all fun (a, q) =>
+        a.convOk q && (a.refCaps.isEmpty || f.keeps q.name)
     | none => true
 
 def Rhs.clean (p : Prog) : Rhs → Bool
@@ -516,7 +618,7 @@ def Stmt.clean (p : Prog) (io : List (Option String)) : Stmt → Bool
   | .match_ _ arms => Stmt.cleanArms p io arms
   | .loop _ b => Block.clean p io b
   | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p io b
-  | .become c => !c.viaVar && c.clean p && c.args.map Arg.inoutVar? == io
+  | .become c => !c.viaVar && c.clean p && c.args.all (Arg.clean p) && c.args.map Arg.inoutVar? == io
   | .par bs => Stmt.cleanBranches p io bs
   | _ => true
 
@@ -553,8 +655,10 @@ def Module.typeOk (m : Module) : Bool :=
   | some f => f.params.all fun q => if q.isCap then q.ty == tyName "Io" else q.ty == tyName "Unit"
   | none => false
 
-/-- Every function is clean: the modules T2 covers. A closure that captures by reference and is
-passed on is not clean yet (RFC 0121, step 3). -/
+/-- Every function is clean: the modules T2 covers. Closures passed on may capture by copy or by
+reference; one that captures by reference goes only to a parameter its callee keeps, in a call of
+a function of the module, and its by-reference captures are named once among the call's
+arguments (RFC 0121 D2, D3). Each rule is a check on syntax, so `Module.clean` is decidable. -/
 def Module.clean (m : Module) : Bool := m.fns.all (·.clean (Prog.ofModule m))
 
 end YanCore
