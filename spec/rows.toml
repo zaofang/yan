@@ -3048,6 +3048,11 @@ topic = "a loop `decreases M` is a prove-level goal: `M >= 0` at the head of the
 sections = "8.5"
 
 [[entry]]
+rows = "R1275"
+topic = "a byte string literal `b\"...\"` holds printable ASCII and the escapes `\\xNN`, `\\n`, `\\t`, `\\r`, `\\\\`, `\\\"` and `\\'`, one byte each; any other character or escape is E100; `show(b)` reads back as the same bytes (#2198)"
+sections = "13.1, 15.1, 17.3"
+
+[[entry]]
 rows = "R1296"
 topic = "`--color=auto|always|never` on every command; under `auto`, `NO_COLOR` then `FORCE_COLOR` then a terminal not `dumb`; colour never the only signal; ASCII glyphs when `TERM` is `dumb` or the first of `LC_ALL`, `LC_CTYPE`, `LANG` names no UTF-8 codeset; the line format is the screen-reader format (RFC 0152 D1, #2234)"
 sections = "18.2"

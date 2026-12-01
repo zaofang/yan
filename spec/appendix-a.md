@@ -616,6 +616,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1300 | a written loop `invariant` is a prove-level goal on entry and after the body, decided by R345 under the other invariants and the loop condition; unproven keeps its runtime check and is W420, or E603 in a @@prove module (RFC 0157, #2351 item 1) | 8.5 |
 | R1301 | the step of a written loop `invariant` is a prove-level goal at every edge back to the loop head, the end of the body and each `continue` to the loop; a labelled `continue` that may reach the loop leaves it unproven (RFC 0158 D1, amends R1300) | 8.5 |
 | R1302 | a loop `decreases M` is a prove-level goal: `M >= 0` at the head of the body and `M` smaller at every edge back; a function `decreases M` is `M >= 0` on entry and `M` smaller at each call of the function by name; unproven when not linear or lexicographic (RFC 0158 D2) | 8.5 |
+| R1275 | a byte string literal `b"..."` holds printable ASCII and the escapes `\xNN`, `\n`, `\t`, `\r`, `\\`, `\"` and `\'`, one byte each; any other character or escape is E100; `show(b)` reads back as the same bytes (#2198) | 13.1, 15.1, 17.3 |
 | R1296 | `--color=auto|always|never` on every command; under `auto`, `NO_COLOR` then `FORCE_COLOR` then a terminal not `dumb`; colour never the only signal; ASCII glyphs when `TERM` is `dumb` or the first of `LC_ALL`, `LC_CTYPE`, `LANG` names no UTF-8 codeset; the line format is the screen-reader format (RFC 0152 D1, #2234) | 18.2 |
 
 <!-- /rows -->

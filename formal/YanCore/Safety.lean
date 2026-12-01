@@ -1435,6 +1435,27 @@ theorem updateCaps_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hf : c.p.fns[
       · exact ⟨st, rfl, he, Grows.refl _⟩
     all_goals exact ⟨st, rfl, he, Grows.refl _⟩
 
+theorem inoutOuts_eq : ∀ {ps : List Param} {outs : List (Option Value)}, OutsOk S ps outs →
+    (ps.zip outs).map (fun (q, o) => if q.conv == .inout then o else none) = outs
+  | [], [], _ => rfl
+  | q :: qs, o :: os, ⟨h1, h2⟩ => by
+    simp only [List.zip_cons_cons, List.map_cons, List.cons.injEq]
+    refine ⟨?_, inoutOuts_eq h2⟩
+    split at h1
+    · rename_i h; simp [h]
+    · rename_i h; simp [h, h1]
+
+/-- A typed call through a closure passes as many arguments as the lifted function has
+parameters after the captures. -/
+theorem closFn_typed (hf : p.fns[g]? = some f) (hcv : LTy S cv ((f.params.take cv.length).map (·.ty)))
+    (hargs : c.argsOk sc args ((f.params.drop cv.length).map (·.ty)) = true) :
+    closFn p g cv.length args = some f := by
+  have h1 := (argsOk_all2 _ _ hargs).length
+  have h2 := (vtys_of_lty hcv).length
+  simp only [List.length_map, List.length_drop, List.length_take] at h1 h2
+  simp only [closFn, hf, Option.filter, beq_iff_eq]
+  rw [if_pos (by omega)]
+
 /-- A call through a variable: it holds a closure of the type the checker read. -/
 theorem via_setup (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope sc st.env)
     (hv : cl.viaVar = true) (hc : c.callSig sc cl = some (t, fs)) :
@@ -1458,38 +1479,39 @@ theorem t1_callFn_closNone (ha : evalArgs p cl.args st = .ok vs s) (hv : cl.viaV
   simp [closAt, henv] at hn
 
 theorem t1_callFn_closUnknown (ha : evalArgs p cl.args st = .ok vs s) (hv : cl.viaVar = true)
-    (hcl : closAt s cl.callee = some (g, cv)) (hf : p.fns[g]? = none) :
+    (hcl : closAt s cl.callee = some (g, cv)) (hf : closFn p g cv.length cl.args = none) :
     MCall p st cl (.err (.unsupported s!"closure of `{g}`") s) := by
   intro c sc t fs hcp hp hc he hs; subst hcp
-  obtain ⟨ps, g', f, cv', henv, hf', -, -, -, -, hargs⟩ := via_setup hp he hs hv hc
+  obtain ⟨ps, g', f, cv', henv, hf', hcv, rfl, -, -, hargs⟩ := via_setup hp he hs hv hc
   obtain ⟨vs', e', -⟩ := evalArgs_ok hp he hs hargs
   rw [ha] at e'; cases e'
   simp only [closAt, henv, Option.some.injEq, Prod.mk.injEq] at hcl
   obtain ⟨rfl, rfl⟩ := hcl
-  rw [hf] at hf'; cases hf'
+  simp only [List.map_map] at hargs
+  rw [closFn_typed hf' hcv hargs] at hf; cases hf
 
 theorem t1_callFn_clos (ha : evalArgs p cl.args st = .ok vs s) (hv : cl.viaVar = true)
-    (hcl : closAt s cl.callee = some (g, cv)) (hf : p.fns[g]? = some f) (_ : InvokeLoop p s.env f (cv ++ vs) s r)
-    (ih : MInvoke p s.env f (cv ++ vs) r) :
-    MCall p st cl (r.catchThen (closFailHandler cl g f cv.length) (closRet cl g cv.length)) := by
+    (hcl : closAt s cl.callee = some (g, cv)) (hf : closFn p g cv.length cl.args = some f)
+    (_ : InvokeLoop p s.env f (cv ++ vs) s r) (ih : MInvoke p s.env f (cv ++ vs) r) :
+    MCall p st cl (r.catchThen (closFailHandler cl g f cv.length) (closRet cl g f cv.length)) := by
   intro c sc t fs hcp hp hc he hs; subst hcp
   obtain ⟨ps, g', f', cv', henv, hf', hcv, rfl, rfl, rfl, hargs⟩ := via_setup hp he hs hv hc
   obtain ⟨vs', e', hvs⟩ := evalArgs_ok hp he hs hargs
   rw [ha] at e'; cases e'
   simp only [closAt, henv, Option.some.injEq, Prod.mk.injEq] at hcl
   obtain ⟨rfl, rfl⟩ := hcl
-  rw [hf] at hf'; cases hf'
   simp only [List.map_map] at hargs hvs
+  rw [closFn_typed hf' hcv hargs] at hf; cases hf
   have hsplit : f.params.map (·.ty) = (f.params.take cv'.length).map (·.ty) ++ (f.params.drop cv'.length).map (·.ty) := by
     rw [← List.map_append, List.take_append_drop]
-  have hr := ih c.S hp (hp.fns _ _ hf) (by rw [hsplit]; exact All2.append (vtys_of_lty hcv) hvs)
+  have hr := ih c.S hp (hp.fns _ _ hf') (by rw [hsplit]; exact All2.append (vtys_of_lty hcv) hvs)
   have hargs' : c.argsOk sc cl.args ((f.params.drop cv'.length).map (·.ty)) = true := hargs
   rcases r with ⟨⟨v, outs⟩, s'⟩ | ⟨e, s'⟩
   · obtain ⟨hvt, ho, hse⟩ := hr
     obtain ⟨s2, e2, he2, hg2⟩ := writeBack_ok (st := s') (by rw [hse]; exact he)
       (wbOk_of_args hp he hs cl.args _ _ hargs' (outsOk_drop cv'.length ho))
-    obtain ⟨s3, e3, he3, hg3⟩ := updateCaps_ok (x := cl.callee) hp he2 hf (outsOk_take cv'.length ho)
-    simp only [Res.catchThen, closRet, M.bind_apply, e2, e3, M.pure_apply]
+    obtain ⟨s3, e3, he3, hg3⟩ := updateCaps_ok (x := cl.callee) hp he2 hf' (outsOk_take cv'.length ho)
+    simp only [Res.catchThen, closRet, inoutOuts, inoutOuts_eq ho, M.bind_apply, e2, e3, M.pure_apply]
     rw [hse] at hg2
     exact ⟨hvt, he3, hg2.trans hg3⟩
   · cases e with
@@ -1497,7 +1519,7 @@ theorem t1_callFn_clos (ha : evalArgs p cl.args st = .ok vs s) (hv : cl.viaVar =
       obtain ⟨v, outs, rfl, hft, ho, hse⟩ := hr
       obtain ⟨s2, e2, he2, hg2⟩ := writeBack_ok (st := s') (by rw [hse]; exact he)
         (wbOk_of_args hp he hs cl.args _ _ hargs' (outsOk_drop cv'.length ho))
-      obtain ⟨s3, e3, he3, hg3⟩ := updateCaps_ok (x := cl.callee) hp he2 hf (outsOk_take cv'.length ho)
+      obtain ⟨s3, e3, he3, hg3⟩ := updateCaps_ok (x := cl.callee) hp he2 hf' (outsOk_take cv'.length ho)
       simp only [Res.catchThen, closFailHandler, outs_roundtrip ho, M.bind_apply, e2, e3, M.throw_apply]
       rw [hse] at hg2
       exact ⟨hft, he3, hg2.trans hg3⟩
@@ -2032,10 +2054,10 @@ theorem t1_simple (hcomp : s.compound = false) : MStmt p st s (simpleStmt p s st
       split at hst
       · rename_i hc; cases hst
         simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, decide_eq_true_eq] at hc
-        obtain ⟨⟨⟨⟨⟨hsig, hret⟩, hfails⟩, hargs⟩, -⟩, -⟩ := hc
+        obtain ⟨⟨⟨⟨⟨⟨hvv, hsig⟩, hret⟩, hfails⟩, hargs⟩, -⟩, -⟩ := hc
         obtain ⟨_, hx, hi, hfn⟩ := userFn_spec hg
         have hb : becomeOk c.p cl = true := by
-          simp [becomeOk, intrinsic_none (vs := []) hx hi, Std.HashMap.contains_iff_mem,
+          simp [becomeOk, hvv, intrinsic_none (vs := []) hx hi, Std.HashMap.contains_iff_mem,
             Std.HashMap.mem_iff_isSome_getElem?, hfn]
         obtain ⟨vs, hvs, hvt⟩ := evalArgs_ok hp he hs hargs
         simp only [simpleStmt, hb, if_true, M.bind_apply, hvs, M.throw_apply]

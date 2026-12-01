@@ -3325,6 +3325,41 @@
    ]
   },
   {
+   "path": "yag/fail/lex/e100_bytes_literal.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "17.3",
+    "13.1"
+   ],
+   "rows": [
+    "R1275"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 10,
+     "col": 9
+    },
+    {
+     "code": "E100",
+     "line": 11,
+     "col": 9
+    },
+    {
+     "code": "E100",
+     "line": 12,
+     "col": 9
+    },
+    {
+     "code": "E100",
+     "line": 13,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lex/e105_bidi_in_comment.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -13198,6 +13233,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/strings/bytes_literal.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3",
+    "13.1"
+   ],
+   "rows": [
+    "R1275"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\nb'\\xff\\x80'\n6\nb'a\"\\'\\\\\\n\\t'\nTrue\nTrue\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/strings/concat.yag",
    "kind": "run",
    "milestone": "M1",
@@ -15848,6 +15899,31 @@
      "code": "E521",
      "line": 14,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/lex/e100_bytes_literal.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3",
+    "15.1"
+   ],
+   "rows": [
+    "R1275"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 8,
+     "col": 13
+    },
+    {
+     "code": "E100",
+     "line": 9,
+     "col": 15
     }
    ]
   },
@@ -20178,6 +20254,22 @@
    "flags": [],
    "expect": [],
    "stdout": "d/a.txt\nd/b\nd/c.txt\nnot found\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/strings/bytes_literal.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3",
+    "15.1"
+   ],
+   "rows": [
+    "R1275"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\nb'\\xff\\n\"'\n",
    "exit": 0
   },
   {
