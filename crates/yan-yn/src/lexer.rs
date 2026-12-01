@@ -747,6 +747,7 @@ impl<'a> Lexer<'a> {
                 continue;
             }
             match (kind, c) {
+                (StrKind::Bytes, _) => self.byte_char(&mut text),
                 (StrKind::Raw, _) => {
                     self.bump();
                     text.push(c);
@@ -779,6 +780,46 @@ impl<'a> Lexer<'a> {
             parts.push(LexPart::Text(text));
         }
         Tok::Str(LexStr { kind, parts })
+    }
+
+    /// One character or escape of a `b"..."` literal, as one byte (R1245); E100 when it is
+    /// neither printable ASCII nor an escape a byte string takes.
+    fn byte_char(&mut self, text: &mut String) {
+        let at = self.here();
+        let mut piece = String::new();
+        piece.extend(self.bump());
+        if piece == "\\"
+            && let Some(e) = self.peek().filter(|e| *e != '\n')
+        {
+            self.bump();
+            piece.push(e);
+            while e == 'x' && piece.len() < 4 && self.peek().is_some_and(|h| h.is_ascii_hexdigit())
+            {
+                piece.extend(self.bump());
+            }
+        }
+        match yan_hir::byte_string(&piece) {
+            Ok(s) => text.push_str(&s),
+            Err(what) => {
+                let span = self.span_from(at);
+                let what: String = what
+                    .chars()
+                    .map(|c| {
+                        if c.is_control() {
+                            c.escape_default().to_string()
+                        } else {
+                            c.to_string()
+                        }
+                    })
+                    .collect();
+                self.error(
+                    "E100",
+                    span,
+                    &piece,
+                    yan_diag::message("E100.bytes", &[("what", &what)]),
+                );
+            }
+        }
     }
 
     /// W854 (R663): at `$` in a string, a TypeScript `${expr}` that Yan prints literally.
