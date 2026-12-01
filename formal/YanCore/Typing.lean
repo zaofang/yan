@@ -18,16 +18,31 @@ Restrictions beyond 3.5, each a choice of this model:
 - a `become` passes the function's own `inout` parameters in place, at the same positions;
 - a variable a function binds, or passes `inout`, is not the name of a nullary variant;
 - the one capability type is `Io` and the string type is `Str`;
-- no closure yet: a closure, an argument that passes one and a call through one are rejected
-  (RFC 0121; the semantics has them, the checker does not).
+- a closure's type is the `Fn` type of its own parameters, result and failure (R1200); its
+  captures are not part of it. So a closure that fails is bound or passed only at a `Fn` type
+  with that `fail`, and a call through a `Fn` parameter fails only with the parameter's `fail`:
+  fail-transparency at a `Fn` type without `fail` (R1173) is not typed;
+- a closure with an `inout` capture is passed only `inout` (RFC 0121 D3).
 
 `YanCore.Safety` proves T1: a run of a well-typed module ends normally, fails or panics. -/
 
 namespace YanCore
 
-abbrev Shapes := Std.HashMap String Shape
+/-- What the types of values depend on: the shapes of records and variants, and the functions,
+whose parameters give a closure's captures their types. -/
+structure Shapes where
+  map : Std.HashMap String Shape
+  fns : Std.HashMap String Fn
 
-def Shapes.ofModule (m : Module) : Shapes := m.shapes.foldl (fun h s => h.insert s.name s) {}
+instance : GetElem? Shapes String Shape (fun S x => x ∈ S.map) where
+  getElem S x h := S.map[x]'h
+  getElem? S x := S.map[x]?
+  getElem! S x := S.map[x]!
+
+@[simp] theorem Shapes.getElem?_map (S : Shapes) (x : String) : S[x]? = S.map[x]? := rfl
+
+def Shapes.ofModule (m : Module) : Shapes :=
+  { map := m.shapes.foldl (fun h s => h.insert s.name s) {}, fns := (Prog.ofModule m).fns }
 
 def tyName (t : String) : Ty := .named t []
 
@@ -58,13 +73,32 @@ inductive VTy (S : Shapes) : Value → Ty → Prop
       VTy S (.data n fs) (tyName (sh.sum.getD n))
   | ok : VTy S v a → VTy S (.data "Ok" [("value", v)]) (.named "Result" [a, e])
   | err : VTy S v e → VTy S (.data "Err" [("error", v)]) (.named "Result" [a, e])
+  /-- A closure of `g`: its captures have the types of `g`'s first parameters, and its type is
+  the function type of the rest. -/
+  | clos : S.fns[g]? = some f → LTy S cv ((f.params.take cv.length).map (·.ty)) →
+      VTy S (.clos g cv) (.fn ((f.params.drop cv.length).map fun q => (q.conv, q.ty)) f.ret f.fails)
 
 /-- Fields, in declaration order, each of its declared type. -/
 inductive FTy (S : Shapes) : List (String × Value) → List (String × Ty) → Prop
   | nil : FTy S [] []
   | cons : VTy S v t → FTy S fs ts → FTy S ((f, v) :: fs) ((f, t) :: ts)
 
+/-- Values, each of its type. -/
+inductive LTy (S : Shapes) : List Value → List Ty → Prop
+  | nil : LTy S [] []
+  | cons : VTy S v t → LTy S vs ts → LTy S (v :: vs) (t :: ts)
+
 end
+
+theorem fnParams_map : ∀ ps : List (Conv × Ty), Ty.fnParams? (ps.map fun (k, t) => .named k.kw [t]) = some ps
+  | [] => rfl
+  | (k, t) :: ps => by
+    simp only [List.map_cons, Ty.fnParams?]
+    rw [fnParams_map ps]
+    cases k <;> rfl
+
+theorem fnSig_fn (ps : List (Conv × Ty)) (r : Ty) (fs : List Ty) : Ty.fnSig? (.fn ps r fs) = some (ps, r, fs) := by
+  simp [Ty.fn, Ty.fnSig?, fnParams_map]
 
 /-- Argument and result types of an intrinsic. It follows `intrinsic` case by case;
 `exclusive_check` has none. -/
@@ -131,11 +165,18 @@ def Arg.inoutVar? : Arg → Option String
   | .val .inout (.var x) => some x
   | _ => none
 
-/-- An argument passed with the convention its parameter declares. -/
+/-- An argument passed with the convention its parameter declares. A closure that captures by
+reference is passed `inout`, so that the write-back carries its captures home (RFC 0121). -/
 def Arg.convOk : Arg → Param → Bool
   | .val k _, q => k == q.conv
   | .cap _, _ => true
-  | .clos .., _ => false
+  | .clos _ caps, q => q.conv == .inout || caps.all (·.1 != .inout)
+
+/-- `Arg.convOk` against a parameter of a function type. -/
+def Arg.convIs : Arg → Conv → Bool
+  | .val k _, k' => k == k'
+  | .cap _, _ => true
+  | .clos _ caps, k => k == .inout || caps.all (·.1 != .inout)
 
 /-- The law of exclusivity (4.3) for a call, whose `inout` arguments in Yan-K are whole
 variables: no variable passed `inout` is named by any other argument. -/
@@ -173,11 +214,27 @@ def atomsOk (sc : List String) : List Atom → List Ty → Bool
   | a :: as, t :: ts => c.atomOk sc a t && atomsOk sc as ts
   | _, _ => false
 
+/-- Captures named in scope, each with the convention and type of its parameter. -/
+def capsOk (sc : List String) : List (Conv × String) → List Param → Bool
+  | [], [] => true
+  | (k, x) :: cs, q :: qs => k == q.conv && decide (x ∈ sc) && c.Γ.lookup x == some q.ty && capsOk sc cs qs
+  | _, _ => false
+
+/-- The type of a closure of `g` with these captures: the function type of `g`'s parameters
+after the captures (RFC 0121). -/
+def closTy (sc : List String) (g : String) (caps : List (Conv × String)) : Option Ty :=
+  match c.p.fns[g]? with
+  | some f =>
+    if c.capsOk sc caps (f.params.take caps.length) then
+      some (.fn ((f.params.drop caps.length).map fun q => (q.conv, q.ty)) f.ret f.fails)
+    else none
+  | none => none
+
 /-- An `inout` argument is a variable in scope, so the call can write it back. -/
 def argOk (sc : List String) : Arg → Ty → Bool
   | .val .inout (.var x), t | .cap x, t => decide (x ∈ sc) && c.Γ.lookup x == some t
   | .val _ a, t => c.atomOk sc a t
-  | .clos .., _ => false
+  | .clos g caps, t => c.closTy sc g caps == some t
 
 def argsOk (sc : List String) : List Arg → List Ty → Bool
   | [], [] => true
@@ -191,7 +248,14 @@ def userFn (name : String) : Option Fn :=
 
 /-- A call's result type and the failure types it can raise. -/
 def callSig (sc : List String) (cl : Call) : Option (Ty × List Ty) :=
-  if cl.viaVar then none else
+  if cl.viaVar then
+    match (if cl.callee ∈ sc then c.Γ.lookup cl.callee else none).bind Ty.fnSig? with
+    | some (ps, r, fs) =>
+      if c.argsOk sc cl.args (ps.map (·.2)) && (cl.args.zip ps).all (fun (a, k, _) => a.convIs k)
+          && exclusiveArgs cl.args && cl.args.all (·.var? != some cl.callee) then some (r, fs)
+      else none
+    | none => none
+  else
   if cl.callee == "std.io.print" then
     if c.argsOk sc cl.args [tyName "Io", tyName "Str"] then some (tyName "Unit", []) else none
   else
@@ -241,7 +305,7 @@ def rhsTy (sc : List String) : Rhs → Option Ty
     | none => none
   | .tuple _ => none
   | .proj pl | .copy pl | .move pl => c.placeTy sc pl
-  | .closure .. => none
+  | .closure g caps => c.closTy sc g caps
 
 def rhsOk (sc : List String) (r : Rhs) (t : Ty) : Bool :=
   match r with
@@ -472,16 +536,19 @@ def Fn.clean (p : Prog) (f : Fn) : Bool :=
     f.ensures.all (Rhs.clean p) && Block.clean p f.inouts f.body
 
 /-- The module is well typed: no sum shares a name with a record or variant, no shape repeats a
-field or has a name starting with NUL, every function checks and is clean, and `main` takes only
-capabilities and unit values. -/
+field or has a name starting with NUL, every function checks and names its parameters once, and
+`main` takes only capabilities and unit values. -/
 def Module.typeOk (m : Module) : Bool :=
   let p := Prog.ofModule m
   let S := Shapes.ofModule m
   m.shapes.all (fun sh => sh.sum.all (fun t => S[t]?.isNone) && decide (sh.fields.map (·.1)).Nodup &&
     sh.name.data.head? != some '\x00') &&
-  m.fns.all (fun f => fnOk p S (gamma S f) f && f.clean p) &&
+  m.fns.all (fun f => fnOk p S (gamma S f) f && decide (f.params.map (·.name)).Nodup) &&
   match p.fns["main"]? with
   | some f => f.params.all fun q => if q.isCap then q.ty == tyName "Io" else q.ty == tyName "Unit"
   | none => false
+
+/-- Every function is clean: the modules T2 covers. Closures are not clean yet (RFC 0121, step 3). -/
+def Module.clean (m : Module) : Bool := m.fns.all (·.clean (Prog.ofModule m))
 
 end YanCore

@@ -1,0 +1,9 @@
+-- spec: 5.5, 6.7, 6.9
+-- rows: R1284
+-- note: RFC 0150 D2; freeing a live block with another size than it was allocated with breaks free's pre (assumption A11)
+-- ub: 16
+
+main() =
+  let p = mem.allocate(Global(), size: 16, align: 8) else return
+  unsafe
+    mem.deallocate(Global(), p, size: 8, align: 8)
