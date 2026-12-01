@@ -256,10 +256,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 };
                 let join = self.block_new();
                 let arms: Vec<BlockId> = vs.iter().map(|_| self.block_new()).collect();
-                self.finish(Term::Switch {
-                    on: tag,
-                    targets: arms.clone(),
-                });
+                self.switch(tag, arms.clone());
                 let mut at = 1;
                 for (arm, (_, fs)) in arms.into_iter().zip(vs) {
                     self.cur = arm;
@@ -606,10 +603,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 };
                 let join = self.block_new();
                 let arms: Vec<BlockId> = vs.iter().map(|_| self.block_new()).collect();
-                self.finish(Term::Switch {
-                    on: tag,
-                    targets: arms.clone(),
-                });
+                self.switch(tag, arms.clone());
                 let mut at = 1;
                 for (arm, (name, fs)) in arms.into_iter().zip(vs) {
                     self.cur = arm;

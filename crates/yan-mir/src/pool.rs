@@ -389,7 +389,12 @@ fn transform(f: &mut Func, r: &Region, funcs: usize, out: &mut Vec<Func>) -> Res
                     to(then);
                     to(els);
                 }
-                Term::Switch { targets, .. } => targets.iter_mut().for_each(to),
+                Term::Switch {
+                    targets, otherwise, ..
+                } => {
+                    targets.iter_mut().for_each(to);
+                    to(otherwise);
+                }
                 _ => {}
             }
             a.blocks.push(blk);
@@ -495,7 +500,16 @@ fn transform(f: &mut Func, r: &Region, funcs: usize, out: &mut Vec<Func>) -> Res
         ex.push(rt(None, RtFn::EnvFree, vec![Operand::Local(fr)]));
         targets.push(new_block(f, ex, Term::Jump(x.target)));
     }
-    let pool = new_block(f, run_insts, Term::Switch { on: code, targets });
+    let otherwise = new_block(f, Vec::new(), Term::Panic("unreachable"));
+    let pool = new_block(
+        f,
+        run_insts,
+        Term::Switch {
+            on: code,
+            targets,
+            otherwise,
+        },
+    );
     let blk = &mut f.blocks[r.site as usize];
     blk.lines.extend(std::iter::repeat_n(0, pre.len()));
     blk.insts.append(&mut pre);

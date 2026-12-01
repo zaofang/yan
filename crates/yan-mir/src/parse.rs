@@ -594,9 +594,14 @@ fn term(c: &mut Cur) -> Res<Term> {
         "switch" => {
             let on = c.local()?;
             c.ws();
+            let targets = c.blocks()?;
+            c.ws();
+            c.expect("else")?;
+            c.ws();
             Term::Switch {
                 on,
-                targets: c.blocks()?,
+                targets,
+                otherwise: c.block()?,
             }
         }
         "ret" => Term::Return(c.seq('\0', |c| c.operand())?),
@@ -976,7 +981,7 @@ mod tests {
             "suspend bb4",
             "task_end",
             "unwind bb5",
-            "switch %2 [bb1, bb3]",
+            "switch %2 [bb1, bb3] else bb1",
             "tailcall fn2()",
             "tailcall fn2(())",
             "tailcall_indirect %0(%1, 4) : (ptr, i64) -> (i64)",

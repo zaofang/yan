@@ -562,12 +562,16 @@ impl Machine<'_> {
                             *els
                         };
                     }
-                    Term::Switch { on, targets } => {
+                    Term::Switch {
+                        on,
+                        targets,
+                        otherwise,
+                    } => {
                         let i = self.get(&fr, f, *on)?.int();
-                        let Some(t) = usize::try_from(i).ok().and_then(|i| targets.get(i)) else {
-                            return Err(Stop::Panic("unreachable"));
-                        };
-                        block = *t;
+                        block = *usize::try_from(i)
+                            .ok()
+                            .and_then(|i| targets.get(i))
+                            .unwrap_or(otherwise);
                     }
                     Term::Return(os) => {
                         let out = self.evals(&fr, os, f)?;

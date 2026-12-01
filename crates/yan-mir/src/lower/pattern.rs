@@ -218,7 +218,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     subs.push((b, c, sub));
                     targets.push(b);
                 }
-                self.finish(Term::Switch { on, targets });
+                self.switch(on, targets);
                 for (b, c, sub) in subs {
                     self.cur = b;
                     let (v, c) = self.unbox_cols(v, c);

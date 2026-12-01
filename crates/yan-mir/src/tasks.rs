@@ -58,7 +58,9 @@ pub(crate) fn walk(f: &Func) -> Walk {
             }
             Term::Jump(t) => work.push((*t, ctx)),
             Term::Branch { then, els, .. } => work.extend([(*then, ctx), (*els, ctx)]),
-            Term::Switch { targets, .. } => work.extend(targets.iter().map(|t| (*t, ctx))),
+            Term::Switch {
+                targets, otherwise, ..
+            } => work.extend(targets.iter().chain([otherwise]).map(|t| (*t, ctx))),
             Term::TaskEnd
             | Term::Return(_)
             | Term::TailCall { .. }
@@ -177,6 +179,8 @@ pub fn split(f: &mut Func, co: bool, ret: &[Ty]) {
     // Per region: which target of `leave` the kept result takes, and `leave`.
     let mut sites = Vec::new();
     let mut leaves = Vec::new();
+    // Where every switch below goes on an out-of-range index (R1048).
+    let otherwise = new_block(f, Term::Panic("unreachable"));
     for (ri, r) in regions.iter().enumerate() {
         let n = r.tasks.len();
         let can_yield = co || r.parent.is_some();
@@ -247,6 +251,7 @@ pub fn split(f: &mut Func, co: bool, ret: &[Ty]) {
             Term::Switch {
                 on: site,
                 targets: vec![ret_res],
+                otherwise,
             },
         );
         let done = new_block(
@@ -254,6 +259,7 @@ pub fn split(f: &mut Func, co: bool, ret: &[Ty]) {
             Term::Switch {
                 on: p,
                 targets: vec![r.join, leave],
+                otherwise,
             },
         );
         push(f, done, rt(None, RtFn::ParEnd, vec![Operand::Local(h)]));
@@ -282,7 +288,11 @@ pub fn split(f: &mut Func, co: bool, ret: &[Ty]) {
         // The block's own return leaves from the task around it, if any.
         owner[leave as usize] = owner[r.par as usize];
         owner[ret_res as usize] = owner[r.par as usize];
-        f.blocks[d as usize].term = Term::Switch { on: next, targets };
+        f.blocks[d as usize].term = Term::Switch {
+            on: next,
+            targets,
+            otherwise,
+        };
         disp.push(d);
         handles.push(h);
         pending.push(p);
@@ -375,6 +385,7 @@ pub fn split(f: &mut Func, co: bool, ret: &[Ty]) {
                 f.blocks[b as usize].term = Term::Switch {
                     on: first,
                     targets: vec![disp[r], save],
+                    otherwise,
                 };
             }
             Term::TailCall { .. } | Term::TailCallIndirect { .. } => {
@@ -392,6 +403,7 @@ pub fn split(f: &mut Func, co: bool, ret: &[Ty]) {
             f.blocks[*t as usize].term = Term::Switch {
                 on: states[r][k],
                 targets: resumes[r][k].clone(),
+                otherwise,
             };
         }
     }
