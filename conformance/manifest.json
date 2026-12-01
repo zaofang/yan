@@ -14969,7 +14969,7 @@
    ]
   },
   {
-   "path": "yn/fail/ffi/e920_errno_condition.yn",
+   "path": "yn/fail/ffi/e923_errno_condition.yn",
    "kind": "fail",
    "milestone": "M3",
    "spec": [
@@ -14977,39 +14977,39 @@
     "25"
    ],
    "rows": [
-    "R1283"
+    "R1300"
    ],
    "flags": [],
    "expect": [
     {
-     "code": "E920",
+     "code": "E923",
      "line": 11,
      "col": 3
     },
     {
-     "code": "E920",
+     "code": "E923",
      "line": 13,
      "col": 3
     },
     {
-     "code": "E920",
+     "code": "E923",
      "line": 15,
      "col": 3
     },
     {
-     "code": "E920",
+     "code": "E923",
      "line": 17,
      "col": 3
     },
     {
-     "code": "E920",
+     "code": "E923",
      "line": 20,
      "col": 3
     }
    ]
   },
   {
-   "path": "yn/fail/ffi/e920_last_error_off_windows.yn",
+   "path": "yn/fail/ffi/e923_last_error_off_windows.yn",
    "kind": "fail",
    "milestone": "M3",
    "spec": [
@@ -15017,12 +15017,12 @@
     "25"
    ],
    "rows": [
-    "R1284"
+    "R1301"
    ],
    "flags": [],
    "expect": [
     {
-     "code": "E920",
+     "code": "E923",
      "line": 7,
      "col": 3
     }
@@ -19738,8 +19738,8 @@
     "12.1"
    ],
    "rows": [
-    "R1283",
-    "R1285"
+    "R1300",
+    "R1302"
    ],
    "flags": [],
    "expect": [],

@@ -130,7 +130,7 @@ pub(crate) fn lower(
         if d.path == ["stack"] {
             continue;
         }
-        // The check (E920) accepted the marker; Core keeps its condition (RFC 0135 D1).
+        // The check (E923) accepted the marker; Core keeps its condition (RFC 0135 D1).
         if let [m] = d.path.as_slice()
             && crate::ffi::SLOTS.contains(&m.as_str())
         {
