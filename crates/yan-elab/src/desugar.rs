@@ -189,6 +189,8 @@ pub struct Manifest {
     pub name: Option<String>,
     /// The required toolchain, `yan = "0.1.x"` (20.3).
     pub yan: Option<String>,
+    /// Where `yan = ...` is written, for E025.
+    pub yan_span: Span,
     /// The package's own `version`.
     pub version: Option<String>,
     /// The workspace members' directories, relative to the manifest (root only, 19.1).
@@ -420,6 +422,13 @@ pub fn manifest(m: &j::Module) -> Option<Manifest> {
     Some(Manifest {
         name: string("name"),
         yan: string("yan"),
+        yan_span: args
+            .iter()
+            .find_map(|a| match (&a.name, &a.kind) {
+                (Some(n), j::ArgKind::Expr(e)) if n == "yan" => Some(e.span),
+                _ => None,
+            })
+            .unwrap_or_default(),
         version: string("version"),
         members: strs("members").unwrap_or_default(),
         dependencies: reqs("dependencies"),
