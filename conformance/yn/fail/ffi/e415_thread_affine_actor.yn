@@ -1,0 +1,17 @@
+-- spec: 12.1, 6.4, 9.6
+-- rows: R1267
+-- note: an actor handler runs on the actor's task, so it may not declare the capability of a `@thread_affine` library, which is not Send
+-- expect: E415 at 17:15
+
+@thread_affine
+unsafe extern "C" lib pthread link "c"
+  safe pthread_self() -> c_ulong
+
+type A = A(n: int)
+
+me(var self: A) -> c_ulong uses pthread =
+  pthread_self()
+
+main() uses io, pthread =
+  let a = actor.spawn(A(n: 0))
+  io.print("\(a.me() else e -> 0)")

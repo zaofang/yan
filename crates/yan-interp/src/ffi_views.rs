@@ -13,6 +13,7 @@ use crate::{R, Value, panic, unsupported};
 pub(crate) fn call(
     e: &yan_mir::ffi::ExternFn,
     plan: &Plan,
+    check: i64,
     ints: [i64; INTS],
     floats: [f64; FLOATS],
     views: &[(usize, usize)],
@@ -37,8 +38,17 @@ pub(crate) fn call(
         order.push((at, elem, mutable));
     }
     let mut data: Vec<&mut [u64]> = owned.iter_mut().map(|w| &mut w[..]).collect();
-    let r = yan_rt::ffi::views::call(&e.link, &e.symbol, e.kind(), plan, ints, floats, &mut data)
-        .map_err(crate::Stop::Unsupported)?;
+    let r = yan_rt::ffi::views::call(
+        &e.link,
+        &e.symbol,
+        e.kind(),
+        check,
+        plan,
+        ints,
+        floats,
+        &mut data,
+    )
+    .map_err(crate::Stop::Unsupported)?;
     let r = match r {
         Ok(r) => r,
         Err(refused) => return panic(refused.kind()),

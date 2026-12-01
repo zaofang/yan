@@ -2010,6 +2010,12 @@ impl Machine<'_> {
                 Val::U
             }
             RtFn::FfiCall | RtFn::FfiCallF64 => {
+                use yan_rt::ffi::{CLEAR, LAST_ERROR, SAVE};
+                if a[2].int() as i64 & (SAVE | CLEAR | LAST_ERROR) != 0 {
+                    return unsupported(
+                        "an extern call that reads the error slot (RFC 0135) in the machine",
+                    );
+                }
                 let link = self.str_of(a[0].addr())?;
                 let sym = self.str_of(a[1].addr())?;
                 let mut ints = [0i64; yan_rt::ffi::INTS];
