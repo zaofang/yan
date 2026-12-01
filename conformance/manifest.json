@@ -25870,6 +25870,26 @@
    }
   },
   {
+   "path": "view/field_defaults_yn_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [
+    "R1152"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "rows": [
+     "R1152"
+    ],
+    "as": "yag"
+   }
+  },
+  {
    "path": "view/field_vis_yag_to_yir",
    "kind": "view",
    "milestone": "M1",
