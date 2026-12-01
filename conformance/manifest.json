@@ -6048,17 +6048,12 @@
    "expect": [
     {
      "code": "W420",
-     "line": 15,
+     "line": 14,
      "col": 19
     },
     {
      "code": "W420",
-     "line": 23,
-     "col": 19
-    },
-    {
-     "code": "W420",
-     "line": 31,
+     "line": 22,
      "col": 19
     }
    ]
