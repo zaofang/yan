@@ -6,8 +6,8 @@ use std::fmt::Write;
 use std::path::Path;
 use std::process::ExitCode;
 
-use rustpython_parser::ast::Ranged;
-use rustpython_parser::{Parse, ast};
+use ruff_python_ast as ast;
+use ruff_text_size::Ranged;
 
 type R<T> = Result<T, String>;
 
@@ -29,7 +29,10 @@ pub fn run(file: &Path) -> ExitCode {
 }
 
 pub fn convert(src: &str) -> R<(String, Vec<String>)> {
-    let suite = ast::Suite::parse(src, "<python>").map_err(|e| e.to_string())?;
+    let suite = ruff_python_parser::parse_module(src)
+        .map_err(|e| e.to_string())?
+        .into_syntax()
+        .body;
     let mut cx = Cx::new(src);
     let mut body = Vec::new();
     for s in &suite {
@@ -43,7 +46,7 @@ pub fn convert(src: &str) -> R<(String, Vec<String>)> {
     for s in &defs {
         if let ast::Stmt::FunctionDef(f) = s {
             cx.sigs
-                .insert(f.name.to_string(), shared_params(src, &f.args));
+                .insert(f.name.to_string(), shared_params(src, &f.parameters));
         }
     }
     let mut examples: HashMap<String, Vec<String>> = HashMap::new();
@@ -82,13 +85,13 @@ fn is_test(s: &ast::Stmt) -> bool {
 }
 
 /// Parameter names with a flag for sharing a type with another parameter; those go by keyword (E210).
-fn shared_params(src: &str, a: &ast::Arguments) -> Vec<(String, bool)> {
-    let all: Vec<_> = a.args.iter().map(|p| &p.def).collect();
-    let ty = |p: &ast::Arg| p.annotation.as_ref().map(|t| &src[t.range()]);
+fn shared_params(src: &str, a: &ast::Parameters) -> Vec<(String, bool)> {
+    let all: Vec<_> = a.args.iter().map(|p| &p.parameter).collect();
+    let ty = |p: &ast::Parameter| p.annotation.as_ref().map(|t| &src[t.range()]);
     all.iter()
         .map(|p| {
             (
-                p.arg.to_string(),
+                p.name.to_string(),
                 all.iter().filter(|q| ty(q) == ty(p)).count() > 1,
             )
         })
@@ -153,7 +156,7 @@ impl<'a> Cx<'a> {
 
     fn import_from(&mut self, i: &ast::StmtImportFrom) -> R<()> {
         let at = i.range.start().to_usize();
-        let module = match (&i.module, i.level.map(|l| l.to_u32()).unwrap_or(0)) {
+        let module = match (&i.module, i.level) {
             (Some(m), 0) => m.to_string(),
             _ => return Err(self.unsupported(at, "a relative import")),
         };
@@ -183,9 +186,14 @@ impl<'a> Cx<'a> {
     /// A record class: fields only. N08 drops `@dataclass`, N20 drops an `Exception` base.
     fn class(&mut self, out: &mut String, c: &ast::StmtClassDef) -> R<()> {
         let at = c.range.start().to_usize();
+        if c.type_params.is_some() {
+            return Err(self.unsupported(at, "a generic class"));
+        }
         for d in &c.decorator_list {
-            let target = match d {
-                ast::Expr::Call(call) if call.args.is_empty() && call.keywords.is_empty() => {
+            let target = match &d.expression {
+                ast::Expr::Call(call)
+                    if call.arguments.args.is_empty() && call.arguments.keywords.is_empty() =>
+                {
                     &*call.func
                 }
                 d => d,
@@ -203,7 +211,11 @@ impl<'a> Cx<'a> {
             }
             self.note(at, "N08", &yan_diag::message("N08.dataclass_removed", &[]));
         }
-        match c.bases.as_slice() {
+        let (bases, keywords) = match c.arguments.as_deref() {
+            Some(a) => (&a.args[..], &a.keywords[..]),
+            None => (&[][..], &[][..]),
+        };
+        match bases {
             [] => {}
             [ast::Expr::Name(n)] if n.id.as_str() == "Exception" => {
                 self.note(
@@ -214,15 +226,15 @@ impl<'a> Cx<'a> {
             }
             _ => return Err(self.unsupported(at, "a class base")),
         }
-        if !c.keywords.is_empty() {
+        if !keywords.is_empty() {
             return Err(self.unsupported(at, "a class keyword"));
         }
         writeln!(out, "class {}:", c.name).unwrap();
         let mut body = c.body.as_slice();
         if let Some(ast::Stmt::Expr(e)) = body.first()
-            && let ast::Expr::Constant(k) = &*e.value
-            && let ast::Constant::Str(doc) = &k.value
+            && let ast::Expr::StringLiteral(k) = &*e.value
         {
+            let doc = k.value.to_str();
             writeln!(out, "    \"\"\"{doc}\"\"\"").unwrap();
             body = &body[1..];
         }
@@ -262,7 +274,13 @@ impl<'a> Cx<'a> {
         if !f.decorator_list.is_empty() {
             return Err(self.unsupported(at, "a decorator"));
         }
-        let a = &f.args;
+        if f.is_async {
+            return Err(self.unsupported(at, "an async function"));
+        }
+        if f.type_params.is_some() {
+            return Err(self.unsupported(at, "a generic function"));
+        }
+        let a = &f.parameters;
         if a.vararg.is_some()
             || a.kwarg.is_some()
             || !a.kwonlyargs.is_empty()
@@ -272,13 +290,13 @@ impl<'a> Cx<'a> {
         }
         let mut ps = Vec::new();
         for p in &a.args {
-            if self.imports.contains_key(p.def.arg.as_str()) {
+            if self.imports.contains_key(p.parameter.name.as_str()) {
                 return Err(self.unsupported(at, "a parameter named like an import"));
             }
-            let Some(t) = &p.def.annotation else {
+            let Some(t) = &p.parameter.annotation else {
                 return Err(self.unsupported(at, "an unannotated parameter"));
             };
-            let mut text = format!("{}: {}", p.def.arg, self.ty(t)?);
+            let mut text = format!("{}: {}", p.parameter.name, self.ty(t)?);
             if let Some(d) = &p.default {
                 write!(text, " = {}", self.expr(d)?).unwrap();
             }
@@ -292,9 +310,9 @@ impl<'a> Cx<'a> {
         writeln!(out, "def {}({}) -> {}:", f.name, ps.join(", "), self.ret).unwrap();
         let mut body = f.body.as_slice();
         if let Some(ast::Stmt::Expr(e)) = body.first()
-            && let ast::Expr::Constant(c) = &*e.value
-            && let ast::Constant::Str(doc) = &c.value
+            && let ast::Expr::StringLiteral(c) = &*e.value
         {
+            let doc = c.value.to_str();
             writeln!(out, "    \"\"\"{doc}\"\"\"").unwrap();
             body = &body[1..];
         }
@@ -312,10 +330,10 @@ impl<'a> Cx<'a> {
         let ast::Expr::Compare(c) = &*a.test else {
             return Err(self.unsupported(at, "this assert form"));
         };
-        let ([op], [rhs]) = (c.ops.as_slice(), c.comparators.as_slice()) else {
+        let ([op], [left, rhs]) = (&*c.ops, &*c.operands) else {
             return Err(self.unsupported(at, "a chained comparison"));
         };
-        let ast::Expr::Call(call) = &*c.left else {
+        let ast::Expr::Call(call) = left else {
             return Err(self.unsupported(at, "an assert whose left side is not a call"));
         };
         let ast::Expr::Name(n) = &*call.func else {
@@ -326,7 +344,7 @@ impl<'a> Cx<'a> {
             ast::CmpOp::NotEq | ast::CmpOp::IsNot => "!=",
             _ => return Err(self.unsupported(at, "this assert comparison")),
         };
-        let line = format!("{} {op} {}", self.expr(&c.left)?, self.expr(rhs)?);
+        let line = format!("{} {op} {}", self.expr(left)?, self.expr(rhs)?);
         Ok((n.id.to_string(), line))
     }
 
@@ -409,7 +427,7 @@ impl<'a> Cx<'a> {
                 );
             }
             ast::Stmt::Assign(a) => self.assign(out, a, d, at)?,
-            ast::Stmt::If(i) => self.if_chain(out, i, d, "if")?,
+            ast::Stmt::If(i) => self.if_chain(out, i, d)?,
             ast::Stmt::While(w) => {
                 let flag = self.loop_else(out, d, at, &w.orelse);
                 Self::line(out, d, &format!("while {}:", self.expr(&w.test)?));
@@ -418,7 +436,7 @@ impl<'a> Cx<'a> {
                 self.breaks.pop();
                 self.else_body(out, d, flag, &w.orelse)?;
             }
-            ast::Stmt::For(f) => {
+            ast::Stmt::For(f) if !f.is_async => {
                 let flag = self.loop_else(out, d, at, &f.orelse);
                 Self::line(
                     out,
@@ -506,16 +524,15 @@ impl<'a> Cx<'a> {
         Ok(())
     }
 
-    fn if_chain(&mut self, out: &mut String, i: &ast::StmtIf, d: usize, kw: &str) -> R<()> {
-        Self::line(out, d, &format!("{kw} {}:", self.expr(&i.test)?));
+    fn if_chain(&mut self, out: &mut String, i: &ast::StmtIf, d: usize) -> R<()> {
+        Self::line(out, d, &format!("if {}:", self.expr(&i.test)?));
         self.block(out, &i.body, d + 1)?;
-        match i.orelse.as_slice() {
-            [] => {}
-            [ast::Stmt::If(next)] => self.if_chain(out, next, d, "elif")?,
-            rest => {
-                Self::line(out, d, "else:");
-                self.block(out, rest, d + 1)?;
+        for clause in &i.elif_else_clauses {
+            match &clause.test {
+                Some(t) => Self::line(out, d, &format!("elif {}:", self.expr(t)?)),
+                None => Self::line(out, d, "else:"),
             }
+            self.block(out, &clause.body, d + 1)?;
         }
         Ok(())
     }
@@ -678,7 +695,7 @@ impl<'a> Cx<'a> {
     fn ty(&self, e: &ast::Expr) -> R<String> {
         match e {
             ast::Expr::Name(n) => Ok(n.id.to_string()),
-            ast::Expr::Constant(c) if matches!(c.value, ast::Constant::None) => Ok("None".into()),
+            ast::Expr::NoneLiteral(_) => Ok("None".into()),
             ast::Expr::Subscript(s) => {
                 let args = match &*s.slice {
                     ast::Expr::Tuple(t) => {
@@ -703,14 +720,17 @@ impl<'a> Cx<'a> {
                 .get(n.id.as_str())
                 .cloned()
                 .unwrap_or_else(|| n.id.to_string()),
-            ast::Expr::Constant(c) => match &c.value {
-                ast::Constant::None => "None".into(),
-                ast::Constant::Bool(b) => if *b { "True" } else { "False" }.into(),
-                ast::Constant::Int(i) => i.to_string(),
-                ast::Constant::Float(f) => format!("{f:?}"),
-                ast::Constant::Str(s) => str_lit(s),
-                _ => return Err(self.unsupported(at, "this literal")),
+            ast::Expr::NoneLiteral(_) => "None".into(),
+            ast::Expr::BooleanLiteral(b) => if b.value { "True" } else { "False" }.into(),
+            ast::Expr::NumberLiteral(n) => match &n.value {
+                ast::Number::Int(i) => i.to_string(),
+                ast::Number::Float(f) => format!("{f:?}"),
+                ast::Number::Complex { .. } => return Err(self.unsupported(at, "this literal")),
             },
+            ast::Expr::StringLiteral(s) => str_lit(s.value.to_str()),
+            ast::Expr::BytesLiteral(_) | ast::Expr::EllipsisLiteral(_) => {
+                return Err(self.unsupported(at, "this literal"));
+            }
             ast::Expr::BinOp(b) => {
                 let op = binop(&b.op).ok_or_else(|| self.unsupported(at, "this operator"))?;
                 format!("{} {op} {}", self.atom(&b.left)?, self.atom(&b.right)?)
@@ -740,10 +760,10 @@ impl<'a> Cx<'a> {
             ast::Expr::Compare(c) => {
                 let chained = c.ops.len() > 1;
                 // N22: only a name or literal middle operand may be evaluated twice.
-                let middles = &c.comparators[..c.comparators.len() - 1];
+                let middles = &c.operands[1..c.operands.len() - 1];
                 if middles
                     .iter()
-                    .any(|m| !matches!(m, ast::Expr::Name(_) | ast::Expr::Constant(_)))
+                    .any(|m| !(matches!(m, ast::Expr::Name(_)) || m.is_literal_expr()))
                 {
                     return Err(self.unsupported(at, "a chained comparison with a computed middle"));
                 }
@@ -755,15 +775,15 @@ impl<'a> Cx<'a> {
                     );
                 }
                 let mut parts = Vec::new();
-                let mut left = self.expr(&c.left)?;
-                for (op, r) in c.ops.iter().zip(&c.comparators) {
+                let mut left = self.expr(&c.operands[0])?;
+                for (op, r) in c.ops.iter().zip(&c.operands[1..]) {
                     let right = self.expr(r)?;
                     parts.push(format!("{left} {} {right}", cmpop(op)));
                     left = right;
                 }
                 parts.join(" and ")
             }
-            ast::Expr::IfExp(i) => {
+            ast::Expr::If(i) => {
                 format!(
                     "{} if {} else {}",
                     self.atom(&i.body)?,
@@ -776,11 +796,11 @@ impl<'a> Cx<'a> {
             ast::Expr::Set(s) => format!("{{{}}}", self.exprs(&s.elts)?),
             ast::Expr::Dict(d) => {
                 let mut kv = Vec::new();
-                for (k, v) in d.keys.iter().zip(&d.values) {
-                    let Some(k) = k else {
+                for item in &d.items {
+                    let Some(k) = &item.key else {
                         return Err(self.unsupported(at, "dict unpacking"));
                     };
-                    kv.push(format!("{}: {}", self.expr(k)?, self.expr(v)?));
+                    kv.push(format!("{}: {}", self.expr(k)?, self.expr(&item.value)?));
                 }
                 format!("{{{}}}", kv.join(", "))
             }
@@ -821,7 +841,7 @@ impl<'a> Cx<'a> {
         Ok(match e {
             ast::Expr::BinOp(_)
             | ast::Expr::BoolOp(_)
-            | ast::Expr::IfExp(_)
+            | ast::Expr::If(_)
             | ast::Expr::Compare(_) => {
                 format!("({text})")
             }
@@ -844,14 +864,14 @@ impl<'a> Cx<'a> {
             ast::Expr::Name(n) => self.sigs.get(n.id.as_str()),
             _ => None,
         };
-        for (i, a) in c.args.iter().enumerate() {
+        for (i, a) in c.arguments.args.iter().enumerate() {
             let v = self.expr(a)?;
             match params.and_then(|p| p.get(i)) {
                 Some((p, true)) => args.push(format!("{p}={v}")),
                 _ => args.push(v),
             }
         }
-        for k in &c.keywords {
+        for k in &c.arguments.keywords {
             let Some(name) = &k.arg else {
                 return Err(self.unsupported(at, "keyword unpacking"));
             };
