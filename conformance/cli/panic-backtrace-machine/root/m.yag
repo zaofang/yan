@@ -1,0 +1,9 @@
+def check(n: int) -> int:
+    assert n > 0
+    return n
+
+def twice(n: int) -> int:
+    return check(n) * 2
+
+pub def main() uses io:
+    io.print(twice(0))

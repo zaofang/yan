@@ -1,0 +1,6 @@
+spec = "18.7"
+rows = ["R1312"]
+note = "a panic prints one `  at PATH file:line:col` line per frame, innermost first: the panic's own position, then each call's (RFC 0143 D3)"
+commands = [["run", "m.yag"]]
+exit = 101
+milestone = "M2b"
