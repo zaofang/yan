@@ -5,8 +5,9 @@ use yan_diag::{Diagnostic, Span};
 use crate::ast::*;
 use crate::lexer::{Tok, Token, lex};
 
-const ITEM_STARTS: [&str; 12] = [
-    "fn", "gen", "record", "sum", "newtype", "trait", "impl", "const", "test", "unsafe", "pub", "@",
+const ITEM_STARTS: [&str; 13] = [
+    "fn", "gen", "record", "sum", "newtype", "trait", "impl", "const", "lazy", "test", "unsafe",
+    "pub", "@",
 ];
 
 struct Error {
@@ -405,6 +406,20 @@ impl Parser<'_> {
                     path,
                     ty,
                     value,
+                })
+            }
+            ("lazy", _, false) => {
+                self.bump();
+                let path = self.path()?;
+                self.expect_punct(":")?;
+                let ty = self.ty()?;
+                self.expect_punct("=")?;
+                let init = self.path()?;
+                ItemKind::Lazy(Lazy {
+                    vis,
+                    path,
+                    ty,
+                    init,
                 })
             }
             ("test", false, false) => {

@@ -243,6 +243,7 @@ fn is_pub(k: &ItemKind) -> bool {
         ItemKind::Newtype(n) => n.vis.is_pub(),
         ItemKind::Trait(t) => t.vis.is_pub(),
         ItemKind::Const(c) => c.vis.is_pub(),
+        ItemKind::Lazy(l) => l.vis.is_pub(),
         ItemKind::Impl(_) | ItemKind::Test(_) | ItemKind::Extern(_) | ItemKind::Inst(_) => false,
     }
 }

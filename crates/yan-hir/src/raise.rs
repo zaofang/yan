@@ -722,6 +722,7 @@ fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
         y::ItemKind::Newtype(_) => return no("newtypes"),
         y::ItemKind::Trait(_) | y::ItemKind::Impl(_) => members::raise(&it.kind, std, marks.fns)?,
         y::ItemKind::Const(_) => return no("constants"),
+        y::ItemKind::Lazy(_) => return no("top-level `Lazy` items (#2326)"),
         y::ItemKind::Test(_) => return no("tests"),
         y::ItemKind::Extern(x) => (Vis::Private, ItemKind::Extern(extern_block(x)?)),
         y::ItemKind::Inst(_) => return no("instances, which only optimized Yan Core has"),

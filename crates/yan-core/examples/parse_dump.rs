@@ -377,6 +377,10 @@ fn item(i: &Item) -> String {
             "const",
             &[vis(c.vis), path(&c.path), ty(&c.ty), const_val(&c.value)],
         ),
+        ItemKind::Lazy(l) => node(
+            "lazy",
+            &[vis(l.vis), path(&l.path), ty(&l.ty), path(&l.init)],
+        ),
         ItemKind::Test(t) => node("test", &[path(&t.path), block(&t.body)]),
         ItemKind::Extern(e) => node(
             "extern",
