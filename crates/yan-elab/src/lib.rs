@@ -33,6 +33,7 @@ mod impls;
 mod jsonwire;
 mod kernel;
 mod lower;
+mod main_thread;
 pub mod marks;
 mod method_attrs;
 mod package;
@@ -177,6 +178,9 @@ impl Globals {
         let body = match (self.records.get(name), self.sums.get(name)) {
             (Some(fs), _) => Body::Record(fields(fs)),
             (_, Some(vs)) => Body::Sum(vs.iter().map(|(v, fs)| (v.clone(), fields(fs))).collect()),
+            _ if self.thread_affine.contains(name) => Body::Capability {
+                thread_affine: true,
+            },
             _ => return None,
         };
         Some(Decl {
@@ -375,6 +379,8 @@ pub(crate) struct Globals {
     pub deprecated: HashSet<String>,
     /// Capability traits marked `@output_only` (7.6, E316).
     pub output_only: HashSet<String>,
+    /// The capability traits of `@thread_affine` libraries (RFC 0135 D4).
+    pub thread_affine: HashSet<String>,
     /// Functions marked `@reentrant` (9.6).
     pub reentrant: HashSet<String>,
     /// Functions marked `@remote`, which an off-node start may name (R407, E721).
@@ -581,17 +587,7 @@ impl<'s> Cx<'s> {
     }
 }
 
-/// The capability trait a `uses` name stands for: `io` is `Io`, `user_store` is `UserStore`.
-pub(crate) fn cap_type(name: &str) -> String {
-    name.split('_')
-        .map(|w| {
-            let mut c = w.chars();
-            c.next()
-                .map(|f| f.to_uppercase().chain(c).collect::<String>())
-                .unwrap_or_default()
-        })
-        .collect()
-}
+pub(crate) use yan_core::facts::capability_type as cap_type;
 
 impl Globals {
     /// Resolve a written type; reports E200 for an unknown name.
@@ -1159,6 +1155,7 @@ pub fn elaborate_pkg(
                 Ok(None)
             }
         } else {
+            main_thread::check(it, &mut cx);
             item(&g, it, &mut cx)
                 .and_then(|k| decorators::check(&g, it, &m.attrs, start, &mut cx).map(|()| k))
         };
@@ -1223,13 +1220,17 @@ pub fn elaborate_pkg(
             if let Some(d) = module_doc.take() {
                 docs.push((items.len(), Attach::Leading, d));
             }
-            // 5.4: a `@linear` class must be consumed, which the Yan Core checker enforces (E412).
+            // 5.4: a `@linear` class must be consumed, which the Yan Core checker enforces (E412);
+            // a `@thread_affine` library's capability is neither Send nor Sync (RFC 0135 D4).
             let carried = |name: &str| {
-                matches!(it.kind, j::ItemKind::Record(_))
-                    && it.decorators.iter().any(|d| d.path == [name])
+                let on = match name {
+                    "thread_affine" => matches!(it.kind, j::ItemKind::Extern(_)),
+                    _ => matches!(it.kind, j::ItemKind::Record(_)),
+                };
+                on && it.decorators.iter().any(|d| d.path == [name])
             };
             items.push(y::Item {
-                attrs: ["linear", "newtype"]
+                attrs: ["linear", "newtype", "thread_affine"]
                     .into_iter()
                     .filter(|n| carried(n))
                     .map(|n| y::Attr {
@@ -1654,7 +1655,12 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 let t = g.ty(ty, cx, it.span)?;
                 g.consts.insert(name.clone(), t);
             }
-            j::ItemKind::Extern(x) => ffi::collect(g, x, it.span, cx)?,
+            j::ItemKind::Extern(x) => {
+                if it.decorators.iter().any(|d| d.path == ["thread_affine"]) {
+                    g.thread_affine.insert(cap_type(&x.lib));
+                }
+                ffi::collect(g, x, it.span, cx)?
+            }
             j::ItemKind::Trait(t) => {
                 if !t.tparams.is_empty() && t.derived.is_some() {
                     return unsupported(yan_diag::message("E017.generic_traits", &[]));

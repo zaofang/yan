@@ -478,6 +478,10 @@ fn words(m: &j::Module) -> HashSet<String> {
     if w.contains("Remote") || w.contains("RemoteError") || w.contains("Group") {
         w.insert("cluster".into());
     }
+    // An extern item that reads an error slot fails with `SysError` (RFC 0135 D3).
+    if w.contains("errno") || w.contains("last_error") {
+        w.insert("ffi".into());
+    }
     // A `DeclInfo` reaches the reflection records through `Subject` (RFC 0104 D1).
     if w.contains("DeclInfo") || w.contains("ModuleInfo") {
         w.insert("meta".into());

@@ -2923,6 +2923,31 @@ topic = "in Yan Core a supertrait is the trait at its arguments, `trait Named is
 sections = "3.5, 10.2, 17.3"
 
 [[entry]]
+rows = "R1306"
+topic = "`@errno(v)`, `@errno(null)` and bare `@errno` on an extern function: the wrapper reads `errno` right after the call and the item fails with `SysError`; a condition that does not fit the result, no result, or two markers is E923 (RFC 0135 D1, D6)"
+sections = "12.1, 25"
+
+[[entry]]
+rows = "R1307"
+topic = "`@last_error` reads `GetLastError` with the forms of `@errno`; off Windows it is E923 (RFC 0135 D2)"
+sections = "12.1, 25"
+
+[[entry]]
+rows = "R1308"
+topic = "`core.ffi.SysError { code: i32 }` with `Eq`, `Hash`, `Show` and `Wire`, shown as `os error <code>` (RFC 0135 D3)"
+sections = "12.1, 17"
+
+[[entry]]
+rows = "R1267"
+topic = "`@thread_affine` on an extern block makes the library's capability neither Send nor Sync, so a `par` branch that uses it is E417 and an actor handler that declares it E415; the root task makes every call, on the first thread; the marker elsewhere is E921 (RFC 0135 D4, D6)"
+sections = "12.1, 6.4, 25"
+
+[[entry]]
+rows = "R1309"
+topic = "the `main_thread` sched handler runs its scope as `sequential` on the first thread and implements Concurrent; in a `par` block written in its scope a thread-affine capability is Send and Sync; it is bound only as `with sched = main_thread()` in the body of `main` outside `par`, `par for` and closures, and any other call is E921 (RFC 0135 D5, D6)"
+sections = "9.1, 6.4, 12.1, 25"
+
+[[entry]]
 rows = "R1270"
 topic = "a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0141 D1, #2023 item 24)"
 sections = "10.1"
@@ -3051,6 +3076,16 @@ sections = "8.5"
 rows = "R1275"
 topic = "a byte string literal `b\"...\"` holds printable ASCII and the escapes `\\xNN`, `\\n`, `\\t`, `\\r`, `\\\\`, `\\\"` and `\\'`, one byte each; any other character or escape is E100; `show(b)` reads back as the same bytes (#2198)"
 sections = "13.1, 15.1, 17.3"
+
+[[entry]]
+rows = "R1304"
+topic = "`yan build` and `yan view --as mir` warn W864 on a plain `par` that runs inline because an arm is not pool-safe, naming the first reason; a `par` inline only by scheduler, place or `YAN_THREADS` gets none (RFC 0086 D5, #1632 item 3)"
+sections = "6.7, 25.10"
+
+[[entry]]
+rows = "R1305"
+topic = "a pool arm may `eprint`: what it writes to stdout and stderr is held per stream in write order and written at the join in arm order, so each stream equals the source-order run (RFC 0086 D1, #1632 item 5)"
+sections = "6.7"
 
 [[entry]]
 rows = "R1313"

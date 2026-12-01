@@ -234,7 +234,7 @@ fn declared(d: Decls, target: &Target, repr: Option<Repr>, body: Body) -> Layout
             }
         }
         (_, Body::Newtype(t)) => fixed_of(d, target, &t),
-        (_, Body::Capability) => unreachable!("a capability has no layout"),
+        (_, Body::Capability { .. }) => unreachable!("a capability has no layout"),
     }
 }
 

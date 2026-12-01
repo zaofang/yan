@@ -7,7 +7,7 @@ use std::process::{Command, ExitCode};
 use yan_db::Database;
 use yan_diag::{Diagnostic, Span};
 
-use crate::{checked, lower_native, print_diags, tool_failure};
+use crate::{checked, inline_arms, lower_native_reporting, print_diags, tool_failure};
 
 pub fn run(file: &Path, output: &Path, verify: bool, mut db: Database) -> ExitCode {
     let files = db
@@ -18,10 +18,11 @@ pub fn run(file: &Path, output: &Path, verify: bool, mut db: Database) -> ExitCo
         Ok(m) => m,
         Err(code) => return code,
     };
-    let program = match lower_native(&file.display().to_string(), module) {
+    let (program, inline) = match lower_native_reporting(&file.display().to_string(), module) {
         Ok(p) => p,
         Err(code) => return code,
     };
+    print_diags(&inline_arms(&file.display().to_string(), &inline));
     let source = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
     let Some(rt) = runtime_library() else {
         return tool_failure("libyan_rt.a not found beside the yan executable");
