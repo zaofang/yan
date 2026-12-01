@@ -3144,6 +3144,21 @@ topic = "`yan publish` and `--level release` refuse a `pub` item with no doc sum
 sections = "8.4, 19.4"
 
 [[entry]]
+rows = "R1310"
+topic = "a function not exported under a C name has the symbol `_Y0`, `P` and the package, the module and item path as length-prefixed identifiers (`T` before a trait, `G` and a kind for a generated item), `I` for an instance, and `h` with 64 bits of its salted hash (RFC 0143 D1, #2211)"
+sections = "18.7"
+
+[[entry]]
+rows = "R1311"
+topic = "`yan demangle` prints symbols as the package, `:` and the path in Yan's spelling, filters standard input with no arguments, appends the hash with `--hash` and leaves other text unchanged (RFC 0143 D2)"
+sections = "18.1, 18.7"
+
+[[entry]]
+rows = "R1312"
+topic = "a panic's stack trace is one `  at PATH file:line:col` line per frame, innermost first, `par` branches continuing into their parent, spawned tasks adding `  spawned at` and the spawner's frames, foreign frames as `<foreign>`, truncated past 100 frames, the same on every backend (RFC 0143 D3)"
+sections = "8.3, 18.7"
+
+[[entry]]
 rows = "R1268"
 topic = "every `unsafe` block and `unsafe impl` carries a `-- safety:` comment above it or at the end of its line naming the 6.8 obligations it meets, W865 otherwise; `unsafe fn`, `unsafe trait` and `unsafe extern` need none (RFC 0140 D1)"
 sections = "6.8, 25"

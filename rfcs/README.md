@@ -158,6 +158,7 @@ conformance case in the same PR set.
 | [0134](0134-variance-of-refinements-and-generics.md) | Variance of refinements and generics: erasure, invariance, `widen()` | accepted | R1264 to R1266 |
 | [0135](0135-errno-and-thread-affine-libraries.md) | `@errno`, `@last_error` and thread-affine libraries | accepted | pending |
 | [0140](0140-unsafe-justification.md) | Every `unsafe` block says why it is sound | accepted | R1268 |
+| [0143](0143-symbols-demangling-and-backtraces.md) | Symbol names, `yan demangle` and the backtrace format | accepted | R1292 to R1294 |
 | [0147](0147-prove-level-goals.md) | The goals of the `prove` level | accepted | R1277 |
 | [0148](0148-extern-views-across-the-c-boundary.md) | Extern views across the C boundary | accepted | pending |
 | [0144](0144-stage-0-sees-written-impls.md) | Stage 0 sees written impls | accepted | R1272, R1273 |
