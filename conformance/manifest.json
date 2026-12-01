@@ -3325,6 +3325,41 @@
    ]
   },
   {
+   "path": "yag/fail/lex/e100_bytes_literal.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "17.3",
+    "13.1"
+   ],
+   "rows": [
+    "R1275"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 10,
+     "col": 9
+    },
+    {
+     "code": "E100",
+     "line": 11,
+     "col": 9
+    },
+    {
+     "code": "E100",
+     "line": 12,
+     "col": 9
+    },
+    {
+     "code": "E100",
+     "line": 13,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lex/e105_bidi_in_comment.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -13198,6 +13233,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/strings/bytes_literal.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3",
+    "13.1"
+   ],
+   "rows": [
+    "R1275"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\nb'\\xff\\x80'\n6\nb'a\"\\'\\\\\\n\\t'\nTrue\nTrue\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/strings/concat.yag",
    "kind": "run",
    "milestone": "M1",
@@ -15031,6 +15082,72 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e415_thread_affine_actor.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "6.4",
+    "9.6"
+   ],
+   "rows": [
+    "R1267"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 17,
+     "col": 15
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e417_thread_affine_in_par.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "6.4"
+   ],
+   "rows": [
+    "R1267"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 17,
+     "col": 17
+    },
+    {
+     "code": "E417",
+     "line": 20,
+     "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e417_thread_affine_main_thread_lexical.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "6.4",
+    "9.1"
+   ],
+   "rows": [
+    "R1309"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 16,
+     "col": 17
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e903_unsafe_call_outside_block.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -15273,6 +15390,61 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e921_main_thread_placement.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "9.1",
+    "25"
+   ],
+   "rows": [
+    "R1309"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E921",
+     "line": 9,
+     "col": 16
+    },
+    {
+     "code": "E921",
+     "line": 15,
+     "col": 18
+    },
+    {
+     "code": "E921",
+     "line": 18,
+     "col": 17
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e921_thread_affine_placement.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "25"
+   ],
+   "rows": [
+    "R1267"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E921",
+     "line": 8,
+     "col": 3
+    },
+    {
+     "code": "E921",
+     "line": 11,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e922_bound_count.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -15288,6 +15460,66 @@
      "code": "E922",
      "line": 6,
      "col": 43
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e923_errno_condition.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "25"
+   ],
+   "rows": [
+    "R1306"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E923",
+     "line": 11,
+     "col": 3
+    },
+    {
+     "code": "E923",
+     "line": 13,
+     "col": 3
+    },
+    {
+     "code": "E923",
+     "line": 15,
+     "col": 3
+    },
+    {
+     "code": "E923",
+     "line": 17,
+     "col": 3
+    },
+    {
+     "code": "E923",
+     "line": 20,
+     "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e923_last_error_off_windows.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "25"
+   ],
+   "rows": [
+    "R1307"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E923",
+     "line": 7,
+     "col": 3
     }
    ]
   },
@@ -15848,6 +16080,31 @@
      "code": "E521",
      "line": 14,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/lex/e100_bytes_literal.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3",
+    "15.1"
+   ],
+   "rows": [
+    "R1275"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 8,
+     "col": 13
+    },
+    {
+     "code": "E100",
+     "line": 9,
+     "col": 15
     }
    ]
   },
@@ -20093,6 +20350,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/stage0/ffi/errno_slot.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.1"
+   ],
+   "rows": [
+    "R1306",
+    "R1308"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "open 2\nos error 2\ndev null True 0\nfclose 0\npriority 0\npriority 22\nfopen 2\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/stage0/ffi/extern_out_parameter.yn",
    "kind": "run",
    "milestone": "M3",
@@ -20153,6 +20426,39 @@
    "exit": 101
   },
   {
+   "path": "yn/run/stage0/ffi/main_thread_scope.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "9.1",
+    "6.4",
+    "12.1"
+   ],
+   "rows": [
+    "R1309"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "par concurrent True True\npar True True\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/stage0/ffi/thread_affine_root_task.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "9.1"
+   ],
+   "rows": [
+    "R1267"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "after par True 13\nafter par for True [1, 4, 9]\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/stage0/folded_constant.yn",
    "kind": "run",
    "milestone": "M3",
@@ -20178,6 +20484,22 @@
    "flags": [],
    "expect": [],
    "stdout": "d/a.txt\nd/b\nd/c.txt\nnot found\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/strings/bytes_literal.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3",
+    "15.1"
+   ],
+   "rows": [
+    "R1275"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\nb'\\xff\\n\"'\n",
    "exit": 0
   },
   {

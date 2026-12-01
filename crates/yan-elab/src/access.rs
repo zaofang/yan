@@ -17,6 +17,23 @@ fn literal(e: &j::Expr) -> Option<u64> {
     }
 }
 
+/// `@errno(-1)` or `@errno(null)` in Core; `None` for the bare form.
+fn slot_condition(d: &j::Decorator) -> Option<Vec<y::AttrArg>> {
+    let e = arg_expr(d.args.as_deref()?.first()?)?;
+    let value = match &e.kind {
+        j::ExprKind::Lit(j::Lit::Int(v)) => y::ConstVal::Lit(y::Literal::Int(v.clone())),
+        j::ExprKind::Unary("-", x) => match &x.kind {
+            j::ExprKind::Lit(j::Lit::Int(v)) => y::ConstVal::Lit(y::Literal::Int(format!("-{v}"))),
+            _ => return None,
+        },
+        _ => y::ConstVal::Path {
+            path: vec!["null".into()],
+            fields: None,
+        },
+    };
+    Some(vec![y::AttrArg { name: None, value }])
+}
+
 fn arg_expr(a: &j::Arg) -> Option<&j::Expr> {
     match &a.kind {
         j::ArgKind::Expr(e) => Some(e),
@@ -109,8 +126,19 @@ pub(crate) fn lower(
 ) -> R<Vec<y::Attr>> {
     let mut out = Vec::new();
     for d in attrs {
-        // `@stack` is read by the profile check (E321), not lowered.
-        if d.path == ["stack"] {
+        // `@stack` is read by the profile check (E321), not lowered; `@thread_affine` on an item
+        // is E921 at collection.
+        if d.path == ["stack"] || d.path == ["thread_affine"] {
+            continue;
+        }
+        // The check (E923) accepted the marker; Core keeps its condition (RFC 0135 D1).
+        if let [m] = d.path.as_slice()
+            && crate::ffi::SLOTS.contains(&m.as_str())
+        {
+            out.push(y::Attr {
+                name: m.clone(),
+                args: slot_condition(d),
+            });
             continue;
         }
         if d.path != ["access"] {

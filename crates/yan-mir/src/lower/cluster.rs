@@ -141,7 +141,7 @@ impl<'m> Fn<'_, 'm> {
                 self.free(RtFn::EnvFree, out);
                 self.copy_to(&d.locals, v);
             }
-            (id::STD_SCHED_SEQUENTIAL, []) => {
+            (id::STD_SCHED_SEQUENTIAL | id::STD_SCHED_MAIN_THREAD, []) => {
                 if let Some(d) = dst {
                     self.copy_to(&d.locals, vec![Operand::Int(0)]);
                 }

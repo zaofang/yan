@@ -1164,4 +1164,14 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             })
         }),
     ),
+    // Every task already runs on the thread that runs `main` (RFC 0135 D5).
+    (
+        STD_SCHED_MAIN_THREAD,
+        Bind::Plain(|_| {
+            Ok(Value::Data {
+                name: "MainThread".into(),
+                fields: Vec::new(),
+            })
+        }),
+    ),
 ];
