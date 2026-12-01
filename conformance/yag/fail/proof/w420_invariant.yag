@@ -1,10 +1,9 @@
 # spec: 8.5
 # rows: R1300
 # flags: --level prove
-# note: an invariant false on entry, one the body breaks, and one a continue leaves unproven stay runtime checks
-# expect: W420 at 15:19
-# expect: W420 at 23:19
-# expect: W420 at 31:19
+# note: an invariant false on entry and one the body breaks stay runtime checks
+# expect: W420 at 14:19
+# expect: W420 at 22:19
 
 """A loop invariant is a goal on entry and after the body."""
 
@@ -22,16 +21,6 @@ def after_body(n: int) -> int:
     while i < n:
         invariant i <= 3
         i = i + 1
-    return i
-
-def with_continue(n: int) -> int:
-    pre n >= 0
-    i = 0
-    while i < n:
-        invariant i <= n
-        i = i + 1
-        if i == 2:
-            continue
     return i
 
 pub def main() uses io:

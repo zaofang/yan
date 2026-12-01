@@ -614,6 +614,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1288 | `unsafe trait` declares a trait whose impls are written `unsafe impl`; an impl whose `unsafe` does not match its trait is E920; `Allocator`, `Send` and `Sync` are unsafe traits; an unsafe trait is declared only in std and `ffi` modules (E901) (RFC 0150 D6) | 10.2, 25 |
 | R1289 | a trait signature may be `unsafe`; an impl defines it with an `unsafe` method, and an impl method is `unsafe` only when it defines one (E298); a call of an unsafe method is an unsafe operation (E903) (RFC 0150 D7, amends R1010) | 3, 10.2, 15.2 |
 | R1300 | a written loop `invariant` is a prove-level goal on entry and after the body, decided by R345 under the other invariants and the loop condition; unproven keeps its runtime check and is W420, or E603 in a @@prove module (RFC 0157, #2351 item 1) | 8.5 |
+| R1301 | the step of a written loop `invariant` is a prove-level goal at every edge back to the loop head, the end of the body and each `continue` to the loop; a labelled `continue` that may reach the loop leaves it unproven (RFC 0158 D1, amends R1300) | 8.5 |
+| R1302 | a loop `decreases M` is a prove-level goal: `M >= 0` at the head of the body and `M` smaller at every edge back; a function `decreases M` is `M >= 0` on entry and `M` smaller at each call of the function by name; unproven when not linear or lexicographic (RFC 0158 D2) | 8.5 |
 
 <!-- /rows -->
 
