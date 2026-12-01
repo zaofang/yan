@@ -345,6 +345,7 @@ fn transform(f: &mut Func, r: &Region, funcs: usize, out: &mut Vec<Func>) -> Res
             unsafe_fn: f.unsafe_fn,
             name: format!("{}$arm{k}", f.name),
             params: 1,
+            inout: Vec::new(),
             ret: vec![I64],
             locals: std::iter::once(Ty::Ptr)
                 .chain(f.locals.iter().copied())

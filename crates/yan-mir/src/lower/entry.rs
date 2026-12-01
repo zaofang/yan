@@ -50,6 +50,7 @@ impl Fn<'_, '_> {
             unsafe_fn: false,
             name: "yan.main".to_owned(),
             params: 0,
+            inout: Vec::new(),
             ret: vec![Ty::Unit],
             locals: self.locals,
             pinned: self.pinned,

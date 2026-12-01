@@ -600,6 +600,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             .into(),
             params: 3,
+            inout: Vec::new(),
             ret: vec![Ty::Unit],
             locals: self.locals,
             pinned: self.pinned,
