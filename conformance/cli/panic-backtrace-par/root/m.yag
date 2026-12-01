@@ -1,0 +1,14 @@
+def check(n: int) -> int:
+    assert n > 0
+    return n
+
+def both(a: int, b: int) -> int:
+    x = 0
+    y = 0
+    par:
+        x = check(a)
+        y = check(b)
+    return x + y
+
+pub def main() uses io:
+    io.print(both(1, 0))

@@ -1,0 +1,2 @@
+demo:util.sum [h0123456789abcdef]
+demo:geo.Point[Show].show.{closure 0} [instance h0123456789abcdef]

@@ -57,6 +57,18 @@ issue = "#2402"
 reason = "`yag.ebnf` gained the block layout of a sum (R1314); the expected GBNF is regenerated in a lead PR."
 
 [[fail]]
+case = "conformance/cli/panic-backtrace-cranelift"
+executor = "interp"
+issue = "#2350"
+reason = "native code prints `panic(assert): assertion failed` with no frames; backtraces from frame pointers and DWARF are #2350 items 2 and 4."
+
+[[fail]]
+case = "conformance/cli/panic-backtrace-machine"
+executor = "interp"
+issue = "#2350"
+reason = "native code prints `panic(assert): assertion failed` with no frames; backtraces from frame pointers and DWARF are #2350 items 2 and 4."
+
+[[fail]]
 case = "conformance/yag/fail/caps/e344_mutable_global.yag"
 executor = "interp"
 issue = "#2326"
