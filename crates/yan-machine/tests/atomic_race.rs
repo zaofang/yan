@@ -82,6 +82,7 @@ fn program(publish: MemOrder, observe: MemOrder, fences: Option<(MemOrder, MemOr
         funcs: vec![Func {
             name: "main".into(),
             params: 0,
+            inout: Vec::new(),
             ret: vec![Ty::Unit],
             locals: vec![Ty::Ptr, Ty::Ptr, INT, INT],
             pinned: Vec::new(),

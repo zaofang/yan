@@ -1,0 +1,16 @@
+mir 1
+main fn0
+
+fn 0 "main"() -> (unit) {
+  local %0: i64
+  local %1: bool
+bb0:
+  %0 = copy 1
+  %1 = call fn1(%0)
+  ret ()
+}
+
+fn 1 "f"(inout i64) -> (bool) {
+bb0:
+  ret true
+}

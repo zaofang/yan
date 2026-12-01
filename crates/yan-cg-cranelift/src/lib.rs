@@ -21,7 +21,9 @@ use cranelift_module::{
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
 mod debug;
-use yan_mir::{AtomicOp, Func, Inst, IntTy, Operand, Program, RtFn, ScalarOp, Term, Ty};
+use yan_mir::{
+    AtomicOp, Func, Inst, IntTy, Operand, Program, RtFn, ScalarOp, Term, Ty, returns_by_area,
+};
 use yan_rt::{
     abi, actor, bigint, bytes, chan, chars, civil, cluster, deadline, dq, envhandler, ffi,
     fshandler, futex, loghandler, map, metricshandler, pathabi, pool, pq, regexabi, sched, select,
@@ -41,14 +43,6 @@ fn clif(t: Ty) -> Option<types::Type> {
         Ty::Bool => Some(types::I8),
         Ty::Unit => None,
     }
-}
-
-/// Results beyond this many come back through a caller-provided return area: the tail
-/// convention has only a few result registers and aarch64 rejects more.
-const MAX_REG_RETS: usize = 4;
-
-fn returns_by_area(ret: &[Ty]) -> bool {
-    ret.iter().filter(|t| clif(**t).is_some()).count() > MAX_REG_RETS
 }
 
 /// A compiled program, ready to run.
@@ -4030,6 +4024,7 @@ fn main() -> Unit {
             let pick = Func {
                 name: "pick".into(),
                 params: 1,
+                inout: Vec::new(),
                 ret: vec![int],
                 locals: vec![int],
                 pinned: Vec::new(),
@@ -4046,6 +4041,7 @@ fn main() -> Unit {
                 let main = Func {
                     name: "main".into(),
                     params: 0,
+                    inout: Vec::new(),
                     ret: vec![Ty::Unit],
                     locals: vec![int, Ty::Bool],
                     pinned: Vec::new(),

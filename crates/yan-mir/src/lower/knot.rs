@@ -148,6 +148,7 @@ impl<'m> Fn<'_, 'm> {
             }
             .into(),
             params,
+            inout: Vec::new(),
             ret: w.ret(s).tys(),
             locals: self.locals,
             pinned: self.pinned,

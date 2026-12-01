@@ -14,6 +14,7 @@ fn program(insts: Vec<Inst>) -> Program {
         funcs: vec![Func {
             name: "main".into(),
             params: 0,
+            inout: Vec::new(),
             ret: vec![Ty::Unit],
             locals: vec![INT, INT, Ty::Ptr],
             pinned: Vec::new(),

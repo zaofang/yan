@@ -648,6 +648,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1298 | f-string radix types `x`, `X`, `b`, `o` on `int` and `bigint` with `#` prefixes, and `_` grouping by four for them and by three otherwise; `,` with a radix type is E017 (RFC 0149 D2) | 17.3 |
 | R1299 | f-string fill `0` after the sign pads inside the digit groups as CPython does; the `0` flag fills a `str` on the right, and a precision on a `str` keeps that many chars (RFC 0149 D3) | 17.3 |
 | R1326 | `yan build --emit mir -o OUT F` writes the canonical MIR text of F (R1113) to OUT in place of an executable, the same text `yan view --as mir F` prints; `--verify` with `--emit mir` is a tool failure (RFC 0097, #2270) | 18.1, 22.4 |
+| R1327 | Print, parse, print of the canonical MIR text is a fixed point and the parsed program is the lowered one: for every runnable conformance and example program that lowers, `yan view --as mir --check` reproduces the printed text byte for byte, and Cranelift emits byte-identical objects, with and without line tables, from in-memory and from parsed MIR (RFC 0097 D8, #2270) | 22.4 |
+| R1328 | A MIR function header marks each parameter passed `inout`; the slots ascend and each one's final value returns as one of the last results, in slot order, with the parameter's type (I101, I105); results with more than four non-unit values come back through an area the caller passes, a rule `yan-mir` owns; every `switch` names an `else` block taken when the index is not a target index (RFC 0097 D6, #2270) | 22.4, 25.12 |
 
 <!-- /rows -->
 

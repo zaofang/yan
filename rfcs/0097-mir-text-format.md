@@ -89,7 +89,7 @@ Options:
 Recommended: A. The gap issue is the acceptance record; no fact moves into the text without existing in MIR first.
 
 - Decision: accepted as recommended: A (lead, 2026-11-19)
-- Row:
+- Row: R1328 (inout slots, return area, switch `else`; layouts and niches remain open in #2270)
 
 ### D7: validator and its codes
 
@@ -113,7 +113,7 @@ The corpus check is print, parse, print is a fixed point for every runnable conf
 Recommended: A.
 
 - Decision: accepted as recommended: A (lead, 2026-11-19)
-- Row:
+- Row: R1327
 
 ## Spec changes
 
