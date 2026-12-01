@@ -1,4 +1,4 @@
-# 0151: Toolchain-aware `yan add` and `yan update`
+# 0160: Toolchain-aware `yan add` and `yan update`
 
 - Status: accepted
 - Research: #2218, from the completeness gap audit (`docs/research/2026-11-30-completeness-gap-audit.md`)

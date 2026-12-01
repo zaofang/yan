@@ -26011,7 +26011,7 @@
     "rows": [
      "R1295"
     ],
-    "note": "when no version is within the root's `yan` requirement, `yan add` writes the newest and says it needs a newer toolchain (RFC 0151 D1)",
+    "note": "when no version is within the root's `yan` requirement, `yan add` writes the newest and says it needs a newer toolchain (RFC 0160 D1)",
     "command": [
      "add",
      "@r/lib"
@@ -26039,7 +26039,7 @@
     "rows": [
      "R1295"
     ],
-    "note": "`yan add` writes the newest version within the root's `yan` requirement and names the newer one it passed over (RFC 0151 D1)",
+    "note": "`yan add` writes the newest version within the root's `yan` requirement and names the newer one it passed over (RFC 0160 D1)",
     "command": [
      "add",
      "@r/lib"
@@ -26688,7 +26688,7 @@
     "rows": [
      "R1295"
     ],
-    "note": "`yan update` moves only within the root's `yan` requirement and reports the newest version above it as held back (RFC 0151 D1)",
+    "note": "`yan update` moves only within the root's `yan` requirement and reports the newest version above it as held back (RFC 0160 D1)",
     "command": [
      "update"
     ],
