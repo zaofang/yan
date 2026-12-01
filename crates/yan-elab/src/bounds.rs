@@ -609,6 +609,7 @@ impl Solver<'_> {
                 ..
             } => {
                 let changed = assigned(body, self.sites);
+                let entry = f.clone();
                 let mut kept: Vec<Lin> = if continues(body) {
                     Vec::new()
                 } else {
@@ -651,11 +652,18 @@ impl Solver<'_> {
                         }
                     }
                 }
-                self.loop_clauses(contracts);
                 self.expr(cond, &mut f);
                 let mut inside = f.clone();
                 self.assume(cond, true, &mut inside);
-                self.stmts(body, inside);
+                if self.prove.is_some() {
+                    for c in contracts {
+                        if let j::LoopContract::Invariant(e) = c {
+                            self.assume(e, true, &mut inside);
+                        }
+                    }
+                }
+                let end = self.block(body, inside);
+                self.loop_clauses(contracts, &entry, end.as_ref(), continues(body));
                 if !breaks(body) {
                     self.assume(cond, false, &mut f);
                 }

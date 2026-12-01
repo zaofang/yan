@@ -3031,3 +3031,8 @@ sections = "10.2, 25"
 rows = "R1289"
 topic = "a trait signature may be `unsafe`; an impl defines it with an `unsafe` method, and an impl method is `unsafe` only when it defines one (E298); a call of an unsafe method is an unsafe operation (E903) (RFC 0150 D7, amends R1010)"
 sections = "3, 10.2, 15.2"
+
+[[entry]]
+rows = "R1300"
+topic = "a written loop `invariant` is a prove-level goal on entry and after the body, decided by R345 under the other invariants and the loop condition; unproven keeps its runtime check and is W420, or E603 in a @@prove module (RFC 0157, #2351 item 1)"
+sections = "8.5"
