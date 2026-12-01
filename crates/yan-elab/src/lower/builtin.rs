@@ -10,6 +10,7 @@ impl Lower<'_, '_, '_> {
     ) -> R<(Rhs, Ty)> {
         let err = (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err);
         match n {
+            "widen" => self.widen_call(args, at, want),
             "len" | "sorted" | "int" | "float" | "round" | "abs" | "str" | "bigint" | "list" => {
                 let Some(xs) = self.positional(args, 1, n, at)? else {
                     return Ok(err);
