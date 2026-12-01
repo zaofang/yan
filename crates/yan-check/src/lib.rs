@@ -199,6 +199,17 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                     &mut diags,
                 );
             }
+            ItemKind::Lazy(l) => diags.push(error(
+                file,
+                src,
+                &qualified(&module, &l.path.join(".")),
+                "E017",
+                it.span,
+                yan_diag::message(
+                    "E017.unsupported",
+                    &[("what", "a top-level `lazy` item (R1325, #2326)")],
+                ),
+            )),
             _ => {}
         }
     }
@@ -323,6 +334,15 @@ fn error(file: &str, src: &str, item: &str, code: &str, span: Span, message: Str
     };
     let quote = line.get(from..to).unwrap_or("");
     Diagnostic::error(code, file, span, quote, message).with_item(item)
+}
+
+/// `path` under `module`, unless the item already names its module.
+fn qualified(module: &str, path: &str) -> String {
+    if path.starts_with(&format!("{module}.")) {
+        path.to_owned()
+    } else {
+        format!("{module}.{path}")
+    }
 }
 
 fn base(t: &Type) -> Option<&str> {
@@ -481,6 +501,16 @@ impl<'m> Globals<'m> {
                             g.other_fns.insert(format!("{}.{name}", x.lib));
                         }
                     }
+                }
+                // Reported once at the item (E017); a read `Path()` is not a second error.
+                ItemKind::Lazy(l) => {
+                    let p = l.path.join(".");
+                    g.other_fns.insert(qualified(&g.module, &p));
+                    g.other_fns.insert(
+                        p.strip_prefix(&format!("{}.", g.module))
+                            .unwrap_or(&p)
+                            .to_owned(),
+                    );
                 }
                 _ => {}
             }
@@ -2447,6 +2477,14 @@ mod selftest {
 ";
         let got: Vec<_> = codes(src).into_iter().map(|(c, l, _)| (c, l)).collect();
         assert_eq!(got, [("E333".into(), 7), ("E201".into(), 8)]);
+    }
+
+    #[test]
+    fn a_lazy_item_is_e017_once_and_its_reads_resolve() {
+        let src = "fn table() -> i64 {\n    ret 1\n}\n\
+                   lazy t.TABLE: i64 = t.table\n\
+                   fn f() -> i64 {\n    let v: View[i64] = t.TABLE()\n    ret 0\n}\n";
+        assert_eq!(codes(src), [("E017".into(), 5, 1)]);
     }
 
     #[test]

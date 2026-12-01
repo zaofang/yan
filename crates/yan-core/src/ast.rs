@@ -71,6 +71,7 @@ pub enum ItemKind {
     Trait(Trait),
     Impl(Impl),
     Const(Const),
+    Lazy(Lazy),
     Test(Test),
     Extern(Extern),
 }
@@ -206,6 +207,16 @@ pub struct Const {
     pub path: Path,
     pub ty: Type,
     pub value: ConstVal,
+}
+
+/// `lazy Path: Type = Path`: a top-level `Lazy` whose initializer is the function `init`, read by
+/// calling the item (R1325).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lazy {
+    pub vis: Vis,
+    pub path: Path,
+    pub ty: Type,
+    pub init: Path,
 }
 
 #[derive(Clone, Debug, PartialEq)]
