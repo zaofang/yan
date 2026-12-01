@@ -54,7 +54,7 @@ traitdef  = ["unsafe"] "trait" TYPENAME [tparams] [":" traitat {"+" traitat}] NE
             {{attr} ["unsafe"] sig ["=" body] NEWLINE} ["derived" NEWLINE INDENT {{attr} fundef} DEDENT] DEDENT   -- R1181
 impldef   = ["unsafe"] "impl" tpath ["[" type {"," type} "]"] "for" type NEWLINE INDENT
             {"type" TYPENAME "=" type NEWLINE} {{attr} ["unsafe"] fundef} DEDENT
-constdef  = "let" NAME ":" type "=" expr NEWLINE                  -- top level, stage 0 (R444)
+constdef  = "let" NAME ":" type "=" expr NEWLINE                  -- top level, stage 0 (R444), or a `Lazy` (R1324)
 externdef = "unsafe" "extern" STRING "lib" NAME ["link" STRING] NEWLINE INDENT
             {xitem} DEDENT                                             -- ffi modules only
 xitem     = {attr} ("safe" | "unsafe") (NAME "(" [xparam {"," xparam}] ")" ["->" vtype ["from" NAME {"," NAME}]]

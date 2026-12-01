@@ -51,6 +51,7 @@
 - No generic associated types.
 - No stable Yan Core-to-Yan ABI, no direct C++ interop, no dylib plugins passing Yan Core types in 0.1.0.
 - No `Condvar` in 0.1.0.
+- No mutable globals: a top-level `let` holds a stage-0 constant or a `Lazy` with a pure initializer, never a value with interior mutability (R1323, E344).
 - No user-written lint analyzers in 0.1.0 (R820).
 - No variant names resolved from the expected type in Yan or Yan Agent; a variant is written with its type name, as in `Color.Red` (R799). Other surfaces may offer it where it lowers to the qualified name.
 

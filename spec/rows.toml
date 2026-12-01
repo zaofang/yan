@@ -3169,6 +3169,21 @@ topic = "`.info` carries a version's `yan` requirement; `yan add` and `yan updat
 sections = "19.3, 19.4, 20.3"
 
 [[entry]]
+rows = "R1323"
+topic = "No mutable globals: a top-level `let` whose type reaches a `RawCell` (`Cell`, `Atomic`, `Mutex`, `RwLock`, `Once`, or a record holding one) is E344 in every surface; recorded as a non-goal (RFC 0139 D1, #2206)"
+sections = "6.3, 26.2"
+
+[[entry]]
+rows = "R1324"
+topic = "A top-level `let name: Lazy[T] = Lazy(f)`, `f` a function with no parameters, is the one top-level value that is not a stage-0 constant: `f` runs once at the first `force()` from any task, uses no capability but `alloc` (E714), `T` is `Sync` (E344), and the value lives until `main` returns (RFC 0139 D2)"
+sections = "6.3, 15.2"
+
+[[entry]]
+rows = "R1325"
+topic = "In Yan Core a top-level `Lazy` is the item `lazy Path: Type = Path`, read by calling it, `Path()`, which returns a `let` view valid for the whole run; allocations reachable from it are not leaks (R1100) (RFC 0139 D3)"
+sections = "3.5, 6.3, 6.9"
+
+[[entry]]
 rows = "R1297"
 topic = "f-string float layouts as CPython 3.12: `e`, `E`, `f`, `F`, `g`, `G`, `%` on a `float` or an `int` converted by `float(x)`, a precision with no type, `#` and `z`; `n` stays E017, localized formats being `@yan/i18n` (RFC 0149 D1, D4)"
 sections = "17.3"

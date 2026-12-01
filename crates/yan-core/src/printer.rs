@@ -448,6 +448,13 @@ impl Printer {
                 ty(&c.ty),
                 const_val(&c.value)
             )),
+            ItemKind::Lazy(l) => self.line(&format!(
+                "{}lazy {}: {} = {}",
+                vis(l.vis),
+                path(&l.path),
+                ty(&l.ty),
+                path(&l.init)
+            )),
             ItemKind::Test(t) => self.block(&format!("test {} ", path(&t.path)), &t.body),
             ItemKind::Extern(e) => {
                 let mut head = format!("unsafe extern {} lib {}", string(&e.abi), e.lib);
