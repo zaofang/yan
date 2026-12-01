@@ -1,0 +1,25 @@
+-- Sum a list through a raw pointer. The `unsafe fn` states its obligations as `pre` lines;
+-- each `unsafe` block says in a `-- safety:` comment which obligations of 6.8 it meets.
+
+unsafe sum_raw(p: Ptr[int], n: int) -> int =
+  pre n >= 0
+  var total = 0
+  var i = 0
+  while i < n
+    var x = 0
+    -- safety: the caller's `p` points at `n` live ints (`pre` and the call site below), and
+    -- i < n keeps the offset inside that allocation (6.7 items 2 and 3)
+    unsafe
+      x = p.offset(i).read()
+    total = total + x
+    i = i + 1
+  total
+
+main() uses io =
+  let xs = [3, 4, 5]
+  var s = 0
+  -- safety: `xs` holds 3 ints and stays alive and unmoved for the whole call,
+  -- so `sum_raw`'s pointer is live and its `pre` holds
+  unsafe
+    s = sum_raw(xs.as_ptr(), xs.len())
+  print(s)

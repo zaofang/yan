@@ -73,9 +73,9 @@ mod selftest {
     use crate::ast::*;
 
     /// Codes of the conformance cases decided by the parser alone.
-    const SYNTAX_CODES: [&str; 13] = [
+    const SYNTAX_CODES: [&str; 14] = [
         "E100", "E101", "E102", "E104", "E105", "E110", "E112", "E132", "E133", "E134", "E135",
-        "E141", "E143",
+        "E141", "E143", "W865",
     ];
 
     fn files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -220,6 +220,18 @@ mod selftest {
     }
 
     /// R428 through 15: at most one `/` and one `**`, in that order.
+    #[test]
+    fn w865_covers_unsafe_impl_but_not_declarations() {
+        let src = "unsafe impl Send for P\n\n@derive\n-- safety: P owns its block\nunsafe impl Sync for P\n\nunsafe trait T\n\nunsafe f(p: Ptr[int]) -> int =\n  0\n";
+        let (_, diags) = super::parse("t.yn", src);
+        let got: Vec<_> = diags
+            .iter()
+            .filter(|d| d.code == "W865")
+            .map(|d| (d.span.line, d.span.col))
+            .collect();
+        assert_eq!(got, [(1, 1)]);
+    }
+
     #[test]
     fn parameter_order() {
         let src = "f(a: int, /, b: int, /) -> int =\n    a\n\ng(**k: int, **j: int) -> int =\n    0\n\nh(a: int, **k: int, /) -> int =\n    a\n";

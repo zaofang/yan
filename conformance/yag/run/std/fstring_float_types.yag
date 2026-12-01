@@ -1,0 +1,16 @@
+# spec: 17.3
+# rows: R1297
+# note: e, E, g, G, %, a bare precision, #, z and f on an int print what CPython 3.12 prints; NaN shows no sign
+# stdout:
+# 1.234500e+03|1.23E+03|1234.5|1e-05|1.23457e+06|1.23e+03|1.0|1e+02|123450.000000%|12.5%
+# 1234.|1.e+00|1.e+16|100.000|0.00|0.0|5.000000|5.00e+00|500.000000%
+# INF|NAN|+nan|-inf%|2.67|0|2
+
+def main() uses io:
+    x = 1234.5
+    n = 5
+    io.print(f"{x:e}|{x:.2E}|{x:g}|{1e-5:g}|{1234567.0:g}|{x:.3}|{1.0:.3}|{100.0:.3}|{x:%}|{0.125:.1%}")
+    io.print(f"{x:#.0f}|{1.0:#.0e}|{1e16:#}|{100.0:#g}|{-0.0001:z.2f}|{-0.0:z}|{n:f}|{n:.2e}|{n:%}")
+    inf = float("inf")
+    nan = -float("nan")
+    io.print(f"{inf:E}|{nan:F}|{nan:+g}|{-inf:%}|{2.675:.2f}|{0.5:.0f}|{1.5:.0f}")

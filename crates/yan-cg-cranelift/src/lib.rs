@@ -735,6 +735,7 @@ const RT: &[RtFn] = &[
     RtFn::StrEq,
     RtFn::StrRepeat,
     RtFn::ShowFixed,
+    RtFn::ShowFloat,
     RtFn::GraphemeCount,
     RtFn::RandSeeded,
     RtFn::RandSplit,
@@ -1300,6 +1301,12 @@ fn rt_fn(
             "yan_rt_show_fixed",
             abi::yan_rt_show_fixed as *const u8,
             &[F64, I64],
+            Some(I64),
+        ),
+        RtFn::ShowFloat => (
+            "yan_rt_show_float",
+            abi::yan_rt_show_float as *const u8,
+            &[F64, I64, I64],
             Some(I64),
         ),
         RtFn::StrRepeat => (

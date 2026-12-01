@@ -548,6 +548,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let r = self.rt(RtFn::ShowFixed, Ty::Ptr, vec![x, p]);
                 set(self, r);
             }
+            (id::STD_FMT_SHOW_FLOAT, [(_, x), (_, p), (_, f)]) => {
+                let (x, p, f) = (self.scalar1(x)?, self.scalar1(p)?, self.scalar1(f)?);
+                let r = self.rt(RtFn::ShowFloat, Ty::Ptr, vec![x, p, f]);
+                set(self, r);
+            }
             (id::STD_TEXT_CONCAT, [(_, a), (_, b)]) => {
                 let (a, b) = (self.scalar1(a)?, self.scalar1(b)?);
                 let r = self.rt(RtFn::Concat, Ty::Ptr, vec![a, b]);

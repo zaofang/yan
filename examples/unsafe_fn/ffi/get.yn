@@ -3,6 +3,7 @@
 unsafe get(p: Ptr[int], i: int, n: int) -> int =
   pre 0 <= i and i < n
   var r = 0
+  -- safety: `pre` keeps i in 0..n, and the caller's pointer covers n live ints (6.8: values valid, targets live)
   unsafe
     r = p.offset(i).read()
   r
@@ -10,9 +11,11 @@ unsafe get(p: Ptr[int], i: int, n: int) -> int =
 main() uses io =
   let xs = [10, 20, 30]
   var r = 0
+  -- safety: `xs` holds 3 ints and outlives the call; 2 < 3 meets `get`'s `pre`
   unsafe
     r = get(xs.as_ptr(), 2, 3)
   print(r)
+  -- safety: none; this call breaks `get`'s `pre` on purpose, to show the contract panic
   unsafe
     r = get(xs.as_ptr(), 3, 3)
   print(r)

@@ -142,6 +142,7 @@ E337 = { section = "19.1", status = "active", meaning = "a pub use names a targe
 E338 = { section = "10.5", status = "active", meaning = "an operation of an @output_only capability trait returns a value or declares fail, or @output_only marks an item that is not a @capability trait (R1149)" }
 E342 = { section = "10.1", status = "active", meaning = "a type argument is given where the declaration takes a `Nat`, or a `Nat` where it takes a type (RFC 0118 D3, R1220)" }
 E343 = { section = "10.2", status = "active", meaning = "a trait is named, in an impl or in a bound, with a number of type arguments other than the number of its parameters (RFC 0126 D1, R1245)" }
+E344 = { section = "6.3", status = "active", meaning = "a top-level let holds a value with interior mutability, or a top-level Lazy of a type that is not Sync (RFC 0139 D1, D2, R1323, R1324)" }
 E339 = { section = "10.4", status = "active", meaning = "a stage-0 run inside the expansion of a derive that calls a method of that derive's own impl, directly or through another derive's expansion (RFC 0110 D2, R1198)" }
 E340 = { section = "10.4", status = "active", meaning = "the sequence of a #for that does not reflect on its target reads a run-time value or has no IntoIter (R1208)" }
 E341 = { section = "10.4", status = "active", meaning = "break or continue in a #for body that is not reached under #if alone (R1209)" }
@@ -297,6 +298,7 @@ W861 = { section = "18.9", status = "active", meaning = "off by default, on in y
 W862 = { section = "6.9", status = "active", meaning = "`yan run --ub`: an allocation still live when `main` returns (R1095)" }
 W863 = { section = "9.4", status = "active", meaning = "`?` on a std blocking call whose failure `Cancelled | Timeout` is not covered by the function's fail type (R1111)" }
 W866 = { section = "18.9", status = "active", meaning = "a doc run that attaches to no declaration; fix: a plain comment (R1317)" }
+W865 = { section = "6.8", status = "active", meaning = "an `unsafe` block or `unsafe impl` without a `-- safety:` comment above it or at the end of its line (R1268)" }
 I002 = { section = "25.12", status = "active", meaning = "an internal compiler error: a panic caught at a command or request boundary, with its record under `.yan/ice/` (R1244)" }
 W864 = { section = "6.7", status = "active", meaning = "a plain `par` runs its arms inline, not on the native pool, because an arm is not pool-safe (R1272)" }
 I101 = { section = "25.12", status = "active", meaning = "a MIR local, function, string, pinned member or `main` signature that does not exist or does not fit (R1115)" }

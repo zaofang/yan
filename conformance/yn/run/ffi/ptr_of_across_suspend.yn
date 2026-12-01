@@ -15,7 +15,7 @@ wait_then_bump(var rx: Receiver[int]) -> int fail Cancelled uses nondet =
   var x = 10
   let p = Ptr.of(&x)
   let got = rx.recv()? else 0
-  unsafe
+  unsafe  -- safety: p points at the local x, which does not move while borrowed (6.8: borrowed places do not move)
     p.write(x + got)
   x
 

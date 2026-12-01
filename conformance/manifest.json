@@ -1154,6 +1154,26 @@
    ]
   },
   {
+   "path": "yag/fail/caps/e344_mutable_global.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.3",
+    "26.2"
+   ],
+   "rows": [
+    "R1323"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E344",
+     "line": 7,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yag/fail/caps/e714_once_initializer_capability.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -1169,6 +1189,25 @@
      "code": "E714",
      "line": 13,
      "col": 29
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/caps/e714_top_level_lazy_capability.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.3"
+   ],
+   "rows": [
+    "R1324"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E714",
+     "line": 12,
+     "col": 1
     }
    ]
   },
@@ -9226,6 +9265,21 @@
    ]
   },
   {
+   "path": "yag/run/concurrency/top_level_lazy.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "6.3"
+   ],
+   "rows": [
+    "R1324"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n3\n6\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/contracts/assert_panics.yag",
    "kind": "run",
    "milestone": "M1",
@@ -11960,6 +12014,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/fstring_float_types.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1297"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1.234500e+03|1.23E+03|1234.5|1e-05|1.23457e+06|1.23e+03|1.0|1e+02|123450.000000%|12.5%\n1234.|1.e+00|1.e+16|100.000|0.00|0.0|5.000000|5.00e+00|500.000000%\nINF|NAN|+nan|-inf%|2.67|0|2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/fstring_numeric_specs.yag",
    "kind": "run",
    "milestone": "M1",
@@ -11972,6 +12041,36 @@
    "flags": [],
    "expect": [],
    "stdout": "3.14|0007|2.67|-0|1,234,567.89|+7|   3.142|-00003.1|1,234,567|    7|3.1      |\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/fstring_radix_types.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1298"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "4d2|0X4D2|10011010010|-0o2322|0b100_1101_0010|1_234|****4d2*****|-8000000000000000\n0x400000000000000000|-40_0000_0000_0000_0000|200000000000000000000000|1_180_591_620_717_411_303_424\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/fstring_zero_fill_groups.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1299"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0,001,234|001,234|-0,001,234|00_001_234|0001,234|0x00_001f|00,001,234.5|0000000inf\n[ab|     a|abc00|**ab***]\n",
    "exit": 0
   },
   {
@@ -15744,6 +15843,26 @@
    ],
    "flags": [],
    "expect": []
+  },
+  {
+   "path": "yn/fail/ffi/w865_unsafe_without_safety.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "6.8",
+    "25"
+   ],
+   "rows": [
+    "R1268"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W865",
+     "line": 9,
+     "col": 3
+    }
+   ]
   },
   {
    "path": "yn/fail/holes/h701_typed_hole.yn",
@@ -20989,6 +21108,20 @@
    ],
    "rows": [
     "R1210"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yir/pass/top_level_lazy.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "6.3"
+   ],
+   "rows": [
+    "R1325"
    ],
    "flags": [],
    "expect": []

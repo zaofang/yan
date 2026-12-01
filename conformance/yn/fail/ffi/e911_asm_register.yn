@@ -4,6 +4,6 @@
 
 zero() -> u64 =
   var r: u64 = 1
-  unsafe
+  unsafe  -- safety: the xor writes only the register bound to r (6.8: values valid for their type)
     asm("xor {0}, {0}", inout("no_such_register") r)
   r

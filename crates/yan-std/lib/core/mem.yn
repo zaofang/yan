@@ -13,11 +13,13 @@ unsafe trait Allocator
     False
   --- Moves `block` to a block of `new_size` bytes, keeping its first bytes.
   unsafe remap(self, block: Ptr[u8], size: int, align: int, new_size: int) -> Ptr[u8] fail OutOfMemory =
+    -- safety: remap's caller passes a live block of `size` bytes from this allocator with `align`, which is what resize requires (6.8: targets live)
     unsafe
       if self.resize(block, size: size, align: align, new_size: new_size)
         return block
     let fresh = self.alloc(size: new_size, align: align)?
     var i = 0
+    -- safety: `block` holds `size` live bytes and `fresh` holds `new_size`, and the copy stays below both; `block` came from this allocator with this size and alignment and is not used after free (6.8: targets live)
     unsafe
       while i < size and i < new_size
         fresh.offset(i).write(block.offset(i).read())
@@ -38,14 +40,17 @@ unsafe reallocate[A: Allocator](a: A, block: Ptr[u8], size: int, align: int, new
   if size == 0
     return mem.allocate(a, size: new_size, align: align)?
   if new_size == 0
+    -- safety: the caller passes a live block of `size` bytes from `a` with `align` (6.8: targets live)
     unsafe
       a.free(block, size: size, align: align)
     return ptr.without_provenance[u8](align as u64)
+  -- safety: the caller passes a live block of `size` bytes from `a` with `align` (6.8: targets live)
   unsafe
     a.remap(block, size: size, align: align, new_size: new_size)?
 
 --- Returns `block` to `a`; a zero-size block never came from it.
 unsafe deallocate[A: Allocator](a: A, block: Ptr[u8], size: int, align: int) =
   if size != 0
+    -- safety: the caller passes a live block of `size` bytes from `a` with `align` (6.8: targets live)
     unsafe
       a.free(block, size: size, align: align)

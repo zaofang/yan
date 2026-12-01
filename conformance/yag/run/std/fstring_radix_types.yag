@@ -1,0 +1,12 @@
+# spec: 17.3
+# rows: R1298
+# note: x, X, b, o with # prefixes after the sign, on int and bigint, and _ grouping by four for them and by three otherwise
+# stdout:
+# 4d2|0X4D2|10011010010|-0o2322|0b100_1101_0010|1_234|****4d2*****|-8000000000000000
+# 0x400000000000000000|-40_0000_0000_0000_0000|200000000000000000000000|1_180_591_620_717_411_303_424
+
+def main() uses io:
+    n = 1234
+    big = bigint(2) ** 70
+    io.print(f"{n:x}|{n:#X}|{n:b}|{-n:#o}|{n:#010_b}|{n:_}|{n:*^12_x}|{-9223372036854775807 - 1:x}")
+    io.print(f"{big:#x}|{-big:_X}|{big:o}|{big:_}")

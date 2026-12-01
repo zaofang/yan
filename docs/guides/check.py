@@ -4,6 +4,7 @@
 
 Fence conventions (info string after the language):
     yag include=PATH   body must equal the repo-relative file PATH, the source of truth
+    yn include=PATH    the same for a Yan file, run from PATH so an `ffi/` module may use `unsafe`
     yag run            a complete program written in the page
     text out           expected stdout of the closest preceding `include` or `run` block
     yag fail=CODE      a complete program that `yan check` must reject with diagnostic CODE
@@ -46,7 +47,9 @@ def fences(text: str) -> Iterator[tuple[int, str, str, str]]:
         i += 1
 
 
-def run(yan: str, args: list[str], src: str) -> subprocess.CompletedProcess[str]:
+def run(yan: str, args: list[str], src: str | Path) -> subprocess.CompletedProcess[str]:
+    if isinstance(src, Path):
+        return subprocess.run([yan, *args, str(src)], capture_output=True, text=True, timeout=120)
     with tempfile.TemporaryDirectory() as d:
         p = Path(d) / "snippet.yag"
         p.write_text(src)
@@ -55,15 +58,15 @@ def run(yan: str, args: list[str], src: str) -> subprocess.CompletedProcess[str]
 
 def check_page(yan: str, page: Path) -> list[str]:
     errs: list[str] = []
-    prog: tuple[int, str] | None = None
+    prog: tuple[int, str | Path] | None = None
     for line, lang, info, body in fences(page.read_text()):
         where = f"{page.relative_to(ROOT)}:{line}"
-        if lang == "yag" and info.startswith("include="):
+        if lang in ("yag", "yn") and info.startswith("include="):
             path = info.removeprefix("include=")
             src = (ROOT / path).read_text()
             if src.strip() != body.strip():
                 errs.append(f"{where}: differs from {path}")
-            prog = (line, src)
+            prog = (line, src if lang == "yag" else ROOT / path)
         elif lang == "yag" and info.startswith("gap="):
             path = info.removeprefix("gap=")
             src = (ROOT / path).read_text()

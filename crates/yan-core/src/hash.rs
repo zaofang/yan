@@ -167,6 +167,7 @@ fn defines(it: &Item) -> Vec<String> {
         ItemKind::Newtype(n) => vec![n.path.join(".")],
         ItemKind::Trait(t) => vec![t.path.join(".")],
         ItemKind::Const(c) => vec![c.path.join(".")],
+        ItemKind::Lazy(l) => vec![l.path.join(".")],
         ItemKind::Test(t) => vec![t.path.join(".")],
         ItemKind::Impl(_) | ItemKind::Inst(_) => vec![],
         ItemKind::Extern(e) => e
@@ -405,6 +406,10 @@ impl Cx<'_> {
             ItemKind::Const(c) => {
                 self.ty(&mut c.ty);
                 self.const_val(&mut c.value);
+            }
+            ItemKind::Lazy(l) => {
+                self.ty(&mut l.ty);
+                self.path(&mut l.init);
             }
             ItemKind::Test(t) => self.scoped(|cx| cx.block(&mut t.body)),
             ItemKind::Extern(e) => {

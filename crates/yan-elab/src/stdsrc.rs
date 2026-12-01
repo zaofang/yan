@@ -113,6 +113,7 @@ mod tests {
         "
 type Fixed = { base: Ptr[u8], cap: int }
 
+-- safety: `alloc` returns the start of `buf` only for a request that fits in it, `free` keeps nothing, and `buf` outlives every use (6.8: targets live)
 unsafe impl Allocator for Fixed
   alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
     if size > self.cap or align > 1
@@ -125,6 +126,7 @@ main() =
   var buf: List[u8] = [0, 0, 0, 0]
   let a = Fixed(base: buf.as_ptr(), cap: 4)
   let p = mem.allocate(a, size: 2, align: 1) else return
+  -- safety: `p` is a live 2-byte block from `a` with alignment 1, and `q` a live 4-byte one (6.8: targets live)
   unsafe
     let q = mem.reallocate(a, p, size: 2, align: 1, new_size: 4) else return
     mem.deallocate(a, q, size: 4, align: 1)

@@ -15,5 +15,5 @@ trait Plain
 impl Sealed for P
   tag(self) -> int = 1
 
-unsafe impl Plain for P
+unsafe impl Plain for P  -- safety: Plain states no obligation and tag returns a constant (6.8: values valid for their type)
   tag(self) -> int = 2
