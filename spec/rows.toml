@@ -3207,3 +3207,13 @@ sections = "17.3"
 rows = "R1326"
 topic = "`yan build --emit mir -o OUT F` writes the canonical MIR text of F (R1113) to OUT in place of an executable, the same text `yan view --as mir F` prints; `--verify` with `--emit mir` is a tool failure (RFC 0097, #2270)"
 sections = "18.1, 22.4"
+
+[[entry]]
+rows = "R1327"
+topic = "Print, parse, print of the canonical MIR text is a fixed point and the parsed program is the lowered one: for every runnable conformance and example program that lowers, `yan view --as mir --check` reproduces the printed text byte for byte, and Cranelift emits byte-identical objects, with and without line tables, from in-memory and from parsed MIR (RFC 0097 D8, #2270)"
+sections = "22.4"
+
+[[entry]]
+rows = "R1328"
+topic = "A MIR function header marks each parameter passed `inout`; the slots ascend and each one's final value returns as one of the last results, in slot order, with the parameter's type (I101, I105); results with more than four non-unit values come back through an area the caller passes, a rule `yan-mir` owns; every `switch` names an `else` block taken when the index is not a target index (RFC 0097 D6, #2270)"
+sections = "22.4, 25.12"

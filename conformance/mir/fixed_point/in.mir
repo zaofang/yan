@@ -1,0 +1,23 @@
+mir 1
+main fn0
+
+fn 0 "main"() -> (unit) {
+  local %0: i64
+  local %1: i64
+bb0:
+  %0 = copy -1
+  %1, %0 = call fn1(%0, 2)
+  switch %0 [bb1, bb2] else bb3
+bb1:
+  ret ()
+bb2:
+  ret ()
+bb3:
+  panic "unreachable"
+}
+
+fn 1 "bump"(inout i64, i64) -> (i64, i64) {
+bb0:
+  %0 = i64.add_checked %0, %1
+  ret %1, %0
+}
