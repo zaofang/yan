@@ -1,5 +1,5 @@
 -- spec: 3.5, 4.6
--- rows: R1272, R1273
+-- rows: R1291, R1292
 
 module conf.par_fn
 

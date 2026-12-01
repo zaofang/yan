@@ -824,9 +824,6 @@ fn extern_block(x: &y::Extern) -> R<Extern> {
 }
 
 fn field(f: &y::Field) -> R<Field> {
-    if f.default.is_some() {
-        return no("field defaults");
-    }
     let decorators = f
         .attrs
         .iter()
@@ -845,7 +842,33 @@ fn field(f: &y::Field) -> R<Field> {
         name: f.name.clone(),
         ty: ty(&f.ty)?,
         ty_span: Span::default(),
-        default: None,
+        default: f.default.as_ref().map(const_default).transpose()?,
+    })
+}
+
+/// A field default is a literal, as elaboration only accepts one (a negative number is its
+/// unary minus).
+fn const_default(c: &y::ConstVal) -> R<Expr> {
+    let y::ConstVal::Lit(l) = c else {
+        return no("non-literal field defaults");
+    };
+    let signed = |s: &str, lit: fn(String) -> Lit| match s.strip_prefix('-') {
+        Some(rest) => e(ExprKind::Unary(
+            "-",
+            Box::new(e(ExprKind::Lit(lit(rest.into())))),
+        )),
+        None => e(ExprKind::Lit(lit(s.into()))),
+    };
+    Ok(match l {
+        y::Literal::Int(s) => signed(s, Lit::Int),
+        y::Literal::Float(s) => signed(s, Lit::Float),
+        y::Literal::Str(s) => e(ExprKind::Lit(Lit::Str {
+            prefix: String::new(),
+            value: s.clone(),
+        })),
+        y::Literal::Char(c) => e(ExprKind::Lit(Lit::Char(*c))),
+        y::Literal::Bool(b) => e(ExprKind::Lit(Lit::Bool(*b))),
+        y::Literal::Unit => e(ExprKind::Lit(Lit::None)),
     })
 }
 

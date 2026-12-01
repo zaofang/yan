@@ -1,0 +1,8 @@
+class C:
+    n: int
+    k: int = 3
+    m: int = -2
+    s: str = "x"
+
+def f(c: C) -> int:
+    return c.n + c.k
