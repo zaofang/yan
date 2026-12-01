@@ -1,0 +1,23 @@
+-- spec: 12.1, 6.4
+-- rows: R1267
+-- note: the capability of a `@thread_affine` library is not Sync, so a `par` branch may not use it, through a call or a closure made in the branch
+-- expect: E417 at 17:17
+-- expect: E417 at 20:11
+
+@thread_affine
+unsafe extern "C" lib pthread link "c"
+  safe pthread_self() -> c_ulong
+
+me() -> c_ulong uses pthread =
+  pthread_self()
+
+direct() uses io, pthread =
+  par
+    io.print("a")
+    io.print("\(me())")
+
+closed() uses io, pthread =
+  let f = () -> me()
+  par
+    io.print("a")
+    io.print("\(f())")
