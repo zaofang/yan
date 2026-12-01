@@ -1159,10 +1159,11 @@ pub enum Term {
         then: BlockId,
         els: BlockId,
     },
-    /// To `targets[on]`.
+    /// To `targets[on]`, or to `otherwise` when `on` is not an index of `targets`.
     Switch {
         on: Local,
         targets: Vec<BlockId>,
+        otherwise: BlockId,
     },
     Return(Vec<Operand>),
     TailCall {

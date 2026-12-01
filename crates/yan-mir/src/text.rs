@@ -263,9 +263,14 @@ impl Display for Term {
         match self {
             Term::Jump(b) => write!(f, "jump bb{b}"),
             Term::Branch { cond, then, els } => write!(f, "br {cond}, bb{then}, bb{els}"),
-            Term::Switch { on, targets } => {
+            Term::Switch {
+                on,
+                targets,
+                otherwise,
+            } => {
                 write!(f, "switch %{on} ")?;
-                blocks(f, targets)
+                blocks(f, targets)?;
+                write!(f, " else bb{otherwise}")
             }
             Term::Return(xs) => {
                 f.write_str("ret")?;
@@ -617,9 +622,10 @@ bb0:
         assert_eq!(
             t(Term::Switch {
                 on: 2,
-                targets: vec![1, 3]
+                targets: vec![1, 3],
+                otherwise: 4
             }),
-            "switch %2 [bb1, bb3]"
+            "switch %2 [bb1, bb3] else bb4"
         );
         assert_eq!(
             t(Term::TailCall {

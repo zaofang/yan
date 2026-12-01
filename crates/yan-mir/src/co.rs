@@ -251,9 +251,11 @@ impl Cx {
             );
             f.blocks[call as usize].lines = vec![line];
             let suspend = new_block(f, Vec::new(), Term::Suspend { resume: call });
+            let otherwise = new_block(f, Vec::new(), Term::Panic("unreachable"));
             f.blocks[call as usize].term = Term::Switch {
                 on: st,
                 targets: vec![done, suspend],
+                otherwise,
             };
             f.blocks[b as usize].term = Term::Jump(call);
             blocks.push(done);
@@ -479,6 +481,7 @@ impl Cx {
             blk.term = Term::Jump(*target);
         }
         // Block 0 is the entry: swap the dispatcher in, and the old entry out.
+        let otherwise = new_block(&mut f, Vec::new(), Term::Panic("unreachable"));
         let disp = Block {
             insts: vec![Inst::Load {
                 dst: state,
@@ -489,6 +492,7 @@ impl Cx {
             term: Term::Switch {
                 on: state,
                 targets: reloads.iter().map(|(_, r)| *r).collect(),
+                otherwise,
             },
         };
         let old = f.blocks.len() as BlockId;
@@ -511,7 +515,9 @@ pub(crate) fn succs(t: &Term) -> Vec<BlockId> {
     match t {
         Term::Jump(b) | Term::Suspend { resume: b } | Term::Unwind { drops: b } => vec![*b],
         Term::Branch { then, els, .. } => vec![*then, *els],
-        Term::Switch { targets, .. } => targets.clone(),
+        Term::Switch {
+            targets, otherwise, ..
+        } => targets.iter().copied().chain([*otherwise]).collect(),
         Term::Par { tasks, join } => tasks.iter().copied().chain([*join]).collect(),
         Term::TaskEnd
         | Term::Return(_)
@@ -536,7 +542,12 @@ fn swap_targets(t: &mut Term, a: BlockId, b: BlockId) {
             sw(then);
             sw(els);
         }
-        Term::Switch { targets, .. } => targets.iter_mut().for_each(sw),
+        Term::Switch {
+            targets, otherwise, ..
+        } => {
+            targets.iter_mut().for_each(sw);
+            sw(otherwise);
+        }
         Term::Par { tasks, join } => {
             tasks.iter_mut().for_each(sw);
             sw(join);

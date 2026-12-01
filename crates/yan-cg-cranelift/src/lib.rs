@@ -3136,8 +3136,13 @@ impl Gen<'_, '_> {
                 let (t, e) = (self.blocks[*then as usize], self.blocks[*els as usize]);
                 self.b.ins().brif(c, t, &[], e, &[]);
             }
-            Term::Switch { on, targets } => {
+            Term::Switch {
+                on,
+                targets,
+                otherwise,
+            } => {
                 let v = self.val(&Operand::Local(*on)).expect("an int");
+                let otherwise = self.blocks[*otherwise as usize];
                 // A jump table costs about as much as four compares, so a switch with at most
                 // that many cases besides its most common target branches instead.
                 let common = *targets
@@ -3145,6 +3150,14 @@ impl Gen<'_, '_> {
                     .max_by_key(|t| targets.iter().filter(|u| u == t).count())
                     .expect("a switch has targets");
                 if targets.iter().filter(|t| **t != common).count() <= 4 {
+                    let out = self.b.ins().icmp_imm_u(
+                        IntCC::UnsignedGreaterThanOrEqual,
+                        v,
+                        targets.len() as i64,
+                    );
+                    let next = self.b.create_block();
+                    self.b.ins().brif(out, otherwise, &[], next, &[]);
+                    self.b.switch_to_block(next);
                     for (i, t) in targets.iter().enumerate() {
                         if *t == common {
                             continue;
@@ -3163,7 +3176,6 @@ impl Gen<'_, '_> {
                 for (i, t) in targets.iter().enumerate() {
                     sw.set_entry(i as u128, self.blocks[*t as usize]);
                 }
-                let otherwise = self.panic_block("unreachable");
                 sw.emit(self.b, v, otherwise);
             }
             Term::Return(os) => {
@@ -3985,5 +3997,92 @@ fn main() -> Unit {
         assert!(d.is_empty(), "{d:?}");
         let p = yan_mir::lower(&m.unwrap()).expect("lowers");
         super::compile(&p).expect("compiles").run();
+    }
+
+    /// An index outside a switch's targets goes to the block the switch names, through the
+    /// compare chain (two targets) and the jump table (six), never to a case (#2270 item 6).
+    #[test]
+    fn a_switch_index_out_of_range_takes_otherwise() {
+        use yan_mir::{Block, Func, Inst, IntTy, Operand, Program, ScalarOp, Term, Ty};
+        let int = Ty::Int(IntTy {
+            bits: 64,
+            signed: true,
+        });
+        let block = |insts: Vec<Inst>, term| Block {
+            lines: vec![0; insts.len()],
+            insts,
+            term,
+        };
+        for n in [2_i128, 6] {
+            // fn1 `pick(i)`: case k returns 10 * k, an index out of range 99.
+            let mut blocks = vec![block(
+                Vec::new(),
+                Term::Switch {
+                    on: 0,
+                    targets: (1..=n as u32).collect(),
+                    otherwise: n as u32 + 1,
+                },
+            )];
+            blocks.extend(
+                (0..n).map(|k| block(Vec::new(), Term::Return(vec![Operand::Int(10 * k)]))),
+            );
+            blocks.push(block(Vec::new(), Term::Return(vec![Operand::Int(99)])));
+            let pick = Func {
+                name: "pick".into(),
+                params: 1,
+                ret: vec![int],
+                locals: vec![int],
+                pinned: Vec::new(),
+                unsafe_fn: false,
+                blocks,
+            };
+            for (i, want) in [
+                (0, 0),
+                (n - 1, 10 * (n - 1)),
+                (n, 99),
+                (-1, 99),
+                (1 << 40, 99),
+            ] {
+                let main = Func {
+                    name: "main".into(),
+                    params: 0,
+                    ret: vec![Ty::Unit],
+                    locals: vec![int, Ty::Bool],
+                    pinned: Vec::new(),
+                    unsafe_fn: false,
+                    blocks: vec![
+                        block(
+                            vec![
+                                Inst::Call {
+                                    dst: vec![0],
+                                    func: 1,
+                                    args: vec![Operand::Int(i)],
+                                },
+                                Inst::Scalar {
+                                    dst: Some(1),
+                                    op: ScalarOp::Eq,
+                                    ty: int,
+                                    args: vec![Operand::Local(0), Operand::Int(want)],
+                                },
+                            ],
+                            Term::Branch {
+                                cond: Operand::Local(1),
+                                then: 1,
+                                els: 2,
+                            },
+                        ),
+                        block(Vec::new(), Term::Return(vec![Operand::Unit])),
+                        block(Vec::new(), Term::Panic("assert")),
+                    ],
+                };
+                let p = Program {
+                    funcs: vec![main, pick.clone()],
+                    main: 0,
+                    strings: Vec::new(),
+                };
+                assert!(p.validate(yan_mir::Form::Backend).is_empty(), "{n} {i}");
+                super::compile(&p).expect("compiles").run();
+            }
+        }
     }
 }

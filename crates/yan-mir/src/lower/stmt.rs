@@ -104,10 +104,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             } else {
                 self.block(body)?;
             }
-            self.finish(Term::Switch {
-                on: cont,
-                targets: resume.clone(),
-            });
+            self.switch(cont, resume.clone());
         }
         self.scopes.pop();
         self.cur = after;

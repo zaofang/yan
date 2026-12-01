@@ -130,7 +130,9 @@ fn successors(t: &Term) -> Vec<BlockId> {
     match t {
         Term::Jump(b) => vec![*b],
         Term::Branch { then, els, .. } => vec![*then, *els],
-        Term::Switch { targets, .. } => targets.clone(),
+        Term::Switch {
+            targets, otherwise, ..
+        } => targets.iter().copied().chain([*otherwise]).collect(),
         Term::Par { tasks, join } => tasks.iter().copied().chain([*join]).collect(),
         Term::Suspend { resume } => vec![*resume],
         Term::Unwind { drops } => vec![*drops],
@@ -629,7 +631,15 @@ mod tests {
     #[test]
     fn switch_target_out_of_range_is_a_target_error() {
         let t = body(
-            "fn 0 \"main\"() -> (unit) {\n  local %0: i64\nbb0:\n  %0 = copy 0\n  switch %0 [bb0, bb3]\n}\n",
+            "fn 0 \"main\"() -> (unit) {\n  local %0: i64\nbb0:\n  %0 = copy 0\n  switch %0 [bb0, bb3] else bb0\n}\n",
+        );
+        assert_eq!(rules(&t, Form::Backend), [Rule::Target]);
+    }
+
+    #[test]
+    fn a_missing_switch_otherwise_is_a_target_error() {
+        let t = body(
+            "fn 0 \"main\"() -> (unit) {\n  local %0: i64\nbb0:\n  %0 = copy 0\n  switch %0 [bb0] else bb2\n}\n",
         );
         assert_eq!(rules(&t, Form::Backend), [Rule::Target]);
     }

@@ -48,6 +48,7 @@ mod shape;
 mod show;
 mod sorted;
 mod stmt;
+mod switch;
 mod sync;
 mod time;
 mod unwind;
@@ -733,6 +734,9 @@ struct Fn<'a, 'm> {
     /// Set while a hooked capability operation lowers its live path (`hook.rs`).
     hooking: bool,
     mismatch: Option<Local>,
+    /// The `unreachable` panic every `Switch` of the function leaves to when its index is out of
+    /// range (`switch.rs`).
+    unreachable: Option<BlockId>,
 }
 
 impl<'a, 'm> Fn<'a, 'm> {
@@ -778,6 +782,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             rands: Vec::new(),
             hooking: false,
             mismatch: None,
+            unreachable: None,
         }
     }
 
