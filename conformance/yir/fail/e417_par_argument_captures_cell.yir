@@ -1,0 +1,23 @@
+-- spec: 4.6, 6.4
+-- rows: R1291, R1292
+-- expect: E417 at 21:27
+
+module conf.e417_par
+
+fn both(let f: par Fn(let i64) -> i64) -> i64 {
+    par {
+        { let a: i64 = f(let 1) }
+        { let b: i64 = f(let 2) }
+    }
+    let c: i64 = add_checked_i64(let a, let b)
+    ret c
+}
+
+fn g(let c: Cell[i64]) -> i64 {
+    let h: par Fn(let i64) -> i64 = fn [let c](let x: i64) -> i64 {
+        let y: i64 = std.sync.cell.get[i64](let c)
+        ret y
+    }
+    let r: i64 = both(let h)
+    ret r
+}

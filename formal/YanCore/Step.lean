@@ -84,6 +84,15 @@ theorem callFn_succ : callFn (n+1) p c st =
     match evalArgs p c.args st with
     | .err e s => .err e s
     | .ok vs s =>
+      if c.viaVar then
+        match closAt s c.callee with
+        | none => .err (.unsupported s!"`{c.callee}` is not a closure") s
+        | some (g, cv) =>
+          match p.fns[g]? with
+          | none => .err (.unsupported s!"closure of `{g}`") s
+          | some f =>
+            (invokeLoop n p s.env f (cv ++ vs) s).catchThen (closFailHandler c g f cv.length) (closRet c g cv.length)
+      else
       match builtin c vs with
       | some act => act s
       | none =>
@@ -95,28 +104,52 @@ theorem callFn_succ : callFn (n+1) p c st =
   | err => rfl
   | ok vs s =>
     simp only
-    cases hb : builtin c vs with
-    | some => rfl
-    | none =>
-      cases hf : p.fns[c.callee]? with
-      | none => rfl
-      | some f =>
-        simp only [bind_apply, tryCatch_apply]
-        cases invokeLoop n p s.env f vs s <;> rfl
+    cases hv : c.viaVar
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      cases hb : builtin c vs with
+      | some => rfl
+      | none =>
+        cases hf : p.fns[c.callee]? with
+        | none => rfl
+        | some f =>
+          simp only [bind_apply, tryCatch_apply]
+          cases invokeLoop n p s.env f vs s <;> rfl
+    · simp only [↓reduceIte, bind_apply, get_apply]
+      cases hc : closAt s c.callee with
+      | none => simp only [unsupported, throw_apply]
+      | some gc =>
+        obtain ⟨g, cv⟩ := gc
+        simp only
+        cases hf : p.fns[g]? with
+        | none => simp only [unsupported, throw_apply]
+        | some f =>
+          simp only [bind_apply, tryCatch_apply, get_apply]
+          cases invokeLoop n p s.env f (cv ++ vs) s <;> rfl
+
+/-- `abort` throws whatever type it is used at. -/
+theorem abort_andThen (k : α → M β) : ((abort f saved e : M α) st).andThen k = (abort f saved e : M β) st := by
+  unfold abort
+  cases e <;> simp only [bind_apply, restoreEnv, modify_apply, throw_apply, Res.andThen] <;>
+    cases inoutVals f st <;> rfl
+
+theorem abort_bind (k : α → M β) : ((abort f saved e : M α) >>= k) st = (abort f saved e : M β) st :=
+  abort_andThen k
 
 theorem invokeLoop_succ : invokeLoop (n+1) p saved f args st =
-    (checkAll n p f.requires (frame f args st)).andThen fun _ s =>
+    (checkAll n p f.requires (frame f args st)).elim (abort f saved) fun _ s =>
       let r := execBlock n p f.body s
       afterBody n p saved f r.sig r.st := by
   simp only [invokeLoop, bind_apply, restoreEnv, bindAll, modify_apply, tryCatch_apply, frame]
   cases checkAll n p f.requires _ with
-  | err => rfl
-  | ok _ s => simp only [Res.andThen]; cases execBlock n p f.body s <;> rfl
+  | err e s => exact abort_andThen _
+  | ok _ s => simp only [Res.elim]; cases execBlock n p f.body s <;> rfl
 
 theorem afterBody_ret (h : sig = none ∨ ∃ v, sig = some (.ret v)) : afterBody n p saved f sig st =
-    (checkAll n p f.ensures (setOut (retValue sig) st)).andThen fun _ => leave f saved (retValue sig) := by
+    (checkAll n p f.ensures (setOut (retValue sig) st)).elim (abort f saved)
+      fun _ => leave f saved (retValue sig) := by
   rcases h with h | ⟨v, h⟩ <;> subst h <;>
-    simp only [afterBody, bind_apply, setVar, modify_apply, setOut] <;> cases checkAll n p f.ensures _ <;> rfl
+    simp only [afterBody, bind_apply, setVar, modify_apply, setOut, tryCatch_apply] <;>
+    cases checkAll n p f.ensures _ <;> first | rfl | exact abort_andThen _
 
 theorem afterBody_become : afterBody n p saved f (some (.become g gargs)) st =
     match p.fns[g]? with

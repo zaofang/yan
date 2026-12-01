@@ -1,0 +1,25 @@
+-- spec: 10.4
+-- rows: R1273
+-- note: a stage-0 function that calls a method of the written impl whose method runs it is E339 at the #for, the method as a label (RFC 0144 D2)
+-- expect: E339 at 20:15
+
+fields(t: Type) -> List[FieldInfo] =
+  let keep = P(x: 0, y: 0).count() > 0
+  match meta.info(t)
+    Record(info:) -> info.fields.filter(f -> keep)
+    _ -> []
+
+trait Counted
+  count(self) -> int
+
+type P = { x: int, y: int }
+
+impl Counted for P
+  count(self) -> int =
+    var n = 0
+    #for f in fields(Self)
+      n += self.(f)
+    n
+
+main() uses io =
+  io.print("\(P(x: 1, y: 2).count())")

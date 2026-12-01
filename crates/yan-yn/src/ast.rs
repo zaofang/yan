@@ -217,10 +217,11 @@ pub struct Variant {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TraitDef {
+    pub unsafe_: bool,
     pub name: Name,
     pub tparams: Vec<TParam>,
     /// The supertraits (10.2, RFC 0112), in written order.
-    pub supers: Vec<Vec<Name>>,
+    pub supers: Vec<Bound>,
     pub assoc: Vec<Name>,
     pub methods: Vec<TraitMethod>,
     /// The `derived` block (10.4, RFC 0106): function items only, as in an impl.
@@ -230,6 +231,7 @@ pub struct TraitDef {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TraitMethod {
     pub attrs: Vec<Attr>,
+    pub unsafe_: Option<Span>,
     pub sig: Sig,
     pub default: Option<Body>,
 }
@@ -300,6 +302,8 @@ pub enum XParam {
         name: Name,
         callback: Option<Callback>,
         ty: Type,
+        /// `= len(v, ...)`: a count bound to view parameters (12.5).
+        default: Option<Box<Expr>>,
     },
     Variadic,
 }

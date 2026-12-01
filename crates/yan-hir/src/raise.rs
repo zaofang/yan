@@ -23,6 +23,8 @@ mod marked;
 mod members;
 mod std_call;
 mod stmt;
+mod widen;
+mod xparam;
 
 pub(crate) const AT: Span = Span {
     line: 0,
@@ -791,33 +793,7 @@ fn extern_block(x: &y::Extern) -> R<Extern> {
                     safe: *safe,
                     name: name.clone(),
                     name_span: AT,
-                    params: params
-                        .iter()
-                        .map(|p| {
-                            Ok(match p {
-                                y::XParam::Value { name, ty: t } => XParam {
-                                    name: name.clone(),
-                                    callback: None,
-                                    ty: ty(t)?,
-                                    ty_span: AT,
-                                },
-                                y::XParam::Callback {
-                                    name,
-                                    escaping,
-                                    ty: f,
-                                } => XParam {
-                                    name: name.clone(),
-                                    callback: Some(if *escaping {
-                                        Callback::Escaping
-                                    } else {
-                                        Callback::Scoped
-                                    }),
-                                    ty: ty(&y::Type::Fn(f.clone()))?,
-                                    ty_span: AT,
-                                },
-                            })
-                        })
-                        .collect::<R<_>>()?,
+                    params: params.iter().map(xparam::raise).collect::<R<_>>()?,
                     variadic: *variadic,
                     ret: match ty(ret)? {
                         Type::None => None,
@@ -848,9 +824,6 @@ fn extern_block(x: &y::Extern) -> R<Extern> {
 }
 
 fn field(f: &y::Field) -> R<Field> {
-    if f.default.is_some() {
-        return no("field defaults");
-    }
     let decorators = f
         .attrs
         .iter()
@@ -869,7 +842,40 @@ fn field(f: &y::Field) -> R<Field> {
         name: f.name.clone(),
         ty: ty(&f.ty)?,
         ty_span: Span::default(),
-        default: None,
+        default: f.default.as_ref().map(const_default).transpose()?,
+    })
+}
+
+/// A field default is a literal, as elaboration only accepts one (a negative number is its
+/// unary minus).
+fn const_default(c: &y::ConstVal) -> R<Expr> {
+    let y::ConstVal::Lit(l) = c else {
+        return no("non-literal field defaults");
+    };
+    let signed = |s: &str, lit: fn(String) -> Lit| match s.strip_prefix('-') {
+        Some(rest) => e(ExprKind::Unary(
+            "-",
+            Box::new(e(ExprKind::Lit(lit(rest.into())))),
+        )),
+        None => e(ExprKind::Lit(lit(s.into()))),
+    };
+    Ok(match l {
+        y::Literal::Int(s) => signed(s, Lit::Int),
+        y::Literal::Float(s) => signed(s, Lit::Float),
+        y::Literal::Str(s) => e(ExprKind::Lit(Lit::Str {
+            prefix: String::new(),
+            value: s.clone(),
+        })),
+        y::Literal::Char(c) => e(ExprKind::Lit(Lit::Char(*c))),
+        y::Literal::Bool(b) => e(ExprKind::Lit(Lit::Bool(*b))),
+        y::Literal::Unit => e(ExprKind::Lit(Lit::None)),
+    })
+}
+
+fn bound(b: &y::Named) -> R<Bound> {
+    Ok(Bound::Path {
+        path: b.path.clone(),
+        args: bound_args(&b.args)?,
     })
 }
 
@@ -878,16 +884,7 @@ fn tparams(ps: &[y::TParam]) -> R<Vec<TParam>> {
         .map(|p| {
             Ok(TParam::Type {
                 name: p.name.clone(),
-                bounds: p
-                    .bounds
-                    .iter()
-                    .map(|b| {
-                        Ok(Bound::Path {
-                            path: b.path.clone(),
-                            args: bound_args(&b.args)?,
-                        })
-                    })
-                    .collect::<R<_>>()?,
+                bounds: p.bounds.iter().map(bound).collect::<R<_>>()?,
             })
         })
         .collect()
@@ -927,7 +924,7 @@ fn ty(t: &y::Type) -> R<Type> {
                 .collect::<R<_>>()?,
         },
         y::Type::Fn(f) => Type::Callable {
-            par: false,
+            par: f.par,
             params: f.params.iter().map(|(_, t)| ty(t)).collect::<R<_>>()?,
             ret: Box::new(ty(&f.ret)?),
             fail: Vec::new(),
@@ -1343,6 +1340,7 @@ impl<'a> Fold<'a> {
             y::Rhs::Proj(p) | y::Rhs::Move(p) => self.place(p),
             y::Rhs::Rest { .. } => no("`rest` (optimized Yan Core)"),
             y::Rhs::Dyn { .. } => no("`dyn` values on the native backends (#1244)"),
+            y::Rhs::Widen { copy, place } => Ok(widen::widen(*copy, self.place(place)?)),
             y::Rhs::Copy(p) => {
                 let x = self.place(p)?;
                 Ok(call(attr(x, "copy"), Vec::new()))
@@ -2062,9 +2060,11 @@ fn count_rhs(r: &y::Rhs, uses: &mut HashMap<String, usize>) {
             fields.iter().for_each(|(_, a)| count_atom(a, uses))
         }
         y::Rhs::Ctor(y::Ctor::Tuple(xs)) => xs.iter().for_each(|a| count_atom(a, uses)),
-        y::Rhs::Proj(p) | y::Rhs::Copy(p) | y::Rhs::Move(p) | y::Rhs::Dyn { place: p, .. } => {
-            count_place(p, uses)
-        }
+        y::Rhs::Proj(p)
+        | y::Rhs::Copy(p)
+        | y::Rhs::Move(p)
+        | y::Rhs::Dyn { place: p, .. }
+        | y::Rhs::Widen { place: p, .. } => count_place(p, uses),
         y::Rhs::Rest { root, .. } => count_name(root, uses),
         // A closure's body is counted when it is raised.
         y::Rhs::Closure(c) => c.captures.iter().for_each(|(_, n, _)| count_name(n, uses)),

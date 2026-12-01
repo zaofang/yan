@@ -160,7 +160,8 @@ pub(crate) struct Linked {
 }
 
 impl Linked {
-    /// Whether `it` is a copy of an item of one of the package's own `ffi` modules (12): the
+    /// Whether `it` is a copy of an item of one of the package's own `ffi` modules (12), or of a
+    /// std item written in Yan (`stdsrc`), which is ffi code too: the
     /// module it is written in, not the one it is copied into, decides whether it may hold
     /// `unsafe`, C types and extern declarations (E901, E902).
     pub(crate) fn copied_from_ffi(&self, it: &j::Item) -> bool {
@@ -168,8 +169,10 @@ impl Linked {
             j::ItemKind::Extern(x) => x.items.first().map(xitem_name),
             k => Some(k.name()),
         };
-        name.and_then(|n| self.homes.get(n))
-            .is_some_and(|d| d.home.package.is_empty() && self.ffi.contains(&d.home.module))
+        name.and_then(|n| self.homes.get(n)).is_some_and(|d| {
+            d.home.package == "std"
+                || (d.home.package.is_empty() && self.ffi.contains(&d.home.module))
+        })
     }
 }
 
@@ -848,9 +851,7 @@ impl<'a> Linker<'a> {
                 }
                 j::ItemKind::Trait(t) => {
                     self.tps(&mut t.tparams);
-                    for p in &mut t.supers {
-                        self.trait_path(p);
-                    }
+                    t.supers.iter_mut().for_each(|b| self.bound(b));
                     for (_, f) in &mut t.sigs {
                         self.exported = owner.clone();
                         self.locals.clear();
@@ -1008,12 +1009,14 @@ impl<'a> Linker<'a> {
             let j::TParam::Type { bounds, .. } = p else {
                 continue;
             };
-            for b in bounds {
-                if let j::Bound::Path { path, args } = b {
-                    self.trait_path(path);
-                    args.iter_mut().for_each(|t| self.ty(t));
-                }
-            }
+            bounds.iter_mut().for_each(|b| self.bound(b));
+        }
+    }
+
+    fn bound(&mut self, b: &mut j::Bound) {
+        if let j::Bound::Path { path, args } = b {
+            self.trait_path(path);
+            args.iter_mut().for_each(|t| self.ty(t));
         }
     }
 

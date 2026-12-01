@@ -1,4 +1,4 @@
 dup(xs: List[int], r: Rc[List[int]]) -> int =
   let ys = copy xs
   let s = share r
-  ys.len() + s.len()
+  len(ys) + len(s)

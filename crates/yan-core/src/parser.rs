@@ -385,9 +385,9 @@ impl Parser<'_> {
                     pred,
                 })
             }
-            ("trait", _, false) => {
+            ("trait", _, _) => {
                 self.bump();
-                ItemKind::Trait(self.trait_rest(vis)?)
+                ItemKind::Trait(self.trait_rest(vis, is_unsafe)?)
             }
             ("impl", false, _) => {
                 self.bump();
@@ -654,14 +654,14 @@ impl Parser<'_> {
         Ok(ps)
     }
 
-    fn trait_rest(&mut self, vis: Vis) -> PResult<Trait> {
+    fn trait_rest(&mut self, vis: Vis, is_unsafe: bool) -> PResult<Trait> {
         let path = self.path()?;
         let tparams = self.tparams()?;
         let mut supers = Vec::new();
         if self.eat_kw("is") {
-            supers.push(self.path()?);
+            supers.push(self.named()?);
             while self.eat_punct("+") {
-                supers.push(self.path()?);
+                supers.push(self.named()?);
             }
         }
         let open = self.pos;
@@ -671,8 +671,15 @@ impl Parser<'_> {
             assoc.push(self.name()?);
         }
         let mut sigs = Vec::new();
-        while self.eat_kw("fn") {
-            sigs.push(self.fn_rest(Vis::Private, false, false, false, None)?);
+        loop {
+            let unsafe_sig = self.eat_kw("unsafe");
+            if !self.eat_kw("fn") {
+                if unsafe_sig {
+                    return self.unexpected(&yan_diag::message("parse.fn", &[]));
+                }
+                break;
+            }
+            sigs.push(self.fn_rest(Vis::Private, unsafe_sig, false, false, None)?);
         }
         let derived = if self.eat_kw("derived") {
             let open = self.pos;
@@ -685,6 +692,7 @@ impl Parser<'_> {
         };
         self.close("}", open)?;
         Ok(Trait {
+            is_unsafe,
             vis,
             path,
             tparams,
@@ -816,9 +824,11 @@ impl Parser<'_> {
                         ty: self.fn_type()?,
                     }
                 } else {
-                    XParam::Value {
-                        name,
-                        ty: self.ty()?,
+                    let ty = self.ty()?;
+                    if self.eat_punct("=") {
+                        self.xcount(name, ty)?
+                    } else {
+                        XParam::Value { name, ty }
                     }
                 });
                 if !self.eat_punct(",") {
@@ -848,6 +858,19 @@ impl Parser<'_> {
             uses_none,
             nonblocking,
         })
+    }
+
+    /// After `name: T =` in an extern item: `len(v, ...)`, the views the count is bound to (12.5).
+    fn xcount(&mut self, name: Name, ty: Type) -> PResult<XParam> {
+        self.expect_kw("len")?;
+        let open = self.pos;
+        self.expect_punct("(")?;
+        let mut views = vec![self.name()?];
+        while self.eat_punct(",") {
+            views.push(self.name()?);
+        }
+        self.close(")", open)?;
+        Ok(XParam::Count { name, ty, views })
     }
 
     // ---- types ----
@@ -886,6 +909,14 @@ impl Parser<'_> {
         if self.is_kw("Fn") && next_is_paren {
             self.bump();
             return Ok(Type::Fn(self.fn_type()?));
+        }
+        if self.is_kw("par") && matches!(self.peek_at(1), Tok::Name(n) if n == "Fn") {
+            self.bump();
+            self.bump();
+            return Ok(Type::Fn(FnType {
+                par: true,
+                ..self.fn_type()?
+            }));
         }
         if self.eat_kw("dyn") {
             return Ok(Type::Dyn(self.named()?));
@@ -931,6 +962,7 @@ impl Parser<'_> {
             None
         };
         Ok(FnType {
+            par: false,
             params,
             ret,
             uses,
@@ -1281,6 +1313,19 @@ impl Parser<'_> {
                 self.expect_kw("move")?;
             }
             return Ok(Rhs::Dyn {
+                copy,
+                place: self.place()?,
+            });
+        }
+        if self.is_kw("widen")
+            && matches!(self.peek_at(1), Tok::Name(n) if n == "copy" || n == "move")
+        {
+            self.bump();
+            let copy = self.eat_kw("copy");
+            if !copy {
+                self.expect_kw("move")?;
+            }
+            return Ok(Rhs::Widen {
                 copy,
                 place: self.place()?,
             });

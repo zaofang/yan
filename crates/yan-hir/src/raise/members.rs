@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use yan_core::ast as y;
 use yan_surface::TriviaTable;
 
-use super::{Marks, R, Std, func, last, no, tparams, ty};
+use super::{Marks, R, Std, bound, func, last, no, tparams, ty};
 use crate::{Impl, ItemKind, Trait, Vis};
 
 fn method(f: &y::FnDef, std: &dyn Std, fns: &HashMap<String, Vec<String>>) -> R<crate::FuncDef> {
@@ -33,9 +33,10 @@ pub(super) fn raise(
         y::ItemKind::Trait(t) => (
             t.vis,
             ItemKind::Trait(Trait {
+                unsafe_: t.is_unsafe,
                 name: last(&t.path),
                 tparams: tparams(&t.tparams)?,
-                supers: t.supers.clone(),
+                supers: t.supers.iter().map(bound).collect::<R<_>>()?,
                 doc: None,
                 assoc: t.assoc.clone(),
                 sigs: all(&t.sigs)?,
@@ -43,9 +44,6 @@ pub(super) fn raise(
             }),
         ),
         y::ItemKind::Impl(i) => {
-            if i.is_unsafe {
-                return no("unsafe impls");
-            }
             let args = i
                 .trait_
                 .args
@@ -58,6 +56,7 @@ pub(super) fn raise(
             (
                 Vis::Private,
                 ItemKind::Impl(Impl {
+                    unsafe_: i.is_unsafe,
                     tparams: tparams(&i.tparams)?,
                     trait_: i.trait_.path.clone(),
                     args,
@@ -69,7 +68,6 @@ pub(super) fn raise(
                         .collect::<R<_>>()?,
                     fns: all(&i.fns)?,
                     subs: Vec::new(),
-                    header: false,
                 }),
             )
         }

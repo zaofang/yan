@@ -102,6 +102,12 @@ pub(crate) enum Op {
         src: Opnd,
         ty: Opnd,
     },
+    /// `widen move src` by the plan `code.widens[plan]` (R1266).
+    Widen {
+        dst: Reg,
+        src: Opnd,
+        plan: u32,
+    },
     Read {
         dst: Reg,
         place: u32,
@@ -343,7 +349,10 @@ pub(crate) struct CtorC {
 #[derive(Debug)]
 pub(crate) struct CloC {
     pub code: usize,
+    /// The captured values, then the enclosing capabilities the body names.
     pub captures: Vec<Opnd>,
+    /// How many of `captures` are values; capabilities make no heap closure (R610).
+    pub values: usize,
 }
 
 #[derive(Debug, Default)]
@@ -360,6 +369,7 @@ pub(crate) struct Code {
     pub lists: Vec<Vec<Opnd>>,
     pub ctors: Vec<CtorC>,
     pub clos: Vec<CloC>,
+    pub widens: Vec<crate::widen::Widen>,
     pub msgs: Vec<String>,
     /// The item a panic trace names for this code.
     pub name: String,
@@ -441,12 +451,12 @@ fn instance_key(path: &[String], args: &[TArg]) -> String {
 }
 
 pub(crate) fn compile(m: &Module) -> Program {
-    compile_for(m, None)
+    compile_for(m, m, None)
 }
 
 /// `compile`, for a stage-0 run of `entry` when there is one: reflection reads the parameters
 /// `entry` is written over.
-pub(crate) fn compile_for(m: &Module, entry: Option<&str>) -> Program {
+pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> Program {
     let mut g = Globals {
         fns: Map::default(),
         methods: Map::default(),
@@ -460,7 +470,7 @@ pub(crate) fn compile_for(m: &Module, entry: Option<&str>) -> Program {
             .any(|i| matches!(&i.kind, ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) if has_requires(f)) || matches!(&i.kind, ItemKind::Impl(i) if i.fns.iter().any(has_requires)))
             .then(|| yan_core::hash::hash_module(m)),
         module: m,
-        types: Rc::new(crate::meta::Types::of(m, entry)),
+        types: Rc::new(crate::meta::Types::of(written, entry)),
         externs: yan_mir::ffi::collect(m)
             .into_iter()
             .map(|(n, e)| (n, e.map(Rc::new)))
@@ -891,12 +901,11 @@ impl<'g, 'm> FnC<'g, 'm> {
         self.emit(Op::Ret(Opnd(out)));
     }
 
-    fn closure(&mut self, k: &Closure) -> usize {
-        let names: Vec<Name> = k.captures.iter().map(|(_, n, _)| n.clone()).collect();
+    fn closure(&mut self, k: &Closure, names: &[Name]) -> usize {
         let id = self.g.codes.len();
         self.g.codes.push(None);
         let outer = self.tys.clone();
-        let mut c = FnC::new(self.g, &k.params, Some(&k.body), &names);
+        let mut c = FnC::new(self.g, &k.params, Some(&k.body), names);
         for (n, t) in outer {
             c.tys.entry(n).or_insert(t);
         }
@@ -1118,7 +1127,10 @@ impl<'g, 'm> FnC<'g, 'm> {
                         None => self.cmps.remove(n),
                     };
                     let dst = self.reg_of(n);
-                    self.rhs(rhs, dst);
+                    match rhs {
+                        Rhs::Widen { place, .. } => self.widen(place, ty, dst),
+                        _ => self.rhs(rhs, dst),
+                    }
                 }
                 _ => {
                     self.bind_tys(pat, ty);
@@ -1593,9 +1605,26 @@ impl<'g, 'm> FnC<'g, 'm> {
         }
     }
 
+    /// `widen` of `place` to `to`, the type its `let` declares (R1266).
+    fn widen(&mut self, place: &Place, to: &Type, dst: Reg) {
+        let Some(from) = self.tys.get(&place.root).filter(|_| place.projs.is_empty()) else {
+            return self.unsupported("`widen` of a field or of a name with no declared type");
+        };
+        let plan = crate::widen::Decls::of(&self.g.module.items).plan(&from.clone(), to);
+        match (plan, self.lookup(&place.root)) {
+            (Ok(p), Ok(src)) => {
+                self.code.widens.push(p);
+                let plan = self.code.widens.len() as u32 - 1;
+                self.emit(Op::Widen { dst, src, plan });
+            }
+            (Err(m), _) | (_, Err(m)) => self.unsupported(m),
+        }
+    }
+
     fn rhs(&mut self, r: &Rhs, dst: Reg) {
         match r {
             Rhs::Atom(a) => self.atom_into(a, dst),
+            Rhs::Widen { .. } => self.unsupported("`widen` whose `let` binds no single name"),
             Rhs::Dyn { place, .. } => {
                 let Some(t) = self.tys.get(&place.root).filter(|_| place.projs.is_empty()) else {
                     return self.unsupported("`dyn` of a field or of a name with no declared type");
@@ -1674,12 +1703,29 @@ impl<'g, 'm> FnC<'g, 'm> {
                 }
             }
             Rhs::Closure(k) => {
-                let caps: Result<Vec<_>, String> =
-                    k.captures.iter().map(|(_, n, _)| self.lookup(n)).collect();
+                // A closure's body uses the enclosing function's capabilities without listing
+                // them as captures (7.2), so it carries the handles it names.
+                let mut names: Vec<Name> = k.captures.iter().map(|(_, n, _)| n.clone()).collect();
+                for n in cap_args(&k.body) {
+                    if !names.contains(&n)
+                        && !k.params.iter().any(|p| match p {
+                            Param::Value { name, .. } | Param::Cap { name, .. } => *name == n,
+                        })
+                        && self.regs.contains_key(&n)
+                    {
+                        names.push(n);
+                    }
+                }
+                let caps: Result<Vec<_>, String> = names.iter().map(|n| self.lookup(n)).collect();
                 match caps {
                     Ok(captures) => {
-                        let code = self.closure(k);
-                        self.code.clos.push(CloC { code, captures });
+                        let code = self.closure(k, &names);
+                        let values = k.captures.len();
+                        self.code.clos.push(CloC {
+                            code,
+                            captures,
+                            values,
+                        });
                         let clo = self.code.clos.len() as u32 - 1;
                         self.emit(Op::Closure { dst, clo });
                     }
@@ -1974,6 +2020,27 @@ fn comparison(rhs: &Rhs) -> Option<[Atom; 2]> {
         [Arg::Value(_, a, _), Arg::Value(_, b, _)] if cmp => Some([a.clone(), b.clone()]),
         _ => None,
     }
+}
+
+/// The capability arguments the calls of `b` name, closures in it included.
+fn cap_args(b: &Block) -> Vec<Name> {
+    let item = Item {
+        attrs: Vec::new(),
+        kind: ItemKind::Test(Test {
+            path: Vec::new(),
+            body: b.clone(),
+        }),
+        span: Span::default(),
+    };
+    let mut out: Vec<Name> = Vec::new();
+    yan_core::path::walk(&item, &mut |_, n| {
+        if let yan_core::path::Node::Arg(Arg::Cap(name, _)) = n
+            && !out.contains(name)
+        {
+            out.push(name.clone());
+        }
+    });
+    out
 }
 
 #[cfg(test)]

@@ -832,6 +832,9 @@ pub enum RtFn {
     FfiCall,
     /// As `FfiCall`, `-> f64`.
     FfiCallF64,
+    /// `(lib Str, symbol Str, kind word, plan Str, 8 ints, 8 f64s) -> i64`: as `FfiCall` with
+    /// `View` and `MutView` arguments, `yan_rt::ffi::views::Plan` text (12.5).
+    FfiCallViews,
     /// `(nodes, seed, Ptr plan) -> sim`: a `sim` cluster (RFC 0063 D3).
     SimNew,
     /// `(low, sim) -> low`: `with cluster = sim`, a supervisor scope with each node's root.

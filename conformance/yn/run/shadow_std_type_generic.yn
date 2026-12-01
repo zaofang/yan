@@ -1,0 +1,21 @@
+-- spec: 17.2
+-- rows: R1274
+-- note: a type the module declares hides a std type of the same name, so `impl Tr for Cell[int]` on the module's own `Cell` takes a literal receiver (#2320 item 9)
+-- stdout:
+-- c1
+-- c7
+-- 12
+
+trait Shown
+  text(self) -> str
+
+type Cell[T] = { item: T }
+
+impl Shown for Cell[int]
+  text(self) -> str = "c\(self.item)"
+
+main() uses io =
+  io.print(Cell(item: 1).text())
+  let c: Cell[int] = Cell(item: 7)
+  io.print(c.text())
+  io.print("\(Cell(item: 5).item + c.item)")

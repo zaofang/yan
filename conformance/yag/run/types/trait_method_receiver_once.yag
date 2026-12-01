@@ -1,0 +1,34 @@
+# spec: 10.2
+# note: the receiver of a trait method call is evaluated once, including a constructor receiver that moves locals (#2337)
+# stdout:
+# make
+# t1
+# 3
+
+class Tag:
+    n: int
+
+class Two:
+    a: Tag
+    b: Tag
+
+trait Shown:
+    def text(self: Self) -> str: ...
+
+impl Shown for Tag:
+    def text(self: Self) -> str:
+        return f"t{self.n}"
+
+impl Shown for Two:
+    def text(self: Self) -> str:
+        return f"{self.a.n + self.b.n}"
+
+def make(n: int) -> Tag uses io:
+    print("make")
+    return Tag(n=n)
+
+pub def main() uses io:
+    print(make(1).text())
+    p = Tag(n=1)
+    q = Tag(n=2)
+    print(Two(a=q, b=p).text())

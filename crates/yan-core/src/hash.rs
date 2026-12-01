@@ -383,7 +383,7 @@ impl Cx<'_> {
             }),
             ItemKind::Trait(t) => self.scoped(|cx| {
                 cx.tparams(&mut t.tparams);
-                t.supers.iter_mut().for_each(|p| cx.path(p));
+                t.supers.iter_mut().for_each(|b| cx.named(b));
                 for a in &t.assoc {
                     cx.keep(a);
                 }
@@ -413,7 +413,9 @@ impl Cx<'_> {
                         XItem::Fn { params, ret, .. } => {
                             for p in params {
                                 match p {
-                                    XParam::Value { ty, .. } => self.ty(ty),
+                                    XParam::Value { ty, .. } | XParam::Count { ty, .. } => {
+                                        self.ty(ty)
+                                    }
                                     XParam::Callback { ty, .. } => self.fn_type(ty),
                                 }
                             }
@@ -598,7 +600,11 @@ impl Cx<'_> {
                 drops.iter_mut().for_each(|n| self.name(n));
             }
             Rhs::Ctor(c) => self.ctor(c),
-            Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) | Rhs::Dyn { place: p, .. } => self.place(p),
+            Rhs::Proj(p)
+            | Rhs::Copy(p)
+            | Rhs::Move(p)
+            | Rhs::Dyn { place: p, .. }
+            | Rhs::Widen { place: p, .. } => self.place(p),
             Rhs::Rest { root, .. } => self.name(root),
             Rhs::Closure(c) => {
                 for (_, n, _) in &mut c.captures {

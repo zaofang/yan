@@ -133,7 +133,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E292 | a reifier's `params` mixes parameter handles with other types or names one twice, or a reified field names a parameter handle not in `params` (R1180) | 17.3 |
 | E293 | a malformed `derived` block, at the trait: a method without a default is not defined, a method is defined twice, a definition names no method of the trait or differs from its signature, or the trait has an associated type (RFC 0106 D2, R1182) | 10.4 |
 | E294 | an application of an attribute function whose function reaches `info` of a module that waits for that application, its own module included: the list of a module holds what its attribute functions add (RFC 0105 D4, R1187) | 10.4, 17.3 |
-| E295 | an attribute on a method of an impl or of a `derived` block other than `@inline` and `@deprecated`, and on a method of a written impl or of a `derived` block other than those, `@expect`, `@deny`, `@forbid` and `@constant_time` (RFC 0111, RFC 0125, RFC 0136, R1240) | 10.2 |
+| E295 | an attribute on a method of an impl or of a `derived` block other than `@inline` and `@deprecated`, and on a method of a written impl or of a `derived` block other than those, `@expect`, `@deny`, `@forbid` and `@constant_time`, and on a `sub` other than `@inline`, `@deprecated`, `@forbid` and `@constant_time` (RFC 0111, RFC 0125, RFC 0136, RFC 0137, R1240) | 10.2 |
 | E296 | an `impl` or a `@derive` of a trait for a type that has no impl of one of the trait's supertraits (RFC 0112, R1211) | 10.2 |
 | E297 | a trait that reaches itself through its supertraits, directly or through another trait (RFC 0112, R1213) | 10.2 |
 | E298 | a written impl that does not conform to its trait: a method without a default or an associated type is not defined, a method or type is defined twice, a method or type member is not one the trait declares, or a definition differs from the trait's signature (RFC 0115 D2, D3, R1216) | 10.2 |
@@ -198,7 +198,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E414 | view or second-class value escapes or outlives its source | 4.5 |
 | E415 | non-Send value crosses a task boundary | 6.4 |
 | E416 | `copy` of a `Share` value (fix: `share`) | 4.2 |
-| E417 | non-Sync value borrowed by two `par` branches | 6.4 |
+| E417 | non-Sync value borrowed by two `par` branches, or captured by a closure passed to a `par` parameter (R1292) | 6.4 |
 | E418 | `Atomic[T]` where the target has no lock-free form | 6.2 |
 | E419 | exposed provenance outside an `ffi` module | 6.6 |
 | E420 | `become` argument borrows a caller local *new* | 3.5 |
@@ -256,7 +256,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E702 | hole in a release build | 21.2 |
 | E705 | `par` branch reads a binding another branch makes, or a place it writes; reported as E705 alone, not also E402 (R471) | 9.2 |
 | E708 | `par concurrent` under a handler without concurrent forward progress | 9.1 |
-| E709 | shared mutable state or nondeterministic channel operation without `nondet` | 6.5 |
+| E709 | shared mutable state or nondeterministic channel operation without `nondet`, a closure passed to a `par` parameter among them (R1292) | 6.5 |
 | E710 | `virtual` time handler under the `pool` scheduler *new* | 7.3 |
 | E711 | `select` arm is not `recv()`, `send(v)`, `after(d)` or `deadline(t)` *new* | 15.3 |
 | E712 | body of a streaming (unit-bodied) par for can fail new | 9.3 |
@@ -354,6 +354,8 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | E917 | inout argument of a `packed` field the packing under-aligns (R1236) *new* | 5.2 |
 | E918 | `@layout` arguments that name no layout (R1237) *new* | 5.2 |
 | E919 | extern block link name that is not a bare library name (R1253) *new* | 12.1 |
+| E920 | impl whose `unsafe` does not match its trait: an unsafe trait implemented without `unsafe impl`, or `unsafe impl` of a safe trait (R1288) *new* | 10.2 |
+| E922 | extern parameter default other than a bound count `len(...)` of view parameters of the item, a bound count of a non-integer type or bound twice, or written at a call (R1281) *new* | 12.1 |
 
 ### 25.12 Patches, notes, internal errors and panics
 
