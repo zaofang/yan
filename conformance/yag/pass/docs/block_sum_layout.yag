@@ -1,0 +1,19 @@
+# spec: 13.2, 18.9
+# rows: R1314
+# note: a sum in block layout, one variant per line with a #: doc above each; the type has a #: doc too (R1313)
+
+#: A shape on the canvas.
+type Shape =
+    #: A circle of radius `r`.
+    | Circle(r: float)
+    #: An axis-aligned square.
+    | Square(side: float)
+
+def area(s: Shape) -> float:
+    """The area of `s`, with pi as 3.0."""
+    ex area(Square(side=2.0)) == 4.0
+    match s:
+        case Circle(r):
+            return 3.0 * r * r
+        case Square(side):
+            return side * side

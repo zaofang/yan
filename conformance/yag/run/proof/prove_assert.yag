@@ -1,0 +1,15 @@
+# spec: 8.5
+# rows: R1303
+# note: asserts the solver of 8.6 proves from the requires and earlier asserts are no W420
+# stdout:
+# 5
+
+def f(n: int) -> int:
+    pre n > 2
+    assert n >= 3
+    m = n + 1
+    assert m >= 4
+    return n
+
+pub def main() uses io:
+    io.print(f(5))
