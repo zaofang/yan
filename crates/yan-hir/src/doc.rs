@@ -34,11 +34,13 @@ pub struct Entry {
     pub line: usize,
 }
 
-/// Tagged sections, in the order R310 and R846 to R848 list them.
-pub const TAGS: [&str; 8] = [
+/// Tagged sections, in the order R310, R846 to R848 and R1280 list them.
+pub const TAGS: [&str; 10] = [
     "Args",
     "Attributes",
     "Variants",
+    "Returns",
+    "Yields",
     "Fails",
     "Uses",
     "Panics",
