@@ -168,6 +168,33 @@
    "expect": []
   },
   {
+   "path": "yag/pass/docs/block_sum_layout.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "13.2",
+    "18.9"
+   ],
+   "rows": [
+    "R1314"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yag/pass/docs/example_attribute.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "18.9"
+   ],
+   "rows": [
+    "R1320"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/pass/failure/from_conversion.yag",
    "kind": "pass",
    "milestone": "M1",
@@ -2011,6 +2038,26 @@
    ]
   },
   {
+   "path": "yag/fail/docs/e145_hash_doc_and_docstring.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1",
+    "18.9"
+   ],
+   "rows": [
+    "R1313"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E145",
+     "line": 8,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/docs/e280_args_and_above.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -2121,6 +2168,45 @@
      "code": "W860",
      "line": 9,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/docs/w860_returns_on_unit.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "18.9"
+   ],
+   "rows": [
+    "R1315"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W860",
+     "line": 9,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/docs/w866_doc_attaches_to_nothing.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1",
+    "18.9"
+   ],
+   "rows": [
+    "R1317"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W866",
+     "line": 6,
+     "col": 1
     }
    ]
   },
@@ -3916,6 +4002,25 @@
    ]
   },
   {
+   "path": "yag/fail/lints/w815_deprecated_use_replacement.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "20.5"
+   ],
+   "rows": [
+    "R1321"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W815",
+     "line": 14,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lints/w819_field_receiver.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -4007,6 +4112,44 @@
      "code": "W824",
      "line": 7,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/w830_ellipsis_summary.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "18.9"
+   ],
+   "rows": [
+    "R1319"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W830",
+     "line": 6,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lints/w830_impl_method_inherits_trait_doc.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "18.9"
+   ],
+   "rows": [
+    "R1316"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W830",
+     "line": 21,
+     "col": 9
     }
    ]
   },
@@ -6037,6 +6180,28 @@
      "code": "E605",
      "line": 10,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/proof/w420_assert.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1303"
+   ],
+   "flags": [
+    "--level",
+    "prove"
+   ],
+   "expect": [
+    {
+     "code": "W420",
+     "line": 12,
+     "col": 12
     }
    ]
   },
@@ -11138,6 +11303,21 @@
    "flags": [],
    "expect": [],
    "stdout": "3 4\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/proof/prove_assert.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1303"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n",
    "exit": 0
   },
   {
@@ -19097,6 +19277,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/closure_calls_capability_function.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [
+    "R1025"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "hi\nTrue\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/field_modifier.yn",
    "kind": "run",
    "milestone": "M3",
@@ -19600,6 +19795,21 @@
    "flags": [],
    "expect": [],
    "stdout": "T 1 yes yes yes yes | U 1 yes no no no | V 2 yes yes yes no\nRanked: Same Shown | Top: Ranked | Same:\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/info_field_doc.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1318"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a: The count.|b: none\n",
    "exit": 0
   },
   {
@@ -20401,6 +20611,23 @@
    "flags": [],
    "expect": [],
    "stdout": "c1\nc7\n12\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/stage0/ffi/closure_calls_library_function.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "12.2",
+    "7.2"
+   ],
+   "rows": [
+    "R1025"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\n",
    "exit": 0
   },
   {
@@ -24077,6 +24304,31 @@
      "toolchain"
     ],
     "code": "E025"
+   }
+  },
+  {
+   "path": "pkg/e026_publish_pub_item_without_summary",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "8.4"
+   ],
+   "rows": [
+    "R1322"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.4",
+    "rows": "R1322",
+    "note": "a pub function with an ex line but no doc summary is refused at the release level",
+    "command": [
+     "check",
+     "--level",
+     "release"
+    ],
+    "code": "E026",
+    "at": "src/app.yag:1:9"
    }
   },
   {

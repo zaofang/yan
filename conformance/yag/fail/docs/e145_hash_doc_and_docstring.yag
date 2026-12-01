@@ -1,0 +1,9 @@
+# spec: 13.1, 18.9
+# rows: R1313
+# note: f is documented by a #: run above it and by a docstring; the error is at the second, the docstring
+# expect: E145 at 8:5
+
+#: Adds one.
+def f(x: int) -> int:
+    """Adds one to x."""
+    return x + 1

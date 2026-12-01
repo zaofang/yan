@@ -19,6 +19,8 @@ pub(crate) fn lint(
     let mut out = Vec::new();
     if surface == Surface::Yag {
         out.extend(foreign_docs(file, &lines, m));
+        out.extend(double_docs(file, &lines, m));
+        out.extend(stray_docs(file, &lines));
     }
     for it in &m.items {
         let j::ItemKind::Func(f) = &it.kind else {
@@ -96,6 +98,21 @@ pub(crate) fn lint(
                         yan_diag::message("W831", &[("name", name)]),
                     );
                 }
+            }
+        }
+        let unit = f.ret.as_ref().and_then(|r| r.ty.as_ref()).is_none();
+        let returns = parsed.iter().flat_map(|d| &d.sections);
+        for sec in returns.filter(|s| s.tag == "Returns" && unit) {
+            let k = first + sec.line;
+            if k <= last {
+                let indent = lines[k].len() - lines[k].trim_start().len();
+                warn(
+                    "W860",
+                    k,
+                    indent,
+                    "Returns:".len(),
+                    yan_diag::message("W860.returns_on_unit", &[("name", &f.name)]),
+                );
             }
         }
         let sections = parsed.iter().flat_map(|d| &d.sections);
@@ -185,6 +202,96 @@ fn foreign_docs(file: &str, lines: &[&str], m: &j::Module) -> Vec<Diagnostic> {
         }
     }
     out
+}
+
+/// E145: a `def` or `class` documented by a `#:` run above it and by a docstring (R1313).
+fn double_docs(file: &str, lines: &[&str], m: &j::Module) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for it in &m.items {
+        let (name, doc) = match &it.kind {
+            j::ItemKind::Func(f) => (
+                f.name.as_str(),
+                f.body.as_ref().is_some_and(|b| b.doc.is_some()),
+            ),
+            j::ItemKind::Record(r) => (r.name.as_str(), r.doc.is_some()),
+            _ => continue,
+        };
+        let def = it.name_span.line as usize;
+        if !doc || def == 0 || def > lines.len() {
+            continue;
+        }
+        let above = (0..def - 1)
+            .rev()
+            .find(|&k| !lines[k].trim_start().starts_with('@'))
+            .is_some_and(|k| lines[k].trim_start().starts_with("#:"));
+        let Some((first, _)) = j::doc::docstring(lines, def).filter(|_| above) else {
+            continue;
+        };
+        let col = lines[first].len() - lines[first].trim_start().len();
+        let span = Span {
+            line: first as u32 + 1,
+            col: col as u32 + 1,
+            end_line: first as u32 + 1,
+            end_col: col as u32 + 4,
+        };
+        out.push(
+            Diagnostic::error(
+                "E145",
+                file,
+                span,
+                "\"\"\"",
+                yan_diag::message("E145", &[("name", name)]),
+            )
+            .with_item(name),
+        );
+    }
+    out
+}
+
+/// W866: a `#:` run followed by a blank line, the end of its block or the end of the file
+/// documents no node (R1317). Lines inside triple-quoted strings are not read.
+fn stray_docs(file: &str, lines: &[&str]) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    let mut quoted = false;
+    let mut run: Option<usize> = None;
+    let indent = |l: &str| l.len() - l.trim_start().len();
+    for (k, line) in lines.iter().enumerate() {
+        let t = line.trim_start();
+        let in_string = quoted;
+        if t.matches("\"\"\"").count() % 2 == 1 {
+            quoted = !quoted;
+        }
+        if in_string {
+            continue;
+        }
+        if t.starts_with("#:") {
+            run.get_or_insert(k);
+            continue;
+        }
+        let Some(start) = run.take() else {
+            continue;
+        };
+        if t.is_empty() || indent(line) < indent(lines[start]) {
+            out.push(stray(file, lines, start));
+        }
+    }
+    if let Some(start) = run {
+        out.push(stray(file, lines, start));
+    }
+    out
+}
+
+fn stray(file: &str, lines: &[&str], k: usize) -> Diagnostic {
+    let col = lines[k].len() - lines[k].trim_start().len();
+    let span = Span {
+        line: k as u32 + 1,
+        col: col as u32 + 1,
+        end_line: k as u32 + 1,
+        end_col: col as u32 + 3,
+    };
+    let mut d = Diagnostic::error("W866", file, span, "#:", yan_diag::message("W866", &[]));
+    d.severity = Severity::Warning;
+    d
 }
 
 struct ArgsEntry<'a> {

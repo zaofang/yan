@@ -169,3 +169,5 @@ conformance case in the same PR set.
 | [0150](0150-the-allocator-trait.md) | The Allocator trait and unsafe traits | accepted | R1283 to R1289 |
 | [0157](0157-prove-loop-invariants.md) | Loop invariants at the `prove` level | accepted | R1300 |
 | [0158](0158-prove-decreases-and-continue-edges.md) | `decreases` and `continue` edges at the `prove` level | accepted | R1301, R1302 |
+| [0159](0159-prove-assert-goals.md) | `assert` as a `prove`-level goal | accepted | R1303 |
+| [0161](0161-trust-root-rotation.md) | Trust root rotation and revocation | draft | none yet |

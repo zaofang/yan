@@ -29,7 +29,9 @@ lemmadef  = "lemma" NAME [tparams] "(" [params] ")" ":" fbody ;
 classdef  = "class" TYPENAME [tparams] ":" NEWLINE INDENT [docstring]
             (field {field} | BOL "pass" NEWLINE) DEDENT ;
 field     = BOL ["pub" | "pkg"] NAME ":" type ["=" expr] NEWLINE ;
-typedef   = "type" TYPENAME [tparams] "=" (variant {"|" variant} | base {"|" base} | "uses" capref {"," capref} | "newtype" "[" type "]") ["where" expr] NEWLINE ;
+typedef   = "type" TYPENAME [tparams] "=" (variant {"|" variant} | base {"|" base} | "uses" capref {"," capref} | "newtype" "[" type "]") ["where" expr] NEWLINE
+          | "type" TYPENAME [tparams] "=" NEWLINE INDENT bvariant {bvariant} DEDENT ;
+bvariant  = BOL "|" variant NEWLINE ;
 variant   = TYPENAME "(" [ifield {"," ifield}] ")" ;
 ifield    = NAME ":" type ["=" expr] ;
 traitdef  = "trait" TYPENAME [tparams] ":" NEWLINE INDENT [docstring] {assoc} {{decorator} sigdef} DEDENT ;
