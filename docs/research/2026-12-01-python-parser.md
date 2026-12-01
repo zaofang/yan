@@ -86,3 +86,5 @@ Not part of this study: the other half of #1637, `chrono` through `parquet` (RUS
 `parquet 60.2.0` still depends on `chrono` unconditionally; yan uses `parquet` in one file
 (`crates/yan-cli/src/schema.rs`). That stays ignored until parquet drops chrono or yan reads Parquet
 another way; it needs its own decision.
+
+Decision: accepted by the lead, 2026-12-01 ("Accept").
