@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1958,
+   "out": 438,
+   "reasoning": 0,
+   "out_bytes": 968
+  },
+  "body": {
+   "in": 1444,
+   "out": 232,
+   "reasoning": 0,
+   "out_bytes": 529
+  }
+ },
+ "final": "def find_dissimilar(\n    test_tup1: tuple[int, int, int, int],\n    test_tup2: tuple[int, int, int, int],\n) -> tuple[int, ...]:\n    \"\"\"Return the elements that appear in exactly one of the two tuples.\"\"\"\n    return tuple(sorted(set(test_tup1) ^ set(test_tup2)))\n\n\ndef test_find_dissimilar() -> None:\n    assert find_dissimilar((3, 4, 5, 6), (5, 7, 4, 10)) == (3, 6, 7, 10)\n    assert find_dissimilar((1, 2, 3, 4), (1, 2, 3, 4)) == ()\n    assert find_dissimilar((1, 2, 3, 4), (5, 6, 7, 8)) == (1, 2, 3, 4, 5, 6, 7, 8)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 789,
+    "out": 221,
+    "reasoning": 0
+   },
+   "out_bytes": 489,
+   "ok": false,
+   "report": "test_task.py:11: error: Non-overlapping equality check (left operand type: \"tuple[int, int, int, int]\", right operand type: \"tuple[()]\")  [comparison-overlap]\ntest_task.py:12: error: Non-overlapping equality check (left operand type: \"tuple[int, int, int, int]\", right operand type: \"tuple[int, int, int, int, int, int, int, int]\")  [comparison-overlap]\nFound 2 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1169,
+    "out": 217,
+    "reasoning": 0
+   },
+   "out_bytes": 479,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1444,
+    "out": 232,
+    "reasoning": 0
+   },
+   "out_bytes": 529,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/579",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_dissimilar(\n    test_tup1: tuple[int, int, int, int],\n    test_tup2: tuple[int, int, int, int],\n) -> tuple[int, ...]:\n    \"\"\"Return the elements that appear in exactly one of the two tuples.\"\"\"\n    return tuple(sorted(set(test_tup1) ^ set(test_tup2)))\n\n\ndef test_find_dissimilar() -> None:\n    assert find_dissimilar((3, 4, 5, 6), (5, 7, 4, 10)) == (3, 6, 7, 10)\n    assert find_dissimilar((1, 2, 3, 4), (1, 2, 3, 4)) == ()\n    assert find_dissimilar((1, 2, 3, 4), (5, 6, 7, 8)) == (1, 2, 3, 4, 5, 6, 7, 8)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

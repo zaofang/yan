@@ -1,0 +1,180 @@
+{
+ "final": "def test_distinct(data: list[int]) -> bool:\n    \"\"\"Return True when every number in data is different from all others.\"\"\"\n    ex test_distinct([1, 2, 3]) == True\n    ex test_distinct([1, 2, 1]) == False\n    ex test_distinct([]) == True\n    seen: set[int] = set()\n    for value in data:\n        if value in seen:\n            return False\n        seen.add(value)\n    return True\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1842,
+    "out": 85,
+    "reasoning": 0
+   },
+   "out_bytes": 254
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P006 /tmp/tmpevezrnkq/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P006"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2013,
+    "out": 117,
+    "reasoning": 0
+   },
+   "out_bytes": 387
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P006 /tmp/tmpevezrnkq/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P006"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2206,
+    "out": 94,
+    "reasoning": 0
+   },
+   "out_bytes": 287
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P006 /tmp/tmpevezrnkq/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [
+      "P006"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2376,
+    "out": 94,
+    "reasoning": 0
+   },
+   "out_bytes": 287
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P006 /tmp/tmpevezrnkq/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token",
+   "round": 3,
+   "tools": [
+    {
+     "codes": [
+      "P006"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2546,
+    "out": 117,
+    "reasoning": 0
+   },
+   "out_bytes": 387
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "body_failed",
+ "task": "mbpp/46",
+ "tokens": {
+  "body": {
+   "in": 9141,
+   "out": 422,
+   "reasoning": 0,
+   "out_bytes": 1348
+  },
+  "spec": {
+   "in": 1842,
+   "out": 85,
+   "reasoning": 0,
+   "out_bytes": 254
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "P006"
+   ],
+   "report": "#1 P006 /tmp/tmpevezrnkq/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "P006"
+   ],
+   "report": "#1 P006 /tmp/tmpevezrnkq/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "codes": [
+    "P006"
+   ],
+   "report": "#1 P006 /tmp/tmpevezrnkq/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token"
+  },
+  {
+   "phase": "body",
+   "round": 3,
+   "codes": [
+    "P006"
+   ],
+   "report": "#1 P006 /tmp/tmpevezrnkq/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def test_distinct(data: list[int]) -> bool:\n    \"\"\"Return True when every number in data is different from all others.\"\"\"\n    ex test_distinct([1, 2, 3]) == True\n    ex test_distinct([1, 2, 1]) == False\n    ex test_distinct([]) == True\n    seen: set[int] = set()\n    for value in data:\n        if value in seen:\n            return False\n        seen.add(value)\n    return True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

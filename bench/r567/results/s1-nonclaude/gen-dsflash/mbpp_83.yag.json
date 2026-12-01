@@ -1,0 +1,323 @@
+{
+ "final": "def get_char(strr: str) -> str:\n    \"\"\"Return the character obtained by adding all characters of strr.\n\n    Each character is treated as its code point; the sum of the code points\n    is converted back to a character.\n    \"\"\"\n    pre strr.char_count() > 0\n    ex get_char(\"a\") == \"a\"\n    ex get_char(\"abc\") == \"f\"\n    total = 0\n    for ch in strr.chars():\n        total += ord(ch)\n    return chr(total).to_str() else \"?\"\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1864,
+    "out": 93,
+    "reasoning": 0
+   },
+   "out_bytes": 332
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp5tv2j_kp/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E203 /tmp/tmp5tv2j_kp/work/task.yag:12:21 get_char: `code_point` `char` has no method `code_point`\n#3 E310 /tmp/tmp5tv2j_kp/work/task.yag:13:12 get_char: `chr` `?` passes a `EncodingError` failure up, but `get_char` cannot fail; declare `fail EncodingError` on it or handle the failure with `else`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203",
+      "E310"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2026,
+    "out": 118,
+    "reasoning": 0
+   },
+   "out_bytes": 422
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp5tv2j_kp/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmp5tv2j_kp/work/task.yag:12:22 get_char: `(ch)` `int` does not take a `char`\n#3 E201 /tmp/tmp5tv2j_kp/work/task.yag:13:12 get_char: `chr` expected `str`, found `char`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2303,
+    "out": 120,
+    "reasoning": 0
+   },
+   "out_bytes": 422
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp5tv2j_kp/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E203 /tmp/tmp5tv2j_kp/work/task.yag:12:21 get_char: `to_int` `char` has no method `to_int`\n#3 E201 /tmp/tmp5tv2j_kp/work/task.yag:13:12 get_char: `chr` expected `str`, found `char`",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2554,
+    "out": 121,
+    "reasoning": 0
+   },
+   "out_bytes": 426
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 3,
+   "stop": "I cannot determine the correct Yan Agent API for converting a `char` to its code point or for `chr`'s signature; the spec's `ex get_char(\"abc\") == \"f\"` requires summing code points, but no valid conversion method is known.",
+   "tools": [],
+   "usage": {
+    "in": 2806,
+    "out": 59,
+    "reasoning": 0
+   },
+   "out_bytes": 228
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3024,
+    "out": 93,
+    "reasoning": 0
+   },
+   "out_bytes": 332
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp5tv2j_kp/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E203 /tmp/tmp5tv2j_kp/work/task.yag:12:21 get_char: `code_point` `char` has no method `code_point`\n#3 E201 /tmp/tmp5tv2j_kp/work/task.yag:13:12 get_char: `chr` expected `str`, found `char`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 3186,
+    "out": 121,
+    "reasoning": 0
+   },
+   "out_bytes": 430
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp5tv2j_kp/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E203 /tmp/tmp5tv2j_kp/work/task.yag:12:21 get_char: `ord` `char` has no method `ord`\n#3 E201 /tmp/tmp5tv2j_kp/work/task.yag:13:12 get_char: `chr` expected `str`, found `char`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 3438,
+    "out": 121,
+    "reasoning": 0
+   },
+   "out_bytes": 423
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp5tv2j_kp/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmp5tv2j_kp/work/task.yag:13:12 get_char: `chr` expected `str`, found `char`",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 3688,
+    "out": 120,
+    "reasoning": 0
+   },
+   "out_bytes": 422
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp5tv2j_kp/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E315 /tmp/tmp5tv2j_kp/work/task.yag:13:12 get_char: `chr` the failure of this call is not handled; add `?` or `else` | fill: chr(total) -> chr(total) else ... | note: Python raises a callee's error implicitly; Yan Agent does not. Write `f(x)?` to pass the failure on (this function must declare the same `fail E`), or `f(x) else v` or `f(x) else err -> v` to handle it\n#3 E201 /tmp/tmp5tv2j_kp/work/task.yag:13:12 get_char: `chr` `else` needs an optional or a fallible call, found `str`",
+   "round": 3,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E315",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 3899,
+    "out": 123,
+    "reasoning": 0
+   },
+   "out_bytes": 431
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "body_failed",
+ "task": "mbpp/83",
+ "tokens": {
+  "body": {
+   "in": 23900,
+   "out": 903,
+   "reasoning": 0,
+   "out_bytes": 3204
+  },
+  "spec": {
+   "in": 4888,
+   "out": 186,
+   "reasoning": 0,
+   "out_bytes": 664
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E203",
+    "E310",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp5tv2j_kp/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E203 /tmp/tmp5tv2j_kp/work/task.yag:12:21 get_char: `code_point` `char` has no method `code_point`\n#3 E310 /tmp/tmp5tv2j_kp/work/task.yag:13:12 get_char: `chr` `?` passes a `EncodingError` failure up, but `get_char` cannot fail; declare `fail EncodingError` on it or handle the failure with `else`"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp5tv2j_kp/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmp5tv2j_kp/work/task.yag:12:22 get_char: `(ch)` `int` does not take a `char`\n#3 E201 /tmp/tmp5tv2j_kp/work/task.yag:13:12 get_char: `chr` expected `str`, found `char`"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "codes": [
+    "E201",
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp5tv2j_kp/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E203 /tmp/tmp5tv2j_kp/work/task.yag:12:21 get_char: `to_int` `char` has no method `to_int`\n#3 E201 /tmp/tmp5tv2j_kp/work/task.yag:13:12 get_char: `chr` expected `str`, found `char`"
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp5tv2j_kp/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E203 /tmp/tmp5tv2j_kp/work/task.yag:12:21 get_char: `code_point` `char` has no method `code_point`\n#3 E201 /tmp/tmp5tv2j_kp/work/task.yag:13:12 get_char: `chr` expected `str`, found `char`"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E201",
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp5tv2j_kp/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E203 /tmp/tmp5tv2j_kp/work/task.yag:12:21 get_char: `ord` `char` has no method `ord`\n#3 E201 /tmp/tmp5tv2j_kp/work/task.yag:13:12 get_char: `chr` expected `str`, found `char`"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp5tv2j_kp/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmp5tv2j_kp/work/task.yag:13:12 get_char: `chr` expected `str`, found `char`"
+  },
+  {
+   "phase": "body",
+   "round": 3,
+   "codes": [
+    "E201",
+    "E315",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp5tv2j_kp/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E315 /tmp/tmp5tv2j_kp/work/task.yag:13:12 get_char: `chr` the failure of this call is not handled; add `?` or `else` | fill: chr(total) -> chr(total) else ... | note: Python raises a callee's error implicitly; Yan Agent does not. Write `f(x)?` to pass the failure on (this function must declare the same `fail E`), or `f(x"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_char(strr: str) -> str:\n    \"\"\"Return the character obtained by adding all characters of strr.\n\n    Each character is treated as its code point; the sum of the code points\n    is converted back to a character.\n    \"\"\"\n    pre strr.char_count() > 0\n    ex get_char(\"a\") == \"a\"\n    ex get_char(\"abc\") == \"f\"\n    total = 0\n    for ch in strr.chars():\n        total += ch.code_point()\n    return chr(total)?\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E203 ./task.yag:12:21 get_char: `code_point` `char` has no method `code_point`\nE310 ./task.yag:13:12 get_char: `chr` `?` passes a `EncodingError` failure up, but `get_char` cannot fail; declare `fail EncodingError` on it or handle the failure with `else`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:13:12 get_char: `chr` `else` needs an optional or a fallible call, found `str`\nE315 ./task.yag:13:12 get_char: `chr` the failure of this call is not handled; add `?` or `else` | fill: chr(total) -> chr(total) else ...\n0 of 0 tests passed"
+ }
+}

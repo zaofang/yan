@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 748,
+   "out": 1892,
+   "reasoning": 1541,
+   "out_bytes": 1119
+  },
+  "body": {
+   "in": 1138,
+   "out": 920,
+   "reasoning": 501,
+   "out_bytes": 1343
+  }
+ },
+ "final": "def count_alpha_dig_spl(string: str) -> tuple[int, int, int]:\n    \"\"\"Count alphabets, digits, and special characters in string.\n\n    A character is an alphabet if ``c.isalpha()``, a digit if\n    ``c.isdigit()``, and special otherwise (whitespace counts as special).\n    Returns a tuple ``(alphabets, digits, special)``.\n    \"\"\"\n    alpha: int = 0\n    dig: int = 0\n    spl: int = 0\n    for c in string:\n        if c.isalpha():\n            alpha += 1\n        elif c.isdigit():\n            dig += 1\n        else:\n            spl += 1\n    return (alpha, dig, spl)\n\n\ndef test_mixed_string() -> None:\n    assert count_alpha_dig_spl(\"abc123!@#\") == (3, 3, 3)\n\n\ndef test_phrase_with_spaces_and_punctuation() -> None:\n    assert count_alpha_dig_spl(\"Hello, World 42!\") == (10, 2, 4)\n\n\ndef test_only_letters() -> None:\n    assert count_alpha_dig_spl(\"abcd\") == (4, 0, 0)\n\n\ndef test_only_digits() -> None:\n    assert count_alpha_dig_spl(\"12345\") == (0, 5, 0)\n\n\ndef test_only_special() -> None:\n    assert count_alpha_dig_spl(\"!@#$%^&*()\") == (0, 0, 10)\n\n\ndef test_empty_string() -> None:\n    assert count_alpha_dig_spl(\"\") == (0, 0, 0)\n\n\ndef test_whitespace_counts_as_special() -> None:\n    assert count_alpha_dig_spl(\"a b\\tc\") == (3, 0, 2)\n\n\ndef test_unicode_letter_is_alphabet() -> None:\n    assert count_alpha_dig_spl(\"\u00e95\") == (1, 1, 0)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 748,
+    "out": 1892,
+    "reasoning": 1541
+   },
+   "out_bytes": 1119,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1138,
+    "out": 920,
+    "reasoning": 501
+   },
+   "out_bytes": 1343,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/828",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_alpha_dig_spl(string: str) -> tuple[int, int, int]:\n    \"\"\"Count alphabets, digits, and special characters in string.\n\n    A character is an alphabet if ``c.isalpha()``, a digit if\n    ``c.isdigit()``, and special otherwise (whitespace counts as special).\n    Returns a tuple ``(alphabets, digits, special)``.\n    \"\"\"\n    alpha: int = 0\n    dig: int = 0\n    spl: int = 0\n    for c in string:\n        if c.isalpha():\n            alpha += 1\n        elif c.isdigit():\n            dig += 1\n        else:\n            spl += 1\n    return (alpha, dig, spl)\n\n\ndef test_mixed_string() -> None:\n    assert count_alpha_dig_spl(\"abc123!@#\") == (3, 3, 3)\n\n\ndef test_phrase_with_spaces_and_punctuation() -> None:\n    assert count_alpha_dig_spl(\"Hello, World 42!\") == (10, 2, 4)\n\n\ndef test_only_letters() -> None:\n    assert count_alpha_dig_spl(\"abcd\") == (4, 0, 0)\n\n\ndef test_only_digits() -> None:\n    assert count_alpha_dig_spl(\"12345\") == (0, 5, 0)\n\n\ndef test_only_special() -> None:\n    assert count_alpha_dig_spl(\"!@#$%^&*()\") == (0, 0, 10)\n\n\ndef test_empty_string() -> None:\n    assert count_alpha_dig_spl(\"\") == (0, 0, 0)\n\n\ndef test_whitespace_counts_as_special() -> None:\n    assert count_alpha_dig_spl(\"a b\\tc\") == (3, 0, 2)\n\n\ndef test_unicode_letter_is_alphabet() -> None:\n    assert count_alpha_dig_spl(\"\u00e95\") == (1, 1, 0)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

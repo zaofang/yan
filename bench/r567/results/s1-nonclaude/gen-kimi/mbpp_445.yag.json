@@ -1,0 +1,95 @@
+{
+ "final": "def index_multiplication(\n    test_tup1: tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]],\n    test_tup2: tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]],\n) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]]:\n    \"\"\"Return a tuple of four pairs, multiplying corresponding elements of the two input tuples index by index.\"\"\"\n    ex index_multiplication(\n        ((1, 3), (4, 5), (2, 9), (1, 10)),\n        ((6, 7), (3, 9), (1, 1), (2, 3)),\n    ) == ((6, 21), (12, 45), (2, 9), (2, 30))\n    return (\n        (test_tup1[0][0] * test_tup2[0][0], test_tup1[0][1] * test_tup2[0][1]),\n        (test_tup1[1][0] * test_tup2[1][0], test_tup1[1][1] * test_tup2[1][1]),\n        (test_tup1[2][0] * test_tup2[2][0], test_tup1[2][1] * test_tup2[2][1]),\n        (test_tup1[3][0] * test_tup2[3][0], test_tup1[3][1] * test_tup2[3][1]),\n    )\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1910,
+    "out": 194,
+    "reasoning": 0
+   },
+   "out_bytes": 545
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2190,
+    "out": 357,
+    "reasoning": 0
+   },
+   "out_bytes": 876
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/445",
+ "tokens": {
+  "body": {
+   "in": 2190,
+   "out": 357,
+   "reasoning": 0,
+   "out_bytes": 876
+  },
+  "spec": {
+   "in": 1910,
+   "out": 194,
+   "reasoning": 0,
+   "out_bytes": 545
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def index_multiplication(test_tup1: tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]], test_tup2: tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]]) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]]:\n    \"\"\"Return a tuple of four pairs, multiplying corresponding elements of the two input tuples index by index.\"\"\"\n    ex index_multiplication(((1, 3), (4, 5), (2, 9), (1, 10)), ((6, 7), (3, 9), (1, 1), (2, 3))) == ((6, 21), (12, 45), (2, 9), (2, 30))\n    return (\n        (test_tup1[0][0] * test_tup2[0][0], test_tup1[0][1] * test_tup2[0][1]),\n        (test_tup1[1][0] * test_tup2[1][0], test_tup1[1][1] * test_tup2[1][1]),\n        (test_tup1[2][0] * test_tup2[2][0], test_tup1[2][1] * test_tup2[2][1]),\n        (test_tup1[3][0] * test_tup2[3][0], test_tup1[3][1] * test_tup2[3][1]),\n    )\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

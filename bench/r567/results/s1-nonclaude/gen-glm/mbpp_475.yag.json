@@ -1,0 +1,127 @@
+{
+ "final": "def sort_counter(dict1: dict[str, int]) -> list[tuple[str, int]]:\n    \"\"\"Return dict1's items as (key, value) pairs sorted by value in\n    descending order, ties broken by key in ascending order.\"\"\"\n    ex sort_counter(\n        {\"Math\": 81, \"Physics\": 83, \"Chemistry\": 87},\n    ) == [(\"Chemistry\", 87), (\"Physics\", 83), (\"Math\", 81)]\n    ex sort_counter(\n        {\"Spanish\": 74, \"French\": 89, \"German\": 65},\n    ) == [(\"French\", 89), (\"Spanish\", 74), (\"German\", 65)]\n    ex sort_counter({\"b\": 2, \"a\": 2, \"c\": 1}) == [(\"a\", 2), (\"b\", 2), (\"c\", 1)]\n    ex sort_counter({}) == []\n    pairs = [(k.copy(), v) for k, v in dict1.items()]\n    pairs.sort(key=lambda p: (-p[1], p[0]))\n    return pairs\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1831,
+    "out": 1195,
+    "reasoning": 1003
+   },
+   "out_bytes": 565
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpgpfidzzi/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E401 /tmp/tmpgpfidzzi/work/task.yag:12:33 task.sort_counter: `dict1.` `_t4` is used after `_t4._0` was moved out of it | moved at 12:14",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E401"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2090,
+    "out": 758,
+    "reasoning": 531
+   },
+   "out_bytes": 665
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2422,
+    "out": 6283,
+    "reasoning": 6055
+   },
+   "out_bytes": 672
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/475",
+ "tokens": {
+  "body": {
+   "in": 4512,
+   "out": 7041,
+   "reasoning": 6586,
+   "out_bytes": 1337
+  },
+  "spec": {
+   "in": 1831,
+   "out": 1195,
+   "reasoning": 1003,
+   "out_bytes": 565
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E401",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpgpfidzzi/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E401 /tmp/tmpgpfidzzi/work/task.yag:12:33 task.sort_counter: `dict1.` `_t4` is used after `_t4._0` was moved out of it | moved at 12:14"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sort_counter(dict1: dict[str, int]) -> list[tuple[str, int]]:\n    \"\"\"Return dict1's items as (key, value) pairs sorted by value in\n    descending order, ties broken by key in ascending order.\"\"\"\n    ex sort_counter({\"Math\": 81, \"Physics\": 83, \"Chemistry\": 87}) == [(\"Chemistry\", 87), (\"Physics\", 83), (\"Math\", 81)]\n    ex sort_counter({\"Spanish\": 74, \"French\": 89, \"German\": 65}) == [(\"French\", 89), (\"Spanish\", 74), (\"German\", 65)]\n    ex sort_counter({\"b\": 2, \"a\": 2, \"c\": 1}) == [(\"a\", 2), (\"b\", 2), (\"c\", 1)]\n    ex sort_counter({}) == []\n    pairs = [(k, v) for k, v in dict1.items()]\n    pairs.sort(key=lambda p: (-p[1], p[0]))\n    return pairs\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E401 ./task.yag:8:33 task.sort_counter: `dict1.` `_t4` is used after `_t4._0` was moved out of it | moved at 8:14\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

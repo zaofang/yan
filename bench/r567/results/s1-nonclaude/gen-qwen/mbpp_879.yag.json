@@ -1,0 +1,95 @@
+{
+ "final": "def text_match(text: str) -> str:\n    \"\"\"Return 'Found a match!' if text contains an 'a' followed by any characters and ending in 'b', else 'Not matched!'.\"\"\"\n    ex text_match(\"aab\") == \"Found a match!\"\n    ex text_match(\"ab\") == \"Found a match!\"\n    ex text_match(\"a\") == \"Not matched!\"\n    ex text_match(\"b\") == \"Not matched!\"\n    ex text_match(\"xyz\") == \"Not matched!\"\n    if re.search(r\"a.*b$\", text) is not None:\n        return \"Found a match!\"\n    return \"Not matched!\"\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1916,
+    "out": 119,
+    "reasoning": 0
+   },
+   "out_bytes": 391
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2111,
+    "out": 147,
+    "reasoning": 0
+   },
+   "out_bytes": 487
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/879",
+ "tokens": {
+  "body": {
+   "in": 2111,
+   "out": 147,
+   "reasoning": 0,
+   "out_bytes": 487
+  },
+  "spec": {
+   "in": 1916,
+   "out": 119,
+   "reasoning": 0,
+   "out_bytes": 391
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def text_match(text: str) -> str:\n    \"\"\"Return 'Found a match!' if text contains an 'a' followed by any characters and ending in 'b', else 'Not matched!'.\"\"\"\n    ex text_match(\"aab\") == \"Found a match!\"\n    ex text_match(\"ab\") == \"Found a match!\"\n    ex text_match(\"a\") == \"Not matched!\"\n    ex text_match(\"b\") == \"Not matched!\"\n    ex text_match(\"xyz\") == \"Not matched!\"\n    if re.search(r\"a.*b$\", text) is not None:\n        return \"Found a match!\"\n    return \"Not matched!\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

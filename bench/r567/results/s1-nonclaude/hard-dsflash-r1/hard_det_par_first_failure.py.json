@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 820,
+   "out": 451,
+   "reasoning": 0,
+   "out_bytes": 1555
+  },
+  "body": {
+   "in": 1311,
+   "out": 572,
+   "reasoning": 0,
+   "out_bytes": 2045
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor, as_completed\n\n\nclass Bad(Exception):\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element in parallel; raise the Bad of the lowest-index bad element.\n\n    All elements are checked concurrently in a thread pool. If any checks fail,\n    the Bad exception belonging to the smallest index is raised, regardless of\n    which thread finished first. Otherwise the input list is returned.\n    \"\"\"\n    if not xs:\n        return []\n    with ThreadPoolExecutor() as pool:\n        futures = {pool.submit(check, x): i for i, x in enumerate(xs)}\n        best: tuple[int, int] | None = None\n        for fut in as_completed(futures):\n            idx = futures[fut]\n            exc = fut.exception()\n            if exc is not None:\n                if best is None or idx < best[0]:\n                    best = (idx, xs[idx])\n        if best is not None:\n            raise Bad(best[1])\n    return list(xs)\n\n\ndef test_all_even_ok() -> None:\n    assert all_even([2, 4, 6]) == [2, 4, 6]\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_single_bad() -> None:\n    try:\n        all_even([2, 3, 4])\n    except Bad as e:\n        assert e.n == 3\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_lowest_index_wins() -> None:\n    # 1 is bad at index 0, 3 is bad at index 1; must raise Bad(1).\n    try:\n        all_even([1, 3, 5])\n    except Bad as e:\n        assert e.n == 1\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_lowest_index_not_first_finisher() -> None:\n    # Many bad values; the lowest index (value 1) must be reported even though\n    # other threads may finish first.\n    xs = [1] + [2 * i + 1 for i in range(1, 50)]\n    try:\n        all_even(xs)\n    except Bad as e:\n        assert e.n == 1\n    else:\n        raise AssertionError(\"expected Bad\")\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 820,
+    "out": 451,
+    "reasoning": 0
+   },
+   "out_bytes": 1555,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1311,
+    "out": 572,
+    "reasoning": 0
+   },
+   "out_bytes": 2045,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_first_failure",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "from concurrent.futures import ThreadPoolExecutor, as_completed\n\n\nclass Bad(Exception):\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element in parallel; raise the Bad of the lowest-index bad element.\n\n    All elements are checked concurrently in a thread pool. If any checks fail,\n    the Bad exception belonging to the smallest index is raised, regardless of\n    which thread finished first. Otherwise the input list is returned.\n    \"\"\"\n    if not xs:\n        return []\n    with ThreadPoolExecutor() as pool:\n        futures = {pool.submit(check, x): i for i, x in enumerate(xs)}\n        best: tuple[int, int] | None = None\n        for fut in as_completed(futures):\n            idx = futures[fut]\n            exc = fut.exception()\n            if exc is not None:\n                if best is None or idx < best[0]:\n                    best = (idx, xs[idx])\n        if best is not None:\n            raise Bad(best[1])\n    return list(xs)\n\n\ndef test_all_even_ok() -> None:\n    assert all_even([2, 4, 6]) == [2, 4, 6]\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_single_bad() -> None:\n    try:\n        all_even([2, 3, 4])\n    except Bad as e:\n        assert e.n == 3\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_lowest_index_wins() -> None:\n    # 1 is bad at index 0, 3 is bad at index 1; must raise Bad(1).\n    try:\n        all_even([1, 3, 5])\n    except Bad as e:\n        assert e.n == 1\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_lowest_index_not_first_finisher() -> None:\n    # Many bad values; the lowest index (value 1) must be reported even though\n    # other threads may finish first.\n    xs = [1] + [2 * i + 1 for i in range(1, 50)]\n    try:\n        all_even(xs)\n    except Bad as e:\n        assert e.n == 1\n    else:\n        raise AssertionError(\"expected Bad\")\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

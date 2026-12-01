@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 795,
+   "out": 431,
+   "reasoning": 0,
+   "out_bytes": 1152
+  },
+  "body": {
+   "in": 1274,
+   "out": 483,
+   "reasoning": 0,
+   "out_bytes": 1327
+  }
+ },
+ "final": "import heapq\n\n\ndef heap_sort(iterable: list[int]) -> list[int]:\n    \"\"\"Return the values of iterable in ascending order using a heap.\n\n    All values are pushed onto a min-heap, then popped off smallest first.\n    The input list is not modified.\n    \"\"\"\n    heap: list[int] = []\n    for value in iterable:\n        heapq.heappush(heap, value)\n    out: list[int] = []\n    while heap:\n        out.append(heapq.heappop(heap))\n    return out\n\n\ndef test_heap_sort_basic() -> None:\n    assert heap_sort([3, 1, 2]) == [1, 2, 3]\n\n\ndef test_heap_sort_empty() -> None:\n    assert heap_sort([]) == []\n\n\ndef test_heap_sort_single() -> None:\n    assert heap_sort([7]) == [7]\n\n\ndef test_heap_sort_duplicates() -> None:\n    assert heap_sort([2, 1, 2, 1, 3]) == [1, 1, 2, 2, 3]\n\n\ndef test_heap_sort_already_sorted() -> None:\n    assert heap_sort([1, 2, 3, 4]) == [1, 2, 3, 4]\n\n\ndef test_heap_sort_reverse_sorted() -> None:\n    assert heap_sort([5, 4, 3, 2, 1]) == [1, 2, 3, 4, 5]\n\n\ndef test_heap_sort_negatives() -> None:\n    assert heap_sort([0, -3, 5, -1, 2]) == [-3, -1, 0, 2, 5]\n\n\ndef test_heap_sort_does_not_mutate_input() -> None:\n    xs = [4, 2, 9, 1]\n    heap_sort(xs)\n    assert xs == [4, 2, 9, 1]\n\n\ndef test_heap_sort_matches_sorted() -> None:\n    xs = [10, -7, 3, 3, 0, 42, -7, 8]\n    assert heap_sort(xs) == sorted(xs)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 795,
+    "out": 431,
+    "reasoning": 0
+   },
+   "out_bytes": 1152,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1274,
+    "out": 483,
+    "reasoning": 0
+   },
+   "out_bytes": 1327,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/635",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import heapq\n\n\ndef heap_sort(iterable: list[int]) -> list[int]:\n    \"\"\"Return the values of iterable in ascending order using a heap.\n\n    All values are pushed onto a min-heap, then popped off smallest first.\n    The input list is not modified.\n    \"\"\"\n    heap: list[int] = []\n    for value in iterable:\n        heapq.heappush(heap, value)\n    out: list[int] = []\n    while heap:\n        out.append(heapq.heappop(heap))\n    return out\n\n\ndef test_heap_sort_basic() -> None:\n    assert heap_sort([3, 1, 2]) == [1, 2, 3]\n\n\ndef test_heap_sort_empty() -> None:\n    assert heap_sort([]) == []\n\n\ndef test_heap_sort_single() -> None:\n    assert heap_sort([7]) == [7]\n\n\ndef test_heap_sort_duplicates() -> None:\n    assert heap_sort([2, 1, 2, 1, 3]) == [1, 1, 2, 2, 3]\n\n\ndef test_heap_sort_already_sorted() -> None:\n    assert heap_sort([1, 2, 3, 4]) == [1, 2, 3, 4]\n\n\ndef test_heap_sort_reverse_sorted() -> None:\n    assert heap_sort([5, 4, 3, 2, 1]) == [1, 2, 3, 4, 5]\n\n\ndef test_heap_sort_negatives() -> None:\n    assert heap_sort([0, -3, 5, -1, 2]) == [-3, -1, 0, 2, 5]\n\n\ndef test_heap_sort_does_not_mutate_input() -> None:\n    xs = [4, 2, 9, 1]\n    heap_sort(xs)\n    assert xs == [4, 2, 9, 1]\n\n\ndef test_heap_sort_matches_sorted() -> None:\n    xs = [10, -7, 3, 3, 0, 42, -7, 8]\n    assert heap_sort(xs) == sorted(xs)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 751,
+   "out": 233,
+   "reasoning": 0,
+   "out_bytes": 864
+  },
+  "body": {
+   "in": 1024,
+   "out": 285,
+   "reasoning": 0,
+   "out_bytes": 1038
+  }
+ },
+ "final": "def check_integer(text: str) -> bool:\n    \"\"\"Return True if text represents an integer, else False.\n\n    Accepts an optional leading '+' or '-' followed by one or more\n    decimal digits. No whitespace, underscores, or other characters.\n    \"\"\"\n    if not text:\n        return False\n    start = 1 if text[0] in \"+-\" else 0\n    if start == len(text):\n        return False\n    return all(c in \"0123456789\" for c in text[start:])\n\n\ndef test_check_integer() -> None:\n    assert check_integer(\"123\") is True\n    assert check_integer(\"-42\") is True\n    assert check_integer(\"+7\") is True\n    assert check_integer(\"0\") is True\n    assert check_integer(\"\") is False\n    assert check_integer(\"+\") is False\n    assert check_integer(\"-\") is False\n    assert check_integer(\"12a\") is False\n    assert check_integer(\"1.5\") is False\n    assert check_integer(\" 12\") is False\n    assert check_integer(\"12 \") is False\n    assert check_integer(\"1_000\") is False\n    assert check_integer(\"--1\") is False\n    assert check_integer(\"+-1\") is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 751,
+    "out": 233,
+    "reasoning": 0
+   },
+   "out_bytes": 864,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1024,
+    "out": 285,
+    "reasoning": 0
+   },
+   "out_bytes": 1038,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/113",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_integer(text: str) -> bool:\n    \"\"\"Return True if text represents an integer, else False.\n\n    Accepts an optional leading '+' or '-' followed by one or more\n    decimal digits. No whitespace, underscores, or other characters.\n    \"\"\"\n    if not text:\n        return False\n    start = 1 if text[0] in \"+-\" else 0\n    if start == len(text):\n        return False\n    return all(c in \"0123456789\" for c in text[start:])\n\n\ndef test_check_integer() -> None:\n    assert check_integer(\"123\") is True\n    assert check_integer(\"-42\") is True\n    assert check_integer(\"+7\") is True\n    assert check_integer(\"0\") is True\n    assert check_integer(\"\") is False\n    assert check_integer(\"+\") is False\n    assert check_integer(\"-\") is False\n    assert check_integer(\"12a\") is False\n    assert check_integer(\"1.5\") is False\n    assert check_integer(\" 12\") is False\n    assert check_integer(\"12 \") is False\n    assert check_integer(\"1_000\") is False\n    assert check_integer(\"--1\") is False\n    assert check_integer(\"+-1\") is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

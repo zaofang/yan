@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 772,
+   "out": 782,
+   "reasoning": 487,
+   "out_bytes": 1120
+  },
+  "body": {
+   "in": 1106,
+   "out": 516,
+   "reasoning": 186,
+   "out_bytes": 1268
+  }
+ },
+ "final": "import pytest\n\n\nclass BadInput(Exception):\n    def __init__(self, text: str) -> None:\n        self.text = text\n\n\ndef sum_parsed(xs: list[str]) -> int:\n    \"\"\"Sum of xs with each string parsed as an int.\n\n    The first string that int() cannot parse raises BadInput carrying\n    that string; no later strings are examined.\n    \"\"\"\n    total = 0\n    for x in xs:\n        try:\n            total += int(x)\n        except ValueError:\n            raise BadInput(x) from None\n    return total\n\n\ndef test_sum_parsed_basic() -> None:\n    assert sum_parsed([\"1\", \"2\", \"3\"]) == 6\n\n\ndef test_sum_parsed_empty() -> None:\n    assert sum_parsed([]) == 0\n\n\ndef test_sum_parsed_negative_and_padding() -> None:\n    assert sum_parsed([\"-4\", \" 10 \", \"+2\"]) == 8\n\n\ndef test_sum_parsed_first_bad_raises() -> None:\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"1\", \"oops\", \"3\"])\n    assert exc_info.value.text == \"oops\"\n\n\ndef test_sum_parsed_only_bad_raises() -> None:\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"nope\"])\n    assert exc_info.value.text == \"nope\"\n\n\ndef test_sum_parsed_float_string_is_bad() -> None:\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"1\", \"1.5\"])\n    assert exc_info.value.text == \"1.5\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 772,
+    "out": 782,
+    "reasoning": 487
+   },
+   "out_bytes": 1120,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1106,
+    "out": 516,
+    "reasoning": 186
+   },
+   "out_bytes": 1268,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/sum_parsed",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "import pytest\n\n\nclass BadInput(Exception):\n    def __init__(self, text: str) -> None:\n        self.text = text\n\n\ndef sum_parsed(xs: list[str]) -> int:\n    \"\"\"Sum of xs with each string parsed as an int.\n\n    The first string that int() cannot parse raises BadInput carrying\n    that string; no later strings are examined.\n    \"\"\"\n    total = 0\n    for x in xs:\n        try:\n            total += int(x)\n        except ValueError:\n            raise BadInput(x) from None\n    return total\n\n\ndef test_sum_parsed_basic() -> None:\n    assert sum_parsed([\"1\", \"2\", \"3\"]) == 6\n\n\ndef test_sum_parsed_empty() -> None:\n    assert sum_parsed([]) == 0\n\n\ndef test_sum_parsed_negative_and_padding() -> None:\n    assert sum_parsed([\"-4\", \" 10 \", \"+2\"]) == 8\n\n\ndef test_sum_parsed_first_bad_raises() -> None:\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"1\", \"oops\", \"3\"])\n    assert exc_info.value.text == \"oops\"\n\n\ndef test_sum_parsed_only_bad_raises() -> None:\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"nope\"])\n    assert exc_info.value.text == \"nope\"\n\n\ndef test_sum_parsed_float_string_is_bad() -> None:\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"1\", \"1.5\"])\n    assert exc_info.value.text == \"1.5\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

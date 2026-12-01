@@ -1,0 +1,104 @@
+{
+ "status": "body_failed",
+ "rounds_to_green": null,
+ "tokens": {
+  "spec": {
+   "in": 739,
+   "out": 15963,
+   "reasoning": 15678,
+   "out_bytes": 1022
+  },
+  "body": {
+   "in": 5905,
+   "out": 48355,
+   "reasoning": 48066,
+   "out_bytes": 1053
+  }
+ },
+ "final": "\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 739,
+    "out": 15963,
+    "reasoning": 15678
+   },
+   "out_bytes": 1022,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1063,
+    "out": 355,
+    "reasoning": 63
+   },
+   "out_bytes": 1053,
+   "ok": false,
+   "report": "E\n==================================== ERRORS ====================================\n_______________________ ERROR at setup of test_distinct ________________________\nfile /tmp/tmpz2r93xwq/test_task.py, line 6\n  def test_distinct(data: list[int]) -> bool:\nE       fixture 'data' not found\n>       available fixtures: cache, capfd, capfdbinary, caplog, capsys, capsysbinary, capteesys, doctest_namespace, monkeypatch, pytestconfig, record_property, record_testsuite_property, record_xml_attribute, recwarn, subtests, tmp_path, tmp_path_factory, tmpdir, tmpdir_factory\n>       use 'pytest --fixtures [testpath]' for help on them.\n\n/tmp/tmpz2r93xwq/test_task.py:6\n=========================== short test summary info ============================\nERROR test_task.py::test_distinct\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 error in 0.01s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1580,
+    "out": 16000,
+    "reasoning": 16003
+   },
+   "out_bytes": 0,
+   "ok": false,
+   "report": "no tests ran in 0.00s"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 1614,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": false,
+   "report": "no tests ran in 0.00s"
+  },
+  {
+   "phase": "body",
+   "round": 3,
+   "usage": {
+    "in": 1648,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": false,
+   "report": "no tests ran in 0.00s"
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/46",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "# NOTE: the task mandates the name `test_distinct`, so a plain `pytest` run\n# will also collect this function itself as a test and report a setup error\n# (\"fixture 'data' not found\"); the test functions below are the intended ones.\n\n\ndef test_distinct(data: list[int]) -> bool:\n    \"\"\"True when every number in data is different from all the others.\n\n    Empty and single-element lists count as distinct.\n    \"\"\"\n    return len(set(data)) == len(data)\n\n\ndef test_unique_values() -> None:\n    assert test_distinct([1, 2, 3, 4]) is True\n\n\ndef test_adjacent_duplicate() -> None:\n    assert test_distinct([1, 2, 2, 3]) is False\n\n\ndef test_duplicate_far_apart() -> None:\n    assert test_distinct([5, -1, 0, 5]) is False\n\n\ndef test_multiple_duplicates() -> None:\n    assert test_distinct([3, 3, 8, 8, 3]) is False\n\n\ndef test_empty_list() -> None:\n    assert test_distinct([]) is True\n\n\ndef test_single_element() -> None:\n    assert test_distinct([42]) is True\n\n\ndef test_negatives_and_zero() -> None:\n    assert test_distinct([-2, 0, 2]) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

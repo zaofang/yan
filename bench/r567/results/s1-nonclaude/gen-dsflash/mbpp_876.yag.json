@@ -1,0 +1,160 @@
+{
+ "final": "def gcd(a: int, b: int) -> int:\n    \"\"\"Greatest common divisor of two positive integers.\"\"\"\n    pre a > 0\n    pre b > 0\n    post out > 0\n    ex gcd(12, 18) == 6\n    ex gcd(7, 5) == 1\n    m = a\n    n = b\n    while n != 0:\n        m, n = n, m % n\n    return m\n\ndef lcm(x: int, y: int) -> int:\n    \"\"\"Least common multiple of two positive integers.\"\"\"\n    pre x > 0\n    pre y > 0\n    post out % x == 0\n    post out % y == 0\n    ex lcm(4, 6) == 12\n    ex lcm(7, 5) == 35\n    ex lcm(3, 3) == 3\n    return x // gcd(x, y) * y\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1861,
+    "out": 178,
+    "reasoning": 0
+   },
+   "out_bytes": 440
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp1e9veu28/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmp1e9veu28/work/task.yag:21:12 lcm: `x /` expected `int`, found `float`\n#3 E017 /tmp/tmp1e9veu28/work/task.yag:16:10 lcm: `post out % x` `%` on `float`: not supported by this toolchain yet",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201",
+      "E017"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2108,
+    "out": 208,
+    "reasoning": 0
+   },
+   "out_bytes": 508
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp1e9veu28/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E403 /tmp/tmp1e9veu28/work/task.yag:9:9 task.gcd: `a,` `a` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change\n#3 E403 /tmp/tmp1e9veu28/work/task.yag:9:12 task.gcd: `b =` `b` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E403",
+      "E403"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2452,
+    "out": 208,
+    "reasoning": 0
+   },
+   "out_bytes": 509
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2893,
+    "out": 218,
+    "reasoning": 0
+   },
+   "out_bytes": 529
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/876",
+ "tokens": {
+  "body": {
+   "in": 7453,
+   "out": 634,
+   "reasoning": 0,
+   "out_bytes": 1546
+  },
+  "spec": {
+   "in": 1861,
+   "out": 178,
+   "reasoning": 0,
+   "out_bytes": 440
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E017",
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp1e9veu28/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmp1e9veu28/work/task.yag:21:12 lcm: `x /` expected `int`, found `float`\n#3 E017 /tmp/tmp1e9veu28/work/task.yag:16:10 lcm: `post out % x` `%` on `float`: not supported by this toolchain yet"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E403",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp1e9veu28/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E403 /tmp/tmp1e9veu28/work/task.yag:9:9 task.gcd: `a,` `a` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change\n#3 E403 /tmp/tmp1e9veu28/work/task.yag:9:12 task."
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def gcd(a: int, b: int) -> int:\n    \"\"\"Greatest common divisor of two positive integers.\"\"\"\n    pre a > 0\n    pre b > 0\n    post out > 0\n    ex gcd(12, 18) == 6\n    ex gcd(7, 5) == 1\n    while b != 0:\n        a, b = b, a % b\n    return a\n\ndef lcm(x: int, y: int) -> int:\n    \"\"\"Least common multiple of two positive integers.\"\"\"\n    pre x > 0\n    pre y > 0\n    post out % x == 0\n    post out % y == 0\n    ex lcm(4, 6) == 12\n    ex lcm(7, 5) == 35\n    ex lcm(3, 3) == 3\n    return x / gcd(x, y) * y\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E017 ./task.yag:16:10 lcm: `out` `%` on `float`: not supported by this toolchain yet\nE201 ./task.yag:21:12 lcm: `x` expected `int`, found `float`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

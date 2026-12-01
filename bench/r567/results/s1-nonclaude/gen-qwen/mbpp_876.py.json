@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 784,
+   "out": 359,
+   "reasoning": 0,
+   "out_bytes": 930
+  },
+  "body": {
+   "in": 1191,
+   "out": 414,
+   "reasoning": 0,
+   "out_bytes": 1091
+  }
+ },
+ "final": "import pytest\n\n\ndef lcm(x: int, y: int) -> int:\n    \"\"\"Return the least common multiple of two positive integers.\"\"\"\n    if x <= 0 or y <= 0:\n        raise ValueError(\"both arguments must be positive integers\")\n    a, b = x, y\n    while b:\n        a, b = b, a % b\n    return x // a * y\n\n\ndef test_lcm_basic() -> None:\n    assert lcm(4, 6) == 12\n    assert lcm(3, 5) == 15\n    assert lcm(12, 18) == 36\n\n\ndef test_lcm_same_number() -> None:\n    assert lcm(7, 7) == 7\n    assert lcm(1, 1) == 1\n\n\ndef test_lcm_one() -> None:\n    assert lcm(1, 9) == 9\n    assert lcm(13, 1) == 13\n\n\ndef test_lcm_multiple() -> None:\n    assert lcm(5, 20) == 20\n    assert lcm(24, 8) == 24\n\n\ndef test_lcm_commutative() -> None:\n    assert lcm(9, 12) == lcm(12, 9)\n\n\ndef test_lcm_large() -> None:\n    assert lcm(1000000, 999999) == 999999000000\n\n\ndef test_lcm_invalid_input() -> None:\n    with pytest.raises(ValueError):\n        lcm(0, 5)\n    with pytest.raises(ValueError):\n        lcm(5, 0)\n    with pytest.raises(ValueError):\n        lcm(-3, 6)\n    with pytest.raises(ValueError):\n        lcm(3, -6)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 784,
+    "out": 359,
+    "reasoning": 0
+   },
+   "out_bytes": 930,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1191,
+    "out": 414,
+    "reasoning": 0
+   },
+   "out_bytes": 1091,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/876",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef lcm(x: int, y: int) -> int:\n    \"\"\"Return the least common multiple of two positive integers.\"\"\"\n    if x <= 0 or y <= 0:\n        raise ValueError(\"both arguments must be positive integers\")\n    a, b = x, y\n    while b:\n        a, b = b, a % b\n    return x // a * y\n\n\ndef test_lcm_basic() -> None:\n    assert lcm(4, 6) == 12\n    assert lcm(3, 5) == 15\n    assert lcm(12, 18) == 36\n\n\ndef test_lcm_same_number() -> None:\n    assert lcm(7, 7) == 7\n    assert lcm(1, 1) == 1\n\n\ndef test_lcm_one() -> None:\n    assert lcm(1, 9) == 9\n    assert lcm(13, 1) == 13\n\n\ndef test_lcm_multiple() -> None:\n    assert lcm(5, 20) == 20\n    assert lcm(24, 8) == 24\n\n\ndef test_lcm_commutative() -> None:\n    assert lcm(9, 12) == lcm(12, 9)\n\n\ndef test_lcm_large() -> None:\n    assert lcm(1000000, 999999) == 999999000000\n\n\ndef test_lcm_invalid_input() -> None:\n    with pytest.raises(ValueError):\n        lcm(0, 5)\n    with pytest.raises(ValueError):\n        lcm(5, 0)\n    with pytest.raises(ValueError):\n        lcm(-3, 6)\n    with pytest.raises(ValueError):\n        lcm(3, -6)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,72 @@
+{
+ "status": "spec_failed",
+ "rounds_to_green": null,
+ "tokens": {
+  "spec": {
+   "in": 50562,
+   "out": 48000,
+   "reasoning": 0,
+   "out_bytes": 1217344
+  },
+  "body": {
+   "in": 0,
+   "out": 0,
+   "reasoning": 0,
+   "out_bytes": 0
+  }
+ },
+ "final": null,
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 788,
+    "out": 16000,
+    "reasoning": 0
+   },
+   "out_bytes": 406373,
+   "ok": false,
+   "report": "test_task.py:1: error: Got unexpected token `  [syntax]\nFound 1 error in 1 file (errors prevented further checking)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 16854,
+    "out": 16000,
+    "reasoning": 0
+   },
+   "out_bytes": 405486,
+   "ok": false,
+   "report": "test_task.py:1: error: Got unexpected token `  [syntax]\nFound 1 error in 1 file (errors prevented further checking)"
+  },
+  {
+   "phase": "spec",
+   "round": 2,
+   "usage": {
+    "in": 32920,
+    "out": 16000,
+    "reasoning": 0
+   },
+   "out_bytes": 405485,
+   "ok": false,
+   "report": "test_task.py:1: error: Got unexpected token `  [syntax]\nFound 1 error in 1 file (errors prevented further checking)"
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/337",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": null,
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": null,
+ "hidden_final": null
+}

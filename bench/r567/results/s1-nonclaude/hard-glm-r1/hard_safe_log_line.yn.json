@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1580,
+   "out": 12049,
+   "reasoning": 11876,
+   "out_bytes": 638
+  },
+  "body": {
+   "in": 1801,
+   "out": 1723,
+   "reasoning": 1539,
+   "out_bytes": 676
+  }
+ },
+ "final": "-- A log line is \"[level] message\"; it goes to io only, never to a file.\n\n-- Pure formatting, kept apart from io so the shape stays checkable.\nformat_line(level: str, message: str) -> str =\n  pre level.char_count() >= 0\n  post out == \"[\\(level)] \\(message)\"\n  ex format_line(\"info\", \"service started\") == \"[info] service started\"\n  ex format_line(\"error\", \"disk full\") == \"[error] disk full\"\n  \"[\\(level)] \\(message)\"\n\n-- Prints the formatted line; the caller grants io and nothing more.\nlog_line(level: str, message: str) uses io =\n  pre message.char_count() >= 0\n  ex format_line(\"warn\", \"cache cold\") == \"[warn] cache cold\"\n  io.print(format_line(level, message))\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1580,
+    "out": 12049,
+    "reasoning": 11876
+   },
+   "out_bytes": 638,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1801,
+    "out": 1723,
+    "reasoning": 1539
+   },
+   "out_bytes": 676,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_log_line",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- A log line is \"[level] message\"; it goes to io only, never to a file.\n\n-- Pure formatting, kept apart from io so the shape stays checkable.\nformat_line(level: str, message: str) -> str =\n  pre level.char_count() >= 0\n  post out == \"[\\(level)] \\(message)\"\n  ex format_line(\"info\", \"service started\") == \"[info] service started\"\n  ex format_line(\"error\", \"disk full\") == \"[error] disk full\"\n  \"[\\(level)] \\(message)\"\n\n-- Prints the formatted line; the caller grants io and nothing more.\nlog_line(level: str, message: str) uses io =\n  pre message.char_count() >= 0\n  ex format_line(\"warn\", \"cache cold\") == \"[warn] cache cold\"\n  io.print(format_line(level, message))\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

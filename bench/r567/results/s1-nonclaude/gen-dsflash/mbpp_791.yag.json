@@ -1,0 +1,140 @@
+{
+ "final": "def remove_nested(\n    test_tup: tuple[int, int, int, tuple[int, int], int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Return test_tup with its nested tuple removed, keeping the other elements in order.\"\"\"\n    ex remove_nested((1, 2, 3, (4, 5), 6)) == (1, 2, 3, 6)\n    ex remove_nested((0, 0, 0, (0, 0), 0)) == (0, 0, 0, 0)\n    a, b, c, nested, e = test_tup\n    return (a, b, c, e)\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1879,
+    "out": 131,
+    "reasoning": 0
+   },
+   "out_bytes": 332
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmps4r9wznu/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmps4r9wznu/work/task.yag:8:14 remove_nested: `in test_tup:` a `tuple[int, int, int, tuple[int, int], int]` has elements of different types; only a tuple of one type can be iterated",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2079,
+    "out": 179,
+    "reasoning": 0
+   },
+   "out_bytes": 491
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "/tmp/tmps4r9wznu/work/task.yag does not parse",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2381,
+    "out": 157,
+    "reasoning": 0
+   },
+   "out_bytes": 383
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2581,
+    "out": 155,
+    "reasoning": 0
+   },
+   "out_bytes": 382
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/791",
+ "tokens": {
+  "body": {
+   "in": 7041,
+   "out": 491,
+   "reasoning": 0,
+   "out_bytes": 1256
+  },
+  "spec": {
+   "in": 1879,
+   "out": 131,
+   "reasoning": 0,
+   "out_bytes": 332
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmps4r9wznu/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmps4r9wznu/work/task.yag:8:14 remove_nested: `in test_tup:` a `tuple[int, int, int, tuple[int, int], int]` has elements of different types; only a tuple of one type can be iterated"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def remove_nested(test_tup: tuple[int, int, int, tuple[int, int], int]) -> tuple[int, int, int, int]:\n    \"\"\"Return test_tup with its nested tuple removed, keeping the other elements in order.\"\"\"\n    ex remove_nested((1, 2, 3, (4, 5), 6)) == (1, 2, 3, 6)\n    ex remove_nested((0, 0, 0, (0, 0), 0)) == (0, 0, 0, 0)\n    out: list[int] = []\n    for x in test_tup:\n        if isinstance(x, tuple):\n            continue\n        out.append(x)\n    return (out[0], out[1], out[2], out[3])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:6:14 remove_nested: `test_tup` a `tuple[int, int, int, tuple[int, int], int]` has elements of different types; only a tuple of one type can be iterated\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

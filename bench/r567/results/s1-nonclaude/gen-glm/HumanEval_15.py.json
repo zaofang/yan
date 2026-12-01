@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 763,
+   "out": 486,
+   "reasoning": 304,
+   "out_bytes": 575
+  },
+  "body": {
+   "in": 984,
+   "out": 251,
+   "reasoning": 55,
+   "out_bytes": 617
+  }
+ },
+ "final": "def string_sequence(n: int) -> str:\n    \"\"\"Return a space-delimited string of the numbers 0 through n inclusive.\n\n    >>> string_sequence(0)\n    '0'\n    >>> string_sequence(5)\n    '0 1 2 3 4 5'\n    \"\"\"\n    return \" \".join(str(i) for i in range(n + 1))\n\n\ndef test_string_sequence_zero() -> None:\n    assert string_sequence(0) == \"0\"\n\n\ndef test_string_sequence_five() -> None:\n    assert string_sequence(5) == \"0 1 2 3 4 5\"\n\n\ndef test_string_sequence_one() -> None:\n    assert string_sequence(1) == \"0 1\"\n\n\ndef test_string_sequence_ten() -> None:\n    assert string_sequence(10) == \"0 1 2 3 4 5 6 7 8 9 10\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 763,
+    "out": 486,
+    "reasoning": 304
+   },
+   "out_bytes": 575,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 984,
+    "out": 251,
+    "reasoning": 55
+   },
+   "out_bytes": 617,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/15",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def string_sequence(n: int) -> str:\n    \"\"\"Return a space-delimited string of the numbers 0 through n inclusive.\n\n    >>> string_sequence(0)\n    '0'\n    >>> string_sequence(5)\n    '0 1 2 3 4 5'\n    \"\"\"\n    return \" \".join(str(i) for i in range(n + 1))\n\n\ndef test_string_sequence_zero() -> None:\n    assert string_sequence(0) == \"0\"\n\n\ndef test_string_sequence_five() -> None:\n    assert string_sequence(5) == \"0 1 2 3 4 5\"\n\n\ndef test_string_sequence_one() -> None:\n    assert string_sequence(1) == \"0 1\"\n\n\ndef test_string_sequence_ten() -> None:\n    assert string_sequence(10) == \"0 1 2 3 4 5 6 7 8 9 10\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

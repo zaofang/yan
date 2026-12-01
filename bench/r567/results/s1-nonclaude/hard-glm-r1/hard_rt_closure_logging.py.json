@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 770,
+   "out": 3724,
+   "reasoning": 3284,
+   "out_bytes": 1756
+  },
+  "body": {
+   "in": 1249,
+   "out": 515,
+   "reasoning": 67,
+   "out_bytes": 1780
+  }
+ },
+ "final": "from collections.abc import Callable\n\nimport pytest\n\n\ndef wrapped(job: Callable[[], str]) -> str:\n    \"\"\"Return \"start:\" + the job's result + \":end\".\n\n    The job is a callable supplied by the caller and may freely use the\n    caller's own capabilities (printing, logging, etc.). This helper\n    itself uses none: it prints and logs nothing, and beyond calling the\n    job it only assembles the returned string.\n    \"\"\"\n    return f\"start:{job()}:end\"\n\n\ndef test_wrapped_basic() -> None:\n    assert wrapped(lambda: \"hi\") == \"start:hi:end\"\n\n\ndef test_wrapped_empty_result() -> None:\n    assert wrapped(lambda: \"\") == \"start::end\"\n\n\ndef test_wrapped_preserves_result_verbatim() -> None:\n    assert wrapped(lambda: \" a b \\n\") == \"start: a b \\n:end\"\n\n\ndef test_wrapped_calls_job_exactly_once() -> None:\n    calls: list[int] = []\n\n    def job() -> str:\n        calls.append(1)\n        return \"value\"\n\n    assert wrapped(job) == \"start:value:end\"\n    assert calls == [1]\n\n\ndef test_wrapped_prints_nothing_itself(capsys: pytest.CaptureFixture[str]) -> None:\n    def quiet_job() -> str:\n        return \"payload\"\n\n    assert wrapped(quiet_job) == \"start:payload:end\"\n    captured = capsys.readouterr()\n    assert captured.out == \"\"\n    assert captured.err == \"\"\n\n\ndef test_wrapped_logs_nothing_itself(caplog: pytest.LogCaptureFixture) -> None:\n    assert wrapped(lambda: \"payload\") == \"start:payload:end\"\n    assert caplog.records == []\n\n\ndef test_wrapped_leaves_job_capabilities_alone(\n    capsys: pytest.CaptureFixture[str],\n) -> None:\n    def chatty_job() -> str:\n        print(\"job speaking\")\n        return \"ok\"\n\n    assert wrapped(chatty_job) == \"start:ok:end\"\n    captured = capsys.readouterr()\n    assert captured.out == \"job speaking\\n\"\n    assert captured.err == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 770,
+    "out": 3724,
+    "reasoning": 3284
+   },
+   "out_bytes": 1756,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1249,
+    "out": 515,
+    "reasoning": 67
+   },
+   "out_bytes": 1780,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_closure_logging",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "from collections.abc import Callable\n\nimport pytest\n\n\ndef wrapped(job: Callable[[], str]) -> str:\n    \"\"\"Return \"start:\" + the job's result + \":end\".\n\n    The job is a callable supplied by the caller and may freely use the\n    caller's own capabilities (printing, logging, etc.). This helper\n    itself uses none: it prints and logs nothing, and beyond calling the\n    job it only assembles the returned string.\n    \"\"\"\n    return f\"start:{job()}:end\"\n\n\ndef test_wrapped_basic() -> None:\n    assert wrapped(lambda: \"hi\") == \"start:hi:end\"\n\n\ndef test_wrapped_empty_result() -> None:\n    assert wrapped(lambda: \"\") == \"start::end\"\n\n\ndef test_wrapped_preserves_result_verbatim() -> None:\n    assert wrapped(lambda: \" a b \\n\") == \"start: a b \\n:end\"\n\n\ndef test_wrapped_calls_job_exactly_once() -> None:\n    calls: list[int] = []\n\n    def job() -> str:\n        calls.append(1)\n        return \"value\"\n\n    assert wrapped(job) == \"start:value:end\"\n    assert calls == [1]\n\n\ndef test_wrapped_prints_nothing_itself(capsys: pytest.CaptureFixture[str]) -> None:\n    def quiet_job() -> str:\n        return \"payload\"\n\n    assert wrapped(quiet_job) == \"start:payload:end\"\n    captured = capsys.readouterr()\n    assert captured.out == \"\"\n    assert captured.err == \"\"\n\n\ndef test_wrapped_logs_nothing_itself(caplog: pytest.LogCaptureFixture) -> None:\n    assert wrapped(lambda: \"payload\") == \"start:payload:end\"\n    assert caplog.records == []\n\n\ndef test_wrapped_leaves_job_capabilities_alone(\n    capsys: pytest.CaptureFixture[str],\n) -> None:\n    def chatty_job() -> str:\n        print(\"job speaking\")\n        return \"ok\"\n\n    assert wrapped(chatty_job) == \"start:ok:end\"\n    captured = capsys.readouterr()\n    assert captured.out == \"job speaking\\n\"\n    assert captured.err == \"\"\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

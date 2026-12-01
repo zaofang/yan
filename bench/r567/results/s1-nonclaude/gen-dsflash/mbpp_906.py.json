@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 760,
+   "out": 275,
+   "reasoning": 0,
+   "out_bytes": 907
+  },
+  "body": {
+   "in": 1075,
+   "out": 331,
+   "reasoning": 0,
+   "out_bytes": 1024
+  }
+ },
+ "final": "import re\n\nimport pytest\n\n\ndef extract_date(url: str) -> list[tuple[str, str, str]]:\n    \"\"\"Extract (year, month, date) triples from a URL using regex.\n\n    Matches date-like substrings of the form YYYY/MM/DD, YYYY-MM-DD or\n    YYYY.MM.DD (with optional surrounding non-digit boundaries) and returns\n    them in order of appearance.\n    \"\"\"\n    pattern = r\"(?<!\\d)(\\d{4})[/.-](\\d{2})[/.-](\\d{2})(?!\\d)\"\n    return [(y, m, d) for y, m, d in re.findall(pattern, url)]\n\n\ndef test_extract_date_single() -> None:\n    assert extract_date(\"https://example.com/2023/05/17/post\") == [\n        (\"2023\", \"05\", \"17\")\n    ]\n\n\ndef test_extract_date_multiple() -> None:\n    assert extract_date(\"http://x.io/2020-01-02/a/2021.12.31\") == [\n        (\"2020\", \"01\", \"02\"),\n        (\"2021\", \"12\", \"31\"),\n    ]\n\n\ndef test_extract_date_none() -> None:\n    assert extract_date(\"https://example.com/no/date/here\") == []\n\n\ndef test_extract_date_ignores_partial() -> None:\n    assert extract_date(\"https://example.com/12023/05/17\") == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 760,
+    "out": 275,
+    "reasoning": 0
+   },
+   "out_bytes": 907,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1075,
+    "out": 331,
+    "reasoning": 0
+   },
+   "out_bytes": 1024,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/906",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\nimport pytest\n\n\ndef extract_date(url: str) -> list[tuple[str, str, str]]:\n    \"\"\"Extract (year, month, date) triples from a URL using regex.\n\n    Matches date-like substrings of the form YYYY/MM/DD, YYYY-MM-DD or\n    YYYY.MM.DD (with optional surrounding non-digit boundaries) and returns\n    them in order of appearance.\n    \"\"\"\n    pattern = r\"(?<!\\d)(\\d{4})[/.-](\\d{2})[/.-](\\d{2})(?!\\d)\"\n    return [(y, m, d) for y, m, d in re.findall(pattern, url)]\n\n\ndef test_extract_date_single() -> None:\n    assert extract_date(\"https://example.com/2023/05/17/post\") == [\n        (\"2023\", \"05\", \"17\")\n    ]\n\n\ndef test_extract_date_multiple() -> None:\n    assert extract_date(\"http://x.io/2020-01-02/a/2021.12.31\") == [\n        (\"2020\", \"01\", \"02\"),\n        (\"2021\", \"12\", \"31\"),\n    ]\n\n\ndef test_extract_date_none() -> None:\n    assert extract_date(\"https://example.com/no/date/here\") == []\n\n\ndef test_extract_date_ignores_partial() -> None:\n    assert extract_date(\"https://example.com/12023/05/17\") == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

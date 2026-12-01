@@ -1,0 +1,132 @@
+{
+ "final": "def is_sorted(xs: list[int]) -> bool:\n    \"\"\"True when xs is in non-decreasing order.\"\"\"\n    ex is_sorted([1, 2, 2]) == True\n    ex is_sorted([2, 1]) == False\n    for a, b in zip(xs, xs[1:]):\n        if a > b:\n            return False\n    return True\n\ndef find_minimum_range(list: list[list[int]]) -> tuple[int, int]:\n    \"\"\"Smallest [lo, hi] range containing at least one element from each array.\n\n    Each inner list is non-empty and sorted in non-decreasing order.\n    Returns the pair (lo, hi) with minimal hi - lo; ties broken by smaller lo.\n    \"\"\"\n    pre list.len() > 0\n    pre all([xs.len() > 0 for xs in list])\n    pre all([is_sorted(xs) for xs in list])\n    post out[0] <= out[1]\n    post all([any([out[0] <= v and v <= out[1] for v in xs]) for xs in list])\n    ex find_minimum_range([[4, 10, 15, 24, 26], [0, 9, 12, 20], [5, 18, 22, 30]]) == (20, 24)\n    ex find_minimum_range([[1, 2, 3]]) == (1, 1)\n    ex find_minimum_range([[1], [2], [3]]) == (1, 3)\n    k = list.len()\n    idx: list[int] = [0 for _ in range(k)]\n    best_lo = 0\n    best_hi = 0\n    best_span = -1\n    while True:\n        cur_lo = list[0][idx[0]]\n        cur_hi = list[0][idx[0]]\n        min_i = 0\n        for i in range(k):\n            v = list[i][idx[i]]\n            if v < cur_lo:\n                cur_lo = v\n                min_i = i\n            if v > cur_hi:\n                cur_hi = v\n        span = cur_hi - cur_lo\n        if best_span < 0 or span < best_span or (span == best_span and cur_lo < best_lo):\n            best_span = span\n            best_lo = cur_lo\n            best_hi = cur_hi\n        idx[min_i] += 1\n        if idx[min_i] >= list[min_i].len():\n            break\n    return (best_lo, best_hi)\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 N18 /tmp/tmp11larwcd/work/task.yag:8:13 `(xs.len() > 0 for xs in list)` generator argument normalized to a list comprehension\n#2 E200 /tmp/tmp11larwcd/work/task.yag:9:13 find_minimum_range: `(is_sorted(xs) for xs in list)` cannot find function `is_sorted`\n#3 N18 /tmp/tmp11larwcd/work/task.yag:9:13 `(is_sorted(xs) for xs in list)` generator argument normalized to a list comprehension\n#4 N18 /tmp/tmp11larwcd/work/task.yag:11:14 `any` generator argument normalized to a list comprehension\n#5 N18 /tmp/tmp11larwcd/work/task.yag:11:18 `(out[0] <= v and v <= out[1] for v in xs)` generator argument normalized to a list comprehension\n#6 E200 /tmp/tmp11larwcd/work/task.yag:12:8 find_minimum_range: `assert (list.len() > 0) and (all([xs.len() > 0 for xs in list])) and (all([is_sorted(xs) for xs in list]))` cannot find function `is_sorted` | in `pre` for an `ex` line of `find_minimum_range`\n#7 E200 /tmp/tmp11larwcd/work/task.yag:13:8 find_minimum_range: `assert (list.len() > 0) and (all([xs.len() > 0 for xs in list])) and (all([is_sorted(xs) for xs in list]))` cannot find function `is_sorted` | in `pre` for an `ex` line of `find_minimum_range`\n#8 E200 /tmp/tmp11larwcd/work/task.yag:14:8 find_minimum_range: `assert (list.len() > 0) and (all([xs.len() > 0 for xs in list])) and (all([is_sorted(xs) for xs in list]))` cannot find function `is_sorted` | in `pre` for an `ex` line of `find_minimum_range`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18",
+      "E200",
+      "N18",
+      "N18",
+      "N18",
+      "E200",
+      "E200",
+      "E200"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1874,
+    "out": 255,
+    "reasoning": 0
+   },
+   "out_bytes": 723
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2642,
+    "out": 342,
+    "reasoning": 0
+   },
+   "out_bytes": 984
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3053,
+    "out": 576,
+    "reasoning": 0
+   },
+   "out_bytes": 1706
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/342",
+ "tokens": {
+  "body": {
+   "in": 3053,
+   "out": 576,
+   "reasoning": 0,
+   "out_bytes": 1706
+  },
+  "spec": {
+   "in": 4516,
+   "out": 597,
+   "reasoning": 0,
+   "out_bytes": 1707
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E200",
+    "N18"
+   ],
+   "report": "#1 N18 /tmp/tmp11larwcd/work/task.yag:8:13 `(xs.len() > 0 for xs in list)` generator argument normalized to a list comprehension\n#2 E200 /tmp/tmp11larwcd/work/task.yag:9:13 find_minimum_range: `(is_sorted(xs) for xs in list)` cannot find function `is_sorted`\n#3 N18 /tmp/tmp11larwcd/work/task.yag:9:13 `(is_sorted(xs) for xs in list)` generator argument normalized to a list comprehension\n#4 N18 /tmp"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_sorted(xs: list[int]) -> bool:\n    \"\"\"True when xs is in non-decreasing order.\"\"\"\n    ex is_sorted([1, 2, 2]) == True\n    ex is_sorted([2, 1]) == False\n    for a, b in zip(xs, xs[1:]):\n        if a > b:\n            return False\n    return True\n\n\ndef find_minimum_range(list: list[list[int]]) -> tuple[int, int]:\n    \"\"\"Smallest [lo, hi] range containing at least one element from each array.\n\n    Each inner list is non-empty and sorted in non-decreasing order.\n    Returns the pair (lo, hi) with minimal hi - lo; ties broken by smaller lo.\n    \"\"\"\n    pre list.len() > 0\n    pre all([xs.len() > 0 for xs in list])\n    pre all([is_sorted(xs) for xs in list])\n    post out[0] <= out[1]\n    post all([any([out[0] <= v and v <= out[1] for v in xs]) for xs in list])\n    ex find_minimum_range([[4, 10, 15, 24, 26], [0, 9, 12, 20], [5, 18, 22, 30]]) == (20, 24)\n    ex find_minimum_range([[1, 2, 3]]) == (1, 1)\n    ex find_minimum_range([[1], [2], [3]]) == (1, 3)\n    k = list.len()\n    idx: list[int] = [0 for _ in range(k)]\n    best_lo = 0\n    best_hi = 0\n    best_span = -1\n    while True:\n        cur_lo = list[0][idx[0]]\n        cur_hi = list[0][idx[0]]\n        min_i = 0\n        for i in range(k):\n            v = list[i][idx[i]]\n            if v < cur_lo:\n                cur_lo = v\n                min_i = i\n            if v > cur_hi:\n                cur_hi = v\n        span = cur_hi - cur_lo\n        if best_span < 0 or span < best_span or (span == best_span and cur_lo < best_lo):\n            best_span = span\n            best_lo = cur_lo\n            best_hi = cur_hi\n        idx[min_i] += 1\n        if idx[min_i] >= list[min_i].len():\n            break\n    return (best_lo, best_hi)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

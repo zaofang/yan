@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 755,
+   "out": 43,
+   "reasoning": 0,
+   "out_bytes": 135
+  },
+  "body": {
+   "in": 838,
+   "out": 207,
+   "reasoning": 0,
+   "out_bytes": 630
+  }
+ },
+ "final": "import pytest\n\n\ndef last_two_digits(n: int) -> int:\n    \"\"\"Return the last two digits (0-99) of n! for n >= 0.\"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    if n >= 10:\n        return 0\n    result = 1\n    for i in range(2, n + 1):\n        result *= i\n    return result % 100\n\n\ndef test_last_two_digits() -> None:\n    assert last_two_digits(0) == 1\n    assert last_two_digits(1) == 1\n    assert last_two_digits(5) == 20\n    assert last_two_digits(9) == 80\n    assert last_two_digits(10) == 0\n    assert last_two_digits(25) == 0\n    with pytest.raises(ValueError):\n        last_two_digits(-1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 755,
+    "out": 43,
+    "reasoning": 0
+   },
+   "out_bytes": 135,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 838,
+    "out": 207,
+    "reasoning": 0
+   },
+   "out_bytes": 630,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/692",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef last_two_digits(n: int) -> int:\n    \"\"\"Return the last two digits (0-99) of n! for n >= 0.\"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    if n >= 10:\n        return 0\n    result = 1\n    for i in range(2, n + 1):\n        result *= i\n    return result % 100\n\n\ndef test_last_two_digits() -> None:\n    assert last_two_digits(0) == 1\n    assert last_two_digits(1) == 1\n    assert last_two_digits(5) == 20\n    assert last_two_digits(9) == 80\n    assert last_two_digits(10) == 0\n    assert last_two_digits(25) == 0\n    with pytest.raises(ValueError):\n        last_two_digits(-1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

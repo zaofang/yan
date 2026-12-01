@@ -1,0 +1,72 @@
+{
+ "status": "spec_failed",
+ "rounds_to_green": null,
+ "tokens": {
+  "spec": {
+   "in": 7087,
+   "out": 2470,
+   "reasoning": 0,
+   "out_bytes": 11049
+  },
+  "body": {
+   "in": 0,
+   "out": 0,
+   "reasoning": 0,
+   "out_bytes": 0
+  }
+ },
+ "final": null,
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 814,
+    "out": 669,
+    "reasoning": 0
+   },
+   "out_bytes": 2814,
+   "ok": false,
+   "report": "test_task.py:1: error: Missing closing quote in string literal  [syntax]\ntest_task.py:21: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:21: error: Expected `,`, found `:`  [syntax]\ntest_task.py:21: error: Expected a statement  [syntax]\ntest_task.py:23: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:23: error: Expected `,`, found name  [syntax]\ntest_task.py:23: error: Expected `,`, found `...`  [syntax]\ntest_task.py:23: error: Expected `,`, found int  [syntax]\ntest_task.py:23: error: Got unexpected token ?  [syntax]\ntest_task.py:23: error: Expected `,`, found `.`  [syntax]\ntest_task.py:23: error: Compound statements are not allowed on the same line as simple statements  [syntax]\ntest_task.py:23: error: Expected `,`, found `type`  [syntax]\ntest_task.py:23: error: Trailing comma not allowed  [syntax]\ntest_task.py:23: error: Expected `:`, found `class`  [syntax]\ntest_task.py:23: error: Expected `:`, found name  [syntax]\ntest_task.py:23: error: Expected an expression  [syntax]\ntest_task.py:29: error: Expected an expression  [syntax]\ntest_task.py:44: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:44: error: Expected an import name  [syntax]\ntest_task.py:44: error: Expected one or more symbol names after import  [syntax]\ntest_task.py:44: error: Expected `,`, found name  [syntax]\ntest_task.py:44: error: Expected `,`, found `match`  [syntax]\ntest_task.py:44: error: Expected `,`, found `not`  [syntax]\ntest_task.py:44: error: Got unexpected token ?  [syntax]\ntest_task.py:44: error: Expected `,`, found `.`  [syntax]\ntest_task.py:44: error: Expected `import`, found name  [syntax]\ntest_task.py:44: error: Expected `,`, found `and`  [syntax]\ntest_task.py:46: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:46: error: Got unexpected token ?  [syntax]\ntest_task.py:46: error: Expected an identifier  [syntax]\ntest_task.py:48: error: Compound statements are not allowed on the same line as simple statements  [syntax]\ntest_task.py:48: error: Expected `in`, found name  [syntax]\ntest_task.py:48: error: Expected `:`, found name  [syntax]\ntest_task.py:48: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:48: error: Got unexpected token ?  [syntax]\ntest_task.py:48: error: Missing closing quote in string literal  [syntax]\ntest_task.py:50: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:50: error: Got unexpected token ?  [syntax]\ntest_task.py:50: error: Expected an import name  [syntax]\ntest_task.py:50: error: Expected one or more symbol names after import  [syntax]\ntest_task.py:50: error: Expected an identifier  [syntax]\ntest_task.py:52: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:52: error: Expected a statement  [syntax]\ntest_task.py:52: error: Expected `,`, found name  [syntax]\ntest_task.py:52: error: Expected `,`, found int  [syntax]\ntest_task.py:52: error: Expected an identifier  [syntax]\ntest_task.py:54: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:54: error: Invalid assignment target  [syntax]\ntest_task.py:54: error: Expected `,`, found `...`  [syntax]\ntest_task.py:54: error: Expected an identifier  [syntax]\ntest_task.py:56: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:56: error: Expected an identifier  [syntax]\nFound 52 errors in 1 file (errors prevented further checking)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 2514,
+    "out": 1107,
+    "reasoning": 0
+   },
+   "out_bytes": 5151,
+   "ok": false,
+   "report": "test_task.py:2: error: Name \"Mul\" is not defined  [name-defined]\ntest_task.py:2: error: Name \"Add\" is not defined  [name-defined]\ntest_task.py:2: error: Name \"Num\" is not defined  [name-defined]\ntest_task.py:3: error: Name \"eval_expr\" is not defined  [name-defined]\nFound 4 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 2,
+   "usage": {
+    "in": 3759,
+    "out": 694,
+    "reasoning": 0
+   },
+   "out_bytes": 3084,
+   "ok": false,
+   "report": "test_task.py:1: error: Name \"dataclass\" is not defined  [name-defined]\nFound 1 error in 1 file (checked 1 source file)"
+  }
+ ],
+ "schema": 1,
+ "task": "hard/expr_eval",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "sums",
+ "first_draft": null,
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": null,
+ "hidden_final": null
+}

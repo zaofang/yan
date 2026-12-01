@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1578,
+   "out": 796,
+   "reasoning": 683,
+   "out_bytes": 261
+  },
+  "body": {
+   "in": 1739,
+   "out": 462,
+   "reasoning": 309,
+   "out_bytes": 368
+  }
+ },
+ "final": "type Expr = Num(v: int) | Add(l: Expr, r: Expr) | Mul(l: Expr, r: Expr)\n\neval_expr(e: Expr) -> int =\n  ex eval_expr(Num(v: 7)) == 7\n  ex eval_expr(Add(l: Num(v: 1), r: Num(v: 2))) == 3\n  ex eval_expr(Mul(l: Num(v: 2), r: Num(v: 3))) == 6\n  match e\n    Num(v:) -> v\n    Add(l:, r:) -> eval_expr(l) + eval_expr(r)\n    Mul(l:, r:) -> eval_expr(l) * eval_expr(r)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1578,
+    "out": 796,
+    "reasoning": 683
+   },
+   "out_bytes": 261,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1739,
+    "out": 462,
+    "reasoning": 309
+   },
+   "out_bytes": 368,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/expr_eval",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "sums",
+ "first_draft": "type Expr = Num(v: int) | Add(l: Expr, r: Expr) | Mul(l: Expr, r: Expr)\n\neval_expr(e: Expr) -> int =\n  ex eval_expr(Num(v: 7)) == 7\n  ex eval_expr(Add(l: Num(v: 1), r: Num(v: 2))) == 3\n  ex eval_expr(Mul(l: Num(v: 2), r: Num(v: 3))) == 6\n  match e\n    Num(v:) -> v\n    Add(l:, r:) -> eval_expr(l) + eval_expr(r)\n    Mul(l:, r:) -> eval_expr(l) * eval_expr(r)\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

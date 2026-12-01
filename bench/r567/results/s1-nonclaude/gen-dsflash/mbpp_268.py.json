@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 749,
+   "out": 242,
+   "reasoning": 0,
+   "out_bytes": 733
+  },
+  "body": {
+   "in": 1031,
+   "out": 274,
+   "reasoning": 0,
+   "out_bytes": 827
+  }
+ },
+ "final": "import pytest\n\n\ndef find_star_num(n: int) -> int:\n    \"\"\"Return the n'th star number (1-indexed), where the n'th star number is 6*n*(n-1) + 1.\"\"\"\n    if n < 1:\n        raise ValueError(\"n must be a positive integer\")\n    return 6 * n * (n - 1) + 1\n\n\ndef test_find_star_num_first() -> None:\n    assert find_star_num(1) == 1\n\n\ndef test_find_star_num_second() -> None:\n    assert find_star_num(2) == 13\n\n\ndef test_find_star_num_third() -> None:\n    assert find_star_num(3) == 37\n\n\ndef test_find_star_num_fourth() -> None:\n    assert find_star_num(4) == 73\n\n\ndef test_find_star_num_fifth() -> None:\n    assert find_star_num(5) == 121\n\n\ndef test_find_star_num_larger() -> None:\n    assert find_star_num(10) == 541\n\n\ndef test_find_star_num_invalid() -> None:\n    with pytest.raises(ValueError):\n        find_star_num(0)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 749,
+    "out": 242,
+    "reasoning": 0
+   },
+   "out_bytes": 733,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1031,
+    "out": 274,
+    "reasoning": 0
+   },
+   "out_bytes": 827,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/268",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef find_star_num(n: int) -> int:\n    \"\"\"Return the n'th star number (1-indexed), where the n'th star number is 6*n*(n-1) + 1.\"\"\"\n    if n < 1:\n        raise ValueError(\"n must be a positive integer\")\n    return 6 * n * (n - 1) + 1\n\n\ndef test_find_star_num_first() -> None:\n    assert find_star_num(1) == 1\n\n\ndef test_find_star_num_second() -> None:\n    assert find_star_num(2) == 13\n\n\ndef test_find_star_num_third() -> None:\n    assert find_star_num(3) == 37\n\n\ndef test_find_star_num_fourth() -> None:\n    assert find_star_num(4) == 73\n\n\ndef test_find_star_num_fifth() -> None:\n    assert find_star_num(5) == 121\n\n\ndef test_find_star_num_larger() -> None:\n    assert find_star_num(10) == 541\n\n\ndef test_find_star_num_invalid() -> None:\n    with pytest.raises(ValueError):\n        find_star_num(0)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

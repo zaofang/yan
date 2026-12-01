@@ -1,0 +1,96 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 1608,
+   "out": 480,
+   "reasoning": 0,
+   "out_bytes": 1189
+  },
+  "body": {
+   "in": 9306,
+   "out": 2263,
+   "reasoning": 0,
+   "out_bytes": 5909
+  }
+ },
+ "final": "-- Integer square root: the largest r with r*r <= n.\n--\n-- The postcondition pins the result exactly: out is a non-negative int whose\n-- square fits under n, while the next square strictly exceeds n. Those two\n-- inequalities determine a unique value, so no other result can satisfy them.\n--\n-- `out + 1` is safe in checked 64-bit arithmetic: out <= 3037000499 for any\n-- int n, so neither `out + 1` nor `(out + 1) * (out + 1)` can overflow.\n\nisqrt(n: int) -> int =\n  pre n >= 0\n  post out >= 0\n  post out * out <= n\n  post (out + 1) * (out + 1) > n\n  ex isqrt(0) == 0\n  ex isqrt(1) == 1\n  ex isqrt(15) == 3\n  ex isqrt(16) == 4\n  ex isqrt(99) == 9\n  -- Binary search on the answer, keeping the bracket lo * lo <= n < hi * hi.\n  -- lo starts at 0 (0 <= n by the precondition) and hi at 3037000500, whose\n  -- square is above every non-negative int, so the bracket holds from the\n  -- start and hi * hi never overflows checked 64-bit arithmetic.\n  var lo = 0\n  var hi = 3037000500\n  -- Each round strictly shrinks hi - lo, so this terminates.\n  while hi - lo > 1\n    let mid = lo + (hi - lo) // 2\n    -- lo < mid < hi <= 3037000500, so mid * mid stays inside int.\n    if mid * mid <= n\n      lo = mid\n    else\n      hi = mid\n  -- hi == lo + 1 now, so lo * lo <= n < (lo + 1) * (lo + 1): lo is the answer.\n  lo\n\ntest_isqrt_small() =\n  assert isqrt(0) == 0\n  assert isqrt(1) == 1\n  assert isqrt(2) == 1\n  assert isqrt(3) == 1\n  assert isqrt(4) == 2\n  assert isqrt(8) == 2\n  assert isqrt(9) == 3\n\ntest_isqrt_pins_result() =\n  -- just below and just above a perfect square\n  assert isqrt(100) == 10\n  assert isqrt(101) == 10\n  assert isqrt(99) == 9\n  assert isqrt(1000000) == 1000\n  assert isqrt(999999) == 999\n\ntest_isqrt_squares() =\n  for k in range(0, 200)\n    let s = k * k\n    assert isqrt(s) == k\n    -- s + 1 is only still under the next square once 2 * k + 1 > 1,\n    -- i.e. for k >= 1; isqrt(1) is 1, not 0.\n    if k > 0\n      assert isqrt(s + 1) == k\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1608,
+    "out": 480,
+    "reasoning": 0
+   },
+   "out_bytes": 1189,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2145,
+    "out": 699,
+    "reasoning": 0
+   },
+   "out_bytes": 1848,
+   "ok": false,
+   "report": "FAIL task.test_isqrt_small (proposed) failed: assert failed at task.yn:14: `post (out + 1) * (out + 1) > n`; left is 4, right is 4 | repro: yan test --only task.test_isqrt_small\nFAIL task.test_isqrt_pins_result (proposed) failed: assert failed at task.yn:14: `post (out + 1) * (out + 1) > n`; left is 36, right is 100 | repro: yan test --only task.test_isqrt_pins_result\nFAIL task.test_isqrt_squares (proposed) failed: assert failed at task.yn:59: `isqrt(s + 1) == k`; left is 1, right is 0 | repro: yan test --only task.test_isqrt_squares\n0 of 3 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 3070,
+    "out": 788,
+    "reasoning": 0
+   },
+   "out_bytes": 2096,
+   "ok": false,
+   "report": "FAIL task.test_isqrt_small (proposed) failed: assert failed at task.yn:14: `post (out + 1) * (out + 1) > n`; left is 4, right is 4 | repro: yan test --only task.test_isqrt_small\nFAIL task.test_isqrt_pins_result (proposed) failed: assert failed at task.yn:14: `post (out + 1) * (out + 1) > n`; left is 36, right is 100 | repro: yan test --only task.test_isqrt_pins_result\nFAIL task.test_isqrt_squares (proposed) failed: assert failed at task.yn:14: `post (out + 1) * (out + 1) > n`; left is 4, right is 4 | repro: yan test --only task.test_isqrt_squares\n0 of 3 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 4091,
+    "out": 776,
+    "reasoning": 0
+   },
+   "out_bytes": 1965,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "-- Integer square root: the largest r with r*r <= n.\n--\n-- The postcondition pins the result exactly: out is a non-negative int whose\n-- square fits under n, while the next square strictly exceeds n. Those two\n-- inequalities determine a unique value, so no other result can satisfy them.\n--\n-- `out + 1` is safe in checked 64-bit arithmetic: out <= 3037000499 for any\n-- int n, so neither `out + 1` nor `(out + 1) * (out + 1)` can overflow.\n\nisqrt(n: int) -> int =\n  pre n >= 0\n  post out >= 0\n  post out * out <= n\n  post (out + 1) * (out + 1) > n\n  ex isqrt(0) == 0\n  ex isqrt(1) == 1\n  ex isqrt(15) == 3\n  ex isqrt(16) == 4\n  ex isqrt(99) == 9\n  -- Bit-by-bit digit construction: `res` holds the prefix of the answer built\n  -- so far and `bit` is the place value being decided, a power of four.\n  -- Invariant: res * res <= n, res is a multiple of bit, and\n  -- n < (res + bit) * (res + bit). Halving bit each round keeps it exact.\n  var res = 0\n  var bit = 1\n  -- Grow bit to the largest power of four that fits under n. The guard\n  -- `bit <= n // 4` means bit * 4 <= n, so the shift never overflows.\n  while bit <= n // 4\n    bit *= 4\n  while bit > 0\n    -- res + bit <= 3037000500 here, so this square cannot overflow either.\n    let cand = res + bit\n    if cand * cand <= n\n      res = cand\n    bit //= 4\n  res\n\ntest_isqrt_small() =\n  assert isqrt(0) == 0\n  assert isqrt(1) == 1\n  assert isqrt(2) == 1\n  assert isqrt(3) == 1\n  assert isqrt(4) == 2\n  assert isqrt(8) == 2\n  assert isqrt(9) == 3\n\ntest_isqrt_pins_result() =\n  -- just below and just above a perfect square\n  assert isqrt(100) == 10\n  assert isqrt(101) == 10\n  assert isqrt(99) == 9\n  assert isqrt(1000000) == 1000\n  assert isqrt(999999) == 999\n\ntest_isqrt_squares() =\n  for k in range(0, 200)\n    let s = k * k\n    assert isqrt(s) == k\n    assert isqrt(s + 1) == k\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 3,
+  "total": 4,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 783,
+   "out": 377,
+   "reasoning": 0,
+   "out_bytes": 1106
+  },
+  "body": {
+   "in": 1208,
+   "out": 412,
+   "reasoning": 0,
+   "out_bytes": 1177
+  }
+ },
+ "final": "def tetrahedral_number(n: int) -> float:\n    \"\"\"Return the nth tetrahedral number as a float.\n\n    The nth tetrahedral number is the sum of the first n triangular numbers,\n    given by n * (n + 1) * (n + 2) / 6.  For n <= 0 the result is 0.0.\n    \"\"\"\n    if n <= 0:\n        return 0.0\n    return float(n * (n + 1) * (n + 2) // 6)\n\n\ndef test_first_values() -> None:\n    assert tetrahedral_number(1) == 1.0\n    assert tetrahedral_number(2) == 4.0\n    assert tetrahedral_number(3) == 10.0\n    assert tetrahedral_number(4) == 20.0\n    assert tetrahedral_number(5) == 35.0\n\n\ndef test_larger_values() -> None:\n    assert tetrahedral_number(6) == 56.0\n    assert tetrahedral_number(7) == 84.0\n    assert tetrahedral_number(10) == 220.0\n\n\ndef test_zero_and_negative() -> None:\n    assert tetrahedral_number(0) == 0.0\n    assert tetrahedral_number(-3) == 0.0\n\n\ndef test_returns_float() -> None:\n    result = tetrahedral_number(3)\n    assert isinstance(result, float)\n\n\ndef test_matches_sum_of_triangular_numbers() -> None:\n    triangular = [k * (k + 1) // 2 for k in range(1, 9)]\n    for n in range(1, 9):\n        assert tetrahedral_number(n) == float(sum(triangular[:n]))\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 783,
+    "out": 377,
+    "reasoning": 0
+   },
+   "out_bytes": 1106,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1208,
+    "out": 412,
+    "reasoning": 0
+   },
+   "out_bytes": 1177,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/80",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def tetrahedral_number(n: int) -> float:\n    \"\"\"Return the nth tetrahedral number as a float.\n\n    The nth tetrahedral number is the sum of the first n triangular numbers,\n    given by n * (n + 1) * (n + 2) / 6.  For n <= 0 the result is 0.0.\n    \"\"\"\n    if n <= 0:\n        return 0.0\n    return float(n * (n + 1) * (n + 2) // 6)\n\n\ndef test_first_values() -> None:\n    assert tetrahedral_number(1) == 1.0\n    assert tetrahedral_number(2) == 4.0\n    assert tetrahedral_number(3) == 10.0\n    assert tetrahedral_number(4) == 20.0\n    assert tetrahedral_number(5) == 35.0\n\n\ndef test_larger_values() -> None:\n    assert tetrahedral_number(6) == 56.0\n    assert tetrahedral_number(7) == 84.0\n    assert tetrahedral_number(10) == 220.0\n\n\ndef test_zero_and_negative() -> None:\n    assert tetrahedral_number(0) == 0.0\n    assert tetrahedral_number(-3) == 0.0\n\n\ndef test_returns_float() -> None:\n    result = tetrahedral_number(3)\n    assert isinstance(result, float)\n\n\ndef test_matches_sum_of_triangular_numbers() -> None:\n    triangular = [k * (k + 1) // 2 for k in range(1, 9)]\n    for n in range(1, 9):\n        assert tetrahedral_number(n) == float(sum(triangular[:n]))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

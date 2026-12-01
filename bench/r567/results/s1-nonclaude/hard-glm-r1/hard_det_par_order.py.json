@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 773,
+   "out": 9670,
+   "reasoning": 9241,
+   "out_bytes": 1425
+  },
+  "body": {
+   "in": 1241,
+   "out": 1355,
+   "reasoning": 851,
+   "out_bytes": 1757
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef parity(x: int) -> int:\n    \"\"\"Parity of x: 1 if x is odd, 0 if x is even (also for negative x).\"\"\"\n    return x % 2\n\n\ndef parities(xs: list[int], *, workers: int | None = None) -> list[int]:\n    \"\"\"Parity (0 or 1) of each element of xs, computed in a thread pool.\n\n    Args:\n        xs: Input values; may be empty.\n        workers: Number of worker threads (>= 1), or None to use the\n            ThreadPoolExecutor default.\n\n    Returns:\n        One 0/1 value per input element, in input order. The output\n        order is identical for every worker count and never depends on\n        the order in which individual tasks complete.\n    \"\"\"\n    # Executor.map submits one task per element but yields results in\n    # input order (it waits on each future in sequence), so the output\n    # order is fixed by the input order alone, never by scheduling or\n    # worker count.\n    with ThreadPoolExecutor(max_workers=workers) as pool:\n        return list(pool.map(parity, xs))\n\n\ndef test_parity() -> None:\n    assert parity(0) == 0\n    assert parity(1) == 1\n    assert parity(6) == 0\n    assert parity(-3) == 1\n    assert parity(-8) == 0\n\n\ndef test_parities_empty() -> None:\n    assert parities([]) == []\n\n\ndef test_parities_in_input_order() -> None:\n    assert parities([3, -4, 0, 7, 7, 12, -1]) == [1, 0, 0, 1, 1, 0, 1]\n\n\ndef test_parities_matches_parity_per_element() -> None:\n    xs = [31 * x - 17 for x in range(200)]\n    assert parities(xs) == [parity(x) for x in xs]\n\n\ndef test_parities_independent_of_worker_count() -> None:\n    xs = list(range(-2_000, 2_000))\n    expected = [x % 2 for x in xs]\n    for workers in (1, 2, 5, 16):\n        assert parities(xs, workers=workers) == expected\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 773,
+    "out": 9670,
+    "reasoning": 9241
+   },
+   "out_bytes": 1425,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1241,
+    "out": 1355,
+    "reasoning": 851
+   },
+   "out_bytes": 1757,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_order",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef parity(x: int) -> int:\n    \"\"\"Parity of x: 1 if x is odd, 0 if x is even (also for negative x).\"\"\"\n    return x % 2\n\n\ndef parities(xs: list[int], *, workers: int | None = None) -> list[int]:\n    \"\"\"Parity (0 or 1) of each element of xs, computed in a thread pool.\n\n    Args:\n        xs: Input values; may be empty.\n        workers: Number of worker threads (>= 1), or None to use the\n            ThreadPoolExecutor default.\n\n    Returns:\n        One 0/1 value per input element, in input order. The output\n        order is identical for every worker count and never depends on\n        the order in which individual tasks complete.\n    \"\"\"\n    # Executor.map submits one task per element but yields results in\n    # input order (it waits on each future in sequence), so the output\n    # order is fixed by the input order alone, never by scheduling or\n    # worker count.\n    with ThreadPoolExecutor(max_workers=workers) as pool:\n        return list(pool.map(parity, xs))\n\n\ndef test_parity() -> None:\n    assert parity(0) == 0\n    assert parity(1) == 1\n    assert parity(6) == 0\n    assert parity(-3) == 1\n    assert parity(-8) == 0\n\n\ndef test_parities_empty() -> None:\n    assert parities([]) == []\n\n\ndef test_parities_in_input_order() -> None:\n    assert parities([3, -4, 0, 7, 7, 12, -1]) == [1, 0, 0, 1, 1, 0, 1]\n\n\ndef test_parities_matches_parity_per_element() -> None:\n    xs = [31 * x - 17 for x in range(200)]\n    assert parities(xs) == [parity(x) for x in xs]\n\n\ndef test_parities_independent_of_worker_count() -> None:\n    xs = list(range(-2_000, 2_000))\n    expected = [x % 2 for x in xs]\n    for workers in (1, 2, 5, 16):\n        assert parities(xs, workers=workers) == expected\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

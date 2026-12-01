@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 764,
+   "out": 264,
+   "reasoning": 0,
+   "out_bytes": 752
+  },
+  "body": {
+   "in": 1068,
+   "out": 313,
+   "reasoning": 0,
+   "out_bytes": 938
+  }
+ },
+ "final": "def sum_three_smallest_nums(lst: list[int]) -> int:\n    \"\"\"Sum of the three lowest positive numbers in lst.\n\n    Non-positive values are ignored. Raises ValueError if fewer than\n    three positive numbers are present.\n    \"\"\"\n    positives = sorted(x for x in lst if x > 0)\n    if len(positives) < 3:\n        raise ValueError(\"need at least three positive numbers\")\n    return positives[0] + positives[1] + positives[2]\n\n\ndef test_sum_three_smallest_nums() -> None:\n    assert sum_three_smallest_nums([1, 2, 3, 4]) == 6\n    assert sum_three_smallest_nums([10, 5, 1, 2, 3]) == 6\n    assert sum_three_smallest_nums([-1, 0, 4, 2, 8, 1]) == 7\n    assert sum_three_smallest_nums([5, 5, 5, 5]) == 15\n\n\ndef test_sum_three_smallest_nums_too_few() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        sum_three_smallest_nums([1, 2])\n    with pytest.raises(ValueError):\n        sum_three_smallest_nums([-1, -2, -3])\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 764,
+    "out": 264,
+    "reasoning": 0
+   },
+   "out_bytes": 752,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1068,
+    "out": 313,
+    "reasoning": 0
+   },
+   "out_bytes": 938,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/340",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sum_three_smallest_nums(lst: list[int]) -> int:\n    \"\"\"Sum of the three lowest positive numbers in lst.\n\n    Non-positive values are ignored. Raises ValueError if fewer than\n    three positive numbers are present.\n    \"\"\"\n    positives = sorted(x for x in lst if x > 0)\n    if len(positives) < 3:\n        raise ValueError(\"need at least three positive numbers\")\n    return positives[0] + positives[1] + positives[2]\n\n\ndef test_sum_three_smallest_nums() -> None:\n    assert sum_three_smallest_nums([1, 2, 3, 4]) == 6\n    assert sum_three_smallest_nums([10, 5, 1, 2, 3]) == 6\n    assert sum_three_smallest_nums([-1, 0, 4, 2, 8, 1]) == 7\n    assert sum_three_smallest_nums([5, 5, 5, 5]) == 15\n\n\ndef test_sum_three_smallest_nums_too_few() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        sum_three_smallest_nums([1, 2])\n    with pytest.raises(ValueError):\n        sum_three_smallest_nums([-1, -2, -3])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

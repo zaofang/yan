@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1696,
+   "out": 177,
+   "reasoning": 0,
+   "out_bytes": 668
+  },
+  "body": {
+   "in": 1930,
+   "out": 227,
+   "reasoning": 0,
+   "out_bytes": 805
+  }
+ },
+ "final": "-- Phase 1: declarations and signatures only.\n\n-- Count the names that resolve to a readable file inside \"notes\".\n-- Untrusted names are never filtered by hand: fs.sub(\"notes\") confines\n-- every read, so \"..\", absolute paths and escaping symlinks all fail\n-- and simply count as unreadable.\ncount_readable(names: List[str]) -> int uses fs =\n  post out >= 0\n  post out <= names.len()\n  ex count_readable([]) == 0\n  var n = 0\n  with fs = fs.sub(\"notes\")\n    for name in names\n      let text = read_note(name)\n      if text != \"\"\n        n += 1\n  n\n\n-- Read one name inside the already-confined capability.\n-- A missing or unreadable file gives \"\".\nread_note(name: str) -> str uses fs =\n  post out.char_count() >= 0\n  ex read_note(\"definitely-missing-file.txt\") == \"\"\n  return fs.read(name) else \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1696,
+    "out": 177,
+    "reasoning": 0
+   },
+   "out_bytes": 668,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1930,
+    "out": 227,
+    "reasoning": 0
+   },
+   "out_bytes": 805,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_count_readable",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Phase 1: declarations and signatures only.\n\n-- Count the names that resolve to a readable file inside \"notes\".\n-- Untrusted names are never filtered by hand: fs.sub(\"notes\") confines\n-- every read, so \"..\", absolute paths and escaping symlinks all fail\n-- and simply count as unreadable.\ncount_readable(names: List[str]) -> int uses fs =\n  post out >= 0\n  post out <= names.len()\n  ex count_readable([]) == 0\n  var n = 0\n  with fs = fs.sub(\"notes\")\n    for name in names\n      let text = read_note(name)\n      if text != \"\"\n        n += 1\n  n\n\n-- Read one name inside the already-confined capability.\n-- A missing or unreadable file gives \"\".\nread_note(name: str) -> str uses fs =\n  post out.char_count() >= 0\n  ex read_note(\"definitely-missing-file.txt\") == \"\"\n  return fs.read(name) else \"\"\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

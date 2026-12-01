@@ -1,0 +1,85 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 3300,
+   "out": 21239,
+   "reasoning": 21007,
+   "out_bytes": 668
+  },
+  "body": {
+   "in": 1897,
+   "out": 1090,
+   "reasoning": 965,
+   "out_bytes": 365
+  }
+ },
+ "final": "-- add_name: append a copy of s to the caller's list, edited in place.\n\nadd_name(var dst: List[str], s: str) =\n  post dst.len() >= 1\n  ex grows_by_one([], \"ada\")\n  ex grows_by_one([\"bob\"], \"eve\")\n  dst.append(copy s)\n\ngrows_by_one(seed: List[str], s: str) -> bool =\n  var xs: List[str] = copy seed\n  let n = xs.len()\n  add_name(&xs, s)\n  xs.len() == n + 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1573,
+    "out": 6986,
+    "reasoning": 6876
+   },
+   "out_bytes": 310,
+   "ok": false,
+   "report": "E100 task.yn:4:5 `end of line` unexpected token; expected an expression",
+   "codes": [
+    "E100"
+   ]
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1727,
+    "out": 14253,
+    "reasoning": 14131
+   },
+   "out_bytes": 358,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1897,
+    "out": 1090,
+    "reasoning": 965
+   },
+   "out_bytes": 365,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/append_copy",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "-- add_name: append a copy of s to the caller's list, edited in place.\n\nadd_name(var dst: List[str], s: str) =\n  post dst.len() >= 1\n  ex grows_by_one([], \"ada\")\n  ex grows_by_one([\"bob\"], \"eve\")\n  dst.append(copy s)\n\ngrows_by_one(seed: List[str], s: str) -> bool =\n  var xs: List[str] = copy seed\n  let n = xs.len()\n  add_name(&xs, s)\n  xs.len() == n + 1\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 744,
+   "out": 10968,
+   "reasoning": 10441,
+   "out_bytes": 1549
+  },
+  "body": {
+   "in": 1310,
+   "out": 1787,
+   "reasoning": 1164,
+   "out_bytes": 1928
+  }
+ },
+ "final": "import pytest\n\n\ndef find_min(arr: list[int], low: int, high: int) -> int:\n    \"\"\"Return the minimum element of a sorted, rotated array.\n\n    ``arr`` holds distinct integers forming an ascending sequence that has\n    been cyclically rotated by some amount. ``low`` and ``high`` are the\n    inclusive index bounds of the range to search; typical callers pass\n    ``0`` and ``len(arr) - 1``. Any contiguous subrange of such an array is\n    itself sorted or sorted-and-rotated, so subranges work as well.\n\n    Raises:\n        ValueError: if the search range is empty (``low > high``).\n\n    Runs in O(log(high - low + 1)) time using binary search.\n    \"\"\"\n    if low > high:\n        raise ValueError(\"empty search range\")\n    while low < high:\n        mid = (low + high) // 2\n        if arr[mid] > arr[high]:\n            # Rotation point (and minimum) lies strictly right of mid.\n            low = mid + 1\n        else:\n            # arr[mid..high] is sorted, so the minimum is at mid or left of it.\n            high = mid\n    return arr[low]\n\n\n@pytest.mark.parametrize(\n    (\"arr\", \"expected\"),\n    [\n        ([1, 2, 3, 4, 5], 1),  # not rotated\n        ([4, 5, 6, 7, 0, 1, 2], 0),  # rotation point in the middle\n        ([3, 4, 5, 1, 2], 1),\n        ([2, 3, 4, 5, 6, 7, 8, 1], 1),  # minimum at the last index\n        ([5, 1, 2, 3, 4], 1),  # rotated by one\n        ([2, 1], 1),\n        ([1, 2], 1),\n        ([10], 10),  # single element\n        ([-3, -1, -5], -5),  # negative values\n    ],\n)\ndef test_find_min_full_range(arr: list[int], expected: int) -> None:\n    assert find_min(arr, 0, len(arr) - 1) == expected\n\n\ndef test_find_min_subrange() -> None:\n    arr = [4, 5, 6, 7, 0, 1, 2]\n    assert find_min(arr, 0, 3) == 4\n    assert find_min(arr, 4, 6) == 0\n    assert find_min(arr, 2, 6) == 0\n\n\ndef test_find_min_empty_range_raises() -> None:\n    with pytest.raises(ValueError):\n        find_min([1, 2, 3], 2, 1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 744,
+    "out": 10968,
+    "reasoning": 10441
+   },
+   "out_bytes": 1549,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1310,
+    "out": 1787,
+    "reasoning": 1164
+   },
+   "out_bytes": 1928,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/225",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef find_min(arr: list[int], low: int, high: int) -> int:\n    \"\"\"Return the minimum element of a sorted, rotated array.\n\n    ``arr`` holds distinct integers forming an ascending sequence that has\n    been cyclically rotated by some amount. ``low`` and ``high`` are the\n    inclusive index bounds of the range to search; typical callers pass\n    ``0`` and ``len(arr) - 1``. Any contiguous subrange of such an array is\n    itself sorted or sorted-and-rotated, so subranges work as well.\n\n    Raises:\n        ValueError: if the search range is empty (``low > high``).\n\n    Runs in O(log(high - low + 1)) time using binary search.\n    \"\"\"\n    if low > high:\n        raise ValueError(\"empty search range\")\n    while low < high:\n        mid = (low + high) // 2\n        if arr[mid] > arr[high]:\n            # Rotation point (and minimum) lies strictly right of mid.\n            low = mid + 1\n        else:\n            # arr[mid..high] is sorted, so the minimum is at mid or left of it.\n            high = mid\n    return arr[low]\n\n\n@pytest.mark.parametrize(\n    (\"arr\", \"expected\"),\n    [\n        ([1, 2, 3, 4, 5], 1),  # not rotated\n        ([4, 5, 6, 7, 0, 1, 2], 0),  # rotation point in the middle\n        ([3, 4, 5, 1, 2], 1),\n        ([2, 3, 4, 5, 6, 7, 8, 1], 1),  # minimum at the last index\n        ([5, 1, 2, 3, 4], 1),  # rotated by one\n        ([2, 1], 1),\n        ([1, 2], 1),\n        ([10], 10),  # single element\n        ([-3, -1, -5], -5),  # negative values\n    ],\n)\ndef test_find_min_full_range(arr: list[int], expected: int) -> None:\n    assert find_min(arr, 0, len(arr) - 1) == expected\n\n\ndef test_find_min_subrange() -> None:\n    arr = [4, 5, 6, 7, 0, 1, 2]\n    assert find_min(arr, 0, 3) == 4\n    assert find_min(arr, 4, 6) == 0\n    assert find_min(arr, 2, 6) == 0\n\n\ndef test_find_min_empty_range_raises() -> None:\n    with pytest.raises(ValueError):\n        find_min([1, 2, 3], 2, 1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

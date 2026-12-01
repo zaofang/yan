@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 782,
+   "out": 275,
+   "reasoning": 0,
+   "out_bytes": 740
+  },
+  "body": {
+   "in": 1105,
+   "out": 286,
+   "reasoning": 0,
+   "out_bytes": 761
+  }
+ },
+ "final": "def is_num_decagonal(n: int) -> int:\n    \"\"\"Return the nth decagonal number, given by 4*n*n - 3*n.\"\"\"\n    return 4 * n * n - 3 * n\n\n\ndef test_is_num_decagonal_first() -> None:\n    assert is_num_decagonal(1) == 1\n\n\ndef test_is_num_decagonal_small() -> None:\n    assert is_num_decagonal(2) == 10\n    assert is_num_decagonal(3) == 27\n    assert is_num_decagonal(4) == 52\n\n\ndef test_is_num_decagonal_larger() -> None:\n    assert is_num_decagonal(10) == 370\n    assert is_num_decagonal(20) == 1540\n\n\ndef test_is_num_decagonal_zero() -> None:\n    assert is_num_decagonal(0) == 0\n\n\ndef test_is_num_decagonal_sequence() -> None:\n    expected = [1, 10, 27, 52, 85, 126, 175, 232, 297, 370]\n    assert [is_num_decagonal(i) for i in range(1, 11)] == expected\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 782,
+    "out": 275,
+    "reasoning": 0
+   },
+   "out_bytes": 740,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1105,
+    "out": 286,
+    "reasoning": 0
+   },
+   "out_bytes": 761,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/279",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_num_decagonal(n: int) -> int:\n    \"\"\"Return the nth decagonal number, given by 4*n*n - 3*n.\"\"\"\n    return 4 * n * n - 3 * n\n\n\ndef test_is_num_decagonal_first() -> None:\n    assert is_num_decagonal(1) == 1\n\n\ndef test_is_num_decagonal_small() -> None:\n    assert is_num_decagonal(2) == 10\n    assert is_num_decagonal(3) == 27\n    assert is_num_decagonal(4) == 52\n\n\ndef test_is_num_decagonal_larger() -> None:\n    assert is_num_decagonal(10) == 370\n    assert is_num_decagonal(20) == 1540\n\n\ndef test_is_num_decagonal_zero() -> None:\n    assert is_num_decagonal(0) == 0\n\n\ndef test_is_num_decagonal_sequence() -> None:\n    expected = [1, 10, 27, 52, 85, 126, 175, 232, 297, 370]\n    assert [is_num_decagonal(i) for i in range(1, 11)] == expected\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 736,
+   "out": 869,
+   "reasoning": 654,
+   "out_bytes": 701
+  },
+  "body": {
+   "in": 990,
+   "out": 1054,
+   "reasoning": 760,
+   "out_bytes": 947
+  }
+ },
+ "final": "def count_set_bits(n: int) -> int:\n    \"\"\"Total number of set bits in the binary representations of 1..n inclusive.\n\n    Returns 0 when n < 1.\n    \"\"\"\n    if n < 1:\n        return 0\n    total = 0\n    for i in range(n.bit_length()):\n        cycle = 1 << (i + 1)\n        half = 1 << i\n        full_cycles, rem = divmod(n + 1, cycle)\n        total += full_cycles * half + max(0, rem - half)\n    return total\n\n\ndef test_count_set_bits_small() -> None:\n    assert count_set_bits(0) == 0\n    assert count_set_bits(1) == 1\n    assert count_set_bits(2) == 2\n    assert count_set_bits(3) == 4\n    assert count_set_bits(4) == 5\n    assert count_set_bits(7) == 12\n    assert count_set_bits(8) == 13\n\n\ndef test_count_set_bits_negative() -> None:\n    assert count_set_bits(-5) == 0\n\n\ndef test_count_set_bits_matches_brute_force() -> None:\n    for n in range(0, 300):\n        assert count_set_bits(n) == sum(i.bit_count() for i in range(1, n + 1))\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 736,
+    "out": 869,
+    "reasoning": 654
+   },
+   "out_bytes": 701,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 990,
+    "out": 1054,
+    "reasoning": 760
+   },
+   "out_bytes": 947,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/707",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_set_bits(n: int) -> int:\n    \"\"\"Total number of set bits in the binary representations of 1..n inclusive.\n\n    Returns 0 when n < 1.\n    \"\"\"\n    if n < 1:\n        return 0\n    total = 0\n    for i in range(n.bit_length()):\n        cycle = 1 << (i + 1)\n        half = 1 << i\n        full_cycles, rem = divmod(n + 1, cycle)\n        total += full_cycles * half + max(0, rem - half)\n    return total\n\n\ndef test_count_set_bits_small() -> None:\n    assert count_set_bits(0) == 0\n    assert count_set_bits(1) == 1\n    assert count_set_bits(2) == 2\n    assert count_set_bits(3) == 4\n    assert count_set_bits(4) == 5\n    assert count_set_bits(7) == 12\n    assert count_set_bits(8) == 13\n\n\ndef test_count_set_bits_negative() -> None:\n    assert count_set_bits(-5) == 0\n\n\ndef test_count_set_bits_matches_brute_force() -> None:\n    for n in range(0, 300):\n        assert count_set_bits(n) == sum(i.bit_count() for i in range(1, n + 1))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

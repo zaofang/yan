@@ -1,0 +1,127 @@
+{
+ "final": "def get_max_occuring_char(str1: str) -> str:\n    \"\"\"Return the character that occurs most often in str1.\n\n    Ties are broken by first appearance in str1. Returns \"\" for an empty string.\n    \"\"\"\n    ex get_max_occuring_char(\"hello\") == \"l\"\n    ex get_max_occuring_char(\"aabb\") == \"a\"\n    ex get_max_occuring_char(\"\") == \"\"\n    ex get_max_occuring_char(\"xyz\") == \"x\"\n    counts: dict[str, int] = {}\n    order: list[str] = []\n    for c in str1.chars():\n        ch = c.to_str()\n        if ch not in counts:\n            counts[ch] = 0\n            order.append(ch.copy())\n        counts[ch] = (counts.get(ch) else 0) + 1\n    best = \"\"\n    best_n = 0\n    for ch in order:\n        n = counts.get(ch) else 0\n        if n > best_n:\n            best_n = n\n            best = ch.copy()\n    return best\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1864,
+    "out": 115,
+    "reasoning": 0
+   },
+   "out_bytes": 384
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpcrjv6_ri/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpcrjv6_ri/work/task.yag:13:12 get_max_occuring_char: `ch not` expected `str`, found `char`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2048,
+    "out": 233,
+    "reasoning": 0
+   },
+   "out_bytes": 778
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2377,
+    "out": 240,
+    "reasoning": 0
+   },
+   "out_bytes": 801
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/480",
+ "tokens": {
+  "body": {
+   "in": 4425,
+   "out": 473,
+   "reasoning": 0,
+   "out_bytes": 1579
+  },
+  "spec": {
+   "in": 1864,
+   "out": 115,
+   "reasoning": 0,
+   "out_bytes": 384
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpcrjv6_ri/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpcrjv6_ri/work/task.yag:13:12 get_max_occuring_char: `ch not` expected `str`, found `char`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_max_occuring_char(str1: str) -> str:\n    \"\"\"Return the character that occurs most often in str1.\n\n    Ties are broken by first appearance in str1. Returns \"\" for an empty string.\n    \"\"\"\n    ex get_max_occuring_char(\"hello\") == \"l\"\n    ex get_max_occuring_char(\"aabb\") == \"a\"\n    ex get_max_occuring_char(\"\") == \"\"\n    ex get_max_occuring_char(\"xyz\") == \"x\"\n    counts: dict[str, int] = {}\n    order: list[str] = []\n    for ch in str1.chars():\n        if ch not in counts:\n            counts[ch] = 0\n            order.append(ch.copy())\n        counts[ch] = (counts.get(ch) else 0) + 1\n    best = \"\"\n    best_n = 0\n    for ch in order:\n        n = counts.get(ch) else 0\n        if n > best_n:\n            best_n = n\n            best = ch.copy()\n    return best\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:13:12 get_max_occuring_char: `ch` expected `str`, found `char`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

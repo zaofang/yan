@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1876,
+   "out": 1668,
+   "reasoning": 1052,
+   "out_bytes": 2031
+  },
+  "body": {
+   "in": 1475,
+   "out": 577,
+   "reasoning": 262,
+   "out_bytes": 1043
+  }
+ },
+ "final": "def add_name(dst: list[str], s: str) -> None:\n    \"\"\"Append a copy of s to dst, editing the caller's list in place.\n\n    Returns None; the mutation is visible to the caller via dst.\n    \"\"\"\n    dst.append(str(s))\n\n\ndef test_add_name_appends() -> None:\n    dst: list[str] = [\"a\", \"b\"]\n    add_name(dst, \"c\")\n    assert dst == [\"a\", \"b\", \"c\"]\n\n\ndef test_add_name_empty_dst() -> None:\n    dst: list[str] = []\n    add_name(dst, \"zed\")\n    assert dst == [\"zed\"]\n\n\ndef test_add_name_call_has_no_return_value_use() -> None:\n    dst: list[str] = []\n    add_name(dst, \"x\")\n    assert dst == [\"x\"]\n\n\ndef test_add_name_edits_in_place() -> None:\n    dst: list[str] = [\"a\"]\n    orig = dst\n    add_name(dst, \"b\")\n    assert dst is orig\n\n\ndef test_add_name_appended_copy_equals_source() -> None:\n    dst: list[str] = []\n    s = \"name\"\n    add_name(dst, s)\n    assert dst == [s]\n\n\ndef test_add_name_repeated() -> None:\n    dst: list[str] = []\n    add_name(dst, \"a\")\n    add_name(dst, \"b\")\n    add_name(dst, \"a\")\n    assert dst == [\"a\", \"b\", \"a\"]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 752,
+    "out": 927,
+    "reasoning": 623
+   },
+   "out_bytes": 1003,
+   "ok": false,
+   "report": "test_task.py:23: error: \"add_name\" does not return a value (it only ever returns None)  [func-returns-value]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1124,
+    "out": 741,
+    "reasoning": 429
+   },
+   "out_bytes": 1028,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1475,
+    "out": 577,
+    "reasoning": 262
+   },
+   "out_bytes": 1043,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/append_copy",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def add_name(dst: list[str], s: str) -> None:\n    \"\"\"Append a copy of s to dst, editing the caller's list in place.\n\n    Returns None; the mutation is visible to the caller via dst.\n    \"\"\"\n    dst.append(str(s))\n\n\ndef test_add_name_appends() -> None:\n    dst: list[str] = [\"a\", \"b\"]\n    add_name(dst, \"c\")\n    assert dst == [\"a\", \"b\", \"c\"]\n\n\ndef test_add_name_empty_dst() -> None:\n    dst: list[str] = []\n    add_name(dst, \"zed\")\n    assert dst == [\"zed\"]\n\n\ndef test_add_name_call_has_no_return_value_use() -> None:\n    dst: list[str] = []\n    add_name(dst, \"x\")\n    assert dst == [\"x\"]\n\n\ndef test_add_name_edits_in_place() -> None:\n    dst: list[str] = [\"a\"]\n    orig = dst\n    add_name(dst, \"b\")\n    assert dst is orig\n\n\ndef test_add_name_appended_copy_equals_source() -> None:\n    dst: list[str] = []\n    s = \"name\"\n    add_name(dst, s)\n    assert dst == [s]\n\n\ndef test_add_name_repeated() -> None:\n    dst: list[str] = []\n    add_name(dst, \"a\")\n    add_name(dst, \"b\")\n    add_name(dst, \"a\")\n    assert dst == [\"a\", \"b\", \"a\"]\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

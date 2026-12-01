@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1607,
+   "out": 688,
+   "reasoning": 0,
+   "out_bytes": 1487
+  },
+  "body": {
+   "in": 2352,
+   "out": 705,
+   "reasoning": 0,
+   "out_bytes": 1508
+  }
+ },
+ "final": "-- Phase 2: bodies filled in. Signatures and contracts unchanged.\n\n-- Rotate an 8-bit value left by k bits (0 <= k <= 7).\n-- The bits shifted off the top re-enter at the bottom.\nrotl8(x: u8, k: int) -> u8 =\n  pre k >= 0\n  pre k <= 7\n  post bits.count_ones(out) == bits.count_ones(x)\n  ex rotl8(1 as u8, 0) == 1 as u8\n  ex rotl8(1 as u8, 1) == 2 as u8\n  ex rotl8(128 as u8, 1) == 1 as u8\n  ex rotl8(129 as u8, 1) == 3 as u8\n  ex rotl8(171 as u8, 4) == 186 as u8\n  ex rotl8(255 as u8, 7) == 255 as u8\n  bits.rotate_left(x, k)\n\n-- Rotating right by k is rotating left by 8 - k (mod 8).\n-- Kept here so the round-trip property below has a name to use.\nrotr8(x: u8, k: int) -> u8 =\n  pre k >= 0\n  pre k <= 7\n  post bits.count_ones(out) == bits.count_ones(x)\n  ex rotr8(1 as u8, 1) == 128 as u8\n  ex rotr8(2 as u8, 1) == 1 as u8\n  ex rotr8(186 as u8, 4) == 171 as u8\n  rotl8(x, (8 - k) % 8)\n\n-- Properties the implementation must satisfy.\n\ntest_rotl8_zero_is_identity() =\n  assert rotl8(0 as u8, 0) == 0 as u8\n  assert rotl8(214 as u8, 0) == 214 as u8\n\ntest_rotl8_wraps_high_bits() =\n  assert rotl8(128 as u8, 1) == 1 as u8\n  assert rotl8(192 as u8, 2) == 3 as u8\n  assert rotl8(171 as u8, 4) == 186 as u8\n\ntest_rotl8_round_trip() =\n  assert rotr8(rotl8(171 as u8, 3), 3) == 171 as u8\n  assert rotl8(rotr8(171 as u8, 3), 3) == 171 as u8\n\ntest_rotl8_full_turn() =\n  -- eight single-bit rotations come back to the start\n  var v = 171 as u8\n  for i in range(0, 8)\n    v = rotl8(v, 1)\n  assert v == 171 as u8\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1607,
+    "out": 688,
+    "reasoning": 0
+   },
+   "out_bytes": 1487,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2352,
+    "out": 705,
+    "reasoning": 0
+   },
+   "out_bytes": 1508,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rotl8",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "-- Phase 2: bodies filled in. Signatures and contracts unchanged.\n\n-- Rotate an 8-bit value left by k bits (0 <= k <= 7).\n-- The bits shifted off the top re-enter at the bottom.\nrotl8(x: u8, k: int) -> u8 =\n  pre k >= 0\n  pre k <= 7\n  post bits.count_ones(out) == bits.count_ones(x)\n  ex rotl8(1 as u8, 0) == 1 as u8\n  ex rotl8(1 as u8, 1) == 2 as u8\n  ex rotl8(128 as u8, 1) == 1 as u8\n  ex rotl8(129 as u8, 1) == 3 as u8\n  ex rotl8(171 as u8, 4) == 186 as u8\n  ex rotl8(255 as u8, 7) == 255 as u8\n  bits.rotate_left(x, k)\n\n-- Rotating right by k is rotating left by 8 - k (mod 8).\n-- Kept here so the round-trip property below has a name to use.\nrotr8(x: u8, k: int) -> u8 =\n  pre k >= 0\n  pre k <= 7\n  post bits.count_ones(out) == bits.count_ones(x)\n  ex rotr8(1 as u8, 1) == 128 as u8\n  ex rotr8(2 as u8, 1) == 1 as u8\n  ex rotr8(186 as u8, 4) == 171 as u8\n  rotl8(x, (8 - k) % 8)\n\n-- Properties the implementation must satisfy.\n\ntest_rotl8_zero_is_identity() =\n  assert rotl8(0 as u8, 0) == 0 as u8\n  assert rotl8(214 as u8, 0) == 214 as u8\n\ntest_rotl8_wraps_high_bits() =\n  assert rotl8(128 as u8, 1) == 1 as u8\n  assert rotl8(192 as u8, 2) == 3 as u8\n  assert rotl8(171 as u8, 4) == 186 as u8\n\ntest_rotl8_round_trip() =\n  assert rotr8(rotl8(171 as u8, 3), 3) == 171 as u8\n  assert rotl8(rotr8(171 as u8, 3), 3) == 171 as u8\n\ntest_rotl8_full_turn() =\n  -- eight single-bit rotations come back to the start\n  var v = 171 as u8\n  for i in range(0, 8)\n    v = rotl8(v, 1)\n  assert v == 171 as u8\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 856,
+   "out": 179,
+   "reasoning": 0,
+   "out_bytes": 513
+  },
+  "body": {
+   "in": 1093,
+   "out": 268,
+   "reasoning": 0,
+   "out_bytes": 732
+  }
+ },
+ "final": "def fibfib(n: int) -> int:\n    \"\"\"Efficiently compute the n-th element of the FibFib sequence.\"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    if n < 2:\n        return 0\n    if n == 2:\n        return 1\n    a, b, c = 0, 0, 1\n    for _ in range(3, n + 1):\n        a, b, c = b, c, a + b + c\n    return c\n\n\ndef test_fibfib_base_cases() -> None:\n    assert fibfib(0) == 0\n    assert fibfib(1) == 0\n    assert fibfib(2) == 1\n\n\ndef test_fibfib_examples() -> None:\n    assert fibfib(5) == 4\n    assert fibfib(8) == 24\n\n\ndef test_fibfib_recurrence() -> None:\n    values = [fibfib(n) for n in range(15)]\n    for n in range(3, 15):\n        assert values[n] == values[n - 1] + values[n - 2] + values[n - 3]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 856,
+    "out": 179,
+    "reasoning": 0
+   },
+   "out_bytes": 513,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1093,
+    "out": 268,
+    "reasoning": 0
+   },
+   "out_bytes": 732,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/63",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def fibfib(n: int) -> int:\n    \"\"\"Efficiently compute the n-th element of the FibFib sequence.\"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    if n < 2:\n        return 0\n    if n == 2:\n        return 1\n    a, b, c = 0, 0, 1\n    for _ in range(3, n + 1):\n        a, b, c = b, c, a + b + c\n    return c\n\n\ndef test_fibfib_base_cases() -> None:\n    assert fibfib(0) == 0\n    assert fibfib(1) == 0\n    assert fibfib(2) == 1\n\n\ndef test_fibfib_examples() -> None:\n    assert fibfib(5) == 4\n    assert fibfib(8) == 24\n\n\ndef test_fibfib_recurrence() -> None:\n    values = [fibfib(n) for n in range(15)]\n    for n in range(3, 15):\n        assert values[n] == values[n - 1] + values[n - 2] + values[n - 3]\n",
+ "primer": "primer.md",
+ "cases": 7,
+ "hidden_first": {
+  "passed": 7,
+  "total": 7,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 7,
+  "total": 7,
+  "ok": true
+ }
+}

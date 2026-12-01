@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 766,
+   "out": 447,
+   "reasoning": 0,
+   "out_bytes": 1385
+  },
+  "body": {
+   "in": 3432,
+   "out": 1413,
+   "reasoning": 0,
+   "out_bytes": 4578
+  }
+ },
+ "final": "import heapq\n\nimport pytest\n\n\ndef find_minimum_range(arrays: list[list[int]]) -> tuple[int, int]:\n    \"\"\"Smallest [lo, hi] range containing at least one element from each array.\n\n    Each inner list is assumed to be sorted ascending and non-empty.\n    Returns (lo, hi) with the minimum width hi - lo; ties broken by the\n    smallest lo. Raises ValueError if no arrays are given or any is empty.\n    \"\"\"\n    if not arrays:\n        raise ValueError(\"no arrays given\")\n    for arr in arrays:\n        if not arr:\n            raise ValueError(\"empty array given\")\n\n    heap: list[tuple[int, int, int]] = []\n    current_max = arrays[0][0]\n    for i, arr in enumerate(arrays):\n        heap.append((arr[0], i, 0))\n        if arr[0] > current_max:\n            current_max = arr[0]\n    heapq.heapify(heap)\n\n    best_lo = heap[0][0]\n    best_hi = current_max\n\n    while True:\n        lo: int\n        arr_idx: int\n        pos: int\n        lo, arr_idx, pos = heapq.heappop(heap)\n        if current_max - lo < best_hi - best_lo:\n            best_lo, best_hi = lo, current_max\n        if pos + 1 >= len(arrays[arr_idx]):\n            break\n        next_val = arrays[arr_idx][pos + 1]\n        if next_val > current_max:\n            current_max = next_val\n        heapq.heappush(heap, (next_val, arr_idx, pos + 1))\n\n    return (best_lo, best_hi)\n\n\ndef test_find_minimum_range_basic() -> None:\n    assert find_minimum_range([[4, 10, 15, 24, 26], [0, 9, 12, 20], [5, 18, 22, 30]]) == (20, 24)\n\n\ndef test_find_minimum_range_single_array() -> None:\n    assert find_minimum_range([[1, 2, 3]]) == (1, 1)\n\n\ndef test_find_minimum_range_two_arrays() -> None:\n    assert find_minimum_range([[1, 5, 9], [2, 6, 10]]) == (1, 2)\n\n\ndef test_find_minimum_range_overlapping() -> None:\n    assert find_minimum_range([[1, 2, 3], [2, 3, 4], [3, 4, 5]]) == (3, 3)\n\n\ndef test_find_minimum_range_disjoint() -> None:\n    assert find_minimum_range([[1], [10], [20]]) == (1, 20)\n\n\ndef test_find_minimum_range_duplicates() -> None:\n    assert find_minimum_range([[1, 1, 2], [1, 2, 2]]) == (1, 1)\n\n\ndef test_find_minimum_range_empty_outer() -> None:\n    with pytest.raises(ValueError):\n        find_minimum_range([])\n\n\ndef test_find_minimum_range_empty_inner() -> None:\n    with pytest.raises(ValueError):\n        find_minimum_range([[1, 2], []])\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 766,
+    "out": 447,
+    "reasoning": 0
+   },
+   "out_bytes": 1385,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1253,
+    "out": 700,
+    "reasoning": 0
+   },
+   "out_bytes": 2264,
+   "ok": false,
+   "report": "test_task.py:20: error: Variable \"list\" is not valid as a type  [valid-type]\ntest_task.py:20: note: See https://mypy.readthedocs.io/en/stable/common_issues.html#variables-vs-type-aliases\ntest_task.py:23: error: \"list?[tuple[int, int, int]]\" has no attribute \"append\"  [attr-defined]\ntest_task.py:28: error: Value of type \"list?[tuple[int, int, int]]\" is not indexable  [index]\ntest_task.py:32: error: Need type annotation for \"lo\"  [var-annotated]\ntest_task.py:32: error: Need type annotation for \"arr_idx\"  [var-annotated]\ntest_task.py:32: error: Need type annotation for \"pos\"  [var-annotated]\nFound 6 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2179,
+    "out": 713,
+    "reasoning": 0
+   },
+   "out_bytes": 2314,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/342",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import heapq\n\nimport pytest\n\n\ndef find_minimum_range(list: list[list[int]]) -> tuple[int, int]:\n    \"\"\"Smallest [lo, hi] range containing at least one element from each array.\n\n    Each inner list is assumed to be sorted ascending and non-empty.\n    Returns (lo, hi) with the minimum width hi - lo; ties broken by the\n    smallest lo. Raises ValueError if no arrays are given or any is empty.\n    \"\"\"\n    if not list:\n        raise ValueError(\"no arrays given\")\n    for arr in list:\n        if not arr:\n            raise ValueError(\"empty array given\")\n\n    k = len(list)\n    heap: list[tuple[int, int, int]] = []\n    current_max = list[0][0]\n    for i, arr in enumerate(list):\n        heap.append((arr[0], i, 0))\n        if arr[0] > current_max:\n            current_max = arr[0]\n    heapq.heapify(heap)\n\n    best_lo = heap[0][0]\n    best_hi = current_max\n\n    while True:\n        lo, arr_idx, pos = heapq.heappop(heap)\n        if current_max - lo < best_hi - best_lo:\n            best_lo, best_hi = lo, current_max\n        if pos + 1 >= len(list[arr_idx]):\n            break\n        next_val = list[arr_idx][pos + 1]\n        if next_val > current_max:\n            current_max = next_val\n        heapq.heappush(heap, (next_val, arr_idx, pos + 1))\n\n    return (best_lo, best_hi)\n\n\ndef test_find_minimum_range_basic() -> None:\n    assert find_minimum_range([[4, 10, 15, 24, 26], [0, 9, 12, 20], [5, 18, 22, 30]]) == (20, 24)\n\n\ndef test_find_minimum_range_single_array() -> None:\n    assert find_minimum_range([[1, 2, 3]]) == (1, 1)\n\n\ndef test_find_minimum_range_two_arrays() -> None:\n    assert find_minimum_range([[1, 5, 9], [2, 6, 10]]) == (1, 2)\n\n\ndef test_find_minimum_range_overlapping() -> None:\n    assert find_minimum_range([[1, 2, 3], [2, 3, 4], [3, 4, 5]]) == (3, 3)\n\n\ndef test_find_minimum_range_disjoint() -> None:\n    assert find_minimum_range([[1], [10], [20]]) == (1, 20)\n\n\ndef test_find_minimum_range_duplicates() -> None:\n    assert find_minimum_range([[1, 1, 2], [1, 2, 2]]) == (1, 1)\n\n\ndef test_find_minimum_range_empty_outer() -> None:\n    with pytest.raises(ValueError):\n        find_minimum_range([])\n\n\ndef test_find_minimum_range_empty_inner() -> None:\n    with pytest.raises(ValueError):\n        find_minimum_range([[1, 2], []])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

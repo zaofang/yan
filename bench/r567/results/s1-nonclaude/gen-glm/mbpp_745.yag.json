@@ -1,0 +1,95 @@
+{
+ "final": "def is_divisible_by_digits(n: int) -> bool:\n    \"\"\"True when every decimal digit of n divides n exactly.\n\n    The digit 0 divides nothing, so a number containing a 0 never\n    qualifies; numbers below 1 never qualify either.\n    \"\"\"\n    ex is_divisible_by_digits(128) == True\n    ex is_divisible_by_digits(12) == True\n    ex is_divisible_by_digits(101) == False\n    ex is_divisible_by_digits(0) == False\n    if n < 1:\n        return False\n    for ch in str(n).chars():\n        d = ch.parse_int() else return False\n        if d == 0:\n            return False\n        if n % d != 0:\n            return False\n    return True\n\ndef divisible_by_digits(startnum: int, endnum: int) -> list[int]:\n    \"\"\"All numbers n with startnum <= n <= endnum that are divisible by\n    every digit they contain, listed in increasing order.\n\n    A number containing the digit 0 never qualifies, because 0 divides\n    nothing.\n    \"\"\"\n    pre startnum <= endnum\n    post out == sorted(out)\n    ex divisible_by_digits(1, 22) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 22]\n    ex divisible_by_digits(11, 33) == [11, 12, 15, 22, 24, 33]\n    ex divisible_by_digits(50, 80) == [55, 66, 77]\n    ex divisible_by_digits(10, 10) == []\n    out: list[int] = []\n    for n in range(startnum, endnum + 1):\n        if is_divisible_by_digits(n):\n            out.append(n)\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1842,
+    "out": 15627,
+    "reasoning": 15310
+   },
+   "out_bytes": 1011
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2226,
+    "out": 2037,
+    "reasoning": 1625
+   },
+   "out_bytes": 1358
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/745",
+ "tokens": {
+  "body": {
+   "in": 2226,
+   "out": 2037,
+   "reasoning": 1625,
+   "out_bytes": 1358
+  },
+  "spec": {
+   "in": 1842,
+   "out": 15627,
+   "reasoning": 15310,
+   "out_bytes": 1011
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_divisible_by_digits(n: int) -> bool:\n    \"\"\"True when every decimal digit of n divides n exactly.\n\n    The digit 0 divides nothing, so a number containing a 0 never\n    qualifies; numbers below 1 never qualify either.\n    \"\"\"\n    ex is_divisible_by_digits(128) == True\n    ex is_divisible_by_digits(12) == True\n    ex is_divisible_by_digits(101) == False\n    ex is_divisible_by_digits(0) == False\n    if n < 1:\n        return False\n    for ch in str(n).chars():\n        d = ch.parse_int() else return False\n        if d == 0:\n            return False\n        if n % d != 0:\n            return False\n    return True\n\ndef divisible_by_digits(startnum: int, endnum: int) -> list[int]:\n    \"\"\"All numbers n with startnum <= n <= endnum that are divisible by\n    every digit they contain, listed in increasing order.\n\n    A number containing the digit 0 never qualifies, because 0 divides\n    nothing.\n    \"\"\"\n    pre startnum <= endnum\n    post out == sorted(out)\n    ex divisible_by_digits(1, 22) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 22]\n    ex divisible_by_digits(11, 33) == [11, 12, 15, 22, 24, 33]\n    ex divisible_by_digits(50, 80) == [55, 66, 77]\n    ex divisible_by_digits(10, 10) == []\n    out: list[int] = []\n    for n in range(startnum, endnum + 1):\n        if is_divisible_by_digits(n):\n            out.append(n)\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

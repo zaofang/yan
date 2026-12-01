@@ -1,0 +1,95 @@
+{
+ "final": "def check_monthnum(monthname1: str) -> bool:\n    \"\"\"True when the given month name is February, the month with 28 days.\"\"\"\n    ex check_monthnum(\"February\") == True\n    ex check_monthnum(\"January\") == False\n    ex check_monthnum(\"December\") == False\n    return monthname1.strip().lower() == \"february\"\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1911,
+    "out": 76,
+    "reasoning": 0
+   },
+   "out_bytes": 268
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2063,
+    "out": 88,
+    "reasoning": 0
+   },
+   "out_bytes": 312
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/336",
+ "tokens": {
+  "body": {
+   "in": 2063,
+   "out": 88,
+   "reasoning": 0,
+   "out_bytes": 312
+  },
+  "spec": {
+   "in": 1911,
+   "out": 76,
+   "reasoning": 0,
+   "out_bytes": 268
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_monthnum(monthname1: str) -> bool:\n    \"\"\"True when the given month name is February, the month with 28 days.\"\"\"\n    ex check_monthnum(\"February\") == True\n    ex check_monthnum(\"January\") == False\n    ex check_monthnum(\"December\") == False\n    return monthname1.strip().lower() == \"february\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

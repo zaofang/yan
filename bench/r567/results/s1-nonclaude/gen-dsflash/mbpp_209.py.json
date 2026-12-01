@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 762,
+   "out": 268,
+   "reasoning": 0,
+   "out_bytes": 840
+  },
+  "body": {
+   "in": 1070,
+   "out": 296,
+   "reasoning": 0,
+   "out_bytes": 938
+  }
+ },
+ "final": "import heapq\n\n\ndef heap_replace(heap: list[int], a: int) -> list[int]:\n    \"\"\"Delete the smallest element from heap, insert a, return the heap.\n\n    The input list is treated as a min-heap and mutated in place.\n    \"\"\"\n    if heap:\n        heapq.heapreplace(heap, a)\n    else:\n        heapq.heappush(heap, a)\n    return heap\n\n\ndef test_heap_replace_basic() -> None:\n    assert heap_replace([1, 3, 5, 7], 4) == [3, 4, 5, 7]\n\n\ndef test_heap_replace_single() -> None:\n    assert heap_replace([2], 9) == [9]\n\n\ndef test_heap_replace_keeps_heap_property() -> None:\n    result = heap_replace([1, 2, 3, 10, 4, 8], 5)\n    assert result[0] == min(result)\n    assert sorted(result) == [2, 3, 4, 5, 8, 10]\n    for i in range(len(result)):\n        for c in (2 * i + 1, 2 * i + 2):\n            if c < len(result):\n                assert result[i] <= result[c]\n\n\ndef test_heap_replace_empty() -> None:\n    assert heap_replace([], 7) == [7]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 762,
+    "out": 268,
+    "reasoning": 0
+   },
+   "out_bytes": 840,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1070,
+    "out": 296,
+    "reasoning": 0
+   },
+   "out_bytes": 938,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/209",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import heapq\n\n\ndef heap_replace(heap: list[int], a: int) -> list[int]:\n    \"\"\"Delete the smallest element from heap, insert a, return the heap.\n\n    The input list is treated as a min-heap and mutated in place.\n    \"\"\"\n    if heap:\n        heapq.heapreplace(heap, a)\n    else:\n        heapq.heappush(heap, a)\n    return heap\n\n\ndef test_heap_replace_basic() -> None:\n    assert heap_replace([1, 3, 5, 7], 4) == [3, 4, 5, 7]\n\n\ndef test_heap_replace_single() -> None:\n    assert heap_replace([2], 9) == [9]\n\n\ndef test_heap_replace_keeps_heap_property() -> None:\n    result = heap_replace([1, 2, 3, 10, 4, 8], 5)\n    assert result[0] == min(result)\n    assert sorted(result) == [2, 3, 4, 5, 8, 10]\n    for i in range(len(result)):\n        for c in (2 * i + 1, 2 * i + 2):\n            if c < len(result):\n                assert result[i] <= result[c]\n\n\ndef test_heap_replace_empty() -> None:\n    assert heap_replace([], 7) == [7]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

@@ -1,0 +1,170 @@
+{
+ "final": "def cal_sum(n: int) -> int:\n    \"\"\"Return the sum of the first n Perrin numbers, starting with 3, 0, 2.\"\"\"\n    pre n >= 0\n    ex cal_sum(0) == 0\n    ex cal_sum(1) == 3\n    ex cal_sum(4) == 8\n    ex cal_sum(9) == 49\n    a = 3\n    b = 0\n    c = 2\n    total = 0\n    for _ in range(n):\n        total += a\n        a, b, c = b, c, a + b\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1835,
+    "out": 100,
+    "reasoning": 0
+   },
+   "out_bytes": 233
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.cal_sum#ex4 (proposed) failed: `cal_sum(9) == 49` does not hold | repro: yan test --only task.cal_sum#ex4\n3 of 4 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.cal_sum#ex4"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2021,
+    "out": 153,
+    "reasoning": 0
+   },
+   "out_bytes": 358
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: cal_sum. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2261,
+    "out": 153,
+    "reasoning": 0
+   },
+   "out_bytes": 358
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.cal_sum#ex4 (proposed) failed: `cal_sum(9) == 49` does not hold | repro: yan test --only task.cal_sum#ex4\n3 of 4 tests passed",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.cal_sum#ex4"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2490,
+    "out": 153,
+    "reasoning": 0
+   },
+   "out_bytes": 358
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.cal_sum#ex4 (proposed) failed: `cal_sum(9) == 49` does not hold | repro: yan test --only task.cal_sum#ex4\n3 of 4 tests passed",
+   "round": 3,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.cal_sum#ex4"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2730,
+    "out": 153,
+    "reasoning": 0
+   },
+   "out_bytes": 358
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "body_failed",
+ "task": "mbpp/448",
+ "tokens": {
+  "body": {
+   "in": 9502,
+   "out": 612,
+   "reasoning": 0,
+   "out_bytes": 1432
+  },
+  "spec": {
+   "in": 1835,
+   "out": 100,
+   "reasoning": 0,
+   "out_bytes": 233
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def cal_sum(n: int) -> int:\n    \"\"\"Return the sum of the first n Perrin numbers, starting with 3, 0, 2.\"\"\"\n    pre n >= 0\n    ex cal_sum(0) == 0\n    ex cal_sum(1) == 3\n    ex cal_sum(4) == 8\n    ex cal_sum(9) == 49\n    a = 3\n    b = 0\n    c = 2\n    total = 0\n    for _ in range(n):\n        total += a\n        a, b, c = b, c, a + b\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

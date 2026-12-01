@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1581,
+   "out": 2486,
+   "reasoning": 2267,
+   "out_bytes": 582
+  },
+  "body": {
+   "in": 1848,
+   "out": 4485,
+   "reasoning": 4207,
+   "out_bytes": 743
+  }
+ },
+ "final": "-- member: does the list hold this value? (used to state pick's post)\nmember(xs: List[int], v: int) -> bool =\n  ex member([1, 2], 2) == True\n  ex member([1, 2], 9) == False\n  var found = False\n  for x in xs\n    if x == v\n      found = True\n  found\n\n-- pick: choose one element of a non-empty list from an integer seed.\n-- The same seed must always yield the same element; no nondet, no random.\npick(xs: List[int], seed: int) -> int =\n  pre xs.len() > 0\n  post member(xs, out)\n  ex pick([7], 0) == 7\n  ex pick([7], -3) == 7\n  ex pick([1, 2, 3], 5) == pick([1, 2, 3], 5)\n  ex member([1, 2, 3], pick([1, 2, 3], 5)) == True\n  let n = xs.len()\n  -- % floors, so the index lands in [0, n) even for negative seeds\n  let i = seed % n\n  xs[i]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1581,
+    "out": 2486,
+    "reasoning": 2267
+   },
+   "out_bytes": 582,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1848,
+    "out": 4485,
+    "reasoning": 4207
+   },
+   "out_bytes": 743,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_pick_seeded",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- member: does the list hold this value? (used to state pick's post)\nmember(xs: List[int], v: int) -> bool =\n  ex member([1, 2], 2) == True\n  ex member([1, 2], 9) == False\n  var found = False\n  for x in xs\n    if x == v\n      found = True\n  found\n\n-- pick: choose one element of a non-empty list from an integer seed.\n-- The same seed must always yield the same element; no nondet, no random.\npick(xs: List[int], seed: int) -> int =\n  pre xs.len() > 0\n  post member(xs, out)\n  ex pick([7], 0) == 7\n  ex pick([7], -3) == 7\n  ex pick([1, 2, 3], 5) == pick([1, 2, 3], 5)\n  ex member([1, 2, 3], pick([1, 2, 3], 5)) == True\n  let n = xs.len()\n  -- % floors, so the index lands in [0, n) even for negative seeds\n  let i = seed % n\n  xs[i]\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

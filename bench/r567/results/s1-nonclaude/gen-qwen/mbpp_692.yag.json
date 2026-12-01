@@ -1,0 +1,95 @@
+{
+ "final": "def last_two_digits(n: int) -> int:\n    \"\"\"Return the last two decimal digits of n! (n! modulo 100).\n\n    For n >= 10 the factorial ends in at least two zeros, so the result is 0.\n    \"\"\"\n    pre n >= 0\n    post out >= 0 and out < 100\n    ex last_two_digits(0) == 1\n    ex last_two_digits(1) == 1\n    ex last_two_digits(4) == 24\n    ex last_two_digits(5) == 20\n    ex last_two_digits(6) == 20\n    ex last_two_digits(9) == 80\n    ex last_two_digits(10) == 0\n    ex last_two_digits(25) == 0\n    if n >= 10:\n        return 0\n    acc = 1\n    for i in range(2, n + 1):\n        acc = (acc * i) % 100\n    return acc\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1908,
+    "out": 192,
+    "reasoning": 0
+   },
+   "out_bytes": 507
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2176,
+    "out": 241,
+    "reasoning": 0
+   },
+   "out_bytes": 619
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/692",
+ "tokens": {
+  "body": {
+   "in": 2176,
+   "out": 241,
+   "reasoning": 0,
+   "out_bytes": 619
+  },
+  "spec": {
+   "in": 1908,
+   "out": 192,
+   "reasoning": 0,
+   "out_bytes": 507
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def last_two_digits(n: int) -> int:\n    \"\"\"Return the last two decimal digits of n! (n! modulo 100).\n\n    For n >= 10 the factorial ends in at least two zeros, so the result is 0.\n    \"\"\"\n    pre n >= 0\n    post out >= 0 and out < 100\n    ex last_two_digits(0) == 1\n    ex last_two_digits(1) == 1\n    ex last_two_digits(4) == 24\n    ex last_two_digits(5) == 20\n    ex last_two_digits(6) == 20\n    ex last_two_digits(9) == 80\n    ex last_two_digits(10) == 0\n    ex last_two_digits(25) == 0\n    if n >= 10:\n        return 0\n    acc = 1\n    for i in range(2, n + 1):\n        acc = (acc * i) % 100\n    return acc\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

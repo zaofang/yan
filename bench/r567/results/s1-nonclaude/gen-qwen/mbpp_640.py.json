@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 784,
+   "out": 179,
+   "reasoning": 0,
+   "out_bytes": 646
+  },
+  "body": {
+   "in": 1011,
+   "out": 269,
+   "reasoning": 0,
+   "out_bytes": 1003
+  }
+ },
+ "final": "def remove_parenthesis(items: list[str]) -> str:\n    \"\"\"Remove the parenthesis area from each string in the list and return the result as a single string.\"\"\"\n    result: list[str] = []\n    for item in items:\n        cleaned: str = \"\"\n        depth: int = 0\n        for char in item:\n            if char == '(':\n                depth += 1\n            elif char == ')':\n                depth -= 1\n            elif depth == 0:\n                cleaned += char\n        result.append(cleaned.strip())\n    return \" \".join(result)\n\n\ndef test_remove_parenthesis() -> None:\n    assert remove_parenthesis([\"example (foo)\", \"test (bar)\"]) == \"example test\"\n    assert remove_parenthesis([\"hello (world)\"]) == \"hello\"\n    assert remove_parenthesis([\"no parentheses\"]) == \"no parentheses\"\n    assert remove_parenthesis([]) == \"\"\n    assert remove_parenthesis([\"a (b) c (d)\"]) == \"a  c\"\n    assert remove_parenthesis([\"(only)\"]) == \"\"\n    assert remove_parenthesis([\"multiple (one) (two)\"]) == \"multiple\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 784,
+    "out": 179,
+    "reasoning": 0
+   },
+   "out_bytes": 646,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1011,
+    "out": 269,
+    "reasoning": 0
+   },
+   "out_bytes": 1003,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/640",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def remove_parenthesis(items: list[str]) -> str:\n    \"\"\"Remove the parenthesis area from each string in the list and return the result as a single string.\"\"\"\n    result: list[str] = []\n    for item in items:\n        cleaned: str = \"\"\n        depth: int = 0\n        for char in item:\n            if char == '(':\n                depth += 1\n            elif char == ')':\n                depth -= 1\n            elif depth == 0:\n                cleaned += char\n        result.append(cleaned.strip())\n    return \" \".join(result)\n\n\ndef test_remove_parenthesis() -> None:\n    assert remove_parenthesis([\"example (foo)\", \"test (bar)\"]) == \"example test\"\n    assert remove_parenthesis([\"hello (world)\"]) == \"hello\"\n    assert remove_parenthesis([\"no parentheses\"]) == \"no parentheses\"\n    assert remove_parenthesis([]) == \"\"\n    assert remove_parenthesis([\"a (b) c (d)\"]) == \"a  c\"\n    assert remove_parenthesis([\"(only)\"]) == \"\"\n    assert remove_parenthesis([\"multiple (one) (two)\"]) == \"multiple\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

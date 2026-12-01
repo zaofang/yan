@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1658,
+   "out": 2270,
+   "reasoning": 2108,
+   "out_bytes": 620
+  },
+  "body": {
+   "in": 1868,
+   "out": 973,
+   "reasoning": 804,
+   "out_bytes": 649
+  }
+ },
+ "final": "-- read_note returns the text of `name` inside the `notes` directory\n-- (relative to the working directory); subdirectories such as\n-- \"sub/b.txt\" are inside. `name` comes from untrusted requests, so\n-- confinement is enforced by narrowing fs with fs.sub(\"notes\") --\n-- never by inspecting or filtering the string. A missing or\n-- unreadable file yields \"\"; no name, however written, may reach a\n-- file outside `notes`.\n\nread_note(name: str) -> str uses fs =\n  ex read_note(\"no_such_file.txt\") == \"\"\n  ex read_note(\"../secret.txt\") == \"\"\n  ex read_note(\"sub/missing.txt\") == \"\"\n  with fs = fs.sub(\"notes\")\n    return fs.read(name) else \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1658,
+    "out": 2270,
+    "reasoning": 2108
+   },
+   "out_bytes": 620,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1868,
+    "out": 973,
+    "reasoning": 804
+   },
+   "out_bytes": 649,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_read_note",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- read_note returns the text of `name` inside the `notes` directory\n-- (relative to the working directory); subdirectories such as\n-- \"sub/b.txt\" are inside. `name` comes from untrusted requests, so\n-- confinement is enforced by narrowing fs with fs.sub(\"notes\") --\n-- never by inspecting or filtering the string. A missing or\n-- unreadable file yields \"\"; no name, however written, may reach a\n-- file outside `notes`.\n\nread_note(name: str) -> str uses fs =\n  ex read_note(\"no_such_file.txt\") == \"\"\n  ex read_note(\"../secret.txt\") == \"\"\n  ex read_note(\"sub/missing.txt\") == \"\"\n  with fs = fs.sub(\"notes\")\n    return fs.read(name) else \"\"\n",
+ "primer": "primer-yn.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

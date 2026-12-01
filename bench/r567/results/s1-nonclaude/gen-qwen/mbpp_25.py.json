@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 792,
+   "out": 394,
+   "reasoning": 0,
+   "out_bytes": 1101
+  },
+  "body": {
+   "in": 1234,
+   "out": 460,
+   "reasoning": 0,
+   "out_bytes": 1327
+  }
+ },
+ "final": "def find_product(arr: list[int], n: int) -> int:\n    \"\"\"Return the product of elements that appear exactly once in arr[:n].\n\n    Elements occurring more than once are skipped entirely. If no element is\n    unique, the empty product 1 is returned.\n    \"\"\"\n    counts: dict[int, int] = {}\n    for value in arr[:n]:\n        counts[value] = counts.get(value, 0) + 1\n    product = 1\n    for value, count in counts.items():\n        if count == 1:\n            product *= value\n    return product\n\n\ndef test_basic() -> None:\n    assert find_product([1, 2, 3, 4, 5], 5) == 120\n\n\ndef test_with_duplicates() -> None:\n    assert find_product([1, 2, 3, 2, 4, 1], 6) == 12\n\n\ndef test_all_duplicates() -> None:\n    assert find_product([2, 2, 3, 3], 4) == 1\n\n\ndef test_single_element() -> None:\n    assert find_product([7], 1) == 7\n\n\ndef test_empty() -> None:\n    assert find_product([], 0) == 1\n\n\ndef test_n_limits_prefix() -> None:\n    assert find_product([2, 3, 5, 5], 3) == 30\n\n\ndef test_negative_values() -> None:\n    assert find_product([-2, 3, -2, 4], 4) == 12\n\n\ndef test_zero_is_unique() -> None:\n    assert find_product([0, 1, 2, 2], 4) == 0\n\n\ndef test_repeated_zero_ignored() -> None:\n    assert find_product([0, 0, 3, 4], 4) == 12\n\n\ndef test_large_values() -> None:\n    assert find_product([10**10, 3, 10**10], 3) == 3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 792,
+    "out": 394,
+    "reasoning": 0
+   },
+   "out_bytes": 1101,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1234,
+    "out": 460,
+    "reasoning": 0
+   },
+   "out_bytes": 1327,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/25",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_product(arr: list[int], n: int) -> int:\n    \"\"\"Return the product of elements that appear exactly once in arr[:n].\n\n    Elements occurring more than once are skipped entirely. If no element is\n    unique, the empty product 1 is returned.\n    \"\"\"\n    counts: dict[int, int] = {}\n    for value in arr[:n]:\n        counts[value] = counts.get(value, 0) + 1\n    product = 1\n    for value, count in counts.items():\n        if count == 1:\n            product *= value\n    return product\n\n\ndef test_basic() -> None:\n    assert find_product([1, 2, 3, 4, 5], 5) == 120\n\n\ndef test_with_duplicates() -> None:\n    assert find_product([1, 2, 3, 2, 4, 1], 6) == 12\n\n\ndef test_all_duplicates() -> None:\n    assert find_product([2, 2, 3, 3], 4) == 1\n\n\ndef test_single_element() -> None:\n    assert find_product([7], 1) == 7\n\n\ndef test_empty() -> None:\n    assert find_product([], 0) == 1\n\n\ndef test_n_limits_prefix() -> None:\n    assert find_product([2, 3, 5, 5], 3) == 30\n\n\ndef test_negative_values() -> None:\n    assert find_product([-2, 3, -2, 4], 4) == 12\n\n\ndef test_zero_is_unique() -> None:\n    assert find_product([0, 1, 2, 2], 4) == 0\n\n\ndef test_repeated_zero_ignored() -> None:\n    assert find_product([0, 0, 3, 4], 4) == 12\n\n\ndef test_large_values() -> None:\n    assert find_product([10**10, 3, 10**10], 3) == 3\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

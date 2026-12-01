@@ -1,0 +1,95 @@
+{
+ "final": "def super_seq(x: str, y: str, m: int, n: int) -> int:\n    \"\"\"Length of the shortest string that has both x and y as subsequences.\n\n    The result equals m + n minus the length of the longest common\n    subsequence of x and y.\n    \"\"\"\n    pre m >= 0 and n >= 0\n    pre m == x.char_count() and n == y.char_count()\n    post out >= m and out >= n\n    post out <= m + n\n    ex super_seq(\"AGGTAB\", \"GXTXAYB\", 6, 7) == 9\n    ex super_seq(\"abc\", \"abc\", 3, 3) == 3\n    ex super_seq(\"abc\", \"def\", 3, 3) == 6\n    ex super_seq(\"\", \"xyz\", 0, 3) == 3\n    ex super_seq(\"a\", \"\", 1, 0) == 1\n    xs = x.chars()\n    ys = y.chars()\n    dp: list[list[int]] = []\n    for i in range(0, m + 1):\n        row: list[int] = []\n        for j in range(0, n + 1):\n            row.append(0)\n        dp.append(row)\n    for j in range(0, n + 1):\n        dp[0][j] = j\n    for i in range(0, m + 1):\n        dp[i][0] = i\n    for i in range(1, m + 1):\n        for j in range(1, n + 1):\n            if xs[i - 1] == ys[j - 1]:\n                dp[i][j] = dp[i - 1][j - 1] + 1\n            else:\n                best = dp[i - 1][j]\n                other = dp[i][j - 1]\n                if other < best:\n                    best = other\n                dp[i][j] = best + 1\n    return dp[m][n]\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1848,
+    "out": 2980,
+    "reasoning": 2760
+   },
+   "out_bytes": 592
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2135,
+    "out": 1475,
+    "reasoning": 1028
+   },
+   "out_bytes": 1258
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/923",
+ "tokens": {
+  "body": {
+   "in": 2135,
+   "out": 1475,
+   "reasoning": 1028,
+   "out_bytes": 1258
+  },
+  "spec": {
+   "in": 1848,
+   "out": 2980,
+   "reasoning": 2760,
+   "out_bytes": 592
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def super_seq(x: str, y: str, m: int, n: int) -> int:\n    \"\"\"Length of the shortest string that has both x and y as subsequences.\n\n    The result equals m + n minus the length of the longest common\n    subsequence of x and y.\n    \"\"\"\n    pre m >= 0 and n >= 0\n    pre m == x.char_count() and n == y.char_count()\n    post out >= m and out >= n\n    post out <= m + n\n    ex super_seq(\"AGGTAB\", \"GXTXAYB\", 6, 7) == 9\n    ex super_seq(\"abc\", \"abc\", 3, 3) == 3\n    ex super_seq(\"abc\", \"def\", 3, 3) == 6\n    ex super_seq(\"\", \"xyz\", 0, 3) == 3\n    ex super_seq(\"a\", \"\", 1, 0) == 1\n    xs = x.chars()\n    ys = y.chars()\n    dp: list[list[int]] = []\n    for i in range(0, m + 1):\n        row: list[int] = []\n        for j in range(0, n + 1):\n            row.append(0)\n        dp.append(row)\n    for j in range(0, n + 1):\n        dp[0][j] = j\n    for i in range(0, m + 1):\n        dp[i][0] = i\n    for i in range(1, m + 1):\n        for j in range(1, n + 1):\n            if xs[i - 1] == ys[j - 1]:\n                dp[i][j] = dp[i - 1][j - 1] + 1\n            else:\n                best = dp[i - 1][j]\n                other = dp[i][j - 1]\n                if other < best:\n                    best = other\n                dp[i][j] = best + 1\n    return dp[m][n]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

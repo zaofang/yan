@@ -1,0 +1,98 @@
+{
+ "final": "def min_sum_path(a: list[list[int]]) -> int:\n    \"\"\"Minimum total path sum from the apex to the base of the triangle.\n\n    Each step moves from a[i][j] to a[i+1][j] or a[i+1][j+1].\n    An empty triangle has sum 0.\n    \"\"\"\n    pre all([row.len() == i + 1 for i, row in enumerate(a)])\n    post out >= 0 or a.len() == 0 or any([any([v < 0 for v in row]) for row in a])\n    ex min_sum_path([[2], [3, 4], [6, 5, 7], [4, 1, 8, 3]]) == 11\n    ex min_sum_path([[-10]]) == -10\n    ex min_sum_path([]) == 0\n    if a.len() == 0:\n        return 0\n    best = a[a.len() - 1].copy()\n    i = a.len() - 2\n    while i >= 0:\n        row = a[i]\n        nxt: list[int] = []\n        for j in range(row.len()):\n            left = best[j]\n            right = best[j + 1]\n            step = left if left < right else right\n            nxt.append(row[j] + step)\n        best = nxt\n        i -= 1\n    return best[0]\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "W831",
+      "W831"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1908,
+    "out": 202,
+    "reasoning": 0
+   },
+   "out_bytes": 515
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2186,
+    "out": 327,
+    "reasoning": 0
+   },
+   "out_bytes": 899
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/974",
+ "tokens": {
+  "body": {
+   "in": 2186,
+   "out": 327,
+   "reasoning": 0,
+   "out_bytes": 899
+  },
+  "spec": {
+   "in": 1908,
+   "out": 202,
+   "reasoning": 0,
+   "out_bytes": 515
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_sum_path(a: list[list[int]]) -> int:\n    \"\"\"Minimum total path sum from the apex to the base of the triangle.\n\n    Each step moves from a[i][j] to a[i+1][j] or a[i+1][j+1].\n    An empty triangle has sum 0.\n    \"\"\"\n    pre all([row.len() == i + 1 for i, row in enumerate(a)])\n    post out >= 0 or a.len() == 0 or any([any([v < 0 for v in row]) for row in a])\n    ex min_sum_path([[2], [3, 4], [6, 5, 7], [4, 1, 8, 3]]) == 11\n    ex min_sum_path([[-10]]) == -10\n    ex min_sum_path([]) == 0\n    if a.len() == 0:\n        return 0\n    best = a[a.len() - 1].copy()\n    i = a.len() - 2\n    while i >= 0:\n        row = a[i]\n        nxt: list[int] = []\n        for j in range(row.len()):\n            left = best[j]\n            right = best[j + 1]\n            step = left if left < right else right\n            nxt.append(row[j] + step)\n        best = nxt\n        i -= 1\n    return best[0]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

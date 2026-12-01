@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 753,
+   "out": 98,
+   "reasoning": 0,
+   "out_bytes": 326
+  },
+  "body": {
+   "in": 909,
+   "out": 105,
+   "reasoning": 0,
+   "out_bytes": 345
+  }
+ },
+ "final": "import math\n\n\ndef circle_circumference(r: int) -> float:\n    \"\"\"Return the circumference of a circle with radius r.\"\"\"\n    return 2 * math.pi * r\n\n\ndef test_circle_circumference() -> None:\n    assert circle_circumference(1) == 2 * math.pi\n    assert circle_circumference(0) == 0.0\n    assert circle_circumference(5) == 10 * math.pi\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 753,
+    "out": 98,
+    "reasoning": 0
+   },
+   "out_bytes": 326,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 909,
+    "out": 105,
+    "reasoning": 0
+   },
+   "out_bytes": 345,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/139",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\n\ndef circle_circumference(r: int) -> float:\n    \"\"\"Return the circumference of a circle with radius r.\"\"\"\n    return 2 * math.pi * r\n\n\ndef test_circle_circumference() -> None:\n    assert circle_circumference(1) == 2 * math.pi\n    assert circle_circumference(0) == 0.0\n    assert circle_circumference(5) == 10 * math.pi\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

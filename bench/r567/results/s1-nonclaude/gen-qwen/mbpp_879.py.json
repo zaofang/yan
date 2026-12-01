@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 795,
+   "out": 208,
+   "reasoning": 0,
+   "out_bytes": 719
+  },
+  "body": {
+   "in": 1051,
+   "out": 244,
+   "reasoning": 0,
+   "out_bytes": 841
+  }
+ },
+ "final": "import re\n\n\ndef text_match(text: str) -> str:\n    \"\"\"Return a message if 'text' contains an 'a' followed by anything, ending in 'b'.\"\"\"\n    patterns = r'a.*b$'\n    if re.search(patterns, text):\n        return 'Found a match!'\n    else:\n        return 'Not matched!'\n\n\ndef test_text_match_valid() -> None:\n    assert text_match(\"aabbbbd\") == \"Not matched!\"\n    assert text_match(\"aabAbbbc\") == \"Not matched!\"\n    assert text_match(\"acccdab\") == \"Found a match!\"\n    assert text_match(\"ab\") == \"Found a match!\"\n    assert text_match(\"a123b\") == \"Found a match!\"\n\n\ndef test_text_match_invalid() -> None:\n    assert text_match(\"abc\") == \"Not matched!\"\n    assert text_match(\"b\") == \"Not matched!\"\n    assert text_match(\"a\") == \"Not matched!\"\n    assert text_match(\"\") == \"Not matched!\"\n    assert text_match(\"ba\") == \"Not matched!\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 795,
+    "out": 208,
+    "reasoning": 0
+   },
+   "out_bytes": 719,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1051,
+    "out": 244,
+    "reasoning": 0
+   },
+   "out_bytes": 841,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/879",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\n\ndef text_match(text: str) -> str:\n    \"\"\"Return a message if 'text' contains an 'a' followed by anything, ending in 'b'.\"\"\"\n    patterns = r'a.*b$'\n    if re.search(patterns, text):\n        return 'Found a match!'\n    else:\n        return 'Not matched!'\n\n\ndef test_text_match_valid() -> None:\n    assert text_match(\"aabbbbd\") == \"Not matched!\"\n    assert text_match(\"aabAbbbc\") == \"Not matched!\"\n    assert text_match(\"acccdab\") == \"Found a match!\"\n    assert text_match(\"ab\") == \"Found a match!\"\n    assert text_match(\"a123b\") == \"Found a match!\"\n\n\ndef test_text_match_invalid() -> None:\n    assert text_match(\"abc\") == \"Not matched!\"\n    assert text_match(\"b\") == \"Not matched!\"\n    assert text_match(\"a\") == \"Not matched!\"\n    assert text_match(\"\") == \"Not matched!\"\n    assert text_match(\"ba\") == \"Not matched!\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

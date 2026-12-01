@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 763,
+   "out": 284,
+   "reasoning": 0,
+   "out_bytes": 982
+  },
+  "body": {
+   "in": 2658,
+   "out": 609,
+   "reasoning": 0,
+   "out_bytes": 2090
+  }
+ },
+ "final": "import pytest\n\n\ndef remove_words(list1: list[str], charlist: list[str]) -> list[str]:\n    \"\"\"Return the strings from list1 that contain none of the substrings in charlist.\"\"\"\n    return [s for s in list1 if not any(c in s for c in charlist)]\n\n\ndef test_remove_words_basic() -> None:\n    assert remove_words([\"apple\", \"banana\", \"cherry\"], [\"a\"]) == [\"cherry\"]\n\n\ndef test_remove_words_partial() -> None:\n    assert remove_words([\"apple\", \"banana\", \"cherry\"], [\"ch\"]) == [\"apple\", \"banana\"]\n\n\ndef test_remove_words_empty_charlist() -> None:\n    assert remove_words([\"a\", \"b\"], []) == [\"a\", \"b\"]\n\n\ndef test_remove_words_empty_list() -> None:\n    assert remove_words([], [\"a\"]) == []\n\n\ndef test_remove_words_multiple_chars() -> None:\n    assert remove_words([\"cat\", \"dog\", \"bird\"], [\"a\", \"o\"]) == [\"bird\"]\n\n\ndef test_remove_words_substring() -> None:\n    assert remove_words([\"hello\", \"world\", \"help\"], [\"ell\", \"or\"]) == [\"help\"]\n\n\ndef test_remove_words_no_match() -> None:\n    assert remove_words([\"x\", \"y\", \"z\"], [\"q\"]) == [\"x\", \"y\", \"z\"]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 763,
+    "out": 284,
+    "reasoning": 0
+   },
+   "out_bytes": 982,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1087,
+    "out": 303,
+    "reasoning": 0
+   },
+   "out_bytes": 1041,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n___________________________ test_remove_words_basic ____________________________\n\n    def test_remove_words_basic() -> None:\n>       assert remove_words([\"apple\", \"banana\", \"cherry\"], [\"a\"]) == []\nE       AssertionError: assert ['cherry'] == []\nE         \nE         Left contains one more item: 'cherry'\nE         Use -v to get more diff\n\ntest_task.py:10: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_remove_words_basic - AssertionError: assert ['cherr...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1571,
+    "out": 306,
+    "reasoning": 0
+   },
+   "out_bytes": 1049,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/570",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef remove_words(list1: list[str], charlist: list[str]) -> list[str]:\n    \"\"\"Return the strings from list1 that contain none of the substrings in charlist.\"\"\"\n    return [s for s in list1 if not any(c in s for c in charlist)]\n\n\ndef test_remove_words_basic() -> None:\n    assert remove_words([\"apple\", \"banana\", \"cherry\"], [\"a\"]) == []\n\n\ndef test_remove_words_partial() -> None:\n    assert remove_words([\"apple\", \"banana\", \"cherry\"], [\"ch\"]) == [\"apple\", \"banana\"]\n\n\ndef test_remove_words_empty_charlist() -> None:\n    assert remove_words([\"a\", \"b\"], []) == [\"a\", \"b\"]\n\n\ndef test_remove_words_empty_list() -> None:\n    assert remove_words([], [\"a\"]) == []\n\n\ndef test_remove_words_multiple_chars() -> None:\n    assert remove_words([\"cat\", \"dog\", \"bird\"], [\"a\", \"o\"]) == [\"bird\"]\n\n\ndef test_remove_words_substring() -> None:\n    assert remove_words([\"hello\", \"world\", \"help\"], [\"ell\", \"or\"]) == [\"help\"]\n\n\ndef test_remove_words_no_match() -> None:\n    assert remove_words([\"x\", \"y\", \"z\"], [\"q\"]) == [\"x\", \"y\", \"z\"]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

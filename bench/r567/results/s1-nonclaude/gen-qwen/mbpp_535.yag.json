@@ -1,0 +1,95 @@
+{
+ "final": "def topbottom_surfacearea(r: int) -> float:\n    \"\"\"Area of one circular end (top or bottom) of a cylinder of radius r.\"\"\"\n    pre r >= 0\n    post out >= 0.0\n    ex topbottom_surfacearea(0) == 0.0\n    ex topbottom_surfacearea(1) == math.pi\n    ex topbottom_surfacearea(2) == 4.0 * math.pi\n    return math.pi * r * r\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1907,
+    "out": 104,
+    "reasoning": 0
+   },
+   "out_bytes": 306
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2087,
+    "out": 110,
+    "reasoning": 0
+   },
+   "out_bytes": 325
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/535",
+ "tokens": {
+  "body": {
+   "in": 2087,
+   "out": 110,
+   "reasoning": 0,
+   "out_bytes": 325
+  },
+  "spec": {
+   "in": 1907,
+   "out": 104,
+   "reasoning": 0,
+   "out_bytes": 306
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def topbottom_surfacearea(r: int) -> float:\n    \"\"\"Area of one circular end (top or bottom) of a cylinder of radius r.\"\"\"\n    pre r >= 0\n    post out >= 0.0\n    ex topbottom_surfacearea(0) == 0.0\n    ex topbottom_surfacearea(1) == math.pi\n    ex topbottom_surfacearea(2) == 4.0 * math.pi\n    return math.pi * r * r\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

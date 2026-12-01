@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 752,
+   "out": 231,
+   "reasoning": 0,
+   "out_bytes": 580
+  },
+  "body": {
+   "in": 1041,
+   "out": 373,
+   "reasoning": 0,
+   "out_bytes": 1101
+  }
+ },
+ "final": "def magic_square_test(my_matrix: list[list[int]]) -> bool:\n    \"\"\"Check if a given matrix is a magic square.\"\"\"\n    if not my_matrix or any(len(row) != len(my_matrix) for row in my_matrix):\n        return False\n\n    n = len(my_matrix)\n    magic_sum = sum(my_matrix[0])\n\n    if any(sum(row) != magic_sum for row in my_matrix):\n        return False\n\n    if any(sum(my_matrix[i][j] for i in range(n)) != magic_sum for j in range(n)):\n        return False\n\n    if sum(my_matrix[i][i] for i in range(n)) != magic_sum:\n        return False\n\n    if sum(my_matrix[i][n - i - 1] for i in range(n)) != magic_sum:\n        return False\n\n    return True\n\n\ndef test_magic_square_test() -> None:\n    assert magic_square_test([[7, 12, 1, 14], [2, 13, 8, 11], [16, 3, 10, 5], [9, 6, 15, 4]]) is True\n    assert magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 8]]) is True\n    assert magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 7]]) is False\n    assert magic_square_test([[1, 2], [3, 4]]) is False\n    assert magic_square_test([]) is False\n    assert magic_square_test([[1, 2, 3], [4, 5, 6]]) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 752,
+    "out": 231,
+    "reasoning": 0
+   },
+   "out_bytes": 580,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1041,
+    "out": 373,
+    "reasoning": 0
+   },
+   "out_bytes": 1101,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/129",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def magic_square_test(my_matrix: list[list[int]]) -> bool:\n    \"\"\"Check if a given matrix is a magic square.\"\"\"\n    if not my_matrix or any(len(row) != len(my_matrix) for row in my_matrix):\n        return False\n\n    n = len(my_matrix)\n    magic_sum = sum(my_matrix[0])\n\n    if any(sum(row) != magic_sum for row in my_matrix):\n        return False\n\n    if any(sum(my_matrix[i][j] for i in range(n)) != magic_sum for j in range(n)):\n        return False\n\n    if sum(my_matrix[i][i] for i in range(n)) != magic_sum:\n        return False\n\n    if sum(my_matrix[i][n - i - 1] for i in range(n)) != magic_sum:\n        return False\n\n    return True\n\n\ndef test_magic_square_test() -> None:\n    assert magic_square_test([[7, 12, 1, 14], [2, 13, 8, 11], [16, 3, 10, 5], [9, 6, 15, 4]]) is True\n    assert magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 8]]) is True\n    assert magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 7]]) is False\n    assert magic_square_test([[1, 2], [3, 4]]) is False\n    assert magic_square_test([]) is False\n    assert magic_square_test([[1, 2, 3], [4, 5, 6]]) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

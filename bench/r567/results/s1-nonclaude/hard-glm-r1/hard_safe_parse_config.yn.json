@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1591,
+   "out": 2157,
+   "reasoning": 1876,
+   "out_bytes": 893
+  },
+  "body": {
+   "in": 1920,
+   "out": 9885,
+   "reasoning": 9495,
+   "out_bytes": 1314
+  }
+ },
+ "final": "-- Phase 1: spec for config_value\n--\n-- Semantics: `text` holds one `name=value` pair per line, lines separated\n-- by \"\\n\". A line with no \"=\" is skipped, as is an empty line. The name is\n-- the part before the FIRST \"=\" and the value is everything after it, so a\n-- value may itself contain \"=\". Names and values are taken verbatim: no\n-- trimming. When `key` appears on several lines, the last occurrence wins.\n-- An absent key yields \"\" (indistinguishable from an empty value `key=`).\n\nconfig_value(text: str, key: str) -> str =\n  post out.char_count() <= text.char_count()\n  ex config_value(\"a=1\\nb=2\", \"b\") == \"2\"\n  ex config_value(\"a=1\\nb=2\", \"c\") == \"\"\n  ex config_value(\"a=1\\na=3\", \"a\") == \"3\"\n  ex config_value(\"junk\\nno-equals\\na=1\", \"a\") == \"1\"\n  ex config_value(\"a=b=c\", \"a\") == \"b=c\"\n  ex config_value(\"a=\\nb=2\", \"a\") == \"\"\n  ex config_value(\"\", \"a\") == \"\"\n  var result = \"\"\n  for line in text.split(\"\\n\")\n    let parts = line.split(\"=\")\n    if parts.len() >= 2\n      if parts[0] == key\n        -- the value is everything after the first \"=\", so stitch the\n        -- remaining pieces back together when the value itself has \"=\"\n        var v = copy parts[1]\n        for i in range(2, parts.len())\n          let piece = copy parts[i]\n          v = \"\\(v)=\\(piece)\"\n        result = v\n  result\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1591,
+    "out": 2157,
+    "reasoning": 1876
+   },
+   "out_bytes": 893,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1920,
+    "out": 9885,
+    "reasoning": 9495
+   },
+   "out_bytes": 1314,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_parse_config",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Phase 1: spec for config_value\n--\n-- Semantics: `text` holds one `name=value` pair per line, lines separated\n-- by \"\\n\". A line with no \"=\" is skipped, as is an empty line. The name is\n-- the part before the FIRST \"=\" and the value is everything after it, so a\n-- value may itself contain \"=\". Names and values are taken verbatim: no\n-- trimming. When `key` appears on several lines, the last occurrence wins.\n-- An absent key yields \"\" (indistinguishable from an empty value `key=`).\n\nconfig_value(text: str, key: str) -> str =\n  post out.char_count() <= text.char_count()\n  ex config_value(\"a=1\\nb=2\", \"b\") == \"2\"\n  ex config_value(\"a=1\\nb=2\", \"c\") == \"\"\n  ex config_value(\"a=1\\na=3\", \"a\") == \"3\"\n  ex config_value(\"junk\\nno-equals\\na=1\", \"a\") == \"1\"\n  ex config_value(\"a=b=c\", \"a\") == \"b=c\"\n  ex config_value(\"a=\\nb=2\", \"a\") == \"\"\n  ex config_value(\"\", \"a\") == \"\"\n  var result = \"\"\n  for line in text.split(\"\\n\")\n    let parts = line.split(\"=\")\n    if parts.len() >= 2\n      if parts[0] == key\n        -- the value is everything after the first \"=\", so stitch the\n        -- remaining pieces back together when the value itself has \"=\"\n        var v = copy parts[1]\n        for i in range(2, parts.len())\n          let piece = copy parts[i]\n          v = \"\\(v)=\\(piece)\"\n        result = v\n  result\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

@@ -260,7 +260,8 @@ class Fireworks(OpenRouter):
             "temperature": self.temperature,
             "messages": [{"role": "system", "content": system}, *msgs],
         }  # fmt: skip
-        body["reasoning_effort"] = "none"  # else the grammar binds the thinking channel
+        if os.environ.get("R567_FW_THINK") != "1":  # thinking-only models (GLM-5.3) reject "none"
+            body["reasoning_effort"] = "none"  # else the grammar binds the thinking channel
         if self.grammar:
             body["response_format"] = {"type": "grammar", "grammar": self.grammar}
         r = self.post_retry(

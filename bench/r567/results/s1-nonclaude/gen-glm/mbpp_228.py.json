@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 751,
+   "out": 2587,
+   "reasoning": 2197,
+   "out_bytes": 1154
+  },
+  "body": {
+   "in": 1180,
+   "out": 951,
+   "reasoning": 527,
+   "out_bytes": 1222
+  }
+ },
+ "final": "def all_bits_set_in_the_given_range(n: int, l: int, r: int) -> bool:\n    \"\"\"Return True when every bit of n in positions l..r (inclusive) is unset.\n\n    Bit positions are 1-indexed from the least significant bit, so position 1\n    is the lowest bit of n. Bits outside the range [l, r] are ignored.\n    \"\"\"\n    mask = ((1 << r) - 1) ^ ((1 << (l - 1)) - 1)\n    return (n & mask) == 0\n\n\ndef test_all_bits_unset_in_range() -> None:\n    # 4 = 0b100: bits 1..2 are unset.\n    assert all_bits_set_in_the_given_range(4, 1, 2) is True\n    # 6 = 0b110: bits 1..4 include set bits.\n    assert all_bits_set_in_the_given_range(6, 1, 4) is False\n    # 512 = 0b1000000000: bits 3..8 are unset.\n    assert all_bits_set_in_the_given_range(512, 3, 8) is True\n\n\ndef test_single_bit_range() -> None:\n    # 5 = 0b101: bit 1 is set, bit 2 is unset.\n    assert all_bits_set_in_the_given_range(5, 1, 1) is False\n    assert all_bits_set_in_the_given_range(5, 2, 2) is True\n\n\ndef test_bits_outside_range_ignored() -> None:\n    # 8 = 0b1000: bit 4 is set, but it lies outside [1, 3].\n    assert all_bits_set_in_the_given_range(8, 1, 3) is True\n    # 0 has no set bits at all.\n    assert all_bits_set_in_the_given_range(0, 1, 8) is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 751,
+    "out": 2587,
+    "reasoning": 2197
+   },
+   "out_bytes": 1154,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1180,
+    "out": 951,
+    "reasoning": 527
+   },
+   "out_bytes": 1222,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/228",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def all_bits_set_in_the_given_range(n: int, l: int, r: int) -> bool:\n    \"\"\"Return True when every bit of n in positions l..r (inclusive) is unset.\n\n    Bit positions are 1-indexed from the least significant bit, so position 1\n    is the lowest bit of n. Bits outside the range [l, r] are ignored.\n    \"\"\"\n    mask = ((1 << r) - 1) ^ ((1 << (l - 1)) - 1)\n    return (n & mask) == 0\n\n\ndef test_all_bits_unset_in_range() -> None:\n    # 4 = 0b100: bits 1..2 are unset.\n    assert all_bits_set_in_the_given_range(4, 1, 2) is True\n    # 6 = 0b110: bits 1..4 include set bits.\n    assert all_bits_set_in_the_given_range(6, 1, 4) is False\n    # 512 = 0b1000000000: bits 3..8 are unset.\n    assert all_bits_set_in_the_given_range(512, 3, 8) is True\n\n\ndef test_single_bit_range() -> None:\n    # 5 = 0b101: bit 1 is set, bit 2 is unset.\n    assert all_bits_set_in_the_given_range(5, 1, 1) is False\n    assert all_bits_set_in_the_given_range(5, 2, 2) is True\n\n\ndef test_bits_outside_range_ignored() -> None:\n    # 8 = 0b1000: bit 4 is set, but it lies outside [1, 3].\n    assert all_bits_set_in_the_given_range(8, 1, 3) is True\n    # 0 has no set bits at all.\n    assert all_bits_set_in_the_given_range(0, 1, 8) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

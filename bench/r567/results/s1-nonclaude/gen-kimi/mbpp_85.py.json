@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 753,
+   "out": 110,
+   "reasoning": 0,
+   "out_bytes": 369
+  },
+  "body": {
+   "in": 921,
+   "out": 120,
+   "reasoning": 0,
+   "out_bytes": 393
+  }
+ },
+ "final": "import math\n\n\ndef surfacearea_sphere(r: int) -> float:\n    \"\"\"Return the surface area of a sphere with radius r.\"\"\"\n    return 4 * math.pi * r ** 2\n\n\ndef test_surfacearea_sphere() -> None:\n    assert surfacearea_sphere(1) == 4 * math.pi\n    assert surfacearea_sphere(2) == 16 * math.pi\n    assert surfacearea_sphere(0) == 0.0\n    assert math.isclose(surfacearea_sphere(3), 113.09733552923255)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 753,
+    "out": 110,
+    "reasoning": 0
+   },
+   "out_bytes": 369,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 921,
+    "out": 120,
+    "reasoning": 0
+   },
+   "out_bytes": 393,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/85",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\n\ndef surfacearea_sphere(r: int) -> float:\n    \"\"\"Return the surface area of a sphere with radius r.\"\"\"\n    return 4 * math.pi * r ** 2\n\n\ndef test_surfacearea_sphere() -> None:\n    assert surfacearea_sphere(1) == 4 * math.pi\n    assert surfacearea_sphere(2) == 16 * math.pi\n    assert surfacearea_sphere(0) == 0.0\n    assert math.isclose(surfacearea_sphere(3), 113.09733552923255)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

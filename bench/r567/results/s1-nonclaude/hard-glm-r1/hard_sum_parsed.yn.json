@@ -1,0 +1,85 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 3321,
+   "out": 7217,
+   "reasoning": 6997,
+   "out_bytes": 718
+  },
+  "body": {
+   "in": 1896,
+   "out": 932,
+   "reasoning": 787,
+   "out_bytes": 439
+  }
+ },
+ "final": "type BadInput = { text: str }\n\n-- Parse every string as an integer and sum them.\n-- The first string that is not an integer fails with BadInput\n-- carrying that string.\nsum_parsed(xs: List[str]) -> int fail BadInput =\n  ex sum_parsed([]) == 0\n  ex sum_parsed([\"1\", \"2\", \"3\"]) == 6\n  ex (sum_parsed([\"7\", \"x\", \"y\"]) else -1) == -1\n  var t = 0\n  for s in xs\n    let v = s.parse_int() else fail BadInput(text: copy s)\n    t += v\n  t\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1583,
+    "out": 2227,
+    "reasoning": 2117
+   },
+   "out_bytes": 365,
+   "ok": false,
+   "report": "E100 task.yn:9:37 `= fail BadInput` unexpected token; expected an expression",
+   "codes": [
+    "E100"
+   ]
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1738,
+    "out": 4990,
+    "reasoning": 4880
+   },
+   "out_bytes": 353,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1896,
+    "out": 932,
+    "reasoning": 787
+   },
+   "out_bytes": 439,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/sum_parsed",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "type BadInput = { text: str }\n\n-- Parse every string as an integer and sum them.\n-- The first string that is not an integer fails with BadInput\n-- carrying that string.\nsum_parsed(xs: List[str]) -> int fail BadInput =\n  ex sum_parsed([]) == 0\n  ex sum_parsed([\"1\", \"2\", \"3\"]) == 6\n  ex (sum_parsed([\"7\", \"x\", \"y\"]) else -1) == -1\n  var t = 0\n  for s in xs\n    let v = s.parse_int() else fail BadInput(text: copy s)\n    t += v\n  t\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

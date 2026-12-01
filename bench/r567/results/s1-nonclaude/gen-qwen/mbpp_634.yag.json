@@ -1,0 +1,95 @@
+{
+ "final": "def even_power_sum(n: int) -> int:\n    \"\"\"Sum of (2k)**4 for k = 1..n, i.e. the fourth powers of the first n even naturals.\"\"\"\n    pre n >= 0\n    post out >= 0\n    ex even_power_sum(0) == 0\n    ex even_power_sum(1) == 16\n    ex even_power_sum(2) == 272\n    ex even_power_sum(3) == 1568\n    total = 0\n    for k in range(1, n + 1):\n        e = 2 * k\n        total += e * e * e * e\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1909,
+    "out": 121,
+    "reasoning": 0
+   },
+   "out_bytes": 304
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2106,
+    "out": 161,
+    "reasoning": 0
+   },
+   "out_bytes": 406
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/634",
+ "tokens": {
+  "body": {
+   "in": 2106,
+   "out": 161,
+   "reasoning": 0,
+   "out_bytes": 406
+  },
+  "spec": {
+   "in": 1909,
+   "out": 121,
+   "reasoning": 0,
+   "out_bytes": 304
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def even_power_sum(n: int) -> int:\n    \"\"\"Sum of (2k)**4 for k = 1..n, i.e. the fourth powers of the first n even naturals.\"\"\"\n    pre n >= 0\n    post out >= 0\n    ex even_power_sum(0) == 0\n    ex even_power_sum(1) == 16\n    ex even_power_sum(2) == 272\n    ex even_power_sum(3) == 1568\n    total = 0\n    for k in range(1, n + 1):\n        e = 2 * k\n        total += e * e * e * e\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

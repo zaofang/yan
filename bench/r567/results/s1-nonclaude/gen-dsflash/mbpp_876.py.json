@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 753,
+   "out": 110,
+   "reasoning": 0,
+   "out_bytes": 272
+  },
+  "body": {
+   "in": 903,
+   "out": 139,
+   "reasoning": 0,
+   "out_bytes": 339
+  }
+ },
+ "final": "def lcm(x: int, y: int) -> int:\n    \"\"\"Least common multiple of two positive integers.\"\"\"\n    a, b = x, y\n    while b:\n        a, b = b, a % b\n    return x // a * y\n\n\ndef test_lcm() -> None:\n    assert lcm(4, 6) == 12\n    assert lcm(3, 5) == 15\n    assert lcm(7, 7) == 7\n    assert lcm(1, 9) == 9\n    assert lcm(12, 18) == 36\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 753,
+    "out": 110,
+    "reasoning": 0
+   },
+   "out_bytes": 272,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 903,
+    "out": 139,
+    "reasoning": 0
+   },
+   "out_bytes": 339,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/876",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def lcm(x: int, y: int) -> int:\n    \"\"\"Least common multiple of two positive integers.\"\"\"\n    a, b = x, y\n    while b:\n        a, b = b, a % b\n    return x // a * y\n\n\ndef test_lcm() -> None:\n    assert lcm(4, 6) == 12\n    assert lcm(3, 5) == 15\n    assert lcm(7, 7) == 7\n    assert lcm(1, 9) == 9\n    assert lcm(12, 18) == 36\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

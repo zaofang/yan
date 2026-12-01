@@ -1,0 +1,92 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 783,
+   "out": 264,
+   "reasoning": 0,
+   "out_bytes": 992
+  },
+  "body": {
+   "in": 4818,
+   "out": 860,
+   "reasoning": 0,
+   "out_bytes": 3240
+  }
+ },
+ "final": "def check_integer(text: str) -> bool:\n    \"\"\"Return True if text represents an integer, False otherwise.\"\"\"\n    try:\n        int(text)\n        return True\n    except ValueError:\n        return False\n\n\ndef test_check_integer_valid() -> None:\n    assert check_integer(\"123\") is True\n    assert check_integer(\"-456\") is True\n    assert check_integer(\"0\") is True\n    assert check_integer(\"+789\") is True\n\n\ndef test_check_integer_invalid() -> None:\n    assert check_integer(\"12.34\") is False\n    assert check_integer(\"abc\") is False\n    assert check_integer(\"\") is False\n    assert check_integer(\"  \") is False\n    assert check_integer(\"12a\") is False\n    assert check_integer(\"12 34\") is False\n    assert check_integer(\"12.0\") is False\n\n\ndef test_check_integer_edge_cases() -> None:\n    assert check_integer(\"000\") is True\n    assert check_integer(\"-0\") is True\n    assert check_integer(\"+0\") is True\n    assert check_integer(\" 123 \") is True  # whitespace is stripped by int()\n    assert check_integer(\"1_000\") is True  # underscores are allowed in int() since Python 3.6\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 783,
+    "out": 264,
+    "reasoning": 0
+   },
+   "out_bytes": 992,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1095,
+    "out": 283,
+    "reasoning": 0
+   },
+   "out_bytes": 1075,
+   "ok": false,
+   "report": "..F\n=================================== FAILURES ===================================\n________________________ test_check_integer_edge_cases _________________________\n\n    def test_check_integer_edge_cases() -> None:\n        assert check_integer(\"000\") is True\n        assert check_integer(\"-0\") is True\n        assert check_integer(\"+0\") is True\n>       assert check_integer(\" 123 \") is False  # whitespace not stripped\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       AssertionError: assert True is False\nE        +  where True = check_integer(' 123 ')\n\ntest_task.py:31: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_check_integer_edge_cases - AssertionError: assert T...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 2 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1596,
+    "out": 286,
+    "reasoning": 0
+   },
+   "out_bytes": 1082,
+   "ok": false,
+   "report": "..F\n=================================== FAILURES ===================================\n________________________ test_check_integer_edge_cases _________________________\n\n    def test_check_integer_edge_cases() -> None:\n        assert check_integer(\"000\") is True\n        assert check_integer(\"-0\") is True\n        assert check_integer(\"+0\") is True\n        assert check_integer(\" 123 \") is True  # whitespace is stripped by int()\n>       assert check_integer(\"1_000\") is False  # underscores not allowed in standard int parsing\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       AssertionError: assert True is False\nE        +  where True = check_integer('1_000')\n\ntest_task.py:32: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_check_integer_edge_cases - AssertionError: assert T...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 2 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 2127,
+    "out": 291,
+    "reasoning": 0
+   },
+   "out_bytes": 1083,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/113",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_integer(text: str) -> bool:\n    \"\"\"Return True if text represents an integer, False otherwise.\"\"\"\n    try:\n        int(text)\n        return True\n    except ValueError:\n        return False\n\n\ndef test_check_integer_valid() -> None:\n    assert check_integer(\"123\") is True\n    assert check_integer(\"-456\") is True\n    assert check_integer(\"0\") is True\n    assert check_integer(\"+789\") is True\n\n\ndef test_check_integer_invalid() -> None:\n    assert check_integer(\"12.34\") is False\n    assert check_integer(\"abc\") is False\n    assert check_integer(\"\") is False\n    assert check_integer(\"  \") is False\n    assert check_integer(\"12a\") is False\n    assert check_integer(\"12 34\") is False\n    assert check_integer(\"12.0\") is False\n\n\ndef test_check_integer_edge_cases() -> None:\n    assert check_integer(\"000\") is True\n    assert check_integer(\"-0\") is True\n    assert check_integer(\"+0\") is True\n    assert check_integer(\" 123 \") is False  # whitespace not stripped\n    assert check_integer(\"1_000\") is False  # underscores not allowed in standard int parsing\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

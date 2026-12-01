@@ -1,0 +1,157 @@
+{
+ "final": "def sum_of_inverse_divisors(n: int, sum: int) -> float:\n    \"\"\"Return the sum of the inverses of the divisors of n.\n\n    The `sum` parameter is accepted for signature compatibility and is not used.\n    \"\"\"\n    pre n > 0\n    ex sum_of_inverse_divisors(1, 0) == 1.0\n    ex sum_of_inverse_divisors(6, 0) == 2.0\n    ex sum_of_inverse_divisors(12, 0) == 2.3333333333333335\n    total = 0.0\n    i = 1\n    while i * i <= n:\n        if n % i == 0:\n            total += 1.0 / i\n            j = n // i\n            if j != i:\n                total += 1.0 / j\n        i += 1\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1864,
+    "out": 131,
+    "reasoning": 0
+   },
+   "out_bytes": 386
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.sum_of_inverse_divisors#ex3 (proposed) failed: `sum_of_inverse_divisors(12, 0) == 1.3333333333333333` does not hold | repro: yan test --only task.sum_of_inverse_divisors#ex3\n2 of 3 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.sum_of_inverse_divisors#ex3"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2064,
+    "out": 203,
+    "reasoning": 0
+   },
+   "out_bytes": 589
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "stop": "ex3 is wrong: divisors of 12 are 1,2,3,4,6,12 whose inverse sum is 1+0.5+0.333...+0.25+0.166...+0.083... = 2.3333333333333335, not 1.3333333333333333.",
+   "tools": [],
+   "usage": {
+    "in": 2360,
+    "out": 75,
+    "reasoning": 0
+   },
+   "out_bytes": 156
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2610,
+    "out": 131,
+    "reasoning": 0
+   },
+   "out_bytes": 386
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2810,
+    "out": 203,
+    "reasoning": 0
+   },
+   "out_bytes": 589
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/851",
+ "tokens": {
+  "body": {
+   "in": 7234,
+   "out": 481,
+   "reasoning": 0,
+   "out_bytes": 1334
+  },
+  "spec": {
+   "in": 4474,
+   "out": 262,
+   "reasoning": 0,
+   "out_bytes": 772
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sum_of_inverse_divisors(n: int, sum: int) -> float:\n    \"\"\"Return the sum of the inverses of the divisors of n.\n\n    The `sum` parameter is accepted for signature compatibility and is not used.\n    \"\"\"\n    pre n > 0\n    ex sum_of_inverse_divisors(1, 0) == 1.0\n    ex sum_of_inverse_divisors(6, 0) == 2.0\n    ex sum_of_inverse_divisors(12, 0) == 1.3333333333333333\n    total = 0.0\n    i = 1\n    while i * i <= n:\n        if n % i == 0:\n            total += 1.0 / i\n            j = n // i\n            if j != i:\n                total += 1.0 / j\n        i += 1\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ }
+}

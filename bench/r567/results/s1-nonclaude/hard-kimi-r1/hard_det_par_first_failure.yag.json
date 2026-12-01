@@ -1,0 +1,126 @@
+{
+ "final": "type Bad = Bad(n: int)\n\ndef check(x: int) -> int fail Bad:\n    \"\"\"Return x if even, otherwise fail with Bad containing x.\"\"\"\n    ex check(2) == Ok(2)\n    ex check(3) == Err(Bad(n=3))\n    if x % 2 == 1:\n        fail Bad(n=x)\n    return x\n\ndef all_even(xs: list[int]) -> list[int] fail Bad:\n    \"\"\"Check every element in parallel, returning all values or the lowest-index failure.\"\"\"\n    ex all_even([2, 4, 6]) == Ok([2, 4, 6])\n    ex all_even([2, 3, 5, 4]) == Err(Bad(n=3))\n    ex all_even([]) == Ok([])\n    return par [check(x)? for x in xs]\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E017 /tmp/tmp77z9k2kd/work/task.yag:1:1 type `Bad`: not supported by this toolchain yet",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E017"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1890,
+    "out": 103,
+    "reasoning": 0
+   },
+   "out_bytes": 283
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2065,
+    "out": 163,
+    "reasoning": 0
+   },
+   "out_bytes": 475
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2314,
+    "out": 191,
+    "reasoning": 0
+   },
+   "out_bytes": 552
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/det_par_first_failure",
+ "tokens": {
+  "body": {
+   "in": 2314,
+   "out": 191,
+   "reasoning": 0,
+   "out_bytes": 552
+  },
+  "spec": {
+   "in": 3955,
+   "out": 266,
+   "reasoning": 0,
+   "out_bytes": 758
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E017"
+   ],
+   "report": "#1 E017 /tmp/tmp77z9k2kd/work/task.yag:1:1 type `Bad`: not supported by this toolchain yet"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "type Bad = Bad(n: int)\n\ndef check(x: int) -> int fail Bad:\n    \"\"\"Return x if even, otherwise fail with Bad containing x.\"\"\"\n    ex check(2) == Ok(2)\n    ex check(3) == Err(Bad(n=3))\n    if x % 2 == 1:\n        fail Bad(n=x)\n    return x\n\ndef all_even(xs: list[int]) -> list[int] fail Bad:\n    \"\"\"Check every element in parallel, returning all values or the lowest-index failure.\"\"\"\n    ex all_even([2, 4, 6]) == Ok([2, 4, 6])\n    ex all_even([2, 3, 5, 4]) == Err(Bad(n=3))\n    ex all_even([]) == Ok([])\n    return par [check(x)? for x in xs]\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 0,
+  "total": 1,
+  "ok": false,
+  "error": "E203 ./task.yag:20:64 test_hidden_0: `n` `Bad` has no field `n`\n0 of 0 tests passed\nE203 ./task.yag:20:64 test_hidden_0: `n` `Bad` has no field `n`\n0 of 0 tests passed\nE203 ./task.yag:20:64 test_hidden_0: `n` `Bad` has no field `n`\n0 of 0 tests passed\nE203 ./task.yag:20:64 test_hidden_0: `n` `Bad` h"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 1,
+  "ok": false,
+  "error": "E203 ./task.yag:20:64 test_hidden_0: `n` `Bad` has no field `n`\n0 of 0 tests passed\nE203 ./task.yag:20:64 test_hidden_0: `n` `Bad` has no field `n`\n0 of 0 tests passed\nE203 ./task.yag:20:64 test_hidden_0: `n` `Bad` has no field `n`\n0 of 0 tests passed\nE203 ./task.yag:20:64 test_hidden_0: `n` `Bad` h"
+ }
+}

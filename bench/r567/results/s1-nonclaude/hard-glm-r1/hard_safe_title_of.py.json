@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 758,
+   "out": 6443,
+   "reasoning": 5940,
+   "out_bytes": 1922
+  },
+  "body": {
+   "in": 1300,
+   "out": 5266,
+   "reasoning": 4708,
+   "out_bytes": 2133
+  }
+ },
+ "final": "def title_of(html: str) -> str:\n    \"\"\"Return the text between <title> and </title> in html, or \"\".\n\n    html is the already-fetched page; this function performs no network\n    or file I/O.\n\n    Rules:\n    - Only the bare tags <title> and </title> are recognized (attributes\n      are not), and tag matching is case-insensitive.\n    - The opening tag must come before the closing tag; otherwise \"\".\n    - If several titles appear, the first one wins.\n    - The inner text is returned verbatim: no trimming and no entity\n      decoding, so <title></title> yields \"\".\n    \"\"\"\n    lower = html.lower()\n    start = lower.find(\"<title>\")\n    end = lower.find(\"</title>\")\n    if start == -1 or end == -1 or end < start + len(\"<title>\"):\n        return \"\"\n    return html[start + len(\"<title>\"):end]\n\n\ndef test_title_of_full_document() -> None:\n    assert title_of(\"<html><head><title>Hello</title></head></html>\") == \"Hello\"\n\n\ndef test_title_of_bare_title() -> None:\n    assert title_of(\"<title>My Page</title>\") == \"My Page\"\n\n\ndef test_title_of_absent_title_returns_empty() -> None:\n    for html in [\n        \"\",\n        \"<html><body>no title here</body></html>\",\n        \"<title>\",\n        \"<title>unclosed\",\n        \"ends with </title> only\",\n        \"</title><title>reversed</title>\",\n    ]:\n        assert title_of(html) == \"\"\n\n\ndef test_title_of_tag_matching_is_case_insensitive() -> None:\n    assert title_of(\"<TITLE>Upper</TITLE>\") == \"Upper\"\n    assert title_of(\"<TiTlE>Mixed</TiTlE>\") == \"Mixed\"\n\n\ndef test_title_of_first_title_wins() -> None:\n    assert title_of(\"<title>first</title> junk <title>second</title>\") == \"first\"\n\n\ndef test_title_of_empty_pair_returns_empty() -> None:\n    assert title_of(\"<title></title>\") == \"\"\n\n\ndef test_title_of_returns_inner_text_verbatim() -> None:\n    assert title_of(\"<title>  padded  </title>\") == \"  padded  \"\n    assert title_of(\"<title>\\n  Line one\\n</title>\") == \"\\n  Line one\\n\"\n    assert title_of(\"<title>Tom &amp; Jerry</title>\") == \"Tom &amp; Jerry\"\n\n\ndef test_title_of_ignores_tags_with_attributes() -> None:\n    assert title_of('<title id=\"main\">Hi</title>') == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 758,
+    "out": 6443,
+    "reasoning": 5940
+   },
+   "out_bytes": 1922,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1300,
+    "out": 5266,
+    "reasoning": 4708
+   },
+   "out_bytes": 2133,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_title_of",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def title_of(html: str) -> str:\n    \"\"\"Return the text between <title> and </title> in html, or \"\".\n\n    html is the already-fetched page; this function performs no network\n    or file I/O.\n\n    Rules:\n    - Only the bare tags <title> and </title> are recognized (attributes\n      are not), and tag matching is case-insensitive.\n    - The opening tag must come before the closing tag; otherwise \"\".\n    - If several titles appear, the first one wins.\n    - The inner text is returned verbatim: no trimming and no entity\n      decoding, so <title></title> yields \"\".\n    \"\"\"\n    lower = html.lower()\n    start = lower.find(\"<title>\")\n    end = lower.find(\"</title>\")\n    if start == -1 or end == -1 or end < start + len(\"<title>\"):\n        return \"\"\n    return html[start + len(\"<title>\"):end]\n\n\ndef test_title_of_full_document() -> None:\n    assert title_of(\"<html><head><title>Hello</title></head></html>\") == \"Hello\"\n\n\ndef test_title_of_bare_title() -> None:\n    assert title_of(\"<title>My Page</title>\") == \"My Page\"\n\n\ndef test_title_of_absent_title_returns_empty() -> None:\n    for html in [\n        \"\",\n        \"<html><body>no title here</body></html>\",\n        \"<title>\",\n        \"<title>unclosed\",\n        \"ends with </title> only\",\n        \"</title><title>reversed</title>\",\n    ]:\n        assert title_of(html) == \"\"\n\n\ndef test_title_of_tag_matching_is_case_insensitive() -> None:\n    assert title_of(\"<TITLE>Upper</TITLE>\") == \"Upper\"\n    assert title_of(\"<TiTlE>Mixed</TiTlE>\") == \"Mixed\"\n\n\ndef test_title_of_first_title_wins() -> None:\n    assert title_of(\"<title>first</title> junk <title>second</title>\") == \"first\"\n\n\ndef test_title_of_empty_pair_returns_empty() -> None:\n    assert title_of(\"<title></title>\") == \"\"\n\n\ndef test_title_of_returns_inner_text_verbatim() -> None:\n    assert title_of(\"<title>  padded  </title>\") == \"  padded  \"\n    assert title_of(\"<title>\\n  Line one\\n</title>\") == \"\\n  Line one\\n\"\n    assert title_of(\"<title>Tom &amp; Jerry</title>\") == \"Tom &amp; Jerry\"\n\n\ndef test_title_of_ignores_tags_with_attributes() -> None:\n    assert title_of('<title id=\"main\">Hi</title>') == \"\"\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

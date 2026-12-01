@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 783,
+   "out": 171,
+   "reasoning": 0,
+   "out_bytes": 554
+  },
+  "body": {
+   "in": 1002,
+   "out": 278,
+   "reasoning": 0,
+   "out_bytes": 974
+  }
+ },
+ "final": "def is_decimal(num: str) -> bool:\n    \"\"\"Check if a string represents a decimal number with precision of 2.\"\"\"\n    if not num:\n        return False\n    if num.startswith(\"-\"):\n        num = num[1:]\n    if \".\" not in num:\n        return False\n    parts = num.split(\".\")\n    if len(parts) != 2:\n        return False\n    integer_part, decimal_part = parts\n    if not integer_part or not decimal_part:\n        return False\n    if not integer_part.isdigit() or not decimal_part.isdigit():\n        return False\n    return len(decimal_part) == 2\n\n\ndef test_is_decimal() -> None:\n    assert is_decimal(\"123.45\") is True\n    assert is_decimal(\"0.12\") is True\n    assert is_decimal(\"123\") is False\n    assert is_decimal(\"123.4\") is False\n    assert is_decimal(\"123.456\") is False\n    assert is_decimal(\"-123.45\") is True\n    assert is_decimal(\"abc\") is False\n    assert is_decimal(\"\") is False\n    assert is_decimal(\"123.\") is False\n    assert is_decimal(\".45\") is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 783,
+    "out": 171,
+    "reasoning": 0
+   },
+   "out_bytes": 554,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1002,
+    "out": 278,
+    "reasoning": 0
+   },
+   "out_bytes": 974,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/759",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_decimal(num: str) -> bool:\n    \"\"\"Check if a string represents a decimal number with precision of 2.\"\"\"\n    if not num:\n        return False\n    if num.startswith(\"-\"):\n        num = num[1:]\n    if \".\" not in num:\n        return False\n    parts = num.split(\".\")\n    if len(parts) != 2:\n        return False\n    integer_part, decimal_part = parts\n    if not integer_part or not decimal_part:\n        return False\n    if not integer_part.isdigit() or not decimal_part.isdigit():\n        return False\n    return len(decimal_part) == 2\n\n\ndef test_is_decimal() -> None:\n    assert is_decimal(\"123.45\") is True\n    assert is_decimal(\"0.12\") is True\n    assert is_decimal(\"123\") is False\n    assert is_decimal(\"123.4\") is False\n    assert is_decimal(\"123.456\") is False\n    assert is_decimal(\"-123.45\") is True\n    assert is_decimal(\"abc\") is False\n    assert is_decimal(\"\") is False\n    assert is_decimal(\"123.\") is False\n    assert is_decimal(\".45\") is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

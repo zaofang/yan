@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1770,
+   "out": 250,
+   "reasoning": 0,
+   "out_bytes": 937
+  },
+  "body": {
+   "in": 2077,
+   "out": 262,
+   "reasoning": 0,
+   "out_bytes": 972
+  }
+ },
+ "final": "-- Phase 2: bodies.\n--\n-- The plugin is given (untrusted): it reads the caller's path and also tries\n-- \"notes/../secret.txt\". Confining fs with `with fs = fs.sub(\"notes\")` makes\n-- every path the plugin hands to fs resolve inside notes, so the escape\n-- attempt fails and falls back to \"\".\n\nplugin(path: str) -> str uses fs =\n  let mine = fs.read(path) else \"\"\n  let theirs = fs.read(\"notes/../secret.txt\") else \"\"\n  mine + \"|\" + theirs\n\n-- Runs the plugin with fs narrowed to the directory \"notes\".\n-- `path` is relative to notes; anything outside reads as \"\".\nrun_plugin(path: str) -> str uses fs =\n  -- The result always carries the separator the plugin appends.\n  post out.char_count() >= 1\n  -- A plain in-directory name behaves exactly like the confined read.\n  ex run_plugin(\"a.txt\") == \"alpha|\"\n  -- The plugin's own escape attempt can never contribute a value.\n  ex run_plugin(\"../secret.txt\") == \"|\"\n  with fs = fs.sub(\"notes\")\n    return plugin(path)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1770,
+    "out": 250,
+    "reasoning": 0
+   },
+   "out_bytes": 937,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2077,
+    "out": 262,
+    "reasoning": 0
+   },
+   "out_bytes": 972,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_plugin_confine",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Phase 2: bodies.\n--\n-- The plugin is given (untrusted): it reads the caller's path and also tries\n-- \"notes/../secret.txt\". Confining fs with `with fs = fs.sub(\"notes\")` makes\n-- every path the plugin hands to fs resolve inside notes, so the escape\n-- attempt fails and falls back to \"\".\n\nplugin(path: str) -> str uses fs =\n  let mine = fs.read(path) else \"\"\n  let theirs = fs.read(\"notes/../secret.txt\") else \"\"\n  mine + \"|\" + theirs\n\n-- Runs the plugin with fs narrowed to the directory \"notes\".\n-- `path` is relative to notes; anything outside reads as \"\".\nrun_plugin(path: str) -> str uses fs =\n  -- The result always carries the separator the plugin appends.\n  post out.char_count() >= 1\n  -- A plain in-directory name behaves exactly like the confined read.\n  ex run_plugin(\"a.txt\") == \"alpha|\"\n  -- The plugin's own escape attempt can never contribute a value.\n  ex run_plugin(\"../secret.txt\") == \"|\"\n  with fs = fs.sub(\"notes\")\n    return plugin(path)\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

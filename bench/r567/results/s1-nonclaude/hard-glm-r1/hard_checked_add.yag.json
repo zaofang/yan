@@ -1,0 +1,95 @@
+{
+ "final": "def checked_add(a: int, b: int) -> int | None:\n    \"\"\"Sum of a and b, or None when the total falls outside the 64-bit int range.\"\"\"\n    ex checked_add(1, 2) == 3\n    ex checked_add(-5, 3) == -2\n    ex checked_add(9223372036854775806, 1) == 9223372036854775807\n    ex checked_add(9223372036854775807, 1) is None\n    ex checked_add(-9223372036854775807, -2) is None\n    max_int = 9223372036854775807\n    min_int = -max_int - 1\n    if b > 0:\n        if a > max_int - b:\n            return None\n    elif b < 0:\n        if a < min_int - b:\n            return None\n    return a + b\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1845,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 1914,
+    "out": 3357,
+    "reasoning": 3125
+   },
+   "out_bytes": 586
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/checked_add",
+ "tokens": {
+  "body": {
+   "in": 1914,
+   "out": 3357,
+   "reasoning": 3125,
+   "out_bytes": 586
+  },
+  "spec": {
+   "in": 1845,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": "def checked_add(a: int, b: int) -> int | None:\n    \"\"\"Sum of a and b, or None when the total falls outside the 64-bit int range.\"\"\"\n    ex checked_add(1, 2) == 3\n    ex checked_add(-5, 3) == -2\n    ex checked_add(9223372036854775806, 1) == 9223372036854775807\n    ex checked_add(9223372036854775807, 1) is None\n    ex checked_add(-9223372036854775807, -2) is None\n    max_int = 9223372036854775807\n    min_int = -max_int - 1\n    if b > 0:\n        if a > max_int - b:\n            return None\n    elif b < 0:\n        if a < min_int - b:\n            return None\n    return a + b\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

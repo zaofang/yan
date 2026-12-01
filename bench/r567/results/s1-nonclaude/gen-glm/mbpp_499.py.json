@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 730,
+   "out": 361,
+   "reasoning": 258,
+   "out_bytes": 335
+  },
+  "body": {
+   "in": 872,
+   "out": 141,
+   "reasoning": 34,
+   "out_bytes": 344
+  }
+ },
+ "final": "def diameter_circle(r: int) -> int:\n    \"\"\"Diameter of a circle with radius r, i.e. 2 * r.\"\"\"\n    return 2 * r\n\n\ndef test_diameter_circle() -> None:\n    assert diameter_circle(3) == 6\n    assert diameter_circle(0) == 0\n    assert diameter_circle(1) == 2\n    assert diameter_circle(10) == 20\n    assert diameter_circle(999) == 1998\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 730,
+    "out": 361,
+    "reasoning": 258
+   },
+   "out_bytes": 335,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 872,
+    "out": 141,
+    "reasoning": 34
+   },
+   "out_bytes": 344,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/499",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def diameter_circle(r: int) -> int:\n    \"\"\"Diameter of a circle with radius r, i.e. 2 * r.\"\"\"\n    return 2 * r\n\n\ndef test_diameter_circle() -> None:\n    assert diameter_circle(3) == 6\n    assert diameter_circle(0) == 0\n    assert diameter_circle(1) == 2\n    assert diameter_circle(10) == 20\n    assert diameter_circle(999) == 1998\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

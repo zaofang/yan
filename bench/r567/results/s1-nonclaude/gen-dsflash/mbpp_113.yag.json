@@ -1,0 +1,127 @@
+{
+ "final": "def check_integer(text: str) -> bool:\n    \"\"\"True when text is a valid base-10 integer literal (optional sign, digits only).\"\"\"\n    ex check_integer(\"123\") == True\n    ex check_integer(\"-45\") == True\n    ex check_integer(\"+7\") == True\n    ex check_integer(\"\") == False\n    ex check_integer(\"12a\") == False\n    ex check_integer(\"-\") == False\n    ex check_integer(\" 12\") == False\n    ex check_integer(\"1.5\") == False\n    if text.char_count() == 0:\n        return False\n    start = 0\n    first = text.chars()[0]\n    if first == \"-\" or first == \"+\":\n        start = 1\n    if start >= text.char_count():\n        return False\n    i = start\n    while i < text.char_count():\n        c = text.chars()[i]\n        if c < \"0\" or c > \"9\":\n            return False\n        i += 1\n    return True\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1859,
+    "out": 131,
+    "reasoning": 0
+   },
+   "out_bytes": 433
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpsnuns8b8/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpsnuns8b8/work/task.yag:19:14 check_integer: `in text.` cannot slice a `iter[char]`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2059,
+    "out": 219,
+    "reasoning": 0
+   },
+   "out_bytes": 737
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2373,
+    "out": 236,
+    "reasoning": 0
+   },
+   "out_bytes": 792
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/113",
+ "tokens": {
+  "body": {
+   "in": 4432,
+   "out": 455,
+   "reasoning": 0,
+   "out_bytes": 1529
+  },
+  "spec": {
+   "in": 1859,
+   "out": 131,
+   "reasoning": 0,
+   "out_bytes": 433
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpsnuns8b8/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpsnuns8b8/work/task.yag:19:14 check_integer: `in text.` cannot slice a `iter[char]`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_integer(text: str) -> bool:\n    \"\"\"True when text is a valid base-10 integer literal (optional sign, digits only).\"\"\"\n    ex check_integer(\"123\") == True\n    ex check_integer(\"-45\") == True\n    ex check_integer(\"+7\") == True\n    ex check_integer(\"\") == False\n    ex check_integer(\"12a\") == False\n    ex check_integer(\"-\") == False\n    ex check_integer(\" 12\") == False\n    ex check_integer(\"1.5\") == False\n    if text.char_count() == 0:\n        return False\n    start = 0\n    first = text.chars()[0]\n    if first == \"-\" or first == \"+\":\n        start = 1\n    if start >= text.char_count():\n        return False\n    for c in text.chars()[start:]:\n        if c < \"0\" or c > \"9\":\n            return False\n    return True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:19:14 check_integer: `text` cannot slice a `iter[char]`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

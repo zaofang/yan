@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 798,
+   "out": 998,
+   "reasoning": 735,
+   "out_bytes": 754
+  },
+  "body": {
+   "in": 1100,
+   "out": 554,
+   "reasoning": 244,
+   "out_bytes": 934
+  }
+ },
+ "final": "from dataclasses import dataclass\n\n\n@dataclass\nclass Rect:\n    w: int\n    h: int\n\n\n@dataclass\nclass Square:\n    side: int\n\n\n@dataclass\nclass Tri:\n    b: int\n    h: int\n\n\nShape = Rect | Square | Tri\n\n\ndef area(s: Shape) -> int:\n    \"\"\"Area of the shape s, rounded down; a triangle's area is b*h/2.\"\"\"\n    match s:\n        case Rect(w=w, h=h):\n            return w * h\n        case Square(side=side):\n            return side * side\n        case Tri(b=b, h=h):\n            return b * h // 2\n\n\ndef test_area_rect() -> None:\n    assert area(Rect(3, 4)) == 12\n    assert area(Rect(0, 7)) == 0\n\n\ndef test_area_square() -> None:\n    assert area(Square(5)) == 25\n    assert area(Square(0)) == 0\n\n\ndef test_area_tri_exact() -> None:\n    assert area(Tri(3, 4)) == 6\n    assert area(Tri(2, 3)) == 3\n\n\ndef test_area_tri_floors() -> None:\n    assert area(Tri(1, 3)) == 1\n    assert area(Tri(5, 3)) == 7\n    assert area(Tri(0, 4)) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 798,
+    "out": 998,
+    "reasoning": 735
+   },
+   "out_bytes": 754,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1100,
+    "out": 554,
+    "reasoning": 244
+   },
+   "out_bytes": 934,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/shape_area",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "sums",
+ "first_draft": "from dataclasses import dataclass\n\n\n@dataclass\nclass Rect:\n    w: int\n    h: int\n\n\n@dataclass\nclass Square:\n    side: int\n\n\n@dataclass\nclass Tri:\n    b: int\n    h: int\n\n\nShape = Rect | Square | Tri\n\n\ndef area(s: Shape) -> int:\n    \"\"\"Area of the shape s, rounded down; a triangle's area is b*h/2.\"\"\"\n    match s:\n        case Rect(w=w, h=h):\n            return w * h\n        case Square(side=side):\n            return side * side\n        case Tri(b=b, h=h):\n            return b * h // 2\n\n\ndef test_area_rect() -> None:\n    assert area(Rect(3, 4)) == 12\n    assert area(Rect(0, 7)) == 0\n\n\ndef test_area_square() -> None:\n    assert area(Square(5)) == 25\n    assert area(Square(0)) == 0\n\n\ndef test_area_tri_exact() -> None:\n    assert area(Tri(3, 4)) == 6\n    assert area(Tri(2, 3)) == 3\n\n\ndef test_area_tri_floors() -> None:\n    assert area(Tri(1, 3)) == 1\n    assert area(Tri(5, 3)) == 7\n    assert area(Tri(0, 4)) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 785,
+   "out": 298,
+   "reasoning": 0,
+   "out_bytes": 828
+  },
+  "body": {
+   "in": 1141,
+   "out": 352,
+   "reasoning": 0,
+   "out_bytes": 1081
+  }
+ },
+ "final": "def config_value(text: str, key: str) -> str:\n    \"\"\"Return the value for key in name=value per-line config text, or ''.\"\"\"\n    for raw in text.splitlines():\n        line = raw.strip()\n        if not line or line.startswith(\"#\"):\n            continue\n        name, sep, value = line.partition(\"=\")\n        if sep and name.strip() == key:\n            return value.strip()\n    return \"\"\n\n\ndef test_config_value() -> None:\n    assert config_value(\"a=1\\nb=two\", \"b\") == \"two\"\n    assert config_value(\"a=1\\nb=two\", \"missing\") == \"\"\n    assert config_value(\"a=1\\nb=two\", \"a\") == \"1\"\n    assert config_value(\"\", \"a\") == \"\"\n    assert config_value(\"a=1\\nb=two\\n\", \"b\") == \"two\"\n    assert config_value(\"a=\\nb=2\", \"a\") == \"\"\n    assert config_value(\"a=1\\na=2\", \"a\") == \"1\"\n    assert config_value(\"ab=1\\na=2\", \"a\") == \"2\"\n    assert config_value(\"a=x=y\", \"a\") == \"x=y\"\n    assert config_value(\"a=1\\n# b=2\", \"b\") == \"\"\n    assert config_value(\"a=1\\nnot a line\\nb=2\", \"b\") == \"2\"\n    assert config_value(\" a = 1 \\nb=2\", \"a\") == \"1\"\n    assert config_value(\"a=1\\nb=2\", \"A\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 785,
+    "out": 298,
+    "reasoning": 0
+   },
+   "out_bytes": 828,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1141,
+    "out": 352,
+    "reasoning": 0
+   },
+   "out_bytes": 1081,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_parse_config",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def config_value(text: str, key: str) -> str:\n    \"\"\"Return the value for key in name=value per-line config text, or ''.\"\"\"\n    for raw in text.splitlines():\n        line = raw.strip()\n        if not line or line.startswith(\"#\"):\n            continue\n        name, sep, value = line.partition(\"=\")\n        if sep and name.strip() == key:\n            return value.strip()\n    return \"\"\n\n\ndef test_config_value() -> None:\n    assert config_value(\"a=1\\nb=two\", \"b\") == \"two\"\n    assert config_value(\"a=1\\nb=two\", \"missing\") == \"\"\n    assert config_value(\"a=1\\nb=two\", \"a\") == \"1\"\n    assert config_value(\"\", \"a\") == \"\"\n    assert config_value(\"a=1\\nb=two\\n\", \"b\") == \"two\"\n    assert config_value(\"a=\\nb=2\", \"a\") == \"\"\n    assert config_value(\"a=1\\na=2\", \"a\") == \"1\"\n    assert config_value(\"ab=1\\na=2\", \"a\") == \"2\"\n    assert config_value(\"a=x=y\", \"a\") == \"x=y\"\n    assert config_value(\"a=1\\n# b=2\", \"b\") == \"\"\n    assert config_value(\"a=1\\nnot a line\\nb=2\", \"b\") == \"2\"\n    assert config_value(\" a = 1 \\nb=2\", \"a\") == \"1\"\n    assert config_value(\"a=1\\nb=2\", \"A\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

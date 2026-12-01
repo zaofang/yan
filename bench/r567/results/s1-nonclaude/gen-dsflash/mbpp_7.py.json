@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 760,
+   "out": 229,
+   "reasoning": 0,
+   "out_bytes": 832
+  },
+  "body": {
+   "in": 1029,
+   "out": 244,
+   "reasoning": 0,
+   "out_bytes": 867
+  }
+ },
+ "final": "import re\n\n\ndef find_char_long(text: str) -> list[str]:\n    \"\"\"Return all words in text that are at least 4 characters long.\"\"\"\n    return re.findall(r\"\\b\\w{4,}\\b\", text)\n\n\ndef test_find_char_long() -> None:\n    assert find_char_long(\"The quick brown fox jumps over the lazy dog\") == [\n        \"quick\",\n        \"brown\",\n        \"jumps\",\n        \"over\",\n        \"lazy\",\n    ]\n\n\ndef test_find_char_long_empty() -> None:\n    assert find_char_long(\"\") == []\n\n\ndef test_find_char_long_short_words() -> None:\n    assert find_char_long(\"a bb ccc dddd\") == [\"dddd\"]\n\n\ndef test_find_char_long_punctuation() -> None:\n    assert find_char_long(\"Hello, world! This is great.\") == [\n        \"Hello\",\n        \"world\",\n        \"This\",\n        \"great\",\n    ]\n\n\ndef test_find_char_long_numbers() -> None:\n    assert find_char_long(\"abc 1234 abcd 12\") == [\"1234\", \"abcd\"]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 760,
+    "out": 229,
+    "reasoning": 0
+   },
+   "out_bytes": 832,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1029,
+    "out": 244,
+    "reasoning": 0
+   },
+   "out_bytes": 867,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/7",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\n\ndef find_char_long(text: str) -> list[str]:\n    \"\"\"Return all words in text that are at least 4 characters long.\"\"\"\n    return re.findall(r\"\\b\\w{4,}\\b\", text)\n\n\ndef test_find_char_long() -> None:\n    assert find_char_long(\"The quick brown fox jumps over the lazy dog\") == [\n        \"quick\",\n        \"brown\",\n        \"jumps\",\n        \"over\",\n        \"lazy\",\n    ]\n\n\ndef test_find_char_long_empty() -> None:\n    assert find_char_long(\"\") == []\n\n\ndef test_find_char_long_short_words() -> None:\n    assert find_char_long(\"a bb ccc dddd\") == [\"dddd\"]\n\n\ndef test_find_char_long_punctuation() -> None:\n    assert find_char_long(\"Hello, world! This is great.\") == [\n        \"Hello\",\n        \"world\",\n        \"This\",\n        \"great\",\n    ]\n\n\ndef test_find_char_long_numbers() -> None:\n    assert find_char_long(\"abc 1234 abcd 12\") == [\"1234\", \"abcd\"]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

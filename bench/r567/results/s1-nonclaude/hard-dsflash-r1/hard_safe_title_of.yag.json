@@ -1,0 +1,189 @@
+{
+ "final": "def title_of(html: str) -> str:\n    \"\"\"Return the text between <title> and </title> in html, or \"\" if absent.\"\"\"\n    ex title_of(\"<html><title>Hello</title></html>\") == \"Hello\"\n    ex title_of(\"<title>  A &amp; B  </title>\") == \"  A &amp; B  \"\n    ex title_of(\"<html><body>no title</body></html>\") == \"\"\n    ex title_of(\"<title>unclosed\") == \"\"\n    open_tag = \"<title>\"\n    close_tag = \"</title>\"\n    start = html.find(open_tag)\n    if start < 0:\n        return \"\"\n    begin = start + open_tag.char_count()\n    rest = html[begin:]\n    rel = rest.find(close_tag)\n    if rel < 0:\n        return \"\"\n    return rest[:rel]\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1884,
+    "out": 117,
+    "reasoning": 0
+   },
+   "out_bytes": 359
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp39wa_xu0/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E202 /tmp/tmp39wa_xu0/work/task.yag:13:32 title_of: `(close_tag, begin)` expected 2 arguments",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E202"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2070,
+    "out": 189,
+    "reasoning": 0
+   },
+   "out_bytes": 612
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.title_of#ex2 (proposed) failed: `title_of(\"<title>  A &amp; B  </title>\") == \"A &amp; B\"` does not hold | repro: yan test --only task.title_of#ex2\n3 of 4 tests passed",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.title_of#ex2"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2349,
+    "out": 192,
+    "reasoning": 0
+   },
+   "out_bytes": 624
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "stop": "frozen ex2 expects `title_of(\"<title>  A &amp; B  </title>\") == \"A &amp; B\"`, but the task says return the text between the tags, which is `\"  A &amp; B  \"`; the ex line is wrong.",
+   "tools": [],
+   "usage": {
+    "in": 2628,
+    "out": 65,
+    "reasoning": 0
+   },
+   "out_bytes": 185
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2878,
+    "out": 119,
+    "reasoning": 0
+   },
+   "out_bytes": 363
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3066,
+    "out": 194,
+    "reasoning": 0
+   },
+   "out_bytes": 628
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/safe_title_of",
+ "tokens": {
+  "body": {
+   "in": 10113,
+   "out": 640,
+   "reasoning": 0,
+   "out_bytes": 2049
+  },
+  "spec": {
+   "in": 4762,
+   "out": 236,
+   "reasoning": 0,
+   "out_bytes": 722
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E202",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp39wa_xu0/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E202 /tmp/tmp39wa_xu0/work/task.yag:13:32 title_of: `(close_tag, begin)` expected 2 arguments"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def title_of(html: str) -> str:\n    \"\"\"Return the text between <title> and </title> in html, or \"\" if absent.\"\"\"\n    ex title_of(\"<html><title>Hello</title></html>\") == \"Hello\"\n    ex title_of(\"<title>  A &amp; B  </title>\") == \"A &amp; B\"\n    ex title_of(\"<html><body>no title</body></html>\") == \"\"\n    ex title_of(\"<title>unclosed\") == \"\"\n    open_tag = \"<title>\"\n    close_tag = \"</title>\"\n    start = html.find(open_tag)\n    if start < 0:\n        return \"\"\n    begin = start + open_tag.char_count()\n    end = html.find(close_tag, begin)\n    if end < 0:\n        return \"\"\n    return html[begin:end]\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E202 ./task.yag:13:32 title_of: `begin` expected 2 arguments\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

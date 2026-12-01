@@ -1,0 +1,95 @@
+{
+ "final": "def is_num_decagonal(n: int) -> int:\n    \"\"\"Return the nth decagonal number: n(4n - 3).\"\"\"\n    pre n >= 1\n    post out == n * (4 * n - 3)\n    ex is_num_decagonal(1) == 1\n    ex is_num_decagonal(2) == 10\n    ex is_num_decagonal(3) == 27\n    return n * (4 * n - 3)\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1857,
+    "out": 98,
+    "reasoning": 0
+   },
+   "out_bytes": 254
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2024,
+    "out": 108,
+    "reasoning": 0
+   },
+   "out_bytes": 273
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/279",
+ "tokens": {
+  "body": {
+   "in": 2024,
+   "out": 108,
+   "reasoning": 0,
+   "out_bytes": 273
+  },
+  "spec": {
+   "in": 1857,
+   "out": 98,
+   "reasoning": 0,
+   "out_bytes": 254
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_num_decagonal(n: int) -> int:\n    \"\"\"Return the nth decagonal number: n(4n - 3).\"\"\"\n    pre n >= 1\n    post out == n * (4 * n - 3)\n    ex is_num_decagonal(1) == 1\n    ex is_num_decagonal(2) == 10\n    ex is_num_decagonal(3) == 27\n    return n * (4 * n - 3)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

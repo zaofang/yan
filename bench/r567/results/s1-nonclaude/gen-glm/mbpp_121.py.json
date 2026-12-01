@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 747,
+   "out": 5435,
+   "reasoning": 4677,
+   "out_bytes": 1977
+  },
+  "body": {
+   "in": 1544,
+   "out": 6546,
+   "reasoning": 5635,
+   "out_bytes": 2476
+  }
+ },
+ "final": "def check_triplet(a: list[int], n: int, sum: int, count: int) -> bool:\n    \"\"\"Return True if some `count` entries at distinct indices among the first\n    `n` elements of `a` add up to `sum`.\n\n    The classic triplet case is ``count == 3``: does some triple of elements\n    of ``a[:n]`` sum to `sum`?  Elements are chosen by index, so a repeated\n    value may be used multiple times as long as it sits at different indices.\n    The empty selection (``count == 0``) sums to 0, while a negative `count`\n    or a `count` larger than the available elements never matches.\n    \"\"\"\n    if count < 0:\n        return False\n    m = max(0, min(n, len(a)))\n    if count > m:\n        return False\n    # dp[k] holds every sum reachable by picking exactly k of the elements\n    # seen so far; stepping k downward keeps each element to a single pick.\n    dp: list[set[int]] = [set[int]() for _ in range(count + 1)]\n    dp[0].add(0)\n    for i in range(m):\n        x = a[i]\n        for k in range(min(count, i + 1), 0, -1):\n            dp[k] |= {s + x for s in dp[k - 1]}\n    return sum in dp[count]\n\n\ndef test_triplet_present() -> None:\n    assert check_triplet([1, 4, 45, 6, 10, 8], 6, 22, 3) is True\n\n\ndef test_triplet_absent() -> None:\n    assert check_triplet([1, 4, 45, 6, 10, 8], 6, 2, 3) is False\n\n\ndef test_only_first_n_entries_considered() -> None:\n    assert check_triplet([1, 2, 3, 4], 0, 6, 3) is False\n    assert check_triplet([1, 2, 3, 4], 2, 6, 3) is False\n    assert check_triplet([1, 2, 3, 4], 3, 6, 3) is True\n\n\ndef test_repeated_values_by_index() -> None:\n    assert check_triplet([2, 2, 2], 3, 6, 3) is True\n    assert check_triplet([3, 3, 4], 3, 10, 3) is True\n    assert check_triplet([2, 2], 2, 6, 3) is False\n\n\ndef test_negative_values() -> None:\n    assert check_triplet([-1, 0, 1, 2], 4, 0, 3) is True\n    assert check_triplet([-1, 0, 1, 2], 4, 4, 3) is False\n\n\ndef test_other_group_sizes() -> None:\n    assert check_triplet([1, 2, 4, 8], 4, 6, 2) is True\n    assert check_triplet([1, 2, 4, 8], 4, 7, 2) is False\n    assert check_triplet([5, 9], 2, 9, 1) is True\n    assert check_triplet([5, 9], 2, 7, 1) is False\n\n\ndef test_degenerate_counts() -> None:\n    assert check_triplet([3, 4], 2, 0, 0) is True\n    assert check_triplet([3, 4], 2, 3, 0) is False\n    assert check_triplet([], 0, 0, 0) is True\n    assert check_triplet([], 0, 0, 3) is False\n    assert check_triplet([1, 2], 2, 3, 5) is False\n    assert check_triplet([1, 2, 3], 3, 6, -1) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 747,
+    "out": 5435,
+    "reasoning": 4677
+   },
+   "out_bytes": 1977,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1544,
+    "out": 6546,
+    "reasoning": 5635
+   },
+   "out_bytes": 2476,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/121",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_triplet(a: list[int], n: int, sum: int, count: int) -> bool:\n    \"\"\"Return True if some `count` entries at distinct indices among the first\n    `n` elements of `a` add up to `sum`.\n\n    The classic triplet case is ``count == 3``: does some triple of elements\n    of ``a[:n]`` sum to `sum`?  Elements are chosen by index, so a repeated\n    value may be used multiple times as long as it sits at different indices.\n    The empty selection (``count == 0``) sums to 0, while a negative `count`\n    or a `count` larger than the available elements never matches.\n    \"\"\"\n    if count < 0:\n        return False\n    m = max(0, min(n, len(a)))\n    if count > m:\n        return False\n    # dp[k] holds every sum reachable by picking exactly k of the elements\n    # seen so far; stepping k downward keeps each element to a single pick.\n    dp: list[set[int]] = [set[int]() for _ in range(count + 1)]\n    dp[0].add(0)\n    for i in range(m):\n        x = a[i]\n        for k in range(min(count, i + 1), 0, -1):\n            dp[k] |= {s + x for s in dp[k - 1]}\n    return sum in dp[count]\n\n\ndef test_triplet_present() -> None:\n    assert check_triplet([1, 4, 45, 6, 10, 8], 6, 22, 3) is True\n\n\ndef test_triplet_absent() -> None:\n    assert check_triplet([1, 4, 45, 6, 10, 8], 6, 2, 3) is False\n\n\ndef test_only_first_n_entries_considered() -> None:\n    assert check_triplet([1, 2, 3, 4], 0, 6, 3) is False\n    assert check_triplet([1, 2, 3, 4], 2, 6, 3) is False\n    assert check_triplet([1, 2, 3, 4], 3, 6, 3) is True\n\n\ndef test_repeated_values_by_index() -> None:\n    assert check_triplet([2, 2, 2], 3, 6, 3) is True\n    assert check_triplet([3, 3, 4], 3, 10, 3) is True\n    assert check_triplet([2, 2], 2, 6, 3) is False\n\n\ndef test_negative_values() -> None:\n    assert check_triplet([-1, 0, 1, 2], 4, 0, 3) is True\n    assert check_triplet([-1, 0, 1, 2], 4, 4, 3) is False\n\n\ndef test_other_group_sizes() -> None:\n    assert check_triplet([1, 2, 4, 8], 4, 6, 2) is True\n    assert check_triplet([1, 2, 4, 8], 4, 7, 2) is False\n    assert check_triplet([5, 9], 2, 9, 1) is True\n    assert check_triplet([5, 9], 2, 7, 1) is False\n\n\ndef test_degenerate_counts() -> None:\n    assert check_triplet([3, 4], 2, 0, 0) is True\n    assert check_triplet([3, 4], 2, 3, 0) is False\n    assert check_triplet([], 0, 0, 0) is True\n    assert check_triplet([], 0, 0, 3) is False\n    assert check_triplet([1, 2], 2, 3, 5) is False\n    assert check_triplet([1, 2, 3], 3, 6, -1) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ }
+}

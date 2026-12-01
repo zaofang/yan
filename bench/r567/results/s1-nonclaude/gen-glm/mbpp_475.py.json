@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 737,
+   "out": 928,
+   "reasoning": 715,
+   "out_bytes": 749
+  },
+  "body": {
+   "in": 989,
+   "out": 367,
+   "reasoning": 139,
+   "out_bytes": 808
+  }
+ },
+ "final": "def sort_counter(dict1: dict[str, int]) -> list[tuple[str, int]]:\n    \"\"\"Return dict1's items as a list of (key, value) tuples sorted by value in descending order.\"\"\"\n    return sorted(dict1.items(), key=lambda p: p[1], reverse=True)\n\n\ndef test_sort_counter_basic() -> None:\n    assert sort_counter({\"Math\": 81, \"Physics\": 83, \"Chemistry\": 87}) == [\n        (\"Chemistry\", 87),\n        (\"Physics\", 83),\n        (\"Math\", 81),\n    ]\n\n\ndef test_sort_counter_empty() -> None:\n    assert sort_counter({}) == []\n\n\ndef test_sort_counter_single() -> None:\n    assert sort_counter({\"a\": 1}) == [(\"a\", 1)]\n\n\ndef test_sort_counter_all_equal() -> None:\n    # Values equal: any order of the two keys is acceptable.\n    result = sort_counter({\"a\": 5, \"b\": 5})\n    assert sorted(result) == [(\"a\", 5), (\"b\", 5)]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 737,
+    "out": 928,
+    "reasoning": 715
+   },
+   "out_bytes": 749,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 989,
+    "out": 367,
+    "reasoning": 139
+   },
+   "out_bytes": 808,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/475",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sort_counter(dict1: dict[str, int]) -> list[tuple[str, int]]:\n    \"\"\"Return dict1's items as a list of (key, value) tuples sorted by value in descending order.\"\"\"\n    return sorted(dict1.items(), key=lambda p: p[1], reverse=True)\n\n\ndef test_sort_counter_basic() -> None:\n    assert sort_counter({\"Math\": 81, \"Physics\": 83, \"Chemistry\": 87}) == [\n        (\"Chemistry\", 87),\n        (\"Physics\", 83),\n        (\"Math\", 81),\n    ]\n\n\ndef test_sort_counter_empty() -> None:\n    assert sort_counter({}) == []\n\n\ndef test_sort_counter_single() -> None:\n    assert sort_counter({\"a\": 1}) == [(\"a\", 1)]\n\n\ndef test_sort_counter_all_equal() -> None:\n    # Values equal: any order of the two keys is acceptable.\n    result = sort_counter({\"a\": 5, \"b\": 5})\n    assert sorted(result) == [(\"a\", 5), (\"b\", 5)]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 761,
+   "out": 2209,
+   "reasoning": 1812,
+   "out_bytes": 1529
+  },
+  "body": {
+   "in": 1197,
+   "out": 659,
+   "reasoning": 254,
+   "out_bytes": 1555
+  }
+ },
+ "final": "import builtins\nimport os\n\nimport pytest\n\n\ndef log_line(level: str, message: str) -> None:\n    \"\"\"Print a log line formatted as ``[level] message`` to the console.\n\n    Output goes to stdout only. The function never opens, creates, or\n    modifies any file, and performs no other file-system access.\n    \"\"\"\n    print(f\"[{level}] {message}\")\n\n\ndef test_log_line_basic_format(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"INFO\", \"server started\")\n    assert capsys.readouterr().out == \"[INFO] server started\\n\"\n\n\ndef test_log_line_keeps_level_as_given(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"warn\", \"low disk\")\n    assert capsys.readouterr().out == \"[warn] low disk\\n\"\n\n\ndef test_log_line_sequential_calls(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"INFO\", \"one\")\n    log_line(\"ERROR\", \"two\")\n    assert capsys.readouterr().out == \"[INFO] one\\n[ERROR] two\\n\"\n\n\ndef test_log_line_message_with_brackets(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"DEBUG\", \"entered [scope]\")\n    assert capsys.readouterr().out == \"[DEBUG] entered [scope]\\n\"\n\n\ndef test_log_line_never_touches_filesystem(\n    capsys: pytest.CaptureFixture[str],\n    monkeypatch: pytest.MonkeyPatch,\n) -> None:\n    def forbidden(*args: object, **kwargs: object) -> object:\n        raise AssertionError(\"file system access attempted\")\n\n    monkeypatch.setattr(builtins, \"open\", forbidden)\n    monkeypatch.setattr(os, \"open\", forbidden)\n    log_line(\"ERROR\", \"boom\")\n    assert capsys.readouterr().out == \"[ERROR] boom\\n\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 761,
+    "out": 2209,
+    "reasoning": 1812
+   },
+   "out_bytes": 1529,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1197,
+    "out": 659,
+    "reasoning": 254
+   },
+   "out_bytes": 1555,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_log_line",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "import builtins\nimport os\n\nimport pytest\n\n\ndef log_line(level: str, message: str) -> None:\n    \"\"\"Print a log line formatted as ``[level] message`` to the console.\n\n    Output goes to stdout only. The function never opens, creates, or\n    modifies any file, and performs no other file-system access.\n    \"\"\"\n    print(f\"[{level}] {message}\")\n\n\ndef test_log_line_basic_format(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"INFO\", \"server started\")\n    assert capsys.readouterr().out == \"[INFO] server started\\n\"\n\n\ndef test_log_line_keeps_level_as_given(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"warn\", \"low disk\")\n    assert capsys.readouterr().out == \"[warn] low disk\\n\"\n\n\ndef test_log_line_sequential_calls(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"INFO\", \"one\")\n    log_line(\"ERROR\", \"two\")\n    assert capsys.readouterr().out == \"[INFO] one\\n[ERROR] two\\n\"\n\n\ndef test_log_line_message_with_brackets(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"DEBUG\", \"entered [scope]\")\n    assert capsys.readouterr().out == \"[DEBUG] entered [scope]\\n\"\n\n\ndef test_log_line_never_touches_filesystem(\n    capsys: pytest.CaptureFixture[str],\n    monkeypatch: pytest.MonkeyPatch,\n) -> None:\n    def forbidden(*args: object, **kwargs: object) -> object:\n        raise AssertionError(\"file system access attempted\")\n\n    monkeypatch.setattr(builtins, \"open\", forbidden)\n    monkeypatch.setattr(os, \"open\", forbidden)\n    log_line(\"ERROR\", \"boom\")\n    assert capsys.readouterr().out == \"[ERROR] boom\\n\"\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

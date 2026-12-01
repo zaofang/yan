@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 788,
+   "out": 366,
+   "reasoning": 0,
+   "out_bytes": 951
+  },
+  "body": {
+   "in": 1202,
+   "out": 396,
+   "reasoning": 0,
+   "out_bytes": 1064
+  }
+ },
+ "final": "def min_of_three(a: int, b: int, c: int) -> int:\n    \"\"\"Return the smallest of the three integers a, b, and c.\"\"\"\n    smallest = a\n    if b < smallest:\n        smallest = b\n    if c < smallest:\n        smallest = c\n    return smallest\n\n\ndef test_min_of_three_distinct() -> None:\n    assert min_of_three(3, 1, 2) == 1\n    assert min_of_three(1, 2, 3) == 1\n    assert min_of_three(2, 3, 1) == 1\n\n\ndef test_min_of_three_all_equal() -> None:\n    assert min_of_three(7, 7, 7) == 7\n\n\ndef test_min_of_three_two_equal() -> None:\n    assert min_of_three(5, 5, 9) == 5\n    assert min_of_three(9, 5, 5) == 5\n    assert min_of_three(5, 9, 5) == 5\n\n\ndef test_min_of_three_negative() -> None:\n    assert min_of_three(-1, -5, -3) == -5\n    assert min_of_three(-2, 0, 2) == -2\n\n\ndef test_min_of_three_zero() -> None:\n    assert min_of_three(0, 0, 0) == 0\n    assert min_of_three(10, 0, -10) == -10\n\n\ndef test_min_of_three_large_values() -> None:\n    big = 10**30\n    assert min_of_three(big, big + 1, big - 1) == big - 1\n    assert min_of_three(-big, 0, big) == -big\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 788,
+    "out": 366,
+    "reasoning": 0
+   },
+   "out_bytes": 951,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1202,
+    "out": 396,
+    "reasoning": 0
+   },
+   "out_bytes": 1064,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/227",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_of_three(a: int, b: int, c: int) -> int:\n    \"\"\"Return the smallest of the three integers a, b, and c.\"\"\"\n    smallest = a\n    if b < smallest:\n        smallest = b\n    if c < smallest:\n        smallest = c\n    return smallest\n\n\ndef test_min_of_three_distinct() -> None:\n    assert min_of_three(3, 1, 2) == 1\n    assert min_of_three(1, 2, 3) == 1\n    assert min_of_three(2, 3, 1) == 1\n\n\ndef test_min_of_three_all_equal() -> None:\n    assert min_of_three(7, 7, 7) == 7\n\n\ndef test_min_of_three_two_equal() -> None:\n    assert min_of_three(5, 5, 9) == 5\n    assert min_of_three(9, 5, 5) == 5\n    assert min_of_three(5, 9, 5) == 5\n\n\ndef test_min_of_three_negative() -> None:\n    assert min_of_three(-1, -5, -3) == -5\n    assert min_of_three(-2, 0, 2) == -2\n\n\ndef test_min_of_three_zero() -> None:\n    assert min_of_three(0, 0, 0) == 0\n    assert min_of_three(10, 0, -10) == -10\n\n\ndef test_min_of_three_large_values() -> None:\n    big = 10**30\n    assert min_of_three(big, big + 1, big - 1) == big - 1\n    assert min_of_three(-big, 0, big) == -big\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

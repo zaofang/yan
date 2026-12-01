@@ -1,0 +1,167 @@
+{
+ "final": "def kadane(xs: list[int]) -> int:\n    \"\"\"Largest sum of a non-empty contiguous subarray of xs.\"\"\"\n    pre xs.len() >= 1\n    ex kadane([1, -2, 3]) == 3\n    ex kadane([-5, -2]) == -2\n    ex kadane([2, -1, 2]) == 3\n    best = xs[0]\n    cur = xs[0]\n    for i in range(1, xs.len()):\n        if cur < 0:\n            cur = xs[i]\n        else:\n            cur = cur + xs[i]\n        if cur > best:\n            best = cur\n    return best\n\ndef total(xs: list[int]) -> int:\n    \"\"\"Sum of every element of xs; 0 when xs is empty.\"\"\"\n    ex total([1, -2, 3]) == 2\n    ex total([]) == 0\n    s = 0\n    for x in xs:\n        s += x\n    return s\n\ndef max_sub_array_sum_repeated(a: list[int], n: int, k: int) -> int:\n    \"\"\"Largest sum of a contiguous subarray of the array formed by repeating a k times.\n\n    The repeated array is k copies of a laid end to end; the winning subarray\n    is non-empty and may cross copy boundaries. n must equal a.len().\n    \"\"\"\n    pre n == a.len()\n    pre n >= 1\n    pre k >= 1\n    post out >= kadane(a)\n    post k != 1 or out == kadane(a)\n    ex max_sub_array_sum_repeated([1, 2], 2, 3) == 9\n    ex max_sub_array_sum_repeated([1, -2, 3], 3, 1) == 3\n    ex max_sub_array_sum_repeated([1, -2, 3], 3, 2) == 5\n    ex max_sub_array_sum_repeated([2, -1, 2], 3, 3) == 9\n    ex max_sub_array_sum_repeated([-1, -2], 2, 2) == -1\n    kad = kadane(a)\n    if k == 1:\n        return kad\n    tot = total(a)\n    kad2 = kadane(a + a)\n    if tot > 0:\n        return kad2 + (k - 2) * tot\n    return kad2\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1852,
+    "out": 7871,
+    "reasoning": 7473
+   },
+   "out_bytes": 1099
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: kadane, total, max_sub_array_sum_repeated. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 0,
+   "tools": [],
+   "usage": {
+    "in": 2317,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "stop": "the frozen ex line `max_sub_array_sum_repeated([1, 2], 2, 3) == 12` is wrong \u2014 repeating [1, 2] three times gives [1, 2, 1, 2, 1, 2], whose largest contiguous sum is 9, not 12.",
+   "tools": [],
+   "usage": {
+    "in": 2385,
+    "out": 4077,
+    "reasoning": 4003
+   },
+   "out_bytes": 184
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2651,
+    "out": 1937,
+    "reasoning": 1539
+   },
+   "out_bytes": 1098
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: kadane, total, max_sub_array_sum_repeated. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 0,
+   "tools": [],
+   "usage": {
+    "in": 3116,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: kadane, total, max_sub_array_sum_repeated. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 3184,
+    "out": 16000,
+    "reasoning": 15999
+   },
+   "out_bytes": 0
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3252,
+    "out": 12199,
+    "reasoning": 11662
+   },
+   "out_bytes": 1511
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/286",
+ "tokens": {
+  "body": {
+   "in": 14254,
+   "out": 64276,
+   "reasoning": 63664,
+   "out_bytes": 1695
+  },
+  "spec": {
+   "in": 4503,
+   "out": 9808,
+   "reasoning": 9012,
+   "out_bytes": 2197
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E200 ./task.yag:5:12 test_hidden_0: `max_sub_array_sum_repeated` cannot find function `max_sub_array_sum_repeated`\nE200 ./task.yag:9:12 test_hidden_1: `max_sub_array_sum_repeated` cannot find function `max_sub_array_sum_repeated`\nE200 ./task.yag:13:12 test_hidden_2: `max_sub_array_sum_repeated` cann"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def first_odd(nums: list[int]) -> int:\n    \"\"\"Return the first odd number in nums, or 0 if there is no odd number.\"\"\"\n    ex first_odd([2, 4, 6, 7, 9]) == 7\n    ex first_odd([2, 4, 6]) == 0\n    for n in nums:\n        if n % 2 != 0:\n            return n\n    return 0\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1840,
+    "out": 85,
+    "reasoning": 0
+   },
+   "out_bytes": 208
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2011,
+    "out": 108,
+    "reasoning": 0
+   },
+   "out_bytes": 276
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/807",
+ "tokens": {
+  "body": {
+   "in": 2011,
+   "out": 108,
+   "reasoning": 0,
+   "out_bytes": 276
+  },
+  "spec": {
+   "in": 1840,
+   "out": 85,
+   "reasoning": 0,
+   "out_bytes": 208
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def first_odd(nums: list[int]) -> int:\n    \"\"\"Return the first odd number in nums, or 0 if there is no odd number.\"\"\"\n    ex first_odd([2, 4, 6, 7, 9]) == 7\n    ex first_odd([2, 4, 6]) == 0\n    for n in nums:\n        if n % 2 != 0:\n            return n\n    return 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

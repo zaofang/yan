@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 812,
+   "out": 320,
+   "reasoning": 0,
+   "out_bytes": 819
+  },
+  "body": {
+   "in": 1180,
+   "out": 341,
+   "reasoning": 0,
+   "out_bytes": 873
+  }
+ },
+ "final": "def check_greater(test_tup1: tuple[int, int, int], test_tup2: tuple[int, int, int]) -> bool:\n    \"\"\"Check if each element of the second tuple is greater than its corresponding index in the first tuple.\"\"\"\n    return all(test_tup2[i] > test_tup1[i] for i in range(3))\n\n\ndef test_check_greater() -> None:\n    assert check_greater((1, 2, 3), (4, 5, 6)) is True\n    assert check_greater((1, 2, 3), (1, 2, 3)) is False\n    assert check_greater((1, 2, 3), (0, 1, 2)) is False\n    assert check_greater((1, 2, 3), (2, 3, 4)) is True\n    assert check_greater((1, 2, 3), (1, 3, 4)) is False\n    assert check_greater((1, 2, 3), (2, 2, 4)) is False\n    assert check_greater((1, 2, 3), (2, 3, 3)) is False\n    assert check_greater((1, 2, 3), (2, 3, 5)) is True\n    assert check_greater((1, 2, 3), (2, 3, 2)) is False\n    assert check_greater((1, 2, 3), (2, 3, 1)) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 812,
+    "out": 320,
+    "reasoning": 0
+   },
+   "out_bytes": 819,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1180,
+    "out": 341,
+    "reasoning": 0
+   },
+   "out_bytes": 873,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/695",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_greater(test_tup1: tuple[int, int, int], test_tup2: tuple[int, int, int]) -> bool:\n    \"\"\"Check if each element of the second tuple is greater than its corresponding index in the first tuple.\"\"\"\n    return all(test_tup2[i] > test_tup1[i] for i in range(3))\n\n\ndef test_check_greater() -> None:\n    assert check_greater((1, 2, 3), (4, 5, 6)) is True\n    assert check_greater((1, 2, 3), (1, 2, 3)) is False\n    assert check_greater((1, 2, 3), (0, 1, 2)) is False\n    assert check_greater((1, 2, 3), (2, 3, 4)) is True\n    assert check_greater((1, 2, 3), (1, 3, 4)) is False\n    assert check_greater((1, 2, 3), (2, 2, 4)) is False\n    assert check_greater((1, 2, 3), (2, 3, 3)) is False\n    assert check_greater((1, 2, 3), (2, 3, 5)) is True\n    assert check_greater((1, 2, 3), (2, 3, 2)) is False\n    assert check_greater((1, 2, 3), (2, 3, 1)) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

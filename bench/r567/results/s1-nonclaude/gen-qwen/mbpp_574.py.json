@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 787,
+   "out": 427,
+   "reasoning": 0,
+   "out_bytes": 1520
+  },
+  "body": {
+   "in": 1262,
+   "out": 481,
+   "reasoning": 0,
+   "out_bytes": 1698
+  }
+ },
+ "final": "import math\n\nimport pytest\n\n\ndef surfacearea_cylinder(r: int, h: int) -> float:\n    \"\"\"Total surface area of a cylinder: 2*pi*r*(r + h).\n\n    Args:\n        r: Radius of the circular base (non-negative).\n        h: Height of the cylinder (non-negative).\n\n    Returns:\n        The total surface area (both bases plus the lateral surface).\n\n    Raises:\n        ValueError: If r or h is negative.\n    \"\"\"\n    if r < 0:\n        raise ValueError(\"radius must be non-negative\")\n    if h < 0:\n        raise ValueError(\"height must be non-negative\")\n    return float(2.0 * math.pi * r * (r + h))\n\n\ndef test_surfacearea_cylinder_unit() -> None:\n    assert surfacearea_cylinder(1, 1) == pytest.approx(4 * math.pi)\n\n\ndef test_surfacearea_cylinder_known_value() -> None:\n    assert surfacearea_cylinder(3, 5) == pytest.approx(48 * math.pi)\n\n\ndef test_surfacearea_cylinder_zero_radius() -> None:\n    assert surfacearea_cylinder(0, 10) == pytest.approx(0.0)\n\n\ndef test_surfacearea_cylinder_zero_height() -> None:\n    assert surfacearea_cylinder(2, 0) == pytest.approx(8 * math.pi)\n\n\ndef test_surfacearea_cylinder_both_zero() -> None:\n    assert surfacearea_cylinder(0, 0) == pytest.approx(0.0)\n\n\ndef test_surfacearea_cylinder_returns_float() -> None:\n    assert isinstance(surfacearea_cylinder(2, 3), float)\n\n\ndef test_surfacearea_cylinder_monotonic_in_height() -> None:\n    assert surfacearea_cylinder(4, 1) < surfacearea_cylinder(4, 2)\n\n\ndef test_surfacearea_cylinder_negative_radius() -> None:\n    with pytest.raises(ValueError):\n        surfacearea_cylinder(-1, 5)\n\n\ndef test_surfacearea_cylinder_negative_height() -> None:\n    with pytest.raises(ValueError):\n        surfacearea_cylinder(5, -1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 787,
+    "out": 427,
+    "reasoning": 0
+   },
+   "out_bytes": 1520,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1262,
+    "out": 481,
+    "reasoning": 0
+   },
+   "out_bytes": 1698,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/574",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\nimport pytest\n\n\ndef surfacearea_cylinder(r: int, h: int) -> float:\n    \"\"\"Total surface area of a cylinder: 2*pi*r*(r + h).\n\n    Args:\n        r: Radius of the circular base (non-negative).\n        h: Height of the cylinder (non-negative).\n\n    Returns:\n        The total surface area (both bases plus the lateral surface).\n\n    Raises:\n        ValueError: If r or h is negative.\n    \"\"\"\n    if r < 0:\n        raise ValueError(\"radius must be non-negative\")\n    if h < 0:\n        raise ValueError(\"height must be non-negative\")\n    return float(2.0 * math.pi * r * (r + h))\n\n\ndef test_surfacearea_cylinder_unit() -> None:\n    assert surfacearea_cylinder(1, 1) == pytest.approx(4 * math.pi)\n\n\ndef test_surfacearea_cylinder_known_value() -> None:\n    assert surfacearea_cylinder(3, 5) == pytest.approx(48 * math.pi)\n\n\ndef test_surfacearea_cylinder_zero_radius() -> None:\n    assert surfacearea_cylinder(0, 10) == pytest.approx(0.0)\n\n\ndef test_surfacearea_cylinder_zero_height() -> None:\n    assert surfacearea_cylinder(2, 0) == pytest.approx(8 * math.pi)\n\n\ndef test_surfacearea_cylinder_both_zero() -> None:\n    assert surfacearea_cylinder(0, 0) == pytest.approx(0.0)\n\n\ndef test_surfacearea_cylinder_returns_float() -> None:\n    assert isinstance(surfacearea_cylinder(2, 3), float)\n\n\ndef test_surfacearea_cylinder_monotonic_in_height() -> None:\n    assert surfacearea_cylinder(4, 1) < surfacearea_cylinder(4, 2)\n\n\ndef test_surfacearea_cylinder_negative_radius() -> None:\n    with pytest.raises(ValueError):\n        surfacearea_cylinder(-1, 5)\n\n\ndef test_surfacearea_cylinder_negative_height() -> None:\n    with pytest.raises(ValueError):\n        surfacearea_cylinder(5, -1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

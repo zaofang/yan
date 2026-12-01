@@ -1,0 +1,72 @@
+{
+ "status": "spec_failed",
+ "rounds_to_green": null,
+ "tokens": {
+  "spec": {
+   "in": 6701,
+   "out": 1653,
+   "reasoning": 0,
+   "out_bytes": 6715
+  },
+  "body": {
+   "in": 0,
+   "out": 0,
+   "reasoning": 0,
+   "out_bytes": 0
+  }
+ },
+ "final": null,
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 778,
+    "out": 899,
+    "reasoning": 0
+   },
+   "out_bytes": 3586,
+   "ok": false,
+   "report": "test_task.py:1: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:1: error: Compound statements are not allowed on the same line as simple statements  [syntax]\ntest_task.py:1: error: Expected `(`, found `and`  [syntax]\ntest_task.py:1: error: Expected `)`, found `with`  [syntax]\ntest_task.py:1: error: Expected `,`, found name  [syntax]\ntest_task.py:1: error: Got unexpected token ?  [syntax]\ntest_task.py:1: error: Expected `else`, found `,`  [syntax]\ntest_task.py:1: error: Expected `:`, found `assert`  [syntax]\ntest_task.py:1: error: Expected an identifier  [syntax]\ntest_task.py:3: error: Expected an indented block after `with` statement  [syntax]\ntest_task.py:3: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:3: error: Expected an expression  [syntax]\ntest_task.py:37: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:37: error: Expected an expression  [syntax]\ntest_task.py:43: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:43: error: Expected `,`, found name  [syntax]\ntest_task.py:43: error: Expected `,`, found int  [syntax]\ntest_task.py:43: error: Got unexpected token ?  [syntax]\ntest_task.py:43: error: Got unexpected token `  [syntax]\ntest_task.py:43: error: Missing closing quote in string literal  [syntax]\ntest_task.py:45: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:45: error: Expected `,`, found name  [syntax]\ntest_task.py:45: error: Compound statements are not allowed on the same line as simple statements  [syntax]\ntest_task.py:45: error: Got unexpected token ?  [syntax]\ntest_task.py:45: error: Expected an identifier  [syntax]\ntest_task.py:47: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:47: error: Expected an expression  [syntax]\ntest_task.py:54: error: Expected an identifier  [syntax]\ntest_task.py:56: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:56: error: Got unexpected token ?  [syntax]\ntest_task.py:56: error: Only single target (not tuple) can be annotated  [syntax]\ntest_task.py:56: error: Expected `,`, found name  [syntax]\ntest_task.py:56: error: Invalid assignment target  [syntax]\ntest_task.py:56: error: Expected an expression  [syntax]\ntest_task.py:56: error: Expected an identifier  [syntax]\ntest_task.py:58: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:58: error: Compound statements are not allowed on the same line as simple statements  [syntax]\ntest_task.py:58: error: Got unexpected token `  [syntax]\ntest_task.py:58: error: Expected a statement  [syntax]\ntest_task.py:58: error: Expected an identifier  [syntax]\ntest_task.py:60: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:60: error: Compound statements are not allowed on the same line as simple statements  [syntax]\ntest_task.py:60: error: Expected `:`, found name  [syntax]\ntest_task.py:60: error: Got unexpected token ?  [syntax]\ntest_task.py:60: error: Expected an identifier  [syntax]\ntest_task.py:62: error: Missing closing quote in string literal  [syntax]\nFound 46 errors in 1 file (errors prevented further checking)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 2600,
+    "out": 402,
+    "reasoning": 0
+   },
+   "out_bytes": 1649,
+   "ok": false,
+   "report": "test_task.py:1: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:1: error: Got unexpected token ?  [syntax]\ntest_task.py:1: error: Missing closing quote in string literal  [syntax]\ntest_task.py:3: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:3: error: Compound statements are not allowed on the same line as simple statements  [syntax]\ntest_task.py:3: error: Got unexpected token `  [syntax]\ntest_task.py:3: error: Got unexpected token ?  [syntax]\ntest_task.py:3: error: Expected an identifier  [syntax]\ntest_task.py:5: error: Expected an expression  [syntax]\ntest_task.py:22: error: Expected `:`, found `...`  [syntax]\ntest_task.py:33: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:33: error: Expected an identifier  [syntax]\ntest_task.py:35: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:35: error: Expected an identifier  [syntax]\nFound 14 errors in 1 file (errors prevented further checking)"
+  },
+  {
+   "phase": "spec",
+   "round": 2,
+   "usage": {
+    "in": 3323,
+    "out": 352,
+    "reasoning": 0
+   },
+   "out_bytes": 1480,
+   "ok": false,
+   "report": "test_task.py:1: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:1: error: Got unexpected token ?  [syntax]\ntest_task.py:1: error: Missing closing quote in string literal  [syntax]\ntest_task.py:3: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:3: error: Got unexpected token ?  [syntax]\ntest_task.py:3: error: Got unexpected token `  [syntax]\ntest_task.py:3: error: Expected `,`, found `.`  [syntax]\ntest_task.py:3: error: Expected an identifier  [syntax]\ntest_task.py:5: error: Missing closing quote in string literal  [syntax]\ntest_task.py:20: error: Expected an indented block after function definition  [syntax]\ntest_task.py:21: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:21: error: Expected an identifier  [syntax]\ntest_task.py:23: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:23: error: Got unexpected token `  [syntax]\ntest_task.py:23: error: Got unexpected token ?  [syntax]\ntest_task.py:23: error: Compound statements are not allowed on the same line as simple statements  [syntax]\ntest_task.py:23: error: Expected `,`, found name  [syntax]\ntest_task.py:23: error: Expected `,`, found `not`  [syntax]\ntest_task.py:23: error: Expected an identifier  [syntax]\ntest_task.py:25: error: Expected an indented block after `with` statement  [syntax]\ntest_task.py:25: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:25: error: Got unexpected token ?  [syntax]\ntest_task.py:25: error: Only single target (not tuple) can be annotated  [syntax]\ntest_task.py:25: error: Expected `,`, found name  [syntax]\ntest_task.py:25: error: Expected `,`, found int  [syntax]\ntest_task.py:25: error: Expected an identifier  [syntax]\ntest_task.py:27: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:27: error: Expected an identifier  [syntax]\ntest_task.py:29: error: Missing closing quote in string literal  [syntax]\nFound 29 errors in 1 file (errors prevented further checking)"
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": null,
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": null,
+ "hidden_final": null
+}

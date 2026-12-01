@@ -1,0 +1,95 @@
+{
+ "final": "def set_bit_number(n: int) -> int:\n    \"\"\"Position of the most significant set bit of n, counting from 1 at the\n    least significant bit; 0 when n has no set bit.\"\"\"\n    pre n >= 0\n    post out >= 0\n    post n == 0 or out >= 1\n    post n == 0 or (1 << (out - 1)) <= n\n    post n == 0 or n < (1 << out)\n    ex set_bit_number(0) == 0\n    ex set_bit_number(1) == 1\n    ex set_bit_number(18) == 5\n    ex set_bit_number(256) == 9\n    pos = 0\n    v = n\n    while v > 0:\n        v = v // 2\n        pos += 1\n    return pos\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1909,
+    "out": 166,
+    "reasoning": 0
+   },
+   "out_bytes": 444
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2151,
+    "out": 201,
+    "reasoning": 0
+   },
+   "out_bytes": 530
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/302",
+ "tokens": {
+  "body": {
+   "in": 2151,
+   "out": 201,
+   "reasoning": 0,
+   "out_bytes": 530
+  },
+  "spec": {
+   "in": 1909,
+   "out": 166,
+   "reasoning": 0,
+   "out_bytes": 444
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def set_bit_number(n: int) -> int:\n    \"\"\"Position of the most significant set bit of n, counting from 1 at the\n    least significant bit; 0 when n has no set bit.\"\"\"\n    pre n >= 0\n    post out >= 0\n    post n == 0 or out >= 1\n    post n == 0 or (1 << (out - 1)) <= n\n    post n == 0 or n < (1 << out)\n    ex set_bit_number(0) == 0\n    ex set_bit_number(1) == 1\n    ex set_bit_number(18) == 5\n    ex set_bit_number(256) == 9\n    pos = 0\n    var v = n\n    while v > 0:\n        v = v // 2\n        pos += 1\n    return pos\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

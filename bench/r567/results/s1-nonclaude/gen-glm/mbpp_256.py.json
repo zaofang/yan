@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 740,
+   "out": 783,
+   "reasoning": 500,
+   "out_bytes": 822
+  },
+  "body": {
+   "in": 1062,
+   "out": 1312,
+   "reasoning": 938,
+   "out_bytes": 1106
+  }
+ },
+ "final": "def count_primes_nums(n: int) -> int:\n    \"\"\"Count the prime numbers strictly less than n.\n\n    n must be a non-negative integer; for n < 2 the count is 0.\n    \"\"\"\n    if n < 2:\n        return 0\n    sieve: list[bool] = [True] * n\n    sieve[0] = False\n    sieve[1] = False\n    i = 2\n    while i * i < n:\n        if sieve[i]:\n            for multiple in range(i * i, n, i):\n                sieve[multiple] = False\n        i += 1\n    return sieve.count(True)\n\n\ndef test_count_primes_nums_small() -> None:\n    assert count_primes_nums(0) == 0\n    assert count_primes_nums(1) == 0\n    assert count_primes_nums(2) == 0\n    assert count_primes_nums(3) == 1\n    assert count_primes_nums(4) == 2\n    assert count_primes_nums(5) == 2\n\n\ndef test_count_primes_nums_known_values() -> None:\n    # Primes below 10: 2, 3, 5, 7\n    assert count_primes_nums(10) == 4\n    # Primes below 20: 2, 3, 5, 7, 11, 13, 17, 19\n    assert count_primes_nums(20) == 8\n    # There are 25 primes below 100\n    assert count_primes_nums(100) == 25\n    # There are 168 primes below 1000\n    assert count_primes_nums(1000) == 168\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 740,
+    "out": 783,
+    "reasoning": 500
+   },
+   "out_bytes": 822,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1062,
+    "out": 1312,
+    "reasoning": 938
+   },
+   "out_bytes": 1106,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/256",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_primes_nums(n: int) -> int:\n    \"\"\"Count the prime numbers strictly less than n.\n\n    n must be a non-negative integer; for n < 2 the count is 0.\n    \"\"\"\n    if n < 2:\n        return 0\n    sieve: list[bool] = [True] * n\n    sieve[0] = False\n    sieve[1] = False\n    i = 2\n    while i * i < n:\n        if sieve[i]:\n            for multiple in range(i * i, n, i):\n                sieve[multiple] = False\n        i += 1\n    return sieve.count(True)\n\n\ndef test_count_primes_nums_small() -> None:\n    assert count_primes_nums(0) == 0\n    assert count_primes_nums(1) == 0\n    assert count_primes_nums(2) == 0\n    assert count_primes_nums(3) == 1\n    assert count_primes_nums(4) == 2\n    assert count_primes_nums(5) == 2\n\n\ndef test_count_primes_nums_known_values() -> None:\n    # Primes below 10: 2, 3, 5, 7\n    assert count_primes_nums(10) == 4\n    # Primes below 20: 2, 3, 5, 7, 11, 13, 17, 19\n    assert count_primes_nums(20) == 8\n    # There are 25 primes below 100\n    assert count_primes_nums(100) == 25\n    # There are 168 primes below 1000\n    assert count_primes_nums(1000) == 168\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 760,
+   "out": 156,
+   "reasoning": 0,
+   "out_bytes": 388
+  },
+  "body": {
+   "in": 974,
+   "out": 175,
+   "reasoning": 0,
+   "out_bytes": 462
+  }
+ },
+ "final": "def diff(li1: list[int], li2: list[int]) -> list[int]:\n    \"\"\"Return elements from li1 that are not present in li2, preserving order.\"\"\"\n    excluded = set(li2)\n    return [item for item in li1 if item not in excluded]\n\n\ndef test_diff() -> None:\n    assert diff([1, 2, 3, 4], [2, 4]) == [1, 3]\n    assert diff([1, 2, 2, 3], [2]) == [1, 3]\n    assert diff([1, 2], []) == [1, 2]\n    assert diff([], [1, 2]) == []\n    assert diff([1, 2], [1, 2]) == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 760,
+    "out": 156,
+    "reasoning": 0
+   },
+   "out_bytes": 388,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 974,
+    "out": 175,
+    "reasoning": 0
+   },
+   "out_bytes": 462,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/769",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def diff(li1: list[int], li2: list[int]) -> list[int]:\n    \"\"\"Return elements from li1 that are not present in li2, preserving order.\"\"\"\n    excluded = set(li2)\n    return [item for item in li1 if item not in excluded]\n\n\ndef test_diff() -> None:\n    assert diff([1, 2, 3, 4], [2, 4]) == [1, 3]\n    assert diff([1, 2, 2, 3], [2]) == [1, 3]\n    assert diff([1, 2], []) == [1, 2]\n    assert diff([], [1, 2]) == []\n    assert diff([1, 2], [1, 2]) == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

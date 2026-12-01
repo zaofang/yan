@@ -1,0 +1,118 @@
+{
+ "status": "green",
+ "rounds_to_green": 4,
+ "tokens": {
+  "spec": {
+   "in": 1614,
+   "out": 720,
+   "reasoning": 0,
+   "out_bytes": 2190
+  },
+  "body": {
+   "in": 16845,
+   "out": 4040,
+   "reasoning": 0,
+   "out_bytes": 11965
+  }
+ },
+ "final": "-- Phase 2: implementations. Still no net, no io: everything works on the str.\n\n-- Return the text between the first `<title>` and its `</title>`,\n-- or \"\" when either tag is missing or the text between them is empty.\ntitle_of(html: str) -> str =\n  post out.char_count() <= html.char_count()\n  ex title_of(\"<html><title>Hello</title></html>\") == \"Hello\"\n  ex title_of(\"<title></title>\") == \"\"\n  ex title_of(\"<p>no heading here</p>\") == \"\"\n  ex title_of(\"<title>Broken\") == \"\"\n  let open = title_open(html) else return \"\"\n  let start = open + \"<title>\".char_count()\n  let close = title_close(html, start) else return \"\"\n  copy slice_between(s: html, lo: start, hi: close)\n\n-- Index of the first `<title>` tag in `html`, or None if absent.\ntitle_open(html: str) -> int? =\n  ex title_open(\"<title>x</title>\") == 0\n  ex title_open(\"<p>x</p>\") == None\n  find_from(hay: html, needle: \"<title>\", from: 0)\n\n-- Index of the first `</title>` at or after `from`, or None if absent.\ntitle_close(html: str, from: int) -> int? =\n  pre from >= 0\n  ex title_close(\"<title>x</title>\", 7) == 8\n  ex title_close(\"<title>x\", 7) == None\n  find_from(hay: html, needle: \"</title>\", from: from)\n\n-- Index of `needle` in `hay` at or after `from`, or None if absent.\nfind_from(hay: str, needle: str, from: int) -> int? =\n  pre from >= 0\n  ex find_from(hay: \"abcabc\", needle: \"bc\", from: 0) == 1\n  ex find_from(hay: \"abcabc\", needle: \"bc\", from: 2) == 4\n  ex find_from(hay: \"abc\", needle: \"zz\", from: 0) == None\n  let hs = hay.chars().collect()\n  let ns = needle.chars().collect()\n  let n = hs.len()\n  let m = ns.len()\n  if m == 0\n    if from <= n\n      return from\n    return None\n  if m > n\n    return None\n  var i = from\n  while i + m <= n\n    var j = 0\n    var hit = True\n    while j < m\n      if hs[i + j] != ns[j]\n        hit = False\n        break\n      j += 1\n    if hit\n      return i\n    i += 1\n  None\n\n-- The characters of `s` in [lo, hi), clamped to the ends of `s`.\nslice_between(s: str, lo: int, hi: int) -> str =\n  pre lo >= 0\n  post out.char_count() <= s.char_count()\n  ex slice_between(\"abcdef\", 1, 4) == \"bcd\"\n  ex slice_between(\"abc\", 2, 1) == \"\"\n  let cs = s.chars().collect()\n  let n = cs.len()\n  var i = lo\n  var j = hi\n  if j > n\n    j = n\n  var out = \"\"\n  while i < j\n    out = out + \"\\(cs[i])\"\n    i += 1\n  copy out\n\ntest_title_plain() =\n  assert title_of(\"<html><head><title>Hi</title></head></html>\") == \"Hi\"\n\ntest_title_missing() =\n  assert title_of(\"<html><body>text</body></html>\") == \"\"\n  assert title_of(\"\") == \"\"\n\ntest_title_unclosed() =\n  assert title_of(\"<title>Dangling\") == \"\"\n\ntest_title_empty() =\n  assert title_of(\"<title></title>\") == \"\"\n\ntest_title_keeps_inner_text() =\n  assert title_of(\"<title>a &amp; b</title>\") == \"a &amp; b\"\n\ntest_find_from() =\n  assert find_from(hay: \"<title>x</title>\", needle: \"<title>\", from: 0) == 0\n  assert find_from(hay: \"<title>x</title>\", needle: \"</title>\", from: 7) == 8\n\ntest_slice_between() =\n  assert slice_between(\"hello\", 1, 4) == \"ell\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1614,
+    "out": 720,
+    "reasoning": 0
+   },
+   "out_bytes": 2190,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2391,
+    "out": 998,
+    "reasoning": 0
+   },
+   "out_bytes": 2949,
+   "ok": false,
+   "report": "E210 task.yn:14:28 title_of: `start,` pass `lo` by keyword: another parameter has type `int`\nE203 task.yn:37:14 find_from: `hs.len()` an `iter` has no `len`; it is single-pass, so `.count()` consumes it (or `.collect()` it to a list first)\nE203 task.yn:38:14 find_from: `ns.len()` an `iter` has no `len`; it is single-pass, so `.count()` consumes it (or `.collect()` it to a list first)\nE201 task.yn:50:10 find_from: `hs[i + j]` an `iter` is single-pass and cannot be indexed; `.collect()` it to a list first\nE201 task.yn:50:23 find_from: `ns[j]` an `iter` is single-pass and cannot be indexed; `.collect()` it to a list first\nE203 task.yn:66:14 slice_between: `len` an `iter` has no `len`; it is single-pass, so `.count()` consumes it (or `.collect()` it to a list first)\nE201 task.yn:73:12 slice_between: `cs[i]` an `iter` is single-pass and cannot be indexed; `.collect()` it to a list first",
+   "codes": [
+    "E201",
+    "E203",
+    "E210"
+   ]
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 3740,
+    "out": 1010,
+    "reasoning": 0
+   },
+   "out_bytes": 2990,
+   "ok": false,
+   "report": "E201 task.yn:73:12 slice_between: `cs[i]` `+` between `str` and `char`",
+   "codes": [
+    "E201"
+   ]
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 4816,
+    "out": 1018,
+    "reasoning": 0
+   },
+   "out_bytes": 3026,
+   "ok": false,
+   "report": "E203 task.yn:75:14 slice_between: `join` `List[str]` has no method `join`",
+   "codes": [
+    "E203"
+   ]
+  },
+  {
+   "phase": "body",
+   "round": 3,
+   "usage": {
+    "in": 5898,
+    "out": 1014,
+    "reasoning": 0
+   },
+   "out_bytes": 3000,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_title_of",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Phase 2: implementations. Still no net, no io: everything works on the str.\n\n-- Return the text between the first `<title>` and its `</title>`,\n-- or \"\" when either tag is missing or the text between them is empty.\ntitle_of(html: str) -> str =\n  post out.char_count() <= html.char_count()\n  ex title_of(\"<html><title>Hello</title></html>\") == \"Hello\"\n  ex title_of(\"<title></title>\") == \"\"\n  ex title_of(\"<p>no heading here</p>\") == \"\"\n  ex title_of(\"<title>Broken\") == \"\"\n  let open = title_open(html) else return \"\"\n  let start = open + \"<title>\".char_count()\n  let close = title_close(html, start) else return \"\"\n  copy slice_between(html, start, close)\n\n-- Index of the first `<title>` tag in `html`, or None if absent.\ntitle_open(html: str) -> int? =\n  ex title_open(\"<title>x</title>\") == 0\n  ex title_open(\"<p>x</p>\") == None\n  find_from(hay: html, needle: \"<title>\", from: 0)\n\n-- Index of the first `</title>` at or after `from`, or None if absent.\ntitle_close(html: str, from: int) -> int? =\n  pre from >= 0\n  ex title_close(\"<title>x</title>\", 7) == 8\n  ex title_close(\"<title>x\", 7) == None\n  find_from(hay: html, needle: \"</title>\", from: from)\n\n-- Index of `needle` in `hay` at or after `from`, or None if absent.\nfind_from(hay: str, needle: str, from: int) -> int? =\n  pre from >= 0\n  ex find_from(hay: \"abcabc\", needle: \"bc\", from: 0) == 1\n  ex find_from(hay: \"abcabc\", needle: \"bc\", from: 2) == 4\n  ex find_from(hay: \"abc\", needle: \"zz\", from: 0) == None\n  let hs = hay.chars()\n  let ns = needle.chars()\n  let n = hs.len()\n  let m = ns.len()\n  if m == 0\n    if from <= n\n      return from\n    return None\n  if m > n\n    return None\n  var i = from\n  while i + m <= n\n    var j = 0\n    var hit = True\n    while j < m\n      if hs[i + j] != ns[j]\n        hit = False\n        break\n      j += 1\n    if hit\n      return i\n    i += 1\n  None\n\n-- The characters of `s` in [lo, hi), clamped to the ends of `s`.\nslice_between(s: str, lo: int, hi: int) -> str =\n  pre lo >= 0\n  post out.char_count() <= s.char_count()\n  ex slice_between(\"abcdef\", 1, 4) == \"bcd\"\n  ex slice_between(\"abc\", 2, 1) == \"\"\n  let cs = s.chars()\n  let n = cs.len()\n  var i = lo\n  var j = hi\n  if j > n\n    j = n\n  var out = \"\"\n  while i < j\n    out += cs[i]\n    i += 1\n  copy out\n\ntest_title_plain() =\n  assert title_of(\"<html><head><title>Hi</title></head></html>\") == \"Hi\"\n\ntest_title_missing() =\n  assert title_of(\"<html><body>text</body></html>\") == \"\"\n  assert title_of(\"\") == \"\"\n\ntest_title_unclosed() =\n  assert title_of(\"<title>Dangling\") == \"\"\n\ntest_title_empty() =\n  assert title_of(\"<title></title>\") == \"\"\n\ntest_title_keeps_inner_text() =\n  assert title_of(\"<title>a &amp; b</title>\") == \"a &amp; b\"\n\ntest_find_from() =\n  assert find_from(hay: \"<title>x</title>\", needle: \"<title>\", from: 0) == 0\n  assert find_from(hay: \"<title>x</title>\", needle: \"</title>\", from: 7) == 8\n\ntest_slice_between() =\n  assert slice_between(\"hello\", 1, 4) == \"ell\"\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E210 ./task.yn:14:28 title_of: `start` pass `lo` by keyword: another parameter has type `int`\nE203 ./task.yn:37:14 find_from: `len` an `iter` has no `len`; it is single-pass, so `.count()` consumes it (or `.collect()` it to a list first)\nE203 ./task.yn:38:14 find_from: `len` an `iter` has no `len`; "
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def count_rotation(arr: list[int], n: int) -> int:\n    \"\"\"Number of rotations that produced arr from a sorted array.\n\n    The answer is the index of the rotation point: the first index i\n    with arr[i] < arr[i - 1]. Rotating arr left by that many places\n    restores non-decreasing order, so 0 means arr is already sorted\n    and needs no rotation.\n    \"\"\"\n    pre n == arr.len()\n    post out >= 0 and (n == 0 or out < n)\n    post out == 0 or arr[out] < arr[out - 1]\n    ex count_rotation([3, 2, 1], 3) == 1\n    ex count_rotation([4, 5, 1, 2, 3], 5) == 2\n    ex count_rotation([7, 9, 11, 12, 5], 5) == 4\n    ex count_rotation([7, 9, 11, 12, 15], 5) == 0\n    ex count_rotation([2, 2, 2, 0, 1], 5) == 3\n    ex count_rotation([], 0) == 0\n    for i in range(1, n):\n        if arr[i] < arr[i - 1]:\n            return i\n    return 0\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1835,
+    "out": 14495,
+    "reasoning": 14219
+   },
+   "out_bytes": 754
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2177,
+    "out": 727,
+    "reasoning": 423
+   },
+   "out_bytes": 838
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/802",
+ "tokens": {
+  "body": {
+   "in": 2177,
+   "out": 727,
+   "reasoning": 423,
+   "out_bytes": 838
+  },
+  "spec": {
+   "in": 1835,
+   "out": 14495,
+   "reasoning": 14219,
+   "out_bytes": 754
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_rotation(arr: list[int], n: int) -> int:\n    \"\"\"Number of rotations that produced arr from a sorted array.\n\n    The answer is the index of the rotation point: the first index i\n    with arr[i] < arr[i - 1]. Rotating arr left by that many places\n    restores non-decreasing order, so 0 means arr is already sorted\n    and needs no rotation.\n    \"\"\"\n    pre n == arr.len()\n    post out >= 0 and (n == 0 or out < n)\n    post out == 0 or arr[out] < arr[out - 1]\n    ex count_rotation([3, 2, 1], 3) == 1\n    ex count_rotation([4, 5, 1, 2, 3], 5) == 2\n    ex count_rotation([7, 9, 11, 12, 5], 5) == 4\n    ex count_rotation([7, 9, 11, 12, 15], 5) == 0\n    ex count_rotation([2, 2, 2, 0, 1], 5) == 3\n    ex count_rotation([], 0) == 0\n    for i in range(1, n):\n        if arr[i] < arr[i - 1]:\n            return i\n    return 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}
