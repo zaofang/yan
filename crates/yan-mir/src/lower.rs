@@ -524,7 +524,7 @@ fn scalar(path: &str) -> Option<(ScalarOp, Option<Ty>)> {
     Some((op, Some(ty)))
 }
 
-fn parse_int(s: &str) -> R<i128> {
+pub(crate) fn parse_int(s: &str) -> R<i128> {
     let t = s.replace('_', "");
     let (neg, t) = match t.strip_prefix('-') {
         Some(r) => (true, r),

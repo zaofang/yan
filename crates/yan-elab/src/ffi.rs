@@ -136,6 +136,7 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
     }
     for xi in &x.items {
         let j::XItem::Fn {
+            attrs,
             safe,
             name,
             name_span,
@@ -198,6 +199,7 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
             }
             None => Ty::Unit,
         };
+        let fail = slot_check(attrs, &ret, name, cx).then(|| Ty::Data("SysError".into()));
         g.externs.insert(name.clone(), (*safe, *variadic));
         if !bound.is_empty() {
             g.extern_counts.insert(name.clone(), bound);
@@ -208,7 +210,7 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
                 tparams: Vec::new(),
                 params: ps,
                 ret,
-                fail: None,
+                fail,
                 caps: if *uses_none {
                     Vec::new()
                 } else {
@@ -222,6 +224,70 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
         );
     }
     Ok(())
+}
+
+/// The error-slot markers (RFC 0135 D1, D2).
+pub(crate) const SLOTS: [&str; 2] = ["errno", "last_error"];
+
+/// Whether the extern item `name` reads an error slot, so fails with `SysError`; E923 for a
+/// marker that is malformed or does not fit the result `ret`.
+fn slot_check(attrs: &[j::Decorator], ret: &Ty, name: &str, cx: &mut Cx) -> bool {
+    let marks: Vec<&j::Decorator> = attrs
+        .iter()
+        .filter(|d| matches!(d.path.as_slice(), [p] if SLOTS.contains(&p.as_str())))
+        .collect();
+    let [d] = marks.as_slice() else {
+        if let Some(d) = marks.get(1) {
+            cx.err("E923", d.span, name, yan_diag::message("E923.twice", &[]));
+        }
+        return !marks.is_empty();
+    };
+    let marker = d.path[0].as_str();
+    let bad = |cx: &mut Cx, key: &str| {
+        cx.err(
+            "E923",
+            d.span,
+            name,
+            yan_diag::message(key, &[("marker", marker), ("t", &ret.to_string())]),
+        );
+    };
+    // The host is the only target (RFC 0083 D4).
+    if marker == "last_error" && !cfg!(windows) {
+        bad(cx, "E923.last_error");
+    } else if *ret == Ty::Unit {
+        bad(cx, "E923.no_result");
+    } else {
+        let arg = match d.args.as_deref() {
+            None | Some([]) => return true,
+            Some(
+                [
+                    j::Arg {
+                        name: None,
+                        kind: j::ArgKind::Expr(e),
+                        ..
+                    },
+                ],
+            ) => Some(e),
+            Some(_) => None,
+        };
+        let int = |e: &j::Expr| match &e.kind {
+            j::ExprKind::Lit(j::Lit::Int(_)) => true,
+            j::ExprKind::Unary("-", x) => matches!(x.kind, j::ExprKind::Lit(j::Lit::Int(_))),
+            _ => false,
+        };
+        let pointer = matches!(ret, Ty::Foreign("Ptr" | "Owned", _) | Ty::Option(_));
+        match arg.map(|e| &e.kind) {
+            Some(j::ExprKind::Name(n)) if n == "null" && pointer => {}
+            Some(_) if arg.is_some_and(int) && matches!(ret, Ty::Int | Ty::Fixed(_)) => {
+                let negative = matches!(arg.map(|e| &e.kind), Some(j::ExprKind::Unary(..)));
+                if negative && matches!(ret, Ty::Fixed(t) if t.starts_with('u')) {
+                    bad(cx, "E923");
+                }
+            }
+            _ => bad(cx, "E923"),
+        }
+    }
+    true
 }
 
 pub(crate) fn lower(g: &Globals, x: &j::Extern, cx: &mut Cx) -> R<y::Extern> {

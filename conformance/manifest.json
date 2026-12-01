@@ -15343,6 +15343,66 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e923_errno_condition.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "25"
+   ],
+   "rows": [
+    "R1306"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E923",
+     "line": 11,
+     "col": 3
+    },
+    {
+     "code": "E923",
+     "line": 13,
+     "col": 3
+    },
+    {
+     "code": "E923",
+     "line": 15,
+     "col": 3
+    },
+    {
+     "code": "E923",
+     "line": 17,
+     "col": 3
+    },
+    {
+     "code": "E923",
+     "line": 20,
+     "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e923_last_error_off_windows.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "25"
+   ],
+   "rows": [
+    "R1307"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E923",
+     "line": 7,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/extern_halo_accepted.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -20166,6 +20226,22 @@
    "flags": [],
    "expect": [],
    "stdout": "c1\nc7\n12\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/stage0/ffi/errno_slot.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.1"
+   ],
+   "rows": [
+    "R1306",
+    "R1308"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "open 2\nos error 2\ndev null True 0\nfclose 0\npriority 0\npriority 22\nfopen 2\n",
    "exit": 0
   },
   {
