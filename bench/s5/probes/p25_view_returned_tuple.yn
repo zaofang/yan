@@ -1,0 +1,9 @@
+-- probe: a tuple of two views returned with from
+halves(xs: View[int]) -> (View[int], View[int]) from xs =
+  let m = xs.len() // 2
+  (xs[0..m], xs[m..xs.len()])
+
+main() uses io =
+  let xs = [1, 2, 3, 4]
+  let (a, b) = halves(xs)
+  io.print("\(a.len()) \(b[0])")

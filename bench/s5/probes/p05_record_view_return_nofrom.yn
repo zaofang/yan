@@ -1,0 +1,9 @@
+-- probe: return a record holding a View without from
+type Win = { xs: View[int], pos: int }
+
+mk(xs: View[int]) -> Win = Win(xs: xs, pos: 0)
+
+main() uses io =
+  let xs = [1, 2, 3]
+  let w = mk(xs)
+  io.print("\(w.pos)")

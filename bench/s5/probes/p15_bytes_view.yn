@@ -1,0 +1,12 @@
+-- probe: View[u8] over bytes from a Str
+count_spaces(b: View[u8]) -> int =
+  var n = 0
+  for x in b
+    if x == 32
+      n += 1
+  n
+
+main() uses io =
+  let s = "a b c d"
+  let b = s.bytes()
+  io.print("\(count_spaces(b))")

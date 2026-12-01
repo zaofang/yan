@@ -1,0 +1,17 @@
+-- probe: reading a field through Ref.get() in a loop: does get() copy the target?
+type Node = { id: int, adj: List[int] }
+
+main() uses io =
+  let arena = Arena()
+  var adj: List[int] = []
+  var i = 0
+  while i < 1000
+    adj.append(i)
+    i += 1
+  let a = arena.alloc(Node(id: 0, adj: adj))
+  var t = 0
+  var k = 0
+  while k < 1000
+    t += a.get().adj[k]
+    k += 1
+  io.print("\(t)")

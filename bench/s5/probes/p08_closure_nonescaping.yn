@@ -1,0 +1,8 @@
+-- probe: a non-escaping closure capturing a view
+sum_with(xs: View[int]) -> int =
+  let f = i -> xs[i] * 2
+  f(0) + f(1)
+
+main() uses io =
+  let xs = [1, 2, 3]
+  io.print("\(sum_with(xs))")

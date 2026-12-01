@@ -1,0 +1,7 @@
+-- probe: a record type with a StrView field
+type Tok = { text: StrView, kind: int }
+
+main() uses io =
+  let s = "hello world"
+  let t = Tok(text: s, kind: 1)
+  io.print("\(t.kind)")

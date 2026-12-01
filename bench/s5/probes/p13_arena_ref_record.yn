@@ -1,0 +1,9 @@
+-- probe: arena-allocated nodes holding Refs to other nodes
+type Node = { id: int, next: List[Ref[Node]] }
+
+main() uses io =
+  let arena = Arena()
+  let a = arena.alloc(Node(id: 1, next: []))
+  let b = arena.alloc(Node(id: 2, next: []))
+  var na = a.get()
+  io.print("\(na.id)")
