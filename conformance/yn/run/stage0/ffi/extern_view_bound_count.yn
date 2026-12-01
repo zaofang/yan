@@ -1,0 +1,20 @@
+-- spec: 12.1, 12.5
+-- rows: R1280
+-- note: a view crosses as its data pointer; a count bound with `len` is filled from the views' common length and never written at the call
+-- stdout:
+-- True
+-- [7, 8, 9]
+-- 2
+
+unsafe extern "C" lib c link "c"
+  unsafe memcpy(dst: MutView[u8], src: View[u8], n: c_size = len(dst, src)) -> Ptr[c_void]
+  unsafe strnlen(s: View[u8], n: c_size = len(s)) -> c_size
+
+main() uses io, c =
+  unsafe
+    var dst: List[u8] = [0, 0, 0]
+    let src: List[u8] = [7, 8, 9]
+    io.print("\(ptr.addr(memcpy(&dst, src)) != 0)")
+    io.print("\(dst)")
+    let s: List[u8] = [97, 98, 0, 99]
+    io.print("\(strnlen(s))")

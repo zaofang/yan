@@ -976,6 +976,7 @@ const RT: &[RtFn] = &[
     RtFn::ScopeDraining,
     RtFn::FfiCall,
     RtFn::FfiCallF64,
+    RtFn::FfiCallViews,
 ];
 
 /// Symbol, address, parameter types and result type.
@@ -2681,6 +2682,15 @@ fn rt_fn(
             &[
                 I64, I64, I64, I64, I64, I64, I64, I64, I64, I64, I64, F64, F64, F64, F64, F64,
                 F64, F64, F64,
+            ],
+            Some(I64),
+        ),
+        RtFn::FfiCallViews => (
+            "yan_rt_ffi_call_views",
+            ffi::yan_rt_ffi_call_views as *const u8,
+            &[
+                I64, I64, I64, I64, I64, I64, I64, I64, I64, I64, I64, I64, F64, F64, F64, F64,
+                F64, F64, F64, F64,
             ],
             Some(I64),
         ),
