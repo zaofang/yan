@@ -507,9 +507,12 @@ impl Lower<'_> {
                     span,
                 } => {
                     if !from.is_empty()
-                        || attrs
-                            .iter()
-                            .any(|a| !matches!(a.name.as_str(), "access" | "stack"))
+                        || attrs.iter().any(|a| {
+                            !matches!(
+                                a.name.as_str(),
+                                "access" | "stack" | "errno" | "last_error" | "thread_affine"
+                            )
+                        })
                     {
                         return unsupported(yan_diag::message("E017.attributes_other_than_2", &[]));
                     }

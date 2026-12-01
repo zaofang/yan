@@ -1,0 +1,20 @@
+def busy(n: int) -> int:
+    s = 0
+    for i in range(n):
+        s = (s + i * 7) % 1000003
+    return s
+
+def say(tag: str, n: int) uses io:
+    i = 0
+    while i < n:
+        io.eprint(f"err {tag}{i} {busy(20000 - 9000 * i)}")
+        io.print(f"{tag}{i}")
+        i += 1
+
+pub def main() uses io:
+    par:
+        say("a", 2)
+        io.eprint("b")
+        say("c", 2)
+        io.print("d")
+    io.eprint("end")

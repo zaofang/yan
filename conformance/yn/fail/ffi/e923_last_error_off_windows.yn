@@ -1,0 +1,8 @@
+-- spec: 12.1, 25
+-- rows: R1307
+-- note: the suite runs on Linux and macOS, where `GetLastError` does not exist
+-- expect: E923 at 7:3
+
+unsafe extern "C" lib c link "c"
+  @last_error(-1)
+  safe getpid() -> c_int uses none

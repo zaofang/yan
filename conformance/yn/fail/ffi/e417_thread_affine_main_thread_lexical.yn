@@ -1,0 +1,23 @@
+-- spec: 6.4, 9.1
+-- rows: R1309
+-- note: `main_thread` relaxes only a `par` written in its scope; a `par` in a function called from the scope is checked as anywhere else
+-- expect: E417 at 16:17
+
+@thread_affine
+unsafe extern "C" lib pthread link "c"
+  safe pthread_self() -> c_ulong
+
+me() -> c_ulong uses pthread =
+  pthread_self()
+
+work() uses io, pthread =
+  par
+    io.print("a")
+    io.print("\(me())")
+
+main() uses io, pthread =
+  with sched = main_thread()
+    work()
+    par
+      io.print("b")
+      io.print("\(me())")

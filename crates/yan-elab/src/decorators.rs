@@ -257,6 +257,14 @@ pub(crate) fn check(
                 return unsupported(yan_diag::message("decorators.cases_other_than", &[]));
             }
             "capability" if matches!(it.kind, j::ItemKind::Trait(_)) => {}
+            // Carried to Core, where the auto-trait facts read it (RFC 0135 D4).
+            "thread_affine" if matches!(it.kind, j::ItemKind::Extern(_)) => {}
+            "thread_affine" => cx.err(
+                "E921",
+                decorator_span(it, k),
+                &item,
+                yan_diag::message("E921", &[]),
+            ),
             "output_only" => output_only(it, cx),
             // Read when attribute functions are applied (`attrfn`).
             "attribute" if matches!(it.kind, j::ItemKind::Func(_)) => {}

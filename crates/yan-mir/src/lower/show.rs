@@ -91,6 +91,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let (open, close) = (self.lit("Command("), self.lit(")"));
                 self.concat(vec![open, shown, close])
             }
+            // `os error <code>`, never the C library's text (RFC 0135 D3).
+            Shape::Rec(name, fs) if name == "SysError" => {
+                let shown = self.show(&v[..1], &fs[0].1, false)?;
+                let open = self.lit("os error ");
+                self.concat(vec![open, shown])
+            }
             Shape::Rec(name, _) if name == "ProcError" => {
                 let p = self.clone_value(v[..1].to_vec(), &Shape::Str)?;
                 let m = self.clone_value(v[v.len() - 1..].to_vec(), &Shape::Str)?;
