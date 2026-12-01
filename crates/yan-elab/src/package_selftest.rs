@@ -70,8 +70,8 @@ fn two_modules_declaring_one_variant_name_are_refused() {
 }
 
 const FFI_C: &str = "unsafe extern \"C\" lib libc link \"c\"\n  unsafe abs(x: i32) -> i32\n  unsafe labs(x: i64) -> i64\n\n\
-pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n\n\
-pub wide(x: i64) -> i64 uses libc =\n  unsafe\n    labs(x)\n";
+pub magnitude(x: i32) -> i32 uses libc =\n  unsafe  -- safety: the arguments are live for the call (6.8: targets live)\n    abs(x)\n\n\
+pub wide(x: i64) -> i64 uses libc =\n  unsafe  -- safety: the arguments are live for the call (6.8: targets live)\n    labs(x)\n";
 
 fn parse_yn(src: &str) -> j::Module {
     let (ast, d) = yan_yn::parse("t.yn", src);
@@ -138,7 +138,7 @@ main() uses io, libc =\n  io.print(str(ffi.c.magnitude(-5)))\n";
 
 #[test]
 fn a_src_module_that_calls_ffi_code_still_cannot_use_unsafe() {
-    let main = "main() uses io, libc =\n  unsafe\n    io.print(str(ffi.c.magnitude(-5)))\n";
+    let main = "main() uses io, libc =\n  unsafe  -- safety: the arguments are live for the call (6.8: targets live)\n    io.print(str(ffi.c.magnitude(-5)))\n";
     let (_, d) = elab_with_ffi(main).unwrap_or_else(|u| panic!("{}", u.what));
     assert_eq!(codes(&d), ["E901"], "{d:?}");
     let main = "unsafe f() -> i32 uses libc =\n  ffi.c.magnitude(-5)\n\nmain() uses io =\n  io.print(\"x\")\n";
