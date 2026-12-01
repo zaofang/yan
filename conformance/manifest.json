@@ -176,7 +176,7 @@
     "18.9"
    ],
    "rows": [
-    "R1279"
+    "R1314"
    ],
    "flags": [],
    "expect": []
@@ -189,7 +189,7 @@
     "18.9"
    ],
    "rows": [
-    "R1285"
+    "R1320"
    ],
    "flags": [],
    "expect": []
@@ -1967,7 +1967,7 @@
     "18.9"
    ],
    "rows": [
-    "R1278"
+    "R1313"
    ],
    "flags": [],
    "expect": [
@@ -2100,7 +2100,7 @@
     "18.9"
    ],
    "rows": [
-    "R1280"
+    "R1315"
    ],
    "flags": [],
    "expect": [
@@ -2120,7 +2120,7 @@
     "18.9"
    ],
    "rows": [
-    "R1282"
+    "R1317"
    ],
    "flags": [],
    "expect": [
@@ -3895,7 +3895,7 @@
     "20.5"
    ],
    "rows": [
-    "R1286"
+    "R1321"
    ],
    "flags": [],
    "expect": [
@@ -4009,7 +4009,7 @@
     "18.9"
    ],
    "rows": [
-    "R1284"
+    "R1319"
    ],
    "flags": [],
    "expect": [
@@ -4028,7 +4028,7 @@
     "18.9"
    ],
    "rows": [
-    "R1281"
+    "R1316"
    ],
    "flags": [],
    "expect": [
@@ -18993,7 +18993,7 @@
     "17.3"
    ],
    "rows": [
-    "R1283"
+    "R1318"
    ],
    "flags": [],
    "expect": [],
@@ -23262,13 +23262,13 @@
     "8.4"
    ],
    "rows": [
-    "R1287"
+    "R1322"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "8.4",
-    "rows": "R1287",
+    "rows": "R1322",
     "note": "a pub function with an ex line but no doc summary is refused at the release level",
     "command": [
      "check",

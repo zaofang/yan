@@ -1,5 +1,5 @@
 # spec: 18.9
-# rows: R1280
+# rows: R1315
 # note: a Returns: section on a function whose result is unit documents nothing
 # expect: W860 at 9:5
 

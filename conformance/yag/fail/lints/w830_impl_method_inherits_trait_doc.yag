@@ -1,5 +1,5 @@
 # spec: 18.9
-# rows: R1281
+# rows: R1316
 # note: the impl method takes the trait method's doc, so only the undocumented free function is W830
 # expect: W830 at 21:9
 

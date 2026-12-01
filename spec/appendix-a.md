@@ -598,16 +598,16 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1265 | Every type parameter is invariant, `Fn` parameter and result types included: `list[Pos]` is not a `list[int]` (E201); no declaration-site variance (RFC 0134 D2) | 3.5, 10.1 |
 | R1266 | `widen(x)` converts a value whose type differs from the expected one only where a newtype or refined type stands for its base, at any depth, at no run-time cost; it consumes `x`, needs the newtype's `value` visible (else E201), and E201 proposes it (RFC 0134 D3) | 10.1 |
 | R1277 | the `prove` level applies to a @@prove module and under `--level prove`; `requires` is a goal at each call by name in the module and `ensures` at each return, decided by R345; a goal not proven keeps its runtime check and is W420, or E603 in a @@prove module (RFC 0147, #2334) | 8.5 |
-| R1278 | every declaration has one doc position per surface: a docstring for a module, def, class, trait and lemma, a `#:` run above any other Yan Agent item, ` --- ` above in Yan; a `#:` run and a docstring on one declaration is E145; N58 and N59 move the lenient forms (RFC 0120 D1) | 13.1, 14.4, 15 |
-| R1279 | a sum may be written in block layout, `type S =` then one `| V(...)` per indented line with an optional doc above each; a `Variants:` entry stays a second spelling kept by the `DocInSection` mark; amends R847 (RFC 0120 D2) | 13.2, 15, 16.5, 18.9 |
-| R1280 | `Returns:` and `Yields:` sections; type parameters take `Args:` entries; W860 also on a `Returns:` of a unit function, a `Yields:` of a non-generator and an `Args:` entry naming no parameter; N60 (RFC 0120 D3) | 14.4, 18.9 |
-| R1281 | a declaration without a doc inherits the doc it stands for (impl method from its trait method, `pub use` from its target), recorded as inherited and counted as present for W830, W861 and E026 (RFC 0120 D4) | 18.9 |
-| R1282 | a `#:` or ` --- ` run that attaches to no declaration is W864, always on, fixed to a plain comment (RFC 0120 D5) | 13.1, 15, 18.9 |
-| R1283 | `doc: DocText | None` on the reflection records and `param_docs` on `FnInfo`; a stage-0 read bakes the text into what it produces; `derive(Cli)` takes help from docs and `@help` overrides (RFC 0120 D8) | 17.3, 21.4 |
-| R1284 | doc skeletons from a code action, `yan fix --doc` and the MCP `doc_stub` tool; a summary of `...` counts as no doc; `yan doc --coverage` orders gaps by callers (RFC 0120 D9) | 18.9, 21.4 |
-| R1285 | `@example(f)` on a parameterless top-level function attaches a whole-program example to `f`, run by `yan test` and shown with generated output (RFC 0120 D10) | 18.9 |
-| R1286 | `@deprecated` takes an optional `use` replacement pinned by hash, named by W815 and used by `yan fix`; a registry package's `since` is computed, not authored (RFC 0120 D11) | 20.5 |
-| R1287 | `yan publish` and `--level release` refuse a `pub` item with no doc summary after inheritance (E026) (RFC 0120 D12) | 8.4, 19.4 |
+| R1313 | every declaration has one doc position per surface: a docstring for a module, def, class, trait and lemma, a `#:` run above any other Yan Agent item, ` --- ` above in Yan; a `#:` run and a docstring on one declaration is E145; N58 and N59 move the lenient forms (RFC 0120 D1) | 13.1, 14.4, 15 |
+| R1314 | a sum may be written in block layout, `type S =` then one `| V(...)` per indented line with an optional doc above each; a `Variants:` entry stays a second spelling kept by the `DocInSection` mark; amends R847 (RFC 0120 D2) | 13.2, 15, 16.5, 18.9 |
+| R1315 | `Returns:` and `Yields:` sections; type parameters take `Args:` entries; W860 also on a `Returns:` of a unit function, a `Yields:` of a non-generator and an `Args:` entry naming no parameter; N60 (RFC 0120 D3) | 14.4, 18.9 |
+| R1316 | a declaration without a doc inherits the doc it stands for (impl method from its trait method, `pub use` from its target), recorded as inherited and counted as present for W830, W861 and E026 (RFC 0120 D4) | 18.9 |
+| R1317 | a `#:` or ` --- ` run that attaches to no declaration is W864, always on, fixed to a plain comment (RFC 0120 D5) | 13.1, 15, 18.9 |
+| R1318 | `doc: DocText | None` on the reflection records and `param_docs` on `FnInfo`; a stage-0 read bakes the text into what it produces; `derive(Cli)` takes help from docs and `@help` overrides (RFC 0120 D8) | 17.3, 21.4 |
+| R1319 | doc skeletons from a code action, `yan fix --doc` and the MCP `doc_stub` tool; a summary of `...` counts as no doc; `yan doc --coverage` orders gaps by callers (RFC 0120 D9) | 18.9, 21.4 |
+| R1320 | `@example(f)` on a parameterless top-level function attaches a whole-program example to `f`, run by `yan test` and shown with generated output (RFC 0120 D10) | 18.9 |
+| R1321 | `@deprecated` takes an optional `use` replacement pinned by hash, named by W815 and used by `yan fix`; a registry package's `since` is computed, not authored (RFC 0120 D11) | 20.5 |
+| R1322 | `yan publish` and `--level release` refuse a `pub` item with no doc summary after inheritance (E026) (RFC 0120 D12) | 8.4, 19.4 |
 
 <!-- /rows -->
 

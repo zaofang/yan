@@ -1,5 +1,5 @@
 spec = "8.4"
-rows = "R1287"
+rows = "R1322"
 note = "a pub function with an ex line but no doc summary is refused at the release level"
 command = ["check", "--level", "release"]
 code = "E026"

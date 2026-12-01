@@ -1,6 +1,6 @@
 # spec: 13.2, 18.9
-# rows: R1279
-# note: a sum in block layout, one variant per line with a #: doc above each; the type has a #: doc too (R1278)
+# rows: R1314
+# note: a sum in block layout, one variant per line with a #: doc above each; the type has a #: doc too (R1313)
 
 #: A shape on the canvas.
 type Shape =

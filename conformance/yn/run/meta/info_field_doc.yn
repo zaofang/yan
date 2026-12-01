@@ -1,5 +1,5 @@
 -- spec: 17.3
--- rows: R1283
+-- rows: R1318
 -- note: FieldInfo.doc is the field's doc (its Attributes: entry) as DocText, None for a field without one (RFC 0120 D8)
 -- stdout:
 -- a: The count.|b: none
