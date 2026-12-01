@@ -37,3 +37,21 @@ case = "conformance/yag/pass/types/widen_newtype_list.yag"
 executor = "interp"
 issue = "#2311"
 reason = "`widen()` works; the case calls `print` without `uses io` (E301), a case fix the lead owns (#2389)."
+
+[[fail]]
+case = "conformance/yag/pass/docs/example_attribute.yag"
+executor = "interp"
+issue = "#2186"
+reason = "`@example` (R1320) is not implemented; fails loud (E017)."
+
+[[fail]]
+case = "conformance/yn/run/meta/info_field_doc.yn"
+executor = "interp"
+issue = "#2186"
+reason = "`DocText` and `doc` on reflection records (R1318) are not implemented; fails loud (E017)."
+
+[[fail]]
+case = "conformance/cli/grammar-yag-gbnf"
+executor = "interp"
+issue = "#2402"
+reason = "`yag.ebnf` gained the block layout of a sum (R1314); the expected GBNF is regenerated in a lead PR."

@@ -24,19 +24,27 @@ pub type Lead = (bool, String);
 pub struct Comments {
     comments: Vec<Comment>,
     blank: Vec<u32>,
+    /// Lines whose first code token is `|`: the variants of a sum in block layout (R1279).
+    bars: Vec<u32>,
 }
 
 impl Comments {
     /// The comments of `root` after line `header`, which the reader prints on its own.
     pub fn new(root: &SyntaxNode, header: u32) -> Self {
-        let mut code = Vec::new();
+        let mut code: Vec<(u32, u32)> = Vec::new();
         let mut found = Vec::new();
+        let mut bars = Vec::new();
         for (line, col, t) in positioned(root) {
             match t.kind() {
                 Kind::Comment | Kind::DocComment if line > header => {
                     found.push((line, col, t.text().trim_end().to_owned()))
                 }
-                Kind::Token => code.push((line, col)),
+                Kind::Token => {
+                    if t.text() == "|" && code.last().is_none_or(|p| p.0 < line) {
+                        bars.push(line);
+                    }
+                    code.push((line, col));
+                }
                 _ => {}
             }
         }
@@ -61,7 +69,20 @@ impl Comments {
             .filter(|(_, l)| l.trim().is_empty())
             .map(|(i, _)| i as u32 + 1)
             .collect();
-        Self { comments, blank }
+        Self {
+            comments,
+            blank,
+            bars,
+        }
+    }
+
+    /// The lines after `start` up to `end` that open with `|`.
+    pub fn bars(&self, start: u32, end: u32) -> Vec<u32> {
+        self.bars
+            .iter()
+            .copied()
+            .filter(|l| *l > start && *l <= end)
+            .collect()
     }
 
     fn blank_between(&self, a: u32, b: u32) -> bool {

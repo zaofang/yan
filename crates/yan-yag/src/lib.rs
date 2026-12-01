@@ -191,6 +191,12 @@ def opt(x: int | None, f: Callable[[int], int, fail(E), uses(io)]) -> int | None
     }
 
     #[test]
+    fn block_sum_keeps_its_layout_and_variant_docs() {
+        let src = "type Z = A()\n\n#: A shape.\ntype Shape =\n    #: A circle.\n    | Circle(r: float)\n    | Dot()  # none\n\ntype One = A() | B()\n";
+        assert_eq!(reprint(src), src);
+    }
+
+    #[test]
     fn comments_and_author_blank_lines_survive_in_bodies() {
         let src = "def f(x: int) -> int:
     # lead

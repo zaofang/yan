@@ -1,0 +1,15 @@
+-- spec: 12.1, 12.2, 7.2
+-- rows: R1025
+-- note: a closure whose body calls a function that uses a library capability runs it with the enclosing handle (#2344 item 3)
+-- stdout:
+-- True
+
+unsafe extern "C" lib libc link "c"
+  safe labs(x: c_long) -> c_long
+
+first() -> bool uses libc = labs(-3) == 3
+
+run(f: () -> bool) -> bool uses libc = f()
+
+main() uses io, libc =
+  io.print("\(run(() -> first()))")

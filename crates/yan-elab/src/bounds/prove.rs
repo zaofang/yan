@@ -126,6 +126,16 @@ impl Solver<'_> {
         }
     }
 
+    /// `assert e` is a goal under the facts at the statement (R1303).
+    pub(super) fn assertion(&mut self, e: &j::Expr, f: &Facts) {
+        if self.prove.is_none() {
+            return;
+        }
+        let mut neg = Facts::default();
+        self.assume(e, false, &mut neg);
+        self.decide(e.span, f, neg, "`assert`");
+    }
+
     /// `e >= 0` under `f`; unproven otherwise.
     fn bounded(&mut self, e: &j::Expr, f: &Facts, clause: &str) {
         if !self.nonneg(e, f) {

@@ -793,12 +793,17 @@ mod tests {
             ..Options::default()
         };
         let (y, mut d) = elaborate("t.yn", src, &h, opts).expect("supported");
-        d.extend(yan_check::check("t.yn", src, &y));
-        let errs: Vec<String> = d
-            .iter()
-            .filter(|d| d.severity == yan_diag::Severity::Error)
-            .map(|d| format!("{}@{}", d.code, d.span.line))
-            .collect();
+        let errs = |d: &[yan_diag::Diagnostic]| -> Vec<String> {
+            d.iter()
+                .filter(|d| d.severity == yan_diag::Severity::Error)
+                .map(|d| format!("{}@{}", d.code, d.span.line))
+                .collect()
+        };
+        // As in `yan check`, the checker runs only on a module elaborated without errors.
+        if errs(&d).is_empty() {
+            d.extend(yan_check::check("t.yn", src, &y));
+        }
+        let errs = errs(&d);
         if !errs.is_empty() {
             return Err(errs);
         }
