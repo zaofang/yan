@@ -588,8 +588,8 @@ impl Lower<'_, '_, '_> {
         }))
     }
 
-    /// A returned closure may not capture a view (E406), and a returned view must borrow from a
-    /// parameter, not a local (E414, 4.5).
+    /// A returned closure may not capture a view (E406), and a returned value that holds a view
+    /// must borrow from parameters only, not a local (E414, 4.5).
     pub(super) fn view_escape(&mut self, e: &j::Expr) {
         if let j::ExprKind::Lambda(ps, body) = &e.kind {
             let mut hit = None;
@@ -597,6 +597,7 @@ impl Lower<'_, '_, '_> {
                 if let j::ExprKind::Name(n) = &x.kind
                     && hit.is_none()
                     && (self.views.contains(n)
+                        || self.borrows.contains_key(n)
                         || self.mutable.contains(n) && self.locals.contains_key(n)
                         || matches!(self.ty_of_local(x), Some(Ty::Coll("MutexGuard", _))))
                     && !ps.contains(n)
@@ -612,73 +613,12 @@ impl Lower<'_, '_, '_> {
         if !self.returns_view {
             return;
         }
-        if let j::ExprKind::Name(x) = &e.kind
-            && self.borrows.contains_key(x)
-            && let Some(root) = self.local_root(x)
-        {
-            self.err(
-                "E414",
-                e.span,
-                yan_diag::message("E414.value_borrows_from", &[("root", &root)]),
-            );
-            return;
-        }
-        let j::ExprKind::Call(f, args) = &e.kind else {
-            return;
-        };
-        if let j::ExprKind::Attr(recv, m, _) = &f.kind {
-            self.method_escape(e, recv, m);
-            return;
-        }
-        let j::ExprKind::Name(callee) = &f.kind else {
-            return;
-        };
-        let Some(s) = self.g.fns.get(callee) else {
-            return;
-        };
-        for (k, a) in args.iter().enumerate() {
-            let param = match &a.name {
-                Some(n) => Some(n.as_str()),
-                None => s.params.get(k).map(|p| p.name.as_str()),
-            };
-            if let (
-                Some(p),
-                j::ArgKind::Expr(j::Expr {
-                    kind: j::ExprKind::Name(x),
-                    ..
-                }),
-            ) = (param, &a.kind)
-                && s.from.iter().any(|f| f == p)
-                && !self.sig.params.iter().any(|q| q.name == *x)
-            {
-                self.err(
-                    "E414",
-                    e.span,
-                    yan_diag::message("E414.view_borrows_from", &[("x", x)]),
-                );
-            }
-        }
-    }
-
-    /// A returned `x.m(..)` whose std signature borrows `self` (`from self`) from a local `x`.
-    fn method_escape(&mut self, e: &j::Expr, recv: &j::Expr, m: &str) {
-        let j::ExprKind::Name(x) = &recv.kind else {
-            return;
-        };
-        let Some(root) = self.local_root(x) else {
-            return;
-        };
-        let Some(module) = self.ty_of_local(recv).as_ref().and_then(Ty::module) else {
-            return;
-        };
-        let Some(d) = crate::stdlib::decl(&format!("std.{module}.{m}")) else {
-            return;
-        };
-        if d.def
-            .ret
-            .as_ref()
-            .is_some_and(|r| r.from.iter().any(|f| f == "self"))
-        {
+        // An owned local returned as a view lends itself.
+        let sources = self.sources(e).or_else(|| match &e.kind {
+            j::ExprKind::Name(x) => Some(vec![x.clone()]),
+            _ => None,
+        });
+        if let Some(root) = sources.and_then(|s| self.root_of(&s)) {
             self.err(
                 "E414",
                 e.span,

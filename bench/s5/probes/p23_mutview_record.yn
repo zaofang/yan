@@ -1,0 +1,11 @@
+-- probe: a record holding a MutView, written through the field; is the write seen by the source?
+type Buf = { xs: MutView[int], pos: int }
+
+fill(var b: Buf) =
+  b.xs[b.pos] = 9
+
+main() uses io =
+  var xs = [1, 2, 3]
+  var b = Buf(xs: xs, pos: 1)
+  fill(&b)
+  io.print("\(xs[1]) \(b.xs[1])")

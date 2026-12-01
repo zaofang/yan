@@ -1,0 +1,10 @@
+-- probe: return a record holding a View of a local (should be E414)
+type Win = { xs: View[int], pos: int }
+
+mk() -> Win =
+  let xs = [1, 2, 3]
+  Win(xs: xs, pos: 0)
+
+main() uses io =
+  let w = mk()
+  io.print("\(w.pos)")

@@ -4,35 +4,93 @@
 use super::*;
 
 impl Lower<'_, '_, '_> {
-    /// The locals and parameters `value` borrows from when a local is bound to it: a view or
-    /// `Ref` named directly, or a std method whose result is `from self`.
-    pub(super) fn borrowed_by(&self, value: &j::Expr) -> Option<Vec<String>> {
-        let recv = match &value.kind {
-            j::ExprKind::Name(y) => y,
-            j::ExprKind::Call(f, _) => {
-                let j::ExprKind::Attr(recv, m, _) = &f.kind else {
-                    return None;
-                };
-                let j::ExprKind::Name(y) = &recv.kind else {
-                    return None;
-                };
-                let module = self.ty_of_local(recv).as_ref().and_then(Ty::module)?;
-                let d = crate::stdlib::decl(&format!("std.{module}.{m}"))?;
-                let from_self = d
-                    .def
-                    .ret
-                    .as_ref()
-                    .is_some_and(|r| r.from.iter().any(|f| f == "self"));
-                if !from_self {
-                    return None;
-                }
-                return Some(self.chain(y));
+    /// The locals and parameters `value` borrows from when a local is bound to it, with written
+    /// type `ty` if any: a view or `Ref` named directly, a std method whose result is `from self`,
+    /// a call to a function `from` some parameters, a record or variant built with a view field,
+    /// an element of a view, or an owned local bound to a view type (4.5).
+    pub(super) fn borrowed_by(&self, value: &j::Expr, ty: Option<&j::Type>) -> Option<Vec<String>> {
+        if let Some(s) = self.sources(value) {
+            return Some(s);
+        }
+        let j::ExprKind::Name(y) = &value.kind else {
+            return None;
+        };
+        ty.is_some_and(|t| self.g.views.holds(t))
+            .then(|| vec![y.clone()])
+    }
+
+    /// What a view-holding `e` borrows from, transitively; `None` if it borrows nothing known.
+    pub(super) fn sources(&self, e: &j::Expr) -> Option<Vec<String>> {
+        let out = match &e.kind {
+            j::ExprKind::Name(y) => {
+                let borrowing =
+                    self.borrows.contains_key(y) || self.views.contains(y) || self.is_ref_local(y);
+                return borrowing.then(|| self.chain(y));
             }
+            j::ExprKind::Index(b, _) | j::ExprKind::Slice(b, ..) => return self.sources(b),
+            j::ExprKind::Call(f, args) => match &f.kind {
+                j::ExprKind::Attr(recv, m, _) => {
+                    let j::ExprKind::Name(y) = &recv.kind else {
+                        return None;
+                    };
+                    let module = self.ty_of_local(recv).as_ref().and_then(Ty::module)?;
+                    let d = crate::stdlib::decl(&format!("std.{module}.{m}"))?;
+                    let from_self = d
+                        .def
+                        .ret
+                        .as_ref()
+                        .is_some_and(|r| r.from.iter().any(|f| f == "self"));
+                    return from_self.then(|| self.chain(y));
+                }
+                j::ExprKind::Name(callee) => {
+                    let lent = self.lent_params(callee)?;
+                    let mut out = Vec::new();
+                    for (k, a) in args.iter().enumerate() {
+                        let p = a.name.clone().or_else(|| lent.positional.get(k).cloned());
+                        if let (Some(p), j::ArgKind::Expr(x)) = (p, &a.kind)
+                            && lent.lent.contains(&p)
+                        {
+                            out.extend(self.lent_by(x));
+                        }
+                    }
+                    out
+                }
+                _ => return None,
+            },
             _ => return None,
         };
-        let borrowing =
-            self.borrows.contains_key(recv) || self.views.contains(recv) || self.is_ref_local(recv);
-        borrowing.then(|| self.chain(recv))
+        (!out.is_empty()).then_some(out)
+    }
+
+    /// What an argument passed to a borrowed parameter or a view field lends: its sources, or
+    /// itself if it is an owned local or parameter.
+    fn lent_by(&self, x: &j::Expr) -> Vec<String> {
+        self.sources(x).unwrap_or_else(|| match &x.kind {
+            j::ExprKind::Name(y) => vec![y.clone()],
+            _ => Vec::new(),
+        })
+    }
+
+    /// The parameters or fields of `callee` that its result borrows: the `from` parameters of a
+    /// function, or the view fields of a record or variant.
+    fn lent_params(&self, callee: &str) -> Option<Lent> {
+        if let Some(held) = self.g.views.ctors.get(callee) {
+            let positional = self
+                .g
+                .records
+                .get(callee)
+                .map(|fs| fs.iter().map(|f| f.name.clone()).collect())
+                .unwrap_or_default();
+            return Some(Lent {
+                positional,
+                lent: held.clone(),
+            });
+        }
+        let s = self.g.fns.get(callee)?;
+        (!s.from.is_empty()).then(|| Lent {
+            positional: s.params.iter().map(|p| p.name.clone()).collect(),
+            lent: s.from.clone(),
+        })
     }
 
     /// Records what local `n` now borrows from. A copy-typed read is a copy, not a view, so it
@@ -61,11 +119,14 @@ impl Lower<'_, '_, '_> {
             .is_some_and(|l| matches!(l.ty, Ty::Coll("Ref", _)))
     }
 
-    /// The local that ends with the function and that `x` ultimately borrows from, if any.
-    pub(super) fn local_root(&self, x: &str) -> Option<String> {
-        self.chain(x).into_iter().find(|n| {
-            !self.borrows.contains_key(n) && !self.sig.params.iter().any(|q| q.name == *n)
-        })
+    /// The first of `sources` that is a local ending with the function, not a parameter.
+    pub(super) fn root_of(&self, sources: &[String]) -> Option<String> {
+        sources
+            .iter()
+            .find(|n| {
+                !self.borrows.contains_key(*n) && !self.sig.params.iter().any(|q| q.name == **n)
+            })
+            .cloned()
     }
 
     /// E402: `r.set(v)` writes the target while a view from `r.get()` (through any alias of `r`)
@@ -122,4 +183,10 @@ impl Lower<'_, '_, '_> {
         }
         None
     }
+}
+
+/// Who a call's result borrows from: parameter or field names by position, and those lent.
+struct Lent {
+    positional: Vec<String>,
+    lent: Vec<String>,
 }

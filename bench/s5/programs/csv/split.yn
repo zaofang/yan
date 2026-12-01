@@ -1,0 +1,40 @@
+--- CSV reader in the usual Yan style: `splitlines` and `split` produce owned `str` values, so
+--- each record owns copies of its text fields; map keys are copies of the record's fields.
+
+type Record = { name: str, city: str, qty: int, price: int, tag: str }
+type Agg = { n: int, q: int, rev: int }
+
+parse(line: str) -> Record? =
+  let f = line.split(",")
+  if f.len() != 6
+    return None
+  let qty = f[3].parse_int() else return None
+  let price = f[4].parse_int() else return None
+  Record(name: copy f[1], city: copy f[2], qty: qty, price: price, tag: copy f[5])
+
+main() uses io =
+  let src = io.read_all()
+  var recs: List[Record] = []
+  var first = True
+  for line in src.splitlines()
+    if first
+      first = False
+      continue
+    let r = parse(line) else continue
+    recs.append(r)
+  var by_city: Map[str, Agg] = {}
+  var by_tag: Map[str, int] = {}
+  var h = 0
+  for r in recs
+    let a = by_city.get(r.city) else Agg(n: 0, q: 0, rev: 0)
+    by_city[copy r.city] = Agg(n: a.n + 1, q: a.q + r.qty, rev: a.rev + r.qty * r.price)
+    let tag = copy r.tag
+    by_tag[tag] += r.qty
+    for b in r.name.bytes()
+      h = (h * 31 + int(b)) % 1000000007
+  for k in by_city.keys().sorted()
+    let a = by_city[k]
+    io.print("\(k) \(a.n) \(a.q) \(a.rev)")
+  for k in by_tag.keys().sorted()
+    io.print("tag \(k) \(by_tag[k])")
+  io.print("records \(recs.len()) namehash \(h)")

@@ -1,0 +1,64 @@
+//! Which declared types hold a view (4.5): "any type that contains a view (tuple, `Option`,
+//! `List`, sum, record, closure, iterator adapter) is second-class and carries the view's
+//! sources". Read from the written types, since a `View[T]` elaborates as a list.
+
+use std::collections::{HashMap, HashSet};
+
+use yan_hir as j;
+
+/// The records and sums that hold a view, and the fields of each constructor that do.
+#[derive(Default)]
+pub(crate) struct Holders {
+    pub types: HashSet<String>,
+    pub ctors: HashMap<String, Vec<String>>,
+}
+
+impl Holders {
+    /// Whether a value of written type `t` holds a view or `Ref`.
+    pub fn holds(&self, t: &j::Type) -> bool {
+        match t {
+            j::Type::Named { path, args } => {
+                let last = path.last().map(String::as_str);
+                matches!(last, Some("View" | "MutView" | "StrView" | "Ref"))
+                    || last.is_some_and(|n| self.types.contains(n))
+                    || args
+                        .iter()
+                        .any(|a| matches!(a, j::TArg::Type(t) if self.holds(t)))
+            }
+            _ => false,
+        }
+    }
+
+    /// Adds the records and sums of `items` that hold a view, through each other in any order.
+    pub fn collect(&mut self, items: &[j::Item]) {
+        let mut ctors: Vec<(&str, &str, &[j::Field])> = Vec::new();
+        for it in items {
+            match &it.kind {
+                j::ItemKind::Record(r) => ctors.push((&r.name, &r.name, &r.fields)),
+                j::ItemKind::Type(td) => {
+                    if let j::TypeRhs::Sum(vs) = &td.rhs {
+                        ctors.extend(vs.iter().map(|v| (&*td.name, &*v.name, &*v.fields)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        loop {
+            let before = self.types.len();
+            for (ty, ctor, fields) in &ctors {
+                let held: Vec<String> = fields
+                    .iter()
+                    .filter(|f| self.holds(&f.ty))
+                    .map(|f| f.name.clone())
+                    .collect();
+                if !held.is_empty() {
+                    self.types.insert((*ty).to_owned());
+                    self.ctors.insert((*ctor).to_owned(), held);
+                }
+            }
+            if self.types.len() == before {
+                return;
+            }
+        }
+    }
+}

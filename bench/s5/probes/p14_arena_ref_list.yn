@@ -1,0 +1,13 @@
+-- probe: a List of Refs, edges stored as Refs, walk via get()
+type Node = { id: int, dist: int }
+
+main() uses io =
+  let arena = Arena()
+  var nodes: List[Ref[Node]] = []
+  var i = 0
+  while i < 4
+    nodes.append(arena.alloc(Node(id: i, dist: -1)))
+    i += 1
+  let r = nodes[2]
+  r.set(Node(id: 2, dist: 7))
+  io.print("\(nodes[2].get().dist) \(nodes.len())")

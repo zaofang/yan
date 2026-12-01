@@ -1,0 +1,54 @@
+--- The usual workaround: no references at all. Nodes are indices, adjacency lists are
+--- `List[List[int]]`, and BFS walks integers.
+
+bfs(adj: View[List[int]], src: int) -> (int, int) =
+  var dist: List[int] = []
+  var i = 0
+  while i < adj.len()
+    dist.append(-1)
+    i += 1
+  var q: List[int] = []
+  var head = 0
+  dist[src] = 0
+  q.append(src)
+  while head < q.len()
+    let u = q[head]
+    head += 1
+    for v in adj[u]
+      if dist[v] < 0
+        dist[v] = dist[u] + 1
+        q.append(v)
+  var reached = 0
+  var h = 0
+  var k = 0
+  while k < dist.len()
+    if dist[k] >= 0
+      reached += 1
+      h = (h * 31 + dist[k] * 7 + k) % 1000000007
+    k += 1
+  (reached, h)
+
+main() uses io =
+  let n = 40000
+  var adj: List[List[int]] = []
+  var id = 0
+  while id < n
+    adj.append([])
+    id += 1
+  var x = 777
+  var e = 0
+  while e < 200000
+    x = (x * 1103515245 + 12345) % 2147483648
+    let a = (x // 16) % n
+    x = (x * 1103515245 + 12345) % 2147483648
+    let b = (x // 16) % n
+    adj[a].append(b)
+    e += 1
+  var total = 0
+  var s = 0
+  while s < 4
+    let (reached, h) = bfs(adj, s * 1000)
+    io.print("source \(s * 1000) reached \(reached) hash \(h)")
+    total = (total + h) % 1000000007
+    s += 1
+  io.print("total \(total)")
