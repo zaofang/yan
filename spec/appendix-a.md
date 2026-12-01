@@ -593,8 +593,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1263 | in Yan Core a supertrait is the trait at its arguments, `trait Named is Into[Str]`, and `TraitInfo.supers` lists a handle of each supertrait's trait in written order (RFC 0123 D2) | 3.5, 10.2, 17.3 |
 | R1270 | a function with a `Nat` parameter names it in a type argument of its signature and body; the instance for a value has the types with that value in place (RFC 0141 D1, #2023 item 24) | 10.1 |
 | R1271 | `info` of a std trait handle is `Trait` with empty `methods` and the std supertraits (RFC 0142, #2023 item 22 of #2117) | 17.3 |
-| R1272 | `yan build` and `yan view --as mir` warn W864 on a plain `par` that runs inline because an arm is not pool-safe, naming the first reason; a `par` inline only by scheduler, place or `YAN_THREADS` gets none (RFC 0086 D5, #1632 item 3) | 6.7, 25.10 |
-| R1273 | a pool arm may `eprint`: what it writes to stdout and stderr is held per stream in write order and written at the join in arm order, so each stream equals the source-order run (RFC 0086 D1, #1632 item 5) | 6.7 |
+| R1304 | `yan build` and `yan view --as mir` warn W864 on a plain `par` that runs inline because an arm is not pool-safe, naming the first reason; a `par` inline only by scheduler, place or `YAN_THREADS` gets none (RFC 0086 D5, #1632 item 3) | 6.7, 25.10 |
+| R1305 | a pool arm may `eprint`: what it writes to stdout and stderr is held per stream in write order and written at the join in arm order, so each stream equals the source-order run (RFC 0086 D1, #1632 item 5) | 6.7 |
 
 <!-- /rows -->
 

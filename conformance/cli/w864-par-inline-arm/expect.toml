@@ -1,4 +1,4 @@
 spec = "6.7"
-rows = ["R1272"]
+rows = ["R1304"]
 command = ["view", "--as", "mir", "m.yag"]
 milestone = "M1"
