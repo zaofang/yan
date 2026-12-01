@@ -3046,3 +3046,8 @@ sections = "8.5"
 rows = "R1302"
 topic = "a loop `decreases M` is a prove-level goal: `M >= 0` at the head of the body and `M` smaller at every edge back; a function `decreases M` is `M >= 0` on entry and `M` smaller at each call of the function by name; unproven when not linear or lexicographic (RFC 0158 D2)"
 sections = "8.5"
+
+[[entry]]
+rows = "R1303"
+topic = "at the prove level `assert P` is a goal under the facts at the statement and a fact after it; unproven keeps its runtime check and is W420, or E603 in a module marked @@prove or a function marked `@prove` (RFC 0159, #2351 item 5)"
+sections = "8.5"

@@ -5967,6 +5967,28 @@
    ]
   },
   {
+   "path": "yag/fail/proof/w420_assert.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1303"
+   ],
+   "flags": [
+    "--level",
+    "prove"
+   ],
+   "expect": [
+    {
+     "code": "W420",
+     "line": 12,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/proof/w420_decreases_continue.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -11049,6 +11071,21 @@
    "flags": [],
    "expect": [],
    "stdout": "3 4\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/proof/prove_assert.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1303"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n",
    "exit": 0
   },
   {
