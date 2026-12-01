@@ -5,7 +5,7 @@ import YanCore.Safety
 
 `YanCore.Sem` passes `inout` by copy-in, copy-out; `YanCore.Ref` passes a pointer into one store.
 For a program whose calls obey the law of exclusivity, whose `become`s pass `inout` in place and
-whose closures capture by copy (`Fn.clean`), every run of the first is a run of the second with the same outcome and output:
+whose closures passed on capture by copy (`Fn.clean`), every run of the first is a run of the second with the same outcome and output:
 no program can tell the two apart (`t2`). With T1, a well-typed module runs the same way under
 both (`t2_typed`).
 

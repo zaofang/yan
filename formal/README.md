@@ -15,7 +15,7 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 | `YanCore/Typing.lean` | the types of values (`VTy`) and the checker `Module.typeOk`, with its restrictions beyond 3.5 |
 | `YanCore/Safety.lean` | T1, type safety: `t1` for the inductive semantics, `t1_fuel` for the interpreter at any fuel |
 | `YanCore/Ref.lean` | the reference semantics: `inout` arguments are pointers into the caller's frame and `sink` transfers; callee variables are renamed apart into one shared environment |
-| `YanCore/T2.lean` | T2, forward: a copy-in, copy-out run of a clean module (`Module.clean`: closures that capture by copy) is a reference run with the same outcome and output (`t2`, `t2_typed`) |
+| `YanCore/T2.lean` | T2, forward: a copy-in, copy-out run of a clean module (`Module.clean`: closures passed on capture by copy) is a reference run with the same outcome and output (`t2`, `t2_typed`) |
 | `YanCore/T2Back.lean` | T2, converse and equivalence: a module ends under one semantics exactly when it ends under the other, and the runs agree (`t2_equiv`, `t2_equiv_typed`) |
 | `Main.lean` | `yancore run FILE`, with the exit statuses of the conformance runner (0, 1, 101; 2 for unsupported); `yancore check FILE` runs the T1 checker |
 | `drt.py` | differential testing against `yan run` |
@@ -72,7 +72,8 @@ reference semantics with the frame's `inout` captures in locations of a new fram
 `inout` arguments passed as pointers where the lifted function declares the parameter `inout`.
 After the call the closure variable takes the final values of its `inout` captures, as in
 `YanCore.Sem`. A `become` through a closure variable is unsupported in both semantics and
-rejected by the checker. A closure that captures by reference, created (`Rhs.closure`) or passed
-on (`Arg.clos`), is still not clean: the reference semantics does not yet hold its captures in
-the caller's locations. Then views with `from`; phases 3 and 4 add T3 to T5 of the study. A proof
+rejected by the checker. A closure that captures by reference is clean where it is made
+(`Rhs.closure`), since each call of it there is a direct call that passes the captured variables
+themselves. Passed on (`Arg.clos`) it is still not clean: the reference semantics does not yet
+hold its captures in the caller's locations. Then views with `from`; phases 3 and 4 add T3 to T5 of the study. A proof
 with `sorry` never merges.

@@ -484,8 +484,10 @@ def gamma (S : Shapes) (f : Fn) : List (String × Ty) :=
 
 def Prog.nul (p : Prog) (x : String) : Bool := p.shapes[x]? == some []
 
-/-- A closure created or passed on is clean when it captures by copy only: `YanCore.Ref` does not
-yet hold a closure's by-reference captures in the caller's locations. -/
+/-- A closure passed on is clean when it captures by copy only: `YanCore.Ref` does not yet hold
+the by-reference captures of a closure passed on in the caller's locations. A closure that
+captures by reference is clean where it is made, since the reader turns each call of it there
+into a direct call that passes the captured variables themselves. -/
 def Arg.clean (p : Prog) : Arg → Bool
   | .val .inout (.var x) | .cap x => !p.nul x
   | .clos _ caps => caps.all (·.1 != .inout)
@@ -503,7 +505,6 @@ def Call.clean (p : Prog) (c : Call) : Bool :=
 
 def Rhs.clean (p : Prog) : Rhs → Bool
   | .call c | .prop c | .try_ c => c.clean p
-  | .closure _ caps => caps.all (·.1 != .inout)
   | _ => true
 
 mutual
@@ -552,8 +553,8 @@ def Module.typeOk (m : Module) : Bool :=
   | some f => f.params.all fun q => if q.isCap then q.ty == tyName "Io" else q.ty == tyName "Unit"
   | none => false
 
-/-- Every function is clean: the modules T2 covers. A closure that captures by reference is not
-clean yet (RFC 0121, step 3). -/
+/-- Every function is clean: the modules T2 covers. A closure that captures by reference and is
+passed on is not clean yet (RFC 0121, step 3). -/
 def Module.clean (m : Module) : Bool := m.fns.all (·.clean (Prog.ofModule m))
 
 end YanCore
