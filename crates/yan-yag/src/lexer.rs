@@ -720,7 +720,13 @@ impl<'a> Lexer<'a> {
                 parts: self.fparts(body, body_line, body_start - body_ls + 1, raw),
             }
         } else {
-            let value = if raw { body.to_owned() } else { unescape(body) };
+            let value = if prefix.contains('b') {
+                self.byte_string(body, raw, sp)
+            } else if raw {
+                body.to_owned()
+            } else {
+                unescape(body)
+            };
             if prefix.contains('c') && value.contains('\0') {
                 self.issue(
                     "E140",
@@ -740,6 +746,38 @@ impl<'a> Lexer<'a> {
         }
         self.push_at(tok, sp);
         Ok(())
+    }
+
+    /// The bytes of a `b` literal, one char each (R1245); E100 at the first character or escape
+    /// that is not allowed.
+    fn byte_string(&mut self, body: &str, raw: bool, sp: Span) -> String {
+        let decoded = if raw {
+            match body.chars().find(|c| !(' '..='~').contains(c)) {
+                Some(c) => Err(c.to_string()),
+                None => Ok(body.to_owned()),
+            }
+        } else {
+            yan_hir::byte_string(body)
+        };
+        decoded.unwrap_or_else(|what| {
+            let what: String = what
+                .chars()
+                .map(|c| {
+                    if c.is_control() {
+                        c.escape_default().to_string()
+                    } else {
+                        c.to_string()
+                    }
+                })
+                .collect();
+            self.issue(
+                "E100",
+                Severity::Error,
+                sp,
+                yan_diag::message("E100.bytes", &[("what", &what)]),
+            );
+            String::new()
+        })
     }
 
     fn unclosed(&mut self, start: usize, line: u32, ls: usize) -> Result<(), ()> {

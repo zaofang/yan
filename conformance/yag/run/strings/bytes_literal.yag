@@ -1,0 +1,20 @@
+# spec: 17.3, 13.1
+# rows: R1275
+# note: `\xNN` is one byte, not the UTF-8 of U+00NN, and `show` prints a literal that reads back as the same bytes
+# stdout:
+# 2
+# b'\xff\x80'
+# 6
+# b'a"\'\\\n\t'
+# True
+# True
+
+def main() uses io:
+    hi = b"\xff\x80"
+    print(hi.len())
+    print(hi)
+    q = b"a\"'\\\n\t"
+    print(q.len())
+    print(q)
+    print(b'\xff\x80' == hi)
+    print(b'a"\'\\\n\t' == q)
