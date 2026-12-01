@@ -741,7 +741,7 @@
 "E555.markup_opens_tag" = "markup opens a tag it never closes"
 "E601" = "`{name}` is pub and has no `ex` line or test"
 "E602.recursive_function_decreases" = "recursive function `{key}` has no `decreases` clause"
-"E603.not_proven" = "{clause} is not proven, and the module is marked @@prove"
+"E603.not_proven" = "{clause} is not proven, and its scope is marked @prove"
 "E604" = "`{n}` is ghost; it exists only in proofs"
 "E605" = "a lemma uses no capabilities; drop the `uses` clause"
 "E605.lemma_uses_capabilities" = "a lemma uses no capabilities, but this uses `{c}`"
