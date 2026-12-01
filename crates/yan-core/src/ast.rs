@@ -311,6 +311,8 @@ pub enum Type {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FnType {
+    /// `par Fn(..)`: a closure of this type may run in several tasks at once (R436).
+    pub par: bool,
     pub params: Vec<(Conv, Type)>,
     pub ret: Box<Type>,
     pub uses: Option<CapSet>,

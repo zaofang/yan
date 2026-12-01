@@ -910,6 +910,14 @@ impl Parser<'_> {
             self.bump();
             return Ok(Type::Fn(self.fn_type()?));
         }
+        if self.is_kw("par") && matches!(self.peek_at(1), Tok::Name(n) if n == "Fn") {
+            self.bump();
+            self.bump();
+            return Ok(Type::Fn(FnType {
+                par: true,
+                ..self.fn_type()?
+            }));
+        }
         if self.eat_kw("dyn") {
             return Ok(Type::Dyn(self.named()?));
         }
@@ -954,6 +962,7 @@ impl Parser<'_> {
             None
         };
         Ok(FnType {
+            par: false,
             params,
             ret,
             uses,

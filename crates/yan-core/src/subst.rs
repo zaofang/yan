@@ -102,7 +102,8 @@ pub fn matches(pat: &Type, t: &Type, ps: &[TParam], env: &mut Env) -> bool {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| matches(x, y, ps, env))
         }
         (Type::Fn(a), Type::Fn(b)) => {
-            a.params.len() == b.params.len()
+            a.par == b.par
+                && a.params.len() == b.params.len()
                 && a.uses == b.uses
                 && a.fail.is_some() == b.fail.is_some()
                 && a.params

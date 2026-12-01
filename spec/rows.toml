@@ -2953,6 +2953,16 @@ topic = "`widen(x)` converts a value whose type differs from the expected one on
 sections = "10.1"
 
 [[entry]]
+rows = "R1272"
+topic = "a Yan Core function type may be `par Fn(...)`: a `par Fn` is accepted where an `Fn` of the same shape is, not the reverse, and the prefix is part of the canonical text and hash (RFC 0145 D1)"
+sections = "3.5, 4.6"
+
+[[entry]]
+rows = "R1273"
+topic = "R436 is checked at the argument: a closure, or a binding of one, passed to a `par` parameter is E417 when a capture is not Sync and E709 when a capture is not Freeze and the caller lacks `uses nondet`, naming the capture (RFC 0145 D2)"
+sections = "4.6, 6.4, 25"
+
+[[entry]]
 rows = "R1277"
 topic = "the `prove` level applies to a @@prove module and under `--level prove`; `requires` is a goal at each call by name in the module and `ensures` at each return, decided by R345; a goal not proven keeps its runtime check and is W420, or E603 in a @@prove module (RFC 0147, #2334)"
 sections = "8.5"
