@@ -622,6 +622,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1301 | the step of a written loop `invariant` is a prove-level goal at every edge back to the loop head, the end of the body and each `continue` to the loop; a labelled `continue` that may reach the loop leaves it unproven (RFC 0158 D1, amends R1300) | 8.5 |
 | R1302 | a loop `decreases M` is a prove-level goal: `M >= 0` at the head of the body and `M` smaller at every edge back; a function `decreases M` is `M >= 0` on entry and `M` smaller at each call of the function by name; unproven when not linear or lexicographic (RFC 0158 D2) | 8.5 |
 | R1275 | a byte string literal `b"..."` holds printable ASCII and the escapes `\xNN`, `\n`, `\t`, `\r`, `\\`, `\"` and `\'`, one byte each; any other character or escape is E100; `show(b)` reads back as the same bytes (#2198) | 13.1, 15.1, 17.3 |
+| R1304 | `yan build` and `yan view --as mir` warn W864 on a plain `par` that runs inline because an arm is not pool-safe, naming the first reason; a `par` inline only by scheduler, place or `YAN_THREADS` gets none (RFC 0086 D5, #1632 item 3) | 6.7, 25.10 |
+| R1305 | a pool arm may `eprint`: what it writes to stdout and stderr is held per stream in write order and written at the join in arm order, so each stream equals the source-order run (RFC 0086 D1, #1632 item 5) | 6.7 |
 
 <!-- /rows -->
 

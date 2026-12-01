@@ -1266,3 +1266,4 @@
 "wire.remote_call" = "a remote call"
 "wire.type_which_does" = "`{owner}.{name}` has type `{n}`, which does not derive `Wire`"
 "wire.type_which_wire" = "`{owner}.{name}` has type `{t}`, which is not `Wire`"
+"W864" = "this `par` runs its arms inline, not on the worker pool: {why}"

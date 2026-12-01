@@ -19,10 +19,20 @@ const I64: Ty = Ty::Int(IntTy {
     signed: true,
 });
 
-pub fn run(p: &mut Program) {
+/// A plain `par` whose arms stay inline (RFC 0086 D5): the function, the source line of the
+/// `par`, and why.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Inline {
+    pub func: String,
+    pub line: u32,
+    pub why: String,
+}
+
+pub fn run(p: &mut Program) -> Vec<Inline> {
     let n = p.funcs.len();
     let safe = safe_funcs(p);
     let mut outlined: Vec<Func> = Vec::new();
+    let mut inline = Vec::new();
     for g in 0..n {
         if !p.funcs[g].pinned.is_empty() || p.funcs[g].name.ends_with("$co") {
             continue;
@@ -30,12 +40,20 @@ pub fn run(p: &mut Program) {
         let mut tried: HashSet<BlockId> = HashSet::new();
         while let Some(site) = next_site(&p.funcs[g], &tried) {
             tried.insert(site);
-            if let Some(r) = region(&p.funcs[g], site, &safe) {
-                transform(&mut p.funcs[g], &r, n, &mut outlined);
+            let kept = region(p, &p.funcs[g], site, &safe)
+                .and_then(|r| transform(&mut p.funcs[g], &r, n, &mut outlined));
+            if let Err(why) = kept {
+                let b = &p.funcs[g].blocks[site as usize];
+                inline.push(Inline {
+                    func: p.funcs[g].name.clone(),
+                    line: b.lines.last().copied().unwrap_or(0),
+                    why,
+                });
             }
         }
     }
     p.funcs.extend(outlined);
+    inline
 }
 
 /// The functions whose every instruction may run on a worker, to a fixed point.
@@ -121,33 +139,39 @@ struct Region {
     join: BlockId,
 }
 
-/// The arms of the `par` forked at `site`, when each is safe for a worker.
-fn region(f: &Func, site: BlockId, safe: &[bool]) -> Option<Region> {
+const SHAPE: &str = "its arms' control flow";
+
+/// The arms of the `par` forked at `site`, when each is safe for a worker; else why not.
+fn region(p: &Program, f: &Func, site: BlockId, safe: &[bool]) -> Result<Region, String> {
     let Term::Jump(mut entry) = f.blocks[site as usize].term else {
-        return None;
+        return Err(SHAPE.into());
     };
     let mut arms = Vec::new();
     let mut exits = Vec::new();
     loop {
-        if first_arm(&f.blocks[entry as usize]) != Some(ArmEvent::Enter(arms.len() as u32)) {
-            return None;
+        let k = arms.len();
+        if first_arm(&f.blocks[entry as usize]) != Some(ArmEvent::Enter(k as u32)) {
+            return Err(SHAPE.into());
         }
         let mut seen = vec![entry];
         let mut stops = HashSet::new();
         let mut work = vec![entry];
         while let Some(b) = work.pop() {
             let blk = &f.blocks[b as usize];
-            if blk.insts.iter().any(|i| match i {
-                Inst::Arm(ArmEvent::Fork) => true,
-                Inst::Rt { f, .. } => !f.pool_safe(),
-                Inst::Call { func, .. } => !safe[*func as usize],
-                Inst::CallIndirect { .. }
-                | Inst::Atomic { .. }
-                | Inst::Fence { .. }
-                | Inst::AddrOf { .. } => true,
-                _ => false,
+            if let Some(why) = blk.insts.iter().find_map(|i| match i {
+                Inst::Arm(ArmEvent::Fork) => Some("a nested `par`".to_string()),
+                Inst::Rt { f, .. } if !f.pool_safe() => {
+                    Some(format!("runtime operation `{}`", f.mnemonic()))
+                }
+                Inst::Call { func, .. } if !safe[*func as usize] => {
+                    Some(format!("a call of `{}`", p.funcs[*func as usize].name))
+                }
+                Inst::CallIndirect { .. } => Some("an indirect call".into()),
+                Inst::Atomic { .. } | Inst::Fence { .. } => Some("an atomic operation".into()),
+                Inst::AddrOf { .. } => Some("a local whose address is taken".into()),
+                _ => None,
             }) {
-                return None;
+                return Err(format!("arm {k} has {why}"));
             }
             if blk
                 .insts
@@ -155,7 +179,7 @@ fn region(f: &Func, site: BlockId, safe: &[bool]) -> Option<Region> {
                 .any(|i| matches!(i, Inst::Arm(ArmEvent::Leave)))
             {
                 let Term::Jump(target) = blk.term else {
-                    return None;
+                    return Err(SHAPE.into());
                 };
                 exits.push(Exit {
                     arm: arms.len(),
@@ -169,7 +193,11 @@ fn region(f: &Func, site: BlockId, safe: &[bool]) -> Option<Region> {
                     crate::co::succs(&blk.term)
                 }
                 Term::Panic(_) | Term::PanicFields { .. } => Vec::new(),
-                _ => return None,
+                _ => {
+                    return Err(format!(
+                        "arm {k} leaves other than by its end, a panic or `return`"
+                    ));
+                }
             };
             for s in succ {
                 if first_arm(&f.blocks[s as usize])
@@ -183,11 +211,11 @@ fn region(f: &Func, site: BlockId, safe: &[bool]) -> Option<Region> {
             }
         }
         let [stop] = stops.into_iter().collect::<Vec<_>>()[..] else {
-            return None;
+            return Err(SHAPE.into());
         };
         arms.push(seen);
         if first_arm(&f.blocks[stop as usize]) == Some(ArmEvent::Join) {
-            return Some(Region {
+            return Ok(Region {
                 site,
                 exits,
                 arms,
@@ -206,7 +234,7 @@ fn word(t: Ty) -> bool {
     }
 }
 
-fn transform(f: &mut Func, r: &Region, funcs: usize, out: &mut Vec<Func>) {
+fn transform(f: &mut Func, r: &Region, funcs: usize, out: &mut Vec<Func>) -> Result<(), String> {
     let n = r.arms.len();
     let live = live_sets(f);
     let defs: Vec<HashSet<Local>> = r
@@ -232,7 +260,7 @@ fn transform(f: &mut Func, r: &Region, funcs: usize, out: &mut Vec<Func>) {
     let mut all_outs: Vec<Local> = outs.iter().flatten().copied().collect();
     all_outs.sort_unstable();
     if all_outs.windows(2).any(|w| w[0] == w[1]) {
-        return;
+        return Err("two arms define a name the code after it reads".into());
     }
     // What the code at an exit reads and an arm defines goes in words of its own.
     let xouts: Vec<Vec<Local>> = r
@@ -287,7 +315,7 @@ fn transform(f: &mut Func, r: &Region, funcs: usize, out: &mut Vec<Func>) {
         .chain(xouts.iter().flatten())
         .any(|l| tys[*l as usize] != Ty::Unit && !word(tys[*l as usize]))
     {
-        return;
+        return Err("a value it hands across the join is wider than a word".into());
     }
     let mut next_word = (n + f.locals.len()) as u32;
     let xslots: Vec<Vec<(Local, u32)>> = xouts
@@ -476,4 +504,5 @@ fn transform(f: &mut Func, r: &Region, funcs: usize, out: &mut Vec<Func>) {
         then: pool,
         els: inline,
     };
+    Ok(())
 }

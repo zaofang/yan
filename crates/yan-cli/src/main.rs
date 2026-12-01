@@ -1182,9 +1182,10 @@ fn view_mir(file: &Path, check: bool) -> ExitCode {
         Ok(m) => m,
         Err(code) => return code,
     };
-    match lower_native(&file.display().to_string(), module) {
-        Ok(p) => {
+    match lower_native_reporting(&file.display().to_string(), module) {
+        Ok((p, inline)) => {
             print!("{p}");
+            print_diags(&inline_arms(&file.display().to_string(), &inline));
             let violations = if check {
                 p.validate(yan_mir::Form::Backend)
             } else {
@@ -1199,6 +1200,31 @@ fn view_mir(file: &Path, check: bool) -> ExitCode {
         }
         Err(code) => code,
     }
+}
+
+/// W864 (RFC 0086 D5): a plain `par` whose arms run inline on the forking thread, and why.
+pub(crate) fn inline_arms(file: &str, inline: &[yan_mir::Inline]) -> Vec<Diagnostic> {
+    inline
+        .iter()
+        .map(|i| {
+            let at = yan_diag::Span {
+                line: i.line,
+                col: 1,
+                end_line: i.line,
+                end_col: 1,
+            };
+            let mut d = yan_diag::Diagnostic::error(
+                "W864",
+                file,
+                at,
+                "",
+                yan_diag::message("W864", &[("why", &i.why)]),
+            )
+            .with_item(i.func.as_str());
+            d.severity = yan_diag::Severity::Warning;
+            d
+        })
+        .collect()
 }
 
 /// A `.mir` file: read the text, print its canonical form, and with `--check` validate it.
@@ -1634,6 +1660,14 @@ fn apply_patch(file: &Path, module: Option<&str>, check: bool, format: Format) -
 /// Run `m` as native code. A panic exits from inside the program.
 /// Optimized Yan Core of `m` lowered for the native backends; failures are reported.
 fn lower_native(file: &str, m: &yan_core::ast::Module) -> Result<yan_mir::Program, ExitCode> {
+    lower_native_reporting(file, m).map(|(p, _)| p)
+}
+
+/// [`lower_native`], with the plain `par` blocks whose arms stay off the worker pool.
+fn lower_native_reporting(
+    file: &str,
+    m: &yan_core::ast::Module,
+) -> Result<(yan_mir::Program, Vec<yan_mir::Inline>), ExitCode> {
     let m = match yan_opt::optimize(file, m) {
         Ok(m) => m,
         Err(yan_opt::Error::Diag(d)) => {
@@ -1646,7 +1680,7 @@ fn lower_native(file: &str, m: &yan_core::ast::Module) -> Result<yan_mir::Progra
             )));
         }
     };
-    yan_mir::lower(&m).map_err(|what| tool_failure(&format!("not supported yet: {what}")))
+    yan_mir::lower_reporting(&m).map_err(|what| tool_failure(&format!("not supported yet: {what}")))
 }
 
 fn touches_raw_memory(p: &yan_mir::Program) -> bool {
