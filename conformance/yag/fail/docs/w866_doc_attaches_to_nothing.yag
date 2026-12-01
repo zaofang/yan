@@ -1,0 +1,8 @@
+# spec: 13.1, 18.9
+# rows: R1317
+# note: the #: run is followed by a blank line, so it documents no declaration
+# expect: W866 at 6:1
+
+#: The limit.
+
+max_items: int = 10
