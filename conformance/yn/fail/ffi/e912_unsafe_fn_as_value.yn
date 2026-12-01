@@ -5,7 +5,7 @@
 
 unsafe first(p: Ptr[int]) -> int =
   var r = 0
-  unsafe
+  unsafe  -- safety: the caller passes a pointer to a live int (6.8: targets live)
     r = p.read()
   r
 

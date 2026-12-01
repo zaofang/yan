@@ -8,7 +8,7 @@
 
 type Slot = { base: Ptr[u8], cap: int }
 
-unsafe impl Allocator for Slot
+unsafe impl Allocator for Slot  -- safety: alloc returns `base`, which main keeps live, only when the request fits in `cap` (6.8: targets live)
   alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
     if size > self.cap or align > 1
       fail OutOfMemory()
@@ -20,7 +20,7 @@ main() =
   var buf: List[u8] = [0, 0, 0, 0, 0, 0, 0, 0]
   let a = Slot(base: buf.as_ptr(), cap: 8)
   let p = mem.allocate(a, size: 8, align: 1) else return
-  unsafe
+  unsafe  -- safety: p is an 8-byte block of `buf`, live until deallocated (6.8: targets live)
     p.write(7)
     io.print("\(p.read())")
     mem.deallocate(a, p, size: 8, align: 1)

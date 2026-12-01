@@ -7,6 +7,6 @@ unsafe extern "C" lib c link "c"
 
 show(x: f32) -> c_int =
   var n: c_int = 0
-  unsafe
+  unsafe  -- safety: printf reads only the static format and the one argument it names (6.8: values valid for their type)
     n = printf(c"%f", x)
   n

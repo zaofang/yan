@@ -7,7 +7,7 @@
 
 type Empty = { n: int }
 
-unsafe impl Allocator for Empty
+unsafe impl Allocator for Empty  -- safety: alloc never returns a block, so free is never asked to release one (6.8: targets live)
   alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
     fail OutOfMemory()
   unsafe free(self, block: Ptr[u8], size: int, align: int) =

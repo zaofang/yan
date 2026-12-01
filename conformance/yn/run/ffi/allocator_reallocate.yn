@@ -9,18 +9,18 @@
 
 type Bump = { base: Ptr[u8], top: Ptr[int], cap: int }
 
-unsafe impl Allocator for Bump
+unsafe impl Allocator for Bump  -- safety: alloc returns disjoint slices of `base` below `cap`, which main keeps live (6.8: targets live)
   alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
     var at = 0
-    unsafe
+    unsafe  -- safety: `top` points at main's live counter list (6.8: targets live)
       at = self.top.read()
     if at + size > self.cap or align > 1
       fail OutOfMemory()
-    unsafe
+    unsafe  -- safety: `at + size` is at most `cap`, so the offset stays inside `base` (6.8: targets live)
       self.top.write(at + size)
       return self.base.offset(at)
   unsafe free(self, block: Ptr[u8], size: int, align: int) =
-    unsafe
+    unsafe  -- safety: `top` has two elements, so offset 1 is in bounds (6.8: targets live)
       self.top.offset(1).write(size)
 
 main() =
@@ -28,7 +28,7 @@ main() =
   var top: List[int] = [0, 0]
   let a = Bump(base: buf.as_ptr(), top: top.as_ptr(), cap: 8)
   let p = mem.allocate(a, size: 2, align: 1) else return
-  unsafe
+  unsafe  -- safety: p and q are blocks of `buf` from the allocator, live until deallocated (6.8: targets live)
     p.write(7)
     p.offset(1).write(9)
     let q = mem.reallocate(a, p, size: 2, align: 1, new_size: 3) else return
