@@ -138,12 +138,30 @@ conformance case in the same PR set.
 | [0119](0119-writing-a-moved-out-field.md) | Writing a field back after it was moved out | accepted | pending |
 | [0120](0120-documentation-first.md) | Documentation first: every declaration documentable, one doc index, docs on hover | accepted | pending |
 | [0121](0121-closure-capture-modes.md) | How a closure captures a `var` | accepted | pending |
+| [0122](0122-locked-system-libraries.md) | Locked system libraries: discovery at lock time, soname in the lock, file on the host | accepted | pending |
 | [0123](0123-supertraits-and-bounds-of-other-modules.md) | Supertraits and bounds that name a trait of another module; supertraits with type arguments | accepted | R1241, R1242 (D1); R1262, R1263 (D2) |
 | [0124](0124-attributes-on-a-method-in-yan-agent.md) | Attributes on a method in Yan Agent | accepted | R1243 |
 | [0125](0125-scoped-and-checking-attributes-on-a-method.md) | Scoped and checking attributes on a method: `@expect`, `@deny`, `@forbid`, `@constant_time` | accepted | R1249 to R1252 |
 | [0126](0126-traits-with-parameters-and-bounds-with-arguments.md) | Traits with type parameters and bounds with type arguments | accepted | R1245 to R1248 |
 | [0127](0127-dyn-trait-values.md) | `dyn Trait` values: explicit `as dyn` coercion, built-in impl, `take self`, `@no_dyn`, bindings, upcasts | accepted | pending |
+| [0128](0128-expected-panic-tests.md) | Expected-panic tests: `ex E panics kind`, `test.expect_panic`, one closed list of panic kinds | accepted | pending |
+| [0131](0131-property-test-generators.md) | Property test generators and the std.test property API | draft | pending |
+| [0132](0132-platform-tiers-and-target-introspection.md) | Platform tiers and target introspection: the host tier table, `std.meta.target()`, `yan check --all-targets` | draft | pending |
+| [0133](0133-unused-and-unreachable-lints.md) | Lints for unused imports, items and dependencies, and unreachable code | draft | pending |
 | [0136](0136-scoped-and-checking-attributes-on-a-derived-method.md) | Scoped and checking attributes on a method of a `derived` block | accepted | R1256 to R1259 |
 | [0137](0137-checking-attributes-on-a-sub.md) | Checking attributes on a `sub` of an impl | accepted | R1260, R1261 |
 | [0141](0141-nat-parameter-of-a-function-in-types.md) | A function's `Nat` parameter in its types | accepted | R1270 |
 | [0142](0142-info-of-a-std-trait.md) | `info` of a std trait handle | accepted | R1271 |
+| [0145](0145-par-callables-and-par-for-in-yan-core.md) | `par` callables and `par for` in Yan Core | accepted | R1291, R1292 (D3, D4 pending) |
+| [0134](0134-variance-of-refinements-and-generics.md) | Variance of refinements and generics: erasure, invariance, `widen()` | accepted | R1264 to R1266 |
+| [0147](0147-prove-level-goals.md) | The goals of the `prove` level | accepted | R1277 |
+| [0148](0148-extern-views-across-the-c-boundary.md) | Extern views across the C boundary | accepted | pending |
+| [0144](0144-stage-0-sees-written-impls.md) | Stage 0 sees written impls | accepted | R1272, R1273 |
+| [0153](0153-run-with-type-errors.md) | Run with type errors in development builds | accepted | pending (#2405) |
+| [0154](0154-dbg-in-pure-code.md) | `dbg` in any function, including pure ones | accepted | pending (#2405) |
+| [0155](0155-dev-loop-latency-and-watch.md) | Dev-loop latency target, watch mode and the default for hot reload | accepted | pending (#2405) |
+| [0156](0156-platform-packages.md) | Platform packages: user-written platforms with an entry contract | accepted | pending (#2405) |
+| [0151](0151-prove-on-a-function-or-method.md) | `@prove` on a function or method | accepted | R1290 |
+| [0150](0150-the-allocator-trait.md) | The Allocator trait and unsafe traits | accepted | R1283 to R1289 |
+| [0157](0157-prove-loop-invariants.md) | Loop invariants at the `prove` level | accepted | R1300 |
+| [0158](0158-prove-decreases-and-continue-edges.md) | `decreases` and `continue` edges at the `prove` level | accepted | R1301, R1302 |

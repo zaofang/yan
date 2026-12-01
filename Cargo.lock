@@ -2557,6 +2557,7 @@ dependencies = [
  "yan-interp",
  "yan-mir",
  "yan-names",
+ "yan-opt",
  "yan-rt",
  "yan-std",
  "yan-surface",

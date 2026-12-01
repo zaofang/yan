@@ -1,0 +1,12 @@
+# spec: 4.6, 6.4
+# rows: R1292
+# expect: E417 at 12:17
+
+def both(f: par Callable[[int], int]) -> int:
+    par:
+        a = f(1)
+        b = f(2)
+    return a + b
+
+def g(c: Cell[int]) -> int:
+    return both(lambda x: x + c.get())
