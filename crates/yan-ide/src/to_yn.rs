@@ -1,6 +1,6 @@
 //! HIR to the Yan syntax tree (16.4, `yan view --as yn`): `let` and `var` come back from the
 //! first assignment of a name and R421's mutability rule, tail `return` becomes the tail value,
-//! `len(x)` is `x.len()`, a lambda over `it` that is one field chain is an implicit subject. A form
+//! a lambda over `it` that is one field chain is an implicit subject. A form
 //! Yan cannot spell is reported as the first construct outside the subset.
 
 use std::collections::HashSet;
@@ -315,6 +315,7 @@ impl Conv {
             h::ItemKind::Trait(t) => {
                 self.self_ty = Some(h::Type::bare("Self"));
                 let def = TraitDef {
+                    unsafe_: t.unsafe_,
                     name: t.name.clone(),
                     tparams: tparams(&t.tparams)?,
                     supers: t.supers.iter().map(bound).collect::<R<_>>()?,
@@ -326,6 +327,7 @@ impl Conv {
                             let d = self.func(f, FnKind::Plain)?;
                             Ok(TraitMethod {
                                 attrs: decs.iter().map(attr).collect::<R<_>>()?,
+                                unsafe_: d.unsafe_,
                                 sig: d.sig,
                                 default: match d.body {
                                     Body::Block { contracts, stmts }
@@ -1335,26 +1337,6 @@ pub fn expr(e: &h::Expr) -> R<Expr> {
         ),
         K::Comp { .. } => return outside("comprehensions"),
         K::Attr(x, n, _) => ExprKind::Field(bx(x)?, n.clone()),
-        // `x.len()` is the builtin `len(x)` (15.3).
-        K::Call(f, args)
-            if matches!(&f.kind, K::Name(n) if n == "len")
-                && matches!(
-                    args.as_slice(),
-                    [h::Arg {
-                        name: None,
-                        kind: h::ArgKind::Expr(_),
-                        ..
-                    }]
-                ) =>
-        {
-            let h::ArgKind::Expr(x) = &args[0].kind else {
-                unreachable!("matched")
-            };
-            ExprKind::Call(
-                Box::new(mk(ExprKind::Field(bx(x)?, "len".into()))),
-                Vec::new(),
-            )
-        }
         // `x.copy()` and `x.share()` are `copy x` and `share x` (16.3).
         K::Call(f, args)
             if args.is_empty()
@@ -1450,7 +1432,7 @@ mod tests {
         let src = "def f(xs: list[int]) -> int:\n    n = 0\n    for x in xs:\n        n += x\n    k = len(xs)\n    return n + k\n";
         assert_eq!(
             yn(src),
-            "f(xs: List[int]) -> int =\n  var n = 0\n  for x in xs\n    n += x\n  let k = xs.len()\n  n + k\n"
+            "f(xs: List[int]) -> int =\n  var n = 0\n  for x in xs\n    n += x\n  let k = len(xs)\n  n + k\n"
         );
     }
 

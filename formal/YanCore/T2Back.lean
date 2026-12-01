@@ -280,38 +280,95 @@ theorem back_callFn_argsErr (h1 : evalArgs p c.args G = .err e s) : BCall p G c 
   · cases h1'
     exact ⟨_, .argsErr e1, Sim.weakErr rfl ⟨w', rfl⟩ h.out, fun _ _ _ e => by cases e⟩
 
-theorem back_callFn_builtin (h1 : evalArgs p c.args G = .ok vs s) (h2 : builtin c vs = some act) :
+theorem back_callFn_builtin (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = false)
+    (h2 : builtin c vs = some act) :
     BCall p G c (act s) := fun ρ st c0 he hp h hc => by
   subst he
   have h1' : evalArgs p (c0.args.map (Arg.ren p ρ)) G = .ok vs s := h1
   rcases evalArgs_ren hp h c0.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e2] at h1'
   · cases h1'
-    have h2' : builtin c0 vs = some act := h2
+    have h2' : builtin c0 vs = some act := by rwa [builtin_ren (c := c0) hv] at h2
     have hm := builtin_outOnly h2'
-    exact ⟨_, .builtin e1 (Call.clean_viaVar hc) h2', hm.sim h, hm.noBec _⟩
+    exact ⟨_, .builtin e1 hv h2', hm.sim h, hm.noBec _⟩
   · cases h1'
 
-theorem back_callFn_unknown (h1 : evalArgs p c.args G = .ok vs s) (h2 : builtin c vs = none)
+theorem back_callFn_unknown (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = false)
+    (h2 : builtin c vs = none)
     (h3 : p.fns[c.callee]? = none) :
     BCall p G c (.err (.unsupported s!"call to `{c.callee}`") s) := fun ρ st c0 he hp h hc => by
   subst he
   have h1' : evalArgs p (c0.args.map (Arg.ren p ρ)) G = .ok vs s := h1
   rcases evalArgs_ren hp h c0.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e2] at h1'
   · cases h1'
-    exact ⟨_, .unknown e1 (Call.clean_viaVar hc) h2 h3, Sim.weakErr rfl ⟨_, rfl⟩ h.out, fun _ _ _ e => by cases e⟩
+    have h2' : builtin c0 vs = none := by rwa [builtin_ren (c := c0) hv] at h2
+    have h3' : p.fns[c0.callee]? = none := by rwa [Call.ren_callee (c := c0) hv] at h3
+    exact ⟨_, .unknown e1 hv h2' h3', Sim.weakErr rfl ⟨_, rfl⟩ h.out, fun _ _ _ e => by cases e⟩
   · cases h1'
 
-theorem back_callFn_fn (h1 : evalArgs p c.args G = .ok vs s) (h2 : builtin c vs = none)
+theorem back_callFn_fn (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = false)
+    (h2 : builtin c vs = none)
     (h3 : p.fns[c.callee]? = some f) (_ : InvokeLoop p (targets c f) f vs s r)
     (ih : BInvoke p (targets c f) f vs s r) : BCall p G c r := fun ρ st c0 he hp h hc => by
   subst he
   have h1' : evalArgs p (c0.args.map (Arg.ren p ρ)) G = .ok vs s := h1
   rcases evalArgs_ren hp h c0.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e2] at h1'
   · cases h1'
-    have h3' : p.fns[c0.callee]? = some f := h3
-    rw [targets_eq hp hc h3'] at ih
-    obtain ⟨r0, h4, hr⟩ := ih st.env st hp (hp.fns _ _ h3') (tgtOk_call hp h hc h3' e1) h.inv.clean h.out
-    exact ⟨_, .fn e1 (Call.clean_viaVar hc) h2 h3' h4, call_sim hp h hc h3' hr, callRes_noBec hr.noBec⟩
+    have h2' : builtin c0 vs = none := by rwa [builtin_ren (c := c0) hv] at h2
+    have h3' : p.fns[c0.callee]? = some f := by rwa [Call.ren_callee (c := c0) hv] at h3
+    rw [targets_eq hp hc hv h3'] at ih
+    obtain ⟨r0, h4, hr⟩ := ih st.env st hp (hp.fns _ _ h3') (tgtOk_call hp h hc hv h3' e1) h.inv.clean h.out
+    exact ⟨_, .fn e1 hv h2' h3' h4, call_sim hp h hc hv h3' hr, callRes_noBec hr.noBec⟩
+  · cases h1'
+
+theorem back_callFn_closNone (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = true)
+    (h2 : closAt s c.callee = none) :
+    BCall p G c (.err (.unsupported s!"`{c.callee}` is not a closure") s) := fun ρ st c0 he hp h hc => by
+  subst he
+  have h1' : evalArgs p (c0.args.map (Arg.ren p ρ)) G = .ok vs s := h1
+  rcases evalArgs_ren hp h c0.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e2] at h1'
+  · cases h1'
+    have hv0 : c0.viaVar = true := hv
+    have h2' : closAt st c0.callee = none := by rwa [Call.ren_via (c := c0) hv0, closAt_ren h] at h2
+    exact ⟨_, .closNone e1 hv0 h2', Sim.weakErr rfl ⟨_, rfl⟩ h.out, fun _ _ _ e => by cases e⟩
+  · cases h1'
+
+theorem back_callFn_closUnknown (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = true)
+    (h2 : closAt s c.callee = some (g, cv)) (h3 : closFn p g cv.length c.args = none) :
+    BCall p G c (.err (.unsupported s!"closure of `{g}`") s) := fun ρ st c0 he hp h hc => by
+  subst he
+  have h1' : evalArgs p (c0.args.map (Arg.ren p ρ)) G = .ok vs s := h1
+  rcases evalArgs_ren hp h c0.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e2] at h1'
+  · cases h1'
+    have hv0 : c0.viaVar = true := hv
+    have h2' : closAt st c0.callee = some (g, cv) := by rwa [Call.ren_via (c := c0) hv0, closAt_ren h] at h2
+    have h3' : closFn p g cv.length c0.args = none := (closFn_ren (p := p) (ρ := ρ) c0.args).symm.trans h3
+    exact ⟨_, .closUnknown e1 hv0 h2' h3', Sim.weakErr rfl ⟨_, rfl⟩ h.out, fun _ _ _ e => by cases e⟩
+  · cases h1'
+
+theorem back_callFn_clos (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = true)
+    (h2 : closAt s c.callee = some (g, cv)) (h3 : closFn p g cv.length c.args = some f)
+    (_ : InvokeLoop p (capTargets s.next f cv.length ++ viaTargets f cv.length c.args) f (cv ++ vs)
+      (capAlloc f cv s) r)
+    (ih : BInvoke p (capTargets s.next f cv.length ++ viaTargets f cv.length c.args) f (cv ++ vs)
+      (capAlloc f cv s) r) :
+    BCall p G c (closEnd c.callee g (capTargets s.next f cv.length) r) := fun ρ st c0 he hp h hc => by
+  subst he
+  have h1' : evalArgs p (c0.args.map (Arg.ren p ρ)) G = .ok vs s := h1
+  rcases evalArgs_ren hp h c0.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e2] at h1'
+  · cases h1'
+    have hv0 : c0.viaVar = true := hv
+    have h2' : closAt st c0.callee = some (g, cv) := by rwa [Call.ren_via (c := c0) hv0, closAt_ren h] at h2
+    have h3' : closFn p g cv.length c0.args = some f := (closFn_ren (p := p) (ρ := ρ) c0.args).symm.trans h3
+    obtain ⟨hf, hl⟩ := closFn_some h3'
+    have ht : viaTargets f cv.length (Call.ren p ρ c0).args =
+        (mask (f.params.drop cv.length) c0.args).map fun a => a.inoutVar?.map ρ :=
+      viaTargets_ren (Call.clean_via hc).1
+    rw [ht] at ih
+    obtain ⟨r0, h4, hr⟩ := ih st.env st hp (hp.fns _ _ hf) (tgtOk_clos hp h hc (hp.fns _ _ hf) hl e1)
+      h.inv.clean.capAlloc h.out
+    obtain ⟨hs, hnb⟩ := clos_sim hp h hc hl hr (g := g)
+    rw [Call.ren_via (c := c0) hv0]
+    exact ⟨_, .clos e1 hv0 h2' h3' h4, hs, hnb⟩
   · cases h1'
 
 /-! ## Function bodies -/
@@ -672,6 +729,7 @@ theorem back_invokeLoop (h : InvokeLoop p tgt f args G r) : BInvoke p tgt f args
     back_afterBody_become back_afterBody_becomeUnknown back_afterBody_ret back_afterBody_abort
     back_checkAll_nil back_checkAll_err back_checkAll_notBool back_checkAll_false back_checkAll_true
     back_callFn_argsErr back_callFn_builtin back_callFn_unknown back_callFn_fn
+    back_callFn_closNone back_callFn_closUnknown back_callFn_clos
     back_evalRhs_call back_evalRhs_prop back_evalRhs_try back_evalRhs_simple
     back_execBlock_mk
     back_execSeq_nil back_execSeq_jp back_execSeq_ok back_execSeq_err back_execSeq_jumpOk back_execSeq_jumpErr
@@ -704,10 +762,10 @@ theorem t2_equiv (hp : Good (Prog.ofModule m)) :
   · obtain ⟨o1, h3, hr⟩ := t2_back hp h2
     rw [YanCore.RunsTo.det h1 h3]; exact hr
 
-/-- T2 for a well-typed module. -/
-theorem t2_equiv_typed (hm : m.typeOk = true) :
+/-- T2 for a well-typed clean module, whose closures capture by copy. -/
+theorem t2_equiv_typed (hm : m.typeOk = true) (hc : m.clean = true) :
     ((∃ o, YanCore.RunsTo m o) ↔ ∃ o', RunsTo m o') ∧
       ∀ o o', YanCore.RunsTo m o → RunsTo m o' → OutcomeRel o o' :=
-  t2_equiv (good_of_typeOk hm)
+  t2_equiv (good_of_typeOk hm hc)
 
 end YanCore.Ref

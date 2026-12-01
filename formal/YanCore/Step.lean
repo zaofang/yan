@@ -88,10 +88,10 @@ theorem callFn_succ : callFn (n+1) p c st =
         match closAt s c.callee with
         | none => .err (.unsupported s!"`{c.callee}` is not a closure") s
         | some (g, cv) =>
-          match p.fns[g]? with
+          match closFn p g cv.length c.args with
           | none => .err (.unsupported s!"closure of `{g}`") s
           | some f =>
-            (invokeLoop n p s.env f (cv ++ vs) s).catchThen (closFailHandler c f cv.length) (closRet c cv.length)
+            (invokeLoop n p s.env f (cv ++ vs) s).catchThen (closFailHandler c g f cv.length) (closRet c g f cv.length)
       else
       match builtin c vs with
       | some act => act s
@@ -120,7 +120,7 @@ theorem callFn_succ : callFn (n+1) p c st =
       | some gc =>
         obtain ⟨g, cv⟩ := gc
         simp only
-        cases hf : p.fns[g]? with
+        cases hf : closFn p g cv.length c.args with
         | none => simp only [unsupported, throw_apply]
         | some f =>
           simp only [bind_apply, tryCatch_apply, get_apply]

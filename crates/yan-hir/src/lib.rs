@@ -116,6 +116,9 @@ pub struct XParam {
     pub callback: Option<Callback>,
     pub ty: Type,
     pub ty_span: Span,
+    /// `= len(v, ...)`, binding a count to view parameters of the item (12.5); elaboration
+    /// rejects any other default.
+    pub default: Option<Expr>,
 }
 
 impl ItemKind {
@@ -270,6 +273,8 @@ pub struct Variant {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trait {
+    /// `unsafe trait` (10.2, R1288): its impls are `unsafe impl`.
+    pub unsafe_: bool,
     pub name: Name,
     pub tparams: Vec<TParam>,
     /// The supertraits (10.2, RFC 0112), in written order.
@@ -284,6 +289,8 @@ pub struct Trait {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Impl {
+    /// `unsafe impl` (10.2, R1288).
+    pub unsafe_: bool,
     /// The type parameters the impl ranges over (10.2, RFC 0114).
     pub tparams: Vec<TParam>,
     pub trait_: Path,
@@ -293,8 +300,6 @@ pub struct Impl {
     pub fns: Vec<(Vec<Decorator>, FuncDef)>,
     /// `sub` items (4.4, R457): inlined at each use, never lowered on their own.
     pub subs: Vec<(Vec<Decorator>, FuncDef)>,
-    /// Only the head of an impl, kept so `implements` can answer in a stage-0 run (no methods).
-    pub header: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -558,7 +563,11 @@ pub struct Expr {
 pub enum Lit {
     Int(String),
     Float(String),
-    Str { prefix: String, value: String },
+    /// For prefix `b` each char of `value` is one byte, U+0000 to U+00FF ([`byte_string`]).
+    Str {
+        prefix: String,
+        value: String,
+    },
     Char(char),
     Bool(bool),
     None,
@@ -654,4 +663,84 @@ pub enum ArgKind {
     /// `&place`, an inout argument.
     Ref(Expr),
     Become(Expr),
+}
+
+/// Decodes the body of a `b"..."` literal (R1245): printable ASCII stands for itself, and the
+/// escapes are `\xNN`, `\n`, `\t`, `\r`, `\\`, `\"` and `\'`. Each char of the result is one
+/// byte, U+0000 to U+00FF. `Err` holds the first character or escape that is neither.
+pub fn byte_string(body: &str) -> Result<String, String> {
+    let mut out = String::with_capacity(body.len());
+    let mut cs = body.chars();
+    while let Some(c) = cs.next() {
+        if c != '\\' {
+            if !(' '..='~').contains(&c) {
+                return Err(c.to_string());
+            }
+            out.push(c);
+            continue;
+        }
+        let e = cs.next();
+        out.push(match e {
+            Some('n') => '\n',
+            Some('t') => '\t',
+            Some('r') => '\r',
+            Some(c @ ('\\' | '"' | '\'')) => c,
+            Some('x') => {
+                let h: String = cs.clone().take(2).collect();
+                match u8::from_str_radix(&h, 16) {
+                    Ok(b) if h.len() == 2 && h.bytes().all(|b| b.is_ascii_hexdigit()) => {
+                        cs.nth(1);
+                        char::from(b)
+                    }
+                    _ => return Err(format!("\\x{h}")),
+                }
+            }
+            Some(c) => return Err(format!("\\{c}")),
+            None => return Err("\\".to_owned()),
+        });
+    }
+    Ok(out)
+}
+
+/// The source form of one byte of a byte string quoted by `quote`, the inverse of
+/// [`byte_string`]: printable ASCII as itself, `\n`, `\t`, `\r`, `\\` and the quote escaped,
+/// anything else `\xNN`.
+pub fn byte_escape(c: char, quote: char) -> String {
+    match c {
+        '\n' => "\\n".to_owned(),
+        '\t' => "\\t".to_owned(),
+        '\r' => "\\r".to_owned(),
+        '\\' => "\\\\".to_owned(),
+        c if c == quote => format!("\\{c}"),
+        ' '..='~' => c.to_string(),
+        c => format!("\\x{:02x}", u32::from(c)),
+    }
+}
+
+#[cfg(test)]
+mod byte_string_tests {
+    use super::byte_string;
+
+    #[test]
+    fn escapes_and_errors() {
+        assert_eq!(
+            byte_string(r#"a\x00\xff\n\t\r\\\"\'"#).unwrap(),
+            "a\0\u{ff}\n\t\r\\\"'"
+        );
+        assert_eq!(byte_string("é").unwrap_err(), "é");
+        assert_eq!(byte_string(r"\q").unwrap_err(), r"\q");
+        assert_eq!(byte_string(r"\x4").unwrap_err(), r"\x4");
+        assert_eq!(byte_string(r"\x+1").unwrap_err(), r"\x+1");
+        assert_eq!(byte_string(r"\0").unwrap_err(), r"\0");
+        assert_eq!(byte_string("\t").unwrap_err(), "\t");
+    }
+
+    #[test]
+    fn escape_inverts_decode() {
+        let all: String = (0u8..=255).map(char::from).collect();
+        for q in ['"', '\''] {
+            let src: String = all.chars().map(|c| super::byte_escape(c, q)).collect();
+            assert_eq!(byte_string(&src).unwrap(), all);
+        }
+    }
 }

@@ -14,15 +14,17 @@ prints the same three lines, native reports `live: 0`, and all eight objects are
 
 ## Result: go
 
-Measured on main `032e748` plus this change, 2026-11-30 (Linux x86-64, LLVM 18.1.3):
+Measured on main `032e748` plus the spike, 2026-11-30 (Linux x86-64, LLVM 18.1.3); the view rows
+on main `2362f9ab` plus #2191, 2026-11-30:
 
 | Measure | Value |
 | --- | --- |
 | LLVM-C functions the spike calls | 29 |
-| expressible in Yan's FFI before this change (integer and `f64` only) | 0 |
+| expressible in Yan's FFI before the spike (integer and `f64` only) | 0 |
 | expressible after it (`Ptr[T]`, `CStr`, eight integer arguments) | 26 |
-| bound by their own LLVM-C name (backtick names, 16.2) | 22 |
-| needing shim logic (array or out-parameter) | 3 |
+| expressible with `View[T]` and `MutView[T]` crossing (#2191) | 29 |
+| bound by their own LLVM-C name (backtick names, 16.2) | 25 |
+| needing shim logic (array or out-parameter) | 0 |
 | header-only helpers the shim replaces (`LLVMInitializeNative*`) | 2 |
 | distinct objects over 8 runs (2 backends, 2 thread counts, 2 runs) | 1 |
 | `add(40, 2)` from the linked object | 42 |
@@ -36,13 +38,20 @@ host.
 
 ## What the shim supplies
 
-| LLVM-C call | Why Yan cannot call it directly yet | Gap item |
+| LLVM-C call | How the spike calls it | Gap item |
 | --- | --- | --- |
-| `LLVMFunctionType` | array argument (`LLVMTypeRef *`, count): needs `View[T]` marshalling (12.5) | 2 |
-| `LLVMGetTargetFromTriple` | out-parameters (`LLVMTargetRef *`, `char **`): needs `MutView[T]` or `Ptr[T]` writes | 2 |
-| `LLVMTargetMachineEmitToFile` | out-parameter `char **` for the error | 2 |
-| `LLVMInitializeNativeTarget`, `LLVMInitializeNativeAsmPrinter` | inline in the headers, no symbol | none: stays in the shim |
+| `LLVMFunctionType` | directly: `params: View[Ptr[c_void]], count: c_uint = len(params)`; the call passes the list, never the count | 2, closed |
+| `LLVMGetTargetFromTriple` | directly: `t: MutView[Ptr[c_void]]` and `err: MutView[Ptr[c_char]]`, each a list of length 1 | 2, closed |
+| `LLVMTargetMachineEmitToFile` | directly: `err: MutView[Ptr[c_char]]` of length 1 | 2, closed |
+| `LLVMInitializeNativeTarget`, `LLVMInitializeNativeAsmPrinter` | from the shim: inline in the headers, no symbol | none: stays in the shim |
+
+Gap item 2 closed with #2191: a view crosses as one C argument, its data pointer, and its length
+only through a parameter of the same item bound with `= len(v, ...)`, which the call never writes.
+An out-parameter is a `MutView` of length 1, copied in and back. Until views have a byte layout
+the elements are packed into a C array for each call, by one function in `yan_rt::ffi::views`
+that both backends call (#1524 item 2). An error message LLVM returns through `err` is disposed
+of but not printed: Yan cannot read a `char *` as `Str` yet.
 
 The binding lives in one module under `ffi/`, and the program's `main` is there too; since gap item 3
 closed, a module under `src/` can call the binding's functions as `ffi.spike.f`. The S3.2 generator
-(#1514) needs item 2; it also waits on canonical MIR text (#1513) and the S0 gate (#852).
+(#1514) no longer waits on item 2; it waits on canonical MIR text (#1513) and the S0 gate (#852).

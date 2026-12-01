@@ -109,7 +109,7 @@ impl Lower<'_, '_, '_> {
                     (Rhs::Atom(Atom::Name(n.clone(), at)), l.ty.clone())
                 } else if let Some(t) = self.g.consts.get(n) {
                     (Rhs::Atom(Atom::Name(n.clone(), at)), t.clone())
-                } else if self.g.unsafe_fns.contains(n) {
+                } else if self.g.fns.get(n).is_some_and(|s| s.is_unsafe) {
                     self.err("E912", at, yan_diag::message("E912", &[("n", n)]));
                     (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)
                 } else if let Some(s) = self.g.variant_of.get(n).cloned() {
@@ -221,7 +221,7 @@ impl Lower<'_, '_, '_> {
                 Some(t @ Ty::Option(_)) => (Rhs::Atom(Atom::Name("None".into(), at)), t.clone()),
                 _ => (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Unit),
             },
-            // `b"ab"` is `bytes.from_list([97, 98])`.
+            // `b"ab"` is `bytes.from_list([97, 98])`; each char of `value` is one byte.
             K::Lit(j::Lit::Str { prefix, value }) if prefix == "b" => {
                 let ex = |kind| j::Expr {
                     kind,
@@ -229,8 +229,8 @@ impl Lower<'_, '_, '_> {
                     paren: false,
                 };
                 let items = value
-                    .bytes()
-                    .map(|b| ex(j::ExprKind::Lit(j::Lit::Int(b.to_string()))))
+                    .chars()
+                    .map(|b| ex(j::ExprKind::Lit(j::Lit::Int(u32::from(b).to_string()))))
                     .collect();
                 let from_list = ex(j::ExprKind::Attr(
                     Box::new(ex(j::ExprKind::Name("bytes".into()))),

@@ -195,7 +195,7 @@ theorem sound_callFn : callFn (n+1) p c st = r → r.oof = false → CallFn p st
         obtain ⟨g, cv⟩ := gc
         rw [hc] at hno
         dsimp only at hno ⊢
-        cases hf : p.fns[g]? with
+        cases hf : closFn p g cv.length c.args with
         | none => exact .closUnknown ha hv hc hf
         | some f =>
           rw [hf] at hno
@@ -416,14 +416,14 @@ theorem cmp_callFn_closNone (ha : evalArgs p c.args st = .ok vs s) (hv : c.viaVa
   ev_succ 0 fun _ _ => by rw [callFn_succ, ha]; simp only [hv, ↓reduceIte]; rw [hc]
 
 theorem cmp_callFn_closUnknown (ha : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = true)
-    (hc : closAt s c.callee = some (g, cv)) (hf : p.fns[g]? = none) :
+    (hc : closAt s c.callee = some (g, cv)) (hf : closFn p g cv.length c.args = none) :
     Ev[callFn m p c st, .err (.unsupported s!"closure of `{g}`") s] :=
   ev_succ 0 fun _ _ => by rw [callFn_succ, ha]; simp only [hv, ↓reduceIte]; rw [hc]; dsimp only; rw [hf]
 
 theorem cmp_callFn_clos (ha : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = true)
-    (hc : closAt s c.callee = some (g, cv)) (hf : p.fns[g]? = some f)
+    (hc : closAt s c.callee = some (g, cv)) (hf : closFn p g cv.length c.args = some f)
     (_ : InvokeLoop p s.env f (cv ++ vs) s r) (ih : Ev[invokeLoop m p s.env f (cv ++ vs) s, r]) :
-    Ev[callFn m p c st, r.catchThen (closFailHandler c f cv.length) (closRet c cv.length)] := by
+    Ev[callFn m p c st, r.catchThen (closFailHandler c g f cv.length) (closRet c g f cv.length)] := by
   obtain ⟨N, h⟩ := ih
   exact ev_succ N fun k hk => by
     rw [callFn_succ, ha]; simp only [hv, ↓reduceIte]; rw [hc]; dsimp only

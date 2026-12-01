@@ -32,7 +32,7 @@ Large integers are the library type `BigInt` (Yan Agent `bigint`).
 - Normalization (NFC, NFD) is explicit. Case mapping is locale-independent; locale-aware operations live in `@yan/i18n` (ICU4X).
 - `std.unicode` (R331) holds every locale-free algorithm, all `uses none`: `nfc`, `nfd`, `nfkc`, `nfkd` and `is_nfc` (UAX #15); default full case mapping `to_lower`, `to_upper`, `to_title` and full case folding `casefold`, `eq_casefold`; `graphemes`, `words`, `sentences` (UAX #29 default rules) and `line_breaks` (UAX #14); `width` in terminal columns (UAX #11 with UTS #51 emoji presentation); `skeleton` (UTS #39); and typed UCD properties. `==` and `Ord` on `Str` compare scalar values, which equals UTF-8 byte order; canonical equivalence is opt-in through `nfc` or `eq_canonical`. f-strings and `Show` never consult a locale (R336).
 - The Unicode version is pinned per edition, so grapheme, case, normalization and UAX #31 results never change under a fixed edition. Tables are generated from the UCD and shared by every implementation; the 0.1.0 edition pins Unicode 18.0 (SQ25, amended by R330).
-- `Bytes` is arbitrary octets. `OsStr` holds platform strings: bytes on Unix, WTF-8 on Windows. Paths are `OsStr`.
+- `Bytes` is arbitrary octets. `OsStr` holds platform strings, bytes on Unix and WTF-8 on Windows: an environment value, argument or directory entry that is not UTF-8. A path is not one: `Path` is UTF-8 (R587).
 - There is no symbol type: interned strings are `Interner[T]` in std.collections, which hands out `Copy` keys (R445).
 
 **In-place concatenation (R388).** When the left operand of `Concat` is a uniquely owned value at its last use (`s = s + t`, `s += t`, `xs = xs + [x]`, `xs += ys`), the result reuses its block with amortized doubling growth. The heap form of `Str` is `{ptr, len, cap}` within its 24 bytes. W822 flags `+` in a loop on a `Str` or `List` that is not at its last use.
@@ -80,7 +80,7 @@ Sum      ::= [Vis] "sum" Path [TParams] "{" Variant {"," Variant} "}"
 Variant  ::= Name ["{" VField {"," VField} "}"]
 VField   ::= Name ":" Type ["=" ConstVal]                 -- no Vis: its sum's (R1163)
 Newtype  ::= [Vis] "newtype" Path [TParams] "=" Type ["where" Pred]
-Trait    ::= [Vis] "trait" Path [TParams] ["is" Named {"+" Named}] "{" {"type" Name} {Sig} ["derived" "{" {Fn} "}"] "}"
+Trait    ::= [Vis] ["unsafe"] "trait" Path [TParams] ["is" Named {"+" Named}] "{" {"type" Name} {Sig} ["derived" "{" {Fn} "}"] "}"
 Sig      ::= "fn" Name [TParams] "(" [Param {"," Param}] ")" "->" Type [From] ["fail" Type]
              {Contract} [Block]
 Impl     ::= ["unsafe"] "impl" [TParams] Path ["[" TArg {"," TArg} "]"] "for" Type
@@ -92,7 +92,7 @@ XItem    ::= ("safe" | "unsafe") "fn" Name "(" [XParam {"," XParam}] ["," "..."]
              [From] ["uses" "none"] ["nonblocking"]
            | "type" Name "drop" Path
            | ("safe" | "unsafe") "static" Name ":" Type
-XParam   ::= Name ":" Type | Name ":" ("scoped" | "escaping") FnType
+XParam   ::= Name ":" Type ["=" "len" "(" Name {"," Name} ")"] | Name ":" ("scoped" | "escaping") FnType   -- bound count (R1280)
 
 TParams  ::= "[" TParam {"," TParam} "]"
 TParam   ::= ["comptime"] Name ":" Kind ["is" Named {"+" Named}]
@@ -112,7 +112,7 @@ Type     ::= Scalar | "Str" | "StrView" | "Bytes" | "OsStr" | "Unit" | "Addr" | 
            | "{" Name ":" Type "|" Pred "}"             -- refinement
            | Type "|" Type                              -- anonymous error union, after "fail" or as a TArg (R1188)
            | "Ref[" Type "]" | "Ptr[" Type "]" | "Uninit[" Type "]" | "Vec[" Nat "," Scalar "]"
-FnType   ::= "Fn(" [Conv Type {"," Conv Type}] ")" "->" Type ["uses" CapSet] ["fail" Type]
+FnType   ::= ["par"] "Fn(" [Conv Type {"," Conv Type}] ")" "->" Type ["uses" CapSet] ["fail" Type]
 Scalar   ::= "i8" | "i16" | "i32" | "i64" | "i128" | "u8" | "u16" | "u32" | "u64" | "u128"
            | "f16" | "bf16" | "f32" | "f64" | "f128" | "dec128" | "bool" | "char"
 AxisArg  ::= Nat | Name | Type
@@ -169,13 +169,14 @@ Rules on the grammar:
 - Records, sums and newtypes are nominal. Tuples are structural.
 - **Refinements (R1264).** A refined type `{x: T | p}` is structural: a value of it is accepted where `T` is expected, and the predicate is dropped. A value of `T` enters `{x: T | p}` only through the check of R340. Only the outermost refinement erases, since type arguments are invariant (R1265, 10.1): `list[{x: i64 | p}]` is not a `list[i64]` (E201). A newtype stays nominal whatever it wraps: it never converts implicitly, and `.value` unwraps it.
 - Dereferencing a `Ptr` (`read`, `write`), reading `Uninit`, `asm` and `RawCell` access are legal only inside `unsafe`. A `Ptr` may be built and passed wherever `unsafe` is permitted (12). `Ref`, `Ptr`, `Uninit` and `Vec` are Yan-only (L4 to L6) and MUST NOT appear in Yan Agent-elaborated code. `Ptr[T]` is never null; a nullable pointer is `Option[Ptr[T]]`.
-- `unsafe fn` (R1010 to R1016). A call to an `unsafe fn` is an unsafe operation, legal only inside `unsafe` (E903, R1012); the caller's block asserts every `requires` holds. The body is not an `unsafe` block: each unsafe operation in it needs its own (E903, R1013). `Ptr` parameters and results are legal in any function where `unsafe` is permitted; only dereferencing needs `unsafe` (R1015). An `unsafe fn` is not a value: naming one anywhere but the callee of a call is E912, and there is no unsafe function type (R1016). Trait signatures, impl methods and generators are never `unsafe` (R1010).
+- `unsafe fn` (R1010 to R1016). A call to an `unsafe fn` is an unsafe operation, legal only inside `unsafe` (E903, R1012); the caller's block asserts every `requires` holds. The body is not an `unsafe` block: each unsafe operation in it needs its own (E903, R1013). `Ptr` parameters and results are legal in any function where `unsafe` is permitted; only dereferencing needs `unsafe` (R1015). An `unsafe fn` is not a value: naming one anywhere but the callee of a call is E912, and there is no unsafe function type (R1016). A generator is never `unsafe` (R1010). A trait signature may be `unsafe`; an impl defines it with an `unsafe` method, and an impl method is `unsafe` only when it defines one (E298), so a method an impl adds beside the trait's is never `unsafe`; a call of an unsafe method is an unsafe operation (E903) (R1289, amends R1010).
 - `Call?` propagates a failure; `via` names the `From` conversion when the error types differ and injection does not apply (8.1). `try Call` reifies the outcome as a `Result`.
 - Arithmetic and comparison are calls to named intrinsics (`add_checked_i64`, `eq_f64`, ...); there are no infix operators in Yan.
 - Value-producing `if` and `match` are written with join points: `jp k(x: T) { ... }` is declared before the branch, and each arm ends in `jump k(a)`. Join points map one to one to Cranelift block parameters. A join point body that ends without `ret`, `jump`, `fail`, `become` or `unreachable` continues after the statement of its block that jumped to it (R764).
 - The runtime exclusivity check of section 4.3 is the intrinsic `exclusive_check(i, j)`, which panics with kind `exclusivity`.
 - `drop Name` and `reuse Name as Ctor` appear only after the ownership passes (5.3); in checked Yan Core either is a validator error (R770). The same holds for the drop list of `?` (R871): `f(x)? drop a, b` drops the listed locals on the failing edge, after the call and before the function returns, in the order written; a local with a drop flag is listed too and is dropped only if its flag is set. `drop x` runs the drop glue of `x`'s type, which `yan-mir` generates per layout. There is no `dup`: Yan has no implicit reference counting.
 - **Instances (R772).** An `inst` item is a generic `fn` or `gen` specialized by monomorphization or comptime specialization (`yan-opt`, 22.3). Its brackets hold concrete type, `Nat`, `Dim` and comptime arguments, never parameters: `inst fn id[i64](let x: i64) -> i64 { ... }`. A call `id[i64](x)` names the instance when one exists. The instance key is the generic item's hash plus the hashes of its arguments, so every module that instantiates `std.list.len[i64]` shares one instance. Instantiation depth is bounded at 64 nested instances; past the bound, polymorphic recursion is E275, reported once per cycle. `inst` items appear only in optimized Yan Core and are never item identities (3.6).
+- **`par` function types (R1291).** `par Fn(...)` is the type of a callable that may run in several tasks at once; elaboration lowers the surface `par` prefix (R436) to it. A `par Fn` is accepted where an `Fn` of the same shape is expected, and an `Fn` is not accepted where a `par Fn` is. The prefix is part of the type's canonical text, so of every hash that covers it (3.6), and has no run-time representation.
 - `comptime for` and `comptime if` are the only code-generation forms (section 10.4). `select` (Yan), `share` and `par for` have no Yan Core forms: they are calls to `std.chan.select`, `Share.share` and the bound `sched` handler.
 
 **Guaranteed tail calls (R260).** `become f(args)` ends the current function by calling `f`, and it MUST NOT grow the stack on any backend, in any build mode, including the reference interpreter. It is legal only where `ret` is, and never inside `par`, `with` or a `Gen` body. Its call MUST be a direct call or a call through an `Fn`-typed parameter, never a `dyn` method or a closure (E273 for both). The callee's parameter conventions and types, return type, failure type and capability set MUST equal the caller's after monomorphisation (E271). The caller's locals are dropped in reverse declaration order before the transfer. An argument that borrows a caller local, as a `let` or `inout` argument or a view `from` that local, is E420, whose fix moves or copies it. Cranelift lowers `become` to `return_call` with the `tail` convention, LLVM to a `musttail` call, and WebAssembly to `return_call`. Yan Agent and Yan spell it `become f(args)`.

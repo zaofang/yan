@@ -146,7 +146,8 @@ impl Printer {
             ItemKind::Trait(t) => {
                 let supers: Vec<_> = t.supers.iter().map(bound).collect();
                 self.line(&format!(
-                    "{pub_}trait {}{}{}{}",
+                    "{pub_}{}trait {}{}{}{}",
+                    if t.unsafe_ { "unsafe " } else { "" },
                     t.name,
                     tparams(&t.tparams),
                     if supers.is_empty() { "" } else { ": " },
@@ -160,9 +161,14 @@ impl Printer {
                         for a in &m.attrs {
                             p.line(&attr(a));
                         }
+                        let head = format!(
+                            "{}{}",
+                            if m.unsafe_.is_some() { "unsafe " } else { "" },
+                            sig(&m.sig)
+                        );
                         match &m.default {
-                            Some(body) => p.with_body(&sig(&m.sig), body),
-                            None => p.line(&sig(&m.sig)),
+                            Some(body) => p.with_body(&head, body),
+                            None => p.line(&head),
                         }
                     }
                     if let Some(items) = &t.derived {
@@ -243,13 +249,22 @@ impl Printer {
                     if *safe { "safe" } else { "unsafe" },
                     comma(params, |p| match p {
                         XParam::Variadic => "...".to_owned(),
-                        XParam::Typed { name, callback, ty } => {
+                        XParam::Typed {
+                            name,
+                            callback,
+                            ty,
+                            default,
+                        } => {
                             let cb = match callback {
                                 Some(Callback::Scoped) => "scoped ",
                                 Some(Callback::Escaping) => "escaping ",
                                 None => "",
                             };
-                            format!("{name}: {cb}{}", type_(ty))
+                            let d = default
+                                .as_ref()
+                                .map(|d| format!(" = {}", expr(d)))
+                                .unwrap_or_default();
+                            format!("{name}: {cb}{}{d}", type_(ty))
                         }
                     })
                 );
@@ -979,6 +994,9 @@ fn str_lit(s: &StrLit) -> String {
     for part in &s.parts {
         match part {
             StrPart::Text(t) if s.kind == StrKind::Raw => out.push_str(t),
+            StrPart::Text(t) if s.kind == StrKind::Bytes => {
+                out.extend(t.chars().map(|c| yan_hir::byte_escape(c, '"')));
+            }
             StrPart::Text(t) => {
                 for c in t.chars() {
                     match c {

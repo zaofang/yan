@@ -89,6 +89,8 @@ structure ProgOk (p : Prog) (S : Shapes) : Prop where
   sums : ∀ (x : String) (sh : Shape) (t : String), S[x]? = some sh → sh.sum = some t → S[t]? = none
   nodup : ∀ (x : String) (sh : Shape), S[x]? = some sh → (sh.fields.map (·.1)).Nodup
   fns : ∀ (g : String) (f : Fn), p.fns[g]? = some f → ∃ Γ, fnOk p S Γ f
+  /-- the functions that type closures are the program's -/
+  fnsEq : S.fns = p.fns
 
 /-! ## Monad and list helpers -/
 
@@ -110,6 +112,15 @@ theorem mapM_ok {f : α → M β} {Q : α → γ → Prop} {R : β → γ → Pr
     ∃ bs, as.mapM f st = .ok bs st ∧ All2 R bs ts := by
   obtain ⟨bs, e, ha⟩ := mapM_loop_ok h as ts [] hq
   exact ⟨bs, by simpa [List.mapM] using e, ha⟩
+
+theorem lty_of_vtys : ∀ {vs : List Value} {ts : List Ty}, VTys S vs ts → LTy S vs ts
+  | [], [], _ => .nil
+  | _ :: _, _ :: _, ⟨h1, h2⟩ => .cons h1 (lty_of_vtys h2)
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem vtys_of_lty : ∀ {vs : List Value} {ts : List Ty}, LTy S vs ts → VTys S vs ts
+  | [], [], _ => trivial
+  | _ :: _, _ :: _, .cons h1 h2 => ⟨h1, vtys_of_lty h2⟩
 
 theorem All2.length : ∀ {as : List α} {bs : List β}, All2 R as bs → as.length = bs.length
   | [], [], _ => rfl
@@ -302,6 +313,45 @@ theorem atoms_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope sc st
     (h : c.atomsOk sc as ts = true) : ∃ vs, as.mapM (atomValue c.p) st = .ok vs st ∧ VTys c.S vs ts :=
   mapM_ok (atomsOk_all2 as ts h) fun _ _ h => atomOk_ok hp he hs h
 
+theorem capsOk_all2 : ∀ (cs : List (Conv × String)) (qs : List Param), c.capsOk sc cs qs = true →
+    All2 (fun (a : Conv × String) (q : Param) => (a.1 == q.conv && decide (a.2 ∈ sc) && c.Γ.lookup a.2 == some q.ty) = true) cs qs :=
+  All2.of_bool (g := c.capsOk sc) (by simp [Ctx.capsOk]) (fun _ _ _ _ => by simp [Ctx.capsOk, Bool.and_assoc])
+    (fun _ _ => by simp [Ctx.capsOk]) (fun _ _ => by simp [Ctx.capsOk])
+
+theorem closTy_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope sc st.env)
+    (h : c.closTy sc g caps = some t) : ∃ v, closValue g caps st = .ok v st ∧ VTy c.S v t := by
+  unfold Ctx.closTy at h
+  split at h
+  · rename_i f hf
+    split at h
+    · rename_i hc
+      cases h
+      obtain ⟨vs, e, hv⟩ := mapM_ok (st := st) (f := fun (a : Conv × String) => getVar a.2)
+        (R := fun (v : Value) (q : Param) => VTy c.S v q.ty) (capsOk_all2 _ _ hc) fun a q h => by
+          simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+          obtain ⟨v, hv, hvt⟩ := var_ok he hs h.1.2 h.2
+          exact ⟨v, getVar_ok hv, hvt⟩
+      have hlen : vs.length = caps.length := by
+        rw [All2.length hv, List.length_take]
+        have := All2.length (capsOk_all2 _ _ hc)
+        rw [List.length_take] at this; omega
+      refine ⟨.clos g vs, by simp only [closValue, M.bind_apply, e, M.pure_apply], ?_⟩
+      have hvt := VTy.clos (cv := vs) (by rw [hp.fnsEq]; exact hf) (lty_of_vtys (by
+        rw [hlen]; clear hlen e; induction vs generalizing f with
+        | _ => exact (by
+            have : ∀ (vs : List Value) (qs : List Param), All2 (fun v q => VTy c.S v q.ty) vs qs →
+                VTys c.S vs (qs.map (·.ty)) := fun vs qs h => by
+              induction vs generalizing qs with
+              | nil => cases qs <;> first | trivial | exact h.elim
+              | cons v vs ih => cases qs with
+                | nil => exact h.elim
+                | cons q qs => exact ⟨h.1, ih qs h.2⟩
+            exact this _ _ hv)))
+      rw [hlen] at hvt
+      exact hvt
+    · cases h
+  · cases h
+
 theorem evalArgs_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope sc st.env)
     (h : c.argsOk sc as ts = true) : ∃ vs, evalArgs c.p as st = .ok vs st ∧ VTys c.S vs ts := by
   unfold evalArgs
@@ -315,7 +365,7 @@ theorem evalArgs_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope sc
     obtain ⟨v, hv, hvt⟩ := var_ok he hs h.1 h.2
     exact ⟨v, getVar_ok hv, hvt⟩
   · exact atomOk_ok hp he hs h
-  · cases h
+  · exact closTy_ok hp he hs (by simpa using h)
 
 /-! ## Records and paths -/
 
@@ -707,10 +757,35 @@ theorem inoutVals_ok (f : Fn) (he : EnvOk c st.env) (hs : InScope (f.params.map 
       · exact ⟨none, by simp [hi], by simp [hi]⟩
   exact ⟨outs, e, outsOk_of_all2 ha⟩
 
-/-- A write-back writes each `inout` variable with a value of its type. -/
+/-- A closure's by-reference captures written back: each variable with a value of its type. -/
+def CapsWb (c : Ctx) (caps : List (Conv × String)) (vs : List Value) : Prop :=
+  ∀ x v, ((Conv.inout, x), v) ∈ caps.zip vs → ∃ t, c.Γ.lookup x = some t ∧ VTy c.S v t ∧ nullary c.S x = false
+
+/-- A write-back writes each `inout` variable, and each by-reference capture of a closure handed
+back, with a value of its type. -/
 def WbOk (c : Ctx) (L : List (Arg × Option Value)) : Prop :=
   (∀ x v, (Arg.val .inout (.var x), some v) ∈ L → ∃ t, c.Γ.lookup x = some t ∧ VTy c.S v t ∧ nullary c.S x = false) ∧
-  ∀ g caps o, (Arg.clos g caps, o) ∉ L
+  ∀ g caps vs, (Arg.clos g caps, some (.clos g vs)) ∈ L → CapsWb c caps vs
+
+theorem writeCaps_ok (he : EnvOk c st.env) (h : CapsWb c caps vs) :
+    ∃ s, writeCaps caps vs st = .ok () s ∧ EnvOk c s.env ∧ Grows st.env s.env := by
+  unfold writeCaps
+  unfold CapsWb at h
+  generalize caps.zip vs = L at h
+  induction L generalizing st with
+  | nil => exact ⟨st, rfl, he, Grows.refl _⟩
+  | cons a L ih =>
+    have hL : ∀ x v, ((Conv.inout, x), v) ∈ L → ∃ t, c.Γ.lookup x = some t ∧ VTy c.S v t ∧ nullary c.S x = false :=
+      fun x v hx => h x v (by simp [hx])
+    simp only [List.forM]
+    split
+    · rename_i x v
+      obtain ⟨t, ht, hvt, hn⟩ := h x v (by simp)
+      obtain ⟨s, e, hs, hg⟩ := ih (st := { st with env := st.env.insert x v }) (he.insert ht hvt hn) hL
+      exact ⟨s, by simp only [setVar, M.bind_apply, M.modify_apply, Res.andThen]; exact e, hs,
+        (grows_insert _ _ _).trans hg⟩
+    · obtain ⟨s, e, hs, hg⟩ := ih he hL
+      exact ⟨s, by simp only [M.bind_apply, M.pure_apply, Res.andThen]; exact e, hs, hg⟩
 
 theorem writeBack_ok (he : EnvOk c st.env) (h : WbOk c (args.zip outs)) :
     ∃ s, writeBack args outs st = .ok () s ∧ EnvOk c s.env ∧ Grows st.env s.env := by
@@ -720,34 +795,111 @@ theorem writeBack_ok (he : EnvOk c st.env) (h : WbOk c (args.zip outs)) :
   | nil => exact ⟨st, rfl, he, Grows.refl _⟩
   | cons a L ih =>
     obtain ⟨arg, o⟩ := a
-    have hL : WbOk c L := ⟨fun x v hx => h.1 x v (by simp [hx]), fun g caps o hx => h.2 g caps o (by simp [hx])⟩
+    have hL : WbOk c L := ⟨fun x v hx => h.1 x v (by simp [hx]), fun g caps vs hx => h.2 g caps vs (by simp [hx])⟩
     simp only [List.forM]
     split
     · rename_i _ x v heq
       simp only [Prod.mk.injEq] at heq; obtain ⟨rfl, rfl⟩ := heq
       obtain ⟨t, ht, hvt, hn⟩ := h.1 x v (by simp)
       obtain ⟨s, e, hs, hg⟩ := ih (st := { st with env := st.env.insert x v }) (he.insert ht hvt hn) hL
-      exact ⟨s, by simp [setVar]; exact e, hs, (grows_insert _ _ _).trans hg⟩
-    · rename_i _ g caps _ _ heq
+      exact ⟨s, by simp only [setVar, M.bind_apply, M.modify_apply, Res.andThen]; exact e, hs,
+        (grows_insert _ _ _).trans hg⟩
+    · rename_i _ g caps g' vs heq
       simp only [Prod.mk.injEq] at heq; obtain ⟨rfl, rfl⟩ := heq
-      exact (h.2 g caps _ (List.mem_cons.2 (Or.inl rfl))).elim
+      split
+      · rename_i hgg
+        have hgg : g' = g := by simpa using hgg
+        subst hgg
+        obtain ⟨s1, e1, he1, hg1⟩ := writeCaps_ok he (h.2 g' caps vs (by simp))
+        obtain ⟨s, e, hs, hg⟩ := ih he1 hL
+        exact ⟨s, by simp only [M.bind_apply, e1, Res.andThen]; exact e, hs, hg1.trans hg⟩
+      · obtain ⟨s, e, hs, hg⟩ := ih he hL
+        exact ⟨s, by simp only [M.bind_apply, M.pure_apply, Res.andThen]; exact e, hs, hg⟩
     · obtain ⟨s, e, hs, hg⟩ := ih he hL
-      exact ⟨s, by simp; exact e, hs, hg⟩
+      exact ⟨s, by simp only [M.bind_apply, M.pure_apply, Res.andThen]; exact e, hs, hg⟩
 
-theorem wbOk_of_args (he : EnvOk c env) (hs : InScope sc env) :
+theorem vty_fn_inv (h : VTy S w (.fn ps r fs)) : ∃ g f cv, w = .clos g cv ∧ S.fns[g]? = some f ∧
+    LTy S cv ((f.params.take cv.length).map (·.ty)) ∧
+    (f.params.drop cv.length).map (fun q => (q.conv, q.ty)) = ps ∧ f.ret = r ∧ f.fails = fs := by
+  generalize ht : Ty.fn ps r fs = T at h
+  cases h with
+  | clos hf hc =>
+    have := congrArg Ty.fnSig? ht
+    simp only [fnSig_fn, Option.some.injEq, Prod.mk.injEq] at this
+    obtain ⟨h1, h2, h3⟩ := this
+    exact ⟨_, _, _, rfl, hf, hc, h1.symm, h2.symm, h3.symm⟩
+  | _ => simp [Ty.fn, tyName] at ht
+
+/-- The captures named in `caps` have the types of the first parameters, as the values do. -/
+theorem caps_zip_ok {sc : List String} : ∀ (ps : List Param) (n m : Nat) (caps : List (Conv × String)) (vs : List Value),
+    All2 (fun (a : Conv × String) (q : Param) => (a.1 == q.conv && decide (a.2 ∈ sc) && c.Γ.lookup a.2 == some q.ty) = true)
+      caps (ps.take n) → LTy S vs ((ps.take m).map (·.ty)) →
+    ∀ k x v, ((k, x), v) ∈ caps.zip vs → x ∈ sc ∧ ∃ t, c.Γ.lookup x = some t ∧ VTy S v t
+  | [], _, _, caps, vs, hc, _ => by
+    cases caps with
+    | nil => simp
+    | cons => simp at hc; exact hc.elim
+  | q :: ps, n, m, caps, vs, hc, hv => by
+    cases n with
+    | zero => cases caps with
+      | nil => simp
+      | cons => exact hc.elim
+    | succ n =>
+      cases m with
+      | zero => cases hv; simp
+      | succ m =>
+        cases caps with
+        | nil => simp
+        | cons a caps =>
+          cases hv with
+          | cons hv1 hv2 =>
+            simp only [List.take_succ_cons] at hc
+            intro k x v hm
+            rw [List.zip_cons_cons] at hm
+            rcases List.mem_cons.1 hm with h | h
+            · simp only [Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
+              have h1 := hc.1
+              simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h1
+              exact ⟨h1.1.2, q.ty, h1.2, hv1⟩
+            · exact caps_zip_ok ps n m caps _ hc.2 hv2 k x v h
+
+theorem wbOk_of_args (hp : ProgOk c.p c.S) (he : EnvOk c env) (hs : InScope sc env) :
     ∀ (args : List Arg) (ps : List Param) (outs : List (Option Value)),
     c.argsOk sc args (ps.map (·.ty)) = true → OutsOk c.S ps outs → WbOk c (args.zip outs)
   | [], _, _, _, _ => ⟨fun _ _ h => by simp at h, fun _ _ _ h => by simp at h⟩
   | a :: as, q :: qs, o :: os, ha, ho => by
     simp only [List.map_cons, Ctx.argsOk, Bool.and_eq_true] at ha
-    have ih := wbOk_of_args he hs as qs os ha.2 ho.2
-    refine ⟨fun x v hx => ?_, fun g caps o hx => ?_⟩
+    have ih := wbOk_of_args hp he hs as qs os ha.2 ho.2
+    refine ⟨fun x v hx => ?_, fun g caps vs hx => ?_⟩
     case refine_2 =>
       rw [List.zip_cons_cons] at hx
       rcases List.mem_cons.1 hx with h | h
       · simp only [Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-        simp [Ctx.argOk] at ha
-      · exact ih.2 g caps o h
+        have h1 := ha.1
+        simp only [Ctx.argOk, beq_iff_eq] at h1
+        unfold Ctx.closTy at h1
+        split at h1
+        · rename_i f hf
+          split at h1
+          · rename_i hc
+            have hq := (Option.some.inj h1).symm
+            have h2 := ho.1
+            split at h2
+            · obtain ⟨w, hw, hwt⟩ := h2; cases hw
+              rw [hq] at hwt
+              obtain ⟨g', f', cv, he', hf', hcv, -⟩ := vty_fn_inv hwt
+              simp only [Value.clos.injEq] at he'; obtain ⟨rfl, rfl⟩ := he'
+              rw [hp.fnsEq, hf] at hf'; cases hf'
+              intro x v hm
+              obtain ⟨hx, t, ht, hvt⟩ := caps_zip_ok f.params caps.length _ caps _
+                (capsOk_all2 _ _ hc) hcv .inout x v hm
+              obtain ⟨u, hu, _⟩ := var_ok (st := ⟨env, #[], 0⟩) he hs hx ht
+              obtain ⟨_, _, _, hn⟩ := he x u hu
+              exact ⟨t, ht, hvt, hn⟩
+            · cases h2
+          · cases h1
+        · cases h1
+      · exact ih.2 g caps vs h
     rw [List.zip_cons_cons] at hx
     rcases List.mem_cons.1 hx with h | h
     · simp only [Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
@@ -846,13 +998,12 @@ theorem builtin_user (h : c.userFn cl.callee = some g) : builtin cl vs = none :=
   simp only [builtin, beq_iff_eq, h1, if_false]
   exact intrinsic_none h2 h3
 
-theorem callSig_cases (h : c.callSig sc cl = some (t, fs)) :
+theorem callSig_cases (hv : cl.viaVar = false) (h : c.callSig sc cl = some (t, fs)) :
     (cl.callee = "std.io.print" ∧ c.argsOk sc cl.args [tyName "Io", tyName "Str"] = true ∧ t = tyName "Unit" ∧ fs = []) ∨
     (cl.callee ≠ "std.io.print" ∧ ∃ ts, intrinsicSig cl.callee = some (ts, t) ∧ c.argsOk sc cl.args ts = true ∧ fs = []) ∨
     (∃ g, c.userFn cl.callee = some g ∧ c.argsOk sc cl.args (g.params.map (·.ty)) = true ∧ t = g.ret ∧ fs = g.fails) := by
   unfold Ctx.callSig at h
-  split at h
-  · cases h
+  simp only [hv, Bool.false_eq_true, ↓reduceIte] at h
   split at h
   · rename_i hp
     split at h
@@ -873,11 +1024,23 @@ theorem callSig_cases (h : c.callSig sc cl = some (t, fs)) :
         · cases h
       · cases h
 
-theorem callSig_viaVar (h : c.callSig sc cl = some (t, fs)) : cl.viaVar = false := by
+theorem callSig_via (hv : cl.viaVar = true) (h : c.callSig sc cl = some (t, fs)) :
+    ∃ ps, cl.callee ∈ sc ∧ (c.Γ.lookup cl.callee).bind Ty.fnSig? = some (ps, t, fs) ∧
+      c.argsOk sc cl.args (ps.map (·.2)) = true := by
   unfold Ctx.callSig at h
-  cases hv : cl.viaVar
-  · rfl
-  · simp [hv] at h
+  simp only [hv, ↓reduceIte] at h
+  split at h
+  · rename_i ps r fs' hsig
+    split at h
+    · rename_i ha
+      cases h
+      simp only [Bool.and_eq_true] at ha
+      by_cases hc : cl.callee ∈ sc
+      · simp only [hc, ↓reduceIte] at hsig
+        exact ⟨ps, hc, hsig, ha.1.1.1⟩
+      · simp [hc] at hsig
+    · cases h
+  · cases h
 
 /-! ## Well-typed modules -/
 
@@ -909,11 +1072,13 @@ theorem progOk_of_typeOk (h : m.typeOk = true) : ProgOk (Prog.ofModule m) (Shape
   simp only [Module.typeOk, Bool.and_eq_true, List.all_eq_true] at h
   obtain ⟨⟨hsh, hfn⟩, _⟩ := h
   have mem_sh : ∀ x sh, (Shapes.ofModule m)[x]? = some sh → sh ∈ m.shapes := fun x sh hx => by
-    rcases foldl_insert_mem (key := Shape.name) (val := id) m.shapes {} hx with ⟨a, ha, _, rfl⟩ | h
+    rcases foldl_insert_mem (key := Shape.name) (val := id) m.shapes {} (by simpa [Shapes.ofModule] using (show (Shapes.ofModule m).map[x]? = some sh from hx)) with
+      ⟨a, ha, _, rfl⟩ | h
     · exact ha
     · simp at h
-  refine ⟨fun x => ?_, fun x sh t hx ht => ?_, fun x sh hx => ?_, fun g f hg => ?_⟩
-  · exact foldl_insert_map (key := Shape.name) (g := id) m.shapes {} {} (fun sh => sh.fields.map (·.1))
+  refine ⟨fun x => ?_, fun x sh t hx ht => ?_, fun x sh hx => ?_, fun g f hg => ?_, rfl⟩
+  · simp only [Shapes.getElem?_map, Shapes.ofModule]
+    exact foldl_insert_map (key := Shape.name) (g := id) m.shapes {} {} (fun sh => sh.fields.map (·.1))
       (fun _ => rfl) (fun _ => by simp) x
   · have := (hsh sh (mem_sh x sh hx)).1.1
     rw [ht] at this; simpa using this
@@ -1044,7 +1209,9 @@ theorem simpleRhs_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope s
       obtain ⟨w, hw, hwt⟩ := readPath_ok (st := st) hp pl.path v tr t hvt hpt
       exact ⟨w, by simp only [simpleRhs, M.bind_apply, getVar_ok hv, hw], hwt⟩
     · cases h
-  | closure _ _ => simp [Ctx.rhsOk, Ctx.rhsTy] at h
+  | closure g caps =>
+    simp only [Ctx.rhsOk, Ctx.rhsTy, beq_iff_eq] at h
+    exact closTy_ok hp he hs h
 
 theorem vty_str (h : VTy S v (tyName "Str")) : ∃ x, v = .str x := by
   rcases vty_builtin_inv h (by decide) with ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨x, rfl, _⟩ | ⟨_, h1⟩ | ⟨_, _, h1⟩
@@ -1065,10 +1232,13 @@ theorem vty_io (h : VTy S v (tyName "Io")) : ∃ k, v = .cap k := by
   · exact ⟨k, rfl⟩
 
 theorem callSig_args (h : c.callSig sc cl = some (t, fs)) : ∃ ts, c.argsOk sc cl.args ts = true := by
-  rcases callSig_cases h with ⟨_, ha, _⟩ | ⟨_, _, _, ha, _⟩ | ⟨_, _, ha, _⟩
-  · exact ⟨_, ha⟩
-  · exact ⟨_, ha⟩
-  · exact ⟨_, ha⟩
+  cases hv : cl.viaVar
+  · rcases callSig_cases hv h with ⟨_, ha, _⟩ | ⟨_, _, _, ha, _⟩ | ⟨_, _, ha, _⟩
+    · exact ⟨_, ha⟩
+    · exact ⟨_, ha⟩
+    · exact ⟨_, ha⟩
+  · obtain ⟨_, _, _, ha⟩ := callSig_via hv h
+    exact ⟨_, ha⟩
 
 /-! ## The motives, one per judgment -/
 
@@ -1138,11 +1308,11 @@ theorem t1_callFn_argsErr (ha : evalArgs p cl.args st = .err e s) : MCall p st c
   obtain ⟨vs, e', _⟩ := evalArgs_ok hp he hs hts
   rw [ha] at e'; cases e'
 
-theorem t1_callFn_builtin (ha : evalArgs p cl.args st = .ok vs s) (_ : cl.viaVar = false)
+theorem t1_callFn_builtin (ha : evalArgs p cl.args st = .ok vs s) (hv : cl.viaVar = false)
     (hb : builtin cl vs = some act) :
     MCall p st cl (act s) := by
   intro c sc t fs hcp hp hc he hs; subst hcp
-  rcases callSig_cases hc with ⟨hpr, hargs, rfl, rfl⟩ | ⟨hpr, ts, hi, hargs, rfl⟩ | ⟨g, hg, _, _, _⟩
+  rcases callSig_cases hv hc with ⟨hpr, hargs, rfl, rfl⟩ | ⟨hpr, ts, hi, hargs, rfl⟩ | ⟨g, hg, _, _, _⟩
   · obtain ⟨vs', e', hv⟩ := evalArgs_ok hp he hs hargs
     rw [ha] at e'; cases e'
     obtain ⟨v1, v2, rfl, h1, h2⟩ := vtys_two hv
@@ -1162,10 +1332,10 @@ theorem t1_callFn_builtin (ha : evalArgs p cl.args st = .ok vs s) (_ : cl.viaVar
     · rw [hk]; trivial
   · rw [builtin_user hg] at hb; cases hb
 
-theorem t1_callFn_unknown (ha : evalArgs p cl.args st = .ok vs s) (_ : cl.viaVar = false) (hb : builtin cl vs = none)
+theorem t1_callFn_unknown (ha : evalArgs p cl.args st = .ok vs s) (hv : cl.viaVar = false) (hb : builtin cl vs = none)
     (hf : p.fns[cl.callee]? = none) : MCall p st cl (.err (.unsupported s!"call to `{cl.callee}`") s) := by
   intro c sc t fs hcp hp hc he hs; subst hcp
-  rcases callSig_cases hc with ⟨hpr, _, _, _⟩ | ⟨hpr, ts, hi, hargs, _⟩ | ⟨g, hg, _, _, _⟩
+  rcases callSig_cases hv hc with ⟨hpr, _, _, _⟩ | ⟨hpr, ts, hi, hargs, _⟩ | ⟨g, hg, _, _, _⟩
   · simp [builtin, hpr] at hb
   · obtain ⟨vs', e', hv⟩ := evalArgs_ok hp he hs hargs
     rw [ha] at e'; cases e'
@@ -1173,31 +1343,194 @@ theorem t1_callFn_unknown (ha : evalArgs p cl.args st = .ok vs s) (_ : cl.viaVar
     simp only [builtin, beq_iff_eq, hpr, if_false, ha'] at hb; cases hb
   · rw [(userFn_spec hg).2.2.2] at hf; cases hf
 
-/-- A call through a closure value has no signature yet (RFC 0121, step 2). -/
-theorem t1_callFn_viaVar (hv : cl.viaVar = true) : MCall p st cl r := by
-  intro c sc t fs _ _ hc
-  rw [callSig_viaVar hc] at hv; cases hv
+theorem All2.append : ∀ {a c : List α} {b d : List β}, All2 R a b → All2 R c d → All2 R (a ++ c) (b ++ d)
+  | [], _, [], _, _, h => h
+  | _ :: _, _, _ :: _, _, ⟨h1, h2⟩, h => ⟨h1, All2.append h2 h⟩
+  | [], _, _ :: _, _, h, _ | _ :: _, _, [], _, h, _ => h.elim
 
-theorem t1_callFn_closNone (_ : evalArgs p cl.args st = .ok vs s) (hv : cl.viaVar = true)
-    (_ : closAt s cl.callee = none) : MCall p st cl (.err (.unsupported s!"`{cl.callee}` is not a closure") s) :=
-  t1_callFn_viaVar hv
+theorem outsOk_take : ∀ (k : Nat) {ps : List Param} {outs : List (Option Value)}, OutsOk S ps outs →
+    OutsOk S (ps.take k) (outs.take k)
+  | 0, _, _, _ => by simp [OutsOk]
+  | _ + 1, [], [], _ => trivial
+  | k + 1, _ :: _, _ :: _, ⟨h1, h2⟩ => ⟨h1, outsOk_take k h2⟩
+  | _ + 1, [], _ :: _, h | _ + 1, _ :: _, [], h => h.elim
 
-theorem t1_callFn_closUnknown (_ : evalArgs p cl.args st = .ok vs s) (hv : cl.viaVar = true)
-    (_ : closAt s cl.callee = some (g, cv)) (_ : p.fns[g]? = none) :
-    MCall p st cl (.err (.unsupported s!"closure of `{g}`") s) :=
-  t1_callFn_viaVar hv
+theorem outsOk_drop : ∀ (k : Nat) {ps : List Param} {outs : List (Option Value)}, OutsOk S ps outs →
+    OutsOk S (ps.drop k) (outs.drop k)
+  | 0, _, _, h => h
+  | _ + 1, [], [], _ => trivial
+  | k + 1, _ :: _, _ :: _, ⟨_, h2⟩ => outsOk_drop k h2
+  | _ + 1, [], _ :: _, h | _ + 1, _ :: _, [], h => h.elim
 
-theorem t1_callFn_clos (_ : evalArgs p cl.args st = .ok vs s) (hv : cl.viaVar = true)
-    (_ : closAt s cl.callee = some (g, cv)) (_ : p.fns[g]? = some f) (_ : InvokeLoop p s.env f (cv ++ vs) s r)
-    (_ : MInvoke p s.env f (cv ++ vs) r) :
-    MCall p st cl (r.catchThen (closFailHandler cl f cv.length) (closRet cl cv.length)) :=
-  t1_callFn_viaVar hv
+theorem mergeOuts_length : ∀ (vs : List Value) (outs : List (Option Value)), (mergeOuts vs outs).length = vs.length
+  | _ :: vs, _ :: os => by simp [mergeOuts, mergeOuts_length vs os]
+  | [], _ => by simp [mergeOuts]
+  | _ :: _, [] => by simp [mergeOuts]
 
-theorem t1_callFn_fn (ha : evalArgs p cl.args st = .ok vs s) (_ : cl.viaVar = false) (hb : builtin cl vs = none)
+/-- A closure's captures, replaced by the final values of the by-reference ones, keep their types. -/
+theorem mergeOuts_ok : ∀ (ps : List Param) (n m : Nat) (vs : List Value) (outs : List (Option Value)),
+    LTy S vs ((ps.take n).map (·.ty)) → OutsOk S (ps.take m) outs → LTy S (mergeOuts vs outs) ((ps.take n).map (·.ty))
+  | [], _, _, vs, outs, hv, _ => by
+    simp only [List.take_nil, List.map_nil] at hv ⊢
+    cases hv; cases outs <;> exact .nil
+  | q :: ps, 0, _, vs, outs, hv, _ => by
+    simp only [List.take_zero, List.map_nil] at hv ⊢
+    cases hv; cases outs <;> exact .nil
+  | q :: ps, n + 1, 0, vs, outs, hv, ho => by
+    cases outs with
+    | nil => cases vs <;> simpa [mergeOuts] using hv
+    | cons => exact ho.elim
+  | q :: ps, n + 1, m + 1, vs, outs, hv, ho => by
+    simp only [List.take_succ_cons, List.map_cons] at hv ho
+    cases hv with
+    | cons hv1 hv2 =>
+      cases outs with
+      | nil => simpa [mergeOuts] using LTy.cons hv1 hv2
+      | cons o os =>
+        obtain ⟨h1, h2⟩ := ho
+        simp only [mergeOuts, List.take_succ_cons, List.map_cons]
+        refine .cons ?_ (mergeOuts_ok ps n m _ os hv2 h2)
+        split at h1
+        · obtain ⟨w, rfl, hw⟩ := h1; exact hw
+        · subst h1; exact hv1
+
+theorem vty_clos_inv (h : VTy S (.clos g cv) t) : ∃ f, S.fns[g]? = some f ∧
+    LTy S cv ((f.params.take cv.length).map (·.ty)) ∧
+    t = .fn ((f.params.drop cv.length).map fun q => (q.conv, q.ty)) f.ret f.fails := by
+  cases h with
+  | clos hf hc => exact ⟨_, hf, hc, rfl⟩
+
+theorem vty_fnSig (h : VTy S v T) (hs : Ty.fnSig? T = some (ps, r, fs)) : ∃ g f cv, v = .clos g cv ∧
+    S.fns[g]? = some f ∧ LTy S cv ((f.params.take cv.length).map (·.ty)) ∧
+    (f.params.drop cv.length).map (fun q => (q.conv, q.ty)) = ps ∧ f.ret = r ∧ f.fails = fs := by
+  cases h with
+  | clos hf hc =>
+    rw [fnSig_fn] at hs
+    simp only [Option.some.injEq, Prod.mk.injEq] at hs
+    exact ⟨_, _, _, rfl, hf, hc, hs.1, hs.2.1, hs.2.2⟩
+  | _ => simp [Ty.fnSig?, tyName] at hs
+
+theorem updateCaps_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hf : c.p.fns[g]? = some f)
+    (ho : OutsOk c.S (f.params.take k) outs) :
+    ∃ s, updateCaps x g outs st = .ok () s ∧ EnvOk c s.env ∧ Grows st.env s.env := by
+  unfold updateCaps
+  simp only [M.bind_apply, M.get_apply]
+  cases hx : st.env[x]? with
+  | none => exact ⟨st, rfl, he, Grows.refl _⟩
+  | some v =>
+    cases v
+    case clos f' vs =>
+      simp only
+      split
+      · rename_i hfg
+        have hfg : f' = g := by simpa using hfg
+        subst hfg
+        obtain ⟨t, ht, hvt, hn⟩ := he x _ hx
+        obtain ⟨f'', hf'', hvs, rfl⟩ := vty_clos_inv hvt
+        rw [hp.fnsEq, hf] at hf''; cases hf''
+        have hnew := VTy.clos (cv := mergeOuts vs outs) (by rw [hp.fnsEq]; exact hf)
+          (by rw [mergeOuts_length]; exact mergeOuts_ok f.params vs.length k vs outs hvs ho)
+        rw [mergeOuts_length] at hnew
+        exact ⟨_, rfl, he.insert ht hnew hn, grows_insert _ _ _⟩
+      · exact ⟨st, rfl, he, Grows.refl _⟩
+    all_goals exact ⟨st, rfl, he, Grows.refl _⟩
+
+theorem inoutOuts_eq : ∀ {ps : List Param} {outs : List (Option Value)}, OutsOk S ps outs →
+    (ps.zip outs).map (fun (q, o) => if q.conv == .inout then o else none) = outs
+  | [], [], _ => rfl
+  | q :: qs, o :: os, ⟨h1, h2⟩ => by
+    simp only [List.zip_cons_cons, List.map_cons, List.cons.injEq]
+    refine ⟨?_, inoutOuts_eq h2⟩
+    split at h1
+    · rename_i h; simp [h]
+    · rename_i h; simp [h, h1]
+
+/-- A typed call through a closure passes as many arguments as the lifted function has
+parameters after the captures. -/
+theorem closFn_typed (hf : p.fns[g]? = some f) (hcv : LTy S cv ((f.params.take cv.length).map (·.ty)))
+    (hargs : c.argsOk sc args ((f.params.drop cv.length).map (·.ty)) = true) :
+    closFn p g cv.length args = some f := by
+  have h1 := (argsOk_all2 _ _ hargs).length
+  have h2 := (vtys_of_lty hcv).length
+  simp only [List.length_map, List.length_drop, List.length_take] at h1 h2
+  simp only [closFn, hf, Option.filter, beq_iff_eq]
+  rw [if_pos (by omega)]
+
+/-- A call through a variable: it holds a closure of the type the checker read. -/
+theorem via_setup (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope sc st.env)
+    (hv : cl.viaVar = true) (hc : c.callSig sc cl = some (t, fs)) :
+    ∃ ps g f cv, st.env[cl.callee]? = some (.clos g cv) ∧ c.p.fns[g]? = some f ∧
+      LTy c.S cv ((f.params.take cv.length).map (·.ty)) ∧
+      (f.params.drop cv.length).map (fun q => (q.conv, q.ty)) = ps ∧ f.ret = t ∧ f.fails = fs ∧
+      c.argsOk sc cl.args (ps.map (·.2)) = true := by
+  obtain ⟨ps, hin, hsig, hargs⟩ := callSig_via hv hc
+  simp only [Option.bind_eq_some_iff] at hsig
+  obtain ⟨T, hT, hsig⟩ := hsig
+  obtain ⟨v, hv', hvt⟩ := var_ok he hs hin hT
+  obtain ⟨g, f, cv, rfl, hf, hcv, hps, hr, hfs⟩ := vty_fnSig hvt hsig
+  exact ⟨ps, g, f, cv, hv', by rw [← hp.fnsEq]; exact hf, hcv, hps, hr, hfs, hargs⟩
+
+theorem t1_callFn_closNone (ha : evalArgs p cl.args st = .ok vs s) (hv : cl.viaVar = true)
+    (hn : closAt s cl.callee = none) : MCall p st cl (.err (.unsupported s!"`{cl.callee}` is not a closure") s) := by
+  intro c sc t fs hcp hp hc he hs; subst hcp
+  obtain ⟨ps, g, f, cv, henv, -, -, -, -, -, hargs⟩ := via_setup hp he hs hv hc
+  obtain ⟨vs', e', -⟩ := evalArgs_ok hp he hs hargs
+  rw [ha] at e'; cases e'
+  simp [closAt, henv] at hn
+
+theorem t1_callFn_closUnknown (ha : evalArgs p cl.args st = .ok vs s) (hv : cl.viaVar = true)
+    (hcl : closAt s cl.callee = some (g, cv)) (hf : closFn p g cv.length cl.args = none) :
+    MCall p st cl (.err (.unsupported s!"closure of `{g}`") s) := by
+  intro c sc t fs hcp hp hc he hs; subst hcp
+  obtain ⟨ps, g', f, cv', henv, hf', hcv, rfl, -, -, hargs⟩ := via_setup hp he hs hv hc
+  obtain ⟨vs', e', -⟩ := evalArgs_ok hp he hs hargs
+  rw [ha] at e'; cases e'
+  simp only [closAt, henv, Option.some.injEq, Prod.mk.injEq] at hcl
+  obtain ⟨rfl, rfl⟩ := hcl
+  simp only [List.map_map] at hargs
+  rw [closFn_typed hf' hcv hargs] at hf; cases hf
+
+theorem t1_callFn_clos (ha : evalArgs p cl.args st = .ok vs s) (hv : cl.viaVar = true)
+    (hcl : closAt s cl.callee = some (g, cv)) (hf : closFn p g cv.length cl.args = some f)
+    (_ : InvokeLoop p s.env f (cv ++ vs) s r) (ih : MInvoke p s.env f (cv ++ vs) r) :
+    MCall p st cl (r.catchThen (closFailHandler cl g f cv.length) (closRet cl g f cv.length)) := by
+  intro c sc t fs hcp hp hc he hs; subst hcp
+  obtain ⟨ps, g', f', cv', henv, hf', hcv, rfl, rfl, rfl, hargs⟩ := via_setup hp he hs hv hc
+  obtain ⟨vs', e', hvs⟩ := evalArgs_ok hp he hs hargs
+  rw [ha] at e'; cases e'
+  simp only [closAt, henv, Option.some.injEq, Prod.mk.injEq] at hcl
+  obtain ⟨rfl, rfl⟩ := hcl
+  simp only [List.map_map] at hargs hvs
+  rw [closFn_typed hf' hcv hargs] at hf; cases hf
+  have hsplit : f.params.map (·.ty) = (f.params.take cv'.length).map (·.ty) ++ (f.params.drop cv'.length).map (·.ty) := by
+    rw [← List.map_append, List.take_append_drop]
+  have hr := ih c.S hp (hp.fns _ _ hf') (by rw [hsplit]; exact All2.append (vtys_of_lty hcv) hvs)
+  have hargs' : c.argsOk sc cl.args ((f.params.drop cv'.length).map (·.ty)) = true := hargs
+  rcases r with ⟨⟨v, outs⟩, s'⟩ | ⟨e, s'⟩
+  · obtain ⟨hvt, ho, hse⟩ := hr
+    obtain ⟨s2, e2, he2, hg2⟩ := writeBack_ok (st := s') (by rw [hse]; exact he)
+      (wbOk_of_args hp he hs cl.args _ _ hargs' (outsOk_drop cv'.length ho))
+    obtain ⟨s3, e3, he3, hg3⟩ := updateCaps_ok (x := cl.callee) hp he2 hf' (outsOk_take cv'.length ho)
+    simp only [Res.catchThen, closRet, inoutOuts, inoutOuts_eq ho, M.bind_apply, e2, e3, M.pure_apply]
+    rw [hse] at hg2
+    exact ⟨hvt, he3, hg2.trans hg3⟩
+  · cases e with
+    | fail w =>
+      obtain ⟨v, outs, rfl, hft, ho, hse⟩ := hr
+      obtain ⟨s2, e2, he2, hg2⟩ := writeBack_ok (st := s') (by rw [hse]; exact he)
+        (wbOk_of_args hp he hs cl.args _ _ hargs' (outsOk_drop cv'.length ho))
+      obtain ⟨s3, e3, he3, hg3⟩ := updateCaps_ok (x := cl.callee) hp he2 hf' (outsOk_take cv'.length ho)
+      simp only [Res.catchThen, closFailHandler, outs_roundtrip ho, M.bind_apply, e2, e3, M.throw_apply]
+      rw [hse] at hg2
+      exact ⟨hft, he3, hg2.trans hg3⟩
+    | panic k => simp only [Res.catchThen, closFailHandler, M.throw_apply]; trivial
+    | _ => exact hr.elim
+
+theorem t1_callFn_fn (ha : evalArgs p cl.args st = .ok vs s) (hv : cl.viaVar = false) (hb : builtin cl vs = none)
     (hf : p.fns[cl.callee]? = some f) (_ : InvokeLoop p s.env f vs s r) (ih : MInvoke p s.env f vs r) :
     MCall p st cl (r.catchThen (failHandler cl f) (callRet cl)) := by
   intro c sc t fs hcp hp hc he hs; subst hcp
-  rcases callSig_cases hc with ⟨hpr, _, _, _⟩ | ⟨hpr, ts, hi, hargs, _⟩ | ⟨g, hg, hargs, rfl, rfl⟩
+  rcases callSig_cases hv hc with ⟨hpr, _, _, _⟩ | ⟨hpr, ts, hi, hargs, _⟩ | ⟨g, hg, hargs, rfl, rfl⟩
   · simp [builtin, hpr] at hb
   · obtain ⟨vs', e', hv⟩ := evalArgs_ok hp he hs hargs
     rw [ha] at e'; cases e'
@@ -1210,7 +1543,7 @@ theorem t1_callFn_fn (ha : evalArgs p cl.args st = .ok vs s) (_ : cl.viaVar = fa
     rcases r with ⟨⟨v, outs⟩, s'⟩ | ⟨e, s'⟩
     · obtain ⟨hvt, ho, hse⟩ := hr
       obtain ⟨s2, e2, he2, hg2⟩ := writeBack_ok (st := s') (by rw [hse]; exact he)
-        (wbOk_of_args he hs cl.args f.params outs hargs ho)
+        (wbOk_of_args hp he hs cl.args f.params outs hargs ho)
       simp only [Res.catchThen, callRet, M.bind_apply, e2, M.pure_apply]
       rw [hse] at hg2
       exact ⟨hvt, he2, hg2⟩
@@ -1218,7 +1551,7 @@ theorem t1_callFn_fn (ha : evalArgs p cl.args st = .ok vs s) (_ : cl.viaVar = fa
       | fail w =>
         obtain ⟨v, outs, rfl, hft, ho, hse⟩ := hr
         obtain ⟨s2, e2, he2, hg2⟩ := writeBack_ok (st := s') (by rw [hse]; exact he)
-          (wbOk_of_args he hs cl.args f.params outs hargs ho)
+          (wbOk_of_args hp he hs cl.args f.params outs hargs ho)
         simp only [Res.catchThen, failHandler, outs_roundtrip ho, M.bind_apply, e2, M.throw_apply, Res.andThen]
         rw [hse] at hg2
         exact ⟨hft, he2, hg2⟩
@@ -1721,10 +2054,10 @@ theorem t1_simple (hcomp : s.compound = false) : MStmt p st s (simpleStmt p s st
       split at hst
       · rename_i hc; cases hst
         simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, decide_eq_true_eq] at hc
-        obtain ⟨⟨⟨⟨⟨hsig, hret⟩, hfails⟩, hargs⟩, -⟩, -⟩ := hc
+        obtain ⟨⟨⟨⟨⟨⟨hvv, hsig⟩, hret⟩, hfails⟩, hargs⟩, -⟩, -⟩ := hc
         obtain ⟨_, hx, hi, hfn⟩ := userFn_spec hg
         have hb : becomeOk c.p cl = true := by
-          simp [becomeOk, intrinsic_none (vs := []) hx hi, Std.HashMap.contains_iff_mem,
+          simp [becomeOk, hvv, intrinsic_none (vs := []) hx hi, Std.HashMap.contains_iff_mem,
             Std.HashMap.mem_iff_isSome_getElem?, hfn]
         obtain ⟨vs, hvs, hvt⟩ := evalArgs_ok hp he hs hargs
         simp only [simpleStmt, hb, if_true, M.bind_apply, hvs, M.throw_apply]
