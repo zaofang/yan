@@ -160,7 +160,8 @@ pub(crate) struct Linked {
 }
 
 impl Linked {
-    /// Whether `it` is a copy of an item of one of the package's own `ffi` modules (12): the
+    /// Whether `it` is a copy of an item of one of the package's own `ffi` modules (12), or of a
+    /// std item written in Yan (`stdsrc`), which is ffi code too: the
     /// module it is written in, not the one it is copied into, decides whether it may hold
     /// `unsafe`, C types and extern declarations (E901, E902).
     pub(crate) fn copied_from_ffi(&self, it: &j::Item) -> bool {
@@ -168,8 +169,10 @@ impl Linked {
             j::ItemKind::Extern(x) => x.items.first().map(xitem_name),
             k => Some(k.name()),
         };
-        name.and_then(|n| self.homes.get(n))
-            .is_some_and(|d| d.home.package.is_empty() && self.ffi.contains(&d.home.module))
+        name.and_then(|n| self.homes.get(n)).is_some_and(|d| {
+            d.home.package == "std"
+                || (d.home.package.is_empty() && self.ffi.contains(&d.home.module))
+        })
     }
 }
 

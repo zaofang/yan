@@ -152,7 +152,13 @@ conformance case in the same PR set.
 | [0137](0137-checking-attributes-on-a-sub.md) | Checking attributes on a `sub` of an impl | accepted | R1260, R1261 |
 | [0141](0141-nat-parameter-of-a-function-in-types.md) | A function's `Nat` parameter in its types | accepted | R1270 |
 | [0142](0142-info-of-a-std-trait.md) | `info` of a std trait handle | accepted | R1271 |
-| [0145](0145-par-callables-and-par-for-in-yan-core.md) | `par` callables and `par for` in Yan Core | accepted | pending |
+| [0145](0145-par-callables-and-par-for-in-yan-core.md) | `par` callables and `par for` in Yan Core | accepted | R1272, R1273 (D3, D4 pending) |
 | [0134](0134-variance-of-refinements-and-generics.md) | Variance of refinements and generics: erasure, invariance, `widen()` | accepted | R1264 to R1266 |
 | [0147](0147-prove-level-goals.md) | The goals of the `prove` level | accepted | R1277 |
 | [0148](0148-extern-views-across-the-c-boundary.md) | Extern views across the C boundary | accepted | pending |
+| [0144](0144-stage-0-sees-written-impls.md) | Stage 0 sees written impls | accepted | R1272, R1273 |
+| [0153](0153-run-with-type-errors.md) | Run with type errors in development builds | accepted | pending (#2405) |
+| [0154](0154-dbg-in-pure-code.md) | `dbg` in any function, including pure ones | accepted | pending (#2405) |
+| [0155](0155-dev-loop-latency-and-watch.md) | Dev-loop latency target, watch mode and the default for hot reload | accepted | pending (#2405) |
+| [0156](0156-platform-packages.md) | Platform packages: user-written platforms with an entry contract | accepted | pending (#2405) |
+| [0150](0150-the-allocator-trait.md) | The Allocator trait and unsafe traits | accepted | R1283 to R1289 |

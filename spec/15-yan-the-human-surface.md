@@ -19,7 +19,7 @@ This is the complete Yan grammar. Notation as in 13.2; NEWLINE, INDENT and DEDEN
 ```
 module    = {modattr} {item}
 modattr   = "@@" NAME ["(" [args] ")"] NEWLINE                 -- module attribute, as @@prove (R466)
-item      = {attr} [vis] (["unsafe"] fundef | gendef | subdef | lemmadef | typedef | traitdef | impldef | constdef | externdef)   -- unsafe fn (R1010); never in impldef
+item      = {attr} [vis] (["unsafe"] fundef | gendef | subdef | lemmadef | typedef | traitdef | impldef | constdef | externdef)   -- unsafe fn (R1010); in a trait or impl only for an unsafe method (R1289)
           | usedecl
 attr      = "@" NAME {"." NAME} ["(" [args] ")"] NEWLINE          -- a path names an attribute function of another module (10.4)
 vis       = "pub" | "pkg"                                      -- pkg is soft: the modifier only before a name or keyword (R1069)
@@ -50,10 +50,10 @@ record    = "{" rfield {"," rfield} [","] "}"                          -- R437
 rfield    = field | "/"                                                -- at most one "/", checked after parsing
 field     = {attr} [vis] NAME ":" type ["=" expr]                      -- vis only in the record of a typedef, never in a variant or a record type (R1151)
 variant   = attr variant | TYPENAME "(" [field {"," field}] ")"       -- B() when field-less; a sum iff every alternative is a variant (R423, R371)
-traitdef  = "trait" TYPENAME [tparams] [":" traitat {"+" traitat}] NEWLINE INDENT {"type" TYPENAME NEWLINE}   -- supertraits (R1210, R1262)
-            {{attr} sig ["=" body] NEWLINE} ["derived" NEWLINE INDENT {{attr} fundef} DEDENT] DEDENT   -- R1181
+traitdef  = ["unsafe"] "trait" TYPENAME [tparams] [":" traitat {"+" traitat}] NEWLINE INDENT {"type" TYPENAME NEWLINE}   -- supertraits (R1210, R1262)
+            {{attr} ["unsafe"] sig ["=" body] NEWLINE} ["derived" NEWLINE INDENT {{attr} fundef} DEDENT] DEDENT   -- R1181
 impldef   = ["unsafe"] "impl" tpath ["[" type {"," type} "]"] "for" type NEWLINE INDENT
-            {"type" TYPENAME "=" type NEWLINE} {{attr} fundef} DEDENT
+            {"type" TYPENAME "=" type NEWLINE} {{attr} ["unsafe"] fundef} DEDENT
 constdef  = "let" NAME ":" type "=" expr NEWLINE                  -- top level, stage 0 (R444)
 externdef = "unsafe" "extern" STRING "lib" NAME ["link" STRING] NEWLINE INDENT
             {xitem} DEDENT                                             -- ffi modules only
