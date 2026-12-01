@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: Study: documentation in programming languages, prior art and evidence for Yan (Claude Doc, 2026-11-30, listed in `docs/research/README.md`); a read of 13, 15, 16.5, 17.3, 18.9, 20.5, 21.4 and of `yan-ide`, `yan-lsp`, `yan-hir` and `yan-db/src/docs.rs` at main `47600d0`
-- Rows: pending
+- Rows: R1313 to R1322 (D6, D7, D13 and D14 land with their cases); codes E026, E145, W866; lenient notes N58 to N60
 
 ## Summary
 
@@ -61,7 +61,7 @@ which needs a body-like block after one-line `type` and const items and changes 
 (3) leave the gaps, which leaves sums, aliases and consts undocumentable in the surface agents write.
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message `cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v`, 2026-11-30)
-- Row: pending
+- Row: R1313; code E145
 
 ### D2: variants are documented in place, in a one-variant-per-line sum layout
 
@@ -93,7 +93,7 @@ Options weighed: (1) block layout plus the section as a kept spelling (recommend
 (3) block layout only, which rewrites every existing `Variants:` section.
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message `cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v`, 2026-11-30); amends RFC 0035 D4
-- Row: pending
+- Row: R1314
 
 ### D3: `Returns:`, `Yields:` and type parameters
 
@@ -110,7 +110,7 @@ explains itself, and every surveyed system with structured docs has one); a sepa
 section (a second section for one idea).
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message `cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v`, 2026-11-30)
-- Row: pending
+- Row: R1315; W860 extended
 
 ### D4: inherited docs
 
@@ -125,7 +125,7 @@ Evidence: rustdoc and DocC inherit trait or protocol requirement docs; C# needs 
 `<inheritdoc/>` on each member. Copying text is a second representation.
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message `cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v`, 2026-11-30)
-- Row: pending
+- Row: R1316
 
 ### D5: a doc that attaches to nothing is a warning with a fix
 
@@ -135,7 +135,7 @@ attaches to no declaration. It is a warning, always on, whose fix turns it into 
 build over a comment, which matters for model-written code (R567).
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message `cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v`, 2026-11-30)
-- Row: pending
+- Row: R1317; code W866
 
 ### D6: one structured doc index, computed once
 
@@ -165,7 +165,7 @@ shared by the shell, the IDE and the site is what lets every tool agree; rustdoc
 years, shows the cost of adding the record after the HTML generator.
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message `cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v`, 2026-11-30)
-- Row: pending
+- Row: pending; lands with its case in the stage 1 code PR (#2185), since its output is fixed by that code
 
 ### D7: the hover and editor contract
 
@@ -189,7 +189,7 @@ Evidence: hover and quick help are where IDE users meet docs first (Xcode Quick 
 Pylance, Elixir's language server); a hover that shows only the signature is the most visible gap.
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message `cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v`, 2026-11-30)
-- Row: pending
+- Row: pending; lands with its case in #2185, with the language-server case kind
 
 ### D8: docs are readable at stage 0, and a read bakes the text into the reader
 
@@ -215,7 +215,7 @@ would change identity and invalidate every downstream cache); (3) keep `@help` a
 representations, practice 12).
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message `cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v`, 2026-11-30); depends on RFC 0104 landing
-- Row: pending
+- Row: R1318
 
 ### D9: authors write prose; the toolchain writes the rest
 
@@ -234,7 +234,7 @@ because authors skip docs that ask them to restate the signature; studies of API
 rank incompleteness and drift between code and docs as the most common and most harmful problems.
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message `cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v`, 2026-11-30)
-- Row: pending
+- Row: R1319
 
 ### D10: whole-program examples attached to an item
 
@@ -248,7 +248,7 @@ rustdoc's scraped examples all show that examples longer than one call are the m
 Go's naming convention breaks on rename, which a hash-resolved attribute does not.
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message `cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v`, 2026-11-30)
-- Row: pending
+- Row: R1320
 
 ### D11: deprecation names its replacement; `since` is computed
 
@@ -264,7 +264,7 @@ Javadoc and Elixir code bases. Rust's `#[deprecated(note)]` without a machine-re
 tools cannot migrate callers; clippy and IDEs added heuristics to recover it.
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message `cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v`, 2026-11-30)
-- Row: pending
+- Row: R1321
 
 ### D12: `yan publish` requires a summary on every `pub` item
 
@@ -278,7 +278,7 @@ score rewards documented API. A required one-sentence summary costs least and fe
 agent view.
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message `cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v`, 2026-11-30)
-- Row: pending
+- Row: R1322; code E026
 
 ### D13: math and callouts in the doc language
 
@@ -293,7 +293,7 @@ need math; Yan's numerics and finance targets (11, 17) need it more. DocC asides
 callout set that readers recognise.
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message `cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v`, 2026-11-30)
-- Row: pending
+- Row: pending; lands with its case in the stage 2 code PR (#2186)
 
 ### D14: type-directed search in the docs
 
@@ -304,7 +304,7 @@ Evidence: Hoogle for Haskell and its use in practice; agents retrieve better wit
 and retrieval of docs improves model code generation (DocPrompting).
 
 - Decision: accepted as recommended (Antonio, "Accept everything", message `cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v`, 2026-11-30)
-- Row: pending
+- Row: pending; lands with its case in #2186
 
 ## Not adopted
 

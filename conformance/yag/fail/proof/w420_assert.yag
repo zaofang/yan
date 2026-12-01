@@ -1,0 +1,16 @@
+# spec: 8.5
+# rows: R1303
+# flags: --level prove
+# note: an assert the facts do not imply stays a runtime check
+# expect: W420 at 12:12
+
+"""An assert is a goal at the prove level."""
+
+def f(n: int) -> int:
+    pre n > 2
+    assert n >= 3
+    assert n >= 4
+    return n
+
+pub def main() uses io:
+    io.print(f(5))
