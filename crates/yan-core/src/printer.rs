@@ -119,7 +119,8 @@ fn cap_set(c: &CapSet) -> String {
 
 fn fn_type(f: &FnType) -> String {
     let mut s = format!(
-        "Fn({}) -> {}",
+        "{}Fn({}) -> {}",
+        if f.par { "par " } else { "" },
         comma(&f.params, |(c, t)| format!("{} {}", conv(*c), ty(t))),
         ty(&f.ret)
     );
@@ -391,8 +392,9 @@ impl Printer {
             ItemKind::Trait(t) => {
                 let supers: Vec<_> = t.supers.iter().map(named).collect();
                 self.line(&format!(
-                    "{}trait {}{}{}{} {{",
+                    "{}{}trait {}{}{}{} {{",
                     vis(t.vis),
+                    if t.is_unsafe { "unsafe " } else { "" },
                     path(&t.path),
                     tparams(&t.tparams),
                     if supers.is_empty() { "" } else { " is " },

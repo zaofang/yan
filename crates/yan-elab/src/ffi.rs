@@ -217,6 +217,7 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
                 cap_tys: Vec::new(),
                 from: Vec::new(),
                 ghosts: Vec::new(),
+                is_unsafe: false,
             },
         );
     }
@@ -304,6 +305,7 @@ fn xparam(p: &j::XParam, s: &P) -> y::XParam {
             name: p.name.clone(),
             escaping: c == j::Callback::Escaping,
             ty: y::FnType {
+                par: false,
                 params: ps.iter().map(|t| (y::Conv::Let, t.core())).collect(),
                 ret: Box::new(r.core()),
                 uses: None,

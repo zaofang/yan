@@ -6,10 +6,10 @@ type Shape = Circle(r: int) | Square(s: int)
 
 def bump(var p: list[int]) -> int:
     p.append(1)
-    return len(p)
+    return p.len()
 
 def eat(take p: list[int]) -> int:
-    return len(p)
+    return p.len()
 
 def parse(s: str) -> int fail str:
     return s.char_count()

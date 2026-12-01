@@ -1248,6 +1248,26 @@
    ]
   },
   {
+   "path": "yag/fail/concurrency/e417_par_argument_captures_cell.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "6.4"
+   ],
+   "rows": [
+    "R1292"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 12,
+     "col": 17
+    }
+   ]
+  },
+  {
    "path": "yag/fail/concurrency/e705_branch_reads_sibling.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -1375,6 +1395,26 @@
      "code": "E709",
      "line": 12,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/concurrency/e709_par_argument_captures_mutex.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "6.5"
+   ],
+   "rows": [
+    "R1292"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E709",
+     "line": 16,
+     "col": 17
     }
    ]
   },
@@ -5816,6 +5856,26 @@
    ]
   },
   {
+   "path": "yag/fail/proof/e603_fn_scope.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.5",
+    "10.2"
+   ],
+   "rows": [
+    "R1290"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E603",
+     "line": 13,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/proof/e603_goal_not_proven.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5841,6 +5901,26 @@
      "code": "E603",
      "line": 23,
      "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/proof/e603_method_scope.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.5",
+    "10.2"
+   ],
+   "rows": [
+    "R1290"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E603",
+     "line": 21,
+     "col": 9
     }
    ]
   },
@@ -5887,6 +5967,39 @@
    ]
   },
   {
+   "path": "yag/fail/proof/w420_decreases_continue.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1301",
+    "R1302"
+   ],
+   "flags": [
+    "--level",
+    "prove"
+   ],
+   "expect": [
+    {
+     "code": "W420",
+     "line": 15,
+     "col": 19
+    },
+    {
+     "code": "W420",
+     "line": 25,
+     "col": 19
+    },
+    {
+     "code": "W420",
+     "line": 36,
+     "col": 16
+    }
+   ]
+  },
+  {
    "path": "yag/fail/proof/w420_fell_back.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5915,6 +6028,33 @@
      "code": "W420",
      "line": 23,
      "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/proof/w420_invariant.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1300"
+   ],
+   "flags": [
+    "--level",
+    "prove"
+   ],
+   "expect": [
+    {
+     "code": "W420",
+     "line": 14,
+     "col": 19
+    },
+    {
+     "code": "W420",
+     "line": 22,
+     "col": 19
     }
    ]
   },
@@ -8502,6 +8642,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/concurrency/par_callable_captures.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1291",
+    "R1292"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "23\n25\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/concurrency/par_concurrent_channel_progress.yag",
    "kind": "run",
    "milestone": "M2a",
@@ -10895,6 +11052,38 @@
    "exit": 0
   },
   {
+   "path": "yag/run/proof/prove_decreases_continue.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1301",
+    "R1302"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n24\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/proof/prove_fn_proven.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5",
+    "10.2"
+   ],
+   "rows": [
+    "R1290"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n4\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/proof/prove_level_proven.yag",
    "kind": "run",
    "milestone": "M1",
@@ -10908,6 +11097,21 @@
    "flags": [],
    "expect": [],
    "stdout": "5\n2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/proof/prove_loop_invariant.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1300"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n6\n",
    "exit": 0
   },
   {
@@ -14125,6 +14329,26 @@
    ]
   },
   {
+   "path": "yn/fail/concurrency/e417_par_argument_captures_cell.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.6",
+    "6.4"
+   ],
+   "rows": [
+    "R1292"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 11,
+     "col": 31
+    }
+   ]
+  },
+  {
    "path": "yn/fail/concurrency/e705_branch_reads_sibling.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14735,6 +14959,36 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e298_unsafe_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "3",
+    "10.2"
+   ],
+   "rows": [
+    "R1289"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E298",
+     "line": 16,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 17,
+     "col": 10
+    },
+    {
+     "code": "E903",
+     "line": 26,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e301_extern_call_without_uses.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14748,6 +15002,31 @@
      "code": "E301",
      "line": 8,
      "col": 20
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e415_allocator_not_send.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "6.4"
+   ],
+   "rows": [
+    "R1287"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W863",
+     "line": 16,
+     "col": 3
+    },
+    {
+     "code": "E415",
+     "line": 16,
+     "col": 11
     }
    ]
   },
@@ -14964,6 +15243,31 @@
     {
      "code": "E919",
      "line": 5,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e920_impl_unsafe_mismatch.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1288"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E920",
+     "line": 15,
+     "col": 1
+    },
+    {
+     "code": "E920",
+     "line": 18,
      "col": 1
     }
    ]
@@ -18373,6 +18677,56 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/allocator_out_of_memory.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "7.1",
+    "7.3"
+   ],
+   "rows": [
+    "R1286"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "out of memory\n0\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/allocator_reallocate.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5"
+   ],
+   "rows": [
+    "R1283",
+    "R1285"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7 9\nmoved\n5\nfreed 3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/allocator_trait.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "10.2"
+   ],
+   "rows": [
+    "R1283",
+    "R1285"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\nzero\nfull\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ffi/ptr_of_across_suspend.yn",
    "kind": "run",
    "milestone": "M3",
@@ -20037,6 +20391,21 @@
    "expect": []
   },
   {
+   "path": "yir/pass/par_fn_type.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1291",
+    "R1292"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yir/pass/refinement_erases_to_base.yir",
    "kind": "pass",
    "milestone": "M0",
@@ -20518,6 +20887,27 @@
      "code": "E416",
      "line": 7,
      "col": 22
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e417_par_argument_captures_cell.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.6",
+    "6.4"
+   ],
+   "rows": [
+    "R1291",
+    "R1292"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 21,
+     "col": 27
     }
    ]
   },
@@ -21385,6 +21775,38 @@
      "col": 14
     }
    ]
+  },
+  {
+   "path": "ub/allocator_free_wrong_size.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1284"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "16"
+  },
+  {
+   "path": "ub/allocator_overlapping_blocks.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1284"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "17"
   },
   {
    "path": "ub/atomic_release_acquire_forbids_stale.yag",
@@ -25539,6 +25961,26 @@
    }
   },
   {
+   "path": "view/field_defaults_yn_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [
+    "R1152"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "rows": [
+     "R1152"
+    ],
+    "as": "yag"
+   }
+  },
+  {
    "path": "view/field_vis_yag_to_yir",
    "kind": "view",
    "milestone": "M1",
@@ -25596,6 +26038,46 @@
      "R1152"
     ],
     "as": "yag"
+   }
+  },
+  {
+   "path": "view/len_form_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R282"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "as": "yn",
+    "rows": [
+     "R282"
+    ]
+   }
+  },
+  {
+   "path": "view/len_form_yn_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R282"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "as": "yag",
+    "rows": [
+     "R282"
+    ]
    }
   },
   {

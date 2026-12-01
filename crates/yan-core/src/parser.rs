@@ -385,9 +385,9 @@ impl Parser<'_> {
                     pred,
                 })
             }
-            ("trait", _, false) => {
+            ("trait", _, _) => {
                 self.bump();
-                ItemKind::Trait(self.trait_rest(vis)?)
+                ItemKind::Trait(self.trait_rest(vis, is_unsafe)?)
             }
             ("impl", false, _) => {
                 self.bump();
@@ -654,7 +654,7 @@ impl Parser<'_> {
         Ok(ps)
     }
 
-    fn trait_rest(&mut self, vis: Vis) -> PResult<Trait> {
+    fn trait_rest(&mut self, vis: Vis, is_unsafe: bool) -> PResult<Trait> {
         let path = self.path()?;
         let tparams = self.tparams()?;
         let mut supers = Vec::new();
@@ -671,8 +671,15 @@ impl Parser<'_> {
             assoc.push(self.name()?);
         }
         let mut sigs = Vec::new();
-        while self.eat_kw("fn") {
-            sigs.push(self.fn_rest(Vis::Private, false, false, false, None)?);
+        loop {
+            let unsafe_sig = self.eat_kw("unsafe");
+            if !self.eat_kw("fn") {
+                if unsafe_sig {
+                    return self.unexpected(&yan_diag::message("parse.fn", &[]));
+                }
+                break;
+            }
+            sigs.push(self.fn_rest(Vis::Private, unsafe_sig, false, false, None)?);
         }
         let derived = if self.eat_kw("derived") {
             let open = self.pos;
@@ -685,6 +692,7 @@ impl Parser<'_> {
         };
         self.close("}", open)?;
         Ok(Trait {
+            is_unsafe,
             vis,
             path,
             tparams,
@@ -902,6 +910,14 @@ impl Parser<'_> {
             self.bump();
             return Ok(Type::Fn(self.fn_type()?));
         }
+        if self.is_kw("par") && matches!(self.peek_at(1), Tok::Name(n) if n == "Fn") {
+            self.bump();
+            self.bump();
+            return Ok(Type::Fn(FnType {
+                par: true,
+                ..self.fn_type()?
+            }));
+        }
         if self.eat_kw("dyn") {
             return Ok(Type::Dyn(self.named()?));
         }
@@ -946,6 +962,7 @@ impl Parser<'_> {
             None
         };
         Ok(FnType {
+            par: false,
             params,
             ret,
             uses,
