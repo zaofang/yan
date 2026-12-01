@@ -697,14 +697,12 @@ fn run_all(
             continue;
         }
         let mut db = Database::new(false, false);
-        for id in elsewhere.into_iter().filter(|id| selected(id, filter)) {
+        for (id, why) in elsewhere.into_iter().filter(|(id, _)| selected(id, filter)) {
             tests.push(Record {
                 id,
                 hash: String::new(),
                 approved: false,
-                verdict: Verdict::Fail(
-                    "not supported yet: a fence in another surface than its file's".into(),
-                ),
+                verdict: Verdict::Fail(why),
                 output: String::new(),
                 cached: false,
                 reach: Vec::new(),

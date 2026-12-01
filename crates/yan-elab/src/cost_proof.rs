@@ -426,6 +426,7 @@ impl An<'_, '_> {
             | Rhs::Proj(_)
             | Rhs::Copy(_)
             | Rhs::Move(_)
+            | Rhs::Widen { .. }
             | Rhs::Rest { .. } => Some(vec![Lin::konst(0)]),
         }
     }

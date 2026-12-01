@@ -1154,11 +1154,13 @@ theorem writeBack_st : ∀ (args : List Arg) (outs : List (Option Value)) (s : S
     unfold writeBack at ih ⊢
     simp only [List.zip_cons_cons, List.forM]
     split
-    · simp [setVar]; exact ih _
+    · simp [setVar]; simpa using ih _
     · rename_i caps _ vs _
-      obtain ⟨s1, e1⟩ := writeCaps_st caps vs s
-      simp only [bind_apply, e1, Res.andThen]; exact ih _
-    · simp; exact ih _
+      split
+      · obtain ⟨s1, e1⟩ := writeCaps_st caps vs s
+        simp only [bind_apply, e1, Res.andThen]; simpa using ih _
+      · simpa using ih _
+    · simpa using ih _
 
 theorem wb_get (V : String → Option Value) : ∀ (args : List Arg) (outs : List (Option Value)) (e : Env),
     All2 (fun a o => ∀ x, a.inoutVar? = some x → ∃ w, o = some w ∧ V x = some w) args outs →
@@ -2049,7 +2051,7 @@ theorem sim_callFn_closUnknown (_ : evalArgs p c.args st = .ok vs s) (hv : c.via
 theorem sim_callFn_clos (_ : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = true)
     (_ : closAt s c.callee = some (g, cv)) (_ : p.fns[g]? = some f)
     (_ : YanCore.InvokeLoop p s.env f (cv ++ vs) s r) (_ : MInvoke p s.env f (cv ++ vs) s r) :
-    MCall p st c (r.catchThen (closFailHandler c f cv.length) (closRet c cv.length)) :=
+    MCall p st c (r.catchThen (closFailHandler c g f cv.length) (closRet c g cv.length)) :=
   sim_callFn_viaVar hv
 
 theorem sim_callFn_fn (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = false) (h2 : builtin c vs = none)
@@ -2578,9 +2580,10 @@ theorem t2 (hp : Good (Prog.ofModule m)) (h : YanCore.RunsTo m o) : ∃ o', Runs
     obtain ⟨r', h', hr⟩ := sim_invokeLoop h _ {} hp (hp.fns _ _ hf) (tgtOk_main _) clean_empty rfl
     exact ⟨_, .main hf h', outcome_rel hr⟩
 
-theorem good_of_typeOk (h : m.typeOk = true) : Good (Prog.ofModule m) := by
+theorem good_of_typeOk (h : m.typeOk = true) (hc : m.clean = true) : Good (Prog.ofModule m) := by
   simp only [Module.typeOk, Bool.and_eq_true, List.all_eq_true] at h
-  obtain ⟨⟨hsh, hfn⟩, _⟩ := h
+  simp only [Module.clean, List.all_eq_true] at hc
+  obtain ⟨⟨hsh, -⟩, _⟩ := h
   refine ⟨fun x hx => ?_, fun g f hg => ?_⟩
   · simp only [Prog.nul, beq_iff_eq] at hx
     rcases foldl_insert_mem (key := Shape.name) (val := fun s => s.fields.map (·.1)) m.shapes {} hx with
@@ -2588,11 +2591,12 @@ theorem good_of_typeOk (h : m.typeOk = true) : Good (Prog.ofModule m) := by
     · simpa using (hsh a ha).2
     · simp at h
   · rcases foldl_insert_mem (key := Fn.name) (val := id) m.fns {} hg with ⟨a, ha, _, rfl⟩ | h
-    · exact (hfn a ha).2
+    · exact hc a ha
     · simp at h
 
-/-- T2 for a well-typed module: it runs the same way under both semantics. -/
-theorem t2_typed (hm : m.typeOk = true) (h : YanCore.RunsTo m o) : ∃ o', RunsTo m o' ∧ OutcomeRel o o' :=
-  t2 (good_of_typeOk hm) h
+/-- T2 for a well-typed module without closures: it runs the same way under both semantics. -/
+theorem t2_typed (hm : m.typeOk = true) (hc : m.clean = true) (h : YanCore.RunsTo m o) :
+    ∃ o', RunsTo m o' ∧ OutcomeRel o o' :=
+  t2 (good_of_typeOk hm hc) h
 
 end YanCore.Ref

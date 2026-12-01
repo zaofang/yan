@@ -1,4 +1,4 @@
 def dup(xs: list[int], r: Rc[list[int]]) -> int:
     ys = xs.copy()
     s = r.share()
-    return len(ys) + len(s)
+    return ys.len() + s.len()

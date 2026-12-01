@@ -91,7 +91,7 @@ theorem callFn_succ : callFn (n+1) p c st =
           match p.fns[g]? with
           | none => .err (.unsupported s!"closure of `{g}`") s
           | some f =>
-            (invokeLoop n p s.env f (cv ++ vs) s).catchThen (closFailHandler c f cv.length) (closRet c cv.length)
+            (invokeLoop n p s.env f (cv ++ vs) s).catchThen (closFailHandler c g f cv.length) (closRet c g cv.length)
       else
       match builtin c vs with
       | some act => act s
