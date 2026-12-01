@@ -1,5 +1,5 @@
 -- spec: 12.1, 25
--- rows: R1300
+-- rows: R1306
 -- note: a condition that does not fit the result, a marker on an item with no result, and two markers on one item
 -- expect: E923 at 11:3
 -- expect: E923 at 13:3

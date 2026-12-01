@@ -1,0 +1,32 @@
+# spec: 8.5
+# rows: R1300
+# note: written loop invariants the solver of 8.6 proves on entry and after the body are no W420
+# stdout:
+# 5
+# 6
+
+def count(n: int) -> int:
+    pre n >= 0
+    post out == n
+    i = 0
+    while i < n:
+        invariant i >= 0
+        invariant i <= n
+        i = i + 1
+    return i
+
+def sum_to(n: int) -> int:
+    pre n >= 0
+    post out >= 0
+    total = 0
+    i = 0
+    while i < n:
+        invariant total >= 0
+        invariant i >= 0
+        total = total + i
+        i = i + 1
+    return total
+
+pub def main() uses io:
+    io.print(count(5))
+    io.print(sum_to(4))
