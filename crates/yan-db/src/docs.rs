@@ -204,7 +204,7 @@ fn foreign_docs(file: &str, lines: &[&str], m: &j::Module) -> Vec<Diagnostic> {
     out
 }
 
-/// E145: a `def` or `class` documented by a `#:` run above it and by a docstring (R1278).
+/// E145: a `def` or `class` documented by a `#:` run above it and by a docstring (R1313).
 fn double_docs(file: &str, lines: &[&str], m: &j::Module) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for it in &m.items {
@@ -248,8 +248,8 @@ fn double_docs(file: &str, lines: &[&str], m: &j::Module) -> Vec<Diagnostic> {
     out
 }
 
-/// W864: a `#:` run followed by a blank line, the end of its block or the end of the file
-/// documents no node (R1282). Lines inside triple-quoted strings are not read.
+/// W866: a `#:` run followed by a blank line, the end of its block or the end of the file
+/// documents no node (R1317). Lines inside triple-quoted strings are not read.
 fn stray_docs(file: &str, lines: &[&str]) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let mut quoted = false;
@@ -289,7 +289,7 @@ fn stray(file: &str, lines: &[&str], k: usize) -> Diagnostic {
         end_line: k as u32 + 1,
         end_col: col as u32 + 3,
     };
-    let mut d = Diagnostic::error("W864", file, span, "#:", yan_diag::message("W864", &[]));
+    let mut d = Diagnostic::error("W866", file, span, "#:", yan_diag::message("W866", &[]));
     d.severity = Severity::Warning;
     d
 }

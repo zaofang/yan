@@ -621,7 +621,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1314 | a sum may be written in block layout, `type S =` then one `| V(...)` per indented line with an optional doc above each; a `Variants:` entry stays a second spelling kept by the `DocInSection` mark; amends R847 (RFC 0120 D2) | 13.2, 15, 16.5, 18.9 |
 | R1315 | `Returns:` and `Yields:` sections; type parameters take `Args:` entries; W860 also on a `Returns:` of a unit function, a `Yields:` of a non-generator and an `Args:` entry naming no parameter; N60 (RFC 0120 D3) | 14.4, 18.9 |
 | R1316 | a declaration without a doc inherits the doc it stands for (impl method from its trait method, `pub use` from its target), recorded as inherited and counted as present for W830, W861 and E026 (RFC 0120 D4) | 18.9 |
-| R1317 | a `#:` or ` --- ` run that attaches to no declaration is W864, always on, fixed to a plain comment (RFC 0120 D5) | 13.1, 15, 18.9 |
+| R1317 | a `#:` or ` --- ` run that attaches to no declaration is W866, always on, fixed to a plain comment (RFC 0120 D5) | 13.1, 15, 18.9 |
 | R1318 | `doc: DocText | None` on the reflection records and `param_docs` on `FnInfo`; a stage-0 read bakes the text into what it produces; `derive(Cli)` takes help from docs and `@help` overrides (RFC 0120 D8) | 17.3, 21.4 |
 | R1319 | doc skeletons from a code action, `yan fix --doc` and the MCP `doc_stub` tool; a summary of `...` counts as no doc; `yan doc --coverage` orders gaps by callers (RFC 0120 D9) | 18.9, 21.4 |
 | R1320 | `@example(f)` on a parameterless top-level function attaches a whole-program example to `f`, run by `yan test` and shown with generated output (RFC 0120 D10) | 18.9 |

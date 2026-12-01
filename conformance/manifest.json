@@ -2152,7 +2152,7 @@
    ]
   },
   {
-   "path": "yag/fail/docs/w864_doc_attaches_to_nothing.yag",
+   "path": "yag/fail/docs/w866_doc_attaches_to_nothing.yag",
    "kind": "fail",
    "milestone": "M1",
    "spec": [
@@ -2165,7 +2165,7 @@
    "flags": [],
    "expect": [
     {
-     "code": "W864",
+     "code": "W866",
      "line": 6,
      "col": 1
     }

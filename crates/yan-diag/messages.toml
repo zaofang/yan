@@ -961,7 +961,7 @@
 "W860.returns_on_unit" = "`Returns:` documents the result of `{name}`, which returns nothing"
 "W861" = "parameter `{name}` of a public function has no doc"
 "W863" = "`?` passes a `{e}` failure up, but `fail {own}` does not include all of it"
-"W864" = "this doc comment documents nothing; use `#` for a plain comment"
+"W866" = "this doc comment documents nothing; use `#` for a plain comment"
 "access.axis_below_operand" = "axis {axis} is not below the operand's rank {rank}"
 "access.expected_elementwise_rows" = "expected `elementwise`, `rows(axis)`, `cols(axis)`, `tile(M, N)` or `whole`"
 "access.halo_given_twice" = "`halo` given twice"

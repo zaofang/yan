@@ -3074,7 +3074,7 @@ sections = "18.9"
 
 [[entry]]
 rows = "R1317"
-topic = "a `#:` or ` --- ` run that attaches to no declaration is W864, always on, fixed to a plain comment (RFC 0120 D5)"
+topic = "a `#:` or ` --- ` run that attaches to no declaration is W866, always on, fixed to a plain comment (RFC 0120 D5)"
 sections = "13.1, 15, 18.9"
 
 
