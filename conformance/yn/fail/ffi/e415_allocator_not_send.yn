@@ -6,7 +6,7 @@
 
 type Slot = { base: Ptr[u8] }
 
-unsafe impl Allocator for Slot
+unsafe impl Allocator for Slot  -- safety: alloc hands out `base`, a block its owner keeps live, and free releases nothing (6.8: targets live)
   alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
     self.base
   unsafe free(self, block: Ptr[u8], size: int, align: int) =

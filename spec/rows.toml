@@ -3184,6 +3184,11 @@ topic = "In Yan Core a top-level `Lazy` is the item `lazy Path: Type = Path`, re
 sections = "3.5, 6.3, 6.9"
 
 [[entry]]
+rows = "R1268"
+topic = "every `unsafe` block and `unsafe impl` carries a `-- safety:` comment above it or at the end of its line naming the 6.8 obligations it meets, W865 otherwise; `unsafe fn`, `unsafe trait` and `unsafe extern` need none (RFC 0140 D1)"
+sections = "6.8, 25"
+
+[[entry]]
 rows = "R1297"
 topic = "f-string float layouts as CPython 3.12: `e`, `E`, `f`, `F`, `g`, `G`, `%` on a `float` or an `int` converted by `float(x)`, a precision with no type, `#` and `z`; `n` stays E017, localized formats being `@yan/i18n` (RFC 0149 D1, D4)"
 sections = "17.3"

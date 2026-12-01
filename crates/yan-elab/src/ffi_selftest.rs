@@ -38,7 +38,7 @@ const DECL: &str = "unsafe extern \"C\" lib llvm link \"LLVM\"\n\
 #[test]
 fn a_bound_count_is_declared_once_and_never_passed() {
     let src = format!(
-        "{DECL}main() uses llvm =\n  unsafe\n    let ps = [ptr.without_provenance[c_void](0)]\n    \
+        "{DECL}main() uses llvm =\n  unsafe  -- safety: the arguments are live for the call (6.8: targets live)\n    let ps = [ptr.without_provenance[c_void](0)]\n    \
          let t = `LLVMFunctionType`(ps[0], ps, 0)\n    \
          let u = `LLVMFunctionType`(t, ps, 1)\n    \
          var d: List[u8] = [0]\n    let e: List[u8] = [1]\n    copy_bytes(&d, e)\n    var o = [ptr.without_provenance[c_char](0)]\n    \
@@ -119,12 +119,12 @@ fn misused_count_bindings_are_e9xx() {
     let decl = "unsafe f(s: View[u8], n: c_size = len(s)) -> c_size";
     one(
         decl,
-        "  unsafe\n    let k = f([1], n: 1)\n",
+        "  unsafe  -- safety: the arguments are live for the call (6.8: targets live)\n    let k = f([1], n: 1)\n",
         "`n` is the length of `s`",
     );
     one(
         decl,
-        "  unsafe\n    let k = f([1], 1)\n",
+        "  unsafe  -- safety: the arguments are live for the call (6.8: targets live)\n    let k = f([1], 1)\n",
         "`n` is the length of `s`",
     );
 }

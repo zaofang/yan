@@ -969,6 +969,7 @@
 "W861" = "parameter `{name}` of a public function has no doc"
 "W863" = "`?` passes a `{e}` failure up, but `fail {own}` does not include all of it"
 "W866" = "this doc comment documents nothing; use `#` for a plain comment"
+"W865" = "`{what}` needs a `-- safety:` comment, in the comment lines above it or at the end of this line, naming the obligations of 6.8 it meets"
 "access.axis_below_operand" = "axis {axis} is not below the operand's rank {rank}"
 "access.expected_elementwise_rows" = "expected `elementwise`, `rows(axis)`, `cols(axis)`, `tile(M, N)` or `whole`"
 "access.halo_given_twice" = "`halo` given twice"
