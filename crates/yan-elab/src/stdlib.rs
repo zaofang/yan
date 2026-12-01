@@ -519,7 +519,7 @@ fn quoted(text: &str) -> Vec<&str> {
     out
 }
 
-fn raw_words(m: &j::Module) -> HashSet<String> {
+pub(crate) fn raw_words(m: &j::Module) -> HashSet<String> {
     fn undoc(f: &mut j::FuncDef) {
         if let Some(b) = &mut f.body {
             b.doc = None;
@@ -985,6 +985,8 @@ fn std_cx(module: &str) -> Cx<'static> {
         src,
         strict: true,
         release: false,
+        prove: None,
+        pres: Default::default(),
         yn: false,
         // `core.ptr` names `Ptr`, a `core.ffi` type.
         ffi: module.ends_with("ptr"),

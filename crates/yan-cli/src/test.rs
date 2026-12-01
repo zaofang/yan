@@ -617,9 +617,37 @@ pub fn run_sim(
     filter: Option<&str>,
     gate: bool,
     cache: Option<&Path>,
+    budget: Option<&mut Budget>,
+    sim: Option<Sim>,
+    cases: Option<u32>,
+) -> Result<Report, String> {
+    run_all(root, filter, gate, cache, budget, sim, cases, false)
+}
+
+/// The tests of the package at `root` whose current code has a passing verdict in the cache,
+/// with the output that run printed; nothing is run (R314, R315).
+pub fn checked(root: &Path) -> Result<BTreeMap<String, String>, String> {
+    let file = cache_file(root);
+    let r = run_all(root, None, false, Some(&file), None, None, None, true)?;
+    Ok(r.tests
+        .into_iter()
+        .filter(|t| t.verdict == Verdict::Pass)
+        .map(|t| (t.id, t.output))
+        .collect())
+}
+
+/// `run_sim`, or with `replay` only the tests the cache holds a verdict for, without running
+/// any.
+#[allow(clippy::too_many_arguments)]
+fn run_all(
+    root: &Path,
+    filter: Option<&str>,
+    gate: bool,
+    cache: Option<&Path>,
     mut budget: Option<&mut Budget>,
     sim: Option<Sim>,
     cases: Option<u32>,
+    replay: bool,
 ) -> Result<Report, String> {
     let locked = lock(root)?;
     let mut cache = cache.map(Cache::open);
@@ -669,14 +697,12 @@ pub fn run_sim(
             continue;
         }
         let mut db = Database::new(false, false);
-        for id in elsewhere.into_iter().filter(|id| selected(id, filter)) {
+        for (id, why) in elsewhere.into_iter().filter(|(id, _)| selected(id, filter)) {
             tests.push(Record {
                 id,
                 hash: String::new(),
                 approved: false,
-                verdict: Verdict::Fail(
-                    "not supported yet: a fence in another surface than its file's".into(),
-                ),
+                verdict: Verdict::Fail(why),
                 output: String::new(),
                 cached: false,
                 reach: Vec::new(),
@@ -769,6 +795,10 @@ pub fn run_sim(
                     .filter(|(v, _)| *v == Verdict::Pass || !(simulated || prop.is_some()));
                 let (v, out) = match hit {
                     Some(v) => v,
+                    None if replay => {
+                        cached = false;
+                        break;
+                    }
                     None => {
                         cached = false;
                         let mut out = Vec::new();
@@ -861,6 +891,9 @@ pub fn run_sim(
                     break;
                 }
                 output = out;
+            }
+            if replay && !cached {
+                continue;
             }
             let sim_fail = failed_run.and_then(|(s, p)| s.map(|s| (s, p)));
             let counterexample = counterexample.filter(|_| verdict != Verdict::Pass);

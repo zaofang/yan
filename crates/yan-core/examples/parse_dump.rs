@@ -265,6 +265,9 @@ fn field(f: &Field) -> String {
 fn xparam(p: &XParam) -> String {
     match p {
         XParam::Value { name, ty: t } => node("xvalue", &[name.clone(), ty(t)]),
+        XParam::Count { name, ty: t, views } => {
+            node("xcount", &[name.clone(), ty(t), views.join(" ")])
+        }
         XParam::Callback {
             name,
             escaping,
@@ -441,6 +444,9 @@ fn rhs(r: &Rhs) -> String {
         Rhs::Move(p) => node("move", &[place(p)]),
         Rhs::Dyn { copy, place: p } => {
             node(if *copy { "dyn_copy" } else { "dyn_move" }, &[place(p)])
+        }
+        Rhs::Widen { copy, place: p } => {
+            node(if *copy { "widen_copy" } else { "widen_move" }, &[place(p)])
         }
         Rhs::Closure(c) => node(
             "closure",

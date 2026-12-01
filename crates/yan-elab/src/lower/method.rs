@@ -340,7 +340,16 @@ impl Lower<'_, '_, '_> {
             );
         }
         let m = if self.cx.strict { m } else { canon };
-        let m = if !self.cx.strict && t == Ty::Str && m == "len" {
+        let m = if t == Ty::Str && m == "len" {
+            if self.cx.strict {
+                let s = self.cx.text(b.span);
+                self.err(
+                    "E504",
+                    at,
+                    yan_diag::message("E504.len_str_use", &[("s", s)]),
+                );
+                return Ok((Rhs::Proj(p), e(), None));
+            }
             self.lenient("N53", at, &yan_diag::message("N53", &[]));
             "char_count"
         } else {

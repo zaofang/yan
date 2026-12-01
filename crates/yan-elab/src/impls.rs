@@ -21,6 +21,39 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
             _ => None,
         })
         .collect();
+    for it in &m.items {
+        if cx.ffi {
+            break;
+        }
+        let (name, unsafe_, fns): (&str, bool, Vec<&j::FuncDef>) = match &it.kind {
+            j::ItemKind::Trait(t) => (&t.name, t.unsafe_, t.sigs.iter().map(|(_, f)| f).collect()),
+            j::ItemKind::Impl(i) => (
+                i.trait_.last().map_or("impl", String::as_str),
+                i.unsafe_,
+                i.fns.iter().map(|(_, f)| f).collect(),
+            ),
+            _ => continue,
+        };
+        if unsafe_ && matches!(it.kind, j::ItemKind::Trait(_)) {
+            cx.err(
+                "E901",
+                it.name_span,
+                name,
+                yan_diag::message("E901.unsafe_belongs_ffi", &[]),
+            );
+        }
+        // An unsafe method outside ffi is reported once, at the item when it is unsafe too.
+        if !unsafe_ {
+            for at in fns.iter().filter_map(|f| f.unsafe_at) {
+                cx.err(
+                    "E901",
+                    at,
+                    name,
+                    yan_diag::message("E901.unsafe_belongs_ffi", &[]),
+                );
+            }
+        }
+    }
     for it in &mut m.items {
         if derived::site(it, cx).is_some() {
             continue;
@@ -29,15 +62,34 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
         let j::ItemKind::Impl(i) = &mut it.kind else {
             continue;
         };
-        if i.header {
-            continue;
-        }
         let Some(tr) = i.trait_.last() else { continue };
+        let unsafe_trait = traits
+            .get(tr)
+            .map_or(STD_UNSAFE.contains(&tr.as_str()), |(t, _)| t.unsafe_);
+        unsafe_marker(i.unsafe_, unsafe_trait, tr, at, cx);
         if let Some((t, _)) = traits.get(tr) {
             conform(i, t, at, cx);
         } else {
             std_conform(i, tr.clone(), at, cx);
         }
+    }
+}
+
+/// The std traits declared `unsafe trait` (10.2, R1288).
+const STD_UNSAFE: [&str; 3] = ["Allocator", "Send", "Sync"];
+
+/// An impl's `unsafe` matches its trait's (E920), and an `unsafe impl` is in an ffi module (E901).
+fn unsafe_marker(is_unsafe: bool, unsafe_trait: bool, tr: &str, at: yan_diag::Span, cx: &mut Cx) {
+    if is_unsafe != unsafe_trait {
+        let key = if unsafe_trait { "E920" } else { "E920.safe" };
+        cx.err("E920", at, tr, yan_diag::message(key, &[("tr", tr)]));
+    } else if is_unsafe && !cx.ffi {
+        cx.err(
+            "E901",
+            at,
+            tr,
+            yan_diag::message("E901.unsafe_belongs_ffi", &[]),
+        );
     }
 }
 
@@ -53,6 +105,19 @@ fn std_conform(i: &j::Impl, tr: String, at: yan_diag::Span, cx: &mut Cx) {
         ("Index", [_]) => (i.subs.iter().map(|(_, f)| f).collect(), "at", 2),
         _ => return,
     };
+    for f in i.fns.iter().chain(&i.subs).map(|(_, f)| f) {
+        if f.unsafe_at.is_some() {
+            cx.err(
+                CODE,
+                f.name_span,
+                &tr,
+                yan_diag::message(
+                    "E298.safe_method",
+                    &[("name", f.name.as_str()), ("tr", tr.as_str())],
+                ),
+            );
+        }
+    }
     let (other, kind) = if tr == "From" {
         (i.subs.iter().map(|(_, f)| f).collect(), "subscript")
     } else {
@@ -194,6 +259,18 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
                 sig.name_span,
                 &yan_diag::message("E298.label_declared", &[]),
             );
+        } else if sig.unsafe_at.is_some() != f.unsafe_at.is_some() {
+            let key = if sig.unsafe_at.is_some() {
+                "E298.unsafe_method"
+            } else {
+                "E298.safe_method"
+            };
+            let msg = yan_diag::message(key, &[("name", f.name.as_str()), ("tr", tr.as_str())]);
+            cx.err(CODE, f.name_span, tr, msg);
+            cx.label(
+                sig.name_span,
+                &yan_diag::message("E298.label_declared", &[]),
+            );
         }
     }
     for (_, s) in &t.sigs {
@@ -240,14 +317,16 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
             );
         }
     }
-    if let j::Type::Named { path, args } = &i.for_ty
-        && let ([name], []) = (path.as_slice(), args.as_slice())
+    if let j::Type::Named { path, .. } = &i.for_ty
+        && let [name] = path.as_slice()
     {
-        let name = name.clone();
+        // `Self` as an expression is the for-type with its arguments, as in a derived impl.
+        let this = crate::attrfn::type_expr(&i.for_ty, at)
+            .map_or(j::ExprKind::Name(name.clone()), |e| e.kind);
         for (_, s) in &t.sigs {
             if s.body.is_some() && i.fns.iter().all(|(_, f)| f.name != s.name) {
                 let mut f = subst(s, i, t, true);
-                derived::bind_self(&mut f, &j::ExprKind::Name(name.clone()));
+                derived::bind_self(&mut f, &this);
                 i.fns.push((Vec::new(), f));
             }
         }

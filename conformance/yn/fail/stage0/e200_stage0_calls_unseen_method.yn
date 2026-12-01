@@ -1,0 +1,29 @@
+-- spec: 10.4
+-- rows: R1273
+-- note: a stage-0 run that calls a method naming an item an application generates gets the method's diagnostic at the application, the method as a label (RFC 0144 D2)
+-- expect: E200 at 25:1
+
+trait Named
+  name_of(self) -> str
+
+type P = { v: int }
+
+impl Named for P
+  name_of(self) -> str = "p \(seven)"
+
+@attribute
+sized(d: DeclInfo) -> List[Decl] =
+  [meta.const_item("seven", d.name.char_count() + 4)]
+
+@attribute
+named(d: DeclInfo) -> List[Decl] =
+  [meta.const_item("name", d.name + P(v: 1).name_of())]
+
+@sized
+type Tag = { n: int }
+
+@named
+type Tog = { n: int }
+
+main() uses io =
+  io.print("\(seven) \(P(v: 1).name_of())")

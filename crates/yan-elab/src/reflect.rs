@@ -217,7 +217,10 @@ fn column(
             })
             .collect());
     }
-    if cx.diags.len() == before {
+    // A second elaboration of the same site reports the run's error once.
+    let reported =
+        |d: &yan_diag::Diagnostic| d.span == at && d.severity == yan_diag::Severity::Error;
+    if cx.diags.len() == before && !cx.diags.iter().any(reported) {
         let item = it.kind.name().to_owned();
         cx.err(
             "E291",

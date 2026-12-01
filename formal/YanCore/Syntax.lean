@@ -31,6 +31,27 @@ end
 
 instance : DecidableEq Ty := Ty.decEq
 
+def Conv.kw : Conv → String
+  | .let_ => "let" | .inout => "inout" | .sink => "sink"
+
+def Conv.ofKw? : String → Option Conv
+  | "let" => some .let_ | "inout" => some .inout | "sink" => some .sink | _ => none
+
+/-- The function type `Fn(k1 A1, ...) -> R fail E1 | ...` (3.4): each parameter as its convention
+over its type, then the result, then the failure types. `uses` is not modelled. -/
+def Ty.fn (ps : List (Conv × Ty)) (r : Ty) (fs : List Ty) : Ty :=
+  .named "Fn" [.named "(" (ps.map fun (k, t) => .named k.kw [t]), r, .named "fail" fs]
+
+def Ty.fnParams? : List Ty → Option (List (Conv × Ty))
+  | [] => some []
+  | .named k [t] :: rest => do return (← Conv.ofKw? k, t) :: (← Ty.fnParams? rest)
+  | _ => none
+
+/-- The parts of a function type. -/
+def Ty.fnSig? : Ty → Option (List (Conv × Ty) × Ty × List Ty)
+  | .named "Fn" [.named "(" ps, r, .named "fail" fs] => do return (← Ty.fnParams? ps, r, fs)
+  | _ => none
+
 inductive Lit where
   | int (n : Int)
   | float (f : Float)
@@ -47,11 +68,15 @@ inductive Atom where
 inductive Arg where
   | val (conv : Conv) (a : Atom)
   | cap (name : String)
+  /-- a closure created in this function, passed on: its lifted function and captures (RFC 0121) -/
+  | clos (fn : String) (caps : List (Conv × String))
   deriving Repr, Inhabited
 
 structure Call where
   callee : String
   args : List Arg
+  /-- the callee is a local closure value, not a function of the module -/
+  viaVar : Bool := false
   deriving Repr, Inhabited
 
 inductive Step where
@@ -74,6 +99,9 @@ inductive Rhs where
   | proj (p : Place)
   | copy (p : Place)
   | move (p : Place)
+  /-- a closure: the function the parser lifted its body to, whose first parameters are the
+  captures, and the captured names with their conventions (RFC 0121) -/
+  | closure (fn : String) (caps : List (Conv × String))
   deriving Repr, Inhabited
 
 inductive Pat where

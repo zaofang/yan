@@ -1,0 +1,20 @@
+-- spec: 5.5, 7.1, 7.3
+-- rows: R1286
+-- note: RFC 0150 D4; a handler of alloc reports exhaustion as a failure, which a try_ sibling returns
+-- stdout:
+-- out of memory
+-- 0
+
+type Empty = { n: int }
+
+unsafe impl Allocator for Empty
+  alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
+    fail OutOfMemory()
+  unsafe free(self, block: Ptr[u8], size: int, align: int) =
+    return
+
+main() =
+  var xs: List[int] = []
+  with alloc = Empty(n: 0)
+    xs.try_append(1) else e -> io.print("out of memory")
+  io.print("\(xs.len())")

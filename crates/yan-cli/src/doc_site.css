@@ -101,3 +101,18 @@ td {
   padding: 0.2rem 0.8rem 0.2rem 0;
   vertical-align: top;
 }
+.check {
+  margin: -0.6rem 0 0.8rem;
+  color: var(--muted);
+  font-size: 0.8em;
+}
+.examples .check {
+  display: inline;
+  margin: 0 0 0 0.6rem;
+}
+.check.unchecked {
+  font-style: italic;
+}
+pre.output {
+  border-left: 3px solid var(--line);
+}
