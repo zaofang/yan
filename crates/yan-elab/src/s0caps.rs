@@ -14,7 +14,7 @@ pub(crate) fn violation(items: &[j::Item]) -> Option<String> {
     })
 }
 
-fn func(f: &j::FuncDef) -> Option<String> {
+pub(crate) fn func(f: &j::FuncDef) -> Option<String> {
     if let Some(j::Uses::Caps(caps)) = &f.uses
         && let Some(c) = caps
             .iter()

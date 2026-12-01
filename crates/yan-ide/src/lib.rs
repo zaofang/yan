@@ -650,6 +650,11 @@ pub fn view(
     }
 }
 
+/// `h` as Yan text, or what it holds that Yan cannot spell.
+pub fn yn_text(h: &yan_hir::Module) -> Result<String, String> {
+    to_yn::to_yn(h).map(|m| yan_yn::print(&m))
+}
+
 fn to_yn(h: &yan_hir::Module) -> Result<String, ViewError> {
     to_yn::to_yn(h)
         .map(|m| yan_yn::print(&m))

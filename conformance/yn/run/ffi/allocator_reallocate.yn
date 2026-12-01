@@ -1,0 +1,41 @@
+-- spec: 5.5
+-- rows: R1283, R1285
+-- note: RFC 0150 D1, D3; the default remap moves a block and keeps its first bytes, and reallocate to size 0 frees
+-- stdout:
+-- 7 9
+-- moved
+-- 5
+-- freed 3
+
+type Bump = { base: Ptr[u8], top: Ptr[int], cap: int }
+
+unsafe impl Allocator for Bump
+  alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
+    var at = 0
+    unsafe
+      at = self.top.read()
+    if at + size > self.cap or align > 1
+      fail OutOfMemory()
+    unsafe
+      self.top.write(at + size)
+      return self.base.offset(at)
+  unsafe free(self, block: Ptr[u8], size: int, align: int) =
+    unsafe
+      self.top.offset(1).write(size)
+
+main() =
+  var buf: List[u8] = [0, 0, 0, 0, 0, 0, 0, 0]
+  var top: List[int] = [0, 0]
+  let a = Bump(base: buf.as_ptr(), top: top.as_ptr(), cap: 8)
+  let p = mem.allocate(a, size: 2, align: 1) else return
+  unsafe
+    p.write(7)
+    p.offset(1).write(9)
+    let q = mem.reallocate(a, p, size: 2, align: 1, new_size: 3) else return
+    io.print("\(q.read()) \(q.offset(1).read())")
+    if q != p
+      io.print("moved")
+    io.print("\(top[0])")
+    let z = mem.reallocate(a, q, size: 3, align: 1, new_size: 0) else return
+    mem.deallocate(a, z, size: 0, align: 1)
+  io.print("freed \(top[1])")

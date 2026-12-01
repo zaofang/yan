@@ -102,6 +102,12 @@ pub(crate) enum Op {
         src: Opnd,
         ty: Opnd,
     },
+    /// `widen move src` by the plan `code.widens[plan]` (R1266).
+    Widen {
+        dst: Reg,
+        src: Opnd,
+        plan: u32,
+    },
     Read {
         dst: Reg,
         place: u32,
@@ -363,6 +369,7 @@ pub(crate) struct Code {
     pub lists: Vec<Vec<Opnd>>,
     pub ctors: Vec<CtorC>,
     pub clos: Vec<CloC>,
+    pub widens: Vec<crate::widen::Widen>,
     pub msgs: Vec<String>,
     /// The item a panic trace names for this code.
     pub name: String,
@@ -444,12 +451,12 @@ fn instance_key(path: &[String], args: &[TArg]) -> String {
 }
 
 pub(crate) fn compile(m: &Module) -> Program {
-    compile_for(m, None)
+    compile_for(m, m, None)
 }
 
 /// `compile`, for a stage-0 run of `entry` when there is one: reflection reads the parameters
 /// `entry` is written over.
-pub(crate) fn compile_for(m: &Module, entry: Option<&str>) -> Program {
+pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> Program {
     let mut g = Globals {
         fns: Map::default(),
         methods: Map::default(),
@@ -463,7 +470,7 @@ pub(crate) fn compile_for(m: &Module, entry: Option<&str>) -> Program {
             .any(|i| matches!(&i.kind, ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) if has_requires(f)) || matches!(&i.kind, ItemKind::Impl(i) if i.fns.iter().any(has_requires)))
             .then(|| yan_core::hash::hash_module(m)),
         module: m,
-        types: Rc::new(crate::meta::Types::of(m, entry)),
+        types: Rc::new(crate::meta::Types::of(written, entry)),
         externs: yan_mir::ffi::collect(m)
             .into_iter()
             .map(|(n, e)| (n, e.map(Rc::new)))
@@ -1120,7 +1127,10 @@ impl<'g, 'm> FnC<'g, 'm> {
                         None => self.cmps.remove(n),
                     };
                     let dst = self.reg_of(n);
-                    self.rhs(rhs, dst);
+                    match rhs {
+                        Rhs::Widen { place, .. } => self.widen(place, ty, dst),
+                        _ => self.rhs(rhs, dst),
+                    }
                 }
                 _ => {
                     self.bind_tys(pat, ty);
@@ -1595,9 +1605,26 @@ impl<'g, 'm> FnC<'g, 'm> {
         }
     }
 
+    /// `widen` of `place` to `to`, the type its `let` declares (R1266).
+    fn widen(&mut self, place: &Place, to: &Type, dst: Reg) {
+        let Some(from) = self.tys.get(&place.root).filter(|_| place.projs.is_empty()) else {
+            return self.unsupported("`widen` of a field or of a name with no declared type");
+        };
+        let plan = crate::widen::Decls::of(&self.g.module.items).plan(&from.clone(), to);
+        match (plan, self.lookup(&place.root)) {
+            (Ok(p), Ok(src)) => {
+                self.code.widens.push(p);
+                let plan = self.code.widens.len() as u32 - 1;
+                self.emit(Op::Widen { dst, src, plan });
+            }
+            (Err(m), _) | (_, Err(m)) => self.unsupported(m),
+        }
+    }
+
     fn rhs(&mut self, r: &Rhs, dst: Reg) {
         match r {
             Rhs::Atom(a) => self.atom_into(a, dst),
+            Rhs::Widen { .. } => self.unsupported("`widen` whose `let` binds no single name"),
             Rhs::Dyn { place, .. } => {
                 let Some(t) = self.tys.get(&place.root).filter(|_| place.projs.is_empty()) else {
                     return self.unsupported("`dyn` of a field or of a name with no declared type");

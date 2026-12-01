@@ -348,12 +348,13 @@ impl Lower<'_, '_, '_> {
         args: &[j::Arg],
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
-        if self.g.unsafe_fns.contains(path) && !self.in_unsafe {
-            self.err(
-                "E903",
-                at,
-                yan_diag::message("E903.unsafe_fn_call", &[("path", path)]),
-            );
+        if sig.is_unsafe && !self.in_unsafe {
+            let key = if recv.is_some() {
+                "E903.unsafe_method_call"
+            } else {
+                "E903.unsafe_fn_call"
+            };
+            self.err("E903", at, yan_diag::message(key, &[("path", path)]));
         }
         let mut out: Vec<Arg> = sig
             .caps

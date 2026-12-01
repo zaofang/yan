@@ -523,7 +523,7 @@ fn quoted(text: &str) -> Vec<&str> {
     out
 }
 
-fn raw_words(m: &j::Module) -> HashSet<String> {
+pub(crate) fn raw_words(m: &j::Module) -> HashSet<String> {
     fn undoc(f: &mut j::FuncDef) {
         if let Some(b) = &mut f.body {
             b.doc = None;

@@ -638,9 +638,12 @@ impl Lower<'_> {
         for m in &t.methods {
             let decs = m.attrs.iter().map(|a| self.attr(a)).collect::<R<_>>()?;
             self.doc = self.doc_above(m.sig.span.line);
-            sigs.push((decs, self.fn_def(&m.sig, m.default.as_ref(), false)?));
+            let mut def = self.fn_def(&m.sig, m.default.as_ref(), false)?;
+            def.unsafe_at = m.unsafe_;
+            sigs.push((decs, def));
         }
         Ok(h::Trait {
+            unsafe_: t.unsafe_,
             name: t.name.clone(),
             tparams: self.tparams(&t.tparams)?,
             supers: t.supers.iter().map(|b| self.bound(b)).collect::<R<_>>()?,
@@ -663,9 +666,6 @@ impl Lower<'_> {
     }
 
     fn impl_def(&mut self, i: &ImplDef) -> R<h::Impl> {
-        if i.unsafe_ {
-            return unsupported("`unsafe impl`");
-        }
         let tparams = self.tparams(&i.tparams)?;
         let for_ty = self.ty(&i.for_type)?;
         let outer = std::mem::replace(&mut self.self_ty, for_ty.clone());
@@ -673,6 +673,7 @@ impl Lower<'_> {
         let subs = self.impl_fns(&i.items, FnKind::Sub);
         self.self_ty = outer;
         Ok(h::Impl {
+            unsafe_: i.unsafe_,
             tparams,
             trait_: i.trait_path.clone(),
             args: i.trait_args.iter().map(|t| self.ty(t)).collect::<R<_>>()?,
@@ -684,7 +685,6 @@ impl Lower<'_> {
                 .collect::<R<_>>()?,
             fns: fns?,
             subs: subs?,
-            header: false,
         })
     }
 
@@ -706,7 +706,9 @@ impl Lower<'_> {
             }
             self.doc = self.doc_above(it.span.line);
             let decs = it.attrs.iter().map(|a| self.attr(a)).collect::<R<_>>()?;
-            fns.push((decs, self.fn_def(&f.sig, Some(&f.body), false)?));
+            let mut def = self.fn_def(&f.sig, Some(&f.body), false)?;
+            def.unsafe_at = f.unsafe_;
+            fns.push((decs, def));
         }
         Ok(fns)
     }
@@ -2057,20 +2059,6 @@ impl Lower<'_> {
                     ),
                     _ => K::Attr(b(self.expr(x)?), n.clone(), at),
                 }
-            }
-            // `x.len()` is the builtin `len(x)`, so E504 and the bounds solver see it (15.3).
-            ExprKind::Call(f, args)
-                if args.is_empty() && matches!(&f.kind, ExprKind::Field(_, m) if m == "len") =>
-            {
-                let ExprKind::Field(x, _) = &f.kind else {
-                    unreachable!("matched")
-                };
-                let arg = h::Arg {
-                    name: None,
-                    kind: h::ArgKind::Expr(self.expr(x)?),
-                    span: x.span,
-                };
-                K::Call(b(mk(K::Name("len".into()), f.span)), vec![arg])
             }
             ExprKind::Call(f, args) => K::Call(b(self.expr(f)?), self.args(args)?),
             ExprKind::Index(x, ix) => match ix.as_slice() {

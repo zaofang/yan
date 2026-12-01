@@ -416,8 +416,8 @@ enum Command {
         /// test fails the run, and proposed tests only report.
         #[arg(long)]
         gate: bool,
-        /// Run only this test (`module.test_name`, `module.f#ex1`, `module.f#fence1`), or the tests under a module
-        /// or function prefix.
+        /// Run only this test (`module.test_name`, `module.f#ex1`, `module.f#fence1`, `module#fence1` for the
+        /// module's doc, `docs/page.md#fence1` for a guide page), or the tests under a module or function prefix.
         #[arg(long)]
         only: Option<String>,
         /// Run every test instead of reusing cached verdicts (18.4).

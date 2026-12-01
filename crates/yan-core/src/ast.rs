@@ -176,6 +176,8 @@ pub struct Newtype {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trait {
+    /// `unsafe trait` (10.2, R1288).
+    pub is_unsafe: bool,
     pub vis: Vis,
     pub path: Path,
     pub tparams: Vec<TParam>,
@@ -309,6 +311,8 @@ pub enum Type {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FnType {
+    /// `par Fn(..)`: a closure of this type may run in several tasks at once (R436).
+    pub par: bool,
     pub params: Vec<(Conv, Type)>,
     pub ret: Box<Type>,
     pub uses: Option<CapSet>,
@@ -454,6 +458,12 @@ pub enum Rhs {
     /// `dyn copy p` or `dyn move p`: the value boxed as the `dyn Trait` the `let` declares
     /// (R1004, RFC 0127 D1).
     Dyn {
+        copy: bool,
+        place: Place,
+    },
+    /// `widen copy p` or `widen move p`: the value at the type the `let` declares, which differs
+    /// from the place's only where a newtype stands for its base (R1266, RFC 0134 D3).
+    Widen {
         copy: bool,
         place: Place,
     },
