@@ -300,6 +300,8 @@ pub enum XParam {
         name: Name,
         callback: Option<Callback>,
         ty: Type,
+        /// `= len(v, ...)`: a count bound to view parameters (12.5).
+        default: Option<Box<Expr>>,
     },
     Variadic,
 }

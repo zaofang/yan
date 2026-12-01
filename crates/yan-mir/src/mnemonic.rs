@@ -359,6 +359,7 @@ mnemonics!(RtFn {
     FfiCall = "ffi_call",
     FfiCallF64 = "ffi_call_f64",
     FfiCode = "ffi_code",
+    FfiCallViews = "ffi_call_views",
     SimNew = "sim_new",
     SimBegin = "sim_begin",
     ClusterNodes = "cluster_nodes",
@@ -468,7 +469,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 295, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 296, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

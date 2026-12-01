@@ -75,6 +75,8 @@ pub struct Options {
     pub strict: bool,
     /// `--level release` (8.5).
     pub release: bool,
+    /// `--level prove` (8.5).
+    pub prove: bool,
     /// The module came from Yan, whose lints differ from Yan Agent's (15.3).
     pub yn: bool,
     /// The module is an ffi module, under the package's `ffi/` directory (12).
@@ -353,6 +355,9 @@ pub(crate) struct Globals {
     pub generated: RefCell<Vec<y::Item>>,
     /// Extern functions: whether each is `safe` and variadic (12.1).
     pub externs: HashMap<String, (bool, bool)>,
+    /// The counts of each extern function bound to its views with `= len(v, ...)` (12.5); they
+    /// are not in its `Sig`, since a call never passes them.
+    pub extern_counts: HashMap<String, Vec<ffi::Bound>>,
     /// Functions written `unsafe fn`: calls need `unsafe` (E903), no value use (E912) (RFC 0076).
     pub unsafe_fns: HashSet<String>,
     /// The `@layout` of each record and sum that has one (5.2, RFC 0083 D5).
@@ -418,6 +423,10 @@ pub(crate) struct Cx<'s> {
     pub src: &'s str,
     pub strict: bool,
     pub release: bool,
+    /// The code of an unproven contract goal when the `prove` level applies: E603 in a
+    /// `@@prove` module, W420 under `--level prove` (8.5).
+    pub(crate) prove: Option<&'static str>,
+    pub(crate) pres: bounds::Pres,
     pub yn: bool,
     pub ffi: bool,
     pub library: bool,
@@ -919,6 +928,12 @@ pub fn elaborate_pkg(
         src,
         strict: opts.strict,
         release: opts.release,
+        prove: if m.attrs.iter().any(|d| d.path == ["prove"]) {
+            Some("E603")
+        } else {
+            opts.prove.then_some("W420")
+        },
+        pres: bounds::pres(m),
         yn: opts.yn,
         ffi: opts.ffi,
         library: opts.library,
@@ -2484,6 +2499,9 @@ mod meta_selftest;
 
 #[cfg(test)]
 mod subscript_selftest;
+
+#[cfg(test)]
+mod ffi_selftest;
 
 /// The rest of the line from the start of `span`: an `ex` expression runs to the end of its line.
 fn source_text(src: &str, span: yan_diag::Span) -> Option<String> {
