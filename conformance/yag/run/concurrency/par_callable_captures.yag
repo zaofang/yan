@@ -1,5 +1,5 @@
 # spec: 3.5, 4.6
-# rows: R1272, R1273
+# rows: R1290, R1291
 # note: a closure that captures a Sync `let` and a Mutex under `uses nondet` runs in two par branches
 # stdout:
 # 23

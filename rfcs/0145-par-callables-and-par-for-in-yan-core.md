@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2344 (gaps found while implementing RFC 0135 D4); prior art below
-- Rows: R1272 (D1), R1273 (D2); D3 and D4 pending
+- Rows: R1290 (D1), R1291 (D2); D3 and D4 pending
 
 ## Summary
 
@@ -47,7 +47,7 @@ computation"); (b) Core `par`, chosen, so the checker that already computes a cl
 from its captures (6.4) applies them at the one place the rule names.
 
 - Decision: accepted as recommended, 2026-11-30 (Antonio's standing decision rule, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1272
+- Row: R1290
 
 ### D2: the R436 check at a `par` parameter
 
@@ -66,7 +66,7 @@ site cannot know the closure stays on the first thread. It does extend to `par f
 call reaches the handler bound at the site.
 
 - Decision: accepted as recommended, 2026-11-30 (Antonio's standing decision rule, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: R1273
+- Row: R1291
 
 ### D3: `par for` lowers to `std.sched.par_map`
 
