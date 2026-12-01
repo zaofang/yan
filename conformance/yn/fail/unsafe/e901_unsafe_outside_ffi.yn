@@ -2,5 +2,5 @@
 -- expect: E901 at 5:3
 
 f() -> int =
-  unsafe
+  unsafe  -- safety: the block yields a constant and touches no memory (6.8: values valid for their type)
     1

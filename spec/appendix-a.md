@@ -643,6 +643,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1323 | No mutable globals: a top-level `let` whose type reaches a `RawCell` (`Cell`, `Atomic`, `Mutex`, `RwLock`, `Once`, or a record holding one) is E344 in every surface; recorded as a non-goal (RFC 0139 D1, #2206) | 6.3, 26.2 |
 | R1324 | A top-level `let name: Lazy[T] = Lazy(f)`, `f` a function with no parameters, is the one top-level value that is not a stage-0 constant: `f` runs once at the first `force()` from any task, uses no capability but `alloc` (E714), `T` is `Sync` (E344), and the value lives until `main` returns (RFC 0139 D2) | 6.3, 15.2 |
 | R1325 | In Yan Core a top-level `Lazy` is the item `lazy Path: Type = Path`, read by calling it, `Path()`, which returns a `let` view valid for the whole run; allocations reachable from it are not leaks (R1100) (RFC 0139 D3) | 3.5, 6.3, 6.9 |
+| R1268 | every `unsafe` block and `unsafe impl` carries a `-- safety:` comment above it or at the end of its line naming the 6.8 obligations it meets, W865 otherwise; `unsafe fn`, `unsafe trait` and `unsafe extern` need none (RFC 0140 D1) | 6.8, 25 |
 
 <!-- /rows -->
 

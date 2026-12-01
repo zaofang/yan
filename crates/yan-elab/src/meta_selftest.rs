@@ -323,7 +323,7 @@ fn a_type_function_may_not_use_capabilities_or_unsafe() {
     );
     let helper = "type Point = { x: int, y: float }\n\n\
                   raw() -> int =\n\
-                  \x20 unsafe\n\
+                  \x20 unsafe  -- safety: the arguments are live for the call (6.8: targets live)\n\
                   \x20   1\n\n\
                   viaraw(t: Type) -> Type =\n\
                   \x20 let n = raw()\n\

@@ -122,6 +122,8 @@ It may not assume: that drops run (leaks are safe); that owned values keep their
 
 `unsafe fn` preconditions are `pre` contracts, listed by `yan audit`. They are checked at `check` level (a `contract` panic) and trusted at `release`, with no checked `pub` entry (8.5). Under `--ub` each call evaluates them before the body, and a false one is reported as item 16, naming the function and the clause as R882 does (R1014).
 
+**Justification (R1268).** Every `unsafe` block and `unsafe impl` carries a comment starting `-- safety:`, in the run of comment and attribute lines directly above it or at the end of the line that holds `unsafe`, naming the obligations above that it meets and why they hold; without one it is W865 at `unsafe`. The check is lexical and does not judge the argument. `unsafe fn` and `unsafe trait` state obligations rather than meet them, and an `unsafe extern` block is an FFI declaration (12), so none needs the comment.
+
 **Volatile and fences.** `read_volatile` and `write_volatile` are never elided, merged or reordered against each other; they are not atomic and do not synchronize; aligned scalars up to the machine word do not tear. `fence` and `compiler_fence` are as in C++. A non-terminating loop is not UB; there is no `mustprogress`.
 
 ### 6.9 Checkers

@@ -3,6 +3,6 @@
 -- expect: E910 at 7:24
 
 peek(s: str) -> int =
-  unsafe
+  unsafe  -- safety: `nop` reads and writes nothing (6.8: no capability forged)
     asm("nop", in(reg) s)
   0

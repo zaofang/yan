@@ -15,7 +15,7 @@ unsafe extern "C" lib c link "c"
   unsafe close(fd: c_int) -> c_int
 
 main() uses io, c =
-  unsafe
+  unsafe  -- safety: strtol and pipe write only through the views passed, and p is freed once after its last use (6.8: view targets live and exclusive)
     let p = strdup(c"42abc")
     var end = [ptr.without_provenance[c_char](0)]
     io.print("\(strtol(p, &end, 10))")

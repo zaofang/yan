@@ -15800,6 +15800,26 @@
    "expect": []
   },
   {
+   "path": "yn/fail/ffi/w865_unsafe_without_safety.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "6.8",
+    "25"
+   ],
+   "rows": [
+    "R1268"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W865",
+     "line": 9,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/holes/h701_typed_hole.yn",
    "kind": "fail",
    "milestone": "M3",

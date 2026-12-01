@@ -11,7 +11,7 @@ unsafe extern "C" lib c link "c"
   unsafe strnlen(s: View[u8], n: c_size = len(s)) -> c_size
 
 main() uses io, c =
-  unsafe
+  unsafe  -- safety: memcpy and strnlen stay within the views' common length (6.8: view targets live and exclusive for MutView)
     var dst: List[u8] = [0, 0, 0]
     let src: List[u8] = [7, 8, 9]
     io.print("\(ptr.addr(memcpy(&dst, src)) != 0)")
