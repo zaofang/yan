@@ -1809,3 +1809,37 @@ fn trait_methods_on_sum_values_dispatch_by_the_sum() {
                \x20   io.print(f\"{S.A().tag()} {s.tag()} {t.tag()}\")\n";
     assert_eq!(run(src), "0 7 9\n");
 }
+
+#[test]
+fn a_returned_value_holding_a_view_of_a_local_is_e414() {
+    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
+    let tok = "class Tok:\n    text: View[int]\n\n";
+    let head = "def head(xs: View[int]) -> View[int] from xs:\n    return xs\n\n";
+    assert_eq!(
+        codes("def f() -> View[int]:\n    xs = [1]\n    return xs\n"),
+        ["E414"]
+    );
+    assert_eq!(
+        codes(&format!(
+            "{tok}def f() -> Tok:\n    xs = [1]\n    return Tok(text=xs)\n"
+        )),
+        ["E414"]
+    );
+    assert_eq!(
+        codes(&format!(
+            "{tok}def f() -> Tok:\n    xs = [1]\n    t = Tok(text=xs)\n    return t\n"
+        )),
+        ["E414"]
+    );
+    assert_eq!(
+        codes(&format!(
+            "{head}def f(xs: View[int]) -> int:\n    h = head(xs)\n    g = lambda: len(h)\n    return 0\n"
+        )),
+        Vec::<String>::new()
+    );
+    let ok = format!(
+        "{tok}{head}def f(xs: View[int]) -> Tok from xs:\n    v = head(xs)\n    t = Tok(text=v)\n    return t\n\n\
+         def g(xs: View[int]) -> View[int] from xs:\n    v = xs\n    return head(v)\n"
+    );
+    assert!(codes(&ok).is_empty(), "{:?}", codes(&ok));
+}

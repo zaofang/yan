@@ -170,7 +170,8 @@ struct Lower<'a, 'c, 's> {
     posts: Vec<j::Expr>,
     /// Each `var` parameter `old(p)` reads, with the local holding its entry value.
     olds: Vec<(String, String)>,
-    /// The parameters written as `View[T]`, and whether the function returns a view.
+    /// The parameters written as `View[T]`, and whether the function returns a value that holds
+    /// a view (4.5).
     views: Vec<String>,
     returns_view: bool,
     /// Each local bound from a view or `Ref` (`let v = r.get()`, `let r = arena.alloc(x)`), with
@@ -912,9 +913,10 @@ fn function_body_with(
                 _ => None,
             })
             .collect(),
-        returns_view: f.ret.as_ref().is_some_and(|r| {
-            !r.from.is_empty() || r.ty.as_ref().is_some_and(|t| is_view(t) || is_ref(t))
-        }),
+        returns_view: f
+            .ret
+            .as_ref()
+            .is_some_and(|r| !r.from.is_empty() || r.ty.as_ref().is_some_and(|t| g.views.holds(t))),
         borrows: HashMap::new(),
         hints: Rc::clone(hints),
         hoists: Rc::clone(hoists),
@@ -2363,10 +2365,6 @@ fn wire(t: &Ty) -> bool {
 
 pub(crate) fn is_view(t: &j::Type) -> bool {
     matches!(t, j::Type::Named { path, .. } if path.len() == 1 && path[0] == "View")
-}
-
-pub(crate) fn is_ref(t: &j::Type) -> bool {
-    matches!(t, j::Type::Named { path, .. } if path.len() == 1 && path[0] == "Ref")
 }
 
 /// The source text a one-line span covers.
