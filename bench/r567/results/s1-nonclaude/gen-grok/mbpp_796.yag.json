@@ -1,0 +1,95 @@
+{
+ "final": "def return_sum(dict: dict[str, int]) -> int:\n    \"\"\"Sum of all values in the dictionary.\"\"\"\n    post out == sum(dict.values())\n    ex return_sum({\"a\": 100, \"b\": 200, \"c\": 300}) == 600\n    ex return_sum({}) == 0\n    total = 0\n    for v in dict.values():\n        total += v\n    return total\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3146,
+    "out": 1871,
+    "reasoning": 1789
+   },
+   "out_bytes": 229
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3301,
+    "out": 702,
+    "reasoning": 600
+   },
+   "out_bytes": 299
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/796",
+ "tokens": {
+  "body": {
+   "in": 3301,
+   "out": 702,
+   "reasoning": 600,
+   "out_bytes": 299
+  },
+  "spec": {
+   "in": 3146,
+   "out": 1871,
+   "reasoning": 1789,
+   "out_bytes": 229
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def return_sum(dict: dict[str, int]) -> int:\n    \"\"\"Sum of all values in the dictionary.\"\"\"\n    post out == sum(dict.values())\n    ex return_sum({\"a\": 100, \"b\": 200, \"c\": 300}) == 600\n    ex return_sum({}) == 0\n    total = 0\n    for v in dict.values():\n        total += v\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

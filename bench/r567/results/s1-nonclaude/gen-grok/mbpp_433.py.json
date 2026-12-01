@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2022,
+   "out": 3403,
+   "reasoning": 3222,
+   "out_bytes": 517
+  },
+  "body": {
+   "in": 2248,
+   "out": 271,
+   "reasoning": 70,
+   "out_bytes": 583
+  }
+ },
+ "final": "def check_greater(arr: list[int], number: int) -> str:\n    \"\"\"Return \"Yes\" if number is strictly greater than every element of arr, else \"No\".\n\n    An empty array yields \"Yes\".\n    \"\"\"\n    if all(number > x for x in arr):\n        return \"Yes\"\n    return \"No\"\n\n\ndef test_check_greater() -> None:\n    assert check_greater([1, 2, 3], 4) == \"Yes\"\n    assert check_greater([1, 2, 3], 3) == \"No\"\n    assert check_greater([5, 1, 8], 7) == \"No\"\n    assert check_greater([-3, -1, 0], 1) == \"Yes\"\n    assert check_greater([0], 0) == \"No\"\n    assert check_greater([], 10) == \"Yes\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2022,
+    "out": 3403,
+    "reasoning": 3222
+   },
+   "out_bytes": 517,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2248,
+    "out": 271,
+    "reasoning": 70
+   },
+   "out_bytes": 583,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/433",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_greater(arr: list[int], number: int) -> str:\n    \"\"\"Return \"Yes\" if number is strictly greater than every element of arr, else \"No\".\n\n    An empty array yields \"Yes\".\n    \"\"\"\n    if all(number > x for x in arr):\n        return \"Yes\"\n    return \"No\"\n\n\ndef test_check_greater() -> None:\n    assert check_greater([1, 2, 3], 4) == \"Yes\"\n    assert check_greater([1, 2, 3], 3) == \"No\"\n    assert check_greater([5, 1, 8], 7) == \"No\"\n    assert check_greater([-3, -1, 0], 1) == \"Yes\"\n    assert check_greater([0], 0) == \"No\"\n    assert check_greater([], 10) == \"Yes\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

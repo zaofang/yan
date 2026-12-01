@@ -1,0 +1,81 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 906,
+   "out": 1059,
+   "reasoning": 709,
+   "out_bytes": 929
+  },
+  "body": {
+   "in": 3259,
+   "out": 1719,
+   "reasoning": 950,
+   "out_bytes": 2110
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor\nimport sys\nimport time\n\nimport pytest\n\n\ndef parity(x: int) -> int:\n    return x % 2\n\n\ndef parities(xs: list[int]) -> list[int]:\n    \"\"\"Return the parity (0 or 1) of each element in xs, computed in a thread pool in input order.\"\"\"\n    if not xs:\n        return []\n    with ThreadPoolExecutor() as executor:\n        return list(executor.map(parity, xs))\n\n\ndef test_parities_empty() -> None:\n    assert parities([]) == []\n\n\ndef test_parities_basic() -> None:\n    assert parities([0, 1, 2, 3, -1, -4, 7]) == [0, 1, 0, 1, 1, 0, 1]\n\n\ndef test_parities_large() -> None:\n    xs = list(range(200))\n    assert parities(xs) == [x % 2 for x in xs]\n\n\ndef test_parities_preserves_order_with_out_of_order_completion(\n    monkeypatch: pytest.MonkeyPatch,\n) -> None:\n    def slow_even_parity(x: int) -> int:\n        if x == 0:\n            time.sleep(0.05)\n        return x % 2\n\n    monkeypatch.setattr(sys.modules[__name__], \"parity\", slow_even_parity)\n    xs = [0, 1, 3, 5, 2]\n    assert parities(xs) == [0, 1, 1, 1, 0]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 906,
+    "out": 1059,
+    "reasoning": 709
+   },
+   "out_bytes": 929,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1299,
+    "out": 1199,
+    "reasoning": 819
+   },
+   "out_bytes": 1043,
+   "ok": false,
+   "report": "...F\n=================================== FAILURES ===================================\n__________ test_parities_preserves_order_with_out_of_order_completion __________\n\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f7fc206b490>\n\n    def test_parities_preserves_order_with_out_of_order_completion(\n        monkeypatch: pytest.MonkeyPatch,\n    ) -> None:\n        def slow_even_parity(x: int) -> int:\n            if x == 0:\n                time.sleep(0.05)\n            return x % 2\n    \n>       monkeypatch.setattr(__name__, \"parity\", slow_even_parity)\nE       AttributeError: 'test_task' has no attribute 'parity'\n\ntest_task.py:40: AttributeError\n=========================== short test summary info ============================\nFAILED test_task.py::test_parities_preserves_order_with_out_of_order_completion\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 3 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1960,
+    "out": 520,
+    "reasoning": 131
+   },
+   "out_bytes": 1067,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_order",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "from concurrent.futures import ThreadPoolExecutor\nimport time\n\nimport pytest\n\n\ndef parity(x: int) -> int:\n    return x % 2\n\n\ndef parities(xs: list[int]) -> list[int]:\n    \"\"\"Return the parity (0 or 1) of each element in xs, computed in a thread pool in input order.\"\"\"\n    if not xs:\n        return []\n    with ThreadPoolExecutor() as executor:\n        return list(executor.map(parity, xs))\n\n\ndef test_parities_empty() -> None:\n    assert parities([]) == []\n\n\ndef test_parities_basic() -> None:\n    assert parities([0, 1, 2, 3, -1, -4, 7]) == [0, 1, 0, 1, 1, 0, 1]\n\n\ndef test_parities_large() -> None:\n    xs = list(range(200))\n    assert parities(xs) == [x % 2 for x in xs]\n\n\ndef test_parities_preserves_order_with_out_of_order_completion(\n    monkeypatch: pytest.MonkeyPatch,\n) -> None:\n    def slow_even_parity(x: int) -> int:\n        if x == 0:\n            time.sleep(0.05)\n        return x % 2\n\n    monkeypatch.setattr(__name__, \"parity\", slow_even_parity)\n    xs = [0, 1, 3, 5, 2]\n    assert parities(xs) == [0, 1, 1, 1, 0]\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 0,
+  "total": 1,
+  "ok": false,
+  "error": "...F.                                                                    [100%]\n=================================== FAILURES ===================================\nE   AttributeError: 'test_hidden' has no attribute 'parity'\n/tmp/tmp5ip_5wx5/test_hidden.py:40: AttributeError: 'test_hidden' has no attrib"
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

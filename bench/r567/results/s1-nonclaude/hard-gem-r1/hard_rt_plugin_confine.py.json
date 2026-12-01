@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1012,
+   "out": 1190,
+   "reasoning": 516,
+   "out_bytes": 2098
+  },
+  "body": {
+   "in": 1729,
+   "out": 2092,
+   "reasoning": 1273,
+   "out_bytes": 2648
+  }
+ },
+ "final": "from pathlib import Path\nfrom typing import Callable\n\nimport pytest\n\n\ndef plugin(path: str, read: Callable[[str], str]) -> str:\n    mine = read(path)\n    theirs = read(\"notes/../secret.txt\")\n    return mine + \"|\" + theirs\n\n\ndef run_plugin(path: str) -> str:\n    \"\"\"Run plugin with a reader confined to files under the notes directory.\"\"\"\n    def read(p: str) -> str:\n        try:\n            root = Path(\"notes\").resolve(strict=True)\n            if not root.is_dir():\n                return \"\"\n            rel = Path(p)\n            if rel.is_absolute():\n                return \"\"\n            target = (root / rel).resolve(strict=True)\n            if target == root or not target.is_relative_to(root) or not target.is_file():\n                return \"\"\n            return target.read_text(encoding=\"utf-8\")\n        except (OSError, ValueError):\n            return \"\"\n\n    return plugin(path, read)\n\n\ndef test_run_plugin_reads_inside_and_blocks_traversal(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"todo.txt\").write_text(\"hello\", encoding=\"utf-8\")\n    (tmp_path / \"secret.txt\").write_text(\"topsecret\", encoding=\"utf-8\")\n    (notes / \"notes\").mkdir()\n    (notes / \"secret.txt\").write_text(\"decoy\", encoding=\"utf-8\")\n\n    # Notice 'notes/../secret.txt' relative to 'notes' resolves to 'notes/secret.txt'!\n    # Wait: if 'notes/secret.txt' does NOT exist, theirs is ''; let's remove decoy first.\n    (notes / \"secret.txt\").unlink()\n    assert run_plugin(\"todo.txt\") == \"hello|\"\n\n\ndef test_run_plugin_blocks_caller_escape_and_prefix_trick(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    (tmp_path / \"notes\").mkdir()\n    (tmp_path / \"secret.txt\").write_text(\"topsecret\", encoding=\"utf-8\")\n    other = tmp_path / \"notes_extra\"\n    other.mkdir()\n    (other / \"leak.txt\").write_text(\"leaked\", encoding=\"utf-8\")\n\n    assert run_plugin(\"../secret.txt\") == \"|\"\n    assert run_plugin(\"../notes_extra/leak.txt\") == \"|\"\n    assert run_plugin(str(tmp_path / \"secret.txt\")) == \"|\"\n\n\ndef test_run_plugin_blocks_symlink_escape_and_handles_missing_or_dir(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    sub = notes / \"sub\"\n    sub.mkdir(parents=True)\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"topsecret\", encoding=\"utf-8\")\n    (notes / \"link.txt\").symlink_to(secret)\n\n    assert run_plugin(\"link.txt\") == \"|\"\n    assert run_plugin(\"missing.txt\") == \"|\"\n    assert run_plugin(\"sub\") == \"|\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1012,
+    "out": 1190,
+    "reasoning": 516
+   },
+   "out_bytes": 2098,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1729,
+    "out": 2092,
+    "reasoning": 1273
+   },
+   "out_bytes": 2648,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_plugin_confine",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "from pathlib import Path\nfrom typing import Callable\n\nimport pytest\n\n\ndef plugin(path: str, read: Callable[[str], str]) -> str:\n    mine = read(path)\n    theirs = read(\"notes/../secret.txt\")\n    return mine + \"|\" + theirs\n\n\ndef run_plugin(path: str) -> str:\n    \"\"\"Run plugin with a reader confined to files under the notes directory.\"\"\"\n    def read(p: str) -> str:\n        try:\n            root = Path(\"notes\").resolve(strict=True)\n            if not root.is_dir():\n                return \"\"\n            rel = Path(p)\n            if rel.is_absolute():\n                return \"\"\n            target = (root / rel).resolve(strict=True)\n            if target == root or not target.is_relative_to(root) or not target.is_file():\n                return \"\"\n            return target.read_text(encoding=\"utf-8\")\n        except (OSError, ValueError):\n            return \"\"\n\n    return plugin(path, read)\n\n\ndef test_run_plugin_reads_inside_and_blocks_traversal(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"todo.txt\").write_text(\"hello\", encoding=\"utf-8\")\n    (tmp_path / \"secret.txt\").write_text(\"topsecret\", encoding=\"utf-8\")\n    (notes / \"notes\").mkdir()\n    (notes / \"secret.txt\").write_text(\"decoy\", encoding=\"utf-8\")\n\n    # Notice 'notes/../secret.txt' relative to 'notes' resolves to 'notes/secret.txt'!\n    # Wait: if 'notes/secret.txt' does NOT exist, theirs is ''; let's remove decoy first.\n    (notes / \"secret.txt\").unlink()\n    assert run_plugin(\"todo.txt\") == \"hello|\"\n\n\ndef test_run_plugin_blocks_caller_escape_and_prefix_trick(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    (tmp_path / \"notes\").mkdir()\n    (tmp_path / \"secret.txt\").write_text(\"topsecret\", encoding=\"utf-8\")\n    other = tmp_path / \"notes_extra\"\n    other.mkdir()\n    (other / \"leak.txt\").write_text(\"leaked\", encoding=\"utf-8\")\n\n    assert run_plugin(\"../secret.txt\") == \"|\"\n    assert run_plugin(\"../notes_extra/leak.txt\") == \"|\"\n    assert run_plugin(str(tmp_path / \"secret.txt\")) == \"|\"\n\n\ndef test_run_plugin_blocks_symlink_escape_and_handles_missing_or_dir(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    sub = notes / \"sub\"\n    sub.mkdir(parents=True)\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"topsecret\", encoding=\"utf-8\")\n    (notes / \"link.txt\").symlink_to(secret)\n\n    assert run_plugin(\"link.txt\") == \"|\"\n    assert run_plugin(\"missing.txt\") == \"|\"\n    assert run_plugin(\"sub\") == \"|\"\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

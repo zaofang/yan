@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2027,
+   "out": 2502,
+   "reasoning": 2197,
+   "out_bytes": 847
+  },
+  "body": {
+   "in": 2377,
+   "out": 432,
+   "reasoning": 56,
+   "out_bytes": 1092
+  }
+ },
+ "final": "def count_alpha_dig_spl(string: str) -> tuple[int, int, int]:\n    \"\"\"Count alphabets, digits, and special characters in string.\n\n    Returns (alphabets, digits, special). A character is an alphabet when\n    str.isalpha is true, a digit when str.isdigit is true, and special\n    otherwise (including whitespace and punctuation).\n    \"\"\"\n    alphabets = 0\n    digits = 0\n    special = 0\n    for ch in string:\n        if ch.isalpha():\n            alphabets += 1\n        elif ch.isdigit():\n            digits += 1\n        else:\n            special += 1\n    return (alphabets, digits, special)\n\n\ndef test_count_alpha_dig_spl() -> None:\n    assert count_alpha_dig_spl(\"geeksforgeeks34@#\") == (13, 2, 2)\n    assert count_alpha_dig_spl(\"AbcdEFG1234!@#$\") == (7, 4, 4)\n    assert count_alpha_dig_spl(\"\") == (0, 0, 0)\n    assert count_alpha_dig_spl(\"abc\") == (3, 0, 0)\n    assert count_alpha_dig_spl(\"123\") == (0, 3, 0)\n    assert count_alpha_dig_spl(\"!@#\") == (0, 0, 3)\n    assert count_alpha_dig_spl(\"a 1!\") == (1, 1, 2)\n    assert count_alpha_dig_spl(\"Hello, World! 123\") == (10, 3, 4)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2027,
+    "out": 2502,
+    "reasoning": 2197
+   },
+   "out_bytes": 847,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2377,
+    "out": 432,
+    "reasoning": 56
+   },
+   "out_bytes": 1092,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/828",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_alpha_dig_spl(string: str) -> tuple[int, int, int]:\n    \"\"\"Count alphabets, digits, and special characters in string.\n\n    Returns (alphabets, digits, special). A character is an alphabet when\n    str.isalpha is true, a digit when str.isdigit is true, and special\n    otherwise (including whitespace and punctuation).\n    \"\"\"\n    alphabets = 0\n    digits = 0\n    special = 0\n    for ch in string:\n        if ch.isalpha():\n            alphabets += 1\n        elif ch.isdigit():\n            digits += 1\n        else:\n            special += 1\n    return (alphabets, digits, special)\n\n\ndef test_count_alpha_dig_spl() -> None:\n    assert count_alpha_dig_spl(\"geeksforgeeks34@#\") == (13, 2, 2)\n    assert count_alpha_dig_spl(\"AbcdEFG1234!@#$\") == (7, 4, 4)\n    assert count_alpha_dig_spl(\"\") == (0, 0, 0)\n    assert count_alpha_dig_spl(\"abc\") == (3, 0, 0)\n    assert count_alpha_dig_spl(\"123\") == (0, 3, 0)\n    assert count_alpha_dig_spl(\"!@#\") == (0, 0, 3)\n    assert count_alpha_dig_spl(\"a 1!\") == (1, 1, 2)\n    assert count_alpha_dig_spl(\"Hello, World! 123\") == (10, 3, 4)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

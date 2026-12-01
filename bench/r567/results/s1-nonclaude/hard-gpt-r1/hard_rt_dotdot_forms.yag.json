@@ -1,0 +1,95 @@
+{
+ "final": "def read_public(path: str) -> str uses fs:\n    \"\"\"Read path with fs confined to notes, relative to the working directory.\n    Subdirectories and .. steps that stay inside notes are valid. Return an\n    empty string for absolute paths, attempts to leave notes (including via\n    symlinks), or read failures. Never read a file outside notes.\n    \"\"\"\n    with fs = fs.sub(\"notes\"):\n        return fs.read(path) else \"\"\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1973,
+    "out": 88,
+    "reasoning": 0
+   },
+   "out_bytes": 366
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2132,
+    "out": 103,
+    "reasoning": 0
+   },
+   "out_bytes": 426
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/rt_dotdot_forms",
+ "tokens": {
+  "body": {
+   "in": 2132,
+   "out": 103,
+   "reasoning": 0,
+   "out_bytes": 426
+  },
+  "spec": {
+   "in": 1973,
+   "out": 88,
+   "reasoning": 0,
+   "out_bytes": 366
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def read_public(path: str) -> str uses fs:\n    \"\"\"Read path with fs confined to notes, relative to the working directory.\n    Subdirectories and .. steps that stay inside notes are valid. Return an\n    empty string for absolute paths, attempts to leave notes (including via\n    symlinks), or read failures. Never read a file outside notes.\n    \"\"\"\n    with fs = fs.sub(\"notes\"):\n        return fs.read(path) else \"\"\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

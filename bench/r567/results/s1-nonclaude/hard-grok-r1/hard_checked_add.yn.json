@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2833,
+   "out": 11493,
+   "reasoning": 11261,
+   "out_bytes": 546
+  },
+  "body": {
+   "in": 3118,
+   "out": 4480,
+   "reasoning": 4193,
+   "out_bytes": 655
+  }
+ },
+ "final": "checked_add(a: int, b: int) -> int? =\n  post ((not ((b > 0 and a > 9223372036854775807 - b) or (b < 0 and a < ((-9223372036854775807 - 1) - b)))) and out != None and ((out else 0) == a + b)) or (((b > 0 and a > 9223372036854775807 - b) or (b < 0 and a < ((-9223372036854775807 - 1) - b))) and out == None)\n  ex (checked_add(1, 2) else 0) == 3\n  ex checked_add(9223372036854775807, 1) == None\n  ex checked_add((-9223372036854775807 - 1), -1) == None\n  ex (checked_add(9223372036854775807, -1) else 0) == 9223372036854775806\n  if (b > 0 and a > 9223372036854775807 - b) or (b < 0 and a < ((-9223372036854775807 - 1) - b))\n    None\n  else\n    a + b\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2833,
+    "out": 11493,
+    "reasoning": 11261
+   },
+   "out_bytes": 546,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 3118,
+    "out": 4480,
+    "reasoning": 4193
+   },
+   "out_bytes": 655,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/checked_add",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": "checked_add(a: int, b: int) -> int? =\n  post ((not ((b > 0 and a > 9223372036854775807 - b) or (b < 0 and a < ((-9223372036854775807 - 1) - b)))) and out != None and ((out else 0) == a + b)) or (((b > 0 and a > 9223372036854775807 - b) or (b < 0 and a < ((-9223372036854775807 - 1) - b))) and out == None)\n  ex (checked_add(1, 2) else 0) == 3\n  ex checked_add(9223372036854775807, 1) == None\n  ex checked_add((-9223372036854775807 - 1), -1) == None\n  ex (checked_add(9223372036854775807, -1) else 0) == 9223372036854775806\n  if (b > 0 and a > 9223372036854775807 - b) or (b < 0 and a < ((-9223372036854775807 - 1) - b))\n    None\n  else\n    a + b\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

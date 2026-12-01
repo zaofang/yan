@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2834,
+   "out": 3424,
+   "reasoning": 3352,
+   "out_bytes": 153
+  },
+  "body": {
+   "in": 2959,
+   "out": 5768,
+   "reasoning": 5627,
+   "out_bytes": 314
+  }
+ },
+ "final": "isqrt(n: int) -> int =\n  pre n >= 0\n  post out * out <= n\n  post (out + 1) * (out + 1) > n\n  ex isqrt(0) == 0\n  ex isqrt(10) == 3\n  var lo = 0\n  var hi = n\n  while lo <= hi\n    let mid = lo + (hi - lo) // 2\n    if bigint(mid) * bigint(mid) <= bigint(n)\n      lo = mid + 1\n    else\n      hi = mid - 1\n  hi\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2834,
+    "out": 3424,
+    "reasoning": 3352
+   },
+   "out_bytes": 153,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2959,
+    "out": 5768,
+    "reasoning": 5627
+   },
+   "out_bytes": 314,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "isqrt(n: int) -> int =\n  pre n >= 0\n  post out * out <= n\n  post (out + 1) * (out + 1) > n\n  ex isqrt(0) == 0\n  ex isqrt(10) == 3\n  var lo = 0\n  var hi = n\n  while lo <= hi\n    let mid = lo + (hi - lo) // 2\n    if bigint(mid) * bigint(mid) <= bigint(n)\n      lo = mid + 1\n    else\n      hi = mid - 1\n  hi\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

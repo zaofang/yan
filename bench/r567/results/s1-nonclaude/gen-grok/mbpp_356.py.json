@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2016,
+   "out": 1005,
+   "reasoning": 894,
+   "out_bytes": 317
+  },
+  "body": {
+   "in": 2172,
+   "out": 175,
+   "reasoning": 58,
+   "out_bytes": 332
+  }
+ },
+ "final": "def find_angle(a: int, b: int) -> int:\n    \"\"\"Third interior angle of a triangle, in degrees, given the other two.\"\"\"\n    return 180 - a - b\n\n\ndef test_find_angle() -> None:\n    assert find_angle(60, 60) == 60\n    assert find_angle(30, 60) == 90\n    assert find_angle(90, 30) == 60\n    assert find_angle(20, 30) == 130\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2016,
+    "out": 1005,
+    "reasoning": 894
+   },
+   "out_bytes": 317,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2172,
+    "out": 175,
+    "reasoning": 58
+   },
+   "out_bytes": 332,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/356",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_angle(a: int, b: int) -> int:\n    \"\"\"Third interior angle of a triangle, in degrees, given the other two.\"\"\"\n    return 180 - a - b\n\n\ndef test_find_angle() -> None:\n    assert find_angle(60, 60) == 60\n    assert find_angle(30, 60) == 90\n    assert find_angle(90, 30) == 60\n    assert find_angle(20, 30) == 130\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

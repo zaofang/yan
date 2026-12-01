@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1684,
+   "out": 2189,
+   "reasoning": 2079,
+   "out_bytes": 318
+  },
+  "body": {
+   "in": 1845,
+   "out": 170,
+   "reasoning": 0,
+   "out_bytes": 480
+  }
+ },
+ "final": "format_log(level: str, message: str) -> str =\n  post out.char_count() == level.char_count() + message.char_count() + 3\n  ex format_log(\"INFO\", \"started\") == \"[INFO] started\"\n  ex format_log(\"ERROR\", \"disk full\") == \"[ERROR] disk full\"\n  \"[\\(level)] \\(message)\"\n\nlog_line(level: str, message: str) uses io =\n  io.print(format_log(level, message))\n\ntest_log_line() uses io =\n  assert format_log(\"WARN\", \"low memory\") == \"[WARN] low memory\"\n  log_line(\"WARN\", \"low memory\")\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1684,
+    "out": 2189,
+    "reasoning": 2079
+   },
+   "out_bytes": 318,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1845,
+    "out": 170,
+    "reasoning": 0
+   },
+   "out_bytes": 480,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_log_line",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "format_log(level: str, message: str) -> str =\n  post out.char_count() == level.char_count() + message.char_count() + 3\n  ex format_log(\"INFO\", \"started\") == \"[INFO] started\"\n  ex format_log(\"ERROR\", \"disk full\") == \"[ERROR] disk full\"\n  \"[\\(level)] \\(message)\"\n\nlog_line(level: str, message: str) uses io =\n  io.print(format_log(level, message))\n\ntest_log_line() uses io =\n  assert format_log(\"WARN\", \"low memory\") == \"[WARN] low memory\"\n  log_line(\"WARN\", \"low memory\")\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

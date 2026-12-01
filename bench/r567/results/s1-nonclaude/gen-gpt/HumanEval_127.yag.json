@@ -1,0 +1,127 @@
+{
+ "final": "def intersection(interval1: tuple[int, int], interval2: tuple[int, int]) -> str:\n    \"\"\"Return \"YES\" if the intervals overlap and their overlap has prime length.\n    Length is the right endpoint minus the left endpoint, not the number of\n    integer points. Return \"NO\" for disjoint intervals or nonprime lengths.\n    \"\"\"\n    pre interval1[0] <= interval1[1]\n    pre interval2[0] <= interval2[1]\n    post out == \"YES\" or out == \"NO\"\n    ex intersection(interval1=(1, 2), interval2=(2, 3)) == \"NO\"\n    ex intersection(interval1=(-1, 1), interval2=(0, 4)) == \"NO\"\n    ex intersection(interval1=(-3, -1), interval2=(-5, 5)) == \"YES\"\n    ex intersection(interval1=(1, 2), interval2=(4, 6)) == \"NO\"\n    ex intersection(interval1=(0, 4), interval2=(0, 4)) == \"NO\"\n    left = max(interval1[0], interval2[0])\n    right = min(interval1[1], interval2[1])\n    n = bigint(right) - bigint(left)\n    if n < 2:\n        return \"NO\"\n    if n == 2:\n        return \"YES\"\n    if n % 2 == 0:\n        return \"NO\"\n    odd_part = n - 1\n    twos = 0\n    while odd_part % 2 == 0:\n        odd_part = odd_part // 2\n        twos += 1\n    for base in [2, 325, 9375, 28178, 450775, 9780504, 1795265022]:\n        factor = bigint(base) % n\n        if factor == 0:\n            continue\n        exponent = odd_part.copy()\n        residue = bigint(1)\n        while exponent > 0:\n            if exponent % 2 == 1:\n                residue = (residue * factor) % n\n            factor = (factor * factor) % n\n            exponent = exponent // 2\n        if residue == 1 or residue == n - 1:\n            continue\n        for step in range(1, twos):\n            residue = (residue * residue) % n\n            if residue == n - 1:\n                break\n        if residue != n - 1:\n            return \"NO\"\n    return \"YES\"\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2046,
+    "out": 238,
+    "reasoning": 0
+   },
+   "out_bytes": 776
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp6gjg2vqn/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E413 /tmp/tmp6gjg2vqn/work/task.yag:32:20 intersection: `exponent = odd_part` `odd_part` is used again later; use `odd_part.copy()` | used again at 32:20 | fix: odd_part -> odd_part.copy()",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E413"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2355,
+    "out": 638,
+    "reasoning": 58
+   },
+   "out_bytes": 1912
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3050,
+    "out": 579,
+    "reasoning": 0
+   },
+   "out_bytes": 1919
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/127",
+ "tokens": {
+  "body": {
+   "in": 5405,
+   "out": 1217,
+   "reasoning": 58,
+   "out_bytes": 3831
+  },
+  "spec": {
+   "in": 2046,
+   "out": 238,
+   "reasoning": 0,
+   "out_bytes": 776
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E413",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp6gjg2vqn/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E413 /tmp/tmp6gjg2vqn/work/task.yag:32:20 intersection: `exponent = odd_part` `odd_part` is used again later; use `odd_part.copy()` | used again at 32:20 | fix: odd_part -> odd_part.copy()"
+  }
+ ],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def intersection(interval1: tuple[int, int], interval2: tuple[int, int]) -> str:\n    \"\"\"Return \"YES\" if the intervals overlap and their overlap has prime length.\n    Length is the right endpoint minus the left endpoint, not the number of\n    integer points. Return \"NO\" for disjoint intervals or nonprime lengths.\n    \"\"\"\n    pre interval1[0] <= interval1[1]\n    pre interval2[0] <= interval2[1]\n    post out == \"YES\" or out == \"NO\"\n    ex intersection(interval1=(1, 2), interval2=(2, 3)) == \"NO\"\n    ex intersection(interval1=(-1, 1), interval2=(0, 4)) == \"NO\"\n    ex intersection(interval1=(-3, -1), interval2=(-5, 5)) == \"YES\"\n    ex intersection(interval1=(1, 2), interval2=(4, 6)) == \"NO\"\n    ex intersection(interval1=(0, 4), interval2=(0, 4)) == \"NO\"\n    left = max(interval1[0], interval2[0])\n    right = min(interval1[1], interval2[1])\n    n = bigint(right) - bigint(left)\n    if n < 2:\n        return \"NO\"\n    if n == 2:\n        return \"YES\"\n    if n % 2 == 0:\n        return \"NO\"\n\n    # Write n - 1 as odd_part times 2 to the power of twos.\n    odd_part = n - 1\n    twos = 0\n    while odd_part % 2 == 0:\n        odd_part = odd_part // 2\n        twos += 1\n\n    # These Miller-Rabin bases suffice for every length below 2^64.\n    for base in [2, 325, 9375, 28178, 450775, 9780504, 1795265022]:\n        factor = bigint(base) % n\n        if factor == 0:\n            continue\n        exponent = odd_part\n        residue = bigint(1)\n        while exponent > 0:\n            if exponent % 2 == 1:\n                residue = (residue * factor) % n\n            factor = (factor * factor) % n\n            exponent = exponent // 2\n        if residue == 1 or residue == n - 1:\n            continue\n        for step in range(1, twos):\n            residue = (residue * residue) % n\n            if residue == n - 1:\n                break\n        if residue != n - 1:\n            return \"NO\"\n    return \"YES\"\n",
+ "primer": "primer.md",
+ "cases": 8,
+ "hidden_first": {
+  "passed": 0,
+  "total": 8,
+  "ok": false,
+  "error": "E413 ./task.yag:36:20 intersection: `odd_part` `odd_part` is used again later; use `odd_part.copy()` | used again at 36:20 | fix: odd_part -> odd_part.copy()\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ }
+}

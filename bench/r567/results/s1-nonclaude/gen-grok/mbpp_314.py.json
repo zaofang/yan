@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2038,
+   "out": 14207,
+   "reasoning": 13529,
+   "out_bytes": 1771
+  },
+  "body": {
+   "in": 2761,
+   "out": 7066,
+   "reasoning": 6319,
+   "out_bytes": 1947
+  }
+ },
+ "final": "def max_sum_rectangular_grid(grid: list[list[int]], n: int) -> int:\n    \"\"\"Maximum sum of non-adjacent cells in a 2 x n grid.\n\n    Adjacent includes sharing a side or a corner, so at most one cell is taken\n    from any column and chosen columns are never consecutive. The empty\n    selection has sum 0.\n    \"\"\"\n    prev_skip = 0\n    prev = 0\n    for i in range(n):\n        col_best = max(grid[0][i], grid[1][i], 0)\n        prev_skip, prev = prev, max(prev, prev_skip + col_best)\n    return prev\n\n\ndef test_max_sum_rectangular_grid_classic() -> None:\n    grid = [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]]\n    assert max_sum_rectangular_grid(grid, 5) == 24\n\n\ndef test_max_sum_rectangular_grid_alternate_columns() -> None:\n    assert max_sum_rectangular_grid([[1, 2, 3], [4, 5, 6]], 3) == 10\n    assert max_sum_rectangular_grid([[10, 1, 1, 10], [1, 1, 1, 1]], 4) == 20\n\n\ndef test_max_sum_rectangular_grid_single_column() -> None:\n    assert max_sum_rectangular_grid([[3], [7]], 1) == 7\n    assert max_sum_rectangular_grid([[9], [4]], 1) == 9\n\n\ndef test_max_sum_rectangular_grid_no_consecutive_columns() -> None:\n    # Corner-adjacent cells count as adjacent, so both columns cannot be used.\n    assert max_sum_rectangular_grid([[1, 50], [100, 1]], 2) == 100\n    assert max_sum_rectangular_grid([[8, 1], [9, 2]], 2) == 9\n\n\ndef test_max_sum_rectangular_grid_skip_when_better() -> None:\n    assert max_sum_rectangular_grid([[1, 100, 1], [2, 100, 3]], 3) == 100\n    assert max_sum_rectangular_grid([[1, 20, 1], [100, 1, 100]], 3) == 200\n    assert max_sum_rectangular_grid([[3, 1, 3, 1], [1, 10, 1, 10]], 4) == 20\n\n\ndef test_max_sum_rectangular_grid_non_positive() -> None:\n    assert max_sum_rectangular_grid([[0, 0, 0], [0, 0, 0]], 3) == 0\n    assert max_sum_rectangular_grid([[-5, -1], [-2, -8]], 2) == 0\n    assert max_sum_rectangular_grid([[-5, 4], [-2, -8]], 2) == 4\n    assert max_sum_rectangular_grid([[5, -100, 5], [1, -100, 1]], 3) == 10\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2038,
+    "out": 14207,
+    "reasoning": 13529
+   },
+   "out_bytes": 1771,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2761,
+    "out": 7066,
+    "reasoning": 6319
+   },
+   "out_bytes": 1947,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/314",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_rectangular_grid(grid: list[list[int]], n: int) -> int:\n    \"\"\"Maximum sum of non-adjacent cells in a 2 x n grid.\n\n    Adjacent includes sharing a side or a corner, so at most one cell is taken\n    from any column and chosen columns are never consecutive. The empty\n    selection has sum 0.\n    \"\"\"\n    prev_skip = 0\n    prev = 0\n    for i in range(n):\n        col_best = max(grid[0][i], grid[1][i], 0)\n        prev_skip, prev = prev, max(prev, prev_skip + col_best)\n    return prev\n\n\ndef test_max_sum_rectangular_grid_classic() -> None:\n    grid = [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]]\n    assert max_sum_rectangular_grid(grid, 5) == 24\n\n\ndef test_max_sum_rectangular_grid_alternate_columns() -> None:\n    assert max_sum_rectangular_grid([[1, 2, 3], [4, 5, 6]], 3) == 10\n    assert max_sum_rectangular_grid([[10, 1, 1, 10], [1, 1, 1, 1]], 4) == 20\n\n\ndef test_max_sum_rectangular_grid_single_column() -> None:\n    assert max_sum_rectangular_grid([[3], [7]], 1) == 7\n    assert max_sum_rectangular_grid([[9], [4]], 1) == 9\n\n\ndef test_max_sum_rectangular_grid_no_consecutive_columns() -> None:\n    # Corner-adjacent cells count as adjacent, so both columns cannot be used.\n    assert max_sum_rectangular_grid([[1, 50], [100, 1]], 2) == 100\n    assert max_sum_rectangular_grid([[8, 1], [9, 2]], 2) == 9\n\n\ndef test_max_sum_rectangular_grid_skip_when_better() -> None:\n    assert max_sum_rectangular_grid([[1, 100, 1], [2, 100, 3]], 3) == 100\n    assert max_sum_rectangular_grid([[1, 20, 1], [100, 1, 100]], 3) == 200\n    assert max_sum_rectangular_grid([[3, 1, 3, 1], [1, 10, 1, 10]], 4) == 20\n\n\ndef test_max_sum_rectangular_grid_non_positive() -> None:\n    assert max_sum_rectangular_grid([[0, 0, 0], [0, 0, 0]], 3) == 0\n    assert max_sum_rectangular_grid([[-5, -1], [-2, -8]], 2) == 0\n    assert max_sum_rectangular_grid([[-5, 4], [-2, -8]], 2) == 4\n    assert max_sum_rectangular_grid([[5, -100, 5], [1, -100, 1]], 3) == 10\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

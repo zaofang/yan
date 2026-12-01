@@ -1,0 +1,95 @@
+{
+ "final": "def max_sum_rectangular_grid(grid: list[list[int]], n: int) -> int:\n    \"\"\"Maximum sum of cells in a 2-by-n grid with no two chosen cells adjacent.\n\n    Adjacent means sharing an edge or a corner (horizontal, vertical, or diagonal).\n    grid has two rows, each of length n. Choosing nothing is allowed, so the result\n    is 0 when n is 0 or every cell is negative.\n    \"\"\"\n    pre n >= 0\n    pre grid.len() == 2\n    post out >= 0\n    ex max_sum_rectangular_grid([[1, 2, 3, 4], [2, 3, 4, 5]], 4) == 8\n    ex max_sum_rectangular_grid([[1, 4, 5], [2, 0, 0]], 3) == 7\n    ex max_sum_rectangular_grid([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]], 5) == 24\n    ex max_sum_rectangular_grid([[-1, -2], [-3, -4]], 2) == 0\n    incl = 0\n    excl = 0\n    for i in range(n):\n        top = grid[0][i]\n        bot = grid[1][i]\n        col = top\n        if bot > top:\n            col = bot\n        new_excl = incl\n        if excl > incl:\n            new_excl = excl\n        incl = excl + col\n        excl = new_excl\n    if incl > excl:\n        return incl\n    return excl\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3169,
+    "out": 8170,
+    "reasoning": 7888
+   },
+   "out_bytes": 722
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3524,
+    "out": 8389,
+    "reasoning": 8005
+   },
+   "out_bytes": 1057
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/314",
+ "tokens": {
+  "body": {
+   "in": 3524,
+   "out": 8389,
+   "reasoning": 8005,
+   "out_bytes": 1057
+  },
+  "spec": {
+   "in": 3169,
+   "out": 8170,
+   "reasoning": 7888,
+   "out_bytes": 722
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_rectangular_grid(grid: list[list[int]], n: int) -> int:\n    \"\"\"Maximum sum of cells in a 2-by-n grid with no two chosen cells adjacent.\n\n    Adjacent means sharing an edge or a corner (horizontal, vertical, or diagonal).\n    grid has two rows, each of length n. Choosing nothing is allowed, so the result\n    is 0 when n is 0 or every cell is negative.\n    \"\"\"\n    pre n >= 0\n    pre grid.len() == 2\n    post out >= 0\n    ex max_sum_rectangular_grid([[1, 2, 3, 4], [2, 3, 4, 5]], 4) == 8\n    ex max_sum_rectangular_grid([[1, 4, 5], [2, 0, 0]], 3) == 7\n    ex max_sum_rectangular_grid([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]], 5) == 24\n    ex max_sum_rectangular_grid([[-1, -2], [-3, -4]], 2) == 0\n    incl = 0\n    excl = 0\n    for i in range(n):\n        top = grid[0][i]\n        bot = grid[1][i]\n        col = top\n        if bot > top:\n            col = bot\n        new_excl = incl\n        if excl > incl:\n            new_excl = excl\n        incl = excl + col\n        excl = new_excl\n    if incl > excl:\n        return incl\n    return excl\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

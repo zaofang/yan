@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 4399,
+   "out": 3022,
+   "reasoning": 2505,
+   "out_bytes": 1421
+  },
+  "body": {
+   "in": 2670,
+   "out": 3063,
+   "reasoning": 2799,
+   "out_bytes": 731
+  }
+ },
+ "final": "def add_name(dst: list[str], s: str) -> None:\n    \"\"\"Append a copy of s to dst. Edits the caller's list in place.\"\"\"\n    dst.append(s.encode().decode())\n\n\ndef test_add_name() -> None:\n    dst: list[str] = [\"ada\"]\n    add_name(dst, \"grace\")\n    assert dst == [\"ada\", \"grace\"]\n\n\ndef test_add_name_in_place() -> None:\n    dst: list[str] = []\n    same = dst\n    add_name(dst, \"x\")\n    assert same is dst\n    assert dst == [\"x\"]\n\n\ndef test_add_name_copy() -> None:\n    dst: list[str] = []\n    s = \"ada\"\n    add_name(dst, s)\n    assert dst[0] == s\n    assert dst[0] is not s\n\n\ndef test_add_name_empty_string() -> None:\n    dst: list[str] = [\"a\"]\n    add_name(dst, \"\")\n    add_name(dst, \"b\")\n    assert dst == [\"a\", \"\", \"b\"]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2031,
+    "out": 2045,
+    "reasoning": 1785
+   },
+   "out_bytes": 718,
+   "ok": false,
+   "report": "test_task.py:8: error: \"add_name\" does not return a value (it only ever returns None)  [func-returns-value]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 2368,
+    "out": 977,
+    "reasoning": 720
+   },
+   "out_bytes": 703,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2670,
+    "out": 3063,
+    "reasoning": 2799
+   },
+   "out_bytes": 731,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/append_copy",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def add_name(dst: list[str], s: str) -> None:\n    \"\"\"Append a copy of s to dst. Edits the caller's list in place.\"\"\"\n    dst.append(s.encode().decode())\n\n\ndef test_add_name() -> None:\n    dst: list[str] = [\"ada\"]\n    add_name(dst, \"grace\")\n    assert dst == [\"ada\", \"grace\"]\n\n\ndef test_add_name_in_place() -> None:\n    dst: list[str] = []\n    same = dst\n    add_name(dst, \"x\")\n    assert same is dst\n    assert dst == [\"x\"]\n\n\ndef test_add_name_copy() -> None:\n    dst: list[str] = []\n    s = \"ada\"\n    add_name(dst, s)\n    assert dst[0] == s\n    assert dst[0] is not s\n\n\ndef test_add_name_empty_string() -> None:\n    dst: list[str] = [\"a\"]\n    add_name(dst, \"\")\n    add_name(dst, \"b\")\n    assert dst == [\"a\", \"\", \"b\"]\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

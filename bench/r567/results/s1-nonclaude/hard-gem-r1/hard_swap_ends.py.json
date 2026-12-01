@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 871,
+   "out": 178,
+   "reasoning": 0,
+   "out_bytes": 437
+  },
+  "body": {
+   "in": 1092,
+   "out": 205,
+   "reasoning": 0,
+   "out_bytes": 488
+  }
+ },
+ "final": "def swap_ends(xs: list[int]) -> None:\n    \"\"\"Swap the first and last elements of xs in place.\"\"\"\n    if len(xs) >= 2:\n        xs[0], xs[-1] = xs[-1], xs[0]\n\n\ndef test_swap_ends() -> None:\n    empty: list[int] = []\n    swap_ends(empty)\n    assert empty == []\n\n    single = [42]\n    swap_ends(single)\n    assert single == [42]\n\n    pair = [1, 2]\n    swap_ends(pair)\n    assert pair == [2, 1]\n\n    many = [10, 20, 30, 40]\n    swap_ends(many)\n    assert many == [40, 20, 30, 10]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 871,
+    "out": 178,
+    "reasoning": 0
+   },
+   "out_bytes": 437,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1092,
+    "out": 205,
+    "reasoning": 0
+   },
+   "out_bytes": 488,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/swap_ends",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def swap_ends(xs: list[int]) -> None:\n    \"\"\"Swap the first and last elements of xs in place.\"\"\"\n    if len(xs) >= 2:\n        xs[0], xs[-1] = xs[-1], xs[0]\n\n\ndef test_swap_ends() -> None:\n    empty: list[int] = []\n    swap_ends(empty)\n    assert empty == []\n\n    single = [42]\n    swap_ends(single)\n    assert single == [42]\n\n    pair = [1, 2]\n    swap_ends(pair)\n    assert pair == [2, 1]\n\n    many = [10, 20, 30, 40]\n    swap_ends(many)\n    assert many == [40, 20, 30, 10]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2012,
+   "out": 6354,
+   "reasoning": 6169,
+   "out_bytes": 747
+  },
+  "body": {
+   "in": 2242,
+   "out": 494,
+   "reasoning": 297,
+   "out_bytes": 797
+  }
+ },
+ "final": "from collections import OrderedDict\n\n\ndef remove_duplicate(string: str) -> str:\n    \"\"\"Remove duplicate words with collections, keeping first-occurrence order.\"\"\"\n    return \" \".join(OrderedDict.fromkeys(string.split()))\n\n\ndef test_remove_duplicate() -> None:\n    assert (\n        remove_duplicate(\"Python is great and Java is also great\")\n        == \"Python is great and Java also\"\n    )\n    assert remove_duplicate(\"Geeks for Geeks\") == \"Geeks for\"\n    assert remove_duplicate(\"b a b c a\") == \"b a c\"\n    assert remove_duplicate(\"hello\") == \"hello\"\n    assert remove_duplicate(\"hello hello hello\") == \"hello\"\n    assert remove_duplicate(\"\") == \"\"\n    assert remove_duplicate(\"Hello hello Hello\") == \"Hello hello\"\n    assert OrderedDict.fromkeys([\"a\"]) == OrderedDict([(\"a\", None)])\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2012,
+    "out": 6354,
+    "reasoning": 6169
+   },
+   "out_bytes": 747,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2242,
+    "out": 494,
+    "reasoning": 297
+   },
+   "out_bytes": 797,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/674",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "from collections import OrderedDict\n\n\ndef remove_duplicate(string: str) -> str:\n    \"\"\"Remove duplicate words with collections, keeping first-occurrence order.\"\"\"\n    return \" \".join(OrderedDict.fromkeys(string.split()))\n\n\ndef test_remove_duplicate() -> None:\n    assert (\n        remove_duplicate(\"Python is great and Java is also great\")\n        == \"Python is great and Java also\"\n    )\n    assert remove_duplicate(\"Geeks for Geeks\") == \"Geeks for\"\n    assert remove_duplicate(\"b a b c a\") == \"b a c\"\n    assert remove_duplicate(\"hello\") == \"hello\"\n    assert remove_duplicate(\"hello hello hello\") == \"hello\"\n    assert remove_duplicate(\"\") == \"\"\n    assert remove_duplicate(\"Hello hello Hello\") == \"Hello hello\"\n    assert OrderedDict.fromkeys([\"a\"]) == OrderedDict([(\"a\", None)])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1767,
+   "out": 3410,
+   "reasoning": 3356,
+   "out_bytes": 141
+  },
+  "body": {
+   "in": 1872,
+   "out": 827,
+   "reasoning": 730,
+   "out_bytes": 263
+  }
+ },
+ "final": "count_readable(names: List[str]) -> int uses fs =\n  pre names.len() >= 0\n  post out >= 0\n  ex count_readable([]) == 0\n  var count = 0\n  with fs = fs.sub(\"notes\")\n    for name in names\n      let text = fs.read(name) else continue\n      count += 1\n  count\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1767,
+    "out": 3410,
+    "reasoning": 3356
+   },
+   "out_bytes": 141,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1872,
+    "out": 827,
+    "reasoning": 730
+   },
+   "out_bytes": 263,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_count_readable",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "count_readable(names: List[str]) -> int uses fs =\n  pre names.len() >= 0\n  post out >= 0\n  ex count_readable([]) == 0\n  var count = 0\n  with fs = fs.sub(\"notes\")\n    for name in names\n      let text = fs.read(name) else continue\n      count += 1\n  count\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

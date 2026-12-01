@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2012,
+   "out": 1139,
+   "reasoning": 1030,
+   "out_bytes": 327
+  },
+  "body": {
+   "in": 2166,
+   "out": 370,
+   "reasoning": 253,
+   "out_bytes": 347
+  }
+ },
+ "final": "def count_digit(n: int) -> int:\n    \"\"\"Return how many digits n has, ignoring sign. Zero has one digit.\"\"\"\n    return len(str(abs(n)))\n\n\ndef test_count_digit() -> None:\n    assert count_digit(0) == 1\n    assert count_digit(7) == 1\n    assert count_digit(123) == 3\n    assert count_digit(-45) == 2\n    assert count_digit(10**18) == 19\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2012,
+    "out": 1139,
+    "reasoning": 1030
+   },
+   "out_bytes": 327,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2166,
+    "out": 370,
+    "reasoning": 253
+   },
+   "out_bytes": 347,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/365",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_digit(n: int) -> int:\n    \"\"\"Return how many digits n has, ignoring sign. Zero has one digit.\"\"\"\n    return len(str(abs(n)))\n\n\ndef test_count_digit() -> None:\n    assert count_digit(0) == 1\n    assert count_digit(7) == 1\n    assert count_digit(123) == 3\n    assert count_digit(-45) == 2\n    assert count_digit(10**18) == 19\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

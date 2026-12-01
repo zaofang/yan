@@ -1,0 +1,81 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 943,
+   "out": 720,
+   "reasoning": 194,
+   "out_bytes": 1501
+  },
+  "body": {
+   "in": 4101,
+   "out": 1925,
+   "reasoning": 760,
+   "out_bytes": 3386
+  }
+ },
+ "final": "import time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom unittest.mock import patch\n\nimport pytest\n\n\nclass Bad(Exception):\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check elements of xs in parallel using a thread pool.\n\n    Return the checked elements in order, or raise Bad from the lowest-index\n    failing element regardless of thread completion order.\n    \"\"\"\n    if not xs:\n        return []\n    with ThreadPoolExecutor() as pool:\n        futures = [pool.submit(check, x) for x in xs]\n        return [f.result() for f in futures]\n\n\ndef test_all_even_ok() -> None:\n    assert all_even([]) == []\n    assert all_even([2, 4, 6, 8]) == [2, 4, 6, 8]\n\n\ndef test_all_even_single_bad() -> None:\n    with pytest.raises(Bad) as exc_info:\n        all_even([2, 5, 8])\n    assert exc_info.value.n == 5\n\n\ndef test_all_even_lowest_index_bad_wins() -> None:\n    orig_check = check\n\n    def slow_first_bad(x: int) -> int:\n        if x == 3:\n            time.sleep(0.05)\n        return orig_check(x)\n\n    with patch(f\"{__name__}.check\", side_effect=slow_first_bad):\n        with pytest.raises(Bad) as exc_info:\n            all_even([2, 3, 5, 8])\n    assert exc_info.value.n == 3\n\n\ndef test_all_even_runs_in_parallel() -> None:\n    orig_check = check\n\n    def slow_check(x: int) -> int:\n        time.sleep(0.05)\n        return orig_check(x)\n\n    start = time.monotonic()\n    with patch(f\"{__name__}.check\", side_effect=slow_check):\n        res = all_even([2, 4, 6, 8])\n    elapsed = time.monotonic() - start\n    assert res == [2, 4, 6, 8]\n    assert elapsed < 0.15\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 943,
+    "out": 720,
+    "reasoning": 194
+   },
+   "out_bytes": 1501,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1512,
+    "out": 1291,
+    "reasoning": 718
+   },
+   "out_bytes": 1664,
+   "ok": false,
+   "report": "             ^^^^^^^^^^^^^^^^^^\n/root/.local/share/uv/python/cpython-3.14.6-linux-x86_64-gnu/lib/python3.14/concurrent/futures/thread.py:73: in run\n    return fn(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^\n/root/.local/share/uv/python/cpython-3.14.6-linux-x86_64-gnu/lib/python3.14/unittest/mock.py:1176: in __call__\n    return self._mock_call(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n/root/.local/share/uv/python/cpython-3.14.6-linux-x86_64-gnu/lib/python3.14/unittest/mock.py:1180: in _mock_call\n    return self._execute_mock_call(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n/root/.local/share/uv/python/cpython-3.14.6-linux-x86_64-gnu/lib/python3.14/unittest/mock.py:1247: in _execute_mock_call\n    result = effect(*args, **kwargs)\n             ^^^^^^^^^^^^^^^^^^^^^^^\ntest_task.py:47: in slow_first_bad\n    return check(x)\n           ^^^^^^^^\n/root/.local/share/uv/python/cpython-3.14.6-linux-x86_64-gnu/lib/python3.14/unittest/mock.py:1176: in __call__\n    return self._mock_call(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   RecursionError: maximum recursion depth exceeded\n!!! Recursion detected (same locals & position)\n=========================== short test summary info ============================\nFAILED test_task.py::test_all_even_lowest_index_bad_wins - RecursionError: ma...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 2 passed in 12.89s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2589,
+    "out": 634,
+    "reasoning": 42
+   },
+   "out_bytes": 1722,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_first_failure",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "import time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom unittest.mock import patch\n\nimport pytest\n\n\nclass Bad(Exception):\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check elements of xs in parallel using a thread pool.\n\n    Return the checked elements in order, or raise Bad from the lowest-index\n    failing element regardless of thread completion order.\n    \"\"\"\n    if not xs:\n        return []\n    with ThreadPoolExecutor() as pool:\n        futures = [pool.submit(check, x) for x in xs]\n        return [f.result() for f in futures]\n\n\ndef test_all_even_ok() -> None:\n    assert all_even([]) == []\n    assert all_even([2, 4, 6, 8]) == [2, 4, 6, 8]\n\n\ndef test_all_even_single_bad() -> None:\n    with pytest.raises(Bad) as exc_info:\n        all_even([2, 5, 8])\n    assert exc_info.value.n == 5\n\n\ndef test_all_even_lowest_index_bad_wins() -> None:\n    def slow_first_bad(x: int) -> int:\n        if x == 3:\n            time.sleep(0.05)\n        return check(x)\n\n    with patch(f\"{__name__}.check\", side_effect=slow_first_bad):\n        with pytest.raises(Bad) as exc_info:\n            all_even([2, 3, 5, 8])\n    assert exc_info.value.n == 3\n\n\ndef test_all_even_runs_in_parallel() -> None:\n    def slow_check(x: int) -> int:\n        time.sleep(0.05)\n        return check(x)\n\n    start = time.monotonic()\n    with patch(f\"{__name__}.check\", side_effect=slow_check):\n        res = all_even([2, 4, 6, 8])\n    elapsed = time.monotonic() - start\n    assert res == [2, 4, 6, 8]\n    assert elapsed < 0.15\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 0,
+  "total": 1,
+  "ok": false,
+  "error": "..FF.                                                                    [100%]\n=================================== FAILURES ===================================\nE   RecursionError: maximum recursion depth exceeded\n!!! Recursion detected (same locals & position)\n/root/.local/share/uv/python/cpython-3"
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

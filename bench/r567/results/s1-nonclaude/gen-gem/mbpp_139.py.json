@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 859,
+   "out": 1388,
+   "reasoning": 1216,
+   "out_bytes": 467
+  },
+  "body": {
+   "in": 1074,
+   "out": 716,
+   "reasoning": 536,
+   "out_bytes": 486
+  }
+ },
+ "final": "import math\n\n\ndef circle_circumference(r: int) -> float:\n    \"\"\"Return the circumference of a circle with radius r.\"\"\"\n    return 2 * math.pi * r\n\n\ndef test_circle_circumference() -> None:\n    assert circle_circumference(0) == 0.0\n    assert math.isclose(circle_circumference(10), 2 * math.pi * 10, rel_tol=1e-3)\n    assert math.isclose(circle_circumference(5), 2 * math.pi * 5, rel_tol=1e-3)\n    assert math.isclose(circle_circumference(4), 2 * math.pi * 4, rel_tol=1e-3)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 859,
+    "out": 1388,
+    "reasoning": 1216
+   },
+   "out_bytes": 467,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1074,
+    "out": 716,
+    "reasoning": 536
+   },
+   "out_bytes": 486,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/139",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\n\ndef circle_circumference(r: int) -> float:\n    \"\"\"Return the circumference of a circle with radius r.\"\"\"\n    return 2 * math.pi * r\n\n\ndef test_circle_circumference() -> None:\n    assert circle_circumference(0) == 0.0\n    assert math.isclose(circle_circumference(10), 2 * math.pi * 10, rel_tol=1e-3)\n    assert math.isclose(circle_circumference(5), 2 * math.pi * 5, rel_tol=1e-3)\n    assert math.isclose(circle_circumference(4), 2 * math.pi * 4, rel_tol=1e-3)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

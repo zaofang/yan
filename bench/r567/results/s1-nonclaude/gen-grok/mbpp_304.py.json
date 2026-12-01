@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2031,
+   "out": 6532,
+   "reasoning": 5912,
+   "out_bytes": 1480
+  },
+  "body": {
+   "in": 2696,
+   "out": 4709,
+   "reasoning": 4018,
+   "out_bytes": 1705
+  }
+ },
+ "final": "def find_element(arr: list[int], ranges: list[list[int]], rotations: int, index: int) -> int:\n    \"\"\"Element at index after right-rotating each of the first rotations ranges once.\n\n    Each range is an inclusive [left, right]. Ranges past rotations are ignored.\n    \"\"\"\n    for i in range(min(rotations, len(ranges)) - 1, -1, -1):\n        left = ranges[i][0]\n        right = ranges[i][1]\n        if left <= index <= right:\n            index = right if index == left else index - 1\n    return arr[index]\n\n\ndef test_find_element_classic() -> None:\n    arr = [1, 2, 3, 4, 5]\n    ranges = [[0, 2], [0, 3]]\n    assert find_element(arr, ranges, 2, 1) == 3\n    assert find_element(arr, ranges, 2, 0) == 4\n    assert find_element(arr, ranges, 2, 2) == 1\n    assert find_element(arr, ranges, 2, 4) == 5\n    assert find_element(arr, ranges, 1, 1) == 1\n    assert find_element(arr, ranges, 1, 0) == 3\n    assert find_element(arr, ranges, 0, 2) == 3\n\n\ndef test_find_element_ignores_unused_ranges() -> None:\n    arr = [1, 2, 3]\n    ranges = [[0, 1], [0, 2]]\n    assert find_element(arr, ranges, 1, 0) == 2\n    assert find_element(arr, ranges, 1, 1) == 1\n    assert find_element(arr, ranges, 2, 0) == 3\n    assert find_element(arr, ranges, 2, 2) == 1\n\n\ndef test_find_element_disjoint_and_noop_ranges() -> None:\n    assert find_element([10, 20, 30, 40], [[0, 1], [2, 3]], 2, 0) == 20\n    assert find_element([10, 20, 30, 40], [[0, 1], [2, 3]], 2, 3) == 30\n    assert find_element([10, 20, 30, 40], [[0, 1], [2, 3]], 1, 2) == 30\n    assert find_element([7], [[0, 0]], 1, 0) == 7\n    assert find_element([5, 6, 7, 8, 9], [[1, 4], [0, 2]], 2, 2) == 9\n    assert find_element([1, 2, 3, 4], [[0, 3]], 1, 0) == 4\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2031,
+    "out": 6532,
+    "reasoning": 5912
+   },
+   "out_bytes": 1480,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2696,
+    "out": 4709,
+    "reasoning": 4018
+   },
+   "out_bytes": 1705,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/304",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_element(arr: list[int], ranges: list[list[int]], rotations: int, index: int) -> int:\n    \"\"\"Element at index after right-rotating each of the first rotations ranges once.\n\n    Each range is an inclusive [left, right]. Ranges past rotations are ignored.\n    \"\"\"\n    for i in range(min(rotations, len(ranges)) - 1, -1, -1):\n        left = ranges[i][0]\n        right = ranges[i][1]\n        if left <= index <= right:\n            index = right if index == left else index - 1\n    return arr[index]\n\n\ndef test_find_element_classic() -> None:\n    arr = [1, 2, 3, 4, 5]\n    ranges = [[0, 2], [0, 3]]\n    assert find_element(arr, ranges, 2, 1) == 3\n    assert find_element(arr, ranges, 2, 0) == 4\n    assert find_element(arr, ranges, 2, 2) == 1\n    assert find_element(arr, ranges, 2, 4) == 5\n    assert find_element(arr, ranges, 1, 1) == 1\n    assert find_element(arr, ranges, 1, 0) == 3\n    assert find_element(arr, ranges, 0, 2) == 3\n\n\ndef test_find_element_ignores_unused_ranges() -> None:\n    arr = [1, 2, 3]\n    ranges = [[0, 1], [0, 2]]\n    assert find_element(arr, ranges, 1, 0) == 2\n    assert find_element(arr, ranges, 1, 1) == 1\n    assert find_element(arr, ranges, 2, 0) == 3\n    assert find_element(arr, ranges, 2, 2) == 1\n\n\ndef test_find_element_disjoint_and_noop_ranges() -> None:\n    assert find_element([10, 20, 30, 40], [[0, 1], [2, 3]], 2, 0) == 20\n    assert find_element([10, 20, 30, 40], [[0, 1], [2, 3]], 2, 3) == 30\n    assert find_element([10, 20, 30, 40], [[0, 1], [2, 3]], 1, 2) == 30\n    assert find_element([7], [[0, 0]], 1, 0) == 7\n    assert find_element([5, 6, 7, 8, 9], [[1, 4], [0, 2]], 2, 2) == 9\n    assert find_element([1, 2, 3, 4], [[0, 3]], 1, 0) == 4\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

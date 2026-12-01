@@ -1,0 +1,109 @@
+{
+ "final": "def round_up(a: float, digits: int) -> float:\n    \"\"\"Round a up (towards positive infinity) to the given number of decimal digits.\"\"\"\n    post out >= a\n    ex round_up(123.01247, 0) == 124.0\n    ex round_up(1.2, 0) == 2.0\n    if digits >= 0:\n        p = 1.0\n        i = 0\n        while i < digits:\n            p = p * 10.0\n            i += 1\n        x = a * p\n        f = x\n        if x > -4503599627370496.0 and x < 4503599627370496.0:\n            f = int(x) / 1\n            if f < x:\n                f = f + 1.0\n        res = f / p\n        if res < a:\n            res = (f + 1.0) / p\n            if res < a:\n                return a\n        return res\n    else:\n        p = 1.0\n        i = 0\n        while i > digits:\n            p = p * 10.0\n            i -= 1\n        x = a / p\n        f = x\n        if x > -4503599627370496.0 and x < 4503599627370496.0:\n            f = int(x) / 1\n            if f < x:\n                f = f + 1.0\n        res = f * p\n        if res < a:\n            res = (f + 1.0) * p\n            if res < a:\n                return a\n        return res\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2021,
+    "out": 544,
+    "reasoning": 444
+   },
+   "out_bytes": 240
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: round_up. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 0,
+   "tools": [],
+   "usage": {
+    "in": 2192,
+    "out": 16000,
+    "reasoning": 15997
+   },
+   "out_bytes": 0
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2252,
+    "out": 7258,
+    "reasoning": 6813
+   },
+   "out_bytes": 1086
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/830",
+ "tokens": {
+  "body": {
+   "in": 4444,
+   "out": 23258,
+   "reasoning": 22810,
+   "out_bytes": 1086
+  },
+  "spec": {
+   "in": 2021,
+   "out": 544,
+   "reasoning": 444,
+   "out_bytes": 240
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E200 ./task.yag:5:12 test_hidden_0: `round_up` cannot find function `round_up`\nE200 ./task.yag:9:12 test_hidden_1: `round_up` cannot find function `round_up`\nE200 ./task.yag:13:12 test_hidden_2: `round_up` cannot find function `round_up`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

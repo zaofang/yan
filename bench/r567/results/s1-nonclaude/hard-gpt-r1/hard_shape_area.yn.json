@@ -1,0 +1,85 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 3496,
+   "out": 747,
+   "reasoning": 316,
+   "out_bytes": 1114
+  },
+  "body": {
+   "in": 2117,
+   "out": 245,
+   "reasoning": 34,
+   "out_bytes": 484
+  }
+ },
+ "final": "type Shape = Rect(w: int, h: int) | Square(side: int) | Tri(b: int, h: int)\n\n-- Dimensions must be nonnegative, and the rounded area must fit in int.\narea(s: Shape) -> int =\n  post out >= 0\n  ex area(Rect(w: 3, h: 4)) == 12\n  ex area(Square(side: 5)) == 25\n  ex area(Tri(b: 4, h: 3)) == 6\n  ex area(Tri(b: 3, h: 5)) == 7\n  ex area(Tri(b: 0, h: 5)) == 0\n  match s\n    Rect(w:, h:) -> w * h\n    Square(side:) -> side * side\n    Tri(b:, h:) -> (b // 2) * h + (b % 2) * (h // 2)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1590,
+    "out": 424,
+    "reasoning": 154
+   },
+   "out_bytes": 738,
+   "ok": false,
+   "report": "E100 task.yn:4:7 `pre match s` unexpected token; expected an expression",
+   "codes": [
+    "E100"
+   ]
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1906,
+    "out": 323,
+    "reasoning": 162
+   },
+   "out_bytes": 376,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2117,
+    "out": 245,
+    "reasoning": 34
+   },
+   "out_bytes": 484,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/shape_area",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "sums",
+ "first_draft": "type Shape = Rect(w: int, h: int) | Square(side: int) | Tri(b: int, h: int)\n\n-- Dimensions must be nonnegative, and the rounded area must fit in int.\narea(s: Shape) -> int =\n  post out >= 0\n  ex area(Rect(w: 3, h: 4)) == 12\n  ex area(Square(side: 5)) == 25\n  ex area(Tri(b: 4, h: 3)) == 6\n  ex area(Tri(b: 3, h: 5)) == 7\n  ex area(Tri(b: 0, h: 5)) == 0\n  match s\n    Rect(w:, h:) -> w * h\n    Square(side:) -> side * side\n    Tri(b:, h:) -> (b // 2) * h + (b % 2) * (h // 2)\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,72 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2823,
+   "out": 21579,
+   "reasoning": 21472,
+   "out_bytes": 244
+  },
+  "body": {
+   "in": 2983,
+   "out": 4497,
+   "reasoning": 4309,
+   "out_bytes": 436
+  }
+ },
+ "final": "swap_ends(var xs: List[int]) -> List[int] =\n  pre xs.len() >= 0\n  post out.len() == xs.len()\n  ex swap_ends(&[1, 2, 3]) == [3, 2, 1]\n  ex swap_ends(&[1, 2]) == [2, 1]\n  ex swap_ends(&[1]) == [1]\n  ex swap_ends(&[]) == []\n  let n = xs.len()\n  if n >= 2\n    let first = xs[0]\n    let last = xs[n - 1]\n    var i = 0\n    for var x in xs\n      if i == 0\n        x = last\n      if i == n - 1\n        x = first\n      i += 1\n  copy xs\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2823,
+    "out": 21579,
+    "reasoning": 21472
+   },
+   "out_bytes": 244,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2983,
+    "out": 4497,
+    "reasoning": 4309
+   },
+   "out_bytes": 436,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/swap_ends",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "swap_ends(var xs: List[int]) -> List[int] =\n  pre xs.len() >= 0\n  post out.len() == xs.len()\n  ex swap_ends(&[1, 2, 3]) == [3, 2, 1]\n  ex swap_ends(&[1, 2]) == [2, 1]\n  ex swap_ends(&[1]) == [1]\n  ex swap_ends(&[]) == []\n  let n = xs.len()\n  if n >= 2\n    let first = xs[0]\n    let last = xs[n - 1]\n    var i = 0\n    for var x in xs\n      if i == 0\n        x = last\n      if i == n - 1\n        x = first\n      i += 1\n  copy xs\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E312 ./task.yn:23:3 test_hidden_0: `swap_ends(&v)` a result of type `List[int]` is discarded\nE312 ./task.yn:28:3 test_hidden_1: `swap_ends(&v)` a result of type `List[int]` is discarded\nE312 ./task.yn:33:3 test_hidden_2: `swap_ends(&v)` a result of type `List[int]` is discarded\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E312 ./task.yn:23:3 test_hidden_0: `swap_ends(&v)` a result of type `List[int]` is discarded\nE312 ./task.yn:28:3 test_hidden_1: `swap_ends(&v)` a result of type `List[int]` is discarded\nE312 ./task.yn:33:3 test_hidden_2: `swap_ends(&v)` a result of type `List[int]` is discarded\n0 of 0 tests passed"
+ }
+}

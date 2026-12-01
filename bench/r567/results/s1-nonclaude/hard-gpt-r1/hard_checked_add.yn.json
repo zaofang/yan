@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1574,
+   "out": 240,
+   "reasoning": 76,
+   "out_bytes": 433
+  },
+  "body": {
+   "in": 1788,
+   "out": 220,
+   "reasoning": 0,
+   "out_bytes": 562
+  }
+ },
+ "final": "checked_add(a: int, b: int) -> int? =\n  post (out == None) == (bigint(a) + bigint(b) < bigint(-9223372036854775807 - 1) or bigint(a) + bigint(b) > bigint(9223372036854775807))\n  post out == None or bigint(out else 0) == bigint(a) + bigint(b)\n  ex checked_add(9223372036854775806, 1) == 9223372036854775807\n  ex checked_add(9223372036854775807, 1) == None\n  ex checked_add(-9223372036854775807 - 1, -1) == None\n  if b > 0\n    if a > 9223372036854775807 - b\n      return None\n  if b < 0\n    if a < (-9223372036854775807 - 1) - b\n      return None\n  a + b\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1574,
+    "out": 240,
+    "reasoning": 76
+   },
+   "out_bytes": 433,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1788,
+    "out": 220,
+    "reasoning": 0
+   },
+   "out_bytes": 562,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/checked_add",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": "checked_add(a: int, b: int) -> int? =\n  post (out == None) == (bigint(a) + bigint(b) < bigint(-9223372036854775807 - 1) or bigint(a) + bigint(b) > bigint(9223372036854775807))\n  post out == None or bigint(out else 0) == bigint(a) + bigint(b)\n  ex checked_add(9223372036854775806, 1) == 9223372036854775807\n  ex checked_add(9223372036854775807, 1) == None\n  ex checked_add(-9223372036854775807 - 1, -1) == None\n  if b > 0\n    if a > 9223372036854775807 - b\n      return None\n  if b < 0\n    if a < (-9223372036854775807 - 1) - b\n      return None\n  a + b\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

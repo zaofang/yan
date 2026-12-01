@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2017,
+   "out": 519,
+   "reasoning": 368,
+   "out_bytes": 393
+  },
+  "body": {
+   "in": 2213,
+   "out": 407,
+   "reasoning": 241,
+   "out_bytes": 433
+  }
+ },
+ "final": "def cube_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return the cube of each element of nums, computed with a lambda.\"\"\"\n    return list(map(lambda n: n * n * n, nums))\n\n\ndef test_cube_nums() -> None:\n    assert cube_nums([]) == []\n    assert cube_nums([0]) == [0]\n    assert cube_nums([1, 2, 3]) == [1, 8, 27]\n    assert cube_nums([-2, -1, 4]) == [-8, -1, 64]\n    assert cube_nums([5, -3, 0, 10]) == [125, -27, 0, 1000]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2017,
+    "out": 519,
+    "reasoning": 368
+   },
+   "out_bytes": 393,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2213,
+    "out": 407,
+    "reasoning": 241
+   },
+   "out_bytes": 433,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/447",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def cube_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return the cube of each element of nums, computed with a lambda.\"\"\"\n    return list(map(lambda n: n * n * n, nums))\n\n\ndef test_cube_nums() -> None:\n    assert cube_nums([]) == []\n    assert cube_nums([0]) == [0]\n    assert cube_nums([1, 2, 3]) == [1, 8, 27]\n    assert cube_nums([-2, -1, 4]) == [-8, -1, 64]\n    assert cube_nums([5, -3, 0, 10]) == [125, -27, 0, 1000]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

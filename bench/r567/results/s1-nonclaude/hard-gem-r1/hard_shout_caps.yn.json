@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1661,
+   "out": 1488,
+   "reasoning": 1443,
+   "out_bytes": 100
+  },
+  "body": {
+   "in": 1757,
+   "out": 58,
+   "reasoning": 0,
+   "out_bytes": 124
+  }
+ },
+ "final": "shout(xs: List[str]) uses io =\n  pre xs.len() >= 0\n  ex \"hi\".upper() == \"HI\"\n  for s in xs\n    io.print(s.upper())\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1661,
+    "out": 1488,
+    "reasoning": 1443
+   },
+   "out_bytes": 100,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1757,
+    "out": 58,
+    "reasoning": 0
+   },
+   "out_bytes": 124,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/shout_caps",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "capabilities",
+ "first_draft": "shout(xs: List[str]) uses io =\n  pre xs.len() >= 0\n  ex \"hi\".upper() == \"HI\"\n  for s in xs\n    io.print(s.upper())\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

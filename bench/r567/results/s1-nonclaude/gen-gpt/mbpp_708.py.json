@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 730,
+   "out": 119,
+   "reasoning": 0,
+   "out_bytes": 442
+  },
+  "body": {
+   "in": 892,
+   "out": 122,
+   "reasoning": 0,
+   "out_bytes": 458
+  }
+ },
+ "final": "def convert(string: str) -> list[str]:\n    \"\"\"Return one list element per character, preserving order and whitespace.\"\"\"\n    return list(string)\n\n\ndef test_convert_empty() -> None:\n    assert convert(\"\") == []\n\n\ndef test_convert_preserves_repeated_characters() -> None:\n    assert convert(\"book\") == [\"b\", \"o\", \"o\", \"k\"]\n\n\ndef test_convert_preserves_whitespace_and_unicode() -> None:\n    assert convert(\"\u00e9 \ud83d\udc0d\\n\") == [\"\u00e9\", \" \", \"\ud83d\udc0d\", \"\\n\"]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 730,
+    "out": 119,
+    "reasoning": 0
+   },
+   "out_bytes": 442,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 892,
+    "out": 122,
+    "reasoning": 0
+   },
+   "out_bytes": 458,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/708",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def convert(string: str) -> list[str]:\n    \"\"\"Return one list element per character, preserving order and whitespace.\"\"\"\n    return list(string)\n\n\ndef test_convert_empty() -> None:\n    assert convert(\"\") == []\n\n\ndef test_convert_preserves_repeated_characters() -> None:\n    assert convert(\"book\") == [\"b\", \"o\", \"o\", \"k\"]\n\n\ndef test_convert_preserves_whitespace_and_unicode() -> None:\n    assert convert(\"\u00e9 \ud83d\udc0d\\n\") == [\"\u00e9\", \" \", \"\ud83d\udc0d\", \"\\n\"]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

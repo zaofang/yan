@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1682,
+   "out": 310,
+   "reasoning": 25,
+   "out_bytes": 940
+  },
+  "body": {
+   "in": 1125,
+   "out": 144,
+   "reasoning": 0,
+   "out_bytes": 471
+  }
+ },
+ "final": "def find_angle(a: int, b: int) -> int:\n    \"\"\"Return the third angle in degrees, given two angles of a valid triangle.\"\"\"\n    return 180 - a - b\n\n\ndef test_find_angle_equilateral() -> None:\n    assert find_angle(60, 60) == 60\n\n\ndef test_find_angle_right() -> None:\n    assert find_angle(35, 55) == 90\n\n\ndef test_find_angle_obtuse() -> None:\n    assert find_angle(20, 30) == 130\n\n\ndef test_find_angle_one_degree() -> None:\n    assert find_angle(100, 79) == 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 737,
+    "out": 173,
+    "reasoning": 25
+   },
+   "out_bytes": 484,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 945,
+    "out": 137,
+    "reasoning": 0
+   },
+   "out_bytes": 456,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1125,
+    "out": 144,
+    "reasoning": 0
+   },
+   "out_bytes": 471,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/356",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_angle(a: int, b: int) -> int:\n    \"\"\"Return the third angle in degrees, given two angles of a valid triangle.\"\"\"\n    return 180 - a - b\n\n\ndef test_find_angle_equilateral() -> None:\n    assert find_angle(60, 60) == 60\n\n\ndef test_find_angle_right() -> None:\n    assert find_angle(35, 55) == 90\n\n\ndef test_find_angle_obtuse() -> None:\n    assert find_angle(20, 30) == 130\n\n\ndef test_find_angle_one_degree() -> None:\n    assert find_angle(100, 79) == 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

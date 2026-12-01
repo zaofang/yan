@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 864,
+   "out": 1615,
+   "reasoning": 1476,
+   "out_bytes": 390
+  },
+  "body": {
+   "in": 1046,
+   "out": 871,
+   "reasoning": 680,
+   "out_bytes": 522
+  }
+ },
+ "final": "import math\n\n\ndef count_divisors(n: int) -> str:\n    \"\"\"Return 'Even' if the number of positive divisors of n is even, else 'Odd'.\"\"\"\n    if n < 0:\n        n = -n\n    if n == 0:\n        return \"Even\"\n    root = math.isqrt(n)\n    return \"Odd\" if root * root == n else \"Even\"\n\n\ndef test_count_divisors() -> None:\n    assert count_divisors(1) == \"Odd\"\n    assert count_divisors(10) == \"Even\"\n    assert count_divisors(100) == \"Odd\"\n    assert count_divisors(125) == \"Even\"\n    assert count_divisors(16) == \"Odd\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 864,
+    "out": 1615,
+    "reasoning": 1476
+   },
+   "out_bytes": 390,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1046,
+    "out": 871,
+    "reasoning": 680
+   },
+   "out_bytes": 522,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/781",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\n\ndef count_divisors(n: int) -> str:\n    \"\"\"Return 'Even' if the number of positive divisors of n is even, else 'Odd'.\"\"\"\n    if n < 0:\n        n = -n\n    if n == 0:\n        return \"Even\"\n    root = math.isqrt(n)\n    return \"Odd\" if root * root == n else \"Even\"\n\n\ndef test_count_divisors() -> None:\n    assert count_divisors(1) == \"Odd\"\n    assert count_divisors(10) == \"Even\"\n    assert count_divisors(100) == \"Odd\"\n    assert count_divisors(125) == \"Even\"\n    assert count_divisors(16) == \"Odd\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

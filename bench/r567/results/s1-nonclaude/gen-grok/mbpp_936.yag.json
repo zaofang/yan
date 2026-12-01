@@ -1,0 +1,126 @@
+{
+ "final": "def re_arrange_tuples(test_list: list[tuple[int, int]], ord_list: list[int]) -> list[\n    tuple[int, int]\n]:\n    \"\"\"Re-arrange tuples so each pair's first value follows ord_list.\"\"\"\n    pre all([t[0] in ord_list for t in test_list])\n    post out == sorted(test_list, key=lambda t: ord_list.index(t[0]) else -1)\n    ex re_arrange_tuples(\n        [(4, 3), (1, 9), (2, 10), (3, 2)],\n        [2, 1, 4, 3],\n    ) == [(2, 10), (1, 9), (4, 3), (3, 2)]\n    return sorted(test_list, key=lambda t: ord_list.index(t[0]) else -1)\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 N18 /tmp/tmpzf_0_w37/work/task.yag:3:13 `all(t[0] in ord_list for t in test_list)` generator argument normalized to a list comprehension\n#2 E221 /tmp/tmpzf_0_w37/work/task.yag:4:39 re_arrange_tuples: `lambda` `int | None` does not implement `Ord`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18",
+      "E221"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3170,
+    "out": 3369,
+    "reasoning": 3193
+   },
+   "out_bytes": 424
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3470,
+    "out": 1669,
+    "reasoning": 1489
+   },
+   "out_bytes": 434
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3723,
+    "out": 1696,
+    "reasoning": 1493
+   },
+   "out_bytes": 499
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/936",
+ "tokens": {
+  "body": {
+   "in": 3723,
+   "out": 1696,
+   "reasoning": 1493,
+   "out_bytes": 499
+  },
+  "spec": {
+   "in": 6640,
+   "out": 5038,
+   "reasoning": 4682,
+   "out_bytes": 858
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E221",
+    "N18"
+   ],
+   "report": "#1 N18 /tmp/tmpzf_0_w37/work/task.yag:3:13 `all(t[0] in ord_list for t in test_list)` generator argument normalized to a list comprehension\n#2 E221 /tmp/tmpzf_0_w37/work/task.yag:4:39 re_arrange_tuples: `lambda` `int | None` does not implement `Ord`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def re_arrange_tuples(test_list: list[tuple[int, int]], ord_list: list[int]) -> list[tuple[int, int]]:\n    \"\"\"Re-arrange tuples so each pair's first value follows ord_list.\"\"\"\n    pre all([t[0] in ord_list for t in test_list])\n    post out == sorted(test_list, key=lambda t: ord_list.index(t[0]) else -1)\n    ex re_arrange_tuples([(4, 3), (1, 9), (2, 10), (3, 2)], [2, 1, 4, 3]) == [(2, 10), (1, 9), (4, 3), (3, 2)]\n    return sorted(test_list, key=lambda t: ord_list.index(t[0]) else -1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

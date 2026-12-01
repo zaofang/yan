@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2824,
+   "out": 4316,
+   "reasoning": 4227,
+   "out_bytes": 214
+  },
+  "body": {
+   "in": 2966,
+   "out": 575,
+   "reasoning": 471,
+   "out_bytes": 246
+  }
+ },
+ "final": "square(x: int) -> int = x * x\n\nsquares(xs: List[int]) -> List[int] =\n  post out.len() == xs.len()\n  ex squares([]) == []\n  ex squares([1, 2, 3]) == [1, 4, 9]\n  ex squares([-4, 0]) == [16, 0]\n  let ys = par for x in xs\n    square(x)\n  ys\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2824,
+    "out": 4316,
+    "reasoning": 4227
+   },
+   "out_bytes": 214,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2966,
+    "out": 575,
+    "reasoning": 471
+   },
+   "out_bytes": 246,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/par_squares",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "square(x: int) -> int = x * x\n\nsquares(xs: List[int]) -> List[int] =\n  post out.len() == xs.len()\n  ex squares([]) == []\n  ex squares([1, 2, 3]) == [1, 4, 9]\n  ex squares([-4, 0]) == [16, 0]\n  let ys = par for x in xs\n    square(x)\n  ys\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

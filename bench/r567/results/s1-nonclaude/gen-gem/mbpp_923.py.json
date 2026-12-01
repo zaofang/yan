@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 882,
+   "out": 660,
+   "reasoning": 443,
+   "out_bytes": 514
+  },
+  "body": {
+   "in": 1142,
+   "out": 555,
+   "reasoning": 163,
+   "out_bytes": 922
+  }
+ },
+ "final": "def super_seq(x: str, y: str, m: int, n: int) -> int:\n    \"\"\"Return the length of the shortest common supersequence of x[:m] and y[:n].\"\"\"\n    dp: list[list[int]] = [[0] * (n + 1) for _ in range(m + 1)]\n    for i in range(m + 1):\n        for j in range(n + 1):\n            if i == 0:\n                dp[i][j] = j\n            elif j == 0:\n                dp[i][j] = i\n            elif x[i - 1] == y[j - 1]:\n                dp[i][j] = 1 + dp[i - 1][j - 1]\n            else:\n                dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1])\n    return dp[m][n]\n\n\ndef test_super_seq() -> None:\n    assert super_seq(\"AGGTAB\", \"GXTXAYB\", 6, 7) == 9\n    assert super_seq(\"feek\", \"eke\", 4, 3) == 5\n    assert super_seq(\"PARRT\", \"RTA\", 5, 3) == 6\n    assert super_seq(\"abc\", \"\", 3, 0) == 3\n    assert super_seq(\"\", \"xyz\", 0, 3) == 3\n    assert super_seq(\"\", \"\", 0, 0) == 0\n    assert super_seq(\"abcd\", \"abxy\", 2, 2) == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 882,
+    "out": 660,
+    "reasoning": 443
+   },
+   "out_bytes": 514,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1142,
+    "out": 555,
+    "reasoning": 163
+   },
+   "out_bytes": 922,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/923",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def super_seq(x: str, y: str, m: int, n: int) -> int:\n    \"\"\"Return the length of the shortest common supersequence of x[:m] and y[:n].\"\"\"\n    dp: list[list[int]] = [[0] * (n + 1) for _ in range(m + 1)]\n    for i in range(m + 1):\n        for j in range(n + 1):\n            if i == 0:\n                dp[i][j] = j\n            elif j == 0:\n                dp[i][j] = i\n            elif x[i - 1] == y[j - 1]:\n                dp[i][j] = 1 + dp[i - 1][j - 1]\n            else:\n                dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1])\n    return dp[m][n]\n\n\ndef test_super_seq() -> None:\n    assert super_seq(\"AGGTAB\", \"GXTXAYB\", 6, 7) == 9\n    assert super_seq(\"feek\", \"eke\", 4, 3) == 5\n    assert super_seq(\"PARRT\", \"RTA\", 5, 3) == 6\n    assert super_seq(\"abc\", \"\", 3, 0) == 3\n    assert super_seq(\"\", \"xyz\", 0, 3) == 3\n    assert super_seq(\"\", \"\", 0, 0) == 0\n    assert super_seq(\"abcd\", \"abxy\", 2, 2) == 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

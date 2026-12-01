@@ -1,0 +1,95 @@
+{
+ "final": "def round_up(a: float, digits: int) -> float:\n    \"\"\"Ceiling of a toward +infinity, to digits places after the decimal point.\"\"\"\n    pre digits >= 0\n    post out >= a\n    ex round_up(1.5, 0) == 2.0\n    ex round_up(-1.25, 1) == -1.2\n    ex round_up(0.125, 2) == 0.13\n    ex round_up(2.0, 3) == 2.0\n    scale = 10.0 ** digits\n    scaled = a * scale\n    return math.ceil(scaled) / scale\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3144,
+    "out": 8795,
+    "reasoning": 8664
+   },
+   "out_bytes": 315
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3348,
+    "out": 4634,
+    "reasoning": 4478
+   },
+   "out_bytes": 394
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/830",
+ "tokens": {
+  "body": {
+   "in": 3348,
+   "out": 4634,
+   "reasoning": 4478,
+   "out_bytes": 394
+  },
+  "spec": {
+   "in": 3144,
+   "out": 8795,
+   "reasoning": 8664,
+   "out_bytes": 315
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def round_up(a: float, digits: int) -> float:\n    \"\"\"Ceiling of a toward +infinity, to digits places after the decimal point.\"\"\"\n    pre digits >= 0\n    post out >= a\n    ex round_up(1.5, 0) == 2.0\n    ex round_up(-1.25, 1) == -1.2\n    ex round_up(0.125, 2) == 0.13\n    ex round_up(2.0, 3) == 2.0\n    scale = 10.0 ** digits\n    scaled = a * scale\n    return math.ceil(scaled) / scale\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

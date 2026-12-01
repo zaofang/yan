@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 861,
+   "out": 123,
+   "reasoning": 0,
+   "out_bytes": 318
+  },
+  "body": {
+   "in": 1027,
+   "out": 130,
+   "reasoning": 0,
+   "out_bytes": 340
+  }
+ },
+ "final": "def minimum(a: int, b: int) -> int:\n    \"\"\"Return the minimum of two integers.\"\"\"\n    return a if a <= b else b\n\n\ndef test_minimum() -> None:\n    assert minimum(1, 2) == 1\n    assert minimum(5, 3) == 3\n    assert minimum(-1, -5) == -5\n    assert minimum(-2, 4) == -2\n    assert minimum(7, 7) == 7\n    assert minimum(0, 0) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 861,
+    "out": 123,
+    "reasoning": 0
+   },
+   "out_bytes": 318,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1027,
+    "out": 130,
+    "reasoning": 0
+   },
+   "out_bytes": 340,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/404",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def minimum(a: int, b: int) -> int:\n    \"\"\"Return the minimum of two integers.\"\"\"\n    return a if a <= b else b\n\n\ndef test_minimum() -> None:\n    assert minimum(1, 2) == 1\n    assert minimum(5, 3) == 3\n    assert minimum(-1, -5) == -5\n    assert minimum(-2, 4) == -2\n    assert minimum(7, 7) == 7\n    assert minimum(0, 0) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

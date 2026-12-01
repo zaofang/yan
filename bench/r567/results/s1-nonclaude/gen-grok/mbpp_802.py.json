@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2020,
+   "out": 5299,
+   "reasoning": 4961,
+   "out_bytes": 875
+  },
+  "body": {
+   "in": 2403,
+   "out": 2900,
+   "reasoning": 2485,
+   "out_bytes": 1098
+  }
+ },
+ "final": "def count_rotation(arr: list[int], n: int) -> int:\n    \"\"\"Return how many rotations produced this rotated ascending array.\n\n    ``arr`` has length ``n`` and is a strictly increasing sequence rotated\n    some number of places. The count is the index of the minimum element,\n    or 0 when ``arr`` is already sorted.\n    \"\"\"\n    lo = 0\n    hi = n - 1\n    while lo < hi:\n        if arr[lo] < arr[hi]:\n            return lo\n        mid = (lo + hi) // 2\n        if arr[mid] > arr[hi]:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n\n\ndef test_count_rotation() -> None:\n    assert count_rotation([15, 18, 2, 3, 6, 12], 6) == 2\n    assert count_rotation([7, 9, 11, 12, 5], 5) == 4\n    assert count_rotation([7, 9, 11, 12, 15], 5) == 0\n    assert count_rotation([1], 1) == 0\n    assert count_rotation([2, 1], 2) == 1\n    assert count_rotation([1, 2, 3, 4, 5], 5) == 0\n    assert count_rotation([5, 1, 2, 3, 4], 5) == 1\n    assert count_rotation([2, 3, 4, 5, 1], 5) == 4\n    assert count_rotation([1, -1, 0], 3) == 1\n    assert count_rotation([0, -5, -3, -1], 4) == 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2020,
+    "out": 5299,
+    "reasoning": 4961
+   },
+   "out_bytes": 875,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2403,
+    "out": 2900,
+    "reasoning": 2485
+   },
+   "out_bytes": 1098,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/802",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_rotation(arr: list[int], n: int) -> int:\n    \"\"\"Return how many rotations produced this rotated ascending array.\n\n    ``arr`` has length ``n`` and is a strictly increasing sequence rotated\n    some number of places. The count is the index of the minimum element,\n    or 0 when ``arr`` is already sorted.\n    \"\"\"\n    lo = 0\n    hi = n - 1\n    while lo < hi:\n        if arr[lo] < arr[hi]:\n            return lo\n        mid = (lo + hi) // 2\n        if arr[mid] > arr[hi]:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n\n\ndef test_count_rotation() -> None:\n    assert count_rotation([15, 18, 2, 3, 6, 12], 6) == 2\n    assert count_rotation([7, 9, 11, 12, 5], 5) == 4\n    assert count_rotation([7, 9, 11, 12, 15], 5) == 0\n    assert count_rotation([1], 1) == 0\n    assert count_rotation([2, 1], 2) == 1\n    assert count_rotation([1, 2, 3, 4, 5], 5) == 0\n    assert count_rotation([5, 1, 2, 3, 4], 5) == 1\n    assert count_rotation([2, 3, 4, 5, 1], 5) == 4\n    assert count_rotation([1, -1, 0], 3) == 1\n    assert count_rotation([0, -5, -3, -1], 4) == 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

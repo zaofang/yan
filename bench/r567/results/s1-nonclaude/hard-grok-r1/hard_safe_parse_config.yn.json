@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2852,
+   "out": 2411,
+   "reasoning": 2319,
+   "out_bytes": 246
+  },
+  "body": {
+   "in": 2997,
+   "out": 4464,
+   "reasoning": 4278,
+   "out_bytes": 564
+  }
+ },
+ "final": "config_value(text: str, key: str) -> str =\n  post out.char_count() <= text.char_count()\n  ex config_value(\"name=value\", \"name\") == \"value\"\n  ex config_value(\"a=1\\nb=2\", \"b\") == \"2\"\n  ex config_value(\"a=1\", \"missing\") == \"\"\n  let lines = text.split(\"\\n\")\n  for line in lines\n    let parts = line.split(\"=\")\n    if parts.len() >= 2\n      let name = copy parts[0]\n      if name == key\n        var value = copy parts[1]\n        for i in range(2, parts.len())\n          let piece = copy parts[i]\n          value = \"\\(value)=\\(piece)\"\n        return value\n  \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2852,
+    "out": 2411,
+    "reasoning": 2319
+   },
+   "out_bytes": 246,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2997,
+    "out": 4464,
+    "reasoning": 4278
+   },
+   "out_bytes": 564,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_parse_config",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "config_value(text: str, key: str) -> str =\n  post out.char_count() <= text.char_count()\n  ex config_value(\"name=value\", \"name\") == \"value\"\n  ex config_value(\"a=1\\nb=2\", \"b\") == \"2\"\n  ex config_value(\"a=1\", \"missing\") == \"\"\n  let lines = text.split(\"\\n\")\n  for line in lines\n    let parts = line.split(\"=\")\n    if parts.len() >= 2\n      let name = copy parts[0]\n      if name == key\n        var value = copy parts[1]\n        for i in range(2, parts.len())\n          let piece = copy parts[i]\n          value = \"\\(value)=\\(piece)\"\n        return value\n  \"\"\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

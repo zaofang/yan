@@ -1,0 +1,95 @@
+{
+ "final": "def magic_square_test(my_matrix: list[list[int]]) -> bool:\n    \"\"\"True when my_matrix is a non-empty square and every row, column, and both main diagonals share one sum.\"\"\"\n    pre my_matrix.len() > 0\n    post out == True or out == False\n    ex magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 8]]) == True\n    ex magic_square_test([[7, 12, 1, 14], [2, 13, 8, 11], [16, 3, 10, 5], [9, 6, 15, 4]]) == True\n    ex magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 7]]) == False\n    n = my_matrix.len()\n    for row in my_matrix:\n        if row.len() != n:\n            return False\n    target = 0\n    for x in my_matrix[0]:\n        target += x\n    for row in my_matrix:\n        s = 0\n        for x in row:\n            s += x\n        if s != target:\n            return False\n    for c in range(n):\n        s = 0\n        for r in range(n):\n            s += my_matrix[r][c]\n        if s != target:\n            return False\n    d1 = 0\n    d2 = 0\n    for i in range(n):\n        d1 += my_matrix[i][i]\n        d2 += my_matrix[i][n - 1 - i]\n    if d1 != target:\n        return False\n    if d2 != target:\n        return False\n    return True\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3144,
+    "out": 7815,
+    "reasoning": 7605
+   },
+   "out_bytes": 491
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3427,
+    "out": 2718,
+    "reasoning": 2299
+   },
+   "out_bytes": 1136
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/129",
+ "tokens": {
+  "body": {
+   "in": 3427,
+   "out": 2718,
+   "reasoning": 2299,
+   "out_bytes": 1136
+  },
+  "spec": {
+   "in": 3144,
+   "out": 7815,
+   "reasoning": 7605,
+   "out_bytes": 491
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def magic_square_test(my_matrix: list[list[int]]) -> bool:\n    \"\"\"True when my_matrix is a non-empty square and every row, column, and both main diagonals share one sum.\"\"\"\n    pre my_matrix.len() > 0\n    post out == True or out == False\n    ex magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 8]]) == True\n    ex magic_square_test([[7, 12, 1, 14], [2, 13, 8, 11], [16, 3, 10, 5], [9, 6, 15, 4]]) == True\n    ex magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 7]]) == False\n    n = my_matrix.len()\n    for row in my_matrix:\n        if row.len() != n:\n            return False\n    target = 0\n    for x in my_matrix[0]:\n        target += x\n    for row in my_matrix:\n        s = 0\n        for x in row:\n            s += x\n        if s != target:\n            return False\n    for c in range(n):\n        s = 0\n        for r in range(n):\n            s += my_matrix[r][c]\n        if s != target:\n            return False\n    d1 = 0\n    d2 = 0\n    for i in range(n):\n        d1 += my_matrix[i][i]\n        d2 += my_matrix[i][n - 1 - i]\n    if d1 != target:\n        return False\n    if d2 != target:\n        return False\n    return True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

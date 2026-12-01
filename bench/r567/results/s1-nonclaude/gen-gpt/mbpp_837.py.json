@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1655,
+   "out": 264,
+   "reasoning": 21,
+   "out_bytes": 740
+  },
+  "body": {
+   "in": 1080,
+   "out": 175,
+   "reasoning": 35,
+   "out_bytes": 410
+  }
+ },
+ "final": "def cube_sum(n: int) -> int:\n    \"\"\"Return the sum of the cubes of the first n odd natural numbers.\"\"\"\n    return sum(odd * odd * odd for odd in range(1, 2 * n, 2))\n\n\ndef test_cube_sum_zero_terms() -> None:\n    assert cube_sum(0) == 0\n\n\ndef test_cube_sum_one_term() -> None:\n    assert cube_sum(1) == 1\n\n\ndef test_cube_sum_four_terms() -> None:\n    assert cube_sum(4) == 1**3 + 3**3 + 5**3 + 7**3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 734,
+    "out": 148,
+    "reasoning": 21
+   },
+   "out_bytes": 384,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 921,
+    "out": 116,
+    "reasoning": 0
+   },
+   "out_bytes": 356,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1080,
+    "out": 175,
+    "reasoning": 35
+   },
+   "out_bytes": 410,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/837",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def cube_sum(n: int) -> int:\n    \"\"\"Return the sum of the cubes of the first n odd natural numbers.\"\"\"\n    return sum(odd * odd * odd for odd in range(1, 2 * n, 2))\n\n\ndef test_cube_sum_zero_terms() -> None:\n    assert cube_sum(0) == 0\n\n\ndef test_cube_sum_one_term() -> None:\n    assert cube_sum(1) == 1\n\n\ndef test_cube_sum_four_terms() -> None:\n    assert cube_sum(4) == 1**3 + 3**3 + 5**3 + 7**3\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

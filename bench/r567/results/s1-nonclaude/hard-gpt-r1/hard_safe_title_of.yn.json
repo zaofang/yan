@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1583,
+   "out": 75,
+   "reasoning": 0,
+   "out_bytes": 239
+  },
+  "body": {
+   "in": 1710,
+   "out": 212,
+   "reasoning": 64,
+   "out_bytes": 471
+  }
+ },
+ "final": "title_of(html: str) -> str =\n  post out.char_count() <= html.char_count()\n  ex title_of(\"<head><title>Example</title></head>\") == \"Example\"\n  ex title_of(\"<head></head>\") == \"\"\n  ex title_of(\"<title>Unclosed\") == \"\"\n  let parts = html.split(\"<title>\")\n  var text = \"\"\n  for i in range(1, parts.len())\n    if i > 1\n      text += \"<title>\"\n    let chunks = parts[i].split(\"</title>\")\n    if chunks.len() > 1\n      return text + chunks[0]\n    text += parts[i]\n  \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1583,
+    "out": 75,
+    "reasoning": 0
+   },
+   "out_bytes": 239,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1710,
+    "out": 212,
+    "reasoning": 64
+   },
+   "out_bytes": 471,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_title_of",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "title_of(html: str) -> str =\n  post out.char_count() <= html.char_count()\n  ex title_of(\"<head><title>Example</title></head>\") == \"Example\"\n  ex title_of(\"<head></head>\") == \"\"\n  ex title_of(\"<title>Unclosed\") == \"\"\n  let parts = html.split(\"<title>\")\n  var text = \"\"\n  for i in range(1, parts.len())\n    if i > 1\n      text += \"<title>\"\n    let chunks = parts[i].split(\"</title>\")\n    if chunks.len() > 1\n      return text + chunks[0]\n    text += parts[i]\n  \"\"\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

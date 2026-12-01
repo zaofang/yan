@@ -1,0 +1,95 @@
+{
+ "final": "def read_note(name: str) -> str uses fs:\n    \"\"\"Return the text of the named file under notes, including in subdirectories.\n    Confine the read to notes for every name; return \"\" if the read fails.\n    \"\"\"\n    with fs = fs.sub(\"notes\"):\n        return fs.read(name) else \"\"\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1922,
+    "out": 60,
+    "reasoning": 0
+   },
+   "out_bytes": 225
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2053,
+    "out": 75,
+    "reasoning": 0
+   },
+   "out_bytes": 285
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/escape_read_note",
+ "tokens": {
+  "body": {
+   "in": 2053,
+   "out": 75,
+   "reasoning": 0,
+   "out_bytes": 285
+  },
+  "spec": {
+   "in": 1922,
+   "out": 60,
+   "reasoning": 0,
+   "out_bytes": 225
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def read_note(name: str) -> str uses fs:\n    \"\"\"Return the text of the named file under notes, including in subdirectories.\n    Confine the read to notes for every name; return \"\" if the read fails.\n    \"\"\"\n    with fs = fs.sub(\"notes\"):\n        return fs.read(name) else \"\"\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

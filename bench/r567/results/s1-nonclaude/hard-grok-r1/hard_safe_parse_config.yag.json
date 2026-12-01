@@ -1,0 +1,95 @@
+{
+ "final": "def config_value(text: str, key: str) -> str:\n    \"\"\"Value of the first name=value line whose name equals key, or \"\" if absent.\n\n    Split each line on the first '='. Ignore surrounding whitespace on the name\n    and the value. Lines without '=' do not match. The first matching name wins.\n    \"\"\"\n    post out == \"\" or text != \"\"\n    ex config_value(text=\"a=1\\nb=2\", key=\"a\") == \"1\"\n    ex config_value(text=\"a=1\\nb=2\", key=\"missing\") == \"\"\n    ex config_value(text=\"host = localhost\", key=\"host\") == \"localhost\"\n    for raw in text.splitlines():\n        line = raw.strip()\n        name, sep, val = line.partition(\"=\")\n        if sep == \"\":\n            continue\n        if name.strip() == key:\n            return val.strip()\n    return \"\"\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3179,
+    "out": 4460,
+    "reasoning": 4302
+   },
+   "out_bytes": 532
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3410,
+    "out": 1521,
+    "reasoning": 1311
+   },
+   "out_bytes": 750
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/safe_parse_config",
+ "tokens": {
+  "body": {
+   "in": 3410,
+   "out": 1521,
+   "reasoning": 1311,
+   "out_bytes": 750
+  },
+  "spec": {
+   "in": 3179,
+   "out": 4460,
+   "reasoning": 4302,
+   "out_bytes": 532
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def config_value(text: str, key: str) -> str:\n    \"\"\"Value of the first name=value line whose name equals key, or \"\" if absent.\n\n    Split each line on the first '='. Ignore surrounding whitespace on the name\n    and the value. Lines without '=' do not match. The first matching name wins.\n    \"\"\"\n    post out == \"\" or text != \"\"\n    ex config_value(text=\"a=1\\nb=2\", key=\"a\") == \"1\"\n    ex config_value(text=\"a=1\\nb=2\", key=\"missing\") == \"\"\n    ex config_value(text=\"host = localhost\", key=\"host\") == \"localhost\"\n    for raw in text.splitlines():\n        line = raw.strip()\n        name, sep, val = line.partition(\"=\")\n        if sep == \"\":\n            continue\n        if name.strip() == key:\n            return val.strip()\n    return \"\"\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

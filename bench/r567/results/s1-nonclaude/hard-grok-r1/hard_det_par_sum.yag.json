@@ -1,0 +1,127 @@
+{
+ "final": "def sum_squares(xs: list[int]) -> int:\n    \"\"\"Sum of the square of every element. Squares run in parallel and the sum is the same at every thread count.\"\"\"\n    post out >= 0\n    ex sum_squares([]) == 0\n    ex sum_squares([1, 2, 3]) == 14\n    ex sum_squares([-2, 4]) == 20\n    total = 0\n    for s in par [square(x) for x in xs]:\n        total += s\n    return total\n\ndef square(x: int) -> int:\n    return x * x\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3172,
+    "out": 3259,
+    "reasoning": 3161
+   },
+   "out_bytes": 290
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpuo9hblk6/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmpuo9hblk6/work/task.yag:8:19 sum_squares: `square(x)` cannot find function `square`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E200"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 3343,
+    "out": 1695,
+    "reasoning": 1569
+   },
+   "out_bytes": 374
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3569,
+    "out": 696,
+    "reasoning": 554
+   },
+   "out_bytes": 419
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/det_par_sum",
+ "tokens": {
+  "body": {
+   "in": 6912,
+   "out": 2391,
+   "reasoning": 2123,
+   "out_bytes": 793
+  },
+  "spec": {
+   "in": 3172,
+   "out": 3259,
+   "reasoning": 3161,
+   "out_bytes": 290
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E200",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpuo9hblk6/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmpuo9hblk6/work/task.yag:8:19 sum_squares: `square(x)` cannot find function `square`"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "def sum_squares(xs: list[int]) -> int:\n    \"\"\"Sum of the square of every element. Squares run in parallel and the sum is the same at every thread count.\"\"\"\n    post out >= 0\n    ex sum_squares([]) == 0\n    ex sum_squares([1, 2, 3]) == 14\n    ex sum_squares([-2, 4]) == 20\n    total = 0\n    for s in par [square(x) for x in xs]:\n        total += s\n    return total\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E200 ./task.yag:8:19 sum_squares: `square` cannot find function `square`\n0 of 0 tests passed\nE200 ./task.yag:8:19 sum_squares: `square` cannot find function `square`\n0 of 0 tests passed\nE200 ./task.yag:8:19 sum_squares: `square` cannot find function `square`\n0 of 0 tests passed\nE200 ./task.yag:8:19 "
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

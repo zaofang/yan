@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2017,
+   "out": 1197,
+   "reasoning": 1075,
+   "out_bytes": 403
+  },
+  "body": {
+   "in": 2184,
+   "out": 742,
+   "reasoning": 608,
+   "out_bytes": 429
+  }
+ },
+ "final": "def parity(x: int) -> bool:\n    \"\"\"True when the byte (an int from 0 to 255) has an odd number of set bits.\"\"\"\n    return x.bit_count() % 2 == 1\n\n\ndef test_parity() -> None:\n    assert parity(0) is False\n    assert parity(1) is True\n    assert parity(2) is True\n    assert parity(3) is False\n    assert parity(7) is True\n    assert parity(128) is True\n    assert parity(170) is False\n    assert parity(255) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2017,
+    "out": 1197,
+    "reasoning": 1075
+   },
+   "out_bytes": 403,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2184,
+    "out": 742,
+    "reasoning": 608
+   },
+   "out_bytes": 429,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/bit_parity",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "def parity(x: int) -> bool:\n    \"\"\"True when the byte (an int from 0 to 255) has an odd number of set bits.\"\"\"\n    return x.bit_count() % 2 == 1\n\n\ndef test_parity() -> None:\n    assert parity(0) is False\n    assert parity(1) is True\n    assert parity(2) is True\n    assert parity(3) is False\n    assert parity(7) is True\n    assert parity(128) is True\n    assert parity(170) is False\n    assert parity(255) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

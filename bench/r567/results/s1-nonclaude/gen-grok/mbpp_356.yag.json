@@ -1,0 +1,95 @@
+{
+ "final": "def find_angle(a: int, b: int) -> int:\n    \"\"\"Third angle of a triangle, in degrees, given the other two.\"\"\"\n    pre a > 0 and b > 0 and a + b < 180\n    post out == 180 - a - b\n    post out > 0\n    ex find_angle(60, 60) == 60\n    ex find_angle(30, 90) == 60\n    return 180 - a - b\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3147,
+    "out": 1046,
+    "reasoning": 938
+   },
+   "out_bytes": 276
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3328,
+    "out": 417,
+    "reasoning": 303
+   },
+   "out_bytes": 291
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/356",
+ "tokens": {
+  "body": {
+   "in": 3328,
+   "out": 417,
+   "reasoning": 303,
+   "out_bytes": 291
+  },
+  "spec": {
+   "in": 3147,
+   "out": 1046,
+   "reasoning": 938,
+   "out_bytes": 276
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_angle(a: int, b: int) -> int:\n    \"\"\"Third angle of a triangle, in degrees, given the other two.\"\"\"\n    pre a > 0 and b > 0 and a + b < 180\n    post out == 180 - a - b\n    post out > 0\n    ex find_angle(60, 60) == 60\n    ex find_angle(30, 90) == 60\n    return 180 - a - b\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

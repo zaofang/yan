@@ -1,0 +1,95 @@
+{
+ "final": "def circle_circumference(r: int) -> float:\n    \"\"\"Circumference of a circle with radius r.\"\"\"\n    pre r >= 0\n    post out == 2.0 * 3.141592653589793 * float(r)\n    ex circle_circumference(0) == 0.0\n    ex circle_circumference(1) == 6.283185307179586\n    return 2.0 * 3.141592653589793 * float(r)\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3139,
+    "out": 2955,
+    "reasoning": 2862
+   },
+   "out_bytes": 268
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3305,
+    "out": 528,
+    "reasoning": 418
+   },
+   "out_bytes": 306
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/139",
+ "tokens": {
+  "body": {
+   "in": 3305,
+   "out": 528,
+   "reasoning": 418,
+   "out_bytes": 306
+  },
+  "spec": {
+   "in": 3139,
+   "out": 2955,
+   "reasoning": 2862,
+   "out_bytes": 268
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def circle_circumference(r: int) -> float:\n    \"\"\"Circumference of a circle with radius r.\"\"\"\n    pre r >= 0\n    post out == 2.0 * 3.141592653589793 * float(r)\n    ex circle_circumference(0) == 0.0\n    ex circle_circumference(1) == 6.283185307179586\n    return 2.0 * 3.141592653589793 * float(r)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

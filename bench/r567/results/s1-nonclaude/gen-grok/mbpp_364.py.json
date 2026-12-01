@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2027,
+   "out": 2887,
+   "reasoning": 2502,
+   "out_bytes": 1147
+  },
+  "body": {
+   "in": 2457,
+   "out": 1710,
+   "reasoning": 1216,
+   "out_bytes": 1427
+  }
+ },
+ "final": "def min_flip_to_make_string_alternate(str: str) -> int:\n    \"\"\"Minimum flips so a binary string alternates 0 and 1.\n\n    Either pattern is allowed (starts with 0, or starts with 1). A flip\n    changes one character. Empty and single-character strings need 0.\n    \"\"\"\n    flips_start_0: int = 0\n    flips_start_1: int = 0\n    for i, ch in enumerate(str):\n        if ch != (\"0\" if i % 2 == 0 else \"1\"):\n            flips_start_0 += 1\n        if ch != (\"1\" if i % 2 == 0 else \"0\"):\n            flips_start_1 += 1\n    return min(flips_start_0, flips_start_1)\n\n\ndef test_min_flip_to_make_string_alternate() -> None:\n    assert min_flip_to_make_string_alternate(\"\") == 0\n    assert min_flip_to_make_string_alternate(\"0\") == 0\n    assert min_flip_to_make_string_alternate(\"1\") == 0\n    assert min_flip_to_make_string_alternate(\"01\") == 0\n    assert min_flip_to_make_string_alternate(\"10\") == 0\n    assert min_flip_to_make_string_alternate(\"010101\") == 0\n    assert min_flip_to_make_string_alternate(\"101010\") == 0\n    assert min_flip_to_make_string_alternate(\"00\") == 1\n    assert min_flip_to_make_string_alternate(\"11\") == 1\n    assert min_flip_to_make_string_alternate(\"001\") == 1\n    assert min_flip_to_make_string_alternate(\"1110\") == 1\n    assert min_flip_to_make_string_alternate(\"0001010111\") == 2\n    assert min_flip_to_make_string_alternate(\"1111\") == 2\n    assert min_flip_to_make_string_alternate(\"1100\") == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2027,
+    "out": 2887,
+    "reasoning": 2502
+   },
+   "out_bytes": 1147,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2457,
+    "out": 1710,
+    "reasoning": 1216
+   },
+   "out_bytes": 1427,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/364",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_flip_to_make_string_alternate(str: str) -> int:\n    \"\"\"Minimum flips so a binary string alternates 0 and 1.\n\n    Either pattern is allowed (starts with 0, or starts with 1). A flip\n    changes one character. Empty and single-character strings need 0.\n    \"\"\"\n    flips_start_0: int = 0\n    flips_start_1: int = 0\n    for i, ch in enumerate(str):\n        if ch != (\"0\" if i % 2 == 0 else \"1\"):\n            flips_start_0 += 1\n        if ch != (\"1\" if i % 2 == 0 else \"0\"):\n            flips_start_1 += 1\n    return min(flips_start_0, flips_start_1)\n\n\ndef test_min_flip_to_make_string_alternate() -> None:\n    assert min_flip_to_make_string_alternate(\"\") == 0\n    assert min_flip_to_make_string_alternate(\"0\") == 0\n    assert min_flip_to_make_string_alternate(\"1\") == 0\n    assert min_flip_to_make_string_alternate(\"01\") == 0\n    assert min_flip_to_make_string_alternate(\"10\") == 0\n    assert min_flip_to_make_string_alternate(\"010101\") == 0\n    assert min_flip_to_make_string_alternate(\"101010\") == 0\n    assert min_flip_to_make_string_alternate(\"00\") == 1\n    assert min_flip_to_make_string_alternate(\"11\") == 1\n    assert min_flip_to_make_string_alternate(\"001\") == 1\n    assert min_flip_to_make_string_alternate(\"1110\") == 1\n    assert min_flip_to_make_string_alternate(\"0001010111\") == 2\n    assert min_flip_to_make_string_alternate(\"1111\") == 2\n    assert min_flip_to_make_string_alternate(\"1100\") == 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

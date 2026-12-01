@@ -1,0 +1,95 @@
+{
+ "final": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Return the componentwise sum for each pair of indices i < j, ordered by i then j. Keep duplicate sums.\"\"\"\n    ex find_combinations([(1, 2), (3, 4), (5, 1)]) == [(4, 6), (6, 3), (8, 5)]\n    ex find_combinations([(1, 2), (1, 2), (1, 2)]) == [(2, 4), (2, 4), (2, 4)]\n    ex find_combinations([(1, 2)]) == []\n    sums: list[tuple[int, int]] = []\n    n = test_list.len()\n    for i in range(n):\n        a, b = test_list[i]\n        for j in range(i + 1, n):\n            c, d = test_list[j]\n            sums.append((a + c, b + d))\n    return sums\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1844,
+    "out": 200,
+    "reasoning": 42
+   },
+   "out_bytes": 412
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2071,
+    "out": 226,
+    "reasoning": 0
+   },
+   "out_bytes": 638
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/780",
+ "tokens": {
+  "body": {
+   "in": 2071,
+   "out": 226,
+   "reasoning": 0,
+   "out_bytes": 638
+  },
+  "spec": {
+   "in": 1844,
+   "out": 200,
+   "reasoning": 42,
+   "out_bytes": 412
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Return the componentwise sum for each pair of indices i < j, ordered by i then j. Keep duplicate sums.\"\"\"\n    ex find_combinations([(1, 2), (3, 4), (5, 1)]) == [(4, 6), (6, 3), (8, 5)]\n    ex find_combinations([(1, 2), (1, 2), (1, 2)]) == [(2, 4), (2, 4), (2, 4)]\n    ex find_combinations([(1, 2)]) == []\n    sums: list[tuple[int, int]] = []\n    n = test_list.len()\n    for i in range(n):\n        a, b = test_list[i]\n        for j in range(i + 1, n):\n            c, d = test_list[j]\n            sums.append((a + c, b + d))\n    return sums\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

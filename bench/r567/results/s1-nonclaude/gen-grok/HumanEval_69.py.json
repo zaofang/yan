@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2144,
+   "out": 2574,
+   "reasoning": 2158,
+   "out_bytes": 838
+  },
+  "body": {
+   "in": 2605,
+   "out": 931,
+   "reasoning": 447,
+   "out_bytes": 1050
+  }
+ },
+ "final": "def search(lst: list[int]) -> int:\n    \"\"\"Greatest value whose frequency is at least that value, or -1.\"\"\"\n    counts: dict[int, int] = {}\n    for x in lst:\n        counts[x] = counts.get(x, 0) + 1\n    best = -1\n    for val, freq in counts.items():\n        if freq >= val and val > best:\n            best = val\n    return best\n\n\ndef test_search() -> None:\n    assert search([4, 1, 2, 2, 3, 1]) == 2\n    assert search([1, 2, 2, 3, 3, 3, 4, 4, 4]) == 3\n    assert search([5, 5, 4, 4, 4]) == -1\n    assert search([1]) == 1\n    assert search([2]) == -1\n    assert search([3, 3, 3]) == 3\n    assert search([3, 3]) == -1\n    assert search([5, 5, 5, 5, 5]) == 5\n    assert search([5, 5, 5, 5]) == -1\n    assert search([1, 1, 2, 2, 3]) == 2\n    assert search([2, 2, 2]) == 2\n    assert search([1, 2, 2, 3, 3, 3, 4, 4, 4, 4]) == 4\n    assert search([3, 3, 3, 4, 4, 4]) == 3\n    assert search([7, 1, 1, 1]) == 1\n    assert search([6, 6, 6, 6, 6, 6, 1]) == 6\n    assert search([4, 4, 4, 1, 1, 1, 1]) == 1\n    assert search([8, 8, 2, 2, 2, 2]) == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2144,
+    "out": 2574,
+    "reasoning": 2158
+   },
+   "out_bytes": 838,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2605,
+    "out": 931,
+    "reasoning": 447
+   },
+   "out_bytes": 1050,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/69",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def search(lst: list[int]) -> int:\n    \"\"\"Greatest value whose frequency is at least that value, or -1.\"\"\"\n    counts: dict[int, int] = {}\n    for x in lst:\n        counts[x] = counts.get(x, 0) + 1\n    best = -1\n    for val, freq in counts.items():\n        if freq >= val and val > best:\n            best = val\n    return best\n\n\ndef test_search() -> None:\n    assert search([4, 1, 2, 2, 3, 1]) == 2\n    assert search([1, 2, 2, 3, 3, 3, 4, 4, 4]) == 3\n    assert search([5, 5, 4, 4, 4]) == -1\n    assert search([1]) == 1\n    assert search([2]) == -1\n    assert search([3, 3, 3]) == 3\n    assert search([3, 3]) == -1\n    assert search([5, 5, 5, 5, 5]) == 5\n    assert search([5, 5, 5, 5]) == -1\n    assert search([1, 1, 2, 2, 3]) == 2\n    assert search([2, 2, 2]) == 2\n    assert search([1, 2, 2, 3, 3, 3, 4, 4, 4, 4]) == 4\n    assert search([3, 3, 3, 4, 4, 4]) == 3\n    assert search([7, 1, 1, 1]) == 1\n    assert search([6, 6, 6, 6, 6, 6, 1]) == 6\n    assert search([4, 4, 4, 1, 1, 1, 1]) == 1\n    assert search([8, 8, 2, 2, 2, 2]) == 2\n",
+ "primer": "primer.md",
+ "cases": 25,
+ "hidden_first": {
+  "passed": 25,
+  "total": 25,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 25,
+  "total": 25,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 873,
+   "out": 730,
+   "reasoning": 443,
+   "out_bytes": 795
+  },
+  "body": {
+   "in": 1203,
+   "out": 649,
+   "reasoning": 345,
+   "out_bytes": 836
+  }
+ },
+ "final": "def check_validity(a: int, b: int, c: int) -> bool:\n    \"\"\"Return True if sides of lengths a, b, and c can form a valid non-degenerate triangle.\"\"\"\n    return a + b > c and a + c > b and b + c > a\n\n\ndef test_check_validity_valid() -> None:\n    assert check_validity(3, 4, 5) is True\n    assert check_validity(7, 10, 5) is True\n    assert check_validity(5, 5, 5) is True\n\n\ndef test_check_validity_invalid() -> None:\n    assert check_validity(1, 10, 12) is False\n    assert check_validity(1, 2, 3) is False\n    assert check_validity(5, 2, 3) is False\n    assert check_validity(2, 5, 3) is False\n\n\ndef test_check_validity_non_positive() -> None:\n    assert check_validity(0, 0, 0) is False\n    assert check_validity(0, 4, 5) is False\n    assert check_validity(-3, -4, -5) is False\n    assert check_validity(-1, 4, 4) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 873,
+    "out": 730,
+    "reasoning": 443
+   },
+   "out_bytes": 795,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1203,
+    "out": 649,
+    "reasoning": 345
+   },
+   "out_bytes": 836,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/334",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_validity(a: int, b: int, c: int) -> bool:\n    \"\"\"Return True if sides of lengths a, b, and c can form a valid non-degenerate triangle.\"\"\"\n    return a + b > c and a + c > b and b + c > a\n\n\ndef test_check_validity_valid() -> None:\n    assert check_validity(3, 4, 5) is True\n    assert check_validity(7, 10, 5) is True\n    assert check_validity(5, 5, 5) is True\n\n\ndef test_check_validity_invalid() -> None:\n    assert check_validity(1, 10, 12) is False\n    assert check_validity(1, 2, 3) is False\n    assert check_validity(5, 2, 3) is False\n    assert check_validity(2, 5, 3) is False\n\n\ndef test_check_validity_non_positive() -> None:\n    assert check_validity(0, 0, 0) is False\n    assert check_validity(0, 4, 5) is False\n    assert check_validity(-3, -4, -5) is False\n    assert check_validity(-1, 4, 4) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

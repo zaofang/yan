@@ -1,0 +1,132 @@
+{
+ "final": "def min_cost(cost: list[list[int]], m: int, n: int) -> int:\n    \"\"\"Return the minimum sum of visited cell costs from (0, 0) to (m, n), including both endpoints. Each step moves one cell right, down, or diagonally down-right.\"\"\"\n    pre m >= 0 and m < cost.len()\n    pre n >= 0 and all([row.len() > n for row in cost[:m + 1]])\n    ex min_cost([[1, 2, 3], [4, 8, 2], [1, 5, 3]], m=2, n=2) == 8\n    ex min_cost([[7]], m=0, n=0) == 7\n    dp: list[int] = [cost[0][0]]\n    for j in range(1, n + 1):\n        dp.append(dp[j - 1] + cost[0][j])\n    for i in range(1, m + 1):\n        diagonal = dp[0]\n        dp[0] = diagonal + cost[i][0]\n        for j in range(1, n + 1):\n            above = dp[j]\n            dp[j] = min(min(diagonal, above), dp[j - 1]) + cost[i][j]\n            diagonal = above\n    return dp[n]\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1867,
+    "out": 170,
+    "reasoning": 0
+   },
+   "out_bytes": 446
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpx1ky77jt/work/task.yag:1:1 the patch introduces 3 error(s)\n#2 E201 /tmp/tmpx1ky77jt/work/task.yag:15:42 min_cost: `, dp[j - 1]` expected `Callable[[T], K] | None`, found `bigint`\n#3 E413 /tmp/tmpx1ky77jt/work/task.yag:16:24 min_cost: `= above` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 14:13 | fix: above -> above.copy()\n#4 E201 /tmp/tmpx1ky77jt/work/task.yag:17:16 min_cost: `(dp[n])` `int` does not take a `bigint`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201",
+      "E413",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2108,
+    "out": 304,
+    "reasoning": 0
+   },
+   "out_bytes": 847
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2621,
+    "out": 340,
+    "reasoning": 41
+   },
+   "out_bytes": 812
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/1",
+ "tokens": {
+  "body": {
+   "in": 4729,
+   "out": 644,
+   "reasoning": 41,
+   "out_bytes": 1659
+  },
+  "spec": {
+   "in": 1867,
+   "out": 170,
+   "reasoning": 0,
+   "out_bytes": 446
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "E413",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpx1ky77jt/work/task.yag:1:1 the patch introduces 3 error(s)\n#2 E201 /tmp/tmpx1ky77jt/work/task.yag:15:42 min_cost: `, dp[j - 1]` expected `Callable[[T], K] | None`, found `bigint`\n#3 E413 /tmp/tmpx1ky77jt/work/task.yag:16:24 min_cost: `= above` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 14:13 | fix: above -> abov"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_cost(cost: list[list[int]], m: int, n: int) -> int:\n    \"\"\"Return the minimum sum of visited cell costs from (0, 0) to (m, n), including both endpoints. Each step moves one cell right, down, or diagonally down-right.\"\"\"\n    pre m >= 0 and m < cost.len()\n    pre n >= 0 and all(row.len() > n for row in cost[:m + 1])\n    ex min_cost([[1, 2, 3], [4, 8, 2], [1, 5, 3]], m=2, n=2) == 8\n    ex min_cost([[7]], m=0, n=0) == 7\n    dp: list[bigint] = [bigint(cost[0][0])]\n    for j in range(1, n + 1):\n        dp.append(dp[j - 1] + bigint(cost[0][j]))\n    for i in range(1, m + 1):\n        diagonal = dp[0]\n        dp[0] = diagonal + bigint(cost[i][0])\n        for j in range(1, n + 1):\n            above = dp[j]\n            dp[j] = min(diagonal, above, dp[j - 1]) + bigint(cost[i][j])\n            diagonal = above\n    return int(dp[n])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:15:42 min_cost: `dp` expected `Callable[[T], K] | None`, found `bigint`\nE413 ./task.yag:16:24 min_cost: `above` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 14:13 | fix: above -> above.copy()\nE201 ./task.yag:17:16 m"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

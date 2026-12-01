@@ -1,0 +1,124 @@
+{
+ "final": "def max_sum_rectangular_grid(grid: list[list[int]], n: int) -> int:\n    \"\"\"Return the greatest sum of selected cells in a 2 x n grid. Cells sharing an edge or a corner are adjacent, so at most one cell may be selected per column and selected columns cannot be consecutive. Selecting no cells gives a sum of zero.\"\"\"\n    pre n >= 0\n    pre grid.len() == 2\n    pre grid[0].len() == n and grid[1].len() == n\n    post out >= 0\n    ex max_sum_rectangular_grid([[8, 1, 2], [1, 9, 7]], 3) == 15\n    ex max_sum_rectangular_grid([[-4], [-2]], 1) == 0\n    two_back = 0\n    best = 0\n    for i in range(n):\n        column_best = max(grid[0][i], grid[1][i])\n        next_best = max(best, two_back + column_best)\n        two_back = best\n        best = next_best\n    return best\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E241 /tmp/tmpi0iba52b/work/task.yag:9:8 max_sum_rectangular_grid: `= [[], []]` annotate the type of this empty list | in `pre` for an `ex` line of `max_sum_rectangular_grid`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E241"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1853,
+    "out": 236,
+    "reasoning": 37
+   },
+   "out_bytes": 610
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2134,
+    "out": 179,
+    "reasoning": 0
+   },
+   "out_bytes": 560
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2384,
+    "out": 243,
+    "reasoning": 0
+   },
+   "out_bytes": 774
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/314",
+ "tokens": {
+  "body": {
+   "in": 2384,
+   "out": 243,
+   "reasoning": 0,
+   "out_bytes": 774
+  },
+  "spec": {
+   "in": 3987,
+   "out": 415,
+   "reasoning": 37,
+   "out_bytes": 1170
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E241"
+   ],
+   "report": "#1 E241 /tmp/tmpi0iba52b/work/task.yag:9:8 max_sum_rectangular_grid: `= [[], []]` annotate the type of this empty list | in `pre` for an `ex` line of `max_sum_rectangular_grid`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_rectangular_grid(grid: list[list[int]], n: int) -> int:\n    \"\"\"Return the greatest sum of selected cells in a 2 x n grid. Cells sharing an edge or a corner are adjacent, so at most one cell may be selected per column and selected columns cannot be consecutive. Selecting no cells gives a sum of zero.\"\"\"\n    pre n >= 0\n    pre grid.len() == 2\n    pre grid[0].len() == n and grid[1].len() == n\n    post out >= 0\n    ex max_sum_rectangular_grid([[8, 1, 2], [1, 9, 7]], 3) == 15\n    ex max_sum_rectangular_grid([[-4], [-2]], 1) == 0\n    two_back = 0\n    best = 0\n    for i in range(n):\n        column_best = max(grid[0][i], grid[1][i])\n        next_best = max(best, two_back + column_best)\n        two_back = best\n        best = next_best\n    return best\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

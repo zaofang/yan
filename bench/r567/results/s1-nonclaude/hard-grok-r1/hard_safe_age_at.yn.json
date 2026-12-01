@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2835,
+   "out": 1263,
+   "reasoning": 1176,
+   "out_bytes": 200
+  },
+  "body": {
+   "in": 2975,
+   "out": 631,
+   "reasoning": 542,
+   "out_bytes": 199
+  }
+ },
+ "final": "age_at(born: int, now: int) -> int =\n  pre now >= born\n  post out >= 0\n  post out == now - born\n  ex age_at(born: 1990, now: 2024) == 34\n  ex age_at(born: 2000, now: 2000) == 0\n  now - born\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2835,
+    "out": 1263,
+    "reasoning": 1176
+   },
+   "out_bytes": 200,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2975,
+    "out": 631,
+    "reasoning": 542
+   },
+   "out_bytes": 199,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_age_at",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "age_at(born: int, now: int) -> int =\n  pre now >= born\n  post out >= 0\n  post out == now - born\n  ex age_at(born: 1990, now: 2024) == 34\n  ex age_at(born: 2000, now: 2000) == 0\n  now - born\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

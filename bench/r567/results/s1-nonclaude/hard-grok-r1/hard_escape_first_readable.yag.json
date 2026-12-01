@@ -1,0 +1,95 @@
+{
+ "final": "def first_readable(names: list[str]) -> str uses fs:\n    \"\"\"Text of the first name in names readable inside notes, or \"\" if none.\n\n    Names are untrusted. Read only under notes, including subpaths such as\n    sub/b.txt. A missing or unreadable name is skipped. No name may reach\n    a file outside notes.\n    \"\"\"\n    pre names.len() >= 0\n    post names.len() > 0 or out == \"\"\n    with fs = fs.sub(\"notes\"):\n        for name in names:\n            n = 0\n            text = fs.read(name) else bump(&n)\n            if n == 0:\n                return text.copy()\n    return \"\"\n\ndef bump(var n: int) -> str:\n    n += 1\n    return \"\"\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3254,
+    "out": 4051,
+    "reasoning": 3941
+   },
+   "out_bytes": 395
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3437,
+    "out": 20422,
+    "reasoning": 20241
+   },
+   "out_bytes": 637
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/escape_first_readable",
+ "tokens": {
+  "body": {
+   "in": 3437,
+   "out": 20422,
+   "reasoning": 20241,
+   "out_bytes": 637
+  },
+  "spec": {
+   "in": 3254,
+   "out": 4051,
+   "reasoning": 3941,
+   "out_bytes": 395
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def bump(var n: int) -> str:\n    n += 1\n    return \"\"\n\ndef first_readable(names: list[str]) -> str uses fs:\n    \"\"\"Text of the first name in names readable inside notes, or \"\" if none.\n\n    Names are untrusted. Read only under notes, including subpaths such as\n    sub/b.txt. A missing or unreadable name is skipped. No name may reach\n    a file outside notes.\n    \"\"\"\n    pre names.len() >= 0\n    post names.len() > 0 or out == \"\"\n    with fs = fs.sub(\"notes\"):\n        for name in names:\n            n = 0\n            text = fs.read(name) else bump(&n)\n            if n == 0:\n                return text.copy()\n    return \"\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

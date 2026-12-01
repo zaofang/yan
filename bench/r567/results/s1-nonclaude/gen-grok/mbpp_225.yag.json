@@ -1,0 +1,95 @@
+{
+ "final": "def find_min(arr: list[int], low: int, high: int) -> int:\n    \"\"\"Minimum element of a sorted array rotated at an unknown pivot, in arr[low:high + 1].\"\"\"\n    pre low >= 0 and low <= high and high < arr.len()\n    post out == min(arr[low:high + 1])\n    ex find_min([4, 5, 6, 7, 0, 1, 2], low=0, high=6) == 0\n    ex find_min([1, 2, 3, 4, 5], low=0, high=4) == 1\n    ex find_min([2, 1], low=0, high=1) == 1\n    lo = low\n    hi = high\n    while lo < hi:\n        mid = lo + (hi - lo) // 2\n        if arr[mid] > arr[hi]:\n            lo = mid + 1\n        elif arr[mid] < arr[hi]:\n            hi = mid\n        else:\n            hi = hi - 1\n    return arr[lo]\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3154,
+    "out": 3844,
+    "reasoning": 3662
+   },
+   "out_bytes": 420
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3409,
+    "out": 4492,
+    "reasoning": 4229
+   },
+   "out_bytes": 659
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/225",
+ "tokens": {
+  "body": {
+   "in": 3409,
+   "out": 4492,
+   "reasoning": 4229,
+   "out_bytes": 659
+  },
+  "spec": {
+   "in": 3154,
+   "out": 3844,
+   "reasoning": 3662,
+   "out_bytes": 420
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_min(arr: list[int], low: int, high: int) -> int:\n    \"\"\"Minimum element of a sorted array rotated at an unknown pivot, in arr[low:high + 1].\"\"\"\n    pre low >= 0 and low <= high and high < arr.len()\n    post out == min(arr[low:high + 1])\n    ex find_min([4, 5, 6, 7, 0, 1, 2], low=0, high=6) == 0\n    ex find_min([1, 2, 3, 4, 5], low=0, high=4) == 1\n    ex find_min([2, 1], low=0, high=1) == 1\n    lo = low\n    hi = high\n    while lo < hi:\n        mid = lo + (hi - lo) // 2\n        if arr[mid] > arr[hi]:\n            lo = mid + 1\n        elif arr[mid] < arr[hi]:\n            hi = mid\n        else:\n            hi = hi - 1\n    return arr[lo]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

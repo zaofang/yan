@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2030,
+   "out": 1345,
+   "reasoning": 1152,
+   "out_bytes": 472
+  },
+  "body": {
+   "in": 2268,
+   "out": 320,
+   "reasoning": 96,
+   "out_bytes": 533
+  }
+ },
+ "final": "def multiply_elements(test_tup: tuple[int, int, int, int, int]) -> tuple[int, int, int, int]:\n    \"\"\"Products of each pair of adjacent elements.\"\"\"\n    a, b, c, d, e = test_tup\n    return (a * b, b * c, c * d, d * e)\n\n\ndef test_multiply_elements() -> None:\n    assert multiply_elements((1, 5, 7, 8, 10)) == (5, 35, 56, 80)\n    assert multiply_elements((1, 2, 3, 4, 5)) == (2, 6, 12, 20)\n    assert multiply_elements((0, 0, 0, 0, 0)) == (0, 0, 0, 0)\n    assert multiply_elements((-1, 2, -3, 4, -5)) == (-2, -6, -12, -20)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2030,
+    "out": 1345,
+    "reasoning": 1152
+   },
+   "out_bytes": 472,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2268,
+    "out": 320,
+    "reasoning": 96
+   },
+   "out_bytes": 533,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/726",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def multiply_elements(test_tup: tuple[int, int, int, int, int]) -> tuple[int, int, int, int]:\n    \"\"\"Products of each pair of adjacent elements.\"\"\"\n    a, b, c, d, e = test_tup\n    return (a * b, b * c, c * d, d * e)\n\n\ndef test_multiply_elements() -> None:\n    assert multiply_elements((1, 5, 7, 8, 10)) == (5, 35, 56, 80)\n    assert multiply_elements((1, 2, 3, 4, 5)) == (2, 6, 12, 20)\n    assert multiply_elements((0, 0, 0, 0, 0)) == (0, 0, 0, 0)\n    assert multiply_elements((-1, 2, -3, 4, -5)) == (-2, -6, -12, -20)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

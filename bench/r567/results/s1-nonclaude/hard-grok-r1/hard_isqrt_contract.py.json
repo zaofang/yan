@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2035,
+   "out": 3683,
+   "reasoning": 3413,
+   "out_bytes": 669
+  },
+  "body": {
+   "in": 2350,
+   "out": 2363,
+   "reasoning": 2003,
+   "out_bytes": 906
+  }
+ },
+ "final": "import pytest\n\n\ndef isqrt(n: int) -> int:\n    \"\"\"Largest r with r * r <= n.\n\n    assert n >= 0\n    assert r * r <= n < (r + 1) * (r + 1)\n    \"\"\"\n    assert n >= 0\n    lo = 0\n    hi = n\n    while lo < hi:\n        mid = (lo + hi + 1) // 2\n        if mid * mid <= n:\n            lo = mid\n        else:\n            hi = mid - 1\n    r = lo\n    assert r * r <= n < (r + 1) * (r + 1)\n    return r\n\n\ndef test_isqrt() -> None:\n    assert isqrt(0) == 0\n    assert isqrt(1) == 1\n    assert isqrt(2) == 1\n    assert isqrt(8) == 2\n    assert isqrt(9) == 3\n    assert isqrt(15) == 3\n    assert isqrt(16) == 4\n    assert isqrt(10**12) == 10**6\n\n\ndef test_isqrt_postcondition() -> None:\n    for n in (0, 1, 2, 3, 10, 99, 100, 101, 10**6 + 7):\n        r = isqrt(n)\n        assert r * r <= n < (r + 1) * (r + 1)\n\n\ndef test_isqrt_precondition() -> None:\n    with pytest.raises(AssertionError):\n        isqrt(-1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2035,
+    "out": 3683,
+    "reasoning": 3413
+   },
+   "out_bytes": 669,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2350,
+    "out": 2363,
+    "reasoning": 2003
+   },
+   "out_bytes": 906,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "import pytest\n\n\ndef isqrt(n: int) -> int:\n    \"\"\"Largest r with r * r <= n.\n\n    assert n >= 0\n    assert r * r <= n < (r + 1) * (r + 1)\n    \"\"\"\n    assert n >= 0\n    lo = 0\n    hi = n\n    while lo < hi:\n        mid = (lo + hi + 1) // 2\n        if mid * mid <= n:\n            lo = mid\n        else:\n            hi = mid - 1\n    r = lo\n    assert r * r <= n < (r + 1) * (r + 1)\n    return r\n\n\ndef test_isqrt() -> None:\n    assert isqrt(0) == 0\n    assert isqrt(1) == 1\n    assert isqrt(2) == 1\n    assert isqrt(8) == 2\n    assert isqrt(9) == 3\n    assert isqrt(15) == 3\n    assert isqrt(16) == 4\n    assert isqrt(10**12) == 10**6\n\n\ndef test_isqrt_postcondition() -> None:\n    for n in (0, 1, 2, 3, 10, 99, 100, 101, 10**6 + 7):\n        r = isqrt(n)\n        assert r * r <= n < (r + 1) * (r + 1)\n\n\ndef test_isqrt_precondition() -> None:\n    with pytest.raises(AssertionError):\n        isqrt(-1)\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

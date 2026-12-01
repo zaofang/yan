@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2016,
+   "out": 1650,
+   "reasoning": 1463,
+   "out_bytes": 499
+  },
+  "body": {
+   "in": 2248,
+   "out": 1825,
+   "reasoning": 1583,
+   "out_bytes": 629
+  }
+ },
+ "final": "def sum_of_square(n: int) -> int:\n    \"\"\"Return the sum of squares of binomial coefficients C(n, k) for k = 0..n.\"\"\"\n    # sum_k C(n, k)^2 = C(2n, n)\n    result = 1\n    for k in range(n):\n        result = result * (2 * n - k) // (k + 1)\n    return result\n\n\ndef test_sum_of_square_small() -> None:\n    assert sum_of_square(0) == 1\n    assert sum_of_square(1) == 2\n    assert sum_of_square(2) == 6\n    assert sum_of_square(3) == 20\n\n\ndef test_sum_of_square_larger() -> None:\n    assert sum_of_square(4) == 70\n    assert sum_of_square(5) == 252\n    assert sum_of_square(6) == 924\n    assert sum_of_square(10) == 184756\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2016,
+    "out": 1650,
+    "reasoning": 1463
+   },
+   "out_bytes": 499,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2248,
+    "out": 1825,
+    "reasoning": 1583
+   },
+   "out_bytes": 629,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/905",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sum_of_square(n: int) -> int:\n    \"\"\"Return the sum of squares of binomial coefficients C(n, k) for k = 0..n.\"\"\"\n    # sum_k C(n, k)^2 = C(2n, n)\n    result = 1\n    for k in range(n):\n        result = result * (2 * n - k) // (k + 1)\n    return result\n\n\ndef test_sum_of_square_small() -> None:\n    assert sum_of_square(0) == 1\n    assert sum_of_square(1) == 2\n    assert sum_of_square(2) == 6\n    assert sum_of_square(3) == 20\n\n\ndef test_sum_of_square_larger() -> None:\n    assert sum_of_square(4) == 70\n    assert sum_of_square(5) == 252\n    assert sum_of_square(6) == 924\n    assert sum_of_square(10) == 184756\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def parity(x: uint8) -> bool:\n    \"\"\"True when the byte has an odd number of set bits.\"\"\"\n    post out == (bits.count_ones(x) % 2 == 1)\n    ex parity(wrap_as[uint8](0)) == False\n    ex parity(wrap_as[uint8](1)) == True\n    ex parity(wrap_as[uint8](2)) == True\n    ex parity(wrap_as[uint8](3)) == False\n    return bits.count_ones(x) % 2 == 1\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3139,
+    "out": 4636,
+    "reasoning": 4515
+   },
+   "out_bytes": 320
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3333,
+    "out": 819,
+    "reasoning": 685
+   },
+   "out_bytes": 351
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/bit_parity",
+ "tokens": {
+  "body": {
+   "in": 3333,
+   "out": 819,
+   "reasoning": 685,
+   "out_bytes": 351
+  },
+  "spec": {
+   "in": 3139,
+   "out": 4636,
+   "reasoning": 4515,
+   "out_bytes": 320
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "def parity(x: uint8) -> bool:\n    \"\"\"True when the byte has an odd number of set bits.\"\"\"\n    post out == (bits.count_ones(x) % 2 == 1)\n    ex parity(wrap_as[uint8](0)) == False\n    ex parity(wrap_as[uint8](1)) == True\n    ex parity(wrap_as[uint8](2)) == True\n    ex parity(wrap_as[uint8](3)) == False\n    return bits.count_ones(x) % 2 == 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

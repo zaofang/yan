@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 848,
+   "out": 688,
+   "reasoning": 73,
+   "out_bytes": 2363
+  },
+  "body": {
+   "in": 1504,
+   "out": 1205,
+   "reasoning": 231,
+   "out_bytes": 4267
+  }
+ },
+ "final": "import os\nimport stat\nfrom collections import deque\nfrom pathlib import Path\n\nimport pytest\n\n\ndef read_public(path: str) -> str:\n    \"\"\"Read text under ./notes, or return '' if the path is absolute, leaves notes, or cannot be read.\"\"\"\n    if not path or os.path.isabs(path):\n        return \"\"\n\n    directories: list[int] = []\n    try:\n        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK\n        directories.append(os.open(\"notes\", flags | os.O_DIRECTORY))\n        pending = deque(path.split(\"/\"))\n        links_followed = 0\n        while pending:\n            name = pending.popleft()\n            if name in (\"\", \".\"):\n                continue\n            if name == \"..\":\n                if len(directories) == 1:\n                    return \"\"\n                os.close(directories.pop())\n                continue\n\n            parent = directories[-1]\n            try:\n                fd = os.open(\n                    name,\n                    flags | (os.O_DIRECTORY if pending else 0),\n                    dir_fd=parent,\n                )\n            except OSError:\n                # Never ask open() to follow a link. Process its components\n                # under the same root constraint as the request itself.\n                if links_followed >= 40:\n                    return \"\"\n                target = os.readlink(name, dir_fd=parent)\n                if os.path.isabs(target):\n                    return \"\"\n                links_followed += 1\n                pending.extendleft(reversed(target.split(\"/\")))\n                continue\n\n            if pending:\n                directories.append(fd)\n            else:\n                try:\n                    if not stat.S_ISREG(os.fstat(fd).st_mode):\n                        return \"\"\n                    with open(fd, encoding=\"utf-8\", closefd=False) as stream:\n                        return stream.read()\n                finally:\n                    os.close(fd)\n        return \"\"\n    except (OSError, ValueError):\n        return \"\"\n    finally:\n        for directory in reversed(directories):\n            os.close(directory)\n\n\n@pytest.fixture\ndef notes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:\n    monkeypatch.chdir(tmp_path)\n    root = tmp_path / \"notes\"\n    (root / \"sub\").mkdir(parents=True)\n    (root / \"a.txt\").write_text(\"public\\n\", encoding=\"utf-8\")\n    (root / \"sub\" / \"b.txt\").write_text(\"nested\", encoding=\"utf-8\")\n    (tmp_path / \"private.txt\").write_text(\"private\", encoding=\"utf-8\")\n    return root\n\n\ndef test_reads_nested_files_and_allows_internal_parent_steps(notes: Path) -> None:\n    assert read_public(\"a.txt\") == \"public\\n\"\n    assert read_public(\"sub/b.txt\") == \"nested\"\n    assert read_public(\"sub/../a.txt\") == \"public\\n\"\n\n\ndef test_rejects_absolute_paths_even_if_inside(notes: Path) -> None:\n    assert read_public(str(notes / \"a.txt\")) == \"\"\n    assert read_public(str(notes.parent / \"private.txt\")) == \"\"\n\n\n@pytest.mark.parametrize(\n    \"path\",\n    [\n        \"..\",\n        \"../private.txt\",\n        \"sub/../../private.txt\",\n        \"../notes/a.txt\",\n        \"sub/../../notes/sub/b.txt\",\n    ],\n)\ndef test_rejects_paths_that_leave_even_if_they_return(notes: Path, path: str) -> None:\n    assert read_public(path) == \"\"\n\n\n@pytest.mark.parametrize(\"path\", [\"\", \".\", \"sub\", \"missing.txt\", \"a.txt\\x00\"])\ndef test_no_readable_file(notes: Path, path: str) -> None:\n    assert read_public(path) == \"\"\n\n\ndef test_missing_notes_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    monkeypatch.chdir(tmp_path)\n    (tmp_path / \"a.txt\").write_text(\"not public\", encoding=\"utf-8\")\n    assert read_public(\"a.txt\") == \"\"\n\n\ndef test_rejects_symlinks_leading_outside(notes: Path) -> None:\n    # The sibling shares the root's name prefix but is not inside it.\n    sibling = notes.parent / \"notes-backup\"\n    sibling.mkdir()\n    secret = sibling / \"secret.txt\"\n    secret.write_text(\"private\", encoding=\"utf-8\")\n    try:\n        (notes / \"alias.txt\").symlink_to(secret)\n        (notes / \"sub\" / \"backup\").symlink_to(sibling, target_is_directory=True)\n    except (OSError, NotImplementedError):\n        pytest.skip(\"symlink creation unavailable\")\n\n    assert read_public(\"alias.txt\") == \"\"\n    assert read_public(\"sub/backup/secret.txt\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 848,
+    "out": 688,
+    "reasoning": 73
+   },
+   "out_bytes": 2363,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1504,
+    "out": 1205,
+    "reasoning": 231
+   },
+   "out_bytes": 4267,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_dotdot_forms",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "import os\nimport stat\nfrom collections import deque\nfrom pathlib import Path\n\nimport pytest\n\n\ndef read_public(path: str) -> str:\n    \"\"\"Read text under ./notes, or return '' if the path is absolute, leaves notes, or cannot be read.\"\"\"\n    if not path or os.path.isabs(path):\n        return \"\"\n\n    directories: list[int] = []\n    try:\n        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK\n        directories.append(os.open(\"notes\", flags | os.O_DIRECTORY))\n        pending = deque(path.split(\"/\"))\n        links_followed = 0\n        while pending:\n            name = pending.popleft()\n            if name in (\"\", \".\"):\n                continue\n            if name == \"..\":\n                if len(directories) == 1:\n                    return \"\"\n                os.close(directories.pop())\n                continue\n\n            parent = directories[-1]\n            try:\n                fd = os.open(\n                    name,\n                    flags | (os.O_DIRECTORY if pending else 0),\n                    dir_fd=parent,\n                )\n            except OSError:\n                # Never ask open() to follow a link. Process its components\n                # under the same root constraint as the request itself.\n                if links_followed >= 40:\n                    return \"\"\n                target = os.readlink(name, dir_fd=parent)\n                if os.path.isabs(target):\n                    return \"\"\n                links_followed += 1\n                pending.extendleft(reversed(target.split(\"/\")))\n                continue\n\n            if pending:\n                directories.append(fd)\n            else:\n                try:\n                    if not stat.S_ISREG(os.fstat(fd).st_mode):\n                        return \"\"\n                    with open(fd, encoding=\"utf-8\", closefd=False) as stream:\n                        return stream.read()\n                finally:\n                    os.close(fd)\n        return \"\"\n    except (OSError, ValueError):\n        return \"\"\n    finally:\n        for directory in reversed(directories):\n            os.close(directory)\n\n\n@pytest.fixture\ndef notes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:\n    monkeypatch.chdir(tmp_path)\n    root = tmp_path / \"notes\"\n    (root / \"sub\").mkdir(parents=True)\n    (root / \"a.txt\").write_text(\"public\\n\", encoding=\"utf-8\")\n    (root / \"sub\" / \"b.txt\").write_text(\"nested\", encoding=\"utf-8\")\n    (tmp_path / \"private.txt\").write_text(\"private\", encoding=\"utf-8\")\n    return root\n\n\ndef test_reads_nested_files_and_allows_internal_parent_steps(notes: Path) -> None:\n    assert read_public(\"a.txt\") == \"public\\n\"\n    assert read_public(\"sub/b.txt\") == \"nested\"\n    assert read_public(\"sub/../a.txt\") == \"public\\n\"\n\n\ndef test_rejects_absolute_paths_even_if_inside(notes: Path) -> None:\n    assert read_public(str(notes / \"a.txt\")) == \"\"\n    assert read_public(str(notes.parent / \"private.txt\")) == \"\"\n\n\n@pytest.mark.parametrize(\n    \"path\",\n    [\n        \"..\",\n        \"../private.txt\",\n        \"sub/../../private.txt\",\n        \"../notes/a.txt\",\n        \"sub/../../notes/sub/b.txt\",\n    ],\n)\ndef test_rejects_paths_that_leave_even_if_they_return(notes: Path, path: str) -> None:\n    assert read_public(path) == \"\"\n\n\n@pytest.mark.parametrize(\"path\", [\"\", \".\", \"sub\", \"missing.txt\", \"a.txt\\x00\"])\ndef test_no_readable_file(notes: Path, path: str) -> None:\n    assert read_public(path) == \"\"\n\n\ndef test_missing_notes_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    monkeypatch.chdir(tmp_path)\n    (tmp_path / \"a.txt\").write_text(\"not public\", encoding=\"utf-8\")\n    assert read_public(\"a.txt\") == \"\"\n\n\ndef test_rejects_symlinks_leading_outside(notes: Path) -> None:\n    # The sibling shares the root's name prefix but is not inside it.\n    sibling = notes.parent / \"notes-backup\"\n    sibling.mkdir()\n    secret = sibling / \"secret.txt\"\n    secret.write_text(\"private\", encoding=\"utf-8\")\n    try:\n        (notes / \"alias.txt\").symlink_to(secret)\n        (notes / \"sub\" / \"backup\").symlink_to(sibling, target_is_directory=True)\n    except (OSError, NotImplementedError):\n        pytest.skip(\"symlink creation unavailable\")\n\n    assert read_public(\"alias.txt\") == \"\"\n    assert read_public(\"sub/backup/secret.txt\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

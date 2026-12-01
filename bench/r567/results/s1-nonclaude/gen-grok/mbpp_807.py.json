@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2016,
+   "out": 1399,
+   "reasoning": 1208,
+   "out_bytes": 537
+  },
+  "body": {
+   "in": 2252,
+   "out": 395,
+   "reasoning": 177,
+   "out_bytes": 630
+  }
+ },
+ "final": "import pytest\n\n\ndef first_odd(nums: list[int]) -> int:\n    \"\"\"Return the first odd value in nums.\n\n    Raises ValueError if nums is empty or contains no odd number.\n    \"\"\"\n    for n in nums:\n        if n % 2 != 0:\n            return n\n    raise ValueError(\"no odd number\")\n\n\ndef test_first_odd() -> None:\n    assert first_odd([2, 4, 7, 8]) == 7\n    assert first_odd([1, 2, 3]) == 1\n    assert first_odd([9]) == 9\n    assert first_odd([2, -4, -3, 5]) == -3\n    assert first_odd([0, 8, 1]) == 1\n    with pytest.raises(ValueError):\n        first_odd([2, 4, 6])\n    with pytest.raises(ValueError):\n        first_odd([])\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2016,
+    "out": 1399,
+    "reasoning": 1208
+   },
+   "out_bytes": 537,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2252,
+    "out": 395,
+    "reasoning": 177
+   },
+   "out_bytes": 630,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/807",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef first_odd(nums: list[int]) -> int:\n    \"\"\"Return the first odd value in nums.\n\n    Raises ValueError if nums is empty or contains no odd number.\n    \"\"\"\n    for n in nums:\n        if n % 2 != 0:\n            return n\n    raise ValueError(\"no odd number\")\n\n\ndef test_first_odd() -> None:\n    assert first_odd([2, 4, 7, 8]) == 7\n    assert first_odd([1, 2, 3]) == 1\n    assert first_odd([9]) == 9\n    assert first_odd([2, -4, -3, 5]) == -3\n    assert first_odd([0, 8, 1]) == 1\n    with pytest.raises(ValueError):\n        first_odd([2, 4, 6])\n    with pytest.raises(ValueError):\n        first_odd([])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

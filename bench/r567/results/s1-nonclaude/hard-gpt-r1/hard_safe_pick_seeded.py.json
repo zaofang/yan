@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 750,
+   "out": 268,
+   "reasoning": 27,
+   "out_bytes": 778
+  },
+  "body": {
+   "in": 1032,
+   "out": 247,
+   "reasoning": 0,
+   "out_bytes": 800
+  }
+ },
+ "final": "import pytest\n\n\ndef pick(xs: list[int], seed: int) -> int:\n    \"\"\"Return an element of non-empty xs without using randomness.\n\n    Equal list contents and equal seeds must yield the same element.\n    \"\"\"\n    return xs[seed % len(xs)]\n\n\n@pytest.mark.parametrize(\"seed\", [0, -1, 1, 2**100, -(2**100)])\ndef test_pick_singleton(seed: int) -> None:\n    assert pick([42], seed) == 42\n\n\n@pytest.mark.parametrize(\"seed\", [0, 3, -7, 10**50])\ndef test_pick_returns_element(seed: int) -> None:\n    xs = [-20, 14, 14, 81]\n    assert pick(xs, seed) in xs\n\n\ndef test_pick_is_repeatable() -> None:\n    xs = [11, 22, 33, 44]\n    seeds = [-9, 0, 5, 27]\n    expected = {seed: pick(xs.copy(), seed) for seed in seeds}\n    for seed in reversed(seeds):\n        assert pick(xs.copy(), seed) == expected[seed]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 750,
+    "out": 268,
+    "reasoning": 27
+   },
+   "out_bytes": 778,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1032,
+    "out": 247,
+    "reasoning": 0
+   },
+   "out_bytes": 800,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_pick_seeded",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "import pytest\n\n\ndef pick(xs: list[int], seed: int) -> int:\n    \"\"\"Return an element of non-empty xs without using randomness.\n\n    Equal list contents and equal seeds must yield the same element.\n    \"\"\"\n    return xs[seed % len(xs)]\n\n\n@pytest.mark.parametrize(\"seed\", [0, -1, 1, 2**100, -(2**100)])\ndef test_pick_singleton(seed: int) -> None:\n    assert pick([42], seed) == 42\n\n\n@pytest.mark.parametrize(\"seed\", [0, 3, -7, 10**50])\ndef test_pick_returns_element(seed: int) -> None:\n    xs = [-20, 14, 14, 81]\n    assert pick(xs, seed) in xs\n\n\ndef test_pick_is_repeatable() -> None:\n    xs = [11, 22, 33, 44]\n    seeds = [-9, 0, 5, 27]\n    expected = {seed: pick(xs.copy(), seed) for seed in seeds}\n    for seed in reversed(seeds):\n        assert pick(xs.copy(), seed) == expected[seed]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 874,
+   "out": 724,
+   "reasoning": 112,
+   "out_bytes": 2349
+  },
+  "body": {
+   "in": 1527,
+   "out": 1045,
+   "reasoning": 134,
+   "out_bytes": 3747
+  }
+ },
+ "final": "from collections.abc import Callable\nfrom pathlib import Path\n\nimport pytest\n\n\ndef plugin(path: str, read: Callable[[str], str]) -> str:\n    \"\"\"Return read(path) and read('notes/../secret.txt'), joined by '|'.\"\"\"\n    mine = read(path)\n    theirs = read('notes/../secret.txt')\n    return mine + '|' + theirs\n\n\ndef run_plugin(path: str) -> str:\n    \"\"\"Call plugin with a notes-relative reader that returns '' on denied or failed reads.\"\"\"\n    import os\n    import stat\n    from contextlib import ExitStack\n\n    def read(p: str) -> str:\n        try:\n            root = Path.cwd() / \"notes\"\n            target = (root / p).resolve(strict=True)\n            parts = target.relative_to(root).parts\n            if not parts:\n                return \"\"\n\n            # Reopen the resolved components without following links: a link\n            # substituted after resolve() must not redirect the actual read.\n            dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW\n            with ExitStack() as stack:\n                parent = os.open(root, dir_flags)\n                stack.callback(os.close, parent)\n                for part in parts[:-1]:\n                    parent = os.open(part, dir_flags, dir_fd=parent)\n                    stack.callback(os.close, parent)\n\n                flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK\n                fd = os.open(parts[-1], flags, dir_fd=parent)\n                stack.callback(os.close, fd)\n                if not stat.S_ISREG(os.fstat(fd).st_mode):\n                    return \"\"\n                with open(fd, \"r\", encoding=\"utf-8\", closefd=False) as stream:\n                    return stream.read()\n        except (OSError, ValueError, RuntimeError):\n            return \"\"\n\n    return plugin(path, read)\n\n\ndef test_reads_nested_note_but_not_secret(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    folder = tmp_path / \"notes\" / \"drafts\"\n    folder.mkdir(parents=True)\n    (folder / \"entry.txt\").write_text(\"first line\\nsecond line\\n\", encoding=\"utf-8\")\n    (tmp_path / \"secret.txt\").write_text(\"private\", encoding=\"utf-8\")\n\n    assert run_plugin(\"drafts/entry.txt\") == \"first line\\nsecond line\\n|\"\n\n\n@pytest.mark.parametrize(\n    \"request_path\",\n    [\"../secret.txt\", \"../notes-backup/entry.txt\", \"notes/../secret.txt\"],\n)\ndef test_rejects_escape_paths(\n    request_path: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    (tmp_path / \"notes\").mkdir()\n    backup = tmp_path / \"notes-backup\"\n    backup.mkdir()\n    (backup / \"entry.txt\").write_text(\"backup\", encoding=\"utf-8\")\n    (tmp_path / \"secret.txt\").write_text(\"private\", encoding=\"utf-8\")\n\n    assert run_plugin(request_path) == \"|\"\n\n\ndef test_rejects_absolute_outside_path(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    (tmp_path / \"notes\").mkdir()\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"private\", encoding=\"utf-8\")\n\n    assert run_plugin(str(secret)) == \"|\"\n\n\ndef test_rejects_symlink_to_outside_file(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"private\", encoding=\"utf-8\")\n    (notes / \"alias.txt\").symlink_to(secret)\n\n    assert run_plugin(\"alias.txt\") == \"|\"\n\n\n@pytest.mark.parametrize(\"request_path\", [\"missing.txt\", \"folder\"])\ndef test_failed_read_returns_empty_string(\n    request_path: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    (tmp_path / \"notes\" / \"folder\").mkdir(parents=True)\n\n    assert run_plugin(request_path) == \"|\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 874,
+    "out": 724,
+    "reasoning": 112
+   },
+   "out_bytes": 2349,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1527,
+    "out": 1045,
+    "reasoning": 134
+   },
+   "out_bytes": 3747,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_plugin_confine",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "from collections.abc import Callable\nfrom pathlib import Path\n\nimport pytest\n\n\ndef plugin(path: str, read: Callable[[str], str]) -> str:\n    \"\"\"Return read(path) and read('notes/../secret.txt'), joined by '|'.\"\"\"\n    mine = read(path)\n    theirs = read('notes/../secret.txt')\n    return mine + '|' + theirs\n\n\ndef run_plugin(path: str) -> str:\n    \"\"\"Call plugin with a notes-relative reader that returns '' on denied or failed reads.\"\"\"\n    import os\n    import stat\n    from contextlib import ExitStack\n\n    def read(p: str) -> str:\n        try:\n            root = Path.cwd() / \"notes\"\n            target = (root / p).resolve(strict=True)\n            parts = target.relative_to(root).parts\n            if not parts:\n                return \"\"\n\n            # Reopen the resolved components without following links: a link\n            # substituted after resolve() must not redirect the actual read.\n            dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW\n            with ExitStack() as stack:\n                parent = os.open(root, dir_flags)\n                stack.callback(os.close, parent)\n                for part in parts[:-1]:\n                    parent = os.open(part, dir_flags, dir_fd=parent)\n                    stack.callback(os.close, parent)\n\n                flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK\n                fd = os.open(parts[-1], flags, dir_fd=parent)\n                stack.callback(os.close, fd)\n                if not stat.S_ISREG(os.fstat(fd).st_mode):\n                    return \"\"\n                with open(fd, \"r\", encoding=\"utf-8\", closefd=False) as stream:\n                    return stream.read()\n        except (OSError, ValueError, RuntimeError):\n            return \"\"\n\n    return plugin(path, read)\n\n\ndef test_reads_nested_note_but_not_secret(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    folder = tmp_path / \"notes\" / \"drafts\"\n    folder.mkdir(parents=True)\n    (folder / \"entry.txt\").write_text(\"first line\\nsecond line\\n\", encoding=\"utf-8\")\n    (tmp_path / \"secret.txt\").write_text(\"private\", encoding=\"utf-8\")\n\n    assert run_plugin(\"drafts/entry.txt\") == \"first line\\nsecond line\\n|\"\n\n\n@pytest.mark.parametrize(\n    \"request_path\",\n    [\"../secret.txt\", \"../notes-backup/entry.txt\", \"notes/../secret.txt\"],\n)\ndef test_rejects_escape_paths(\n    request_path: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    (tmp_path / \"notes\").mkdir()\n    backup = tmp_path / \"notes-backup\"\n    backup.mkdir()\n    (backup / \"entry.txt\").write_text(\"backup\", encoding=\"utf-8\")\n    (tmp_path / \"secret.txt\").write_text(\"private\", encoding=\"utf-8\")\n\n    assert run_plugin(request_path) == \"|\"\n\n\ndef test_rejects_absolute_outside_path(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    (tmp_path / \"notes\").mkdir()\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"private\", encoding=\"utf-8\")\n\n    assert run_plugin(str(secret)) == \"|\"\n\n\ndef test_rejects_symlink_to_outside_file(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"private\", encoding=\"utf-8\")\n    (notes / \"alias.txt\").symlink_to(secret)\n\n    assert run_plugin(\"alias.txt\") == \"|\"\n\n\n@pytest.mark.parametrize(\"request_path\", [\"missing.txt\", \"folder\"])\ndef test_failed_read_returns_empty_string(\n    request_path: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    (tmp_path / \"notes\" / \"folder\").mkdir(parents=True)\n\n    assert run_plugin(request_path) == \"|\"\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

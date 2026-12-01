@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 866,
+   "out": 533,
+   "reasoning": 332,
+   "out_bytes": 447
+  },
+  "body": {
+   "in": 1110,
+   "out": 524,
+   "reasoning": 304,
+   "out_bytes": 481
+  }
+ },
+ "final": "def ap_sum(a: int, n: int, d: int) -> int:\n    \"\"\"Return the sum of the first n terms of an arithmetic progression with first term a and common difference d.\"\"\"\n    return n * (2 * a + (n - 1) * d) // 2\n\n\ndef test_ap_sum() -> None:\n    assert ap_sum(1, 5, 2) == 25\n    assert ap_sum(2, 6, 4) == 72\n    assert ap_sum(1, 4, 5) == 34\n    assert ap_sum(10, 0, 3) == 0\n    assert ap_sum(5, 1, 10) == 5\n    assert ap_sum(10, 4, -3) == 22\n    assert ap_sum(-5, 3, -2) == -21\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 866,
+    "out": 533,
+    "reasoning": 332
+   },
+   "out_bytes": 447,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1110,
+    "out": 524,
+    "reasoning": 304
+   },
+   "out_bytes": 481,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/335",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ap_sum(a: int, n: int, d: int) -> int:\n    \"\"\"Return the sum of the first n terms of an arithmetic progression with first term a and common difference d.\"\"\"\n    return n * (2 * a + (n - 1) * d) // 2\n\n\ndef test_ap_sum() -> None:\n    assert ap_sum(1, 5, 2) == 25\n    assert ap_sum(2, 6, 4) == 72\n    assert ap_sum(1, 4, 5) == 34\n    assert ap_sum(10, 0, 3) == 0\n    assert ap_sum(5, 1, 10) == 5\n    assert ap_sum(10, 4, -3) == 22\n    assert ap_sum(-5, 3, -2) == -21\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

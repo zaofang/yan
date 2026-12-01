@@ -1,0 +1,95 @@
+{
+ "final": "def max_sub_array_sum_repeated(a: list[int], n: int, k: int) -> int:\n    \"\"\"Largest contiguous sum in the array formed by repeating a exactly k times.\"\"\"\n    pre n == a.len() and n >= 1 and k >= 1\n    post out >= a[0]\n    ex max_sub_array_sum_repeated([1, 2], n=2, k=3) == 9\n    ex max_sub_array_sum_repeated([-1, 10, 20], n=3, k=2) == 59\n    ex max_sub_array_sum_repeated([-1, -2, -3], n=3, k=3) == -1\n    total = 0\n    best = a[0]\n    cur = 0\n    prefix_max = a[0]\n    running = 0\n    for i in range(n):\n        x = a[i]\n        total += x\n        cur += x\n        if cur > best:\n            best = cur\n        if cur < 0:\n            cur = 0\n        running += x\n        if running > prefix_max:\n            prefix_max = running\n    if k == 1:\n        return best\n    suffix_max = a[n - 1]\n    seen = 0\n    for i in range(n):\n        suf = total - seen\n        if suf > suffix_max:\n            suffix_max = suf\n        seen += a[i]\n    cross = prefix_max + suffix_max\n    if total > 0:\n        cross += (k - 2) * total\n    if cross > best:\n        return cross\n    return best\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3170,
+    "out": 4700,
+    "reasoning": 4528
+   },
+   "out_bytes": 421
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3415,
+    "out": 10121,
+    "reasoning": 9737
+   },
+   "out_bytes": 1090
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/286",
+ "tokens": {
+  "body": {
+   "in": 3415,
+   "out": 10121,
+   "reasoning": 9737,
+   "out_bytes": 1090
+  },
+  "spec": {
+   "in": 3170,
+   "out": 4700,
+   "reasoning": 4528,
+   "out_bytes": 421
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sub_array_sum_repeated(a: list[int], n: int, k: int) -> int:\n    \"\"\"Largest contiguous sum in the array formed by repeating a exactly k times.\"\"\"\n    pre n == a.len() and n >= 1 and k >= 1\n    post out >= a[0]\n    ex max_sub_array_sum_repeated([1, 2], n=2, k=3) == 9\n    ex max_sub_array_sum_repeated([-1, 10, 20], n=3, k=2) == 59\n    ex max_sub_array_sum_repeated([-1, -2, -3], n=3, k=3) == -1\n    total = 0\n    best = a[0]\n    cur = 0\n    prefix_max = a[0]\n    running = 0\n    for i in range(n):\n        x = a[i]\n        total += x\n        cur += x\n        if cur > best:\n            best = cur\n        if cur < 0:\n            cur = 0\n        running += x\n        if running > prefix_max:\n            prefix_max = running\n    if k == 1:\n        return best\n    suffix_max = a[n - 1]\n    seen = 0\n    for i in range(n):\n        suf = total - seen\n        if suf > suffix_max:\n            suffix_max = suf\n        seen += a[i]\n    cross = prefix_max + suffix_max\n    if total > 0:\n        cross += (k - 2) * total\n    if cross > best:\n        return cross\n    return best\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

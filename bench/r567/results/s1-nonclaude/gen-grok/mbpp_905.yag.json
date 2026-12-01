@@ -1,0 +1,95 @@
+{
+ "final": "def sum_of_square(n: int) -> int:\n    \"\"\"Sum of squares of binomial coefficients C(n, k) for k from 0 through n.\"\"\"\n    pre n >= 0\n    post out >= 1\n    ex sum_of_square(0) == 1\n    ex sum_of_square(2) == 6\n    ex sum_of_square(4) == 70\n    acc = 1\n    for i in range(1, n + 1):\n        acc = acc * (n + i) // i\n    return acc\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3147,
+    "out": 1651,
+    "reasoning": 1550
+   },
+   "out_bytes": 255
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3321,
+    "out": 2267,
+    "reasoning": 2132
+   },
+   "out_bytes": 337
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/905",
+ "tokens": {
+  "body": {
+   "in": 3321,
+   "out": 2267,
+   "reasoning": 2132,
+   "out_bytes": 337
+  },
+  "spec": {
+   "in": 3147,
+   "out": 1651,
+   "reasoning": 1550,
+   "out_bytes": 255
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sum_of_square(n: int) -> int:\n    \"\"\"Sum of squares of binomial coefficients C(n, k) for k from 0 through n.\"\"\"\n    pre n >= 0\n    post out >= 1\n    ex sum_of_square(0) == 1\n    ex sum_of_square(2) == 6\n    ex sum_of_square(4) == 70\n    acc = 1\n    for i in range(1, n + 1):\n        acc = acc * (n + i) // i\n    return acc\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

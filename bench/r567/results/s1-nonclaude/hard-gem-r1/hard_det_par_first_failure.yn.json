@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1721,
+   "out": 656,
+   "reasoning": 530,
+   "out_bytes": 287
+  },
+  "body": {
+   "in": 1898,
+   "out": 2859,
+   "reasoning": 2629,
+   "out_bytes": 480
+  }
+ },
+ "final": "type Bad = { n: int }\n\ncheck(x: int) -> int fail Bad =\n  post out == x\n  post out % 2 == 0\n  ex check(2) == 2\n  if x % 2 == 1\n    fail Bad(n: x)\n  x\n\nall_even(xs: List[int]) -> List[int] fail Bad =\n  post out.len() == xs.len()\n  ex all_even([]) == []\n  ex all_even([2, 4, 6]) == [2, 4, 6]\n  let ys = par for x in xs\n    check(x)?\n  ys\n\ntest_all_even() =\n  assert all_even([2, 4, 8]) == [2, 4, 8]\n  let bad = all_even([2, 7, 5, 3]) else err -> [err.n]\n  assert bad == [7]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1721,
+    "out": 656,
+    "reasoning": 530
+   },
+   "out_bytes": 287,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1898,
+    "out": 2859,
+    "reasoning": 2629
+   },
+   "out_bytes": 480,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_first_failure",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "type Bad = { n: int }\n\ncheck(x: int) -> int fail Bad =\n  post out == x\n  post out % 2 == 0\n  ex check(2) == 2\n  if x % 2 == 1\n    fail Bad(n: x)\n  x\n\nall_even(xs: List[int]) -> List[int] fail Bad =\n  post out.len() == xs.len()\n  ex all_even([]) == []\n  ex all_even([2, 4, 6]) == [2, 4, 6]\n  let ys = par for x in xs\n    check(x)?\n  ys\n\ntest_all_even() =\n  assert all_even([2, 4, 8]) == [2, 4, 8]\n  let bad = all_even([2, 7, 5, 3]) else err -> [err.n]\n  assert bad == [7]\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def cal_sum(n: int) -> int:\n    \"\"\"Sum of the first n Perrin numbers P(0) + ... + P(n - 1).\n\n    P(0) = 3, P(1) = 0, P(2) = 2, and P(k) = P(k - 2) + P(k - 3) for k > 2.\n    The sum is 0 when n is 0.\n    \"\"\"\n    pre n >= 0\n    post out >= 0\n    ex cal_sum(0) == 0\n    ex cal_sum(4) == 8\n    ex cal_sum(9) == 37\n    if n == 0:\n        return 0\n    ps: list[int] = [3, 0, 2]\n    while ps.len() < n:\n        ps.append(ps[ps.len() - 2] + ps[ps.len() - 3])\n    total = 0\n    for i in range(n):\n        total += ps[i]\n    return total\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3140,
+    "out": 6532,
+    "reasoning": 6370
+   },
+   "out_bytes": 328
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3375,
+    "out": 4321,
+    "reasoning": 4075
+   },
+   "out_bytes": 538
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/448",
+ "tokens": {
+  "body": {
+   "in": 3375,
+   "out": 4321,
+   "reasoning": 4075,
+   "out_bytes": 538
+  },
+  "spec": {
+   "in": 3140,
+   "out": 6532,
+   "reasoning": 6370,
+   "out_bytes": 328
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def cal_sum(n: int) -> int:\n    \"\"\"Sum of the first n Perrin numbers P(0) + ... + P(n - 1).\n\n    P(0) = 3, P(1) = 0, P(2) = 2, and P(k) = P(k - 2) + P(k - 3) for k > 2.\n    The sum is 0 when n is 0.\n    \"\"\"\n    pre n >= 0\n    post out >= 0\n    ex cal_sum(0) == 0\n    ex cal_sum(4) == 8\n    ex cal_sum(9) == 37\n    if n == 0:\n        return 0\n    ps: list[int] = [3, 0, 2]\n    while ps.len() < n:\n        ps.append(ps[ps.len() - 2] + ps[ps.len() - 3])\n    total = 0\n    for i in range(n):\n        total += ps[i]\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

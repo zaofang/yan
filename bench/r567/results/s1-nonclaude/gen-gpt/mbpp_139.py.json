@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1664,
+   "out": 312,
+   "reasoning": 41,
+   "out_bytes": 970
+  },
+  "body": {
+   "in": 1104,
+   "out": 137,
+   "reasoning": 0,
+   "out_bytes": 490
+  }
+ },
+ "final": "import math\n\nimport pytest\n\n\ndef circle_circumference(r: int) -> float:\n    \"\"\"Return the circumference of a circle with radius r, calculated as 2\u03c0r.\"\"\"\n    return 2 * math.pi * r\n\n\ndef test_zero_radius() -> None:\n    assert circle_circumference(0) == 0.0\n\n\n@pytest.mark.parametrize((\"radius\", \"expected\"), [(1, 2 * math.pi), (3, 6 * math.pi)])\ndef test_positive_radius(radius: int, expected: float) -> None:\n    assert circle_circumference(radius) == pytest.approx(expected)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 732,
+    "out": 166,
+    "reasoning": 26
+   },
+   "out_bytes": 499,
+   "ok": false,
+   "report": "test_task.py:6: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 932,
+    "out": 146,
+    "reasoning": 15
+   },
+   "out_bytes": 471,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1104,
+    "out": 137,
+    "reasoning": 0
+   },
+   "out_bytes": 490,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/139",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\nimport pytest\n\n\ndef circle_circumference(r: int) -> float:\n    \"\"\"Return the circumference of a circle with radius r, calculated as 2\u03c0r.\"\"\"\n    return 2 * math.pi * r\n\n\ndef test_zero_radius() -> None:\n    assert circle_circumference(0) == 0.0\n\n\n@pytest.mark.parametrize((\"radius\", \"expected\"), [(1, 2 * math.pi), (3, 6 * math.pi)])\ndef test_positive_radius(radius: int, expected: float) -> None:\n    assert circle_circumference(radius) == pytest.approx(expected)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

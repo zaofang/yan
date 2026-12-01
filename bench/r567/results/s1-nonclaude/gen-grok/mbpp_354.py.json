@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2020,
+   "out": 766,
+   "reasoning": 618,
+   "out_bytes": 366
+  },
+  "body": {
+   "in": 2213,
+   "out": 222,
+   "reasoning": 64,
+   "out_bytes": 385
+  }
+ },
+ "final": "def tn_ap(a: int, n: int, d: int) -> int:\n    \"\"\"Return the n-th term of an arithmetic progression.\n\n    a is the first term, d is the common difference, and n is the 1-based index.\n    \"\"\"\n    return a + (n - 1) * d\n\n\ndef test_tn_ap() -> None:\n    assert tn_ap(1, 1, 5) == 1\n    assert tn_ap(2, 5, 3) == 14\n    assert tn_ap(5, 3, -2) == 1\n    assert tn_ap(0, 10, 0) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2020,
+    "out": 766,
+    "reasoning": 618
+   },
+   "out_bytes": 366,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2213,
+    "out": 222,
+    "reasoning": 64
+   },
+   "out_bytes": 385,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/354",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def tn_ap(a: int, n: int, d: int) -> int:\n    \"\"\"Return the n-th term of an arithmetic progression.\n\n    a is the first term, d is the common difference, and n is the 1-based index.\n    \"\"\"\n    return a + (n - 1) * d\n\n\ndef test_tn_ap() -> None:\n    assert tn_ap(1, 1, 5) == 1\n    assert tn_ap(2, 5, 3) == 14\n    assert tn_ap(5, 3, -2) == 1\n    assert tn_ap(0, 10, 0) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 745,
+   "out": 199,
+   "reasoning": 0,
+   "out_bytes": 611
+  },
+  "body": {
+   "in": 987,
+   "out": 217,
+   "reasoning": 0,
+   "out_bytes": 652
+  }
+ },
+ "final": "def check_validity(a: int, b: int, c: int) -> bool:\n    \"\"\"Return True if the three side lengths form a nondegenerate triangle.\"\"\"\n    return a + b > c and a + c > b and b + c > a\n\n\ndef test_valid_triangle() -> None:\n    assert check_validity(3, 4, 5)\n    assert check_validity(2, 2, 2)\n\n\ndef test_degenerate_triangle() -> None:\n    assert not check_validity(1, 2, 3)\n\n\ndef test_side_too_long() -> None:\n    assert not check_validity(6, 2, 3)\n    assert not check_validity(2, 6, 3)\n    assert not check_validity(2, 3, 6)\n\n\ndef test_nonpositive_side() -> None:\n    assert not check_validity(0, 2, 2)\n    assert not check_validity(2, -1, 2)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 745,
+    "out": 199,
+    "reasoning": 0
+   },
+   "out_bytes": 611,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 987,
+    "out": 217,
+    "reasoning": 0
+   },
+   "out_bytes": 652,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/334",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_validity(a: int, b: int, c: int) -> bool:\n    \"\"\"Return True if the three side lengths form a nondegenerate triangle.\"\"\"\n    return a + b > c and a + c > b and b + c > a\n\n\ndef test_valid_triangle() -> None:\n    assert check_validity(3, 4, 5)\n    assert check_validity(2, 2, 2)\n\n\ndef test_degenerate_triangle() -> None:\n    assert not check_validity(1, 2, 3)\n\n\ndef test_side_too_long() -> None:\n    assert not check_validity(6, 2, 3)\n    assert not check_validity(2, 6, 3)\n    assert not check_validity(2, 3, 6)\n\n\ndef test_nonpositive_side() -> None:\n    assert not check_validity(0, 2, 2)\n    assert not check_validity(2, -1, 2)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

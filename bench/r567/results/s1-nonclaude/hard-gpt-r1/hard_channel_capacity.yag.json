@@ -1,0 +1,95 @@
+{
+ "final": "def accepted(cap: int, xs: list[int]) -> int uses nondet:\n    \"\"\"Try to send each element to a new channel without blocking. Stop at the first full-channel rejection and return the number accepted.\"\"\"\n    pre cap >= 0\n    post out == min(cap, xs.len())\n    tx, rx = Channel[int](cap)\n    n = 0\n    for x in xs:\n        tx.try_send(x) else return n\n        n += 1\n    return n\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1855,
+    "out": 89,
+    "reasoning": 15
+   },
+   "out_bytes": 271
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 1998,
+    "out": 112,
+    "reasoning": 0
+   },
+   "out_bytes": 386
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/channel_capacity",
+ "tokens": {
+  "body": {
+   "in": 1998,
+   "out": 112,
+   "reasoning": 0,
+   "out_bytes": 386
+  },
+  "spec": {
+   "in": 1855,
+   "out": 89,
+   "reasoning": 15,
+   "out_bytes": 271
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "def accepted(cap: int, xs: list[int]) -> int uses nondet:\n    \"\"\"Try to send each element to a new channel without blocking. Stop at the first full-channel rejection and return the number accepted.\"\"\"\n    pre cap >= 0\n    post out == min(cap, xs.len())\n    tx, rx = Channel[int](cap)\n    n = 0\n    for x in xs:\n        tx.try_send(x) else return n\n        n += 1\n    return n\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

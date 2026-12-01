@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 880,
+   "out": 336,
+   "reasoning": 0,
+   "out_bytes": 845
+  },
+  "body": {
+   "in": 1259,
+   "out": 363,
+   "reasoning": 0,
+   "out_bytes": 931
+  }
+ },
+ "final": "import pytest\n\n\ndef pick(xs: list[int], seed: int) -> int:\n    \"\"\"Deterministically pick an element from a non-empty list using an integer seed.\"\"\"\n    if not xs:\n        raise ValueError(\"xs must be non-empty\")\n    return xs[seed % len(xs)]\n\n\ndef test_pick_single_element() -> None:\n    assert pick([42], 0) == 42\n    assert pick([42], -999) == 42\n    assert pick([42], 123456) == 42\n\n\ndef test_pick_deterministic_and_in_bounds() -> None:\n    xs = [10, 20, 30, 40, 50]\n    for seed in [-100, -1, 0, 1, 5, 6, 999999999999]:\n        val = pick(xs, seed)\n        assert val in xs\n        assert pick(xs, seed) == val\n        assert pick(list(xs), seed) == val\n\n\ndef test_pick_varies_across_seeds() -> None:\n    xs = [10, 20, 30, 40, 50]\n    chosen = {pick(xs, s) for s in range(50)}\n    assert len(chosen) > 1\n\n\ndef test_pick_empty_raises() -> None:\n    with pytest.raises((ValueError, IndexError)):\n        pick([], 0)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 880,
+    "out": 336,
+    "reasoning": 0
+   },
+   "out_bytes": 845,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1259,
+    "out": 363,
+    "reasoning": 0
+   },
+   "out_bytes": 931,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_pick_seeded",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "import pytest\n\n\ndef pick(xs: list[int], seed: int) -> int:\n    \"\"\"Deterministically pick an element from a non-empty list using an integer seed.\"\"\"\n    if not xs:\n        raise ValueError(\"xs must be non-empty\")\n    return xs[seed % len(xs)]\n\n\ndef test_pick_single_element() -> None:\n    assert pick([42], 0) == 42\n    assert pick([42], -999) == 42\n    assert pick([42], 123456) == 42\n\n\ndef test_pick_deterministic_and_in_bounds() -> None:\n    xs = [10, 20, 30, 40, 50]\n    for seed in [-100, -1, 0, 1, 5, 6, 999999999999]:\n        val = pick(xs, seed)\n        assert val in xs\n        assert pick(xs, seed) == val\n        assert pick(list(xs), seed) == val\n\n\ndef test_pick_varies_across_seeds() -> None:\n    xs = [10, 20, 30, 40, 50]\n    chosen = {pick(xs, s) for s in range(50)}\n    assert len(chosen) > 1\n\n\ndef test_pick_empty_raises() -> None:\n    with pytest.raises((ValueError, IndexError)):\n        pick([], 0)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

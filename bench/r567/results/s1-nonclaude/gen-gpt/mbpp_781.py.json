@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1694,
+   "out": 386,
+   "reasoning": 77,
+   "out_bytes": 1038
+  },
+  "body": {
+   "in": 1149,
+   "out": 192,
+   "reasoning": 0,
+   "out_bytes": 653
+  }
+ },
+ "final": "from math import isqrt\n\n\ndef count_divisors(n: int) -> str:\n    \"\"\"For positive n, return 'Even' or 'Odd' for the number of positive divisors.\"\"\"\n    if n <= 0:\n        raise ValueError(\"n must be positive\")\n    root = isqrt(n)\n    return \"Odd\" if root * root == n else \"Even\"\n\n\ndef test_one_has_one_divisor() -> None:\n    assert count_divisors(1) == \"Odd\"\n\n\ndef test_prime_has_two_divisors() -> None:\n    assert count_divisors(13) == \"Even\"\n\n\ndef test_nonsquare_composite_has_paired_divisors() -> None:\n    assert count_divisors(12) == \"Even\"\n\n\ndef test_square_has_an_unpaired_square_root() -> None:\n    assert count_divisors(36) == \"Odd\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 737,
+    "out": 237,
+    "reasoning": 77
+   },
+   "out_bytes": 533,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 957,
+    "out": 149,
+    "reasoning": 0
+   },
+   "out_bytes": 505,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1149,
+    "out": 192,
+    "reasoning": 0
+   },
+   "out_bytes": 653,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/781",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "from math import isqrt\n\n\ndef count_divisors(n: int) -> str:\n    \"\"\"For positive n, return 'Even' or 'Odd' for the number of positive divisors.\"\"\"\n    if n <= 0:\n        raise ValueError(\"n must be positive\")\n    root = isqrt(n)\n    return \"Odd\" if root * root == n else \"Even\"\n\n\ndef test_one_has_one_divisor() -> None:\n    assert count_divisors(1) == \"Odd\"\n\n\ndef test_prime_has_two_divisors() -> None:\n    assert count_divisors(13) == \"Even\"\n\n\ndef test_nonsquare_composite_has_paired_divisors() -> None:\n    assert count_divisors(12) == \"Even\"\n\n\ndef test_square_has_an_unpaired_square_root() -> None:\n    assert count_divisors(36) == \"Odd\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

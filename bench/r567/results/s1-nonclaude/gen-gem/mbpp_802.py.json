@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 870,
+   "out": 1891,
+   "reasoning": 1691,
+   "out_bytes": 482
+  },
+  "body": {
+   "in": 1113,
+   "out": 1363,
+   "reasoning": 1115,
+   "out_bytes": 604
+  }
+ },
+ "final": "def count_rotation(arr: list[int], n: int) -> int:\n    \"\"\"Count the number of left rotations required to sort a rotated sorted array.\"\"\"\n    limit = min(n, len(arr))\n    for i in range(limit - 1):\n        if arr[i] > arr[i + 1]:\n            return i + 1\n    return 0\n\n\ndef test_count_rotation() -> None:\n    assert count_rotation([15, 18, 2, 3, 6, 12], 6) == 2\n    assert count_rotation([4, 5, 1, 2, 3], 5) == 2\n    assert count_rotation([7, 9, 11, 12, 5], 5) == 4\n    assert count_rotation([1, 2, 3, 4], 4) == 0\n    assert count_rotation([10], 1) == 0\n    assert count_rotation([], 0) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 870,
+    "out": 1891,
+    "reasoning": 1691
+   },
+   "out_bytes": 482,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1113,
+    "out": 1363,
+    "reasoning": 1115
+   },
+   "out_bytes": 604,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/802",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_rotation(arr: list[int], n: int) -> int:\n    \"\"\"Count the number of left rotations required to sort a rotated sorted array.\"\"\"\n    limit = min(n, len(arr))\n    for i in range(limit - 1):\n        if arr[i] > arr[i + 1]:\n            return i + 1\n    return 0\n\n\ndef test_count_rotation() -> None:\n    assert count_rotation([15, 18, 2, 3, 6, 12], 6) == 2\n    assert count_rotation([4, 5, 1, 2, 3], 5) == 2\n    assert count_rotation([7, 9, 11, 12, 5], 5) == 4\n    assert count_rotation([1, 2, 3, 4], 4) == 0\n    assert count_rotation([10], 1) == 0\n    assert count_rotation([], 0) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

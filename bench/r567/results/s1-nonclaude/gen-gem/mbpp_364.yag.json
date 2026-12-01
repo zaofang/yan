@@ -1,0 +1,97 @@
+{
+ "final": "def min_flip_to_make_string_alternate(str: str) -> int:\n    \"\"\"Minimum number of character flips to make the binary string alternate.\"\"\"\n    post out >= 0 and out <= str.char_count()\n    ex min_flip_to_make_string_alternate(\"\") == 0\n    ex min_flip_to_make_string_alternate(\"001\") == 1\n    ex min_flip_to_make_string_alternate(\"0001010111\") == 2\n    ex min_flip_to_make_string_alternate(\"0101\") == 0\n    flips0 = 0\n    flips1 = 0\n    i = 0\n    for c in str.chars():\n        if i % 2 == 0:\n            exp0 = \"0\"\n            exp1 = \"1\"\n        else:\n            exp0 = \"1\"\n            exp1 = \"0\"\n        if c != exp0:\n            flips0 += 1\n        if c != exp1:\n            flips1 += 1\n        i += 1\n    if flips0 < flips1:\n        return flips0\n    return flips1\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "W111"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2035,
+    "out": 1023,
+    "reasoning": 867
+   },
+   "out_bytes": 418
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2262,
+    "out": 1805,
+    "reasoning": 1517
+   },
+   "out_bytes": 776
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/364",
+ "tokens": {
+  "body": {
+   "in": 2262,
+   "out": 1805,
+   "reasoning": 1517,
+   "out_bytes": 776
+  },
+  "spec": {
+   "in": 2035,
+   "out": 1023,
+   "reasoning": 867,
+   "out_bytes": 418
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_flip_to_make_string_alternate(str: str) -> int:\n    \"\"\"Minimum number of character flips to make the binary string alternate.\"\"\"\n    post out >= 0 and out <= str.char_count()\n    ex min_flip_to_make_string_alternate(\"\") == 0\n    ex min_flip_to_make_string_alternate(\"001\") == 1\n    ex min_flip_to_make_string_alternate(\"0001010111\") == 2\n    ex min_flip_to_make_string_alternate(\"0101\") == 0\n    flips0 = 0\n    flips1 = 0\n    i = 0\n    for c in str.chars():\n        if i % 2 == 0:\n            exp0 = \"0\"\n            exp1 = \"1\"\n        else:\n            exp0 = \"1\"\n            exp1 = \"0\"\n        if c != exp0:\n            flips0 += 1\n        if c != exp1:\n            flips1 += 1\n        i += 1\n    if flips0 < flips1:\n        return flips0\n    return flips1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

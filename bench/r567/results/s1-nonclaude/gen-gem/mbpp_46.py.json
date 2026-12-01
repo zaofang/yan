@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 867,
+   "out": 1034,
+   "reasoning": 885,
+   "out_bytes": 445
+  },
+  "body": {
+   "in": 1059,
+   "out": 160,
+   "reasoning": 0,
+   "out_bytes": 476
+  }
+ },
+ "final": "def test_distinct(data: list[int]) -> bool:\n    \"\"\"Return True if all numbers in data are distinct, False otherwise.\"\"\"\n    return len(data) == len(set(data))\n\n\nsetattr(test_distinct, \"__test__\", False)\n\n\ndef test_test_distinct() -> None:\n    assert test_distinct([1, 5, 7, 9]) is True\n    assert test_distinct([2, 4, 5, 5, 7, 9]) is False\n    assert test_distinct([]) is True\n    assert test_distinct([42]) is True\n    assert test_distinct([-1, 0, -1]) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 867,
+    "out": 1034,
+    "reasoning": 885
+   },
+   "out_bytes": 445,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1059,
+    "out": 160,
+    "reasoning": 0
+   },
+   "out_bytes": 476,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/46",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def test_distinct(data: list[int]) -> bool:\n    \"\"\"Return True if all numbers in data are distinct, False otherwise.\"\"\"\n    return len(data) == len(set(data))\n\n\nsetattr(test_distinct, \"__test__\", False)\n\n\ndef test_test_distinct() -> None:\n    assert test_distinct([1, 5, 7, 9]) is True\n    assert test_distinct([2, 4, 5, 5, 7, 9]) is False\n    assert test_distinct([]) is True\n    assert test_distinct([42]) is True\n    assert test_distinct([-1, 0, -1]) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

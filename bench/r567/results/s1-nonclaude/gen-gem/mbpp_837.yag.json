@@ -1,0 +1,95 @@
+{
+ "final": "def cube_sum(n: int) -> int:\n    \"\"\"Return the sum of cubes of the first n odd natural numbers.\"\"\"\n    pre n >= 0\n    post out >= 0\n    ex cube_sum(0) == 0\n    ex cube_sum(1) == 1\n    ex cube_sum(2) == 28\n    ex cube_sum(3) == 153\n    sq = n * n\n    return sq * (2 * sq - 1)\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2021,
+    "out": 494,
+    "reasoning": 388
+   },
+   "out_bytes": 249
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2198,
+    "out": 795,
+    "reasoning": 672
+   },
+   "out_bytes": 285
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/837",
+ "tokens": {
+  "body": {
+   "in": 2198,
+   "out": 795,
+   "reasoning": 672,
+   "out_bytes": 285
+  },
+  "spec": {
+   "in": 2021,
+   "out": 494,
+   "reasoning": 388,
+   "out_bytes": 249
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def cube_sum(n: int) -> int:\n    \"\"\"Return the sum of cubes of the first n odd natural numbers.\"\"\"\n    pre n >= 0\n    post out >= 0\n    ex cube_sum(0) == 0\n    ex cube_sum(1) == 1\n    ex cube_sum(2) == 28\n    ex cube_sum(3) == 153\n    sq = n * n\n    return sq * (2 * sq - 1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2015,
+   "out": 1488,
+   "reasoning": 1353,
+   "out_bytes": 373
+  },
+  "body": {
+   "in": 2195,
+   "out": 2065,
+   "reasoning": 1846,
+   "out_bytes": 662
+  }
+ },
+ "final": "def count_set_bits(n: int) -> int:\n    \"\"\"Total number of set bits in the integers from 1 to n inclusive.\"\"\"\n    if n <= 0:\n        return 0\n    total = 0\n    power = 1\n    while power <= n:\n        cycle = power << 1\n        total += ((n + 1) // cycle) * power\n        remainder = (n + 1) % cycle\n        if remainder > power:\n            total += remainder - power\n        power = cycle\n    return total\n\n\ndef test_count_set_bits() -> None:\n    assert count_set_bits(0) == 0\n    assert count_set_bits(1) == 1\n    assert count_set_bits(3) == 4\n    assert count_set_bits(4) == 5\n    assert count_set_bits(7) == 12\n    assert count_set_bits(8) == 13\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2015,
+    "out": 1488,
+    "reasoning": 1353
+   },
+   "out_bytes": 373,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2195,
+    "out": 2065,
+    "reasoning": 1846
+   },
+   "out_bytes": 662,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/707",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_set_bits(n: int) -> int:\n    \"\"\"Total number of set bits in the integers from 1 to n inclusive.\"\"\"\n    if n <= 0:\n        return 0\n    total = 0\n    power = 1\n    while power <= n:\n        cycle = power << 1\n        total += ((n + 1) // cycle) * power\n        remainder = (n + 1) % cycle\n        if remainder > power:\n            total += remainder - power\n        power = cycle\n    return total\n\n\ndef test_count_set_bits() -> None:\n    assert count_set_bits(0) == 0\n    assert count_set_bits(1) == 1\n    assert count_set_bits(3) == 4\n    assert count_set_bits(4) == 5\n    assert count_set_bits(7) == 12\n    assert count_set_bits(8) == 13\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

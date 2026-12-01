@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 747,
+   "out": 296,
+   "reasoning": 0,
+   "out_bytes": 1111
+  },
+  "body": {
+   "in": 1086,
+   "out": 378,
+   "reasoning": 0,
+   "out_bytes": 1470
+  }
+ },
+ "final": "def divisible_by_digits(startnum: int, endnum: int) -> list[int]:\n    \"\"\"Return integers in [startnum, endnum] divisible by each of their digits.\n\n    Results are in ascending order. Ignore a negative sign when examining\n    digits, and exclude any number containing zero because division by zero\n    is undefined.\n    \"\"\"\n    result: list[int] = []\n    for number in range(startnum, endnum + 1):\n        if number == 0:\n            continue\n        remaining = abs(number)\n        while remaining:\n            remaining, digit = divmod(remaining, 10)\n            if digit == 0 or number % digit != 0:\n                break\n        else:\n            result.append(number)\n    return result\n\n\ndef test_divisible_by_digits_mixed_range() -> None:\n    assert divisible_by_digits(10, 24) == [11, 12, 15, 22, 24]\n\n\ndef test_divisible_by_digits_single_digit_numbers() -> None:\n    assert divisible_by_digits(1, 9) == list(range(1, 10))\n\n\ndef test_divisible_by_digits_singleton_ranges() -> None:\n    assert divisible_by_digits(128, 128) == [128]\n    assert divisible_by_digits(26, 26) == []\n\n\ndef test_divisible_by_digits_excludes_zero_digits() -> None:\n    assert divisible_by_digits(0, 0) == []\n    assert divisible_by_digits(100, 109) == []\n\n\ndef test_divisible_by_digits_negative_numbers() -> None:\n    assert divisible_by_digits(-15, -10) == [-15, -12, -11]\n\n\ndef test_divisible_by_digits_reversed_range() -> None:\n    assert divisible_by_digits(12, 11) == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 747,
+    "out": 296,
+    "reasoning": 0
+   },
+   "out_bytes": 1111,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1086,
+    "out": 378,
+    "reasoning": 0
+   },
+   "out_bytes": 1470,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/745",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def divisible_by_digits(startnum: int, endnum: int) -> list[int]:\n    \"\"\"Return integers in [startnum, endnum] divisible by each of their digits.\n\n    Results are in ascending order. Ignore a negative sign when examining\n    digits, and exclude any number containing zero because division by zero\n    is undefined.\n    \"\"\"\n    result: list[int] = []\n    for number in range(startnum, endnum + 1):\n        if number == 0:\n            continue\n        remaining = abs(number)\n        while remaining:\n            remaining, digit = divmod(remaining, 10)\n            if digit == 0 or number % digit != 0:\n                break\n        else:\n            result.append(number)\n    return result\n\n\ndef test_divisible_by_digits_mixed_range() -> None:\n    assert divisible_by_digits(10, 24) == [11, 12, 15, 22, 24]\n\n\ndef test_divisible_by_digits_single_digit_numbers() -> None:\n    assert divisible_by_digits(1, 9) == list(range(1, 10))\n\n\ndef test_divisible_by_digits_singleton_ranges() -> None:\n    assert divisible_by_digits(128, 128) == [128]\n    assert divisible_by_digits(26, 26) == []\n\n\ndef test_divisible_by_digits_excludes_zero_digits() -> None:\n    assert divisible_by_digits(0, 0) == []\n    assert divisible_by_digits(100, 109) == []\n\n\ndef test_divisible_by_digits_negative_numbers() -> None:\n    assert divisible_by_digits(-15, -10) == [-15, -12, -11]\n\n\ndef test_divisible_by_digits_reversed_range() -> None:\n    assert divisible_by_digits(12, 11) == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

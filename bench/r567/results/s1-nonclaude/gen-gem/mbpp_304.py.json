@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 881,
+   "out": 1233,
+   "reasoning": 898,
+   "out_bytes": 734
+  },
+  "body": {
+   "in": 1259,
+   "out": 1085,
+   "reasoning": 678,
+   "out_bytes": 980
+  }
+ },
+ "final": "def find_element(\n    arr: list[int], ranges: list[list[int]], rotations: int, index: int\n) -> int:\n    \"\"\"Return the element at `index` after applying `rotations` right circular rotations defined by `ranges`.\"\"\"\n    for i in range(rotations - 1, -1, -1):\n        left, right = ranges[i][0], ranges[i][1]\n        if left <= index <= right:\n            if index == left:\n                index = right\n            else:\n                index -= 1\n    return arr[index]\n\n\ndef test_find_element_basic() -> None:\n    assert find_element([1, 2, 3, 4, 5], [[0, 2], [0, 3]], 2, 1) == 3\n    assert find_element([1, 2, 3, 4], [[0, 1], [0, 2]], 1, 2) == 3\n    assert find_element([1, 2, 3, 4, 5, 6], [[0, 1], [0, 2]], 1, 1) == 1\n\n\ndef test_find_element_boundaries_and_zero_rotations() -> None:\n    assert find_element([10, 20, 30], [[0, 2]], 0, 1) == 20\n    assert find_element([1, 2, 3, 4, 5], [[1, 3]], 1, 1) == 4\n    assert find_element([1, 2, 3, 4, 5], [[1, 3]], 1, 4) == 5\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 881,
+    "out": 1233,
+    "reasoning": 898
+   },
+   "out_bytes": 734,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1259,
+    "out": 1085,
+    "reasoning": 678
+   },
+   "out_bytes": 980,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/304",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_element(\n    arr: list[int], ranges: list[list[int]], rotations: int, index: int\n) -> int:\n    \"\"\"Return the element at `index` after applying `rotations` right circular rotations defined by `ranges`.\"\"\"\n    for i in range(rotations - 1, -1, -1):\n        left, right = ranges[i][0], ranges[i][1]\n        if left <= index <= right:\n            if index == left:\n                index = right\n            else:\n                index -= 1\n    return arr[index]\n\n\ndef test_find_element_basic() -> None:\n    assert find_element([1, 2, 3, 4, 5], [[0, 2], [0, 3]], 2, 1) == 3\n    assert find_element([1, 2, 3, 4], [[0, 1], [0, 2]], 1, 2) == 3\n    assert find_element([1, 2, 3, 4, 5, 6], [[0, 1], [0, 2]], 1, 1) == 1\n\n\ndef test_find_element_boundaries_and_zero_rotations() -> None:\n    assert find_element([10, 20, 30], [[0, 2]], 0, 1) == 20\n    assert find_element([1, 2, 3, 4, 5], [[1, 3]], 1, 1) == 4\n    assert find_element([1, 2, 3, 4, 5], [[1, 3]], 1, 4) == 5\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

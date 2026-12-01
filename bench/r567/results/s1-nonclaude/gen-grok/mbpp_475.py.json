@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 4306,
+   "out": 2632,
+   "reasoning": 2290,
+   "out_bytes": 890
+  },
+  "body": {
+   "in": 2504,
+   "out": 345,
+   "reasoning": 154,
+   "out_bytes": 499
+  }
+ },
+ "final": "def sort_counter(dict1: dict[str, int]) -> list[tuple[str, int]]:\n    \"\"\"Items of dict1 sorted by value descending, then key ascending.\"\"\"\n    return sorted(dict1.items(), key=lambda p: (-p[1], p[0]))\n\n\ndef test_sort_counter() -> None:\n    assert sort_counter({\"a\": 2, \"b\": 1, \"c\": 3}) == [(\"c\", 3), (\"a\", 2), (\"b\", 1)]\n    assert sort_counter({\"b\": 2, \"a\": 2, \"c\": 1}) == [(\"a\", 2), (\"b\", 2), (\"c\", 1)]\n    assert sort_counter({}) == []\n    assert sort_counter({\"z\": 0}) == [(\"z\", 0)]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2018,
+    "out": 2317,
+    "reasoning": 2146
+   },
+   "out_bytes": 445,
+   "ok": false,
+   "report": "test_task.py:7: error: Expected `)`, found `:`  [syntax]\ntest_task.py:7: error: Expected `,`, found `)`  [syntax]\ntest_task.py:7: error: Expected an expression or a ']'  [syntax]\nFound 3 errors in 1 file (errors prevented further checking)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 2288,
+    "out": 315,
+    "reasoning": 144
+   },
+   "out_bytes": 445,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2504,
+    "out": 345,
+    "reasoning": 154
+   },
+   "out_bytes": 499,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/475",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sort_counter(dict1: dict[str, int]) -> list[tuple[str, int]]:\n    \"\"\"Items of dict1 sorted by value descending, then key ascending.\"\"\"\n    return sorted(dict1.items(), key=lambda p: (-p[1], p[0]))\n\n\ndef test_sort_counter() -> None:\n    assert sort_counter({\"a\": 2, \"b\": 1, \"c\": 3}) == [(\"c\", 3), (\"a\", 2), (\"b\", 1)]\n    assert sort_counter({\"b\": 2, \"a\": 2, \"c\": 1}) == [(\"a\", 2), (\"b\", 2), (\"c\", 1)]\n    assert sort_counter({}) == []\n    assert sort_counter({\"z\": 0}) == [(\"z\", 0)]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

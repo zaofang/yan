@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2044,
+   "out": 747,
+   "reasoning": 654,
+   "out_bytes": 285
+  },
+  "body": {
+   "in": 2182,
+   "out": 229,
+   "reasoning": 118,
+   "out_bytes": 327
+  }
+ },
+ "final": "def string_sequence(n: int) -> str:\n    \"\"\"Return space-delimited numbers from 0 up to n inclusive.\"\"\"\n    return \" \".join(str(i) for i in range(n + 1))\n\n\ndef test_string_sequence() -> None:\n    assert string_sequence(0) == \"0\"\n    assert string_sequence(5) == \"0 1 2 3 4 5\"\n    assert string_sequence(1) == \"0 1\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2044,
+    "out": 747,
+    "reasoning": 654
+   },
+   "out_bytes": 285,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2182,
+    "out": 229,
+    "reasoning": 118
+   },
+   "out_bytes": 327,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/15",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def string_sequence(n: int) -> str:\n    \"\"\"Return space-delimited numbers from 0 up to n inclusive.\"\"\"\n    return \" \".join(str(i) for i in range(n + 1))\n\n\ndef test_string_sequence() -> None:\n    assert string_sequence(0) == \"0\"\n    assert string_sequence(5) == \"0 1 2 3 4 5\"\n    assert string_sequence(1) == \"0 1\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

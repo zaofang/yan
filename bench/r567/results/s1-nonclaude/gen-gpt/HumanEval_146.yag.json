@@ -1,0 +1,95 @@
+{
+ "final": "def special_filter(nums: list[int]) -> int:\n    \"\"\"Count elements greater than 10 whose first and last decimal digits are both odd.\"\"\"\n    post out >= 0 and out <= nums.len()\n    ex special_filter([15, -73, 14, -15]) == 1\n    ex special_filter([33, -2, -3, 45, 21, 109]) == 2\n    ex special_filter([]) == 0\n    count = 0\n    for n in nums:\n        if n <= 10 or n % 2 == 0:\n            continue\n        first = n\n        while first >= 10:\n            first = first // 10\n        if first % 2 == 1:\n            count += 1\n    return count\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1915,
+    "out": 108,
+    "reasoning": 0
+   },
+   "out_bytes": 325
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2094,
+    "out": 176,
+    "reasoning": 0
+   },
+   "out_bytes": 549
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/146",
+ "tokens": {
+  "body": {
+   "in": 2094,
+   "out": 176,
+   "reasoning": 0,
+   "out_bytes": 549
+  },
+  "spec": {
+   "in": 1915,
+   "out": 108,
+   "reasoning": 0,
+   "out_bytes": 325
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def special_filter(nums: list[int]) -> int:\n    \"\"\"Count elements greater than 10 whose first and last decimal digits are both odd.\"\"\"\n    post out >= 0 and out <= nums.len()\n    ex special_filter([15, -73, 14, -15]) == 1\n    ex special_filter([33, -2, -3, 45, 21, 109]) == 2\n    ex special_filter([]) == 0\n    count = 0\n    for n in nums:\n        if n <= 10 or n % 2 == 0:\n            continue\n        first = n\n        while first >= 10:\n            first = first // 10\n        if first % 2 == 1:\n            count += 1\n    return count\n",
+ "primer": "primer.md",
+ "cases": 7,
+ "hidden_first": {
+  "passed": 7,
+  "total": 7,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 7,
+  "total": 7,
+  "ok": true
+ }
+}

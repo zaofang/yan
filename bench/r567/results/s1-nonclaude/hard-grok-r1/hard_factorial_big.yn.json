@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2826,
+   "out": 2383,
+   "reasoning": 2326,
+   "out_bytes": 153
+  },
+  "body": {
+   "in": 2936,
+   "out": 963,
+   "reasoning": 881,
+   "out_bytes": 200
+  }
+ },
+ "final": "fact(n: int) -> bigint =\n  pre n >= 0\n  post out >= bigint(1)\n  ex fact(0) == bigint(1)\n  ex fact(5) == bigint(120)\n  decreases n\n  if n == 0\n    bigint(1)\n  else\n    bigint(n) * fact(n - 1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2826,
+    "out": 2383,
+    "reasoning": 2326
+   },
+   "out_bytes": 153,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2936,
+    "out": 963,
+    "reasoning": 881
+   },
+   "out_bytes": 200,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/factorial_big",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": "fact(n: int) -> bigint =\n  pre n >= 0\n  post out >= bigint(1)\n  ex fact(0) == bigint(1)\n  ex fact(5) == bigint(120)\n  decreases n\n  if n == 0\n    bigint(1)\n  else\n    bigint(n) * fact(n - 1)\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

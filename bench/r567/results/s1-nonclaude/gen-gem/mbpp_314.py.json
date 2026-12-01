@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 888,
+   "out": 1002,
+   "reasoning": 594,
+   "out_bytes": 943
+  },
+  "body": {
+   "in": 1339,
+   "out": 1408,
+   "reasoning": 926,
+   "out_bytes": 1135
+  }
+ },
+ "final": "def max_sum_rectangular_grid(grid: list[list[int]], n: int) -> int:\n    \"\"\"Return the maximum sum of non-adjacent elements (horizontally, vertically, or diagonally) in a 2 x n grid.\"\"\"\n    prev2 = 0\n    prev1 = 0\n    for i in range(n):\n        col_val = max(grid[0][i], grid[1][i])\n        curr = max(prev1, prev2 + col_val)\n        prev2 = prev1\n        prev1 = curr\n    return prev1\n\n\ndef test_max_sum_rectangular_grid_basic() -> None:\n    assert max_sum_rectangular_grid([[1, 4, 5], [2, 0, 0]], 3) == 7\n    assert max_sum_rectangular_grid([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]], 5) == 24\n    assert max_sum_rectangular_grid([[7, 9, 11, 15, 19], [21, 25, 28, 31, 32]], 5) == 81\n\n\ndef test_max_sum_rectangular_grid_edge_cases() -> None:\n    assert max_sum_rectangular_grid([[], []], 0) == 0\n    assert max_sum_rectangular_grid([[5], [10]], 1) == 10\n    assert max_sum_rectangular_grid([[10, 1], [2, 20]], 2) == 20\n    assert max_sum_rectangular_grid([[-5, -1], [-2, -3]], 2) == 0\n\n\ndef test_max_sum_rectangular_grid_skip_two_columns() -> None:\n    assert max_sum_rectangular_grid([[100, 1, 1, 100], [1, 1, 1, 1]], 4) == 200\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 888,
+    "out": 1002,
+    "reasoning": 594
+   },
+   "out_bytes": 943,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1339,
+    "out": 1408,
+    "reasoning": 926
+   },
+   "out_bytes": 1135,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/314",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_rectangular_grid(grid: list[list[int]], n: int) -> int:\n    \"\"\"Return the maximum sum of non-adjacent elements (horizontally, vertically, or diagonally) in a 2 x n grid.\"\"\"\n    prev2 = 0\n    prev1 = 0\n    for i in range(n):\n        col_val = max(grid[0][i], grid[1][i])\n        curr = max(prev1, prev2 + col_val)\n        prev2 = prev1\n        prev1 = curr\n    return prev1\n\n\ndef test_max_sum_rectangular_grid_basic() -> None:\n    assert max_sum_rectangular_grid([[1, 4, 5], [2, 0, 0]], 3) == 7\n    assert max_sum_rectangular_grid([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]], 5) == 24\n    assert max_sum_rectangular_grid([[7, 9, 11, 15, 19], [21, 25, 28, 31, 32]], 5) == 81\n\n\ndef test_max_sum_rectangular_grid_edge_cases() -> None:\n    assert max_sum_rectangular_grid([[], []], 0) == 0\n    assert max_sum_rectangular_grid([[5], [10]], 1) == 10\n    assert max_sum_rectangular_grid([[10, 1], [2, 20]], 2) == 20\n    assert max_sum_rectangular_grid([[-5, -1], [-2, -3]], 2) == 0\n\n\ndef test_max_sum_rectangular_grid_skip_two_columns() -> None:\n    assert max_sum_rectangular_grid([[100, 1, 1, 100], [1, 1, 1, 1]], 4) == 200\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

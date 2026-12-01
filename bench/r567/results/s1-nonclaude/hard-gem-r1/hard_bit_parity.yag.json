@@ -1,0 +1,95 @@
+{
+ "final": "def parity(x: uint8) -> bool:\n    \"\"\"True when the byte has an odd number of set bits.\"\"\"\n    ex parity(wrap_as[uint8](0)) == False\n    ex parity(wrap_as[uint8](1)) == True\n    ex parity(wrap_as[uint8](3)) == False\n    ex parity(wrap_as[uint8](7)) == True\n    ex parity(wrap_as[uint8](255)) == False\n    v = int(x)\n    ones = 0\n    while v > 0:\n        ones += v % 2\n        v = v // 2\n    return ones % 2 == 1\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2016,
+    "out": 360,
+    "reasoning": 239
+   },
+   "out_bytes": 318
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2208,
+    "out": 897,
+    "reasoning": 731
+   },
+   "out_bytes": 421
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/bit_parity",
+ "tokens": {
+  "body": {
+   "in": 2208,
+   "out": 897,
+   "reasoning": 731,
+   "out_bytes": 421
+  },
+  "spec": {
+   "in": 2016,
+   "out": 360,
+   "reasoning": 239,
+   "out_bytes": 318
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "def parity(x: uint8) -> bool:\n    \"\"\"True when the byte has an odd number of set bits.\"\"\"\n    ex parity(wrap_as[uint8](0)) == False\n    ex parity(wrap_as[uint8](1)) == True\n    ex parity(wrap_as[uint8](3)) == False\n    ex parity(wrap_as[uint8](7)) == True\n    ex parity(wrap_as[uint8](255)) == False\n    v = int(x)\n    ones = 0\n    while v > 0:\n        ones += v % 2\n        v = v // 2\n    return ones % 2 == 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

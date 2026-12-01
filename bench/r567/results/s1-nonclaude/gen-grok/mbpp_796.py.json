@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2015,
+   "out": 968,
+   "reasoning": 845,
+   "out_bytes": 324
+  },
+  "body": {
+   "in": 2183,
+   "out": 370,
+   "reasoning": 242,
+   "out_bytes": 346
+  }
+ },
+ "final": "def return_sum(dict: dict[str, int]) -> int:\n    \"\"\"Sum of all values in the dictionary.\"\"\"\n    return sum(dict.values())\n\n\ndef test_return_sum() -> None:\n    assert return_sum({\"a\": 1, \"b\": 2, \"c\": 3}) == 6\n    assert return_sum({\"x\": 10}) == 10\n    assert return_sum({}) == 0\n    assert return_sum({\"p\": -4, \"q\": 7, \"r\": -1}) == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2015,
+    "out": 968,
+    "reasoning": 845
+   },
+   "out_bytes": 324,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2183,
+    "out": 370,
+    "reasoning": 242
+   },
+   "out_bytes": 346,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/796",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def return_sum(dict: dict[str, int]) -> int:\n    \"\"\"Sum of all values in the dictionary.\"\"\"\n    return sum(dict.values())\n\n\ndef test_return_sum() -> None:\n    assert return_sum({\"a\": 1, \"b\": 2, \"c\": 3}) == 6\n    assert return_sum({\"x\": 10}) == 10\n    assert return_sum({}) == 0\n    assert return_sum({\"p\": -4, \"q\": 7, \"r\": -1}) == 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

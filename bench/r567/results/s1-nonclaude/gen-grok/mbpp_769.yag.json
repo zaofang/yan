@@ -1,0 +1,95 @@
+{
+ "final": "def diff(li1: list[int], li2: list[int]) -> list[int]:\n    \"\"\"Items of li1 absent from li2, in original order, repeats kept.\"\"\"\n    post out == [x for x in li1 if x not in li2]\n    ex diff(li1=[1, 2, 3, 2, 4], li2=[2, 4]) == [1, 3]\n    ex diff(li1=[5, 5], li2=[1]) == [5, 5]\n    ex diff(li1=[1, 2], li2=[1, 2]) == []\n    return [x for x in li1 if x not in li2]\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3150,
+    "out": 4272,
+    "reasoning": 4121
+   },
+   "out_bytes": 335
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3374,
+    "out": 979,
+    "reasoning": 815
+   },
+   "out_bytes": 371
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/769",
+ "tokens": {
+  "body": {
+   "in": 3374,
+   "out": 979,
+   "reasoning": 815,
+   "out_bytes": 371
+  },
+  "spec": {
+   "in": 3150,
+   "out": 4272,
+   "reasoning": 4121,
+   "out_bytes": 335
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def diff(li1: list[int], li2: list[int]) -> list[int]:\n    \"\"\"Items of li1 absent from li2, in original order, repeats kept.\"\"\"\n    post out == [x for x in li1 if x not in li2]\n    ex diff(li1=[1, 2, 3, 2, 4], li2=[2, 4]) == [1, 3]\n    ex diff(li1=[5, 5], li2=[1]) == [5, 5]\n    ex diff(li1=[1, 2], li2=[1, 2]) == []\n    return [x for x in li1 if x not in li2]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

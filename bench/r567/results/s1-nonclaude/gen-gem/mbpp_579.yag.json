@@ -1,0 +1,95 @@
+{
+ "final": "def find_dissimilar(\n    test_tup1: tuple[int, int, int, int],\n    test_tup2: tuple[int, int, int, int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Return the elements present in exactly one of the two 4-tuples.\"\"\"\n    ex find_dissimilar(test_tup1=(3, 4, 5, 6), test_tup2=(5, 7, 4, 10)) == (3, 6, 7, 10)\n    ex find_dissimilar(test_tup1=(1, 2, 3, 4), test_tup2=(7, 2, 3, 9)) == (1, 4, 7, 9)\n    a1, b1, c1, d1 = test_tup1\n    a2, b2, c2, d2 = test_tup2\n    xs1 = [a1, b1, c1, d1]\n    xs2 = [a2, b2, c2, d2]\n    res: list[int] = []\n    for x in xs1:\n        found = False\n        for y in xs2:\n            if x == y:\n                found = True\n        for z in res:\n            if x == z:\n                found = True\n        if not found:\n            res.append(x)\n    for x in xs2:\n        found = False\n        for y in xs1:\n            if x == y:\n                found = True\n        for z in res:\n            if x == z:\n                found = True\n        if not found:\n            res.append(x)\n    return (res[0], res[1], res[2], res[3])\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2055,
+    "out": 1451,
+    "reasoning": 1265
+   },
+   "out_bytes": 394
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2312,
+    "out": 5984,
+    "reasoning": 5567
+   },
+   "out_bytes": 1042
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/579",
+ "tokens": {
+  "body": {
+   "in": 2312,
+   "out": 5984,
+   "reasoning": 5567,
+   "out_bytes": 1042
+  },
+  "spec": {
+   "in": 2055,
+   "out": 1451,
+   "reasoning": 1265,
+   "out_bytes": 394
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_dissimilar(test_tup1: tuple[int, int, int, int], test_tup2: tuple[int, int, int, int]) -> tuple[int, int, int, int]:\n    \"\"\"Return the elements present in exactly one of the two 4-tuples.\"\"\"\n    ex find_dissimilar(test_tup1=(3, 4, 5, 6), test_tup2=(5, 7, 4, 10)) == (3, 6, 7, 10)\n    ex find_dissimilar(test_tup1=(1, 2, 3, 4), test_tup2=(7, 2, 3, 9)) == (1, 4, 7, 9)\n    a1, b1, c1, d1 = test_tup1\n    a2, b2, c2, d2 = test_tup2\n    xs1 = [a1, b1, c1, d1]\n    xs2 = [a2, b2, c2, d2]\n    res: list[int] = []\n    for x in xs1:\n        found = False\n        for y in xs2:\n            if x == y:\n                found = True\n        for z in res:\n            if x == z:\n                found = True\n        if not found:\n            res.append(x)\n    for x in xs2:\n        found = False\n        for y in xs1:\n            if x == y:\n                found = True\n        for z in res:\n            if x == z:\n                found = True\n        if not found:\n            res.append(x)\n    return (res[0], res[1], res[2], res[3])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

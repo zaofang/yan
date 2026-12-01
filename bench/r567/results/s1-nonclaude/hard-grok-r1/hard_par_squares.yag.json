@@ -1,0 +1,127 @@
+{
+ "final": "def squares(xs: list[int]) -> list[int]:\n    \"\"\"Square every element of xs in parallel.\"\"\"\n    post out.len() == xs.len()\n    ex squares([1, 2, 3]) == [1, 4, 9]\n    ex squares([-2, 0, 4]) == [4, 0, 16]\n    ex squares([]) == []\n    return par [square(x) for x in xs]\n\ndef square(x: int) -> int:\n    return x * x\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3154,
+    "out": 1536,
+    "reasoning": 1441
+   },
+   "out_bytes": 245
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp977cv7j7/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmp977cv7j7/work/task.yag:7:17 squares: `square(x)` cannot find function `square`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E200"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 3322,
+    "out": 847,
+    "reasoning": 742
+   },
+   "out_bytes": 276
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3525,
+    "out": 288,
+    "reasoning": 167
+   },
+   "out_bytes": 321
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/par_squares",
+ "tokens": {
+  "body": {
+   "in": 6847,
+   "out": 1135,
+   "reasoning": 909,
+   "out_bytes": 597
+  },
+  "spec": {
+   "in": 3154,
+   "out": 1536,
+   "reasoning": 1441,
+   "out_bytes": 245
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E200",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp977cv7j7/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmp977cv7j7/work/task.yag:7:17 squares: `square(x)` cannot find function `square`"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "def squares(xs: list[int]) -> list[int]:\n    \"\"\"Square every element of xs in parallel.\"\"\"\n    post out.len() == xs.len()\n    ex squares([1, 2, 3]) == [1, 4, 9]\n    ex squares([-2, 0, 4]) == [4, 0, 16]\n    ex squares([]) == []\n    return par [square(x) for x in xs]\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E200 ./task.yag:7:17 squares: `square` cannot find function `square` | maybe: square -> squares\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

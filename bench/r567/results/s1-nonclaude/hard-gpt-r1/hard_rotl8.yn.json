@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1576,
+   "out": 88,
+   "reasoning": 0,
+   "out_bytes": 177
+  },
+  "body": {
+   "in": 1716,
+   "out": 93,
+   "reasoning": 0,
+   "out_bytes": 188
+  }
+ },
+ "final": "rotl8(x: u8, k: int) -> u8 =\n  pre 0 <= k and k <= 7\n  post int(out) == ((int(x) << k) % 256) + (int(x) >> (8 - k))\n  ex rotl8(129 as u8, 1) == (3 as u8)\n  bits.rotate_left(x, k)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1576,
+    "out": 88,
+    "reasoning": 0
+   },
+   "out_bytes": 177,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1716,
+    "out": 93,
+    "reasoning": 0
+   },
+   "out_bytes": 188,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rotl8",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "rotl8(x: u8, k: int) -> u8 =\n  pre 0 <= k and k <= 7\n  post int(out) == ((int(x) << k) % 256) + (int(x) >> (8 - k))\n  ex rotl8(129 as u8, 1) == (3 as u8)\n  bits.rotate_left(x, k)\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

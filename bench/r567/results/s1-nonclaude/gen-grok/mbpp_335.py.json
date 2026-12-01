@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2016,
+   "out": 922,
+   "reasoning": 759,
+   "out_bytes": 380
+  },
+  "body": {
+   "in": 2224,
+   "out": 1005,
+   "reasoning": 823,
+   "out_bytes": 414
+  }
+ },
+ "final": "def ap_sum(a: int, n: int, d: int) -> int:\n    \"\"\"Sum of n terms of an arithmetic progression starting at a with difference d.\"\"\"\n    return n * (2 * a + (n - 1) * d) // 2\n\n\ndef test_ap_sum() -> None:\n    assert ap_sum(1, 5, 1) == 15\n    assert ap_sum(2, 4, 3) == 26\n    assert ap_sum(5, 1, 10) == 5\n    assert ap_sum(10, 4, -2) == 28\n    assert ap_sum(-3, 3, 2) == -3\n    assert ap_sum(0, 0, 1) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2016,
+    "out": 922,
+    "reasoning": 759
+   },
+   "out_bytes": 380,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2224,
+    "out": 1005,
+    "reasoning": 823
+   },
+   "out_bytes": 414,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/335",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ap_sum(a: int, n: int, d: int) -> int:\n    \"\"\"Sum of n terms of an arithmetic progression starting at a with difference d.\"\"\"\n    return n * (2 * a + (n - 1) * d) // 2\n\n\ndef test_ap_sum() -> None:\n    assert ap_sum(1, 5, 1) == 15\n    assert ap_sum(2, 4, 3) == 26\n    assert ap_sum(5, 1, 10) == 5\n    assert ap_sum(10, 4, -2) == 28\n    assert ap_sum(-3, 3, 2) == -3\n    assert ap_sum(0, 0, 1) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

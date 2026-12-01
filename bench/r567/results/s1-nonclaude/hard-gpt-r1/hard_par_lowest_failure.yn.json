@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1625,
+   "out": 124,
+   "reasoning": 0,
+   "out_bytes": 336
+  },
+  "body": {
+   "in": 1801,
+   "out": 155,
+   "reasoning": 0,
+   "out_bytes": 403
+  }
+ },
+ "final": "type Bad = { n: int }\n\ncheck(x: int) -> int fail Bad =\n  post out == x\n  post out % 2 == 0\n  ex check(4) == 4\n  if x % 2 == 1\n    fail Bad(n: x)\n  x\n\nall_even(xs: List[int]) -> List[int] fail Bad =\n  post out == xs\n  ex all_even([4, -2, 0]) == [4, -2, 0]\n  -- If any elements are odd, fail with Bad(n: xs[i]) for the lowest such index i.\n  let checked = par for x in xs\n    check(x)?\n  checked\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1625,
+    "out": 124,
+    "reasoning": 0
+   },
+   "out_bytes": 336,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1801,
+    "out": 155,
+    "reasoning": 0
+   },
+   "out_bytes": 403,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/par_lowest_failure",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "type Bad = { n: int }\n\ncheck(x: int) -> int fail Bad =\n  post out == x\n  post out % 2 == 0\n  ex check(4) == 4\n  if x % 2 == 1\n    fail Bad(n: x)\n  x\n\nall_even(xs: List[int]) -> List[int] fail Bad =\n  post out == xs\n  ex all_even([4, -2, 0]) == [4, -2, 0]\n  -- If any elements are odd, fail with Bad(n: xs[i]) for the lowest such index i.\n  let checked = par for x in xs\n    check(x)?\n  checked\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

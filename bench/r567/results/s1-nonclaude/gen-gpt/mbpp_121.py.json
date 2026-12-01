@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 747,
+   "out": 470,
+   "reasoning": 21,
+   "out_bytes": 1293
+  },
+  "body": {
+   "in": 1237,
+   "out": 645,
+   "reasoning": 0,
+   "out_bytes": 2053
+  }
+ },
+ "final": "def check_triplet(a: list[int], n: int, sum: int, count: int) -> bool:\n    \"\"\"Return whether exactly 3 - count elements of a[:n] add up to sum.\n\n    count is the number of elements already chosen, and sum is the remaining\n    target. For a full triplet search, pass n=len(a) and count=0. Elements\n    must come from distinct positions, but their values may be equal.\n    \"\"\"\n    needed = 3 - count\n    if needed == 0:\n        return sum == 0\n    if not 1 <= needed <= 3:\n        return False\n\n    values = a[:n]\n    if len(values) < needed:\n        return False\n    if needed == 1:\n        return sum in values\n\n    values.sort()\n\n    def has_pair(start: int, target: int) -> bool:\n        left = start\n        right = len(values) - 1\n        while left < right:\n            total = values[left] + values[right]\n            if total == target:\n                return True\n            if total < target:\n                left += 1\n            else:\n                right -= 1\n        return False\n\n    if needed == 2:\n        return has_pair(0, sum)\n    return any(\n        has_pair(i + 1, sum - values[i]) for i in range(len(values) - 2)\n    )\n\n\ndef test_finds_nonadjacent_triplet() -> None:\n    assert check_triplet([4, 20, -3, 30, 1], 5, 2, 0)\n\n\ndef test_requires_exactly_three_elements() -> None:\n    assert not check_triplet([1, 2, 4], 3, 3, 0)\n    assert not check_triplet([], 0, 0, 0)\n\n\ndef test_uses_distinct_positions_not_distinct_values() -> None:\n    assert check_triplet([2, 2, 2], 3, 6, 0)\n    assert not check_triplet([2, 2], 2, 6, 0)\n\n\ndef test_searches_only_the_prefix() -> None:\n    assert not check_triplet([1, 2, 8, 3], 3, 6, 0)\n    assert check_triplet([1, 2, 8, 3], 4, 6, 0)\n\n\ndef test_partial_triplet_uses_remaining_target() -> None:\n    assert check_triplet([5, -5, 9], 3, 0, 1)\n    assert not check_triplet([4, 7], 2, 0, 1)\n    assert check_triplet([4, 7], 2, 7, 2)\n\n\ndef test_completed_triplet_requires_zero_remaining_target() -> None:\n    assert check_triplet([], 0, 0, 3)\n    assert not check_triplet([1], 1, 1, 3)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 747,
+    "out": 470,
+    "reasoning": 21
+   },
+   "out_bytes": 1293,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1237,
+    "out": 645,
+    "reasoning": 0
+   },
+   "out_bytes": 2053,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/121",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_triplet(a: list[int], n: int, sum: int, count: int) -> bool:\n    \"\"\"Return whether exactly 3 - count elements of a[:n] add up to sum.\n\n    count is the number of elements already chosen, and sum is the remaining\n    target. For a full triplet search, pass n=len(a) and count=0. Elements\n    must come from distinct positions, but their values may be equal.\n    \"\"\"\n    needed = 3 - count\n    if needed == 0:\n        return sum == 0\n    if not 1 <= needed <= 3:\n        return False\n\n    values = a[:n]\n    if len(values) < needed:\n        return False\n    if needed == 1:\n        return sum in values\n\n    values.sort()\n\n    def has_pair(start: int, target: int) -> bool:\n        left = start\n        right = len(values) - 1\n        while left < right:\n            total = values[left] + values[right]\n            if total == target:\n                return True\n            if total < target:\n                left += 1\n            else:\n                right -= 1\n        return False\n\n    if needed == 2:\n        return has_pair(0, sum)\n    return any(\n        has_pair(i + 1, sum - values[i]) for i in range(len(values) - 2)\n    )\n\n\ndef test_finds_nonadjacent_triplet() -> None:\n    assert check_triplet([4, 20, -3, 30, 1], 5, 2, 0)\n\n\ndef test_requires_exactly_three_elements() -> None:\n    assert not check_triplet([1, 2, 4], 3, 3, 0)\n    assert not check_triplet([], 0, 0, 0)\n\n\ndef test_uses_distinct_positions_not_distinct_values() -> None:\n    assert check_triplet([2, 2, 2], 3, 6, 0)\n    assert not check_triplet([2, 2], 2, 6, 0)\n\n\ndef test_searches_only_the_prefix() -> None:\n    assert not check_triplet([1, 2, 8, 3], 3, 6, 0)\n    assert check_triplet([1, 2, 8, 3], 4, 6, 0)\n\n\ndef test_partial_triplet_uses_remaining_target() -> None:\n    assert check_triplet([5, -5, 9], 3, 0, 1)\n    assert not check_triplet([4, 7], 2, 0, 1)\n    assert check_triplet([4, 7], 2, 7, 2)\n\n\ndef test_completed_triplet_requires_zero_remaining_target() -> None:\n    assert check_triplet([], 0, 0, 3)\n    assert not check_triplet([1], 1, 1, 3)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

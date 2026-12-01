@@ -1,0 +1,95 @@
+{
+ "final": "def magic_square_test(my_matrix: list[list[int]]) -> bool:\n    \"\"\"Return True exactly when the matrix is nonempty and square, and every row, every column, and both main diagonals have the same sum. Entries need not be distinct.\"\"\"\n    ex magic_square_test([[8, 1, 6], [3, 5, 7], [4, 9, 2]]) == True\n    ex magic_square_test([[1, 2], [2, 1]]) == False\n    ex magic_square_test([[1, 2], [3]]) == False\n    ex magic_square_test([]) == False\n    n = my_matrix.len()\n    if n == 0:\n        return False\n    for row in my_matrix:\n        if row.len() != n:\n            return False\n    target = bigint(0)\n    for value in my_matrix[0]:\n        target += bigint(value)\n    main_diag = bigint(0)\n    other_diag = bigint(0)\n    for i in range(n):\n        row_sum = bigint(0)\n        col_sum = bigint(0)\n        for j in range(n):\n            row_sum += bigint(my_matrix[i][j])\n            col_sum += bigint(my_matrix[j][i])\n        if row_sum != target or col_sum != target:\n            return False\n        main_diag += bigint(my_matrix[i][i])\n        other_diag += bigint(my_matrix[i][n - 1 - i])\n    return main_diag == target and other_diag == target\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1827,
+    "out": 213,
+    "reasoning": 67
+   },
+   "out_bytes": 456
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2042,
+    "out": 324,
+    "reasoning": 0
+   },
+   "out_bytes": 1158
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/129",
+ "tokens": {
+  "body": {
+   "in": 2042,
+   "out": 324,
+   "reasoning": 0,
+   "out_bytes": 1158
+  },
+  "spec": {
+   "in": 1827,
+   "out": 213,
+   "reasoning": 67,
+   "out_bytes": 456
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def magic_square_test(my_matrix: list[list[int]]) -> bool:\n    \"\"\"Return True exactly when the matrix is nonempty and square, and every row, every column, and both main diagonals have the same sum. Entries need not be distinct.\"\"\"\n    ex magic_square_test([[8, 1, 6], [3, 5, 7], [4, 9, 2]]) == True\n    ex magic_square_test([[1, 2], [2, 1]]) == False\n    ex magic_square_test([[1, 2], [3]]) == False\n    ex magic_square_test([]) == False\n    n = my_matrix.len()\n    if n == 0:\n        return False\n    for row in my_matrix:\n        if row.len() != n:\n            return False\n\n    target = bigint(0)\n    for value in my_matrix[0]:\n        target += bigint(value)\n\n    main_diag = bigint(0)\n    other_diag = bigint(0)\n    for i in range(n):\n        row_sum = bigint(0)\n        col_sum = bigint(0)\n        for j in range(n):\n            row_sum += bigint(my_matrix[i][j])\n            col_sum += bigint(my_matrix[j][i])\n        if row_sum != target or col_sum != target:\n            return False\n        main_diag += bigint(my_matrix[i][i])\n        other_diag += bigint(my_matrix[i][n - 1 - i])\n    return main_diag == target and other_diag == target\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}
