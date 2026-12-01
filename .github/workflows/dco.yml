@@ -2,6 +2,7 @@ name: dco
 
 on:
   pull_request:
+  merge_group:
 
 permissions:
   contents: read
@@ -9,6 +10,8 @@ permissions:
 # Reads commit metadata only; runs no PR code, so it is safe on hosted runners for fork PRs.
 jobs:
   signoff:
+    # Queue commits are GitHub's squashes of PRs that already passed this check; skipped counts as passing.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
