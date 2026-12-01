@@ -1,0 +1,13 @@
+-- spec: 12.1, 25
+-- rows: R1267
+-- note: `@thread_affine` marks an extern block, never one of its items or a function
+-- expect: E921 at 8:3
+-- expect: E921 at 11:1
+
+unsafe extern "C" lib pthread link "c"
+  @thread_affine
+  safe pthread_self() -> c_ulong
+
+@thread_affine
+me() -> c_ulong uses pthread =
+  pthread_self()

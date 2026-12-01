@@ -146,6 +146,7 @@ conformance case in the same PR set.
 | [0127](0127-dyn-trait-values.md) | `dyn Trait` values: explicit `as dyn` coercion, built-in impl, `take self`, `@no_dyn`, bindings, upcasts | accepted | pending |
 | [0128](0128-expected-panic-tests.md) | Expected-panic tests: `ex E panics kind`, `test.expect_panic`, one closed list of panic kinds | accepted | pending |
 | [0129](0129-byte-streams.md) | Byte streams: `Reader` and `Writer` with the buffer in the interface, handles, linear writers, text on top | accepted | pending |
+| [0130](0130-stack-overflow.md) | Stack overflow is a panic of kind `stack`: guard pages and a handler, interpreter check, `@stack_bound` | accepted | pending |
 | [0131](0131-property-test-generators.md) | Property test generators and the std.test property API | draft | pending |
 | [0132](0132-platform-tiers-and-target-introspection.md) | Platform tiers and target introspection: the host tier table, `std.meta.target()`, `yan check --all-targets` | draft | pending |
 | [0133](0133-unused-and-unreachable-lints.md) | Lints for unused imports, items and dependencies, and unreachable code | draft | pending |

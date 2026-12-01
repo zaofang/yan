@@ -1506,7 +1506,7 @@ impl<'o> Vm<'o> {
                         self.stack[base + *r as usize] = v;
                     }
                 }
-                Ok(r?)
+                r?
             }
             Target::Native => {
                 let before = self
@@ -1798,10 +1798,14 @@ mod cancel_like_tests {
 }
 
 /// Calls the foreign function `name` of `e`, its C symbol, with `args`, as native code does through
-/// `yan_rt::ffi`.
+/// `yan_rt::ffi`; a call that reads the error slot fails with `SysError` (RFC 0135 D1).
 /// A `MutView` argument is written back into its `List` in `args` (12.5).
-fn foreign_call(e: &yan_mir::ffi::ExternFn, name: &str, args: &mut [Value]) -> R<Value> {
-    use yan_mir::ffi::Scalar;
+fn foreign_call(
+    e: &yan_mir::ffi::ExternFn,
+    name: &str,
+    args: &mut [Value],
+) -> R<Result<Value, Value>> {
+    use yan_mir::ffi::{Fails, Scalar};
     let mut ints = [0i64; yan_rt::ffi::INTS];
     let mut floats = [0f64; yan_rt::ffi::FLOATS];
     let mut keep = Vec::new();
@@ -1846,19 +1850,46 @@ fn foreign_call(e: &yan_mir::ffi::ExternFn, name: &str, args: &mut [Value]) -> R
             _ => return unsupported(format!("argument of `{name}`")),
         }
     }
-    let r = match e.ret {
+    let check = e.check_bits();
+    let (r, value) = match e.ret {
         _ if let Some(plan) = &e.plan => {
-            crate::ffi_views::call(e, plan, ints, floats, &views, args)?
+            let r = crate::ffi_views::call(e, plan, check, ints, floats, &views, args)?;
+            (r, foreign_value(e, r))
         }
         Some(Scalar::F64) => {
-            return Ok(Value::Float(
-                yan_rt::ffi::call_f64(&e.link, &e.symbol, ints, floats).map_err(host)?,
-            ));
+            let x = yan_rt::ffi::call_f64(&e.link, &e.symbol, check, ints, floats).map_err(host)?;
+            (0, Value::Float(x))
         }
-        _ => yan_rt::ffi::call(&e.link, &e.symbol, e.kind(), ints, floats).map_err(host)?,
+        _ => {
+            let r = yan_rt::ffi::call(&e.link, &e.symbol, e.kind(), check, ints, floats)
+                .map_err(host)?;
+            (r, foreign_value(e, r))
+        }
     };
     drop(keep);
-    Ok(match e.ret {
+    let failed = match e.check.map(|c| c.fails) {
+        None => false,
+        Some(Fails::When(v)) => r == v,
+        Some(Fails::Null) => r == 0,
+        Some(Fails::Set) => yan_rt::ffi::last_code() != 0,
+    };
+    Ok(if failed {
+        Err(Value::Data {
+            name: "SysError".into(),
+            fields: vec![(
+                "code".into(),
+                Value::Int(i128::from(yan_rt::ffi::last_code())),
+            )],
+        })
+    } else {
+        Ok(value)
+    })
+}
+
+/// The value of the raw result `r` of a call of `e` that returns no `f64`.
+fn foreign_value(e: &yan_mir::ffi::ExternFn, r: i64) -> Value {
+    use yan_mir::ffi::Scalar;
+    match e.ret {
         Some(Scalar::Int(t)) if !t.signed && t.bits == 64 => Value::Int(i128::from(r as u64)),
         Some(Scalar::Int(_)) => Value::Int(i128::from(r)),
         Some(Scalar::Ptr) => Value::Ptr(crate::ptr::PtrVal {
@@ -1866,7 +1897,7 @@ fn foreign_call(e: &yan_mir::ffi::ExternFn, name: &str, args: &mut [Value]) -> R
             prov: None,
         }),
         _ => Value::Unit,
-    })
+    }
 }
 
 /// A `ReplayDiverged` reaching a plain call comes from a function that does not declare it, where
