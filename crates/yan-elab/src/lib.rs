@@ -417,6 +417,18 @@ pub(crate) struct Globals {
     pub broken: Vec<String>,
 }
 
+/// Runs `lower` with the `prove` level on when `decs` has `@prove` (8.5): an unproven goal in
+/// the item is E603, as in a `@@prove` module.
+fn with_prove<T>(decs: &[j::Decorator], cx: &mut Cx, lower: impl FnOnce(&mut Cx) -> T) -> T {
+    let outer = cx.prove;
+    if decs.iter().any(|d| d.path == ["prove"]) {
+        cx.prove = Some("E603");
+    }
+    let r = lower(cx);
+    cx.prove = outer;
+    r
+}
+
 pub(crate) struct Cx<'s> {
     pub file: &'s str,
     pub src: &'s str,
@@ -2385,7 +2397,9 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             let outer = cx.ffi;
             cx.ffi |= f.unsafe_at.is_some();
             tybounds::signature(g, sig, f, cx);
-            let def = lower::function(g, f, sig, it.vis.is_pub(), cx);
+            let def = with_prove(&it.decorators, cx, |cx| {
+                lower::function(g, f, sig, it.vis.is_pub(), cx)
+            });
             cx.ffi = outer;
             let def = def?;
             if g.reentrant.contains(&f.name) && !sig.params.is_empty() {
@@ -2443,11 +2457,13 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             let key = for_ty.to_string();
             *g.self_ty.borrow_mut() = Some(for_ty.clone());
             let mut fns = Vec::new();
-            for (_, f) in &i.fns {
+            for (decs, f) in &i.fns {
                 let s = &g.methods[&(key.clone(), f.name.clone())];
                 let at = cx.diags.len();
                 tybounds::signature(g, s, f, cx);
-                fns.push(lower::function(g, f, s, false, cx));
+                fns.push(with_prove(decs, cx, |cx| {
+                    lower::function(g, f, s, false, cx)
+                }));
                 cx.method_ranges.push(at..cx.diags.len());
             }
             let mut assoc = Vec::new();

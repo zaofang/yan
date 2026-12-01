@@ -249,6 +249,8 @@ pub(crate) fn check(
             // Read when the type is declared (`item_wire`).
             "wire" => {}
             "deprecated" | "inline" | "limit" | "test_support" => {}
+            // Read when the item is lowered (`with_prove`).
+            "prove" if matches!(it.kind, j::ItemKind::Func(_)) => {}
             // Carried to Core, where `yan test` reads it (R301).
             "cases" if cases(it).is_some() => {}
             "cases" => {

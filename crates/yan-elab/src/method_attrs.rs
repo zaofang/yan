@@ -11,7 +11,7 @@ const ALLOWED: [&str; 2] = ["deprecated", "inline"];
 
 /// The attributes a method of a written impl may also carry, each ranging over that method
 /// (RFC 0125); `decorators::check` applies them.
-const SCOPED: [&str; 4] = ["constant_time", "deny", "expect", "forbid"];
+const SCOPED: [&str; 5] = ["constant_time", "deny", "expect", "forbid", "prove"];
 
 /// The attributes a `sub` of an impl may also carry: those that check its body where it is
 /// written (RFC 0137). `@expect` and `@deny` need the body's diagnostics, which arise where the
