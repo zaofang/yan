@@ -617,6 +617,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1301 | the step of a written loop `invariant` is a prove-level goal at every edge back to the loop head, the end of the body and each `continue` to the loop; a labelled `continue` that may reach the loop leaves it unproven (RFC 0158 D1, amends R1300) | 8.5 |
 | R1302 | a loop `decreases M` is a prove-level goal: `M >= 0` at the head of the body and `M` smaller at every edge back; a function `decreases M` is `M >= 0` on entry and `M` smaller at each call of the function by name; unproven when not linear or lexicographic (RFC 0158 D2) | 8.5 |
 | R1303 | at the prove level `assert P` is a goal under the facts at the statement and a fact after it; unproven keeps its runtime check and is W420, or E603 in a module marked @@prove or a function marked `@prove` (RFC 0159, #2351 item 5) | 8.5 |
+| R1275 | a byte string literal `b"..."` holds printable ASCII and the escapes `\xNN`, `\n`, `\t`, `\r`, `\\`, `\"` and `\'`, one byte each; any other character or escape is E100; `show(b)` reads back as the same bytes (#2198) | 13.1, 15.1, 17.3 |
 
 <!-- /rows -->
 

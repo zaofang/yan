@@ -15,7 +15,7 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 | `YanCore/Typing.lean` | the types of values (`VTy`) and the checker `Module.typeOk`, with its restrictions beyond 3.5 |
 | `YanCore/Safety.lean` | T1, type safety: `t1` for the inductive semantics, `t1_fuel` for the interpreter at any fuel |
 | `YanCore/Ref.lean` | the reference semantics: `inout` arguments are pointers into the caller's frame and `sink` transfers; callee variables are renamed apart into one shared environment |
-| `YanCore/T2.lean` | T2, forward: a copy-in, copy-out run of a clean module (`Module.clean`: no closures yet) is a reference run with the same outcome and output (`t2`, `t2_typed`) |
+| `YanCore/T2.lean` | T2, forward: a copy-in, copy-out run of a clean module (`Module.clean`: closures that capture by copy) is a reference run with the same outcome and output (`t2`, `t2_typed`) |
 | `YanCore/T2Back.lean` | T2, converse and equivalence: a module ends under one semantics exactly when it ends under the other, and the runs agree (`t2_equiv`, `t2_equiv_typed`) |
 | `Main.lean` | `yancore run FILE`, with the exit statuses of the conformance runner (0, 1, 101; 2 for unsupported); `yancore check FILE` runs the T1 checker |
 | `drt.py` | differential testing against `yan run` |
@@ -66,6 +66,13 @@ failure (R1200), the reader infers a closure's failure from its `?` and `fail` w
 written, and a call through a variable takes the signature of its `Fn` type. T1 holds for every
 module `Module.typeOk` accepts, closures included. The write-back of a closure's captures only
 applies when the callee left a closure of the same function in place, so it never changes a
-variable's type. T2 still needs `Module.clean`, which excludes closures, until the reference
-semantics passes captures by reference; that is the third step. Then views with `from`; phases 3
-and 4 add T3 to T5 of the study. A proof with `sorry` never merges.
+variable's type. The third step is T2 for closures, and its first part is in: `Module.clean`
+admits a closure that captures by copy, and a call through a closure variable runs in the
+reference semantics with the frame's `inout` captures in locations of a new frame and the caller's
+`inout` arguments passed as pointers where the lifted function declares the parameter `inout`.
+After the call the closure variable takes the final values of its `inout` captures, as in
+`YanCore.Sem`. A `become` through a closure variable is unsupported in both semantics and
+rejected by the checker. A closure that captures by reference, created (`Rhs.closure`) or passed
+on (`Arg.clos`), is still not clean: the reference semantics does not yet hold its captures in
+the caller's locations. Then views with `from`; phases 3 and 4 add T3 to T5 of the study. A proof
+with `sorry` never merges.

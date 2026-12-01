@@ -1,0 +1,14 @@
+# spec: 17.3, 13.1
+# rows: R1275
+# note: a byte string holds printable ASCII and the escapes `\xNN`, `\n`, `\t`, `\r`, `\\`, `\"` and `\'`
+# expect: E100 at 10:9
+# expect: E100 at 11:9
+# expect: E100 at 12:9
+# expect: E100 at 13:9
+
+def f() -> list[bytes]:
+    a = b"caf\u{e9}"
+    b = b"é"
+    c = b"\x4"
+    d = b"\0"
+    return [a, b, c, d]
