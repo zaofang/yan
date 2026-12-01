@@ -145,6 +145,7 @@ conformance case in the same PR set.
 | [0126](0126-traits-with-parameters-and-bounds-with-arguments.md) | Traits with type parameters and bounds with type arguments | accepted | R1245 to R1248 |
 | [0127](0127-dyn-trait-values.md) | `dyn Trait` values: explicit `as dyn` coercion, built-in impl, `take self`, `@no_dyn`, bindings, upcasts | accepted | pending |
 | [0128](0128-expected-panic-tests.md) | Expected-panic tests: `ex E panics kind`, `test.expect_panic`, one closed list of panic kinds | accepted | pending |
+| [0129](0129-byte-streams.md) | Byte streams: `Reader` and `Writer` with the buffer in the interface, handles, linear writers, text on top | accepted | pending |
 | [0130](0130-stack-overflow.md) | Stack overflow is a panic of kind `stack`: guard pages and a handler, interpreter check, `@stack_bound` | accepted | pending |
 | [0131](0131-property-test-generators.md) | Property test generators and the std.test property API | draft | pending |
 | [0132](0132-platform-tiers-and-target-introspection.md) | Platform tiers and target introspection: the host tier table, `std.meta.target()`, `yan check --all-targets` | draft | pending |
@@ -155,6 +156,7 @@ conformance case in the same PR set.
 | [0142](0142-info-of-a-std-trait.md) | `info` of a std trait handle | accepted | R1271 |
 | [0145](0145-par-callables-and-par-for-in-yan-core.md) | `par` callables and `par for` in Yan Core | accepted | R1291, R1292 (D3, D4 pending) |
 | [0134](0134-variance-of-refinements-and-generics.md) | Variance of refinements and generics: erasure, invariance, `widen()` | accepted | R1264 to R1266 |
+| [0135](0135-errno-and-thread-affine-libraries.md) | `@errno`, `@last_error` and thread-affine libraries | accepted | pending |
 | [0147](0147-prove-level-goals.md) | The goals of the `prove` level | accepted | R1277 |
 | [0148](0148-extern-views-across-the-c-boundary.md) | Extern views across the C boundary | accepted | pending |
 | [0144](0144-stage-0-sees-written-impls.md) | Stage 0 sees written impls | accepted | R1272, R1273 |
