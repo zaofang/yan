@@ -1,0 +1,95 @@
+{
+ "final": "def find_product(arr: list[int], n: int) -> int:\n    \"\"\"Product of the elements of arr that occur exactly once.\n\n    Only the first n elements of arr are considered.\n    Returns 1 when no element occurs exactly once.\n    \"\"\"\n    pre n >= 0\n    pre n <= arr.len()\n    ex find_product([2, 3, 2, 4], 4) == 12\n    ex find_product([1, 1, 2, 2], 4) == 1\n    ex find_product([5], 1) == 5\n    counts: dict[int, int] = {}\n    for i in range(n):\n        v = arr[i]\n        counts[v] = (counts.get(v) else 0) + 1\n    product = 1\n    for i in range(n):\n        v = arr[i]\n        if (counts.get(v) else 0) == 1:\n            product *= v\n    return product\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1867,
+    "out": 134,
+    "reasoning": 0
+   },
+   "out_bytes": 399
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2070,
+    "out": 218,
+    "reasoning": 0
+   },
+   "out_bytes": 654
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/25",
+ "tokens": {
+  "body": {
+   "in": 2070,
+   "out": 218,
+   "reasoning": 0,
+   "out_bytes": 654
+  },
+  "spec": {
+   "in": 1867,
+   "out": 134,
+   "reasoning": 0,
+   "out_bytes": 399
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_product(arr: list[int], n: int) -> int:\n    \"\"\"Product of the elements of arr that occur exactly once.\n\n    Only the first n elements of arr are considered.\n    Returns 1 when no element occurs exactly once.\n    \"\"\"\n    pre n >= 0\n    pre n <= arr.len()\n    ex find_product([2, 3, 2, 4], 4) == 12\n    ex find_product([1, 1, 2, 2], 4) == 1\n    ex find_product([5], 1) == 5\n    counts: dict[int, int] = {}\n    for i in range(n):\n        v = arr[i]\n        counts[v] = (counts.get(v) else 0) + 1\n    product = 1\n    for i in range(n):\n        v = arr[i]\n        if (counts.get(v) else 0) == 1:\n            product *= v\n    return product\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

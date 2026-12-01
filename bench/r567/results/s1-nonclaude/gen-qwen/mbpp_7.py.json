@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 794,
+   "out": 428,
+   "reasoning": 0,
+   "out_bytes": 1491
+  },
+  "body": {
+   "in": 3227,
+   "out": 891,
+   "reasoning": 0,
+   "out_bytes": 3060
+  }
+ },
+ "final": "import re\n\n\ndef find_char_long(text: str) -> list[str]:\n    \"\"\"Return all words in text that are at least 4 characters long.\"\"\"\n    return re.findall(r\"\\b\\w{4,}\\b\", text)\n\n\ndef test_find_char_long_basic() -> None:\n    assert find_char_long(\"The quick brown fox jumps over the lazy dog\") == [\n        \"quick\", \"brown\", \"jumps\", \"over\", \"lazy\"\n    ]\n\n\ndef test_find_char_long_empty_string() -> None:\n    assert find_char_long(\"\") == []\n\n\ndef test_find_char_long_no_long_words() -> None:\n    assert find_char_long(\"a an the of to\") == []\n\n\ndef test_find_char_long_all_long_words() -> None:\n    assert find_char_long(\"python regex function\") == [\"python\", \"regex\", \"function\"]\n\n\ndef test_find_char_long_with_punctuation() -> None:\n    assert find_char_long(\"Hello, world! This is a test.\") == [\"Hello\", \"world\", \"This\", \"test\"]\n\n\ndef test_find_char_long_mixed_case() -> None:\n    assert find_char_long(\"PyThOn ReGeX TeSt\") == [\"PyThOn\", \"ReGeX\", \"TeSt\"]\n\n\ndef test_find_char_long_numbers_and_symbols() -> None:\n    assert find_char_long(\"abc123 def456 ghi789 jkl0\") == [\"abc123\", \"def456\", \"ghi789\", \"jkl0\"]\n\n\ndef test_find_char_long_multiple_spaces() -> None:\n    assert find_char_long(\"word   another    longword\") == [\"word\", \"another\", \"longword\"]\n\n\ndef test_find_char_long_newlines_and_tabs() -> None:\n    assert find_char_long(\"first\\nsecond\\tthird fourth\") == [\"first\", \"second\", \"third\", \"fourth\"]\n\n\ndef test_find_char_long_exact_four_chars() -> None:\n    assert find_char_long(\"abcd abcde abc\") == [\"abcd\", \"abcde\"]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 794,
+    "out": 428,
+    "reasoning": 0
+   },
+   "out_bytes": 1491,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1270,
+    "out": 443,
+    "reasoning": 0
+   },
+   "out_bytes": 1526,
+   "ok": false,
+   "report": "......F\n=================================== FAILURES ===================================\n___________________ test_find_char_long_numbers_and_symbols ____________________\n\n    def test_find_char_long_numbers_and_symbols() -> None:\n>       assert find_char_long(\"abc123 def456 ghi789 jkl0\") == [\"abc123\", \"def456\", \"ghi789\"]\nE       AssertionError: assert ['abc123', 'd...i789', 'jkl0'] == ['abc123', 'def456', 'ghi789']\nE         \nE         Left contains one more item: 'jkl0'\nE         Use -v to get more diff\n\ntest_task.py:36: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_find_char_long_numbers_and_symbols - AssertionError...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 6 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1957,
+    "out": 448,
+    "reasoning": 0
+   },
+   "out_bytes": 1534,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/7",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\n\ndef find_char_long(text: str) -> list[str]:\n    \"\"\"Return all words in text that are at least 4 characters long.\"\"\"\n    return re.findall(r\"\\b\\w{4,}\\b\", text)\n\n\ndef test_find_char_long_basic() -> None:\n    assert find_char_long(\"The quick brown fox jumps over the lazy dog\") == [\n        \"quick\", \"brown\", \"jumps\", \"over\", \"lazy\"\n    ]\n\n\ndef test_find_char_long_empty_string() -> None:\n    assert find_char_long(\"\") == []\n\n\ndef test_find_char_long_no_long_words() -> None:\n    assert find_char_long(\"a an the of to\") == []\n\n\ndef test_find_char_long_all_long_words() -> None:\n    assert find_char_long(\"python regex function\") == [\"python\", \"regex\", \"function\"]\n\n\ndef test_find_char_long_with_punctuation() -> None:\n    assert find_char_long(\"Hello, world! This is a test.\") == [\"Hello\", \"world\", \"This\", \"test\"]\n\n\ndef test_find_char_long_mixed_case() -> None:\n    assert find_char_long(\"PyThOn ReGeX TeSt\") == [\"PyThOn\", \"ReGeX\", \"TeSt\"]\n\n\ndef test_find_char_long_numbers_and_symbols() -> None:\n    assert find_char_long(\"abc123 def456 ghi789 jkl0\") == [\"abc123\", \"def456\", \"ghi789\"]\n\n\ndef test_find_char_long_multiple_spaces() -> None:\n    assert find_char_long(\"word   another    longword\") == [\"word\", \"another\", \"longword\"]\n\n\ndef test_find_char_long_newlines_and_tabs() -> None:\n    assert find_char_long(\"first\\nsecond\\tthird fourth\") == [\"first\", \"second\", \"third\", \"fourth\"]\n\n\ndef test_find_char_long_exact_four_chars() -> None:\n    assert find_char_long(\"abcd abcde abc\") == [\"abcd\", \"abcde\"]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

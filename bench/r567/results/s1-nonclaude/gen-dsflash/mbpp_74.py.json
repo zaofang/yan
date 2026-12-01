@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 761,
+   "out": 270,
+   "reasoning": 0,
+   "out_bytes": 932
+  },
+  "body": {
+   "in": 1071,
+   "out": 381,
+   "reasoning": 0,
+   "out_bytes": 1434
+  }
+ },
+ "final": "def is_samepatterns(colors: list[str], patterns: list[str]) -> bool:\n    \"\"\"Return True when colors follows the same pattern as patterns.\n\n    Two sequences follow the same pattern when they have equal length and\n    there is a bijection between their elements: equal elements in one\n    sequence correspond to equal elements in the other, and vice versa.\n    \"\"\"\n    if len(colors) != len(patterns):\n        return False\n    forward: dict[str, str] = {}\n    backward: dict[str, str] = {}\n    for color, pattern in zip(colors, patterns, strict=True):\n        if color in forward:\n            if forward[color] != pattern:\n                return False\n        else:\n            forward[color] = pattern\n        if pattern in backward:\n            if backward[pattern] != color:\n                return False\n        else:\n            backward[pattern] = color\n    return True\n\n\ndef test_is_samepatterns() -> None:\n    assert is_samepatterns([\"red\", \"blue\", \"red\"], [\"a\", \"b\", \"a\"]) is True\n    assert is_samepatterns([\"red\", \"blue\", \"green\"], [\"a\", \"b\", \"a\"]) is False\n    assert is_samepatterns([\"red\", \"red\"], [\"a\", \"b\"]) is False\n    assert is_samepatterns([], []) is True\n    assert is_samepatterns([\"red\"], [\"a\"]) is True\n    assert is_samepatterns([\"red\"], [\"a\", \"b\"]) is False\n    assert is_samepatterns([\"a\", \"b\", \"c\"], [\"x\", \"y\", \"z\"]) is True\n    assert is_samepatterns([\"a\", \"a\", \"b\"], [\"x\", \"y\", \"y\"]) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 761,
+    "out": 270,
+    "reasoning": 0
+   },
+   "out_bytes": 932,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1071,
+    "out": 381,
+    "reasoning": 0
+   },
+   "out_bytes": 1434,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/74",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_samepatterns(colors: list[str], patterns: list[str]) -> bool:\n    \"\"\"Return True when colors follows the same pattern as patterns.\n\n    Two sequences follow the same pattern when they have equal length and\n    there is a bijection between their elements: equal elements in one\n    sequence correspond to equal elements in the other, and vice versa.\n    \"\"\"\n    if len(colors) != len(patterns):\n        return False\n    forward: dict[str, str] = {}\n    backward: dict[str, str] = {}\n    for color, pattern in zip(colors, patterns, strict=True):\n        if color in forward:\n            if forward[color] != pattern:\n                return False\n        else:\n            forward[color] = pattern\n        if pattern in backward:\n            if backward[pattern] != color:\n                return False\n        else:\n            backward[pattern] = color\n    return True\n\n\ndef test_is_samepatterns() -> None:\n    assert is_samepatterns([\"red\", \"blue\", \"red\"], [\"a\", \"b\", \"a\"]) is True\n    assert is_samepatterns([\"red\", \"blue\", \"green\"], [\"a\", \"b\", \"a\"]) is False\n    assert is_samepatterns([\"red\", \"red\"], [\"a\", \"b\"]) is False\n    assert is_samepatterns([], []) is True\n    assert is_samepatterns([\"red\"], [\"a\"]) is True\n    assert is_samepatterns([\"red\"], [\"a\", \"b\"]) is False\n    assert is_samepatterns([\"a\", \"b\", \"c\"], [\"x\", \"y\", \"z\"]) is True\n    assert is_samepatterns([\"a\", \"a\", \"b\"], [\"x\", \"y\", \"y\"]) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

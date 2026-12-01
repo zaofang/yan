@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 752,
+   "out": 270,
+   "reasoning": 0,
+   "out_bytes": 919
+  },
+  "body": {
+   "in": 1062,
+   "out": 359,
+   "reasoning": 0,
+   "out_bytes": 1237
+  }
+ },
+ "final": "def check_abundant(n: int) -> bool:\n    \"\"\"Return True if n is an abundant number, i.e. the sum of its proper\n    divisors (excluding n itself) is strictly greater than n.\n\n    n must be a positive integer.\n    \"\"\"\n    if n < 1:\n        raise ValueError(\"n must be a positive integer\")\n    total = 0\n    d = 1\n    while d * d <= n:\n        if n % d == 0:\n            if d != n:\n                total += d\n            other = n // d\n            if other != d and other != n:\n                total += other\n        d += 1\n    return total > n\n\n\ndef test_check_abundant_small() -> None:\n    assert check_abundant(12) is True\n    assert check_abundant(18) is True\n    assert check_abundant(20) is True\n    assert check_abundant(24) is True\n\n\ndef test_check_abundant_not_abundant() -> None:\n    assert check_abundant(1) is False\n    assert check_abundant(2) is False\n    assert check_abundant(6) is False\n    assert check_abundant(28) is False\n\n\ndef test_check_abundant_deficient() -> None:\n    assert check_abundant(8) is False\n    assert check_abundant(10) is False\n    assert check_abundant(15) is False\n\n\ndef test_check_abundant_large() -> None:\n    assert check_abundant(945) is True\n    assert check_abundant(1000) is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 752,
+    "out": 270,
+    "reasoning": 0
+   },
+   "out_bytes": 919,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1062,
+    "out": 359,
+    "reasoning": 0
+   },
+   "out_bytes": 1237,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/541",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_abundant(n: int) -> bool:\n    \"\"\"Return True if n is an abundant number, i.e. the sum of its proper\n    divisors (excluding n itself) is strictly greater than n.\n\n    n must be a positive integer.\n    \"\"\"\n    if n < 1:\n        raise ValueError(\"n must be a positive integer\")\n    total = 0\n    d = 1\n    while d * d <= n:\n        if n % d == 0:\n            if d != n:\n                total += d\n            other = n // d\n            if other != d and other != n:\n                total += other\n        d += 1\n    return total > n\n\n\ndef test_check_abundant_small() -> None:\n    assert check_abundant(12) is True\n    assert check_abundant(18) is True\n    assert check_abundant(20) is True\n    assert check_abundant(24) is True\n\n\ndef test_check_abundant_not_abundant() -> None:\n    assert check_abundant(1) is False\n    assert check_abundant(2) is False\n    assert check_abundant(6) is False\n    assert check_abundant(28) is False\n\n\ndef test_check_abundant_deficient() -> None:\n    assert check_abundant(8) is False\n    assert check_abundant(10) is False\n    assert check_abundant(15) is False\n\n\ndef test_check_abundant_large() -> None:\n    assert check_abundant(945) is True\n    assert check_abundant(1000) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

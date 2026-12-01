@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 791,
+   "out": 507,
+   "reasoning": 0,
+   "out_bytes": 1465
+  },
+  "body": {
+   "in": 1346,
+   "out": 539,
+   "reasoning": 0,
+   "out_bytes": 1565
+  }
+ },
+ "final": "def highest_power_of_2(n: int) -> int:\n    \"\"\"Return the highest power of 2 less than or equal to n.\n\n    Args:\n        n: A positive integer.\n\n    Returns:\n        The largest power of 2 that is <= n.\n\n    Raises:\n        ValueError: If n is less than 1.\n    \"\"\"\n    if n < 1:\n        raise ValueError(\"n must be a positive integer\")\n    return 1 << (n.bit_length() - 1)\n\n\ndef test_highest_power_of_2_exact_powers() -> None:\n    assert highest_power_of_2(1) == 1\n    assert highest_power_of_2(2) == 2\n    assert highest_power_of_2(4) == 4\n    assert highest_power_of_2(8) == 8\n    assert highest_power_of_2(16) == 16\n    assert highest_power_of_2(1024) == 1024\n\n\ndef test_highest_power_of_2_non_powers() -> None:\n    assert highest_power_of_2(3) == 2\n    assert highest_power_of_2(5) == 4\n    assert highest_power_of_2(7) == 4\n    assert highest_power_of_2(9) == 8\n    assert highest_power_of_2(15) == 8\n    assert highest_power_of_2(17) == 16\n    assert highest_power_of_2(100) == 64\n    assert highest_power_of_2(1000) == 512\n\n\ndef test_highest_power_of_2_large_numbers() -> None:\n    assert highest_power_of_2(2**30) == 2**30\n    assert highest_power_of_2(2**30 + 1) == 2**30\n    assert highest_power_of_2(2**31 - 1) == 2**30\n    assert highest_power_of_2(10**9) == 2**29\n\n\ndef test_highest_power_of_2_invalid_input() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        highest_power_of_2(0)\n    with pytest.raises(ValueError):\n        highest_power_of_2(-1)\n    with pytest.raises(ValueError):\n        highest_power_of_2(-100)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 791,
+    "out": 507,
+    "reasoning": 0
+   },
+   "out_bytes": 1465,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1346,
+    "out": 539,
+    "reasoning": 0
+   },
+   "out_bytes": 1565,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/199",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def highest_power_of_2(n: int) -> int:\n    \"\"\"Return the highest power of 2 less than or equal to n.\n\n    Args:\n        n: A positive integer.\n\n    Returns:\n        The largest power of 2 that is <= n.\n\n    Raises:\n        ValueError: If n is less than 1.\n    \"\"\"\n    if n < 1:\n        raise ValueError(\"n must be a positive integer\")\n    return 1 << (n.bit_length() - 1)\n\n\ndef test_highest_power_of_2_exact_powers() -> None:\n    assert highest_power_of_2(1) == 1\n    assert highest_power_of_2(2) == 2\n    assert highest_power_of_2(4) == 4\n    assert highest_power_of_2(8) == 8\n    assert highest_power_of_2(16) == 16\n    assert highest_power_of_2(1024) == 1024\n\n\ndef test_highest_power_of_2_non_powers() -> None:\n    assert highest_power_of_2(3) == 2\n    assert highest_power_of_2(5) == 4\n    assert highest_power_of_2(7) == 4\n    assert highest_power_of_2(9) == 8\n    assert highest_power_of_2(15) == 8\n    assert highest_power_of_2(17) == 16\n    assert highest_power_of_2(100) == 64\n    assert highest_power_of_2(1000) == 512\n\n\ndef test_highest_power_of_2_large_numbers() -> None:\n    assert highest_power_of_2(2**30) == 2**30\n    assert highest_power_of_2(2**30 + 1) == 2**30\n    assert highest_power_of_2(2**31 - 1) == 2**30\n    assert highest_power_of_2(10**9) == 2**29\n\n\ndef test_highest_power_of_2_invalid_input() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        highest_power_of_2(0)\n    with pytest.raises(ValueError):\n        highest_power_of_2(-1)\n    with pytest.raises(ValueError):\n        highest_power_of_2(-100)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

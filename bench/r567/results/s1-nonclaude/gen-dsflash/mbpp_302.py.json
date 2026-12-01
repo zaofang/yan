@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 755,
+   "out": 162,
+   "reasoning": 0,
+   "out_bytes": 507
+  },
+  "body": {
+   "in": 957,
+   "out": 188,
+   "reasoning": 0,
+   "out_bytes": 601
+  }
+ },
+ "final": "def set_bit_number(n: int) -> int:\n    \"\"\"Return the position (0-based) of the most significant set bit of n.\n\n    n must be a positive integer. For example, set_bit_number(0b1010) == 3.\n    \"\"\"\n    if n <= 0:\n        raise ValueError(\"n must be a positive integer\")\n    return n.bit_length() - 1\n\n\ndef test_set_bit_number() -> None:\n    assert set_bit_number(1) == 0\n    assert set_bit_number(2) == 1\n    assert set_bit_number(3) == 1\n    assert set_bit_number(0b1010) == 3\n    assert set_bit_number(0b100000) == 5\n    assert set_bit_number(255) == 7\n    assert set_bit_number(256) == 8\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 755,
+    "out": 162,
+    "reasoning": 0
+   },
+   "out_bytes": 507,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 957,
+    "out": 188,
+    "reasoning": 0
+   },
+   "out_bytes": 601,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/302",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def set_bit_number(n: int) -> int:\n    \"\"\"Return the position (0-based) of the most significant set bit of n.\n\n    n must be a positive integer. For example, set_bit_number(0b1010) == 3.\n    \"\"\"\n    if n <= 0:\n        raise ValueError(\"n must be a positive integer\")\n    return n.bit_length() - 1\n\n\ndef test_set_bit_number() -> None:\n    assert set_bit_number(1) == 0\n    assert set_bit_number(2) == 1\n    assert set_bit_number(3) == 1\n    assert set_bit_number(0b1010) == 3\n    assert set_bit_number(0b100000) == 5\n    assert set_bit_number(255) == 7\n    assert set_bit_number(256) == 8\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

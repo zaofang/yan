@@ -1,0 +1,155 @@
+{
+ "final": "def count_readable(names: list[str]) -> int uses fs:\n    \"\"\"Count names that can be read as files confined to the notes directory.\"\"\"\n    pre names.len() >= 0\n    post out >= 0\n    post out <= names.len()\n    count = 0\n    with fs = fs.sub(\"notes\"):\n        for name in names:\n            if (fs.read(name) else \"\") != \"\":\n                count += 1\n    return count\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E301 /tmp/tmp9r883az9/work/task.yag:6:8 count_readable: `assert count_readable([\"a.txt\", \"missing.txt\", \"sub/b.txt\"])` capability `fs` is not in scope | in `ex` of `count_readable` | note: an `ex` line binds no capability, so it cannot call a function that declares `uses`: give that function `pre` and `post` lines and no `ex`; tests you do not see cover its behaviour",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E301"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1935,
+    "out": 87,
+    "reasoning": 0
+   },
+   "out_bytes": 289
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2169,
+    "out": 66,
+    "reasoning": 0
+   },
+   "out_bytes": 223
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp9r883az9/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmp9r883az9/work/task.yag:9:16 count_readable: `if fs.` expected `bool`, found `str`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2321,
+    "out": 106,
+    "reasoning": 0
+   },
+   "out_bytes": 375
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2530,
+    "out": 107,
+    "reasoning": 0
+   },
+   "out_bytes": 377
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/escape_count_readable",
+ "tokens": {
+  "body": {
+   "in": 4851,
+   "out": 213,
+   "reasoning": 0,
+   "out_bytes": 752
+  },
+  "spec": {
+   "in": 4104,
+   "out": 153,
+   "reasoning": 0,
+   "out_bytes": 512
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E301"
+   ],
+   "report": "#1 E301 /tmp/tmp9r883az9/work/task.yag:6:8 count_readable: `assert count_readable([\"a.txt\", \"missing.txt\", \"sub/b.txt\"])` capability `fs` is not in scope | in `ex` of `count_readable` | note: an `ex` line binds no capability, so it cannot call a function that declares `uses`: give that function `pre` and `post` lines and no `ex`; tests you do not see cover its behaviour"
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp9r883az9/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmp9r883az9/work/task.yag:9:16 count_readable: `if fs.` expected `bool`, found `str`"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def count_readable(names: list[str]) -> int uses fs:\n    \"\"\"Count names that can be read as files confined to the notes directory.\"\"\"\n    pre names.len() >= 0\n    post out >= 0\n    post out <= names.len()\n    count = 0\n    with fs = fs.sub(\"notes\"):\n        for name in names:\n            if fs.read(name) else \"\" != \"\":\n                count += 1\n    return count\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 task.yag:9:16 count_readable: `fs` expected `bool`, found `str`"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

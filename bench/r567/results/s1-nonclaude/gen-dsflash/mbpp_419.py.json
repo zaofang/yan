@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 766,
+   "out": 141,
+   "reasoning": 0,
+   "out_bytes": 386
+  },
+  "body": {
+   "in": 2230,
+   "out": 320,
+   "reasoning": 0,
+   "out_bytes": 898
+  }
+ },
+ "final": "def round_and_sum(list1: list[float]) -> int:\n    \"\"\"Round each number in list1, sum them, and return sum * len(list1).\"\"\"\n    total = sum(round(x) for x in list1)\n    return total * len(list1)\n\n\ndef test_round_and_sum() -> None:\n    assert round_and_sum([1.2, 2.5, 3.7]) == 21\n    assert round_and_sum([0.4, 0.6]) == 2\n    assert round_and_sum([]) == 0\n    assert round_and_sum([1.5]) == 2\n    assert round_and_sum([-1.5, -2.5]) == -8\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 766,
+    "out": 141,
+    "reasoning": 0
+   },
+   "out_bytes": 386,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 947,
+    "out": 160,
+    "reasoning": 0
+   },
+   "out_bytes": 449,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n______________________________ test_round_and_sum ______________________________\n\n    def test_round_and_sum() -> None:\n>       assert round_and_sum([1.2, 2.5, 3.7]) == 18\nE       assert 21 == 18\nE        +  where 21 = round_and_sum([1.2, 2.5, 3.7])\n\ntest_task.py:8: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_round_and_sum - assert 21 == 18\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.01s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1283,
+    "out": 160,
+    "reasoning": 0
+   },
+   "out_bytes": 449,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/419",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def round_and_sum(list1: list[float]) -> int:\n    \"\"\"Round each number in list1, sum them, and return sum * len(list1).\"\"\"\n    total = sum(round(x) for x in list1)\n    return total * len(list1)\n\n\ndef test_round_and_sum() -> None:\n    assert round_and_sum([1.2, 2.5, 3.7]) == 18\n    assert round_and_sum([0.4, 0.6]) == 2\n    assert round_and_sum([]) == 0\n    assert round_and_sum([1.5]) == 2\n    assert round_and_sum([-1.5, -2.5]) == -8\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

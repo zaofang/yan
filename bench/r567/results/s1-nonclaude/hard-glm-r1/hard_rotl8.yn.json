@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1574,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  },
+  "body": {
+   "in": 1624,
+   "out": 11667,
+   "reasoning": 11533,
+   "out_bytes": 263
+  }
+ },
+ "final": "rotl8(x: u8, k: int) -> u8 =\n  pre k >= 0 and k <= 7\n  post bits.count_ones(out) == bits.count_ones(x)\n  ex rotl8(0x80 as u8, 1) == 0x01 as u8\n  ex rotl8(0x63 as u8, 3) == 0x1B as u8\n  ex rotl8(0xAB as u8, 0) == 0xAB as u8\n  bits.rotate_left(x, k as u8)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1574,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1624,
+    "out": 11667,
+    "reasoning": 11533
+   },
+   "out_bytes": 263,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rotl8",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "rotl8(x: u8, k: int) -> u8 =\n  pre k >= 0 and k <= 7\n  post bits.count_ones(out) == bits.count_ones(x)\n  ex rotl8(0x80 as u8, 1) == 0x01 as u8\n  ex rotl8(0x63 as u8, 3) == 0x1B as u8\n  ex rotl8(0xAB as u8, 0) == 0xAB as u8\n  bits.rotate_left(x, k as u8)\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

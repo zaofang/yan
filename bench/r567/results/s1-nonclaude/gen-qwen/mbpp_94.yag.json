@@ -1,0 +1,158 @@
+{
+ "final": "def index_minimum(test_list: list[tuple[str, int]]) -> str:\n    \"\"\"Return the string of the tuple with the smallest int; ties go to the first.\"\"\"\n    pre test_list.len() > 0\n    post out in [name for name, _ in test_list]\n    ex index_minimum([(\"a\", 3), (\"b\", 1), (\"c\", 2)]) == \"b\"\n    ex index_minimum([(\"x\", 5), (\"y\", 5)]) == \"x\"\n    best_name = test_list[0][0].copy()\n    best_val = test_list[0][1]\n    for i in range(1, test_list.len()):\n        val = test_list[i][1]\n        if val < best_val:\n            best_name = test_list[i][0].copy()\n            best_val = val\n    return best_name\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1911,
+    "out": 121,
+    "reasoning": 0
+   },
+   "out_bytes": 350
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp3tazyojo/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E401 /tmp/tmp3tazyojo/work/task.yag:8:22 task.index_minimum: `in test_list[1:]` `_t9` is used after `_t9._0` was moved out of it | moved at 10:13",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E401"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2108,
+    "out": 171,
+    "reasoning": 0
+   },
+   "out_bytes": 528
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp3tazyojo/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E413 /tmp/tmp3tazyojo/work/task.yag:12:25 index_minimum: `best_name = test_list[i]` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 12:25\n#3 E413 /tmp/tmp3tazyojo/work/task.yag:12:25 index_minimum: `best_name = test_list[i]` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 12:25",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E413",
+      "E413"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2404,
+    "out": 197,
+    "reasoning": 0
+   },
+   "out_bytes": 597
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2809,
+    "out": 199,
+    "reasoning": 0
+   },
+   "out_bytes": 604
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/94",
+ "tokens": {
+  "body": {
+   "in": 7321,
+   "out": 567,
+   "reasoning": 0,
+   "out_bytes": 1729
+  },
+  "spec": {
+   "in": 1911,
+   "out": 121,
+   "reasoning": 0,
+   "out_bytes": 350
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E401",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp3tazyojo/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E401 /tmp/tmp3tazyojo/work/task.yag:8:22 task.index_minimum: `in test_list[1:]` `_t9` is used after `_t9._0` was moved out of it | moved at 10:13"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E413",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp3tazyojo/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E413 /tmp/tmp3tazyojo/work/task.yag:12:25 index_minimum: `best_name = test_list[i]` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 12:25\n#3 E413 /tmp/tmp3tazyojo/work/task.yag:12:25 index_minimum: `best_name = test_list[i]` an element of a list cannot be "
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def index_minimum(test_list: list[tuple[str, int]]) -> str:\n    \"\"\"Return the string of the tuple with the smallest int; ties go to the first.\"\"\"\n    pre test_list.len() > 0\n    post out in [name for name, _ in test_list]\n    ex index_minimum([(\"a\", 3), (\"b\", 1), (\"c\", 2)]) == \"b\"\n    ex index_minimum([(\"x\", 5), (\"y\", 5)]) == \"x\"\n    best_name, best_val = test_list[0]\n    for name, val in test_list[1:]:\n        if val < best_val:\n            best_name = name\n            best_val = val\n    return best_name.copy()\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E401 ./task.yag:8:22 task.index_minimum: `in test_list[1:]` `_t9` is used after `_t9._0` was moved out of it | moved at 10:13\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

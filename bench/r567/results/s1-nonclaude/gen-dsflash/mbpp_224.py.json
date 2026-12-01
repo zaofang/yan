@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 751,
+   "out": 125,
+   "reasoning": 0,
+   "out_bytes": 376
+  },
+  "body": {
+   "in": 916,
+   "out": 151,
+   "reasoning": 0,
+   "out_bytes": 451
+  }
+ },
+ "final": "def count_set_bits(n: int) -> int:\n    \"\"\"Return the number of 1 bits in the binary representation of n.\"\"\"\n    count = 0\n    while n:\n        count += n & 1\n        n >>= 1\n    return count\n\n\ndef test_count_set_bits() -> None:\n    assert count_set_bits(0) == 0\n    assert count_set_bits(1) == 1\n    assert count_set_bits(7) == 3\n    assert count_set_bits(8) == 1\n    assert count_set_bits(255) == 8\n    assert count_set_bits(1023) == 10\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 751,
+    "out": 125,
+    "reasoning": 0
+   },
+   "out_bytes": 376,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 916,
+    "out": 151,
+    "reasoning": 0
+   },
+   "out_bytes": 451,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/224",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_set_bits(n: int) -> int:\n    \"\"\"Return the number of 1 bits in the binary representation of n.\"\"\"\n    count = 0\n    while n:\n        count += n & 1\n        n >>= 1\n    return count\n\n\ndef test_count_set_bits() -> None:\n    assert count_set_bits(0) == 0\n    assert count_set_bits(1) == 1\n    assert count_set_bits(7) == 3\n    assert count_set_bits(8) == 1\n    assert count_set_bits(255) == 8\n    assert count_set_bits(1023) == 10\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

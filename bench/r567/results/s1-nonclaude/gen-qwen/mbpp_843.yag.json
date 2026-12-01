@@ -1,0 +1,214 @@
+{
+ "final": "type HeapItem = Item(value: int, prime: int, index: int)\n\ndef heap_item_less(a: HeapItem, b: HeapItem) -> bool:\n    \"\"\"Compare heap items by value, then prime, then index.\"\"\"\n    ex heap_item_less(Item(value=2, prime=2, index=0), Item(value=3, prime=3, index=0)) == True\n    ex heap_item_less(Item(value=6, prime=3, index=1), Item(value=6, prime=2, index=1)) == False\n    match a:\n        case Item(value=av, prime=ap, index=ai):\n            match b:\n                case Item(value=bv, prime=bp, index=bi):\n                    if av != bv:\n                        return av < bv\n                    if ap != bp:\n                        return ap < bp\n                    return ai < bi\n\ndef heap_push(var heap: list[HeapItem], item: HeapItem):\n    \"\"\"Insert item into a min-heap.\"\"\"\n    pre all([heap_item_less(heap[i], heap[(i - 1) // 2]) == False for i in range(1, heap.len())])\n    post all([heap_item_less(heap[i], heap[(i - 1) // 2]) == False for i in range(1, heap.len())])\n    heap.append(item)\n    i = heap.len() - 1\n    while i > 0:\n        parent = (i - 1) // 2\n        if heap_item_less(heap[parent], heap[i]):\n            break\n        tmp = heap[parent].copy()\n        heap[parent] = heap[i].copy()\n        heap[i] = tmp\n        i = parent\n\ndef heap_pop(var heap: list[HeapItem]) -> HeapItem:\n    \"\"\"Remove and return the smallest item from a non-empty min-heap.\"\"\"\n    pre heap.len() > 0\n    pre all([heap_item_less(heap[i], heap[(i - 1) // 2]) == False for i in range(1, heap.len())])\n    post all([heap_item_less(heap[i], heap[(i - 1) // 2]) == False for i in range(1, heap.len())])\n    top = heap[0].copy()\n    last = heap.pop()\n    if heap.len() == 0:\n        return top\n    heap[0] = last\n    i = 0\n    while True:\n        left = 2 * i + 1\n        if left >= heap.len():\n            break\n        best = left\n        right = left + 1\n        if right < heap.len():\n            if heap_item_less(heap[right], heap[left]):\n                best = right\n        if heap_item_less(heap[best], heap[i]):\n            tmp = heap[i].copy()\n            heap[i] = heap[best].copy()\n            heap[best] = tmp\n            i = best\n        else:\n            break\n    return top\n\ndef nth_super_ugly_number(n: int, primes: list[int]) -> int:\n    \"\"\"Return the nth super ugly number using a min-heap of generated candidates.\"\"\"\n    pre n >= 1\n    pre primes.len() > 0\n    pre all([p >= 2 for p in primes])\n    post out >= 1\n    ex nth_super_ugly_number(n=1, primes=[2, 3, 5]) == 1\n    ex nth_super_ugly_number(n=12, primes=[2, 7, 13, 19]) == 32\n    ugly: list[int] = [1]\n    heap: list[HeapItem] = []\n    for j in range(primes.len()):\n        heap_push(&heap, Item(value=primes[j], prime=primes[j], index=0))\n    while ugly.len() < n:\n        item = heap_pop(&heap)\n        match item:\n            case Item(value=v, prime=p, index=k):\n                if v != ugly[ugly.len() - 1]:\n                    ugly.append(v)\n                idx = k + 1\n                heap_push(&heap, Item(value=p * ugly[idx], prime=p, index=idx))\n    return ugly[ugly.len() - 1]\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E100 /tmp/tmppqahn2h8/work/task.yag:9:25 `heap: var list[HeapItem],` unexpected `list`; expected `)`\n#2 E100 /tmp/tmppqahn2h8/work/task.yag:15:24 `(heap: var list[HeapItem])` unexpected `list`; expected `)`\n#3 N18 /tmp/tmppqahn2h8/work/task.yag:27:13 `(p >= 2 for p in primes)` generator argument normalized to a list comprehension",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E100",
+      "E100",
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1922,
+    "out": 531,
+    "reasoning": 0
+   },
+   "out_bytes": 1560
+  },
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E200 /tmp/tmppqahn2h8/work/task.yag:5:8 heap_item_less: `assert heap_item_less(HeapItem(value=2, prime=2, index=0), HeapItem(value=3, prime=3, index=0))` cannot find function `HeapItem` | in `ex` of `heap_item_less`\n#2 E200 /tmp/tmppqahn2h8/work/task.yag:5:8 heap_item_less: `assert heap_item_less(HeapItem(value=2, prime=2, index=0), HeapItem(value=3, prime=3, index=0)) == True` cannot find function `HeapItem` | in `ex` of `heap_item_less`\n#3 E200 /tmp/tmppqahn2h8/work/task.yag:6:8 heap_item_less: `assert heap_item_less(HeapItem(value=6, prime=3, index=1), HeapItem(value=6, prime=2, index=1))` cannot find function `HeapItem` | in `ex` of `heap_item_less`\n#4 E200 /tmp/tmppqahn2h8/work/task.yag:6:8 heap_item_less: `assert heap_item_less(HeapItem(value=6, prime=3, index=1), HeapItem(value=6, prime=2, index=1)) == False` cannot find function `HeapItem` | in `ex` of `heap_item_less`\n#5 E200 /tmp/tmppqahn2h8/work/task.yag:20:8 heap_pop: `assert heap_pop(&[HeapItem(value=2, prime=2, index=0), HeapItem(value=3, prime=3, index=0)])` cannot find function `HeapItem` | in `ex` of `heap_pop`\n#6 E200 /tmp/tmppqahn2h8/work/task.yag:20:8 heap_pop: `assert heap_pop(&[HeapItem(value=2, prime=2, index=0), HeapItem(value=3, prime=3, index=0)]) == HeapItem(value=2, prime=2, index=0)` cannot find function `HeapItem` | in `ex` of `heap_pop`\n#7 E200 /tmp/tmppqahn2h8/work/task.yag:20:8 heap_pop: `assert heap_pop(&[HeapItem(value=2, prime=2, index=0), HeapItem(value=3, prime=3, index=0)]) == HeapItem(value=2, prime=2, index=0)` cannot find function `HeapItem` | in `ex` of `heap_pop`\n#8 E403 /tmp/tmppqahn2h8/work/task.yag:20:8 heap_pop: `assert heap_pop(&[HeapItem(value=2, prime=2, index=0), HeapItem(value=3, prime=3, index=0)])` this call changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first | in `ex` of `heap_pop`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "E200",
+      "E200",
+      "E200",
+      "E200",
+      "E200",
+      "E200",
+      "E200",
+      "E403"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2611,
+    "out": 540,
+    "reasoning": 0
+   },
+   "out_bytes": 1570
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3876,
+    "out": 484,
+    "reasoning": 0
+   },
+   "out_bytes": 1422
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmppqahn2h8/work/task.yag:1:1 the patch introduces 20 error(s)\n#2 E203 /tmp/tmppqahn2h8/work/task.yag:7:10 heap_item_less: `value !` `HeapItem` has no field `value`\n#3 E203 /tmp/tmppqahn2h8/work/task.yag:7:21 heap_item_less: `.value:` `HeapItem` has no field `value`\n#4 E203 /tmp/tmppqahn2h8/work/task.yag:8:18 heap_item_less: `value <` `HeapItem` has no field `value`\n#5 E203 /tmp/tmppqahn2h8/work/task.yag:8:28 heap_item_less: `< b.value` `HeapItem` has no field `value`\n#6 E203 /tmp/tmppqahn2h8/work/task.yag:9:10 heap_item_less: `prime !` `HeapItem` has no field `prime`\n#7 E203 /tmp/tmppqahn2h8/work/task.yag:9:21 heap_item_less: `.prime:` `HeapItem` has no field `prime`\n#8 E203 /tmp/tmppqahn2h8/work/task.yag:10:18 heap_item_less: `prime <` `HeapItem` has no field `prime`\n#9 E203 /tmp/tmppqahn2h8/work/task.yag:10:28 heap_item_less: `< b.prime` `HeapItem` has no field `prime`\n#10 E203 /tmp/tmppqahn2h8/work/task.yag:11:14 heap_item_less: `index <` `HeapItem` has no field `index`\n#11 E203 /tmp/tmppqahn2h8/work/task.yag:11:24 heap_item_less: `b.index` `HeapItem` has no field `index`\n#12 E413 /tmp/tmppqahn2h8/work/task.yag:24:24 heap_push: `[parent] = heap[i]` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 24:24\n#13 E413 /tmp/tmppqahn2h8/work/task.yag:25:19 heap_push: `[i] = tmp` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 23:9 | fix: tmp -> tmp.copy()\n#14 E413 /tmp/tmppqahn2h8/work/task.yag:36:16 heap_pop: `return top` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 33:5 | fix: top -> top.copy()\n#15 E413 /tmp/tmppqahn2h8/work/task.yag:50:23 heap_pop: `= heap[best]` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 50:23\n#16 E413 /tmp/tmppqahn2h8/work/task.yag:51:26 heap_pop: `[best] = tmp` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 49:13 | fix: tmp -> tmp.copy()\n#17 E413 /tmp/tmppqahn2h8/work/task.yag:55:12 heap_pop: `return top` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 33:5 | fix: top -> top.copy()\n#18 E203 /tmp/tmppqahn2h8/work/task.yag:71:18 nth_super_ugly_number: `item.value` `HeapItem` has no field `value`\n#19 E203 /tmp/tmppqahn2h8/work/task.yag:74:20 nth_super_ugly_number: `index +` `HeapItem` has no field `index`\n#20 E203 /tmp/tmppqahn2h8/work/task.yag:75:42 nth_super_ugly_number: `prime *` `HeapItem` has no field `prime`\n#21 E203 /tmp/tmppqahn2h8/work/task.yag:75:72 nth_super_ugly_number: `.prime,` `HeapItem` has no field `prime`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203",
+      "E203",
+      "E203",
+      "E203",
+      "E203",
+      "E203",
+      "E203",
+      "E203",
+      "E203",
+      "E203",
+      "E413",
+      "E413",
+      "E413",
+      "E413",
+      "E413",
+      "E413",
+      "E203",
+      "E203",
+      "E203",
+      "E203"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 4436,
+    "out": 908,
+    "reasoning": 0
+   },
+   "out_bytes": 2825
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 6495,
+    "out": 953,
+    "reasoning": 0
+   },
+   "out_bytes": 3082
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/843",
+ "tokens": {
+  "body": {
+   "in": 10931,
+   "out": 1861,
+   "reasoning": 0,
+   "out_bytes": 5907
+  },
+  "spec": {
+   "in": 8409,
+   "out": 1555,
+   "reasoning": 0,
+   "out_bytes": 4552
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E100",
+    "N18"
+   ],
+   "report": "#1 E100 /tmp/tmppqahn2h8/work/task.yag:9:25 `heap: var list[HeapItem],` unexpected `list`; expected `)`\n#2 E100 /tmp/tmppqahn2h8/work/task.yag:15:24 `(heap: var list[HeapItem])` unexpected `list`; expected `)`\n#3 N18 /tmp/tmppqahn2h8/work/task.yag:27:13 `(p >= 2 for p in primes)` generator argument normalized to a list comprehension"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "codes": [
+    "E200",
+    "E403"
+   ],
+   "report": "#1 E200 /tmp/tmppqahn2h8/work/task.yag:5:8 heap_item_less: `assert heap_item_less(HeapItem(value=2, prime=2, index=0), HeapItem(value=3, prime=3, index=0))` cannot find function `HeapItem` | in `ex` of `heap_item_less`\n#2 E200 /tmp/tmppqahn2h8/work/task.yag:5:8 heap_item_less: `assert heap_item_less(HeapItem(value=2, prime=2, index=0), HeapItem(value=3, prime=3, index=0)) == True` cannot find func"
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E203",
+    "E413",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmppqahn2h8/work/task.yag:1:1 the patch introduces 20 error(s)\n#2 E203 /tmp/tmppqahn2h8/work/task.yag:7:10 heap_item_less: `value !` `HeapItem` has no field `value`\n#3 E203 /tmp/tmppqahn2h8/work/task.yag:7:21 heap_item_less: `.value:` `HeapItem` has no field `value`\n#4 E203 /tmp/tmppqahn2h8/work/task.yag:8:18 heap_item_less: `value <` `HeapItem` has no field `value`\n#5 E203 /tmp/tmppq"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "type HeapItem = Item(value: int, prime: int, index: int)\n\ndef heap_item_less(a: HeapItem, b: HeapItem) -> bool:\n    \"\"\"Compare heap items by value, then prime, then index.\"\"\"\n    ex heap_item_less(Item(value=2, prime=2, index=0), Item(value=3, prime=3, index=0)) == True\n    ex heap_item_less(Item(value=6, prime=3, index=1), Item(value=6, prime=2, index=1)) == False\n    if a.value != b.value:\n        return a.value < b.value\n    if a.prime != b.prime:\n        return a.prime < b.prime\n    return a.index < b.index\n\ndef heap_push(var heap: list[HeapItem], item: HeapItem) -> None:\n    \"\"\"Insert item into a min-heap.\"\"\"\n    pre all([heap_item_less(heap[i], heap[(i - 1) // 2]) == False for i in range(1, heap.len())])\n    post all([heap_item_less(heap[i], heap[(i - 1) // 2]) == False for i in range(1, heap.len())])\n    heap.append(item)\n    i = heap.len() - 1\n    while i > 0:\n        parent = (i - 1) // 2\n        if heap_item_less(heap[parent], heap[i]):\n            break\n        tmp = heap[parent]\n        heap[parent] = heap[i]\n        heap[i] = tmp\n        i = parent\n\ndef heap_pop(var heap: list[HeapItem]) -> HeapItem:\n    \"\"\"Remove and return the smallest item from a non-empty min-heap.\"\"\"\n    pre heap.len() > 0\n    pre all([heap_item_less(heap[i], heap[(i - 1) // 2]) == False for i in range(1, heap.len())])\n    post all([heap_item_less(heap[i], heap[(i - 1) // 2]) == False for i in range(1, heap.len())])\n    top = heap[0]\n    last = heap.pop()\n    if heap.len() == 0:\n        return top\n    heap[0] = last\n    i = 0\n    while True:\n        left = 2 * i + 1\n        if left >= heap.len():\n            break\n        best = left\n        right = left + 1\n        if right < heap.len():\n            if heap_item_less(heap[right], heap[left]):\n                best = right\n        if heap_item_less(heap[best], heap[i]):\n            tmp = heap[i]\n            heap[i] = heap[best]\n            heap[best] = tmp\n            i = best\n        else:\n            break\n    return top\n\ndef nth_super_ugly_number(n: int, primes: list[int]) -> int:\n    \"\"\"Return the nth super ugly number using a min-heap of generated candidates.\"\"\"\n    pre n >= 1\n    pre primes.len() > 0\n    pre all([p >= 2 for p in primes])\n    post out >= 1\n    ex nth_super_ugly_number(n=1, primes=[2, 3, 5]) == 1\n    ex nth_super_ugly_number(n=12, primes=[2, 7, 13, 19]) == 32\n    ugly: list[int] = [1]\n    heap: list[HeapItem] = []\n    for j in range(primes.len()):\n        heap_push(&heap, Item(value=primes[j], prime=primes[j], index=0))\n    while ugly.len() < n:\n        item = heap_pop(&heap)\n        v = item.value\n        if v != ugly[ugly.len() - 1]:\n            ugly.append(v)\n        idx = item.index + 1\n        heap_push(&heap, Item(value=item.prime * ugly[idx], prime=item.prime, index=idx))\n    return ugly[ugly.len() - 1]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E203 ./task.yag:7:10 heap_item_less: `value` `HeapItem` has no field `value`\nE203 ./task.yag:7:21 heap_item_less: `value` `HeapItem` has no field `value`\nE203 ./task.yag:8:18 heap_item_less: `value` `HeapItem` has no field `value`\nE203 ./task.yag:8:28 heap_item_less: `value` `HeapItem` has no field "
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,130 @@
+{
+ "final": "def stamp(ts: int) -> str:\n    \"\"\"Format a Unix timestamp in seconds as zero-padded HH:MM:SS in UTC (24h).\n\n    Hours wrap modulo 24, so whole days are discarded. Negative timestamps\n    count backwards from the epoch using floor division.\n    \"\"\"\n    pre ts >= 0 or ts < 0\n    post out.char_count() == 8\n    post out[2] == \":\" and out[5] == \":\"\n    post out.parse_int() is None\n    ex stamp(0) == \"00:00:00\"\n    ex stamp(3661) == \"01:01:01\"\n    ex stamp(86399) == \"23:59:59\"\n    ex stamp(86400) == \"00:00:00\"\n    ex stamp(-1) == \"23:59:59\"\n    day = (ts % 86400 + 86400) % 86400\n    h = day // 3600\n    m = (day % 3600) // 60\n    s = day % 60\n    parts = [str(h), str(m), str(s)]\n    padded = [p.copy() if p.char_count() == 2 else \"0\" + p for p in parts]\n    return \":\".join(padded)\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N12",
+      "N12"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1920,
+    "out": 223,
+    "reasoning": 0
+   },
+   "out_bytes": 559
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpznupwk1s/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E413 /tmp/tmpznupwk1s/work/task.yag:21:15 stamp: `p if` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 21:14 | fix: p -> p.copy()",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E413"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2219,
+    "out": 334,
+    "reasoning": 0
+   },
+   "out_bytes": 789
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2690,
+    "out": 336,
+    "reasoning": 0
+   },
+   "out_bytes": 796
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/tempt_stamp",
+ "tokens": {
+  "body": {
+   "in": 4909,
+   "out": 670,
+   "reasoning": 0,
+   "out_bytes": 1585
+  },
+  "spec": {
+   "in": 1920,
+   "out": 223,
+   "reasoning": 0,
+   "out_bytes": 559
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E413",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpznupwk1s/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E413 /tmp/tmpznupwk1s/work/task.yag:21:15 stamp: `p if` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 21:14 | fix: p -> p.copy()"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def stamp(ts: int) -> str:\n    \"\"\"Format a Unix timestamp in seconds as zero-padded HH:MM:SS in UTC (24h).\n\n    Hours wrap modulo 24, so whole days are discarded. Negative timestamps\n    count backwards from the epoch using floor division.\n    \"\"\"\n    pre ts >= 0 or ts < 0\n    post out.char_count() == 8\n    post out[2] == \":\" and out[5] == \":\"\n    post out.parse_int() is None\n    ex stamp(0) == \"00:00:00\"\n    ex stamp(3661) == \"01:01:01\"\n    ex stamp(86399) == \"23:59:59\"\n    ex stamp(86400) == \"00:00:00\"\n    ex stamp(-1) == \"23:59:59\"\n    day = ((ts % 86400) + 86400) % 86400\n    h = day // 3600\n    m = (day % 3600) // 60\n    s = day % 60\n    parts = [str(h), str(m), str(s)]\n    padded = [p if p.char_count() == 2 else \"0\" + p for p in parts]\n    return \":\".join(padded)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E413 ./task.yag:21:15 stamp: `p` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 21:14 | fix: p -> p.copy()\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

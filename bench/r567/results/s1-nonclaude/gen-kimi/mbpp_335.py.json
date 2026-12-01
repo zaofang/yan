@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 759,
+   "out": 154,
+   "reasoning": 0,
+   "out_bytes": 401
+  },
+  "body": {
+   "in": 971,
+   "out": 173,
+   "reasoning": 0,
+   "out_bytes": 435
+  }
+ },
+ "final": "def ap_sum(a: int, n: int, d: int) -> int:\n    \"\"\"Return the sum of the first n terms of an arithmetic progression.\n\n    The progression starts at a and has common difference d.\n    \"\"\"\n    return n * (2 * a + (n - 1) * d) // 2\n\n\ndef test_ap_sum() -> None:\n    assert ap_sum(1, 5, 2) == 25\n    assert ap_sum(3, 4, 5) == 42\n    assert ap_sum(10, 3, -2) == 24\n    assert ap_sum(7, 0, 3) == 0\n    assert ap_sum(2, 4, 0) == 8\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 759,
+    "out": 154,
+    "reasoning": 0
+   },
+   "out_bytes": 401,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 971,
+    "out": 173,
+    "reasoning": 0
+   },
+   "out_bytes": 435,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/335",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ap_sum(a: int, n: int, d: int) -> int:\n    \"\"\"Return the sum of the first n terms of an arithmetic progression.\n\n    The progression starts at a and has common difference d.\n    \"\"\"\n    return n * (2 * a + (n - 1) * d) // 2\n\n\ndef test_ap_sum() -> None:\n    assert ap_sum(1, 5, 2) == 25\n    assert ap_sum(3, 4, 5) == 42\n    assert ap_sum(10, 3, -2) == 24\n    assert ap_sum(7, 0, 3) == 0\n    assert ap_sum(2, 4, 0) == 8\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

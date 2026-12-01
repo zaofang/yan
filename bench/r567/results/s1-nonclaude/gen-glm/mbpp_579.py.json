@@ -1,0 +1,92 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 767,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  },
+  "body": {
+   "in": 2526,
+   "out": 45097,
+   "reasoning": 44579,
+   "out_bytes": 1562
+  }
+ },
+ "final": "import pytest\n\n\ndef find_dissimilar(\n    test_tup1: tuple[int, int, int, int],\n    test_tup2: tuple[int, int, int, int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Return the elements that appear in exactly one of the two tuples.\n\n    The dissimilar elements form the symmetric difference of the two\n    tuples' values and are returned in ascending order.  The tuples are\n    expected to contribute exactly four dissimilar values in total; any\n    other count raises ValueError, since the result has to fit the\n    fixed-size return type.\n    \"\"\"\n    diff = sorted(set(test_tup1) ^ set(test_tup2))\n    if len(diff) != 4:\n        raise ValueError(\n            f\"expected exactly 4 dissimilar elements, got {len(diff)}\"\n        )\n    return (diff[0], diff[1], diff[2], diff[3])\n\n\ndef test_find_dissimilar_canonical() -> None:\n    assert find_dissimilar((3, 4, 5, 6), (5, 7, 4, 10)) == (3, 6, 7, 10)\n\n\ndef test_find_dissimilar_sorted_output() -> None:\n    assert find_dissimilar((9, 4, 5, 6), (5, 7, 4, 10)) == (6, 7, 9, 10)\n\n\ndef test_find_dissimilar_negative_values() -> None:\n    assert find_dissimilar((-1, 0, 1, 2), (1, 2, -3, -4)) == (-4, -3, -1, 0)\n\n\ndef test_find_dissimilar_duplicates() -> None:\n    assert find_dissimilar((1, 1, 2, 3), (4, 5, 1, 1)) == (2, 3, 4, 5)\n\n\ndef test_find_dissimilar_none_raises() -> None:\n    with pytest.raises(ValueError):\n        find_dissimilar((1, 2, 3, 4), (4, 3, 2, 1))\n\n\ndef test_find_dissimilar_too_many_raises() -> None:\n    with pytest.raises(ValueError):\n        find_dissimilar((1, 2, 3, 4), (5, 6, 7, 8))\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 767,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 808,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": false,
+   "report": "no tests ran in 0.00s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 842,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": false,
+   "report": "no tests ran in 0.00s"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 876,
+    "out": 13097,
+    "reasoning": 12579
+   },
+   "out_bytes": 1562,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/579",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

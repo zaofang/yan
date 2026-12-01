@@ -1,0 +1,95 @@
+{
+ "final": "def is_decimal(num: str) -> bool:\n    \"\"\"True when num is a decimal number with at most 2 fractional digits.\n\n    Accepts an optional leading sign, at least one integer digit, and an\n    optional fractional part of one or two digits. A bare trailing dot,\n    exponents, whitespace, and more than two fractional digits are rejected.\n    \"\"\"\n    ex is_decimal(\"123\") == True\n    ex is_decimal(\"-12.34\") == True\n    ex is_decimal(\"+0.5\") == True\n    ex is_decimal(\"1.234\") == False\n    ex is_decimal(\"1.\") == False\n    ex is_decimal(\"\") == False\n    ex is_decimal(\"1e5\") == False\n    chars = num.chars()\n    n = chars.len()\n    if n == 0:\n        return False\n    i = 0\n    if chars[0] == \"+\" or chars[0] == \"-\":\n        i = 1\n    start = i\n    while i < n and chars[i] >= \"0\" and chars[i] <= \"9\":\n        i += 1\n    if i == start:\n        return False\n    if i == n:\n        return True\n    if chars[i] != \".\":\n        return False\n    i += 1\n    frac = 0\n    while i < n and chars[i] >= \"0\" and chars[i] <= \"9\":\n        frac += 1\n        i += 1\n    if i != n:\n        return False\n    return frac == 1 or frac == 2\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1859,
+    "out": 171,
+    "reasoning": 0
+   },
+   "out_bytes": 595
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2099,
+    "out": 353,
+    "reasoning": 0
+   },
+   "out_bytes": 1124
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/759",
+ "tokens": {
+  "body": {
+   "in": 2099,
+   "out": 353,
+   "reasoning": 0,
+   "out_bytes": 1124
+  },
+  "spec": {
+   "in": 1859,
+   "out": 171,
+   "reasoning": 0,
+   "out_bytes": 595
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_decimal(num: str) -> bool:\n    \"\"\"True when num is a decimal number with at most 2 fractional digits.\n\n    Accepts an optional leading sign, at least one integer digit, and an\n    optional fractional part of one or two digits. A bare trailing dot,\n    exponents, whitespace, and more than two fractional digits are rejected.\n    \"\"\"\n    ex is_decimal(\"123\") == True\n    ex is_decimal(\"-12.34\") == True\n    ex is_decimal(\"+0.5\") == True\n    ex is_decimal(\"1.234\") == False\n    ex is_decimal(\"1.\") == False\n    ex is_decimal(\"\") == False\n    ex is_decimal(\"1e5\") == False\n    chars = num.chars()\n    n = chars.len()\n    if n == 0:\n        return False\n    i = 0\n    if chars[0] == \"+\" or chars[0] == \"-\":\n        i = 1\n    start = i\n    while i < n and chars[i] >= \"0\" and chars[i] <= \"9\":\n        i += 1\n    if i == start:\n        return False\n    if i == n:\n        return True\n    if chars[i] != \".\":\n        return False\n    i += 1\n    frac = 0\n    while i < n and chars[i] >= \"0\" and chars[i] <= \"9\":\n        frac += 1\n        i += 1\n    if i != n:\n        return False\n    return frac == 1 or frac == 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

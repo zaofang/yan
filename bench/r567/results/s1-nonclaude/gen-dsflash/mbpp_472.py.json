@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 755,
+   "out": 209,
+   "reasoning": 0,
+   "out_bytes": 666
+  },
+  "body": {
+   "in": 1004,
+   "out": 256,
+   "reasoning": 0,
+   "out_bytes": 829
+  }
+ },
+ "final": "def check_consecutive(l: list[int]) -> bool:\n    \"\"\"Return True when l contains consecutive integers (in any order).\n\n    An empty list is not considered consecutive. Duplicates make the\n    list non-consecutive.\n    \"\"\"\n    if not l:\n        return False\n    vals = sorted(l)\n    for a, b in zip(vals, vals[1:], strict=False):\n        if b - a != 1:\n            return False\n    return True\n\n\ndef test_check_consecutive() -> None:\n    assert check_consecutive([1, 2, 3, 4]) is True\n    assert check_consecutive([4, 3, 2, 1]) is True\n    assert check_consecutive([2, 4, 1, 3]) is True\n    assert check_consecutive([1, 2, 4]) is False\n    assert check_consecutive([1, 1, 2]) is False\n    assert check_consecutive([]) is False\n    assert check_consecutive([5]) is True\n    assert check_consecutive([-1, 0, 1]) is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 755,
+    "out": 209,
+    "reasoning": 0
+   },
+   "out_bytes": 666,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1004,
+    "out": 256,
+    "reasoning": 0
+   },
+   "out_bytes": 829,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/472",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_consecutive(l: list[int]) -> bool:\n    \"\"\"Return True when l contains consecutive integers (in any order).\n\n    An empty list is not considered consecutive. Duplicates make the\n    list non-consecutive.\n    \"\"\"\n    if not l:\n        return False\n    vals = sorted(l)\n    for a, b in zip(vals, vals[1:], strict=False):\n        if b - a != 1:\n            return False\n    return True\n\n\ndef test_check_consecutive() -> None:\n    assert check_consecutive([1, 2, 3, 4]) is True\n    assert check_consecutive([4, 3, 2, 1]) is True\n    assert check_consecutive([2, 4, 1, 3]) is True\n    assert check_consecutive([1, 2, 4]) is False\n    assert check_consecutive([1, 1, 2]) is False\n    assert check_consecutive([]) is False\n    assert check_consecutive([5]) is True\n    assert check_consecutive([-1, 0, 1]) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

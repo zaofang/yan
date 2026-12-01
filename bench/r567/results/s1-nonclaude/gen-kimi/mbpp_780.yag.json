@@ -1,0 +1,95 @@
+{
+ "final": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Return all pairwise sums of tuples in test_list as (left_sum, right_sum) pairs.\"\"\"\n    ex find_combinations([(1, 2), (3, 4), (5, 6)]) == [(4, 6), (6, 8), (8, 10)]\n    out: list[tuple[int, int]] = []\n    for i in range(test_list.len()):\n        for j in range(i + 1, test_list.len()):\n            a = test_list[i]\n            b = test_list[j]\n            out.append((a[0] + b[0], a[1] + b[1]))\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1852,
+    "out": 101,
+    "reasoning": 0
+   },
+   "out_bytes": 270
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2039,
+    "out": 174,
+    "reasoning": 0
+   },
+   "out_bytes": 507
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/780",
+ "tokens": {
+  "body": {
+   "in": 2039,
+   "out": 174,
+   "reasoning": 0,
+   "out_bytes": 507
+  },
+  "spec": {
+   "in": 1852,
+   "out": 101,
+   "reasoning": 0,
+   "out_bytes": 270
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Return all pairwise sums of tuples in test_list as (left_sum, right_sum) pairs.\"\"\"\n    ex find_combinations([(1, 2), (3, 4), (5, 6)]) == [(4, 6), (6, 8), (8, 10)]\n    out: list[tuple[int, int]] = []\n    for i in range(test_list.len()):\n        for j in range(i + 1, test_list.len()):\n            a = test_list[i]\n            b = test_list[j]\n            out.append((a[0] + b[0], a[1] + b[1]))\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

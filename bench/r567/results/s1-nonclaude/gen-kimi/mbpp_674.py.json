@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 755,
+   "out": 118,
+   "reasoning": 0,
+   "out_bytes": 502
+  },
+  "body": {
+   "in": 931,
+   "out": 129,
+   "reasoning": 0,
+   "out_bytes": 552
+  }
+ },
+ "final": "from collections import OrderedDict\n\n\ndef remove_duplicate(string: str) -> str:\n    \"\"\"Remove duplicate words from a string while preserving their first-seen order.\"\"\"\n    return \" \".join(OrderedDict.fromkeys(string.split()))\n\n\ndef test_remove_duplicate() -> None:\n    assert remove_duplicate(\"hello world hello\") == \"hello world\"\n    assert remove_duplicate(\"one two three\") == \"one two three\"\n    assert remove_duplicate(\"\") == \"\"\n    assert remove_duplicate(\"a a a b b c\") == \"a b c\"\n    assert remove_duplicate(\"Hello hello Hello\") == \"Hello hello\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 755,
+    "out": 118,
+    "reasoning": 0
+   },
+   "out_bytes": 502,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 931,
+    "out": 129,
+    "reasoning": 0
+   },
+   "out_bytes": 552,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/674",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "from collections import OrderedDict\n\n\ndef remove_duplicate(string: str) -> str:\n    \"\"\"Remove duplicate words from a string while preserving their first-seen order.\"\"\"\n    return \" \".join(OrderedDict.fromkeys(string.split()))\n\n\ndef test_remove_duplicate() -> None:\n    assert remove_duplicate(\"hello world hello\") == \"hello world\"\n    assert remove_duplicate(\"one two three\") == \"one two three\"\n    assert remove_duplicate(\"\") == \"\"\n    assert remove_duplicate(\"a a a b b c\") == \"a b c\"\n    assert remove_duplicate(\"Hello hello Hello\") == \"Hello hello\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

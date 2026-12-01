@@ -1,0 +1,129 @@
+{
+ "final": "def nth_super_ugly_number(n: int, primes: list[int]) -> int:\n    \"\"\"Return the nth super ugly number for the given primes (1-indexed, 1 is the first).\n\n    A super ugly number is a positive integer whose prime factors all lie in primes.\n    \"\"\"\n    pre n >= 1\n    pre primes.len() >= 1\n    pre all([p > 1 for p in primes])\n    post out >= 1\n    ex nth_super_ugly_number(1, [2, 3, 5]) == 1\n    ex nth_super_ugly_number(12, [2, 7, 13, 19]) == 32\n    ex nth_super_ugly_number(5, [2]) == 16\n    ugly: list[int] = [1]\n    idx: list[int] = [0 for _ in primes]\n    heap: list[tuple[int, int]] = []\n    for j, p in enumerate(primes):\n        heap.append((p, j))\n    heap.sort()\n    while ugly.len() < n:\n        val, j = heap[0]\n        _ = heap.pop(0)\n        if val != ugly[ugly.len() - 1]:\n            ugly.append(val)\n        idx[j] += 1\n        nxt = primes[j] * ugly[idx[j]]\n        pos = 0\n        while pos < heap.len() and heap[pos][0] < nxt:\n            pos += 1\n        heap.insert(pos, (nxt, j))\n    return ugly[n - 1]\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1877,
+    "out": 177,
+    "reasoning": 0
+   },
+   "out_bytes": 503
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpwqkb_mu_/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E312 /tmp/tmpwqkb_mu_/work/task.yag:21:9 nth_super_ugly_number: `heap.pop` a result of type `tuple[int, int]` is discarded",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E312"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2123,
+    "out": 344,
+    "reasoning": 0
+   },
+   "out_bytes": 1027
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2572,
+    "out": 346,
+    "reasoning": 0
+   },
+   "out_bytes": 1031
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/843",
+ "tokens": {
+  "body": {
+   "in": 4695,
+   "out": 690,
+   "reasoning": 0,
+   "out_bytes": 2058
+  },
+  "spec": {
+   "in": 1877,
+   "out": 177,
+   "reasoning": 0,
+   "out_bytes": 503
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E312",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpwqkb_mu_/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E312 /tmp/tmpwqkb_mu_/work/task.yag:21:9 nth_super_ugly_number: `heap.pop` a result of type `tuple[int, int]` is discarded"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def nth_super_ugly_number(n: int, primes: list[int]) -> int:\n    \"\"\"Return the nth super ugly number for the given primes (1-indexed, 1 is the first).\n\n    A super ugly number is a positive integer whose prime factors all lie in primes.\n    \"\"\"\n    pre n >= 1\n    pre primes.len() >= 1\n    pre all(p > 1 for p in primes)\n    post out >= 1\n    ex nth_super_ugly_number(1, [2, 3, 5]) == 1\n    ex nth_super_ugly_number(12, [2, 7, 13, 19]) == 32\n    ex nth_super_ugly_number(5, [2]) == 16\n    ugly: list[int] = [1]\n    idx: list[int] = [0 for _ in primes]\n    heap: list[tuple[int, int]] = []\n    for j, p in enumerate(primes):\n        heap.append((p, j))\n    heap.sort()\n    while ugly.len() < n:\n        val, j = heap[0]\n        heap.pop(0)\n        if val != ugly[ugly.len() - 1]:\n            ugly.append(val)\n        idx[j] += 1\n        nxt = primes[j] * ugly[idx[j]]\n        pos = 0\n        while pos < heap.len() and heap[pos][0] < nxt:\n            pos += 1\n        heap.insert(pos, (nxt, j))\n    return ugly[n - 1]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E312 ./task.yag:21:9 nth_super_ugly_number: `heap` a result of type `tuple[int, int]` is discarded\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

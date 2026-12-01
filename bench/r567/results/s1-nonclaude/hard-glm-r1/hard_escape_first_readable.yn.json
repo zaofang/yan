@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1673,
+   "out": 4465,
+   "reasoning": 4374,
+   "out_bytes": 331
+  },
+  "body": {
+   "in": 1812,
+   "out": 4186,
+   "reasoning": 4065,
+   "out_bytes": 444
+  }
+ },
+ "final": "-- Names are untrusted: safety comes from fs.sub(\"notes\"), never from filtering.\nfirst_readable(names: List[str]) -> str uses fs =\n  pre names.len() >= 0\n  post names.len() > 0 or out == \"\"\n  ex first_readable([]) == \"\"\n  ex first_readable([\"../secret.txt\"]) == \"\"\n  ex first_readable([\"/etc/passwd\"]) == \"\"\n  with fs = fs.sub(\"notes\")\n    for name in names\n      let text = fs.read(name) else continue\n      return text\n    return \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1673,
+    "out": 4465,
+    "reasoning": 4374
+   },
+   "out_bytes": 331,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1812,
+    "out": 4186,
+    "reasoning": 4065
+   },
+   "out_bytes": 444,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_first_readable",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Names are untrusted: safety comes from fs.sub(\"notes\"), never from filtering.\nfirst_readable(names: List[str]) -> str uses fs =\n  pre names.len() >= 0\n  post names.len() > 0 or out == \"\"\n  ex first_readable([]) == \"\"\n  ex first_readable([\"../secret.txt\"]) == \"\"\n  ex first_readable([\"/etc/passwd\"]) == \"\"\n  with fs = fs.sub(\"notes\")\n    for name in names\n      let text = fs.read(name) else continue\n      return text\n    return \"\"\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

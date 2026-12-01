@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 731,
+   "out": 478,
+   "reasoning": 279,
+   "out_bytes": 751
+  },
+  "body": {
+   "in": 969,
+   "out": 253,
+   "reasoning": 52,
+   "out_bytes": 767
+  }
+ },
+ "final": "def convert(string: str) -> list[str]:\n    \"\"\"Convert a string into a list of its characters.\n\n    Each character of `string` becomes one element of the result,\n    preserving order. The empty string yields an empty list.\n    \"\"\"\n    return list(string)\n\n\ndef test_convert_basic() -> None:\n    assert convert(\"abc\") == [\"a\", \"b\", \"c\"]\n\n\ndef test_convert_empty() -> None:\n    assert convert(\"\") == []\n\n\ndef test_convert_single_char() -> None:\n    assert convert(\"x\") == [\"x\"]\n\n\ndef test_convert_preserves_spaces_and_order() -> None:\n    assert convert(\"a b\") == [\"a\", \" \", \"b\"]\n\n\ndef test_convert_repeated_chars() -> None:\n    assert convert(\"aaa\") == [\"a\", \"a\", \"a\"]\n\n\ndef test_convert_unicode() -> None:\n    assert convert(\"h\u00e9\u00e9\") == [\"h\", \"\u00e9\", \"\u00e9\"]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 731,
+    "out": 478,
+    "reasoning": 279
+   },
+   "out_bytes": 751,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 969,
+    "out": 253,
+    "reasoning": 52
+   },
+   "out_bytes": 767,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/708",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def convert(string: str) -> list[str]:\n    \"\"\"Convert a string into a list of its characters.\n\n    Each character of `string` becomes one element of the result,\n    preserving order. The empty string yields an empty list.\n    \"\"\"\n    return list(string)\n\n\ndef test_convert_basic() -> None:\n    assert convert(\"abc\") == [\"a\", \"b\", \"c\"]\n\n\ndef test_convert_empty() -> None:\n    assert convert(\"\") == []\n\n\ndef test_convert_single_char() -> None:\n    assert convert(\"x\") == [\"x\"]\n\n\ndef test_convert_preserves_spaces_and_order() -> None:\n    assert convert(\"a b\") == [\"a\", \" \", \"b\"]\n\n\ndef test_convert_repeated_chars() -> None:\n    assert convert(\"aaa\") == [\"a\", \"a\", \"a\"]\n\n\ndef test_convert_unicode() -> None:\n    assert convert(\"h\u00e9\u00e9\") == [\"h\", \"\u00e9\", \"\u00e9\"]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

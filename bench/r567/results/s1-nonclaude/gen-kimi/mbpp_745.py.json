@@ -1,0 +1,92 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 769,
+   "out": 225,
+   "reasoning": 0,
+   "out_bytes": 605
+  },
+  "body": {
+   "in": 5038,
+   "out": 846,
+   "reasoning": 0,
+   "out_bytes": 2512
+  }
+ },
+ "final": "def divisible_by_digits(startnum: int, endnum: int) -> list[int]:\n    \"\"\"Return numbers in the inclusive range divisible by every digit they contain.\"\"\"\n    result: list[int] = []\n    for num in range(startnum, endnum + 1):\n        if num < 0:\n            continue\n        digits = [int(d) for d in str(num)]\n        if all(d != 0 and num % d == 0 for d in digits):\n            result.append(num)\n    return result\n\n\ndef test_divisible_by_digits() -> None:\n    assert divisible_by_digits(1, 22) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 22]\n    assert divisible_by_digits(10, 20) == [11, 12, 15]\n    assert divisible_by_digits(100, 130) == [111, 112, 115, 122, 124, 126, 128]\n    assert divisible_by_digits(5, 5) == [5]\n    assert divisible_by_digits(10, 10) == []\n    assert divisible_by_digits(20, 10) == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 769,
+    "out": 225,
+    "reasoning": 0
+   },
+   "out_bytes": 605,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1052,
+    "out": 295,
+    "reasoning": 0
+   },
+   "out_bytes": 859,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n___________________________ test_divisible_by_digits ___________________________\n\n    def test_divisible_by_digits() -> None:\n        assert divisible_by_digits(1, 22) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 22]\n        assert divisible_by_digits(10, 20) == [11, 12, 15]\n>       assert divisible_by_digits(100, 130) == [100, 101, 102, 104, 105, 110, 111, 112, 115, 120, 122, 124, 126, 128]\nE       assert [111, 112, 11...124, 126, ...] == [100, 101, 10...105, 110, ...]\nE         \nE         At index 0 diff: 111 != 100\nE         Right contains 7 more items, first extra item: 112\nE         Use -v to get more diff\n\ntest_task.py:16: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_divisible_by_digits - assert [111, 112, 11...124, 1...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1693,
+    "out": 277,
+    "reasoning": 0
+   },
+   "out_bytes": 829,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n___________________________ test_divisible_by_digits ___________________________\n\n    def test_divisible_by_digits() -> None:\n        assert divisible_by_digits(1, 22) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 22]\n        assert divisible_by_digits(10, 20) == [11, 12, 15]\n>       assert divisible_by_digits(100, 130) == [111, 112, 115, 120, 122, 124, 126, 128]\nE       assert [111, 112, 11...124, 126, ...] == [111, 112, 11...122, 124, ...]\nE         \nE         At index 3 diff: 122 != 120\nE         Right contains one more item: 128\nE         Use -v to get more diff\n\ntest_task.py:16: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_divisible_by_digits - assert [111, 112, 11...124, 1...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.01s"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 2293,
+    "out": 274,
+    "reasoning": 0
+   },
+   "out_bytes": 824,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/745",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def divisible_by_digits(startnum: int, endnum: int) -> list[int]:\n    \"\"\"Return numbers in the inclusive range divisible by every digit they contain.\"\"\"\n    result: list[int] = []\n    for num in range(startnum, endnum + 1):\n        if num < 0:\n            continue\n        digits = [int(d) for d in str(num)]\n        if all(d != 0 and num % d == 0 for d in digits):\n            result.append(num)\n    return result\n\n\ndef test_divisible_by_digits() -> None:\n    assert divisible_by_digits(1, 22) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 22]\n    assert divisible_by_digits(10, 20) == [11, 12, 15]\n    assert divisible_by_digits(100, 130) == [100, 101, 102, 104, 105, 110, 111, 112, 115, 120, 122, 124, 126, 128]\n    assert divisible_by_digits(5, 5) == [5]\n    assert divisible_by_digits(10, 10) == []\n    assert divisible_by_digits(20, 10) == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

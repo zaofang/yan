@@ -1,0 +1,190 @@
+{
+ "final": "def min_sum_path(a: list[list[int]]) -> int:\n    \"\"\"Minimum total path sum from the top of the triangle to the bottom,\n    moving to adjacent numbers on the row below.\"\"\"\n    pre a.len() > 0\n    pre all([row.len() == i + 1 for i, row in enumerate(a)])\n    ex min_sum_path([[2], [3, 4], [6, 5, 7], [4, 1, 8, 3]]) == 11\n    ex min_sum_path([[5]]) == 5\n    ex min_sum_path([[-1], [2, 3], [1, -1, -3]]) == -1\n    best = a[0].copy()\n    for i in range(1, a.len()):\n        row = a[i]\n        nxt: list[int] = []\n        for j in range(row.len()):\n            if j == 0:\n                nxt.append(best[0] + row[0])\n            elif j == row.len() - 1:\n                nxt.append(best[j - 1] + row[j])\n            else:\n                nxt.append(min(best[j - 1], best[j]) + row[j])\n        best = nxt\n    return min(best)\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E102 /tmp/tmprlpai0_h/work/task.yag:2:5 this string is never closed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E102"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1863,
+    "out": 155,
+    "reasoning": 0
+   },
+   "out_bytes": 418
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2068,
+    "out": 155,
+    "reasoning": 0
+   },
+   "out_bytes": 420
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.min_sum_path#ex3 (proposed) failed: `min_sum_path([[-1], [2, 3], [1, -1, -3]]) == 0` does not hold | repro: yan test --only task.min_sum_path#ex3\n2 of 3 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.min_sum_path#ex3"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2292,
+    "out": 279,
+    "reasoning": 0
+   },
+   "out_bytes": 824
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "stop": "ex3 is wrong: for [[-1], [2, 3], [1, -1, -3]] the minimum path is -1 + 2 + -1 = 0? Let me check: paths: -1\u21922\u21921 = 2; -1\u21922\u2192-1 = 0; -1\u21923\u2192-1 = 1; -1\u21923\u2192-3 = -1. So the minimum is -1, not 0. The frozen ex line `min_sum_path([[-1], [2, 3], [1, -1, -3]]) == 0` is incorrect; it should be `== -1`.",
+   "tools": [],
+   "usage": {
+    "in": 2661,
+    "out": 147,
+    "reasoning": 0
+   },
+   "out_bytes": 310
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3054,
+    "out": 155,
+    "reasoning": 0
+   },
+   "out_bytes": 421
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3278,
+    "out": 279,
+    "reasoning": 0
+   },
+   "out_bytes": 825
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/974",
+ "tokens": {
+  "body": {
+   "in": 8231,
+   "out": 705,
+   "reasoning": 0,
+   "out_bytes": 1959
+  },
+  "spec": {
+   "in": 6985,
+   "out": 465,
+   "reasoning": 0,
+   "out_bytes": 1259
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E102"
+   ],
+   "report": "#1 E102 /tmp/tmprlpai0_h/work/task.yag:2:5 this string is never closed"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_sum_path(a: list[list[int]]) -> int:\n    \"\"\"Minimum total path sum from the top of the triangle to the bottom,\n    moving to adjacent numbers on the row below.\"\"\"\n    pre a.len() > 0\n    pre all(row.len() == i + 1 for i, row in enumerate(a))\n    ex min_sum_path([[2], [3, 4], [6, 5, 7], [4, 1, 8, 3]]) == 11\n    ex min_sum_path([[5]]) == 5\n    ex min_sum_path([[-1], [2, 3], [1, -1, -3]]) == 0\n    best = a[0].copy()\n    for i in range(1, a.len()):\n        row = a[i]\n        nxt: list[int] = []\n        for j in range(row.len()):\n            if j == 0:\n                nxt.append(best[0] + row[0])\n            elif j == row.len() - 1:\n                nxt.append(best[j - 1] + row[j])\n            else:\n                nxt.append(min(best[j - 1], best[j]) + row[j])\n        best = nxt\n    return min(best)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,171 @@
+{
+ "final": "def add_name(var dst: list[str], s: str):\n    \"\"\"Append a copy of the name s to the end of dst, editing the caller's list in place.\"\"\"\n    post dst.len() >= 1 and dst[dst.len() - 1] == s\n    dst.append(s.copy())\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1847,
+    "out": 15555,
+    "reasoning": 15487
+   },
+   "out_bytes": 209
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: add_name. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 0,
+   "tools": [],
+   "usage": {
+    "in": 1982,
+    "out": 12000,
+    "reasoning": 11927
+   },
+   "out_bytes": 230
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpbp783ouz/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E403 /tmp/tmpbp783ouz/work/task.yag:4:5 task.add_name: `dst.append` `dst` is not mutable",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E403"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2112,
+    "out": 739,
+    "reasoning": 667
+   },
+   "out_bytes": 226
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "stop": "the frozen def line `def add_name(dst: list[str], s: str) -> None:` is wrong \u2014 appending to the caller's list in place requires a mutable parameter, i.e. `def add_name(var dst: list[str], s: str) -> None:` with callers passing `&dst`; without `var` every body fails E403 (`dst` is not mutable), and adding `var` breaks the frozen spec.",
+   "tools": [],
+   "usage": {
+    "in": 2270,
+    "out": 14040,
+    "reasoning": 13946
+   },
+   "out_bytes": 343
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2571,
+    "out": 257,
+    "reasoning": 188
+   },
+   "out_bytes": 213
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2707,
+    "out": 177,
+    "reasoning": 104
+   },
+   "out_bytes": 230
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/append_copy",
+ "tokens": {
+  "body": {
+   "in": 9071,
+   "out": 26956,
+   "reasoning": 26644,
+   "out_bytes": 1029
+  },
+  "spec": {
+   "in": 4418,
+   "out": 15812,
+   "reasoning": 15675,
+   "out_bytes": 422
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E403",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpbp783ouz/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E403 /tmp/tmpbp783ouz/work/task.yag:4:5 task.add_name: `dst.append` `dst` is not mutable"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def add_name(var dst: list[str], s: str) -> None:\n    \"\"\"Append a copy of the name s to the end of dst, editing the caller's list in place.\"\"\"\n    post dst.len() >= 1 and dst[dst.len() - 1] == s\n    dst.append(s.copy())\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

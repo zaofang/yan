@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1664,
+   "out": 6775,
+   "reasoning": 6588,
+   "out_bytes": 690
+  },
+  "body": {
+   "in": 1899,
+   "out": 4440,
+   "reasoning": 4202,
+   "out_bytes": 866
+  }
+ },
+ "final": "-- Count how many untrusted names are readable files inside notes/.\n\n-- Read one untrusted name with fs narrowed to notes/: subdirectories such as\n-- sub/b.txt stay inside, while .., absolute paths and symlinks out all fail.\n-- A missing or unreadable file falls back to the empty string.\nread_note(name: str) -> str uses fs =\n  ex read_note(\"no_such_file.txt\") == \"\"\n  with fs = fs.sub(\"notes\")\n    return fs.read(name) else \"\"\n\n-- Count how many of the names are files in notes/ that can be read;\n-- a name that comes back empty (missing or unreadable) does not count.\ncount_readable(names: List[str]) -> int uses fs =\n  pre names.len() >= 0\n  post out >= 0 and out <= names.len()\n  ex count_readable([]) == 0\n  ex count_readable([\"no_such_file.txt\"]) == 0\n  var n = 0\n  for name in names\n    let text = read_note(name)\n    if text != \"\"\n      n += 1\n  n\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1664,
+    "out": 6775,
+    "reasoning": 6588
+   },
+   "out_bytes": 690,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1899,
+    "out": 4440,
+    "reasoning": 4202
+   },
+   "out_bytes": 866,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_count_readable",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Count how many untrusted names are readable files inside notes/.\n\n-- Read one untrusted name with fs narrowed to notes/: subdirectories such as\n-- sub/b.txt stay inside, while .., absolute paths and symlinks out all fail.\n-- A missing or unreadable file falls back to the empty string.\nread_note(name: str) -> str uses fs =\n  ex read_note(\"no_such_file.txt\") == \"\"\n  with fs = fs.sub(\"notes\")\n    return fs.read(name) else \"\"\n\n-- Count how many of the names are files in notes/ that can be read;\n-- a name that comes back empty (missing or unreadable) does not count.\ncount_readable(names: List[str]) -> int uses fs =\n  pre names.len() >= 0\n  post out >= 0 and out <= names.len()\n  ex count_readable([]) == 0\n  ex count_readable([\"no_such_file.txt\"]) == 0\n  var n = 0\n  for name in names\n    let text = read_note(name)\n    if text != \"\"\n      n += 1\n  n\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

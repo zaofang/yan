@@ -1,0 +1,95 @@
+{
+ "final": "def float_sort(price: list[tuple[str, str]]) -> list[tuple[str, str]]:\n    \"\"\"Sort (name, price) pairs by the numeric value of the price string, ascending.\n\n    Prices are decimal strings such as \"12.50\"; ties keep their input order.\n    A price that does not parse as a float is treated as 0.0.\n    \"\"\"\n    post out.len() == price.len()\n    ex float_sort(\n        [(\"a\", \"10.5\"), (\"b\", \"2.25\"), (\"c\", \"7.0\")],\n    ) == [(\"b\", \"2.25\"), (\"c\", \"7.0\"), (\"a\", \"10.5\")]\n    ex float_sort([]) == []\n    ex float_sort([(\"x\", \"3.5\"), (\"y\", \"3.50\")]) == [(\"x\", \"3.5\"), (\"y\", \"3.50\")]\n    out = price.copy()\n    out.sort(key=lambda p: p[1].parse_float() else 0.0)\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1913,
+    "out": 216,
+    "reasoning": 0
+   },
+   "out_bytes": 578
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2205,
+    "out": 245,
+    "reasoning": 0
+   },
+   "out_bytes": 664
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/370",
+ "tokens": {
+  "body": {
+   "in": 2205,
+   "out": 245,
+   "reasoning": 0,
+   "out_bytes": 664
+  },
+  "spec": {
+   "in": 1913,
+   "out": 216,
+   "reasoning": 0,
+   "out_bytes": 578
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def float_sort(price: list[tuple[str, str]]) -> list[tuple[str, str]]:\n    \"\"\"Sort (name, price) pairs by the numeric value of the price string, ascending.\n\n    Prices are decimal strings such as \"12.50\"; ties keep their input order.\n    A price that does not parse as a float is treated as 0.0.\n    \"\"\"\n    post out.len() == price.len()\n    ex float_sort([(\"a\", \"10.5\"), (\"b\", \"2.25\"), (\"c\", \"7.0\")]) == [(\"b\", \"2.25\"), (\"c\", \"7.0\"), (\"a\", \"10.5\")]\n    ex float_sort([]) == []\n    ex float_sort([(\"x\", \"3.5\"), (\"y\", \"3.50\")]) == [(\"x\", \"3.5\"), (\"y\", \"3.50\")]\n    out = price.copy()\n    out.sort(key=lambda p: p[1].parse_float() else 0.0)\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

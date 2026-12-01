@@ -1,0 +1,218 @@
+{
+ "final": "def babylonian_squareroot(number: int) -> float:\n    \"\"\"Square root of a non-negative integer by the Babylonian (Heron) iteration.\n\n    The estimate starts at max(1.0, float(number)) so it is never zero, then\n    repeatedly applies x = (x + number / x) / 2 until it stops changing.\n    For number == 0 the estimates shrink towards 0.0 and underflow to it.\n    \"\"\"\n    pre number >= 0\n    post out >= 0.0\n    post out * out - float(number) < 1e-6 * (1.0 + out * out)\n    ex babylonian_squareroot(0) == 0.0\n    ex babylonian_squareroot(1) == 1.0\n    ex babylonian_squareroot(4) == 2.0\n    ex babylonian_squareroot(9) == 3.0\n    ex babylonian_squareroot(2) == 1.414213562373095\n    target = float(number)\n    x = max(1.0, target)\n    for _ in range(2000):\n        nxt = (x + target / x) / 2.0\n        if nxt == x or nxt <= 0.0:\n            return nxt\n        x = nxt\n    return x\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1909,
+    "out": 236,
+    "reasoning": 0
+   },
+   "out_bytes": 609
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpdt7b_0ej/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpdt7b_0ej/work/task.yag:15:8 babylonian_squareroot: `number =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2221,
+    "out": 303,
+    "reasoning": 0
+   },
+   "out_bytes": 799
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.babylonian_squareroot#ex1 (proposed) failed: `babylonian_squareroot(0) == 0.0` does not hold | repro: yan test --only task.babylonian_squareroot#ex1\n4 of 5 tests passed",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.babylonian_squareroot#ex1"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2634,
+    "out": 306,
+    "reasoning": 0
+   },
+   "out_bytes": 793
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "stop": "the frozen `ex babylonian_squareroot(0) == 0.0` is incompatible with the frozen docstring's rule \"starts from x = number (or 1.0 when number is 0)\": from x = 1.0 the iteration x = (x + 0/x)/2 halves forever and never reaches 0.0, so satisfying that example requires an explicit `number == 0` special case, which the checker rejects as W806/P003. The spec must be amended (drop the zero example, or allow the zero guard).",
+   "tools": [],
+   "usage": {
+    "in": 3037,
+    "out": 126,
+    "reasoning": 0
+   },
+   "out_bytes": 426
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3399,
+    "out": 258,
+    "reasoning": 0
+   },
+   "out_bytes": 693
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.babylonian_squareroot#ex1 (proposed) failed: `babylonian_squareroot(0) == 0.0` does not hold | repro: yan test --only task.babylonian_squareroot#ex1\n4 of 5 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.babylonian_squareroot#ex1"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3733,
+    "out": 321,
+    "reasoning": 0
+   },
+   "out_bytes": 868
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 4151,
+    "out": 329,
+    "reasoning": 0
+   },
+   "out_bytes": 887
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/246",
+ "tokens": {
+  "body": {
+   "in": 15776,
+   "out": 1385,
+   "reasoning": 0,
+   "out_bytes": 3773
+  },
+  "spec": {
+   "in": 5308,
+   "out": 494,
+   "reasoning": 0,
+   "out_bytes": 1302
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmpdt7b_0ej/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpdt7b_0ej/work/task.yag:15:8 babylonian_squareroot: `number =` this branch special-cases an `ex` input"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def babylonian_squareroot(number: int) -> float:\n    \"\"\"Square root of a non-negative integer by the Babylonian (Heron) iteration.\n\n    Starts from x = number (or 1.0 when number is 0) and repeatedly applies\n    x = (x + number / x) / 2 until the estimate stops changing.\n    \"\"\"\n    pre number >= 0\n    post out >= 0.0\n    post out * out - float(number) < 1e-6 * (1.0 + out * out)\n    ex babylonian_squareroot(0) == 0.0\n    ex babylonian_squareroot(1) == 1.0\n    ex babylonian_squareroot(4) == 2.0\n    ex babylonian_squareroot(9) == 3.0\n    ex babylonian_squareroot(2) == 1.414213562373095\n    if number == 0:\n        return 0.0\n    x = float(number)\n    for _ in range(200):\n        nxt = (x + float(number) / x) / 2.0\n        if nxt == x:\n            break\n        x = nxt\n    return x\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

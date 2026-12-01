@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1684,
+   "out": 52,
+   "reasoning": 0,
+   "out_bytes": 155
+  },
+  "body": {
+   "in": 1786,
+   "out": 64,
+   "reasoning": 0,
+   "out_bytes": 195
+  }
+ },
+ "final": "read_note(name: str) -> str uses fs =\n  pre name.char_count() >= 0\n  post out.char_count() >= 0\n  ex read_note(\"missing.txt\") == \"\"\n  with fs = fs.sub(\"notes\")\n    fs.read(name) else \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1684,
+    "out": 52,
+    "reasoning": 0
+   },
+   "out_bytes": 155,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1786,
+    "out": 64,
+    "reasoning": 0
+   },
+   "out_bytes": 195,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_read_note",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "read_note(name: str) -> str uses fs =\n  pre name.char_count() >= 0\n  post out.char_count() >= 0\n  ex read_note(\"missing.txt\") == \"\"\n  with fs = fs.sub(\"notes\")\n    fs.read(name) else \"\"\n",
+ "primer": "primer-yn.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

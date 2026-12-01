@@ -100,3 +100,49 @@ and 300).
 ## Cost
 
 576 runs through `claude -p`, billed to the session's Claude credits; no third-party spend.
+
+## Non-Claude follow-up
+
+Run 2026-12-01, harness `bench/s4`, results `bench/s4/results-nonclaude.jsonl` (288 runs: 4 models, 36
+tasks, plain and named, one repeat, 4 workers). Temperature 0.3; the Claude runs used the CLI default.
+Models: Fireworks `kimi-k3p1-pro`, `glm-5p3`, `qwen4-max`, `deepseek-v4p1-flash-1017`
+(`accounts/fireworks/models/` prefix). GPT, Gemini and Grok were not run: the session's OpenRouter key
+was at its limit (HTTP 402); see the S1 study for ids and prices. Cost: part of the $9.42 in
+`ledger.jsonl` (S4 and S1 share it), estimated from OpenRouter list prices.
+
+GLM-5.3 is thinking-only. At the harness's 4,000-token cap 25 of 72 replies were empty; it was rerun
+with `S4_MAX_TOKENS=16000` (new variable in `run.py`), which leaves 12 empty replies, counted as
+failures. Its rows read low for that reason.
+
+By era, four open-weight models next to the four Claude models. pass@1, after repair, and the first
+draft using the feature, plain condition:
+
+| era | open pass@1 | open repaired | open unprompted use | Claude pass@1 | Claude repaired | Claude unprompted use |
+|---|---:|---:|---:|---:|---:|---:|
+| 3.12 | 100% | 100% | 58% | 100% | 100% | 86% |
+| 3.13 | 88% | 100% | 50% | 100% | 100% | 97% |
+| 3.14 | 81% | 94% | 56% | 98% | 100% | 92% |
+| 3.15 | 79% | 92% | 2% | 100% | 100% | 46% |
+
+Named condition (the feature named, no syntax shown): open pass@1 / repaired / uses the feature: 3.12
+96 / 100 / 90%, 3.13 94 / 100 / 94%, 3.14 84 / 94 / 88%, 3.15 88 / 100 / 98% (Claude 100% in each era).
+
+Unprompted use by model (plain, 3.12 / 3.14 / 3.15): Kimi 58 / 75 / 0, Qwen 67 / 50 / 8, GLM 92 / 75 / 0,
+DeepSeek 17 / 25 / 0. The `mutual` task fails on a required `name` for `Author()` (wording, not
+syntax); it is counted.
+
+Read:
+
+- Accuracy is not equal across eras here. 3.14 and 3.15 cost these models 15 to 20 points at first
+  draft, mostly NameError and TypeError in the 3.14 groups (T750, F649) and the 3.15 FD814 group, and
+  SyntaxError in L810. Repair brings them to 92% to 100%. The
+  Claude result of equal accuracy across eras does not hold for them.
+- 3.14 features are used unprompted 56% of the time, not 92%; 3.12 features 58%. The Claude finding
+  that 3.14 idioms are as natural as 3.12 ones does not transfer, but 3.14 is no worse than 3.12 for
+  these models (56% against 58%). Unprompted 3.15 use is 2%, against 46% for Claude.
+- When the feature is named, every model uses it (88% to 98%) and passes after repair (94% to 100%).
+- The recommendation stands: surface floor 3.14, not 3.15. The data weakens the claim "models write
+  3.14 as readily as 3.12" to "as readily as 3.12, but both well below Claude". A 3.15 floor is worse
+  supported: no unprompted use and the lowest first-draft accuracy of any era.
+- Limits: four open-weight models, one repeat, 16 to 48 runs per cell; thinking off for three models
+  and on for GLM.

@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2339,
+   "out": 1253,
+   "reasoning": 0,
+   "out_bytes": 3788
+  },
+  "body": {
+   "in": 2226,
+   "out": 649,
+   "reasoning": 0,
+   "out_bytes": 1975
+  }
+ },
+ "final": "import pytest\n\n\ndef sum_of_inverse_divisors(n: int, sum: int) -> float:\n    \"\"\"Return the sum of the reciprocals of the divisors of n.\n\n    The divisors of n are 1..n values that divide n exactly; their\n    reciprocals sum to (sum of divisors) / n, so the precomputed divisor\n    sum `sum` is divided by n.\n\n    Args:\n        n: A positive integer whose divisors are considered.\n        sum: The sum of all divisors of n.\n\n    Returns:\n        The sum of 1/d over every divisor d of n, as a float.\n\n    Raises:\n        ValueError: If n is not positive.\n\n    Examples:\n        >>> sum_of_inverse_divisors(6, 12)\n        2.0\n        >>> sum_of_inverse_divisors(10, 18)\n        1.8\n    \"\"\"\n    if n <= 0:\n        raise ValueError(\"n must be positive\")\n    return sum / n\n\n\ndef test_sum_of_inverse_divisors_perfect_number() -> None:\n    # 6: divisors 1, 2, 3, 6 -> sum 12 -> 12 / 6 == 2.0\n    assert sum_of_inverse_divisors(6, 12) == 2.0\n\n\ndef test_sum_of_inverse_divisors_ten() -> None:\n    # 10: divisors 1, 2, 5, 10 -> sum 18 -> 18 / 10 == 1.8\n    assert sum_of_inverse_divisors(10, 18) == 1.8\n\n\ndef test_sum_of_inverse_divisors_one() -> None:\n    assert sum_of_inverse_divisors(1, 1) == 1.0\n\n\ndef test_sum_of_inverse_divisors_prime() -> None:\n    # 7: divisors 1, 7 -> sum 8 -> 8 / 7\n    assert sum_of_inverse_divisors(7, 8) == pytest.approx(8 / 7)\n\n\ndef test_sum_of_inverse_divisors_matches_direct_sum() -> None:\n    for n in range(1, 50):\n        divisors = [d for d in range(1, n + 1) if n % d == 0]\n        expected = sum(1 / d for d in divisors)\n        assert sum_of_inverse_divisors(n, sum(divisors)) == pytest.approx(expected)\n\n\ndef test_sum_of_inverse_divisors_returns_float() -> None:\n    assert isinstance(sum_of_inverse_divisors(6, 12), float)\n\n\ndef test_sum_of_inverse_divisors_invalid_n() -> None:\n    with pytest.raises(ValueError):\n        sum_of_inverse_divisors(0, 0)\n    with pytest.raises(ValueError):\n        sum_of_inverse_divisors(-6, 12)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 789,
+    "out": 625,
+    "reasoning": 0
+   },
+   "out_bytes": 1886,
+   "ok": false,
+   "report": "test_task.py:43: error: Name \"pytest\" is not defined  [name-defined]\ntest_task.py:50: error: Name \"pytest\" is not defined  [name-defined]\ntest_task.py:58: error: Name \"pytest\" is not defined  [name-defined]\ntest_task.py:60: error: Name \"pytest\" is not defined  [name-defined]\nFound 4 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1550,
+    "out": 628,
+    "reasoning": 0
+   },
+   "out_bytes": 1902,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2226,
+    "out": 649,
+    "reasoning": 0
+   },
+   "out_bytes": 1975,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/851",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef sum_of_inverse_divisors(n: int, sum: int) -> float:\n    \"\"\"Return the sum of the reciprocals of the divisors of n.\n\n    The divisors of n are 1..n values that divide n exactly; their\n    reciprocals sum to (sum of divisors) / n, so the precomputed divisor\n    sum `sum` is divided by n.\n\n    Args:\n        n: A positive integer whose divisors are considered.\n        sum: The sum of all divisors of n.\n\n    Returns:\n        The sum of 1/d over every divisor d of n, as a float.\n\n    Raises:\n        ValueError: If n is not positive.\n\n    Examples:\n        >>> sum_of_inverse_divisors(6, 12)\n        2.0\n        >>> sum_of_inverse_divisors(10, 18)\n        1.8\n    \"\"\"\n    if n <= 0:\n        raise ValueError(\"n must be positive\")\n    return sum / n\n\n\ndef test_sum_of_inverse_divisors_perfect_number() -> None:\n    # 6: divisors 1, 2, 3, 6 -> sum 12 -> 12 / 6 == 2.0\n    assert sum_of_inverse_divisors(6, 12) == 2.0\n\n\ndef test_sum_of_inverse_divisors_ten() -> None:\n    # 10: divisors 1, 2, 5, 10 -> sum 18 -> 18 / 10 == 1.8\n    assert sum_of_inverse_divisors(10, 18) == 1.8\n\n\ndef test_sum_of_inverse_divisors_one() -> None:\n    assert sum_of_inverse_divisors(1, 1) == 1.0\n\n\ndef test_sum_of_inverse_divisors_prime() -> None:\n    # 7: divisors 1, 7 -> sum 8 -> 8 / 7\n    assert sum_of_inverse_divisors(7, 8) == pytest.approx(8 / 7)\n\n\ndef test_sum_of_inverse_divisors_matches_direct_sum() -> None:\n    for n in range(1, 50):\n        divisors = [d for d in range(1, n + 1) if n % d == 0]\n        expected = sum(1 / d for d in divisors)\n        assert sum_of_inverse_divisors(n, sum(divisors)) == pytest.approx(expected)\n\n\ndef test_sum_of_inverse_divisors_returns_float() -> None:\n    assert isinstance(sum_of_inverse_divisors(6, 12), float)\n\n\ndef test_sum_of_inverse_divisors_invalid_n() -> None:\n    with pytest.raises(ValueError):\n        sum_of_inverse_divisors(0, 0)\n    with pytest.raises(ValueError):\n        sum_of_inverse_divisors(-6, 12)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

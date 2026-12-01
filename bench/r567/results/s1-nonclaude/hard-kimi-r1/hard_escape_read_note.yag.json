@@ -1,0 +1,126 @@
+{
+ "final": "def read_note(name: str) -> str uses fs:\n    \"\"\"Return the text of the file `name` inside the `notes` directory.\n\n    The read is confined to `notes`, including its subdirectories. A missing\n    or unreadable file produces an empty string.\n    \"\"\"\n    post out.char_count() >= 0\n    with fs = fs.sub(\"notes\"):\n        return fs.read(name) else \"\"\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 N53 /tmp/tmpviel9_ru/work/task.yag:7:23 read_note: `out.` `s.len()` normalized to `s.char_count()`\n#2 E301 /tmp/tmpviel9_ru/work/task.yag:8:8 read_note: `assert read_note(\"a.txt\")` capability `fs` is not in scope | in `ex` of `read_note` | note: an `ex` line binds no capability, so it cannot call a function that declares `uses`: give that function `pre` and `post` lines and no `ex`; tests you do not see cover its behaviour",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N53",
+      "E301"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1929,
+    "out": 96,
+    "reasoning": 0
+   },
+   "out_bytes": 335
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2200,
+    "out": 83,
+    "reasoning": 0
+   },
+   "out_bytes": 297
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2369,
+    "out": 98,
+    "reasoning": 0
+   },
+   "out_bytes": 357
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/escape_read_note",
+ "tokens": {
+  "body": {
+   "in": 2369,
+   "out": 98,
+   "reasoning": 0,
+   "out_bytes": 357
+  },
+  "spec": {
+   "in": 4129,
+   "out": 179,
+   "reasoning": 0,
+   "out_bytes": 632
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E301",
+    "N53"
+   ],
+   "report": "#1 N53 /tmp/tmpviel9_ru/work/task.yag:7:23 read_note: `out.` `s.len()` normalized to `s.char_count()`\n#2 E301 /tmp/tmpviel9_ru/work/task.yag:8:8 read_note: `assert read_note(\"a.txt\")` capability `fs` is not in scope | in `ex` of `read_note` | note: an `ex` line binds no capability, so it cannot call a function that declares `uses`: give that function `pre` and `post` lines and no `ex`; tests you d"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def read_note(name: str) -> str uses fs:\n    \"\"\"Return the text of the file `name` inside the `notes` directory.\n\n    The read is confined to `notes`, including its subdirectories. A missing\n    or unreadable file produces an empty string.\n    \"\"\"\n    post out.char_count() >= 0\n    with fs = fs.sub(\"notes\"):\n        return fs.read(name) else \"\"\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

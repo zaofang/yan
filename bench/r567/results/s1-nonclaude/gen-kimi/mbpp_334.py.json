@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 767,
+   "out": 144,
+   "reasoning": 0,
+   "out_bytes": 411
+  },
+  "body": {
+   "in": 969,
+   "out": 176,
+   "reasoning": 0,
+   "out_bytes": 482
+  }
+ },
+ "final": "def check_validity(a: int, b: int, c: int) -> bool:\n    \"\"\"Return True if three given sides can form a valid triangle, else False.\"\"\"\n    return a > 0 and b > 0 and c > 0 and a + b > c and a + c > b and b + c > a\n\n\ndef test_check_validity() -> None:\n    assert check_validity(3, 4, 5) is True\n    assert check_validity(1, 2, 3) is False\n    assert check_validity(1, 1, 1) is True\n    assert check_validity(0, 4, 5) is False\n    assert check_validity(-1, 2, 2) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 767,
+    "out": 144,
+    "reasoning": 0
+   },
+   "out_bytes": 411,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 969,
+    "out": 176,
+    "reasoning": 0
+   },
+   "out_bytes": 482,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/334",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_validity(a: int, b: int, c: int) -> bool:\n    \"\"\"Return True if three given sides can form a valid triangle, else False.\"\"\"\n    return a > 0 and b > 0 and c > 0 and a + b > c and a + c > b and b + c > a\n\n\ndef test_check_validity() -> None:\n    assert check_validity(3, 4, 5) is True\n    assert check_validity(1, 2, 3) is False\n    assert check_validity(1, 1, 1) is True\n    assert check_validity(0, 4, 5) is False\n    assert check_validity(-1, 2, 2) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

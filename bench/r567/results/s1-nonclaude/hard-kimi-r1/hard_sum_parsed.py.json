@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 3537,
+   "out": 1100,
+   "reasoning": 0,
+   "out_bytes": 4805
+  },
+  "body": {
+   "in": 2989,
+   "out": 224,
+   "reasoning": 0,
+   "out_bytes": 846
+  }
+ },
+ "final": "import pytest\n\n\nclass BadInput(Exception):\n    def __init__(self, text: str) -> None:\n        self.text = text\n\n\ndef sum_parsed(xs: list[str]) -> int:\n    \"\"\"Parse every string as an integer and return their sum.\n\n    Raise BadInput carrying the first string that cannot be parsed.\n    \"\"\"\n    total = 0\n    for text in xs:\n        try:\n            total += int(text)\n        except ValueError:\n            raise BadInput(text) from None\n    return total\n\n\ndef test_sum_parsed_sums_integer_strings() -> None:\n    assert sum_parsed([\"1\", \"-2\", \"3\"]) == 2\n\n\ndef test_sum_parsed_empty_list() -> None:\n    assert sum_parsed([]) == 0\n\n\ndef test_sum_parsed_raises_for_first_invalid_string() -> None:\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"10\", \"bad\", \"20\", \"also bad\"])\n\n    assert exc_info.value.text == \"bad\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 794,
+    "out": 912,
+    "reasoning": 0
+   },
+   "out_bytes": 4116,
+   "ok": false,
+   "report": "test_task.py:1: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:1: error: Compound statements are not allowed on the same line as simple statements  [syntax]\ntest_task.py:1: error: Expected `(`, found name  [syntax]\ntest_task.py:1: error: Expected `)`, found `...`  [syntax]\ntest_task.py:1: error: Expected `,`, found name  [syntax]\ntest_task.py:1: error: Expected `:`, found name  [syntax]\ntest_task.py:1: error: Expected `,`, found float  [syntax]\ntest_task.py:1: error: Got unexpected token ?  [syntax]\ntest_task.py:1: error: Expected `,`, found int  [syntax]\ntest_task.py:1: error: Expected `,`, found string  [syntax]\ntest_task.py:1: error: Expected `(`, found `and`  [syntax]\ntest_task.py:1: error: Expected `)`, found `with`  [syntax]\ntest_task.py:1: error: Got unexpected token `  [syntax]\ntest_task.py:1: error: Expected a statement  [syntax]\ntest_task.py:1: error: Expected an identifier  [syntax]\ntest_task.py:1: error: Expected newline, found `as`  [syntax]\ntest_task.py:1: error: Missing closing quote in string literal  [syntax]\ntest_task.py:3: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:3: error: Got unexpected token ?  [syntax]\ntest_task.py:3: error: Expected an import name  [syntax]\ntest_task.py:3: error: Compound statements are not allowed on the same line as simple statements  [syntax]\ntest_task.py:3: error: Expected `,`, found name  [syntax]\ntest_task.py:3: error: Expected `,`, found `...`  [syntax]\ntest_task.py:3: error: Expected `:`, found `with`  [syntax]\ntest_task.py:3: error: Expected `,`, found string  [syntax]\ntest_task.py:3: error: Expected an identifier  [syntax]\ntest_task.py:5: error: Expected an indented block after `with` statement  [syntax]\ntest_task.py:5: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:5: error: Got unexpected token ?  [syntax]\ntest_task.py:5: error: Missing closing quote in string literal  [syntax]\ntest_task.py:11: error: Expected `)`, found `...`  [syntax]\ntest_task.py:11: error: Expected newline, found `)`  [syntax]\ntest_task.py:11: error: Expected a statement  [syntax]\ntest_task.py:12: error: Unexpected indentation  [syntax]\ntest_task.py:29: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:29: error: Got unexpected token ?  [syntax]\ntest_task.py:29: error: Expected an identifier  [syntax]\ntest_task.py:31: error: Compound statements are not allowed on the same line as simple statements  [syntax]\ntest_task.py:31: error: Expected `:`, found name  [syntax]\ntest_task.py:31: error: Got unexpected token ?  [syntax]\ntest_task.py:31: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:31: error: Expected a statement  [syntax]\ntest_task.py:31: error: Expected `(`, found `and`  [syntax]\ntest_task.py:31: error: Expected `)`, found `with`  [syntax]\ntest_task.py:31: error: Got unexpected token `  [syntax]\ntest_task.py:31: error: Missing closing quote in string literal  [syntax]\ntest_task.py:37: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:37: error: Got unexpected token ?  [syntax]\ntest_task.py:37: error: Expected an identifier  [syntax]\ntest_task.py:39: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:39: error: Expected an identifier  [syntax]\ntest_task.py:41: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:41: error: Expected an identifier  [syntax]\nFound 53 errors in 1 file (errors prevented further checking)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 2743,
+    "out": 188,
+    "reasoning": 0
+   },
+   "out_bytes": 689,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2989,
+    "out": 224,
+    "reasoning": 0
+   },
+   "out_bytes": 846,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/sum_parsed",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "import pytest\n\n\nclass BadInput(Exception):\n    def __init__(self, text: str) -> None:\n        self.text = text\n\n\ndef sum_parsed(xs: list[str]) -> int:\n    \"\"\"Parse every string as an integer and return their sum.\n\n    Raise BadInput carrying the first string that cannot be parsed.\n    \"\"\"\n    total = 0\n    for text in xs:\n        try:\n            total += int(text)\n        except ValueError:\n            raise BadInput(text) from None\n    return total\n\n\ndef test_sum_parsed_sums_integer_strings() -> None:\n    assert sum_parsed([\"1\", \"-2\", \"3\"]) == 2\n\n\ndef test_sum_parsed_empty_list() -> None:\n    assert sum_parsed([]) == 0\n\n\ndef test_sum_parsed_raises_for_first_invalid_string() -> None:\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"10\", \"bad\", \"20\", \"also bad\"])\n\n    assert exc_info.value.text == \"bad\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

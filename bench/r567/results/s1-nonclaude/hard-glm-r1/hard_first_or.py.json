@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 738,
+   "out": 385,
+   "reasoning": 203,
+   "out_bytes": 607
+  },
+  "body": {
+   "in": 959,
+   "out": 232,
+   "reasoning": 38,
+   "out_bytes": 654
+  }
+ },
+ "final": "def first_or(xs: list[int], default: int) -> int:\n    \"\"\"Return the first element of xs, or default when xs is empty.\"\"\"\n    if not xs:\n        return default\n    return xs[0]\n\n\ndef test_first_or_returns_first_element() -> None:\n    assert first_or([7, 8, 9], 0) == 7\n\n\ndef test_first_or_empty_returns_default() -> None:\n    assert first_or([], 0) == 0\n\n\ndef test_first_or_default_can_be_any_int() -> None:\n    assert first_or([], -1) == -1\n    assert first_or([], 42) == 42\n\n\ndef test_first_or_single_element() -> None:\n    assert first_or([5], 0) == 5\n\n\ndef test_first_or_negative_values() -> None:\n    assert first_or([-3, -1], 99) == -3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 738,
+    "out": 385,
+    "reasoning": 203
+   },
+   "out_bytes": 607,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 959,
+    "out": 232,
+    "reasoning": 38
+   },
+   "out_bytes": 654,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/first_or",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "def first_or(xs: list[int], default: int) -> int:\n    \"\"\"Return the first element of xs, or default when xs is empty.\"\"\"\n    if not xs:\n        return default\n    return xs[0]\n\n\ndef test_first_or_returns_first_element() -> None:\n    assert first_or([7, 8, 9], 0) == 7\n\n\ndef test_first_or_empty_returns_default() -> None:\n    assert first_or([], 0) == 0\n\n\ndef test_first_or_default_can_be_any_int() -> None:\n    assert first_or([], -1) == -1\n    assert first_or([], 42) == 42\n\n\ndef test_first_or_single_element() -> None:\n    assert first_or([5], 0) == 5\n\n\ndef test_first_or_negative_values() -> None:\n    assert first_or([-3, -1], 99) == -3\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

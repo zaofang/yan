@@ -1,0 +1,160 @@
+{
+ "final": "def rotl8(x: uint8, k: int) -> uint8:\n    \"\"\"Rotate the 8-bit value x left by k bits; the k highest bits wrap around to the low end.\"\"\"\n    pre 0 <= k and k <= 7\n    post wrap_as[uint8]((int(out) >> k) | (int(out) << (8 - k))) == x\n    ex rotl8(0x80, 1) == 0x01\n    ex rotl8(0x01, 7) == 0x80\n    ex rotl8(0x1F, 1) == 0x3E\n    ex rotl8(0xF0, 4) == 0x0F\n    ex rotl8(0xAB, 0) == 0xAB\n    w = int(x)\n    return wrap_as[uint8]((w << k) | (w >> (8 - k)))\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1845,
+    "out": 6426,
+    "reasoning": 6235
+   },
+   "out_bytes": 400
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.rotl8#ex1 (proposed) ran out of its step budget | repro: yan test --only task.rotl8#ex1\nFAIL task.rotl8#ex2 (proposed) ran out of its step budget | repro: yan test --only task.rotl8#ex2\nFAIL task.rotl8#ex3 (proposed) ran out of its step budget | repro: yan test --only task.rotl8#ex3\nFAIL task.rotl8#ex4 (proposed) ran out of its step budget | repro: yan test --only task.rotl8#ex4\n1 of 5 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.rotl8#ex1",
+      "task.rotl8#ex2",
+      "task.rotl8#ex3",
+      "task.rotl8#ex4"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2103,
+    "out": 3151,
+    "reasoning": 2934
+   },
+   "out_bytes": 460
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "stop": "the frozen `post` line is self-referential \u2014 for k >= 1 it evaluates `rotl8(out, 8 - k)`, and checking that inner call's own post calls `rotl8` again (with the original arguments), so contract checking recurses without bound and exhausts the step budget; the body is correct (ex5 with k == 0 short-circuits the post and passes), so no implementation can fix this spec.",
+   "tools": [],
+   "usage": {
+    "in": 2480,
+    "out": 2340,
+    "reasoning": 2241
+   },
+   "out_bytes": 376
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2789,
+    "out": 13632,
+    "reasoning": 13444
+   },
+   "out_bytes": 400
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3044,
+    "out": 2605,
+    "reasoning": 2391
+   },
+   "out_bytes": 460
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/rotl8",
+ "tokens": {
+  "body": {
+   "in": 7627,
+   "out": 8096,
+   "reasoning": 7566,
+   "out_bytes": 1296
+  },
+  "spec": {
+   "in": 4634,
+   "out": 20058,
+   "reasoning": 19679,
+   "out_bytes": 800
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "def rotl8(x: uint8, k: int) -> uint8:\n    \"\"\"Rotate the 8-bit value x left by k bits; the k highest bits wrap around to the low end.\"\"\"\n    pre 0 <= k and k <= 7\n    post (k == 0 and out == x) or (k >= 1 and rotl8(out, 8 - k) == x)\n    ex rotl8(0x80, 1) == 0x01\n    ex rotl8(0x01, 7) == 0x80\n    ex rotl8(0x1F, 1) == 0x3E\n    ex rotl8(0xF0, 4) == 0x0F\n    ex rotl8(0xAB, 0) == 0xAB\n    w = int(x)\n    return wrap_as[uint8]((w << k) | (w >> (8 - k)))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

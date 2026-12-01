@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 792,
+   "out": 1419,
+   "reasoning": 1038,
+   "out_bytes": 1117
+  },
+  "body": {
+   "in": 1212,
+   "out": 1383,
+   "reasoning": 960,
+   "out_bytes": 1272
+  }
+ },
+ "final": "from dataclasses import dataclass\n\n\n@dataclass\nclass Num:\n    v: int\n\n\n@dataclass\nclass Add:\n    l: 'Expr'\n    r: 'Expr'\n\n\n@dataclass\nclass Mul:\n    l: 'Expr'\n    r: 'Expr'\n\n\nExpr = Num | Add | Mul\n\n\ndef eval_expr(e: Expr) -> int:\n    \"\"\"Evaluate an arithmetic expression tree to its integer value.\n\n    Num yields its value; Add sums the two subtrees; Mul multiplies them.\n    \"\"\"\n    if isinstance(e, Num):\n        return e.v\n    if isinstance(e, Add):\n        return eval_expr(e.l) + eval_expr(e.r)\n    return eval_expr(e.l) * eval_expr(e.r)\n\n\ndef test_eval_num() -> None:\n    assert eval_expr(Num(5)) == 5\n\n\ndef test_eval_num_negative() -> None:\n    assert eval_expr(Num(-7)) == -7\n\n\ndef test_eval_add() -> None:\n    assert eval_expr(Add(Num(2), Num(3))) == 5\n\n\ndef test_eval_mul() -> None:\n    assert eval_expr(Mul(Num(4), Num(6))) == 24\n\n\ndef test_eval_nested() -> None:\n    # (1 + 2) * (3 + 4)\n    e: Expr = Mul(Add(Num(1), Num(2)), Add(Num(3), Num(4)))\n    assert eval_expr(e) == 21\n\n\ndef test_eval_deep() -> None:\n    # 2 * (3 + (4 * 5)) = 2 * 23 = 46\n    e: Expr = Mul(Num(2), Add(Num(3), Mul(Num(4), Num(5))))\n    assert eval_expr(e) == 46\n\n\ndef test_eval_zero() -> None:\n    e: Expr = Add(Mul(Num(0), Num(9)), Num(0))\n    assert eval_expr(e) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 792,
+    "out": 1419,
+    "reasoning": 1038
+   },
+   "out_bytes": 1117,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1212,
+    "out": 1383,
+    "reasoning": 960
+   },
+   "out_bytes": 1272,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/expr_eval",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "sums",
+ "first_draft": "from dataclasses import dataclass\n\n\n@dataclass\nclass Num:\n    v: int\n\n\n@dataclass\nclass Add:\n    l: 'Expr'\n    r: 'Expr'\n\n\n@dataclass\nclass Mul:\n    l: 'Expr'\n    r: 'Expr'\n\n\nExpr = Num | Add | Mul\n\n\ndef eval_expr(e: Expr) -> int:\n    \"\"\"Evaluate an arithmetic expression tree to its integer value.\n\n    Num yields its value; Add sums the two subtrees; Mul multiplies them.\n    \"\"\"\n    if isinstance(e, Num):\n        return e.v\n    if isinstance(e, Add):\n        return eval_expr(e.l) + eval_expr(e.r)\n    return eval_expr(e.l) * eval_expr(e.r)\n\n\ndef test_eval_num() -> None:\n    assert eval_expr(Num(5)) == 5\n\n\ndef test_eval_num_negative() -> None:\n    assert eval_expr(Num(-7)) == -7\n\n\ndef test_eval_add() -> None:\n    assert eval_expr(Add(Num(2), Num(3))) == 5\n\n\ndef test_eval_mul() -> None:\n    assert eval_expr(Mul(Num(4), Num(6))) == 24\n\n\ndef test_eval_nested() -> None:\n    # (1 + 2) * (3 + 4)\n    e: Expr = Mul(Add(Num(1), Num(2)), Add(Num(3), Num(4)))\n    assert eval_expr(e) == 21\n\n\ndef test_eval_deep() -> None:\n    # 2 * (3 + (4 * 5)) = 2 * 23 = 46\n    e: Expr = Mul(Num(2), Add(Num(3), Mul(Num(4), Num(5))))\n    assert eval_expr(e) == 46\n\n\ndef test_eval_zero() -> None:\n    e: Expr = Add(Mul(Num(0), Num(9)), Num(0))\n    assert eval_expr(e) == 0\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

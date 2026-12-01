@@ -1,0 +1,127 @@
+{
+ "final": "def remove_duplicate(string: str) -> str:\n    \"\"\"Remove duplicate words from a string, preserving the first occurrence of each word.\"\"\"\n    ex remove_duplicate(\"hello world hello\") == \"hello world\"\n    ex remove_duplicate(\n        \"the quick brown fox jumps over the lazy dog\",\n    ) == \"the quick brown fox jumps over lazy dog\"\n    ex remove_duplicate(\"\") == \"\"\n    seen: dict[str, bool] = {}\n    result: list[str] = []\n    for word in string.split():\n        if word not in seen:\n            seen[word] = True\n            result.append(word.copy())\n    return \" \".join(result)\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1837,
+    "out": 88,
+    "reasoning": 0
+   },
+   "out_bytes": 366
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpqgvw7ppt/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E413 /tmp/tmpqgvw7ppt/work/task.yag:13:27 remove_duplicate: `(word)` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 10:5 | fix: word -> word.copy()",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E413"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2011,
+    "out": 138,
+    "reasoning": 0
+   },
+   "out_bytes": 567
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2282,
+    "out": 139,
+    "reasoning": 0
+   },
+   "out_bytes": 574
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/674",
+ "tokens": {
+  "body": {
+   "in": 4293,
+   "out": 277,
+   "reasoning": 0,
+   "out_bytes": 1141
+  },
+  "spec": {
+   "in": 1837,
+   "out": 88,
+   "reasoning": 0,
+   "out_bytes": 366
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E413",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpqgvw7ppt/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E413 /tmp/tmpqgvw7ppt/work/task.yag:13:27 remove_duplicate: `(word)` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 10:5 | fix: word -> word.copy()"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def remove_duplicate(string: str) -> str:\n    \"\"\"Remove duplicate words from a string, preserving the first occurrence of each word.\"\"\"\n    ex remove_duplicate(\"hello world hello\") == \"hello world\"\n    ex remove_duplicate(\"the quick brown fox jumps over the lazy dog\") == \"the quick brown fox jumps over lazy dog\"\n    ex remove_duplicate(\"\") == \"\"\n    seen: dict[str, bool] = {}\n    result: list[str] = []\n    for word in string.split():\n        if word not in seen:\n            seen[word] = True\n            result.append(word)\n    return \" \".join(result)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E413 ./task.yag:11:27 remove_duplicate: `word` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 8:5 | fix: word -> word.copy()\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

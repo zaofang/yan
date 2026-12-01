@@ -1,0 +1,234 @@
+{
+ "final": "def bump_all(var xs: list[int], by: int):\n    \"\"\"Add `by` to every element of `xs`, in place.\"\"\"\n    pre xs.len() >= 0\n    for i in range(xs.len()):\n        xs[i] = xs[i] + by\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E201 /tmp/tmp_ck8pnfu/work/task.yag:5:8 bump_all: `assert bump_all(&[1, 2, 3], 10)` this is always `None`; annotate the binding with its type, as `x: int | None = None` | in `ex` of `bump_all`\n#2 E403 /tmp/tmp_ck8pnfu/work/task.yag:5:8 bump_all: `assert bump_all(&[1, 2, 3], 10)` this call changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first | in `ex` of `bump_all`\n#3 N10 /tmp/tmp_ck8pnfu/work/task.yag:5:8 `ex bump_all(&[1, 2, 3], 10)` `== None` normalized to `is None`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E201",
+      "E403",
+      "N10"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1871,
+    "out": 80,
+    "reasoning": 0
+   },
+   "out_bytes": 220
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2178,
+    "out": 60,
+    "reasoning": 0
+   },
+   "out_bytes": 180
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp_ck8pnfu/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmp_ck8pnfu/work/task.yag:4:22 bump_all: `old` cannot find function `old`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E200"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2307,
+    "out": 79,
+    "reasoning": 0
+   },
+   "out_bytes": 229
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: bump_all. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2473,
+    "out": 68,
+    "reasoning": 0
+   },
+   "out_bytes": 194
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp_ck8pnfu/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmp_ck8pnfu/work/task.yag:4:22 bump_all: `old` cannot find function `old`",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E200"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2599,
+    "out": 79,
+    "reasoning": 0
+   },
+   "out_bytes": 229
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 3,
+   "stop": "the frozen `post` line uses `old(xs.len())`, which the checker rejects as E200 (`old` cannot find function `old`); the spec cannot be kept unchanged and compile.",
+   "tools": [],
+   "usage": {
+    "in": 2765,
+    "out": 44,
+    "reasoning": 0
+   },
+   "out_bytes": 167
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2960,
+    "out": 49,
+    "reasoning": 0
+   },
+   "out_bytes": 145
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3078,
+    "out": 68,
+    "reasoning": 0
+   },
+   "out_bytes": 194
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/inout_bump",
+ "tokens": {
+  "body": {
+   "in": 13222,
+   "out": 338,
+   "reasoning": 0,
+   "out_bytes": 1013
+  },
+  "spec": {
+   "in": 7009,
+   "out": 189,
+   "reasoning": 0,
+   "out_bytes": 545
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E201",
+    "E403",
+    "N10"
+   ],
+   "report": "#1 E201 /tmp/tmp_ck8pnfu/work/task.yag:5:8 bump_all: `assert bump_all(&[1, 2, 3], 10)` this is always `None`; annotate the binding with its type, as `x: int | None = None` | in `ex` of `bump_all`\n#2 E403 /tmp/tmp_ck8pnfu/work/task.yag:5:8 bump_all: `assert bump_all(&[1, 2, 3], 10)` this call changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local fi"
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E200",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp_ck8pnfu/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmp_ck8pnfu/work/task.yag:4:22 bump_all: `old` cannot find function `old`"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "codes": [
+    "E200",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp_ck8pnfu/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmp_ck8pnfu/work/task.yag:4:22 bump_all: `old` cannot find function `old`"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def bump_all(var xs: list[int], by: int) -> None:\n    \"\"\"Add `by` to every element of `xs`, in place.\"\"\"\n    pre xs.len() >= 0\n    post xs.len() == old(xs.len())\n    for i in range(xs.len()):\n        xs[i] = xs[i] + by\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E200 ./task.yag:4:22 bump_all: `old` cannot find function `old` | maybe: old -> ord | maybe: old -> all\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

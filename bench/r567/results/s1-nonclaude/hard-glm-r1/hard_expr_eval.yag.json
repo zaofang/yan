@@ -1,0 +1,95 @@
+{
+ "final": "type Expr = Num(v: int) | Add(l: Expr, r: Expr) | Mul(l: Expr, r: Expr)\n\ndef eval_expr(e: Expr) -> int:\n    \"\"\"Integer value of the arithmetic expression tree e.\"\"\"\n    ex eval_expr(Num(7)) == 7\n    ex eval_expr(Add(l=Num(2), r=Num(3))) == 5\n    ex eval_expr(Mul(l=Num(4), r=Num(5))) == 20\n    ex eval_expr(Mul(l=Add(l=Num(1), r=Num(2)), r=Num(3))) == 9\n    match e:\n        case Num(v=n):\n            return n\n        case Add(l=a, r=b):\n            return eval_expr(a) + eval_expr(b)\n        case Mul(l=a, r=b):\n            return eval_expr(a) * eval_expr(b)\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1849,
+    "out": 1003,
+    "reasoning": 857
+   },
+   "out_bytes": 372
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2062,
+    "out": 933,
+    "reasoning": 735
+   },
+   "out_bytes": 571
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/expr_eval",
+ "tokens": {
+  "body": {
+   "in": 2062,
+   "out": 933,
+   "reasoning": 735,
+   "out_bytes": 571
+  },
+  "spec": {
+   "in": 1849,
+   "out": 1003,
+   "reasoning": 857,
+   "out_bytes": 372
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "sums",
+ "first_draft": "type Expr = Num(v: int) | Add(l: Expr, r: Expr) | Mul(l: Expr, r: Expr)\n\ndef eval_expr(e: Expr) -> int:\n    \"\"\"Integer value of the arithmetic expression tree e.\"\"\"\n    ex eval_expr(Num(7)) == 7\n    ex eval_expr(Add(l=Num(2), r=Num(3))) == 5\n    ex eval_expr(Mul(l=Num(4), r=Num(5))) == 20\n    ex eval_expr(Mul(l=Add(l=Num(1), r=Num(2)), r=Num(3))) == 9\n    match e:\n        case Num(v=n):\n            return n\n        case Add(l=a, r=b):\n            return eval_expr(a) + eval_expr(b)\n        case Mul(l=a, r=b):\n            return eval_expr(a) * eval_expr(b)\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

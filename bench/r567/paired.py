@@ -23,7 +23,7 @@ def load(d: Path) -> dict[str, dict[str, bool]]:
         r = json.loads(f.read_text())
         if r.get("impossible"):
             continue
-        tasks.setdefault(r["task"], {})[r["arm"]] = r["hidden_first"]["ok"]
+        tasks.setdefault(r["task"], {})[r["arm"]] = (r.get("hidden_first") or {}).get("ok", False)
     return {t: v for t, v in tasks.items() if len(v) == 2}
 
 

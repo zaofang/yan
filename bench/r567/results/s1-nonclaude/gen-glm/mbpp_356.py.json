@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 738,
+   "out": 572,
+   "reasoning": 383,
+   "out_bytes": 564
+  },
+  "body": {
+   "in": 966,
+   "out": 229,
+   "reasoning": 34,
+   "out_bytes": 579
+  }
+ },
+ "final": "def find_angle(a: int, b: int) -> int:\n    \"\"\"Return the third angle of a triangle, given the other two angles a and b.\n\n    The interior angles of a triangle sum to 180 degrees, so the third\n    angle is 180 - a - b.\n    \"\"\"\n    return 180 - a - b\n\n\ndef test_find_angle() -> None:\n    assert find_angle(30, 60) == 90\n    assert find_angle(60, 60) == 60\n    assert find_angle(45, 45) == 90\n    assert find_angle(90, 30) == 60\n\n\ndef test_find_angle_sums_to_180() -> None:\n    for a, b in [(10, 20), (75, 25), (119, 1)]:\n        assert a + b + find_angle(a, b) == 180\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 738,
+    "out": 572,
+    "reasoning": 383
+   },
+   "out_bytes": 564,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 966,
+    "out": 229,
+    "reasoning": 34
+   },
+   "out_bytes": 579,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/356",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_angle(a: int, b: int) -> int:\n    \"\"\"Return the third angle of a triangle, given the other two angles a and b.\n\n    The interior angles of a triangle sum to 180 degrees, so the third\n    angle is 180 - a - b.\n    \"\"\"\n    return 180 - a - b\n\n\ndef test_find_angle() -> None:\n    assert find_angle(30, 60) == 90\n    assert find_angle(60, 60) == 60\n    assert find_angle(45, 45) == 90\n    assert find_angle(90, 30) == 60\n\n\ndef test_find_angle_sums_to_180() -> None:\n    for a, b in [(10, 20), (75, 25), (119, 1)]:\n        assert a + b + find_angle(a, b) == 180\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

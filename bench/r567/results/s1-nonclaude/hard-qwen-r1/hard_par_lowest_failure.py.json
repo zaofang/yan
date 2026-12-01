@@ -1,0 +1,105 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 6233,
+   "out": 3015,
+   "reasoning": 0,
+   "out_bytes": 9978
+  },
+  "body": {
+   "in": 10056,
+   "out": 2219,
+   "reasoning": 0,
+   "out_bytes": 7440
+  }
+ },
+ "final": "\"\"\"Parallel even-check: run `check` on every element in a thread pool, return the\nchecked values in input order, or raise the `Bad` belonging to the lowest-index\nbad element (regardless of which worker failed first).\"\"\"\n\nimport sys\n\nimport pytest\n\n\nclass Bad(Exception):\n    \"\"\"Raised by `check` for an odd value; `n` is the offending value.\"\"\"\n\n    n: int\n\n    def __init__(self, n: int) -> None:\n        super().__init__(n)\n        self.n = n\n\n\ndef check(x: int) -> int:\n    \"\"\"Return x when it is even, otherwise raise Bad(x).\"\"\"\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element of xs concurrently in a thread pool.\n\n    Returns the checked values in input order. If any element is odd, raises the\n    Bad of the lowest-index odd element, even when a later element fails first.\n    An empty list returns an empty list.\n    \"\"\"\n    if not xs:\n        return []\n    from concurrent.futures import ThreadPoolExecutor\n\n    with ThreadPoolExecutor(max_workers=min(32, len(xs))) as pool:\n        futures = [pool.submit(check, x) for x in xs]\n        results: list[int] = []\n        for future in futures:\n            results.append(future.result())\n    return results\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_all_good() -> None:\n    assert all_even([0, 2, 4, 6]) == [0, 2, 4, 6]\n\n\ndef test_all_even_preserves_order_and_duplicates() -> None:\n    xs = [8, 2, 8, 0, 4]\n    assert all_even(xs) == xs\n\n\ndef test_all_even_single_good() -> None:\n    assert all_even([10]) == [10]\n\n\ndef test_all_even_single_bad() -> None:\n    try:\n        all_even([7])\n    except Bad as exc:\n        assert exc.n == 7\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_first_element_bad() -> None:\n    try:\n        all_even([3, 4, 6])\n    except Bad as exc:\n        assert exc.n == 3\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_last_element_bad() -> None:\n    try:\n        all_even([2, 4, 9])\n    except Bad as exc:\n        assert exc.n == 9\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_lowest_index_wins() -> None:\n    try:\n        all_even([2, 5, 4, 7, 9])\n    except Bad as exc:\n        assert exc.n == 5\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_lowest_index_wins_repeatedly() -> None:\n    xs = [2, 5, 4, 7, 9]\n    for _ in range(20):\n        try:\n            all_even(xs)\n        except Bad as exc:\n            assert exc.n == 5\n        else:\n            raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_negative_odd() -> None:\n    try:\n        all_even([-2, -3, -5])\n    except Bad as exc:\n        assert exc.n == -3\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_large_input() -> None:\n    xs = [2 * i for i in range(200)]\n    assert all_even(xs) == xs\n    xs[137] = 273\n    try:\n        all_even(xs)\n    except Bad as exc:\n        assert exc.n == 273\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_does_not_mutate_input() -> None:\n    xs = [2, 4, 6]\n    all_even(xs)\n    assert xs == [2, 4, 6]\n\n\ndef test_all_even_checks_every_element(monkeypatch: pytest.MonkeyPatch) -> None:\n    \"\"\"Every element is submitted to the pool, even after a failure is seen.\"\"\"\n    seen: list[int] = []\n    original_check = check\n\n    def spy(x: int) -> int:\n        seen.append(x)\n        return original_check(x)\n\n    monkeypatch.setattr(sys.modules[__name__], \"check\", spy)\n    try:\n        all_even([1, 2, 3, 4])\n    except Bad as exc:\n        assert exc.n == 1\n    else:\n        raise AssertionError(\"expected Bad\")\n    assert sorted(seen) == [1, 2, 3, 4]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 872,
+    "out": 1023,
+    "reasoning": 0
+   },
+   "out_bytes": 3415,
+   "ok": false,
+   "report": "test_task.py:51: error: \"Bad\" has no attribute \"n\"  [attr-defined]\ntest_task.py:60: error: \"Bad\" has no attribute \"n\"  [attr-defined]\ntest_task.py:69: error: \"Bad\" has no attribute \"n\"  [attr-defined]\ntest_task.py:78: error: \"Bad\" has no attribute \"n\"  [attr-defined]\ntest_task.py:89: error: \"Bad\" has no attribute \"n\"  [attr-defined]\ntest_task.py:98: error: \"Bad\" has no attribute \"n\"  [attr-defined]\ntest_task.py:110: error: \"Bad\" has no attribute \"n\"  [attr-defined]\ntest_task.py:137: error: \"Bad\" has no attribute \"n\"  [attr-defined]\nFound 8 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 2137,
+    "out": 993,
+    "reasoning": 0
+   },
+   "out_bytes": 3268,
+   "ok": false,
+   "report": "test_task.py:121: error: Name \"pytest\" is not defined  [name-defined]\ntest_task.py:129: error: Name \"sys\" is not defined  [name-defined]\nFound 2 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 2,
+   "usage": {
+    "in": 3224,
+    "out": 999,
+    "reasoning": 0
+   },
+   "out_bytes": 3295,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 4271,
+    "out": 1106,
+    "reasoning": 0
+   },
+   "out_bytes": 3702,
+   "ok": false,
+   "report": "    results.append(future.result())\n                   ^^^^^^^^^^^^^^^\n/root/.local/share/uv/python/cpython-3.14.6-linux-x86_64-gnu/lib/python3.14/concurrent/futures/_base.py:447: in result\n    return self.__get_result()\n           ^^^^^^^^^^^^^^^^^^^\n/root/.local/share/uv/python/cpython-3.14.6-linux-x86_64-gnu/lib/python3.14/concurrent/futures/_base.py:396: in __get_result\n    raise self._exception\n/root/.local/share/uv/python/cpython-3.14.6-linux-x86_64-gnu/lib/python3.14/concurrent/futures/thread.py:86: in run\n    result = ctx.run(self.task)\n             ^^^^^^^^^^^^^^^^^^\n/root/.local/share/uv/python/cpython-3.14.6-linux-x86_64-gnu/lib/python3.14/concurrent/futures/thread.py:73: in run\n    return fn(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^\ntest_task.py:143: in spy\n    return check(x)\n           ^^^^^^^^\ntest_task.py:143: in spy\n    return check(x)\n           ^^^^^^^^\nE   RecursionError: maximum recursion depth exceeded\n!!! Recursion detected (same locals & position)\n=========================== short test summary info ============================\nFAILED test_task.py::test_all_even_checks_every_element - RecursionError: max...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 12 passed in 0.07s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 5785,
+    "out": 1113,
+    "reasoning": 0
+   },
+   "out_bytes": 3738,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/par_lowest_failure",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "\"\"\"Parallel even-check: run `check` on every element in a thread pool, return the\nchecked values in input order, or raise the `Bad` belonging to the lowest-index\nbad element (regardless of which worker failed first).\"\"\"\n\nimport sys\n\nimport pytest\n\n\nclass Bad(Exception):\n    \"\"\"Raised by `check` for an odd value; `n` is the offending value.\"\"\"\n\n    n: int\n\n    def __init__(self, n: int) -> None:\n        super().__init__(n)\n        self.n = n\n\n\ndef check(x: int) -> int:\n    \"\"\"Return x when it is even, otherwise raise Bad(x).\"\"\"\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element of xs concurrently in a thread pool.\n\n    Returns the checked values in input order. If any element is odd, raises the\n    Bad of the lowest-index odd element, even when a later element fails first.\n    An empty list returns an empty list.\n    \"\"\"\n    if not xs:\n        return []\n    from concurrent.futures import ThreadPoolExecutor\n\n    with ThreadPoolExecutor(max_workers=min(32, len(xs))) as pool:\n        futures = [pool.submit(check, x) for x in xs]\n        results: list[int] = []\n        for future in futures:\n            results.append(future.result())\n    return results\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_all_good() -> None:\n    assert all_even([0, 2, 4, 6]) == [0, 2, 4, 6]\n\n\ndef test_all_even_preserves_order_and_duplicates() -> None:\n    xs = [8, 2, 8, 0, 4]\n    assert all_even(xs) == xs\n\n\ndef test_all_even_single_good() -> None:\n    assert all_even([10]) == [10]\n\n\ndef test_all_even_single_bad() -> None:\n    try:\n        all_even([7])\n    except Bad as exc:\n        assert exc.n == 7\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_first_element_bad() -> None:\n    try:\n        all_even([3, 4, 6])\n    except Bad as exc:\n        assert exc.n == 3\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_last_element_bad() -> None:\n    try:\n        all_even([2, 4, 9])\n    except Bad as exc:\n        assert exc.n == 9\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_lowest_index_wins() -> None:\n    try:\n        all_even([2, 5, 4, 7, 9])\n    except Bad as exc:\n        assert exc.n == 5\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_lowest_index_wins_repeatedly() -> None:\n    xs = [2, 5, 4, 7, 9]\n    for _ in range(20):\n        try:\n            all_even(xs)\n        except Bad as exc:\n            assert exc.n == 5\n        else:\n            raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_negative_odd() -> None:\n    try:\n        all_even([-2, -3, -5])\n    except Bad as exc:\n        assert exc.n == -3\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_large_input() -> None:\n    xs = [2 * i for i in range(200)]\n    assert all_even(xs) == xs\n    xs[137] = 273\n    try:\n        all_even(xs)\n    except Bad as exc:\n        assert exc.n == 273\n    else:\n        raise AssertionError(\"expected Bad\")\n\n\ndef test_all_even_does_not_mutate_input() -> None:\n    xs = [2, 4, 6]\n    all_even(xs)\n    assert xs == [2, 4, 6]\n\n\ndef test_all_even_checks_every_element(monkeypatch: pytest.MonkeyPatch) -> None:\n    \"\"\"Every element is submitted to the pool, even after a failure is seen.\"\"\"\n    seen: list[int] = []\n\n    def spy(x: int) -> int:\n        seen.append(x)\n        return check(x)\n\n    monkeypatch.setattr(sys.modules[__name__], \"check\", spy)\n    try:\n        all_even([1, 2, 3, 4])\n    except Bad as exc:\n        assert exc.n == 1\n    else:\n        raise AssertionError(\"expected Bad\")\n    assert sorted(seen) == [1, 2, 3, 4]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "............F...                                                         [100%]\n=================================== FAILURES ===================================\nE   RecursionError: maximum recursion depth exceeded\n!!! Recursion detected (same locals & position)\n/tmp/tmps81i20lr/test_hidden.py:143: R"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

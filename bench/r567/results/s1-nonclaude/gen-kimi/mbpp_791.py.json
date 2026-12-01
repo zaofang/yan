@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 774,
+   "out": 173,
+   "reasoning": 0,
+   "out_bytes": 434
+  },
+  "body": {
+   "in": 1005,
+   "out": 213,
+   "reasoning": 0,
+   "out_bytes": 606
+  }
+ },
+ "final": "def remove_nested(test_tup: tuple[int, int, int, tuple[int, int], int]) -> tuple[int, int, int, int]:\n    \"\"\"Return a tuple with any nested tuples removed, preserving other elements.\"\"\"\n    result: list[int] = []\n    for item in test_tup:\n        if not isinstance(item, tuple):\n            result.append(item)\n    return tuple(result)  # type: ignore[return-value]\n\n\ndef test_remove_nested() -> None:\n    assert remove_nested((1, 5, 7, (4, 6), 10)) == (1, 5, 7, 10)\n    assert remove_nested((2, 3, 4, (5, 6), 7)) == (2, 3, 4, 7)\n    assert remove_nested((0, 0, 0, (1, 2), 0)) == (0, 0, 0, 0)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 774,
+    "out": 173,
+    "reasoning": 0
+   },
+   "out_bytes": 434,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1005,
+    "out": 213,
+    "reasoning": 0
+   },
+   "out_bytes": 606,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/791",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def remove_nested(test_tup: tuple[int, int, int, tuple[int, int], int]) -> tuple[int, int, int, int]:\n    \"\"\"Return a tuple with any nested tuples removed, preserving other elements.\"\"\"\n    result: list[int] = []\n    for item in test_tup:\n        if not isinstance(item, tuple):\n            result.append(item)\n    return tuple(result)  # type: ignore[return-value]\n\n\ndef test_remove_nested() -> None:\n    assert remove_nested((1, 5, 7, (4, 6), 10)) == (1, 5, 7, 10)\n    assert remove_nested((2, 3, 4, (5, 6), 7)) == (2, 3, 4, 7)\n    assert remove_nested((0, 0, 0, (1, 2), 0)) == (0, 0, 0, 0)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

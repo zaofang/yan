@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1598,
+   "out": 150,
+   "reasoning": 0,
+   "out_bytes": 289
+  },
+  "body": {
+   "in": 1798,
+   "out": 155,
+   "reasoning": 0,
+   "out_bytes": 300
+  }
+ },
+ "final": "rotl8(x: u8, k: int) -> u8 =\n  pre k >= 0\n  pre k <= 7\n  post out == bits.rotate_left(x, k)\n  ex rotl8(x: 0b10000001 as u8, k: 1) == 0b00000011 as u8\n  ex rotl8(x: 0b00000001 as u8, k: 0) == 0b00000001 as u8\n  ex rotl8(x: 0b10000000 as u8, k: 7) == 0b01000000 as u8\n  bits.rotate_left(x, k)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1598,
+    "out": 150,
+    "reasoning": 0
+   },
+   "out_bytes": 289,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1798,
+    "out": 155,
+    "reasoning": 0
+   },
+   "out_bytes": 300,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rotl8",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "rotl8(x: u8, k: int) -> u8 =\n  pre k >= 0\n  pre k <= 7\n  post out == bits.rotate_left(x, k)\n  ex rotl8(x: 0b10000001 as u8, k: 1) == 0b00000011 as u8\n  ex rotl8(x: 0b00000001 as u8, k: 0) == 0b00000001 as u8\n  ex rotl8(x: 0b10000000 as u8, k: 7) == 0b01000000 as u8\n  bits.rotate_left(x, k)\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

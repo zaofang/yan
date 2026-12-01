@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 750,
+   "out": 812,
+   "reasoning": 556,
+   "out_bytes": 722
+  },
+  "body": {
+   "in": 1045,
+   "out": 542,
+   "reasoning": 255,
+   "out_bytes": 783
+  }
+ },
+ "final": "def multiply_elements(\n    test_tup: tuple[int, int, int, int, int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Return the products of each pair of adjacent elements in test_tup.\n\n    >>> multiply_elements((1, 5, 7, 8, 10))\n    (5, 35, 56, 80)\n    \"\"\"\n    a, b, c, d, e = test_tup\n    return (a * b, b * c, c * d, d * e)\n\n\ndef test_multiply_elements_basic() -> None:\n    assert multiply_elements((1, 5, 7, 8, 10)) == (5, 35, 56, 80)\n\n\ndef test_multiply_elements_zeros() -> None:\n    assert multiply_elements((0, 3, 0, 4, 5)) == (0, 0, 0, 20)\n\n\ndef test_multiply_elements_negatives() -> None:\n    assert multiply_elements((-1, 2, -3, 4, -5)) == (-2, -6, -12, -20)\n\n\ndef test_multiply_elements_repeated() -> None:\n    assert multiply_elements((2, 2, 2, 2, 2)) == (4, 4, 4, 4)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 750,
+    "out": 812,
+    "reasoning": 556
+   },
+   "out_bytes": 722,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1045,
+    "out": 542,
+    "reasoning": 255
+   },
+   "out_bytes": 783,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/726",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def multiply_elements(\n    test_tup: tuple[int, int, int, int, int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Return the products of each pair of adjacent elements in test_tup.\n\n    >>> multiply_elements((1, 5, 7, 8, 10))\n    (5, 35, 56, 80)\n    \"\"\"\n    a, b, c, d, e = test_tup\n    return (a * b, b * c, c * d, d * e)\n\n\ndef test_multiply_elements_basic() -> None:\n    assert multiply_elements((1, 5, 7, 8, 10)) == (5, 35, 56, 80)\n\n\ndef test_multiply_elements_zeros() -> None:\n    assert multiply_elements((0, 3, 0, 4, 5)) == (0, 0, 0, 20)\n\n\ndef test_multiply_elements_negatives() -> None:\n    assert multiply_elements((-1, 2, -3, 4, -5)) == (-2, -6, -12, -20)\n\n\ndef test_multiply_elements_repeated() -> None:\n    assert multiply_elements((2, 2, 2, 2, 2)) == (4, 4, 4, 4)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

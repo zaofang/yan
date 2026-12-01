@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 785,
+   "out": 291,
+   "reasoning": 0,
+   "out_bytes": 743
+  },
+  "body": {
+   "in": 2629,
+   "out": 618,
+   "reasoning": 0,
+   "out_bytes": 1609
+  }
+ },
+ "final": "import math\n\nimport pytest\n\n\ndef round_up(a: float, digits: int) -> float:\n    \"\"\"Round a number up to the specified number of decimal places.\"\"\"\n    factor = float(10**digits)\n    return math.ceil(a * factor) / factor\n\n\ndef test_round_up_positive_digits() -> None:\n    assert round_up(3.14159, 2) == 3.15\n    assert round_up(2.001, 2) == 2.01\n\n\ndef test_round_up_negative_digits() -> None:\n    assert round_up(1234.56, -2) == 1300.0\n    assert round_up(-1234.56, -2) == -1200.0\n\n\ndef test_round_up_zero_digits() -> None:\n    assert round_up(4.1, 0) == 5.0\n    assert round_up(-4.1, 0) == -4.0\n\n\ndef test_round_up_exact() -> None:\n    assert round_up(2.5, 1) == 2.5\n    assert round_up(100.0, -1) == 100.0\n\n\ndef test_round_up_negative_number() -> None:\n    assert round_up(-3.14159, 2) == -3.14\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 785,
+    "out": 291,
+    "reasoning": 0
+   },
+   "out_bytes": 743,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1124,
+    "out": 308,
+    "reasoning": 0
+   },
+   "out_bytes": 801,
+   "ok": false,
+   "report": "test_task.py:9: error: Returning Any from function declared to return \"float\"  [no-any-return]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1505,
+    "out": 310,
+    "reasoning": 0
+   },
+   "out_bytes": 808,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/830",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\nimport pytest\n\n\ndef round_up(a: float, digits: int) -> float:\n    \"\"\"Round a number up to the specified number of decimal places.\"\"\"\n    factor = 10**digits\n    return math.ceil(a * factor) / factor\n\n\ndef test_round_up_positive_digits() -> None:\n    assert round_up(3.14159, 2) == 3.15\n    assert round_up(2.001, 2) == 2.01\n\n\ndef test_round_up_negative_digits() -> None:\n    assert round_up(1234.56, -2) == 1300.0\n    assert round_up(-1234.56, -2) == -1200.0\n\n\ndef test_round_up_zero_digits() -> None:\n    assert round_up(4.1, 0) == 5.0\n    assert round_up(-4.1, 0) == -4.0\n\n\ndef test_round_up_exact() -> None:\n    assert round_up(2.5, 1) == 2.5\n    assert round_up(100.0, -1) == 100.0\n\n\ndef test_round_up_negative_number() -> None:\n    assert round_up(-3.14159, 2) == -3.14\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

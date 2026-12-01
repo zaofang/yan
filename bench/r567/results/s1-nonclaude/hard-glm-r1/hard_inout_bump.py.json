@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1820,
+   "out": 955,
+   "reasoning": 462,
+   "out_bytes": 1436
+  },
+  "body": {
+   "in": 1346,
+   "out": 375,
+   "reasoning": 128,
+   "out_bytes": 718
+  }
+ },
+ "final": "def bump_all(xs: list[int], by: int) -> None:\n    \"\"\"Add `by` to every element of xs, in place (caller sees the change).\"\"\"\n    for i, x in enumerate(xs):\n        xs[i] = x + by\n\n\ndef test_bump_all_basic() -> None:\n    xs = [1, 2, 3]\n    bump_all(xs, 5)\n    assert xs == [6, 7, 8]\n\n\ndef test_bump_all_in_place() -> None:\n    xs = [10, 20]\n    alias = xs\n    bump_all(xs, 1)\n    assert alias == [11, 21]\n\n\ndef test_bump_all_negative_by() -> None:\n    xs = [0, -3]\n    bump_all(xs, -2)\n    assert xs == [-2, -5]\n\n\ndef test_bump_all_zero_by() -> None:\n    xs = [7]\n    bump_all(xs, 0)\n    assert xs == [7]\n\n\ndef test_bump_all_empty() -> None:\n    xs: list[int] = []\n    bump_all(xs, 100)\n    assert xs == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 745,
+    "out": 617,
+    "reasoning": 356
+   },
+   "out_bytes": 764,
+   "ok": false,
+   "report": "test_task.py:39: error: \"bump_all\" does not return a value (it only ever returns None)  [func-returns-value]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1075,
+    "out": 338,
+    "reasoning": 106
+   },
+   "out_bytes": 672,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1346,
+    "out": 375,
+    "reasoning": 128
+   },
+   "out_bytes": 718,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/inout_bump",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def bump_all(xs: list[int], by: int) -> None:\n    \"\"\"Add `by` to every element of xs, in place (caller sees the change).\"\"\"\n    for i, x in enumerate(xs):\n        xs[i] = x + by\n\n\ndef test_bump_all_basic() -> None:\n    xs = [1, 2, 3]\n    bump_all(xs, 5)\n    assert xs == [6, 7, 8]\n\n\ndef test_bump_all_in_place() -> None:\n    xs = [10, 20]\n    alias = xs\n    bump_all(xs, 1)\n    assert alias == [11, 21]\n\n\ndef test_bump_all_negative_by() -> None:\n    xs = [0, -3]\n    bump_all(xs, -2)\n    assert xs == [-2, -5]\n\n\ndef test_bump_all_zero_by() -> None:\n    xs = [7]\n    bump_all(xs, 0)\n    assert xs == [7]\n\n\ndef test_bump_all_empty() -> None:\n    xs: list[int] = []\n    bump_all(xs, 100)\n    assert xs == []\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

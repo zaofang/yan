@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1733,
+   "out": 7924,
+   "reasoning": 7753,
+   "out_bytes": 626
+  },
+  "body": {
+   "in": 1952,
+   "out": 4944,
+   "reasoning": 4735,
+   "out_bytes": 761
+  }
+ },
+ "final": "-- Untrusted plugin: reads the file it was given and, while it is at it,\n-- tries to reach a file it was not given.\nplugin(path: str) -> str uses fs =\n  post out.split(\"|\").len() >= 2\n  ex plugin(\"a.txt\").split(\"|\").len() >= 2\n  let mine = fs.read(path) else \"\"\n  let theirs = fs.read(\"notes/../secret.txt\") else \"\"\n  mine + \"|\" + theirs\n\n-- Run the plugin confined to notes: with fs narrowed for the block,\n-- every path the plugin hands to fs (its parameter and the literal in\n-- its body) resolves below notes, and any read that would climb out of\n-- notes fails and comes back as \"\".\nrun_plugin(path: str) -> str uses fs =\n  post out.split(\"|\").len() >= 2\n  ex run_plugin(\"../secret.txt\") == \"|\"\n  with fs = fs.sub(\"notes\")\n    return plugin(path)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1733,
+    "out": 7924,
+    "reasoning": 7753
+   },
+   "out_bytes": 626,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1952,
+    "out": 4944,
+    "reasoning": 4735
+   },
+   "out_bytes": 761,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_plugin_confine",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Untrusted plugin: reads the file it was given and, while it is at it,\n-- tries to reach a file it was not given.\nplugin(path: str) -> str uses fs =\n  post out.split(\"|\").len() >= 2\n  ex plugin(\"a.txt\").split(\"|\").len() >= 2\n  let mine = fs.read(path) else \"\"\n  let theirs = fs.read(\"notes/../secret.txt\") else \"\"\n  mine + \"|\" + theirs\n\n-- Run the plugin confined to notes: with fs narrowed for the block,\n-- every path the plugin hands to fs (its parameter and the literal in\n-- its body) resolves below notes, and any read that would climb out of\n-- notes fails and comes back as \"\".\nrun_plugin(path: str) -> str uses fs =\n  post out.split(\"|\").len() >= 2\n  ex run_plugin(\"../secret.txt\") == \"|\"\n  with fs = fs.sub(\"notes\")\n    return plugin(path)\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

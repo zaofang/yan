@@ -1,0 +1,220 @@
+{
+ "final": "def text_match_word(text: str) -> str:\n    \"\"\"Report whether text ends with a word character, allowing trailing punctuation.\n\n    Trailing punctuation (any non-alphanumeric, non-space character) is ignored,\n    but trailing whitespace means the word is not at the very end.\n    \"\"\"\n    post out == \"Found a match!\" or out == \"Not matched!\"\n    ex text_match_word(\"The quick brown fox\") == \"Found a match!\"\n    ex text_match_word(\"The quick brown fox!\") == \"Found a match!\"\n    ex text_match_word(\"The quick brown fox?\") == \"Found a match!\"\n    ex text_match_word(\"The quick brown fox.\") == \"Found a match!\"\n    ex text_match_word(\"The quick brown fox \") == \"Not matched!\"\n    ex text_match_word(\"The quick brown fox! \") == \"Not matched!\"\n    ex text_match_word(\"   \") == \"Not matched!\"\n    ex text_match_word(\"\") == \"Not matched!\"\n    ex text_match_word(\"!!!\") == \"Not matched!\"\n    cs = text.chars().collect()\n    while cs.len() > 0:\n        c = cs[cs.len() - 1]\n        if c.isalnum():\n            return \"Found a match!\"\n        if c.isspace():\n            return \"Not matched!\"\n        _ = cs.pop()\n    return \"Not matched!\"\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1909,
+    "out": 142,
+    "reasoning": 0
+   },
+   "out_bytes": 524
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp5dz98h6p/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E504 /tmp/tmp5dz98h6p/work/task.yag:10:27 text_match_word: `not s[s.len() - 1]` `str` has no indexing; use `s.chars()` | note: Python slice `s[a:b]` on a `str`: bind `cs = s.chars().collect()` and slice the list `cs[a:b]`\n#3 E504 /tmp/tmp5dz98h6p/work/task.yag:12:19 text_match_word: `or s[s.len() - 1]` `str` has no indexing; use `s.chars()` | note: Python slice `s[a:b]` on a `str`: bind `cs = s.chars().collect()` and slice the list `cs[a:b]`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E504",
+      "E504"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2127,
+    "out": 210,
+    "reasoning": 0
+   },
+   "out_bytes": 720
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp5dz98h6p/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E312 /tmp/tmp5dz98h6p/work/task.yag:11:9 text_match_word: `cs.pop` a result of type `char` is discarded",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E312"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2579,
+    "out": 201,
+    "reasoning": 0
+   },
+   "out_bytes": 704
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.text_match_word#ex4 (proposed) failed: `text_match_word(\"The quick brown fox \") == \"Not matched!\"` does not hold | repro: yan test --only task.text_match_word#ex4\n4 of 5 tests passed",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.text_match_word#ex4"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2887,
+    "out": 203,
+    "reasoning": 0
+   },
+   "out_bytes": 708
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 3,
+   "stop": "the frozen ex line `text_match_word(\"The quick brown fox \") == \"Not matched!\"` contradicts the spec \u2014 the text does end with the word \"fox\" (only trailing whitespace follows), so a word-at-end matcher with optional punctuation must report \"Found a match!\". The implementation cannot satisfy both the spec and that example.",
+   "tools": [],
+   "usage": {
+    "in": 3176,
+    "out": 71,
+    "reasoning": 0
+   },
+   "out_bytes": 330
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3428,
+    "out": 238,
+    "reasoning": 0
+   },
+   "out_bytes": 897
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3742,
+    "out": 310,
+    "reasoning": 0
+   },
+   "out_bytes": 1139
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/337",
+ "tokens": {
+  "body": {
+   "in": 14511,
+   "out": 995,
+   "reasoning": 0,
+   "out_bytes": 3601
+  },
+  "spec": {
+   "in": 5337,
+   "out": 380,
+   "reasoning": 0,
+   "out_bytes": 1421
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E504",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp5dz98h6p/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E504 /tmp/tmp5dz98h6p/work/task.yag:10:27 text_match_word: `not s[s.len() - 1]` `str` has no indexing; use `s.chars()` | note: Python slice `s[a:b]` on a `str`: bind `cs = s.chars().collect()` and slice the list `cs[a:b]`\n#3 E504 /tmp/tmp5dz98h6p/work/task.yag:12:19 text_match_word: `or s[s.len() - 1]` `str` has no index"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E312",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp5dz98h6p/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E312 /tmp/tmp5dz98h6p/work/task.yag:11:9 text_match_word: `cs.pop` a result of type `char` is discarded"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def text_match_word(text: str) -> str:\n    \"\"\"Return a message saying whether text ends with a word, allowing trailing punctuation.\"\"\"\n    post out == \"Found a match!\" or out == \"Not matched!\"\n    ex text_match_word(\"The quick brown fox\") == \"Found a match!\"\n    ex text_match_word(\"The quick brown fox!\") == \"Found a match!\"\n    ex text_match_word(\"The quick brown fox?\") == \"Found a match!\"\n    ex text_match_word(\"The quick brown fox \") == \"Not matched!\"\n    ex text_match_word(\"   \") == \"Not matched!\"\n    s = text.rstrip()\n    while s != \"\" and not s[s.len() - 1].isalnum():\n        s = s[:s.len() - 1]\n    if s == \"\" or s[s.len() - 1].isspace():\n        return \"Not matched!\"\n    return \"Found a match!\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E504 ./task.yag:10:27 text_match_word: `s` `str` has no indexing; use `s.chars()`\nE504 ./task.yag:12:19 text_match_word: `s` `str` has no indexing; use `s.chars()`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

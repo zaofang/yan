@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1624,
+   "out": 107,
+   "reasoning": 0,
+   "out_bytes": 228
+  },
+  "body": {
+   "in": 1788,
+   "out": 263,
+   "reasoning": 0,
+   "out_bytes": 572
+  }
+ },
+ "final": "parity(x: int) -> int = x % 2\n\nparities(xs: List[int]) -> List[int] =\n  post out.len() == xs.len()\n  ex parities([]) == []\n  ex parities([1, 2, 3, 4]) == [1, 0, 1, 0]\n  ex parities([7, 7, 7]) == [1, 1, 1]\n  let ys = par for x in xs\n    parity(x)\n  ys\n\ntest_parities_empty() =\n  assert parities([]) == []\n\ntest_parities_order() =\n  assert parities([1, 2, 3, 4, 5, 6]) == [1, 0, 1, 0, 1, 0]\n\ntest_parities_matches_serial() =\n  let xs = [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]\n  var want: List[int] = []\n  for x in xs\n    want.append(parity(x))\n  assert parities(xs) == want\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1624,
+    "out": 107,
+    "reasoning": 0
+   },
+   "out_bytes": 228,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1788,
+    "out": 263,
+    "reasoning": 0
+   },
+   "out_bytes": 572,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_order",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "parity(x: int) -> int = x % 2\n\nparities(xs: List[int]) -> List[int] =\n  post out.len() == xs.len()\n  ex parities([]) == []\n  ex parities([1, 2, 3, 4]) == [1, 0, 1, 0]\n  ex parities([7, 7, 7]) == [1, 1, 1]\n  let ys = par for x in xs\n    parity(x)\n  ys\n\ntest_parities_empty() =\n  assert parities([]) == []\n\ntest_parities_order() =\n  assert parities([1, 2, 3, 4, 5, 6]) == [1, 0, 1, 0, 1, 0]\n\ntest_parities_matches_serial() =\n  let xs = [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]\n  var want: List[int] = []\n  for x in xs\n    want.append(parity(x))\n  assert parities(xs) == want\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

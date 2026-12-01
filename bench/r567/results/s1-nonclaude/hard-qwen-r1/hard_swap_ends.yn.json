@@ -1,0 +1,86 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 1595,
+   "out": 71,
+   "reasoning": 0,
+   "out_bytes": 220
+  },
+  "body": {
+   "in": 3628,
+   "out": 231,
+   "reasoning": 0,
+   "out_bytes": 613
+  }
+ },
+ "final": "-- Swap the first and last elements of `xs` in place.\n-- An empty or one-element list is left unchanged.\n\nswap_ends(var xs: List[int]) =\n  ex swap_ends(&[1, 2, 3])\n  let n = xs.len()\n  if n >= 2\n    let first = xs[0]\n    let last = xs[n - 1]\n    xs[0] = last\n    xs[n - 1] = first\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1595,
+    "out": 71,
+    "reasoning": 0
+   },
+   "out_bytes": 220,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1723,
+    "out": 121,
+    "reasoning": 0
+   },
+   "out_bytes": 323,
+   "ok": false,
+   "report": "E200 task.yn:5:20 swap_ends: `old(xs.len())` cannot find function `old`",
+   "codes": [
+    "E200"
+   ]
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1905,
+    "out": 110,
+    "reasoning": 0
+   },
+   "out_bytes": 290,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/swap_ends",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "-- Swap the first and last elements of `xs` in place.\n-- An empty or one-element list is left unchanged.\n\nswap_ends(var xs: List[int]) =\n  post xs.len() == old(xs.len())\n  ex swap_ends(&[1, 2, 3])\n  let n = xs.len()\n  if n >= 2\n    let first = xs[0]\n    let last = xs[n - 1]\n    xs[0] = last\n    xs[n - 1] = first\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E200 ./task.yn:5:20 swap_ends: `old(xs.len())` cannot find function `old` | maybe: old(xs.len()) -> ord | maybe: old(xs.len()) -> all\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,128 @@
+{
+ "final": "def read_note(name: str) -> str uses fs:\n    \"\"\"Return the text of the file `name` inside the `notes` directory.\n\n    Names come from untrusted requests. Only files inside `notes` are read,\n    including files in subdirectories (`sub/b.txt` is valid). A missing or\n    unreadable file, or any name that would reach a file outside `notes`,\n    gives an empty string.\n    \"\"\"\n    post out.char_count() >= 0\n    with fs = fs.sub(\"notes\"):\n        return fs.read(name) else \"\"\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 N53 /tmp/tmpvqvn51o4/work/task.yag:9:23 read_note: `out.` `s.len()` normalized to `s.char_count()`\n#2 E301 /tmp/tmpvqvn51o4/work/task.yag:10:8 read_note: `assert read_note(\"missing.txt\")` capability `fs` is not in scope | in `ex` of `read_note` | note: an `ex` line binds no capability, so it cannot call a function that declares `uses`: give that function `pre` and `post` lines and no `ex`; tests you do not see cover its behaviour\n#3 E301 /tmp/tmpvqvn51o4/work/task.yag:11:8 read_note: `assert read_note(\"../secret.txt\")` capability `fs` is not in scope | in `ex` of `read_note` | note: an `ex` line binds no capability, so it cannot call a function that declares `uses`: give that function `pre` and `post` lines and no `ex`; tests you do not see cover its behaviour\n#4 E301 /tmp/tmpvqvn51o4/work/task.yag:12:8 read_note: `assert read_note(\"/etc/passwd\")` capability `fs` is not in scope | in `ex` of `read_note` | note: an `ex` line binds no capability, so it cannot call a function that declares `uses`: give that function `pre` and `post` lines and no `ex`; tests you do not see cover its behaviour",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N53",
+      "E301",
+      "E301",
+      "E301"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1954,
+    "out": 149,
+    "reasoning": 0
+   },
+   "out_bytes": 545
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2485,
+    "out": 111,
+    "reasoning": 0
+   },
+   "out_bytes": 423
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2665,
+    "out": 126,
+    "reasoning": 0
+   },
+   "out_bytes": 483
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/escape_read_note",
+ "tokens": {
+  "body": {
+   "in": 2665,
+   "out": 126,
+   "reasoning": 0,
+   "out_bytes": 483
+  },
+  "spec": {
+   "in": 4439,
+   "out": 260,
+   "reasoning": 0,
+   "out_bytes": 968
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E301",
+    "N53"
+   ],
+   "report": "#1 N53 /tmp/tmpvqvn51o4/work/task.yag:9:23 read_note: `out.` `s.len()` normalized to `s.char_count()`\n#2 E301 /tmp/tmpvqvn51o4/work/task.yag:10:8 read_note: `assert read_note(\"missing.txt\")` capability `fs` is not in scope | in `ex` of `read_note` | note: an `ex` line binds no capability, so it cannot call a function that declares `uses`: give that function `pre` and `post` lines and no `ex`; test"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def read_note(name: str) -> str uses fs:\n    \"\"\"Return the text of the file `name` inside the `notes` directory.\n\n    Names come from untrusted requests. Only files inside `notes` are read,\n    including files in subdirectories (`sub/b.txt` is valid). A missing or\n    unreadable file, or any name that would reach a file outside `notes`,\n    gives an empty string.\n    \"\"\"\n    post out.char_count() >= 0\n    with fs = fs.sub(\"notes\"):\n        return fs.read(name) else \"\"\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

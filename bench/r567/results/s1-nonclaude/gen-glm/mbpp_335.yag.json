@@ -1,0 +1,95 @@
+{
+ "final": "def ap_sum(a: int, n: int, d: int) -> int:\n    \"\"\"Sum of the arithmetic progression a, a+d, ..., a+(n-1)*d with n terms.\"\"\"\n    pre n >= 0\n    post out == a * n + d * (n * (n - 1) // 2)\n    ex ap_sum(1, 3, 2) == 9\n    ex ap_sum(2, 4, 3) == 26\n    ex ap_sum(5, 1, 7) == 5\n    ex ap_sum(0, 0, 3) == 0\n    return a * n + d * (n * (n - 1) // 2)\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1832,
+    "out": 739,
+    "reasoning": 590
+   },
+   "out_bytes": 317
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2048,
+    "out": 535,
+    "reasoning": 367
+   },
+   "out_bytes": 351
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/335",
+ "tokens": {
+  "body": {
+   "in": 2048,
+   "out": 535,
+   "reasoning": 367,
+   "out_bytes": 351
+  },
+  "spec": {
+   "in": 1832,
+   "out": 739,
+   "reasoning": 590,
+   "out_bytes": 317
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ap_sum(a: int, n: int, d: int) -> int:\n    \"\"\"Sum of the arithmetic progression a, a+d, ..., a+(n-1)*d with n terms.\"\"\"\n    pre n >= 0\n    ex ap_sum(1, 3, 2) == 9\n    ex ap_sum(2, 4, 3) == 26\n    ex ap_sum(5, 1, 7) == 5\n    ex ap_sum(0, 0, 3) == 0\n    post out == a * n + d * (n * (n - 1) // 2)\n    return a * n + d * (n * (n - 1) // 2)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 788,
+   "out": 427,
+   "reasoning": 0,
+   "out_bytes": 1166
+  },
+  "body": {
+   "in": 1263,
+   "out": 467,
+   "reasoning": 0,
+   "out_bytes": 1277
+  }
+ },
+ "final": "def even_power_sum(n: int) -> int:\n    \"\"\"Return the sum of the fourth powers of the first n even natural numbers.\n\n    Computes 2**4 + 4**4 + 6**4 + ... + (2*n)**4.\n    For n == 0 the sum is 0; negative n raises ValueError.\n    \"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    return sum((2 * k) ** 4 for k in range(1, n + 1))\n\n\ndef test_zero() -> None:\n    assert even_power_sum(0) == 0\n\n\ndef test_one() -> None:\n    assert even_power_sum(1) == 16\n\n\ndef test_two() -> None:\n    assert even_power_sum(2) == 16 + 256\n\n\ndef test_three() -> None:\n    assert even_power_sum(3) == 16 + 256 + 1296\n\n\ndef test_five() -> None:\n    assert even_power_sum(5) == 16 + 256 + 1296 + 4096 + 10000\n\n\ndef test_matches_direct_sum() -> None:\n    for n in range(1, 30):\n        assert even_power_sum(n) == sum((2 * k) ** 4 for k in range(1, n + 1))\n\n\ndef test_closed_form() -> None:\n    for n in range(0, 20):\n        expected = 8 * n * (n + 1) * (2 * n + 1) * (3 * n * n + 3 * n - 1) // 15\n        assert even_power_sum(n) == expected\n\n\ndef test_large() -> None:\n    assert even_power_sum(100) == sum((2 * k) ** 4 for k in range(1, 101))\n\n\ndef test_negative_raises() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        even_power_sum(-1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 788,
+    "out": 427,
+    "reasoning": 0
+   },
+   "out_bytes": 1166,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1263,
+    "out": 467,
+    "reasoning": 0
+   },
+   "out_bytes": 1277,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/634",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def even_power_sum(n: int) -> int:\n    \"\"\"Return the sum of the fourth powers of the first n even natural numbers.\n\n    Computes 2**4 + 4**4 + 6**4 + ... + (2*n)**4.\n    For n == 0 the sum is 0; negative n raises ValueError.\n    \"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    return sum((2 * k) ** 4 for k in range(1, n + 1))\n\n\ndef test_zero() -> None:\n    assert even_power_sum(0) == 0\n\n\ndef test_one() -> None:\n    assert even_power_sum(1) == 16\n\n\ndef test_two() -> None:\n    assert even_power_sum(2) == 16 + 256\n\n\ndef test_three() -> None:\n    assert even_power_sum(3) == 16 + 256 + 1296\n\n\ndef test_five() -> None:\n    assert even_power_sum(5) == 16 + 256 + 1296 + 4096 + 10000\n\n\ndef test_matches_direct_sum() -> None:\n    for n in range(1, 30):\n        assert even_power_sum(n) == sum((2 * k) ** 4 for k in range(1, n + 1))\n\n\ndef test_closed_form() -> None:\n    for n in range(0, 20):\n        expected = 8 * n * (n + 1) * (2 * n + 1) * (3 * n * n + 3 * n - 1) // 15\n        assert even_power_sum(n) == expected\n\n\ndef test_large() -> None:\n    assert even_power_sum(100) == sum((2 * k) ** 4 for k in range(1, 101))\n\n\ndef test_negative_raises() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        even_power_sum(-1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

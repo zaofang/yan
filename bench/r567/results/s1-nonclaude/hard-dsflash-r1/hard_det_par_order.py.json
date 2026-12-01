@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 791,
+   "out": 296,
+   "reasoning": 0,
+   "out_bytes": 865
+  },
+  "body": {
+   "in": 1127,
+   "out": 322,
+   "reasoning": 0,
+   "out_bytes": 971
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef parity(x: int) -> int:\n    return x % 2\n\n\ndef parities(xs: list[int]) -> list[int]:\n    \"\"\"Return the parity (0 or 1) of each element of xs, in input order.\n\n    Computation is done in parallel via a thread pool, but the result order\n    is independent of the worker count.\n    \"\"\"\n    if not xs:\n        return []\n    with ThreadPoolExecutor() as pool:\n        return list(pool.map(parity, xs))\n\n\ndef test_parities_empty() -> None:\n    assert parities([]) == []\n\n\ndef test_parities_basic() -> None:\n    assert parities([0, 1, 2, 3, 4, 5]) == [0, 1, 0, 1, 0, 1]\n\n\ndef test_parities_negatives() -> None:\n    assert parities([-3, -2, -1, 0]) == [1, 0, 1, 0]\n\n\ndef test_parities_order_preserved() -> None:\n    xs = list(range(100))\n    assert parities(xs) == [x % 2 for x in xs]\n\n\ndef test_parities_matches_parity() -> None:\n    xs = [7, 14, 21, 28, 35]\n    assert parities(xs) == [parity(x) for x in xs]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 791,
+    "out": 296,
+    "reasoning": 0
+   },
+   "out_bytes": 865,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1127,
+    "out": 322,
+    "reasoning": 0
+   },
+   "out_bytes": 971,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_order",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef parity(x: int) -> int:\n    return x % 2\n\n\ndef parities(xs: list[int]) -> list[int]:\n    \"\"\"Return the parity (0 or 1) of each element of xs, in input order.\n\n    Computation is done in parallel via a thread pool, but the result order\n    is independent of the worker count.\n    \"\"\"\n    if not xs:\n        return []\n    with ThreadPoolExecutor() as pool:\n        return list(pool.map(parity, xs))\n\n\ndef test_parities_empty() -> None:\n    assert parities([]) == []\n\n\ndef test_parities_basic() -> None:\n    assert parities([0, 1, 2, 3, 4, 5]) == [0, 1, 0, 1, 0, 1]\n\n\ndef test_parities_negatives() -> None:\n    assert parities([-3, -2, -1, 0]) == [1, 0, 1, 0]\n\n\ndef test_parities_order_preserved() -> None:\n    xs = list(range(100))\n    assert parities(xs) == [x % 2 for x in xs]\n\n\ndef test_parities_matches_parity() -> None:\n    xs = [7, 14, 21, 28, 35]\n    assert parities(xs) == [parity(x) for x in xs]\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

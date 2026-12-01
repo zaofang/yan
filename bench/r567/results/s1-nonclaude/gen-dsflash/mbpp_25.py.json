@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 759,
+   "out": 301,
+   "reasoning": 0,
+   "out_bytes": 915
+  },
+  "body": {
+   "in": 1100,
+   "out": 364,
+   "reasoning": 0,
+   "out_bytes": 1111
+  }
+ },
+ "final": "import pytest\n\n\ndef find_product(arr: list[int], n: int) -> int:\n    \"\"\"Return the product of elements in arr[:n] that occur exactly once.\n\n    Elements appearing more than once are skipped. If no element occurs\n    exactly once, return 1 (the empty product).\n    \"\"\"\n    counts: dict[int, int] = {}\n    for x in arr[:n]:\n        counts[x] = counts.get(x, 0) + 1\n    product = 1\n    for x in arr[:n]:\n        if counts[x] == 1:\n            product *= x\n    return product\n\n\ndef test_find_product_basic() -> None:\n    assert find_product([1, 2, 3, 4, 5], 5) == 120\n\n\ndef test_find_product_with_repeats() -> None:\n    assert find_product([1, 2, 2, 3, 4], 5) == 12\n\n\ndef test_find_product_all_repeated() -> None:\n    assert find_product([2, 2, 3, 3], 4) == 1\n\n\ndef test_find_product_single() -> None:\n    assert find_product([7], 1) == 7\n\n\ndef test_find_product_respects_n() -> None:\n    assert find_product([1, 2, 3, 4], 2) == 2\n\n\ndef test_find_product_empty() -> None:\n    assert find_product([], 0) == 1\n\n\ndef test_find_product_negative() -> None:\n    assert find_product([-1, -2, -2, 3], 4) == -3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 759,
+    "out": 301,
+    "reasoning": 0
+   },
+   "out_bytes": 915,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1100,
+    "out": 364,
+    "reasoning": 0
+   },
+   "out_bytes": 1111,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/25",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef find_product(arr: list[int], n: int) -> int:\n    \"\"\"Return the product of elements in arr[:n] that occur exactly once.\n\n    Elements appearing more than once are skipped. If no element occurs\n    exactly once, return 1 (the empty product).\n    \"\"\"\n    counts: dict[int, int] = {}\n    for x in arr[:n]:\n        counts[x] = counts.get(x, 0) + 1\n    product = 1\n    for x in arr[:n]:\n        if counts[x] == 1:\n            product *= x\n    return product\n\n\ndef test_find_product_basic() -> None:\n    assert find_product([1, 2, 3, 4, 5], 5) == 120\n\n\ndef test_find_product_with_repeats() -> None:\n    assert find_product([1, 2, 2, 3, 4], 5) == 12\n\n\ndef test_find_product_all_repeated() -> None:\n    assert find_product([2, 2, 3, 3], 4) == 1\n\n\ndef test_find_product_single() -> None:\n    assert find_product([7], 1) == 7\n\n\ndef test_find_product_respects_n() -> None:\n    assert find_product([1, 2, 3, 4], 2) == 2\n\n\ndef test_find_product_empty() -> None:\n    assert find_product([], 0) == 1\n\n\ndef test_find_product_negative() -> None:\n    assert find_product([-1, -2, -2, 3], 4) == -3\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

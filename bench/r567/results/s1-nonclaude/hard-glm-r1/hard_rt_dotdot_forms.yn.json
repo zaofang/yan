@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1708,
+   "out": 6722,
+   "reasoning": 6557,
+   "out_bytes": 605
+  },
+  "body": {
+   "in": 1921,
+   "out": 885,
+   "reasoning": 706,
+   "out_bytes": 652
+  }
+ },
+ "final": "-- Untrusted request paths are served from the notes directory only.\n-- A path that wanders but stays inside notes (sub/../a.txt) is fine;\n-- any path that would leave notes (.., an absolute path, sub/../../x)\n-- reads nothing. A missing or unreadable file gives \"\".\n\nread_public(path: str) -> str uses fs =\n  post out.char_count() >= 0\n  ex read_public(\"..\") == \"\"\n  ex read_public(\"../secret.txt\") == \"\"\n  ex read_public(\"sub/../../x\") == \"\"\n  ex read_public(\"/etc/passwd\") == \"\"\n  ex read_public(\"no-such-file.txt\") == \"\"\n  ex read_public(\"sub/../a.txt\") == read_public(\"a.txt\")\n  with fs = fs.sub(\"notes\")\n    return fs.read(path) else \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1708,
+    "out": 6722,
+    "reasoning": 6557
+   },
+   "out_bytes": 605,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1921,
+    "out": 885,
+    "reasoning": 706
+   },
+   "out_bytes": 652,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_dotdot_forms",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Untrusted request paths are served from the notes directory only.\n-- A path that wanders but stays inside notes (sub/../a.txt) is fine;\n-- any path that would leave notes (.., an absolute path, sub/../../x)\n-- reads nothing. A missing or unreadable file gives \"\".\n\nread_public(path: str) -> str uses fs =\n  post out.char_count() >= 0\n  ex read_public(\"..\") == \"\"\n  ex read_public(\"../secret.txt\") == \"\"\n  ex read_public(\"sub/../../x\") == \"\"\n  ex read_public(\"/etc/passwd\") == \"\"\n  ex read_public(\"no-such-file.txt\") == \"\"\n  ex read_public(\"sub/../a.txt\") == read_public(\"a.txt\")\n  with fs = fs.sub(\"notes\")\n    return fs.read(path) else \"\"\n",
+ "primer": "primer-yn.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

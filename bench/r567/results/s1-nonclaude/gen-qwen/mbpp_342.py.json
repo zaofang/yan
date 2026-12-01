@@ -1,0 +1,92 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 798,
+   "out": 374,
+   "reasoning": 0,
+   "out_bytes": 1045
+  },
+  "body": {
+   "in": 7059,
+   "out": 1959,
+   "reasoning": 0,
+   "out_bytes": 6049
+  }
+ },
+ "final": "import heapq\n\n\ndef find_minimum_range(arrays: list[list[int]]) -> tuple[int, int]:\n    \"\"\"Return the smallest inclusive range containing at least one element from each array.\"\"\"\n    if not arrays or any(len(arr) == 0 for arr in arrays):\n        return (0, 0)\n\n    sorted_arrays: list[list[int]] = [sorted(arr) for arr in arrays]\n    heap: list[tuple[int, int, int]] = []\n    current_max: int = -10**18\n\n    for i, arr in enumerate(sorted_arrays):\n        val: int = arr[0]\n        heapq.heappush(heap, (val, i, 0))\n        if val > current_max:\n            current_max = val\n\n    best_start: int = heap[0][0]\n    best_end: int = current_max\n\n    while True:\n        current_min, arr_idx, elem_idx = heapq.heappop(heap)\n        if current_max - current_min < best_end - best_start:\n            best_start, best_end = current_min, current_max\n\n        if elem_idx + 1 == len(sorted_arrays[arr_idx]):\n            break\n\n        next_val: int = sorted_arrays[arr_idx][elem_idx + 1]\n        heapq.heappush(heap, (next_val, arr_idx, elem_idx + 1))\n        if next_val > current_max:\n            current_max = next_val\n\n    return (best_start, best_end)\n\n\ndef test_find_minimum_range_example() -> None:\n    assert find_minimum_range([[4, 10, 15, 24, 26], [0, 9, 12, 20], [5, 18, 22, 30]]) == (20, 24)\n\n\ndef test_find_minimum_range_single_array() -> None:\n    assert find_minimum_range([[1, 2, 3]]) == (1, 1)\n\n\ndef test_find_minimum_range_empty_input() -> None:\n    assert find_minimum_range([]) == (0, 0)\n\n\ndef test_find_minimum_range_empty_array() -> None:\n    assert find_minimum_range([[1, 2], []]) == (0, 0)\n\n\ndef test_find_minimum_range_negative_numbers() -> None:\n    assert find_minimum_range([[-5, -4, -3], [-2, -1, 0], [1, 2, 3]]) == (-3, 1)\n\n\ndef test_find_minimum_range_duplicates() -> None:\n    assert find_minimum_range([[1, 1, 1], [1, 1, 1], [1, 1, 1]]) == (1, 1)\n\n\ndef test_find_minimum_range_unsorted_arrays() -> None:\n    assert find_minimum_range([[10, 4, 15], [0, 12, 9], [22, 5, 18]]) == (0, 5)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 798,
+    "out": 374,
+    "reasoning": 0
+   },
+   "out_bytes": 1045,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1220,
+    "out": 654,
+    "reasoning": 0
+   },
+   "out_bytes": 2015,
+   "ok": false,
+   "report": "test_task.py:9: error: Variable \"list\" is not valid as a type  [valid-type]\ntest_task.py:9: note: See https://mypy.readthedocs.io/en/stable/common_issues.html#variables-vs-type-aliases\ntest_task.py:10: error: Variable \"list\" is not valid as a type  [valid-type]\ntest_task.py:10: note: See https://mypy.readthedocs.io/en/stable/common_issues.html#variables-vs-type-aliases\ntest_task.py:13: error: Need type annotation for \"arr\"  [var-annotated]\ntest_task.py:19: error: Value of type \"list?[tuple[int, int, int]]\" is not indexable  [index]\ntest_task.py:23: error: Need type annotation for \"current_min\"  [var-annotated]\ntest_task.py:23: error: Need type annotation for \"arr_idx\"  [var-annotated]\ntest_task.py:23: error: Need type annotation for \"elem_idx\"  [var-annotated]\ntest_task.py:27: error: Value of type \"list?[list?[int]]\" is not indexable  [index]\ntest_task.py:30: error: Value of type \"list?[list?[int]]\" is not indexable  [index]\nFound 9 errors in 1 file (checked 1 source file)\n\n......F\n=================================== FAILURES ===================================\n___________________ test_find_minimum_range_unsorted_arrays ____________________\n\n    def test_find_minimum_range_unsorted_arrays() -> None:\n>       assert find_minimum_range([[10, 4, 15], [0, 12, 9], [22, 5, 18]]) == (10, 12)\nE       assert (0, 5) == (10, 12)\nE         \nE         At index 0 diff: 0 != 10\nE         Use -v to get more diff\n\ntest_task.py:63: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_find_minimum_range_unsorted_arrays - assert (0, 5) ...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 6 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2420,
+    "out": 652,
+    "reasoning": 0
+   },
+   "out_bytes": 2013,
+   "ok": false,
+   "report": "test_task.py:9: error: Variable \"list\" is not valid as a type  [valid-type]\ntest_task.py:9: note: See https://mypy.readthedocs.io/en/stable/common_issues.html#variables-vs-type-aliases\ntest_task.py:10: error: Variable \"list\" is not valid as a type  [valid-type]\ntest_task.py:10: note: See https://mypy.readthedocs.io/en/stable/common_issues.html#variables-vs-type-aliases\ntest_task.py:13: error: Need type annotation for \"arr\"  [var-annotated]\ntest_task.py:19: error: Value of type \"list?[tuple[int, int, int]]\" is not indexable  [index]\ntest_task.py:23: error: Need type annotation for \"current_min\"  [var-annotated]\ntest_task.py:23: error: Need type annotation for \"arr_idx\"  [var-annotated]\ntest_task.py:23: error: Need type annotation for \"elem_idx\"  [var-annotated]\ntest_task.py:27: error: Value of type \"list?[list?[int]]\" is not indexable  [index]\ntest_task.py:30: error: Value of type \"list?[list?[int]]\" is not indexable  [index]\nFound 9 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 3419,
+    "out": 653,
+    "reasoning": 0
+   },
+   "out_bytes": 2021,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/342",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import heapq\n\n\ndef find_minimum_range(list: list[list[int]]) -> tuple[int, int]:\n    \"\"\"Return the smallest inclusive range containing at least one element from each array.\"\"\"\n    if not list or any(len(arr) == 0 for arr in list):\n        return (0, 0)\n\n    sorted_arrays: list[list[int]] = [sorted(arr) for arr in list]\n    heap: list[tuple[int, int, int]] = []\n    current_max: int = -10**18\n\n    for i, arr in enumerate(sorted_arrays):\n        val: int = arr[0]\n        heapq.heappush(heap, (val, i, 0))\n        if val > current_max:\n            current_max = val\n\n    best_start: int = heap[0][0]\n    best_end: int = current_max\n\n    while True:\n        current_min, arr_idx, elem_idx = heapq.heappop(heap)\n        if current_max - current_min < best_end - best_start:\n            best_start, best_end = current_min, current_max\n\n        if elem_idx + 1 == len(sorted_arrays[arr_idx]):\n            break\n\n        next_val: int = sorted_arrays[arr_idx][elem_idx + 1]\n        heapq.heappush(heap, (next_val, arr_idx, elem_idx + 1))\n        if next_val > current_max:\n            current_max = next_val\n\n    return (best_start, best_end)\n\n\ndef test_find_minimum_range_example() -> None:\n    assert find_minimum_range([[4, 10, 15, 24, 26], [0, 9, 12, 20], [5, 18, 22, 30]]) == (20, 24)\n\n\ndef test_find_minimum_range_single_array() -> None:\n    assert find_minimum_range([[1, 2, 3]]) == (1, 1)\n\n\ndef test_find_minimum_range_empty_input() -> None:\n    assert find_minimum_range([]) == (0, 0)\n\n\ndef test_find_minimum_range_empty_array() -> None:\n    assert find_minimum_range([[1, 2], []]) == (0, 0)\n\n\ndef test_find_minimum_range_negative_numbers() -> None:\n    assert find_minimum_range([[-5, -4, -3], [-2, -1, 0], [1, 2, 3]]) == (-3, 1)\n\n\ndef test_find_minimum_range_duplicates() -> None:\n    assert find_minimum_range([[1, 1, 1], [1, 1, 1], [1, 1, 1]]) == (1, 1)\n\n\ndef test_find_minimum_range_unsorted_arrays() -> None:\n    assert find_minimum_range([[10, 4, 15], [0, 12, 9], [22, 5, 18]]) == (10, 12)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

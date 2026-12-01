@@ -1,0 +1,85 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 3443,
+   "out": 16848,
+   "reasoning": 16473,
+   "out_bytes": 1100
+  },
+  "body": {
+   "in": 2089,
+   "out": 2038,
+   "reasoning": 1817,
+   "out_bytes": 654
+  }
+ },
+ "final": "type Bad = { n: int }\n\ncheck(x: int) -> int fail Bad =\n  if x % 2 == 1\n    fail Bad(n: x)\n  x\n\n-- Check every element in parallel; whichever thread finishes first, the\n-- failure reported is the one from the lowest-index bad element. The\n-- `else err ->` examples read a failing run's payload back as [n], so\n-- they hold only when n is the lowest-index bad element.\nall_even(xs: List[int]) -> List[int] fail Bad =\n  post out == xs\n  ex all_even([]) == []\n  ex all_even([2, 4, 6]) == [2, 4, 6]\n  ex (all_even([4, 3, 5]) else err -> [err.n]) == [3]\n  ex (all_even([5, 3]) else err -> [err.n]) == [5]\n  let ys = par for x in xs\n    check(x)?\n  ys\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1609,
+    "out": 3047,
+    "reasoning": 2879
+   },
+   "out_bytes": 478,
+   "ok": false,
+   "report": "E100 task.yn:14:26 `([4, 3, 5]) fails Bad(n: 3)` unexpected token; expected end of line",
+   "codes": [
+    "E100"
+   ]
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1834,
+    "out": 13801,
+    "reasoning": 13594
+   },
+   "out_bytes": 622,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2089,
+    "out": 2038,
+    "reasoning": 1817
+   },
+   "out_bytes": 654,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_first_failure",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "type Bad = { n: int }\n\ncheck(x: int) -> int fail Bad =\n  if x % 2 == 1\n    fail Bad(n: x)\n  x\n\n-- Check every element in parallel; whichever thread finishes first, the\n-- failure reported is the one from the lowest-index bad element. The\n-- `else err ->` examples read a failing run's payload back as [n], so\n-- they hold only when n is the lowest-index bad element.\nall_even(xs: List[int]) -> List[int] fail Bad =\n  post out == xs\n  ex all_even([]) == []\n  ex all_even([2, 4, 6]) == [2, 4, 6]\n  ex (all_even([4, 3, 5]) else err -> [err.n]) == [3]\n  ex (all_even([5, 3]) else err -> [err.n]) == [5]\n  let ys = par for x in xs\n    check(x)?\n  ys\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 737,
+   "out": 2168,
+   "reasoning": 1946,
+   "out_bytes": 749
+  },
+  "body": {
+   "in": 2505,
+   "out": 1169,
+   "reasoning": 665,
+   "out_bytes": 1704
+  }
+ },
+ "final": "from dataclasses import dataclass\n\nimport pytest\n\n\n@dataclass\nclass NoOdd(Exception):\n    \"\"\"Raised when nums contains no odd number.\"\"\"\n\n    msg: str\n\n\ndef first_odd(nums: list[int]) -> int:\n    \"\"\"Return the first odd number in nums.\n\n    Raises:\n        NoOdd: if nums contains no odd number.\n    \"\"\"\n    for n in nums:\n        if n % 2 != 0:\n            return n\n    raise NoOdd(\"no odd number in list\")\n\n\ndef test_first_odd_basic() -> None:\n    assert first_odd([2, 4, 7, 9]) == 7\n    assert first_odd([10, 3, 8]) == 3\n\n\ndef test_first_odd_leading() -> None:\n    assert first_odd([1, 2, 3]) == 1\n\n\ndef test_first_odd_negative_and_zero() -> None:\n    assert first_odd([0, -2, -5, 3]) == -5\n\n\ndef test_first_odd_absent() -> None:\n    with pytest.raises(NoOdd):\n        first_odd([2, 4, 6])\n    with pytest.raises(NoOdd):\n        first_odd([])\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 737,
+    "out": 2168,
+    "reasoning": 1946
+   },
+   "out_bytes": 749,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 998,
+    "out": 360,
+    "reasoning": 110
+   },
+   "out_bytes": 845,
+   "ok": false,
+   "report": ">           first_odd([2, 4, 6])\n\ntest_task.py:38: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nnums = [2, 4, 6]\n\n    def first_odd(nums: list[int]) -> int:\n        \"\"\"Return the first odd number in nums.\n    \n        Raises:\n            NoOdd: if nums contains no odd number.\n        \"\"\"\n        for n in nums:\n            if n % 2 != 0:\n                return n\n>       raise NoOdd(\"no odd number in list\")\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       TypeError: NoOdd.__init__() takes 1 positional argument but 2 were given\n\ntest_task.py:20: TypeError\n=========================== short test summary info ============================\nFAILED test_task.py::test_first_odd_absent - TypeError: NoOdd.__init__() take...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 3 passed in 0.01s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1507,
+    "out": 809,
+    "reasoning": 555
+   },
+   "out_bytes": 859,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/807",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "from dataclasses import dataclass\n\nimport pytest\n\n\n@dataclass\nclass NoOdd(Exception):\n    \"\"\"Raised when nums contains no odd number.\"\"\"\n\n\ndef first_odd(nums: list[int]) -> int:\n    \"\"\"Return the first odd number in nums.\n\n    Raises:\n        NoOdd: if nums contains no odd number.\n    \"\"\"\n    for n in nums:\n        if n % 2 != 0:\n            return n\n    raise NoOdd(\"no odd number in list\")\n\n\ndef test_first_odd_basic() -> None:\n    assert first_odd([2, 4, 7, 9]) == 7\n    assert first_odd([10, 3, 8]) == 3\n\n\ndef test_first_odd_leading() -> None:\n    assert first_odd([1, 2, 3]) == 1\n\n\ndef test_first_odd_negative_and_zero() -> None:\n    assert first_odd([0, -2, -5, 3]) == -5\n\n\ndef test_first_odd_absent() -> None:\n    with pytest.raises(NoOdd):\n        first_odd([2, 4, 6])\n    with pytest.raises(NoOdd):\n        first_odd([])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

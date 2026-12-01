@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 752,
+   "out": 357,
+   "reasoning": 0,
+   "out_bytes": 1002
+  },
+  "body": {
+   "in": 2871,
+   "out": 838,
+   "reasoning": 0,
+   "out_bytes": 2390
+  }
+ },
+ "final": "import math\n\nimport pytest\n\n\ndef round_up(a: float, digits: int) -> float:\n    \"\"\"Round a up (toward positive infinity) to the given number of decimal digits.\"\"\"\n    factor = 10.0 ** digits\n    scaled = a * factor\n    # Snap values that are within floating-point noise of an integer so that\n    # e.g. 0.1 + 0.2 (0.30000000000000004) * 10 does not ceil to 4.\n    nearest = round(scaled)\n    if abs(scaled - nearest) < 1e-9:\n        scaled = float(nearest)\n    return math.ceil(scaled) / factor\n\n\ndef test_round_up_basic() -> None:\n    assert round_up(1.234, 2) == 1.24\n\n\ndef test_round_up_exact() -> None:\n    assert round_up(1.2, 1) == 1.2\n\n\ndef test_round_up_negative() -> None:\n    assert round_up(-1.234, 2) == -1.23\n\n\ndef test_round_up_zero_digits() -> None:\n    assert round_up(1.01, 0) == 2.0\n\n\ndef test_round_up_integer_input() -> None:\n    assert round_up(5.0, 3) == 5.0\n\n\ndef test_round_up_negative_digits() -> None:\n    assert round_up(1234.0, -2) == 1300.0\n\n\ndef test_round_up_already_rounded() -> None:\n    assert round_up(2.5, 1) == 2.5\n\n\ndef test_round_up_small_fraction() -> None:\n    assert round_up(0.001, 2) == 0.01\n\n\ndef test_round_up_negative_zero_digits() -> None:\n    assert round_up(-1.01, 0) == -1.0\n\n\ndef test_round_up_float_precision() -> None:\n    assert round_up(0.1 + 0.2, 1) == 0.3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 752,
+    "out": 357,
+    "reasoning": 0
+   },
+   "out_bytes": 1002,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1149,
+    "out": 376,
+    "reasoning": 0
+   },
+   "out_bytes": 1064,
+   "ok": false,
+   "report": ".........F\n=================================== FAILURES ===================================\n________________________ test_round_up_float_precision _________________________\n\n    def test_round_up_float_precision() -> None:\n>       assert round_up(0.1 + 0.2, 1) == 0.3\nE       assert 0.4 == 0.3\nE        +  where 0.4 = round_up((0.1 + 0.2), 1)\n\ntest_task.py:49: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_round_up_float_precision - assert 0.4 == 0.3\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 9 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1722,
+    "out": 462,
+    "reasoning": 0
+   },
+   "out_bytes": 1326,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/830",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\nimport pytest\n\n\ndef round_up(a: float, digits: int) -> float:\n    \"\"\"Round a up (toward positive infinity) to the given number of decimal digits.\"\"\"\n    factor = 10.0 ** digits\n    return math.ceil(a * factor) / factor\n\n\ndef test_round_up_basic() -> None:\n    assert round_up(1.234, 2) == 1.24\n\n\ndef test_round_up_exact() -> None:\n    assert round_up(1.2, 1) == 1.2\n\n\ndef test_round_up_negative() -> None:\n    assert round_up(-1.234, 2) == -1.23\n\n\ndef test_round_up_zero_digits() -> None:\n    assert round_up(1.01, 0) == 2.0\n\n\ndef test_round_up_integer_input() -> None:\n    assert round_up(5.0, 3) == 5.0\n\n\ndef test_round_up_negative_digits() -> None:\n    assert round_up(1234.0, -2) == 1300.0\n\n\ndef test_round_up_already_rounded() -> None:\n    assert round_up(2.5, 1) == 2.5\n\n\ndef test_round_up_small_fraction() -> None:\n    assert round_up(0.001, 2) == 0.01\n\n\ndef test_round_up_negative_zero_digits() -> None:\n    assert round_up(-1.01, 0) == -1.0\n\n\ndef test_round_up_float_precision() -> None:\n    assert round_up(0.1 + 0.2, 1) == 0.3\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

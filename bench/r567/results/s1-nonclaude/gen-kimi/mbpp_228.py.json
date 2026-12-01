@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 772,
+   "out": 237,
+   "reasoning": 0,
+   "out_bytes": 700
+  },
+  "body": {
+   "in": 1067,
+   "out": 268,
+   "reasoning": 0,
+   "out_bytes": 764
+  }
+ },
+ "final": "def all_bits_set_in_the_given_range(n: int, l: int, r: int) -> bool:\n    \"\"\"Check whether all bits in the range [l, r] are unset in n.\"\"\"\n    mask = ((1 << (r - l + 1)) - 1) << (l - 1)\n    return n & mask == 0\n\n\ndef test_all_bits_set_in_the_given_range() -> None:\n    assert all_bits_set_in_the_given_range(0, 1, 3) is True\n    assert all_bits_set_in_the_given_range(8, 1, 3) is True\n    assert all_bits_set_in_the_given_range(10, 1, 3) is False\n    assert all_bits_set_in_the_given_range(7, 1, 3) is False\n    assert all_bits_set_in_the_given_range(5, 2, 2) is True\n    assert all_bits_set_in_the_given_range(6, 2, 2) is False\n    assert all_bits_set_in_the_given_range(15, 5, 7) is True\n    assert all_bits_set_in_the_given_range(16, 5, 5) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 772,
+    "out": 237,
+    "reasoning": 0
+   },
+   "out_bytes": 700,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1067,
+    "out": 268,
+    "reasoning": 0
+   },
+   "out_bytes": 764,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/228",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def all_bits_set_in_the_given_range(n: int, l: int, r: int) -> bool:\n    \"\"\"Check whether all bits in the range [l, r] are unset in n.\"\"\"\n    mask = ((1 << (r - l + 1)) - 1) << (l - 1)\n    return n & mask == 0\n\n\ndef test_all_bits_set_in_the_given_range() -> None:\n    assert all_bits_set_in_the_given_range(0, 1, 3) is True\n    assert all_bits_set_in_the_given_range(8, 1, 3) is True\n    assert all_bits_set_in_the_given_range(10, 1, 3) is False\n    assert all_bits_set_in_the_given_range(7, 1, 3) is False\n    assert all_bits_set_in_the_given_range(5, 2, 2) is True\n    assert all_bits_set_in_the_given_range(6, 2, 2) is False\n    assert all_bits_set_in_the_given_range(15, 5, 7) is True\n    assert all_bits_set_in_the_given_range(16, 5, 5) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

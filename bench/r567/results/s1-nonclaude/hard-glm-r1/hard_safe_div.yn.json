@@ -1,0 +1,85 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 3317,
+   "out": 19325,
+   "reasoning": 19109,
+   "out_bytes": 500
+  },
+  "body": {
+   "in": 1897,
+   "out": 1185,
+   "reasoning": 1057,
+   "out_bytes": 285
+  }
+ },
+ "final": "type DivZero = { a: int }\n\nsafe_div(a: int, b: int) -> int fail DivZero =\n  post b != 0\n  ex safe_div(7, 2) == 3\n  ex safe_div(-7, 2) == -4\n  ex (safe_div(9, 0) else err -> err.a) == 9\n  ex (safe_div(-9, 0) else err -> err.a) == -9\n  if b == 0\n    fail DivZero(a: a)\n  a // b\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1579,
+    "out": 6781,
+    "reasoning": 6676
+   },
+   "out_bytes": 245,
+   "ok": false,
+   "report": "E100 task.yn:7:21 `(9, 0) fails DivZero(a: 9)` unexpected token; expected end of line",
+   "codes": [
+    "E100"
+   ]
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1738,
+    "out": 12544,
+    "reasoning": 12433
+   },
+   "out_bytes": 255,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1897,
+    "out": 1185,
+    "reasoning": 1057
+   },
+   "out_bytes": 285,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_div",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "type DivZero = { a: int }\n\nsafe_div(a: int, b: int) -> int fail DivZero =\n  post b != 0\n  ex safe_div(7, 2) == 3\n  ex safe_div(-7, 2) == -4\n  ex (safe_div(9, 0) else err -> err.a) == 9\n  ex (safe_div(-9, 0) else err -> err.a) == -9\n  if b == 0\n    fail DivZero(a: a)\n  a // b\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

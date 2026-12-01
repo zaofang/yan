@@ -1,0 +1,95 @@
+{
+ "final": "def config_value(text: str, key: str) -> str:\n    \"\"\"Value for key in a name=value per-line config text.\n\n    Each non-blank line is \"name=value\": whitespace around the name and the\n    value is trimmed, and lines without \"=\" are ignored. The first line whose\n    name equals key wins. Returns \"\" when key does not occur.\n    \"\"\"\n    pre key != \"\"\n    ex config_value(\"host=localhost\\nport=8080\", \"port\") == \"8080\"\n    ex config_value(\"host=localhost\", \"user\") == \"\"\n    ex config_value(\"  host = localhost \\n\\n\", \"host\") == \"localhost\"\n    ex config_value(\"a=1\\na=2\", \"a\") == \"1\"\n    ex config_value(\"oops\\nb=2\", \"b\") == \"2\"\n    for raw in text.splitlines():\n        name, sep, value = raw.partition(\"=\")\n        if sep == \"\":\n            continue\n        if name.strip() == key:\n            return value.strip()\n    return \"\"\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1862,
+    "out": 1657,
+    "reasoning": 1470
+   },
+   "out_bytes": 644
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2116,
+    "out": 1402,
+    "reasoning": 1174
+   },
+   "out_bytes": 838
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/safe_parse_config",
+ "tokens": {
+  "body": {
+   "in": 2116,
+   "out": 1402,
+   "reasoning": 1174,
+   "out_bytes": 838
+  },
+  "spec": {
+   "in": 1862,
+   "out": 1657,
+   "reasoning": 1470,
+   "out_bytes": 644
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def config_value(text: str, key: str) -> str:\n    \"\"\"Value for key in a name=value per-line config text.\n\n    Each non-blank line is \"name=value\": whitespace around the name and the\n    value is trimmed, and lines without \"=\" are ignored. The first line whose\n    name equals key wins. Returns \"\" when key does not occur.\n    \"\"\"\n    pre key != \"\"\n    ex config_value(\"host=localhost\\nport=8080\", \"port\") == \"8080\"\n    ex config_value(\"host=localhost\", \"user\") == \"\"\n    ex config_value(\"  host = localhost \\n\\n\", \"host\") == \"localhost\"\n    ex config_value(\"a=1\\na=2\", \"a\") == \"1\"\n    ex config_value(\"oops\\nb=2\", \"b\") == \"2\"\n    for raw in text.splitlines():\n        name, sep, value = raw.partition(\"=\")\n        if sep == \"\":\n            continue\n        if name.strip() == key:\n            return value.strip()\n    return \"\"\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 738,
+   "out": 4864,
+   "reasoning": 4441,
+   "out_bytes": 1256
+  },
+  "body": {
+   "in": 1200,
+   "out": 587,
+   "reasoning": 143,
+   "out_bytes": 1330
+  }
+ },
+ "final": "def find_fixed_point(arr: list[int], n: int) -> int:\n    \"\"\"Return the smallest fixed point among the first n entries of arr.\n\n    A fixed point is an index i with 0 <= i < n and arr[i] == i (at such a\n    position the value and the index coincide). Entries at index n or later\n    are ignored. Returns -1 when no fixed point exists.\n\n    Precondition: 0 <= n <= len(arr).\n    \"\"\"\n    for i in range(n):\n        if arr[i] == i:\n            return i\n    return -1\n\n\ndef test_fixed_point_present() -> None:\n    assert find_fixed_point([-10, -5, 0, 3, 7], 5) == 3\n\n\ndef test_fixed_point_at_index_zero() -> None:\n    assert find_fixed_point([0, 2, 5, 8, 17], 5) == 0\n\n\ndef test_fixed_point_at_last_index() -> None:\n    assert find_fixed_point([-3, 8, 2], 3) == 2\n\n\ndef test_fixed_point_absent() -> None:\n    assert find_fixed_point([-10, -5, 3, 4, 7, 9], 6) == -1\n\n\ndef test_fixed_point_smallest_wins() -> None:\n    assert find_fixed_point([-1, 1, 2, 9], 4) == 1\n\n\ndef test_fixed_point_ignores_entries_beyond_n() -> None:\n    # arr[4] == 4 lies beyond n, so it must be ignored.\n    assert find_fixed_point([7, 8, 9, 0, 4], 3) == -1\n    assert find_fixed_point([7, 1, 9, 0, 4], 3) == 1\n\n\ndef test_fixed_point_empty_prefix() -> None:\n    assert find_fixed_point([], 0) == -1\n    assert find_fixed_point([4, 4, 4], 0) == -1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 738,
+    "out": 4864,
+    "reasoning": 4441
+   },
+   "out_bytes": 1256,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1200,
+    "out": 587,
+    "reasoning": 143
+   },
+   "out_bytes": 1330,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/908",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_fixed_point(arr: list[int], n: int) -> int:\n    \"\"\"Return the smallest fixed point among the first n entries of arr.\n\n    A fixed point is an index i with 0 <= i < n and arr[i] == i (at such a\n    position the value and the index coincide). Entries at index n or later\n    are ignored. Returns -1 when no fixed point exists.\n\n    Precondition: 0 <= n <= len(arr).\n    \"\"\"\n    for i in range(n):\n        if arr[i] == i:\n            return i\n    return -1\n\n\ndef test_fixed_point_present() -> None:\n    assert find_fixed_point([-10, -5, 0, 3, 7], 5) == 3\n\n\ndef test_fixed_point_at_index_zero() -> None:\n    assert find_fixed_point([0, 2, 5, 8, 17], 5) == 0\n\n\ndef test_fixed_point_at_last_index() -> None:\n    assert find_fixed_point([-3, 8, 2], 3) == 2\n\n\ndef test_fixed_point_absent() -> None:\n    assert find_fixed_point([-10, -5, 3, 4, 7, 9], 6) == -1\n\n\ndef test_fixed_point_smallest_wins() -> None:\n    assert find_fixed_point([-1, 1, 2, 9], 4) == 1\n\n\ndef test_fixed_point_ignores_entries_beyond_n() -> None:\n    # arr[4] == 4 lies beyond n, so it must be ignored.\n    assert find_fixed_point([7, 8, 9, 0, 4], 3) == -1\n    assert find_fixed_point([7, 1, 9, 0, 4], 3) == 1\n\n\ndef test_fixed_point_empty_prefix() -> None:\n    assert find_fixed_point([], 0) == -1\n    assert find_fixed_point([4, 4, 4], 0) == -1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

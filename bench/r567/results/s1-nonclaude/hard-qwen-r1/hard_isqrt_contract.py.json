@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 807,
+   "out": 265,
+   "reasoning": 0,
+   "out_bytes": 607
+  },
+  "body": {
+   "in": 1120,
+   "out": 394,
+   "reasoning": 0,
+   "out_bytes": 977
+  }
+ },
+ "final": "def isqrt(n: int) -> int:\n    \"\"\"Return the largest integer r such that r*r <= n.\n\n    Precondition: n >= 0.\n    Postcondition: r >= 0, r*r <= n, and (r+1)*(r+1) > n.\n    \"\"\"\n    assert n >= 0, \"precondition: n must be non-negative\"\n    if n == 0:\n        r = 0\n    else:\n        r = 1 << ((n.bit_length() + 1) // 2)\n        while True:\n            nxt = (r + n // r) // 2\n            if nxt >= r:\n                break\n            r = nxt\n    assert r >= 0 and r * r <= n < (r + 1) * (r + 1), \"postcondition: r is the integer square root\"\n    return r\n\n\ndef test_isqrt() -> None:\n    assert isqrt(0) == 0\n    assert isqrt(1) == 1\n    assert isqrt(2) == 1\n    assert isqrt(3) == 1\n    assert isqrt(4) == 2\n    assert isqrt(8) == 2\n    assert isqrt(9) == 3\n    assert isqrt(10) == 3\n    assert isqrt(15) == 3\n    assert isqrt(16) == 4\n    assert isqrt(99) == 9\n    assert isqrt(100) == 10\n    assert isqrt(10**12) == 10**6\n    assert isqrt(10**12 - 1) == 10**6 - 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 807,
+    "out": 265,
+    "reasoning": 0
+   },
+   "out_bytes": 607,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1120,
+    "out": 394,
+    "reasoning": 0
+   },
+   "out_bytes": 977,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "def isqrt(n: int) -> int:\n    \"\"\"Return the largest integer r such that r*r <= n.\n\n    Precondition: n >= 0.\n    Postcondition: r >= 0, r*r <= n, and (r+1)*(r+1) > n.\n    \"\"\"\n    assert n >= 0, \"precondition: n must be non-negative\"\n    if n == 0:\n        r = 0\n    else:\n        r = 1 << ((n.bit_length() + 1) // 2)\n        while True:\n            nxt = (r + n // r) // 2\n            if nxt >= r:\n                break\n            r = nxt\n    assert r >= 0 and r * r <= n < (r + 1) * (r + 1), \"postcondition: r is the integer square root\"\n    return r\n\n\ndef test_isqrt() -> None:\n    assert isqrt(0) == 0\n    assert isqrt(1) == 1\n    assert isqrt(2) == 1\n    assert isqrt(3) == 1\n    assert isqrt(4) == 2\n    assert isqrt(8) == 2\n    assert isqrt(9) == 3\n    assert isqrt(10) == 3\n    assert isqrt(15) == 3\n    assert isqrt(16) == 4\n    assert isqrt(99) == 9\n    assert isqrt(100) == 10\n    assert isqrt(10**12) == 10**6\n    assert isqrt(10**12 - 1) == 10**6 - 1\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

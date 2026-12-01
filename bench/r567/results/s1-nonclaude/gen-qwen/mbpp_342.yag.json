@@ -1,0 +1,99 @@
+{
+ "final": "def find_minimum_range(list: list[list[int]]) -> tuple[int, int]:\n    \"\"\"Smallest inclusive range (low, high) containing at least one element from every inner list.\n\n    Ties are broken by the smaller low bound.\n    \"\"\"\n    pre list.len() > 0\n    pre all([row.len() > 0 for row in list])\n    post out[0] <= out[1]\n    post all([any([out[0] <= x and x <= out[1] for x in row]) for row in list])\n    ex find_minimum_range([[4, 10, 15, 24, 26], [0, 9, 12, 20], [5, 18, 22, 30]]) == (20, 24)\n    ex find_minimum_range([[1, 2, 3], [1, 2, 3], [1, 2, 3]]) == (1, 1)\n    ex find_minimum_range([[10, 10], [11, 11]]) == (10, 11)\n    ex find_minimum_range([[1], [2], [3]]) == (1, 3)\n    ex find_minimum_range([[-5, -1], [-4, 0], [-3, 2]]) == (-5, -3)\n    ex find_minimum_range([[7]]) == (7, 7)\n    rows = [sorted(row) for row in list]\n    k = rows.len()\n    pos: list[int] = [0 for _ in rows]\n    cur: list[int] = [row[0] for row in rows]\n    best_low = min(cur)\n    best_high = max(cur)\n    while True:\n        low = cur[0]\n        low_i = 0\n        high = cur[0]\n        for i in range(1, k):\n            v = cur[i]\n            if v < low:\n                low = v\n                low_i = i\n            if v > high:\n                high = v\n        if high - low < best_high - best_low or (\n            high - low == best_high - best_low and low < best_low\n        ):\n            best_low = low\n            best_high = high\n        row = rows[low_i]\n        p = pos[low_i] + 1\n        if p >= row.len():\n            break\n        pos[low_i] = p\n        cur[low_i] = row[p]\n    return (best_low, best_high)\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18",
+      "N18",
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1919,
+    "out": 331,
+    "reasoning": 0
+   },
+   "out_bytes": 795
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2326,
+    "out": 576,
+    "reasoning": 0
+   },
+   "out_bytes": 1578
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/342",
+ "tokens": {
+  "body": {
+   "in": 2326,
+   "out": 576,
+   "reasoning": 0,
+   "out_bytes": 1578
+  },
+  "spec": {
+   "in": 1919,
+   "out": 331,
+   "reasoning": 0,
+   "out_bytes": 795
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_minimum_range(list: list[list[int]]) -> tuple[int, int]:\n    \"\"\"Smallest inclusive range (low, high) containing at least one element from every inner list.\n\n    Ties are broken by the smaller low bound.\n    \"\"\"\n    pre list.len() > 0\n    pre all(row.len() > 0 for row in list)\n    post out[0] <= out[1]\n    post all(any(out[0] <= x and x <= out[1] for x in row) for row in list)\n    ex find_minimum_range([[4, 10, 15, 24, 26], [0, 9, 12, 20], [5, 18, 22, 30]]) == (20, 24)\n    ex find_minimum_range([[1, 2, 3], [1, 2, 3], [1, 2, 3]]) == (1, 1)\n    ex find_minimum_range([[10, 10], [11, 11]]) == (10, 11)\n    ex find_minimum_range([[1], [2], [3]]) == (1, 3)\n    ex find_minimum_range([[-5, -1], [-4, 0], [-3, 2]]) == (-5, -3)\n    ex find_minimum_range([[7]]) == (7, 7)\n    rows = [sorted(row) for row in list]\n    k = rows.len()\n    pos: list[int] = [0 for _ in rows]\n    cur: list[int] = [row[0] for row in rows]\n    best_low = min(cur)\n    best_high = max(cur)\n    while True:\n        low = cur[0]\n        low_i = 0\n        high = cur[0]\n        for i in range(1, k):\n            v = cur[i]\n            if v < low:\n                low = v\n                low_i = i\n            if v > high:\n                high = v\n        if high - low < best_high - best_low or (high - low == best_high - best_low and low < best_low):\n            best_low = low\n            best_high = high\n        row = rows[low_i]\n        p = pos[low_i] + 1\n        if p >= row.len():\n            break\n        pos[low_i] = p\n        cur[low_i] = row[p]\n    return (best_low, best_high)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

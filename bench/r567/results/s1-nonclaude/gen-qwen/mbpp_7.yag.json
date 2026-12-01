@@ -1,0 +1,157 @@
+{
+ "final": "def find_char_long(text: str) -> list[str]:\n    \"\"\"All words of at least 4 characters in text, in order of appearance.\"\"\"\n    ex find_char_long(\n        \"Please move back to come to front\",\n    ) == [\"Please\", \"move\", \"back\", \"come\", \"front\"]\n    ex find_char_long(\"a bc def ghij\") == [\"ghij\"]\n    ex find_char_long(\"\") == []\n    return [m.group(0) else \"\" for m in re.finditer(r\"\\b\\w{4,}\\b\", text)]\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1915,
+    "out": 99,
+    "reasoning": 0
+   },
+   "out_bytes": 329
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp2mxp5wpe/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmp2mxp5wpe/work/task.yag:8:12 find_char_long: `re.` expected `list[str]`, found `list[Match]`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2090,
+    "out": 114,
+    "reasoning": 0
+   },
+   "out_bytes": 364
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp2mxp5wpe/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmp2mxp5wpe/work/task.yag:8:12 find_char_long: `[m.group(0) for m in re.finditer(r\"\\b\\w{4,}\\b\", text)]` expected `list[str]`, found `list[str | None]`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2312,
+    "out": 124,
+    "reasoning": 0
+   },
+   "out_bytes": 387
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2568,
+    "out": 126,
+    "reasoning": 0
+   },
+   "out_bytes": 395
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/7",
+ "tokens": {
+  "body": {
+   "in": 6970,
+   "out": 364,
+   "reasoning": 0,
+   "out_bytes": 1146
+  },
+  "spec": {
+   "in": 1915,
+   "out": 99,
+   "reasoning": 0,
+   "out_bytes": 329
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp2mxp5wpe/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmp2mxp5wpe/work/task.yag:8:12 find_char_long: `re.` expected `list[str]`, found `list[Match]`"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp2mxp5wpe/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmp2mxp5wpe/work/task.yag:8:12 find_char_long: `[m.group(0) for m in re.finditer(r\"\\b\\w{4,}\\b\", text)]` expected `list[str]`, found `list[str | None]`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_char_long(text: str) -> list[str]:\n    \"\"\"All words of at least 4 characters in text, in order of appearance.\"\"\"\n    ex find_char_long(\"Please move back to come to front\") == [\"Please\", \"move\", \"back\", \"come\", \"front\"]\n    ex find_char_long(\"a bc def ghij\") == [\"ghij\"]\n    ex find_char_long(\"\") == []\n    return re.findall(r\"\\b\\w{4,}\\b\", text)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:6:12 find_char_long: `re` expected `list[str]`, found `list[Match]`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

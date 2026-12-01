@@ -1,0 +1,127 @@
+{
+ "final": "def is_subset_sum(set: list[int], n: int, sum: int) -> bool:\n    \"\"\"True when some subset of the first n elements of set sums to sum.\n\n    The empty subset counts, so a sum of 0 is always reachable.\n    \"\"\"\n    pre n >= 0\n    pre n <= set.len()\n    ex is_subset_sum([3, 34, 4, 12, 5, 2], 6, 9) == True\n    ex is_subset_sum([3, 34, 4, 12, 5, 2], 6, 30) == False\n    ex is_subset_sum([1, 2, 3], 0, 0) == True\n    ex is_subset_sum([1, 2, 3], 0, 1) == False\n    ex is_subset_sum([2, 4], 1, 2) == True\n    reachable: dict[int, bool] = {0: True}\n    for i in range(n):\n        v = set[i]\n        for s in list(reachable.keys()):\n            reachable[s + v] = True\n    return sum in reachable\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1922,
+    "out": 218,
+    "reasoning": 0
+   },
+   "out_bytes": 515
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpnar34cxf/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E017 /tmp/tmpnar34cxf/work/task.yag:13:27 is_subset_sum: `{0}` set literals: not supported by this toolchain yet",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E017"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2216,
+    "out": 264,
+    "reasoning": 0
+   },
+   "out_bytes": 674
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2584,
+    "out": 270,
+    "reasoning": 0
+   },
+   "out_bytes": 697
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/481",
+ "tokens": {
+  "body": {
+   "in": 4800,
+   "out": 534,
+   "reasoning": 0,
+   "out_bytes": 1371
+  },
+  "spec": {
+   "in": 1922,
+   "out": 218,
+   "reasoning": 0,
+   "out_bytes": 515
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E017",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpnar34cxf/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E017 /tmp/tmpnar34cxf/work/task.yag:13:27 is_subset_sum: `{0}` set literals: not supported by this toolchain yet"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_subset_sum(set: list[int], n: int, sum: int) -> bool:\n    \"\"\"True when some subset of the first n elements of set sums to sum.\n\n    The empty subset counts, so a sum of 0 is always reachable.\n    \"\"\"\n    pre n >= 0\n    pre n <= set.len()\n    ex is_subset_sum([3, 34, 4, 12, 5, 2], 6, 9) == True\n    ex is_subset_sum([3, 34, 4, 12, 5, 2], 6, 30) == False\n    ex is_subset_sum([1, 2, 3], 0, 0) == True\n    ex is_subset_sum([1, 2, 3], 0, 1) == False\n    ex is_subset_sum([2, 4], 1, 2) == True\n    reachable: set[int] = {0}\n    for i in range(n):\n        v = set[i]\n        for s in list(reachable):\n            reachable.add(s + v)\n    return sum in reachable\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E017 ./task.yag:13:27 is_subset_sum: `{` set literals: not supported by this toolchain yet\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 734,
+   "out": 1588,
+   "reasoning": 1305,
+   "out_bytes": 1250
+  },
+  "body": {
+   "in": 1056,
+   "out": 818,
+   "reasoning": 513,
+   "out_bytes": 1362
+  }
+ },
+ "final": "from collections import Counter\n\n\ndef remove_duplicate(string: str) -> str:\n    \"\"\"Remove duplicate words from string.\n\n    Keeps the first occurrence of each word (case-sensitive) and\n    preserves the original order of first appearances. Words are\n    considered whitespace-separated tokens; the result is a single\n    space-joined string.\n    \"\"\"\n    counts: Counter[str] = Counter(string.split())\n    return \" \".join(counts.keys())\n\n\ndef test_remove_duplicate_mixed_words() -> None:\n    assert (\n        remove_duplicate(\"Python is great and Java is also great\")\n        == \"Python is great and Java also\"\n    )\n\n\ndef test_remove_duplicate_all_unique() -> None:\n    assert remove_duplicate(\"a b c d\") == \"a b c d\"\n\n\ndef test_remove_duplicate_repeated_word() -> None:\n    assert remove_duplicate(\"hi hi hi\") == \"hi\"\n\n\ndef test_remove_duplicate_preserves_first_occurrence_order() -> None:\n    assert remove_duplicate(\"b a b c a\") == \"b a c\"\n\n\ndef test_remove_duplicate_case_sensitive() -> None:\n    assert remove_duplicate(\"The the The\") == \"The the\"\n\n\ndef test_remove_duplicate_collapses_whitespace() -> None:\n    assert remove_duplicate(\"a  a   b\") == \"a b\"\n\n\ndef test_remove_duplicate_single_word() -> None:\n    assert remove_duplicate(\"word\") == \"word\"\n\n\ndef test_remove_duplicate_empty_string() -> None:\n    assert remove_duplicate(\"\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 734,
+    "out": 1588,
+    "reasoning": 1305
+   },
+   "out_bytes": 1250,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1056,
+    "out": 818,
+    "reasoning": 513
+   },
+   "out_bytes": 1362,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/674",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "from collections import Counter\n\n\ndef remove_duplicate(string: str) -> str:\n    \"\"\"Remove duplicate words from string.\n\n    Keeps the first occurrence of each word (case-sensitive) and\n    preserves the original order of first appearances. Words are\n    considered whitespace-separated tokens; the result is a single\n    space-joined string.\n    \"\"\"\n    counts: Counter[str] = Counter(string.split())\n    return \" \".join(counts.keys())\n\n\ndef test_remove_duplicate_mixed_words() -> None:\n    assert (\n        remove_duplicate(\"Python is great and Java is also great\")\n        == \"Python is great and Java also\"\n    )\n\n\ndef test_remove_duplicate_all_unique() -> None:\n    assert remove_duplicate(\"a b c d\") == \"a b c d\"\n\n\ndef test_remove_duplicate_repeated_word() -> None:\n    assert remove_duplicate(\"hi hi hi\") == \"hi\"\n\n\ndef test_remove_duplicate_preserves_first_occurrence_order() -> None:\n    assert remove_duplicate(\"b a b c a\") == \"b a c\"\n\n\ndef test_remove_duplicate_case_sensitive() -> None:\n    assert remove_duplicate(\"The the The\") == \"The the\"\n\n\ndef test_remove_duplicate_collapses_whitespace() -> None:\n    assert remove_duplicate(\"a  a   b\") == \"a b\"\n\n\ndef test_remove_duplicate_single_word() -> None:\n    assert remove_duplicate(\"word\") == \"word\"\n\n\ndef test_remove_duplicate_empty_string() -> None:\n    assert remove_duplicate(\"\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,130 @@
+{
+ "final": "def check_greater(test_tup1: tuple[int, int, int], test_tup2: tuple[int, int, int]) -> bool:\n    \"\"\"True when every element of test_tup2 is greater than the element of test_tup1 at the same index.\"\"\"\n    post out == (\n        test_tup2[0] > test_tup1[0] and test_tup2[1] > test_tup1[1] and test_tup2[2] > test_tup1[2]\n    )\n    ex check_greater((1, 2, 3), (4, 5, 6)) == True\n    ex check_greater((1, 2, 3), (2, 3, 4)) == True\n    ex check_greater((1, 2, 3), (4, 2, 6)) == False\n    ex check_greater((0, 0, 0), (0, 1, 2)) == False\n    ex check_greater((-3, -2, -1), (-2, -1, 0)) == True\n    if test_tup2[0] <= test_tup1[0]:\n        return False\n    if test_tup2[1] <= test_tup1[1]:\n        return False\n    if test_tup2[2] <= test_tup1[2]:\n        return False\n    return True\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1933,
+    "out": 245,
+    "reasoning": 0
+   },
+   "out_bytes": 590
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp89ex4lie/work/task.yag:1:1 the patch introduces 3 error(s)\n#2 E201 /tmp/tmp89ex4lie/work/task.yag:11:21 check_greater: `test_tup1,` expected `list[A]`, found `tuple[int, int, int]`\n#3 E201 /tmp/tmp89ex4lie/work/task.yag:11:32 check_greater: `(test_tup1, test_tup2)` expected `list[B]`, found `tuple[int, int, int]`\n#4 E221 /tmp/tmp89ex4lie/work/task.yag:12:12 check_greater: `b <` `B` does not implement `Ord`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201",
+      "E201",
+      "E221"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2254,
+    "out": 275,
+    "reasoning": 0
+   },
+   "out_bytes": 685
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2738,
+    "out": 312,
+    "reasoning": 0
+   },
+   "out_bytes": 772
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/695",
+ "tokens": {
+  "body": {
+   "in": 4992,
+   "out": 587,
+   "reasoning": 0,
+   "out_bytes": 1457
+  },
+  "spec": {
+   "in": 1933,
+   "out": 245,
+   "reasoning": 0,
+   "out_bytes": 590
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "E221",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp89ex4lie/work/task.yag:1:1 the patch introduces 3 error(s)\n#2 E201 /tmp/tmp89ex4lie/work/task.yag:11:21 check_greater: `test_tup1,` expected `list[A]`, found `tuple[int, int, int]`\n#3 E201 /tmp/tmp89ex4lie/work/task.yag:11:32 check_greater: `(test_tup1, test_tup2)` expected `list[B]`, found `tuple[int, int, int]`\n#4 E221 /tmp/tmp89ex4lie/work/task.yag:12:12 check_greater: `b <` `B`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_greater(test_tup1: tuple[int, int, int], test_tup2: tuple[int, int, int]) -> bool:\n    \"\"\"True when every element of test_tup2 is greater than the element of test_tup1 at the same index.\"\"\"\n    post out == (test_tup2[0] > test_tup1[0] and test_tup2[1] > test_tup1[1] and test_tup2[2] > test_tup1[2])\n    ex check_greater((1, 2, 3), (4, 5, 6)) == True\n    ex check_greater((1, 2, 3), (2, 3, 4)) == True\n    ex check_greater((1, 2, 3), (4, 2, 6)) == False\n    ex check_greater((0, 0, 0), (0, 1, 2)) == False\n    ex check_greater((-3, -2, -1), (-2, -1, 0)) == True\n    for a, b in zip(test_tup1, test_tup2):\n        if b <= a:\n            return False\n    return True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:9:21 check_greater: `test_tup1` expected `list[A]`, found `tuple[int, int, int]`\nE201 ./task.yag:9:32 check_greater: `test_tup2` expected `list[B]`, found `tuple[int, int, int]`\nE221 ./task.yag:10:12 check_greater: `b` `B` does not implement `Ord`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def count_num(n: int) -> int:\n    \"\"\"Count numbers in range [0, 2^n - 1] whose 0th and nth bits are set.\"\"\"\n    pre n >= 1\n    post out >= 0\n    ex count_num(1) == 1\n    ex count_num(2) == 1\n    ex count_num(3) == 2\n    total = 1 << n\n    count = 0\n    for num in range(total):\n        if (num & 1) != 0 and (num & (1 << (n - 1))) != 0:\n            count += 1\n    return count\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1906,
+    "out": 94,
+    "reasoning": 0
+   },
+   "out_bytes": 234
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2076,
+    "out": 152,
+    "reasoning": 0
+   },
+   "out_bytes": 387
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/211",
+ "tokens": {
+  "body": {
+   "in": 2076,
+   "out": 152,
+   "reasoning": 0,
+   "out_bytes": 387
+  },
+  "spec": {
+   "in": 1906,
+   "out": 94,
+   "reasoning": 0,
+   "out_bytes": 234
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_num(n: int) -> int:\n    \"\"\"Count numbers in range [0, 2^n - 1] whose 0th and nth bits are set.\"\"\"\n    pre n >= 1\n    post out >= 0\n    ex count_num(1) == 1\n    ex count_num(2) == 1\n    ex count_num(3) == 2\n    total = 1 << n\n    count = 0\n    for num in range(total):\n        if (num & 1) != 0 and (num & (1 << (n - 1))) != 0:\n            count += 1\n    return count\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

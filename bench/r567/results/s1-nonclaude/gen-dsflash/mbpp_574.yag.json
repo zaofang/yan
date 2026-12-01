@@ -1,0 +1,95 @@
+{
+ "final": "def surfacearea_cylinder(r: int, h: int) -> float:\n    \"\"\"Total surface area of a cylinder with radius r and height h.\"\"\"\n    pre r >= 0\n    pre h >= 0\n    post out >= 0.0\n    ex surfacearea_cylinder(1, 1) == 4.0 * 3.141592653589793\n    ex surfacearea_cylinder(0, 5) == 0.0\n    rf = float(r)\n    hf = float(h)\n    pi = 3.141592653589793\n    return 2.0 * pi * rf * rf + 2.0 * pi * rf * hf\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1862,
+    "out": 107,
+    "reasoning": 0
+   },
+   "out_bytes": 292
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2038,
+    "out": 155,
+    "reasoning": 0
+   },
+   "out_bytes": 398
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/574",
+ "tokens": {
+  "body": {
+   "in": 2038,
+   "out": 155,
+   "reasoning": 0,
+   "out_bytes": 398
+  },
+  "spec": {
+   "in": 1862,
+   "out": 107,
+   "reasoning": 0,
+   "out_bytes": 292
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def surfacearea_cylinder(r: int, h: int) -> float:\n    \"\"\"Total surface area of a cylinder with radius r and height h.\"\"\"\n    pre r >= 0\n    pre h >= 0\n    post out >= 0.0\n    ex surfacearea_cylinder(1, 1) == 4.0 * 3.141592653589793\n    ex surfacearea_cylinder(0, 5) == 0.0\n    rf = float(r)\n    hf = float(h)\n    pi = 3.141592653589793\n    return 2.0 * pi * rf * rf + 2.0 * pi * rf * hf\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

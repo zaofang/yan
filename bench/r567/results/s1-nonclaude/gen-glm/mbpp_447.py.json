@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 737,
+   "out": 1252,
+   "reasoning": 1131,
+   "out_bytes": 379
+  },
+  "body": {
+   "in": 897,
+   "out": 172,
+   "reasoning": 41,
+   "out_bytes": 414
+  }
+ },
+ "final": "def cube_nums(nums: list[int]) -> list[int]:\n    \"\"\"Cube each element of nums using a lambda function.\"\"\"\n    return list(map(lambda x: x**3, nums))\n\n\ndef test_cube_nums() -> None:\n    assert cube_nums([1, 2, 3, 4]) == [1, 8, 27, 64]\n\n\ndef test_cube_nums_empty() -> None:\n    assert cube_nums([]) == []\n\n\ndef test_cube_nums_negative_and_zero() -> None:\n    assert cube_nums([-3, 0, 2]) == [-27, 0, 8]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 737,
+    "out": 1252,
+    "reasoning": 1131
+   },
+   "out_bytes": 379,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 897,
+    "out": 172,
+    "reasoning": 41
+   },
+   "out_bytes": 414,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/447",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def cube_nums(nums: list[int]) -> list[int]:\n    \"\"\"Cube each element of nums using a lambda function.\"\"\"\n    return list(map(lambda x: x**3, nums))\n\n\ndef test_cube_nums() -> None:\n    assert cube_nums([1, 2, 3, 4]) == [1, 8, 27, 64]\n\n\ndef test_cube_nums_empty() -> None:\n    assert cube_nums([]) == []\n\n\ndef test_cube_nums_negative_and_zero() -> None:\n    assert cube_nums([-3, 0, 2]) == [-27, 0, 8]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

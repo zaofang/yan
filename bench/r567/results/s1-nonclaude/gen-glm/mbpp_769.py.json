@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 739,
+   "out": 997,
+   "reasoning": 726,
+   "out_bytes": 783
+  },
+  "body": {
+   "in": 1049,
+   "out": 338,
+   "reasoning": 48,
+   "out_bytes": 846
+  }
+ },
+ "final": "def diff(li1: list[int], li2: list[int]) -> list[int]:\n    \"\"\"Elements of li1 that do not appear in li2.\n\n    Order and duplicates from li1 are preserved; membership in li2\n    is by value, so any element of li1 equal to some element of li2\n    is dropped.\n    \"\"\"\n    exclude = set(li2)\n    return [x for x in li1 if x not in exclude]\n\n\ndef test_diff_basic() -> None:\n    assert diff([1, 2, 3, 4], [3, 4, 5]) == [1, 2]\n\n\ndef test_diff_empty_second() -> None:\n    assert diff([1, 1, 2], []) == [1, 1, 2]\n\n\ndef test_diff_empty_first() -> None:\n    assert diff([], [1, 2]) == []\n\n\ndef test_diff_duplicates_preserved() -> None:\n    assert diff([1, 2, 2, 3, 3, 3], [3]) == [1, 2, 2]\n\n\ndef test_diff_no_overlap() -> None:\n    assert diff([1, 2], [3, 4]) == [1, 2]\n\n\ndef test_diff_all_removed() -> None:\n    assert diff([5, 5], [5]) == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 739,
+    "out": 997,
+    "reasoning": 726
+   },
+   "out_bytes": 783,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1049,
+    "out": 338,
+    "reasoning": 48
+   },
+   "out_bytes": 846,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/769",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def diff(li1: list[int], li2: list[int]) -> list[int]:\n    \"\"\"Elements of li1 that do not appear in li2.\n\n    Order and duplicates from li1 are preserved; membership in li2\n    is by value, so any element of li1 equal to some element of li2\n    is dropped.\n    \"\"\"\n    exclude = set(li2)\n    return [x for x in li1 if x not in exclude]\n\n\ndef test_diff_basic() -> None:\n    assert diff([1, 2, 3, 4], [3, 4, 5]) == [1, 2]\n\n\ndef test_diff_empty_second() -> None:\n    assert diff([1, 1, 2], []) == [1, 1, 2]\n\n\ndef test_diff_empty_first() -> None:\n    assert diff([], [1, 2]) == []\n\n\ndef test_diff_duplicates_preserved() -> None:\n    assert diff([1, 2, 2, 3, 3, 3], [3]) == [1, 2, 2]\n\n\ndef test_diff_no_overlap() -> None:\n    assert diff([1, 2], [3, 4]) == [1, 2]\n\n\ndef test_diff_all_removed() -> None:\n    assert diff([5, 5], [5]) == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

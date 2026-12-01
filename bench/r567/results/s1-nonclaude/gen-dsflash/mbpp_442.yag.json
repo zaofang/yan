@@ -1,0 +1,95 @@
+{
+ "final": "def positive_count(nums: list[int]) -> float:\n    \"\"\"Return the ratio of positive numbers in nums, or 0.0 when nums is empty.\"\"\"\n    pre True\n    post out >= 0.0 and out <= 1.0\n    ex positive_count([1, -2, 3, 0]) == 0.5\n    ex positive_count([]) == 0.0\n    if nums.len() == 0:\n        return 0.0\n    count = 0\n    for x in nums:\n        if x > 0:\n            count += 1\n    return count / nums.len()\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1861,
+    "out": 94,
+    "reasoning": 0
+   },
+   "out_bytes": 272
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2024,
+    "out": 140,
+    "reasoning": 0
+   },
+   "out_bytes": 411
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/442",
+ "tokens": {
+  "body": {
+   "in": 2024,
+   "out": 140,
+   "reasoning": 0,
+   "out_bytes": 411
+  },
+  "spec": {
+   "in": 1861,
+   "out": 94,
+   "reasoning": 0,
+   "out_bytes": 272
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def positive_count(nums: list[int]) -> float:\n    \"\"\"Return the ratio of positive numbers in nums, or 0.0 when nums is empty.\"\"\"\n    pre True\n    post out >= 0.0 and out <= 1.0\n    ex positive_count([1, -2, 3, 0]) == 0.5\n    ex positive_count([]) == 0.0\n    if nums.len() == 0:\n        return 0.0\n    count = 0\n    for x in nums:\n        if x > 0:\n            count += 1\n    return count / nums.len()\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 790,
+   "out": 428,
+   "reasoning": 0,
+   "out_bytes": 1214
+  },
+  "body": {
+   "in": 3290,
+   "out": 981,
+   "reasoning": 0,
+   "out_bytes": 2862
+  }
+ },
+ "final": "def get_unique(test_list: list[tuple[int, int]]) -> str:\n    \"\"\"Count unique keys for each value present in the tuple list.\n\n    Groups the pairs by their second element (the value) and counts how many\n    distinct first elements (the keys) map to each value.  The result is a\n    string of the form \"{value : count, ...}\" with entries ordered by value.\n\n    Example:\n        >>> get_unique([(5, 6), (6, 6), (5, 2), (6, 3)])\n        '{6 : 2, 2 : 1, 3 : 1}'\n    \"\"\"\n    groups: dict[int, set[int]] = {}\n    for key, value in test_list:\n        groups.setdefault(value, set()).add(key)\n    return \"{\" + \", \".join(f\"{value} : {len(keys)}\" for value, keys in groups.items()) + \"}\"\n\n\ndef test_get_unique_basic() -> None:\n    assert get_unique([(5, 6), (6, 6), (5, 2), (6, 3)]) == \"{6 : 2, 2 : 1, 3 : 1}\"\n\n\ndef test_get_unique_repeated_keys() -> None:\n    assert get_unique([(1, 1), (1, 1), (2, 1)]) == \"{1 : 2}\"\n\n\ndef test_get_unique_single_pair() -> None:\n    assert get_unique([(3, 7)]) == \"{7 : 1}\"\n\n\ndef test_get_unique_empty() -> None:\n    assert get_unique([]) == \"{}\"\n\n\ndef test_get_unique_all_distinct() -> None:\n    assert get_unique([(1, 2), (3, 4), (5, 6)]) == \"{2 : 1, 4 : 1, 6 : 1}\"\n\n\ndef test_get_unique_negative_values() -> None:\n    assert get_unique([(1, -1), (2, -1), (3, 0)]) == \"{-1 : 2, 0 : 1}\"\n\n\ndef test_get_unique_returns_str() -> None:\n    assert isinstance(get_unique([(1, 2)]), str)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 790,
+    "out": 428,
+    "reasoning": 0
+   },
+   "out_bytes": 1214,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1266,
+    "out": 494,
+    "reasoning": 0
+   },
+   "out_bytes": 1444,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n____________________________ test_get_unique_basic _____________________________\n\n    def test_get_unique_basic() -> None:\n>       assert get_unique([(5, 6), (6, 6), (5, 2), (6, 3)]) == \"{6 : 2, 2 : 1, 3 : 1}\"\nE       AssertionError: assert '{2 : 1, 3 : 1, 6 : 2}' == '{6 : 2, 2 : 1, 3 : 1}'\nE         \nE         - {6 : 2, 2 : 1, 3 : 1}\nE         + {2 : 1, 3 : 1, 6 : 2}\n\ntest_task.py:20: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_get_unique_basic - AssertionError: assert '{2 : 1, ...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.01s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2024,
+    "out": 487,
+    "reasoning": 0
+   },
+   "out_bytes": 1418,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/709",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_unique(test_list: list[tuple[int, int]]) -> str:\n    \"\"\"Count unique keys for each value present in the tuple list.\n\n    Groups the pairs by their second element (the value) and counts how many\n    distinct first elements (the keys) map to each value.  The result is a\n    string of the form \"{value : count, ...}\" with entries ordered by value.\n\n    Example:\n        >>> get_unique([(5, 6), (6, 6), (5, 2), (6, 3)])\n        '{6 : 2, 2 : 1, 3 : 1}'\n    \"\"\"\n    groups: dict[int, set[int]] = {}\n    for key, value in test_list:\n        groups.setdefault(value, set()).add(key)\n    items = sorted(groups.items())\n    return \"{\" + \", \".join(f\"{value} : {len(keys)}\" for value, keys in items) + \"}\"\n\n\ndef test_get_unique_basic() -> None:\n    assert get_unique([(5, 6), (6, 6), (5, 2), (6, 3)]) == \"{6 : 2, 2 : 1, 3 : 1}\"\n\n\ndef test_get_unique_repeated_keys() -> None:\n    assert get_unique([(1, 1), (1, 1), (2, 1)]) == \"{1 : 2}\"\n\n\ndef test_get_unique_single_pair() -> None:\n    assert get_unique([(3, 7)]) == \"{7 : 1}\"\n\n\ndef test_get_unique_empty() -> None:\n    assert get_unique([]) == \"{}\"\n\n\ndef test_get_unique_all_distinct() -> None:\n    assert get_unique([(1, 2), (3, 4), (5, 6)]) == \"{2 : 1, 4 : 1, 6 : 1}\"\n\n\ndef test_get_unique_negative_values() -> None:\n    assert get_unique([(1, -1), (2, -1), (3, 0)]) == \"{-1 : 2, 0 : 1}\"\n\n\ndef test_get_unique_returns_str() -> None:\n    assert isinstance(get_unique([(1, 2)]), str)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

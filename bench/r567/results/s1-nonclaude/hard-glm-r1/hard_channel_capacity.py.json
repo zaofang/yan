@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 757,
+   "out": 7374,
+   "reasoning": 7101,
+   "out_bytes": 963
+  },
+  "body": {
+   "in": 1069,
+   "out": 3758,
+   "reasoning": 3421,
+   "out_bytes": 1181
+  }
+ },
+ "final": "import queue\n\n\ndef accepted(cap: int, xs: list[int]) -> int:\n    \"\"\"Return how many leading elements of xs a bounded queue accepts.\n\n    A bounded queue of integers with the given capacity is created, and each\n    element of xs is put without blocking. Puts are counted until the first\n    one is rejected because the queue is full, at which point no further\n    puts are attempted. A non-positive capacity accepts nothing.\n    \"\"\"\n    if cap <= 0:\n        return 0\n    q: queue.Queue[int] = queue.Queue(maxsize=cap)\n    n = 0\n    for x in xs:\n        try:\n            q.put_nowait(x)\n        except queue.Full:\n            break\n        n += 1\n    return n\n\n\ndef test_accepted_stops_when_full() -> None:\n    assert accepted(2, [1, 2, 3, 4]) == 2\n\n\ndef test_accepted_all_below_capacity() -> None:\n    assert accepted(5, [1, 2, 3]) == 3\n\n\ndef test_accepted_exact_fit() -> None:\n    assert accepted(3, [1, 2, 3]) == 3\n\n\ndef test_accepted_zero_capacity() -> None:\n    assert accepted(0, [7, 8, 9]) == 0\n\n\ndef test_accepted_empty_input() -> None:\n    assert accepted(4, []) == 0\n\n\ndef test_accepted_duplicates_not_deduped() -> None:\n    assert accepted(2, [7, 7, 7]) == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 757,
+    "out": 7374,
+    "reasoning": 7101
+   },
+   "out_bytes": 963,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1069,
+    "out": 3758,
+    "reasoning": 3421
+   },
+   "out_bytes": 1181,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/channel_capacity",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "import queue\n\n\ndef accepted(cap: int, xs: list[int]) -> int:\n    \"\"\"Return how many leading elements of xs a bounded queue accepts.\n\n    A bounded queue of integers with the given capacity is created, and each\n    element of xs is put without blocking. Puts are counted until the first\n    one is rejected because the queue is full, at which point no further\n    puts are attempted. A non-positive capacity accepts nothing.\n    \"\"\"\n    if cap <= 0:\n        return 0\n    q: queue.Queue[int] = queue.Queue(maxsize=cap)\n    n = 0\n    for x in xs:\n        try:\n            q.put_nowait(x)\n        except queue.Full:\n            break\n        n += 1\n    return n\n\n\ndef test_accepted_stops_when_full() -> None:\n    assert accepted(2, [1, 2, 3, 4]) == 2\n\n\ndef test_accepted_all_below_capacity() -> None:\n    assert accepted(5, [1, 2, 3]) == 3\n\n\ndef test_accepted_exact_fit() -> None:\n    assert accepted(3, [1, 2, 3]) == 3\n\n\ndef test_accepted_zero_capacity() -> None:\n    assert accepted(0, [7, 8, 9]) == 0\n\n\ndef test_accepted_empty_input() -> None:\n    assert accepted(4, []) == 0\n\n\ndef test_accepted_duplicates_not_deduped() -> None:\n    assert accepted(2, [7, 7, 7]) == 2\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

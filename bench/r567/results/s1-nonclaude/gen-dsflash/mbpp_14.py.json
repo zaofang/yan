@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 758,
+   "out": 128,
+   "reasoning": 0,
+   "out_bytes": 337
+  },
+  "body": {
+   "in": 926,
+   "out": 138,
+   "reasoning": 0,
+   "out_bytes": 357
+  }
+ },
+ "final": "def find_volume(l: int, b: int, h: int) -> int:\n    \"\"\"Volume of a triangular prism with base b, base height h, and length l.\"\"\"\n    return (b * h * l) // 2\n\n\ndef test_find_volume() -> None:\n    assert find_volume(10, 8, 6) == 240\n    assert find_volume(1, 1, 1) == 0\n    assert find_volume(2, 3, 4) == 12\n    assert find_volume(5, 5, 5) == 62\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 758,
+    "out": 128,
+    "reasoning": 0
+   },
+   "out_bytes": 337,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 926,
+    "out": 138,
+    "reasoning": 0
+   },
+   "out_bytes": 357,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/14",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_volume(l: int, b: int, h: int) -> int:\n    \"\"\"Volume of a triangular prism with base b, base height h, and length l.\"\"\"\n    return (b * h * l) // 2\n\n\ndef test_find_volume() -> None:\n    assert find_volume(10, 8, 6) == 240\n    assert find_volume(1, 1, 1) == 0\n    assert find_volume(2, 3, 4) == 12\n    assert find_volume(5, 5, 5) == 62\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

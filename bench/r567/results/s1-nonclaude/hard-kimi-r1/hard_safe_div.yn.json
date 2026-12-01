@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1576,
+   "out": 97,
+   "reasoning": 0,
+   "out_bytes": 210
+  },
+  "body": {
+   "in": 1740,
+   "out": 117,
+   "reasoning": 0,
+   "out_bytes": 249
+  }
+ },
+ "final": "type DivZero = { a: int }\n\nsafe_div(a: int, b: int) -> int fail DivZero =\n  pre b != 0\n  post out * b <= a\n  post out * b + (b - 1) >= a\n  ex safe_div(7, 2) == 3\n  ex safe_div(9, 3) == 3\n  if b == 0\n    fail DivZero(a: a)\n  else\n    a // b\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1576,
+    "out": 97,
+    "reasoning": 0
+   },
+   "out_bytes": 210,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1740,
+    "out": 117,
+    "reasoning": 0
+   },
+   "out_bytes": 249,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_div",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "type DivZero = { a: int }\n\nsafe_div(a: int, b: int) -> int fail DivZero =\n  pre b != 0\n  post out * b <= a\n  post out * b + (b - 1) >= a\n  ex safe_div(7, 2) == 3\n  ex safe_div(9, 3) == 3\n  if b == 0\n    fail DivZero(a: a)\n  else\n    a // b\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 1,
+  "total": 2,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 2,
+  "ok": false
+ }
+}

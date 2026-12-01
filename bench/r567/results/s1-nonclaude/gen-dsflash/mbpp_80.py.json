@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 748,
+   "out": 187,
+   "reasoning": 0,
+   "out_bytes": 609
+  },
+  "body": {
+   "in": 975,
+   "out": 205,
+   "reasoning": 0,
+   "out_bytes": 638
+  }
+ },
+ "final": "def tetrahedral_number(n: int) -> float:\n    \"\"\"Return the nth tetrahedral number, T(n) = n(n+1)(n+2)/6.\"\"\"\n    return n * (n + 1) * (n + 2) / 6\n\n\ndef test_tetrahedral_number() -> None:\n    assert tetrahedral_number(1) == 1.0\n    assert tetrahedral_number(2) == 4.0\n    assert tetrahedral_number(3) == 10.0\n    assert tetrahedral_number(4) == 20.0\n    assert tetrahedral_number(5) == 35.0\n\n\ndef test_tetrahedral_number_larger() -> None:\n    assert tetrahedral_number(10) == 220.0\n    assert tetrahedral_number(100) == 171700.0\n\n\ndef test_tetrahedral_number_type() -> None:\n    assert isinstance(tetrahedral_number(7), float)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 748,
+    "out": 187,
+    "reasoning": 0
+   },
+   "out_bytes": 609,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 975,
+    "out": 205,
+    "reasoning": 0
+   },
+   "out_bytes": 638,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/80",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def tetrahedral_number(n: int) -> float:\n    \"\"\"Return the nth tetrahedral number, T(n) = n(n+1)(n+2)/6.\"\"\"\n    return n * (n + 1) * (n + 2) / 6\n\n\ndef test_tetrahedral_number() -> None:\n    assert tetrahedral_number(1) == 1.0\n    assert tetrahedral_number(2) == 4.0\n    assert tetrahedral_number(3) == 10.0\n    assert tetrahedral_number(4) == 20.0\n    assert tetrahedral_number(5) == 35.0\n\n\ndef test_tetrahedral_number_larger() -> None:\n    assert tetrahedral_number(10) == 220.0\n    assert tetrahedral_number(100) == 171700.0\n\n\ndef test_tetrahedral_number_type() -> None:\n    assert isinstance(tetrahedral_number(7), float)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

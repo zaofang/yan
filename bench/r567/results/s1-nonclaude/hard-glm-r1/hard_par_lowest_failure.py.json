@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 814,
+   "out": 3302,
+   "reasoning": 2836,
+   "out_bytes": 1609
+  },
+  "body": {
+   "in": 1319,
+   "out": 2116,
+   "reasoning": 1590,
+   "out_bytes": 1880
+  }
+ },
+ "final": "from concurrent.futures import Future, ThreadPoolExecutor\n\nimport pytest\n\n\nclass Bad(Exception):\n    \"\"\"Raised by check when a value fails; n carries the offending value.\"\"\"\n\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    \"\"\"Return x when it is even; raise Bad(x) when it is odd.\"\"\"\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element of xs in parallel using a thread pool.\n\n    Returns the checked values in their original order. If any element is\n    odd, raises the Bad produced by check for the lowest-index odd element,\n    even if a later element's failure happens to be observed first.\n    \"\"\"\n    with ThreadPoolExecutor() as pool:\n        futures: list[Future[int]] = [pool.submit(check, x) for x in xs]\n        out: list[int] = []\n        for f in futures:\n            out.append(f.result())\n        return out\n\n\ndef test_check_returns_even_value() -> None:\n    assert check(2) == 2\n    assert check(0) == 0\n\n\ndef test_check_raises_for_odd() -> None:\n    with pytest.raises(Bad) as ei:\n        check(3)\n    assert ei.value.n == 3\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_preserves_order() -> None:\n    assert all_even([10, 2, 8, 4]) == [10, 2, 8, 4]\n\n\ndef test_all_even_large_list() -> None:\n    xs = list(range(0, 400, 2))\n    assert all_even(xs) == xs\n\n\ndef test_all_even_raises_bad_of_first_odd() -> None:\n    with pytest.raises(Bad) as ei:\n        all_even([2, 4, 5, 7, 6])\n    assert ei.value.n == 5\n\n\ndef test_all_even_raises_on_leading_odd() -> None:\n    with pytest.raises(Bad) as ei:\n        all_even([1, 2, 4])\n    assert ei.value.n == 1\n\n\ndef test_all_even_raises_on_trailing_odd() -> None:\n    with pytest.raises(Bad) as ei:\n        all_even([2, 4, 6, 9])\n    assert ei.value.n == 9\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 814,
+    "out": 3302,
+    "reasoning": 2836
+   },
+   "out_bytes": 1609,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1319,
+    "out": 2116,
+    "reasoning": 1590
+   },
+   "out_bytes": 1880,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/par_lowest_failure",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "from concurrent.futures import Future, ThreadPoolExecutor\n\nimport pytest\n\n\nclass Bad(Exception):\n    \"\"\"Raised by check when a value fails; n carries the offending value.\"\"\"\n\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    \"\"\"Return x when it is even; raise Bad(x) when it is odd.\"\"\"\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element of xs in parallel using a thread pool.\n\n    Returns the checked values in their original order. If any element is\n    odd, raises the Bad produced by check for the lowest-index odd element,\n    even if a later element's failure happens to be observed first.\n    \"\"\"\n    with ThreadPoolExecutor() as pool:\n        futures: list[Future[int]] = [pool.submit(check, x) for x in xs]\n        out: list[int] = []\n        for f in futures:\n            out.append(f.result())\n        return out\n\n\ndef test_check_returns_even_value() -> None:\n    assert check(2) == 2\n    assert check(0) == 0\n\n\ndef test_check_raises_for_odd() -> None:\n    with pytest.raises(Bad) as ei:\n        check(3)\n    assert ei.value.n == 3\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_preserves_order() -> None:\n    assert all_even([10, 2, 8, 4]) == [10, 2, 8, 4]\n\n\ndef test_all_even_large_list() -> None:\n    xs = list(range(0, 400, 2))\n    assert all_even(xs) == xs\n\n\ndef test_all_even_raises_bad_of_first_odd() -> None:\n    with pytest.raises(Bad) as ei:\n        all_even([2, 4, 5, 7, 6])\n    assert ei.value.n == 5\n\n\ndef test_all_even_raises_on_leading_odd() -> None:\n    with pytest.raises(Bad) as ei:\n        all_even([1, 2, 4])\n    assert ei.value.n == 1\n\n\ndef test_all_even_raises_on_trailing_odd() -> None:\n    with pytest.raises(Bad) as ei:\n        all_even([2, 4, 6, 9])\n    assert ei.value.n == 9\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

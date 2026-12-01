@@ -1,0 +1,95 @@
+{
+ "final": "def count_set_bits(n: int) -> int:\n    \"\"\"Total number of set bits in the binary representations of all integers from 1 to n inclusive.\"\"\"\n    pre n >= 0\n    ex count_set_bits(0) == 0\n    ex count_set_bits(3) == 4\n    ex count_set_bits(6) == 9\n    ex count_set_bits(16) == 33\n    ex count_set_bits(255) == 1024\n    total = 0\n    i = 0\n    while (n >> i) > 0:\n        half = 1 << i\n        full = n >> (i + 1)\n        rem = n - (full << (i + 1))\n        total += full << i\n        if rem >= half:\n            total += rem - half + 1\n        i += 1\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1830,
+    "out": 1724,
+    "reasoning": 1615
+   },
+   "out_bytes": 329
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2006,
+    "out": 7461,
+    "reasoning": 7202
+   },
+   "out_bytes": 796
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/707",
+ "tokens": {
+  "body": {
+   "in": 2006,
+   "out": 7461,
+   "reasoning": 7202,
+   "out_bytes": 796
+  },
+  "spec": {
+   "in": 1830,
+   "out": 1724,
+   "reasoning": 1615,
+   "out_bytes": 329
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_set_bits(n: int) -> int:\n    \"\"\"Total number of set bits in the binary representations of all integers from 1 to n inclusive.\"\"\"\n    pre n >= 0\n    ex count_set_bits(0) == 0\n    ex count_set_bits(3) == 4\n    ex count_set_bits(6) == 9\n    ex count_set_bits(16) == 33\n    ex count_set_bits(255) == 1024\n    # For each bit position i, bit i is set in the upper half of every block\n    # of 2^(i+1) consecutive numbers. Count how many such numbers fall in 0..n\n    # (0 contributes nothing, so this equals the count for 1..n).\n    total = 0\n    i = 0\n    while (n >> i) > 0:\n        half = 1 << i\n        full = n >> (i + 1)\n        rem = n - (full << (i + 1))\n        total += full << i\n        if rem >= half:\n            total += rem - half + 1\n        i += 1\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

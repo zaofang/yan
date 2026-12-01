@@ -1,0 +1,98 @@
+{
+ "final": "def sort_by_dnf(arr: list[int], n: int) -> list[int]:\n    \"\"\"Sort an array whose elements are only 0, 1 and 2 using Dutch National\n    Flag three-way partitioning (low/mid/high swaps, no sorting algorithm).\n    Returns a new sorted list; arr itself is left unchanged.\n    \"\"\"\n    pre n == arr.len()\n    pre all([x == 0 or x == 1 or x == 2 for x in arr])\n    post out.len() == n\n    post all([out[i] <= out[i + 1] for i in range(0, out.len() - 1)])\n    ex sort_by_dnf([2, 0, 1], 3) == [0, 1, 2]\n    ex sort_by_dnf([0, 2, 1, 2, 0], 5) == [0, 0, 1, 2, 2]\n    ex sort_by_dnf([1, 1, 1], 3) == [1, 1, 1]\n    ex sort_by_dnf([], 0) == []\n    out: list[int] = arr.copy()\n    low = 0\n    mid = 0\n    high = n - 1\n    while mid <= high:\n        v = out[mid]\n        if v == 0:\n            tmp = out[mid]\n            out[mid] = out[low]\n            out[low] = tmp\n            low += 1\n            mid += 1\n        elif v == 1:\n            mid += 1\n        else:\n            tmp = out[mid]\n            out[mid] = out[high]\n            out[high] = tmp\n            high -= 1\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18",
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1851,
+    "out": 3234,
+    "reasoning": 2982
+   },
+   "out_bytes": 644
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2170,
+    "out": 2392,
+    "reasoning": 2009
+   },
+   "out_bytes": 1081
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/815",
+ "tokens": {
+  "body": {
+   "in": 2170,
+   "out": 2392,
+   "reasoning": 2009,
+   "out_bytes": 1081
+  },
+  "spec": {
+   "in": 1851,
+   "out": 3234,
+   "reasoning": 2982,
+   "out_bytes": 644
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sort_by_dnf(arr: list[int], n: int) -> list[int]:\n    \"\"\"Sort an array whose elements are only 0, 1 and 2 using Dutch National\n    Flag three-way partitioning (low/mid/high swaps, no sorting algorithm).\n    Returns a new sorted list; arr itself is left unchanged.\n    \"\"\"\n    pre n == arr.len()\n    pre all(x == 0 or x == 1 or x == 2 for x in arr)\n    post out.len() == n\n    post all(out[i] <= out[i + 1] for i in range(0, out.len() - 1))\n    ex sort_by_dnf([2, 0, 1], 3) == [0, 1, 2]\n    ex sort_by_dnf([0, 2, 1, 2, 0], 5) == [0, 0, 1, 2, 2]\n    ex sort_by_dnf([1, 1, 1], 3) == [1, 1, 1]\n    ex sort_by_dnf([], 0) == []\n    out: list[int] = arr.copy()\n    low = 0\n    mid = 0\n    high = n - 1\n    while mid <= high:\n        v = out[mid]\n        if v == 0:\n            tmp = out[mid]\n            out[mid] = out[low]\n            out[low] = tmp\n            low += 1\n            mid += 1\n        elif v == 1:\n            mid += 1\n        else:\n            tmp = out[mid]\n            out[mid] = out[high]\n            out[high] = tmp\n            high -= 1\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

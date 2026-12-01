@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 855,
+   "out": 445,
+   "reasoning": 0,
+   "out_bytes": 958
+  },
+  "body": {
+   "in": 3286,
+   "out": 1099,
+   "reasoning": 0,
+   "out_bytes": 2341
+  }
+ },
+ "final": "def substract_elements(test_tup1: tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]], test_tup2: tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]]) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]]:\n    \"\"\"Subtract corresponding elements of two nested tuples.\"\"\"\n    return (\n        (test_tup1[0][0] - test_tup2[0][0], test_tup1[0][1] - test_tup2[0][1]),\n        (test_tup1[1][0] - test_tup2[1][0], test_tup1[1][1] - test_tup2[1][1]),\n        (test_tup1[2][0] - test_tup2[2][0], test_tup1[2][1] - test_tup2[2][1]),\n        (test_tup1[3][0] - test_tup2[3][0], test_tup1[3][1] - test_tup2[3][1])\n    )\n\n\ndef test_substract_elements() -> None:\n    assert substract_elements(((1, 2), (3, 4), (5, 6), (7, 8)), ((1, 1), (1, 1), (1, 1), (1, 1))) == ((0, 1), (2, 3), (4, 5), (6, 7))\n    assert substract_elements(((10, 20), (30, 40), (50, 60), (70, 80)), ((1, 2), (3, 4), (5, 6), (7, 8))) == ((9, 18), (27, 36), (45, 54), (63, 72))\n    assert substract_elements(((0, 0), (0, 0), (0, 0), (0, 0)), ((1, 2), (3, 4), (5, 6), (7, 8))) == ((-1, -2), (-3, -4), (-5, -6), (-7, -8))\n    assert substract_elements(((5, 5), (5, 5), (5, 5), (5, 5)), ((5, 5), (5, 5), (5, 5), (5, 5))) == ((0, 0), (0, 0), (0, 0), (0, 0))\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 855,
+    "out": 445,
+    "reasoning": 0
+   },
+   "out_bytes": 958,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1348,
+    "out": 486,
+    "reasoning": 0
+   },
+   "out_bytes": 1053,
+   "ok": false,
+   "report": "test_task.py:3: error: Incompatible return value type (got \"tuple[tuple[int, int], ...]\", expected \"tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]]\")  [return-value]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1938,
+    "out": 613,
+    "reasoning": 0
+   },
+   "out_bytes": 1288,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/888",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def substract_elements(test_tup1: tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]], test_tup2: tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]]) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]]:\n    \"\"\"Subtract corresponding elements of two nested tuples.\"\"\"\n    return tuple(\n        (a - b, c - d)\n        for (a, c), (b, d) in zip(test_tup1, test_tup2)\n    )\n\n\ndef test_substract_elements() -> None:\n    assert substract_elements(((1, 2), (3, 4), (5, 6), (7, 8)), ((1, 1), (1, 1), (1, 1), (1, 1))) == ((0, 1), (2, 3), (4, 5), (6, 7))\n    assert substract_elements(((10, 20), (30, 40), (50, 60), (70, 80)), ((1, 2), (3, 4), (5, 6), (7, 8))) == ((9, 18), (27, 36), (45, 54), (63, 72))\n    assert substract_elements(((0, 0), (0, 0), (0, 0), (0, 0)), ((1, 2), (3, 4), (5, 6), (7, 8))) == ((-1, -2), (-3, -4), (-5, -6), (-7, -8))\n    assert substract_elements(((5, 5), (5, 5), (5, 5), (5, 5)), ((5, 5), (5, 5), (5, 5), (5, 5))) == ((0, 0), (0, 0), (0, 0), (0, 0))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

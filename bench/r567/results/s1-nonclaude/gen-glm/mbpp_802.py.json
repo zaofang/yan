@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 741,
+   "out": 1568,
+   "reasoning": 1165,
+   "out_bytes": 1291
+  },
+  "body": {
+   "in": 1183,
+   "out": 1658,
+   "reasoning": 1227,
+   "out_bytes": 1375
+  }
+ },
+ "final": "def count_rotation(arr: list[int], n: int) -> int:\n    \"\"\"Count rotations applied to a sorted array to produce arr.\n\n    Given an array that was sorted in non-decreasing order and then\n    rotated, the rotation count is the index of the minimum element:\n    the first position i (within the first n entries) where\n    arr[i] < arr[i - 1]. An already-sorted array returns 0.\n    \"\"\"\n    for i in range(1, n):\n        if arr[i] < arr[i - 1]:\n            return i\n    return 0\n\n\ndef test_count_rotation_already_sorted() -> None:\n    assert count_rotation([1, 2, 3, 4, 5], 5) == 0\n\n\ndef test_count_rotation_single_element() -> None:\n    assert count_rotation([7], 1) == 0\n\n\ndef test_count_rotation_two_elements_sorted() -> None:\n    assert count_rotation([1, 2], 2) == 0\n\n\ndef test_count_rotation_two_elements_rotated() -> None:\n    assert count_rotation([2, 1], 2) == 1\n\n\ndef test_count_rotation_rotated_once() -> None:\n    assert count_rotation([3, 1, 2], 3) == 1\n\n\ndef test_count_rotation_classic_example() -> None:\n    assert count_rotation([15, 18, 2, 3, 6, 12], 6) == 2\n\n\ndef test_count_rotation_rotated_twice() -> None:\n    assert count_rotation([5, 6, 1, 2, 3, 4], 6) == 2\n\n\ndef test_count_rotation_min_at_end_is_full_length_minus_one() -> None:\n    # Sorted [1, 2, 3, 4] rotated right 3 times -> [2, 3, 4, 1]\n    assert count_rotation([2, 3, 4, 1], 4) == 3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 741,
+    "out": 1568,
+    "reasoning": 1165
+   },
+   "out_bytes": 1291,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1183,
+    "out": 1658,
+    "reasoning": 1227
+   },
+   "out_bytes": 1375,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/802",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_rotation(arr: list[int], n: int) -> int:\n    \"\"\"Count rotations applied to a sorted array to produce arr.\n\n    Given an array that was sorted in non-decreasing order and then\n    rotated, the rotation count is the index of the minimum element:\n    the first position i (within the first n entries) where\n    arr[i] < arr[i - 1]. An already-sorted array returns 0.\n    \"\"\"\n    for i in range(1, n):\n        if arr[i] < arr[i - 1]:\n            return i\n    return 0\n\n\ndef test_count_rotation_already_sorted() -> None:\n    assert count_rotation([1, 2, 3, 4, 5], 5) == 0\n\n\ndef test_count_rotation_single_element() -> None:\n    assert count_rotation([7], 1) == 0\n\n\ndef test_count_rotation_two_elements_sorted() -> None:\n    assert count_rotation([1, 2], 2) == 0\n\n\ndef test_count_rotation_two_elements_rotated() -> None:\n    assert count_rotation([2, 1], 2) == 1\n\n\ndef test_count_rotation_rotated_once() -> None:\n    assert count_rotation([3, 1, 2], 3) == 1\n\n\ndef test_count_rotation_classic_example() -> None:\n    assert count_rotation([15, 18, 2, 3, 6, 12], 6) == 2\n\n\ndef test_count_rotation_rotated_twice() -> None:\n    assert count_rotation([5, 6, 1, 2, 3, 4], 6) == 2\n\n\ndef test_count_rotation_min_at_end_is_full_length_minus_one() -> None:\n    # Sorted [1, 2, 3, 4] rotated right 3 times -> [2, 3, 4, 1]\n    assert count_rotation([2, 3, 4, 1], 4) == 3\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

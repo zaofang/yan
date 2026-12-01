@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 740,
+   "out": 770,
+   "reasoning": 560,
+   "out_bytes": 644
+  },
+  "body": {
+   "in": 989,
+   "out": 683,
+   "reasoning": 437,
+   "out_bytes": 713
+  }
+ },
+ "final": "def parity(x: int) -> bool:\n    \"\"\"True when the byte x (an int from 0 to 255) has an odd number of set bits.\"\"\"\n    y = x ^ (x >> 4)\n    y ^= y >> 2\n    y ^= y >> 1\n    return (y & 1) == 1\n\n\ndef test_parity_known_values() -> None:\n    assert parity(0b00000000) is False\n    assert parity(0b00000001) is True\n    assert parity(0b00000010) is True\n    assert parity(0b00000011) is False\n    assert parity(0b00000111) is True\n    assert parity(0b10000000) is True\n    assert parity(0b10101010) is False\n    assert parity(0b11111110) is True\n    assert parity(0b11111111) is False\n\n\ndef test_parity_exhaustive() -> None:\n    for x in range(256):\n        assert parity(x) == (bin(x).count(\"1\") % 2 == 1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 740,
+    "out": 770,
+    "reasoning": 560
+   },
+   "out_bytes": 644,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 989,
+    "out": 683,
+    "reasoning": 437
+   },
+   "out_bytes": 713,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/bit_parity",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "def parity(x: int) -> bool:\n    \"\"\"True when the byte x (an int from 0 to 255) has an odd number of set bits.\"\"\"\n    y = x ^ (x >> 4)\n    y ^= y >> 2\n    y ^= y >> 1\n    return (y & 1) == 1\n\n\ndef test_parity_known_values() -> None:\n    assert parity(0b00000000) is False\n    assert parity(0b00000001) is True\n    assert parity(0b00000010) is True\n    assert parity(0b00000011) is False\n    assert parity(0b00000111) is True\n    assert parity(0b10000000) is True\n    assert parity(0b10101010) is False\n    assert parity(0b11111110) is True\n    assert parity(0b11111111) is False\n\n\ndef test_parity_exhaustive() -> None:\n    for x in range(256):\n        assert parity(x) == (bin(x).count(\"1\") % 2 == 1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

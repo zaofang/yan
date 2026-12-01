@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1607,
+   "out": 524,
+   "reasoning": 0,
+   "out_bytes": 904
+  },
+  "body": {
+   "in": 2188,
+   "out": 694,
+   "reasoning": 0,
+   "out_bytes": 1335
+  }
+ },
+ "final": "-- Phase 1: specification only.\n-- int is checked 64-bit, so `a + b` would panic; the body must decide\n-- representability before adding.  Bounds used later:\n--   INT_MIN = -9223372036854775808\n--   INT_MAX =  9223372036854775807\n\nchecked_add(a: int, b: int) -> int? =\n  post out == None or out == a + b\n  ex checked_add(a: 2, b: 3) == 5\n  ex checked_add(a: -2, b: 3) == 1\n  ex checked_add(a: 0, b: 0) == 0\n  ex checked_add(a: 9223372036854775807, b: 0) == 9223372036854775807\n  ex checked_add(a: -9223372036854775808, b: 0) == -9223372036854775808\n  ex checked_add(a: 9223372036854775807, b: 1) == None\n  ex checked_add(a: -9223372036854775808, b: -1) == None\n  ex checked_add(a: 9223372036854775807, b: 9223372036854775807) == None\n  ex checked_add(a: -9223372036854775808, b: -9223372036854775808) == None\n  ex checked_add(a: 9223372036854775807, b: -9223372036854775808) == -1\n  -- Decide representability with subtractions that provably stay in range.\n  if b > 0\n    -- a + b fits iff a <= INT_MAX - b; the right side is in [0, INT_MAX - 1].\n    if a > 9223372036854775807 - b\n      return None\n  else\n    if b < 0\n      -- a + b fits iff a >= INT_MIN - b; the right side is in [INT_MIN + 1, -1].\n      if a < -9223372036854775808 - b\n        return None\n  -- Both guards passed, so the addition cannot overflow.\n  a + b\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1607,
+    "out": 524,
+    "reasoning": 0
+   },
+   "out_bytes": 904,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2188,
+    "out": 694,
+    "reasoning": 0
+   },
+   "out_bytes": 1335,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/checked_add",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": "-- Phase 1: specification only.\n-- int is checked 64-bit, so `a + b` would panic; the body must decide\n-- representability before adding.  Bounds used later:\n--   INT_MIN = -9223372036854775808\n--   INT_MAX =  9223372036854775807\n\nchecked_add(a: int, b: int) -> int? =\n  post out == None or out == a + b\n  ex checked_add(a: 2, b: 3) == 5\n  ex checked_add(a: -2, b: 3) == 1\n  ex checked_add(a: 0, b: 0) == 0\n  ex checked_add(a: 9223372036854775807, b: 0) == 9223372036854775807\n  ex checked_add(a: -9223372036854775808, b: 0) == -9223372036854775808\n  ex checked_add(a: 9223372036854775807, b: 1) == None\n  ex checked_add(a: -9223372036854775808, b: -1) == None\n  ex checked_add(a: 9223372036854775807, b: 9223372036854775807) == None\n  ex checked_add(a: -9223372036854775808, b: -9223372036854775808) == None\n  ex checked_add(a: 9223372036854775807, b: -9223372036854775808) == -1\n  -- Decide representability with subtractions that provably stay in range.\n  if b > 0\n    -- a + b fits iff a <= INT_MAX - b; the right side is in [0, INT_MAX - 1].\n    if a > 9223372036854775807 - b\n      return None\n  else\n    if b < 0\n      -- a + b fits iff a >= INT_MIN - b; the right side is in [INT_MIN + 1, -1].\n      if a < -9223372036854775808 - b\n        return None\n  -- Both guards passed, so the addition cannot overflow.\n  a + b\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def sum_of_square(n: int) -> int:\n    \"\"\"Sum of the squares of the binomial coefficients of row n.\n\n    Returns C(n, 0)^2 + C(n, 1)^2 + ... + C(n, n)^2, which by the\n    Vandermonde identity equals the central binomial coefficient\n    C(2n, n). The value grows very quickly, so n must also stay\n    small enough for the answer to fit a 64-bit int (n <= 33).\n    \"\"\"\n    pre n >= 0\n    pre n <= 33\n    ex sum_of_square(0) == 1\n    ex sum_of_square(1) == 2\n    ex sum_of_square(2) == 6\n    ex sum_of_square(4) == 70\n    ex sum_of_square(10) == 184756\n    row: list[int] = [1]\n    for i in range(n):\n        row = [1] + [row[j - 1] + row[j] for j in range(1, row.len())] + [1]\n    total = 0\n    for c in row:\n        total += c * c\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1831,
+    "out": 10651,
+    "reasoning": 10456
+   },
+   "out_bytes": 567
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2093,
+    "out": 3916,
+    "reasoning": 3650
+   },
+   "out_bytes": 756
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/905",
+ "tokens": {
+  "body": {
+   "in": 2093,
+   "out": 3916,
+   "reasoning": 3650,
+   "out_bytes": 756
+  },
+  "spec": {
+   "in": 1831,
+   "out": 10651,
+   "reasoning": 10456,
+   "out_bytes": 567
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sum_of_square(n: int) -> int:\n    \"\"\"Sum of the squares of the binomial coefficients of row n.\n\n    Returns C(n, 0)^2 + C(n, 1)^2 + ... + C(n, n)^2, which by the\n    Vandermonde identity equals the central binomial coefficient\n    C(2n, n). The value grows very quickly, so n must also stay\n    small enough for the answer to fit a 64-bit int (n <= 33).\n    \"\"\"\n    pre n >= 0\n    pre n <= 33\n    ex sum_of_square(0) == 1\n    ex sum_of_square(1) == 2\n    ex sum_of_square(2) == 6\n    ex sum_of_square(4) == 70\n    ex sum_of_square(10) == 184756\n    row: list[int] = [1]\n    for i in range(n):\n        row = [1] + [row[j - 1] + row[j] for j in range(1, row.len())] + [1]\n    total = 0\n    for c in row:\n        total += c * c\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

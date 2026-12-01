@@ -1,0 +1,157 @@
+{
+ "final": "def count_set_bits(n: int) -> int:\n    \"\"\"Count the number of set bits (1s) in the binary representation of n.\"\"\"\n    pre n >= 0\n    ex count_set_bits(0) == 0\n    ex count_set_bits(1) == 1\n    ex count_set_bits(7) == 3\n    ex count_set_bits(255) == 8\n    count = 0\n    m = n\n    while m > 0:\n        count += m % 2\n        m = m // 2\n    return count\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1859,
+    "out": 98,
+    "reasoning": 0
+   },
+   "out_bytes": 269
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp69j3lktj/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E017 /tmp/tmp69j3lktj/work/task.yag:11:9 count_set_bits: `n >>` `>>=`: not supported by this toolchain yet",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E017"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2026,
+    "out": 128,
+    "reasoning": 0
+   },
+   "out_bytes": 348
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp69j3lktj/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E403 /tmp/tmp69j3lktj/work/task.yag:11:9 task.count_set_bits: `n =` `n` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E403"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2252,
+    "out": 129,
+    "reasoning": 0
+   },
+   "out_bytes": 351
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2528,
+    "out": 134,
+    "reasoning": 0
+   },
+   "out_bytes": 361
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/224",
+ "tokens": {
+  "body": {
+   "in": 6806,
+   "out": 391,
+   "reasoning": 0,
+   "out_bytes": 1060
+  },
+  "spec": {
+   "in": 1859,
+   "out": 98,
+   "reasoning": 0,
+   "out_bytes": 269
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E017",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp69j3lktj/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E017 /tmp/tmp69j3lktj/work/task.yag:11:9 count_set_bits: `n >>` `>>=`: not supported by this toolchain yet"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E403",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp69j3lktj/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E403 /tmp/tmp69j3lktj/work/task.yag:11:9 task.count_set_bits: `n =` `n` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_set_bits(n: int) -> int:\n    \"\"\"Count the number of set bits (1s) in the binary representation of n.\"\"\"\n    pre n >= 0\n    ex count_set_bits(0) == 0\n    ex count_set_bits(1) == 1\n    ex count_set_bits(7) == 3\n    ex count_set_bits(255) == 8\n    count = 0\n    while n > 0:\n        count += n & 1\n        n >>= 1\n    return count\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E017 ./task.yag:11:9 count_set_bits: `n` `>>=`: not supported by this toolchain yet\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

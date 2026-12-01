@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 746,
+   "out": 1342,
+   "reasoning": 1000,
+   "out_bytes": 1045
+  },
+  "body": {
+   "in": 1127,
+   "out": 633,
+   "reasoning": 253,
+   "out_bytes": 1142
+  }
+ },
+ "final": "def check_validity(a: int, b: int, c: int) -> bool:\n    \"\"\"True when sides a, b, c can form a valid (non-degenerate) triangle.\n\n    All sides must be positive and satisfy the strict triangle\n    inequality: the sum of any two sides must exceed the third.\n    \"\"\"\n    if a <= 0 or b <= 0 or c <= 0:\n        return False\n    return a + b > c and a + c > b and b + c > a\n\n\ndef test_check_validity_valid() -> None:\n    assert check_validity(3, 4, 5) is True\n    assert check_validity(1, 1, 1) is True\n    assert check_validity(5, 12, 13) is True\n    assert check_validity(7, 10, 5) is True\n\n\ndef test_check_validity_degenerate() -> None:\n    assert check_validity(1, 2, 3) is False\n    assert check_validity(2, 2, 4) is False\n    assert check_validity(6, 3, 3) is False\n\n\ndef test_check_validity_too_short() -> None:\n    assert check_validity(1, 1, 5) is False\n    assert check_validity(10, 2, 3) is False\n    assert check_validity(2, 9, 3) is False\n\n\ndef test_check_validity_non_positive() -> None:\n    assert check_validity(0, 4, 5) is False\n    assert check_validity(-3, 4, 5) is False\n    assert check_validity(0, 0, 0) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 746,
+    "out": 1342,
+    "reasoning": 1000
+   },
+   "out_bytes": 1045,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1127,
+    "out": 633,
+    "reasoning": 253
+   },
+   "out_bytes": 1142,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/334",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_validity(a: int, b: int, c: int) -> bool:\n    \"\"\"True when sides a, b, c can form a valid (non-degenerate) triangle.\n\n    All sides must be positive and satisfy the strict triangle\n    inequality: the sum of any two sides must exceed the third.\n    \"\"\"\n    if a <= 0 or b <= 0 or c <= 0:\n        return False\n    return a + b > c and a + c > b and b + c > a\n\n\ndef test_check_validity_valid() -> None:\n    assert check_validity(3, 4, 5) is True\n    assert check_validity(1, 1, 1) is True\n    assert check_validity(5, 12, 13) is True\n    assert check_validity(7, 10, 5) is True\n\n\ndef test_check_validity_degenerate() -> None:\n    assert check_validity(1, 2, 3) is False\n    assert check_validity(2, 2, 4) is False\n    assert check_validity(6, 3, 3) is False\n\n\ndef test_check_validity_too_short() -> None:\n    assert check_validity(1, 1, 5) is False\n    assert check_validity(10, 2, 3) is False\n    assert check_validity(2, 9, 3) is False\n\n\ndef test_check_validity_non_positive() -> None:\n    assert check_validity(0, 4, 5) is False\n    assert check_validity(-3, 4, 5) is False\n    assert check_validity(0, 0, 0) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

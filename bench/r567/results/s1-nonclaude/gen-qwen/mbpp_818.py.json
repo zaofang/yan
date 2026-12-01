@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 783,
+   "out": 247,
+   "reasoning": 0,
+   "out_bytes": 838
+  },
+  "body": {
+   "in": 1078,
+   "out": 259,
+   "reasoning": 0,
+   "out_bytes": 878
+  }
+ },
+ "final": "def lower_ctr(str: str) -> int:\n    \"\"\"Count the number of lowercase letters in the given string.\"\"\"\n    return sum(1 for ch in str if ch.islower())\n\n\ndef test_lower_ctr_empty() -> None:\n    assert lower_ctr(\"\") == 0\n\n\ndef test_lower_ctr_all_lower() -> None:\n    assert lower_ctr(\"abc\") == 3\n\n\ndef test_lower_ctr_all_upper() -> None:\n    assert lower_ctr(\"ABC\") == 0\n\n\ndef test_lower_ctr_mixed() -> None:\n    assert lower_ctr(\"AbCdEf\") == 3\n\n\ndef test_lower_ctr_with_spaces_and_digits() -> None:\n    assert lower_ctr(\"a1 b2 C3\") == 2\n\n\ndef test_lower_ctr_with_punctuation() -> None:\n    assert lower_ctr(\"hello, world!\") == 10\n\n\ndef test_lower_ctr_only_non_letters() -> None:\n    assert lower_ctr(\"123 !@#\") == 0\n\n\ndef test_lower_ctr_single_lower() -> None:\n    assert lower_ctr(\"a\") == 1\n\n\ndef test_lower_ctr_single_upper() -> None:\n    assert lower_ctr(\"A\") == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 783,
+    "out": 247,
+    "reasoning": 0
+   },
+   "out_bytes": 838,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1078,
+    "out": 259,
+    "reasoning": 0
+   },
+   "out_bytes": 878,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/818",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def lower_ctr(str: str) -> int:\n    \"\"\"Count the number of lowercase letters in the given string.\"\"\"\n    return sum(1 for ch in str if ch.islower())\n\n\ndef test_lower_ctr_empty() -> None:\n    assert lower_ctr(\"\") == 0\n\n\ndef test_lower_ctr_all_lower() -> None:\n    assert lower_ctr(\"abc\") == 3\n\n\ndef test_lower_ctr_all_upper() -> None:\n    assert lower_ctr(\"ABC\") == 0\n\n\ndef test_lower_ctr_mixed() -> None:\n    assert lower_ctr(\"AbCdEf\") == 3\n\n\ndef test_lower_ctr_with_spaces_and_digits() -> None:\n    assert lower_ctr(\"a1 b2 C3\") == 2\n\n\ndef test_lower_ctr_with_punctuation() -> None:\n    assert lower_ctr(\"hello, world!\") == 10\n\n\ndef test_lower_ctr_only_non_letters() -> None:\n    assert lower_ctr(\"123 !@#\") == 0\n\n\ndef test_lower_ctr_single_lower() -> None:\n    assert lower_ctr(\"a\") == 1\n\n\ndef test_lower_ctr_single_upper() -> None:\n    assert lower_ctr(\"A\") == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

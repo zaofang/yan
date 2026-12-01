@@ -1,0 +1,131 @@
+{
+ "final": "def find_dissimilar(\n    test_tup1: tuple[int, int, int, int],\n    test_tup2: tuple[int, int, int, int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Distinct values that appear in exactly one of the two tuples.\n\n    The result lists the values found only in test_tup1 (in order of first\n    appearance) followed by the values found only in test_tup2 (in order of\n    first appearance), so the output is deterministic.\n    \"\"\"\n    pre {\n        x for x in test_tup1 if x not in {y for y in test_tup2}\n    }.len() + {x for x in test_tup2 if x not in {y for y in test_tup1}}.len() == 4\n    ex find_dissimilar((3, 5, 7, 9), (5, 8, 9, 2)) == (3, 7, 8, 2)\n    ex find_dissimilar((1, 2, 3, 4), (7, 2, 3, 9)) == (1, 4, 7, 9)\n    ex find_dissimilar((21, 2, 3, 4), (7, 2, 3, 9)) == (21, 4, 7, 9)\n    s1 = {x for x in test_tup1}\n    s2 = {x for x in test_tup2}\n    only1: dict[int, bool] = {}\n    for x in test_tup1:\n        if x not in s2:\n            only1[x] = True\n    only2: dict[int, bool] = {}\n    for x in test_tup2:\n        if x not in s1:\n            only2[x] = True\n    vals = [k for k, _ in only1.items()] + [k for k, _ in only2.items()]\n    return (vals[0], vals[1], vals[2], vals[3])\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E201 /tmp/tmpmlrawhn3/work/task.yag:8:43 find_dissimilar: `pre {x for x in test_tup1 if x not in test_tup2}.len() + {x for x in test_tup2 if x not in test_tup1}` `in` on a `tuple[int, int, int, int]`\n#2 E201 /tmp/tmpmlrawhn3/work/task.yag:8:96 find_dissimilar: `pre {x for x in test_tup1 if x not in test_tup2}.len() + {x for x in test_tup2 if x not in test_tup1}.len() == 4` `in` on a `tuple[int, int, int, int]`\n#3 E201 /tmp/tmpmlrawhn3/work/task.yag:9:8 find_dissimilar: `assert ({x for x in test_tup1 if x not in test_tup2}.len() + {x for x in test_tup2 if x not in test_tup1}.len() == 4)` `in` on a `tuple[int, int, int, int]` | in `pre` for an `ex` line of `find_dissimilar`\n#4 E201 /tmp/tmpmlrawhn3/work/task.yag:9:8 find_dissimilar: `assert ({x for x in test_tup1 if x not in test_tup2}.len() + {x for x in test_tup2 if x not in test_tup1}.len() == 4)` `in` on a `tuple[int, int, int, int]` | in `pre` for an `ex` line of `find_dissimilar`\n#5 E201 /tmp/tmpmlrawhn3/work/task.yag:10:8 find_dissimilar: `assert ({x for x in test_tup1 if x not in test_tup2}.len() + {x for x in test_tup2 if x not in test_tup1}.len() == 4)` `in` on a `tuple[int, int, int, int]` | in `pre` for an `ex` line of `find_dissimilar`\n#6 E201 /tmp/tmpmlrawhn3/work/task.yag:10:8 find_dissimilar: `assert ({x for x in test_tup1 if x not in test_tup2}.len() + {x for x in test_tup2 if x not in test_tup1}.len() == 4)` `in` on a `tuple[int, int, int, int]` | in `pre` for an `ex` line of `find_dissimilar`\n#7 E201 /tmp/tmpmlrawhn3/work/task.yag:11:8 find_dissimilar: `assert ({x for x in test_tup1 if x not in test_tup2}.len() + {x for x in test_tup2 if x not in test_tup1}.len() == 4)` `in` on a `tuple[int, int, int, int]` | in `pre` for an `ex` line of `find_dissimilar`\n#8 E201 /tmp/tmpmlrawhn3/work/task.yag:11:8 find_dissimilar: `assert ({x for x in test_tup1 if x not in test_tup2}.len() + {x for x in test_tup2 if x not in test_tup1}.len() == 4)` `in` on a `tuple[int, int, int, int]` | in `pre` for an `ex` line of `find_dissimilar`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E201",
+      "E201",
+      "E201",
+      "E201",
+      "E201",
+      "E201",
+      "E201",
+      "E201"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1861,
+    "out": 3647,
+    "reasoning": 3355
+   },
+   "out_bytes": 748
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2972,
+    "out": 4089,
+    "reasoning": 3785
+   },
+   "out_bytes": 774
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3343,
+    "out": 5604,
+    "reasoning": 5157
+   },
+   "out_bytes": 1167
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/579",
+ "tokens": {
+  "body": {
+   "in": 3343,
+   "out": 5604,
+   "reasoning": 5157,
+   "out_bytes": 1167
+  },
+  "spec": {
+   "in": 4833,
+   "out": 7736,
+   "reasoning": 7140,
+   "out_bytes": 1522
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E201"
+   ],
+   "report": "#1 E201 /tmp/tmpmlrawhn3/work/task.yag:8:43 find_dissimilar: `pre {x for x in test_tup1 if x not in test_tup2}.len() + {x for x in test_tup2 if x not in test_tup1}` `in` on a `tuple[int, int, int, int]`\n#2 E201 /tmp/tmpmlrawhn3/work/task.yag:8:96 find_dissimilar: `pre {x for x in test_tup1 if x not in test_tup2}.len() + {x for x in test_tup2 if x not in test_tup1}.len() == 4` `in` on a `tuple[int,"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_dissimilar(test_tup1: tuple[int, int, int, int], test_tup2: tuple[int, int, int, int]) -> tuple[int, int, int, int]:\n    \"\"\"Distinct values that appear in exactly one of the two tuples.\n\n    The result lists the values found only in test_tup1 (in order of first\n    appearance) followed by the values found only in test_tup2 (in order of\n    first appearance), so the output is deterministic.\n    \"\"\"\n    pre {x for x in test_tup1 if x not in {y for y in test_tup2}}.len() + {x for x in test_tup2 if x not in {y for y in test_tup1}}.len() == 4\n    ex find_dissimilar((3, 5, 7, 9), (5, 8, 9, 2)) == (3, 7, 8, 2)\n    ex find_dissimilar((1, 2, 3, 4), (7, 2, 3, 9)) == (1, 4, 7, 9)\n    ex find_dissimilar((21, 2, 3, 4), (7, 2, 3, 9)) == (21, 4, 7, 9)\n    s1 = {x for x in test_tup1}\n    s2 = {x for x in test_tup2}\n    only1: dict[int, bool] = {}\n    for x in test_tup1:\n        if x not in s2:\n            only1[x] = True\n    only2: dict[int, bool] = {}\n    for x in test_tup2:\n        if x not in s1:\n            only2[x] = True\n    vals = [k for k, _ in only1.items()] + [k for k, _ in only2.items()]\n    return (vals[0], vals[1], vals[2], vals[3])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

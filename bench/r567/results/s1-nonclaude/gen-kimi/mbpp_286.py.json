@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 779,
+   "out": 231,
+   "reasoning": 0,
+   "out_bytes": 627
+  },
+  "body": {
+   "in": 2824,
+   "out": 726,
+   "reasoning": 0,
+   "out_bytes": 2156
+  }
+ },
+ "final": "def max_sub_array_sum_repeated(a: list[int], n: int, k: int) -> int:\n    \"\"\"Return the maximum subarray sum of the array formed by repeating a k times.\n\n    n is the number of elements of a to use; k must be non-negative.\n    \"\"\"\n    if n == 0 or k == 0:\n        return 0\n\n    def kadane(values: list[int]) -> int:\n        best = current = values[0]\n        for value in values[1:]:\n            current = max(value, current + value)\n            best = max(best, current)\n        return best\n\n    base = a[:n]\n    if k == 1:\n        return kadane(base)\n\n    twice = base + base\n    total = sum(base)\n    if total > 0:\n        return kadane(twice) + (k - 2) * total\n    return kadane(twice)\n\n\ndef test_max_sub_array_sum_repeated() -> None:\n    assert max_sub_array_sum_repeated([10, 20, -30, -1], 4, 3) == 30\n    assert max_sub_array_sum_repeated([-1, 10, 20], 3, 2) == 59\n    assert max_sub_array_sum_repeated([-1, -2, -3], 3, 3) == -1\n    assert max_sub_array_sum_repeated([1, 2, 3], 3, 0) == 0\n    assert max_sub_array_sum_repeated([5, -4, -2, 6, -1], 5, 2) == 10\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 779,
+    "out": 231,
+    "reasoning": 0
+   },
+   "out_bytes": 627,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1068,
+    "out": 363,
+    "reasoning": 0
+   },
+   "out_bytes": 1078,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n_______________________ test_max_sub_array_sum_repeated ________________________\n\n    def test_max_sub_array_sum_repeated() -> None:\n        assert max_sub_array_sum_repeated([10, 20, -30, -1], 4, 3) == 30\n        assert max_sub_array_sum_repeated([-1, 10, 20], 3, 2) == 59\n        assert max_sub_array_sum_repeated([-1, -2, -3], 3, 3) == -1\n        assert max_sub_array_sum_repeated([1, 2, 3], 3, 0) == 0\n>       assert max_sub_array_sum_repeated([5, -4, -2, 6, -1], 5, 2) == 14\nE       assert 10 == 14\nE        +  where 10 = max_sub_array_sum_repeated([5, -4, -2, 6, -1], 5, 2)\n\ntest_task.py:32: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_max_sub_array_sum_repeated - assert 10 == 14\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1756,
+    "out": 363,
+    "reasoning": 0
+   },
+   "out_bytes": 1078,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/286",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sub_array_sum_repeated(a: list[int], n: int, k: int) -> int:\n    \"\"\"Return the maximum subarray sum of the array formed by repeating a k times.\n\n    n is the number of elements of a to use; k must be non-negative.\n    \"\"\"\n    if n == 0 or k == 0:\n        return 0\n\n    def kadane(values: list[int]) -> int:\n        best = current = values[0]\n        for value in values[1:]:\n            current = max(value, current + value)\n            best = max(best, current)\n        return best\n\n    base = a[:n]\n    if k == 1:\n        return kadane(base)\n\n    twice = base + base\n    total = sum(base)\n    if total > 0:\n        return kadane(twice) + (k - 2) * total\n    return kadane(twice)\n\n\ndef test_max_sub_array_sum_repeated() -> None:\n    assert max_sub_array_sum_repeated([10, 20, -30, -1], 4, 3) == 30\n    assert max_sub_array_sum_repeated([-1, 10, 20], 3, 2) == 59\n    assert max_sub_array_sum_repeated([-1, -2, -3], 3, 3) == -1\n    assert max_sub_array_sum_repeated([1, 2, 3], 3, 0) == 0\n    assert max_sub_array_sum_repeated([5, -4, -2, 6, -1], 5, 2) == 14\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

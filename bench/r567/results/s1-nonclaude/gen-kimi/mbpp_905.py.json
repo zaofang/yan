@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 759,
+   "out": 121,
+   "reasoning": 0,
+   "out_bytes": 365
+  },
+  "body": {
+   "in": 938,
+   "out": 172,
+   "reasoning": 0,
+   "out_bytes": 524
+  }
+ },
+ "final": "def sum_of_square(n: int) -> int:\n    \"\"\"Return the sum of squares of binomial coefficients for row n.\"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    result = 1\n    for k in range(1, n + 1):\n        result = result * (n + k) // k\n    return result\n\n\ndef test_sum_of_square() -> None:\n    assert sum_of_square(0) == 1\n    assert sum_of_square(1) == 2\n    assert sum_of_square(2) == 6\n    assert sum_of_square(3) == 20\n    assert sum_of_square(4) == 70\n    assert sum_of_square(5) == 252\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 759,
+    "out": 121,
+    "reasoning": 0
+   },
+   "out_bytes": 365,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 938,
+    "out": 172,
+    "reasoning": 0
+   },
+   "out_bytes": 524,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/905",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sum_of_square(n: int) -> int:\n    \"\"\"Return the sum of squares of binomial coefficients for row n.\"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    result = 1\n    for k in range(1, n + 1):\n        result = result * (n + k) // k\n    return result\n\n\ndef test_sum_of_square() -> None:\n    assert sum_of_square(0) == 1\n    assert sum_of_square(1) == 2\n    assert sum_of_square(2) == 6\n    assert sum_of_square(3) == 20\n    assert sum_of_square(4) == 70\n    assert sum_of_square(5) == 252\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

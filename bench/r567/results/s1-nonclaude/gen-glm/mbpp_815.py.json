@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 757,
+   "out": 1672,
+   "reasoning": 1181,
+   "out_bytes": 1240
+  },
+  "body": {
+   "in": 1287,
+   "out": 694,
+   "reasoning": 99,
+   "out_bytes": 1570
+  }
+ },
+ "final": "def sort_by_dnf(arr: list[int], n: int) -> list[int]:\n    \"\"\"Sort an array containing only 0s, 1s and 2s using the Dutch\n    National Flag three-way partition (no sorting algorithm), in place.\n\n    ``n`` is the number of elements of ``arr`` to consider. The array is\n    rearranged in place and also returned.\n    \"\"\"\n    low = 0\n    mid = 0\n    high = n - 1\n    while mid <= high:\n        if arr[mid] == 0:\n            arr[low], arr[mid] = arr[mid], arr[low]\n            low += 1\n            mid += 1\n        elif arr[mid] == 1:\n            mid += 1\n        else:\n            arr[mid], arr[high] = arr[high], arr[mid]\n            high -= 1\n    return arr\n\n\ndef test_sort_by_dnf_mixed() -> None:\n    assert sort_by_dnf([2, 0, 1, 2, 1, 0], 6) == [0, 0, 1, 1, 2, 2]\n\n\ndef test_sort_by_dnf_already_sorted() -> None:\n    assert sort_by_dnf([0, 0, 1, 1, 2, 2], 6) == [0, 0, 1, 1, 2, 2]\n\n\ndef test_sort_by_dnf_reverse_sorted() -> None:\n    assert sort_by_dnf([2, 2, 1, 1, 0, 0], 6) == [0, 0, 1, 1, 2, 2]\n\n\ndef test_sort_by_dnf_all_same() -> None:\n    assert sort_by_dnf([2, 2, 2], 3) == [2, 2, 2]\n\n\ndef test_sort_by_dnf_single_element() -> None:\n    assert sort_by_dnf([1], 1) == [1]\n\n\ndef test_sort_by_dnf_empty() -> None:\n    assert sort_by_dnf([], 0) == []\n\n\ndef test_sort_by_dnf_missing_middle() -> None:\n    assert sort_by_dnf([2, 0, 0, 2], 4) == [0, 0, 2, 2]\n\n\ndef test_sort_by_dnf_sorts_in_place_and_returns_same_list() -> None:\n    xs = [1, 0, 2, 0, 1]\n    result = sort_by_dnf(xs, 5)\n    assert result == [0, 0, 1, 1, 2]\n    assert xs == [0, 0, 1, 1, 2]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 757,
+    "out": 1672,
+    "reasoning": 1181
+   },
+   "out_bytes": 1240,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1287,
+    "out": 694,
+    "reasoning": 99
+   },
+   "out_bytes": 1570,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/815",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sort_by_dnf(arr: list[int], n: int) -> list[int]:\n    \"\"\"Sort an array containing only 0s, 1s and 2s using the Dutch\n    National Flag three-way partition (no sorting algorithm), in place.\n\n    ``n`` is the number of elements of ``arr`` to consider. The array is\n    rearranged in place and also returned.\n    \"\"\"\n    low = 0\n    mid = 0\n    high = n - 1\n    while mid <= high:\n        if arr[mid] == 0:\n            arr[low], arr[mid] = arr[mid], arr[low]\n            low += 1\n            mid += 1\n        elif arr[mid] == 1:\n            mid += 1\n        else:\n            arr[mid], arr[high] = arr[high], arr[mid]\n            high -= 1\n    return arr\n\n\ndef test_sort_by_dnf_mixed() -> None:\n    assert sort_by_dnf([2, 0, 1, 2, 1, 0], 6) == [0, 0, 1, 1, 2, 2]\n\n\ndef test_sort_by_dnf_already_sorted() -> None:\n    assert sort_by_dnf([0, 0, 1, 1, 2, 2], 6) == [0, 0, 1, 1, 2, 2]\n\n\ndef test_sort_by_dnf_reverse_sorted() -> None:\n    assert sort_by_dnf([2, 2, 1, 1, 0, 0], 6) == [0, 0, 1, 1, 2, 2]\n\n\ndef test_sort_by_dnf_all_same() -> None:\n    assert sort_by_dnf([2, 2, 2], 3) == [2, 2, 2]\n\n\ndef test_sort_by_dnf_single_element() -> None:\n    assert sort_by_dnf([1], 1) == [1]\n\n\ndef test_sort_by_dnf_empty() -> None:\n    assert sort_by_dnf([], 0) == []\n\n\ndef test_sort_by_dnf_missing_middle() -> None:\n    assert sort_by_dnf([2, 0, 0, 2], 4) == [0, 0, 2, 2]\n\n\ndef test_sort_by_dnf_sorts_in_place_and_returns_same_list() -> None:\n    xs = [1, 0, 2, 0, 1]\n    result = sort_by_dnf(xs, 5)\n    assert result == [0, 0, 1, 1, 2]\n    assert xs == [0, 0, 1, 1, 2]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

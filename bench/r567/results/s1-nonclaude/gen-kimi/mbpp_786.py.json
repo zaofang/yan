@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 763,
+   "out": 235,
+   "reasoning": 0,
+   "out_bytes": 716
+  },
+  "body": {
+   "in": 1056,
+   "out": 289,
+   "reasoning": 0,
+   "out_bytes": 880
+  }
+ },
+ "final": "def right_insertion(a: list[int], x: int) -> int:\n    \"\"\"Return the rightmost insertion point for x in sorted list a.\"\"\"\n    lo = 0\n    hi = len(a)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if x < a[mid]:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo\n\n\ndef test_right_insertion_empty() -> None:\n    assert right_insertion([], 5) == 0\n\n\ndef test_right_insertion_before_all() -> None:\n    assert right_insertion([1, 2, 3], 0) == 0\n\n\ndef test_right_insertion_after_all() -> None:\n    assert right_insertion([1, 2, 3], 4) == 3\n\n\ndef test_right_insertion_between_values() -> None:\n    assert right_insertion([1, 3, 5], 4) == 2\n\n\ndef test_right_insertion_after_equal_values() -> None:\n    assert right_insertion([1, 2, 2, 2, 3], 2) == 4\n\n\ndef test_right_insertion_all_equal() -> None:\n    assert right_insertion([2, 2, 2], 2) == 3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 763,
+    "out": 235,
+    "reasoning": 0
+   },
+   "out_bytes": 716,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1056,
+    "out": 289,
+    "reasoning": 0
+   },
+   "out_bytes": 880,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/786",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def right_insertion(a: list[int], x: int) -> int:\n    \"\"\"Return the rightmost insertion point for x in sorted list a.\"\"\"\n    lo = 0\n    hi = len(a)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if x < a[mid]:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo\n\n\ndef test_right_insertion_empty() -> None:\n    assert right_insertion([], 5) == 0\n\n\ndef test_right_insertion_before_all() -> None:\n    assert right_insertion([1, 2, 3], 0) == 0\n\n\ndef test_right_insertion_after_all() -> None:\n    assert right_insertion([1, 2, 3], 4) == 3\n\n\ndef test_right_insertion_between_values() -> None:\n    assert right_insertion([1, 3, 5], 4) == 2\n\n\ndef test_right_insertion_after_equal_values() -> None:\n    assert right_insertion([1, 2, 2, 2, 3], 2) == 4\n\n\ndef test_right_insertion_all_equal() -> None:\n    assert right_insertion([2, 2, 2], 2) == 3\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

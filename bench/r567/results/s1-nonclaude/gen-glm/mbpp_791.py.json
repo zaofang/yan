@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 753,
+   "out": 2894,
+   "reasoning": 2647,
+   "out_bytes": 714
+  },
+  "body": {
+   "in": 1039,
+   "out": 520,
+   "reasoning": 249,
+   "out_bytes": 765
+  }
+ },
+ "final": "def remove_nested(\n    test_tup: tuple[int, int, int, tuple[int, int], int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Remove the nested record from the given tuple.\n\n    Drops the nested tuple element and returns the remaining flat\n    elements in their original order.\n    \"\"\"\n    a, b, c, _nested, d = test_tup\n    return (a, b, c, d)\n\n\ndef test_remove_nested() -> None:\n    assert remove_nested((1, 5, 7, (8, 9), 10)) == (1, 5, 7, 10)\n\n\ndef test_remove_nested_other_values() -> None:\n    assert remove_nested((2, 6, 8, (9, 10), 11)) == (2, 6, 8, 11)\n    assert remove_nested((3, 7, 9, (10, 11), 12)) == (3, 7, 9, 12)\n\n\ndef test_remove_nested_keeps_duplicates_and_negatives() -> None:\n    assert remove_nested((-1, 4, 4, (1, 2), -5)) == (-1, 4, 4, -5)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 753,
+    "out": 2894,
+    "reasoning": 2647
+   },
+   "out_bytes": 714,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1039,
+    "out": 520,
+    "reasoning": 249
+   },
+   "out_bytes": 765,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/791",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def remove_nested(\n    test_tup: tuple[int, int, int, tuple[int, int], int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Remove the nested record from the given tuple.\n\n    Drops the nested tuple element and returns the remaining flat\n    elements in their original order.\n    \"\"\"\n    a, b, c, _nested, d = test_tup\n    return (a, b, c, d)\n\n\ndef test_remove_nested() -> None:\n    assert remove_nested((1, 5, 7, (8, 9), 10)) == (1, 5, 7, 10)\n\n\ndef test_remove_nested_other_values() -> None:\n    assert remove_nested((2, 6, 8, (9, 10), 11)) == (2, 6, 8, 11)\n    assert remove_nested((3, 7, 9, (10, 11), 12)) == (3, 7, 9, 12)\n\n\ndef test_remove_nested_keeps_duplicates_and_negatives() -> None:\n    assert remove_nested((-1, 4, 4, (1, 2), -5)) == (-1, 4, 4, -5)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

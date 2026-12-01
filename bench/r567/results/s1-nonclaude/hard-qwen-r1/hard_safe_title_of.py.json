@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 808,
+   "out": 667,
+   "reasoning": 0,
+   "out_bytes": 2310
+  },
+  "body": {
+   "in": 1523,
+   "out": 695,
+   "reasoning": 0,
+   "out_bytes": 2411
+  }
+ },
+ "final": "\"\"\"Extract the text of the first <title> element from an HTML string.\n\nPhase 1: declarations, signatures, docstrings and tests only.\n\"\"\"\n\nimport re\n\nimport pytest\n\n# Matches the first <title ...> ... </title> pair, case-insensitively,\n# tolerating attributes, whitespace and newlines inside the element.\n_TITLE_RE: re.Pattern[str] = re.compile(\n    r\"<title\\b[^>]*>(.*?)</title\\s*>\",\n    re.IGNORECASE | re.DOTALL,\n)\n\n\ndef title_of(html: str) -> str:\n    \"\"\"Return the text between <title> and </title>, or \"\" if absent.\n\n    Only the first title element is used; surrounding whitespace is\n    stripped. No network access is performed.\n    \"\"\"\n    match = _TITLE_RE.search(html)\n    if match is None:\n        return \"\"\n    return match.group(1).strip()\n\n\ndef test_plain_title() -> None:\n    assert title_of(\"<html><head><title>Hello</title></head></html>\") == \"Hello\"\n\n\ndef test_no_title() -> None:\n    assert title_of(\"<html><body><p>hi</p></body></html>\") == \"\"\n\n\ndef test_empty_string() -> None:\n    assert title_of(\"\") == \"\"\n\n\ndef test_empty_title() -> None:\n    assert title_of(\"<title></title>\") == \"\"\n\n\ndef test_case_insensitive() -> None:\n    assert title_of(\"<TITLE>Upper</TiTlE>\") == \"Upper\"\n\n\ndef test_attributes_on_tag() -> None:\n    assert title_of('<title lang=\"en\" data-x=\"1\">Attr</title>') == \"Attr\"\n\n\ndef test_whitespace_stripped() -> None:\n    assert title_of(\"<title>\\n  Spaced Out \\n</title>\") == \"Spaced Out\"\n\n\ndef test_multiline_title() -> None:\n    assert title_of(\"<title>line one\\nline two</title>\") == \"line one\\nline two\"\n\n\ndef test_first_title_wins() -> None:\n    assert title_of(\"<title>First</title><title>Second</title>\") == \"First\"\n\n\ndef test_unclosed_title() -> None:\n    assert title_of(\"<title>Never closed\") == \"\"\n\n\ndef test_titleish_tag_not_matched() -> None:\n    assert title_of(\"<titlebar>x</titlebar>\") == \"\"\n\n\ndef test_nested_markup_kept_verbatim() -> None:\n    assert title_of(\"<title>a <b>bold</b> move</title>\") == \"a <b>bold</b> move\"\n\n\ndef test_entities_left_as_is() -> None:\n    assert title_of(\"<title>Tom &amp; Jerry</title>\") == \"Tom &amp; Jerry\"\n\n\n@pytest.mark.parametrize(\n    (\"html\", \"expected\"),\n    [\n        (\"<title>a</title>\", \"a\"),\n        (\"  <title >b</title >\", \"b\"),\n        (\"<head><title>c</title>\", \"c\"),\n        (\"<title/>d\", \"\"),\n    ],\n)\ndef test_various(html: str, expected: str) -> None:\n    assert title_of(html) == expected\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 808,
+    "out": 667,
+    "reasoning": 0
+   },
+   "out_bytes": 2310,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1523,
+    "out": 695,
+    "reasoning": 0
+   },
+   "out_bytes": 2411,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_title_of",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "\"\"\"Extract the text of the first <title> element from an HTML string.\n\nPhase 1: declarations, signatures, docstrings and tests only.\n\"\"\"\n\nimport re\n\nimport pytest\n\n# Matches the first <title ...> ... </title> pair, case-insensitively,\n# tolerating attributes, whitespace and newlines inside the element.\n_TITLE_RE: re.Pattern[str] = re.compile(\n    r\"<title\\b[^>]*>(.*?)</title\\s*>\",\n    re.IGNORECASE | re.DOTALL,\n)\n\n\ndef title_of(html: str) -> str:\n    \"\"\"Return the text between <title> and </title>, or \"\" if absent.\n\n    Only the first title element is used; surrounding whitespace is\n    stripped. No network access is performed.\n    \"\"\"\n    match = _TITLE_RE.search(html)\n    if match is None:\n        return \"\"\n    return match.group(1).strip()\n\n\ndef test_plain_title() -> None:\n    assert title_of(\"<html><head><title>Hello</title></head></html>\") == \"Hello\"\n\n\ndef test_no_title() -> None:\n    assert title_of(\"<html><body><p>hi</p></body></html>\") == \"\"\n\n\ndef test_empty_string() -> None:\n    assert title_of(\"\") == \"\"\n\n\ndef test_empty_title() -> None:\n    assert title_of(\"<title></title>\") == \"\"\n\n\ndef test_case_insensitive() -> None:\n    assert title_of(\"<TITLE>Upper</TiTlE>\") == \"Upper\"\n\n\ndef test_attributes_on_tag() -> None:\n    assert title_of('<title lang=\"en\" data-x=\"1\">Attr</title>') == \"Attr\"\n\n\ndef test_whitespace_stripped() -> None:\n    assert title_of(\"<title>\\n  Spaced Out \\n</title>\") == \"Spaced Out\"\n\n\ndef test_multiline_title() -> None:\n    assert title_of(\"<title>line one\\nline two</title>\") == \"line one\\nline two\"\n\n\ndef test_first_title_wins() -> None:\n    assert title_of(\"<title>First</title><title>Second</title>\") == \"First\"\n\n\ndef test_unclosed_title() -> None:\n    assert title_of(\"<title>Never closed\") == \"\"\n\n\ndef test_titleish_tag_not_matched() -> None:\n    assert title_of(\"<titlebar>x</titlebar>\") == \"\"\n\n\ndef test_nested_markup_kept_verbatim() -> None:\n    assert title_of(\"<title>a <b>bold</b> move</title>\") == \"a <b>bold</b> move\"\n\n\ndef test_entities_left_as_is() -> None:\n    assert title_of(\"<title>Tom &amp; Jerry</title>\") == \"Tom &amp; Jerry\"\n\n\n@pytest.mark.parametrize(\n    (\"html\", \"expected\"),\n    [\n        (\"<title>a</title>\", \"a\"),\n        (\"  <title >b</title >\", \"b\"),\n        (\"<head><title>c</title>\", \"c\"),\n        (\"<title/>d\", \"\"),\n    ],\n)\ndef test_various(html: str, expected: str) -> None:\n    assert title_of(html) == expected\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

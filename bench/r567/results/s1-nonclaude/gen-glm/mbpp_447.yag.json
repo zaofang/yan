@@ -1,0 +1,95 @@
+{
+ "final": "def cube_nums(nums: list[int]) -> list[int]:\n    \"\"\"Cubes of the individual elements of nums, in order, via a lambda.\"\"\"\n    post out.len() == nums.len()\n    ex cube_nums([1, 2, 3, 4]) == [1, 8, 27, 64]\n    ex cube_nums([]) == []\n    ex cube_nums([-2, 0, 5]) == [-8, 0, 125]\n    cube = lambda x: x * x * x\n    return [cube(x) for x in nums]\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1831,
+    "out": 330,
+    "reasoning": 222
+   },
+   "out_bytes": 293
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2006,
+    "out": 704,
+    "reasoning": 575
+   },
+   "out_bytes": 351
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/447",
+ "tokens": {
+  "body": {
+   "in": 2006,
+   "out": 704,
+   "reasoning": 575,
+   "out_bytes": 351
+  },
+  "spec": {
+   "in": 1831,
+   "out": 330,
+   "reasoning": 222,
+   "out_bytes": 293
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def cube_nums(nums: list[int]) -> list[int]:\n    \"\"\"Cubes of the individual elements of nums, in order, via a lambda.\"\"\"\n    post out.len() == nums.len()\n    ex cube_nums([1, 2, 3, 4]) == [1, 8, 27, 64]\n    ex cube_nums([]) == []\n    ex cube_nums([-2, 0, 5]) == [-8, 0, 125]\n    cube = lambda x: x * x * x\n    return [cube(x) for x in nums]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

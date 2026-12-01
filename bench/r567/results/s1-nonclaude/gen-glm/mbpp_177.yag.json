@@ -1,0 +1,95 @@
+{
+ "final": "def answer(l: int, r: int) -> tuple[int, int]:\n    \"\"\"Two distinct numbers x < y, both within [l, r], whose lcm also lies within [l, r].\n\n    When 2*l <= r the pair (l, 2*l) works, because lcm(l, 2*l) = 2*l.\n    When 2*l > r no such pair exists: for distinct x < y in [l, r] the\n    lcm is a multiple of y and is always at least 2*l (if lcm == y then\n    x divides y, so y >= 2*x >= 2*l; otherwise lcm >= 2*y >= 2*l), which\n    then exceeds r.  The sentinel (-1, -1) is returned in that case.\n    \"\"\"\n    pre l >= 1\n    pre l <= r\n    post out == (-1, -1) or out == (l, 2 * l)\n    ex answer(1, 1) == (-1, -1)\n    ex answer(2, 4) == (2, 4)\n    ex answer(13, 60) == (13, 26)\n    ex answer(5, 9) == (-1, -1)\n    if 2 * l <= r:\n        return (l, 2 * l)\n    return (-1, -1)\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1838,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 1907,
+    "out": 10192,
+    "reasoning": 9889
+   },
+   "out_bytes": 780
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/177",
+ "tokens": {
+  "body": {
+   "in": 1907,
+   "out": 10192,
+   "reasoning": 9889,
+   "out_bytes": 780
+  },
+  "spec": {
+   "in": 1838,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def answer(l: int, r: int) -> tuple[int, int]:\n    \"\"\"Two distinct numbers x < y, both within [l, r], whose lcm also lies within [l, r].\n\n    When 2*l <= r the pair (l, 2*l) works, because lcm(l, 2*l) = 2*l.\n    When 2*l > r no such pair exists: for distinct x < y in [l, r] the\n    lcm is a multiple of y and is always at least 2*l (if lcm == y then\n    x divides y, so y >= 2*x >= 2*l; otherwise lcm >= 2*y >= 2*l), which\n    then exceeds r.  The sentinel (-1, -1) is returned in that case.\n    \"\"\"\n    pre l >= 1\n    pre l <= r\n    post out == (-1, -1) or out == (l, 2 * l)\n    ex answer(1, 1) == (-1, -1)\n    ex answer(2, 4) == (2, 4)\n    ex answer(13, 60) == (13, 26)\n    ex answer(5, 9) == (-1, -1)\n    if 2 * l <= r:\n        return (l, 2 * l)\n    return (-1, -1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

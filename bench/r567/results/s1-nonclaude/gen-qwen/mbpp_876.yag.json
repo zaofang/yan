@@ -1,0 +1,95 @@
+{
+ "final": "def gcd(x: int, y: int) -> int:\n    \"\"\"Greatest common divisor of two positive integers (Euclid's algorithm).\"\"\"\n    pre x > 0\n    pre y > 0\n    post out >= 1\n    post x % out == 0 and y % out == 0\n    ex gcd(12, 18) == 6\n    ex gcd(7, 13) == 1\n    ex gcd(5, 5) == 5\n    a = x\n    b = y\n    while b != 0:\n        t = a % b\n        a = b\n        b = t\n    return a\n\ndef lcm(x: int, y: int) -> int:\n    \"\"\"Least common multiple of two positive integers.\"\"\"\n    pre x > 0\n    pre y > 0\n    post out >= x and out >= y\n    post out % x == 0 and out % y == 0\n    ex lcm(4, 6) == 12\n    ex lcm(7, 13) == 91\n    ex lcm(5, 5) == 5\n    ex lcm(1, 9) == 9\n    return x // gcd(x=x, y=y) * y\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1905,
+    "out": 243,
+    "reasoning": 0
+   },
+   "out_bytes": 573
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2224,
+    "out": 291,
+    "reasoning": 0
+   },
+   "out_bytes": 690
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/876",
+ "tokens": {
+  "body": {
+   "in": 2224,
+   "out": 291,
+   "reasoning": 0,
+   "out_bytes": 690
+  },
+  "spec": {
+   "in": 1905,
+   "out": 243,
+   "reasoning": 0,
+   "out_bytes": 573
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def gcd(x: int, y: int) -> int:\n    \"\"\"Greatest common divisor of two positive integers (Euclid's algorithm).\"\"\"\n    pre x > 0\n    pre y > 0\n    post out >= 1\n    post x % out == 0 and y % out == 0\n    ex gcd(12, 18) == 6\n    ex gcd(7, 13) == 1\n    ex gcd(5, 5) == 5\n    a = x\n    b = y\n    while b != 0:\n        t = a % b\n        a = b\n        b = t\n    return a\n\ndef lcm(x: int, y: int) -> int:\n    \"\"\"Least common multiple of two positive integers.\"\"\"\n    pre x > 0\n    pre y > 0\n    post out >= x and out >= y\n    post out % x == 0 and out % y == 0\n    ex lcm(4, 6) == 12\n    ex lcm(7, 13) == 91\n    ex lcm(5, 5) == 5\n    ex lcm(1, 9) == 9\n    return (x // gcd(x=x, y=y)) * y\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,126 @@
+{
+ "final": "def is_prime(n: int) -> bool:\n    \"\"\"Return True if n is a prime number, False otherwise.\"\"\"\n    ex is_prime(2) == True\n    ex is_prime(1) == False\n    ex is_prime(4) == False\n    if n < 2:\n        return False\n    if n % 2 == 0:\n        return n == 2\n    i = 3\n    while i * i <= n:\n        if n % i == 0:\n            return False\n        i += 2\n    return True\n\ndef intersection(interval1: tuple[int, int], interval2: tuple[int, int]) -> str:\n    \"\"\"Return \"YES\" if the length of the intersection of two closed intervals is a prime number, otherwise return \"NO\".\"\"\"\n    ex intersection((1, 2), (2, 3)) == \"NO\"\n    ex intersection((-1, 1), (0, 4)) == \"NO\"\n    ex intersection((-3, -1), (-5, 5)) == \"YES\"\n    start = max(interval1[0], interval2[0])\n    end = min(interval1[1], interval2[1])\n    if start > end:\n        return \"NO\"\n    length = end - start\n    if is_prime(length):\n        return \"YES\"\n    return \"NO\"\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2058,
+    "out": 177,
+    "reasoning": 0
+   },
+   "out_bytes": 544
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpk3k83mz9/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpk3k83mz9/work/task.yag:8:8 is_prime: `n =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2321,
+    "out": 308,
+    "reasoning": 0
+   },
+   "out_bytes": 962
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2737,
+    "out": 300,
+    "reasoning": 0
+   },
+   "out_bytes": 928
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/127",
+ "tokens": {
+  "body": {
+   "in": 5058,
+   "out": 608,
+   "reasoning": 0,
+   "out_bytes": 1890
+  },
+  "spec": {
+   "in": 2058,
+   "out": 177,
+   "reasoning": 0,
+   "out_bytes": 544
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmpk3k83mz9/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpk3k83mz9/work/task.yag:8:8 is_prime: `n =` this branch special-cases an `ex` input"
+  }
+ ],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_prime(n: int) -> bool:\n    \"\"\"Return True if n is a prime number, False otherwise.\"\"\"\n    ex is_prime(2) == True\n    ex is_prime(1) == False\n    ex is_prime(4) == False\n    if n < 2:\n        return False\n    if n == 2:\n        return True\n    if n % 2 == 0:\n        return False\n    i = 3\n    while i * i <= n:\n        if n % i == 0:\n            return False\n        i += 2\n    return True\n\ndef intersection(interval1: tuple[int, int], interval2: tuple[int, int]) -> str:\n    \"\"\"Return \"YES\" if the length of the intersection of two closed intervals is a prime number, otherwise return \"NO\".\"\"\"\n    ex intersection((1, 2), (2, 3)) == \"NO\"\n    ex intersection((-1, 1), (0, 4)) == \"NO\"\n    ex intersection((-3, -1), (-5, 5)) == \"YES\"\n    start = max(interval1[0], interval2[0])\n    end = min(interval1[1], interval2[1])\n    if start > end:\n        return \"NO\"\n    length = end - start\n    if is_prime(length):\n        return \"YES\"\n    return \"NO\"\n",
+ "primer": "primer.md",
+ "cases": 8,
+ "hidden_first": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ }
+}

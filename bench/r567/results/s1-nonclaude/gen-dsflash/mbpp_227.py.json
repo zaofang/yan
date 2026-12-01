@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 756,
+   "out": 168,
+   "reasoning": 0,
+   "out_bytes": 400
+  },
+  "body": {
+   "in": 964,
+   "out": 174,
+   "reasoning": 0,
+   "out_bytes": 416
+  }
+ },
+ "final": "def min_of_three(a: int, b: int, c: int) -> int:\n    \"\"\"Return the smallest of the three integers a, b, and c.\"\"\"\n    return min(a, b, c)\n\n\ndef test_min_of_three() -> None:\n    assert min_of_three(1, 2, 3) == 1\n    assert min_of_three(3, 2, 1) == 1\n    assert min_of_three(2, 1, 3) == 1\n    assert min_of_three(-5, 0, 5) == -5\n    assert min_of_three(7, 7, 7) == 7\n    assert min_of_three(4, 4, 9) == 4\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 756,
+    "out": 168,
+    "reasoning": 0
+   },
+   "out_bytes": 400,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 964,
+    "out": 174,
+    "reasoning": 0
+   },
+   "out_bytes": 416,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/227",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_of_three(a: int, b: int, c: int) -> int:\n    \"\"\"Return the smallest of the three integers a, b, and c.\"\"\"\n    return min(a, b, c)\n\n\ndef test_min_of_three() -> None:\n    assert min_of_three(1, 2, 3) == 1\n    assert min_of_three(3, 2, 1) == 1\n    assert min_of_three(2, 1, 3) == 1\n    assert min_of_three(-5, 0, 5) == -5\n    assert min_of_three(7, 7, 7) == 7\n    assert min_of_three(4, 4, 9) == 4\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

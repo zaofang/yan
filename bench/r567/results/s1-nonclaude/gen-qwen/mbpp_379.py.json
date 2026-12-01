@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 793,
+   "out": 313,
+   "reasoning": 0,
+   "out_bytes": 851
+  },
+  "body": {
+   "in": 1154,
+   "out": 329,
+   "reasoning": 0,
+   "out_bytes": 882
+  }
+ },
+ "final": "def surfacearea_cuboid(l: int, w: int, h: int) -> int:\n    \"\"\"Return the total surface area of a cuboid with length l, width w, height h.\"\"\"\n    return 2 * (l * w + w * h + h * l)\n\n\ndef test_surfacearea_cuboid_unit() -> None:\n    assert surfacearea_cuboid(1, 1, 1) == 6\n\n\ndef test_surfacearea_cuboid_general() -> None:\n    assert surfacearea_cuboid(2, 3, 4) == 52\n\n\ndef test_surfacearea_cuboid_square_faces() -> None:\n    assert surfacearea_cuboid(5, 5, 10) == 250\n\n\ndef test_surfacearea_cuboid_flat() -> None:\n    assert surfacearea_cuboid(3, 4, 0) == 24\n\n\ndef test_surfacearea_cuboid_zero() -> None:\n    assert surfacearea_cuboid(0, 0, 0) == 0\n\n\ndef test_surfacearea_cuboid_symmetric() -> None:\n    assert surfacearea_cuboid(1, 2, 3) == surfacearea_cuboid(3, 1, 2)\n\n\ndef test_surfacearea_cuboid_large() -> None:\n    assert surfacearea_cuboid(100, 200, 300) == 220000\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 793,
+    "out": 313,
+    "reasoning": 0
+   },
+   "out_bytes": 851,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1154,
+    "out": 329,
+    "reasoning": 0
+   },
+   "out_bytes": 882,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/379",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def surfacearea_cuboid(l: int, w: int, h: int) -> int:\n    \"\"\"Return the total surface area of a cuboid with length l, width w, height h.\"\"\"\n    return 2 * (l * w + w * h + h * l)\n\n\ndef test_surfacearea_cuboid_unit() -> None:\n    assert surfacearea_cuboid(1, 1, 1) == 6\n\n\ndef test_surfacearea_cuboid_general() -> None:\n    assert surfacearea_cuboid(2, 3, 4) == 52\n\n\ndef test_surfacearea_cuboid_square_faces() -> None:\n    assert surfacearea_cuboid(5, 5, 10) == 250\n\n\ndef test_surfacearea_cuboid_flat() -> None:\n    assert surfacearea_cuboid(3, 4, 0) == 24\n\n\ndef test_surfacearea_cuboid_zero() -> None:\n    assert surfacearea_cuboid(0, 0, 0) == 0\n\n\ndef test_surfacearea_cuboid_symmetric() -> None:\n    assert surfacearea_cuboid(1, 2, 3) == surfacearea_cuboid(3, 1, 2)\n\n\ndef test_surfacearea_cuboid_large() -> None:\n    assert surfacearea_cuboid(100, 200, 300) == 220000\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

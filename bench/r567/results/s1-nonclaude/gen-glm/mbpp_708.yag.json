@@ -1,0 +1,95 @@
+{
+ "final": "def convert(string: str) -> list[str]:\n    \"\"\"Return string split into a list of its individual characters.\n\n    Every character of string becomes one element of the result, in order,\n    including spaces and punctuation. The empty string yields an empty list.\n    \"\"\"\n    post out.len() == string.char_count()\n    ex convert(\"abc\") == [\"a\", \"b\", \"c\"]\n    ex convert(\"\") == []\n    ex convert(\"a b\") == [\"a\", \" \", \"b\"]\n    ex convert(\"hello world\") == [\"h\", \"e\", \"l\", \"l\", \"o\", \" \", \"w\", \"o\", \"r\", \"l\", \"d\"]\n    return string.chars()\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1825,
+    "out": 1085,
+    "reasoning": 934
+   },
+   "out_bytes": 525
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2043,
+    "out": 847,
+    "reasoning": 693
+   },
+   "out_bytes": 543
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/708",
+ "tokens": {
+  "body": {
+   "in": 2043,
+   "out": 847,
+   "reasoning": 693,
+   "out_bytes": 543
+  },
+  "spec": {
+   "in": 1825,
+   "out": 1085,
+   "reasoning": 934,
+   "out_bytes": 525
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def convert(string: str) -> list[str]:\n    \"\"\"Return string split into a list of its individual characters.\n\n    Every character of string becomes one element of the result, in order,\n    including spaces and punctuation. The empty string yields an empty list.\n    \"\"\"\n    ex convert(\"abc\") == [\"a\", \"b\", \"c\"]\n    ex convert(\"\") == []\n    ex convert(\"a b\") == [\"a\", \" \", \"b\"]\n    ex convert(\"hello world\") == [\"h\", \"e\", \"l\", \"l\", \"o\", \" \", \"w\", \"o\", \"r\", \"l\", \"d\"]\n    post out.len() == string.char_count()\n    return string.chars()\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

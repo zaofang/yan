@@ -1,0 +1,95 @@
+{
+ "final": "def fibfib(n: int) -> int:\n    \"\"\"Return the n-th FibFib number: fibfib(0) == 0, fibfib(1) == 0,\n    fibfib(2) == 1, and fibfib(n) == fibfib(n-1) + fibfib(n-2) + fibfib(n-3)\n    for n >= 3, computed iteratively rather than by naive recursion.\"\"\"\n    pre n >= 0\n    post out >= 0\n    ex fibfib(0) == 0\n    ex fibfib(1) == 0\n    ex fibfib(2) == 1\n    ex fibfib(5) == 4\n    ex fibfib(8) == 24\n    if n == 0 or n == 1:\n        return 0\n    a = 0\n    b = 0\n    c = 1\n    for i in range(3, n + 1):\n        d = a + b + c\n        a = b\n        b = c\n        c = d\n    return c\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1931,
+    "out": 1492,
+    "reasoning": 1323
+   },
+   "out_bytes": 408
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2167,
+    "out": 1624,
+    "reasoning": 1381
+   },
+   "out_bytes": 579
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/63",
+ "tokens": {
+  "body": {
+   "in": 2167,
+   "out": 1624,
+   "reasoning": 1381,
+   "out_bytes": 579
+  },
+  "spec": {
+   "in": 1931,
+   "out": 1492,
+   "reasoning": 1323,
+   "out_bytes": 408
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def fibfib(n: int) -> int:\n    \"\"\"Return the n-th FibFib number: fibfib(0) == 0, fibfib(1) == 0,\n    fibfib(2) == 1, and fibfib(n) == fibfib(n-1) + fibfib(n-2) + fibfib(n-3)\n    for n >= 3, computed iteratively rather than by naive recursion.\"\"\"\n    pre n >= 0\n    post out >= 0\n    ex fibfib(0) == 0\n    ex fibfib(1) == 0\n    ex fibfib(2) == 1\n    ex fibfib(5) == 4\n    ex fibfib(8) == 24\n    if n == 0 or n == 1:\n        return 0\n    a = 0\n    b = 0\n    c = 1\n    for i in range(3, n + 1):\n        d = a + b + c\n        a = b\n        b = c\n        c = d\n    return c\n",
+ "primer": "primer.md",
+ "cases": 7,
+ "hidden_first": {
+  "passed": 7,
+  "total": 7,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 7,
+  "total": 7,
+  "ok": true
+ }
+}

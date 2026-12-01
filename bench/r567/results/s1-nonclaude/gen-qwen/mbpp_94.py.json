@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 790,
+   "out": 215,
+   "reasoning": 0,
+   "out_bytes": 763
+  },
+  "body": {
+   "in": 1053,
+   "out": 248,
+   "reasoning": 0,
+   "out_bytes": 882
+  }
+ },
+ "final": "def index_minimum(test_list: list[tuple[str, int]]) -> str:\n    \"\"\"Return the string from the tuple with the minimum integer value.\"\"\"\n    if not test_list:\n        raise ValueError(\"test_list must not be empty\")\n    return min(test_list, key=lambda x: x[1])[0]\n\n\ndef test_index_minimum_basic() -> None:\n    assert index_minimum([(\"apple\", 5), (\"banana\", 2), (\"cherry\", 8)]) == \"banana\"\n\n\ndef test_index_minimum_single_element() -> None:\n    assert index_minimum([(\"only\", 42)]) == \"only\"\n\n\ndef test_index_minimum_negative_values() -> None:\n    assert index_minimum([(\"a\", -1), (\"b\", -5), (\"c\", 0)]) == \"b\"\n\n\ndef test_index_minimum_tie_returns_first() -> None:\n    assert index_minimum([(\"first\", 3), (\"second\", 3), (\"third\", 5)]) == \"first\"\n\n\ndef test_index_minimum_empty_list() -> None:\n    import pytest\n    with pytest.raises(ValueError):\n        index_minimum([])\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 790,
+    "out": 215,
+    "reasoning": 0
+   },
+   "out_bytes": 763,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1053,
+    "out": 248,
+    "reasoning": 0
+   },
+   "out_bytes": 882,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/94",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def index_minimum(test_list: list[tuple[str, int]]) -> str:\n    \"\"\"Return the string from the tuple with the minimum integer value.\"\"\"\n    if not test_list:\n        raise ValueError(\"test_list must not be empty\")\n    return min(test_list, key=lambda x: x[1])[0]\n\n\ndef test_index_minimum_basic() -> None:\n    assert index_minimum([(\"apple\", 5), (\"banana\", 2), (\"cherry\", 8)]) == \"banana\"\n\n\ndef test_index_minimum_single_element() -> None:\n    assert index_minimum([(\"only\", 42)]) == \"only\"\n\n\ndef test_index_minimum_negative_values() -> None:\n    assert index_minimum([(\"a\", -1), (\"b\", -5), (\"c\", 0)]) == \"b\"\n\n\ndef test_index_minimum_tie_returns_first() -> None:\n    assert index_minimum([(\"first\", 3), (\"second\", 3), (\"third\", 5)]) == \"first\"\n\n\ndef test_index_minimum_empty_list() -> None:\n    import pytest\n    with pytest.raises(ValueError):\n        index_minimum([])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

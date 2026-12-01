@@ -1,0 +1,189 @@
+{
+ "final": "def get_unique(test_list: list[tuple[int, int]]) -> str:\n    \"\"\"Count unique keys for each value present in the tuples.\n\n    Each tuple is (key, value). For every value, count how many distinct\n    keys are associated with it, then render the mapping as a string.\n    \"\"\"\n    ex get_unique([(1, 2), (3, 4), (1, 2), (5, 6)]) == \"{2: 1, 4: 1, 6: 1}\"\n    ex get_unique([(1, 2), (2, 2), (3, 2)]) == \"{2: 3}\"\n    ex get_unique([]) == \"{}\"\n    keys_by_val: dict[int, set[int]] = {}\n    for key, val in test_list:\n        if val not in keys_by_val:\n            empty: set[int] = set()\n            keys_by_val[val] = empty\n        keys_by_val[val].add(key)\n    parts: list[str] = []\n    for val in sorted(keys_by_val.keys()):\n        parts.append(f\"{val}: {keys_by_val[val].len()}\")\n    return \"{\" + \", \".join(parts) + \"}\"\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1865,
+    "out": 162,
+    "reasoning": 0
+   },
+   "out_bytes": 452
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp61i0oubq/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E403 /tmp/tmp61i0oubq/work/task.yag:12:9 get_unique: `keys_by_val.setdefault` `add` changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E403"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2096,
+    "out": 246,
+    "reasoning": 0
+   },
+   "out_bytes": 735
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp61i0oubq/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E241 /tmp/tmp61i0oubq/work/task.yag:13:32 get_unique: `set()` annotate the type of this empty set",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E241"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2454,
+    "out": 262,
+    "reasoning": 0
+   },
+   "out_bytes": 789
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp61i0oubq/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E200 /tmp/tmp61i0oubq/work/task.yag:13:32 get_unique: `= set[int]` cannot find `set` | maybe: set -> key\n#3 E017 /tmp/tmp61i0oubq/work/task.yag:13:32 get_unique: `= set[int]` calling a value: not supported by this toolchain yet",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E200",
+      "E017"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2806,
+    "out": 264,
+    "reasoning": 0
+   },
+   "out_bytes": 794
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 3,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3209,
+    "out": 271,
+    "reasoning": 0
+   },
+   "out_bytes": 825
+  }
+ ],
+ "rounds_to_green": 4,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/709",
+ "tokens": {
+  "body": {
+   "in": 10565,
+   "out": 1043,
+   "reasoning": 0,
+   "out_bytes": 3143
+  },
+  "spec": {
+   "in": 1865,
+   "out": 162,
+   "reasoning": 0,
+   "out_bytes": 452
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E403",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp61i0oubq/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E403 /tmp/tmp61i0oubq/work/task.yag:12:9 get_unique: `keys_by_val.setdefault` `add` changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E241",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp61i0oubq/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E241 /tmp/tmp61i0oubq/work/task.yag:13:32 get_unique: `set()` annotate the type of this empty set"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "codes": [
+    "E017",
+    "E200",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp61i0oubq/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E200 /tmp/tmp61i0oubq/work/task.yag:13:32 get_unique: `= set[int]` cannot find `set` | maybe: set -> key\n#3 E017 /tmp/tmp61i0oubq/work/task.yag:13:32 get_unique: `= set[int]` calling a value: not supported by this toolchain yet"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_unique(test_list: list[tuple[int, int]]) -> str:\n    \"\"\"Count unique keys for each value present in the tuples.\n\n    Each tuple is (key, value). For every value, count how many distinct\n    keys are associated with it, then render the mapping as a string.\n    \"\"\"\n    ex get_unique([(1, 2), (3, 4), (1, 2), (5, 6)]) == \"{2: 1, 4: 1, 6: 1}\"\n    ex get_unique([(1, 2), (2, 2), (3, 2)]) == \"{2: 3}\"\n    ex get_unique([]) == \"{}\"\n    keys_by_val: dict[int, set[int]] = {}\n    for key, val in test_list:\n        keys_by_val.setdefault(val, set()).add(key)\n    parts: list[str] = []\n    for val in sorted(keys_by_val.keys()):\n        parts.append(f\"{val}: {keys_by_val[val].len()}\")\n    return \"{\" + \", \".join(parts) + \"}\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E403 ./task.yag:12:9 get_unique: `keys_by_val` `add` changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

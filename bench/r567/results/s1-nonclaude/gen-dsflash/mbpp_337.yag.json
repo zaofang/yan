@@ -1,0 +1,126 @@
+{
+ "final": "def text_match_word(text: str) -> str:\n    \"\"\"Return the last word of text, ignoring trailing punctuation.\n\n    The word is the maximal run of letters, digits or underscores at the end\n    of text once trailing punctuation (any non-word characters) is skipped.\n    Returns \"\" when text has no such word.\n    \"\"\"\n    ex text_match_word(\"hello world!\") == \"world\"\n    ex text_match_word(\"foo_bar...\") == \"foo_bar\"\n    ex text_match_word(\"no word here?!\") == \"here\"\n    ex text_match_word(\"!!!\") == \"\"\n    chars = text.chars()\n    end = chars.len()\n    while end > 0 and not is_word_char(chars[end - 1]):\n        end -= 1\n    start = end\n    while start > 0 and is_word_char(chars[start - 1]):\n        start -= 1\n    out = \"\"\n    for i in range(start, end):\n        out += chars[i]\n    return out\n\ndef is_word_char(c: str) -> bool:\n    \"\"\"True when c is a letter, digit or underscore.\"\"\"\n    ex is_word_char(\"a\") == True\n    ex is_word_char(\"_\") == True\n    ex is_word_char(\"7\") == True\n    ex is_word_char(\"!\") == False\n    return c.is_alnum() or c == \"_\"\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1863,
+    "out": 130,
+    "reasoning": 0
+   },
+   "out_bytes": 517
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp48_802zm/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmp48_802zm/work/task.yag:30:8 is_word_char: `c =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2062,
+    "out": 301,
+    "reasoning": 0
+   },
+   "out_bytes": 1090
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2455,
+    "out": 296,
+    "reasoning": 0
+   },
+   "out_bytes": 1065
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/337",
+ "tokens": {
+  "body": {
+   "in": 4517,
+   "out": 597,
+   "reasoning": 0,
+   "out_bytes": 2155
+  },
+  "spec": {
+   "in": 1863,
+   "out": 130,
+   "reasoning": 0,
+   "out_bytes": 517
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmp48_802zm/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmp48_802zm/work/task.yag:30:8 is_word_char: `c =` this branch special-cases an `ex` input"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def text_match_word(text: str) -> str:\n    \"\"\"Return the last word of text, ignoring trailing punctuation.\n\n    The word is the maximal run of letters, digits or underscores at the end\n    of text once trailing punctuation (any non-word characters) is skipped.\n    Returns \"\" when text has no such word.\n    \"\"\"\n    ex text_match_word(\"hello world!\") == \"world\"\n    ex text_match_word(\"foo_bar...\") == \"foo_bar\"\n    ex text_match_word(\"no word here?!\") == \"here\"\n    ex text_match_word(\"!!!\") == \"\"\n    chars = text.chars()\n    end = chars.len()\n    while end > 0 and not is_word_char(chars[end - 1]):\n        end -= 1\n    start = end\n    while start > 0 and is_word_char(chars[start - 1]):\n        start -= 1\n    out = \"\"\n    for i in range(start, end):\n        out += chars[i]\n    return out\n\n\ndef is_word_char(c: str) -> bool:\n    \"\"\"True when c is a letter, digit or underscore.\"\"\"\n    ex is_word_char(\"a\") == True\n    ex is_word_char(\"_\") == True\n    ex is_word_char(\"7\") == True\n    ex is_word_char(\"!\") == False\n    if c == \"_\":\n        return True\n    return c.is_alnum()\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

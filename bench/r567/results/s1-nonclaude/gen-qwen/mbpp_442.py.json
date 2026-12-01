@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 786,
+   "out": 230,
+   "reasoning": 0,
+   "out_bytes": 783
+  },
+  "body": {
+   "in": 1064,
+   "out": 265,
+   "reasoning": 0,
+   "out_bytes": 892
+  }
+ },
+ "final": "def positive_count(nums: list[int]) -> float:\n    \"\"\"Return the ratio of positive numbers in the given list of integers.\"\"\"\n    if not nums:\n        return 0.0\n    positive = sum(1 for num in nums if num > 0)\n    return positive / len(nums)\n\n\ndef test_positive_count_all_positive() -> None:\n    assert positive_count([1, 2, 3]) == 1.0\n\n\ndef test_positive_count_none_positive() -> None:\n    assert positive_count([-1, -2, 0]) == 0.0\n\n\ndef test_positive_count_mixed() -> None:\n    assert positive_count([1, -1, 0, 2]) == 0.5\n\n\ndef test_positive_count_empty() -> None:\n    assert positive_count([]) == 0.0\n\n\ndef test_positive_count_single_positive() -> None:\n    assert positive_count([5]) == 1.0\n\n\ndef test_positive_count_single_negative() -> None:\n    assert positive_count([-3]) == 0.0\n\n\ndef test_positive_count_with_zero() -> None:\n    assert positive_count([0, 0, 1]) == 1 / 3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 786,
+    "out": 230,
+    "reasoning": 0
+   },
+   "out_bytes": 783,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1064,
+    "out": 265,
+    "reasoning": 0
+   },
+   "out_bytes": 892,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/442",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def positive_count(nums: list[int]) -> float:\n    \"\"\"Return the ratio of positive numbers in the given list of integers.\"\"\"\n    if not nums:\n        return 0.0\n    positive = sum(1 for num in nums if num > 0)\n    return positive / len(nums)\n\n\ndef test_positive_count_all_positive() -> None:\n    assert positive_count([1, 2, 3]) == 1.0\n\n\ndef test_positive_count_none_positive() -> None:\n    assert positive_count([-1, -2, 0]) == 0.0\n\n\ndef test_positive_count_mixed() -> None:\n    assert positive_count([1, -1, 0, 2]) == 0.5\n\n\ndef test_positive_count_empty() -> None:\n    assert positive_count([]) == 0.0\n\n\ndef test_positive_count_single_positive() -> None:\n    assert positive_count([5]) == 1.0\n\n\ndef test_positive_count_single_negative() -> None:\n    assert positive_count([-3]) == 0.0\n\n\ndef test_positive_count_with_zero() -> None:\n    assert positive_count([0, 0, 1]) == 1 / 3\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

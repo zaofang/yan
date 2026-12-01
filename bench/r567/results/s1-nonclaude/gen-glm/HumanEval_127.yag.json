@@ -1,0 +1,95 @@
+{
+ "final": "def is_prime(n: int) -> bool:\n    \"\"\"True when n is a prime number, i.e. an integer greater than 1 whose\n    only positive divisors are 1 and itself.\"\"\"\n    pre n >= 0\n    ex is_prime(2) == True\n    ex is_prime(3) == True\n    ex is_prime(1) == False\n    ex is_prime(0) == False\n    ex is_prime(9) == False\n    if n < 2:\n        return False\n    d = 2\n    while d * d <= n:\n        if n % d == 0:\n            return False\n        d += 1\n    return True\n\ndef intersection(interval1: tuple[int, int], interval2: tuple[int, int]) -> str:\n    \"\"\"Prime test on the length of the intersection of two closed intervals.\n\n    The intersection of (s1, e1) and (s2, e2) is (max(s1, s2), min(e1, e2))\n    when that is a valid interval, and its length is min(e1, e2) - max(s1, s2).\n    Returns \"YES\" when that length is a prime number, and \"NO\" otherwise,\n    including when the intervals do not intersect (length 0 or negative).\n    \"\"\"\n    pre interval1[0] <= interval1[1]\n    pre interval2[0] <= interval2[1]\n    post out == \"YES\" or out == \"NO\"\n    ex intersection((1, 2), (2, 3)) == \"NO\"\n    ex intersection((-1, 1), (0, 4)) == \"NO\"\n    ex intersection((-3, -1), (-5, 5)) == \"YES\"\n    ex intersection((1, 3), (2, 4)) == \"NO\"\n    ex intersection((1, 5), (2, 6)) == \"YES\"\n    ex intersection((1, 1), (3, 4)) == \"NO\"\n    start = max(interval1[0], interval2[0])\n    end = min(interval1[1], interval2[1])\n    length = end - start\n    if length >= 2 and is_prime(length):\n        return \"YES\"\n    return \"NO\"\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2045,
+    "out": 2803,
+    "reasoning": 2405
+   },
+   "out_bytes": 1186
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2510,
+    "out": 1213,
+    "reasoning": 716
+   },
+   "out_bytes": 1505
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/127",
+ "tokens": {
+  "body": {
+   "in": 2510,
+   "out": 1213,
+   "reasoning": 716,
+   "out_bytes": 1505
+  },
+  "spec": {
+   "in": 2045,
+   "out": 2803,
+   "reasoning": 2405,
+   "out_bytes": 1186
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_prime(n: int) -> bool:\n    \"\"\"True when n is a prime number, i.e. an integer greater than 1 whose\n    only positive divisors are 1 and itself.\"\"\"\n    pre n >= 0\n    ex is_prime(2) == True\n    ex is_prime(3) == True\n    ex is_prime(1) == False\n    ex is_prime(0) == False\n    ex is_prime(9) == False\n    if n < 2:\n        return False\n    d = 2\n    while d * d <= n:\n        if n % d == 0:\n            return False\n        d += 1\n    return True\n\n\ndef intersection(interval1: tuple[int, int], interval2: tuple[int, int]) -> str:\n    \"\"\"Prime test on the length of the intersection of two closed intervals.\n\n    The intersection of (s1, e1) and (s2, e2) is (max(s1, s2), min(e1, e2))\n    when that is a valid interval, and its length is min(e1, e2) - max(s1, s2).\n    Returns \"YES\" when that length is a prime number, and \"NO\" otherwise,\n    including when the intervals do not intersect (length 0 or negative).\n    \"\"\"\n    pre interval1[0] <= interval1[1]\n    pre interval2[0] <= interval2[1]\n    post out == \"YES\" or out == \"NO\"\n    ex intersection((1, 2), (2, 3)) == \"NO\"\n    ex intersection((-1, 1), (0, 4)) == \"NO\"\n    ex intersection((-3, -1), (-5, 5)) == \"YES\"\n    ex intersection((1, 3), (2, 4)) == \"NO\"\n    ex intersection((1, 5), (2, 6)) == \"YES\"\n    ex intersection((1, 1), (3, 4)) == \"NO\"\n    start = max(interval1[0], interval2[0])\n    end = min(interval1[1], interval2[1])\n    length = end - start\n    if length >= 2 and is_prime(length):\n        return \"YES\"\n    return \"NO\"\n",
+ "primer": "primer.md",
+ "cases": 8,
+ "hidden_first": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ }
+}

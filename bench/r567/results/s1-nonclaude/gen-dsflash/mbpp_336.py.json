@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 757,
+   "out": 181,
+   "reasoning": 0,
+   "out_bytes": 700
+  },
+  "body": {
+   "in": 978,
+   "out": 309,
+   "reasoning": 0,
+   "out_bytes": 1160
+  }
+ },
+ "final": "import pytest\n\n\ndef check_monthnum(monthname1: str) -> bool:\n    \"\"\"Return True if the given month name contains 28 days, else False.\"\"\"\n    months_with_28: set[str] = {\"february\"}\n    name = monthname1.strip().lower()\n    valid_months: set[str] = {\n        \"january\",\n        \"february\",\n        \"march\",\n        \"april\",\n        \"may\",\n        \"june\",\n        \"july\",\n        \"august\",\n        \"september\",\n        \"october\",\n        \"november\",\n        \"december\",\n    }\n    if name not in valid_months:\n        raise ValueError(f\"invalid month name: {monthname1!r}\")\n    return name in months_with_28\n\n\ndef test_check_monthnum_february() -> None:\n    assert check_monthnum(\"February\") is True\n\n\ndef test_check_monthnum_other_months() -> None:\n    assert check_monthnum(\"January\") is False\n    assert check_monthnum(\"April\") is False\n    assert check_monthnum(\"December\") is False\n\n\ndef test_check_monthnum_case_insensitive() -> None:\n    assert check_monthnum(\"february\") is True\n    assert check_monthnum(\"FEBRUARY\") is True\n\n\ndef test_check_monthnum_invalid() -> None:\n    with pytest.raises(ValueError):\n        check_monthnum(\"NotAMonth\")\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 757,
+    "out": 181,
+    "reasoning": 0
+   },
+   "out_bytes": 700,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 978,
+    "out": 309,
+    "reasoning": 0
+   },
+   "out_bytes": 1160,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/336",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef check_monthnum(monthname1: str) -> bool:\n    \"\"\"Return True if the given month name contains 28 days, else False.\"\"\"\n    months_with_28: set[str] = {\"february\"}\n    name = monthname1.strip().lower()\n    valid_months: set[str] = {\n        \"january\",\n        \"february\",\n        \"march\",\n        \"april\",\n        \"may\",\n        \"june\",\n        \"july\",\n        \"august\",\n        \"september\",\n        \"october\",\n        \"november\",\n        \"december\",\n    }\n    if name not in valid_months:\n        raise ValueError(f\"invalid month name: {monthname1!r}\")\n    return name in months_with_28\n\n\ndef test_check_monthnum_february() -> None:\n    assert check_monthnum(\"February\") is True\n\n\ndef test_check_monthnum_other_months() -> None:\n    assert check_monthnum(\"January\") is False\n    assert check_monthnum(\"April\") is False\n    assert check_monthnum(\"December\") is False\n\n\ndef test_check_monthnum_case_insensitive() -> None:\n    assert check_monthnum(\"february\") is True\n    assert check_monthnum(\"FEBRUARY\") is True\n\n\ndef test_check_monthnum_invalid() -> None:\n    with pytest.raises(ValueError):\n        check_monthnum(\"NotAMonth\")\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 787,
+   "out": 249,
+   "reasoning": 0,
+   "out_bytes": 783
+  },
+  "body": {
+   "in": 1084,
+   "out": 258,
+   "reasoning": 0,
+   "out_bytes": 799
+  }
+ },
+ "final": "def is_even(n: int) -> bool:\n    \"\"\"Return True if n is even, using a bitwise operator.\"\"\"\n    return (n & 1) == 0\n\n\ndef test_is_even_positive() -> None:\n    assert is_even(0) is True\n    assert is_even(2) is True\n    assert is_even(4) is True\n    assert is_even(100) is True\n\n\ndef test_is_even_negative() -> None:\n    assert is_even(-2) is True\n    assert is_even(-4) is True\n    assert is_even(-100) is True\n\n\ndef test_is_odd_positive() -> None:\n    assert is_even(1) is False\n    assert is_even(3) is False\n    assert is_even(99) is False\n\n\ndef test_is_odd_negative() -> None:\n    assert is_even(-1) is False\n    assert is_even(-3) is False\n    assert is_even(-99) is False\n\n\ndef test_is_even_large() -> None:\n    assert is_even(2**64) is True\n    assert is_even(2**64 + 1) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 787,
+    "out": 249,
+    "reasoning": 0
+   },
+   "out_bytes": 783,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1084,
+    "out": 258,
+    "reasoning": 0
+   },
+   "out_bytes": 799,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/600",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_even(n: int) -> bool:\n    \"\"\"Return True if n is even, using a bitwise operator.\"\"\"\n    return (n & 1) == 0\n\n\ndef test_is_even_positive() -> None:\n    assert is_even(0) is True\n    assert is_even(2) is True\n    assert is_even(4) is True\n    assert is_even(100) is True\n\n\ndef test_is_even_negative() -> None:\n    assert is_even(-2) is True\n    assert is_even(-4) is True\n    assert is_even(-100) is True\n\n\ndef test_is_odd_positive() -> None:\n    assert is_even(1) is False\n    assert is_even(3) is False\n    assert is_even(99) is False\n\n\ndef test_is_odd_negative() -> None:\n    assert is_even(-1) is False\n    assert is_even(-3) is False\n    assert is_even(-99) is False\n\n\ndef test_is_even_large() -> None:\n    assert is_even(2**64) is True\n    assert is_even(2**64 + 1) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

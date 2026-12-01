@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 788,
+   "out": 246,
+   "reasoning": 0,
+   "out_bytes": 895
+  },
+  "body": {
+   "in": 1082,
+   "out": 354,
+   "reasoning": 0,
+   "out_bytes": 1249
+  }
+ },
+ "final": "def get_max_occuring_char(str1: str) -> str:\n    \"\"\"Return the character that occurs most frequently in str1.\n\n    Ties are broken by choosing the character that appears first in the string.\n    Raises ValueError if str1 is empty.\n    \"\"\"\n    if not str1:\n        raise ValueError(\"str1 must not be empty\")\n    counts: dict[str, int] = {}\n    for ch in str1:\n        counts[ch] = counts.get(ch, 0) + 1\n    best_char = str1[0]\n    best_count = counts[best_char]\n    for ch in str1:\n        if counts[ch] > best_count:\n            best_char = ch\n            best_count = counts[ch]\n    return best_char\n\n\ndef test_get_max_occuring_char_basic() -> None:\n    assert get_max_occuring_char(\"hello\") == \"l\"\n\n\ndef test_get_max_occuring_char_tie() -> None:\n    assert get_max_occuring_char(\"aabb\") == \"a\"\n\n\ndef test_get_max_occuring_char_single() -> None:\n    assert get_max_occuring_char(\"z\") == \"z\"\n\n\ndef test_get_max_occuring_char_empty() -> None:\n    import pytest\n    with pytest.raises(ValueError):\n        get_max_occuring_char(\"\")\n\n\ndef test_get_max_occuring_char_spaces() -> None:\n    assert get_max_occuring_char(\"a b a\") == \"a\"\n\n\ndef test_get_max_occuring_char_case_sensitive() -> None:\n    assert get_max_occuring_char(\"AaA\") == \"A\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 788,
+    "out": 246,
+    "reasoning": 0
+   },
+   "out_bytes": 895,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1082,
+    "out": 354,
+    "reasoning": 0
+   },
+   "out_bytes": 1249,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/480",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_max_occuring_char(str1: str) -> str:\n    \"\"\"Return the character that occurs most frequently in str1.\n\n    Ties are broken by choosing the character that appears first in the string.\n    Raises ValueError if str1 is empty.\n    \"\"\"\n    if not str1:\n        raise ValueError(\"str1 must not be empty\")\n    counts: dict[str, int] = {}\n    for ch in str1:\n        counts[ch] = counts.get(ch, 0) + 1\n    best_char = str1[0]\n    best_count = counts[best_char]\n    for ch in str1:\n        if counts[ch] > best_count:\n            best_char = ch\n            best_count = counts[ch]\n    return best_char\n\n\ndef test_get_max_occuring_char_basic() -> None:\n    assert get_max_occuring_char(\"hello\") == \"l\"\n\n\ndef test_get_max_occuring_char_tie() -> None:\n    assert get_max_occuring_char(\"aabb\") == \"a\"\n\n\ndef test_get_max_occuring_char_single() -> None:\n    assert get_max_occuring_char(\"z\") == \"z\"\n\n\ndef test_get_max_occuring_char_empty() -> None:\n    import pytest\n    with pytest.raises(ValueError):\n        get_max_occuring_char(\"\")\n\n\ndef test_get_max_occuring_char_spaces() -> None:\n    assert get_max_occuring_char(\"a b a\") == \"a\"\n\n\ndef test_get_max_occuring_char_case_sensitive() -> None:\n    assert get_max_occuring_char(\"AaA\") == \"A\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

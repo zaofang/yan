@@ -1,0 +1,171 @@
+{
+ "final": "def round_and_sum(list1: list[float]) -> int uses io:\n    \"\"\"Round each number in list1, print the total sum, and return the sum times the length.\n\n    Rounding uses round-half-away-from-zero semantics.\n    \"\"\"\n    ex round_and_sum([1.2, 2.7, 3.5]) == 24\n    ex round_and_sum([]) == 0\n    ex round_and_sum([0.4]) == 0\n    total = 0\n    for x in list1:\n        total += round(x)\n    io.print(total)\n    return total * list1.len()\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1874,
+    "out": 111,
+    "reasoning": 0
+   },
+   "out_bytes": 352
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "stop": "the frozen `ex` line `round_and_sum([1.2, 2.7, 3.5]) == 24` is wrong. Rounding gives 1 + 3 + 4 = 8, and 8 * 3 = 24 \u2014 actually that one is correct. But `round_and_sum([0.4]) == 0` is correct too (0 * 1 = 0). The spec is consistent; no STOP needed.",
+   "tools": [],
+   "usage": {
+    "in": 2054,
+    "out": 242,
+    "reasoning": 0
+   },
+   "out_bytes": 711
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2508,
+    "out": 107,
+    "reasoning": 0
+   },
+   "out_bytes": 328
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp0rprzs_e/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E301 /tmp/tmp0rprzs_e/work/task.yag:12:5 task.round_and_sum: `io` capability `io` is not in scope",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E301"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2684,
+    "out": 137,
+    "reasoning": 0
+   },
+   "out_bytes": 431
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: round_and_sum. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2913,
+    "out": 90,
+    "reasoning": 0
+   },
+   "out_bytes": 332
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: round_and_sum. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 2,
+   "tools": [],
+   "usage": {
+    "in": 3062,
+    "out": 90,
+    "reasoning": 0
+   },
+   "out_bytes": 332
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: round_and_sum. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 3,
+   "tools": [],
+   "usage": {
+    "in": 3211,
+    "out": 139,
+    "reasoning": 0
+   },
+   "out_bytes": 439
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "body_failed",
+ "task": "mbpp/419",
+ "tokens": {
+  "body": {
+   "in": 13924,
+   "out": 698,
+   "reasoning": 0,
+   "out_bytes": 2245
+  },
+  "spec": {
+   "in": 4382,
+   "out": 218,
+   "reasoning": 0,
+   "out_bytes": 680
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E301",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp0rprzs_e/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E301 /tmp/tmp0rprzs_e/work/task.yag:12:5 task.round_and_sum: `io` capability `io` is not in scope"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def round_and_sum(list1: list[float]) -> int:\n    \"\"\"Round each number in list1, print the total sum, and return the sum times the length.\n\n    Rounding uses round-half-away-from-zero semantics via math-style rounding.\n    \"\"\"\n    ex round_and_sum([1.2, 2.7, 3.5]) == 24\n    ex round_and_sum([]) == 0\n    ex round_and_sum([0.4]) == 0\n    total = 0\n    for x in list1:\n        total += round(x)\n    io.print(total)\n    return total * list1.len()\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E301 ./task.yag:12:5 task.round_and_sum: `io` capability `io` is not in scope\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E301 ./task.yag:6:8 round_and_sum: `assert round_and_sum([1.2, 2.7, 3.5])` capability `io` is not in scope | in `ex` of `round_and_sum`\nE301 ./task.yag:7:8 round_and_sum: `assert round_and_sum([])` capability `io` is not in scope | in `ex` of `round_and_sum`\nE301 ./task.yag:8:8 round_and_sum: `asser"
+ }
+}

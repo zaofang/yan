@@ -16,12 +16,25 @@ A `become` passes the frame's `inout` locations on by position, which is the poi
 for the `become` that `Module.typeOk` accepts: each `inout` argument is the function's own
 `inout` parameter in the same position.
 
-A call through a closure variable passes the captures first, as `YanCore.Sem` does. An `inout`
-capture gets a location of a new frame, and the closure variable takes its final value when the
-call ends (`closEnd`); an argument is passed as a pointer only where the lifted function declares
-its parameter `inout` (`viaTargets`).
+A call through a closure variable passes the captures first, as `YanCore.Sem` does; an argument
+is passed as a pointer only where the lifted function declares its parameter `inout`
+(`viaTargets`). An `inout` capture is a pointer where the closure was passed on by reference (RFC
+0121 D3): a call of a function of the module that passes a closure with an `inout` capture
+records, at the parameter's location, the closure's function and the locations of its captured
+variables (`ptrBinds`). A call through that parameter passes those locations for the `inout`
+captures (`ptrsAt`, `capTargets`), so the callee writes the caller's variables as it runs. Any
+other `inout` capture gets a location of a new frame (`capFresh`, `capAlloc`). When the call
+ends, the closure variable takes the final values of its `inout` captures (`closEnd`).
 
-`YanCore.T2` proves the two semantics agree on every module `Module.typeOk` accepts. -/
+The pointers are not values. They live in `St.ptrs`, a side table of the store that only the two
+call rules above touch: no expression reads it, no `Value` holds an entry, and its keys and the
+locations it records are frame locations (`key`), which start with a NUL that no source name has.
+So no program can make, copy, compare or print a pointer, and `YanCore.Sem` and `YanCore.Eval`
+never look at the table. The closure value itself stays `.clos g cv`, the copy `YanCore.Sem`
+passes.
+
+`YanCore.T2` proves the two semantics agree on every module `Module.typeOk` accepts and
+`Module.clean` passes. -/
 
 namespace YanCore.Ref
 
@@ -135,10 +148,29 @@ def enter (f : Fn) (tgt : List (Option String)) (args : List Value) (st : St) : 
       | ((q, v), none) => some (key st.next q.name, v)
       | _ => none) st.env }
 
-/-- The locations of a closure call's `inout` captures, by position: frame `n`, for each of the
-first `k` parameters of `f` that is `inout`. -/
-def capTargets (n : Nat) (f : Fn) (k : Nat) : List (Option String) :=
-  (f.params.take k).map fun q => if q.conv == .inout then some (key n q.name) else none
+/-- The locations a call passes for parameters `ps`, by position, given the locations `ls` the
+closure's captures already have (`ptrsAt`). -/
+def capWith (g : Param → Option String → Option String) : List Param → List (Option String) → List (Option String)
+  | [], _ => []
+  | q :: qs, ls => g q ls.head?.join :: capWith g qs ls.tail
+
+/-- An `inout` capture's location: the caller's, where it has one, else frame `n`'s. -/
+def capLoc (n : Nat) (q : Param) (l : Option String) : Option String :=
+  if q.conv == .inout then some (l.getD (key n q.name)) else none
+
+/-- An `inout` capture with no location of the caller's gets one of frame `n`. -/
+def capNew (n : Nat) (q : Param) (l : Option String) : Option String :=
+  if q.conv == .inout && l.isNone then some (key n q.name) else none
+
+/-- The locations of a closure call's `inout` captures, by position, for the first `k` parameters
+of `f`: the captured variables themselves where the closure was passed on by reference (`ls`),
+else locations of frame `n`. -/
+def capTargets (n : Nat) (f : Fn) (k : Nat) (ls : List (Option String)) : List (Option String) :=
+  capWith (capLoc n) (f.params.take k) ls
+
+/-- Those of them that are locations of frame `n`. -/
+def capFresh (n : Nat) (f : Fn) (k : Nat) (ls : List (Option String)) : List (Option String) :=
+  capWith (capNew n) (f.params.take k) ls
 
 /-- The locations a call through a closure passes on: an argument's location only where `f`
 declares the parameter `inout` and the argument is passed `inout`. -/
@@ -146,11 +178,30 @@ def viaTargets (f : Fn) (k : Nat) (args : List Arg) : List (Option String) :=
   ((f.params.drop k).zip args).map fun (q, a) => if q.conv == .inout then a.inoutVar? else none
 
 /-- The store a call through a closure of `f` with captures `cv` starts from: a new frame number
-whose locations hold the `inout` captures. -/
-def capAlloc (f : Fn) (cv : List Value) (st : St) : St :=
+whose locations hold the `inout` captures that have no location of the caller's. -/
+def capAlloc (f : Fn) (cv : List Value) (ls : List (Option String)) (st : St) : St :=
   { st with
     next := st.next + 1
-    env := bindEnv (((capTargets st.next f cv.length).zip cv).filterMap fun (t, v) => t.map (·, v)) st.env }
+    env := bindEnv (((capFresh st.next f cv.length ls).zip cv).filterMap fun (t, v) => t.map (·, v)) st.env }
+
+/-- The capture locations recorded for the closure in `x` (`[]` when none are). -/
+def ptrsAt (st : St) (x : String) : List (Option String) := ((st.ptrs[x]?).map (·.2)).getD []
+
+/-- A closure argument that captures by reference: its function, and its captures as locations
+by position, the captured variable's location where it is captured `inout` (RFC 0121 D3). -/
+def Arg.ptrs? : Arg → Option (String × List (Option String))
+  | .clos g caps =>
+    if (Arg.clos g caps).refCaps.isEmpty then none
+    else some (g, caps.map fun c => if c.1 == .inout then some c.2 else none)
+  | _ => none
+
+/-- What a call of `f` on `args` records: each parameter passed a closure that captures by
+reference, at its location in frame `n`. -/
+def ptrBinds (n : Nat) (f : Fn) (args : List Arg) : List (String × (String × List (Option String))) :=
+  (f.params.zip args).filterMap fun (q, a) => (Arg.ptrs? a).map (key n q.name, ·)
+
+def addPtrs (bs : List (String × (String × List (Option String)))) (st : St) : St :=
+  { st with ptrs := bs.foldl (fun m b => m.insert b.1 b.2) st.ptrs }
 
 /-- The final values of a closure call's `inout` captures. -/
 def capOuts (tc : List (Option String)) (st : St) : List (Option Value) :=
@@ -203,16 +254,17 @@ inductive CallFn : Prog → St → Call → Res Value → Prop
   | unknown : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
       p.fns[c.callee]? = none → CallFn p st c (.err (.unsupported s!"call to `{c.callee}`") s)
   | fn : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
-      p.fns[c.callee]? = some f → InvokeLoop p (targets c f) f vs s r → CallFn p st c r
+      p.fns[c.callee]? = some f → InvokeLoop p (targets c f) f vs (addPtrs (ptrBinds s.next f c.args) s) r →
+      CallFn p st c r
   | closNone : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = none →
       CallFn p st c (.err (.unsupported s!"`{c.callee}` is not a closure") s)
   | closUnknown : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = some (g, cv) →
       closFn p g cv.length c.args = none → CallFn p st c (.err (.unsupported s!"closure of `{g}`") s)
   | clos : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = some (g, cv) →
       closFn p g cv.length c.args = some f →
-      InvokeLoop p (capTargets s.next f cv.length ++ viaTargets f cv.length c.args) f (cv ++ vs)
-        (capAlloc f cv s) r →
-      CallFn p st c (closEnd c.callee g (capTargets s.next f cv.length) r)
+      InvokeLoop p (capTargets s.next f cv.length (ptrsAt s c.callee) ++ viaTargets f cv.length c.args)
+        f (cv ++ vs) (capAlloc f cv (ptrsAt s c.callee) s) r →
+      CallFn p st c (closEnd c.callee g (capTargets s.next f cv.length (ptrsAt s c.callee)) r)
 
 inductive EvalRhs : Prog → St → Rhs → Res Value → Prop
   | call : CallFn p st c r → EvalRhs p st (.call c) r

@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1565,
+   "out": 5727,
+   "reasoning": 5582,
+   "out_bytes": 391
+  },
+  "body": {
+   "in": 1758,
+   "out": 1219,
+   "reasoning": 1043,
+   "out_bytes": 459
+  }
+ },
+ "final": "-- after_bump is the observable spec of bump_all: a copy of xs with `by` added to every element.\nafter_bump(xs: List[int], by: int) -> List[int] =\n  post out.len() == xs.len()\n  ex after_bump([1, 2], 10) == [11, 12]\n  ex after_bump([], 7) == []\n  var ys: List[int] = []\n  for x in xs\n    ys.append(x + by)\n  ys\n\nbump_all(var xs: List[int], by: int) =\n  ex after_bump([1, 2], 3) == [4, 5]\n  ex after_bump([5], -2) == [3]\n  for var x in xs\n    x += by\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1565,
+    "out": 5727,
+    "reasoning": 5582
+   },
+   "out_bytes": 391,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1758,
+    "out": 1219,
+    "reasoning": 1043
+   },
+   "out_bytes": 459,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/inout_bump",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "-- after_bump is the observable spec of bump_all: a copy of xs with `by` added to every element.\nafter_bump(xs: List[int], by: int) -> List[int] =\n  post out.len() == xs.len()\n  ex after_bump([1, 2], 10) == [11, 12]\n  ex after_bump([], 7) == []\n  var ys: List[int] = []\n  for x in xs\n    ys.append(x + by)\n  ys\n\nbump_all(var xs: List[int], by: int) =\n  ex after_bump([1, 2], 3) == [4, 5]\n  ex after_bump([5], -2) == [3]\n  for var x in xs\n    x += by\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

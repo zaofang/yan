@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1577,
+   "out": 1047,
+   "reasoning": 924,
+   "out_bytes": 354
+  },
+  "body": {
+   "in": 1748,
+   "out": 669,
+   "reasoning": 544,
+   "out_bytes": 353
+  }
+ },
+ "final": "-- Whole years between a birth year and a given current year.\n-- The clock is never read: `now` arrives as a parameter, so this\n-- function declares no capability at all.\n\nage_at(born: int, now: int) -> int =\n  pre now >= born\n  post out >= 0\n  ex age_at(2000, 2024) == 24\n  ex age_at(1990, 1990) == 0\n  ex age_at(2000, 2001) == 1\n  now - born\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1577,
+    "out": 1047,
+    "reasoning": 924
+   },
+   "out_bytes": 354,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1748,
+    "out": 669,
+    "reasoning": 544
+   },
+   "out_bytes": 353,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_age_at",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Whole years between a birth year and a given current year.\n-- The clock is never read: `now` arrives as a parameter, so this\n-- function declares no capability at all.\n\nage_at(born: int, now: int) -> int =\n  pre now >= born\n  post out >= 0\n  ex age_at(2000, 2024) == 24\n  ex age_at(1990, 1990) == 0\n  ex age_at(2000, 2001) == 1\n  now - born\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

@@ -1,0 +1,177 @@
+{
+ "final": "def extract_date(url: str) -> list[tuple[str, str, str]] fail str:\n    \"\"\"Extract (year, month, day) triples from date-like segments of url.\n\n    Matches YYYY-MM-DD, YYYY/MM/DD and YYYY_MM_DD, in order of appearance.\n    \"\"\"\n    ex extract_date(\"http://example.com/2020/05/17/page\") == [(\"2020\", \"05\", \"17\")]\n    ex extract_date(\"https://x.org/a/1999-12-31/b\") == [(\"1999\", \"12\", \"31\")]\n    ex extract_date(\"no dates here\") == []\n    out: list[tuple[str, str, str]] = []\n    pattern = \"(\\\\d{4})[-/_](\\\\d{2})[-/_](\\\\d{2})\"\n    for m in re.finditer(pattern, url)?:\n        y = m.group(1) else \"\"\n        mo = m.group(2) else \"\"\n        d = m.group(3) else \"\"\n        out.append((y, mo, d))\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1868,
+    "out": 151,
+    "reasoning": 0
+   },
+   "out_bytes": 439
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpn28pdt96/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E315 /tmp/tmpn28pdt96/work/task.yag:11:14 extract_date: `re.` the failure of this call is not handled; add `?` or `else` | note: Python raises a callee's error implicitly; Yan Agent does not. Write `f(x)?` to pass the failure on (this function must declare the same `fail E`), or `f(x) else v` or `f(x) else err -> v` to handle it\n#3 E201 /tmp/tmpn28pdt96/work/task.yag:12:20 extract_date: `(m.group(1), m.group(2), m.group(3))` expected `tuple[str, str, str]`, found `tuple[str | None, str | None, str | None]`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E315",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2088,
+    "out": 223,
+    "reasoning": 0
+   },
+   "out_bytes": 635
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpn28pdt96/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E315 /tmp/tmpn28pdt96/work/task.yag:11:14 extract_date: `re.` the failure of this call is not handled; add `?` or `else` | note: Python raises a callee's error from a comprehension implicitly; Yan Agent does not. Write `[f(x)? for x in xs]` (this function must declare the same `fail E`, and the lowest index fails first), or `[f(x) else v for x in xs]` to substitute a value\n#3 E201 /tmp/tmpn28pdt96/work/task.yag:11:14 extract_date: `re.` `else` needs an optional or a fallible call, found `list[Match]`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E315",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2541,
+    "out": 247,
+    "reasoning": 0
+   },
+   "out_bytes": 711
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpn28pdt96/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E315 /tmp/tmpn28pdt96/work/task.yag:11:14 extract_date: `re.` the failure of this call is not handled; add `?` or `else` | note: Python raises a callee's error implicitly; Yan Agent does not. Write `f(x)?` to pass the failure on (this function must declare the same `fail E`), or `f(x) else v` or `f(x) else err -> v` to handle it",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E315"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 3004,
+    "out": 244,
+    "reasoning": 0
+   },
+   "out_bytes": 703
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: extract_date. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 3,
+   "tools": [],
+   "usage": {
+    "in": 3409,
+    "out": 247,
+    "reasoning": 0
+   },
+   "out_bytes": 713
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "body_failed",
+ "task": "mbpp/906",
+ "tokens": {
+  "body": {
+   "in": 11042,
+   "out": 961,
+   "reasoning": 0,
+   "out_bytes": 2762
+  },
+  "spec": {
+   "in": 1868,
+   "out": 151,
+   "reasoning": 0,
+   "out_bytes": 439
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "E315",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpn28pdt96/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E315 /tmp/tmpn28pdt96/work/task.yag:11:14 extract_date: `re.` the failure of this call is not handled; add `?` or `else` | note: Python raises a callee's error implicitly; Yan Agent does not. Write `f(x)?` to pass the failure on (this function must declare the same `fail E`), or `f(x) else v` or `f(x) else err -> v` to h"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E201",
+    "E315",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpn28pdt96/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E315 /tmp/tmpn28pdt96/work/task.yag:11:14 extract_date: `re.` the failure of this call is not handled; add `?` or `else` | note: Python raises a callee's error from a comprehension implicitly; Yan Agent does not. Write `[f(x)? for x in xs]` (this function must declare the same `fail E`, and the lowest index fails first),"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "codes": [
+    "E315",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpn28pdt96/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E315 /tmp/tmpn28pdt96/work/task.yag:11:14 extract_date: `re.` the failure of this call is not handled; add `?` or `else` | note: Python raises a callee's error implicitly; Yan Agent does not. Write `f(x)?` to pass the failure on (this function must declare the same `fail E`), or `f(x) else v` or `f(x) else err -> v` to h"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def extract_date(url: str) -> list[tuple[str, str, str]]:\n    \"\"\"Extract (year, month, day) triples from date-like segments of url.\n\n    Matches YYYY-MM-DD, YYYY/MM/DD and YYYY_MM_DD, in order of appearance.\n    \"\"\"\n    ex extract_date(\"http://example.com/2020/05/17/page\") == [(\"2020\", \"05\", \"17\")]\n    ex extract_date(\"https://x.org/a/1999-12-31/b\") == [(\"1999\", \"12\", \"31\")]\n    ex extract_date(\"no dates here\") == []\n    out: list[tuple[str, str, str]] = []\n    pattern = \"(\\\\d{4})[-/_](\\\\d{2})[-/_](\\\\d{2})\"\n    for m in re.finditer(pattern, url):\n        out.append((m.group(1), m.group(2), m.group(3)))\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E315 ./task.yag:11:14 extract_date: `re` the failure of this call is not handled; add `?` or `else`\nE201 ./task.yag:12:20 extract_date: `(` expected `tuple[str, str, str]`, found `tuple[str | None, str | None, str | None]`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E017 ./task.yag:11:14 extract_date: `re` `?` on an optional or on a call that cannot fail: not supported by this toolchain yet\nE315 ./task.yag:11:14 extract_date: `re` the failure of this call is not handled; add `?` or `else`\n0 of 0 tests passed"
+ }
+}

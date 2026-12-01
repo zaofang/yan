@@ -1,0 +1,97 @@
+{
+ "final": "def round_and_sum(list1: list[float]) -> int uses io:\n    \"\"\"Round every number of list1, sum the rounded values, print that sum\n    multiplied by the length of list1, and return the printed product.\"\"\"\n    post out == sum([round(x) for x in list1]) * list1.len()\n    total = 0\n    for x in list1:\n        total += round(x)\n    result = total * list1.len()\n    io.print(result)\n    return result\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1919,
+    "out": 80,
+    "reasoning": 0
+   },
+   "out_bytes": 282
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2075,
+    "out": 118,
+    "reasoning": 0
+   },
+   "out_bytes": 406
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/419",
+ "tokens": {
+  "body": {
+   "in": 2075,
+   "out": 118,
+   "reasoning": 0,
+   "out_bytes": 406
+  },
+  "spec": {
+   "in": 1919,
+   "out": 80,
+   "reasoning": 0,
+   "out_bytes": 282
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def round_and_sum(list1: list[float]) -> int uses io:\n    \"\"\"Round every number of list1, sum the rounded values, print that sum\n    multiplied by the length of list1, and return the printed product.\"\"\"\n    post out == sum([round(x) for x in list1]) * list1.len()\n    total = 0\n    for x in list1:\n        total += round(x)\n    result = total * list1.len()\n    io.print(result)\n    return result\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E301 ./task.yag:14:12 task.test_hidden_0: `assert round_and_sum([22.4, 4.0, -16.22, -9.1, 11.0, -12.22, 14.2, -5.2, 17.5])` capability `io` is not in scope\nE301 ./task.yag:18:12 task.test_hidden_1: `assert round_and_sum([5.0, 2.0, 9.0, 24.3, 29.0])` capability `io` is not in scope\nE301 ./task.yag:22"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E301 ./task.yag:14:12 task.test_hidden_0: `assert round_and_sum([22.4, 4.0, -16.22, -9.1, 11.0, -12.22, 14.2, -5.2, 17.5])` capability `io` is not in scope\nE301 ./task.yag:18:12 task.test_hidden_1: `assert round_and_sum([5.0, 2.0, 9.0, 24.3, 29.0])` capability `io` is not in scope\nE301 ./task.yag:22"
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 782,
+   "out": 485,
+   "reasoning": 0,
+   "out_bytes": 1479
+  },
+  "body": {
+   "in": 1315,
+   "out": 520,
+   "reasoning": 0,
+   "out_bytes": 1565
+  }
+ },
+ "final": "def find_star_num(n: int) -> int:\n    \"\"\"Return the n'th star number (centered hexagram number).\n\n    The star numbers are 1, 13, 37, 73, 121, ... given by the formula\n    6 * n * (n - 1) + 1 for n >= 1.\n\n    Args:\n        n: The 1-based index of the star number to compute.\n\n    Returns:\n        The n'th star number.\n\n    Raises:\n        ValueError: If n is less than 1.\n    \"\"\"\n    if n < 1:\n        raise ValueError(\"n must be at least 1\")\n    return 6 * n * (n - 1) + 1\n\n\ndef test_first_star_num() -> None:\n    assert find_star_num(1) == 1\n\n\ndef test_second_star_num() -> None:\n    assert find_star_num(2) == 13\n\n\ndef test_third_star_num() -> None:\n    assert find_star_num(3) == 37\n\n\ndef test_fourth_star_num() -> None:\n    assert find_star_num(4) == 73\n\n\ndef test_fifth_star_num() -> None:\n    assert find_star_num(5) == 121\n\n\ndef test_tenth_star_num() -> None:\n    assert find_star_num(10) == 541\n\n\ndef test_large_star_num() -> None:\n    assert find_star_num(100) == 59401\n\n\ndef test_sequence_matches_formula() -> None:\n    expected = [6 * k * (k - 1) + 1 for k in range(1, 21)]\n    assert [find_star_num(k) for k in range(1, 21)] == expected\n\n\ndef test_strictly_increasing() -> None:\n    values = [find_star_num(k) for k in range(1, 50)]\n    assert all(a < b for a, b in zip(values, values[1:], strict=False))\n\n\ndef test_zero_raises() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        find_star_num(0)\n\n\ndef test_negative_raises() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        find_star_num(-3)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 782,
+    "out": 485,
+    "reasoning": 0
+   },
+   "out_bytes": 1479,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1315,
+    "out": 520,
+    "reasoning": 0
+   },
+   "out_bytes": 1565,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/268",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_star_num(n: int) -> int:\n    \"\"\"Return the n'th star number (centered hexagram number).\n\n    The star numbers are 1, 13, 37, 73, 121, ... given by the formula\n    6 * n * (n - 1) + 1 for n >= 1.\n\n    Args:\n        n: The 1-based index of the star number to compute.\n\n    Returns:\n        The n'th star number.\n\n    Raises:\n        ValueError: If n is less than 1.\n    \"\"\"\n    if n < 1:\n        raise ValueError(\"n must be at least 1\")\n    return 6 * n * (n - 1) + 1\n\n\ndef test_first_star_num() -> None:\n    assert find_star_num(1) == 1\n\n\ndef test_second_star_num() -> None:\n    assert find_star_num(2) == 13\n\n\ndef test_third_star_num() -> None:\n    assert find_star_num(3) == 37\n\n\ndef test_fourth_star_num() -> None:\n    assert find_star_num(4) == 73\n\n\ndef test_fifth_star_num() -> None:\n    assert find_star_num(5) == 121\n\n\ndef test_tenth_star_num() -> None:\n    assert find_star_num(10) == 541\n\n\ndef test_large_star_num() -> None:\n    assert find_star_num(100) == 59401\n\n\ndef test_sequence_matches_formula() -> None:\n    expected = [6 * k * (k - 1) + 1 for k in range(1, 21)]\n    assert [find_star_num(k) for k in range(1, 21)] == expected\n\n\ndef test_strictly_increasing() -> None:\n    values = [find_star_num(k) for k in range(1, 50)]\n    assert all(a < b for a, b in zip(values, values[1:], strict=False))\n\n\ndef test_zero_raises() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        find_star_num(0)\n\n\ndef test_negative_raises() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        find_star_num(-3)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}
