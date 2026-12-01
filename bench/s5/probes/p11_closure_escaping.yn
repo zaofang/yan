@@ -1,0 +1,7 @@
+-- probe: an escaping closure capturing a view (expected E406)
+mk(xs: View[int]) -> (int) -> int = i -> xs[i]
+
+main() uses io =
+  let xs = [1, 2, 3]
+  let f = mk(xs)
+  io.print("\(f(0))")

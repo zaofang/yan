@@ -1,0 +1,6 @@
+-- probe: slicing a View
+main() uses io =
+  let xs = [1, 2, 3, 4, 5]
+  let v: View[int] = xs
+  let w = v[1..3]
+  io.print("\(w.len()) \(w[0])")

@@ -1,0 +1,13 @@
+-- probe: a cyclic graph through Refs; Ref is not trivially copyable, so storing one that is used again needs `copy`
+type Node = { id: int, adj: List[Ref[Node]] }
+
+main() uses io =
+  let arena = Arena()
+  let a = arena.alloc(Node(id: 0, adj: []))
+  let b = arena.alloc(Node(id: 1, adj: []))
+  a.set(Node(id: 0, adj: [copy b]))
+  b.set(Node(id: 1, adj: [copy a]))
+  b.set(Node(id: 9, adj: [copy a]))
+  let n = a.get()
+  let m = n.adj[0].get()
+  io.print("\(m.id) \(m.adj[0].get().id)")

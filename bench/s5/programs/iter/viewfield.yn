@@ -1,0 +1,43 @@
+--- Shaped like the Rust program: a window iterator record holding a `View[int]` and a cursor,
+--- wrapped by a filtering record that holds it, each window returned as a view `from` the
+--- iterator. It compiles because `View[T]` is lowered to `List[T]`, so each window is a slice copy.
+
+type Windows = { xs: View[int], pos: int, k: int }
+type Rising = { inner: Windows }
+
+next_window(var w: Windows) -> View[int]? from w =
+  if w.pos + w.k > w.xs.len()
+    return None
+  let v = w.xs[w.pos..w.pos + w.k]
+  w.pos += 1
+  v
+
+next_rising(var r: Rising) -> View[int]? from r =
+  loop
+    let w = next_window(&r.inner) else return None
+    if w[0] < w[w.len() - 1]
+      return w
+
+main() uses io =
+  var xs: List[int] = []
+  var x = 12345
+  var i = 0
+  while i < 400000
+    x = (x * 1103515245 + 12345) % 2147483648
+    xs.append(x % 1000)
+    i += 1
+  var it = Rising(inner: Windows(xs: xs, pos: 0, k: 16))
+  var count = 0
+  var h = 0
+  loop
+    let w = next_rising(&it) else break
+    var lo = w[0]
+    var hi = w[0]
+    var s = 0
+    for v in w
+      lo = min(lo, v)
+      hi = max(hi, v)
+      s += v
+    count += 1
+    h = (h * 31 + (hi - lo) * 1000 + s % 1000) % 1000000007
+  io.print("windows \(count) hash \(h)")

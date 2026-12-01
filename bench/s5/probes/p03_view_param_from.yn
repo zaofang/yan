@@ -1,0 +1,7 @@
+-- probe: a function returning a StrView from its parameter
+first_word(s: StrView) -> StrView from s = s
+
+main() uses io =
+  let s = "hello world"
+  let w = first_word(s)
+  io.print("\(w)")

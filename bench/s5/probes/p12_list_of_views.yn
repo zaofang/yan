@@ -1,0 +1,11 @@
+-- probe: a List of views, returned with from
+dup(xs: View[int]) -> List[View[int]] from xs =
+  var out: List[View[int]] = []
+  out.append(xs)
+  out.append(xs)
+  out
+
+main() uses io =
+  let xs = [1, 2, 3]
+  let vs = dup(xs)
+  io.print("\(vs.len()) \(vs[0][2])")

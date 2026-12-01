@@ -1,0 +1,7 @@
+-- probe: a record holding a View of a list that the caller keeps using (needs a copy if views are lists)
+type Win = { xs: View[int], pos: int }
+
+main() uses io =
+  let xs = [1, 2, 3]
+  let w = Win(xs: xs, pos: 0)
+  io.print("\(w.xs[0]) \(xs[2])")

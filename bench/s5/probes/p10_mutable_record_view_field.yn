@@ -1,0 +1,18 @@
+-- probe: a var record with a View field and a cursor that advances (iterator held in a struct)
+type Cur = { xs: View[int], pos: int }
+
+next(var c: Cur) -> int? =
+  if c.pos >= c.xs.len()
+    return None
+  let v = c.xs[c.pos]
+  c.pos += 1
+  v
+
+main() uses io =
+  let xs = [1, 2, 3]
+  var c = Cur(xs: xs, pos: 0)
+  var t = 0
+  loop
+    let v = next(&c) else break
+    t += v
+  io.print("\(t)")

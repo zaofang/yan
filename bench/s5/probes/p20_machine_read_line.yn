@@ -1,0 +1,7 @@
+-- probe: does the machine backend read standard input line by line? (it refuses io.read_all)
+main() uses io =
+  var n = 0
+  loop
+    let l = io.read_line() else break
+    n += l.byte_len()
+  io.print("\(n)")

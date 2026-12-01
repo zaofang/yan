@@ -1,0 +1,826 @@
+{
+ "meta": {
+  "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+  "date": "2026-12-01",
+  "yan": "release yan from main 17d8a76 (/home/user/yan-2389 build), libyan_rt.a built from the same crates",
+  "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+  "valgrind": "valgrind-3.22.0",
+  "host": "Linux x86_64, 4 vCPU",
+  "rust_flags": "-C opt-level=3 -C overflow-checks=on",
+  "yan_build": "yan build --release --backend cranelift",
+  "interp_baseline_instructions": 102204515
+ },
+ "rows": [
+  {
+   "program": "lexer",
+   "variant": "main.rs",
+   "executor": "rust",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 79,
+   "binary": {
+    "bytes": 4387656,
+    "stripped_bytes": 363560
+   },
+   "status": "ok",
+   "wall_s": 0.01490641000054893,
+   "wall_runs": 5,
+   "wall_all_s": [
+    0.01490641000054893,
+    0.015220490999126923,
+    0.015096719000212033,
+    0.014644901999417925,
+    0.014812696001172299
+   ],
+   "instructions": 74870792,
+   "alloc": {
+    "alloc_bytes": 14896648,
+    "alloc_blocks": 55,
+    "peak_bytes": 7502404
+   }
+  },
+  {
+   "program": "lexer",
+   "variant": "idx.yn",
+   "executor": "cranelift",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 68,
+   "yir": {
+    "copy": 1,
+    "slice": 1,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "binary": {
+    "bytes": 12486112,
+    "stripped_bytes": 6567792
+   },
+   "status": "ok",
+   "wall_s": 0.06957439799953136,
+   "wall_runs": 5,
+   "wall_all_s": [
+    0.07197227800133987,
+    0.06889880200105836,
+    0.06957439799953136,
+    0.07184657899961167,
+    0.06831613200120046
+   ],
+   "instructions": 722901767,
+   "alloc": {
+    "alloc_bytes": 45029281,
+    "alloc_blocks": 1599646,
+    "peak_bytes": 10898795
+   }
+  },
+  {
+   "program": "lexer",
+   "variant": "idx.yn",
+   "executor": "machine",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 68,
+   "yir": {
+    "copy": 1,
+    "slice": 1,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "status": "failed",
+   "diagnostic": "yan: not supported yet: runtime function ReadAll in the machine"
+  },
+  {
+   "program": "lexer",
+   "variant": "idx.yn",
+   "executor": "interp",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 68,
+   "yir": {
+    "copy": 1,
+    "slice": 1,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "status": "ok",
+   "wall_s": 6.981372022000869,
+   "wall_runs": 5,
+   "wall_all_s": [
+    7.062926908998634,
+    7.137151524999354,
+    6.981372022000869,
+    6.642411890999938,
+    6.930460192999817
+   ],
+   "instructions": 73292695337,
+   "alloc": {
+    "alloc_bytes": 55942783521,
+    "alloc_blocks": 16257444,
+    "peak_bytes": 159368403
+   }
+  },
+  {
+   "program": "lexer",
+   "variant": "copy.yn",
+   "executor": "cranelift",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 64,
+   "yir": {
+    "copy": 2,
+    "slice": 1,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "binary": {
+    "bytes": 12486184,
+    "stripped_bytes": 6567792
+   },
+   "status": "ok",
+   "wall_s": 0.08858835299906787,
+   "wall_runs": 5,
+   "wall_all_s": [
+    0.08858835299906787,
+    0.11274900500029617,
+    0.08882631599954038,
+    0.08813937899867597,
+    0.0872148999987985
+   ],
+   "instructions": 911069379,
+   "alloc": {
+    "alloc_bytes": 42285137,
+    "alloc_blocks": 2003511,
+    "peak_bytes": 12348955
+   }
+  },
+  {
+   "program": "lexer",
+   "variant": "copy.yn",
+   "executor": "machine",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 64,
+   "yir": {
+    "copy": 2,
+    "slice": 1,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "status": "failed",
+   "diagnostic": "yan: not supported yet: runtime function ReadAll in the machine"
+  },
+  {
+   "program": "lexer",
+   "variant": "copy.yn",
+   "executor": "interp",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 64,
+   "yir": {
+    "copy": 2,
+    "slice": 1,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "status": "ok",
+   "wall_s": 7.071868420000101,
+   "wall_runs": 5,
+   "wall_all_s": [
+    7.105426815000101,
+    6.857306601001255,
+    7.071868420000101,
+    6.9117205049988115,
+    7.099336534000031
+   ],
+   "instructions": 72272021278,
+   "alloc": {
+    "alloc_bytes": 55682270678,
+    "alloc_blocks": 13731051,
+    "peak_bytes": 123830439
+   }
+  },
+  {
+   "program": "csv",
+   "variant": "main.rs",
+   "executor": "rust",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 56,
+   "binary": {
+    "bytes": 4425696,
+    "stripped_bytes": 392896
+   },
+   "status": "ok",
+   "wall_s": 0.019014657998923212,
+   "wall_runs": 5,
+   "wall_all_s": [
+    0.019014657998923212,
+    0.017209088000527117,
+    0.023028988000078243,
+    0.018345860999033903,
+    0.023133628999858047
+   ],
+   "instructions": 116992369,
+   "alloc": {
+    "alloc_bytes": 16799124,
+    "alloc_blocks": 60,
+    "peak_bytes": 8402004
+   }
+  },
+  {
+   "program": "csv",
+   "variant": "split.yn",
+   "executor": "cranelift",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 35,
+   "yir": {
+    "copy": 5,
+    "slice": 0,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "binary": {
+    "bytes": 12486912,
+    "stripped_bytes": 6567792
+   },
+   "status": "ok",
+   "wall_s": 0.14302919000147085,
+   "wall_runs": 5,
+   "wall_all_s": [
+    0.15345315500053403,
+    0.14094914700035588,
+    0.14532864399916434,
+    0.13864968800044153,
+    0.14302919000147085
+   ],
+   "instructions": 1566155297,
+   "alloc": {
+    "alloc_bytes": 70354628,
+    "alloc_blocks": 3130997,
+    "peak_bytes": 14559905
+   }
+  },
+  {
+   "program": "csv",
+   "variant": "split.yn",
+   "executor": "machine",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 35,
+   "yir": {
+    "copy": 5,
+    "slice": 0,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "status": "failed",
+   "diagnostic": "yan: not supported yet: runtime function ReadAll in the machine"
+  },
+  {
+   "program": "csv",
+   "variant": "split.yn",
+   "executor": "interp",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 35,
+   "yir": {
+    "copy": 5,
+    "slice": 0,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "status": "ok",
+   "wall_s": 1.3996252670003742,
+   "wall_runs": 5,
+   "wall_all_s": [
+    1.4798735770000349,
+    1.4433880519991362,
+    1.3948828450011206,
+    1.3831080099989776,
+    1.3996252670003742
+   ],
+   "instructions": 13065692817,
+   "alloc": {
+    "alloc_bytes": 2220498828,
+    "alloc_blocks": 23813967,
+    "peak_bytes": 85758044
+   }
+  },
+  {
+   "program": "csv",
+   "variant": "idx.yn",
+   "executor": "cranelift",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 62,
+   "yir": {
+    "copy": 0,
+    "slice": 2,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "binary": {
+    "bytes": 12486016,
+    "stripped_bytes": 6567792
+   },
+   "status": "ok",
+   "wall_s": 0.06980973200006702,
+   "wall_runs": 5,
+   "wall_all_s": [
+    0.06980973200006702,
+    0.07610793799904059,
+    0.07007273400085978,
+    0.0680417559997295,
+    0.06895681000059994
+   ],
+   "instructions": 810676316,
+   "alloc": {
+    "alloc_bytes": 50262649,
+    "alloc_blocks": 1691062,
+    "peak_bytes": 8440153
+   }
+  },
+  {
+   "program": "csv",
+   "variant": "idx.yn",
+   "executor": "machine",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 62,
+   "yir": {
+    "copy": 0,
+    "slice": 2,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "status": "failed",
+   "diagnostic": "yan: not supported yet: runtime function ReadAll in the machine"
+  },
+  {
+   "program": "csv",
+   "variant": "idx.yn",
+   "executor": "interp",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 62,
+   "yir": {
+    "copy": 0,
+    "slice": 2,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "status": "ok",
+   "wall_s": 2.34950591300003,
+   "wall_runs": 5,
+   "wall_all_s": [
+    2.2813487380008155,
+    2.34950591300003,
+    2.3614481320000777,
+    2.296476432000418,
+    2.513205941999331
+   ],
+   "instructions": 21046133041,
+   "alloc": {
+    "alloc_bytes": 2678931397,
+    "alloc_blocks": 33337512,
+    "peak_bytes": 147484504
+   }
+  },
+  {
+   "program": "iter",
+   "variant": "main.rs",
+   "executor": "rust",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 54,
+   "binary": {
+    "bytes": 4357240,
+    "stripped_bytes": 345176
+   },
+   "status": "ok",
+   "wall_s": 0.007336057000429719,
+   "wall_runs": 5,
+   "wall_all_s": [
+    0.007738963000520016,
+    0.007249752999996417,
+    0.00735030000032566,
+    0.007167184998252196,
+    0.007336057000429719
+   ],
+   "instructions": 44206697,
+   "alloc": {
+    "alloc_bytes": 3203644,
+    "alloc_blocks": 11,
+    "peak_bytes": 3201572
+   }
+  },
+  {
+   "program": "iter",
+   "variant": "viewfield.yn",
+   "executor": "cranelift",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 36,
+   "yir": {
+    "copy": 0,
+    "slice": 1,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "binary": {
+    "bytes": 12480648,
+    "stripped_bytes": 6563696
+   },
+   "status": "ok",
+   "wall_s": 0.11856436299967754,
+   "wall_runs": 5,
+   "wall_all_s": [
+    0.1165183060002164,
+    0.11212012900068657,
+    0.11856436299967754,
+    0.15015828600007808,
+    0.11962257400045928
+   ],
+   "instructions": 1647243772,
+   "alloc": {
+    "alloc_bytes": 203583236,
+    "alloc_blocks": 2799945,
+    "peak_bytes": 4195847
+   }
+  },
+  {
+   "program": "iter",
+   "variant": "viewfield.yn",
+   "executor": "machine",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 36,
+   "yir": {
+    "copy": 0,
+    "slice": 1,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "status": "ok",
+   "wall_s": 197.1119562849999,
+   "wall_runs": 1,
+   "wall_all_s": [
+    197.1119562849999
+   ],
+   "valgrind": "skipped: wall above 30 s"
+  },
+  {
+   "program": "iter",
+   "variant": "viewfield.yn",
+   "executor": "interp",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 36,
+   "yir": {
+    "copy": 0,
+    "slice": 1,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "status": "not-run",
+   "reason": "quadratic on the interpreter: every `let` list argument is deep-copied",
+   "scaling": [
+    {
+     "n": 2000,
+     "wall_s": 0.19072152499938966,
+     "ok": true
+    },
+    {
+     "n": 4000,
+     "wall_s": 2.0454492429998936,
+     "ok": true
+    },
+    {
+     "n": 8000,
+     "wall_s": 6.137264578001123,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "program": "iter",
+   "variant": "idx.yn",
+   "executor": "cranelift",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 39,
+   "yir": {
+    "copy": 0,
+    "slice": 0,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "binary": {
+    "bytes": 12480552,
+    "stripped_bytes": 6563696
+   },
+   "status": "ok",
+   "wall_s": 0.04188464900107647,
+   "wall_runs": 5,
+   "wall_all_s": [
+    0.04188464900107647,
+    0.04244580799968389,
+    0.042783077999047237,
+    0.040851551999367075,
+    0.04150202900018485
+   ],
+   "instructions": 358694142,
+   "alloc": {
+    "alloc_bytes": 8390556,
+    "alloc_blocks": 50,
+    "peak_bytes": 4195847
+   }
+  },
+  {
+   "program": "iter",
+   "variant": "idx.yn",
+   "executor": "machine",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 39,
+   "yir": {
+    "copy": 0,
+    "slice": 0,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "status": "ok",
+   "wall_s": 5.056488284000807,
+   "wall_runs": 5,
+   "wall_all_s": [
+    5.090852144001474,
+    5.056488284000807,
+    5.165391325999735,
+    4.9422970630002965,
+    5.0340793109990045
+   ],
+   "instructions": 55442819567,
+   "alloc": {
+    "alloc_bytes": 4755428078,
+    "alloc_blocks": 38302592,
+    "peak_bytes": 19360411
+   }
+  },
+  {
+   "program": "iter",
+   "variant": "idx.yn",
+   "executor": "interp",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 39,
+   "yir": {
+    "copy": 0,
+    "slice": 0,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "status": "not-run",
+   "reason": "quadratic on the interpreter: every `let` list argument is deep-copied",
+   "scaling": [
+    {
+     "n": 2000,
+     "wall_s": 0.09985167100057879,
+     "ok": true
+    },
+    {
+     "n": 4000,
+     "wall_s": 0.6208094569992681,
+     "ok": true
+    },
+    {
+     "n": 8000,
+     "wall_s": 3.057555538998713,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "program": "graph",
+   "variant": "main.rs",
+   "executor": "rust",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 50,
+   "binary": {
+    "bytes": 4358512,
+    "stripped_bytes": 346336
+   },
+   "status": "ok",
+   "wall_s": 0.021494594000614597,
+   "wall_runs": 5,
+   "wall_all_s": [
+    0.02119149899954209,
+    0.022385373998986324,
+    0.02127084000130708,
+    0.024413013999946998,
+    0.021494594000614597
+   ],
+   "instructions": 58752689,
+   "alloc": {
+    "alloc_bytes": 8033532,
+    "alloc_blocks": 64884,
+    "peak_bytes": 4345988
+   }
+  },
+  {
+   "program": "graph",
+   "variant": "arena.yn",
+   "executor": "cranelift",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 56,
+   "yir": {
+    "copy": 4,
+    "slice": 0,
+    "ref_get": 4,
+    "ref_set": 1
+   },
+   "binary": {
+    "bytes": 12480896,
+    "stripped_bytes": 6563696
+   },
+   "status": "ok",
+   "wall_s": 0.25112275699939346,
+   "wall_runs": 5,
+   "wall_all_s": [
+    0.2587867799993546,
+    0.2400136249998468,
+    0.25112275699939346,
+    0.23929232699993008,
+    0.26047533200107864
+   ],
+   "instructions": 784738784,
+   "alloc": {
+    "alloc_bytes": 112267364,
+    "alloc_blocks": 2542435,
+    "peak_bytes": 7843666
+   }
+  },
+  {
+   "program": "graph",
+   "variant": "arena.yn",
+   "executor": "machine",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 56,
+   "yir": {
+    "copy": 4,
+    "slice": 0,
+    "ref_get": 4,
+    "ref_set": 1
+   },
+   "status": "ok",
+   "wall_s": 12.765946884999721,
+   "wall_runs": 5,
+   "wall_all_s": [
+    12.765946884999721,
+    12.644550442000764,
+    13.062541710000005,
+    13.100533807999454,
+    12.506148153999675
+   ],
+   "instructions": 31081703851,
+   "alloc": {
+    "alloc_bytes": 2605165390,
+    "alloc_blocks": 25500954,
+    "peak_bytes": 224634179
+   }
+  },
+  {
+   "program": "graph",
+   "variant": "arena.yn",
+   "executor": "interp",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 56,
+   "yir": {
+    "copy": 4,
+    "slice": 0,
+    "ref_get": 4,
+    "ref_set": 1
+   },
+   "status": "not-run",
+   "reason": "quadratic on the interpreter: every `let` list argument is deep-copied",
+   "scaling": [
+    {
+     "n": 1000,
+     "wall_s": 0.47389913000006345,
+     "ok": true
+    },
+    {
+     "n": 2000,
+     "wall_s": 1.7390277029990102,
+     "ok": true
+    },
+    {
+     "n": 4000,
+     "wall_s": 9.551569929000834,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "program": "graph",
+   "variant": "idx.yn",
+   "executor": "cranelift",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 50,
+   "yir": {
+    "copy": 1,
+    "slice": 0,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "binary": {
+    "bytes": 12480816,
+    "stripped_bytes": 6563696
+   },
+   "status": "ok",
+   "wall_s": 0.09337068700006057,
+   "wall_runs": 5,
+   "wall_all_s": [
+    0.09531796400005987,
+    0.09254631099975086,
+    0.09337068700006057,
+    0.10596093899948755,
+    0.09262532300090243
+   ],
+   "instructions": 373348457,
+   "alloc": {
+    "alloc_bytes": 32927036,
+    "alloc_blocks": 600531,
+    "peak_bytes": 5834642
+   }
+  },
+  {
+   "program": "graph",
+   "variant": "idx.yn",
+   "executor": "machine",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 50,
+   "yir": {
+    "copy": 1,
+    "slice": 0,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "status": "ok",
+   "wall_s": 4.1243869720001385,
+   "wall_runs": 5,
+   "wall_all_s": [
+    4.144349067999428,
+    3.989586046000113,
+    4.1243869720001385,
+    4.294791510999858,
+    4.103674887001034
+   ],
+   "instructions": 21337038215,
+   "alloc": {
+    "alloc_bytes": 1823313996,
+    "alloc_blocks": 17532061,
+    "peak_bytes": 69543950
+   }
+  },
+  {
+   "program": "graph",
+   "variant": "idx.yn",
+   "executor": "interp",
+   "main_commit": "17d8a7660883e71233ca937113812eea1aefbf9e",
+   "date": "2026-12-01",
+   "loc": 50,
+   "yir": {
+    "copy": 1,
+    "slice": 0,
+    "ref_get": 0,
+    "ref_set": 0
+   },
+   "status": "not-run",
+   "reason": "quadratic on the interpreter: every `let` list argument is deep-copied",
+   "scaling": [
+    {
+     "n": 1000,
+     "wall_s": 0.4308584999998857,
+     "ok": true
+    },
+    {
+     "n": 2000,
+     "wall_s": 1.8145946399999957,
+     "ok": true
+    },
+    {
+     "n": 4000,
+     "wall_s": 8.468359996999425,
+     "ok": true
+    }
+   ]
+  }
+ ]
+}

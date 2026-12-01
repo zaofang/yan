@@ -1,0 +1,71 @@
+--- Lexer shaped like the Rust one: each token carries its text. With no StrView a token cannot
+--- borrow, so the text is an owned `Bytes` slice (one copy per token); the lexer still takes
+--- the source as a `let` parameter because a record may not hold it without a copy.
+
+type Token = { kind: int, text: Bytes }
+type Lexer = { pos: int }
+
+is_digit(c: int) -> bool = c >= 48 and c <= 57
+is_word(c: int) -> bool = (c >= 97 and c <= 122) or c == 95 or is_digit(c)
+
+next_token(src: Bytes, var lx: Lexer) -> Token? =
+  let n = src.len()
+  while lx.pos < n and (src[lx.pos] == 32 or src[lx.pos] == 10)
+    lx.pos += 1
+  if lx.pos >= n
+    return None
+  let start = lx.pos
+  let c = int(src[start])
+  var kind = 2
+  if is_digit(c)
+    while lx.pos < n and is_digit(int(src[lx.pos]))
+      lx.pos += 1
+    kind = 1
+  else if (c >= 97 and c <= 122) or c == 95
+    while lx.pos < n and is_word(int(src[lx.pos]))
+      lx.pos += 1
+    kind = 0
+  else
+    lx.pos += 1
+  Token(kind: kind, text: src.slice_exact(start, lx.pos))
+
+main() uses io =
+  let text = io.read_all()
+  let src = text.bytes()
+  var toks: List[Token] = []
+  var lx = Lexer(pos: 0)
+  loop
+    let t = next_token(src, &lx) else break
+    toks.append(t)
+  var idents = 0
+  var nums = 0
+  var puncts = 0
+  var numsum = 0
+  var h = 0
+  var seen: Map[Bytes, int] = {}
+  for t in toks
+    if t.kind == 0
+      idents += 1
+      let key = copy t.text
+      seen[key] += 1
+    else if t.kind == 1
+      nums += 1
+      var v = 0
+      for b in t.text
+        v = v * 10 + int(b) - 48
+      numsum += v
+    else
+      puncts += 1
+    for b in t.text
+      h = (h * 31 + int(b)) % 1000000007
+    h = (h * 31 + 7) % 1000000007
+  var top = 0
+  var best: Bytes = "".bytes()
+  for (k, v) in seen.items()
+    if v > top or (v == top and k < best)
+      top = v
+      best = copy k
+  let name = best.decode_utf8() else ""
+  io.print("tokens \(toks.len()) idents \(idents) nums \(nums) puncts \(puncts)")
+  io.print("distinct \(seen.len()) top \(name) \(top)")
+  io.print("numsum \(numsum) hash \(h)")

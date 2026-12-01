@@ -1,0 +1,4 @@
+-- probe: io.read_all on each backend
+main() uses io =
+  let s = io.read_all()
+  io.print("\(s.byte_len())")
