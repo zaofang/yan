@@ -86,7 +86,7 @@ impl Lower<'_, '_, '_> {
                 }
             }
             K::Assign { target, ty, value } => {
-                let borrowed = self.borrowed_by(value);
+                let borrowed = self.borrowed_by(value, ty.as_ref());
                 self.guard_escape_expr(value);
                 self.try_lock_named(value);
                 self.assign(target, ty.as_ref(), value, at)?;
@@ -115,7 +115,7 @@ impl Lower<'_, '_, '_> {
                     span: *target_span,
                     paren: false,
                 };
-                let borrowed = self.borrowed_by(value);
+                let borrowed = self.borrowed_by(value, ty.as_ref());
                 self.guard_escape_expr(value);
                 if !target
                     .strip_prefix('_')

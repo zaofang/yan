@@ -53,6 +53,7 @@ mod ty;
 mod tyapp;
 mod tybounds;
 mod typefn;
+mod views;
 mod wire;
 
 use std::cell::RefCell;
@@ -326,6 +327,8 @@ pub(crate) struct Globals {
     /// Subscript inlinings so far, to stop a recursive one.
     pub sub_n: std::cell::Cell<u32>,
     pub records: HashMap<String, Vec<Field>>,
+    /// The records and sums that hold a view (4.5).
+    pub views: views::Holders,
     /// Leading positional-only fields per record (R437).
     pub record_positional: HashMap<String, usize>,
     pub sums: HashMap<String, Vec<(String, Vec<Field>)>>,
@@ -1330,6 +1333,7 @@ pub fn elaborate_pkg(
 }
 
 fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
+    g.views.collect(&m.items);
     // A bound may name a trait declared after it.
     for it in &m.items {
         if let j::ItemKind::Trait(t) = &it.kind {
