@@ -512,7 +512,10 @@ enum Command {
         /// Build twice in separate roots and fail on any byte difference (E010).
         #[arg(long)]
         verify: bool,
-        /// The executable to write.
+        /// What to write: an executable, or the canonical MIR text that native code is built from (22.4).
+        #[arg(long, value_enum, default_value_t = build::Emit::Exe)]
+        emit: build::Emit,
+        /// The file to write.
         #[arg(short, long)]
         output: PathBuf,
         file: PathBuf,
@@ -754,11 +757,13 @@ fn run(cli: Cli) -> ExitCode {
             level,
             release,
             verify,
+            emit,
             output,
         } => build::run(
             &file,
             &output,
             verify,
+            emit,
             Database::new(strict, release || level.as_deref() == Some("release"))
                 .prove(level.as_deref() == Some("prove")),
         ),

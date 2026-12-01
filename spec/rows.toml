@@ -3167,3 +3167,8 @@ sections = "18.2"
 rows = "R1295"
 topic = "`.info` carries a version's `yan` requirement; `yan add` and `yan update` prefer versions within the root's `yan` requirement (else the installed toolchain), `add` naming the newest it passed over or falling back to the newest candidate, `update` holding back and reporting the newest above the bound (RFC 0160 D1, #2218)"
 sections = "19.3, 19.4, 20.3"
+
+[[entry]]
+rows = "R1326"
+topic = "`yan build --emit mir -o OUT F` writes the canonical MIR text of F (R1113) to OUT in place of an executable, the same text `yan view --as mir F` prints; `--verify` with `--emit mir` is a tool failure (RFC 0097, #2270)"
+sections = "18.1, 22.4"

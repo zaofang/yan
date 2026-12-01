@@ -31,7 +31,7 @@ One binary, `yan`, provides every tool. All subcommands share the query database
 | `yan view --as mir F` | print the canonical MIR text of F, as the native backends receive it: the optimized module lowered to MIR, first line `mir 1` (22.4, R1113) | M1b |
 | `yan view --as mir --check F` | validate the MIR of F, or F itself when it is a `.mir` text, against the rules of 22.4 (R1114 to R1121); one line per violation on stderr, exit 1 | M1b |
 | `yan grammar --as yag\|yn [--format lark\|gbnf]` | print the canonical-form grammar generated from the reader, for constrained decoding (14.3, R994) | M3 |
-| `yan build [--release] [--target t] [--verify]` | native build: LLVM for debug (`-O0`) and release (Cranelift for debug in stage 0, R968); `--verify` builds twice and compares | M1b, M2 |
+| `yan build [--release] [--target t] [--verify] [--emit mir]` | native build: LLVM for debug (`-O0`) and release (Cranelift for debug in stage 0, R968); `--verify` builds twice and compares; `--emit mir` writes the canonical MIR text (22.4) in place of the executable, byte-identical to `yan view --as mir` (R1326) | M1b, M2 |
 | `yan replay f.trace` | deterministic replay (7.6) | M1 (interpreter), M2a (native) (R378) |
 | `yan debug`, `yan profile` | debugger (DAP) and profiler | M1 (interpreter), M2a (native checkpoints) (R378) |
 | `yan doc` | documentation site with `ex` clauses as doctests | M1 (R319, R378) |
