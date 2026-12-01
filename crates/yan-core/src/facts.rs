@@ -131,8 +131,11 @@ pub enum Body {
     Record(Vec<(Name, Type)>),
     Sum(Vec<(Name, Vec<(Name, Type)>)>),
     Newtype(Type),
-    /// A capability trait used as a type (7.1): it has no layout (RFC 0083 D8).
-    Capability,
+    /// A capability trait used as a type (7.1): it has no layout (RFC 0083 D8). The capability of
+    /// a `@thread_affine` library is neither Send nor Sync (RFC 0135 D4).
+    Capability {
+        thread_affine: bool,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -154,7 +157,9 @@ impl Decl {
             Body::Record(fs) => Body::Record(fields(fs)),
             Body::Sum(vs) => Body::Sum(vs.iter().map(|(n, fs)| (n.clone(), fields(fs))).collect()),
             Body::Newtype(t) => Body::Newtype(s(t)),
-            Body::Capability => Body::Capability,
+            Body::Capability { thread_affine } => Body::Capability {
+                thread_affine: *thread_affine,
+            },
         }
     }
 
@@ -167,7 +172,7 @@ impl Decl {
                 .map(|(_, t)| t)
                 .collect(),
             Body::Newtype(t) => vec![t],
-            Body::Capability => Vec::new(),
+            Body::Capability { .. } => Vec::new(),
         }
     }
 }
@@ -197,6 +202,16 @@ pub fn decl(attrs: &[Attr], kind: &ItemKind) -> Option<(String, Decl)> {
             (&s.path, &s.tparams, Body::Sum(vs.collect()))
         }
         ItemKind::Newtype(n) => (&n.path, &n.tparams, Body::Newtype(n.ty.clone())),
+        ItemKind::Extern(x) if attrs.iter().any(|a| a.name == "thread_affine") => {
+            let d = Decl {
+                params: Vec::new(),
+                body: Body::Capability {
+                    thread_affine: true,
+                },
+                repr: None,
+            };
+            return Some((capability_type(&x.lib), d));
+        }
         _ => return None,
     };
     let d = Decl {
@@ -205,6 +220,19 @@ pub fn decl(attrs: &[Attr], kind: &ItemKind) -> Option<(String, Decl)> {
         repr: Repr::of(attrs),
     };
     Some((path.join("."), d))
+}
+
+/// The capability trait a `uses` name or library stands for: `io` is `Io`, `user_store` is
+/// `UserStore` (7.1, 12.2).
+pub fn capability_type(name: &str) -> String {
+    name.split('_')
+        .map(|w| {
+            let mut c = w.chars();
+            c.next()
+                .map(|f| f.to_uppercase().chain(c).collect::<String>())
+                .unwrap_or_default()
+        })
+        .collect()
 }
 
 /// The layout classes of RFC 0083 D1, ordered so that an aggregate has the greatest class of its
@@ -384,8 +412,12 @@ fn declared(
     args: Facts,
     open: &mut Vec<String>,
 ) -> Facts {
-    if matches!(decl.body, Body::Capability) {
-        return args.class(Class::None);
+    if let Body::Capability { thread_affine } = decl.body {
+        return Facts {
+            send: args.send && !thread_affine,
+            sync: args.sync && !thread_affine,
+            ..args.class(Class::None)
+        };
     }
     // A recursive type adds nothing on the way back to itself.
     if open.iter().any(|o| o == name) {

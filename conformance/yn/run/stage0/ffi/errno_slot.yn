@@ -1,0 +1,41 @@
+-- spec: 12.1
+-- rows: R1306, R1308
+-- note: `@errno(-1)`, `@errno(null)` and bare `@errno` fail with `SysError` from the slot read right after the call; `open` and `fopen` of a missing file are ENOENT (2), `getpriority` of an unknown `which` is EINVAL (22)
+-- stdout:
+-- open 2
+-- os error 2
+-- dev null True 0
+-- fclose 0
+-- priority 0
+-- priority 22
+-- fopen 2
+
+unsafe extern "C" lib c link "c"
+  @errno(-1)
+  safe open(path: CStr, flags: c_int) -> c_int
+  safe close(fd: c_int) -> c_int
+  @errno(null)
+  safe fopen(path: CStr, mode: CStr) -> Ptr[c_void]
+  safe fclose(f: Ptr[c_void]) -> c_int
+  @errno
+  safe getpriority(which: c_int, who: c_int) -> c_int uses none
+
+shown() -> str uses c =
+  let fd = open(c"/nonexistent/yan", 0) else e ->
+    return "\(e)"
+  "opened \(close(fd))"
+
+main() uses io, c =
+  io.print("open \(open(c"/nonexistent/yan", 0) else e -> e.code)")
+  io.print(shown())
+  let ok = open(c"/dev/null", 0) else e -> -1
+  io.print("dev null \(ok >= 0) \(close(ok))")
+  let f = fopen(c"/dev/null", c"r") else e ->
+    return
+  io.print("fclose \(fclose(f))")
+  io.print("priority \(getpriority(0, 0) else e -> -100)")
+  io.print("priority \(getpriority(99, 0) else e -> e.code)")
+  let g = fopen(c"/nonexistent/yan", c"r") else e ->
+    io.print("fopen \(e.code)")
+    return
+  io.print("unreachable \(fclose(g))")
