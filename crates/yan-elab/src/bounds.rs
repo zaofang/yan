@@ -556,6 +556,7 @@ impl Solver<'_> {
             }
             S::Assert(e) => {
                 self.expr(e, &mut f);
+                self.assertion(e, &f);
                 self.assume(e, true, &mut f);
             }
             S::Unsafe(body) => return self.stmts(body, f),

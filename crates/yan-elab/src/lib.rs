@@ -2313,13 +2313,25 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
         j::ItemKind::Func(f) => {
             if it.vis.is_pub() && f.name != "main" {
                 let body = f.body.as_ref();
-                if body.is_none_or(|b| b.doc.is_none()) {
+                let summary = body
+                    .and_then(|b| b.doc.as_deref())
+                    .map(|d| j::doc::parse(d).summary)
+                    .filter(|s| !matches!(s.trim(), "" | "..."));
+                if summary.is_none() {
                     cx.warn(
                         "W830",
                         f.name_span,
                         &f.name,
                         yan_diag::message("W830", &[("name", &f.name)]),
                     );
+                    if cx.release {
+                        cx.err(
+                            "E026",
+                            f.name_span,
+                            &f.name,
+                            yan_diag::message("E026", &[("name", &f.name)]),
+                        );
+                    }
                 }
                 let has_ex = body.is_some_and(|b| {
                     b.contracts

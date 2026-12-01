@@ -28,6 +28,7 @@ E022 = { section = "19.3", status = "active", meaning = "an archive holds a symb
 E023 = { section = "12", status = "active", meaning = "package with an ffi module or extern block not named in the root's allow_ffi, at compile or at dependency resolution (R1018, R1019)" }
 E024 = { section = "19.1", status = "active", meaning = "layout error in a package: two files with one module path, a file or directory name that is not a value name or is a Windows device name, or a reserved top-level module name (R1064)" }
 E025 = { section = "20.3", status = "active", meaning = "the installed toolchain is older than the `yan` requirement of the package or one of its locked dependencies (R1141)" }
+E026 = { section = "8.4", status = "active", meaning = "`yan publish` or `--level release`: a `pub` item with no doc summary after inheritance (R1322)" }
 E100 = { section = "13.2, 15.2", status = "active", meaning = "unexpected token; the expected set is listed" }
 E101 = { section = "13.2, 15.2", status = "active", meaning = "operator mix that requires parentheses" }
 E102 = { section = "13.1, 15.1", status = "active", meaning = "unclosed bracket, string or block" }
@@ -51,6 +52,7 @@ E140 = { section = "12.3", status = "active", meaning = "interior NUL in a c\"..
 E141 = { section = "10.5", status = "active", meaning = "yield outside a generator body" }
 E143 = { section = "3.5", status = "active", meaning = "become inside a constructor not in last-evaluated argument position (R456)" }
 E144 = { section = "17.3", status = "active", meaning = "data file outside the data profile: an item other than a literal constant, or an operator, call or name in a value (R827)" }
+E145 = { section = "13.1", status = "active", meaning = "a declaration documented both by a `#:` run and by a docstring, at the docstring (R1313)" }
 E200 = { section = "20.3", status = "active", meaning = "unresolved name, including std items newer than the package's yan version" }
 E201 = { section = "10.1, 14.1", status = "active", meaning = "type mismatch, with the differing parts of the two types marked" }
 E202 = { section = "14.1, 15.3", status = "active", meaning = "wrong number of arguments, or unknown keyword or label argument" }
@@ -294,6 +296,7 @@ W860 = { section = "18.9", status = "active", meaning = "an Args:, Attributes: o
 W861 = { section = "18.9", status = "active", meaning = "off by default, on in yan.toml: a public parameter, field or variant without a doc (R848)" }
 W862 = { section = "6.9", status = "active", meaning = "`yan run --ub`: an allocation still live when `main` returns (R1095)" }
 W863 = { section = "9.4", status = "active", meaning = "`?` on a std blocking call whose failure `Cancelled | Timeout` is not covered by the function's fail type (R1111)" }
+W866 = { section = "18.9", status = "active", meaning = "a doc run that attaches to no declaration; fix: a plain comment (R1317)" }
 W865 = { section = "6.8", status = "active", meaning = "an `unsafe` block or `unsafe impl` without a `-- safety:` comment above it or at the end of its line (R1268)" }
 I002 = { section = "25.12", status = "active", meaning = "an internal compiler error: a panic caught at a command or request boundary, with its record under `.yan/ice/` (R1244)" }
 W864 = { section = "6.7", status = "active", meaning = "a plain `par` runs its arms inline, not on the native pool, because an arm is not pool-safe (R1272)" }
