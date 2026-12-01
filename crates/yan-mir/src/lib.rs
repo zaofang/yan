@@ -832,6 +832,8 @@ pub enum RtFn {
     FfiCall,
     /// As `FfiCall`, `-> f64`.
     FfiCallF64,
+    /// `() -> i64`: the error slot the last `FfiCall` with the `SAVE` bit left (RFC 0135 D1).
+    FfiCode,
     /// `(lib Str, symbol Str, kind word, plan Str, 8 ints, 8 f64s) -> i64`: as `FfiCall` with
     /// `View` and `MutView` arguments, `yan_rt::ffi::views::Plan` text (12.5).
     FfiCallViews,

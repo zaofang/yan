@@ -9,12 +9,13 @@ There is no language runtime. `par`, `par for` and `par concurrent` lower to cal
 | Handler | Behavior |
 | --- | --- |
 | `sequential` | runs plain par branches to completion in source order on the current thread; runs par concurrent branches and actors cooperatively, switching at blocking operations to the lowest-index runnable task, so it gives concurrent progress deterministically (R390). Tasks are ordered by task path (R398): a par concurrent branch is its parent's path plus its branch index, an actor is its supervisor scope's path plus its spawn index, and a handler runs as its actor's task; the runnable task with the lexicographically lowest path runs next, and under `seeded(seed)` the seeded generator chooses among the runnable tasks (R959) |
+| `main_thread` | as `sequential`, on the process's first thread; bound only as `with sched = main_thread()` in the body of `main`, outside any `par` block, `par for` body or closure, and any other call is E921 (R1309). In a `par` block written in its scope, the capability of a `@thread_affine` library (12.1) is Send and Sync |
 | `seeded(seed)` | deterministic interleavings for tests, uniform or PCT, over baton-passing OS threads |
 | `pool` | fork-join over OS threads, one per core (the hosted default) |
 | `explore(bound)` | exhaustive model checking in the reference interpreter (6.9) |
 | `std.evented` handlers | carriers on stackful coroutines with io\_uring, epoll, kqueue or IOCP (9.7) |
 
-**Concurrent marker (R1003).** `trait Concurrent` in `std.sync` is a marker: `impl Concurrent for H` promises that handler `H` gives concurrent forward progress to every branch of a `par concurrent`. `sequential`, `seeded`, `explore` and the `std.evented` handlers implement it; `pool` does not, since it has one thread per core. E708 is reported at a `par concurrent` whose bound `sched` handler type does not implement `Concurrent`, so it covers user handlers too; an unbound hosted default `pool` is E708 as well.
+**Concurrent marker (R1003).** `trait Concurrent` in `std.sync` is a marker: `impl Concurrent for H` promises that handler `H` gives concurrent forward progress to every branch of a `par concurrent`. `sequential`, `main_thread`, `seeded`, `explore` and the `std.evented` handlers implement it; `pool` does not, since it has one thread per core. E708 is reported at a `par concurrent` whose bound `sched` handler type does not implement `Concurrent`, so it covers user handlers too; an unbound hosted default `pool` is E708 as well.
 
 Plain `par` may run its branches in any order or in sequence. Branches that must make progress at the same time, such as the two ends of a channel, use `par concurrent`, which requires a handler that guarantees concurrent progress (E708 otherwise). Code is the same under every handler, and there is no `async`/`await` and no function colouring.
 
