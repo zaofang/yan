@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 740,
+   "out": 333,
+   "reasoning": 35,
+   "out_bytes": 874
+  },
+  "body": {
+   "in": 1079,
+   "out": 325,
+   "reasoning": 0,
+   "out_bytes": 958
+  }
+ },
+ "final": "def count_rotation(arr: list[int], n: int) -> int:\n    \"\"\"Return the fewest single-position left rotations that sort arr.\n\n    Assume n == len(arr) and arr is a rotation of a non-decreasing list.\n    Return 0 if arr is already sorted, including when it is empty.\n    \"\"\"\n    for i in range(1, n):\n        if arr[i] < arr[i - 1]:\n            return i\n    return 0\n\n\ndef test_left_rotation_direction() -> None:\n    assert count_rotation([5, 1, 2, 3, 4], 5) == 1\n    assert count_rotation([2, 3, 4, 5, 1], 5) == 4\n\n\ndef test_interior_rotation() -> None:\n    assert count_rotation([3, 8, -4, -1, 0], 5) == 2\n\n\ndef test_already_sorted() -> None:\n    assert count_rotation([1, 2, 2, 4], 4) == 0\n    assert count_rotation([7, 7, 7], 3) == 0\n\n\ndef test_minimum_on_both_ends() -> None:\n    assert count_rotation([1, 2, 3, 1], 4) == 3\n\n\ndef test_empty_and_singleton() -> None:\n    assert count_rotation([], 0) == 0\n    assert count_rotation([42], 1) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 740,
+    "out": 333,
+    "reasoning": 35
+   },
+   "out_bytes": 874,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1079,
+    "out": 325,
+    "reasoning": 0
+   },
+   "out_bytes": 958,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/802",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_rotation(arr: list[int], n: int) -> int:\n    \"\"\"Return the fewest single-position left rotations that sort arr.\n\n    Assume n == len(arr) and arr is a rotation of a non-decreasing list.\n    Return 0 if arr is already sorted, including when it is empty.\n    \"\"\"\n    for i in range(1, n):\n        if arr[i] < arr[i - 1]:\n            return i\n    return 0\n\n\ndef test_left_rotation_direction() -> None:\n    assert count_rotation([5, 1, 2, 3, 4], 5) == 1\n    assert count_rotation([2, 3, 4, 5, 1], 5) == 4\n\n\ndef test_interior_rotation() -> None:\n    assert count_rotation([3, 8, -4, -1, 0], 5) == 2\n\n\ndef test_already_sorted() -> None:\n    assert count_rotation([1, 2, 2, 4], 4) == 0\n    assert count_rotation([7, 7, 7], 3) == 0\n\n\ndef test_minimum_on_both_ends() -> None:\n    assert count_rotation([1, 2, 3, 1], 4) == 3\n\n\ndef test_empty_and_singleton() -> None:\n    assert count_rotation([], 0) == 0\n    assert count_rotation([42], 1) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

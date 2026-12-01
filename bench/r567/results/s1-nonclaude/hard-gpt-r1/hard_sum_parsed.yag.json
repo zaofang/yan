@@ -1,0 +1,95 @@
+{
+ "final": "class BadInput:\n    text: str\n\ndef sum_parsed(xs: list[str]) -> int fail BadInput:\n    \"\"\"Sum the parsed integers, starting at zero. Fail with BadInput carrying the first string that does not parse.\"\"\"\n    ex sum_parsed([]) == 0\n    ex sum_parsed([\"12\", \"-5\"]) == 7\n    ex sum_parsed([\"12\", \"bad\", \"worse\"]) == Err(BadInput(text=\"bad\"))\n    total = 0\n    for text in xs:\n        value = text.parse_int() else fail BadInput(text=text.copy())\n        total += value\n    return total\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1857,
+    "out": 108,
+    "reasoning": 0
+   },
+   "out_bytes": 355
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2036,
+    "out": 163,
+    "reasoning": 19
+   },
+   "out_bytes": 491
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/sum_parsed",
+ "tokens": {
+  "body": {
+   "in": 2036,
+   "out": 163,
+   "reasoning": 19,
+   "out_bytes": 491
+  },
+  "spec": {
+   "in": 1857,
+   "out": 108,
+   "reasoning": 0,
+   "out_bytes": 355
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "class BadInput:\n    text: str\n\ndef sum_parsed(xs: list[str]) -> int fail BadInput:\n    \"\"\"Sum the parsed integers, starting at zero. Fail with BadInput carrying the first string that does not parse.\"\"\"\n    ex sum_parsed([]) == 0\n    ex sum_parsed([\"12\", \"-5\"]) == 7\n    ex sum_parsed([\"12\", \"bad\", \"worse\"]) == fail BadInput(text=\"bad\")\n    total = 0\n    for text in xs:\n        value = text.parse_int() else fail BadInput(text=text.copy())\n        total += value\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

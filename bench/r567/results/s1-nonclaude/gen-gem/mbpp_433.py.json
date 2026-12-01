@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 872,
+   "out": 609,
+   "reasoning": 330,
+   "out_bytes": 862
+  },
+  "body": {
+   "in": 1194,
+   "out": 572,
+   "reasoning": 249,
+   "out_bytes": 1038
+  }
+ },
+ "final": "def check_greater(arr: list[int], number: int) -> str:\n    \"\"\"Check whether the entered number is strictly greater than all elements of the array.\"\"\"\n    if all(number > x for x in arr):\n        return \"Yes, the entered number is greater than the elements of the array\"\n    return \"No, entered number is less than those in the array\"\n\n\ndef test_check_greater() -> None:\n    assert (\n        check_greater([1, 2, 3, 4, 5], 4)\n        == \"No, entered number is less than those in the array\"\n    )\n    assert (\n        check_greater([2, 3, 4, 5, 6], 8)\n        == \"Yes, the entered number is greater than the elements of the array\"\n    )\n    assert (\n        check_greater([9, 7, 4, 8, 6, 1], 11)\n        == \"Yes, the entered number is greater than the elements of the array\"\n    )\n    assert (\n        check_greater([1, 2, 3], 3)\n        == \"No, entered number is less than those in the array\"\n    )\n    assert (\n        check_greater([], 0)\n        == \"Yes, the entered number is greater than the elements of the array\"\n    )\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 872,
+    "out": 609,
+    "reasoning": 330
+   },
+   "out_bytes": 862,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1194,
+    "out": 572,
+    "reasoning": 249
+   },
+   "out_bytes": 1038,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/433",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_greater(arr: list[int], number: int) -> str:\n    \"\"\"Check whether the entered number is strictly greater than all elements of the array.\"\"\"\n    if all(number > x for x in arr):\n        return \"Yes, the entered number is greater than the elements of the array\"\n    return \"No, entered number is less than those in the array\"\n\n\ndef test_check_greater() -> None:\n    assert (\n        check_greater([1, 2, 3, 4, 5], 4)\n        == \"No, entered number is less than those in the array\"\n    )\n    assert (\n        check_greater([2, 3, 4, 5, 6], 8)\n        == \"Yes, the entered number is greater than the elements of the array\"\n    )\n    assert (\n        check_greater([9, 7, 4, 8, 6, 1], 11)\n        == \"Yes, the entered number is greater than the elements of the array\"\n    )\n    assert (\n        check_greater([1, 2, 3], 3)\n        == \"No, entered number is less than those in the array\"\n    )\n    assert (\n        check_greater([], 0)\n        == \"Yes, the entered number is greater than the elements of the array\"\n    )\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ }
+}

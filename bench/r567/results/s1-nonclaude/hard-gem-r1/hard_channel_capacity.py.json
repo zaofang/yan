@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 885,
+   "out": 980,
+   "reasoning": 804,
+   "out_bytes": 475
+  },
+  "body": {
+   "in": 1104,
+   "out": 580,
+   "reasoning": 333,
+   "out_bytes": 687
+  }
+ },
+ "final": "from queue import Full, Queue\n\n\ndef accepted(cap: int, xs: list[int]) -> int:\n    \"\"\"Count non-blocking puts into a bounded queue of capacity cap before full.\"\"\"\n    if cap <= 0:\n        return 0\n    q: Queue[int] = Queue(maxsize=cap)\n    count = 0\n    for x in xs:\n        try:\n            q.put_nowait(x)\n        except Full:\n            break\n        count += 1\n    return count\n\n\ndef test_accepted_stops_when_full() -> None:\n    assert accepted(2, [10, 20, 30, 40]) == 2\n    assert accepted(1, [5, 6]) == 1\n\n\ndef test_accepted_under_and_at_capacity() -> None:\n    assert accepted(5, [1, 2, 3]) == 3\n    assert accepted(3, [1, 2, 3]) == 3\n    assert accepted(3, []) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 885,
+    "out": 980,
+    "reasoning": 804
+   },
+   "out_bytes": 475,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1104,
+    "out": 580,
+    "reasoning": 333
+   },
+   "out_bytes": 687,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/channel_capacity",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "from queue import Full, Queue\n\n\ndef accepted(cap: int, xs: list[int]) -> int:\n    \"\"\"Count non-blocking puts into a bounded queue of capacity cap before full.\"\"\"\n    if cap <= 0:\n        return 0\n    q: Queue[int] = Queue(maxsize=cap)\n    count = 0\n    for x in xs:\n        try:\n            q.put_nowait(x)\n        except Full:\n            break\n        count += 1\n    return count\n\n\ndef test_accepted_stops_when_full() -> None:\n    assert accepted(2, [10, 20, 30, 40]) == 2\n    assert accepted(1, [5, 6]) == 1\n\n\ndef test_accepted_under_and_at_capacity() -> None:\n    assert accepted(5, [1, 2, 3]) == 3\n    assert accepted(3, [1, 2, 3]) == 3\n    assert accepted(3, []) == 0\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

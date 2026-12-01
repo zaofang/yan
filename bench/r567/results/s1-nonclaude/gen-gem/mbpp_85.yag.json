@@ -1,0 +1,95 @@
+{
+ "final": "def surfacearea_sphere(r: int) -> float:\n    \"\"\"Return the surface area of a sphere with radius r.\"\"\"\n    post out >= 0.0\n    ex surfacearea_sphere(0) == 0.0\n    ex abs(surfacearea_sphere(10) - 1256.6370614359173) < 1e-6\n    rf = r / 1\n    return 4.0 * 3.141592653589793 * rf * rf\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2018,
+    "out": 440,
+    "reasoning": 336
+   },
+   "out_bytes": 239
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2193,
+    "out": 1751,
+    "reasoning": 1612
+   },
+   "out_bytes": 291
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/85",
+ "tokens": {
+  "body": {
+   "in": 2193,
+   "out": 1751,
+   "reasoning": 1612,
+   "out_bytes": 291
+  },
+  "spec": {
+   "in": 2018,
+   "out": 440,
+   "reasoning": 336,
+   "out_bytes": 239
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def surfacearea_sphere(r: int) -> float:\n    \"\"\"Return the surface area of a sphere with radius r.\"\"\"\n    post out >= 0.0\n    ex surfacearea_sphere(0) == 0.0\n    ex abs(surfacearea_sphere(10) - 1256.6370614359173) < 1e-6\n    rf = r / 1\n    return 4.0 * 3.141592653589793 * rf * rf\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

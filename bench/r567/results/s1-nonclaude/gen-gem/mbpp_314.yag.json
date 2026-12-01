@@ -1,0 +1,95 @@
+{
+ "final": "def max_sum_rectangular_grid(grid: list[list[int]], n: int) -> int:\n    \"\"\"Return the maximum sum of non-adjacent elements (horizontally, vertically, or diagonally) in a 2 x n grid.\"\"\"\n    pre n >= 0\n    pre grid.len() == 2 and grid[0].len() >= n and grid[1].len() >= n\n    post out >= 0\n    ex max_sum_rectangular_grid([[1, 4, 5], [2, 0, 0]], 3) == 7\n    ex max_sum_rectangular_grid([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]], 5) == 24\n    incl = 0\n    excl = 0\n    for i in range(n):\n        col_max = grid[0][i]\n        if grid[1][i] > col_max:\n            col_max = grid[1][i]\n        new_excl = excl\n        if incl > new_excl:\n            new_excl = incl\n        incl = excl + col_max\n        excl = new_excl\n    if incl > excl:\n        return incl\n    return excl\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2046,
+    "out": 1198,
+    "reasoning": 1008
+   },
+   "out_bytes": 448
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2307,
+    "out": 2972,
+    "reasoning": 2672
+   },
+   "out_bytes": 774
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/314",
+ "tokens": {
+  "body": {
+   "in": 2307,
+   "out": 2972,
+   "reasoning": 2672,
+   "out_bytes": 774
+  },
+  "spec": {
+   "in": 2046,
+   "out": 1198,
+   "reasoning": 1008,
+   "out_bytes": 448
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_rectangular_grid(grid: list[list[int]], n: int) -> int:\n    \"\"\"Return the maximum sum of non-adjacent elements (horizontally, vertically, or diagonally) in a 2 x n grid.\"\"\"\n    pre n >= 0\n    pre grid.len() == 2 and grid[0].len() >= n and grid[1].len() >= n\n    post out >= 0\n    ex max_sum_rectangular_grid([[1, 4, 5], [2, 0, 0]], 3) == 7\n    ex max_sum_rectangular_grid([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]], 5) == 24\n    incl = 0\n    excl = 0\n    for i in range(n):\n        col_max = grid[0][i]\n        if grid[1][i] > col_max:\n            col_max = grid[1][i]\n        new_excl = excl\n        if incl > new_excl:\n            new_excl = incl\n        incl = excl + col_max\n        excl = new_excl\n    if incl > excl:\n        return incl\n    return excl\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1874,
+   "out": 448,
+   "reasoning": 7,
+   "out_bytes": 1398
+  },
+  "body": {
+   "in": 1338,
+   "out": 256,
+   "reasoning": 0,
+   "out_bytes": 819
+  }
+ },
+ "final": "from dataclasses import dataclass\n\n\n@dataclass\nclass Rect:\n    w: int\n    h: int\n\n\n@dataclass\nclass Square:\n    side: int\n\n\n@dataclass\nclass Tri:\n    b: int\n    h: int\n\n\nShape = Rect | Square | Tri\n\n\ndef area(s: Shape) -> int:\n    \"\"\"Return the area of s, rounded down to an integer.\"\"\"\n    if isinstance(s, Rect):\n        return s.w * s.h\n    if isinstance(s, Square):\n        return s.side * s.side\n    return (s.b * s.h) // 2\n\n\ndef test_rect_area() -> None:\n    assert area(Rect(w=3, h=5)) == 15\n\n\ndef test_square_area() -> None:\n    assert area(Square(side=4)) == 16\n\n\ndef test_triangle_area() -> None:\n    assert area(Tri(b=3, h=4)) == 6\n\n\ndef test_triangle_area_rounds_down() -> None:\n    assert area(Tri(b=3, h=5)) == 7\n\n\ndef test_zero_height_triangle() -> None:\n    assert area(Tri(b=5, h=0)) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 794,
+    "out": 224,
+    "reasoning": 0
+   },
+   "out_bytes": 713,
+   "ok": false,
+   "report": "test_task.py:24: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1080,
+    "out": 224,
+    "reasoning": 7
+   },
+   "out_bytes": 685,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1338,
+    "out": 256,
+    "reasoning": 0
+   },
+   "out_bytes": 819,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/shape_area",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "sums",
+ "first_draft": "from dataclasses import dataclass\n\n\n@dataclass\nclass Rect:\n    w: int\n    h: int\n\n\n@dataclass\nclass Square:\n    side: int\n\n\n@dataclass\nclass Tri:\n    b: int\n    h: int\n\n\nShape = Rect | Square | Tri\n\n\ndef area(s: Shape) -> int:\n    \"\"\"Return the area of s, rounded down to an integer.\"\"\"\n    if isinstance(s, Rect):\n        return s.w * s.h\n    if isinstance(s, Square):\n        return s.side * s.side\n    return (s.b * s.h) // 2\n\n\ndef test_rect_area() -> None:\n    assert area(Rect(w=3, h=5)) == 15\n\n\ndef test_square_area() -> None:\n    assert area(Square(side=4)) == 16\n\n\ndef test_triangle_area() -> None:\n    assert area(Tri(b=3, h=4)) == 6\n\n\ndef test_triangle_area_rounds_down() -> None:\n    assert area(Tri(b=3, h=5)) == 7\n\n\ndef test_zero_height_triangle() -> None:\n    assert area(Tri(b=5, h=0)) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

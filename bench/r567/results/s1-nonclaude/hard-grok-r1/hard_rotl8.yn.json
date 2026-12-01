@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2833,
+   "out": 3485,
+   "reasoning": 3325,
+   "out_bytes": 306
+  },
+  "body": {
+   "in": 3046,
+   "out": 4596,
+   "reasoning": 4428,
+   "out_bytes": 317
+  }
+ },
+ "final": "rotl8(x: u8, k: int) -> u8 =\n  pre k >= 0\n  pre k <= 7\n  post bits.count_ones(out) == bits.count_ones(x)\n  ex rotl8(1 as u8, 0) == 1 as u8\n  ex rotl8(1 as u8, 1) == 2 as u8\n  ex rotl8(1 as u8, 7) == 128 as u8\n  ex rotl8(128 as u8, 1) == 1 as u8\n  ex rotl8(192 as u8, 1) == 129 as u8\n  bits.rotate_left(x, k)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2833,
+    "out": 3485,
+    "reasoning": 3325
+   },
+   "out_bytes": 306,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 3046,
+    "out": 4596,
+    "reasoning": 4428
+   },
+   "out_bytes": 317,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rotl8",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "rotl8(x: u8, k: int) -> u8 =\n  pre k >= 0\n  pre k <= 7\n  post bits.count_ones(out) == bits.count_ones(x)\n  ex rotl8(1 as u8, 0) == 1 as u8\n  ex rotl8(1 as u8, 1) == 2 as u8\n  ex rotl8(1 as u8, 7) == 128 as u8\n  ex rotl8(128 as u8, 1) == 1 as u8\n  ex rotl8(192 as u8, 1) == 129 as u8\n  bits.rotate_left(x, k)\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

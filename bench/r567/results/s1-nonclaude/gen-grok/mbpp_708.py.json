@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2009,
+   "out": 817,
+   "reasoning": 738,
+   "out_bytes": 259
+  },
+  "body": {
+   "in": 2133,
+   "out": 184,
+   "reasoning": 102,
+   "out_bytes": 275
+  }
+ },
+ "final": "def convert(string: str) -> list[str]:\n    \"\"\"Convert a string to a list of its characters.\"\"\"\n    return list(string)\n\n\ndef test_convert() -> None:\n    assert convert(\"hi\") == [\"h\", \"i\"]\n    assert convert(\"\") == []\n    assert convert(\"a b\") == [\"a\", \" \", \"b\"]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2009,
+    "out": 817,
+    "reasoning": 738
+   },
+   "out_bytes": 259,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2133,
+    "out": 184,
+    "reasoning": 102
+   },
+   "out_bytes": 275,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/708",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def convert(string: str) -> list[str]:\n    \"\"\"Convert a string to a list of its characters.\"\"\"\n    return list(string)\n\n\ndef test_convert() -> None:\n    assert convert(\"hi\") == [\"h\", \"i\"]\n    assert convert(\"\") == []\n    assert convert(\"a b\") == [\"a\", \" \", \"b\"]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 734,
+   "out": 256,
+   "reasoning": 0,
+   "out_bytes": 768
+  },
+  "body": {
+   "in": 1033,
+   "out": 611,
+   "reasoning": 193,
+   "out_bytes": 1392
+  }
+ },
+ "final": "import pytest\n\n\ndef round_up(a: float, digits: int) -> float:\n    \"\"\"Round a toward positive infinity to digits decimal places.\n\n    Zero digits rounds to an integer; negative digits round to tens,\n    hundreds, and so on. Return the rounded value as a float.\n    \"\"\"\n    from decimal import ROUND_CEILING, Context, Decimal\n\n    value = Decimal(str(a))\n    if not value.is_finite() or value.is_zero():\n        return a\n\n    # A coarser step than 10**308 exceeds every finite float.\n    if digits < -308:\n        return float(\"inf\") if a > 0 else -0.0\n\n    # The shortest decimal representation has no further places to round.\n    places = len(value.as_tuple().digits) - 1 - value.adjusted()\n    if digits >= places:\n        return a\n\n    context = Context(prec=18, rounding=ROUND_CEILING)\n    step = Decimal(1).scaleb(-digits, context=context)\n    return float(value.quantize(step, context=context))\n\n\n@pytest.mark.parametrize(\n    (\"a\", \"digits\", \"expected\"),\n    [\n        (1.234, 2, 1.24),\n        (-1.234, 2, -1.23),\n        (1.25, 2, 1.25),\n        (2.1, 0, 3.0),\n        (-2.9, 0, -2.0),\n        (121.0, -1, 130.0),\n        (-121.0, -1, -120.0),\n        (200.0, -2, 200.0),\n        (0.0, 3, 0.0),\n    ],\n)\ndef test_round_up(a: float, digits: int, expected: float) -> None:\n    result = round_up(a, digits)\n    assert isinstance(result, float)\n    assert result == expected\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 734,
+    "out": 256,
+    "reasoning": 0
+   },
+   "out_bytes": 768,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1033,
+    "out": 611,
+    "reasoning": 193
+   },
+   "out_bytes": 1392,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/830",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef round_up(a: float, digits: int) -> float:\n    \"\"\"Round a toward positive infinity to digits decimal places.\n\n    Zero digits rounds to an integer; negative digits round to tens,\n    hundreds, and so on. Return the rounded value as a float.\n    \"\"\"\n    from decimal import ROUND_CEILING, Context, Decimal\n\n    value = Decimal(str(a))\n    if not value.is_finite() or value.is_zero():\n        return a\n\n    # A coarser step than 10**308 exceeds every finite float.\n    if digits < -308:\n        return float(\"inf\") if a > 0 else -0.0\n\n    # The shortest decimal representation has no further places to round.\n    places = len(value.as_tuple().digits) - 1 - value.adjusted()\n    if digits >= places:\n        return a\n\n    context = Context(prec=18, rounding=ROUND_CEILING)\n    step = Decimal(1).scaleb(-digits, context=context)\n    return float(value.quantize(step, context=context))\n\n\n@pytest.mark.parametrize(\n    (\"a\", \"digits\", \"expected\"),\n    [\n        (1.234, 2, 1.24),\n        (-1.234, 2, -1.23),\n        (1.25, 2, 1.25),\n        (2.1, 0, 3.0),\n        (-2.9, 0, -2.0),\n        (121.0, -1, 130.0),\n        (-121.0, -1, -120.0),\n        (200.0, -2, 200.0),\n        (0.0, 3, 0.0),\n    ],\n)\ndef test_round_up(a: float, digits: int, expected: float) -> None:\n    result = round_up(a, digits)\n    assert isinstance(result, float)\n    assert result == expected\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

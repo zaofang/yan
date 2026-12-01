@@ -1,0 +1,99 @@
+{
+ "final": "def right_insertion(a: list[int], x: int) -> int:\n    \"\"\"Index at which to insert x into non-decreasing a, after any existing copies of x.\"\"\"\n    pre all([a[i] <= a[i + 1] for i in range(a.len() - 1)])\n    post 0 <= out and out <= a.len() and all(\n        [a[i] <= x for i in range(out)],\n    ) and all([a[i] > x for i in range(out, a.len())])\n    ex right_insertion([1, 2, 4, 4, 5], 4) == 4\n    ex right_insertion([1, 2, 4, 4, 5], 3) == 2\n    ex right_insertion([1, 2, 4], 0) == 0\n    ex right_insertion([1, 2, 4], 6) == 3\n    ex right_insertion([], 1) == 0\n    lo = 0\n    hi = a.len()\n    while lo < hi:\n        mid = lo + (hi - lo) // 2\n        if a[mid] <= x:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18",
+      "N18",
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3151,
+    "out": 3093,
+    "reasoning": 2859
+   },
+   "out_bytes": 556
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3458,
+    "out": 2217,
+    "reasoning": 1924
+   },
+   "out_bytes": 727
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/786",
+ "tokens": {
+  "body": {
+   "in": 3458,
+   "out": 2217,
+   "reasoning": 1924,
+   "out_bytes": 727
+  },
+  "spec": {
+   "in": 3151,
+   "out": 3093,
+   "reasoning": 2859,
+   "out_bytes": 556
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def right_insertion(a: list[int], x: int) -> int:\n    \"\"\"Index at which to insert x into non-decreasing a, after any existing copies of x.\"\"\"\n    pre all(a[i] <= a[i + 1] for i in range(a.len() - 1))\n    post 0 <= out and out <= a.len() and all(a[i] <= x for i in range(out)) and all(a[i] > x for i in range(out, a.len()))\n    ex right_insertion([1, 2, 4, 4, 5], 4) == 4\n    ex right_insertion([1, 2, 4, 4, 5], 3) == 2\n    ex right_insertion([1, 2, 4], 0) == 0\n    ex right_insertion([1, 2, 4], 6) == 3\n    ex right_insertion([], 1) == 0\n    lo = 0\n    hi = a.len()\n    while lo < hi:\n        mid = lo + (hi - lo) // 2\n        if a[mid] <= x:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

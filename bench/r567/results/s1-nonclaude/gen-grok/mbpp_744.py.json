@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2027,
+   "out": 838,
+   "reasoning": 714,
+   "out_bytes": 332
+  },
+  "body": {
+   "in": 2196,
+   "out": 238,
+   "reasoning": 109,
+   "out_bytes": 352
+  }
+ },
+ "final": "def check_none(test_tup: tuple[int, int, int, int, int | None]) -> bool:\n    \"\"\"True when test_tup contains any None value.\"\"\"\n    return None in test_tup\n\n\ndef test_check_none() -> None:\n    assert check_none((1, 2, 3, 4, None)) is True\n    assert check_none((10, 20, 30, 40, 50)) is False\n    assert check_none((0, 0, 0, 0, 0)) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2027,
+    "out": 838,
+    "reasoning": 714
+   },
+   "out_bytes": 332,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2196,
+    "out": 238,
+    "reasoning": 109
+   },
+   "out_bytes": 352,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/744",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_none(test_tup: tuple[int, int, int, int, int | None]) -> bool:\n    \"\"\"True when test_tup contains any None value.\"\"\"\n    return None in test_tup\n\n\ndef test_check_none() -> None:\n    assert check_none((1, 2, 3, 4, None)) is True\n    assert check_none((10, 20, 30, 40, 50)) is False\n    assert check_none((0, 0, 0, 0, 0)) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

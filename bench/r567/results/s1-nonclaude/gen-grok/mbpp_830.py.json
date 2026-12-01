@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 2013,
+   "out": 5966,
+   "reasoning": 5482,
+   "out_bytes": 1222
+  },
+  "body": {
+   "in": 5687,
+   "out": 10797,
+   "reasoning": 9727,
+   "out_bytes": 2772
+  }
+ },
+ "final": "import math\n\n\ndef round_up(a: float, digits: int) -> float:\n    \"\"\"Round ``a`` toward +infinity to ``digits`` decimal places.\n\n    Negative ``digits`` round to the left of the decimal point. A value\n    already aligned to that place is returned unchanged.\n    \"\"\"\n    if digits >= 0:\n        factor: int = 10**digits\n        return math.ceil(a * factor) / factor\n    step: int = 10 ** (-digits)\n    return float(math.ceil(a / step) * step)\n\n\ndef test_round_up_decimal_places() -> None:\n    assert math.isclose(round_up(1.234, 2), 1.24)\n    assert math.isclose(round_up(1.201, 2), 1.21)\n    assert math.isclose(round_up(1.2, 2), 1.2)\n    assert math.isclose(round_up(9.99, 1), 10.0)\n    assert math.isclose(round_up(0.0001, 3), 0.001)\n\n\ndef test_round_up_whole_numbers() -> None:\n    assert round_up(5.1, 0) == 6.0\n    assert round_up(5.0, 0) == 5.0\n    assert round_up(-1.1, 0) == -1.0\n    assert round_up(-2.0, 0) == -2.0\n    assert round_up(0.0, 2) == 0.0\n\n\ndef test_round_up_negative_values() -> None:\n    assert math.isclose(round_up(-1.234, 2), -1.23)\n    assert math.isclose(round_up(-1.201, 2), -1.2)\n    assert math.isclose(round_up(-0.001, 2), 0.0)\n\n\ndef test_round_up_negative_digits() -> None:\n    assert round_up(1234.0, -2) == 1300.0\n    assert round_up(1200.0, -2) == 1200.0\n    assert round_up(-1234.0, -2) == -1200.0\n    assert round_up(-1200.0, -2) == -1200.0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2013,
+    "out": 5966,
+    "reasoning": 5482
+   },
+   "out_bytes": 1222,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2542,
+    "out": 9029,
+    "reasoning": 8496
+   },
+   "out_bytes": 1382,
+   "ok": false,
+   "report": "test_task.py:12: error: Returning Any from function declared to return \"float\"  [no-any-return]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 3145,
+    "out": 1768,
+    "reasoning": 1231
+   },
+   "out_bytes": 1390,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/830",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\n\ndef round_up(a: float, digits: int) -> float:\n    \"\"\"Round ``a`` toward +infinity to ``digits`` decimal places.\n\n    Negative ``digits`` round to the left of the decimal point. A value\n    already aligned to that place is returned unchanged.\n    \"\"\"\n    if digits >= 0:\n        factor = 10 ** digits\n        return math.ceil(a * factor) / factor\n    step = 10 ** (-digits)\n    return float(math.ceil(a / step) * step)\n\n\ndef test_round_up_decimal_places() -> None:\n    assert math.isclose(round_up(1.234, 2), 1.24)\n    assert math.isclose(round_up(1.201, 2), 1.21)\n    assert math.isclose(round_up(1.2, 2), 1.2)\n    assert math.isclose(round_up(9.99, 1), 10.0)\n    assert math.isclose(round_up(0.0001, 3), 0.001)\n\n\ndef test_round_up_whole_numbers() -> None:\n    assert round_up(5.1, 0) == 6.0\n    assert round_up(5.0, 0) == 5.0\n    assert round_up(-1.1, 0) == -1.0\n    assert round_up(-2.0, 0) == -2.0\n    assert round_up(0.0, 2) == 0.0\n\n\ndef test_round_up_negative_values() -> None:\n    assert math.isclose(round_up(-1.234, 2), -1.23)\n    assert math.isclose(round_up(-1.201, 2), -1.2)\n    assert math.isclose(round_up(-0.001, 2), 0.0)\n\n\ndef test_round_up_negative_digits() -> None:\n    assert round_up(1234.0, -2) == 1300.0\n    assert round_up(1200.0, -2) == 1200.0\n    assert round_up(-1234.0, -2) == -1200.0\n    assert round_up(-1200.0, -2) == -1200.0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

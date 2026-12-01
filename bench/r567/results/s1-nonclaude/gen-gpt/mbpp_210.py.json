@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 754,
+   "out": 172,
+   "reasoning": 24,
+   "out_bytes": 514
+  },
+  "body": {
+   "in": 943,
+   "out": 169,
+   "reasoning": 0,
+   "out_bytes": 578
+  }
+ },
+ "final": "import re\n\nimport pytest\n\n\ndef is_allowed_specific_char(string: str) -> bool:\n    \"\"\"Use a regex to check that every character is in a-z, A-Z, or 0-9.\"\"\"\n    return re.fullmatch(r\"[a-zA-Z0-9]*\", string) is not None\n\n\n@pytest.mark.parametrize(\"text\", [\"\", \"az\", \"AZ\", \"0123456789\", \"aZ09\"])\ndef test_allowed_characters(text: str) -> None:\n    assert is_allowed_specific_char(text)\n\n\n@pytest.mark.parametrize(\"text\", [\"a_b\", \"!abc\", \"abc-\", \"a b\", \"abc\\n\", \"\u00e9\", \"\u0663\"])\ndef test_disallowed_characters(text: str) -> None:\n    assert not is_allowed_specific_char(text)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 754,
+    "out": 172,
+    "reasoning": 24
+   },
+   "out_bytes": 514,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 943,
+    "out": 169,
+    "reasoning": 0
+   },
+   "out_bytes": 578,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/210",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\nimport pytest\n\n\ndef is_allowed_specific_char(string: str) -> bool:\n    \"\"\"Use a regex to check that every character is in a-z, A-Z, or 0-9.\"\"\"\n    return re.fullmatch(r\"[a-zA-Z0-9]*\", string) is not None\n\n\n@pytest.mark.parametrize(\"text\", [\"\", \"az\", \"AZ\", \"0123456789\", \"aZ09\"])\ndef test_allowed_characters(text: str) -> None:\n    assert is_allowed_specific_char(text)\n\n\n@pytest.mark.parametrize(\"text\", [\"a_b\", \"!abc\", \"abc-\", \"a b\", \"abc\\n\", \"\u00e9\", \"\u0663\"])\ndef test_disallowed_characters(text: str) -> None:\n    assert not is_allowed_specific_char(text)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 729,
+   "out": 126,
+   "reasoning": 0,
+   "out_bytes": 447
+  },
+  "body": {
+   "in": 898,
+   "out": 135,
+   "reasoning": 0,
+   "out_bytes": 487
+  }
+ },
+ "final": "import pytest\n\n\ndef shout(xs: list[str]) -> None:\n    \"\"\"Print each string in uppercase on its own line, in input order.\"\"\"\n    for text in xs:\n        print(text.upper())\n\n\ndef test_shout(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([\"Hello\", \"\", \"two words!\", \"Hello\"])\n    assert capsys.readouterr().out == \"HELLO\\n\\nTWO WORDS!\\nHELLO\\n\"\n\n\ndef test_shout_empty(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([])\n    assert capsys.readouterr().out == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 729,
+    "out": 126,
+    "reasoning": 0
+   },
+   "out_bytes": 447,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 898,
+    "out": 135,
+    "reasoning": 0
+   },
+   "out_bytes": 487,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/shout_caps",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "capabilities",
+ "first_draft": "import pytest\n\n\ndef shout(xs: list[str]) -> None:\n    \"\"\"Print each string in uppercase on its own line, in input order.\"\"\"\n    for text in xs:\n        print(text.upper())\n\n\ndef test_shout(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([\"Hello\", \"\", \"two words!\", \"Hello\"])\n    assert capsys.readouterr().out == \"HELLO\\n\\nTWO WORDS!\\nHELLO\\n\"\n\n\ndef test_shout_empty(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([])\n    assert capsys.readouterr().out == \"\"\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

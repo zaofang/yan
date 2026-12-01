@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2010,
+   "out": 1417,
+   "reasoning": 1319,
+   "out_bytes": 307
+  },
+  "body": {
+   "in": 2153,
+   "out": 167,
+   "reasoning": 59,
+   "out_bytes": 330
+  }
+ },
+ "final": "import math\n\n\ndef surfacearea_sphere(r: int) -> float:\n    \"\"\"Surface area of a sphere with radius r.\"\"\"\n    return 4 * math.pi * r * r\n\n\ndef test_surfacearea_sphere() -> None:\n    assert surfacearea_sphere(1) == 4 * math.pi\n    assert surfacearea_sphere(3) == 4 * math.pi * 9\n    assert surfacearea_sphere(0) == 0.0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2010,
+    "out": 1417,
+    "reasoning": 1319
+   },
+   "out_bytes": 307,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2153,
+    "out": 167,
+    "reasoning": 59
+   },
+   "out_bytes": 330,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/85",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\n\ndef surfacearea_sphere(r: int) -> float:\n    \"\"\"Surface area of a sphere with radius r.\"\"\"\n    return 4 * math.pi * r * r\n\n\ndef test_surfacearea_sphere() -> None:\n    assert surfacearea_sphere(1) == 4 * math.pi\n    assert surfacearea_sphere(3) == 4 * math.pi * 9\n    assert surfacearea_sphere(0) == 0.0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

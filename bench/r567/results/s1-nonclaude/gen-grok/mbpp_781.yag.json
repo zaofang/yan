@@ -1,0 +1,95 @@
+{
+ "final": "def count_divisors(n: int) -> str:\n    \"\"\"Return \"odd\" if n has an odd number of positive divisors, else \"even\".\"\"\"\n    pre n >= 1\n    post out == \"odd\" or out == \"even\"\n    ex count_divisors(1) == \"odd\"\n    ex count_divisors(9) == \"odd\"\n    ex count_divisors(10) == \"even\"\n    lo = 1\n    hi = n\n    while lo <= hi:\n        mid = lo + (hi - lo) // 2\n        q = n // mid\n        if n % mid == 0 and q == mid:\n            return \"odd\"\n        if q >= mid:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return \"even\"\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3146,
+    "out": 1456,
+    "reasoning": 1353
+   },
+   "out_bytes": 292
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3322,
+    "out": 3835,
+    "reasoning": 3649
+   },
+   "out_bytes": 547
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/781",
+ "tokens": {
+  "body": {
+   "in": 3322,
+   "out": 3835,
+   "reasoning": 3649,
+   "out_bytes": 547
+  },
+  "spec": {
+   "in": 3146,
+   "out": 1456,
+   "reasoning": 1353,
+   "out_bytes": 292
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_divisors(n: int) -> str:\n    \"\"\"Return \"odd\" if n has an odd number of positive divisors, else \"even\".\"\"\"\n    pre n >= 1\n    post out == \"odd\" or out == \"even\"\n    ex count_divisors(1) == \"odd\"\n    ex count_divisors(9) == \"odd\"\n    ex count_divisors(10) == \"even\"\n    lo = 1\n    hi = n\n    while lo <= hi:\n        mid = lo + (hi - lo) // 2\n        q = n // mid\n        if n % mid == 0 and q == mid:\n            return \"odd\"\n        if q >= mid:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return \"even\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

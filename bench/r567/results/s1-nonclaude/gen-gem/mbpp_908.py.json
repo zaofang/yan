@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 868,
+   "out": 351,
+   "reasoning": 106,
+   "out_bytes": 566
+  },
+  "body": {
+   "in": 1156,
+   "out": 1836,
+   "reasoning": 1477,
+   "out_bytes": 906
+  }
+ },
+ "final": "def find_fixed_point(arr: list[int], n: int) -> int:\n    \"\"\"Return an index i in range(n) where arr[i] == i, or -1 if none exists.\"\"\"\n    limit = min(n, len(arr))\n    low = 0\n    high = limit - 1\n    while low <= high:\n        mid = (low + high) // 2\n        if arr[mid] == mid:\n            return mid\n        if arr[mid] < mid:\n            low = mid + 1\n        else:\n            high = mid - 1\n    for i in range(limit):\n        if arr[i] == i:\n            return i\n    return -1\n\n\ndef test_find_fixed_point_basic() -> None:\n    assert find_fixed_point([-10, -5, 0, 3, 7], 5) == 3\n    assert find_fixed_point([0, 2, 5, 8, 17], 5) == 0\n\n\ndef test_find_fixed_point_not_found() -> None:\n    assert find_fixed_point([-10, -5, 3, 4, 7, 9], 6) == -1\n    assert find_fixed_point([], 0) == -1\n\n\ndef test_find_fixed_point_last_element() -> None:\n    assert find_fixed_point([-1, 0, 1, 2, 4], 5) == 4\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 868,
+    "out": 351,
+    "reasoning": 106
+   },
+   "out_bytes": 566,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1156,
+    "out": 1836,
+    "reasoning": 1477
+   },
+   "out_bytes": 906,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/908",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_fixed_point(arr: list[int], n: int) -> int:\n    \"\"\"Return an index i in range(n) where arr[i] == i, or -1 if none exists.\"\"\"\n    limit = min(n, len(arr))\n    low = 0\n    high = limit - 1\n    while low <= high:\n        mid = (low + high) // 2\n        if arr[mid] == mid:\n            return mid\n        if arr[mid] < mid:\n            low = mid + 1\n        else:\n            high = mid - 1\n    for i in range(limit):\n        if arr[i] == i:\n            return i\n    return -1\n\n\ndef test_find_fixed_point_basic() -> None:\n    assert find_fixed_point([-10, -5, 0, 3, 7], 5) == 3\n    assert find_fixed_point([0, 2, 5, 8, 17], 5) == 0\n\n\ndef test_find_fixed_point_not_found() -> None:\n    assert find_fixed_point([-10, -5, 3, 4, 7, 9], 6) == -1\n    assert find_fixed_point([], 0) == -1\n\n\ndef test_find_fixed_point_last_element() -> None:\n    assert find_fixed_point([-1, 0, 1, 2, 4], 5) == 4\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

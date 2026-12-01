@@ -1,0 +1,95 @@
+{
+ "final": "def find_min(arr: list[int], low: int, high: int) -> int:\n    \"\"\"Return the minimum in the inclusive range low..high, assuming the array is a rotation of a nondecreasing array.\"\"\"\n    pre 0 <= low and low <= high and high < arr.len()\n    post out == min(arr[low:high + 1])\n    ex find_min([4, 5, 1, 2, 3], low=0, high=4) == 1\n    ex find_min([4, 5, 1, 2, 3], low=0, high=1) == 4\n    ex find_min([7], low=0, high=0) == 7\n    left = low\n    right = high\n    while left < right:\n        mid = left + (right - left) // 2\n        if arr[mid] > arr[right]:\n            left = mid + 1\n        elif arr[mid] < arr[right]:\n            right = mid\n        else:\n            right -= 1\n    return arr[left]\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1840,
+    "out": 167,
+    "reasoning": 0
+   },
+   "out_bytes": 438
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2078,
+    "out": 240,
+    "reasoning": 0
+   },
+   "out_bytes": 706
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/225",
+ "tokens": {
+  "body": {
+   "in": 2078,
+   "out": 240,
+   "reasoning": 0,
+   "out_bytes": 706
+  },
+  "spec": {
+   "in": 1840,
+   "out": 167,
+   "reasoning": 0,
+   "out_bytes": 438
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_min(arr: list[int], low: int, high: int) -> int:\n    \"\"\"Return the minimum in the inclusive range low..high, assuming the array is a rotation of a nondecreasing array.\"\"\"\n    pre 0 <= low and low <= high and high < arr.len()\n    post out == min(arr[low:high + 1])\n    ex find_min([4, 5, 1, 2, 3], low=0, high=4) == 1\n    ex find_min([4, 5, 1, 2, 3], low=0, high=1) == 4\n    ex find_min([7], low=0, high=0) == 7\n    left = low\n    right = high\n    while left < right:\n        mid = left + (right - left) // 2\n        if arr[mid] > arr[right]:\n            left = mid + 1\n        elif arr[mid] < arr[right]:\n            right = mid\n        else:\n            right -= 1\n    return arr[left]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

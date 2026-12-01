@@ -1,0 +1,95 @@
+{
+ "final": "def find_length(string: str, n: int) -> int:\n    \"\"\"Maximum difference between the number of 0s and 1s in any substring.\"\"\"\n    pre n >= 0 and n <= string.char_count()\n    post out <= n\n    ex find_length(\"11000010001\", 11) == 6\n    ex find_length(\"10111\", 5) == 1\n    ex find_length(\"11011101100101\", 14) == 2\n    current_sum = 0\n    max_sum = 0\n    i = 0\n    for ch in string.chars():\n        if i >= n:\n            break\n        if ch == \"0\":\n            current_sum += 1\n        else:\n            current_sum -= 1\n        if current_sum < 0:\n            current_sum = 0\n        if current_sum > max_sum:\n            max_sum = current_sum\n        i += 1\n    return max_sum\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2041,
+    "out": 1214,
+    "reasoning": 1069
+   },
+   "out_bytes": 329
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2257,
+    "out": 1884,
+    "reasoning": 1623
+   },
+   "out_bytes": 686
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/125",
+ "tokens": {
+  "body": {
+   "in": 2257,
+   "out": 1884,
+   "reasoning": 1623,
+   "out_bytes": 686
+  },
+  "spec": {
+   "in": 2041,
+   "out": 1214,
+   "reasoning": 1069,
+   "out_bytes": 329
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_length(string: str, n: int) -> int:\n    \"\"\"Maximum difference between the number of 0s and 1s in any substring.\"\"\"\n    pre n >= 0 and n <= string.char_count()\n    post out <= n\n    ex find_length(\"11000010001\", 11) == 6\n    ex find_length(\"10111\", 5) == 1\n    ex find_length(\"11011101100101\", 14) == 2\n    current_sum = 0\n    max_sum = 0\n    i = 0\n    for ch in string.chars():\n        if i >= n:\n            break\n        if ch == \"0\":\n            current_sum += 1\n        else:\n            current_sum -= 1\n        if current_sum < 0:\n            current_sum = 0\n        if current_sum > max_sum:\n            max_sum = current_sum\n        i += 1\n    return max_sum\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

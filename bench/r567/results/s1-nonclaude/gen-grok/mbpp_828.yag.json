@@ -1,0 +1,95 @@
+{
+ "final": "def count_alpha_dig_spl(string: str) -> tuple[int, int, int]:\n    \"\"\"Count ASCII letters, digits, and special characters in string.\n\n    Returns (alphabets, digits, special). Letters are A-Z and a-z, digits\n    are 0-9, and every other character, including whitespace, is special.\n    \"\"\"\n    post out[0] + out[1] + out[2] == string.char_count()\n    ex count_alpha_dig_spl(\"a1!\") == (1, 1, 1)\n    ex count_alpha_dig_spl(\"Ab 9\") == (2, 1, 1)\n    alphas = 0\n    digits = 0\n    special = 0\n    for c in string.chars():\n        if (\"A\" <= c and c <= \"Z\") or (\"a\" <= c and c <= \"z\"):\n            alphas += 1\n        elif \"0\" <= c and c <= \"9\":\n            digits += 1\n        else:\n            special += 1\n    return (alphas, digits, special)\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3158,
+    "out": 3285,
+    "reasoning": 3125
+   },
+   "out_bytes": 459
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3391,
+    "out": 1764,
+    "reasoning": 1510
+   },
+   "out_bytes": 749
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/828",
+ "tokens": {
+  "body": {
+   "in": 3391,
+   "out": 1764,
+   "reasoning": 1510,
+   "out_bytes": 749
+  },
+  "spec": {
+   "in": 3158,
+   "out": 3285,
+   "reasoning": 3125,
+   "out_bytes": 459
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_alpha_dig_spl(string: str) -> tuple[int, int, int]:\n    \"\"\"Count ASCII letters, digits, and special characters in string.\n\n    Returns (alphabets, digits, special). Letters are A-Z and a-z, digits\n    are 0-9, and every other character, including whitespace, is special.\n    \"\"\"\n    post out[0] + out[1] + out[2] == string.char_count()\n    ex count_alpha_dig_spl(\"a1!\") == (1, 1, 1)\n    ex count_alpha_dig_spl(\"Ab 9\") == (2, 1, 1)\n    alphas = 0\n    digits = 0\n    special = 0\n    for c in string.chars():\n        if (\"A\" <= c and c <= \"Z\") or (\"a\" <= c and c <= \"z\"):\n            alphas += 1\n        elif \"0\" <= c and c <= \"9\":\n            digits += 1\n        else:\n            special += 1\n    return (alphas, digits, special)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1869,
+   "out": 549,
+   "reasoning": 79,
+   "out_bytes": 1376
+  },
+  "body": {
+   "in": 1364,
+   "out": 255,
+   "reasoning": 0,
+   "out_bytes": 794
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef parity(x: int) -> int:\n    \"\"\"Return 0 if x is even and 1 if x is odd.\"\"\"\n    return x % 2\n\n\ndef parities(xs: list[int]) -> list[int]:\n    \"\"\"Compute each element's parity in a thread pool, preserving input order.\"\"\"\n    with ThreadPoolExecutor() as pool:\n        return list(pool.map(parity, xs))\n\n\ndef test_parity() -> None:\n    assert parity(-3) == 1\n    assert parity(-2) == 0\n    assert parity(0) == 0\n    assert parity(7) == 1\n\n\ndef test_parities_empty() -> None:\n    assert parities([]) == []\n\n\ndef test_parities_singleton() -> None:\n    assert parities([-5]) == [1]\n\n\ndef test_parities_preserves_order_and_duplicates() -> None:\n    xs = [8, -3, -3, 0, 7, -2, 8, 5]\n    assert parities(xs) == [0, 1, 1, 0, 1, 0, 0, 1]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 772,
+    "out": 312,
+    "reasoning": 68
+   },
+   "out_bytes": 716,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\ntest_task.py:6: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 2 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1097,
+    "out": 237,
+    "reasoning": 11
+   },
+   "out_bytes": 660,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1364,
+    "out": 255,
+    "reasoning": 0
+   },
+   "out_bytes": 794,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_order",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef parity(x: int) -> int:\n    \"\"\"Return 0 if x is even and 1 if x is odd.\"\"\"\n    return x % 2\n\n\ndef parities(xs: list[int]) -> list[int]:\n    \"\"\"Compute each element's parity in a thread pool, preserving input order.\"\"\"\n    with ThreadPoolExecutor() as pool:\n        return list(pool.map(parity, xs))\n\n\ndef test_parity() -> None:\n    assert parity(-3) == 1\n    assert parity(-2) == 0\n    assert parity(0) == 0\n    assert parity(7) == 1\n\n\ndef test_parities_empty() -> None:\n    assert parities([]) == []\n\n\ndef test_parities_singleton() -> None:\n    assert parities([-5]) == [1]\n\n\ndef test_parities_preserves_order_and_duplicates() -> None:\n    xs = [8, -3, -3, 0, 7, -2, 8, 5]\n    assert parities(xs) == [0, 1, 1, 0, 1, 0, 0, 1]\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

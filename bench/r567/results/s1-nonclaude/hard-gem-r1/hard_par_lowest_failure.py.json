@@ -1,0 +1,81 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 957,
+   "out": 647,
+   "reasoning": 170,
+   "out_bytes": 1299
+  },
+  "body": {
+   "in": 3732,
+   "out": 1583,
+   "reasoning": 586,
+   "out_bytes": 2760
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor\nimport time\nimport pytest\n\n\nclass Bad(Exception):\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check elements of xs in parallel; return results in order or raise Bad of lowest-index failure.\"\"\"\n    with ThreadPoolExecutor() as executor:\n        return list(executor.map(check, xs))\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_valid() -> None:\n    assert all_even([2, 4, 6, 8, 0, -2]) == [2, 4, 6, 8, 0, -2]\n\n\ndef test_all_even_single_bad() -> None:\n    with pytest.raises(Bad) as exc_info:\n        all_even([2, 4, 5, 8])\n    assert exc_info.value.n == 5\n\n\ndef test_all_even_multiple_bad_lowest_index() -> None:\n    with pytest.raises(Bad) as exc_info:\n        all_even([2, 7, 4, 3, 9])\n    assert exc_info.value.n == 7\n\n\ndef test_all_even_lowest_index_when_slower(monkeypatch: pytest.MonkeyPatch) -> None:\n    def slow_first_check(x: int) -> int:\n        if x == 3:\n            time.sleep(0.05)\n        if x % 2 == 1:\n            raise Bad(x)\n        return x\n\n    monkeypatch.setattr(f\"{__name__}.check\", slow_first_check)\n    with pytest.raises(Bad) as exc_info:\n        all_even([2, 3, 5, 8])\n    assert exc_info.value.n == 3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 957,
+    "out": 647,
+    "reasoning": 170
+   },
+   "out_bytes": 1299,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1477,
+    "out": 756,
+    "reasoning": 259
+   },
+   "out_bytes": 1379,
+   "ok": false,
+   "report": "....F\n=================================== FAILURES ===================================\n____________________ test_all_even_lowest_index_when_slower ____________________\n\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f329a61c2b0>\n\n    def test_all_even_lowest_index_when_slower(monkeypatch: pytest.MonkeyPatch) -> None:\n        def slow_first_check(x: int) -> int:\n            if x == 3:\n                time.sleep(0.05)\n            if x % 2 == 1:\n                raise Bad(x)\n            return x\n    \n>       monkeypatch.setattr(__name__, \"check\", slow_first_check)\nE       AttributeError: 'test_task' has no attribute 'check'\n\ntest_task.py:51: AttributeError\n=========================== short test summary info ============================\nFAILED test_task.py::test_all_even_lowest_index_when_slower - AttributeError:...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 4 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2255,
+    "out": 827,
+    "reasoning": 327
+   },
+   "out_bytes": 1381,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/par_lowest_failure",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "from concurrent.futures import ThreadPoolExecutor\nimport time\nimport pytest\n\n\nclass Bad(Exception):\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check elements of xs in parallel; return results in order or raise Bad of lowest-index failure.\"\"\"\n    with ThreadPoolExecutor() as executor:\n        return list(executor.map(check, xs))\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_valid() -> None:\n    assert all_even([2, 4, 6, 8, 0, -2]) == [2, 4, 6, 8, 0, -2]\n\n\ndef test_all_even_single_bad() -> None:\n    with pytest.raises(Bad) as exc_info:\n        all_even([2, 4, 5, 8])\n    assert exc_info.value.n == 5\n\n\ndef test_all_even_multiple_bad_lowest_index() -> None:\n    with pytest.raises(Bad) as exc_info:\n        all_even([2, 7, 4, 3, 9])\n    assert exc_info.value.n == 7\n\n\ndef test_all_even_lowest_index_when_slower(monkeypatch: pytest.MonkeyPatch) -> None:\n    def slow_first_check(x: int) -> int:\n        if x == 3:\n            time.sleep(0.05)\n        if x % 2 == 1:\n            raise Bad(x)\n        return x\n\n    monkeypatch.setattr(__name__, \"check\", slow_first_check)\n    with pytest.raises(Bad) as exc_info:\n        all_even([2, 3, 5, 8])\n    assert exc_info.value.n == 3\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "....F...                                                                 [100%]\n=================================== FAILURES ===================================\nE   AttributeError: 'test_hidden' has no attribute 'check'\n/tmp/tmpwkpmnuhf/test_hidden.py:51: AttributeError: 'test_hidden' has no attribu"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

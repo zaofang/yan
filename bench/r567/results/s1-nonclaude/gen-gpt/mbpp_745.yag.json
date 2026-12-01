@@ -1,0 +1,95 @@
+{
+ "final": "def divisible_by_digits(startnum: int, endnum: int) -> list[int]:\n    \"\"\"Return, in ascending order, the integers in the inclusive range that are divisible by each of their decimal digits. Ignore a minus sign and exclude any number containing zero. Return an empty list if startnum > endnum.\"\"\"\n    ex divisible_by_digits(10, 24) == [11, 12, 15, 22, 24]\n    ex divisible_by_digits(-2, 2) == [-2, -1, 1, 2]\n    ex divisible_by_digits(5, 4) == []\n    out: list[int] = []\n    n = startnum\n    while n <= endnum:\n        valid = True\n        for ch in str(n).chars():\n            if ch == \"-\":\n                continue\n            digit = str(ch).parse_int() else 0\n            if digit == 0 or n % digit != 0:\n                valid = False\n                break\n        if valid:\n            out.append(n)\n        if n == endnum:\n            break\n        n += 1\n    return out\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1844,
+    "out": 155,
+    "reasoning": 14
+   },
+   "out_bytes": 463
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2054,
+    "out": 302,
+    "reasoning": 55
+   },
+   "out_bytes": 885
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/745",
+ "tokens": {
+  "body": {
+   "in": 2054,
+   "out": 302,
+   "reasoning": 55,
+   "out_bytes": 885
+  },
+  "spec": {
+   "in": 1844,
+   "out": 155,
+   "reasoning": 14,
+   "out_bytes": 463
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def divisible_by_digits(startnum: int, endnum: int) -> list[int]:\n    \"\"\"Return, in ascending order, the integers in the inclusive range that are divisible by each of their decimal digits. Ignore a minus sign and exclude any number containing zero. Return an empty list if startnum > endnum.\"\"\"\n    ex divisible_by_digits(10, 24) == [11, 12, 15, 22, 24]\n    ex divisible_by_digits(-2, 2) == [-2, -1, 1, 2]\n    ex divisible_by_digits(5, 4) == []\n    out: list[int] = []\n    n = startnum\n    while n <= endnum:\n        valid = True\n        for ch in str(n).chars():\n            if ch == \"-\":\n                continue\n            digit = str(ch).parse_int() else 0\n            if digit == 0 or n % digit != 0:\n                valid = False\n                break\n        if valid:\n            out.append(n)\n        if n == endnum:\n            break\n        n += 1\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2008,
+   "out": 735,
+   "reasoning": 659,
+   "out_bytes": 247
+  },
+  "body": {
+   "in": 2129,
+   "out": 233,
+   "reasoning": 153,
+   "out_bytes": 256
+  }
+ },
+ "final": "def diameter_circle(r: int) -> int:\n    \"\"\"Diameter of a circle with radius r.\"\"\"\n    return 2 * r\n\n\ndef test_diameter_circle() -> None:\n    assert diameter_circle(0) == 0\n    assert diameter_circle(1) == 2\n    assert diameter_circle(7) == 14\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2008,
+    "out": 735,
+    "reasoning": 659
+   },
+   "out_bytes": 247,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2129,
+    "out": 233,
+    "reasoning": 153
+   },
+   "out_bytes": 256,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/499",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def diameter_circle(r: int) -> int:\n    \"\"\"Diameter of a circle with radius r.\"\"\"\n    return 2 * r\n\n\ndef test_diameter_circle() -> None:\n    assert diameter_circle(0) == 0\n    assert diameter_circle(1) == 2\n    assert diameter_circle(7) == 14\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

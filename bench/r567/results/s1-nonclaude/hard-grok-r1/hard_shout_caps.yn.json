@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2817,
+   "out": 4945,
+   "reasoning": 4905,
+   "out_bytes": 111
+  },
+  "body": {
+   "in": 2910,
+   "out": 4019,
+   "reasoning": 3964,
+   "out_bytes": 142
+  }
+ },
+ "final": "shout(xs: List[str]) uses io =\n  pre xs.len() >= 0\n  ex shout([\"Hello\", \"Yan\"]) == None\n  for s in xs\n    io.print(\"\\(s.upper())\\n\")\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2817,
+    "out": 4945,
+    "reasoning": 4905
+   },
+   "out_bytes": 111,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2910,
+    "out": 4019,
+    "reasoning": 3964
+   },
+   "out_bytes": 142,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/shout_caps",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "capabilities",
+ "first_draft": "shout(xs: List[str]) uses io =\n  pre xs.len() >= 0\n  ex shout([\"Hello\", \"Yan\"]) == None\n  for s in xs\n    io.print(\"\\(s.upper())\\n\")\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2047,
+   "out": 4768,
+   "reasoning": 4502,
+   "out_bytes": 555
+  },
+  "body": {
+   "in": 2358,
+   "out": 1275,
+   "reasoning": 927,
+   "out_bytes": 758
+  }
+ },
+ "final": "def find_dissimilar(test_tup1: tuple[int, int, int, int], test_tup2: tuple[int, int, int, int]) -> tuple[int, int, int, int]:\n    \"\"\"Elements in exactly one tuple, in test_tup1 order then test_tup2 order.\"\"\"\n    set1 = set(test_tup1)\n    set2 = set(test_tup2)\n    out: list[int] = [x for x in test_tup1 if x not in set2]\n    out.extend(x for x in test_tup2 if x not in set1)\n    return (out[0], out[1], out[2], out[3])\n\n\ndef test_find_dissimilar() -> None:\n    assert find_dissimilar((3, 4, 5, 6), (5, 7, 4, 10)) == (3, 6, 7, 10)\n    assert find_dissimilar((1, 2, 3, 4), (3, 4, 5, 6)) == (1, 2, 5, 6)\n    assert find_dissimilar((1, 3, 5, 7), (7, 5, 2, 4)) == (1, 3, 2, 4)\n    assert find_dissimilar((-1, 0, 1, 2), (1, 2, 3, 4)) == (-1, 0, 3, 4)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2047,
+    "out": 4768,
+    "reasoning": 4502
+   },
+   "out_bytes": 555,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2358,
+    "out": 1275,
+    "reasoning": 927
+   },
+   "out_bytes": 758,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/579",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_dissimilar(test_tup1: tuple[int, int, int, int], test_tup2: tuple[int, int, int, int]) -> tuple[int, int, int, int]:\n    \"\"\"Elements in exactly one tuple, in test_tup1 order then test_tup2 order.\"\"\"\n    set1 = set(test_tup1)\n    set2 = set(test_tup2)\n    out: list[int] = [x for x in test_tup1 if x not in set2]\n    out.extend(x for x in test_tup2 if x not in set1)\n    return (out[0], out[1], out[2], out[3])\n\n\ndef test_find_dissimilar() -> None:\n    assert find_dissimilar((3, 4, 5, 6), (5, 7, 4, 10)) == (3, 6, 7, 10)\n    assert find_dissimilar((1, 2, 3, 4), (3, 4, 5, 6)) == (1, 2, 5, 6)\n    assert find_dissimilar((1, 3, 5, 7), (7, 5, 2, 4)) == (1, 3, 2, 4)\n    assert find_dissimilar((-1, 0, 1, 2), (1, 2, 3, 4)) == (-1, 0, 3, 4)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

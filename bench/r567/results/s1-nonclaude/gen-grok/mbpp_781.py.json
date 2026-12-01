@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2015,
+   "out": 2657,
+   "reasoning": 2395,
+   "out_bytes": 801
+  },
+  "body": {
+   "in": 2322,
+   "out": 1689,
+   "reasoning": 1353,
+   "out_bytes": 1033
+  }
+ },
+ "final": "def count_divisors(n: int) -> str:\n    \"\"\"Return \"odd\" if n has an odd number of positive divisors, else \"even\".\"\"\"\n    lo = 1\n    hi = n\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        sq = mid * mid\n        if sq == n:\n            return \"odd\"\n        if sq < n:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return \"even\"\n\n\ndef test_count_divisors() -> None:\n    assert count_divisors(1) == \"odd\"\n    assert count_divisors(4) == \"odd\"\n    assert count_divisors(9) == \"odd\"\n    assert count_divisors(16) == \"odd\"\n    assert count_divisors(36) == \"odd\"\n    assert count_divisors(49) == \"odd\"\n    assert count_divisors(100) == \"odd\"\n    assert count_divisors(2) == \"even\"\n    assert count_divisors(3) == \"even\"\n    assert count_divisors(6) == \"even\"\n    assert count_divisors(8) == \"even\"\n    assert count_divisors(10) == \"even\"\n    assert count_divisors(12) == \"even\"\n    assert count_divisors(15) == \"even\"\n    assert count_divisors(18) == \"even\"\n    assert count_divisors(24) == \"even\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2015,
+    "out": 2657,
+    "reasoning": 2395
+   },
+   "out_bytes": 801,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2322,
+    "out": 1689,
+    "reasoning": 1353
+   },
+   "out_bytes": 1033,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/781",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_divisors(n: int) -> str:\n    \"\"\"Return \"odd\" if n has an odd number of positive divisors, else \"even\".\"\"\"\n    lo = 1\n    hi = n\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        sq = mid * mid\n        if sq == n:\n            return \"odd\"\n        if sq < n:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return \"even\"\n\n\ndef test_count_divisors() -> None:\n    assert count_divisors(1) == \"odd\"\n    assert count_divisors(4) == \"odd\"\n    assert count_divisors(9) == \"odd\"\n    assert count_divisors(16) == \"odd\"\n    assert count_divisors(36) == \"odd\"\n    assert count_divisors(49) == \"odd\"\n    assert count_divisors(100) == \"odd\"\n    assert count_divisors(2) == \"even\"\n    assert count_divisors(3) == \"even\"\n    assert count_divisors(6) == \"even\"\n    assert count_divisors(8) == \"even\"\n    assert count_divisors(10) == \"even\"\n    assert count_divisors(12) == \"even\"\n    assert count_divisors(15) == \"even\"\n    assert count_divisors(18) == \"even\"\n    assert count_divisors(24) == \"even\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

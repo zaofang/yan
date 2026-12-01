@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 755,
+   "out": 220,
+   "reasoning": 14,
+   "out_bytes": 587
+  },
+  "body": {
+   "in": 1002,
+   "out": 246,
+   "reasoning": 0,
+   "out_bytes": 768
+  }
+ },
+ "final": "def re_arrange_tuples(\n    test_list: list[tuple[int, int]], ord_list: list[int]\n) -> list[tuple[int, int]]:\n    \"\"\"Return the tuples ordered by the position of their first element in ord_list.\"\"\"\n    positions: dict[int, int] = {}\n    for index, value in enumerate(ord_list):\n        positions.setdefault(value, index)\n    return sorted(test_list, key=lambda pair: positions[pair[0]])\n\n\ndef test_uses_given_order() -> None:\n    pairs = [(2, 10), (5, 20), (1, 30)]\n    assert re_arrange_tuples(pairs, [5, 1, 2]) == [(5, 20), (1, 30), (2, 10)]\n\n\ndef test_already_in_order() -> None:\n    pairs = [(4, 1), (-2, 1)]\n    assert re_arrange_tuples(pairs, [4, -2]) == [(4, 1), (-2, 1)]\n\n\ndef test_empty_input() -> None:\n    assert re_arrange_tuples([], []) == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 755,
+    "out": 220,
+    "reasoning": 14
+   },
+   "out_bytes": 587,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1002,
+    "out": 246,
+    "reasoning": 0
+   },
+   "out_bytes": 768,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/936",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def re_arrange_tuples(\n    test_list: list[tuple[int, int]], ord_list: list[int]\n) -> list[tuple[int, int]]:\n    \"\"\"Return the tuples ordered by the position of their first element in ord_list.\"\"\"\n    positions: dict[int, int] = {}\n    for index, value in enumerate(ord_list):\n        positions.setdefault(value, index)\n    return sorted(test_list, key=lambda pair: positions[pair[0]])\n\n\ndef test_uses_given_order() -> None:\n    pairs = [(2, 10), (5, 20), (1, 30)]\n    assert re_arrange_tuples(pairs, [5, 1, 2]) == [(5, 20), (1, 30), (2, 10)]\n\n\ndef test_already_in_order() -> None:\n    pairs = [(4, 1), (-2, 1)]\n    assert re_arrange_tuples(pairs, [4, -2]) == [(4, 1), (-2, 1)]\n\n\ndef test_empty_input() -> None:\n    assert re_arrange_tuples([], []) == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

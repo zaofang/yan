@@ -1,0 +1,95 @@
+{
+ "final": "class BadInput:\n    text: str\n\ndef sum_parsed(xs: list[str]) -> int fail BadInput:\n    \"\"\"Parse every string in xs as an int and return their sum, failing on the first invalid string.\"\"\"\n    ex sum_parsed([]) == 0\n    ex sum_parsed([\"10\", \"-3\", \"5\"]) == 12\n    ex sum_parsed([\"1\", \"bad\", \"2\"]) == Err(BadInput(\"bad\"))\n    total = 0\n    for s in xs:\n        n = s.parse_int() else fail BadInput(s.copy())\n        total += n\n    return total\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2049,
+    "out": 1001,
+    "reasoning": 886
+   },
+   "out_bytes": 336
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2235,
+    "out": 674,
+    "reasoning": 521
+   },
+   "out_bytes": 450
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/sum_parsed",
+ "tokens": {
+  "body": {
+   "in": 2235,
+   "out": 674,
+   "reasoning": 521,
+   "out_bytes": 450
+  },
+  "spec": {
+   "in": 2049,
+   "out": 1001,
+   "reasoning": 886,
+   "out_bytes": 336
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "class BadInput:\n    text: str\n\ndef sum_parsed(xs: list[str]) -> int fail BadInput:\n    \"\"\"Parse every string in xs as an int and return their sum, failing on the first invalid string.\"\"\"\n    ex sum_parsed([]) == 0\n    ex sum_parsed([\"10\", \"-3\", \"5\"]) == 12\n    ex sum_parsed([\"1\", \"bad\", \"2\"]) == fail BadInput(\"bad\")\n    total = 0\n    for s in xs:\n        n = s.parse_int() else fail BadInput(s.copy())\n        total += n\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

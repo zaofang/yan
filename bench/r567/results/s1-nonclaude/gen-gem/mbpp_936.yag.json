@@ -1,0 +1,95 @@
+{
+ "final": "def re_arrange_tuples(test_list: list[tuple[int, int]], ord_list: list[int]) -> list[\n    tuple[int, int]\n]:\n    \"\"\"Rearrange tuples in test_list so their first elements follow the order in ord_list.\"\"\"\n    post out.len() <= ord_list.len()\n    ex re_arrange_tuples(\n        [(4, 3), (1, 9), (2, 10), (3, 2)],\n        [1, 4, 2, 3],\n    ) == [(1, 9), (4, 3), (2, 10), (3, 2)]\n    ex re_arrange_tuples(\n        [(4, 3), (1, 9), (2, 10), (3, 2)],\n        [2, 3, 1, 4],\n    ) == [(2, 10), (3, 2), (1, 9), (4, 3)]\n    lookup: dict[int, int] = {}\n    for k, v in test_list:\n        lookup[k] = v\n    res: list[tuple[int, int]] = []\n    for k in ord_list:\n        if k in lookup:\n            v = lookup.get(k) else 0\n            res.append((k, v))\n    return res\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2047,
+    "out": 474,
+    "reasoning": 247
+   },
+   "out_bytes": 474
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2345,
+    "out": 1206,
+    "reasoning": 894
+   },
+   "out_bytes": 713
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/936",
+ "tokens": {
+  "body": {
+   "in": 2345,
+   "out": 1206,
+   "reasoning": 894,
+   "out_bytes": 713
+  },
+  "spec": {
+   "in": 2047,
+   "out": 474,
+   "reasoning": 247,
+   "out_bytes": 474
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def re_arrange_tuples(test_list: list[tuple[int, int]], ord_list: list[int]) -> list[tuple[int, int]]:\n    \"\"\"Rearrange tuples in test_list so their first elements follow the order in ord_list.\"\"\"\n    post out.len() <= ord_list.len()\n    ex re_arrange_tuples([(4, 3), (1, 9), (2, 10), (3, 2)], [1, 4, 2, 3]) == [(1, 9), (4, 3), (2, 10), (3, 2)]\n    ex re_arrange_tuples([(4, 3), (1, 9), (2, 10), (3, 2)], [2, 3, 1, 4]) == [(2, 10), (3, 2), (1, 9), (4, 3)]\n    lookup: dict[int, int] = {}\n    for k, v in test_list:\n        lookup[k] = v\n    res: list[tuple[int, int]] = []\n    for k in ord_list:\n        if k in lookup:\n            v = lookup.get(k) else 0\n            res.append((k, v))\n    return res\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

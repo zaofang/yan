@@ -1,0 +1,95 @@
+{
+ "final": "def tn_ap(a: int, n: int, d: int) -> int:\n    \"\"\"The n-th term of an arithmetic progression with first term a and common difference d.\"\"\"\n    pre n >= 1\n    post out == a + (n - 1) * d\n    ex tn_ap(1, 5, 2) == 9\n    ex tn_ap(5, 1, 3) == 5\n    return a + (n - 1) * d\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3151,
+    "out": 996,
+    "reasoning": 889
+   },
+   "out_bytes": 257
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3331,
+    "out": 562,
+    "reasoning": 445
+   },
+   "out_bytes": 276
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/354",
+ "tokens": {
+  "body": {
+   "in": 3331,
+   "out": 562,
+   "reasoning": 445,
+   "out_bytes": 276
+  },
+  "spec": {
+   "in": 3151,
+   "out": 996,
+   "reasoning": 889,
+   "out_bytes": 257
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def tn_ap(a: int, n: int, d: int) -> int:\n    \"\"\"The n-th term of an arithmetic progression with first term a and common difference d.\"\"\"\n    pre n >= 1\n    post out == a + (n - 1) * d\n    ex tn_ap(1, 5, 2) == 9\n    ex tn_ap(5, 1, 3) == 5\n    return a + (n - 1) * d\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

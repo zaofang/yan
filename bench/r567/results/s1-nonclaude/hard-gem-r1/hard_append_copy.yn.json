@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1679,
+   "out": 16000,
+   "reasoning": 15997,
+   "out_bytes": 0
+  },
+  "body": {
+   "in": 1725,
+   "out": 5346,
+   "reasoning": 5223,
+   "out_bytes": 298
+  }
+ },
+ "final": "add_name(var dst: List[str], s: str) =\n  pre dst.len() >= 0\n  dst.append(copy s)\n\ntest_add_name() =\n  var names: List[str] = [\"Ada\"]\n  let extra = \"Grace\"\n  add_name(&names, extra)\n  assert names.len() == 2\n  assert names[0] == \"Ada\"\n  assert names[1] == \"Grace\"\n  assert extra == \"Grace\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1679,
+    "out": 16000,
+    "reasoning": 15997
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1725,
+    "out": 5346,
+    "reasoning": 5223
+   },
+   "out_bytes": 298,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/append_copy",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "add_name(var dst: List[str], s: str) =\n  pre dst.len() >= 0\n  dst.append(copy s)\n\ntest_add_name() =\n  var names: List[str] = [\"Ada\"]\n  let extra = \"Grace\"\n  add_name(&names, extra)\n  assert names.len() == 2\n  assert names[0] == \"Ada\"\n  assert names[1] == \"Grace\"\n  assert extra == \"Grace\"\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

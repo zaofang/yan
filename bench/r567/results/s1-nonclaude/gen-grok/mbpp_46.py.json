@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 2017,
+   "out": 1139,
+   "reasoning": 974,
+   "out_bytes": 498
+  },
+  "body": {
+   "in": 4880,
+   "out": 2384,
+   "reasoning": 2021,
+   "out_bytes": 1102
+  }
+ },
+ "final": "def test_distinct(data: list[int]) -> bool:\n    \"\"\"True when every value in data is unique.\"\"\"\n    return len(data) == len(set(data))\n\n\nsetattr(test_distinct, \"__test__\", False)\n\n\ndef test_test_distinct() -> None:\n    assert test_distinct([1, 2, 3, 4]) is True\n    assert test_distinct([]) is True\n    assert test_distinct([7]) is True\n    assert test_distinct([-2, 0, 2]) is True\n    assert test_distinct([1, 2, 1]) is False\n    assert test_distinct([0, 0]) is False\n    assert test_distinct([3, 1, 2, 3]) is False\n    assert test_distinct([-1, -1]) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2017,
+    "out": 1139,
+    "reasoning": 974
+   },
+   "out_bytes": 498,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2227,
+    "out": 320,
+    "reasoning": 144
+   },
+   "out_bytes": 529,
+   "ok": false,
+   "report": "E\n==================================== ERRORS ====================================\n_______________________ ERROR at setup of test_distinct ________________________\nfile /tmp/tmplk9f6h5f/test_task.py, line 1\n  def test_distinct(data: list[int]) -> bool:\nE       fixture 'data' not found\n>       available fixtures: cache, capfd, capfdbinary, caplog, capsys, capsysbinary, capteesys, doctest_namespace, monkeypatch, pytestconfig, record_property, record_testsuite_property, record_xml_attribute, recwarn, subtests, tmp_path, tmp_path_factory, tmpdir, tmpdir_factory\n>       use 'pytest --fixtures [testpath]' for help on them.\n\n/tmp/tmplk9f6h5f/test_task.py:1\n=========================== short test summary info ============================\nERROR test_task.py::test_distinct\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 error in 0.01s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2653,
+    "out": 2064,
+    "reasoning": 1877
+   },
+   "out_bytes": 573,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/46",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def test_distinct(data: list[int]) -> bool:\n    \"\"\"True when every value in data is unique.\"\"\"\n    return len(data) == len(set(data))\n\n\ndef test_test_distinct() -> None:\n    assert test_distinct([1, 2, 3, 4]) is True\n    assert test_distinct([]) is True\n    assert test_distinct([7]) is True\n    assert test_distinct([-2, 0, 2]) is True\n    assert test_distinct([1, 2, 1]) is False\n    assert test_distinct([0, 0]) is False\n    assert test_distinct([3, 1, 2, 3]) is False\n    assert test_distinct([-1, -1]) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2034,
+   "out": 5050,
+   "reasoning": 4613,
+   "out_bytes": 1098
+  },
+  "body": {
+   "in": 2516,
+   "out": 2970,
+   "reasoning": 2500,
+   "out_bytes": 1164
+  }
+ },
+ "final": "def all_bits_set_in_the_given_range(n: int, l: int, r: int) -> bool:\n    \"\"\"Return whether every bit of n in the inclusive range [l, r] is unset.\n\n    Bit positions are 1-based and counted from the least significant bit\n    (position 1). Returns True only when those bits are all 0.\n    \"\"\"\n    mask = ((1 << (r - l + 1)) - 1) << (l - 1)\n    return (n & mask) == 0\n\n\ndef test_all_bits_set_in_the_given_range() -> None:\n    assert all_bits_set_in_the_given_range(17, 2, 4) is True\n    assert all_bits_set_in_the_given_range(39, 2, 4) is False\n    assert all_bits_set_in_the_given_range(0, 1, 8) is True\n    assert all_bits_set_in_the_given_range(1, 1, 1) is False\n    assert all_bits_set_in_the_given_range(2, 1, 1) is True\n    assert all_bits_set_in_the_given_range(14, 2, 4) is False\n    assert all_bits_set_in_the_given_range(16, 1, 4) is True\n    assert all_bits_set_in_the_given_range(8, 4, 4) is False\n    assert all_bits_set_in_the_given_range(7, 4, 6) is True\n    assert all_bits_set_in_the_given_range(20, 1, 2) is True\n    assert all_bits_set_in_the_given_range(21, 1, 3) is False\n    assert all_bits_set_in_the_given_range(4, 1, 3) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2034,
+    "out": 5050,
+    "reasoning": 4613
+   },
+   "out_bytes": 1098,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2516,
+    "out": 2970,
+    "reasoning": 2500
+   },
+   "out_bytes": 1164,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/228",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def all_bits_set_in_the_given_range(n: int, l: int, r: int) -> bool:\n    \"\"\"Return whether every bit of n in the inclusive range [l, r] is unset.\n\n    Bit positions are 1-based and counted from the least significant bit\n    (position 1). Returns True only when those bits are all 0.\n    \"\"\"\n    mask = ((1 << (r - l + 1)) - 1) << (l - 1)\n    return (n & mask) == 0\n\n\ndef test_all_bits_set_in_the_given_range() -> None:\n    assert all_bits_set_in_the_given_range(17, 2, 4) is True\n    assert all_bits_set_in_the_given_range(39, 2, 4) is False\n    assert all_bits_set_in_the_given_range(0, 1, 8) is True\n    assert all_bits_set_in_the_given_range(1, 1, 1) is False\n    assert all_bits_set_in_the_given_range(2, 1, 1) is True\n    assert all_bits_set_in_the_given_range(14, 2, 4) is False\n    assert all_bits_set_in_the_given_range(16, 1, 4) is True\n    assert all_bits_set_in_the_given_range(8, 4, 4) is False\n    assert all_bits_set_in_the_given_range(7, 4, 6) is True\n    assert all_bits_set_in_the_given_range(20, 1, 2) is True\n    assert all_bits_set_in_the_given_range(21, 1, 3) is False\n    assert all_bits_set_in_the_given_range(4, 1, 3) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

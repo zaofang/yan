@@ -1,0 +1,95 @@
+{
+ "final": "def count_set_bits(n: int) -> int:\n    \"\"\"Count the total number of set bits in integers from 1 to n.\"\"\"\n    pre n >= 0\n    post out >= 0\n    ex count_set_bits(0) == 0\n    ex count_set_bits(3) == 4\n    ex count_set_bits(6) == 9\n    ex count_set_bits(8) == 13\n    if n == 0:\n        return 0\n    total = 0\n    p = 1\n    while True:\n        q = n // p\n        r = n % p\n        total += q // 2 * p\n        if q % 2 == 1:\n            total += r + 1\n        if q <= 1:\n            break\n        p *= 2\n    return total\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2023,
+    "out": 1411,
+    "reasoning": 1295
+   },
+   "out_bytes": 277
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2210,
+    "out": 1919,
+    "reasoning": 1710
+   },
+   "out_bytes": 527
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/707",
+ "tokens": {
+  "body": {
+   "in": 2210,
+   "out": 1919,
+   "reasoning": 1710,
+   "out_bytes": 527
+  },
+  "spec": {
+   "in": 2023,
+   "out": 1411,
+   "reasoning": 1295,
+   "out_bytes": 277
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_set_bits(n: int) -> int:\n    \"\"\"Count the total number of set bits in integers from 1 to n.\"\"\"\n    pre n >= 0\n    post out >= 0\n    ex count_set_bits(0) == 0\n    ex count_set_bits(3) == 4\n    ex count_set_bits(6) == 9\n    ex count_set_bits(8) == 13\n    if n == 0:\n        return 0\n    total = 0\n    p = 1\n    while True:\n        q = n // p\n        r = n % p\n        total += (q // 2) * p\n        if q % 2 == 1:\n            total += r + 1\n        if q <= 1:\n            break\n        p *= 2\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

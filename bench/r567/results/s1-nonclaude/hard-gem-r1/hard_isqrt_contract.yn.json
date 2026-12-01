@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1678,
+   "out": 1965,
+   "reasoning": 1873,
+   "out_bytes": 188
+  },
+  "body": {
+   "in": 1821,
+   "out": 938,
+   "reasoning": 628,
+   "out_bytes": 609
+  }
+ },
+ "final": "isqrt(n: int) -> int =\n  pre n >= 0\n  post out >= 0\n  post out * out <= n\n  post n - out * out <= 2 * out\n  ex isqrt(0) == 0\n  ex isqrt(15) == 3\n  ex isqrt(16) == 4\n  var lo = 0\n  var hi = 3037000499\n  if n < hi\n    hi = n\n  while lo < hi\n    let mid = lo + (hi - lo + 1) // 2\n    if mid * mid <= n\n      lo = mid\n    else\n      hi = mid - 1\n  lo\n\ntest_isqrt() =\n  assert isqrt(0) == 0\n  assert isqrt(1) == 1\n  assert isqrt(2) == 1\n  assert isqrt(3) == 1\n  assert isqrt(4) == 2\n  assert isqrt(15) == 3\n  assert isqrt(16) == 4\n  assert isqrt(17) == 4\n  assert isqrt(9223372036854775807) == 3037000499\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1678,
+    "out": 1965,
+    "reasoning": 1873
+   },
+   "out_bytes": 188,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1821,
+    "out": 938,
+    "reasoning": 628
+   },
+   "out_bytes": 609,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "isqrt(n: int) -> int =\n  pre n >= 0\n  post out >= 0\n  post out * out <= n\n  post n - out * out <= 2 * out\n  ex isqrt(0) == 0\n  ex isqrt(15) == 3\n  ex isqrt(16) == 4\n  var lo = 0\n  var hi = 3037000499\n  if n < hi\n    hi = n\n  while lo < hi\n    let mid = lo + (hi - lo + 1) // 2\n    if mid * mid <= n\n      lo = mid\n    else\n      hi = mid - 1\n  lo\n\ntest_isqrt() =\n  assert isqrt(0) == 0\n  assert isqrt(1) == 1\n  assert isqrt(2) == 1\n  assert isqrt(3) == 1\n  assert isqrt(4) == 2\n  assert isqrt(15) == 3\n  assert isqrt(16) == 4\n  assert isqrt(17) == 4\n  assert isqrt(9223372036854775807) == 3037000499\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

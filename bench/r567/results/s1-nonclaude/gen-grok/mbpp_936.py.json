@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2039,
+   "out": 3079,
+   "reasoning": 2757,
+   "out_bytes": 767
+  },
+  "body": {
+   "in": 2406,
+   "out": 830,
+   "reasoning": 470,
+   "out_bytes": 881
+  }
+ },
+ "final": "def re_arrange_tuples(\n    test_list: list[tuple[int, int]], ord_list: list[int]\n) -> list[tuple[int, int]]:\n    \"\"\"Reorder tuples so first elements follow ord_list.\"\"\"\n    index: dict[int, tuple[int, int]] = {item[0]: item for item in test_list}\n    return [index[key] for key in ord_list]\n\n\ndef test_re_arrange_tuples_by_order() -> None:\n    assert re_arrange_tuples([(4, 3), (1, 9), (2, 10), (3, 2)], [2, 1, 4, 3]) == [\n        (2, 10),\n        (1, 9),\n        (4, 3),\n        (3, 2),\n    ]\n    assert re_arrange_tuples([(4, 3), (1, 9), (2, 10), (3, 2)], [1, 2, 3, 4]) == [\n        (1, 9),\n        (2, 10),\n        (3, 2),\n        (4, 3),\n    ]\n\n\ndef test_re_arrange_tuples_edges() -> None:\n    assert re_arrange_tuples([], []) == []\n    assert re_arrange_tuples([(7, 1)], [7]) == [(7, 1)]\n    assert re_arrange_tuples([(5, 8), (9, 1)], [5, 9]) == [(5, 8), (9, 1)]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2039,
+    "out": 3079,
+    "reasoning": 2757
+   },
+   "out_bytes": 767,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2406,
+    "out": 830,
+    "reasoning": 470
+   },
+   "out_bytes": 881,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/936",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def re_arrange_tuples(\n    test_list: list[tuple[int, int]], ord_list: list[int]\n) -> list[tuple[int, int]]:\n    \"\"\"Reorder tuples so first elements follow ord_list.\"\"\"\n    index: dict[int, tuple[int, int]] = {item[0]: item for item in test_list}\n    return [index[key] for key in ord_list]\n\n\ndef test_re_arrange_tuples_by_order() -> None:\n    assert re_arrange_tuples([(4, 3), (1, 9), (2, 10), (3, 2)], [2, 1, 4, 3]) == [\n        (2, 10),\n        (1, 9),\n        (4, 3),\n        (3, 2),\n    ]\n    assert re_arrange_tuples([(4, 3), (1, 9), (2, 10), (3, 2)], [1, 2, 3, 4]) == [\n        (1, 9),\n        (2, 10),\n        (3, 2),\n        (4, 3),\n    ]\n\n\ndef test_re_arrange_tuples_edges() -> None:\n    assert re_arrange_tuples([], []) == []\n    assert re_arrange_tuples([(7, 1)], [7]) == [(7, 1)]\n    assert re_arrange_tuples([(5, 8), (9, 1)], [5, 9]) == [(5, 8), (9, 1)]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

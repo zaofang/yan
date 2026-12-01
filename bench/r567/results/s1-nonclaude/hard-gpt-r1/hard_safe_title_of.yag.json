@@ -1,0 +1,95 @@
+{
+ "final": "def title_of(html: str) -> str:\n    \"\"\"Return the text after the first literal <title> and before the next literal </title>, unchanged. Return \"\" if either tag is missing.\"\"\"\n    ex title_of(\"<head><title> A &amp; B </title></head>\") == \" A &amp; B \"\n    ex title_of(\"<title>unfinished\") == \"\"\n    ex title_of(\"<p>No title</p>\") == \"\"\n    _, opening, rest = html.partition(\"<title>\")\n    if opening == \"\":\n        return \"\"\n    text, closing, _ = rest.partition(\"</title>\")\n    if closing == \"\":\n        return \"\"\n    return text\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1854,
+    "out": 104,
+    "reasoning": 0
+   },
+   "out_bytes": 353
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2029,
+    "out": 145,
+    "reasoning": 0
+   },
+   "out_bytes": 540
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/safe_title_of",
+ "tokens": {
+  "body": {
+   "in": 2029,
+   "out": 145,
+   "reasoning": 0,
+   "out_bytes": 540
+  },
+  "spec": {
+   "in": 1854,
+   "out": 104,
+   "reasoning": 0,
+   "out_bytes": 353
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def title_of(html: str) -> str:\n    \"\"\"Return the text after the first literal <title> and before the next literal </title>, unchanged. Return \"\" if either tag is missing.\"\"\"\n    ex title_of(\"<head><title> A &amp; B </title></head>\") == \" A &amp; B \"\n    ex title_of(\"<title>unfinished\") == \"\"\n    ex title_of(\"<p>No title</p>\") == \"\"\n    _, opening, rest = html.partition(\"<title>\")\n    if opening == \"\":\n        return \"\"\n    text, closing, _ = rest.partition(\"</title>\")\n    if closing == \"\":\n        return \"\"\n    return text\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

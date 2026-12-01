@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2013,
+   "out": 1030,
+   "reasoning": 924,
+   "out_bytes": 297
+  },
+  "body": {
+   "in": 2164,
+   "out": 741,
+   "reasoning": 622,
+   "out_bytes": 324
+  }
+ },
+ "final": "def cube_sum(n: int) -> int:\n    \"\"\"Return the sum of cubes of the first n odd natural numbers.\"\"\"\n    return n * n * (2 * n * n - 1)\n\n\ndef test_cube_sum() -> None:\n    assert cube_sum(0) == 0\n    assert cube_sum(1) == 1\n    assert cube_sum(2) == 28\n    assert cube_sum(3) == 153\n    assert cube_sum(5) == 1225\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2013,
+    "out": 1030,
+    "reasoning": 924
+   },
+   "out_bytes": 297,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2164,
+    "out": 741,
+    "reasoning": 622
+   },
+   "out_bytes": 324,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/837",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def cube_sum(n: int) -> int:\n    \"\"\"Return the sum of cubes of the first n odd natural numbers.\"\"\"\n    return n * n * (2 * n * n - 1)\n\n\ndef test_cube_sum() -> None:\n    assert cube_sum(0) == 0\n    assert cube_sum(1) == 1\n    assert cube_sum(2) == 28\n    assert cube_sum(3) == 153\n    assert cube_sum(5) == 1225\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

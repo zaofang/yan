@@ -1,0 +1,95 @@
+{
+ "final": "def check_triplet(a: list[int], n: int, sum: int, count: int) -> bool:\n    \"\"\"Return True if we can pick (3 - count) elements from the first n elements of a totaling sum.\"\"\"\n    pre n >= 0 and n <= a.len()\n    pre count >= 0 and count <= 3\n    ex check_triplet([2, 7, 4, 0, 9, 5, 1, 3], 8, 6, 0) == True\n    ex check_triplet([1, 4, 5, 6, 7, 8, 5, 9], 8, 6, 0) == False\n    ex check_triplet([10, 4, 2, 3, 5], 5, 15, 0) == True\n    if count == 3:\n        return sum == 0\n    if n == 0:\n        return False\n    return check_triplet(\n        a,\n        n=n - 1,\n        sum=sum - a[n - 1],\n        count=count + 1,\n    ) or check_triplet(a, n=n - 1, sum=sum, count=count)\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2032,
+    "out": 1038,
+    "reasoning": 832
+   },
+   "out_bytes": 444
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2309,
+    "out": 1634,
+    "reasoning": 1348
+   },
+   "out_bytes": 640
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/121",
+ "tokens": {
+  "body": {
+   "in": 2309,
+   "out": 1634,
+   "reasoning": 1348,
+   "out_bytes": 640
+  },
+  "spec": {
+   "in": 2032,
+   "out": 1038,
+   "reasoning": 832,
+   "out_bytes": 444
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_triplet(a: list[int], n: int, sum: int, count: int) -> bool:\n    \"\"\"Return True if we can pick (3 - count) elements from the first n elements of a totaling sum.\"\"\"\n    pre n >= 0 and n <= a.len()\n    pre count >= 0 and count <= 3\n    ex check_triplet([2, 7, 4, 0, 9, 5, 1, 3], 8, 6, 0) == True\n    ex check_triplet([1, 4, 5, 6, 7, 8, 5, 9], 8, 6, 0) == False\n    ex check_triplet([10, 4, 2, 3, 5], 5, 15, 0) == True\n    if count == 3:\n        return sum == 0\n    if n == 0:\n        return False\n    return check_triplet(a, n=n - 1, sum=sum - a[n - 1], count=count + 1) or check_triplet(a, n=n - 1, sum=sum, count=count)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

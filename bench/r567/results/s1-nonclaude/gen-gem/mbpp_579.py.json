@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 897,
+   "out": 1326,
+   "reasoning": 992,
+   "out_bytes": 752
+  },
+  "body": {
+   "in": 1274,
+   "out": 1006,
+   "reasoning": 636,
+   "out_bytes": 824
+  }
+ },
+ "final": "def find_dissimilar(\n    test_tup1: tuple[int, int, int, int],\n    test_tup2: tuple[int, int, int, int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Return the dissimilar elements (symmetric difference) of two 4-tuples.\"\"\"\n    a, b, c, d = tuple(set(test_tup1) ^ set(test_tup2))\n    return (a, b, c, d)\n\n\ndef test_find_dissimilar() -> None:\n    res1 = find_dissimilar((3, 4, 5, 6), (5, 7, 4, 10))\n    assert isinstance(res1, tuple)\n    assert len(res1) == 4\n    assert set(res1) == {3, 6, 7, 10}\n\n    res2 = find_dissimilar((1, 2, 3, 4), (7, 2, 3, 9))\n    assert isinstance(res2, tuple)\n    assert len(res2) == 4\n    assert set(res2) == {1, 4, 7, 9}\n\n    res3 = find_dissimilar((21, 11, 25, 26), (26, 34, 21, 36))\n    assert isinstance(res3, tuple)\n    assert len(res3) == 4\n    assert set(res3) == {11, 25, 34, 36}\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 897,
+    "out": 1326,
+    "reasoning": 992
+   },
+   "out_bytes": 752,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1274,
+    "out": 1006,
+    "reasoning": 636
+   },
+   "out_bytes": 824,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/579",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_dissimilar(\n    test_tup1: tuple[int, int, int, int],\n    test_tup2: tuple[int, int, int, int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Return the dissimilar elements (symmetric difference) of two 4-tuples.\"\"\"\n    a, b, c, d = tuple(set(test_tup1) ^ set(test_tup2))\n    return (a, b, c, d)\n\n\ndef test_find_dissimilar() -> None:\n    res1 = find_dissimilar((3, 4, 5, 6), (5, 7, 4, 10))\n    assert isinstance(res1, tuple)\n    assert len(res1) == 4\n    assert set(res1) == {3, 6, 7, 10}\n\n    res2 = find_dissimilar((1, 2, 3, 4), (7, 2, 3, 9))\n    assert isinstance(res2, tuple)\n    assert len(res2) == 4\n    assert set(res2) == {1, 4, 7, 9}\n\n    res3 = find_dissimilar((21, 11, 25, 26), (26, 34, 21, 36))\n    assert isinstance(res3, tuple)\n    assert len(res3) == 4\n    assert set(res3) == {11, 25, 34, 36}\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

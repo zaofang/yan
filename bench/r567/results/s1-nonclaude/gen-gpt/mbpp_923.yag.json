@@ -1,0 +1,95 @@
+{
+ "final": "def super_seq(x: str, y: str, m: int, n: int) -> int:\n    \"\"\"Return the shortest common supersequence length for the first m characters of x and the first n characters of y.\"\"\"\n    pre m >= 0 and m <= x.char_count()\n    pre n >= 0 and n <= y.char_count()\n    post out >= m and out >= n\n    post out - m <= n\n    ex super_seq(x=\"abc\", y=\"acd\", m=3, n=3) == 4\n    ex super_seq(x=\"abc\", y=\"acd\", m=2, n=1) == 2\n    ex super_seq(x=\"\", y=\"abc\", m=0, n=3) == 3\n    if m == 0:\n        return n\n    if n == 0:\n        return m\n    dp = [j for j in range(n + 1)]\n    for a, i in zip(x.chars(), range(1, m + 1)):\n        diagonal = dp[0]\n        dp[0] = i\n        for b, j in zip(y.chars(), range(1, n + 1)):\n            above = dp[j]\n            if a == b:\n                dp[j] = diagonal + 1\n            else:\n                dp[j] = min(above, dp[j - 1]) + 1\n            diagonal = above\n    return dp[n]\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1850,
+    "out": 171,
+    "reasoning": 0
+   },
+   "out_bytes": 473
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2092,
+    "out": 341,
+    "reasoning": 25
+   },
+   "out_bytes": 910
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/923",
+ "tokens": {
+  "body": {
+   "in": 2092,
+   "out": 341,
+   "reasoning": 25,
+   "out_bytes": 910
+  },
+  "spec": {
+   "in": 1850,
+   "out": 171,
+   "reasoning": 0,
+   "out_bytes": 473
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def super_seq(x: str, y: str, m: int, n: int) -> int:\n    \"\"\"Return the shortest common supersequence length for the first m characters of x and the first n characters of y.\"\"\"\n    pre m >= 0 and m <= x.char_count()\n    pre n >= 0 and n <= y.char_count()\n    post out >= m and out >= n\n    post out - m <= n\n    ex super_seq(x=\"abc\", y=\"acd\", m=3, n=3) == 4\n    ex super_seq(x=\"abc\", y=\"acd\", m=2, n=1) == 2\n    ex super_seq(x=\"\", y=\"abc\", m=0, n=3) == 3\n    if m == 0:\n        return n\n    if n == 0:\n        return m\n\n    dp = [j for j in range(n + 1)]\n    for a, i in zip(x.chars(), range(1, m + 1)):\n        diagonal = dp[0]\n        dp[0] = i\n        for b, j in zip(y.chars(), range(1, n + 1)):\n            above = dp[j]\n            if a == b:\n                dp[j] = diagonal + 1\n            else:\n                dp[j] = min(above, dp[j - 1]) + 1\n            diagonal = above\n    return dp[n]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

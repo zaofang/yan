@@ -1,0 +1,72 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2840,
+   "out": 6637,
+   "reasoning": 6532,
+   "out_bytes": 324
+  },
+  "body": {
+   "in": 2998,
+   "out": 487,
+   "reasoning": 363,
+   "out_bytes": 371
+  }
+ },
+ "final": "-- Print `[level] message` on io and return that line. Never uses fs.\nlog_line(level: str, message: str) -> str uses io =\n  pre level.split(\"\\n\").len() == 1\n  pre message.split(\"\\n\").len() == 1\n  post out == \"[\\(level)] \\(message)\"\n  ex log_line(level: \"INFO\", message: \"started\") == \"[INFO] started\"\n  let line = \"[\\(level)] \\(message)\"\n  io.print(line)\n  line\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2840,
+    "out": 6637,
+    "reasoning": 6532
+   },
+   "out_bytes": 324,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2998,
+    "out": 487,
+    "reasoning": 363
+   },
+   "out_bytes": 371,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_log_line",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Print `[level] message` on io and return that line. Never uses fs.\nlog_line(level: str, message: str) -> str uses io =\n  pre level.split(\"\\n\").len() == 1\n  pre message.split(\"\\n\").len() == 1\n  post out == \"[\\(level)] \\(message)\"\n  ex log_line(level: \"INFO\", message: \"started\") == \"[INFO] started\"\n  let line = \"[\\(level)] \\(message)\"\n  io.print(line)\n  line\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 0,
+  "total": 1,
+  "ok": false,
+  "error": "E312 ./task.yn:12:3 test_hidden_0: `log_line(\"warn\", \"disk low\")` a result of type `str` is discarded\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 1,
+  "ok": false,
+  "error": "E312 ./task.yn:12:3 test_hidden_0: `log_line(\"warn\", \"disk low\")` a result of type `str` is discarded\n0 of 0 tests passed"
+ }
+}

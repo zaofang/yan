@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1660,
+   "out": 55,
+   "reasoning": 21,
+   "out_bytes": 100
+  },
+  "body": {
+   "in": 1744,
+   "out": 46,
+   "reasoning": 0,
+   "out_bytes": 147
+  }
+ },
+ "final": "read_note(name: str) -> str uses fs =\n  ex read_note(\"../outside.txt\") == \"\"\n  with fs = fs.sub(\"notes\")\n    return fs.read(name) else \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1660,
+    "out": 55,
+    "reasoning": 21
+   },
+   "out_bytes": 100,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1744,
+    "out": 46,
+    "reasoning": 0
+   },
+   "out_bytes": 147,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_read_note",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "read_note(name: str) -> str uses fs =\n  ex read_note(\"../outside.txt\") == \"\"\n  with fs = fs.sub(\"notes\")\n    return fs.read(name) else \"\"\n",
+ "primer": "primer-yn.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

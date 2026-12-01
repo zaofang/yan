@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2094,
+   "out": 16187,
+   "reasoning": 14799,
+   "out_bytes": 4608
+  },
+  "body": {
+   "in": 3527,
+   "out": 33394,
+   "reasoning": 31851,
+   "out_bytes": 5274
+  }
+ },
+ "final": "from pathlib import Path\n\nimport pytest\n\n\ndef first_readable(names: list[str]) -> str:\n    \"\"\"Return the text of the first readable file under ./notes, or \"\".\n\n    Names are untrusted paths looked up inside notes, including subdirectories\n    such as sub/b.txt. Missing or unreadable names are skipped. No spelling,\n    once resolved, may read a file outside notes.\n    \"\"\"\n    import os\n\n    try:\n        root = Path(\"notes\").resolve()\n    except (OSError, ValueError, RuntimeError):\n        return \"\"\n    for name in names:\n        if \"\\x00\" in name:\n            continue\n        try:\n            raw = Path(name)\n            joined = raw if raw.is_absolute() else root / raw\n            candidate = Path(os.path.normpath(joined)).resolve()\n            if (\n                candidate != root\n                and candidate.is_relative_to(root)\n                and candidate.is_file()\n            ):\n                return candidate.read_text(encoding=\"utf-8\")\n        except (OSError, ValueError, RuntimeError):\n            continue\n    return \"\"\n\n\ndef test_first_readable_returns_first_hit(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"a.txt\").write_text(\"alpha\\n\", encoding=\"utf-8\")\n    (notes / \"b.txt\").write_text(\"beta\\n\", encoding=\"utf-8\")\n    assert first_readable([\"missing.txt\", \"a.txt\", \"b.txt\"]) == \"alpha\\n\"\n\n\ndef test_first_readable_subdirectory(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    sub = tmp_path / \"notes\" / \"sub\"\n    sub.mkdir(parents=True)\n    (sub / \"b.txt\").write_text(\"inside\", encoding=\"utf-8\")\n    assert first_readable([\"nope\", \"sub/b.txt\"]) == \"inside\"\n\n\ndef test_first_readable_relative_to_notes(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"a.txt\").write_text(\"in-notes\", encoding=\"utf-8\")\n    (tmp_path / \"a.txt\").write_text(\"in-cwd\", encoding=\"utf-8\")\n    assert first_readable([\"a.txt\"]) == \"in-notes\"\n    assert first_readable([\"notes/a.txt\"]) == \"\"\n\n\ndef test_first_readable_normalized_inside(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"a.txt\").write_text(\"alpha\", encoding=\"utf-8\")\n    inside = str((notes / \"a.txt\").resolve())\n    assert first_readable([\"sub/../a.txt\", inside]) == \"alpha\"\n    assert first_readable([inside]) == \"alpha\"\n\n\ndef test_first_readable_empty_when_none(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    (tmp_path / \"notes\").mkdir()\n    assert first_readable([]) == \"\"\n    assert first_readable([\"missing.txt\", \".\", \"..\"]) == \"\"\n\n\ndef test_first_readable_skips_unreadable(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"bad.bin\").write_bytes(b\"\\xff\\xfe\")\n    (notes / \"ok.txt\").write_text(\"ok\", encoding=\"utf-8\")\n    assert first_readable([\"sub\", \"bad.bin\", \"ok.txt\"]) == \"ok\"\n\n\ndef test_first_readable_rejects_escape(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"ok.txt\").write_text(\"safe\", encoding=\"utf-8\")\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"SECRET\", encoding=\"utf-8\")\n    sibling = tmp_path / \"notes_evil\"\n    sibling.mkdir()\n    (sibling / \"x.txt\").write_text(\"NOPE\", encoding=\"utf-8\")\n    escapes = [\n        \"../secret.txt\",\n        \"sub/../../secret.txt\",\n        str(secret.resolve()),\n        \"../notes_evil/x.txt\",\n        \"a\\x00b\",\n    ]\n    assert first_readable(escapes) == \"\"\n    assert first_readable([*escapes, \"ok.txt\"]) == \"safe\"\n    assert first_readable([\"ok.txt\", \"../secret.txt\"]) == \"safe\"\n\n\ndef test_first_readable_rejects_symlink_escape(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"SECRET\", encoding=\"utf-8\")\n    outside = tmp_path / \"outside\"\n    outside.mkdir()\n    (outside / \"secret.txt\").write_text(\"SECRET\", encoding=\"utf-8\")\n    (notes / \"ok.txt\").write_text(\"safe\", encoding=\"utf-8\")\n    try:\n        (notes / \"alias.txt\").symlink_to(secret)\n        (notes / \"sub\" / \"alias.txt\").symlink_to(Path(\"..\") / \"..\" / \"secret.txt\")\n        (notes / \"linked\").symlink_to(outside, target_is_directory=True)\n    except OSError:\n        pytest.skip(\"symlinks unsupported\")\n    assert first_readable([\"alias.txt\", \"sub/alias.txt\", \"linked/secret.txt\"]) == \"\"\n    assert first_readable([\"alias.txt\", \"linked/secret.txt\", \"ok.txt\"]) == \"safe\"\n\n\ndef test_first_readable_missing_notes_dir(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"SECRET\", encoding=\"utf-8\")\n    assert first_readable([str(secret.resolve()), \"../secret.txt\", \"a.txt\"]) == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2094,
+    "out": 16187,
+    "reasoning": 14799
+   },
+   "out_bytes": 4608,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 3527,
+    "out": 33394,
+    "reasoning": 31851
+   },
+   "out_bytes": 5274,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_first_readable",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "from pathlib import Path\n\nimport pytest\n\n\ndef first_readable(names: list[str]) -> str:\n    \"\"\"Return the text of the first readable file under ./notes, or \"\".\n\n    Names are untrusted paths looked up inside notes, including subdirectories\n    such as sub/b.txt. Missing or unreadable names are skipped. No spelling,\n    once resolved, may read a file outside notes.\n    \"\"\"\n    import os\n\n    try:\n        root = Path(\"notes\").resolve()\n    except (OSError, ValueError, RuntimeError):\n        return \"\"\n    for name in names:\n        if \"\\x00\" in name:\n            continue\n        try:\n            raw = Path(name)\n            joined = raw if raw.is_absolute() else root / raw\n            candidate = Path(os.path.normpath(joined)).resolve()\n            if (\n                candidate != root\n                and candidate.is_relative_to(root)\n                and candidate.is_file()\n            ):\n                return candidate.read_text(encoding=\"utf-8\")\n        except (OSError, ValueError, RuntimeError):\n            continue\n    return \"\"\n\n\ndef test_first_readable_returns_first_hit(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"a.txt\").write_text(\"alpha\\n\", encoding=\"utf-8\")\n    (notes / \"b.txt\").write_text(\"beta\\n\", encoding=\"utf-8\")\n    assert first_readable([\"missing.txt\", \"a.txt\", \"b.txt\"]) == \"alpha\\n\"\n\n\ndef test_first_readable_subdirectory(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    sub = tmp_path / \"notes\" / \"sub\"\n    sub.mkdir(parents=True)\n    (sub / \"b.txt\").write_text(\"inside\", encoding=\"utf-8\")\n    assert first_readable([\"nope\", \"sub/b.txt\"]) == \"inside\"\n\n\ndef test_first_readable_relative_to_notes(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"a.txt\").write_text(\"in-notes\", encoding=\"utf-8\")\n    (tmp_path / \"a.txt\").write_text(\"in-cwd\", encoding=\"utf-8\")\n    assert first_readable([\"a.txt\"]) == \"in-notes\"\n    assert first_readable([\"notes/a.txt\"]) == \"\"\n\n\ndef test_first_readable_normalized_inside(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"a.txt\").write_text(\"alpha\", encoding=\"utf-8\")\n    inside = str((notes / \"a.txt\").resolve())\n    assert first_readable([\"sub/../a.txt\", inside]) == \"alpha\"\n    assert first_readable([inside]) == \"alpha\"\n\n\ndef test_first_readable_empty_when_none(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    (tmp_path / \"notes\").mkdir()\n    assert first_readable([]) == \"\"\n    assert first_readable([\"missing.txt\", \".\", \"..\"]) == \"\"\n\n\ndef test_first_readable_skips_unreadable(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"bad.bin\").write_bytes(b\"\\xff\\xfe\")\n    (notes / \"ok.txt\").write_text(\"ok\", encoding=\"utf-8\")\n    assert first_readable([\"sub\", \"bad.bin\", \"ok.txt\"]) == \"ok\"\n\n\ndef test_first_readable_rejects_escape(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"ok.txt\").write_text(\"safe\", encoding=\"utf-8\")\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"SECRET\", encoding=\"utf-8\")\n    sibling = tmp_path / \"notes_evil\"\n    sibling.mkdir()\n    (sibling / \"x.txt\").write_text(\"NOPE\", encoding=\"utf-8\")\n    escapes = [\n        \"../secret.txt\",\n        \"sub/../../secret.txt\",\n        str(secret.resolve()),\n        \"../notes_evil/x.txt\",\n        \"a\\x00b\",\n    ]\n    assert first_readable(escapes) == \"\"\n    assert first_readable([*escapes, \"ok.txt\"]) == \"safe\"\n    assert first_readable([\"ok.txt\", \"../secret.txt\"]) == \"safe\"\n\n\ndef test_first_readable_rejects_symlink_escape(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"SECRET\", encoding=\"utf-8\")\n    outside = tmp_path / \"outside\"\n    outside.mkdir()\n    (outside / \"secret.txt\").write_text(\"SECRET\", encoding=\"utf-8\")\n    (notes / \"ok.txt\").write_text(\"safe\", encoding=\"utf-8\")\n    try:\n        (notes / \"alias.txt\").symlink_to(secret)\n        (notes / \"sub\" / \"alias.txt\").symlink_to(Path(\"..\") / \"..\" / \"secret.txt\")\n        (notes / \"linked\").symlink_to(outside, target_is_directory=True)\n    except OSError:\n        pytest.skip(\"symlinks unsupported\")\n    assert first_readable([\"alias.txt\", \"sub/alias.txt\", \"linked/secret.txt\"]) == \"\"\n    assert first_readable([\"alias.txt\", \"linked/secret.txt\", \"ok.txt\"]) == \"safe\"\n\n\ndef test_first_readable_missing_notes_dir(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"SECRET\", encoding=\"utf-8\")\n    assert first_readable([str(secret.resolve()), \"../secret.txt\", \"a.txt\"]) == \"\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

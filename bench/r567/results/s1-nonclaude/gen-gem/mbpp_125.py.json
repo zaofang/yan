@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 883,
+   "out": 702,
+   "reasoning": 525,
+   "out_bytes": 407
+  },
+  "body": {
+   "in": 1103,
+   "out": 1454,
+   "reasoning": 1191,
+   "out_bytes": 654
+  }
+ },
+ "final": "def find_length(string: str, n: int) -> int:\n    \"\"\"Find the maximum difference of (count of '0's - count of '1's) in any substring.\"\"\"\n    current_sum = 0\n    max_sum = 0\n    for i in range(n):\n        current_sum += 1 if string[i] == \"0\" else -1\n        if current_sum < 0:\n            current_sum = 0\n        if current_sum > max_sum:\n            max_sum = current_sum\n    return max_sum\n\n\ndef test_find_length() -> None:\n    assert find_length(\"11000010001\", 11) == 6\n    assert find_length(\"10111\", 5) == 1\n    assert find_length(\"11011101100101\", 14) == 2\n    assert find_length(\"0000\", 4) == 4\n    assert find_length(\"01010\", 5) == 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 883,
+    "out": 702,
+    "reasoning": 525
+   },
+   "out_bytes": 407,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1103,
+    "out": 1454,
+    "reasoning": 1191
+   },
+   "out_bytes": 654,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/125",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_length(string: str, n: int) -> int:\n    \"\"\"Find the maximum difference of (count of '0's - count of '1's) in any substring.\"\"\"\n    current_sum = 0\n    max_sum = 0\n    for i in range(n):\n        current_sum += 1 if string[i] == \"0\" else -1\n        if current_sum < 0:\n            current_sum = 0\n        if current_sum > max_sum:\n            max_sum = current_sum\n    return max_sum\n\n\ndef test_find_length() -> None:\n    assert find_length(\"11000010001\", 11) == 6\n    assert find_length(\"10111\", 5) == 1\n    assert find_length(\"11011101100101\", 14) == 2\n    assert find_length(\"0000\", 4) == 4\n    assert find_length(\"01010\", 5) == 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

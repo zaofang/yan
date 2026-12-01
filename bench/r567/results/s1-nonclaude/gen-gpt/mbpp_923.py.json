@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 753,
+   "out": 304,
+   "reasoning": 0,
+   "out_bytes": 773
+  },
+  "body": {
+   "in": 1100,
+   "out": 474,
+   "reasoning": 0,
+   "out_bytes": 1306
+  }
+ },
+ "final": "import pytest\n\n\ndef super_seq(x: str, y: str, m: int, n: int) -> int:\n    \"\"\"Return the length of a shortest common supersequence of x[:m] and y[:n].\n\n    The prefix lengths must satisfy 0 <= m <= len(x) and 0 <= n <= len(y).\n    \"\"\"\n    if not (0 <= m <= len(x) and 0 <= n <= len(y)):\n        raise ValueError(\"prefix lengths must be within the string bounds\")\n\n    if n > m:\n        x, y = y, x\n        m, n = n, m\n\n    row = list(range(n + 1))\n    for i in range(1, m + 1):\n        diagonal = row[0]\n        row[0] = i\n        for j in range(1, n + 1):\n            above = row[j]\n            if x[i - 1] == y[j - 1]:\n                row[j] = diagonal + 1\n            else:\n                row[j] = min(above, row[j - 1]) + 1\n            diagonal = above\n    return row[n]\n\n\n@pytest.mark.parametrize(\n    (\"x\", \"y\", \"m\", \"n\", \"expected\"),\n    [\n        (\"\", \"\", 0, 0, 0),\n        (\"\", \"abc\", 0, 3, 3),\n        (\"abc\", \"\", 3, 0, 3),\n        (\"same\", \"same\", 4, 4, 4),\n        (\"ab\", \"cd\", 2, 2, 4),\n        (\"abc\", \"ac\", 3, 2, 3),\n        (\"ab\", \"ba\", 2, 2, 3),\n        (\"aab\", \"abb\", 3, 3, 4),\n        (\"abcd\", \"cdab\", 2, 3, 4),\n        (\"abc\", \"xyz\", 0, 2, 2),\n    ],\n)\ndef test_super_seq(x: str, y: str, m: int, n: int, expected: int) -> None:\n    assert super_seq(x, y, m, n) == expected\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 753,
+    "out": 304,
+    "reasoning": 0
+   },
+   "out_bytes": 773,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1100,
+    "out": 474,
+    "reasoning": 0
+   },
+   "out_bytes": 1306,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/923",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef super_seq(x: str, y: str, m: int, n: int) -> int:\n    \"\"\"Return the length of a shortest common supersequence of x[:m] and y[:n].\n\n    The prefix lengths must satisfy 0 <= m <= len(x) and 0 <= n <= len(y).\n    \"\"\"\n    if not (0 <= m <= len(x) and 0 <= n <= len(y)):\n        raise ValueError(\"prefix lengths must be within the string bounds\")\n\n    if n > m:\n        x, y = y, x\n        m, n = n, m\n\n    row = list(range(n + 1))\n    for i in range(1, m + 1):\n        diagonal = row[0]\n        row[0] = i\n        for j in range(1, n + 1):\n            above = row[j]\n            if x[i - 1] == y[j - 1]:\n                row[j] = diagonal + 1\n            else:\n                row[j] = min(above, row[j - 1]) + 1\n            diagonal = above\n    return row[n]\n\n\n@pytest.mark.parametrize(\n    (\"x\", \"y\", \"m\", \"n\", \"expected\"),\n    [\n        (\"\", \"\", 0, 0, 0),\n        (\"\", \"abc\", 0, 3, 3),\n        (\"abc\", \"\", 3, 0, 3),\n        (\"same\", \"same\", 4, 4, 4),\n        (\"ab\", \"cd\", 2, 2, 4),\n        (\"abc\", \"ac\", 3, 2, 3),\n        (\"ab\", \"ba\", 2, 2, 3),\n        (\"aab\", \"abb\", 3, 3, 4),\n        (\"abcd\", \"cdab\", 2, 3, 4),\n        (\"abc\", \"xyz\", 0, 2, 2),\n    ],\n)\ndef test_super_seq(x: str, y: str, m: int, n: int, expected: int) -> None:\n    assert super_seq(x, y, m, n) == expected\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

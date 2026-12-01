@@ -1,0 +1,180 @@
+{
+ "final": "# Supply the required human confirmation token to apply_patch before retrying.\n# P006 is a patch authorization error, not a source error.\ndef test_distinct(data: list[int]) -> bool:\n    \"\"\"Return True if no integer appears more than once in data.\"\"\"\n    post out == (data.len() == {x for x in data}.len())\n    ex test_distinct([]) == True\n    ex test_distinct([1, 2, 3]) == True\n    ex test_distinct([1, 2, 1]) == False\n    seen: set[int] = set()\n    for x in data:\n        if x in seen:\n            return False\n        seen.add(x)\n    return True\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1835,
+    "out": 99,
+    "reasoning": 0
+   },
+   "out_bytes": 300
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P006 /tmp/tmpgszli8w7/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P006"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2005,
+    "out": 131,
+    "reasoning": 0
+   },
+   "out_bytes": 421
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P006 /tmp/tmpgszli8w7/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P006"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2198,
+    "out": 154,
+    "reasoning": 21
+   },
+   "out_bytes": 421
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P006 /tmp/tmpgszli8w7/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [
+      "P006"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2391,
+    "out": 180,
+    "reasoning": 30
+   },
+   "out_bytes": 503
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P006 /tmp/tmpgszli8w7/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token",
+   "round": 3,
+   "tools": [
+    {
+     "codes": [
+      "P006"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2601,
+    "out": 159,
+    "reasoning": 0
+   },
+   "out_bytes": 559
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "body_failed",
+ "task": "mbpp/46",
+ "tokens": {
+  "body": {
+   "in": 9195,
+   "out": 624,
+   "reasoning": 51,
+   "out_bytes": 1904
+  },
+  "spec": {
+   "in": 1835,
+   "out": 99,
+   "reasoning": 0,
+   "out_bytes": 300
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "P006"
+   ],
+   "report": "#1 P006 /tmp/tmpgszli8w7/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "P006"
+   ],
+   "report": "#1 P006 /tmp/tmpgszli8w7/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "codes": [
+    "P006"
+   ],
+   "report": "#1 P006 /tmp/tmpgszli8w7/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token"
+  },
+  {
+   "phase": "body",
+   "round": 3,
+   "codes": [
+    "P006"
+   ],
+   "report": "#1 P006 /tmp/tmpgszli8w7/work/task.yag:1:1 `test_distinct`: it changes a test function without a human confirmation token"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def test_distinct(data: list[int]) -> bool:\n    \"\"\"Return True if no integer appears more than once in data.\"\"\"\n    post out == (data.len() == {x for x in data}.len())\n    ex test_distinct([]) == True\n    ex test_distinct([1, 2, 3]) == True\n    ex test_distinct([1, 2, 1]) == False\n    seen: set[int] = set()\n    for x in data:\n        if x in seen:\n            return False\n        seen.add(x)\n    return True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 881,
+   "out": 185,
+   "reasoning": 0,
+   "out_bytes": 429
+  },
+  "body": {
+   "in": 1109,
+   "out": 623,
+   "reasoning": 406,
+   "out_bytes": 490
+  }
+ },
+ "final": "def multiply_elements(\n    test_tup: tuple[int, int, int, int, int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Multiply adjacent elements of a 5-element integer tuple.\"\"\"\n    a, b, c, d, e = test_tup\n    return (a * b, b * c, c * d, d * e)\n\n\ndef test_multiply_elements() -> None:\n    assert multiply_elements((1, 5, 7, 8, 10)) == (5, 35, 56, 80)\n    assert multiply_elements((2, 4, 5, 6, 7)) == (8, 20, 30, 42)\n    assert multiply_elements((0, -2, 3, -4, 5)) == (0, -6, -12, -20)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 881,
+    "out": 185,
+    "reasoning": 0
+   },
+   "out_bytes": 429,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1109,
+    "out": 623,
+    "reasoning": 406
+   },
+   "out_bytes": 490,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/726",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def multiply_elements(\n    test_tup: tuple[int, int, int, int, int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Multiply adjacent elements of a 5-element integer tuple.\"\"\"\n    a, b, c, d, e = test_tup\n    return (a * b, b * c, c * d, d * e)\n\n\ndef test_multiply_elements() -> None:\n    assert multiply_elements((1, 5, 7, 8, 10)) == (5, 35, 56, 80)\n    assert multiply_elements((2, 4, 5, 6, 7)) == (8, 20, 30, 42)\n    assert multiply_elements((0, -2, 3, -4, 5)) == (0, -6, -12, -20)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

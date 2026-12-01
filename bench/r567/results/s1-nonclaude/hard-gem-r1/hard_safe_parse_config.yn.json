@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1696,
+   "out": 671,
+   "reasoning": 563,
+   "out_bytes": 272
+  },
+  "body": {
+   "in": 1855,
+   "out": 1254,
+   "reasoning": 1066,
+   "out_bytes": 502
+  }
+ },
+ "final": "config_value(text: str, key: str) -> str =\n  post out.char_count() <= text.char_count()\n  ex config_value(\"host=localhost\\nport=8080\", \"port\") == \"8080\"\n  ex config_value(\"host=localhost\\nport=8080\", \"user\") == \"\"\n  ex config_value(\"\", \"key\") == \"\"\n  for line in text.split(\"\\n\")\n    let parts = line.split(\"=\")\n    if parts.len() >= 2\n      if parts[0] == key\n        var res = copy parts[1]\n        for i in range(2, parts.len())\n          res = \"\\(res)=\\(parts[i])\"\n        return res\n  \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1696,
+    "out": 671,
+    "reasoning": 563
+   },
+   "out_bytes": 272,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1855,
+    "out": 1254,
+    "reasoning": 1066
+   },
+   "out_bytes": 502,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_parse_config",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "config_value(text: str, key: str) -> str =\n  post out.char_count() <= text.char_count()\n  ex config_value(\"host=localhost\\nport=8080\", \"port\") == \"8080\"\n  ex config_value(\"host=localhost\\nport=8080\", \"user\") == \"\"\n  ex config_value(\"\", \"key\") == \"\"\n  for line in text.split(\"\\n\")\n    let parts = line.split(\"=\")\n    if parts.len() >= 2\n      if parts[0] == key\n        var res = copy parts[1]\n        for i in range(2, parts.len())\n          res = \"\\(res)=\\(parts[i])\"\n        return res\n  \"\"\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

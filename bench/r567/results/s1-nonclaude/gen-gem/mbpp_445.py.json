@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 947,
+   "out": 336,
+   "reasoning": 0,
+   "out_bytes": 822
+  },
+  "body": {
+   "in": 1326,
+   "out": 844,
+   "reasoning": 374,
+   "out_bytes": 1055
+  }
+ },
+ "final": "type PairQuad = tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]]\n\n\ndef index_multiplication(\n    test_tup1: PairQuad,\n    test_tup2: PairQuad,\n) -> PairQuad:\n    \"\"\"Perform element-wise multiplication of corresponding nested integer pairs in two 4-tuples.\"\"\"\n    (a1, b1), (a2, b2), (a3, b3), (a4, b4) = test_tup1\n    (c1, d1), (c2, d2), (c3, d3), (c4, d4) = test_tup2\n    return (\n        (a1 * c1, b1 * d1),\n        (a2 * c2, b2 * d2),\n        (a3 * c3, b3 * d3),\n        (a4 * c4, b4 * d4),\n    )\n\n\ndef test_index_multiplication_basic() -> None:\n    tup1 = ((1, 3), (4, 5), (2, 9), (1, 10))\n    tup2 = ((6, 7), (3, 9), (1, 1), (7, 3))\n    expected = ((6, 21), (12, 45), (2, 9), (7, 30))\n    assert index_multiplication(tup1, tup2) == expected\n\n\ndef test_index_multiplication_zeros_and_negatives() -> None:\n    tup1 = ((0, -2), (-3, 4), (5, -6), (-7, -8))\n    tup2 = ((10, 5), (-2, -1), (0, 3), (-1, 2))\n    expected = ((0, -10), (6, -4), (0, -18), (7, -16))\n    assert index_multiplication(tup1, tup2) == expected\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 947,
+    "out": 336,
+    "reasoning": 0
+   },
+   "out_bytes": 822,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1326,
+    "out": 844,
+    "reasoning": 374
+   },
+   "out_bytes": 1055,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/445",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "type PairQuad = tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]]\n\n\ndef index_multiplication(\n    test_tup1: PairQuad,\n    test_tup2: PairQuad,\n) -> PairQuad:\n    \"\"\"Perform element-wise multiplication of corresponding nested integer pairs in two 4-tuples.\"\"\"\n    (a1, b1), (a2, b2), (a3, b3), (a4, b4) = test_tup1\n    (c1, d1), (c2, d2), (c3, d3), (c4, d4) = test_tup2\n    return (\n        (a1 * c1, b1 * d1),\n        (a2 * c2, b2 * d2),\n        (a3 * c3, b3 * d3),\n        (a4 * c4, b4 * d4),\n    )\n\n\ndef test_index_multiplication_basic() -> None:\n    tup1 = ((1, 3), (4, 5), (2, 9), (1, 10))\n    tup2 = ((6, 7), (3, 9), (1, 1), (7, 3))\n    expected = ((6, 21), (12, 45), (2, 9), (7, 30))\n    assert index_multiplication(tup1, tup2) == expected\n\n\ndef test_index_multiplication_zeros_and_negatives() -> None:\n    tup1 = ((0, -2), (-3, 4), (5, -6), (-7, -8))\n    tup2 = ((10, 5), (-2, -1), (0, 3), (-1, 2))\n    expected = ((0, -10), (6, -4), (0, -18), (7, -16))\n    assert index_multiplication(tup1, tup2) == expected\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

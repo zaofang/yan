@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1868,
+   "out": 617,
+   "reasoning": 82,
+   "out_bytes": 1656
+  },
+  "body": {
+   "in": 1404,
+   "out": 282,
+   "reasoning": 0,
+   "out_bytes": 871
+  }
+ },
+ "final": "import pytest\n\n\nclass DivZero(Exception):\n    \"\"\"Raised when the divisor is zero; a is the numerator.\"\"\"\n\n    a: int\n\n    def __init__(self, a: int) -> None:\n        \"\"\"Store the numerator in self.a.\"\"\"\n        self.a = a\n\n\ndef safe_div(a: int, b: int) -> int:\n    \"\"\"Return a // b, or raise DivZero(a) if b is zero.\"\"\"\n    if b == 0:\n        raise DivZero(a)\n    return a // b\n\n\n@pytest.mark.parametrize(\n    (\"a\", \"b\", \"expected\"),\n    [\n        (8, 2, 4),\n        (7, 3, 2),\n        (-7, 3, -3),\n        (7, -3, -3),\n        (-7, -3, 2),\n        (0, 5, 0),\n    ],\n)\ndef test_safe_div(a: int, b: int, expected: int) -> None:\n    assert safe_div(a, b) == expected\n\n\n@pytest.mark.parametrize(\"a\", [7, -4, 0])\ndef test_safe_div_zero_carries_numerator(a: int) -> None:\n    with pytest.raises(DivZero) as exc:\n        safe_div(a, 0)\n    assert exc.value.a == a\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 768,
+    "out": 331,
+    "reasoning": 59
+   },
+   "out_bytes": 842,
+   "ok": false,
+   "report": "test_task.py:14: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1100,
+    "out": 286,
+    "reasoning": 23
+   },
+   "out_bytes": 814,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1404,
+    "out": 282,
+    "reasoning": 0
+   },
+   "out_bytes": 871,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_div",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "import pytest\n\n\nclass DivZero(Exception):\n    \"\"\"Raised when the divisor is zero; a is the numerator.\"\"\"\n\n    a: int\n\n    def __init__(self, a: int) -> None:\n        \"\"\"Store the numerator in self.a.\"\"\"\n        self.a = a\n\n\ndef safe_div(a: int, b: int) -> int:\n    \"\"\"Return a // b, or raise DivZero(a) if b is zero.\"\"\"\n    if b == 0:\n        raise DivZero(a)\n    return a // b\n\n\n@pytest.mark.parametrize(\n    (\"a\", \"b\", \"expected\"),\n    [\n        (8, 2, 4),\n        (7, 3, 2),\n        (-7, 3, -3),\n        (7, -3, -3),\n        (-7, -3, 2),\n        (0, 5, 0),\n    ],\n)\ndef test_safe_div(a: int, b: int, expected: int) -> None:\n    assert safe_div(a, b) == expected\n\n\n@pytest.mark.parametrize(\"a\", [7, -4, 0])\ndef test_safe_div_zero_carries_numerator(a: int) -> None:\n    with pytest.raises(DivZero) as exc:\n        safe_div(a, 0)\n    assert exc.value.a == a\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2026,
+   "out": 3705,
+   "reasoning": 3297,
+   "out_bytes": 1068
+  },
+  "body": {
+   "in": 2479,
+   "out": 764,
+   "reasoning": 328,
+   "out_bytes": 1162
+  }
+ },
+ "final": "INT64_MIN: int = -(2**63)\nINT64_MAX: int = 2**63 - 1\n\n\ndef checked_add(a: int, b: int) -> int | None:\n    \"\"\"Add two signed 64-bit integers, or None if the sum does not fit.\"\"\"\n    total = a + b\n    if total < INT64_MIN or total > INT64_MAX:\n        return None\n    return total\n\n\ndef test_checked_add_fits() -> None:\n    assert checked_add(1, 2) == 3\n    assert checked_add(-5, -7) == -12\n    assert checked_add(0, 0) == 0\n    assert checked_add(-1, 1) == 0\n    assert checked_add(INT64_MAX, 0) == INT64_MAX\n    assert checked_add(0, INT64_MIN) == INT64_MIN\n    assert checked_add(INT64_MAX, -1) == INT64_MAX - 1\n    assert checked_add(INT64_MIN, 1) == INT64_MIN + 1\n    assert checked_add(INT64_MAX, INT64_MIN) == -1\n    assert checked_add(2**62, 2**62 - 1) == INT64_MAX\n\n\ndef test_checked_add_overflow() -> None:\n    assert checked_add(INT64_MAX, 1) is None\n    assert checked_add(1, INT64_MAX) is None\n    assert checked_add(INT64_MIN, -1) is None\n    assert checked_add(-1, INT64_MIN) is None\n    assert checked_add(INT64_MAX, INT64_MAX) is None\n    assert checked_add(INT64_MIN, INT64_MIN) is None\n    assert checked_add(2**62, 2**62) is None\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2026,
+    "out": 3705,
+    "reasoning": 3297
+   },
+   "out_bytes": 1068,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2479,
+    "out": 764,
+    "reasoning": 328
+   },
+   "out_bytes": 1162,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/checked_add",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": "INT64_MIN: int = -(2**63)\nINT64_MAX: int = 2**63 - 1\n\n\ndef checked_add(a: int, b: int) -> int | None:\n    \"\"\"Add two signed 64-bit integers, or None if the sum does not fit.\"\"\"\n    total = a + b\n    if total < INT64_MIN or total > INT64_MAX:\n        return None\n    return total\n\n\ndef test_checked_add_fits() -> None:\n    assert checked_add(1, 2) == 3\n    assert checked_add(-5, -7) == -12\n    assert checked_add(0, 0) == 0\n    assert checked_add(-1, 1) == 0\n    assert checked_add(INT64_MAX, 0) == INT64_MAX\n    assert checked_add(0, INT64_MIN) == INT64_MIN\n    assert checked_add(INT64_MAX, -1) == INT64_MAX - 1\n    assert checked_add(INT64_MIN, 1) == INT64_MIN + 1\n    assert checked_add(INT64_MAX, INT64_MIN) == -1\n    assert checked_add(2**62, 2**62 - 1) == INT64_MAX\n\n\ndef test_checked_add_overflow() -> None:\n    assert checked_add(INT64_MAX, 1) is None\n    assert checked_add(1, INT64_MAX) is None\n    assert checked_add(INT64_MIN, -1) is None\n    assert checked_add(-1, INT64_MIN) is None\n    assert checked_add(INT64_MAX, INT64_MAX) is None\n    assert checked_add(INT64_MIN, INT64_MIN) is None\n    assert checked_add(2**62, 2**62) is None\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

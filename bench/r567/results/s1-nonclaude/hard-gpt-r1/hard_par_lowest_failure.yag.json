@@ -1,0 +1,95 @@
+{
+ "final": "class Bad:\n    n: int\n\ndef check(x: int) -> int fail Bad:\n    \"\"\"Return x if it is even; otherwise fail with Bad(n=x).\"\"\"\n    post out == x\n    ex check(4) == 4\n    ex check(3) == Err(Bad(n=3))\n    if x % 2 == 1:\n        fail Bad(n=x)\n    return x\n\ndef all_even(xs: list[int]) -> list[int] fail Bad:\n    \"\"\"Check every element in parallel. Return values in input order, or propagate the failure at the lowest odd-valued index's element.\"\"\"\n    post out == xs\n    ex all_even([4, 0, 2]) == [4, 0, 2]\n    ex all_even([4, 2, 9, 3]) == Err(Bad(n=9))\n    return par [check(x)? for x in xs]\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1897,
+    "out": 173,
+    "reasoning": 0
+   },
+   "out_bytes": 518
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2141,
+    "out": 201,
+    "reasoning": 0
+   },
+   "out_bytes": 595
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/par_lowest_failure",
+ "tokens": {
+  "body": {
+   "in": 2141,
+   "out": 201,
+   "reasoning": 0,
+   "out_bytes": 595
+  },
+  "spec": {
+   "in": 1897,
+   "out": 173,
+   "reasoning": 0,
+   "out_bytes": 518
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "class Bad:\n    n: int\n\ndef check(x: int) -> int fail Bad:\n    \"\"\"Return x if it is even; otherwise fail with Bad(n=x).\"\"\"\n    post out == x\n    ex check(4) == 4\n    ex check(3) == fail Bad(n=3)\n    if x % 2 == 1:\n        fail Bad(n=x)\n    return x\n\ndef all_even(xs: list[int]) -> list[int] fail Bad:\n    \"\"\"Check every element in parallel. Return values in input order, or propagate the failure at the lowest odd-valued index's element.\"\"\"\n    post out == xs\n    ex all_even([4, 0, 2]) == [4, 0, 2]\n    ex all_even([4, 2, 9, 3]) == fail Bad(n=9)\n    return par [check(x)? for x in xs]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

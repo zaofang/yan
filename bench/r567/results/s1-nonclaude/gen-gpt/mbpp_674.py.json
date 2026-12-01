@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1730,
+   "out": 439,
+   "reasoning": 40,
+   "out_bytes": 1804
+  },
+  "body": {
+   "in": 1233,
+   "out": 207,
+   "reasoning": 0,
+   "out_bytes": 959
+  }
+ },
+ "final": "from collections import Counter\n\n\ndef remove_duplicate(string: str) -> str:\n    \"\"\"Return distinct whitespace-separated words in order of first appearance.\n\n    Comparison is case-sensitive. Join the retained words with single spaces.\n    \"\"\"\n    return \" \".join(Counter(string.split()))\n\n\ndef test_remove_duplicate_preserves_first_appearance() -> None:\n    assert remove_duplicate(\"pear apple pear plum apple\") == \"pear apple plum\"\n\n\ndef test_remove_duplicate_keeps_distinct_words() -> None:\n    assert remove_duplicate(\"red green blue\") == \"red green blue\"\n\n\ndef test_remove_duplicate_is_case_sensitive() -> None:\n    assert remove_duplicate(\"Word word Word\") == \"Word word\"\n\n\ndef test_remove_duplicate_normalizes_whitespace() -> None:\n    assert remove_duplicate(\"  one\\ttwo\\none  three \") == \"one two three\"\n\n\ndef test_remove_duplicate_without_words() -> None:\n    assert remove_duplicate(\"\") == \"\"\n    assert remove_duplicate(\" \\t\\n\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 733,
+    "out": 234,
+    "reasoning": 30
+   },
+   "out_bytes": 916,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 997,
+    "out": 205,
+    "reasoning": 10
+   },
+   "out_bytes": 888,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1233,
+    "out": 207,
+    "reasoning": 0
+   },
+   "out_bytes": 959,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/674",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "from collections import Counter\n\n\ndef remove_duplicate(string: str) -> str:\n    \"\"\"Return distinct whitespace-separated words in order of first appearance.\n\n    Comparison is case-sensitive. Join the retained words with single spaces.\n    \"\"\"\n    return \" \".join(Counter(string.split()))\n\n\ndef test_remove_duplicate_preserves_first_appearance() -> None:\n    assert remove_duplicate(\"pear apple pear plum apple\") == \"pear apple plum\"\n\n\ndef test_remove_duplicate_keeps_distinct_words() -> None:\n    assert remove_duplicate(\"red green blue\") == \"red green blue\"\n\n\ndef test_remove_duplicate_is_case_sensitive() -> None:\n    assert remove_duplicate(\"Word word Word\") == \"Word word\"\n\n\ndef test_remove_duplicate_normalizes_whitespace() -> None:\n    assert remove_duplicate(\"  one\\ttwo\\none  three \") == \"one two three\"\n\n\ndef test_remove_duplicate_without_words() -> None:\n    assert remove_duplicate(\"\") == \"\"\n    assert remove_duplicate(\" \\t\\n\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,162 @@
+{
+ "final": "def tuple_values(t: tuple[int, int, int, int]) -> list[int]:\n    \"\"\"List the four tuple entries in their original order.\"\"\"\n    post out == [t[0], t[1], t[2], t[3]]\n    ex tuple_values((3, 1, 3, 2)) == [3, 1, 3, 2]\n    return [t[0], t[1], t[2], t[3]]\n\ndef only_in(source: list[int], other: list[int]) -> set[int]:\n    \"\"\"Return the distinct values in source that are absent from other.\"\"\"\n    post out == set([x for x in source if x not in other])\n    ex only_in(source=[3, 1, 3, 2], other=[1, 4]) == set([2, 3])\n    return set([x for x in source if x not in other])\n\ndef find_dissimilar(\n    test_tup1: tuple[int, int, int, int],\n    test_tup2: tuple[int, int, int, int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Return the four distinct values present in exactly one input tuple, in ascending order.\"\"\"\n    pre only_in(\n        source=tuple_values(test_tup1),\n        other=tuple_values(test_tup2),\n    ).len() + only_in(source=tuple_values(test_tup2), other=tuple_values(test_tup1)).len() == 4\n    post all(\n        [\n            (\n                x in tuple_values(test_tup1)\n            ) != (x in tuple_values(test_tup2)) for x in tuple_values(out)\n        ],\n    )\n    post out[0] < out[1] and out[1] < out[2] and out[2] < out[3]\n    ex find_dissimilar(test_tup1=(4, 1, 3, 2), test_tup2=(6, 3, 5, 4)) == (1, 2, 5, 6)\n    left = tuple_values(test_tup1)\n    right = tuple_values(test_tup2)\n    values = [x for x in only_in(source=left, other=right)]\n    for x in only_in(source=right, other=left):\n        values.append(x)\n    values.sort()\n    return (values[0], values[1], values[2], values[3])\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E201 /tmp/tmpaxujf307/work/task.yag:3:10 find_dissimilar: `pre (set(test_tup1) ^ set(test_tup2))` `^` between `set[T]` and `set[T]` | note: a sized integer (`uint8`, `int32`, ...) never mixes with `int` or another width in arithmetic, bit operators or comparison: widen it with `int(x)` first, and narrow the result with `checked_as[uint8](r)`, `wrap_as[uint8](r)` or `sat_as[uint8](r)`\n#2 E201 /tmp/tmpaxujf307/work/task.yag:3:14 find_dissimilar: `pre (set(test_tup1) ^ set(test_tup2))` expected `iter[T]`, found `tuple[int, int, int, int]` | note: a sized integer (`uint8`, `int32`, ...) never mixes with `int` or another width in arithmetic, bit operators or comparison: widen it with `int(x)` first, and narrow the result with `checked_as[uint8](r)`, `wrap_as[uint8](r)` or `sat_as[uint8](r)`\n#3 E201 /tmp/tmpaxujf307/work/task.yag:3:31 find_dissimilar: `pre (set(test_tup1) ^ set(test_tup2)).len() == 4` expected `iter[T]`, found `tuple[int, int, int, int]` | note: a sized integer (`uint8`, `int32`, ...) never mixes with `int` or another width in arithmetic, bit operators or comparison: widen it with `int(x)` first, and narrow the result with `checked_as[uint8](r)`, `wrap_as[uint8](r)` or `sat_as[uint8](r)`\n#4 E221 /tmp/tmpaxujf307/work/task.yag:3:31 find_dissimilar: `pre (set(test_tup1) ^ set(test_tup2)).len() == 4` `T` does not implement `Hash`\n#5 E201 /tmp/tmpaxujf307/work/task.yag:4:14 find_dissimilar: `(out)` expected `iter[T]`, found `tuple[int, int, int, int]` | note: a sized integer (`uint8`, `int32`, ...) never mixes with `int` or another width in arithmetic, bit operators or comparison: widen it with `int(x)` first, and narrow the result with `checked_as[uint8](r)`, `wrap_as[uint8](r)` or `sat_as[uint8](r)`\n#6 E201 /tmp/tmpaxujf307/work/task.yag:4:23 find_dissimilar: `= (set(test_tup1) ^ set(test_tup2))` `^` between `set[T]` and `set[T]` | note: a sized integer (`uint8`, `int32`, ...) never mixes with `int` or another width in arithmetic, bit operators or comparison: widen it with `int(x)` first, and narrow the result with `checked_as[uint8](r)`, `wrap_as[uint8](r)` or `sat_as[uint8](r)`\n#7 E201 /tmp/tmpaxujf307/work/task.yag:4:27 find_dissimilar: `= (set(test_tup1) ^ set(test_tup2))` expected `iter[T]`, found `tuple[int, int, int, int]` | note: a sized integer (`uint8`, `int32`, ...) never mixes with `int` or another width in arithmetic, bit operators or comparison: widen it with `int(x)` first, and narrow the result with `checked_as[uint8](r)`, `wrap_as[uint8](r)` or `sat_as[uint8](r)`\n#8 E221 /tmp/tmpaxujf307/work/task.yag:4:27 find_dissimilar: `= (set(test_tup1) ^ set(test_tup2))` `T` does not implement `Hash`\n#9 E201 /tmp/tmpaxujf307/work/task.yag:4:44 find_dissimilar: `= (set(test_tup1) ^ set(test_tup2))` expected `iter[T]`, found `tuple[int, int, int, int]` | note: a sized integer (`uint8`, `int32`, ...) never mixes with `int` or another width in arithmetic, bit operators or comparison: widen it with `int(x)` first, and narrow the result with `checked_as[uint8](r)`, `wrap_as[uint8](r)` or `sat_as[uint8](r)`\n#10 E221 /tmp/tmpaxujf307/work/task.yag:4:44 find_dissimilar: `= (set(test_tup1) ^ set(test_tup2))` `T` does not implement `Hash`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E201",
+      "E201",
+      "E201",
+      "E221",
+      "E201",
+      "E201",
+      "E201",
+      "E221",
+      "E201",
+      "E221"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1863,
+    "out": 253,
+    "reasoning": 55
+   },
+   "out_bytes": 502
+  },
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E017 /tmp/tmpaxujf307/work/task.yag:10:8 only_in: `assert only_in(source=[3, 1, 3, 2], other=[1, 4]) == {2, 3}` set literals: not supported by this toolchain yet | in `ex` of `only_in`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "E017"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3162,
+    "out": 508,
+    "reasoning": 108
+   },
+   "out_bytes": 1155
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3658,
+    "out": 400,
+    "reasoning": 0
+   },
+   "out_bytes": 1165
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 4129,
+    "out": 508,
+    "reasoning": 0
+   },
+   "out_bytes": 1509
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/579",
+ "tokens": {
+  "body": {
+   "in": 4129,
+   "out": 508,
+   "reasoning": 0,
+   "out_bytes": 1509
+  },
+  "spec": {
+   "in": 8683,
+   "out": 1161,
+   "reasoning": 163,
+   "out_bytes": 2822
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E201",
+    "E221"
+   ],
+   "report": "#1 E201 /tmp/tmpaxujf307/work/task.yag:3:10 find_dissimilar: `pre (set(test_tup1) ^ set(test_tup2))` `^` between `set[T]` and `set[T]` | note: a sized integer (`uint8`, `int32`, ...) never mixes with `int` or another width in arithmetic, bit operators or comparison: widen it with `int(x)` first, and narrow the result with `checked_as[uint8](r)`, `wrap_as[uint8](r)` or `sat_as[uint8](r)`\n#2 E201 /t"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "codes": [
+    "E017"
+   ],
+   "report": "#1 E017 /tmp/tmpaxujf307/work/task.yag:10:8 only_in: `assert only_in(source=[3, 1, 3, 2], other=[1, 4]) == {2, 3}` set literals: not supported by this toolchain yet | in `ex` of `only_in`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def tuple_values(t: tuple[int, int, int, int]) -> list[int]:\n    \"\"\"List the four tuple entries in their original order.\"\"\"\n    post out == [t[0], t[1], t[2], t[3]]\n    ex tuple_values((3, 1, 3, 2)) == [3, 1, 3, 2]\n    return [t[0], t[1], t[2], t[3]]\n\ndef only_in(source: list[int], other: list[int]) -> set[int]:\n    \"\"\"Return the distinct values in source that are absent from other.\"\"\"\n    post out == set([x for x in source if x not in other])\n    ex only_in(source=[3, 1, 3, 2], other=[1, 4]) == set([2, 3])\n    return set([x for x in source if x not in other])\n\ndef find_dissimilar(test_tup1: tuple[int, int, int, int], test_tup2: tuple[int, int, int, int]) -> tuple[int, int, int, int]:\n    \"\"\"Return the four distinct values present in exactly one input tuple, in ascending order.\"\"\"\n    pre only_in(source=tuple_values(test_tup1), other=tuple_values(test_tup2)).len() + only_in(source=tuple_values(test_tup2), other=tuple_values(test_tup1)).len() == 4\n    post all([(x in tuple_values(test_tup1)) != (x in tuple_values(test_tup2)) for x in tuple_values(out)])\n    post out[0] < out[1] and out[1] < out[2] and out[2] < out[3]\n    ex find_dissimilar(test_tup1=(4, 1, 3, 2), test_tup2=(6, 3, 5, 4)) == (1, 2, 5, 6)\n    left = tuple_values(test_tup1)\n    right = tuple_values(test_tup2)\n    values = [x for x in only_in(source=left, other=right)]\n    for x in only_in(source=right, other=left):\n        values.append(x)\n    values.sort()\n    return (values[0], values[1], values[2], values[3])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

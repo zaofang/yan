@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 868,
+   "out": 525,
+   "reasoning": 260,
+   "out_bytes": 733
+  },
+  "body": {
+   "in": 1176,
+   "out": 688,
+   "reasoning": 414,
+   "out_bytes": 765
+  }
+ },
+ "final": "from collections import Counter\n\n\ndef sort_counter(dict1: dict[str, int]) -> list[tuple[str, int]]:\n    \"\"\"Sort dictionary items by value in descending order.\"\"\"\n    return Counter(dict1).most_common()\n\n\ndef test_sort_counter() -> None:\n    assert sort_counter({\"Math\": 81, \"Physics\": 83, \"Chemistry\": 87}) == [\n        (\"Chemistry\", 87),\n        (\"Physics\", 83),\n        (\"Math\", 81),\n    ]\n    assert sort_counter({\"Math\": 400, \"Physics\": 300, \"Chemistry\": 250}) == [\n        (\"Math\", 400),\n        (\"Physics\", 300),\n        (\"Chemistry\", 250),\n    ]\n    assert sort_counter({\"Math\": 900, \"Physics\": 1000, \"Chemistry\": 1250}) == [\n        (\"Chemistry\", 1250),\n        (\"Physics\", 1000),\n        (\"Math\", 900),\n    ]\n    assert sort_counter({}) == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 868,
+    "out": 525,
+    "reasoning": 260
+   },
+   "out_bytes": 733,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1176,
+    "out": 688,
+    "reasoning": 414
+   },
+   "out_bytes": 765,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/475",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "from collections import Counter\n\n\ndef sort_counter(dict1: dict[str, int]) -> list[tuple[str, int]]:\n    \"\"\"Sort dictionary items by value in descending order.\"\"\"\n    return Counter(dict1).most_common()\n\n\ndef test_sort_counter() -> None:\n    assert sort_counter({\"Math\": 81, \"Physics\": 83, \"Chemistry\": 87}) == [\n        (\"Chemistry\", 87),\n        (\"Physics\", 83),\n        (\"Math\", 81),\n    ]\n    assert sort_counter({\"Math\": 400, \"Physics\": 300, \"Chemistry\": 250}) == [\n        (\"Math\", 400),\n        (\"Physics\", 300),\n        (\"Chemistry\", 250),\n    ]\n    assert sort_counter({\"Math\": 900, \"Physics\": 1000, \"Chemistry\": 1250}) == [\n        (\"Chemistry\", 1250),\n        (\"Physics\", 1000),\n        (\"Math\", 900),\n    ]\n    assert sort_counter({}) == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

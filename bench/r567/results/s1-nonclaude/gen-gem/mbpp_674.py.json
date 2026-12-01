@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 862,
+   "out": 366,
+   "reasoning": 222,
+   "out_bytes": 578
+  },
+  "body": {
+   "in": 1049,
+   "out": 1019,
+   "reasoning": 837,
+   "out_bytes": 703
+  }
+ },
+ "final": "from collections import OrderedDict\n\n\ndef remove_duplicate(string: str) -> str:\n    \"\"\"Remove duplicate words from a string while preserving their original order.\"\"\"\n    seen: OrderedDict[str, None] = OrderedDict()\n    for word in string.split():\n        seen[word] = None\n    return \" \".join(seen)\n\n\ndef test_remove_duplicate() -> None:\n    assert (\n        remove_duplicate(\"Python Exercises Practice Solution Exercises\")\n        == \"Python Exercises Practice Solution\"\n    )\n    assert remove_duplicate(\"a b a c b\") == \"a b c\"\n    assert remove_duplicate(\"single\") == \"single\"\n    assert remove_duplicate(\"\") == \"\"\n    assert remove_duplicate(\"Hello hello HELLO\") == \"Hello hello HELLO\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 862,
+    "out": 366,
+    "reasoning": 222
+   },
+   "out_bytes": 578,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1049,
+    "out": 1019,
+    "reasoning": 837
+   },
+   "out_bytes": 703,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/674",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "from collections import OrderedDict\n\n\ndef remove_duplicate(string: str) -> str:\n    \"\"\"Remove duplicate words from a string while preserving their original order.\"\"\"\n    seen: OrderedDict[str, None] = OrderedDict()\n    for word in string.split():\n        seen[word] = None\n    return \" \".join(seen)\n\n\ndef test_remove_duplicate() -> None:\n    assert (\n        remove_duplicate(\"Python Exercises Practice Solution Exercises\")\n        == \"Python Exercises Practice Solution\"\n    )\n    assert remove_duplicate(\"a b a c b\") == \"a b c\"\n    assert remove_duplicate(\"single\") == \"single\"\n    assert remove_duplicate(\"\") == \"\"\n    assert remove_duplicate(\"Hello hello HELLO\") == \"Hello hello HELLO\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

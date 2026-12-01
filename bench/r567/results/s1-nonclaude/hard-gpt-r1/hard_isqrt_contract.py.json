@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1795,
+   "out": 451,
+   "reasoning": 20,
+   "out_bytes": 1426
+  },
+  "body": {
+   "in": 1291,
+   "out": 312,
+   "reasoning": 0,
+   "out_bytes": 971
+  }
+ },
+ "final": "import pytest\n\n\ndef isqrt(n: int) -> int:\n    \"\"\"Return the largest integer r whose square does not exceed n.\n\n    Precondition:  assert n >= 0\n    Postcondition: assert 0 <= r and r * r <= n < (r + 1) * (r + 1)\n    \"\"\"\n    assert n >= 0\n    r = 0\n    upper = 1 << ((n.bit_length() + 1) // 2)\n    while upper - r > 1:\n        mid = (r + upper) // 2\n        if mid * mid <= n:\n            r = mid\n        else:\n            upper = mid\n    assert 0 <= r and r * r <= n < (r + 1) * (r + 1)\n    return r\n\n\n@pytest.mark.parametrize(\"r\", [1, 2, 9, 10**50 + 1])\ndef test_isqrt_square_boundary(r: int) -> None:\n    \"\"\"The result increases at r squared, not before or just after it.\"\"\"\n    square = r * r\n    assert isqrt(square - 1) == r - 1\n    assert isqrt(square) == r\n    assert isqrt(square + 1) == r\n\n\ndef test_isqrt_rejects_negative() -> None:\n    \"\"\"A negative argument violates the precondition.\"\"\"\n    with pytest.raises(AssertionError):\n        isqrt(-1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 757,
+    "out": 241,
+    "reasoning": 20
+   },
+   "out_bytes": 727,
+   "ok": false,
+   "report": "test_task.py:4: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1038,
+    "out": 210,
+    "reasoning": 0
+   },
+   "out_bytes": 699,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1291,
+    "out": 312,
+    "reasoning": 0
+   },
+   "out_bytes": 971,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "import pytest\n\n\ndef isqrt(n: int) -> int:\n    \"\"\"Return the largest integer r whose square does not exceed n.\n\n    Precondition:  assert n >= 0\n    Postcondition: assert 0 <= r and r * r <= n < (r + 1) * (r + 1)\n    \"\"\"\n    assert n >= 0\n    r = 0\n    upper = 1 << ((n.bit_length() + 1) // 2)\n    while upper - r > 1:\n        mid = (r + upper) // 2\n        if mid * mid <= n:\n            r = mid\n        else:\n            upper = mid\n    assert 0 <= r and r * r <= n < (r + 1) * (r + 1)\n    return r\n\n\n@pytest.mark.parametrize(\"r\", [1, 2, 9, 10**50 + 1])\ndef test_isqrt_square_boundary(r: int) -> None:\n    \"\"\"The result increases at r squared, not before or just after it.\"\"\"\n    square = r * r\n    assert isqrt(square - 1) == r - 1\n    assert isqrt(square) == r\n    assert isqrt(square + 1) == r\n\n\ndef test_isqrt_rejects_negative() -> None:\n    \"\"\"A negative argument violates the precondition.\"\"\"\n    with pytest.raises(AssertionError):\n        isqrt(-1)\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

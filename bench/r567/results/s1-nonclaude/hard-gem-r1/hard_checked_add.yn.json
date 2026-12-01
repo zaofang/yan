@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1678,
+   "out": 1881,
+   "reasoning": 1669,
+   "out_bytes": 405
+  },
+  "body": {
+   "in": 1941,
+   "out": 1656,
+   "reasoning": 1161,
+   "out_bytes": 973
+  }
+ },
+ "final": "checked_add(a: int, b: int) -> int? =\n  post (out == None and (bigint(a) + bigint(b) > bigint(9223372036854775807) or bigint(a) + bigint(b) < bigint(-9223372036854775807) - bigint(1))) or (out != None and bigint(out else 0) == bigint(a) + bigint(b))\n  ex checked_add(2, 3) == 5\n  ex checked_add(9223372036854775807, 1) == None\n  ex checked_add(-9223372036854775807 - 1, -1) == None\n  let max_int = 9223372036854775807\n  let min_int = -9223372036854775807 - 1\n  if b > 0 and a > max_int - b\n    return None\n  if b < 0 and a < min_int - b\n    return None\n  a + b\n\ntest_checked_add() =\n  let max_int = 9223372036854775807\n  let min_int = -9223372036854775807 - 1\n  assert checked_add(0, 0) == 0\n  assert checked_add(max_int, 0) == max_int\n  assert checked_add(min_int, 0) == min_int\n  assert checked_add(max_int, min_int) == -1\n  assert checked_add(min_int, max_int) == -1\n  assert checked_add(max_int, max_int) == None\n  assert checked_add(min_int, min_int) == None\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1678,
+    "out": 1881,
+    "reasoning": 1669
+   },
+   "out_bytes": 405,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1941,
+    "out": 1656,
+    "reasoning": 1161
+   },
+   "out_bytes": 973,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/checked_add",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": "checked_add(a: int, b: int) -> int? =\n  post (out == None and (bigint(a) + bigint(b) > bigint(9223372036854775807) or bigint(a) + bigint(b) < bigint(-9223372036854775807) - bigint(1))) or (out != None and bigint(out else 0) == bigint(a) + bigint(b))\n  ex checked_add(2, 3) == 5\n  ex checked_add(9223372036854775807, 1) == None\n  ex checked_add(-9223372036854775807 - 1, -1) == None\n  let max_int = 9223372036854775807\n  let min_int = -9223372036854775807 - 1\n  if b > 0 and a > max_int - b\n    return None\n  if b < 0 and a < min_int - b\n    return None\n  a + b\n\ntest_checked_add() =\n  let max_int = 9223372036854775807\n  let min_int = -9223372036854775807 - 1\n  assert checked_add(0, 0) == 0\n  assert checked_add(max_int, 0) == max_int\n  assert checked_add(min_int, 0) == min_int\n  assert checked_add(max_int, min_int) == -1\n  assert checked_add(min_int, max_int) == -1\n  assert checked_add(max_int, max_int) == None\n  assert checked_add(min_int, min_int) == None\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

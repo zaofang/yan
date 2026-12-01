@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1968,
+   "out": 754,
+   "reasoning": 27,
+   "out_bytes": 1938
+  },
+  "body": {
+   "in": 1598,
+   "out": 474,
+   "reasoning": 0,
+   "out_bytes": 1304
+  }
+ },
+ "final": "def min_cost(cost: list[list[int]], m: int, n: int) -> int:\n    \"\"\"Return the minimum sum of cell costs from (0, 0) to (m, n), inclusive.\n\n    Each move goes one cell right, down, or diagonally down-right.\n    The matrix must be rectangular and (m, n) must be a valid cell.\n    \"\"\"\n    best = cost[0][: n + 1]\n    for j in range(1, n + 1):\n        best[j] += best[j - 1]\n\n    for i in range(1, m + 1):\n        diagonal = best[0]\n        best[0] += cost[i][0]\n        for j in range(1, n + 1):\n            above = best[j]\n            best[j] = cost[i][j] + min(above, best[j - 1], diagonal)\n            diagonal = above\n\n    return best[n]\n\n\ndef test_min_cost_at_origin() -> None:\n    assert min_cost([[7]], 0, 0) == 7\n\n\ndef test_min_cost_along_row() -> None:\n    assert min_cost([[2, 5, 3, 9]], 0, 2) == 10\n\n\ndef test_min_cost_along_column() -> None:\n    assert min_cost([[4], [1], [6]], 2, 0) == 11\n\n\ndef test_min_cost_with_diagonal_move() -> None:\n    cost = [[1, 2, 3], [4, 8, 2], [1, 5, 3]]\n    assert min_cost(cost, 2, 2) == 8\n\n\ndef test_min_cost_to_interior_cell() -> None:\n    cost = [[1, 9, 1, 8], [8, 2, 3, 7], [6, 5, 4, 1]]\n    assert min_cost(cost, 1, 2) == 6\n\n\ndef test_min_cost_can_prefer_more_steps() -> None:\n    cost = [[2, -5], [9, 1]]\n    assert min_cost(cost, 1, 1) == -2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 770,
+    "out": 387,
+    "reasoning": 19
+   },
+   "out_bytes": 983,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1198,
+    "out": 367,
+    "reasoning": 8
+   },
+   "out_bytes": 955,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1598,
+    "out": 474,
+    "reasoning": 0
+   },
+   "out_bytes": 1304,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/1",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_cost(cost: list[list[int]], m: int, n: int) -> int:\n    \"\"\"Return the minimum sum of cell costs from (0, 0) to (m, n), inclusive.\n\n    Each move goes one cell right, down, or diagonally down-right.\n    The matrix must be rectangular and (m, n) must be a valid cell.\n    \"\"\"\n    best = cost[0][: n + 1]\n    for j in range(1, n + 1):\n        best[j] += best[j - 1]\n\n    for i in range(1, m + 1):\n        diagonal = best[0]\n        best[0] += cost[i][0]\n        for j in range(1, n + 1):\n            above = best[j]\n            best[j] = cost[i][j] + min(above, best[j - 1], diagonal)\n            diagonal = above\n\n    return best[n]\n\n\ndef test_min_cost_at_origin() -> None:\n    assert min_cost([[7]], 0, 0) == 7\n\n\ndef test_min_cost_along_row() -> None:\n    assert min_cost([[2, 5, 3, 9]], 0, 2) == 10\n\n\ndef test_min_cost_along_column() -> None:\n    assert min_cost([[4], [1], [6]], 2, 0) == 11\n\n\ndef test_min_cost_with_diagonal_move() -> None:\n    cost = [[1, 2, 3], [4, 8, 2], [1, 5, 3]]\n    assert min_cost(cost, 2, 2) == 8\n\n\ndef test_min_cost_to_interior_cell() -> None:\n    cost = [[1, 9, 1, 8], [8, 2, 3, 7], [6, 5, 4, 1]]\n    assert min_cost(cost, 1, 2) == 6\n\n\ndef test_min_cost_can_prefer_more_steps() -> None:\n    cost = [[2, -5], [9, 1]]\n    assert min_cost(cost, 1, 1) == -2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

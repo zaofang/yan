@@ -1,0 +1,95 @@
+{
+ "final": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Pairwise element-wise sums for all combinations of two tuples in test_list.\"\"\"\n    post out.len() == test_list.len() * (test_list.len() - 1) // 2\n    ex find_combinations(\n        [(2, 4), (6, 7), (5, 1), (6, 10)],\n    ) == [(8, 11), (7, 5), (8, 14), (11, 8), (12, 17), (11, 11)]\n    ex find_combinations([(3, 5), (7, 8)]) == [(10, 13)]\n    ex find_combinations([]) == []\n    n = test_list.len()\n    out: list[tuple[int, int]] = []\n    i = 0\n    while i < n:\n        a0, a1 = test_list[i]\n        j = i + 1\n        while j < n:\n            b0, b1 = test_list[j]\n            out.append((a0 + b0, a1 + b1))\n            j += 1\n        i += 1\n    return out\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2037,
+    "out": 524,
+    "reasoning": 325
+   },
+   "out_bytes": 464
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2307,
+    "out": 1154,
+    "reasoning": 844
+   },
+   "out_bytes": 738
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/780",
+ "tokens": {
+  "body": {
+   "in": 2307,
+   "out": 1154,
+   "reasoning": 844,
+   "out_bytes": 738
+  },
+  "spec": {
+   "in": 2037,
+   "out": 524,
+   "reasoning": 325,
+   "out_bytes": 464
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Pairwise element-wise sums for all combinations of two tuples in test_list.\"\"\"\n    post out.len() == test_list.len() * (test_list.len() - 1) // 2\n    ex find_combinations([(2, 4), (6, 7), (5, 1), (6, 10)]) == [(8, 11), (7, 5), (8, 14), (11, 8), (12, 17), (11, 11)]\n    ex find_combinations([(3, 5), (7, 8)]) == [(10, 13)]\n    ex find_combinations([]) == []\n    n = test_list.len()\n    out: list[tuple[int, int]] = []\n    i = 0\n    while i < n:\n        a0, a1 = test_list[i]\n        j = i + 1\n        while j < n:\n            b0, b1 = test_list[j]\n            out.append((a0 + b0, a1 + b1))\n            j += 1\n        i += 1\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

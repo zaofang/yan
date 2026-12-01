@@ -1,0 +1,95 @@
+{
+ "final": "def rotl8(x: uint8, k: int) -> uint8:\n    \"\"\"Rotate an 8-bit value left by k bits, wrapping the high bits around.\"\"\"\n    pre k >= 0 and k <= 7\n    post int(out) == (((int(x) << k) | (int(x) >> (8 - k))) & 255)\n    ex rotl8(wrap_as[uint8](128), 1) == wrap_as[uint8](1)\n    ex rotl8(wrap_as[uint8](1), 7) == wrap_as[uint8](128)\n    n = int(x)\n    return wrap_as[uint8](((n << k) | (n >> (8 - k))) & 255)\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3160,
+    "out": 4621,
+    "reasoning": 4471
+   },
+   "out_bytes": 344
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3383,
+    "out": 3725,
+    "reasoning": 3544
+   },
+   "out_bytes": 412
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/rotl8",
+ "tokens": {
+  "body": {
+   "in": 3383,
+   "out": 3725,
+   "reasoning": 3544,
+   "out_bytes": 412
+  },
+  "spec": {
+   "in": 3160,
+   "out": 4621,
+   "reasoning": 4471,
+   "out_bytes": 344
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "def rotl8(x: uint8, k: int) -> uint8:\n    \"\"\"Rotate an 8-bit value left by k bits, wrapping the high bits around.\"\"\"\n    pre k >= 0 and k <= 7\n    post int(out) == (((int(x) << k) | (int(x) >> (8 - k))) & 255)\n    ex rotl8(wrap_as[uint8](128), 1) == wrap_as[uint8](1)\n    ex rotl8(wrap_as[uint8](1), 7) == wrap_as[uint8](128)\n    n = int(x)\n    return wrap_as[uint8](((n << k) | (n >> (8 - k))) & 255)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

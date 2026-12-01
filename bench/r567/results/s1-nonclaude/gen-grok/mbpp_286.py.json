@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2039,
+   "out": 6880,
+   "reasoning": 6433,
+   "out_bytes": 1003
+  },
+  "body": {
+   "in": 2531,
+   "out": 16796,
+   "reasoning": 16148,
+   "out_bytes": 1569
+  }
+ },
+ "final": "def max_sub_array_sum_repeated(a: list[int], n: int, k: int) -> int:\n    \"\"\"Largest contiguous subarray sum of ``a`` repeated ``k`` times.\"\"\"\n    best = a[0]\n    cur = a[0]\n    for i in range(1, n):\n        cur = max(a[i], cur + a[i])\n        best = max(best, cur)\n    if k == 1:\n        return best\n\n    running = 0\n    max_prefix = a[0]\n    for i in range(n):\n        running += a[i]\n        max_prefix = max(max_prefix, running)\n    total = running\n\n    running = 0\n    max_suffix = a[n - 1]\n    for i in range(n - 1, -1, -1):\n        running += a[i]\n        max_suffix = max(max_suffix, running)\n\n    cross = max_suffix + max_prefix\n    if total > 0:\n        cross += (k - 2) * total\n    return max(best, cross)\n\n\ndef test_max_sub_array_sum_repeated() -> None:\n    assert max_sub_array_sum_repeated([1, 2, 3], 3, 2) == 12\n    assert max_sub_array_sum_repeated([1, 2, 3], 3, 1) == 6\n    assert max_sub_array_sum_repeated([-1, -2, -3], 3, 3) == -1\n    assert max_sub_array_sum_repeated([1, -2, 1], 3, 2) == 2\n    assert max_sub_array_sum_repeated([10, -1, -1], 3, 3) == 26\n    assert max_sub_array_sum_repeated([1, -3, 2, -1, 2], 5, 1) == 3\n    assert max_sub_array_sum_repeated([5], 1, 4) == 20\n    assert max_sub_array_sum_repeated([-5], 1, 4) == -5\n    assert max_sub_array_sum_repeated([5, -10, 4], 3, 2) == 9\n    assert max_sub_array_sum_repeated([-2, 5, -1], 3, 3) == 9\n    assert max_sub_array_sum_repeated([1, -2], 2, 5) == 1\n    assert max_sub_array_sum_repeated([2, -1], 2, 4) == 5\n    assert max_sub_array_sum_repeated([-1, 0, -2], 3, 2) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2039,
+    "out": 6880,
+    "reasoning": 6433
+   },
+   "out_bytes": 1003,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2531,
+    "out": 16796,
+    "reasoning": 16148
+   },
+   "out_bytes": 1569,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/286",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sub_array_sum_repeated(a: list[int], n: int, k: int) -> int:\n    \"\"\"Largest contiguous subarray sum of ``a`` repeated ``k`` times.\"\"\"\n    best = a[0]\n    cur = a[0]\n    for i in range(1, n):\n        cur = max(a[i], cur + a[i])\n        best = max(best, cur)\n    if k == 1:\n        return best\n\n    running = 0\n    max_prefix = a[0]\n    for i in range(n):\n        running += a[i]\n        max_prefix = max(max_prefix, running)\n    total = running\n\n    running = 0\n    max_suffix = a[n - 1]\n    for i in range(n - 1, -1, -1):\n        running += a[i]\n        max_suffix = max(max_suffix, running)\n\n    cross = max_suffix + max_prefix\n    if total > 0:\n        cross += (k - 2) * total\n    return max(best, cross)\n\n\ndef test_max_sub_array_sum_repeated() -> None:\n    assert max_sub_array_sum_repeated([1, 2, 3], 3, 2) == 12\n    assert max_sub_array_sum_repeated([1, 2, 3], 3, 1) == 6\n    assert max_sub_array_sum_repeated([-1, -2, -3], 3, 3) == -1\n    assert max_sub_array_sum_repeated([1, -2, 1], 3, 2) == 2\n    assert max_sub_array_sum_repeated([10, -1, -1], 3, 3) == 26\n    assert max_sub_array_sum_repeated([1, -3, 2, -1, 2], 5, 1) == 3\n    assert max_sub_array_sum_repeated([5], 1, 4) == 20\n    assert max_sub_array_sum_repeated([-5], 1, 4) == -5\n    assert max_sub_array_sum_repeated([5, -10, 4], 3, 2) == 9\n    assert max_sub_array_sum_repeated([-2, 5, -1], 3, 3) == 9\n    assert max_sub_array_sum_repeated([1, -2], 2, 5) == 1\n    assert max_sub_array_sum_repeated([2, -1], 2, 4) == 5\n    assert max_sub_array_sum_repeated([-1, 0, -2], 3, 2) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

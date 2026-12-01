@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 870,
+   "out": 344,
+   "reasoning": 165,
+   "out_bytes": 387
+  },
+  "body": {
+   "in": 1092,
+   "out": 325,
+   "reasoning": 136,
+   "out_bytes": 406
+  }
+ },
+ "final": "def tn_ap(a: int, n: int, d: int) -> int:\n    \"\"\"Return the n-th term of an arithmetic progression with first term a and common difference d.\"\"\"\n    return a + (n - 1) * d\n\n\ndef test_tn_ap() -> None:\n    assert tn_ap(1, 5, 2) == 9\n    assert tn_ap(2, 6, 4) == 22\n    assert tn_ap(1, 4, 5) == 16\n    assert tn_ap(10, 1, 5) == 10\n    assert tn_ap(10, 4, -2) == 4\n    assert tn_ap(0, 10, 0) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 870,
+    "out": 344,
+    "reasoning": 165
+   },
+   "out_bytes": 387,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1092,
+    "out": 325,
+    "reasoning": 136
+   },
+   "out_bytes": 406,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/354",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def tn_ap(a: int, n: int, d: int) -> int:\n    \"\"\"Return the n-th term of an arithmetic progression with first term a and common difference d.\"\"\"\n    return a + (n - 1) * d\n\n\ndef test_tn_ap() -> None:\n    assert tn_ap(1, 5, 2) == 9\n    assert tn_ap(2, 6, 4) == 22\n    assert tn_ap(1, 4, 5) == 16\n    assert tn_ap(10, 1, 5) == 10\n    assert tn_ap(10, 4, -2) == 4\n    assert tn_ap(0, 10, 0) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

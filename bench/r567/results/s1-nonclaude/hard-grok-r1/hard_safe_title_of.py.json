@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2036,
+   "out": 1078,
+   "reasoning": 902,
+   "out_bytes": 576
+  },
+  "body": {
+   "in": 2257,
+   "out": 558,
+   "reasoning": 328,
+   "out_bytes": 769
+  }
+ },
+ "final": "def title_of(html: str) -> str:\n    \"\"\"Text between <title> and </title>, or an empty string.\"\"\"\n    start = html.find(\"<title>\")\n    if start == -1:\n        return \"\"\n    start += len(\"<title>\")\n    end = html.find(\"</title>\", start)\n    if end == -1:\n        return \"\"\n    return html[start:end]\n\n\ndef test_title_of() -> None:\n    assert title_of(\"<title>Hello</title>\") == \"Hello\"\n    assert title_of(\"<html><head><title>Page</title></head><body>x</body></html>\") == \"Page\"\n    assert title_of(\"before <title>Mid</title> after\") == \"Mid\"\n    assert title_of(\"<title></title>\") == \"\"\n    assert title_of(\"<html><body>no title</body></html>\") == \"\"\n    assert title_of(\"\") == \"\"\n    assert title_of(\"<title>First</title><title>Second</title>\") == \"First\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2036,
+    "out": 1078,
+    "reasoning": 902
+   },
+   "out_bytes": 576,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2257,
+    "out": 558,
+    "reasoning": 328
+   },
+   "out_bytes": 769,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_title_of",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def title_of(html: str) -> str:\n    \"\"\"Text between <title> and </title>, or an empty string.\"\"\"\n    start = html.find(\"<title>\")\n    if start == -1:\n        return \"\"\n    start += len(\"<title>\")\n    end = html.find(\"</title>\", start)\n    if end == -1:\n        return \"\"\n    return html[start:end]\n\n\ndef test_title_of() -> None:\n    assert title_of(\"<title>Hello</title>\") == \"Hello\"\n    assert title_of(\"<html><head><title>Page</title></head><body>x</body></html>\") == \"Page\"\n    assert title_of(\"before <title>Mid</title> after\") == \"Mid\"\n    assert title_of(\"<title></title>\") == \"\"\n    assert title_of(\"<html><body>no title</body></html>\") == \"\"\n    assert title_of(\"\") == \"\"\n    assert title_of(\"<title>First</title><title>Second</title>\") == \"First\"\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1667,
+   "out": 4536,
+   "reasoning": 4393,
+   "out_bytes": 303
+  },
+  "body": {
+   "in": 1861,
+   "out": 1780,
+   "reasoning": 1432,
+   "out_bytes": 720
+  }
+ },
+ "final": "swap_ends(var xs: List[int]) =\n  pre xs.len() >= 0\n  ex swapped([1, 2, 3, 4]) == [4, 2, 3, 1]\n  ex swapped([5]) == [5]\n  ex swapped([]).len() == 0\n  let n = xs.len()\n  if n > 1\n    let first = xs[0]\n    let last = xs[n - 1]\n    var i = 0\n    for var x in xs\n      if i == 0\n        x = last\n      if i == n - 1\n        x = first\n      i += 1\n\nswapped(xs: List[int]) -> List[int] =\n  pre xs.len() >= 0\n  post out.len() == xs.len()\n  ex swapped([1, 2]) == [2, 1]\n  var ys: List[int] = copy xs\n  swap_ends(&ys)\n  ys\n\ntest_swap_ends() =\n  var a = [10, 20, 30]\n  swap_ends(&a)\n  assert a == [30, 20, 10]\n  var b = [42]\n  swap_ends(&b)\n  assert b == [42]\n  var c: List[int] = []\n  swap_ends(&c)\n  assert c.len() == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1667,
+    "out": 4536,
+    "reasoning": 4393
+   },
+   "out_bytes": 303,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1861,
+    "out": 1780,
+    "reasoning": 1432
+   },
+   "out_bytes": 720,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/swap_ends",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "swap_ends(var xs: List[int]) =\n  pre xs.len() >= 0\n  ex swapped([1, 2, 3, 4]) == [4, 2, 3, 1]\n  ex swapped([5]) == [5]\n  ex swapped([]).len() == 0\n  let n = xs.len()\n  if n > 1\n    let first = xs[0]\n    let last = xs[n - 1]\n    var i = 0\n    for var x in xs\n      if i == 0\n        x = last\n      if i == n - 1\n        x = first\n      i += 1\n\nswapped(xs: List[int]) -> List[int] =\n  pre xs.len() >= 0\n  post out.len() == xs.len()\n  ex swapped([1, 2]) == [2, 1]\n  var ys: List[int] = copy xs\n  swap_ends(&ys)\n  ys\n\ntest_swap_ends() =\n  var a = [10, 20, 30]\n  swap_ends(&a)\n  assert a == [30, 20, 10]\n  var b = [42]\n  swap_ends(&b)\n  assert b == [42]\n  var c: List[int] = []\n  swap_ends(&c)\n  assert c.len() == 0\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

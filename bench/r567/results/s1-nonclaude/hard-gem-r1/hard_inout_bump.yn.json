@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1670,
+   "out": 6489,
+   "reasoning": 6353,
+   "out_bytes": 267
+  },
+  "body": {
+   "in": 1857,
+   "out": 400,
+   "reasoning": 159,
+   "out_bytes": 472
+  }
+ },
+ "final": "bump_all(var xs: List[int], by: int) =\n  ex bumped([1, 2, 3], 4) == [5, 6, 7]\n  ex bumped([10, -2], -3) == [7, -5]\n  for var x in xs\n    x += by\n\nbumped(xs: List[int], by: int) -> List[int] =\n  post out.len() == xs.len()\n  ex bumped([1, 2, 3], 4) == [5, 6, 7]\n  var ys = copy xs\n  bump_all(&ys, by)\n  ys\n\ntest_bump_all() =\n  var xs = [1, 2, 3]\n  bump_all(&xs, 10)\n  assert xs == [11, 12, 13]\n  var empty: List[int] = []\n  bump_all(&empty, 5)\n  assert empty == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1670,
+    "out": 6489,
+    "reasoning": 6353
+   },
+   "out_bytes": 267,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1857,
+    "out": 400,
+    "reasoning": 159
+   },
+   "out_bytes": 472,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/inout_bump",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "bump_all(var xs: List[int], by: int) =\n  ex bumped([1, 2, 3], 4) == [5, 6, 7]\n  ex bumped([10, -2], -3) == [7, -5]\n  for var x in xs\n    x += by\n\nbumped(xs: List[int], by: int) -> List[int] =\n  post out.len() == xs.len()\n  ex bumped([1, 2, 3], 4) == [5, 6, 7]\n  var ys = copy xs\n  bump_all(&ys, by)\n  ys\n\ntest_bump_all() =\n  var xs = [1, 2, 3]\n  bump_all(&xs, 10)\n  assert xs == [11, 12, 13]\n  var empty: List[int] = []\n  bump_all(&empty, 5)\n  assert empty == []\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

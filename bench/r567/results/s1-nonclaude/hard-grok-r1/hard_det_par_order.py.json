@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2053,
+   "out": 2046,
+   "reasoning": 1809,
+   "out_bytes": 607
+  },
+  "body": {
+   "in": 2335,
+   "out": 1390,
+   "reasoning": 1122,
+   "out_bytes": 741
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef parity(x: int) -> int:\n    \"\"\"Parity of x: 0 if even, 1 if odd.\"\"\"\n    return x % 2\n\n\ndef parities(xs: list[int]) -> list[int]:\n    \"\"\"Parity of each element, in input order, via a thread pool.\"\"\"\n    with ThreadPoolExecutor() as pool:\n        return list(pool.map(parity, xs))\n\n\ndef test_parity() -> None:\n    assert parity(0) == 0\n    assert parity(7) == 1\n    assert parity(-4) == 0\n    assert parity(-3) == 1\n\n\ndef test_parities_empty() -> None:\n    assert parities([]) == []\n\n\ndef test_parities_order() -> None:\n    xs = [0, 1, 2, 3, 8, 9, -1, -2, 100, 101]\n    assert parities(xs) == [0, 1, 0, 1, 0, 1, 1, 0, 0, 1]\n    assert parities(xs) == [parity(x) for x in xs]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2053,
+    "out": 2046,
+    "reasoning": 1809
+   },
+   "out_bytes": 607,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2335,
+    "out": 1390,
+    "reasoning": 1122
+   },
+   "out_bytes": 741,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_order",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef parity(x: int) -> int:\n    \"\"\"Parity of x: 0 if even, 1 if odd.\"\"\"\n    return x % 2\n\n\ndef parities(xs: list[int]) -> list[int]:\n    \"\"\"Parity of each element, in input order, via a thread pool.\"\"\"\n    with ThreadPoolExecutor() as pool:\n        return list(pool.map(parity, xs))\n\n\ndef test_parity() -> None:\n    assert parity(0) == 0\n    assert parity(7) == 1\n    assert parity(-4) == 0\n    assert parity(-3) == 1\n\n\ndef test_parities_empty() -> None:\n    assert parities([]) == []\n\n\ndef test_parities_order() -> None:\n    xs = [0, 1, 2, 3, 8, 9, -1, -2, 100, 101]\n    assert parities(xs) == [0, 1, 0, 1, 0, 1, 1, 0, 0, 1]\n    assert parities(xs) == [parity(x) for x in xs]\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

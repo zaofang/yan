@@ -1,0 +1,95 @@
+{
+ "final": "def find_fixed_point(arr: list[int], n: int) -> int:\n    \"\"\"Return an index i in 0..n where arr[i] == i, or -1 if none exists.\"\"\"\n    pre n >= 0 and n <= arr.len()\n    post out == -1 or (out >= 0 and out < n and arr[out] == out)\n    ex find_fixed_point([-10, -1, 0, 3, 10, 11, 30, 50, 100], 9) == 3\n    ex find_fixed_point([1, 2, 3, 4], 4) == -1\n    ex find_fixed_point([0, 2, 5, 8, 17], 5) == 0\n    for i in range(0, n):\n        if arr[i] == i:\n            return i\n    return -1\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2026,
+    "out": 549,
+    "reasoning": 346
+   },
+   "out_bytes": 414
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2300,
+    "out": 1449,
+    "reasoning": 1219
+   },
+   "out_bytes": 491
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/908",
+ "tokens": {
+  "body": {
+   "in": 2300,
+   "out": 1449,
+   "reasoning": 1219,
+   "out_bytes": 491
+  },
+  "spec": {
+   "in": 2026,
+   "out": 549,
+   "reasoning": 346,
+   "out_bytes": 414
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_fixed_point(arr: list[int], n: int) -> int:\n    \"\"\"Return an index i in 0..n where arr[i] == i, or -1 if none exists.\"\"\"\n    pre n >= 0 and n <= arr.len()\n    post out == -1 or (out >= 0 and out < n and arr[out] == out)\n    ex find_fixed_point([-10, -1, 0, 3, 10, 11, 30, 50, 100], 9) == 3\n    ex find_fixed_point([1, 2, 3, 4], 4) == -1\n    ex find_fixed_point([0, 2, 5, 8, 17], 5) == 0\n    for i in range(0, n):\n        if arr[i] == i:\n            return i\n    return -1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

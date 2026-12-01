@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1728,
+   "out": 427,
+   "reasoning": 40,
+   "out_bytes": 1148
+  },
+  "body": {
+   "in": 1223,
+   "out": 253,
+   "reasoning": 0,
+   "out_bytes": 791
+  }
+ },
+ "final": "import pytest\n\n\ndef count_set_bits(n: int) -> int:\n    \"\"\"Count all 1 bits in the binary representations of integers from 1 through n.\"\"\"\n    total = 0\n    half_cycle = 1\n    while half_cycle <= n:\n        full_cycles, remainder = divmod(n + 1, 2 * half_cycle)\n        total += full_cycles * half_cycle + max(0, remainder - half_cycle)\n        half_cycle *= 2\n    return total\n\n\n@pytest.mark.parametrize(\n    (\"n\", \"expected\"),\n    [(0, 0), (1, 1), (2, 2), (3, 4), (4, 5), (7, 12), (8, 13), (9, 15)],\n)\ndef test_count_set_bits(n: int, expected: int) -> None:\n    assert count_set_bits(n) == expected\n\n\ndef test_count_set_bits_large_range() -> None:\n    # From 0 through 2**32 - 1, each bit position is set in half the numbers.\n    assert count_set_bits(2**32 - 1) == 32 * 2**31\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 735,
+    "out": 224,
+    "reasoning": 26
+   },
+   "out_bytes": 588,
+   "ok": false,
+   "report": "test_task.py:4: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 993,
+    "out": 203,
+    "reasoning": 14
+   },
+   "out_bytes": 560,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1223,
+    "out": 253,
+    "reasoning": 0
+   },
+   "out_bytes": 791,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/707",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef count_set_bits(n: int) -> int:\n    \"\"\"Count all 1 bits in the binary representations of integers from 1 through n.\"\"\"\n    total = 0\n    half_cycle = 1\n    while half_cycle <= n:\n        full_cycles, remainder = divmod(n + 1, 2 * half_cycle)\n        total += full_cycles * half_cycle + max(0, remainder - half_cycle)\n        half_cycle *= 2\n    return total\n\n\n@pytest.mark.parametrize(\n    (\"n\", \"expected\"),\n    [(0, 0), (1, 1), (2, 2), (3, 4), (4, 5), (7, 12), (8, 13), (9, 15)],\n)\ndef test_count_set_bits(n: int, expected: int) -> None:\n    assert count_set_bits(n) == expected\n\n\ndef test_count_set_bits_large_range() -> None:\n    # From 0 through 2**32 - 1, each bit position is set in half the numbers.\n    assert count_set_bits(2**32 - 1) == 32 * 2**31\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

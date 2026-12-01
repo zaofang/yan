@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2850,
+   "out": 2784,
+   "reasoning": 2680,
+   "out_bytes": 252
+  },
+  "body": {
+   "in": 3007,
+   "out": 1084,
+   "reasoning": 962,
+   "out_bytes": 278
+  }
+ },
+ "final": "parity(x: int) -> int =\n  post out == x % 2\n  ex parity(2) == 0\n  ex parity(3) == 1\n  x % 2\n\nparities(xs: List[int]) -> List[int] =\n  post out.len() == xs.len()\n  ex parities([1, 2, 3]) == [1, 0, 1]\n  ex parities([]) == []\n  let ys = par for x in xs\n    parity(x)\n  ys\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2850,
+    "out": 2784,
+    "reasoning": 2680
+   },
+   "out_bytes": 252,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 3007,
+    "out": 1084,
+    "reasoning": 962
+   },
+   "out_bytes": 278,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_order",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "parity(x: int) -> int =\n  post out == x % 2\n  ex parity(2) == 0\n  ex parity(3) == 1\n  x % 2\n\nparities(xs: List[int]) -> List[int] =\n  post out.len() == xs.len()\n  ex parities([1, 2, 3]) == [1, 0, 1]\n  ex parities([]) == []\n  let ys = par for x in xs\n    parity(x)\n  ys\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1578,
+   "out": 114,
+   "reasoning": 19,
+   "out_bytes": 228
+  },
+  "body": {
+   "in": 1723,
+   "out": 187,
+   "reasoning": 25,
+   "out_bytes": 387
+  }
+ },
+ "final": "isqrt(n: int) -> int =\n  pre n >= 0\n  post out >= 0 and bigint(out) * bigint(out) <= bigint(n) and bigint(n) < (bigint(out) + bigint(1)) * (bigint(out) + bigint(1))\n  ex isqrt(15) == 3\n  ex isqrt(16) == 4\n  var lo = 0\n  var hi = n\n  while lo < hi\n    let gap = hi - lo\n    let mid = lo + gap // 2 + gap % 2\n    if mid <= n // mid\n      lo = mid\n    else\n      hi = mid - 1\n  lo\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1578,
+    "out": 114,
+    "reasoning": 19
+   },
+   "out_bytes": 228,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1723,
+    "out": 187,
+    "reasoning": 25
+   },
+   "out_bytes": 387,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "isqrt(n: int) -> int =\n  pre n >= 0\n  post out >= 0 and bigint(out) * bigint(out) <= bigint(n) and bigint(n) < (bigint(out) + bigint(1)) * (bigint(out) + bigint(1))\n  ex isqrt(15) == 3\n  ex isqrt(16) == 4\n  var lo = 0\n  var hi = n\n  while lo < hi\n    let gap = hi - lo\n    let mid = lo + gap // 2 + gap % 2\n    if mid <= n // mid\n      lo = mid\n    else\n      hi = mid - 1\n  lo\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

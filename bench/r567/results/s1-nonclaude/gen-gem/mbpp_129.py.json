@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 863,
+   "out": 1380,
+   "reasoning": 968,
+   "out_bytes": 1024
+  },
+  "body": {
+   "in": 1318,
+   "out": 579,
+   "reasoning": 0,
+   "out_bytes": 1526
+  }
+ },
+ "final": "def magic_square_test(my_matrix: list[list[int]]) -> bool:\n    \"\"\"Return True if my_matrix is a magic square (all rows, columns, and both main diagonals have the same sum).\"\"\"\n    n = len(my_matrix)\n    if n == 0 or any(len(row) != n for row in my_matrix):\n        return False\n\n    target = sum(my_matrix[0])\n\n    if any(sum(row) != target for row in my_matrix):\n        return False\n\n    for col in range(n):\n        if sum(my_matrix[row][col] for row in range(n)) != target:\n            return False\n\n    if sum(my_matrix[i][i] for i in range(n)) != target:\n        return False\n\n    if sum(my_matrix[i][n - 1 - i] for i in range(n)) != target:\n        return False\n\n    return True\n\n\ndef test_magic_square_3x3() -> None:\n    assert magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 8]]) is True\n    assert magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 7]]) is False\n\n\ndef test_magic_square_4x4() -> None:\n    matrix = [\n        [7, 12, 1, 14],\n        [2, 13, 8, 11],\n        [16, 3, 10, 5],\n        [9, 6, 15, 4],\n    ]\n    assert magic_square_test(matrix) is True\n\n\ndef test_magic_square_bad_diagonals() -> None:\n    # Rows and columns all sum to 15, but main diagonal sums to 12.\n    semi_magic = [\n        [1, 5, 9],\n        [6, 7, 2],\n        [8, 3, 4],\n    ]\n    assert magic_square_test(semi_magic) is False\n\n\ndef test_magic_square_edge_cases() -> None:\n    assert magic_square_test([[1]]) is True\n    assert magic_square_test([]) is False\n    assert magic_square_test([[1, 2, 3], [4, 5, 6]]) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 863,
+    "out": 1380,
+    "reasoning": 968
+   },
+   "out_bytes": 1024,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1318,
+    "out": 579,
+    "reasoning": 0
+   },
+   "out_bytes": 1526,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/129",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def magic_square_test(my_matrix: list[list[int]]) -> bool:\n    \"\"\"Return True if my_matrix is a magic square (all rows, columns, and both main diagonals have the same sum).\"\"\"\n    n = len(my_matrix)\n    if n == 0 or any(len(row) != n for row in my_matrix):\n        return False\n\n    target = sum(my_matrix[0])\n\n    if any(sum(row) != target for row in my_matrix):\n        return False\n\n    for col in range(n):\n        if sum(my_matrix[row][col] for row in range(n)) != target:\n            return False\n\n    if sum(my_matrix[i][i] for i in range(n)) != target:\n        return False\n\n    if sum(my_matrix[i][n - 1 - i] for i in range(n)) != target:\n        return False\n\n    return True\n\n\ndef test_magic_square_3x3() -> None:\n    assert magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 8]]) is True\n    assert magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 7]]) is False\n\n\ndef test_magic_square_4x4() -> None:\n    matrix = [\n        [7, 12, 1, 14],\n        [2, 13, 8, 11],\n        [16, 3, 10, 5],\n        [9, 6, 15, 4],\n    ]\n    assert magic_square_test(matrix) is True\n\n\ndef test_magic_square_bad_diagonals() -> None:\n    # Rows and columns all sum to 15, but main diagonal sums to 12.\n    semi_magic = [\n        [1, 5, 9],\n        [6, 7, 2],\n        [8, 3, 4],\n    ]\n    assert magic_square_test(semi_magic) is False\n\n\ndef test_magic_square_edge_cases() -> None:\n    assert magic_square_test([[1]]) is True\n    assert magic_square_test([]) is False\n    assert magic_square_test([[1, 2, 3], [4, 5, 6]]) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

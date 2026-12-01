@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 733,
+   "out": 113,
+   "reasoning": 0,
+   "out_bytes": 363
+  },
+  "body": {
+   "in": 889,
+   "out": 118,
+   "reasoning": 0,
+   "out_bytes": 376
+  }
+ },
+ "final": "def minimum(a: int, b: int) -> int:\n    \"\"\"Return the smaller of a and b, or their common value if equal.\"\"\"\n    return min(a, b)\n\n\ndef test_minimum_first_is_smaller() -> None:\n    assert minimum(-3, 0) == -3\n\n\ndef test_minimum_second_is_smaller() -> None:\n    assert minimum(-2, -5) == -5\n\n\ndef test_minimum_equal_values() -> None:\n    assert minimum(7, 7) == 7\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 733,
+    "out": 113,
+    "reasoning": 0
+   },
+   "out_bytes": 363,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 889,
+    "out": 118,
+    "reasoning": 0
+   },
+   "out_bytes": 376,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/404",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def minimum(a: int, b: int) -> int:\n    \"\"\"Return the smaller of a and b, or their common value if equal.\"\"\"\n    return min(a, b)\n\n\ndef test_minimum_first_is_smaller() -> None:\n    assert minimum(-3, 0) == -3\n\n\ndef test_minimum_second_is_smaller() -> None:\n    assert minimum(-2, -5) == -5\n\n\ndef test_minimum_equal_values() -> None:\n    assert minimum(7, 7) == 7\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

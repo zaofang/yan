@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 897,
+   "out": 918,
+   "reasoning": 681,
+   "out_bytes": 679
+  },
+  "body": {
+   "in": 1177,
+   "out": 265,
+   "reasoning": 0,
+   "out_bytes": 782
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef square(x: int) -> int:\n    return x * x\n\n\ndef sum_squares(xs: list[int], max_workers: int | None = None) -> int:\n    \"\"\"Return the sum of squares of xs, computed in parallel using a thread pool.\"\"\"\n    with ThreadPoolExecutor(max_workers=max_workers) as executor:\n        return sum(executor.map(square, xs))\n\n\ndef test_sum_squares_basic() -> None:\n    assert sum_squares([]) == 0\n    assert sum_squares([5]) == 25\n    assert sum_squares([1, 2, 3]) == 14\n    assert sum_squares([-3, 0, 4]) == 25\n\n\ndef test_sum_squares_worker_counts() -> None:\n    xs = list(range(-50, 51))\n    expected = sum(x * x for x in xs)\n    for workers in (1, 2, 4, 8, 16):\n        assert sum_squares(xs, max_workers=workers) == expected\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 897,
+    "out": 918,
+    "reasoning": 681
+   },
+   "out_bytes": 679,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1177,
+    "out": 265,
+    "reasoning": 0
+   },
+   "out_bytes": 782,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_sum",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef square(x: int) -> int:\n    return x * x\n\n\ndef sum_squares(xs: list[int], max_workers: int | None = None) -> int:\n    \"\"\"Return the sum of squares of xs, computed in parallel using a thread pool.\"\"\"\n    with ThreadPoolExecutor(max_workers=max_workers) as executor:\n        return sum(executor.map(square, xs))\n\n\ndef test_sum_squares_basic() -> None:\n    assert sum_squares([]) == 0\n    assert sum_squares([5]) == 25\n    assert sum_squares([1, 2, 3]) == 14\n    assert sum_squares([-3, 0, 4]) == 25\n\n\ndef test_sum_squares_worker_counts() -> None:\n    xs = list(range(-50, 51))\n    expected = sum(x * x for x in xs)\n    for workers in (1, 2, 4, 8, 16):\n        assert sum_squares(xs, max_workers=workers) == expected\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}
