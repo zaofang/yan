@@ -1,0 +1,95 @@
+{
+ "final": "def min_of_three(a: int, b: int, c: int) -> int:\n    \"\"\"Return the smallest of a, b and c.\"\"\"\n    ex min_of_three(1, 2, 3) == 1\n    ex min_of_three(3, 2, 1) == 1\n    ex min_of_three(2, 1, 3) == 1\n    ex min_of_three(5, 5, 5) == 5\n    ex min_of_three(-1, 0, 1) == -1\n    m = a\n    if b < m:\n        m = b\n    if c < m:\n        m = c\n    return m\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1864,
+    "out": 135,
+    "reasoning": 0
+   },
+   "out_bytes": 284
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2068,
+    "out": 164,
+    "reasoning": 0
+   },
+   "out_bytes": 355
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/227",
+ "tokens": {
+  "body": {
+   "in": 2068,
+   "out": 164,
+   "reasoning": 0,
+   "out_bytes": 355
+  },
+  "spec": {
+   "in": 1864,
+   "out": 135,
+   "reasoning": 0,
+   "out_bytes": 284
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_of_three(a: int, b: int, c: int) -> int:\n    \"\"\"Return the smallest of a, b and c.\"\"\"\n    ex min_of_three(1, 2, 3) == 1\n    ex min_of_three(3, 2, 1) == 1\n    ex min_of_three(2, 1, 3) == 1\n    ex min_of_three(5, 5, 5) == 5\n    ex min_of_three(-1, 0, 1) == -1\n    m = a\n    if b < m:\n        m = b\n    if c < m:\n        m = c\n    return m\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

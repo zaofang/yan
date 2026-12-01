@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 746,
+   "out": 2404,
+   "reasoning": 2006,
+   "out_bytes": 1476
+  },
+  "body": {
+   "in": 1183,
+   "out": 2205,
+   "reasoning": 1695,
+   "out_bytes": 1900
+  }
+ },
+ "final": "def min_flip_to_make_string_alternate(str: str) -> int:\n    \"\"\"Minimum number of flips to make the binary string alternate.\n\n    A string alternates when no two adjacent characters are equal, i.e.\n    it matches either the pattern \"0101...\" or \"1010...\". A flip turns\n    a '0' into a '1' or vice versa. The answer is the smaller of the\n    flip counts needed to reach each of the two alternating patterns.\n\n    The input is assumed to contain only '0' and '1' characters.\n    \"\"\"\n    flips_for_zero_start = 0\n    for i, ch in enumerate(str):\n        expected = \"0\" if i % 2 == 0 else \"1\"\n        if ch != expected:\n            flips_for_zero_start += 1\n    # The \"1010...\" pattern is the complement of \"0101...\" at every\n    # position, so each mismatch against one is a match against the other.\n    flips_for_one_start = len(str) - flips_for_zero_start\n    return min(flips_for_zero_start, flips_for_one_start)\n\n\ndef test_already_alternating() -> None:\n    assert min_flip_to_make_string_alternate(\"0101010\") == 0\n    assert min_flip_to_make_string_alternate(\"1010101\") == 0\n    assert min_flip_to_make_string_alternate(\"01\") == 0\n    assert min_flip_to_make_string_alternate(\"10\") == 0\n\n\ndef test_empty_and_single_character() -> None:\n    assert min_flip_to_make_string_alternate(\"\") == 0\n    assert min_flip_to_make_string_alternate(\"0\") == 0\n    assert min_flip_to_make_string_alternate(\"1\") == 0\n\n\ndef test_uniform_blocks() -> None:\n    assert min_flip_to_make_string_alternate(\"00\") == 1\n    assert min_flip_to_make_string_alternate(\"11\") == 1\n    assert min_flip_to_make_string_alternate(\"1111\") == 2\n    assert min_flip_to_make_string_alternate(\"0011\") == 2\n\n\ndef test_mixed_patterns() -> None:\n    assert min_flip_to_make_string_alternate(\"0010\") == 1\n    assert min_flip_to_make_string_alternate(\"1110000\") == 3\n    assert min_flip_to_make_string_alternate(\"0001010111\") == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 746,
+    "out": 2404,
+    "reasoning": 2006
+   },
+   "out_bytes": 1476,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1183,
+    "out": 2205,
+    "reasoning": 1695
+   },
+   "out_bytes": 1900,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/364",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_flip_to_make_string_alternate(str: str) -> int:\n    \"\"\"Minimum number of flips to make the binary string alternate.\n\n    A string alternates when no two adjacent characters are equal, i.e.\n    it matches either the pattern \"0101...\" or \"1010...\". A flip turns\n    a '0' into a '1' or vice versa. The answer is the smaller of the\n    flip counts needed to reach each of the two alternating patterns.\n\n    The input is assumed to contain only '0' and '1' characters.\n    \"\"\"\n    flips_for_zero_start = 0\n    for i, ch in enumerate(str):\n        expected = \"0\" if i % 2 == 0 else \"1\"\n        if ch != expected:\n            flips_for_zero_start += 1\n    # The \"1010...\" pattern is the complement of \"0101...\" at every\n    # position, so each mismatch against one is a match against the other.\n    flips_for_one_start = len(str) - flips_for_zero_start\n    return min(flips_for_zero_start, flips_for_one_start)\n\n\ndef test_already_alternating() -> None:\n    assert min_flip_to_make_string_alternate(\"0101010\") == 0\n    assert min_flip_to_make_string_alternate(\"1010101\") == 0\n    assert min_flip_to_make_string_alternate(\"01\") == 0\n    assert min_flip_to_make_string_alternate(\"10\") == 0\n\n\ndef test_empty_and_single_character() -> None:\n    assert min_flip_to_make_string_alternate(\"\") == 0\n    assert min_flip_to_make_string_alternate(\"0\") == 0\n    assert min_flip_to_make_string_alternate(\"1\") == 0\n\n\ndef test_uniform_blocks() -> None:\n    assert min_flip_to_make_string_alternate(\"00\") == 1\n    assert min_flip_to_make_string_alternate(\"11\") == 1\n    assert min_flip_to_make_string_alternate(\"1111\") == 2\n    assert min_flip_to_make_string_alternate(\"0011\") == 2\n\n\ndef test_mixed_patterns() -> None:\n    assert min_flip_to_make_string_alternate(\"0010\") == 1\n    assert min_flip_to_make_string_alternate(\"1110000\") == 3\n    assert min_flip_to_make_string_alternate(\"0001010111\") == 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

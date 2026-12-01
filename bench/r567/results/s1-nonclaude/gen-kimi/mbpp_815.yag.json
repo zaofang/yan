@@ -1,0 +1,97 @@
+{
+ "final": "def sort_by_dnf(arr: list[int], n: int) -> list[int]:\n    \"\"\"Sort an array containing only 0s, 1s, and 2s using the Dutch National Flag algorithm.\"\"\"\n    pre n == arr.len()\n    pre n >= 0\n    post out.len() == n\n    post all([x in [0, 1, 2] for x in out])\n    post out == sorted(out)\n    ex sort_by_dnf([2, 0, 1, 2, 1, 0], 6) == [0, 0, 1, 1, 2, 2]\n    ex sort_by_dnf([], 0) == []\n    result = arr.copy()\n    low = 0\n    mid = 0\n    high = n - 1\n    while mid <= high:\n        if result[mid] == 0:\n            result[low], result[mid] = result[mid], result[low]\n            low += 1\n            mid += 1\n        elif result[mid] == 1:\n            mid += 1\n        else:\n            result[mid], result[high] = result[high], result[mid]\n            high -= 1\n    return result\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1860,
+    "out": 164,
+    "reasoning": 0
+   },
+   "out_bytes": 396
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2110,
+    "out": 275,
+    "reasoning": 0
+   },
+   "out_bytes": 783
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/815",
+ "tokens": {
+  "body": {
+   "in": 2110,
+   "out": 275,
+   "reasoning": 0,
+   "out_bytes": 783
+  },
+  "spec": {
+   "in": 1860,
+   "out": 164,
+   "reasoning": 0,
+   "out_bytes": 396
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sort_by_dnf(arr: list[int], n: int) -> list[int]:\n    \"\"\"Sort an array containing only 0s, 1s, and 2s using the Dutch National Flag algorithm.\"\"\"\n    pre n == arr.len()\n    pre n >= 0\n    post out.len() == n\n    post all(x in [0, 1, 2] for x in out)\n    post out == sorted(out)\n    ex sort_by_dnf([2, 0, 1, 2, 1, 0], 6) == [0, 0, 1, 1, 2, 2]\n    ex sort_by_dnf([], 0) == []\n    result = arr.copy()\n    low = 0\n    mid = 0\n    high = n - 1\n    while mid <= high:\n        if result[mid] == 0:\n            result[low], result[mid] = result[mid], result[low]\n            low += 1\n            mid += 1\n        elif result[mid] == 1:\n            mid += 1\n        else:\n            result[mid], result[high] = result[high], result[mid]\n            high -= 1\n    return result\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

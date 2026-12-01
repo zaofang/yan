@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 748,
+   "out": 3113,
+   "reasoning": 2907,
+   "out_bytes": 636
+  },
+  "body": {
+   "in": 993,
+   "out": 520,
+   "reasoning": 304,
+   "out_bytes": 676
+  }
+ },
+ "final": "def check_none(test_tup: tuple[int, int, int, int, int | None]) -> bool:\n    \"\"\"True when test_tup contains at least one None element.\"\"\"\n    return any(ele is None for ele in test_tup)\n\n\ndef test_check_none_present() -> None:\n    assert check_none((1, 2, 3, 4, None)) is True\n\n\ndef test_check_none_absent() -> None:\n    assert check_none((1, 2, 3, 4, 5)) is False\n\n\ndef test_check_none_zero_is_not_none() -> None:\n    assert check_none((0, 0, 0, 0, 0)) is False\n\n\ndef test_check_none_negative_values() -> None:\n    assert check_none((-1, -2, -3, -4, -5)) is False\n\n\ndef test_check_none_zero_with_none() -> None:\n    assert check_none((0, 0, 0, 0, None)) is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 748,
+    "out": 3113,
+    "reasoning": 2907
+   },
+   "out_bytes": 636,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 993,
+    "out": 520,
+    "reasoning": 304
+   },
+   "out_bytes": 676,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/744",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_none(test_tup: tuple[int, int, int, int, int | None]) -> bool:\n    \"\"\"True when test_tup contains at least one None element.\"\"\"\n    return any(ele is None for ele in test_tup)\n\n\ndef test_check_none_present() -> None:\n    assert check_none((1, 2, 3, 4, None)) is True\n\n\ndef test_check_none_absent() -> None:\n    assert check_none((1, 2, 3, 4, 5)) is False\n\n\ndef test_check_none_zero_is_not_none() -> None:\n    assert check_none((0, 0, 0, 0, 0)) is False\n\n\ndef test_check_none_negative_values() -> None:\n    assert check_none((-1, -2, -3, -4, -5)) is False\n\n\ndef test_check_none_zero_with_none() -> None:\n    assert check_none((0, 0, 0, 0, None)) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

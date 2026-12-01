@@ -1,0 +1,72 @@
+{
+ "status": "spec_failed",
+ "rounds_to_green": null,
+ "tokens": {
+  "spec": {
+   "in": 50613,
+   "out": 48000,
+   "reasoning": 0,
+   "out_bytes": 58887
+  },
+  "body": {
+   "in": 0,
+   "out": 0,
+   "reasoning": 0,
+   "out_bytes": 0
+  }
+ },
+ "final": null,
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 787,
+    "out": 16000,
+    "reasoning": 0
+   },
+   "out_bytes": 19629,
+   "ok": false,
+   "report": "test_task.py:1: error: Got unexpected token `  [syntax]\ntest_task.py:119: error: Unexpected EOF while parsing  [syntax]\nFound 2 errors in 1 file (errors prevented further checking)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 16871,
+    "out": 16000,
+    "reasoning": 0
+   },
+   "out_bytes": 19629,
+   "ok": false,
+   "report": "test_task.py:1: error: Got unexpected token `  [syntax]\ntest_task.py:119: error: Unexpected EOF while parsing  [syntax]\nFound 2 errors in 1 file (errors prevented further checking)"
+  },
+  {
+   "phase": "spec",
+   "round": 2,
+   "usage": {
+    "in": 32955,
+    "out": 16000,
+    "reasoning": 0
+   },
+   "out_bytes": 19629,
+   "ok": false,
+   "report": "test_task.py:1: error: Got unexpected token `  [syntax]\ntest_task.py:119: error: Unexpected EOF while parsing  [syntax]\nFound 2 errors in 1 file (errors prevented further checking)"
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/472",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": null,
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": null,
+ "hidden_final": null
+}

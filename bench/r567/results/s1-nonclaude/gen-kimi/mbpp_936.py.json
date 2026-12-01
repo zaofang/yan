@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 777,
+   "out": 152,
+   "reasoning": 0,
+   "out_bytes": 398
+  },
+  "body": {
+   "in": 987,
+   "out": 178,
+   "reasoning": 0,
+   "out_bytes": 485
+  }
+ },
+ "final": "def re_arrange_tuples(test_list: list[tuple[int, int]], ord_list: list[int]) -> list[tuple[int, int]]:\n    \"\"\"Re-arrange the given tuples based on the given ordered list.\"\"\"\n    tuple_dict = {t[0]: t for t in test_list}\n    return [tuple_dict[key] for key in ord_list]\n\n\ndef test_re_arrange_tuples() -> None:\n    test_list = [(4, 3), (1, 2), (2, 4), (3, 1)]\n    ord_list = [1, 3, 2, 4]\n    assert re_arrange_tuples(test_list, ord_list) == [(1, 2), (3, 1), (2, 4), (4, 3)]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 777,
+    "out": 152,
+    "reasoning": 0
+   },
+   "out_bytes": 398,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 987,
+    "out": 178,
+    "reasoning": 0
+   },
+   "out_bytes": 485,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/936",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def re_arrange_tuples(test_list: list[tuple[int, int]], ord_list: list[int]) -> list[tuple[int, int]]:\n    \"\"\"Re-arrange the given tuples based on the given ordered list.\"\"\"\n    tuple_dict = {t[0]: t for t in test_list}\n    return [tuple_dict[key] for key in ord_list]\n\n\ndef test_re_arrange_tuples() -> None:\n    test_list = [(4, 3), (1, 2), (2, 4), (3, 1)]\n    ord_list = [1, 3, 2, 4]\n    assert re_arrange_tuples(test_list, ord_list) == [(1, 2), (3, 1), (2, 4), (4, 3)]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

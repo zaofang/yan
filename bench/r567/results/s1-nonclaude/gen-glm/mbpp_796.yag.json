@@ -1,0 +1,95 @@
+{
+ "final": "def return_sum(dict: dict[str, int]) -> int:\n    \"\"\"Sum of the values stored in dict; 0 when dict is empty.\"\"\"\n    post out == sum([v for v in dict.values()])\n    ex return_sum({\"a\": 100, \"b\": 200, \"c\": 300}) == 600\n    ex return_sum({}) == 0\n    ex return_sum({\"x\": -2, \"y\": 7, \"z\": 5}) == 10\n    total = 0\n    for v in dict.values():\n        total += v\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1830,
+    "out": 822,
+    "reasoning": 708
+   },
+   "out_bytes": 312
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2011,
+    "out": 1264,
+    "reasoning": 1130
+   },
+   "out_bytes": 382
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/796",
+ "tokens": {
+  "body": {
+   "in": 2011,
+   "out": 1264,
+   "reasoning": 1130,
+   "out_bytes": 382
+  },
+  "spec": {
+   "in": 1830,
+   "out": 822,
+   "reasoning": 708,
+   "out_bytes": 312
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def return_sum(dict: dict[str, int]) -> int:\n    \"\"\"Sum of the values stored in dict; 0 when dict is empty.\"\"\"\n    ex return_sum({\"a\": 100, \"b\": 200, \"c\": 300}) == 600\n    ex return_sum({}) == 0\n    ex return_sum({\"x\": -2, \"y\": 7, \"z\": 5}) == 10\n    post out == sum([v for v in dict.values()])\n    total = 0\n    for v in dict.values():\n        total += v\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

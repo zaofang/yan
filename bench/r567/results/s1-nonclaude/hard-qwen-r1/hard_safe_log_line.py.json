@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2155,
+   "out": 755,
+   "reasoning": 0,
+   "out_bytes": 2720
+  },
+  "body": {
+   "in": 1771,
+   "out": 387,
+   "reasoning": 0,
+   "out_bytes": 1394
+  }
+ },
+ "final": "import pytest\n\n\ndef log_line(level: str, message: str) -> None:\n    \"\"\"Print a log line formatted as '[level] message' to the console.\"\"\"\n    print(f\"[{level}] {message}\")\n\n\ndef test_log_line_basic(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"INFO\", \"System started\")\n    captured = capsys.readouterr()\n    assert captured.out == \"[INFO] System started\\n\"\n    assert captured.err == \"\"\n\n\ndef test_log_line_empty_message(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"DEBUG\", \"\")\n    captured = capsys.readouterr()\n    assert captured.out == \"[DEBUG] \\n\"\n    assert captured.err == \"\"\n\n\ndef test_log_line_special_characters(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"ERROR\", \"Failed: file not found (code=404)\")\n    captured = capsys.readouterr()\n    assert captured.out == \"[ERROR] Failed: file not found (code=404)\\n\"\n    assert captured.err == \"\"\n\n\ndef test_log_line_multiline_message(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"WARN\", \"Line 1\\nLine 2\")\n    captured = capsys.readouterr()\n    assert captured.out == \"[WARN] Line 1\\nLine 2\\n\"\n    assert captured.err == \"\"\n\n\ndef test_log_line_level_with_spaces(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"CRITICAL ERROR\", \"Disk full\")\n    captured = capsys.readouterr()\n    assert captured.out == \"[CRITICAL ERROR] Disk full\\n\"\n    assert captured.err == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 811,
+    "out": 376,
+    "reasoning": 0
+   },
+   "out_bytes": 1352,
+   "ok": false,
+   "report": "test_task.py:6: error: Name \"pytest\" is not defined  [name-defined]\ntest_task.py:13: error: Name \"pytest\" is not defined  [name-defined]\ntest_task.py:20: error: Name \"pytest\" is not defined  [name-defined]\ntest_task.py:27: error: Name \"pytest\" is not defined  [name-defined]\ntest_task.py:34: error: Name \"pytest\" is not defined  [name-defined]\nFound 5 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1344,
+    "out": 379,
+    "reasoning": 0
+   },
+   "out_bytes": 1368,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1771,
+    "out": 387,
+    "reasoning": 0
+   },
+   "out_bytes": 1394,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_log_line",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "import pytest\n\n\ndef log_line(level: str, message: str) -> None:\n    \"\"\"Print a log line formatted as '[level] message' to the console.\"\"\"\n    print(f\"[{level}] {message}\")\n\n\ndef test_log_line_basic(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"INFO\", \"System started\")\n    captured = capsys.readouterr()\n    assert captured.out == \"[INFO] System started\\n\"\n    assert captured.err == \"\"\n\n\ndef test_log_line_empty_message(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"DEBUG\", \"\")\n    captured = capsys.readouterr()\n    assert captured.out == \"[DEBUG] \\n\"\n    assert captured.err == \"\"\n\n\ndef test_log_line_special_characters(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"ERROR\", \"Failed: file not found (code=404)\")\n    captured = capsys.readouterr()\n    assert captured.out == \"[ERROR] Failed: file not found (code=404)\\n\"\n    assert captured.err == \"\"\n\n\ndef test_log_line_multiline_message(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"WARN\", \"Line 1\\nLine 2\")\n    captured = capsys.readouterr()\n    assert captured.out == \"[WARN] Line 1\\nLine 2\\n\"\n    assert captured.err == \"\"\n\n\ndef test_log_line_level_with_spaces(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"CRITICAL ERROR\", \"Disk full\")\n    captured = capsys.readouterr()\n    assert captured.out == \"[CRITICAL ERROR] Disk full\\n\"\n    assert captured.err == \"\"\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 756,
+   "out": 162,
+   "reasoning": 0,
+   "out_bytes": 552
+  },
+  "body": {
+   "in": 958,
+   "out": 238,
+   "reasoning": 0,
+   "out_bytes": 802
+  }
+ },
+ "final": "def get_max_occuring_char(str1: str) -> str:\n    \"\"\"Return the character that occurs most often in str1.\n\n    Ties are broken by first appearance in str1. Returns \"\" for an empty string.\n    \"\"\"\n    counts: dict[str, int] = {}\n    for ch in str1:\n        counts[ch] = counts.get(ch, 0) + 1\n    best = \"\"\n    best_count = 0\n    for ch in str1:\n        if counts[ch] > best_count:\n            best = ch\n            best_count = counts[ch]\n    return best\n\n\ndef test_get_max_occuring_char() -> None:\n    assert get_max_occuring_char(\"aabbbcc\") == \"b\"\n    assert get_max_occuring_char(\"abcabc\") == \"a\"\n    assert get_max_occuring_char(\"x\") == \"x\"\n    assert get_max_occuring_char(\"\") == \"\"\n    assert get_max_occuring_char(\"aabb\") == \"a\"\n    assert get_max_occuring_char(\"hello world\") == \"l\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 756,
+    "out": 162,
+    "reasoning": 0
+   },
+   "out_bytes": 552,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 958,
+    "out": 238,
+    "reasoning": 0
+   },
+   "out_bytes": 802,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/480",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_max_occuring_char(str1: str) -> str:\n    \"\"\"Return the character that occurs most often in str1.\n\n    Ties are broken by first appearance in str1. Returns \"\" for an empty string.\n    \"\"\"\n    counts: dict[str, int] = {}\n    for ch in str1:\n        counts[ch] = counts.get(ch, 0) + 1\n    best = \"\"\n    best_count = 0\n    for ch in str1:\n        if counts[ch] > best_count:\n            best = ch\n            best_count = counts[ch]\n    return best\n\n\ndef test_get_max_occuring_char() -> None:\n    assert get_max_occuring_char(\"aabbbcc\") == \"b\"\n    assert get_max_occuring_char(\"abcabc\") == \"a\"\n    assert get_max_occuring_char(\"x\") == \"x\"\n    assert get_max_occuring_char(\"\") == \"\"\n    assert get_max_occuring_char(\"aabb\") == \"a\"\n    assert get_max_occuring_char(\"hello world\") == \"l\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

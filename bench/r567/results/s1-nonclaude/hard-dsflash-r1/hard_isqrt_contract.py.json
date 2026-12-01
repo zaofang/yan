@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 774,
+   "out": 295,
+   "reasoning": 0,
+   "out_bytes": 828
+  },
+  "body": {
+   "in": 1109,
+   "out": 391,
+   "reasoning": 0,
+   "out_bytes": 1087
+  }
+ },
+ "final": "import pytest\n\n\ndef isqrt(n: int) -> int:\n    \"\"\"Largest r with r*r <= n.\n\n    Precondition: n >= 0.\n    Postcondition: r*r <= n < (r+1)*(r+1).\n    \"\"\"\n    assert n >= 0, \"n must be non-negative\"\n    lo, hi = 0, n\n    while lo < hi:\n        mid = (lo + hi + 1) // 2\n        if mid * mid <= n:\n            lo = mid\n        else:\n            hi = mid - 1\n    r = lo\n    assert r * r <= n < (r + 1) * (r + 1)\n    return r\n\n\ndef test_isqrt_small() -> None:\n    assert isqrt(0) == 0\n    assert isqrt(1) == 1\n    assert isqrt(2) == 1\n    assert isqrt(3) == 1\n    assert isqrt(4) == 2\n\n\ndef test_isqrt_perfect_squares() -> None:\n    for r in range(50):\n        assert isqrt(r * r) == r\n\n\ndef test_isqrt_between_squares() -> None:\n    for r in range(50):\n        lo = r * r\n        hi = (r + 1) * (r + 1)\n        for n in range(lo, hi):\n            assert isqrt(n) == r\n\n\ndef test_isqrt_large() -> None:\n    assert isqrt(10**12) == 10**6\n    assert isqrt(10**12 - 1) == 10**6 - 1\n\n\ndef test_isqrt_negative_raises() -> None:\n    with pytest.raises(AssertionError):\n        isqrt(-1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 774,
+    "out": 295,
+    "reasoning": 0
+   },
+   "out_bytes": 828,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1109,
+    "out": 391,
+    "reasoning": 0
+   },
+   "out_bytes": 1087,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "import pytest\n\n\ndef isqrt(n: int) -> int:\n    \"\"\"Largest r with r*r <= n.\n\n    Precondition: n >= 0.\n    Postcondition: r*r <= n < (r+1)*(r+1).\n    \"\"\"\n    assert n >= 0, \"n must be non-negative\"\n    lo, hi = 0, n\n    while lo < hi:\n        mid = (lo + hi + 1) // 2\n        if mid * mid <= n:\n            lo = mid\n        else:\n            hi = mid - 1\n    r = lo\n    assert r * r <= n < (r + 1) * (r + 1)\n    return r\n\n\ndef test_isqrt_small() -> None:\n    assert isqrt(0) == 0\n    assert isqrt(1) == 1\n    assert isqrt(2) == 1\n    assert isqrt(3) == 1\n    assert isqrt(4) == 2\n\n\ndef test_isqrt_perfect_squares() -> None:\n    for r in range(50):\n        assert isqrt(r * r) == r\n\n\ndef test_isqrt_between_squares() -> None:\n    for r in range(50):\n        lo = r * r\n        hi = (r + 1) * (r + 1)\n        for n in range(lo, hi):\n            assert isqrt(n) == r\n\n\ndef test_isqrt_large() -> None:\n    assert isqrt(10**12) == 10**6\n    assert isqrt(10**12 - 1) == 10**6 - 1\n\n\ndef test_isqrt_negative_raises() -> None:\n    with pytest.raises(AssertionError):\n        isqrt(-1)\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

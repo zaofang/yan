@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 733,
+   "out": 1523,
+   "reasoning": 1334,
+   "out_bytes": 656
+  },
+  "body": {
+   "in": 961,
+   "out": 265,
+   "reasoning": 69,
+   "out_bytes": 675
+  }
+ },
+ "final": "import math\n\nimport pytest\n\n\ndef circle_circumference(r: int) -> float:\n    \"\"\"Circumference of a circle with integer radius r: 2 * pi * r.\"\"\"\n    return 2 * math.pi * r\n\n\ndef test_circle_circumference_unit_radius() -> None:\n    assert circle_circumference(1) == pytest.approx(2 * math.pi)\n\n\ndef test_circle_circumference_zero_radius() -> None:\n    assert circle_circumference(0) == pytest.approx(0.0)\n\n\ndef test_circle_circumference_scales_with_radius() -> None:\n    assert circle_circumference(2) == pytest.approx(4 * math.pi)\n    assert circle_circumference(7) == pytest.approx(14 * math.pi)\n    assert circle_circumference(10) == pytest.approx(20 * math.pi)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 733,
+    "out": 1523,
+    "reasoning": 1334
+   },
+   "out_bytes": 656,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 961,
+    "out": 265,
+    "reasoning": 69
+   },
+   "out_bytes": 675,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/139",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\nimport pytest\n\n\ndef circle_circumference(r: int) -> float:\n    \"\"\"Circumference of a circle with integer radius r: 2 * pi * r.\"\"\"\n    return 2 * math.pi * r\n\n\ndef test_circle_circumference_unit_radius() -> None:\n    assert circle_circumference(1) == pytest.approx(2 * math.pi)\n\n\ndef test_circle_circumference_zero_radius() -> None:\n    assert circle_circumference(0) == pytest.approx(0.0)\n\n\ndef test_circle_circumference_scales_with_radius() -> None:\n    assert circle_circumference(2) == pytest.approx(4 * math.pi)\n    assert circle_circumference(7) == pytest.approx(14 * math.pi)\n    assert circle_circumference(10) == pytest.approx(20 * math.pi)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

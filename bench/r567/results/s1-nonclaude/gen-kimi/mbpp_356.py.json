@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 759,
+   "out": 105,
+   "reasoning": 0,
+   "out_bytes": 302
+  },
+  "body": {
+   "in": 922,
+   "out": 111,
+   "reasoning": 0,
+   "out_bytes": 317
+  }
+ },
+ "final": "def find_angle(a: int, b: int) -> int:\n    \"\"\"Return the third angle of a triangle given two angles.\"\"\"\n    return 180 - a - b\n\n\ndef test_find_angle() -> None:\n    assert find_angle(60, 60) == 60\n    assert find_angle(90, 45) == 45\n    assert find_angle(30, 40) == 110\n    assert find_angle(0, 90) == 90\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 759,
+    "out": 105,
+    "reasoning": 0
+   },
+   "out_bytes": 302,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 922,
+    "out": 111,
+    "reasoning": 0
+   },
+   "out_bytes": 317,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/356",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_angle(a: int, b: int) -> int:\n    \"\"\"Return the third angle of a triangle given two angles.\"\"\"\n    return 180 - a - b\n\n\ndef test_find_angle() -> None:\n    assert find_angle(60, 60) == 60\n    assert find_angle(90, 45) == 45\n    assert find_angle(30, 40) == 110\n    assert find_angle(0, 90) == 90\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

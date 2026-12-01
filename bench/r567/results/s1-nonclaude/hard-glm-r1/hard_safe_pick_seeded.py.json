@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 751,
+   "out": 2829,
+   "reasoning": 2496,
+   "out_bytes": 1069
+  },
+  "body": {
+   "in": 1123,
+   "out": 593,
+   "reasoning": 253,
+   "out_bytes": 1091
+  }
+ },
+ "final": "def pick(xs: list[int], seed: int) -> int:\n    \"\"\"Return an element of the non-empty list xs, chosen from the integer seed.\n\n    The choice is deterministic and uses no randomness: calling pick again\n    with an equal list and the same seed returns an equal element. xs must be\n    non-empty; behavior on an empty list is unspecified.\n    \"\"\"\n    return xs[seed % len(xs)]\n\n\ndef test_pick_result_is_member() -> None:\n    xs = [3, 1, 4, 1, 5, 9, 2, 6]\n    for seed in range(-10, 11):\n        assert pick(xs, seed) in xs\n\n\ndef test_pick_is_deterministic() -> None:\n    xs = [10, 20, 30, 40]\n    for seed in (-7, 0, 1, 42, 999):\n        first = pick(xs, seed)\n        assert pick(xs, seed) == first\n\n\ndef test_pick_single_element_list() -> None:\n    for seed in (0, 1, -5, 12345):\n        assert pick([7], seed) == 7\n\n\ndef test_pick_all_duplicates() -> None:\n    for seed in (0, 3, -2):\n        assert pick([5, 5, 5], seed) == 5\n\n\ndef test_pick_seed_influences_choice() -> None:\n    xs = list(range(10))\n    picks = {pick(xs, seed) for seed in range(10)}\n    assert len(picks) > 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 751,
+    "out": 2829,
+    "reasoning": 2496
+   },
+   "out_bytes": 1069,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1123,
+    "out": 593,
+    "reasoning": 253
+   },
+   "out_bytes": 1091,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_pick_seeded",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def pick(xs: list[int], seed: int) -> int:\n    \"\"\"Return an element of the non-empty list xs, chosen from the integer seed.\n\n    The choice is deterministic and uses no randomness: calling pick again\n    with an equal list and the same seed returns an equal element. xs must be\n    non-empty; behavior on an empty list is unspecified.\n    \"\"\"\n    return xs[seed % len(xs)]\n\n\ndef test_pick_result_is_member() -> None:\n    xs = [3, 1, 4, 1, 5, 9, 2, 6]\n    for seed in range(-10, 11):\n        assert pick(xs, seed) in xs\n\n\ndef test_pick_is_deterministic() -> None:\n    xs = [10, 20, 30, 40]\n    for seed in (-7, 0, 1, 42, 999):\n        first = pick(xs, seed)\n        assert pick(xs, seed) == first\n\n\ndef test_pick_single_element_list() -> None:\n    for seed in (0, 1, -5, 12345):\n        assert pick([7], seed) == 7\n\n\ndef test_pick_all_duplicates() -> None:\n    for seed in (0, 3, -2):\n        assert pick([5, 5, 5], seed) == 5\n\n\ndef test_pick_seed_influences_choice() -> None:\n    xs = list(range(10))\n    picks = {pick(xs, seed) for seed in range(10)}\n    assert len(picks) > 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 794,
+   "out": 176,
+   "reasoning": 0,
+   "out_bytes": 472
+  },
+  "body": {
+   "in": 1018,
+   "out": 188,
+   "reasoning": 0,
+   "out_bytes": 507
+  }
+ },
+ "final": "def max_aggregate(stdata: list[tuple[str, int]]) -> tuple[str, int]:\n    \"\"\"Return the tuple with the maximum aggregate value.\"\"\"\n    return max(stdata, key=lambda x: x[1])\n\n\ndef test_max_aggregate() -> None:\n    assert max_aggregate([(\"Alice\", 85), (\"Bob\", 92), (\"Charlie\", 78)]) == (\"Bob\", 92)\n    assert max_aggregate([(\"X\", 10), (\"Y\", 20), (\"Z\", 15)]) == (\"Y\", 20)\n    assert max_aggregate([(\"Single\", 100)]) == (\"Single\", 100)\n    assert max_aggregate([(\"A\", 50), (\"B\", 50)]) == (\"A\", 50)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 794,
+    "out": 176,
+    "reasoning": 0
+   },
+   "out_bytes": 472,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1018,
+    "out": 188,
+    "reasoning": 0
+   },
+   "out_bytes": 507,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/299",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_aggregate(stdata: list[tuple[str, int]]) -> tuple[str, int]:\n    \"\"\"Return the tuple with the maximum aggregate value.\"\"\"\n    return max(stdata, key=lambda x: x[1])\n\n\ndef test_max_aggregate() -> None:\n    assert max_aggregate([(\"Alice\", 85), (\"Bob\", 92), (\"Charlie\", 78)]) == (\"Bob\", 92)\n    assert max_aggregate([(\"X\", 10), (\"Y\", 20), (\"Z\", 15)]) == (\"Y\", 20)\n    assert max_aggregate([(\"Single\", 100)]) == (\"Single\", 100)\n    assert max_aggregate([(\"A\", 50), (\"B\", 50)]) == (\"A\", 50)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

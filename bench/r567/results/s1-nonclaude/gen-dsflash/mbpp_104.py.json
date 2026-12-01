@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 771,
+   "out": 357,
+   "reasoning": 0,
+   "out_bytes": 1066
+  },
+  "body": {
+   "in": 1168,
+   "out": 375,
+   "reasoning": 0,
+   "out_bytes": 1130
+  }
+ },
+ "final": "def sort_sublists(input_list: tuple[list[str], list[str], list[str]]) -> list[list[str]]:\n    \"\"\"Return a new list where each sublist of strings is sorted alphabetically.\"\"\"\n    return [sorted(sublist, key=lambda s: s) for sublist in input_list]\n\n\ndef test_sort_sublists() -> None:\n    assert sort_sublists(([\"b\", \"a\"], [\"d\", \"c\"], [\"f\", \"e\"])) == [\n        [\"a\", \"b\"],\n        [\"c\", \"d\"],\n        [\"e\", \"f\"],\n    ]\n\n\ndef test_sort_sublists_already_sorted() -> None:\n    assert sort_sublists(([\"a\", \"b\"], [\"c\", \"d\"], [\"e\", \"f\"])) == [\n        [\"a\", \"b\"],\n        [\"c\", \"d\"],\n        [\"e\", \"f\"],\n    ]\n\n\ndef test_sort_sublists_empty_sublists() -> None:\n    assert sort_sublists(([], [], [])) == [[], [], []]\n\n\ndef test_sort_sublists_does_not_mutate_input() -> None:\n    data: tuple[list[str], list[str], list[str]] = ([\"b\", \"a\"], [\"d\", \"c\"], [\"f\", \"e\"])\n    sort_sublists(data)\n    assert data == ([\"b\", \"a\"], [\"d\", \"c\"], [\"f\", \"e\"])\n\n\ndef test_sort_sublists_mixed_lengths() -> None:\n    assert sort_sublists(([\"z\"], [\"b\", \"a\", \"c\"], [\"y\", \"x\"])) == [\n        [\"z\"],\n        [\"a\", \"b\", \"c\"],\n        [\"x\", \"y\"],\n    ]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 771,
+    "out": 357,
+    "reasoning": 0
+   },
+   "out_bytes": 1066,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1168,
+    "out": 375,
+    "reasoning": 0
+   },
+   "out_bytes": 1130,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/104",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sort_sublists(input_list: tuple[list[str], list[str], list[str]]) -> list[list[str]]:\n    \"\"\"Return a new list where each sublist of strings is sorted alphabetically.\"\"\"\n    return [sorted(sublist, key=lambda s: s) for sublist in input_list]\n\n\ndef test_sort_sublists() -> None:\n    assert sort_sublists(([\"b\", \"a\"], [\"d\", \"c\"], [\"f\", \"e\"])) == [\n        [\"a\", \"b\"],\n        [\"c\", \"d\"],\n        [\"e\", \"f\"],\n    ]\n\n\ndef test_sort_sublists_already_sorted() -> None:\n    assert sort_sublists(([\"a\", \"b\"], [\"c\", \"d\"], [\"e\", \"f\"])) == [\n        [\"a\", \"b\"],\n        [\"c\", \"d\"],\n        [\"e\", \"f\"],\n    ]\n\n\ndef test_sort_sublists_empty_sublists() -> None:\n    assert sort_sublists(([], [], [])) == [[], [], []]\n\n\ndef test_sort_sublists_does_not_mutate_input() -> None:\n    data: tuple[list[str], list[str], list[str]] = ([\"b\", \"a\"], [\"d\", \"c\"], [\"f\", \"e\"])\n    sort_sublists(data)\n    assert data == ([\"b\", \"a\"], [\"d\", \"c\"], [\"f\", \"e\"])\n\n\ndef test_sort_sublists_mixed_lengths() -> None:\n    assert sort_sublists(([\"z\"], [\"b\", \"a\", \"c\"], [\"y\", \"x\"])) == [\n        [\"z\"],\n        [\"a\", \"b\", \"c\"],\n        [\"x\", \"y\"],\n    ]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

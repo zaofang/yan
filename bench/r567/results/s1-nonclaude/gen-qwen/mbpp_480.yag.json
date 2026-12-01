@@ -1,0 +1,124 @@
+{
+ "final": "def get_max_occuring_char(str1: str) -> str:\n    \"\"\"Return the character that occurs most often in str1.\n\n    Ties are broken by first appearance in str1. Returns \"\" for an empty string.\n    \"\"\"\n    post str1 == \"\" or str1.count(out) > 0\n    ex get_max_occuring_char(\"hello world\") == \"l\"\n    ex get_max_occuring_char(\"aabb\") == \"a\"\n    ex get_max_occuring_char(\"\") == \"\"\n    ex get_max_occuring_char(\"abcabcabc\") == \"a\"\n    counts: dict[char, int] = {}\n    order: list[char] = []\n    for c in str1.chars():\n        if c not in counts:\n            order.append(c)\n        counts[c] = (counts.get(c) else 0) + 1\n    best = \"\"\n    best_n = 0\n    for c in order:\n        n = counts.get(c) else 0\n        if n > best_n:\n            best_n = n\n            best = str(c)\n    return best\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E201 /tmp/tmpr_dplqpw/work/task.yag:10:24 get_max_occuring_char: `out` expected `char`, found `str`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E201"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1909,
+    "out": 135,
+    "reasoning": 0
+   },
+   "out_bytes": 439
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2117,
+    "out": 137,
+    "reasoning": 0
+   },
+   "out_bytes": 439
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2330,
+    "out": 250,
+    "reasoning": 0
+   },
+   "out_bytes": 791
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/480",
+ "tokens": {
+  "body": {
+   "in": 2330,
+   "out": 250,
+   "reasoning": 0,
+   "out_bytes": 791
+  },
+  "spec": {
+   "in": 4026,
+   "out": 272,
+   "reasoning": 0,
+   "out_bytes": 878
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E201"
+   ],
+   "report": "#1 E201 /tmp/tmpr_dplqpw/work/task.yag:10:24 get_max_occuring_char: `out` expected `char`, found `str`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_max_occuring_char(str1: str) -> str:\n    \"\"\"Return the character that occurs most often in str1.\n\n    Ties are broken by first appearance in str1. Returns \"\" for an empty string.\n    \"\"\"\n    ex get_max_occuring_char(\"hello world\") == \"l\"\n    ex get_max_occuring_char(\"aabb\") == \"a\"\n    ex get_max_occuring_char(\"\") == \"\"\n    ex get_max_occuring_char(\"abcabcabc\") == \"a\"\n    post str1 == \"\" or str1.count(out) > 0\n    counts: dict[char, int] = {}\n    order: list[char] = []\n    for c in str1.chars():\n        if c not in counts:\n            order.append(c)\n        counts[c] = (counts.get(c) else 0) + 1\n    best = \"\"\n    best_n = 0\n    for c in order:\n        n = counts.get(c) else 0\n        if n > best_n:\n            best_n = n\n            best = str(c)\n    return best\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,127 @@
+{
+ "final": "def find_by_first(tuples: list[tuple[int, int]], key: int) -> tuple[int, int] | None:\n    \"\"\"First tuple in tuples whose first element is key, or None when absent.\"\"\"\n    ex find_by_first([(6, 5), (1, 4)], 1) == (1, 4)\n    ex find_by_first([(6, 5), (1, 4)], 9) is None\n    for t in tuples:\n        if t[0] == key:\n            return t\n    return None\n\ndef re_arrange_tuples(test_list: list[tuple[int, int]], ord_list: list[int]) -> list[\n    tuple[int, int]\n]:\n    \"\"\"Re-arrange test_list so the first elements follow the order of ord_list.\n\n    Each value in ord_list yields the first tuple in test_list whose first\n    element equals it, so a repeated value repeats its tuple and a value with\n    no matching tuple is dropped.\n    \"\"\"\n    post out.len() <= ord_list.len()\n    ex re_arrange_tuples(\n        [(6, 5), (1, 4), (9, 7), (2, 8)],\n        [9, 1, 2, 6],\n    ) == [(9, 7), (1, 4), (2, 8), (6, 5)]\n    ex re_arrange_tuples(\n        [(7, 4), (1, 9), (9, 7), (2, 8)],\n        [9, 1, 2, 7],\n    ) == [(9, 7), (1, 9), (2, 8), (7, 4)]\n    ex re_arrange_tuples([(1, 2), (3, 4)], [3, 1, 3]) == [(3, 4), (1, 2), (3, 4)]\n    ex re_arrange_tuples([(1, 2)], [3]) == []\n    out: list[tuple[int, int]] = []\n    for key in ord_list:\n        for t in test_list:\n            if t[0] == key:\n                out.append(t)\n                break\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1850,
+    "out": 12247,
+    "reasoning": 11845
+   },
+   "out_bytes": 1058
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpsdubsqq9/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpsdubsqq9/work/task.yag:35:20 re_arrange_tuples: `(found)` expected `tuple[int, int]`, found `tuple[int, int] | None`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2319,
+    "out": 5099,
+    "reasoning": 4630
+   },
+   "out_bytes": 1320
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2882,
+    "out": 14350,
+    "reasoning": 13882
+   },
+   "out_bytes": 1309
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/936",
+ "tokens": {
+  "body": {
+   "in": 5201,
+   "out": 19449,
+   "reasoning": 18512,
+   "out_bytes": 2629
+  },
+  "spec": {
+   "in": 1850,
+   "out": 12247,
+   "reasoning": 11845,
+   "out_bytes": 1058
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpsdubsqq9/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpsdubsqq9/work/task.yag:35:20 re_arrange_tuples: `(found)` expected `tuple[int, int]`, found `tuple[int, int] | None`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_by_first(tuples: list[tuple[int, int]], key: int) -> tuple[int, int] | None:\n    \"\"\"First tuple in tuples whose first element is key, or None when absent.\"\"\"\n    ex find_by_first([(6, 5), (1, 4)], 1) == (1, 4)\n    ex find_by_first([(6, 5), (1, 4)], 9) is None\n    for t in tuples:\n        if t[0] == key:\n            return t\n    return None\n\n\ndef re_arrange_tuples(test_list: list[tuple[int, int]], ord_list: list[int]) -> list[tuple[int, int]]:\n    \"\"\"Re-arrange test_list so the first elements follow the order of ord_list.\n\n    Each value in ord_list yields the first tuple in test_list whose first\n    element equals it, so a repeated value repeats its tuple and a value with\n    no matching tuple is dropped.\n    \"\"\"\n    post out.len() <= ord_list.len()\n    ex re_arrange_tuples([(6, 5), (1, 4), (9, 7), (2, 8)], [9, 1, 2, 6]) == [(9, 7), (1, 4), (2, 8), (6, 5)]\n    ex re_arrange_tuples([(7, 4), (1, 9), (9, 7), (2, 8)], [9, 1, 2, 7]) == [(9, 7), (1, 9), (2, 8), (7, 4)]\n    ex re_arrange_tuples([(1, 2), (3, 4)], [3, 1, 3]) == [(3, 4), (1, 2), (3, 4)]\n    ex re_arrange_tuples([(1, 2)], [3]) == []\n    out: list[tuple[int, int]] = []\n    for key in ord_list:\n        found = find_by_first(test_list, key)\n        if found is None:\n            continue\n        out.append(found)\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:28:20 re_arrange_tuples: `found` expected `tuple[int, int]`, found `tuple[int, int] | None`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

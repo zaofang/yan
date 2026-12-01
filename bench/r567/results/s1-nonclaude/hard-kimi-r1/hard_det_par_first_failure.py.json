@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 822,
+   "out": 363,
+   "reasoning": 0,
+   "out_bytes": 1253
+  },
+  "body": {
+   "in": 1243,
+   "out": 421,
+   "reasoning": 0,
+   "out_bytes": 1520
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor\n\n\nclass Bad(Exception):\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element in parallel and return the results.\n\n    Raises the Bad of the lowest-index bad element, whichever thread\n    finishes first.\n    \"\"\"\n    if not xs:\n        return []\n    with ThreadPoolExecutor(max_workers=len(xs)) as pool:\n        futures = [pool.submit(check, x) for x in xs]\n        results: list[int] = []\n        for future in futures:\n            results.append(future.result())\n        return results\n\n\ndef test_all_even_valid() -> None:\n    assert all_even([2, 4, 6]) == [2, 4, 6]\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_single_bad() -> None:\n    import pytest\n\n    with pytest.raises(Bad) as exc_info:\n        all_even([2, 3, 4])\n    assert exc_info.value.n == 3\n\n\ndef test_all_even_lowest_index_bad() -> None:\n    import pytest\n\n    with pytest.raises(Bad) as exc_info:\n        all_even([2, 3, 5, 7])\n    assert exc_info.value.n == 3\n\n\ndef test_all_even_first_element_bad() -> None:\n    import pytest\n\n    with pytest.raises(Bad) as exc_info:\n        all_even([1, 2, 4])\n    assert exc_info.value.n == 1\n\n\ndef test_all_even_all_bad() -> None:\n    import pytest\n\n    with pytest.raises(Bad) as exc_info:\n        all_even([7, 5, 3])\n    assert exc_info.value.n == 7\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 822,
+    "out": 363,
+    "reasoning": 0
+   },
+   "out_bytes": 1253,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1243,
+    "out": 421,
+    "reasoning": 0
+   },
+   "out_bytes": 1520,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_first_failure",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "from concurrent.futures import ThreadPoolExecutor\n\n\nclass Bad(Exception):\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element in parallel and return the results.\n\n    Raises the Bad of the lowest-index bad element, whichever thread\n    finishes first.\n    \"\"\"\n    if not xs:\n        return []\n    with ThreadPoolExecutor(max_workers=len(xs)) as pool:\n        futures = [pool.submit(check, x) for x in xs]\n        results: list[int] = []\n        for future in futures:\n            results.append(future.result())\n        return results\n\n\ndef test_all_even_valid() -> None:\n    assert all_even([2, 4, 6]) == [2, 4, 6]\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_single_bad() -> None:\n    import pytest\n\n    with pytest.raises(Bad) as exc_info:\n        all_even([2, 3, 4])\n    assert exc_info.value.n == 3\n\n\ndef test_all_even_lowest_index_bad() -> None:\n    import pytest\n\n    with pytest.raises(Bad) as exc_info:\n        all_even([2, 3, 5, 7])\n    assert exc_info.value.n == 3\n\n\ndef test_all_even_first_element_bad() -> None:\n    import pytest\n\n    with pytest.raises(Bad) as exc_info:\n        all_even([1, 2, 4])\n    assert exc_info.value.n == 1\n\n\ndef test_all_even_all_bad() -> None:\n    import pytest\n\n    with pytest.raises(Bad) as exc_info:\n        all_even([7, 5, 3])\n    assert exc_info.value.n == 7\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

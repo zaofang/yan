@@ -1,0 +1,95 @@
+{
+ "final": "def magic_square_test(my_matrix: list[list[int]]) -> bool:\n    \"\"\"Return True if my_matrix is a magic square, otherwise False.\n\n    A magic square is a non-empty square matrix whose rows, columns, and\n    both main diagonals all sum to the same value.\n    \"\"\"\n    pre my_matrix.len() > 0\n    ex magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 8]]) == True\n    ex magic_square_test([[1, 2], [3, 4]]) == False\n    n = my_matrix.len()\n    for row in my_matrix:\n        if row.len() != n:\n            return False\n    target = 0\n    for value in my_matrix[0]:\n        target += value\n    for row in my_matrix:\n        row_sum = 0\n        for value in row:\n            row_sum += value\n        if row_sum != target:\n            return False\n    for col in range(n):\n        col_sum = 0\n        for row in range(n):\n            col_sum += my_matrix[row][col]\n        if col_sum != target:\n            return False\n    diagonal_sum = 0\n    anti_diagonal_sum = 0\n    for i in range(n):\n        diagonal_sum += my_matrix[i][i]\n        anti_diagonal_sum += my_matrix[i][n - 1 - i]\n    return diagonal_sum == target and anti_diagonal_sum == target\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1834,
+    "out": 140,
+    "reasoning": 0
+   },
+   "out_bytes": 426
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2060,
+    "out": 327,
+    "reasoning": 0
+   },
+   "out_bytes": 1147
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/129",
+ "tokens": {
+  "body": {
+   "in": 2060,
+   "out": 327,
+   "reasoning": 0,
+   "out_bytes": 1147
+  },
+  "spec": {
+   "in": 1834,
+   "out": 140,
+   "reasoning": 0,
+   "out_bytes": 426
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def magic_square_test(my_matrix: list[list[int]]) -> bool:\n    \"\"\"Return True if my_matrix is a magic square, otherwise False.\n\n    A magic square is a non-empty square matrix whose rows, columns, and\n    both main diagonals all sum to the same value.\n    \"\"\"\n    pre my_matrix.len() > 0\n    ex magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 8]]) == True\n    ex magic_square_test([[1, 2], [3, 4]]) == False\n    n = my_matrix.len()\n    for row in my_matrix:\n        if row.len() != n:\n            return False\n    target = 0\n    for value in my_matrix[0]:\n        target += value\n    for row in my_matrix:\n        row_sum = 0\n        for value in row:\n            row_sum += value\n        if row_sum != target:\n            return False\n    for col in range(n):\n        col_sum = 0\n        for row in range(n):\n            col_sum += my_matrix[row][col]\n        if col_sum != target:\n            return False\n    diagonal_sum = 0\n    anti_diagonal_sum = 0\n    for i in range(n):\n        diagonal_sum += my_matrix[i][i]\n        anti_diagonal_sum += my_matrix[i][n - 1 - i]\n    return diagonal_sum == target and anti_diagonal_sum == target\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

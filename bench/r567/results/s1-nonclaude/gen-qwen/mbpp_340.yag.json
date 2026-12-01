@@ -1,0 +1,97 @@
+{
+ "final": "def sum_three_smallest_nums(lst: list[int]) -> int:\n    \"\"\"Sum of the three lowest positive numbers in lst.\n\n    Only values greater than zero count; duplicates count separately.\n    If fewer than three positive numbers are present, the sum is 0.\n    \"\"\"\n    pre all([x >= -9223372036854775807 for x in lst])\n    post out >= 0\n    ex sum_three_smallest_nums([10, 20, 30, 40]) == 60\n    ex sum_three_smallest_nums([1, 2, 3, 4, 5]) == 6\n    ex sum_three_smallest_nums([-5, 0, 7, 2, 9, 1]) == 10\n    ex sum_three_smallest_nums([4, 4, 4, 4]) == 12\n    ex sum_three_smallest_nums([1, 2]) == 0\n    ex sum_three_smallest_nums([]) == 0\n    ex sum_three_smallest_nums([-1, -2, 0]) == 0\n    positives = [x for x in lst if x > 0]\n    if positives.len() < 3:\n        return 0\n    positives.sort()\n    return positives[0] + positives[1] + positives[2]\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1915,
+    "out": 266,
+    "reasoning": 0
+   },
+   "out_bytes": 693
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2257,
+    "out": 316,
+    "reasoning": 0
+   },
+   "out_bytes": 847
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/340",
+ "tokens": {
+  "body": {
+   "in": 2257,
+   "out": 316,
+   "reasoning": 0,
+   "out_bytes": 847
+  },
+  "spec": {
+   "in": 1915,
+   "out": 266,
+   "reasoning": 0,
+   "out_bytes": 693
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sum_three_smallest_nums(lst: list[int]) -> int:\n    \"\"\"Sum of the three lowest positive numbers in lst.\n\n    Only values greater than zero count; duplicates count separately.\n    If fewer than three positive numbers are present, the sum is 0.\n    \"\"\"\n    pre all(x >= -9223372036854775807 for x in lst)\n    post out >= 0\n    ex sum_three_smallest_nums([10, 20, 30, 40]) == 60\n    ex sum_three_smallest_nums([1, 2, 3, 4, 5]) == 6\n    ex sum_three_smallest_nums([-5, 0, 7, 2, 9, 1]) == 10\n    ex sum_three_smallest_nums([4, 4, 4, 4]) == 12\n    ex sum_three_smallest_nums([1, 2]) == 0\n    ex sum_three_smallest_nums([]) == 0\n    ex sum_three_smallest_nums([-1, -2, 0]) == 0\n    positives = [x for x in lst if x > 0]\n    if positives.len() < 3:\n        return 0\n    positives.sort()\n    return positives[0] + positives[1] + positives[2]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

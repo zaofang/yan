@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 743,
+   "out": 837,
+   "reasoning": 620,
+   "out_bytes": 606
+  },
+  "body": {
+   "in": 999,
+   "out": 266,
+   "reasoning": 39,
+   "out_bytes": 625
+  }
+ },
+ "final": "def tn_ap(a: int, n: int, d: int) -> int:\n    \"\"\"Return the n-th term of the arithmetic progression whose first\n    term is ``a`` and whose common difference is ``d``.\n\n    The n-th term is ``a + (n - 1) * d``.\n    \"\"\"\n    return a + (n - 1) * d\n\n\ndef test_tn_ap_first_term() -> None:\n    assert tn_ap(5, 1, 7) == 5\n\n\ndef test_tn_ap_basic() -> None:\n    assert tn_ap(1, 2, 3) == 4\n\n\ndef test_tn_ap_larger_index() -> None:\n    assert tn_ap(2, 5, 2) == 10\n\n\ndef test_tn_ap_negative_difference() -> None:\n    assert tn_ap(10, 4, -3) == 1\n\n\ndef test_tn_ap_zero_difference() -> None:\n    assert tn_ap(4, 100, 0) == 4\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 743,
+    "out": 837,
+    "reasoning": 620
+   },
+   "out_bytes": 606,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 999,
+    "out": 266,
+    "reasoning": 39
+   },
+   "out_bytes": 625,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/354",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def tn_ap(a: int, n: int, d: int) -> int:\n    \"\"\"Return the n-th term of the arithmetic progression whose first\n    term is ``a`` and whose common difference is ``d``.\n\n    The n-th term is ``a + (n - 1) * d``.\n    \"\"\"\n    return a + (n - 1) * d\n\n\ndef test_tn_ap_first_term() -> None:\n    assert tn_ap(5, 1, 7) == 5\n\n\ndef test_tn_ap_basic() -> None:\n    assert tn_ap(1, 2, 3) == 4\n\n\ndef test_tn_ap_larger_index() -> None:\n    assert tn_ap(2, 5, 2) == 10\n\n\ndef test_tn_ap_negative_difference() -> None:\n    assert tn_ap(10, 4, -3) == 1\n\n\ndef test_tn_ap_zero_difference() -> None:\n    assert tn_ap(4, 100, 0) == 4\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

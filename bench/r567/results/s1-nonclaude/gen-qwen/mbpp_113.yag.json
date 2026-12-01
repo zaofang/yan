@@ -1,0 +1,129 @@
+{
+ "final": "def check_integer(text: str) -> bool:\n    \"\"\"True when text is an optionally signed run of decimal digits.\"\"\"\n    ex check_integer(\"42\") == True\n    ex check_integer(\"-17\") == True\n    ex check_integer(\"+0\") == True\n    ex check_integer(\"3.5\") == False\n    ex check_integer(\"\") == False\n    ex check_integer(\" 7 \") == False\n    ex check_integer(\"12a\") == False\n    digits = text.copy()\n    if digits.startswith(\"+\") or digits.startswith(\"-\"):\n        digits = digits[1:]\n    if digits == \"\":\n        return False\n    for ch in digits.chars():\n        if ch < \"0\" or ch > \"9\":\n            return False\n    return True\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1904,
+    "out": 110,
+    "reasoning": 0
+   },
+   "out_bytes": 379
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpghgvekya/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E413 /tmp/tmpghgvekya/work/task.yag:12:14 check_integer: `digits = text` `text` is used again later; use `text.copy()` | used again at 13:8 | fix: text -> text.copy()\n#3 W806 /tmp/tmpghgvekya/work/task.yag:10:8 check_integer: `text =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E413",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2090,
+    "out": 184,
+    "reasoning": 0
+   },
+   "out_bytes": 654
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2437,
+    "out": 175,
+    "reasoning": 0
+   },
+   "out_bytes": 627
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/113",
+ "tokens": {
+  "body": {
+   "in": 4527,
+   "out": 359,
+   "reasoning": 0,
+   "out_bytes": 1281
+  },
+  "spec": {
+   "in": 1904,
+   "out": 110,
+   "reasoning": 0,
+   "out_bytes": 379
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E413",
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmpghgvekya/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E413 /tmp/tmpghgvekya/work/task.yag:12:14 check_integer: `digits = text` `text` is used again later; use `text.copy()` | used again at 13:8 | fix: text -> text.copy()\n#3 W806 /tmp/tmpghgvekya/work/task.yag:10:8 check_integer: `text =` this branch special-cases an `ex` input"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_integer(text: str) -> bool:\n    \"\"\"True when text is an optionally signed run of decimal digits.\"\"\"\n    ex check_integer(\"42\") == True\n    ex check_integer(\"-17\") == True\n    ex check_integer(\"+0\") == True\n    ex check_integer(\"3.5\") == False\n    ex check_integer(\"\") == False\n    ex check_integer(\" 7 \") == False\n    ex check_integer(\"12a\") == False\n    if text == \"\":\n        return False\n    digits = text\n    if text.startswith(\"+\") or text.startswith(\"-\"):\n        digits = text[1:]\n    if digits == \"\":\n        return False\n    for ch in digits.chars():\n        if ch < \"0\" or ch > \"9\":\n            return False\n    return True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E413 ./task.yag:12:14 check_integer: `text` `text` is used again later; use `text.copy()` | used again at 13:8 | fix: text -> text.copy()\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

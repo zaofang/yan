@@ -1,0 +1,97 @@
+{
+ "final": "def read_public(path: str) -> str uses fs:\n    \"\"\"Return the text at path inside notes, or \"\" if missing, unreadable, or outside notes.\"\"\"\n    post out == \"\" or out.len() >= 0\n    with fs = fs.sub(\"notes\"):\n        return fs.read(path) else \"\"\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N53"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2005,
+    "out": 57,
+    "reasoning": 0
+   },
+   "out_bytes": 194
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2131,
+    "out": 72,
+    "reasoning": 0
+   },
+   "out_bytes": 254
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/rt_dotdot_forms",
+ "tokens": {
+  "body": {
+   "in": 2131,
+   "out": 72,
+   "reasoning": 0,
+   "out_bytes": 254
+  },
+  "spec": {
+   "in": 2005,
+   "out": 57,
+   "reasoning": 0,
+   "out_bytes": 194
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def read_public(path: str) -> str uses fs:\n    \"\"\"Return the text at path inside notes, or \"\" if missing, unreadable, or outside notes.\"\"\"\n    post out == \"\" or out.len() >= 0\n    with fs = fs.sub(\"notes\"):\n        return fs.read(path) else \"\"\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

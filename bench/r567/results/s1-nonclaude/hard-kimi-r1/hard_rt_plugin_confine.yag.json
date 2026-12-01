@@ -1,0 +1,124 @@
+{
+ "final": "def plugin(path: str) -> str uses fs:\n    \"\"\"Read the requested file and attempt an extra read outside the granted scope.\"\"\"\n    mine = fs.read(path) else \"\"\n    theirs = fs.read(\"notes/../secret.txt\") else \"\"\n    return mine + \"|\" + theirs\n\ndef run_plugin(path: str) -> str uses fs:\n    \"\"\"Run plugin with fs confined to notes, returning its combined read results.\"\"\"\n    pre path != \"\"\n    post out == plugin(path)\n    with fs = fs.sub(\"notes\"):\n        return plugin(path)\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E301 /tmp/tmpv7_n18av/work/task.yag:9:8 run_plugin: `assert run_plugin(\"a.txt\")` capability `fs` is not in scope | in `ex` of `run_plugin` | note: an `ex` line binds no capability, so it cannot call a function that declares `uses`: give that function `pre` and `post` lines and no `ex`; tests you do not see cover its behaviour",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E301"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2005,
+    "out": 100,
+    "reasoning": 0
+   },
+   "out_bytes": 384
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2243,
+    "out": 83,
+    "reasoning": 0
+   },
+   "out_bytes": 327
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2412,
+    "out": 124,
+    "reasoning": 0
+   },
+   "out_bytes": 486
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/rt_plugin_confine",
+ "tokens": {
+  "body": {
+   "in": 2412,
+   "out": 124,
+   "reasoning": 0,
+   "out_bytes": 486
+  },
+  "spec": {
+   "in": 4248,
+   "out": 183,
+   "reasoning": 0,
+   "out_bytes": 711
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E301"
+   ],
+   "report": "#1 E301 /tmp/tmpv7_n18av/work/task.yag:9:8 run_plugin: `assert run_plugin(\"a.txt\")` capability `fs` is not in scope | in `ex` of `run_plugin` | note: an `ex` line binds no capability, so it cannot call a function that declares `uses`: give that function `pre` and `post` lines and no `ex`; tests you do not see cover its behaviour"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def plugin(path: str) -> str uses fs:\n    \"\"\"Read the requested file and attempt an extra read outside the granted scope.\"\"\"\n    mine = fs.read(path) else \"\"\n    theirs = fs.read(\"notes/../secret.txt\") else \"\"\n    return mine + \"|\" + theirs\n\ndef run_plugin(path: str) -> str uses fs:\n    \"\"\"Run plugin with fs confined to notes, returning its combined read results.\"\"\"\n    pre path != \"\"\n    post out == plugin(path)\n    with fs = fs.sub(\"notes\"):\n        return plugin(path)\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

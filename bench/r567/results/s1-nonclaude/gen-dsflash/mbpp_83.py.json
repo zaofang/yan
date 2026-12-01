@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 756,
+   "out": 139,
+   "reasoning": 0,
+   "out_bytes": 496
+  },
+  "body": {
+   "in": 935,
+   "out": 150,
+   "reasoning": 0,
+   "out_bytes": 530
+  }
+ },
+ "final": "def get_char(strr: str) -> str:\n    \"\"\"Return the character obtained by adding all characters of strr.\n\n    Each character is treated as its code point; the code points are summed\n    and the result is converted back to a single character via chr().\n    \"\"\"\n    return chr(sum(ord(c) for c in strr))\n\n\ndef test_get_char() -> None:\n    assert get_char(\"abc\") == chr(ord(\"a\") + ord(\"b\") + ord(\"c\"))\n    assert get_char(\"a\") == \"a\"\n    assert get_char(\"\") == chr(0)\n    assert get_char(\"AB\") == chr(ord(\"A\") + ord(\"B\"))\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 756,
+    "out": 139,
+    "reasoning": 0
+   },
+   "out_bytes": 496,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 935,
+    "out": 150,
+    "reasoning": 0
+   },
+   "out_bytes": 530,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/83",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_char(strr: str) -> str:\n    \"\"\"Return the character obtained by adding all characters of strr.\n\n    Each character is treated as its code point; the code points are summed\n    and the result is converted back to a single character via chr().\n    \"\"\"\n    return chr(sum(ord(c) for c in strr))\n\n\ndef test_get_char() -> None:\n    assert get_char(\"abc\") == chr(ord(\"a\") + ord(\"b\") + ord(\"c\"))\n    assert get_char(\"a\") == \"a\"\n    assert get_char(\"\") == chr(0)\n    assert get_char(\"AB\") == chr(ord(\"A\") + ord(\"B\"))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

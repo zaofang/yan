@@ -1,0 +1,140 @@
+{
+ "final": "def find_min(arr: list[int], low: int, high: int) -> int:\n    \"\"\"Find the minimum element in a sorted and rotated array within the given range.\"\"\"\n    pre 0 <= low\n    pre low <= high\n    pre high < arr.len()\n    ex find_min([3, 4, 5, 1, 2], 0, 4) == 1\n    l = low\n    h = high\n    while l < h:\n        if arr[l] < arr[h]:\n            return arr[l]\n        mid = (l + h) // 2\n        if arr[mid] > arr[h]:\n            l = mid + 1\n        else:\n            h = mid\n    return arr[l]\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1847,
+    "out": 99,
+    "reasoning": 0
+   },
+   "out_bytes": 271
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpbuo8pz3j/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E602 /tmp/tmpbuo8pz3j/work/task.yag:1:5 task.find_min: `find_min` recursive function `find_min` has no `decreases` clause",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E602"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2032,
+    "out": 171,
+    "reasoning": 0
+   },
+   "out_bytes": 496
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: find_min. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2316,
+    "out": 177,
+    "reasoning": 0
+   },
+   "out_bytes": 521
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2569,
+    "out": 169,
+    "reasoning": 0
+   },
+   "out_bytes": 492
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/225",
+ "tokens": {
+  "body": {
+   "in": 6917,
+   "out": 517,
+   "reasoning": 0,
+   "out_bytes": 1509
+  },
+  "spec": {
+   "in": 1847,
+   "out": 99,
+   "reasoning": 0,
+   "out_bytes": 271
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E602",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpbuo8pz3j/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E602 /tmp/tmpbuo8pz3j/work/task.yag:1:5 task.find_min: `find_min` recursive function `find_min` has no `decreases` clause"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_min(arr: list[int], low: int, high: int) -> int:\n    \"\"\"Find the minimum element in a sorted and rotated array within the given range.\"\"\"\n    pre 0 <= low\n    pre low <= high\n    pre high < arr.len()\n    ex find_min([3, 4, 5, 1, 2], 0, 4) == 1\n    if low == high:\n        return arr[low]\n    if arr[low] < arr[high]:\n        return arr[low]\n    mid = (low + high) // 2\n    if arr[mid] > arr[high]:\n        return find_min(arr, mid + 1, high)\n    return find_min(arr, low, mid)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E602 ./task.yag:1:5 task.find_min: `find_min` recursive function `find_min` has no `decreases` clause\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

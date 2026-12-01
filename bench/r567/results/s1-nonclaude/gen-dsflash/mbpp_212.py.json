@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 754,
+   "out": 138,
+   "reasoning": 0,
+   "out_bytes": 393
+  },
+  "body": {
+   "in": 932,
+   "out": 154,
+   "reasoning": 0,
+   "out_bytes": 433
+  }
+ },
+ "final": "def fourth_power_sum(n: int) -> int:\n    \"\"\"Sum of the fourth powers of the first n natural numbers (1..n).\"\"\"\n    return sum(i ** 4 for i in range(1, n + 1))\n\n\ndef test_fourth_power_sum() -> None:\n    assert fourth_power_sum(1) == 1\n    assert fourth_power_sum(2) == 1 + 16\n    assert fourth_power_sum(3) == 1 + 16 + 81\n    assert fourth_power_sum(5) == 1 + 16 + 81 + 256 + 625\n    assert fourth_power_sum(10) == 25333\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 754,
+    "out": 138,
+    "reasoning": 0
+   },
+   "out_bytes": 393,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 932,
+    "out": 154,
+    "reasoning": 0
+   },
+   "out_bytes": 433,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/212",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def fourth_power_sum(n: int) -> int:\n    \"\"\"Sum of the fourth powers of the first n natural numbers (1..n).\"\"\"\n    return sum(i ** 4 for i in range(1, n + 1))\n\n\ndef test_fourth_power_sum() -> None:\n    assert fourth_power_sum(1) == 1\n    assert fourth_power_sum(2) == 1 + 16\n    assert fourth_power_sum(3) == 1 + 16 + 81\n    assert fourth_power_sum(5) == 1 + 16 + 81 + 256 + 625\n    assert fourth_power_sum(10) == 25333\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def check_greater(arr: list[int], number: int) -> str:\n    \"\"\"Report whether number is greater than the elements of arr.\n\n    Returns \"Yes, entered number is greater than the elements of the array\"\n    when number exceeds every element of arr, otherwise\n    \"No, entered number is smaller than the elements of the array\".\n    \"\"\"\n    pre arr.len() > 0\n    post out == \"Yes, entered number is greater than the elements of the array\" or out == \"No, entered number is smaller than the elements of the array\"\n    ex check_greater(\n        [1, 2, 3, 4, 5],\n        4,\n    ) == \"No, entered number is smaller than the elements of the array\"\n    ex check_greater(\n        [1, 2, 3, 4, 5],\n        5,\n    ) == \"No, entered number is smaller than the elements of the array\"\n    ex check_greater(\n        [1, 2, 3, 4, 5],\n        6,\n    ) == \"Yes, entered number is greater than the elements of the array\"\n    ex check_greater([10], 11) == \"Yes, entered number is greater than the elements of the array\"\n    for x in arr:\n        if x >= number:\n            return \"No, entered number is smaller than the elements of the array\"\n    return \"Yes, entered number is greater than the elements of the array\"\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1837,
+    "out": 3400,
+    "reasoning": 3139
+   },
+   "out_bytes": 943
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2165,
+    "out": 815,
+    "reasoning": 512
+   },
+   "out_bytes": 1134
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/433",
+ "tokens": {
+  "body": {
+   "in": 2165,
+   "out": 815,
+   "reasoning": 512,
+   "out_bytes": 1134
+  },
+  "spec": {
+   "in": 1837,
+   "out": 3400,
+   "reasoning": 3139,
+   "out_bytes": 943
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_greater(arr: list[int], number: int) -> str:\n    \"\"\"Report whether number is greater than the elements of arr.\n\n    Returns \"Yes, entered number is greater than the elements of the array\"\n    when number exceeds every element of arr, otherwise\n    \"No, entered number is smaller than the elements of the array\".\n    \"\"\"\n    pre arr.len() > 0\n    post out == \"Yes, entered number is greater than the elements of the array\" or out == \"No, entered number is smaller than the elements of the array\"\n    ex check_greater([1, 2, 3, 4, 5], 4) == \"No, entered number is smaller than the elements of the array\"\n    ex check_greater([1, 2, 3, 4, 5], 5) == \"No, entered number is smaller than the elements of the array\"\n    ex check_greater([1, 2, 3, 4, 5], 6) == \"Yes, entered number is greater than the elements of the array\"\n    ex check_greater([10], 11) == \"Yes, entered number is greater than the elements of the array\"\n    for x in arr:\n        if x >= number:\n            return \"No, entered number is smaller than the elements of the array\"\n    return \"Yes, entered number is greater than the elements of the array\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def max_sub_array_sum_repeated(a: list[int], n: int, k: int) -> int:\n    \"\"\"Return the largest sum of a non-empty contiguous subarray in the array formed by repeating the first n elements of a exactly k times.\"\"\"\n    pre n >= 0\n    pre n <= a.len()\n    pre k >= 1\n    pre n > 0\n    ex max_sub_array_sum_repeated([10, 20, -30, -1], 4, 3) == 30\n    ex max_sub_array_sum_repeated([-1, 10, 20], 3, 2) == 59\n    ex max_sub_array_sum_repeated([-1, -2, -3], 3, 3) == -1\n    best = a[0]\n    current = a[0]\n    total = a[0]\n    for i in range(1, n):\n        x = a[i]\n        if current + x > x:\n            current = current + x\n        else:\n            current = x\n        if current > best:\n            best = current\n        total += x\n    if k == 1:\n        return best\n    prefix = a[0]\n    prefix_sum = a[0]\n    for i in range(1, n):\n        prefix_sum += a[i]\n        if prefix_sum > prefix:\n            prefix = prefix_sum\n    suffix = a[n - 1]\n    suffix_sum = a[n - 1]\n    for i in range(n - 2, -1, -1):\n        suffix_sum += a[i]\n        if suffix_sum > suffix:\n            suffix = suffix_sum\n    if total > 0:\n        middle = (k - 2) * total\n        if suffix + middle + prefix > best:\n            best = suffix + middle + prefix\n    else:\n        if suffix + prefix > best:\n            best = suffix + prefix\n    return best\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1861,
+    "out": 178,
+    "reasoning": 0
+   },
+   "out_bytes": 481
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2125,
+    "out": 423,
+    "reasoning": 0
+   },
+   "out_bytes": 1342
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/286",
+ "tokens": {
+  "body": {
+   "in": 2125,
+   "out": 423,
+   "reasoning": 0,
+   "out_bytes": 1342
+  },
+  "spec": {
+   "in": 1861,
+   "out": 178,
+   "reasoning": 0,
+   "out_bytes": 481
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sub_array_sum_repeated(a: list[int], n: int, k: int) -> int:\n    \"\"\"Return the largest sum of a non-empty contiguous subarray in the array formed by repeating the first n elements of a exactly k times.\"\"\"\n    pre n >= 0\n    pre n <= a.len()\n    pre k >= 1\n    pre n > 0\n    ex max_sub_array_sum_repeated([10, 20, -30, -1], 4, 3) == 30\n    ex max_sub_array_sum_repeated([-1, 10, 20], 3, 2) == 59\n    ex max_sub_array_sum_repeated([-1, -2, -3], 3, 3) == -1\n    best = a[0]\n    current = a[0]\n    total = a[0]\n    for i in range(1, n):\n        x = a[i]\n        if current + x > x:\n            current = current + x\n        else:\n            current = x\n        if current > best:\n            best = current\n        total += x\n    if k == 1:\n        return best\n    prefix = a[0]\n    prefix_sum = a[0]\n    for i in range(1, n):\n        prefix_sum += a[i]\n        if prefix_sum > prefix:\n            prefix = prefix_sum\n    suffix = a[n - 1]\n    suffix_sum = a[n - 1]\n    for i in range(n - 2, -1, -1):\n        suffix_sum += a[i]\n        if suffix_sum > suffix:\n            suffix = suffix_sum\n    if total > 0:\n        middle = (k - 2) * total\n        if suffix + middle + prefix > best:\n            best = suffix + middle + prefix\n    else:\n        if suffix + prefix > best:\n            best = suffix + prefix\n    return best\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

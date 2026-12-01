@@ -1,0 +1,95 @@
+{
+ "final": "def set_bit_number(n: int) -> int:\n    \"\"\"Index of the most significant set bit of n, counting from 0.\"\"\"\n    pre n > 0\n    post out >= 0\n    post (1 << out) <= n\n    post n < (1 << (out + 1))\n    ex set_bit_number(1) == 0\n    ex set_bit_number(2) == 1\n    ex set_bit_number(6) == 2\n    ex set_bit_number(8) == 3\n    ex set_bit_number(1024) == 10\n    idx = 0\n    m = n\n    while m > 1:\n        m = m >> 1\n        idx += 1\n    return idx\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1863,
+    "out": 134,
+    "reasoning": 0
+   },
+   "out_bytes": 365
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2066,
+    "out": 168,
+    "reasoning": 0
+   },
+   "out_bytes": 447
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/302",
+ "tokens": {
+  "body": {
+   "in": 2066,
+   "out": 168,
+   "reasoning": 0,
+   "out_bytes": 447
+  },
+  "spec": {
+   "in": 1863,
+   "out": 134,
+   "reasoning": 0,
+   "out_bytes": 365
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def set_bit_number(n: int) -> int:\n    \"\"\"Index of the most significant set bit of n, counting from 0.\"\"\"\n    pre n > 0\n    post out >= 0\n    post (1 << out) <= n\n    post n < (1 << (out + 1))\n    ex set_bit_number(1) == 0\n    ex set_bit_number(2) == 1\n    ex set_bit_number(6) == 2\n    ex set_bit_number(8) == 3\n    ex set_bit_number(1024) == 10\n    idx = 0\n    m = n\n    while m > 1:\n        m = m >> 1\n        idx += 1\n    return idx\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

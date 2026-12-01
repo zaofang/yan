@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 759,
+   "out": 311,
+   "reasoning": 0,
+   "out_bytes": 879
+  },
+  "body": {
+   "in": 1110,
+   "out": 324,
+   "reasoning": 0,
+   "out_bytes": 923
+  }
+ },
+ "final": "import pytest\n\n\ndef float_sort(price: list[tuple[str, str]]) -> list[tuple[str, str]]:\n    \"\"\"Sort (name, price) tuples by the float value of the price element.\"\"\"\n    return sorted(price, key=lambda p: float(p[1]))\n\n\ndef test_float_sort() -> None:\n    data = [(\"a\", \"2.5\"), (\"b\", \"1.0\"), (\"c\", \"3.7\")]\n    assert float_sort(data) == [(\"b\", \"1.0\"), (\"a\", \"2.5\"), (\"c\", \"3.7\")]\n\n\ndef test_float_sort_empty() -> None:\n    assert float_sort([]) == []\n\n\ndef test_float_sort_numeric_order() -> None:\n    data = [(\"x\", \"10.0\"), (\"y\", \"9.5\"), (\"z\", \"100.1\")]\n    assert float_sort(data) == [(\"y\", \"9.5\"), (\"x\", \"10.0\"), (\"z\", \"100.1\")]\n\n\ndef test_float_sort_does_not_mutate() -> None:\n    data = [(\"a\", \"2.0\"), (\"b\", \"1.0\")]\n    float_sort(data)\n    assert data == [(\"a\", \"2.0\"), (\"b\", \"1.0\")]\n\n\ndef test_float_sort_bad_float() -> None:\n    with pytest.raises(ValueError):\n        float_sort([(\"a\", \"not-a-number\")])\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 759,
+    "out": 311,
+    "reasoning": 0
+   },
+   "out_bytes": 879,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1110,
+    "out": 324,
+    "reasoning": 0
+   },
+   "out_bytes": 923,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/370",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef float_sort(price: list[tuple[str, str]]) -> list[tuple[str, str]]:\n    \"\"\"Sort (name, price) tuples by the float value of the price element.\"\"\"\n    return sorted(price, key=lambda p: float(p[1]))\n\n\ndef test_float_sort() -> None:\n    data = [(\"a\", \"2.5\"), (\"b\", \"1.0\"), (\"c\", \"3.7\")]\n    assert float_sort(data) == [(\"b\", \"1.0\"), (\"a\", \"2.5\"), (\"c\", \"3.7\")]\n\n\ndef test_float_sort_empty() -> None:\n    assert float_sort([]) == []\n\n\ndef test_float_sort_numeric_order() -> None:\n    data = [(\"x\", \"10.0\"), (\"y\", \"9.5\"), (\"z\", \"100.1\")]\n    assert float_sort(data) == [(\"y\", \"9.5\"), (\"x\", \"10.0\"), (\"z\", \"100.1\")]\n\n\ndef test_float_sort_does_not_mutate() -> None:\n    data = [(\"a\", \"2.0\"), (\"b\", \"1.0\")]\n    float_sort(data)\n    assert data == [(\"a\", \"2.0\"), (\"b\", \"1.0\")]\n\n\ndef test_float_sort_bad_float() -> None:\n    with pytest.raises(ValueError):\n        float_sort([(\"a\", \"not-a-number\")])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

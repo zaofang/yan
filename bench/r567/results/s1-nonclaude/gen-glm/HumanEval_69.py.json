@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 865,
+   "out": 1835,
+   "reasoning": 1342,
+   "out_bytes": 1256
+  },
+  "body": {
+   "in": 1397,
+   "out": 1265,
+   "reasoning": 704,
+   "out_bytes": 1490
+  }
+ },
+ "final": "def search(lst: list[int]) -> int:\n    \"\"\"Return the greatest integer greater than zero whose frequency in lst\n    is greater than or equal to the value of the integer itself.\n\n    The frequency of an integer is the number of times it appears in lst.\n    Return -1 if no such value exists.\n\n    >>> search([4, 1, 2, 2, 3, 1])\n    2\n    \"\"\"\n    counts: dict[int, int] = {}\n    for x in lst:\n        counts[x] = counts.get(x, 0) + 1\n    best = -1\n    for value, freq in counts.items():\n        if value > 0 and freq >= value and value > best:\n            best = value\n    return best\n\n\ndef test_search_examples() -> None:\n    assert search([4, 1, 2, 2, 3, 1]) == 2\n    assert search([1, 2, 2, 3, 3, 3, 4, 4, 4]) == 3\n    assert search([5, 5, 4, 4, 4]) == -1\n\n\ndef test_search_single_element() -> None:\n    assert search([1]) == 1\n    assert search([7]) == -1\n\n\ndef test_search_exact_frequency() -> None:\n    assert search([2, 2]) == 2\n    assert search([3, 3, 3]) == 3\n    assert search([6, 6, 6, 6, 6, 6]) == 6\n\n\ndef test_search_surplus_frequency() -> None:\n    assert search([2, 2, 2]) == 2\n    assert search([5, 5, 5, 5, 5, 5, 5, 5, 5, 5]) == 5\n\n\ndef test_search_picks_greatest_qualifier() -> None:\n    assert search([10, 10, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9]) == 9\n    assert search([1, 1, 2, 2, 3, 3, 3]) == 3\n    assert search([2, 4, 4, 4, 4]) == 4\n\n\ndef test_search_large_value_disqualified() -> None:\n    assert search([4, 4, 4, 1]) == 1\n    assert search([100, 200]) == -1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 865,
+    "out": 1835,
+    "reasoning": 1342
+   },
+   "out_bytes": 1256,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1397,
+    "out": 1265,
+    "reasoning": 704
+   },
+   "out_bytes": 1490,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/69",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def search(lst: list[int]) -> int:\n    \"\"\"Return the greatest integer greater than zero whose frequency in lst\n    is greater than or equal to the value of the integer itself.\n\n    The frequency of an integer is the number of times it appears in lst.\n    Return -1 if no such value exists.\n\n    >>> search([4, 1, 2, 2, 3, 1])\n    2\n    \"\"\"\n    counts: dict[int, int] = {}\n    for x in lst:\n        counts[x] = counts.get(x, 0) + 1\n    best = -1\n    for value, freq in counts.items():\n        if value > 0 and freq >= value and value > best:\n            best = value\n    return best\n\n\ndef test_search_examples() -> None:\n    assert search([4, 1, 2, 2, 3, 1]) == 2\n    assert search([1, 2, 2, 3, 3, 3, 4, 4, 4]) == 3\n    assert search([5, 5, 4, 4, 4]) == -1\n\n\ndef test_search_single_element() -> None:\n    assert search([1]) == 1\n    assert search([7]) == -1\n\n\ndef test_search_exact_frequency() -> None:\n    assert search([2, 2]) == 2\n    assert search([3, 3, 3]) == 3\n    assert search([6, 6, 6, 6, 6, 6]) == 6\n\n\ndef test_search_surplus_frequency() -> None:\n    assert search([2, 2, 2]) == 2\n    assert search([5, 5, 5, 5, 5, 5, 5, 5, 5, 5]) == 5\n\n\ndef test_search_picks_greatest_qualifier() -> None:\n    assert search([10, 10, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9]) == 9\n    assert search([1, 1, 2, 2, 3, 3, 3]) == 3\n    assert search([2, 4, 4, 4, 4]) == 4\n\n\ndef test_search_large_value_disqualified() -> None:\n    assert search([4, 4, 4, 1]) == 1\n    assert search([100, 200]) == -1\n",
+ "primer": "primer.md",
+ "cases": 25,
+ "hidden_first": {
+  "passed": 25,
+  "total": 25,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 25,
+  "total": 25,
+  "ok": true
+ }
+}

@@ -1,0 +1,130 @@
+{
+ "final": "def count_digit(n: int) -> int:\n    \"\"\"Return the number of decimal digits in n, ignoring its sign; zero has one digit.\"\"\"\n    ex count_digit(0) == 1\n    ex count_digit(12345) == 5\n    ex count_digit(-987) == 3\n    remaining = abs(n)\n    count = 1\n    while remaining >= 10:\n        count += 1\n        remaining = remaining // 10\n    return count\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1837,
+    "out": 78,
+    "reasoning": 0
+   },
+   "out_bytes": 229
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp7l39sunb/work/task.yag:1:1 the patch introduces 3 error(s)\n#2 W806 /tmp/tmp7l39sunb/work/task.yag:6:8 count_digit: `if n =` this branch special-cases an `ex` input\n#3 E403 /tmp/tmp7l39sunb/work/task.yag:8:5 task.count_digit: `n = abs` `n` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change\n#4 E403 /tmp/tmp7l39sunb/work/task.yag:12:9 task.count_digit: `n = n` `n` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806",
+      "E403",
+      "E403"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2001,
+    "out": 125,
+    "reasoning": 0
+   },
+   "out_bytes": 355
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2411,
+    "out": 113,
+    "reasoning": 0
+   },
+   "out_bytes": 357
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/365",
+ "tokens": {
+  "body": {
+   "in": 4412,
+   "out": 238,
+   "reasoning": 0,
+   "out_bytes": 712
+  },
+  "spec": {
+   "in": 1837,
+   "out": 78,
+   "reasoning": 0,
+   "out_bytes": 229
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E403",
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmp7l39sunb/work/task.yag:1:1 the patch introduces 3 error(s)\n#2 W806 /tmp/tmp7l39sunb/work/task.yag:6:8 count_digit: `if n =` this branch special-cases an `ex` input\n#3 E403 /tmp/tmp7l39sunb/work/task.yag:8:5 task.count_digit: `n = abs` `n` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or "
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_digit(n: int) -> int:\n    \"\"\"Return the number of decimal digits in n, ignoring its sign; zero has one digit.\"\"\"\n    ex count_digit(0) == 1\n    ex count_digit(12345) == 5\n    ex count_digit(-987) == 3\n    if n == 0:\n        return 1\n    n = abs(n)\n    count = 0\n    while n > 0:\n        count += 1\n        n = n // 10\n    return count\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E403 ./task.yag:8:5 task.count_digit: `n = abs` `n` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change\nE403 ./task.yag:12:9 task.count_di"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

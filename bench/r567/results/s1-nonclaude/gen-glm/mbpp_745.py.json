@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 748,
+   "out": 2864,
+   "reasoning": 2389,
+   "out_bytes": 1502
+  },
+  "body": {
+   "in": 1262,
+   "out": 2074,
+   "reasoning": 1538,
+   "out_bytes": 1703
+  }
+ },
+ "final": "def divisible_by_digits(startnum: int, endnum: int) -> list[int]:\n    \"\"\"Return numbers in the inclusive range [startnum, endnum] divisible by\n    every digit they contain.\n\n    A number qualifies when each of its decimal digits d satisfies\n    d != 0 and number % d == 0. Numbers containing the digit 0 never\n    qualify, since division by zero is undefined. If startnum > endnum,\n    the result is empty.\n    \"\"\"\n    out: list[int] = []\n    for n in range(startnum, endnum + 1):\n        if n <= 0:\n            continue\n        if all(d != \"0\" and n % int(d) == 0 for d in str(n)):\n            out.append(n)\n    return out\n\n\ndef test_divisible_by_digits_full_range() -> None:\n    assert divisible_by_digits(1, 22) == [\n        1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 22,\n    ]\n\n\ndef test_divisible_by_digits_mid_range() -> None:\n    assert divisible_by_digits(5, 20) == [5, 6, 7, 8, 9, 11, 12, 15]\n\n\ndef test_divisible_by_digits_up_to_25() -> None:\n    assert divisible_by_digits(1, 25) == [\n        1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 22, 24,\n    ]\n\n\ndef test_divisible_by_digits_forties_to_eighties() -> None:\n    assert divisible_by_digits(47, 85) == [48, 55, 66, 77]\n\n\ndef test_divisible_by_digits_single_digits() -> None:\n    assert divisible_by_digits(1, 9) == list(range(1, 10))\n\n\ndef test_divisible_by_digits_zero_digit_excluded() -> None:\n    assert divisible_by_digits(10, 10) == []\n    assert divisible_by_digits(100, 105) == []\n\n\ndef test_divisible_by_digits_single_number() -> None:\n    assert divisible_by_digits(48, 48) == [48]\n    assert divisible_by_digits(13, 13) == []\n\n\ndef test_divisible_by_digits_empty_range() -> None:\n    assert divisible_by_digits(50, 40) == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 748,
+    "out": 2864,
+    "reasoning": 2389
+   },
+   "out_bytes": 1502,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1262,
+    "out": 2074,
+    "reasoning": 1538
+   },
+   "out_bytes": 1703,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/745",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def divisible_by_digits(startnum: int, endnum: int) -> list[int]:\n    \"\"\"Return numbers in the inclusive range [startnum, endnum] divisible by\n    every digit they contain.\n\n    A number qualifies when each of its decimal digits d satisfies\n    d != 0 and number % d == 0. Numbers containing the digit 0 never\n    qualify, since division by zero is undefined. If startnum > endnum,\n    the result is empty.\n    \"\"\"\n    out: list[int] = []\n    for n in range(startnum, endnum + 1):\n        if n <= 0:\n            continue\n        if all(d != \"0\" and n % int(d) == 0 for d in str(n)):\n            out.append(n)\n    return out\n\n\ndef test_divisible_by_digits_full_range() -> None:\n    assert divisible_by_digits(1, 22) == [\n        1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 22,\n    ]\n\n\ndef test_divisible_by_digits_mid_range() -> None:\n    assert divisible_by_digits(5, 20) == [5, 6, 7, 8, 9, 11, 12, 15]\n\n\ndef test_divisible_by_digits_up_to_25() -> None:\n    assert divisible_by_digits(1, 25) == [\n        1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 22, 24,\n    ]\n\n\ndef test_divisible_by_digits_forties_to_eighties() -> None:\n    assert divisible_by_digits(47, 85) == [48, 55, 66, 77]\n\n\ndef test_divisible_by_digits_single_digits() -> None:\n    assert divisible_by_digits(1, 9) == list(range(1, 10))\n\n\ndef test_divisible_by_digits_zero_digit_excluded() -> None:\n    assert divisible_by_digits(10, 10) == []\n    assert divisible_by_digits(100, 105) == []\n\n\ndef test_divisible_by_digits_single_number() -> None:\n    assert divisible_by_digits(48, 48) == [48]\n    assert divisible_by_digits(13, 13) == []\n\n\ndef test_divisible_by_digits_empty_range() -> None:\n    assert divisible_by_digits(50, 40) == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

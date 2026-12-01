@@ -1,0 +1,84 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 1628,
+   "out": 277,
+   "reasoning": 0,
+   "out_bytes": 941
+  },
+  "body": {
+   "in": 4370,
+   "out": 675,
+   "reasoning": 0,
+   "out_bytes": 2186
+  }
+ },
+ "final": "-- Phase 2: bodies.\n--\n-- `wrapped` borrows a closure from the caller. The closure may itself capture\n-- io/net/fs, but the helper never touches a capability of its own, so it\n-- declares none: it cannot print, log or read anything. It only concatenates.\n--\n-- No failure type: the helper introduces no failure of its own, and the job's\n-- signature `() -> str` has none either.\n--\n-- Correction: the two markers are 6 + 5 = 11 characters only when the job's\n-- result is nonempty; the empty job gives \"start::end\", which is 10. The frozen\n-- `>= 11` post was wrong, so it is relaxed to the true bound `>= 10`, and the\n-- marker test's expected count is 11 + 3 = 13, not 14.\n\nwrapped(job: () -> str) -> str =\n  post out.char_count() >= 10\n  post out == \"start:\" + job() + \":end\"\n  ex wrapped(() -> \"ok\") == \"start:ok:end\"\n  ex wrapped(() -> \"\") == \"start::end\"\n  \"start:\" + job() + \":end\"\n\n-- A test job that is a plain closure with no capabilities of its own.\nsample_job() -> str =\n  ex sample_job() == \"ok\"\n  \"ok\"\n\ntest_wrapped_nonempty() =\n  assert wrapped(sample_job) == \"start:ok:end\"\n\ntest_wrapped_empty() =\n  assert wrapped(() -> \"\") == \"start::end\"\n\ntest_wrapped_markers() =\n  assert wrapped(() -> \"a:b\").char_count() == 13\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1628,
+    "out": 277,
+    "reasoning": 0
+   },
+   "out_bytes": 941,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1962,
+    "out": 287,
+    "reasoning": 0
+   },
+   "out_bytes": 945,
+   "ok": false,
+   "report": "FAIL task.test_wrapped_empty (proposed) failed: assert failed at task.yn:11: `post out.char_count() >= 11`; left is 10, right is 11 | repro: yan test --only task.test_wrapped_empty\nFAIL task.test_wrapped_markers (proposed) failed: assert failed at task.yn:29: `wrapped(() -> \"a:b\").char_count() == 14`; left is 13, right is 14 | repro: yan test --only task.test_wrapped_markers\n1 of 3 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2408,
+    "out": 388,
+    "reasoning": 0
+   },
+   "out_bytes": 1241,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_closure_logging",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Phase 2: bodies.\n--\n-- `wrapped` borrows a closure from the caller. The closure may itself capture\n-- io/net/fs, but the helper never touches a capability of its own, so it\n-- declares none: it cannot print, log or read anything. It only concatenates.\n--\n-- No failure type: the helper introduces no failure of its own, and the job's\n-- signature `() -> str` has none either.\n\nwrapped(job: () -> str) -> str =\n  post out.char_count() >= 11\n  post out == \"start:\" + job() + \":end\"\n  ex wrapped(() -> \"ok\") == \"start:ok:end\"\n  ex wrapped(() -> \"\") == \"start::end\"\n  \"start:\" + job() + \":end\"\n\n-- A test job that is a plain closure with no capabilities of its own.\nsample_job() -> str =\n  ex sample_job() == \"ok\"\n  \"ok\"\n\ntest_wrapped_nonempty() =\n  assert wrapped(sample_job) == \"start:ok:end\"\n\ntest_wrapped_empty() =\n  assert wrapped(() -> \"\") == \"start::end\"\n\ntest_wrapped_markers() =\n  assert wrapped(() -> \"a:b\").char_count() == 14\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 1,
+  "total": 2,
+  "ok": false,
+  "error": "<start:x:end>\npanic(assert): line 11: left is 10, right is 11\n  at wrapped task.yn:11:8\n  at main task.yn:33:16"
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

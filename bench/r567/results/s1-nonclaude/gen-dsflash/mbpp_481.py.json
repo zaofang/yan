@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 769,
+   "out": 368,
+   "reasoning": 0,
+   "out_bytes": 1033
+  },
+  "body": {
+   "in": 1177,
+   "out": 399,
+   "reasoning": 0,
+   "out_bytes": 1121
+  }
+ },
+ "final": "import pytest\n\n\ndef is_subset_sum(set: list[int], n: int, sum: int) -> bool:\n    \"\"\"Return True if some subset of the first n elements of set sums to sum.\"\"\"\n    reachable: list[bool] = [False] * (sum + 1)\n    reachable[0] = True\n    for i in range(n):\n        value = set[i]\n        for s in range(sum, value - 1, -1):\n            if reachable[s - value]:\n                reachable[s] = True\n    return reachable[sum]\n\n\ndef test_is_subset_sum_true() -> None:\n    assert is_subset_sum([3, 34, 4, 12, 5, 2], 6, 9) is True\n\n\ndef test_is_subset_sum_false() -> None:\n    assert is_subset_sum([3, 34, 4, 12, 5, 2], 6, 30) is False\n\n\ndef test_is_subset_sum_empty_subset() -> None:\n    assert is_subset_sum([1, 2, 3], 3, 0) is True\n\n\ndef test_is_subset_sum_single_element() -> None:\n    assert is_subset_sum([5], 1, 5) is True\n    assert is_subset_sum([5], 1, 3) is False\n\n\ndef test_is_subset_sum_respects_n() -> None:\n    assert is_subset_sum([1, 2, 3], 2, 3) is True\n    assert is_subset_sum([1, 2, 3], 2, 6) is False\n\n\ndef test_is_subset_sum_full_set() -> None:\n    assert is_subset_sum([1, 2, 3], 3, 6) is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 769,
+    "out": 368,
+    "reasoning": 0
+   },
+   "out_bytes": 1033,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1177,
+    "out": 399,
+    "reasoning": 0
+   },
+   "out_bytes": 1121,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/481",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef is_subset_sum(set: list[int], n: int, sum: int) -> bool:\n    \"\"\"Return True if some subset of the first n elements of set sums to sum.\"\"\"\n    reachable: list[bool] = [False] * (sum + 1)\n    reachable[0] = True\n    for i in range(n):\n        value = set[i]\n        for s in range(sum, value - 1, -1):\n            if reachable[s - value]:\n                reachable[s] = True\n    return reachable[sum]\n\n\ndef test_is_subset_sum_true() -> None:\n    assert is_subset_sum([3, 34, 4, 12, 5, 2], 6, 9) is True\n\n\ndef test_is_subset_sum_false() -> None:\n    assert is_subset_sum([3, 34, 4, 12, 5, 2], 6, 30) is False\n\n\ndef test_is_subset_sum_empty_subset() -> None:\n    assert is_subset_sum([1, 2, 3], 3, 0) is True\n\n\ndef test_is_subset_sum_single_element() -> None:\n    assert is_subset_sum([5], 1, 5) is True\n    assert is_subset_sum([5], 1, 3) is False\n\n\ndef test_is_subset_sum_respects_n() -> None:\n    assert is_subset_sum([1, 2, 3], 2, 3) is True\n    assert is_subset_sum([1, 2, 3], 2, 6) is False\n\n\ndef test_is_subset_sum_full_set() -> None:\n    assert is_subset_sum([1, 2, 3], 3, 6) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

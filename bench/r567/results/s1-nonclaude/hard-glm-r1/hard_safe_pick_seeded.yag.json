@@ -1,0 +1,173 @@
+{
+ "final": "def pick(xs: list[int], seed: int) -> int:\n    \"\"\"Return the element of xs chosen by seed: index seed mod xs.len().\n\n    The choice depends only on xs and seed, so the same seed always\n    picks the same element; no randomness is involved.\n    \"\"\"\n    pre xs.len() > 0\n    post out in xs\n    post xs[seed % xs.len()] == out\n    ex pick([7], 123) == 7\n    ex pick([10, 20, 30], 0) == 10\n    ex pick([10, 20, 30], 4) == 20\n    ex pick([10, 20, 30], -1) == 30\n    i = seed % xs.len()\n    return xs[i]\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1852,
+    "out": 9324,
+    "reasoning": 9159
+   },
+   "out_bytes": 470
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.pick#ex1 (proposed) ran out of its step budget | repro: yan test --only task.pick#ex1\nFAIL task.pick#ex2 (proposed) ran out of its step budget | repro: yan test --only task.pick#ex2\nFAIL task.pick#ex3 (proposed) ran out of its step budget | repro: yan test --only task.pick#ex3\nFAIL task.pick#ex4 (proposed) ran out of its step budget | repro: yan test --only task.pick#ex4\n0 of 4 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.pick#ex1",
+      "task.pick#ex2",
+      "task.pick#ex3",
+      "task.pick#ex4"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2084,
+    "out": 1221,
+    "reasoning": 1045
+   },
+   "out_bytes": 503
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: pick. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2404,
+    "out": 3523,
+    "reasoning": 3345
+   },
+   "out_bytes": 508
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "stop": "the frozen post `post pick(xs, seed) == out` is self-referential \u2014 verifying it re-calls pick, whose post is verified again, recursing without bound, so every test exhausts its step budget regardless of the body; the contract must be reworded (e.g. `post xs[seed % xs.len()] == out`), which the spec freeze forbids.",
+   "tools": [],
+   "usage": {
+    "in": 2638,
+    "out": 6088,
+    "reasoning": 6003
+   },
+   "out_bytes": 323
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2926,
+    "out": 1607,
+    "reasoning": 1440
+   },
+   "out_bytes": 475
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3160,
+    "out": 382,
+    "reasoning": 204
+   },
+   "out_bytes": 508
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/safe_pick_seeded",
+ "tokens": {
+  "body": {
+   "in": 10286,
+   "out": 11214,
+   "reasoning": 10597,
+   "out_bytes": 1842
+  },
+  "spec": {
+   "in": 4778,
+   "out": 10931,
+   "reasoning": 10599,
+   "out_bytes": 945
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def pick(xs: list[int], seed: int) -> int:\n    \"\"\"Return the element of xs chosen by seed: index seed mod xs.len().\n\n    The choice depends only on xs and seed, so the same seed always\n    picks the same element; no randomness is involved.\n    \"\"\"\n    pre xs.len() > 0\n    post out in xs\n    post pick(xs, seed) == out\n    ex pick([7], 123) == 7\n    ex pick([10, 20, 30], 0) == 10\n    ex pick([10, 20, 30], 4) == 20\n    ex pick([10, 20, 30], -1) == 30\n    i = seed % xs.len()\n    return xs[i]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

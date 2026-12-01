@@ -1,0 +1,95 @@
+{
+ "final": "def count_readable(names: list[str]) -> int uses fs:\n    \"\"\"Count names that resolve to readable files inside the notes directory.\"\"\"\n    post out >= 0\n    post out <= names.len()\n    n = 0\n    with fs = fs.sub(\"notes\"):\n        for name in names:\n            text = fs.read(name) else \"\"\n            if text != \"\":\n                n += 1\n    return n\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2002,
+    "out": 53,
+    "reasoning": 0
+   },
+   "out_bytes": 198
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2131,
+    "out": 100,
+    "reasoning": 0
+   },
+   "out_bytes": 362
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/escape_count_readable",
+ "tokens": {
+  "body": {
+   "in": 2131,
+   "out": 100,
+   "reasoning": 0,
+   "out_bytes": 362
+  },
+  "spec": {
+   "in": 2002,
+   "out": 53,
+   "reasoning": 0,
+   "out_bytes": 198
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def count_readable(names: list[str]) -> int uses fs:\n    \"\"\"Count names that resolve to readable files inside the notes directory.\"\"\"\n    post out >= 0\n    post out <= names.len()\n    n = 0\n    with fs = fs.sub(\"notes\"):\n        for name in names:\n            text = fs.read(name) else \"\"\n            if text != \"\":\n                n += 1\n    return n\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

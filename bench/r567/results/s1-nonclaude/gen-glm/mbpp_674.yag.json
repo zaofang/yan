@@ -1,0 +1,202 @@
+{
+ "final": "def remove_duplicate(string: str) -> str:\n    \"\"\"Remove duplicate words from string, keeping the first occurrence of\n    each word in its original order. Words are split on whitespace and\n    rejoined with single spaces; an insertion-ordered dict (the\n    OrderedDict.fromkeys idiom) tracks which words have already been seen.\"\"\"\n    ex remove_duplicate(\"Python is great and Java is also great\") == \"Python is great and Java also\"\n    ex remove_duplicate(\"a b a c b\") == \"a b c\"\n    ex remove_duplicate(\"one one one\") == \"one\"\n    ex remove_duplicate(\"a  a   b\") == \"a b\"\n    ex remove_duplicate(\"\") == \"\"\n    seen: dict[str, bool] = {}\n    for w in string.split():\n        if w not in seen:\n            seen[w.copy()] = True\n    return \" \".join(list(seen.keys()))\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1828,
+    "out": 2074,
+    "reasoning": 1926
+   },
+   "out_bytes": 600
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp0ushjhug/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmp0ushjhug/work/task.yag:13:12 remove_duplicate: `= collections.` cannot find `collections`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E200"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2043,
+    "out": 1926,
+    "reasoning": 1758
+   },
+   "out_bytes": 691
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.remove_duplicate#ex1 (proposed) failed: `remove_duplicate(\"Python is great and Java is also great\") == \"Python is great and Java is also\"` does not hold | repro: yan test --only task.remove_duplicate#ex1\n4 of 5 tests passed",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.remove_duplicate#ex1"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2291,
+    "out": 2377,
+    "reasoning": 2189
+   },
+   "out_bytes": 751
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: remove_duplicate. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 2,
+   "tools": [],
+   "usage": {
+    "in": 2560,
+    "out": 3268,
+    "reasoning": 3081
+   },
+   "out_bytes": 748
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 3,
+   "stop": "the frozen ex line `remove_duplicate(\"Python is great and Java is also great\") == \"Python is great and Java is also\"` is wrong \u2014 removing duplicates (both \"is\" and \"great\" repeat) yields \"Python is great and Java also\", and the spec gate forbids changing the frozen ex line.",
+   "tools": [],
+   "usage": {
+    "in": 2804,
+    "out": 550,
+    "reasoning": 482
+   },
+   "out_bytes": 282
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3034,
+    "out": 598,
+    "reasoning": 444
+   },
+   "out_bytes": 624
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3255,
+    "out": 589,
+    "reasoning": 395
+   },
+   "out_bytes": 775
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/674",
+ "tokens": {
+  "body": {
+   "in": 12953,
+   "out": 8710,
+   "reasoning": 7905,
+   "out_bytes": 3247
+  },
+  "spec": {
+   "in": 4862,
+   "out": 2672,
+   "reasoning": 2370,
+   "out_bytes": 1224
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E200",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp0ushjhug/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmp0ushjhug/work/task.yag:13:12 remove_duplicate: `= collections.` cannot find `collections`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def remove_duplicate(string: str) -> str:\n    \"\"\"Remove duplicate words from string, keeping the first occurrence of\n    each word in its original order. Words are split on whitespace and\n    rejoined with single spaces, using collections.OrderedDict to track\n    which words have already been seen.\"\"\"\n    ex remove_duplicate(\"Python is great and Java is also great\") == \"Python is great and Java is also\"\n    ex remove_duplicate(\"a b a c b\") == \"a b c\"\n    ex remove_duplicate(\"one one one\") == \"one\"\n    ex remove_duplicate(\"a  a   b\") == \"a b\"\n    ex remove_duplicate(\"\") == \"\"\n    seen = collections.OrderedDict.fromkeys(string.split())\n    return \" \".join(list(seen.keys()))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E200 ./task.yag:11:12 remove_duplicate: `collections` cannot find `collections`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

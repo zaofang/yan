@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 794,
+   "out": 271,
+   "reasoning": 0,
+   "out_bytes": 704
+  },
+  "body": {
+   "in": 1113,
+   "out": 304,
+   "reasoning": 0,
+   "out_bytes": 781
+  }
+ },
+ "final": "import re\n\n\ndef extract_date(url: str) -> list[tuple[str, str, str]]:\n    \"\"\"Extract year, month, and date from a URL using regex.\"\"\"\n    pattern = r\"/(\\d{4})/(\\d{2})/(\\d{2})(?=/|$)\"\n    return re.findall(pattern, url)\n\n\ndef test_extract_date() -> None:\n    assert extract_date(\"https://example.com/2023/10/05/article\") == [(\"2023\", \"10\", \"05\")]\n    assert extract_date(\"http://blog.site.org/2022/01/31/post-title\") == [(\"2022\", \"01\", \"31\")]\n    assert extract_date(\"https://news.com/2024/12/25\") == [(\"2024\", \"12\", \"25\")]\n    assert extract_date(\"https://example.com/no-date-here\") == []\n    assert extract_date(\"https://example.com/2023/1/5\") == []\n    assert extract_date(\"https://example.com/2023/10/05/2024/01/01\") == [(\"2023\", \"10\", \"05\"), (\"2024\", \"01\", \"01\")]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 794,
+    "out": 271,
+    "reasoning": 0
+   },
+   "out_bytes": 704,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1113,
+    "out": 304,
+    "reasoning": 0
+   },
+   "out_bytes": 781,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/906",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\n\ndef extract_date(url: str) -> list[tuple[str, str, str]]:\n    \"\"\"Extract year, month, and date from a URL using regex.\"\"\"\n    pattern = r\"/(\\d{4})/(\\d{2})/(\\d{2})(?=/|$)\"\n    return re.findall(pattern, url)\n\n\ndef test_extract_date() -> None:\n    assert extract_date(\"https://example.com/2023/10/05/article\") == [(\"2023\", \"10\", \"05\")]\n    assert extract_date(\"http://blog.site.org/2022/01/31/post-title\") == [(\"2022\", \"01\", \"31\")]\n    assert extract_date(\"https://news.com/2024/12/25\") == [(\"2024\", \"12\", \"25\")]\n    assert extract_date(\"https://example.com/no-date-here\") == []\n    assert extract_date(\"https://example.com/2023/1/5\") == []\n    assert extract_date(\"https://example.com/2023/10/05/2024/01/01\") == [(\"2023\", \"10\", \"05\"), (\"2024\", \"01\", \"01\")]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

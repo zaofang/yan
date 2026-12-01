@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 755,
+   "out": 2496,
+   "reasoning": 2186,
+   "out_bytes": 1265
+  },
+  "body": {
+   "in": 1104,
+   "out": 465,
+   "reasoning": 134,
+   "out_bytes": 1341
+  }
+ },
+ "final": "import re\n\n\ndef is_allowed_specific_char(string: str) -> bool:\n    \"\"\"Return True iff every character in string is in a-z, A-Z, or 0-9.\n\n    The check is performed with a regex that searches for any character\n    outside the allowed set; the string passes when no such character is\n    found. The empty string contains no disallowed characters, so it\n    passes.\n    \"\"\"\n    pattern = re.compile(r\"[^a-zA-Z0-9]\")\n    return pattern.search(string) is None\n\n\ndef test_letters_and_digits_pass() -> None:\n    assert is_allowed_specific_char(\"ABCDEFabcdef123450\") is True\n\n\ndef test_single_allowed_char_passes() -> None:\n    assert is_allowed_specific_char(\"z\") is True\n\n\ndef test_special_chars_fail() -> None:\n    assert is_allowed_specific_char(\"*&%@#!}{\") is False\n\n\ndef test_mixed_content_fails() -> None:\n    assert is_allowed_specific_char(\"Hello123!\") is False\n\n\ndef test_underscore_fails() -> None:\n    assert is_allowed_specific_char(\"abc_123\") is False\n\n\ndef test_space_fails() -> None:\n    assert is_allowed_specific_char(\"abc 123\") is False\n\n\ndef test_hyphen_fails() -> None:\n    assert is_allowed_specific_char(\"123-456\") is False\n\n\ndef test_non_ascii_letter_fails() -> None:\n    assert is_allowed_specific_char(\"caf\u00e9\") is False\n\n\ndef test_empty_string_passes() -> None:\n    assert is_allowed_specific_char(\"\") is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 755,
+    "out": 2496,
+    "reasoning": 2186
+   },
+   "out_bytes": 1265,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1104,
+    "out": 465,
+    "reasoning": 134
+   },
+   "out_bytes": 1341,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/210",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\n\ndef is_allowed_specific_char(string: str) -> bool:\n    \"\"\"Return True iff every character in string is in a-z, A-Z, or 0-9.\n\n    The check is performed with a regex that searches for any character\n    outside the allowed set; the string passes when no such character is\n    found. The empty string contains no disallowed characters, so it\n    passes.\n    \"\"\"\n    pattern = re.compile(r\"[^a-zA-Z0-9]\")\n    return pattern.search(string) is None\n\n\ndef test_letters_and_digits_pass() -> None:\n    assert is_allowed_specific_char(\"ABCDEFabcdef123450\") is True\n\n\ndef test_single_allowed_char_passes() -> None:\n    assert is_allowed_specific_char(\"z\") is True\n\n\ndef test_special_chars_fail() -> None:\n    assert is_allowed_specific_char(\"*&%@#!}{\") is False\n\n\ndef test_mixed_content_fails() -> None:\n    assert is_allowed_specific_char(\"Hello123!\") is False\n\n\ndef test_underscore_fails() -> None:\n    assert is_allowed_specific_char(\"abc_123\") is False\n\n\ndef test_space_fails() -> None:\n    assert is_allowed_specific_char(\"abc 123\") is False\n\n\ndef test_hyphen_fails() -> None:\n    assert is_allowed_specific_char(\"123-456\") is False\n\n\ndef test_non_ascii_letter_fails() -> None:\n    assert is_allowed_specific_char(\"caf\u00e9\") is False\n\n\ndef test_empty_string_passes() -> None:\n    assert is_allowed_specific_char(\"\") is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

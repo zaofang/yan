@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1554,
+   "out": 1954,
+   "reasoning": 1849,
+   "out_bytes": 287
+  },
+  "body": {
+   "in": 1707,
+   "out": 891,
+   "reasoning": 774,
+   "out_bytes": 318
+  }
+ },
+ "final": "-- Phase 2: implementation\n-- True when the byte has an odd number of set bits.\n\nparity(x: u8) -> bool =\n  post out == (int(bits.count_ones(x)) % 2 == 1)\n  ex parity(0 as u8) == False\n  ex parity(1 as u8) == True\n  ex parity(7 as u8) == True\n  ex parity(255 as u8) == False\n  int(bits.count_ones(x)) % 2 == 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1554,
+    "out": 1954,
+    "reasoning": 1849
+   },
+   "out_bytes": 287,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1707,
+    "out": 891,
+    "reasoning": 774
+   },
+   "out_bytes": 318,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/bit_parity",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "-- Phase 2: implementation\n-- True when the byte has an odd number of set bits.\n\nparity(x: u8) -> bool =\n  post out == (int(bits.count_ones(x)) % 2 == 1)\n  ex parity(0 as u8) == False\n  ex parity(1 as u8) == True\n  ex parity(7 as u8) == True\n  ex parity(255 as u8) == False\n  int(bits.count_ones(x)) % 2 == 1\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

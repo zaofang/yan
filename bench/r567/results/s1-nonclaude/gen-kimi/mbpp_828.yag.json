@@ -1,0 +1,95 @@
+{
+ "final": "def count_alpha_dig_spl(string: str) -> tuple[int, int, int]:\n    \"\"\"Return counts of alphabetic characters, digits, and special characters.\"\"\"\n    ex count_alpha_dig_spl(\"abc123!@#\") == (3, 3, 3)\n    ex count_alpha_dig_spl(\"Hello World 123\") == (10, 3, 2)\n    ex count_alpha_dig_spl(\"\") == (0, 0, 0)\n    alpha = 0\n    digit = 0\n    special = 0\n    for ch in string.chars():\n        if ch.isalpha():\n            alpha += 1\n        elif ch.isdigit():\n            digit += 1\n        else:\n            special += 1\n    return (alpha, digit, special)\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1851,
+    "out": 117,
+    "reasoning": 0
+   },
+   "out_bytes": 319
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2054,
+    "out": 183,
+    "reasoning": 0
+   },
+   "out_bytes": 557
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/828",
+ "tokens": {
+  "body": {
+   "in": 2054,
+   "out": 183,
+   "reasoning": 0,
+   "out_bytes": 557
+  },
+  "spec": {
+   "in": 1851,
+   "out": 117,
+   "reasoning": 0,
+   "out_bytes": 319
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_alpha_dig_spl(string: str) -> tuple[int, int, int]:\n    \"\"\"Return counts of alphabetic characters, digits, and special characters.\"\"\"\n    ex count_alpha_dig_spl(\"abc123!@#\") == (3, 3, 3)\n    ex count_alpha_dig_spl(\"Hello World 123\") == (10, 3, 2)\n    ex count_alpha_dig_spl(\"\") == (0, 0, 0)\n    alpha = 0\n    digit = 0\n    special = 0\n    for ch in string.chars():\n        if ch.isalpha():\n            alpha += 1\n        elif ch.isdigit():\n            digit += 1\n        else:\n            special += 1\n    return (alpha, digit, special)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

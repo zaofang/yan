@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 737,
+   "out": 4634,
+   "reasoning": 4280,
+   "out_bytes": 1276
+  },
+  "body": {
+   "in": 1130,
+   "out": 1201,
+   "reasoning": 801,
+   "out_bytes": 1436
+  }
+ },
+ "final": "import math\n\nimport pytest\n\n\ndef count_divisors(n: int) -> str:\n    \"\"\"Return \"odd\" if n has an odd number of divisors, \"even\" otherwise.\n\n    A positive integer has an odd number of divisors exactly when it is a\n    perfect square: divisors pair up as (d, n // d) except for the square\n    root, which pairs with itself. Raises ValueError if n < 1, since the\n    divisor count is undefined there.\n    \"\"\"\n    if n < 1:\n        raise ValueError(f\"n must be a positive integer, got {n}\")\n    root = math.isqrt(n)\n    return \"odd\" if root * root == n else \"even\"\n\n\ndef test_count_divisors() -> None:\n    assert count_divisors(1) == \"odd\"\n    assert count_divisors(2) == \"even\"\n    assert count_divisors(4) == \"odd\"\n    assert count_divisors(6) == \"even\"\n    assert count_divisors(9) == \"odd\"\n    assert count_divisors(12) == \"even\"\n    assert count_divisors(15) == \"even\"\n    assert count_divisors(16) == \"odd\"\n    assert count_divisors(36) == \"odd\"\n    assert count_divisors(100) == \"odd\"\n\n\ndef test_count_divisors_large() -> None:\n    # 10**12 is a perfect square, so its divisor count is odd; the next\n    # integer up is not, so its count is even.\n    assert count_divisors(10**12) == \"odd\"\n    assert count_divisors(10**12 + 1) == \"even\"\n\n\ndef test_count_divisors_rejects_nonpositive() -> None:\n    with pytest.raises(ValueError):\n        count_divisors(0)\n    with pytest.raises(ValueError):\n        count_divisors(-9)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 737,
+    "out": 4634,
+    "reasoning": 4280
+   },
+   "out_bytes": 1276,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1130,
+    "out": 1201,
+    "reasoning": 801
+   },
+   "out_bytes": 1436,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/781",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\nimport pytest\n\n\ndef count_divisors(n: int) -> str:\n    \"\"\"Return \"odd\" if n has an odd number of divisors, \"even\" otherwise.\n\n    A positive integer has an odd number of divisors exactly when it is a\n    perfect square: divisors pair up as (d, n // d) except for the square\n    root, which pairs with itself. Raises ValueError if n < 1, since the\n    divisor count is undefined there.\n    \"\"\"\n    if n < 1:\n        raise ValueError(f\"n must be a positive integer, got {n}\")\n    root = math.isqrt(n)\n    return \"odd\" if root * root == n else \"even\"\n\n\ndef test_count_divisors() -> None:\n    assert count_divisors(1) == \"odd\"\n    assert count_divisors(2) == \"even\"\n    assert count_divisors(4) == \"odd\"\n    assert count_divisors(6) == \"even\"\n    assert count_divisors(9) == \"odd\"\n    assert count_divisors(12) == \"even\"\n    assert count_divisors(15) == \"even\"\n    assert count_divisors(16) == \"odd\"\n    assert count_divisors(36) == \"odd\"\n    assert count_divisors(100) == \"odd\"\n\n\ndef test_count_divisors_large() -> None:\n    # 10**12 is a perfect square, so its divisor count is odd; the next\n    # integer up is not, so its count is even.\n    assert count_divisors(10**12) == \"odd\"\n    assert count_divisors(10**12 + 1) == \"even\"\n\n\ndef test_count_divisors_rejects_nonpositive() -> None:\n    with pytest.raises(ValueError):\n        count_divisors(0)\n    with pytest.raises(ValueError):\n        count_divisors(-9)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

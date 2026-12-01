@@ -1,0 +1,95 @@
+{
+ "final": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Elementwise sums of every unordered pair of tuples in test_list.\n\n    Each pair of distinct indices i < j contributes one tuple\n    (test_list[i][0] + test_list[j][0], test_list[i][1] + test_list[j][1]),\n    emitted with i as the outer loop and j as the inner loop, so a list of\n    n tuples yields n * (n - 1) / 2 results (none for n < 2).\n    \"\"\"\n    post out.len() * 2 == test_list.len() * (test_list.len() - 1)\n    ex find_combinations([(2, 4), (6, 7), (5, 1)]) == [(8, 11), (7, 5), (11, 8)]\n    ex find_combinations([(3, 5), (6, 9), (7, 2)]) == [(9, 14), (10, 7), (13, 11)]\n    ex find_combinations([(4, 6), (7, 8), (5, 9)]) == [(11, 14), (9, 15), (12, 17)]\n    ex find_combinations([(1, 1), (1, 1)]) == [(2, 2)]\n    ex find_combinations([(-1, 2), (3, -4)]) == [(2, -2)]\n    ex find_combinations([(7, 8)]) == []\n    ex find_combinations([]) == []\n    out: list[tuple[int, int]] = []\n    n = test_list.len()\n    for i in range(0, n):\n        a0, a1 = test_list[i]\n        for j in range(i + 1, n):\n            b0, b1 = test_list[j]\n            out.append((a0 + b0, a1 + b1))\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1842,
+    "out": 3630,
+    "reasoning": 3277
+   },
+   "out_bytes": 959
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2262,
+    "out": 3726,
+    "reasoning": 3292
+   },
+   "out_bytes": 1193
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/780",
+ "tokens": {
+  "body": {
+   "in": 2262,
+   "out": 3726,
+   "reasoning": 3292,
+   "out_bytes": 1193
+  },
+  "spec": {
+   "in": 1842,
+   "out": 3630,
+   "reasoning": 3277,
+   "out_bytes": 959
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Elementwise sums of every unordered pair of tuples in test_list.\n\n    Each pair of distinct indices i < j contributes one tuple\n    (test_list[i][0] + test_list[j][0], test_list[i][1] + test_list[j][1]),\n    emitted with i as the outer loop and j as the inner loop, so a list of\n    n tuples yields n * (n - 1) / 2 results (none for n < 2).\n    \"\"\"\n    post out.len() * 2 == test_list.len() * (test_list.len() - 1)\n    ex find_combinations([(2, 4), (6, 7), (5, 1)]) == [(8, 11), (7, 5), (11, 8)]\n    ex find_combinations([(3, 5), (6, 9), (7, 2)]) == [(9, 14), (10, 7), (13, 11)]\n    ex find_combinations([(4, 6), (7, 8), (5, 9)]) == [(11, 14), (9, 15), (12, 17)]\n    ex find_combinations([(1, 1), (1, 1)]) == [(2, 2)]\n    ex find_combinations([(-1, 2), (3, -4)]) == [(2, -2)]\n    ex find_combinations([(7, 8)]) == []\n    ex find_combinations([]) == []\n    out: list[tuple[int, int]] = []\n    n = test_list.len()\n    for i in range(0, n):\n        a0, a1 = test_list[i]\n        for j in range(i + 1, n):\n            b0, b1 = test_list[j]\n            out.append((a0 + b0, a1 + b1))\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

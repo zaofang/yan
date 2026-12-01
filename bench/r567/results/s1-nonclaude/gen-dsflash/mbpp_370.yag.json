@@ -1,0 +1,95 @@
+{
+ "final": "def float_sort(price: list[tuple[str, str]]) -> list[tuple[str, str]]:\n    \"\"\"Sort (name, price) pairs by the float value of the second element, ascending.\n\n    Pairs whose second element is not a valid float sort last, keeping their\n    relative order.\n    \"\"\"\n    ex float_sort(\n        [(\"a\", \"1.5\"), (\"b\", \"0.5\"), (\"c\", \"2\")],\n    ) == [(\"b\", \"0.5\"), (\"a\", \"1.5\"), (\"c\", \"2\")]\n    ex float_sort([]) == []\n    ex float_sort([(\"a\", \"x\"), (\"b\", \"1.0\")]) == [(\"b\", \"1.0\"), (\"a\", \"x\")]\n    out = [(p[0].copy(), p[1].copy()) for p in price]\n    out.sort(key=key)\n    return out\n\ndef key(p: tuple[str, str]) -> tuple[int, float]:\n    v = p[1].parse_float()\n    if v is None:\n        return (1, 0.0)\n    return (0, v)\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1867,
+    "out": 169,
+    "reasoning": 0
+   },
+   "out_bytes": 488
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2105,
+    "out": 249,
+    "reasoning": 0
+   },
+   "out_bytes": 728
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/370",
+ "tokens": {
+  "body": {
+   "in": 2105,
+   "out": 249,
+   "reasoning": 0,
+   "out_bytes": 728
+  },
+  "spec": {
+   "in": 1867,
+   "out": 169,
+   "reasoning": 0,
+   "out_bytes": 488
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def float_sort(price: list[tuple[str, str]]) -> list[tuple[str, str]]:\n    \"\"\"Sort (name, price) pairs by the float value of the second element, ascending.\n\n    Pairs whose second element is not a valid float sort last, keeping their\n    relative order.\n    \"\"\"\n    ex float_sort([(\"a\", \"1.5\"), (\"b\", \"0.5\"), (\"c\", \"2\")]) == [(\"b\", \"0.5\"), (\"a\", \"1.5\"), (\"c\", \"2\")]\n    ex float_sort([]) == []\n    ex float_sort([(\"a\", \"x\"), (\"b\", \"1.0\")]) == [(\"b\", \"1.0\"), (\"a\", \"x\")]\n    def key(p: tuple[str, str]) -> tuple[int, float]:\n        v = p[1].parse_float()\n        if v is None:\n            return (1, 0.0)\n        return (0, v)\n    out = [(p[0].copy(), p[1].copy()) for p in price]\n    out.sort(key=key)\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

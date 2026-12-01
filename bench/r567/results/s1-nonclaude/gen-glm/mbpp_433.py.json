@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 743,
+   "out": 4607,
+   "reasoning": 4207,
+   "out_bytes": 1462
+  },
+  "body": {
+   "in": 1182,
+   "out": 627,
+   "reasoning": 191,
+   "out_bytes": 1613
+  }
+ },
+ "final": "from typing import Final\n\nimport pytest\n\nGREATER_MSG: Final[str] = (\n    \"Yes, the entered number is greater than the elements of the array\"\n)\nNOT_GREATER_MSG: Final[str] = (\n    \"No, the entered number is not greater than the elements of the array\"\n)\n\n\ndef check_greater(arr: list[int], number: int) -> str:\n    \"\"\"Check whether ``number`` is greater than the elements of ``arr``.\n\n    Returns ``GREATER_MSG`` when ``number`` is strictly greater than every\n    element of ``arr``; returns ``NOT_GREATER_MSG`` when at least one element\n    is greater than or equal to ``number``.\n\n    Raises:\n        ValueError: If ``arr`` is empty, since there are no elements to\n            compare against.\n    \"\"\"\n    if not arr:\n        raise ValueError(\"array must not be empty\")\n    if all(number > x for x in arr):\n        return GREATER_MSG\n    return NOT_GREATER_MSG\n\n\ndef test_greater_than_all_elements() -> None:\n    assert check_greater([1, 2, 3, 4, 5], 6) == GREATER_MSG\n\n\ndef test_not_greater_than_all_elements() -> None:\n    assert check_greater([1, 2, 3, 4, 5], 4) == NOT_GREATER_MSG\n\n\ndef test_equal_to_max_is_not_greater() -> None:\n    assert check_greater([1, 2, 3], 3) == NOT_GREATER_MSG\n\n\ndef test_negative_numbers() -> None:\n    assert check_greater([-10, -5, 0], -1) == NOT_GREATER_MSG\n    assert check_greater([-10, -5, 0], 1) == GREATER_MSG\n\n\ndef test_single_element_array() -> None:\n    assert check_greater([7], 8) == GREATER_MSG\n    assert check_greater([7], 7) == NOT_GREATER_MSG\n\n\ndef test_empty_array_raises() -> None:\n    with pytest.raises(ValueError):\n        check_greater([], 1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 743,
+    "out": 4607,
+    "reasoning": 4207
+   },
+   "out_bytes": 1462,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1182,
+    "out": 627,
+    "reasoning": 191
+   },
+   "out_bytes": 1613,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/433",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "from typing import Final\n\nimport pytest\n\nGREATER_MSG: Final[str] = (\n    \"Yes, the entered number is greater than the elements of the array\"\n)\nNOT_GREATER_MSG: Final[str] = (\n    \"No, the entered number is not greater than the elements of the array\"\n)\n\n\ndef check_greater(arr: list[int], number: int) -> str:\n    \"\"\"Check whether ``number`` is greater than the elements of ``arr``.\n\n    Returns ``GREATER_MSG`` when ``number`` is strictly greater than every\n    element of ``arr``; returns ``NOT_GREATER_MSG`` when at least one element\n    is greater than or equal to ``number``.\n\n    Raises:\n        ValueError: If ``arr`` is empty, since there are no elements to\n            compare against.\n    \"\"\"\n    if not arr:\n        raise ValueError(\"array must not be empty\")\n    if all(number > x for x in arr):\n        return GREATER_MSG\n    return NOT_GREATER_MSG\n\n\ndef test_greater_than_all_elements() -> None:\n    assert check_greater([1, 2, 3, 4, 5], 6) == GREATER_MSG\n\n\ndef test_not_greater_than_all_elements() -> None:\n    assert check_greater([1, 2, 3, 4, 5], 4) == NOT_GREATER_MSG\n\n\ndef test_equal_to_max_is_not_greater() -> None:\n    assert check_greater([1, 2, 3], 3) == NOT_GREATER_MSG\n\n\ndef test_negative_numbers() -> None:\n    assert check_greater([-10, -5, 0], -1) == NOT_GREATER_MSG\n    assert check_greater([-10, -5, 0], 1) == GREATER_MSG\n\n\ndef test_single_element_array() -> None:\n    assert check_greater([7], 8) == GREATER_MSG\n    assert check_greater([7], 7) == NOT_GREATER_MSG\n\n\ndef test_empty_array_raises() -> None:\n    with pytest.raises(ValueError):\n        check_greater([], 1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

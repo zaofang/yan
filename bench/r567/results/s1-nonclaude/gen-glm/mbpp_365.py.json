@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 734,
+   "out": 700,
+   "reasoning": 549,
+   "out_bytes": 542
+  },
+  "body": {
+   "in": 924,
+   "out": 321,
+   "reasoning": 126,
+   "out_bytes": 665
+  }
+ },
+ "final": "def count_digit(n: int) -> int:\n    \"\"\"Number of digits in the decimal representation of n.\n\n    The sign is ignored, so negative numbers count the digits of their\n    absolute value, and 0 counts as having one digit.\n    \"\"\"\n    m = abs(n)\n    if m == 0:\n        return 1\n    count = 0\n    while m > 0:\n        m //= 10\n        count += 1\n    return count\n\n\ndef test_count_digit_positive() -> None:\n    assert count_digit(12345) == 5\n    assert count_digit(7) == 1\n    assert count_digit(1000000) == 7\n\n\ndef test_count_digit_zero_and_negative() -> None:\n    assert count_digit(0) == 1\n    assert count_digit(-987) == 3\n    assert count_digit(-1) == 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 734,
+    "out": 700,
+    "reasoning": 549
+   },
+   "out_bytes": 542,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 924,
+    "out": 321,
+    "reasoning": 126
+   },
+   "out_bytes": 665,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/365",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_digit(n: int) -> int:\n    \"\"\"Number of digits in the decimal representation of n.\n\n    The sign is ignored, so negative numbers count the digits of their\n    absolute value, and 0 counts as having one digit.\n    \"\"\"\n    m = abs(n)\n    if m == 0:\n        return 1\n    count = 0\n    while m > 0:\n        m //= 10\n        count += 1\n    return count\n\n\ndef test_count_digit_positive() -> None:\n    assert count_digit(12345) == 5\n    assert count_digit(7) == 1\n    assert count_digit(1000000) == 7\n\n\ndef test_count_digit_zero_and_negative() -> None:\n    assert count_digit(0) == 1\n    assert count_digit(-987) == 3\n    assert count_digit(-1) == 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

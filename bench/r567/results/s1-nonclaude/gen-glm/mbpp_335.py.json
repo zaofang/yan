@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 738,
+   "out": 1282,
+   "reasoning": 994,
+   "out_bytes": 782
+  },
+  "body": {
+   "in": 1065,
+   "out": 787,
+   "reasoning": 480,
+   "out_bytes": 816
+  }
+ },
+ "final": "def ap_sum(a: int, n: int, d: int) -> int:\n    \"\"\"Sum of the first n terms of the arithmetic progression.\n\n    The terms are a, a+d, a+2d, ..., a+(n-1)d, so the sum equals\n    n * (2*a + (n-1)*d) // 2. Returns 0 when n is 0.\n    \"\"\"\n    return n * (2 * a + (n - 1) * d) // 2\n\n\ndef test_ap_sum_natural_numbers() -> None:\n    assert ap_sum(1, 5, 1) == 15\n\n\ndef test_ap_sum_even_step() -> None:\n    assert ap_sum(2, 3, 2) == 12\n\n\ndef test_ap_sum_single_term() -> None:\n    assert ap_sum(5, 1, 10) == 5\n\n\ndef test_ap_sum_negative_difference() -> None:\n    assert ap_sum(1, 4, -1) == -2\n\n\ndef test_ap_sum_zero_terms() -> None:\n    assert ap_sum(0, 0, 5) == 0\n\n\ndef test_ap_sum_gauss() -> None:\n    assert ap_sum(1, 100, 1) == 5050\n\n\ndef test_ap_sum_negative_start() -> None:\n    assert ap_sum(-3, 3, 3) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 738,
+    "out": 1282,
+    "reasoning": 994
+   },
+   "out_bytes": 782,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1065,
+    "out": 787,
+    "reasoning": 480
+   },
+   "out_bytes": 816,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/335",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ap_sum(a: int, n: int, d: int) -> int:\n    \"\"\"Sum of the first n terms of the arithmetic progression.\n\n    The terms are a, a+d, a+2d, ..., a+(n-1)d, so the sum equals\n    n * (2*a + (n-1)*d) // 2. Returns 0 when n is 0.\n    \"\"\"\n    return n * (2 * a + (n - 1) * d) // 2\n\n\ndef test_ap_sum_natural_numbers() -> None:\n    assert ap_sum(1, 5, 1) == 15\n\n\ndef test_ap_sum_even_step() -> None:\n    assert ap_sum(2, 3, 2) == 12\n\n\ndef test_ap_sum_single_term() -> None:\n    assert ap_sum(5, 1, 10) == 5\n\n\ndef test_ap_sum_negative_difference() -> None:\n    assert ap_sum(1, 4, -1) == -2\n\n\ndef test_ap_sum_zero_terms() -> None:\n    assert ap_sum(0, 0, 5) == 0\n\n\ndef test_ap_sum_gauss() -> None:\n    assert ap_sum(1, 100, 1) == 5050\n\n\ndef test_ap_sum_negative_start() -> None:\n    assert ap_sum(-3, 3, 3) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

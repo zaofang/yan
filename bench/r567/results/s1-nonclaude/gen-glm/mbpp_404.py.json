@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 734,
+   "out": 520,
+   "reasoning": 340,
+   "out_bytes": 591
+  },
+  "body": {
+   "in": 953,
+   "out": 218,
+   "reasoning": 27,
+   "out_bytes": 627
+  }
+ },
+ "final": "def minimum(a: int, b: int) -> int:\n    \"\"\"Return the smaller of the two integers a and b.\n\n    If a and b are equal, that shared value is returned.\n    \"\"\"\n    if a < b:\n        return a\n    return b\n\n\ndef test_minimum_first_is_smaller() -> None:\n    assert minimum(3, 7) == 3\n\n\ndef test_minimum_second_is_smaller() -> None:\n    assert minimum(7, 3) == 3\n\n\ndef test_minimum_equal_values() -> None:\n    assert minimum(5, 5) == 5\n\n\ndef test_minimum_negative_values() -> None:\n    assert minimum(-2, -9) == -9\n\n\ndef test_minimum_mixed_signs() -> None:\n    assert minimum(0, -1) == -1\n    assert minimum(-4, 4) == -4\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 734,
+    "out": 520,
+    "reasoning": 340
+   },
+   "out_bytes": 591,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 953,
+    "out": 218,
+    "reasoning": 27
+   },
+   "out_bytes": 627,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/404",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def minimum(a: int, b: int) -> int:\n    \"\"\"Return the smaller of the two integers a and b.\n\n    If a and b are equal, that shared value is returned.\n    \"\"\"\n    if a < b:\n        return a\n    return b\n\n\ndef test_minimum_first_is_smaller() -> None:\n    assert minimum(3, 7) == 3\n\n\ndef test_minimum_second_is_smaller() -> None:\n    assert minimum(7, 3) == 3\n\n\ndef test_minimum_equal_values() -> None:\n    assert minimum(5, 5) == 5\n\n\ndef test_minimum_negative_values() -> None:\n    assert minimum(-2, -9) == -9\n\n\ndef test_minimum_mixed_signs() -> None:\n    assert minimum(0, -1) == -1\n    assert minimum(-4, 4) == -4\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

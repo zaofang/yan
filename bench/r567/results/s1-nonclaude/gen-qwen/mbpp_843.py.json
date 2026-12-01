@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 801,
+   "out": 696,
+   "reasoning": 0,
+   "out_bytes": 2113
+  },
+  "body": {
+   "in": 4164,
+   "out": 1795,
+   "reasoning": 0,
+   "out_bytes": 5484
+  }
+ },
+ "final": "import heapq\n\n\ndef nth_super_ugly_number(n: int, primes: list[int]) -> int:\n    \"\"\"Return the nth super ugly number using a min-heap.\n\n    A super ugly number is a positive integer whose prime factors are all\n    contained in primes. The sequence starts at 1, which is treated as the\n    first super ugly number for every non-empty prime list.\n\n    The heap holds candidate multiples, one per prime, and each popped value\n    advances the pointer of the prime that produced it. Duplicates are skipped\n    so every super ugly number is counted once.\n\n    Args:\n        n: 1-based position in the sequence; must be at least 1.\n        primes: Non-empty list of distinct primes in ascending order.\n\n    Returns:\n        The nth super ugly number.\n\n    Raises:\n        ValueError: If n < 1 or primes is empty.\n    \"\"\"\n    if n < 1:\n        raise ValueError(\"n must be at least 1\")\n    if not primes:\n        raise ValueError(\"primes must not be empty\")\n\n    ugly: list[int] = [1]\n    # One entry per prime: (next candidate multiple, prime, index into ugly).\n    heap: list[tuple[int, int, int]] = [(p, p, 0) for p in primes]\n    heapq.heapify(heap)\n\n    while len(ugly) < n:\n        value, prime, index = heapq.heappop(heap)\n        if value != ugly[-1]:\n            ugly.append(value)\n        heapq.heappush(heap, (prime * ugly[index + 1], prime, index + 1))\n\n    return ugly[-1]\n\n\ndef test_first_is_one() -> None:\n    assert nth_super_ugly_number(1, [2, 3, 5]) == 1\n\n\ndef test_leetcode_example() -> None:\n    assert nth_super_ugly_number(12, [2, 7, 13, 19]) == 32\n\n\ndef test_sequence_prefix() -> None:\n    primes = [2, 3, 5]\n    expected = [1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 16]\n    assert [nth_super_ugly_number(i, primes) for i in range(1, 13)] == expected\n\n\ndef test_single_prime_is_power() -> None:\n    assert nth_super_ugly_number(5, [7]) == 7**4\n\n\ndef test_duplicates_counted_once() -> None:\n    # 6 = 2 * 3 is reachable from both primes and must appear only once.\n    assert nth_super_ugly_number(5, [2, 3]) == 6\n    assert nth_super_ugly_number(6, [2, 3]) == 8\n\n\ndef test_unsorted_primes() -> None:\n    assert nth_super_ugly_number(12, [19, 2, 13, 7]) == 32\n\n\ndef test_large_n() -> None:\n    assert nth_super_ugly_number(1000, [2, 3, 5]) == 51200000\n\n\ndef test_input_not_mutated() -> None:\n    primes = [2, 7, 13, 19]\n    nth_super_ugly_number(20, primes)\n    assert primes == [2, 7, 13, 19]\n\n\ndef test_invalid_n() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        nth_super_ugly_number(0, [2, 3])\n\n\ndef test_empty_primes() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        nth_super_ugly_number(3, [])\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 801,
+    "out": 696,
+    "reasoning": 0
+   },
+   "out_bytes": 2113,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1545,
+    "out": 867,
+    "reasoning": 0
+   },
+   "out_bytes": 2668,
+   "ok": false,
+   "report": "....F\n=================================== FAILURES ===================================\n_________________________ test_duplicates_counted_once _________________________\n\n    def test_duplicates_counted_once() -> None:\n        # 6 = 2 * 3 is reachable from both primes and must appear only once.\n>       assert nth_super_ugly_number(6, [2, 3]) == 6\nE       assert 8 == 6\nE        +  where 8 = nth_super_ugly_number(6, [2, 3])\n\ntest_task.py:64: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_duplicates_counted_once - assert 8 == 6\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 4 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2619,
+    "out": 928,
+    "reasoning": 0
+   },
+   "out_bytes": 2816,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/843",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import heapq\n\n\ndef nth_super_ugly_number(n: int, primes: list[int]) -> int:\n    \"\"\"Return the nth super ugly number using a min-heap.\n\n    A super ugly number is a positive integer whose prime factors are all\n    contained in primes. The sequence starts at 1, which is treated as the\n    first super ugly number for every non-empty prime list.\n\n    The heap holds candidate multiples, one per prime, and each popped value\n    advances the pointer of the prime that produced it. Duplicates are skipped\n    so every super ugly number is counted once.\n\n    Args:\n        n: 1-based position in the sequence; must be at least 1.\n        primes: Non-empty list of distinct primes in ascending order.\n\n    Returns:\n        The nth super ugly number.\n\n    Raises:\n        ValueError: If n < 1 or primes is empty.\n    \"\"\"\n    if n < 1:\n        raise ValueError(\"n must be at least 1\")\n    if not primes:\n        raise ValueError(\"primes must not be empty\")\n\n    ugly: list[int] = [1]\n    # One entry per prime: (next candidate multiple, prime, index into ugly).\n    heap: list[tuple[int, int, int]] = [(p, p, 0) for p in primes]\n    heapq.heapify(heap)\n\n    while len(ugly) < n:\n        value, prime, index = heapq.heappop(heap)\n        if value != ugly[-1]:\n            ugly.append(value)\n        heapq.heappush(heap, (prime * ugly[index + 1], prime, index + 1))\n\n    return ugly[-1]\n\n\ndef test_first_is_one() -> None:\n    assert nth_super_ugly_number(1, [2, 3, 5]) == 1\n\n\ndef test_leetcode_example() -> None:\n    assert nth_super_ugly_number(12, [2, 7, 13, 19]) == 32\n\n\ndef test_sequence_prefix() -> None:\n    primes = [2, 3, 5]\n    expected = [1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 16]\n    assert [nth_super_ugly_number(i, primes) for i in range(1, 13)] == expected\n\n\ndef test_single_prime_is_power() -> None:\n    assert nth_super_ugly_number(5, [7]) == 7**4\n\n\ndef test_duplicates_counted_once() -> None:\n    # 6 = 2 * 3 is reachable from both primes and must appear only once.\n    assert nth_super_ugly_number(6, [2, 3]) == 6\n    assert nth_super_ugly_number(7, [2, 3]) == 8\n\n\ndef test_unsorted_primes() -> None:\n    assert nth_super_ugly_number(12, [19, 2, 13, 7]) == 32\n\n\ndef test_large_n() -> None:\n    assert nth_super_ugly_number(1000, [2, 3, 5]) == 51200000\n\n\ndef test_input_not_mutated() -> None:\n    primes = [2, 7, 13, 19]\n    nth_super_ugly_number(20, primes)\n    assert primes == [2, 7, 13, 19]\n\n\ndef test_invalid_n() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        nth_super_ugly_number(0, [2, 3])\n\n\ndef test_empty_primes() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        nth_super_ugly_number(3, [])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

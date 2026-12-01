@@ -1,0 +1,95 @@
+{
+ "final": "def harmonic_sum(n: int) -> float:\n    \"\"\"Sum of the reciprocals 1/1 + 1/2 + ... + 1/(n-1).\n\n    Returns 0.0 when n <= 1, since the sum is then empty.\n    \"\"\"\n    pre n >= 0\n    post out >= 0.0\n    ex harmonic_sum(1) == 0.0\n    ex harmonic_sum(2) == 1.0\n    ex harmonic_sum(4) == 1.0 + 1.0 / 2.0 + 1.0 / 3.0\n    total = 0.0\n    for k in range(1, n):\n        total += 1.0 / k\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1903,
+    "out": 146,
+    "reasoning": 0
+   },
+   "out_bytes": 326
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2125,
+    "out": 176,
+    "reasoning": 0
+   },
+   "out_bytes": 402
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/248",
+ "tokens": {
+  "body": {
+   "in": 2125,
+   "out": 176,
+   "reasoning": 0,
+   "out_bytes": 402
+  },
+  "spec": {
+   "in": 1903,
+   "out": 146,
+   "reasoning": 0,
+   "out_bytes": 326
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def harmonic_sum(n: int) -> float:\n    \"\"\"Sum of the reciprocals 1/1 + 1/2 + ... + 1/(n-1).\n\n    Returns 0.0 when n <= 1, since the sum is then empty.\n    \"\"\"\n    pre n >= 0\n    post out >= 0.0\n    ex harmonic_sum(1) == 0.0\n    ex harmonic_sum(2) == 1.0\n    ex harmonic_sum(4) == 1.0 + 1.0 / 2.0 + 1.0 / 3.0\n    total = 0.0\n    for k in range(1, n):\n        total += 1.0 / k\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

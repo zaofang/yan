@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 751,
+   "out": 4391,
+   "reasoning": 4139,
+   "out_bytes": 831
+  },
+  "body": {
+   "in": 1042,
+   "out": 351,
+   "reasoning": 96,
+   "out_bytes": 845
+  }
+ },
+ "final": "def age_at(born: int, now: int) -> int:\n    \"\"\"Whole years elapsed from birth year `born` to year `now`.\n\n    `now` is the current year and is always supplied by the caller; this\n    function never reads the clock. Someone born in `now` has age 0.\n    \"\"\"\n    return now - born\n\n\ndef test_age_at_typical() -> None:\n    assert age_at(1990, 2024) == 34\n\n\ndef test_age_at_born_in_current_year() -> None:\n    assert age_at(2024, 2024) == 0\n\n\ndef test_age_at_one_year_old() -> None:\n    assert age_at(2023, 2024) == 1\n\n\ndef test_age_at_centenarian() -> None:\n    assert age_at(1900, 2000) == 100\n\n\ndef test_age_at_uses_parameter_not_clock() -> None:\n    # A far-future `now` can only come from the argument: an implementation\n    # that read the real clock would produce a small value here instead.\n    assert age_at(2000, 9999) == 7999\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 751,
+    "out": 4391,
+    "reasoning": 4139
+   },
+   "out_bytes": 831,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1042,
+    "out": 351,
+    "reasoning": 96
+   },
+   "out_bytes": 845,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_age_at",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def age_at(born: int, now: int) -> int:\n    \"\"\"Whole years elapsed from birth year `born` to year `now`.\n\n    `now` is the current year and is always supplied by the caller; this\n    function never reads the clock. Someone born in `now` has age 0.\n    \"\"\"\n    return now - born\n\n\ndef test_age_at_typical() -> None:\n    assert age_at(1990, 2024) == 34\n\n\ndef test_age_at_born_in_current_year() -> None:\n    assert age_at(2024, 2024) == 0\n\n\ndef test_age_at_one_year_old() -> None:\n    assert age_at(2023, 2024) == 1\n\n\ndef test_age_at_centenarian() -> None:\n    assert age_at(1900, 2000) == 100\n\n\ndef test_age_at_uses_parameter_not_clock() -> None:\n    # A far-future `now` can only come from the argument: an implementation\n    # that read the real clock would produce a small value here instead.\n    assert age_at(2000, 9999) == 7999\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

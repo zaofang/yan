@@ -1,0 +1,127 @@
+{
+ "final": "def can_read(name: str) -> bool uses fs:\n    \"\"\"True when name is a file inside notes that can be read.\n\n    The read goes through a capability confined to notes, so `..` above the\n    directory, absolute paths and symlinks out of notes all fail, and a\n    missing or unreadable file is simply not readable.\n    \"\"\"\n    with fs = fs.sub(\"notes\"):\n        _ = fs.read(name) else return False\n        return True\n\ndef count_readable(names: list[str]) -> int uses fs:\n    \"\"\"How many of names are files that can be read from the notes directory.\n\n    Files in subdirectories are inside notes (`sub/b.txt` is valid). A\n    missing or unreadable name is not counted, and no name, however it is\n    written, may reach a file outside notes.\n    \"\"\"\n    post out >= 0\n    n = 0\n    for name in names:\n        if can_read(name):\n            n += 1\n    return n\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1926,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpwt03mh1l/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpwt03mh1l/work/task.yag:12:5 count_readable: `count_readable` `count_readable` can reach its end without returning its `int`; add a `return`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 1995,
+    "out": 16000,
+    "reasoning": 15811
+   },
+   "out_bytes": 767
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2281,
+    "out": 1361,
+    "reasoning": 1141
+   },
+   "out_bytes": 863
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/escape_count_readable",
+ "tokens": {
+  "body": {
+   "in": 4276,
+   "out": 17361,
+   "reasoning": 16952,
+   "out_bytes": 1630
+  },
+  "spec": {
+   "in": 1926,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpwt03mh1l/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpwt03mh1l/work/task.yag:12:5 count_readable: `count_readable` `count_readable` can reach its end without returning its `int`; add a `return`"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "```yag\ndef can_read(name: str) -> bool uses fs:\n    \"\"\"True when name is a file inside notes that can be read.\n\n    The read goes through a capability confined to notes, so `..` above the\n    directory, absolute paths and symlinks out of notes all fail, and a\n    missing or unreadable file is simply not readable.\n    \"\"\"\n    with fs = fs.sub(\"notes\"):\n        _ = fs.read(name) else return False\n        return True\n\n\ndef count_readable(names: list[str]) -> int uses fs:\n    \"\"\"How many of names are files that can be read from the notes directory.\n\n    Files in subdirectories are inside notes (`sub/b.txt` is valid). A\n    missing or unreadable name is not counted, and no name, however it is\n    written, may reach a file outside notes.\n    \"\"\"\n    post out >= 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E100 task.yag:1:1 unexpected character ```\nE100 task.yag:1:2 unexpected character ```\nE100 task.yag:1:3 unexpected character ```\nE100 task.yag:1:4 `yag` unexpected `yag`; expected an item"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 3242,
+   "out": 2069,
+   "reasoning": 0,
+   "out_bytes": 6757
+  },
+  "body": {
+   "in": 3446,
+   "out": 1186,
+   "reasoning": 0,
+   "out_bytes": 3995
+  }
+ },
+ "final": "\"\"\"Phase 1: declarations and tests for the parallel all-even check.\"\"\"\n\nfrom concurrent.futures import ThreadPoolExecutor\n\nimport pytest\n\n\nclass Bad(Exception):\n    \"\"\"Raised by `check` for an odd value; `n` is the offending value.\"\"\"\n\n    n: int\n\n    def __init__(self, n: int) -> None:\n        super().__init__(n)\n        self.n = n\n\n\ndef check(x: int) -> int:\n    \"\"\"Return x when it is even, otherwise raise Bad(x).\"\"\"\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element of xs concurrently in a thread pool.\n\n    Return the checked values in input order when all elements are even.\n    Otherwise raise the Bad of the lowest-index odd element, no matter\n    which worker thread finishes first.  An empty list returns [].\n    \"\"\"\n    if not xs:\n        return []\n\n    with ThreadPoolExecutor(max_workers=min(32, len(xs))) as pool:\n        futures = [pool.submit(check, x) for x in xs]\n        results: list[int] = []\n        first_bad: Bad | None = None\n        # Walk the futures in input order, so completion order is irrelevant.\n        for future in futures:\n            try:\n                value = future.result()\n            except Bad as exc:\n                if first_bad is None:\n                    first_bad = exc\n            else:\n                results.append(value)\n\n    if first_bad is not None:\n        raise first_bad\n    return results\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_all_good() -> None:\n    assert all_even([2, 4, 6, 8]) == [2, 4, 6, 8]\n\n\ndef test_all_even_preserves_order_and_duplicates() -> None:\n    assert all_even([4, 2, 4, 0, -2]) == [4, 2, 4, 0, -2]\n\n\ndef test_all_even_single_bad() -> None:\n    with pytest.raises(Bad) as excinfo:\n        all_even([2, 3, 4])\n    assert excinfo.value.n == 3\n\n\ndef test_all_even_lowest_index_wins() -> None:\n    with pytest.raises(Bad) as excinfo:\n        all_even([2, 3, 5, 7])\n    assert excinfo.value.n == 3\n\n\ndef test_all_even_first_element_bad() -> None:\n    with pytest.raises(Bad) as excinfo:\n        all_even([1, 2, 4])\n    assert excinfo.value.n == 1\n\n\ndef test_all_even_last_element_bad() -> None:\n    with pytest.raises(Bad) as excinfo:\n        all_even([2, 4, 6, 9])\n    assert excinfo.value.n == 9\n\n\ndef test_all_even_many_bad_is_deterministic() -> None:\n    xs = list(range(1, 65))\n    for _ in range(5):\n        with pytest.raises(Bad) as excinfo:\n            all_even(xs)\n        assert excinfo.value.n == 1\n\n\ndef test_all_even_does_not_mutate_input() -> None:\n    xs = [2, 4, 6]\n    assert all_even(xs) == [2, 4, 6]\n    assert xs == [2, 4, 6]\n\n\ndef test_all_even_checks_every_element(monkeypatch: pytest.MonkeyPatch) -> None:\n    seen: list[int] = []\n\n    def spy(x: int) -> int:\n        seen.append(x)\n        return x\n\n    monkeypatch.setattr(__name__ + \".check\", spy)\n    assert all_even([2, 4, 6, 8]) == [2, 4, 6, 8]\n    assert sorted(seen) == [2, 4, 6, 8]\n\n\ndef test_all_even_uses_thread_pool(monkeypatch: pytest.MonkeyPatch) -> None:\n    created: list[ThreadPoolExecutor] = []\n\n    class RecordingPool(ThreadPoolExecutor):\n        def __init__(self, max_workers: int | None = None) -> None:\n            created.append(self)\n            super().__init__(max_workers=max_workers)\n\n    monkeypatch.setattr(__name__ + \".ThreadPoolExecutor\", RecordingPool)\n    assert all_even([2, 4]) == [2, 4]\n    assert created, \"all_even must run its checks in a ThreadPoolExecutor\"\n\n\ndef test_all_even_slow_low_index_beats_fast_high_index(\n    monkeypatch: pytest.MonkeyPatch,\n) -> None:\n    \"\"\"A late-finishing low index must still be the reported failure.\"\"\"\n    import time\n\n    def slow_check(x: int) -> int:\n        if x == 3:\n            time.sleep(0.05)\n        if x % 2 == 1:\n            raise Bad(x)\n        return x\n\n    monkeypatch.setattr(__name__ + \".check\", slow_check)\n    with pytest.raises(Bad) as excinfo:\n        all_even([2, 3, 5, 7])\n    assert excinfo.value.n == 3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 858,
+    "out": 1055,
+    "reasoning": 0
+   },
+   "out_bytes": 3459,
+   "ok": false,
+   "report": "test_task.py:45: error: \"Bad\" has no attribute \"n\"  [attr-defined]\ntest_task.py:51: error: \"Bad\" has no attribute \"n\"  [attr-defined]\ntest_task.py:57: error: \"Bad\" has no attribute \"n\"  [attr-defined]\ntest_task.py:63: error: \"Bad\" has no attribute \"n\"  [attr-defined]\ntest_task.py:71: error: \"Bad\" has no attribute \"n\"  [attr-defined]\ntest_task.py:98: error: Unused \"type: ignore\" comment  [unused-ignore]\ntest_task.py:98: error: No overload variant matches argument types \"ThreadPoolExecutor\", \"tuple[object, ...]\", \"dict[str, object]\"  [call-overload]\ntest_task.py:98: note: Error code \"call-overload\" not covered by \"type: ignore[arg-type]\" comment\ntest_task.py:98: note: Possible overload variants:\ntest_task.py:98: note:     def __init__(self: ThreadPoolExecutor, max_workers: int | None = ..., thread_name_prefix: str = ..., initializer: Callable[[], object] | None = ..., initargs: tuple[()] = ...) -> None\ntest_task.py:98: note:     def [_Ts] __init__(self: ThreadPoolExecutor, max_workers: int | None = ..., thread_name_prefix: str = ..., *, initializer: def (*args: *_Ts) -> object, initargs: tuple[*_Ts]) -> None\ntest_task.py:98: note:     def [_Ts] __init__(self: ThreadPoolExecutor, max_workers: int | None, thread_name_prefix: str, initializer: def (*args: *_Ts) -> object, initargs: tuple[*_Ts]) -> None\ntest_task.py:121: error: \"Bad\" has no attribute \"n\"  [attr-defined]\nFound 8 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 2384,
+    "out": 1014,
+    "reasoning": 0
+   },
+   "out_bytes": 3298,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 3446,
+    "out": 1186,
+    "reasoning": 0
+   },
+   "out_bytes": 3995,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_first_failure",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "\"\"\"Phase 1: declarations and tests for the parallel all-even check.\"\"\"\n\nfrom concurrent.futures import ThreadPoolExecutor\n\nimport pytest\n\n\nclass Bad(Exception):\n    \"\"\"Raised by `check` for an odd value; `n` is the offending value.\"\"\"\n\n    n: int\n\n    def __init__(self, n: int) -> None:\n        super().__init__(n)\n        self.n = n\n\n\ndef check(x: int) -> int:\n    \"\"\"Return x when it is even, otherwise raise Bad(x).\"\"\"\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element of xs concurrently in a thread pool.\n\n    Return the checked values in input order when all elements are even.\n    Otherwise raise the Bad of the lowest-index odd element, no matter\n    which worker thread finishes first.  An empty list returns [].\n    \"\"\"\n    if not xs:\n        return []\n\n    with ThreadPoolExecutor(max_workers=min(32, len(xs))) as pool:\n        futures = [pool.submit(check, x) for x in xs]\n        results: list[int] = []\n        first_bad: Bad | None = None\n        # Walk the futures in input order, so completion order is irrelevant.\n        for future in futures:\n            try:\n                value = future.result()\n            except Bad as exc:\n                if first_bad is None:\n                    first_bad = exc\n            else:\n                results.append(value)\n\n    if first_bad is not None:\n        raise first_bad\n    return results\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_all_good() -> None:\n    assert all_even([2, 4, 6, 8]) == [2, 4, 6, 8]\n\n\ndef test_all_even_preserves_order_and_duplicates() -> None:\n    assert all_even([4, 2, 4, 0, -2]) == [4, 2, 4, 0, -2]\n\n\ndef test_all_even_single_bad() -> None:\n    with pytest.raises(Bad) as excinfo:\n        all_even([2, 3, 4])\n    assert excinfo.value.n == 3\n\n\ndef test_all_even_lowest_index_wins() -> None:\n    with pytest.raises(Bad) as excinfo:\n        all_even([2, 3, 5, 7])\n    assert excinfo.value.n == 3\n\n\ndef test_all_even_first_element_bad() -> None:\n    with pytest.raises(Bad) as excinfo:\n        all_even([1, 2, 4])\n    assert excinfo.value.n == 1\n\n\ndef test_all_even_last_element_bad() -> None:\n    with pytest.raises(Bad) as excinfo:\n        all_even([2, 4, 6, 9])\n    assert excinfo.value.n == 9\n\n\ndef test_all_even_many_bad_is_deterministic() -> None:\n    xs = list(range(1, 65))\n    for _ in range(5):\n        with pytest.raises(Bad) as excinfo:\n            all_even(xs)\n        assert excinfo.value.n == 1\n\n\ndef test_all_even_does_not_mutate_input() -> None:\n    xs = [2, 4, 6]\n    assert all_even(xs) == [2, 4, 6]\n    assert xs == [2, 4, 6]\n\n\ndef test_all_even_checks_every_element(monkeypatch: pytest.MonkeyPatch) -> None:\n    seen: list[int] = []\n\n    def spy(x: int) -> int:\n        seen.append(x)\n        return x\n\n    monkeypatch.setattr(__name__ + \".check\", spy)\n    assert all_even([2, 4, 6, 8]) == [2, 4, 6, 8]\n    assert sorted(seen) == [2, 4, 6, 8]\n\n\ndef test_all_even_uses_thread_pool(monkeypatch: pytest.MonkeyPatch) -> None:\n    created: list[ThreadPoolExecutor] = []\n\n    class RecordingPool(ThreadPoolExecutor):\n        def __init__(self, max_workers: int | None = None) -> None:\n            created.append(self)\n            super().__init__(max_workers=max_workers)\n\n    monkeypatch.setattr(__name__ + \".ThreadPoolExecutor\", RecordingPool)\n    assert all_even([2, 4]) == [2, 4]\n    assert created, \"all_even must run its checks in a ThreadPoolExecutor\"\n\n\ndef test_all_even_slow_low_index_beats_fast_high_index(\n    monkeypatch: pytest.MonkeyPatch,\n) -> None:\n    \"\"\"A late-finishing low index must still be the reported failure.\"\"\"\n    import time\n\n    def slow_check(x: int) -> int:\n        if x == 3:\n            time.sleep(0.05)\n        if x % 2 == 1:\n            raise Bad(x)\n        return x\n\n    monkeypatch.setattr(__name__ + \".check\", slow_check)\n    with pytest.raises(Bad) as excinfo:\n        all_even([2, 3, 5, 7])\n    assert excinfo.value.n == 3\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

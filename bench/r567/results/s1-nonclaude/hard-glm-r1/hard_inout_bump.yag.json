@@ -1,0 +1,95 @@
+{
+ "final": "def bump_all(var xs: list[int], by: int):\n    \"\"\"Add by to every element of xs, in place: each xs[i] becomes xs[i] + by,\n    so the caller's list reflects the change. Takes no ex lines (returns None\n    and only mutates a var parameter); behaviour is checked by hidden tests.\"\"\"\n    for i in range(xs.len()):\n        xs[i] = xs[i] + by\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1839,
+    "out": 7873,
+    "reasoning": 7790
+   },
+   "out_bytes": 305
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 1989,
+    "out": 378,
+    "reasoning": 278
+   },
+   "out_bytes": 354
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/inout_bump",
+ "tokens": {
+  "body": {
+   "in": 1989,
+   "out": 378,
+   "reasoning": 278,
+   "out_bytes": 354
+  },
+  "spec": {
+   "in": 1839,
+   "out": 7873,
+   "reasoning": 7790,
+   "out_bytes": 305
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def bump_all(var xs: list[int], by: int) -> None:\n    \"\"\"Add by to every element of xs, in place: each xs[i] becomes xs[i] + by,\n    so the caller's list reflects the change. Takes no ex lines (returns None\n    and only mutates a var parameter); behaviour is checked by hidden tests.\"\"\"\n    for i in range(xs.len()):\n        xs[i] = xs[i] + by\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

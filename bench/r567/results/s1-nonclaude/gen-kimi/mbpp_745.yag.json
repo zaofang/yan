@@ -1,0 +1,95 @@
+{
+ "final": "def divisible_by_digits(startnum: int, endnum: int) -> list[int]:\n    \"\"\"Find numbers in [startnum, endnum] divisible by every digit they contain.\"\"\"\n    pre startnum >= 0\n    pre endnum >= startnum\n    ex divisible_by_digits(1, 22) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 22]\n    result: list[int] = []\n    for n in range(startnum, endnum + 1):\n        if n == 0:\n            continue\n        temp = n\n        valid = True\n        while temp > 0:\n            digit = temp % 10\n            if digit == 0 or n % digit != 0:\n                valid = False\n                break\n            temp = temp // 10\n        if valid:\n            result.append(n)\n    return result\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1851,
+    "out": 118,
+    "reasoning": 0
+   },
+   "out_bytes": 298
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2055,
+    "out": 216,
+    "reasoning": 0
+   },
+   "out_bytes": 683
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/745",
+ "tokens": {
+  "body": {
+   "in": 2055,
+   "out": 216,
+   "reasoning": 0,
+   "out_bytes": 683
+  },
+  "spec": {
+   "in": 1851,
+   "out": 118,
+   "reasoning": 0,
+   "out_bytes": 298
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def divisible_by_digits(startnum: int, endnum: int) -> list[int]:\n    \"\"\"Find numbers in [startnum, endnum] divisible by every digit they contain.\"\"\"\n    pre startnum >= 0\n    pre endnum >= startnum\n    ex divisible_by_digits(1, 22) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 22]\n    result: list[int] = []\n    for n in range(startnum, endnum + 1):\n        if n == 0:\n            continue\n        temp = n\n        valid = True\n        while temp > 0:\n            digit = temp % 10\n            if digit == 0 or n % digit != 0:\n                valid = False\n                break\n            temp = temp // 10\n        if valid:\n            result.append(n)\n    return result\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

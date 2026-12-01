@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 820,
+   "out": 417,
+   "reasoning": 0,
+   "out_bytes": 1019
+  },
+  "body": {
+   "in": 1277,
+   "out": 580,
+   "reasoning": 0,
+   "out_bytes": 1350
+  }
+ },
+ "final": "def substract_elements(\n    test_tup1: tuple[\n        tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]\n    ],\n    test_tup2: tuple[\n        tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]\n    ],\n) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]]:\n    \"\"\"Subtract element-wise the nested tuples of test_tup2 from test_tup1.\"\"\"\n    return (\n        (test_tup1[0][0] - test_tup2[0][0], test_tup1[0][1] - test_tup2[0][1]),\n        (test_tup1[1][0] - test_tup2[1][0], test_tup1[1][1] - test_tup2[1][1]),\n        (test_tup1[2][0] - test_tup2[2][0], test_tup1[2][1] - test_tup2[2][1]),\n        (test_tup1[3][0] - test_tup2[3][0], test_tup1[3][1] - test_tup2[3][1]),\n    )\n\n\ndef test_substract_elements() -> None:\n    a = ((1, 2), (3, 4), (5, 6), (7, 8))\n    b = ((1, 1), (1, 1), (1, 1), (1, 1))\n    assert substract_elements(a, b) == ((0, 1), (2, 3), (4, 5), (6, 7))\n\n\ndef test_substract_elements_negative() -> None:\n    a = ((1, 2), (3, 4), (5, 6), (7, 8))\n    b = ((2, 3), (4, 5), (6, 7), (8, 9))\n    assert substract_elements(a, b) == ((-1, -1), (-1, -1), (-1, -1), (-1, -1))\n\n\ndef test_substract_elements_zero() -> None:\n    a = ((0, 0), (0, 0), (0, 0), (0, 0))\n    b = ((0, 0), (0, 0), (0, 0), (0, 0))\n    assert substract_elements(a, b) == ((0, 0), (0, 0), (0, 0), (0, 0))\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 820,
+    "out": 417,
+    "reasoning": 0
+   },
+   "out_bytes": 1019,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1277,
+    "out": 580,
+    "reasoning": 0
+   },
+   "out_bytes": 1350,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/888",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def substract_elements(\n    test_tup1: tuple[\n        tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]\n    ],\n    test_tup2: tuple[\n        tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]\n    ],\n) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int], tuple[int, int]]:\n    \"\"\"Subtract element-wise the nested tuples of test_tup2 from test_tup1.\"\"\"\n    return (\n        (test_tup1[0][0] - test_tup2[0][0], test_tup1[0][1] - test_tup2[0][1]),\n        (test_tup1[1][0] - test_tup2[1][0], test_tup1[1][1] - test_tup2[1][1]),\n        (test_tup1[2][0] - test_tup2[2][0], test_tup1[2][1] - test_tup2[2][1]),\n        (test_tup1[3][0] - test_tup2[3][0], test_tup1[3][1] - test_tup2[3][1]),\n    )\n\n\ndef test_substract_elements() -> None:\n    a = ((1, 2), (3, 4), (5, 6), (7, 8))\n    b = ((1, 1), (1, 1), (1, 1), (1, 1))\n    assert substract_elements(a, b) == ((0, 1), (2, 3), (4, 5), (6, 7))\n\n\ndef test_substract_elements_negative() -> None:\n    a = ((1, 2), (3, 4), (5, 6), (7, 8))\n    b = ((2, 3), (4, 5), (6, 7), (8, 9))\n    assert substract_elements(a, b) == ((-1, -1), (-1, -1), (-1, -1), (-1, -1))\n\n\ndef test_substract_elements_zero() -> None:\n    a = ((0, 0), (0, 0), (0, 0), (0, 0))\n    b = ((0, 0), (0, 0), (0, 0), (0, 0))\n    assert substract_elements(a, b) == ((0, 0), (0, 0), (0, 0), (0, 0))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

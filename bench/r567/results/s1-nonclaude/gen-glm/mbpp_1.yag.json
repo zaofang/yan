@@ -1,0 +1,97 @@
+{
+ "final": "def min_cost(cost: list[list[int]], m: int, n: int) -> int:\n    \"\"\"Minimum total cost of a path from (0, 0) to (m, n) in cost.\n\n    Each step moves right, down, or diagonally down-right, and the total\n    pays the value of every cell visited, including (0, 0) and (m, n).\n    \"\"\"\n    pre m >= 0 and n >= 0\n    pre m < cost.len()\n    pre all([row.len() > n for row in cost])\n    post out >= cost[m][n]\n    ex min_cost([[1, 2, 3], [4, 8, 2], [1, 5, 3]], 2, 2) == 8\n    ex min_cost([[1]], 0, 0) == 1\n    ex min_cost([[1, 2], [3, 4]], 1, 1) == 5\n    ex min_cost([[1, 2, 3]], 0, 2) == 6\n    dp: list[list[int]] = []\n    for i in range(m + 1):\n        dp.append([0 for _ in range(n + 1)])\n    dp[0][0] = cost[0][0]\n    for j in range(1, n + 1):\n        dp[0][j] = dp[0][j - 1] + cost[0][j]\n    for i in range(1, m + 1):\n        dp[i][0] = dp[i - 1][0] + cost[i][0]\n    for i in range(1, m + 1):\n        for j in range(1, n + 1):\n            best = dp[i - 1][j]\n            if dp[i][j - 1] < best:\n                best = dp[i][j - 1]\n            if dp[i - 1][j - 1] < best:\n                best = dp[i - 1][j - 1]\n            dp[i][j] = best + cost[i][j]\n    return dp[m][n]\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1865,
+    "out": 2339,
+    "reasoning": 2096
+   },
+   "out_bytes": 598
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2175,
+    "out": 1796,
+    "reasoning": 1325
+   },
+   "out_bytes": 1176
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/1",
+ "tokens": {
+  "body": {
+   "in": 2175,
+   "out": 1796,
+   "reasoning": 1325,
+   "out_bytes": 1176
+  },
+  "spec": {
+   "in": 1865,
+   "out": 2339,
+   "reasoning": 2096,
+   "out_bytes": 598
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_cost(cost: list[list[int]], m: int, n: int) -> int:\n    \"\"\"Minimum total cost of a path from (0, 0) to (m, n) in cost.\n\n    Each step moves right, down, or diagonally down-right, and the total\n    pays the value of every cell visited, including (0, 0) and (m, n).\n    \"\"\"\n    pre m >= 0 and n >= 0\n    pre m < cost.len()\n    pre all(row.len() > n for row in cost)\n    post out >= cost[m][n]\n    ex min_cost([[1, 2, 3], [4, 8, 2], [1, 5, 3]], 2, 2) == 8\n    ex min_cost([[1]], 0, 0) == 1\n    ex min_cost([[1, 2], [3, 4]], 1, 1) == 5\n    ex min_cost([[1, 2, 3]], 0, 2) == 6\n    dp: list[list[int]] = []\n    for i in range(m + 1):\n        dp.append([0 for _ in range(n + 1)])\n    dp[0][0] = cost[0][0]\n    for j in range(1, n + 1):\n        dp[0][j] = dp[0][j - 1] + cost[0][j]\n    for i in range(1, m + 1):\n        dp[i][0] = dp[i - 1][0] + cost[i][0]\n    for i in range(1, m + 1):\n        for j in range(1, n + 1):\n            best = dp[i - 1][j]\n            if dp[i][j - 1] < best:\n                best = dp[i][j - 1]\n            if dp[i - 1][j - 1] < best:\n                best = dp[i - 1][j - 1]\n            dp[i][j] = best + cost[i][j]\n    return dp[m][n]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

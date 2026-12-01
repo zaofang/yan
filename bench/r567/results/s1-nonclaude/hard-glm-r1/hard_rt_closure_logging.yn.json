@@ -1,0 +1,85 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 3394,
+   "out": 26467,
+   "reasoning": 26308,
+   "out_bytes": 547
+  },
+  "body": {
+   "in": 1849,
+   "out": 13484,
+   "reasoning": 13273,
+   "out_bytes": 752
+  }
+ },
+ "final": "-- Helper that wraps a job: \"start:\" + the job's result + \":end\".\n-- The job is a closure from the caller and may capture the caller's\n-- capabilities, so wrapped itself uses none and prints and logs nothing.\n-- The sample jobs below exist so the contract examples can call wrapped;\n-- a closure literal cannot appear in argument position, so they are named.\n\nhi_job() -> str = \"hi\"\nblank_job() -> str = \"\"\ncolon_job() -> str = \"a:b\"\n\nwrapped(job: () -> str) -> str =\n  post out.split(\":\")[0] == \"start\"\n  post out.split(\":\")[out.split(\":\").len() - 1] == \"end\"\n  ex wrapped(job: hi_job) == \"start:hi:end\"\n  ex wrapped(job: blank_job) == \"start::end\"\n  ex wrapped(job: colon_job) == \"start:a:b:end\"\n  let result = job()\n  \"start:\\(result):end\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1595,
+    "out": 10467,
+    "reasoning": 10308
+   },
+   "out_bytes": 547,
+   "ok": false,
+   "report": "E100 task.yn:8:29 `str = \"hi` unexpected token; expected `)`",
+   "codes": [
+    "E100"
+   ]
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1799,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1849,
+    "out": 13484,
+    "reasoning": 13273
+   },
+   "out_bytes": 752,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_closure_logging",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Helper that wraps a job: \"start:\" + the job's result + \":end\".\n-- The job is a closure from the caller and may capture the caller's\n-- capabilities, so wrapped itself uses none and prints and logs nothing.\n-- The sample jobs below exist so the contract examples can call wrapped;\n-- a closure literal cannot appear in argument position, so they are named.\n\nhi_job() -> str = \"hi\"\nblank_job() -> str = \"\"\ncolon_job() -> str = \"a:b\"\n\nwrapped(job: () -> str) -> str =\n  post out.split(\":\")[0] == \"start\"\n  post out.split(\":\")[out.split(\":\").len() - 1] == \"end\"\n  ex wrapped(job: hi_job) == \"start:hi:end\"\n  ex wrapped(job: blank_job) == \"start::end\"\n  ex wrapped(job: colon_job) == \"start:a:b:end\"\n  let result = job()\n  \"start:\\(result):end\"\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

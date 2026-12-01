@@ -9,6 +9,7 @@ MODEL is a bench/r567/model.py spec: claude:M, openrouter:M, fireworks:M. Needs 
 
 import concurrent.futures as cf
 import json
+import os
 import re
 import subprocess
 import sys
@@ -40,6 +41,7 @@ PRELUDE = (
     "import sol\nglobals().update({k: v for k, v in vars(sol).items() if not k.startswith('__')})\n"
 )
 LOCK = threading.Lock()
+MAX_TOKENS = int(os.environ.get("S4_MAX_TOKENS", "4000"))  # thinking-only models need more
 
 
 def code_of(text: str) -> str:
@@ -87,7 +89,7 @@ def one(m: str, cond: str, rep: int, task: tuple) -> dict:
         prompt += f"\n\nUse {feature}."
     c = model.make(m)
     msgs = [{"role": "user", "content": prompt}]
-    r = c(SYSTEM, msgs, 4000)
+    r = c(SYSTEM, msgs, MAX_TOKENS)
     code1 = code_of(r["text"])
     ok1, used1, err1 = check(group, code1, test)
     rec = {
@@ -113,7 +115,7 @@ def one(m: str, cond: str, rep: int, task: tuple) -> dict:
                 "Reply with the whole corrected module.",
             },
         ]
-        r2 = c(SYSTEM, msgs, 4000)
+        r2 = c(SYSTEM, msgs, MAX_TOKENS)
         code2 = code_of(r2["text"])
         ok2, used2, err2 = check(group, code2, test)
         rec |= {"pass2": ok2, "used2": used2, "err2": kind(err2), "code2": code2}

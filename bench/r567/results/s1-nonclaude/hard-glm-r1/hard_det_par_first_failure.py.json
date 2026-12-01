@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 801,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  },
+  "body": {
+   "in": 1718,
+   "out": 29859,
+   "reasoning": 29320,
+   "out_bytes": 1977
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor\n\nimport pytest\n\n\nclass Bad(Exception):\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element of xs in parallel; return them when all are even.\n\n    When some element is odd, raise the Bad of the lowest-index odd\n    element, whichever thread finishes first.\n    \"\"\"\n    with ThreadPoolExecutor(max_workers=max(1, len(xs))) as pool:\n        futures = [pool.submit(check, x) for x in xs]\n        # Harvest the futures in index order (not completion order), so\n        # the Bad that escapes is always the one belonging to the\n        # lowest-index bad element, no matter which thread finishes first.\n        return [fut.result() for fut in futures]\n\n\ndef test_all_even_returns_elements_when_all_even() -> None:\n    assert all_even([2, 4, 6, 8]) == [2, 4, 6, 8]\n\n\ndef test_all_even_accepts_empty_list() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_raises_bad_for_odd_element() -> None:\n    with pytest.raises(Bad) as excinfo:\n        all_even([2, 3, 4])\n    assert excinfo.value.n == 3\n\n\ndef test_all_even_raises_bad_when_first_element_is_odd() -> None:\n    with pytest.raises(Bad) as excinfo:\n        all_even([1, 2, 4])\n    assert excinfo.value.n == 1\n\n\ndef test_all_even_raises_bad_of_lowest_index_odd() -> None:\n    # Odd elements at indices 1, 2, 3; the lowest-index one (7) must win.\n    with pytest.raises(Bad) as excinfo:\n        all_even([2, 7, 5, 9])\n    assert excinfo.value.n == 7\n\n\ndef test_all_even_lowest_index_odd_wins_on_every_run() -> None:\n    # Repeat to catch implementations that raise whichever Bad happens\n    # to finish first: the winner must be 9 (index 1) every single time.\n    for _ in range(50):\n        with pytest.raises(Bad) as excinfo:\n            all_even([4, 9, 3, 5, 2])\n        assert excinfo.value.n == 9\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 801,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 842,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": false,
+   "report": "no tests ran in 0.00s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 876,
+    "out": 13859,
+    "reasoning": 13320
+   },
+   "out_bytes": 1977,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_first_failure",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 0,
+  "total": 1,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

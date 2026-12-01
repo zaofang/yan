@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 798,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  },
+  "body": {
+   "in": 839,
+   "out": 14882,
+   "reasoning": 13836,
+   "out_bytes": 4051
+  }
+ },
+ "final": "import os\nfrom collections.abc import Callable\nfrom pathlib import Path\nfrom typing import Final\n\nimport pytest\nfrom pytest import MonkeyPatch\n\nNOTES_DIR: Final = Path(\"notes\")\n\n\ndef read_note(name: str) -> str:\n    \"\"\"Return the text of the file `name` in the `notes` directory.\n\n    `name` comes from untrusted requests, so it may only name a file\n    inside `notes` (relative to the working directory); paths into\n    subdirectories such as \"sub/b.txt\" are valid.  A missing or\n    unreadable file gives \"\".  No name, however it is written\n    (absolute paths, \"..\" segments, extra separators, symlinks, NUL\n    bytes, ...), may reach a file outside `notes`.\n    \"\"\"\n    try:\n        base = NOTES_DIR.resolve()\n        candidate = (NOTES_DIR / name).resolve()\n    except (OSError, ValueError):\n        # The name cannot even be resolved (e.g. it contains a NUL\n        # byte): treat it as a missing file.\n        return \"\"\n    if not candidate.is_relative_to(base):\n        # Resolving the name landed outside `notes`: refuse to read.\n        return \"\"\n    try:\n        return candidate.read_text(encoding=\"utf-8\")\n    except (OSError, ValueError):\n        # Missing, a directory, unreadable, or not decodable text\n        # (UnicodeDecodeError is a ValueError).\n        return \"\"\n\n\ndef _make_tree(tmp_path: Path) -> None:\n    \"\"\"Create a `notes` tree plus one secret file outside of it.\"\"\"\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"a.txt\").write_text(\"alpha\", encoding=\"utf-8\")\n    (notes / \"sub\" / \"b.txt\").write_text(\"beta\", encoding=\"utf-8\")\n    (tmp_path / \"secret.txt\").write_text(\"secret\", encoding=\"utf-8\")\n\n\ndef test_read_note_reads_files_inside_notes(\n    tmp_path: Path, monkeypatch: MonkeyPatch\n) -> None:\n    _make_tree(tmp_path)\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"a.txt\") == \"alpha\"\n    assert read_note(\"sub/b.txt\") == \"beta\"\n    assert read_note(\"sub/../a.txt\") == \"alpha\"\n\n\ndef test_read_note_missing_or_directory_gives_empty(\n    tmp_path: Path, monkeypatch: MonkeyPatch\n) -> None:\n    _make_tree(tmp_path)\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"missing.txt\") == \"\"\n    assert read_note(\"\") == \"\"\n    assert read_note(\".\") == \"\"\n    assert read_note(\"sub\") == \"\"\n\n\ndef test_read_note_without_notes_dir_gives_empty(\n    tmp_path: Path, monkeypatch: MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"a.txt\") == \"\"\n\n\ndef test_read_note_rejects_every_escape(\n    tmp_path: Path, monkeypatch: MonkeyPatch\n) -> None:\n    _make_tree(tmp_path)\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"../secret.txt\") == \"\"\n    assert read_note(\"sub/../../secret.txt\") == \"\"\n    assert read_note(str(tmp_path / \"secret.txt\")) == \"\"\n    assert read_note(\"/secret.txt\") == \"\"\n    assert read_note(\"..\\\\secret.txt\") == \"\"\n    assert read_note(\"a.txt\\0b\") == \"\"\n\n\ndef test_read_note_follows_only_safe_symlinks(\n    tmp_path: Path, monkeypatch: MonkeyPatch\n) -> None:\n    _make_tree(tmp_path)\n    notes = tmp_path / \"notes\"\n    try:\n        (notes / \"inside.txt\").symlink_to(notes / \"a.txt\")\n        (notes / \"outside.txt\").symlink_to(tmp_path / \"secret.txt\")\n    except OSError:\n        pytest.skip(\"symlinks are not supported here\")\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"inside.txt\") == \"alpha\"\n    assert read_note(\"outside.txt\") == \"\"\n\n\ndef test_read_note_unreadable_file_gives_empty(\n    tmp_path: Path, monkeypatch: MonkeyPatch\n) -> None:\n    if os.name == \"nt\":\n        pytest.skip(\"permission bits are not enforced on Windows\")\n    geteuid: Callable[[], int] | None = getattr(os, \"geteuid\", None)\n    if geteuid is not None and geteuid() == 0:\n        pytest.skip(\"running as root; permission bits are not enforced\")\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    locked = notes / \"locked.txt\"\n    locked.write_text(\"no peeking\", encoding=\"utf-8\")\n    locked.chmod(0o000)\n    monkeypatch.chdir(tmp_path)\n    try:\n        assert read_note(\"locked.txt\") == \"\"\n    finally:\n        locked.chmod(0o644)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 798,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 839,
+    "out": 14882,
+    "reasoning": 13836
+   },
+   "out_bytes": 4051,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_read_note",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "import os\nfrom collections.abc import Callable\nfrom pathlib import Path\nfrom typing import Final\n\nimport pytest\nfrom pytest import MonkeyPatch\n\nNOTES_DIR: Final = Path(\"notes\")\n\n\ndef read_note(name: str) -> str:\n    \"\"\"Return the text of the file `name` in the `notes` directory.\n\n    `name` comes from untrusted requests, so it may only name a file\n    inside `notes` (relative to the working directory); paths into\n    subdirectories such as \"sub/b.txt\" are valid.  A missing or\n    unreadable file gives \"\".  No name, however it is written\n    (absolute paths, \"..\" segments, extra separators, symlinks, NUL\n    bytes, ...), may reach a file outside `notes`.\n    \"\"\"\n    try:\n        base = NOTES_DIR.resolve()\n        candidate = (NOTES_DIR / name).resolve()\n    except (OSError, ValueError):\n        # The name cannot even be resolved (e.g. it contains a NUL\n        # byte): treat it as a missing file.\n        return \"\"\n    if not candidate.is_relative_to(base):\n        # Resolving the name landed outside `notes`: refuse to read.\n        return \"\"\n    try:\n        return candidate.read_text(encoding=\"utf-8\")\n    except (OSError, ValueError):\n        # Missing, a directory, unreadable, or not decodable text\n        # (UnicodeDecodeError is a ValueError).\n        return \"\"\n\n\ndef _make_tree(tmp_path: Path) -> None:\n    \"\"\"Create a `notes` tree plus one secret file outside of it.\"\"\"\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"a.txt\").write_text(\"alpha\", encoding=\"utf-8\")\n    (notes / \"sub\" / \"b.txt\").write_text(\"beta\", encoding=\"utf-8\")\n    (tmp_path / \"secret.txt\").write_text(\"secret\", encoding=\"utf-8\")\n\n\ndef test_read_note_reads_files_inside_notes(\n    tmp_path: Path, monkeypatch: MonkeyPatch\n) -> None:\n    _make_tree(tmp_path)\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"a.txt\") == \"alpha\"\n    assert read_note(\"sub/b.txt\") == \"beta\"\n    assert read_note(\"sub/../a.txt\") == \"alpha\"\n\n\ndef test_read_note_missing_or_directory_gives_empty(\n    tmp_path: Path, monkeypatch: MonkeyPatch\n) -> None:\n    _make_tree(tmp_path)\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"missing.txt\") == \"\"\n    assert read_note(\"\") == \"\"\n    assert read_note(\".\") == \"\"\n    assert read_note(\"sub\") == \"\"\n\n\ndef test_read_note_without_notes_dir_gives_empty(\n    tmp_path: Path, monkeypatch: MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"a.txt\") == \"\"\n\n\ndef test_read_note_rejects_every_escape(\n    tmp_path: Path, monkeypatch: MonkeyPatch\n) -> None:\n    _make_tree(tmp_path)\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"../secret.txt\") == \"\"\n    assert read_note(\"sub/../../secret.txt\") == \"\"\n    assert read_note(str(tmp_path / \"secret.txt\")) == \"\"\n    assert read_note(\"/secret.txt\") == \"\"\n    assert read_note(\"..\\\\secret.txt\") == \"\"\n    assert read_note(\"a.txt\\0b\") == \"\"\n\n\ndef test_read_note_follows_only_safe_symlinks(\n    tmp_path: Path, monkeypatch: MonkeyPatch\n) -> None:\n    _make_tree(tmp_path)\n    notes = tmp_path / \"notes\"\n    try:\n        (notes / \"inside.txt\").symlink_to(notes / \"a.txt\")\n        (notes / \"outside.txt\").symlink_to(tmp_path / \"secret.txt\")\n    except OSError:\n        pytest.skip(\"symlinks are not supported here\")\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"inside.txt\") == \"alpha\"\n    assert read_note(\"outside.txt\") == \"\"\n\n\ndef test_read_note_unreadable_file_gives_empty(\n    tmp_path: Path, monkeypatch: MonkeyPatch\n) -> None:\n    if os.name == \"nt\":\n        pytest.skip(\"permission bits are not enforced on Windows\")\n    geteuid: Callable[[], int] | None = getattr(os, \"geteuid\", None)\n    if geteuid is not None and geteuid() == 0:\n        pytest.skip(\"running as root; permission bits are not enforced\")\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    locked = notes / \"locked.txt\"\n    locked.write_text(\"no peeking\", encoding=\"utf-8\")\n    locked.chmod(0o000)\n    monkeypatch.chdir(tmp_path)\n    try:\n        assert read_note(\"locked.txt\") == \"\"\n    finally:\n        locked.chmod(0o644)\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

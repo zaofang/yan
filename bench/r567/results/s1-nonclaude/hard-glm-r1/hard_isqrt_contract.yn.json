@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1575,
+   "out": 783,
+   "reasoning": 690,
+   "out_bytes": 189
+  },
+  "body": {
+   "in": 1716,
+   "out": 9819,
+   "reasoning": 9607,
+   "out_bytes": 520
+  }
+ },
+ "final": "isqrt(n: int) -> int =\n  pre n >= 0\n  post out * out <= n and (out + 1) * (out + 1) > n\n  ex isqrt(0) == 0\n  ex isqrt(1) == 1\n  ex isqrt(16) == 4\n  ex isqrt(17) == 4\n  -- binary search for the largest r with r*r <= n, keeping r in (lo, hi];\n  -- r*r <= n is tested as r <= n // r and mid is built from hi - lo,\n  -- so no step can overflow even when n is huge\n  var lo = 0\n  var hi = n\n  while lo < hi\n    let mid = lo + (hi - lo) // 2 + 1\n    if mid <= n // mid\n      lo = mid\n    else\n      hi = mid - 1\n  lo\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1575,
+    "out": 783,
+    "reasoning": 690
+   },
+   "out_bytes": 189,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1716,
+    "out": 9819,
+    "reasoning": 9607
+   },
+   "out_bytes": 520,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "isqrt(n: int) -> int =\n  pre n >= 0\n  post out * out <= n and (out + 1) * (out + 1) > n\n  ex isqrt(0) == 0\n  ex isqrt(1) == 1\n  ex isqrt(16) == 4\n  ex isqrt(17) == 4\n  -- binary search for the largest r with r*r <= n, keeping r in (lo, hi];\n  -- r*r <= n is tested as r <= n // r and mid is built from hi - lo,\n  -- so no step can overflow even when n is huge\n  var lo = 0\n  var hi = n\n  while lo < hi\n    let mid = lo + (hi - lo) // 2 + 1\n    if mid <= n // mid\n      lo = mid\n    else\n      hi = mid - 1\n  lo\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

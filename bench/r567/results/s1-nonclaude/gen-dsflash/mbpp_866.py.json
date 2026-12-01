@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 758,
+   "out": 303,
+   "reasoning": 0,
+   "out_bytes": 1116
+  },
+  "body": {
+   "in": 1101,
+   "out": 436,
+   "reasoning": 0,
+   "out_bytes": 1587
+  }
+ },
+ "final": "import pytest\n\n\ndef check_monthnumb(monthname2: str) -> bool:\n    \"\"\"Return True if the given month name has 31 days, else False.\"\"\"\n    months_31 = {\n        \"january\",\n        \"march\",\n        \"may\",\n        \"july\",\n        \"august\",\n        \"october\",\n        \"december\",\n    }\n    months_30 = {\n        \"april\",\n        \"june\",\n        \"september\",\n        \"november\",\n    }\n    months_28 = {\"february\"}\n    key = monthname2.strip().lower()\n    if key in months_31:\n        return True\n    if key in months_30 or key in months_28:\n        return False\n    raise ValueError(f\"unknown month name: {monthname2!r}\")\n\n\ndef test_check_monthnumb_31_days() -> None:\n    assert check_monthnumb(\"January\") is True\n    assert check_monthnumb(\"March\") is True\n    assert check_monthnumb(\"May\") is True\n    assert check_monthnumb(\"July\") is True\n    assert check_monthnumb(\"August\") is True\n    assert check_monthnumb(\"October\") is True\n    assert check_monthnumb(\"December\") is True\n\n\ndef test_check_monthnumb_not_31_days() -> None:\n    assert check_monthnumb(\"February\") is False\n    assert check_monthnumb(\"April\") is False\n    assert check_monthnumb(\"June\") is False\n    assert check_monthnumb(\"September\") is False\n    assert check_monthnumb(\"November\") is False\n\n\ndef test_check_monthnumb_case_insensitive() -> None:\n    assert check_monthnumb(\"january\") is True\n    assert check_monthnumb(\"DECEMBER\") is True\n    assert check_monthnumb(\"february\") is False\n\n\ndef test_check_monthnumb_invalid() -> None:\n    with pytest.raises(ValueError):\n        check_monthnumb(\"NotAMonth\")\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 758,
+    "out": 303,
+    "reasoning": 0
+   },
+   "out_bytes": 1116,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1101,
+    "out": 436,
+    "reasoning": 0
+   },
+   "out_bytes": 1587,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/866",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef check_monthnumb(monthname2: str) -> bool:\n    \"\"\"Return True if the given month name has 31 days, else False.\"\"\"\n    months_31 = {\n        \"january\",\n        \"march\",\n        \"may\",\n        \"july\",\n        \"august\",\n        \"october\",\n        \"december\",\n    }\n    months_30 = {\n        \"april\",\n        \"june\",\n        \"september\",\n        \"november\",\n    }\n    months_28 = {\"february\"}\n    key = monthname2.strip().lower()\n    if key in months_31:\n        return True\n    if key in months_30 or key in months_28:\n        return False\n    raise ValueError(f\"unknown month name: {monthname2!r}\")\n\n\ndef test_check_monthnumb_31_days() -> None:\n    assert check_monthnumb(\"January\") is True\n    assert check_monthnumb(\"March\") is True\n    assert check_monthnumb(\"May\") is True\n    assert check_monthnumb(\"July\") is True\n    assert check_monthnumb(\"August\") is True\n    assert check_monthnumb(\"October\") is True\n    assert check_monthnumb(\"December\") is True\n\n\ndef test_check_monthnumb_not_31_days() -> None:\n    assert check_monthnumb(\"February\") is False\n    assert check_monthnumb(\"April\") is False\n    assert check_monthnumb(\"June\") is False\n    assert check_monthnumb(\"September\") is False\n    assert check_monthnumb(\"November\") is False\n\n\ndef test_check_monthnumb_case_insensitive() -> None:\n    assert check_monthnumb(\"january\") is True\n    assert check_monthnumb(\"DECEMBER\") is True\n    assert check_monthnumb(\"february\") is False\n\n\ndef test_check_monthnumb_invalid() -> None:\n    with pytest.raises(ValueError):\n        check_monthnumb(\"NotAMonth\")\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

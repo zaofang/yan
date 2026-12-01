@@ -1,0 +1,98 @@
+{
+ "final": "def heap_replace(heap: list[int], a: int) -> list[int]:\n    \"\"\"Return a new min-heap with the smallest element of heap removed and a inserted.\n\n    The input must already satisfy the min-heap property (heap[i] <= its children)\n    and be non-empty. The input list is not modified; the result has the same\n    length as heap.\n    \"\"\"\n    pre heap.len() > 0\n    pre all([heap[i] <= heap[2 * i + 1] for i in range(heap.len()) if 2 * i + 1 < heap.len()])\n    pre all([heap[i] <= heap[2 * i + 2] for i in range(heap.len()) if 2 * i + 2 < heap.len()])\n    post out.len() == heap.len()\n    post sorted(out) == sorted(heap[1:] + [a])\n    ex heap_replace([1, 3, 2], 4) == [2, 3, 4]\n    ex heap_replace([1], 5) == [5]\n    ex heap_replace([1, 2, 3], 0) == [0, 2, 3]\n    out = heap.copy()\n    out[0] = a\n    n = out.len()\n    i = 0\n    while True:\n        left = 2 * i + 1\n        right = 2 * i + 2\n        smallest = i\n        if left < n and out[left] < out[smallest]:\n            smallest = left\n        if right < n and out[right] < out[smallest]:\n            smallest = right\n        if smallest == i:\n            break\n        tmp = out[i]\n        out[i] = out[smallest]\n        out[smallest] = tmp\n        i = smallest\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18",
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1916,
+    "out": 270,
+    "reasoning": 0
+   },
+   "out_bytes": 769
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2262,
+    "out": 415,
+    "reasoning": 0
+   },
+   "out_bytes": 1235
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/209",
+ "tokens": {
+  "body": {
+   "in": 2262,
+   "out": 415,
+   "reasoning": 0,
+   "out_bytes": 1235
+  },
+  "spec": {
+   "in": 1916,
+   "out": 270,
+   "reasoning": 0,
+   "out_bytes": 769
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def heap_replace(heap: list[int], a: int) -> list[int]:\n    \"\"\"Return a new min-heap with the smallest element of heap removed and a inserted.\n\n    The input must already satisfy the min-heap property (heap[i] <= its children)\n    and be non-empty. The input list is not modified; the result has the same\n    length as heap.\n    \"\"\"\n    pre heap.len() > 0\n    pre all(heap[i] <= heap[2 * i + 1] for i in range(heap.len()) if 2 * i + 1 < heap.len())\n    pre all(heap[i] <= heap[2 * i + 2] for i in range(heap.len()) if 2 * i + 2 < heap.len())\n    post out.len() == heap.len()\n    post sorted(out) == sorted(heap[1:] + [a])\n    ex heap_replace([1, 3, 2], 4) == [2, 3, 4]\n    ex heap_replace([1], 5) == [5]\n    ex heap_replace([1, 2, 3], 0) == [0, 2, 3]\n    out = heap.copy()\n    out[0] = a\n    n = out.len()\n    i = 0\n    while True:\n        left = 2 * i + 1\n        right = 2 * i + 2\n        smallest = i\n        if left < n and out[left] < out[smallest]:\n            smallest = left\n        if right < n and out[right] < out[smallest]:\n            smallest = right\n        if smallest == i:\n            break\n        tmp = out[i]\n        out[i] = out[smallest]\n        out[smallest] = tmp\n        i = smallest\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

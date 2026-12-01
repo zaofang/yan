@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 730,
+   "out": 477,
+   "reasoning": 363,
+   "out_bytes": 411
+  },
+  "body": {
+   "in": 883,
+   "out": 185,
+   "reasoning": 63,
+   "out_bytes": 445
+  }
+ },
+ "final": "import pytest\n\n\ndef shout(xs: list[str]) -> None:\n    \"\"\"Print every string in xs upper-cased, each on its own line.\"\"\"\n    for s in xs:\n        print(s.upper())\n\n\ndef test_shout(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([\"hi\", \"yo there\"])\n    assert capsys.readouterr().out == \"HI\\nYO THERE\\n\"\n\n\ndef test_shout_empty(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([])\n    assert capsys.readouterr().out == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 730,
+    "out": 477,
+    "reasoning": 363
+   },
+   "out_bytes": 411,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 883,
+    "out": 185,
+    "reasoning": 63
+   },
+   "out_bytes": 445,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/shout_caps",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "capabilities",
+ "first_draft": "import pytest\n\n\ndef shout(xs: list[str]) -> None:\n    \"\"\"Print every string in xs upper-cased, each on its own line.\"\"\"\n    for s in xs:\n        print(s.upper())\n\n\ndef test_shout(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([\"hi\", \"yo there\"])\n    assert capsys.readouterr().out == \"HI\\nYO THERE\\n\"\n\n\ndef test_shout_empty(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([])\n    assert capsys.readouterr().out == \"\"\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

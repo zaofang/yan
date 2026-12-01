@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 837,
+   "out": 7810,
+   "reasoning": 7219,
+   "out_bytes": 1799
+  },
+  "body": {
+   "in": 3909,
+   "out": 9953,
+   "reasoning": 8415,
+   "out_bytes": 4629
+  }
+ },
+ "final": "import pytest\n\n\ndef fibfib(n: int) -> int:\n    \"\"\"Return the n-th element of the FibFib number sequence.\n\n    The FibFib sequence is defined by:\n        fibfib(0) == 0\n        fibfib(1) == 0\n        fibfib(2) == 1\n        fibfib(n) == fibfib(n-1) + fibfib(n-2) + fibfib(n-3)   for n >= 3\n\n    The value is computed iteratively in O(n) arithmetic operations, so\n    even large arguments (e.g. n = 200) return immediately.\n\n    >>> fibfib(1)\n    0\n    >>> fibfib(5)\n    4\n    >>> fibfib(8)\n    24\n\n    Raises:\n        ValueError: If n is negative.\n    \"\"\"\n    if n < 0:\n        raise ValueError(f\"n must be non-negative, got {n}\")\n    # Invariant before iteration i (0-based): a == fibfib(i),\n    # b == fibfib(i+1), c == fibfib(i+2).\n    a, b, c = 0, 0, 1\n    for _ in range(n):\n        a, b, c = b, c, a + b + c\n    return a\n\n\ndef test_fibfib_base_cases() -> None:\n    assert fibfib(0) == 0\n    assert fibfib(1) == 0\n    assert fibfib(2) == 1\n\n\ndef test_fibfib_doctest_examples() -> None:\n    assert fibfib(1) == 0\n    assert fibfib(5) == 4\n    assert fibfib(8) == 24\n\n\ndef test_fibfib_first_thirteen_values() -> None:\n    expected = [0, 0, 1, 1, 2, 4, 7, 13, 24, 44, 81, 149, 274]\n    assert [fibfib(n) for n in range(len(expected))] == expected\n\n\ndef test_fibfib_recurrence_holds() -> None:\n    for n in range(3, 40):\n        assert fibfib(n) == fibfib(n - 1) + fibfib(n - 2) + fibfib(n - 3)\n\n\ndef test_fibfib_strictly_increasing_from_index_three() -> None:\n    # Corrected from phase 1: fibfib(2) == fibfib(3) == 1, so the values\n    # are strictly increasing only from index 3 onward.\n    values = [fibfib(n) for n in range(3, 50)]\n    assert all(a < b for a, b in zip(values, values[1:], strict=False))\n\n\ndef test_fibfib_known_value_at_30() -> None:\n    # The phase 1 value was correct after all: fibfib(30) == 15902591.\n    # (The phase 2 \"correction\" to 15862591 was itself the typo.)\n    assert fibfib(30) == 15902591\n\n\ndef test_fibfib_large_n_is_efficient() -> None:\n    # A naive exponential recursion cannot finish n = 200; an efficient\n    # implementation answers instantly and still satisfies the recurrence.\n    n = 200\n    assert fibfib(n) == fibfib(n - 1) + fibfib(n - 2) + fibfib(n - 3)\n\n\ndef test_fibfib_negative_raises_value_error() -> None:\n    with pytest.raises(ValueError):\n        fibfib(-1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 837,
+    "out": 7810,
+    "reasoning": 7219
+   },
+   "out_bytes": 1799,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1466,
+    "out": 8328,
+    "reasoning": 7564
+   },
+   "out_bytes": 2299,
+   "ok": false,
+   "report": ".....F\n=================================== FAILURES ===================================\n________________________ test_fibfib_known_value_at_30 _________________________\n\n    def test_fibfib_known_value_at_30() -> None:\n        # Corrected from phase 1: fibfib(30) == 15862591 (the earlier\n        # 15902591 was an arithmetic typo).\n>       assert fibfib(30) == 15862591\nE       assert 15902591 == 15862591\nE        +  where 15902591 = fibfib(30)\n\ntest_task.py:68: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_fibfib_known_value_at_30 - assert 15902591 == 15862591\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 5 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2443,
+    "out": 1625,
+    "reasoning": 851
+   },
+   "out_bytes": 2330,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/63",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef fibfib(n: int) -> int:\n    \"\"\"Return the n-th element of the FibFib number sequence.\n\n    The FibFib sequence is defined by:\n        fibfib(0) == 0\n        fibfib(1) == 0\n        fibfib(2) == 1\n        fibfib(n) == fibfib(n-1) + fibfib(n-2) + fibfib(n-3)   for n >= 3\n\n    The value is computed iteratively in O(n) arithmetic operations, so\n    even large arguments (e.g. n = 200) return immediately.\n\n    >>> fibfib(1)\n    0\n    >>> fibfib(5)\n    4\n    >>> fibfib(8)\n    24\n\n    Raises:\n        ValueError: If n is negative.\n    \"\"\"\n    if n < 0:\n        raise ValueError(f\"n must be non-negative, got {n}\")\n    # Invariant before iteration i (0-based): a == fibfib(i),\n    # b == fibfib(i+1), c == fibfib(i+2).\n    a, b, c = 0, 0, 1\n    for _ in range(n):\n        a, b, c = b, c, a + b + c\n    return a\n\n\ndef test_fibfib_base_cases() -> None:\n    assert fibfib(0) == 0\n    assert fibfib(1) == 0\n    assert fibfib(2) == 1\n\n\ndef test_fibfib_doctest_examples() -> None:\n    assert fibfib(1) == 0\n    assert fibfib(5) == 4\n    assert fibfib(8) == 24\n\n\ndef test_fibfib_first_thirteen_values() -> None:\n    expected = [0, 0, 1, 1, 2, 4, 7, 13, 24, 44, 81, 149, 274]\n    assert [fibfib(n) for n in range(len(expected))] == expected\n\n\ndef test_fibfib_recurrence_holds() -> None:\n    for n in range(3, 40):\n        assert fibfib(n) == fibfib(n - 1) + fibfib(n - 2) + fibfib(n - 3)\n\n\ndef test_fibfib_strictly_increasing_from_index_three() -> None:\n    # Corrected from phase 1: fibfib(2) == fibfib(3) == 1, so the values\n    # are strictly increasing only from index 3 onward.\n    values = [fibfib(n) for n in range(3, 50)]\n    assert all(a < b for a, b in zip(values, values[1:], strict=False))\n\n\ndef test_fibfib_known_value_at_30() -> None:\n    # Corrected from phase 1: fibfib(30) == 15862591 (the earlier\n    # 15902591 was an arithmetic typo).\n    assert fibfib(30) == 15862591\n\n\ndef test_fibfib_large_n_is_efficient() -> None:\n    # A naive exponential recursion cannot finish n = 200; an efficient\n    # implementation answers instantly and still satisfies the recurrence.\n    n = 200\n    assert fibfib(n) == fibfib(n - 1) + fibfib(n - 2) + fibfib(n - 3)\n\n\ndef test_fibfib_negative_raises_value_error() -> None:\n    with pytest.raises(ValueError):\n        fibfib(-1)\n",
+ "primer": "primer.md",
+ "cases": 7,
+ "hidden_first": {
+  "passed": 7,
+  "total": 7,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 7,
+  "total": 7,
+  "ok": true
+ }
+}

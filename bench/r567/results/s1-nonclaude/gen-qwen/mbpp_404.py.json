@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 784,
+   "out": 255,
+   "reasoning": 0,
+   "out_bytes": 743
+  },
+  "body": {
+   "in": 1087,
+   "out": 262,
+   "reasoning": 0,
+   "out_bytes": 765
+  }
+ },
+ "final": "def minimum(a: int, b: int) -> int:\n    \"\"\"Return the smaller of two integers.\"\"\"\n    return a if a <= b else b\n\n\ndef test_minimum_first_smaller() -> None:\n    assert minimum(3, 7) == 3\n\n\ndef test_minimum_second_smaller() -> None:\n    assert minimum(9, 2) == 2\n\n\ndef test_minimum_equal() -> None:\n    assert minimum(5, 5) == 5\n\n\ndef test_minimum_negative() -> None:\n    assert minimum(-4, -10) == -10\n\n\ndef test_minimum_mixed_sign() -> None:\n    assert minimum(-1, 1) == -1\n\n\ndef test_minimum_zero() -> None:\n    assert minimum(0, 8) == 0\n    assert minimum(0, -8) == -8\n\n\ndef test_minimum_large_values() -> None:\n    assert minimum(10**30, 10**30 - 1) == 10**30 - 1\n\n\ndef test_minimum_is_symmetric() -> None:\n    assert minimum(4, 6) == minimum(6, 4)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 784,
+    "out": 255,
+    "reasoning": 0
+   },
+   "out_bytes": 743,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1087,
+    "out": 262,
+    "reasoning": 0
+   },
+   "out_bytes": 765,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/404",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def minimum(a: int, b: int) -> int:\n    \"\"\"Return the smaller of two integers.\"\"\"\n    return a if a <= b else b\n\n\ndef test_minimum_first_smaller() -> None:\n    assert minimum(3, 7) == 3\n\n\ndef test_minimum_second_smaller() -> None:\n    assert minimum(9, 2) == 2\n\n\ndef test_minimum_equal() -> None:\n    assert minimum(5, 5) == 5\n\n\ndef test_minimum_negative() -> None:\n    assert minimum(-4, -10) == -10\n\n\ndef test_minimum_mixed_sign() -> None:\n    assert minimum(-1, 1) == -1\n\n\ndef test_minimum_zero() -> None:\n    assert minimum(0, 8) == 0\n    assert minimum(0, -8) == -8\n\n\ndef test_minimum_large_values() -> None:\n    assert minimum(10**30, 10**30 - 1) == 10**30 - 1\n\n\ndef test_minimum_is_symmetric() -> None:\n    assert minimum(4, 6) == minimum(6, 4)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

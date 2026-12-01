@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 786,
+   "out": 290,
+   "reasoning": 0,
+   "out_bytes": 973
+  },
+  "body": {
+   "in": 1124,
+   "out": 296,
+   "reasoning": 0,
+   "out_bytes": 992
+  }
+ },
+ "final": "import math\n\nimport pytest\n\n\ndef topbottom_surfacearea(r: int) -> float:\n    \"\"\"Return the area of one circular end (top or bottom) of a cylinder of radius r.\"\"\"\n    return math.pi * r * r\n\n\ndef test_topbottom_unit_radius() -> None:\n    assert topbottom_surfacearea(1) == pytest.approx(math.pi)\n\n\ndef test_topbottom_radius_two() -> None:\n    assert topbottom_surfacearea(2) == pytest.approx(4 * math.pi)\n\n\ndef test_topbottom_radius_three() -> None:\n    assert topbottom_surfacearea(3) == pytest.approx(28.274333882308138)\n\n\ndef test_topbottom_zero_radius() -> None:\n    assert topbottom_surfacearea(0) == pytest.approx(0.0)\n\n\ndef test_topbottom_large_radius() -> None:\n    assert topbottom_surfacearea(10) == pytest.approx(314.1592653589793)\n\n\ndef test_topbottom_returns_float() -> None:\n    assert isinstance(topbottom_surfacearea(5), float)\n\n\ndef test_topbottom_scales_quadratically() -> None:\n    assert topbottom_surfacearea(6) == pytest.approx(4 * topbottom_surfacearea(3))\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 786,
+    "out": 290,
+    "reasoning": 0
+   },
+   "out_bytes": 973,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1124,
+    "out": 296,
+    "reasoning": 0
+   },
+   "out_bytes": 992,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/535",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\nimport pytest\n\n\ndef topbottom_surfacearea(r: int) -> float:\n    \"\"\"Return the area of one circular end (top or bottom) of a cylinder of radius r.\"\"\"\n    return math.pi * r * r\n\n\ndef test_topbottom_unit_radius() -> None:\n    assert topbottom_surfacearea(1) == pytest.approx(math.pi)\n\n\ndef test_topbottom_radius_two() -> None:\n    assert topbottom_surfacearea(2) == pytest.approx(4 * math.pi)\n\n\ndef test_topbottom_radius_three() -> None:\n    assert topbottom_surfacearea(3) == pytest.approx(28.274333882308138)\n\n\ndef test_topbottom_zero_radius() -> None:\n    assert topbottom_surfacearea(0) == pytest.approx(0.0)\n\n\ndef test_topbottom_large_radius() -> None:\n    assert topbottom_surfacearea(10) == pytest.approx(314.1592653589793)\n\n\ndef test_topbottom_returns_float() -> None:\n    assert isinstance(topbottom_surfacearea(5), float)\n\n\ndef test_topbottom_scales_quadratically() -> None:\n    assert topbottom_surfacearea(6) == pytest.approx(4 * topbottom_surfacearea(3))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

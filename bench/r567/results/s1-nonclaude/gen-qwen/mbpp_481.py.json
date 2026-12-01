@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 801,
+   "out": 692,
+   "reasoning": 0,
+   "out_bytes": 1877
+  },
+  "body": {
+   "in": 3984,
+   "out": 1580,
+   "reasoning": 0,
+   "out_bytes": 4485
+  }
+ },
+ "final": "import builtins\n\n\ndef is_subset_sum(set: list[int], n: int, sum: int) -> bool:\n    \"\"\"Return True if a subset of the first n elements of set sums to sum.\n\n    The empty subset counts, so a target of 0 is always achievable.\n    Elements may be negative; n is clamped to the range [0, len(set)].\n    \"\"\"\n    count = max(0, min(n, len(set)))\n    reachable: builtins.set[int] = {0}\n    for value in set[:count]:\n        reachable |= {total + value for total in reachable}\n    return sum in reachable\n\n\ndef test_empty_subset() -> None:\n    assert is_subset_sum([], 0, 0) is True\n    assert is_subset_sum([], 0, 5) is False\n\n\ndef test_single_element() -> None:\n    assert is_subset_sum([7], 1, 7) is True\n    assert is_subset_sum([7], 1, 8) is False\n\n\ndef test_classic_example() -> None:\n    values = [3, 34, 4, 12, 5, 2]\n    assert is_subset_sum(values, len(values), 9) is True\n    assert is_subset_sum(values, len(values), 30) is False\n\n\ndef test_zero_sum_always_true() -> None:\n    assert is_subset_sum([1, 2, 3], 3, 0) is True\n    assert is_subset_sum([5], 0, 0) is True\n\n\ndef test_n_limits_prefix() -> None:\n    assert is_subset_sum([1, 2, 10], 2, 10) is False\n    assert is_subset_sum([1, 2, 10], 3, 10) is True\n    assert is_subset_sum([1, 2, 10], 0, 1) is False\n\n\ndef test_n_out_of_range_is_clamped() -> None:\n    assert is_subset_sum([1, 2], 99, 3) is True\n    assert is_subset_sum([1, 2], -5, 1) is False\n    assert is_subset_sum([1, 2], -5, 0) is True\n\n\ndef test_duplicates() -> None:\n    assert is_subset_sum([2, 2, 2], 3, 4) is True\n    assert is_subset_sum([2, 2, 2], 3, 5) is False\n\n\ndef test_negative_values() -> None:\n    assert is_subset_sum([-3, 5, 2], 3, -1) is True\n    assert is_subset_sum([-3, 5, 2], 3, 4) is True\n    assert is_subset_sum([-3, 5, 2], 3, 11) is False\n\n\ndef test_unreachable_sums() -> None:\n    assert is_subset_sum([2, 4, 6], 3, 7) is False\n    assert is_subset_sum([2, 4, 6], 3, -2) is False\n\n\ndef test_input_not_mutated() -> None:\n    values = [3, 1, 4]\n    assert is_subset_sum(values, 3, 5) is True\n    assert values == [3, 1, 4]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 801,
+    "out": 692,
+    "reasoning": 0
+   },
+   "out_bytes": 1877,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1541,
+    "out": 832,
+    "reasoning": 0
+   },
+   "out_bytes": 2404,
+   "ok": false,
+   "report": "test_task.py:8: error: Name \"builtins\" is not defined  [name-defined]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2443,
+    "out": 748,
+    "reasoning": 0
+   },
+   "out_bytes": 2081,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/481",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_subset_sum(set: list[int], n: int, sum: int) -> bool:\n    \"\"\"Return True if a subset of the first n elements of set sums to sum.\n\n    The empty subset counts, so a target of 0 is always achievable.\n    Elements may be negative; n is clamped to the range [0, len(set)].\n    \"\"\"\n    count = max(0, min(n, len(set)))\n    reachable: builtins.set[int] = {0}\n    for value in set[:count]:\n        reachable |= {total + value for total in reachable}\n    return sum in reachable\n\n\ndef test_empty_subset() -> None:\n    assert is_subset_sum([], 0, 0) is True\n    assert is_subset_sum([], 0, 5) is False\n\n\ndef test_single_element() -> None:\n    assert is_subset_sum([7], 1, 7) is True\n    assert is_subset_sum([7], 1, 8) is False\n\n\ndef test_classic_example() -> None:\n    values = [3, 34, 4, 12, 5, 2]\n    assert is_subset_sum(values, len(values), 9) is True\n    assert is_subset_sum(values, len(values), 30) is False\n\n\ndef test_zero_sum_always_true() -> None:\n    assert is_subset_sum([1, 2, 3], 3, 0) is True\n    assert is_subset_sum([5], 0, 0) is True\n\n\ndef test_n_limits_prefix() -> None:\n    assert is_subset_sum([1, 2, 10], 2, 10) is False\n    assert is_subset_sum([1, 2, 10], 3, 10) is True\n    assert is_subset_sum([1, 2, 10], 0, 1) is False\n\n\ndef test_n_out_of_range_is_clamped() -> None:\n    assert is_subset_sum([1, 2], 99, 3) is True\n    assert is_subset_sum([1, 2], -5, 1) is False\n    assert is_subset_sum([1, 2], -5, 0) is True\n\n\ndef test_duplicates() -> None:\n    assert is_subset_sum([2, 2, 2], 3, 4) is True\n    assert is_subset_sum([2, 2, 2], 3, 5) is False\n\n\ndef test_negative_values() -> None:\n    assert is_subset_sum([-3, 5, 2], 3, -1) is True\n    assert is_subset_sum([-3, 5, 2], 3, 4) is True\n    assert is_subset_sum([-3, 5, 2], 3, 11) is False\n\n\ndef test_unreachable_sums() -> None:\n    assert is_subset_sum([2, 4, 6], 3, 7) is False\n    assert is_subset_sum([2, 4, 6], 3, -2) is False\n\n\ndef test_input_not_mutated() -> None:\n    values = [3, 1, 4]\n    assert is_subset_sum(values, 3, 5) is True\n    assert values == [3, 1, 4]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

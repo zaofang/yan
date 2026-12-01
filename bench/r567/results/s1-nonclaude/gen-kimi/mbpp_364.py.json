@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 768,
+   "out": 361,
+   "reasoning": 0,
+   "out_bytes": 1426
+  },
+  "body": {
+   "in": 3093,
+   "out": 1030,
+   "reasoning": 0,
+   "out_bytes": 4008
+  }
+ },
+ "final": "def min_flip_to_make_string_alternate(str: str) -> int:\n    \"\"\"Return the minimum number of flips required to make a binary string alternate.\n\n    An alternating binary string has no two adjacent characters that are the same.\n    The two possible target patterns start with either '0' or '1'.\n\n    Args:\n        str: The input string consisting only of '0' and '1' characters.\n\n    Returns:\n        The minimum number of character flips needed.\n\n    Raises:\n        ValueError: If the input contains a character other than '0' or '1'.\n    \"\"\"\n    flips_starting_with_zero = 0\n    flips_starting_with_one = 0\n\n    for index, char in enumerate(str):\n        if char not in (\"0\", \"1\"):\n            raise ValueError(\"Input must be a binary string\")\n\n        expected_starting_with_zero = \"0\" if index % 2 == 0 else \"1\"\n        expected_starting_with_one = \"1\" if index % 2 == 0 else \"0\"\n\n        if char != expected_starting_with_zero:\n            flips_starting_with_zero += 1\n        if char != expected_starting_with_one:\n            flips_starting_with_one += 1\n\n    return min(flips_starting_with_zero, flips_starting_with_one)\n\n\ndef test_empty_string() -> None:\n    assert min_flip_to_make_string_alternate(\"\") == 0\n\n\ndef test_single_character() -> None:\n    assert min_flip_to_make_string_alternate(\"0\") == 0\n    assert min_flip_to_make_string_alternate(\"1\") == 0\n\n\ndef test_already_alternating() -> None:\n    assert min_flip_to_make_string_alternate(\"010101\") == 0\n    assert min_flip_to_make_string_alternate(\"101010\") == 0\n\n\ndef test_all_same_characters() -> None:\n    assert min_flip_to_make_string_alternate(\"0000\") == 2\n    assert min_flip_to_make_string_alternate(\"11111\") == 2\n\n\ndef test_mixed_strings() -> None:\n    assert min_flip_to_make_string_alternate(\"001\") == 1\n    assert min_flip_to_make_string_alternate(\"0001010111\") == 2\n\n\ndef test_invalid_characters() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        min_flip_to_make_string_alternate(\"0102\")\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 768,
+    "out": 361,
+    "reasoning": 0
+   },
+   "out_bytes": 1426,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1187,
+    "out": 515,
+    "reasoning": 0
+   },
+   "out_bytes": 2004,
+   "ok": false,
+   "report": "....F\n=================================== FAILURES ===================================\n______________________________ test_mixed_strings ______________________________\n\n    def test_mixed_strings() -> None:\n        assert min_flip_to_make_string_alternate(\"001\") == 1\n>       assert min_flip_to_make_string_alternate(\"0001010111\") == 3\nE       AssertionError: assert 2 == 3\nE        +  where 2 = min_flip_to_make_string_alternate('0001010111')\n\ntest_task.py:55: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_mixed_strings - AssertionError: assert 2 == 3\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 4 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1906,
+    "out": 515,
+    "reasoning": 0
+   },
+   "out_bytes": 2004,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/364",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_flip_to_make_string_alternate(str: str) -> int:\n    \"\"\"Return the minimum number of flips required to make a binary string alternate.\n\n    An alternating binary string has no two adjacent characters that are the same.\n    The two possible target patterns start with either '0' or '1'.\n\n    Args:\n        str: The input string consisting only of '0' and '1' characters.\n\n    Returns:\n        The minimum number of character flips needed.\n\n    Raises:\n        ValueError: If the input contains a character other than '0' or '1'.\n    \"\"\"\n    flips_starting_with_zero = 0\n    flips_starting_with_one = 0\n\n    for index, char in enumerate(str):\n        if char not in (\"0\", \"1\"):\n            raise ValueError(\"Input must be a binary string\")\n\n        expected_starting_with_zero = \"0\" if index % 2 == 0 else \"1\"\n        expected_starting_with_one = \"1\" if index % 2 == 0 else \"0\"\n\n        if char != expected_starting_with_zero:\n            flips_starting_with_zero += 1\n        if char != expected_starting_with_one:\n            flips_starting_with_one += 1\n\n    return min(flips_starting_with_zero, flips_starting_with_one)\n\n\ndef test_empty_string() -> None:\n    assert min_flip_to_make_string_alternate(\"\") == 0\n\n\ndef test_single_character() -> None:\n    assert min_flip_to_make_string_alternate(\"0\") == 0\n    assert min_flip_to_make_string_alternate(\"1\") == 0\n\n\ndef test_already_alternating() -> None:\n    assert min_flip_to_make_string_alternate(\"010101\") == 0\n    assert min_flip_to_make_string_alternate(\"101010\") == 0\n\n\ndef test_all_same_characters() -> None:\n    assert min_flip_to_make_string_alternate(\"0000\") == 2\n    assert min_flip_to_make_string_alternate(\"11111\") == 2\n\n\ndef test_mixed_strings() -> None:\n    assert min_flip_to_make_string_alternate(\"001\") == 1\n    assert min_flip_to_make_string_alternate(\"0001010111\") == 3\n\n\ndef test_invalid_characters() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        min_flip_to_make_string_alternate(\"0102\")\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

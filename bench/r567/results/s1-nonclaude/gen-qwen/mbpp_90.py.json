@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 784,
+   "out": 225,
+   "reasoning": 0,
+   "out_bytes": 740
+  },
+  "body": {
+   "in": 1057,
+   "out": 240,
+   "reasoning": 0,
+   "out_bytes": 789
+  }
+ },
+ "final": "def len_log(list1: list[str]) -> int:\n    \"\"\"Return the length of the longest word in the given list of strings.\"\"\"\n    return max((len(word) for word in list1), default=0)\n\n\ndef test_len_log_empty() -> None:\n    assert len_log([]) == 0\n\n\ndef test_len_log_single_word() -> None:\n    assert len_log([\"hello\"]) == 5\n\n\ndef test_len_log_multiple_words() -> None:\n    assert len_log([\"a\", \"bb\", \"ccc\"]) == 3\n\n\ndef test_len_log_with_empty_strings() -> None:\n    assert len_log([\"\", \"x\", \"\"]) == 1\n\n\ndef test_len_log_all_same_length() -> None:\n    assert len_log([\"cat\", \"dog\", \"bat\"]) == 3\n\n\ndef test_len_log_longest_at_end() -> None:\n    assert len_log([\"hi\", \"there\", \"world!\"]) == 6\n\n\ndef test_len_log_longest_at_start() -> None:\n    assert len_log([\"python\", \"is\", \"fun\"]) == 6\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 784,
+    "out": 225,
+    "reasoning": 0
+   },
+   "out_bytes": 740,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1057,
+    "out": 240,
+    "reasoning": 0
+   },
+   "out_bytes": 789,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/90",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def len_log(list1: list[str]) -> int:\n    \"\"\"Return the length of the longest word in the given list of strings.\"\"\"\n    return max((len(word) for word in list1), default=0)\n\n\ndef test_len_log_empty() -> None:\n    assert len_log([]) == 0\n\n\ndef test_len_log_single_word() -> None:\n    assert len_log([\"hello\"]) == 5\n\n\ndef test_len_log_multiple_words() -> None:\n    assert len_log([\"a\", \"bb\", \"ccc\"]) == 3\n\n\ndef test_len_log_with_empty_strings() -> None:\n    assert len_log([\"\", \"x\", \"\"]) == 1\n\n\ndef test_len_log_all_same_length() -> None:\n    assert len_log([\"cat\", \"dog\", \"bat\"]) == 3\n\n\ndef test_len_log_longest_at_end() -> None:\n    assert len_log([\"hi\", \"there\", \"world!\"]) == 6\n\n\ndef test_len_log_longest_at_start() -> None:\n    assert len_log([\"python\", \"is\", \"fun\"]) == 6\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

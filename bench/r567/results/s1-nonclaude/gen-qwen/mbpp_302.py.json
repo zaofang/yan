@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 788,
+   "out": 504,
+   "reasoning": 0,
+   "out_bytes": 1527
+  },
+  "body": {
+   "in": 1340,
+   "out": 539,
+   "reasoning": 0,
+   "out_bytes": 1644
+  }
+ },
+ "final": "def set_bit_number(n: int) -> int:\n    \"\"\"Return the 1-based position of the most significant set bit in n.\n\n    Bits are numbered from the least significant bit, which is position 1.\n    For n == 0 there is no set bit, so 0 is returned.\n    Negative values are treated by magnitude (abs(n)).\n\n    Examples:\n        >>> set_bit_number(18)\n        5\n        >>> set_bit_number(1)\n        1\n        >>> set_bit_number(0)\n        0\n    \"\"\"\n    value: int = abs(n)\n    position: int = 0\n    while value:\n        value >>= 1\n        position += 1\n    return position\n\n\ndef test_set_bit_number_basic() -> None:\n    assert set_bit_number(18) == 5  # 10010\n    assert set_bit_number(6) == 3  # 110\n    assert set_bit_number(1) == 1\n\n\ndef test_set_bit_number_zero() -> None:\n    assert set_bit_number(0) == 0\n\n\ndef test_set_bit_number_powers_of_two() -> None:\n    for k in range(0, 40):\n        assert set_bit_number(1 << k) == k + 1\n\n\ndef test_set_bit_number_all_ones() -> None:\n    assert set_bit_number(7) == 3\n    assert set_bit_number(255) == 8\n    assert set_bit_number((1 << 64) - 1) == 64\n\n\ndef test_set_bit_number_just_below_power_of_two() -> None:\n    for k in range(1, 20):\n        assert set_bit_number((1 << k) - 1) == k\n\n\ndef test_set_bit_number_large() -> None:\n    assert set_bit_number(1 << 200) == 201\n    assert set_bit_number((1 << 200) + 12345) == 201\n\n\ndef test_set_bit_number_negative_uses_magnitude() -> None:\n    assert set_bit_number(-18) == 5\n    assert set_bit_number(-1) == 1\n\n\ndef test_set_bit_number_matches_bit_length() -> None:\n    for n in range(0, 300):\n        assert set_bit_number(n) == n.bit_length()\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 788,
+    "out": 504,
+    "reasoning": 0
+   },
+   "out_bytes": 1527,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1340,
+    "out": 539,
+    "reasoning": 0
+   },
+   "out_bytes": 1644,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/302",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def set_bit_number(n: int) -> int:\n    \"\"\"Return the 1-based position of the most significant set bit in n.\n\n    Bits are numbered from the least significant bit, which is position 1.\n    For n == 0 there is no set bit, so 0 is returned.\n    Negative values are treated by magnitude (abs(n)).\n\n    Examples:\n        >>> set_bit_number(18)\n        5\n        >>> set_bit_number(1)\n        1\n        >>> set_bit_number(0)\n        0\n    \"\"\"\n    value: int = abs(n)\n    position: int = 0\n    while value:\n        value >>= 1\n        position += 1\n    return position\n\n\ndef test_set_bit_number_basic() -> None:\n    assert set_bit_number(18) == 5  # 10010\n    assert set_bit_number(6) == 3  # 110\n    assert set_bit_number(1) == 1\n\n\ndef test_set_bit_number_zero() -> None:\n    assert set_bit_number(0) == 0\n\n\ndef test_set_bit_number_powers_of_two() -> None:\n    for k in range(0, 40):\n        assert set_bit_number(1 << k) == k + 1\n\n\ndef test_set_bit_number_all_ones() -> None:\n    assert set_bit_number(7) == 3\n    assert set_bit_number(255) == 8\n    assert set_bit_number((1 << 64) - 1) == 64\n\n\ndef test_set_bit_number_just_below_power_of_two() -> None:\n    for k in range(1, 20):\n        assert set_bit_number((1 << k) - 1) == k\n\n\ndef test_set_bit_number_large() -> None:\n    assert set_bit_number(1 << 200) == 201\n    assert set_bit_number((1 << 200) + 12345) == 201\n\n\ndef test_set_bit_number_negative_uses_magnitude() -> None:\n    assert set_bit_number(-18) == 5\n    assert set_bit_number(-1) == 1\n\n\ndef test_set_bit_number_matches_bit_length() -> None:\n    for n in range(0, 300):\n        assert set_bit_number(n) == n.bit_length()\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

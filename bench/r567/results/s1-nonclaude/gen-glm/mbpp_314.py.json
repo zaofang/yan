@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 757,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  },
+  "body": {
+   "in": 798,
+   "out": 13948,
+   "reasoning": 13429,
+   "out_bytes": 1507
+  }
+ },
+ "final": "def max_sum_rectangular_grid(grid: list[list[int]], n: int) -> int:\n    \"\"\"Maximum sum of numbers chosen from the 2 x n grid so that no two\n    chosen numbers are adjacent (adjacent numbers sit in the same column\n    or in directly neighbouring columns, i.e. they share an edge or a\n    corner).\n    \"\"\"\n\n    if n <= 0:\n        return 0\n    incl: int = max(grid[0][0], grid[1][0])\n    excl: int = 0\n    for i in range(1, n):\n        best: int = max(grid[0][i], grid[1][i])\n        incl, excl = excl + best, max(incl, excl)\n    return max(incl, excl)\n\n\ndef test_single_column() -> None:\n    assert max_sum_rectangular_grid([[5], [3]], 1) == 5\n\n\ndef test_two_columns() -> None:\n    assert max_sum_rectangular_grid([[10, 20], [30, 40]], 2) == 40\n\n\ndef test_simple_three_columns() -> None:\n    assert max_sum_rectangular_grid([[1, 2, 3], [4, 5, 6]], 3) == 10\n\n\ndef test_two_rows_of_five() -> None:\n    assert max_sum_rectangular_grid([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]], 5) == 24\n\n\ndef test_skip_big_middle() -> None:\n    assert max_sum_rectangular_grid([[1, 100, 1], [1, 1, 100]], 3) == 101\n\n\ndef test_top_row_dominates() -> None:\n    assert max_sum_rectangular_grid([[7, 1, 7], [1, 1, 1]], 3) == 14\n\n\ndef test_mixed_four_columns() -> None:\n    assert max_sum_rectangular_grid([[3, 1, 4, 1], [5, 9, 2, 6]], 4) == 15\n\n\ndef test_all_zeros() -> None:\n    assert max_sum_rectangular_grid([[0, 0], [0, 0]], 2) == 0\n\n\ndef test_empty_grid() -> None:\n    assert max_sum_rectangular_grid([[], []], 0) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 757,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 798,
+    "out": 13948,
+    "reasoning": 13429
+   },
+   "out_bytes": 1507,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/314",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_rectangular_grid(grid: list[list[int]], n: int) -> int:\n    \"\"\"Maximum sum of numbers chosen from the 2 x n grid so that no two\n    chosen numbers are adjacent (adjacent numbers sit in the same column\n    or in directly neighbouring columns, i.e. they share an edge or a\n    corner).\n    \"\"\"\n\n    if n <= 0:\n        return 0\n    incl: int = max(grid[0][0], grid[1][0])\n    excl: int = 0\n    for i in range(1, n):\n        best: int = max(grid[0][i], grid[1][i])\n        incl, excl = excl + best, max(incl, excl)\n    return max(incl, excl)\n\n\ndef test_single_column() -> None:\n    assert max_sum_rectangular_grid([[5], [3]], 1) == 5\n\n\ndef test_two_columns() -> None:\n    assert max_sum_rectangular_grid([[10, 20], [30, 40]], 2) == 40\n\n\ndef test_simple_three_columns() -> None:\n    assert max_sum_rectangular_grid([[1, 2, 3], [4, 5, 6]], 3) == 10\n\n\ndef test_two_rows_of_five() -> None:\n    assert max_sum_rectangular_grid([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]], 5) == 24\n\n\ndef test_skip_big_middle() -> None:\n    assert max_sum_rectangular_grid([[1, 100, 1], [1, 1, 100]], 3) == 101\n\n\ndef test_top_row_dominates() -> None:\n    assert max_sum_rectangular_grid([[7, 1, 7], [1, 1, 1]], 3) == 14\n\n\ndef test_mixed_four_columns() -> None:\n    assert max_sum_rectangular_grid([[3, 1, 4, 1], [5, 9, 2, 6]], 4) == 15\n\n\ndef test_all_zeros() -> None:\n    assert max_sum_rectangular_grid([[0, 0], [0, 0]], 2) == 0\n\n\ndef test_empty_grid() -> None:\n    assert max_sum_rectangular_grid([[], []], 0) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

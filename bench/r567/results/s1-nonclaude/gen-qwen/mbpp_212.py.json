@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 786,
+   "out": 457,
+   "reasoning": 0,
+   "out_bytes": 1310
+  },
+  "body": {
+   "in": 1291,
+   "out": 507,
+   "reasoning": 0,
+   "out_bytes": 1403
+  }
+ },
+ "final": "def fourth_power_sum(n: int) -> int:\n    \"\"\"Return the sum of the fourth powers of the first n natural numbers.\n\n    Computes 1**4 + 2**4 + ... + n**4 using the closed-form formula\n    n * (n + 1) * (2 * n + 1) * (3 * n**2 + 3 * n - 1) // 30.\n    For n <= 0 the sum is empty and 0 is returned.\n    \"\"\"\n    if n <= 0:\n        return 0\n    return n * (n + 1) * (2 * n + 1) * (3 * n * n + 3 * n - 1) // 30\n\n\ndef test_zero() -> None:\n    assert fourth_power_sum(0) == 0\n\n\ndef test_one() -> None:\n    assert fourth_power_sum(1) == 1\n\n\ndef test_two() -> None:\n    assert fourth_power_sum(2) == 17\n\n\ndef test_three() -> None:\n    assert fourth_power_sum(3) == 98\n\n\ndef test_five() -> None:\n    assert fourth_power_sum(5) == 979\n\n\ndef test_ten() -> None:\n    assert fourth_power_sum(10) == 25333\n\n\ndef test_negative_returns_zero() -> None:\n    assert fourth_power_sum(-1) == 0\n    assert fourth_power_sum(-7) == 0\n\n\ndef test_matches_naive_sum() -> None:\n    for n in range(0, 51):\n        assert fourth_power_sum(n) == sum(i**4 for i in range(1, n + 1))\n\n\ndef test_large_value_exact() -> None:\n    n = 1000\n    assert fourth_power_sum(n) == sum(i**4 for i in range(1, n + 1))\n    assert fourth_power_sum(n) == 200500333333300\n\n\ndef test_monotonic_increasing() -> None:\n    values = [fourth_power_sum(n) for n in range(0, 20)]\n    assert all(a < b for a, b in zip(values, values[1:], strict=False))\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 786,
+    "out": 457,
+    "reasoning": 0
+   },
+   "out_bytes": 1310,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1291,
+    "out": 507,
+    "reasoning": 0
+   },
+   "out_bytes": 1403,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/212",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def fourth_power_sum(n: int) -> int:\n    \"\"\"Return the sum of the fourth powers of the first n natural numbers.\n\n    Computes 1**4 + 2**4 + ... + n**4 using the closed-form formula\n    n * (n + 1) * (2 * n + 1) * (3 * n**2 + 3 * n - 1) // 30.\n    For n <= 0 the sum is empty and 0 is returned.\n    \"\"\"\n    if n <= 0:\n        return 0\n    return n * (n + 1) * (2 * n + 1) * (3 * n * n + 3 * n - 1) // 30\n\n\ndef test_zero() -> None:\n    assert fourth_power_sum(0) == 0\n\n\ndef test_one() -> None:\n    assert fourth_power_sum(1) == 1\n\n\ndef test_two() -> None:\n    assert fourth_power_sum(2) == 17\n\n\ndef test_three() -> None:\n    assert fourth_power_sum(3) == 98\n\n\ndef test_five() -> None:\n    assert fourth_power_sum(5) == 979\n\n\ndef test_ten() -> None:\n    assert fourth_power_sum(10) == 25333\n\n\ndef test_negative_returns_zero() -> None:\n    assert fourth_power_sum(-1) == 0\n    assert fourth_power_sum(-7) == 0\n\n\ndef test_matches_naive_sum() -> None:\n    for n in range(0, 51):\n        assert fourth_power_sum(n) == sum(i**4 for i in range(1, n + 1))\n\n\ndef test_large_value_exact() -> None:\n    n = 1000\n    assert fourth_power_sum(n) == sum(i**4 for i in range(1, n + 1))\n    assert fourth_power_sum(n) == 200500333333300\n\n\ndef test_monotonic_increasing() -> None:\n    values = [fourth_power_sum(n) for n in range(0, 20)]\n    assert all(a < b for a, b in zip(values, values[1:], strict=False))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

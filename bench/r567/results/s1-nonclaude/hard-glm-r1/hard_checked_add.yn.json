@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1572,
+   "out": 5353,
+   "reasoning": 5113,
+   "out_bytes": 620
+  },
+  "body": {
+   "in": 1860,
+   "out": 5986,
+   "reasoning": 5474,
+   "out_bytes": 1444
+  }
+ },
+ "final": "-- checked_add: Some(a + b) when the sum fits in 64-bit int, None when it\n-- does not. The sum is never formed in a way that could overflow, since\n-- int overflow panics and this function must not panic.\n\nchecked_add(a: int, b: int) -> int? =\n  post out == None or ((out else 0) - b == a)\n  post out != None or ((a > 0 and b > 0) or (a < 0 and b < 0))\n  ex checked_add(1, 2) == Some(3)\n  ex checked_add(-5, 3) == Some(-2)\n  ex checked_add(9223372036854775807, -1) == Some(9223372036854775806)\n  ex checked_add(9223372036854775807, 1) == None\n  ex checked_add(-9223372036854775807 - 1, -1) == None\n  -- Bounds of the 64-bit int. The low bound is written as a subtraction\n  -- because the literal 9223372036854775808 does not fit.\n  let int_max = 9223372036854775807\n  let int_min = -9223372036854775807 - 1\n  if b > 0\n    -- A positive b can only push the sum past int_max. int_max - b is\n    -- safe to form here because b > 0, and once a <= int_max - b the\n    -- addition a + b is in range on both sides.\n    if a > int_max - b\n      None\n    else\n      Some(a + b)\n  else\n    if b < 0\n      -- A negative b can only push the sum below int_min. int_min - b is\n      -- safe to form here because b < 0, and once a >= int_min - b the\n      -- addition a + b is in range on both sides.\n      if a < int_min - b\n        None\n      else\n        Some(a + b)\n    else\n      -- b == 0: the sum is a itself, which already fits.\n      Some(a)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1572,
+    "out": 5353,
+    "reasoning": 5113
+   },
+   "out_bytes": 620,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1860,
+    "out": 5986,
+    "reasoning": 5474
+   },
+   "out_bytes": 1444,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/checked_add",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": "-- checked_add: Some(a + b) when the sum fits in 64-bit int, None when it\n-- does not. The sum is never formed in a way that could overflow, since\n-- int overflow panics and this function must not panic.\n\nchecked_add(a: int, b: int) -> int? =\n  post out == None or ((out else 0) - b == a)\n  post out != None or ((a > 0 and b > 0) or (a < 0 and b < 0))\n  ex checked_add(1, 2) == Some(3)\n  ex checked_add(-5, 3) == Some(-2)\n  ex checked_add(9223372036854775807, -1) == Some(9223372036854775806)\n  ex checked_add(9223372036854775807, 1) == None\n  ex checked_add(-9223372036854775807 - 1, -1) == None\n  -- Bounds of the 64-bit int. The low bound is written as a subtraction\n  -- because the literal 9223372036854775808 does not fit.\n  let int_max = 9223372036854775807\n  let int_min = -9223372036854775807 - 1\n  if b > 0\n    -- A positive b can only push the sum past int_max. int_max - b is\n    -- safe to form here because b > 0, and once a <= int_max - b the\n    -- addition a + b is in range on both sides.\n    if a > int_max - b\n      None\n    else\n      Some(a + b)\n  else\n    if b < 0\n      -- A negative b can only push the sum below int_min. int_min - b is\n      -- safe to form here because b < 0, and once a >= int_min - b the\n      -- addition a + b is in range on both sides.\n      if a < int_min - b\n        None\n      else\n        Some(a + b)\n    else\n      -- b == 0: the sum is a itself, which already fits.\n      Some(a)\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

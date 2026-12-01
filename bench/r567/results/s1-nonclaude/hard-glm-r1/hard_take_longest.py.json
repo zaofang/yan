@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 739,
+   "out": 612,
+   "reasoning": 410,
+   "out_bytes": 622
+  },
+  "body": {
+   "in": 980,
+   "out": 263,
+   "reasoning": 50,
+   "out_bytes": 654
+  }
+ },
+ "final": "def longest(a: list[int], b: list[int]) -> list[int]:\n    \"\"\"Return the longer of a and b; a wins when the lengths are equal.\"\"\"\n    return a if len(a) >= len(b) else b\n\n\ndef test_longest_first_longer() -> None:\n    assert longest([1, 2, 3], [9]) == [1, 2, 3]\n\n\ndef test_longest_second_longer() -> None:\n    assert longest([1], [4, 5, 6]) == [4, 5, 6]\n\n\ndef test_longest_tie_returns_first() -> None:\n    assert longest([1, 2], [8, 9]) == [1, 2]\n\n\ndef test_longest_both_empty() -> None:\n    assert longest([], []) == []\n\n\ndef test_longest_empty_versus_nonempty() -> None:\n    assert longest([], [7]) == [7]\n    assert longest([7], []) == [7]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 739,
+    "out": 612,
+    "reasoning": 410
+   },
+   "out_bytes": 622,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 980,
+    "out": 263,
+    "reasoning": 50
+   },
+   "out_bytes": 654,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/take_longest",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def longest(a: list[int], b: list[int]) -> list[int]:\n    \"\"\"Return the longer of a and b; a wins when the lengths are equal.\"\"\"\n    return a if len(a) >= len(b) else b\n\n\ndef test_longest_first_longer() -> None:\n    assert longest([1, 2, 3], [9]) == [1, 2, 3]\n\n\ndef test_longest_second_longer() -> None:\n    assert longest([1], [4, 5, 6]) == [4, 5, 6]\n\n\ndef test_longest_tie_returns_first() -> None:\n    assert longest([1, 2], [8, 9]) == [1, 2]\n\n\ndef test_longest_both_empty() -> None:\n    assert longest([], []) == []\n\n\ndef test_longest_empty_versus_nonempty() -> None:\n    assert longest([], [7]) == [7]\n    assert longest([7], []) == [7]\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def fourth_power_sum(n: int) -> int:\n    \"\"\"Sum of the fourth powers of the first n natural numbers (1..n).\"\"\"\n    pre n >= 0\n    post out >= 0\n    ex fourth_power_sum(0) == 0\n    ex fourth_power_sum(1) == 1\n    ex fourth_power_sum(2) == 17\n    ex fourth_power_sum(3) == 98\n    total = 0\n    for i in range(1, n + 1):\n        total += i * i * i * i\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1862,
+    "out": 105,
+    "reasoning": 0
+   },
+   "out_bytes": 292
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2036,
+    "out": 137,
+    "reasoning": 0
+   },
+   "out_bytes": 376
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/212",
+ "tokens": {
+  "body": {
+   "in": 2036,
+   "out": 137,
+   "reasoning": 0,
+   "out_bytes": 376
+  },
+  "spec": {
+   "in": 1862,
+   "out": 105,
+   "reasoning": 0,
+   "out_bytes": 292
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def fourth_power_sum(n: int) -> int:\n    \"\"\"Sum of the fourth powers of the first n natural numbers (1..n).\"\"\"\n    pre n >= 0\n    post out >= 0\n    ex fourth_power_sum(0) == 0\n    ex fourth_power_sum(1) == 1\n    ex fourth_power_sum(2) == 17\n    ex fourth_power_sum(3) == 98\n    total = 0\n    for i in range(1, n + 1):\n        total += i * i * i * i\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

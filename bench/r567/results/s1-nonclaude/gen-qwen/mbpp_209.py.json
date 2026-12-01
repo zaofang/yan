@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 795,
+   "out": 683,
+   "reasoning": 0,
+   "out_bytes": 2042
+  },
+  "body": {
+   "in": 1526,
+   "out": 713,
+   "reasoning": 0,
+   "out_bytes": 2162
+  }
+ },
+ "final": "\"\"\"Replace the smallest element of a min-heap with a new item.\"\"\"\n\nimport heapq\n\nimport pytest\n\n\ndef heap_replace(heap: list[int], a: int) -> list[int]:\n    \"\"\"Delete the smallest element of the min-heap `heap`, insert `a`, and return the heap.\n\n    The input list must already satisfy the min-heap invariant.  The list is\n    modified in place and also returned.  Raises ValueError if `heap` is empty.\n    \"\"\"\n    if not heap:\n        raise ValueError(\"heap_replace() arg is an empty heap\")\n    heapq.heapreplace(heap, a)\n    return heap\n\n\ndef test_heap_replace_basic() -> None:\n    heap = [1, 3, 2, 7, 5, 4]\n    assert heap_replace(heap, 6) == [2, 3, 4, 7, 5, 6]\n\n\ndef test_heap_replace_returns_same_list() -> None:\n    heap = [1, 3, 2]\n    result = heap_replace(heap, 4)\n    assert result is heap\n\n\ndef test_heap_replace_single_element() -> None:\n    assert heap_replace([5], 9) == [9]\n    assert heap_replace([5], 1) == [1]\n\n\ndef test_heap_replace_new_item_is_smallest() -> None:\n    assert heap_replace([2, 5, 3], 0) == [0, 5, 3]\n\n\ndef test_heap_replace_new_item_is_largest() -> None:\n    assert heap_replace([1, 2, 3], 10) == [2, 10, 3]\n\n\ndef test_heap_replace_duplicates() -> None:\n    assert heap_replace([1, 1, 2], 1) == [1, 1, 2]\n\n\ndef test_heap_replace_negative_values() -> None:\n    assert heap_replace([-5, -1, -3], -2) == [-3, -1, -2]\n\n\ndef test_heap_replace_preserves_length_and_multiset() -> None:\n    heap = [1, 4, 2, 9, 5, 3, 8]\n    before = sorted(heap)\n    result = heap_replace(heap, 6)\n    assert len(result) == len(before)\n    assert sorted(result) == sorted(before[1:] + [6])\n\n\ndef test_heap_replace_keeps_heap_invariant() -> None:\n    heap = [1, 4, 2, 9, 5, 3, 8]\n    result = heap_replace(heap, 6)\n    assert all(result[i] <= result[c] for i in range(len(result)) for c in (2 * i + 1, 2 * i + 2) if c < len(result))\n\n\ndef test_heap_replace_matches_heapq_reference() -> None:\n    heap = [1, 4, 2, 9, 5, 3, 8]\n    expected = heap[:]\n    heapq.heapreplace(expected, 6)\n    assert heap_replace(heap, 6) == expected\n\n\ndef test_heap_replace_empty_raises() -> None:\n    with pytest.raises(ValueError):\n        heap_replace([], 1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 795,
+    "out": 683,
+    "reasoning": 0
+   },
+   "out_bytes": 2042,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1526,
+    "out": 713,
+    "reasoning": 0
+   },
+   "out_bytes": 2162,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/209",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "\"\"\"Replace the smallest element of a min-heap with a new item.\"\"\"\n\nimport heapq\n\nimport pytest\n\n\ndef heap_replace(heap: list[int], a: int) -> list[int]:\n    \"\"\"Delete the smallest element of the min-heap `heap`, insert `a`, and return the heap.\n\n    The input list must already satisfy the min-heap invariant.  The list is\n    modified in place and also returned.  Raises ValueError if `heap` is empty.\n    \"\"\"\n    if not heap:\n        raise ValueError(\"heap_replace() arg is an empty heap\")\n    heapq.heapreplace(heap, a)\n    return heap\n\n\ndef test_heap_replace_basic() -> None:\n    heap = [1, 3, 2, 7, 5, 4]\n    assert heap_replace(heap, 6) == [2, 3, 4, 7, 5, 6]\n\n\ndef test_heap_replace_returns_same_list() -> None:\n    heap = [1, 3, 2]\n    result = heap_replace(heap, 4)\n    assert result is heap\n\n\ndef test_heap_replace_single_element() -> None:\n    assert heap_replace([5], 9) == [9]\n    assert heap_replace([5], 1) == [1]\n\n\ndef test_heap_replace_new_item_is_smallest() -> None:\n    assert heap_replace([2, 5, 3], 0) == [0, 5, 3]\n\n\ndef test_heap_replace_new_item_is_largest() -> None:\n    assert heap_replace([1, 2, 3], 10) == [2, 10, 3]\n\n\ndef test_heap_replace_duplicates() -> None:\n    assert heap_replace([1, 1, 2], 1) == [1, 1, 2]\n\n\ndef test_heap_replace_negative_values() -> None:\n    assert heap_replace([-5, -1, -3], -2) == [-3, -1, -2]\n\n\ndef test_heap_replace_preserves_length_and_multiset() -> None:\n    heap = [1, 4, 2, 9, 5, 3, 8]\n    before = sorted(heap)\n    result = heap_replace(heap, 6)\n    assert len(result) == len(before)\n    assert sorted(result) == sorted(before[1:] + [6])\n\n\ndef test_heap_replace_keeps_heap_invariant() -> None:\n    heap = [1, 4, 2, 9, 5, 3, 8]\n    result = heap_replace(heap, 6)\n    assert all(result[i] <= result[c] for i in range(len(result)) for c in (2 * i + 1, 2 * i + 2) if c < len(result))\n\n\ndef test_heap_replace_matches_heapq_reference() -> None:\n    heap = [1, 4, 2, 9, 5, 3, 8]\n    expected = heap[:]\n    heapq.heapreplace(expected, 6)\n    assert heap_replace(heap, 6) == expected\n\n\ndef test_heap_replace_empty_raises() -> None:\n    with pytest.raises(ValueError):\n        heap_replace([], 1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

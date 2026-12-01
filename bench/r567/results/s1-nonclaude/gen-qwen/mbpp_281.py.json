@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 789,
+   "out": 220,
+   "reasoning": 0,
+   "out_bytes": 724
+  },
+  "body": {
+   "in": 1057,
+   "out": 230,
+   "reasoning": 0,
+   "out_bytes": 765
+  }
+ },
+ "final": "def all_unique(test_list: list[int]) -> bool:\n    \"\"\"Return True if all elements in test_list are unique, False otherwise.\"\"\"\n    return len(test_list) == len(set(test_list))\n\n\ndef test_all_unique_true() -> None:\n    assert all_unique([1, 2, 3, 4, 5]) is True\n\n\ndef test_all_unique_false() -> None:\n    assert all_unique([1, 2, 2, 3]) is False\n\n\ndef test_all_unique_empty() -> None:\n    assert all_unique([]) is True\n\n\ndef test_all_unique_single() -> None:\n    assert all_unique([42]) is True\n\n\ndef test_all_unique_all_same() -> None:\n    assert all_unique([7, 7, 7]) is False\n\n\ndef test_all_unique_negative() -> None:\n    assert all_unique([-1, -2, -3]) is True\n\n\ndef test_all_unique_zero_and_neg() -> None:\n    assert all_unique([0, -1, 0]) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 789,
+    "out": 220,
+    "reasoning": 0
+   },
+   "out_bytes": 724,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1057,
+    "out": 230,
+    "reasoning": 0
+   },
+   "out_bytes": 765,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/281",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def all_unique(test_list: list[int]) -> bool:\n    \"\"\"Return True if all elements in test_list are unique, False otherwise.\"\"\"\n    return len(test_list) == len(set(test_list))\n\n\ndef test_all_unique_true() -> None:\n    assert all_unique([1, 2, 3, 4, 5]) is True\n\n\ndef test_all_unique_false() -> None:\n    assert all_unique([1, 2, 2, 3]) is False\n\n\ndef test_all_unique_empty() -> None:\n    assert all_unique([]) is True\n\n\ndef test_all_unique_single() -> None:\n    assert all_unique([42]) is True\n\n\ndef test_all_unique_all_same() -> None:\n    assert all_unique([7, 7, 7]) is False\n\n\ndef test_all_unique_negative() -> None:\n    assert all_unique([-1, -2, -3]) is True\n\n\ndef test_all_unique_zero_and_neg() -> None:\n    assert all_unique([0, -1, 0]) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

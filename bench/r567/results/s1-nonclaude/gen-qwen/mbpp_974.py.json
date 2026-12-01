@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 787,
+   "out": 238,
+   "reasoning": 0,
+   "out_bytes": 714
+  },
+  "body": {
+   "in": 1073,
+   "out": 297,
+   "reasoning": 0,
+   "out_bytes": 877
+  }
+ },
+ "final": "def min_sum_path(a: list[list[int]]) -> int:\n    \"\"\"Return the minimum total path sum from the top to the bottom of the triangle.\"\"\"\n    if not a:\n        return 0\n    dp = a[-1][:]\n    for row in reversed(a[:-1]):\n        dp = [val + min(dp[i], dp[i + 1]) for i, val in enumerate(row)]\n    return dp[0]\n\n\ndef test_min_sum_path_example() -> None:\n    assert min_sum_path([[2], [3, 4], [6, 5, 7], [4, 1, 8, 3]]) == 11\n\n\ndef test_min_sum_path_single_element() -> None:\n    assert min_sum_path([[5]]) == 5\n\n\ndef test_min_sum_path_two_rows() -> None:\n    assert min_sum_path([[1], [2, 3]]) == 3\n\n\ndef test_min_sum_path_negative_numbers() -> None:\n    assert min_sum_path([[-1], [-2, -3]]) == -4\n\n\ndef test_min_sum_path_all_same() -> None:\n    assert min_sum_path([[1], [1, 1], [1, 1, 1]]) == 3\n\n\ndef test_min_sum_path_empty() -> None:\n    assert min_sum_path([]) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 787,
+    "out": 238,
+    "reasoning": 0
+   },
+   "out_bytes": 714,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1073,
+    "out": 297,
+    "reasoning": 0
+   },
+   "out_bytes": 877,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/974",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_sum_path(a: list[list[int]]) -> int:\n    \"\"\"Return the minimum total path sum from the top to the bottom of the triangle.\"\"\"\n    if not a:\n        return 0\n    dp = a[-1][:]\n    for row in reversed(a[:-1]):\n        dp = [val + min(dp[i], dp[i + 1]) for i, val in enumerate(row)]\n    return dp[0]\n\n\ndef test_min_sum_path_example() -> None:\n    assert min_sum_path([[2], [3, 4], [6, 5, 7], [4, 1, 8, 3]]) == 11\n\n\ndef test_min_sum_path_single_element() -> None:\n    assert min_sum_path([[5]]) == 5\n\n\ndef test_min_sum_path_two_rows() -> None:\n    assert min_sum_path([[1], [2, 3]]) == 3\n\n\ndef test_min_sum_path_negative_numbers() -> None:\n    assert min_sum_path([[-1], [-2, -3]]) == -4\n\n\ndef test_min_sum_path_all_same() -> None:\n    assert min_sum_path([[1], [1, 1], [1, 1, 1]]) == 3\n\n\ndef test_min_sum_path_empty() -> None:\n    assert min_sum_path([]) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,98 @@
+{
+ "final": "def bump_all(var xs: list[int], by: int):\n    \"\"\"Add by to every element of xs in place, so the caller sees the change.\"\"\"\n    pre all([-9223372036854775808 - by <= x and x <= 9223372036854775807 - by for x in xs])\n    post xs.len() == old(xs).len()\n    post all([xs[i] == old(xs)[i] + by for i in range(xs.len())])\n    for i in range(xs.len()):\n        xs[i] += by\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18",
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1848,
+    "out": 114,
+    "reasoning": 0
+   },
+   "out_bytes": 338
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2048,
+    "out": 127,
+    "reasoning": 0
+   },
+   "out_bytes": 380
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/inout_bump",
+ "tokens": {
+  "body": {
+   "in": 2048,
+   "out": 127,
+   "reasoning": 0,
+   "out_bytes": 380
+  },
+  "spec": {
+   "in": 1848,
+   "out": 114,
+   "reasoning": 0,
+   "out_bytes": 338
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def bump_all(var xs: list[int], by: int) -> None:\n    \"\"\"Add by to every element of xs in place, so the caller sees the change.\"\"\"\n    pre all(-9223372036854775808 - by <= x and x <= 9223372036854775807 - by for x in xs)\n    post xs.len() == old(xs).len()\n    post all(xs[i] == old(xs)[i] + by for i in range(xs.len()))\n    for i in range(xs.len()):\n        xs[i] += by\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 1,
+  "total": 2,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 2,
+  "ok": false
+ }
+}

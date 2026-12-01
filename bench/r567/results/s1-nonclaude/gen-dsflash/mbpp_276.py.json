@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 752,
+   "out": 173,
+   "reasoning": 0,
+   "out_bytes": 580
+  },
+  "body": {
+   "in": 965,
+   "out": 181,
+   "reasoning": 0,
+   "out_bytes": 603
+  }
+ },
+ "final": "import math\n\nimport pytest\n\n\ndef volume_cylinder(r: int, h: int) -> float:\n    \"\"\"Volume of a cylinder with radius r and height h.\"\"\"\n    return math.pi * r * r * h\n\n\ndef test_volume_cylinder_basic() -> None:\n    assert volume_cylinder(1, 1) == pytest.approx(math.pi)\n\n\ndef test_volume_cylinder_scaled() -> None:\n    assert volume_cylinder(2, 3) == pytest.approx(math.pi * 4 * 3)\n\n\ndef test_volume_cylinder_zero_height() -> None:\n    assert volume_cylinder(5, 0) == pytest.approx(0.0)\n\n\ndef test_volume_cylinder_zero_radius() -> None:\n    assert volume_cylinder(0, 7) == pytest.approx(0.0)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 752,
+    "out": 173,
+    "reasoning": 0
+   },
+   "out_bytes": 580,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 965,
+    "out": 181,
+    "reasoning": 0
+   },
+   "out_bytes": 603,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/276",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\nimport pytest\n\n\ndef volume_cylinder(r: int, h: int) -> float:\n    \"\"\"Volume of a cylinder with radius r and height h.\"\"\"\n    return math.pi * r * r * h\n\n\ndef test_volume_cylinder_basic() -> None:\n    assert volume_cylinder(1, 1) == pytest.approx(math.pi)\n\n\ndef test_volume_cylinder_scaled() -> None:\n    assert volume_cylinder(2, 3) == pytest.approx(math.pi * 4 * 3)\n\n\ndef test_volume_cylinder_zero_height() -> None:\n    assert volume_cylinder(5, 0) == pytest.approx(0.0)\n\n\ndef test_volume_cylinder_zero_radius() -> None:\n    assert volume_cylinder(0, 7) == pytest.approx(0.0)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 741,
+   "out": 1301,
+   "reasoning": 978,
+   "out_bytes": 842
+  },
+  "body": {
+   "in": 1103,
+   "out": 441,
+   "reasoning": 107,
+   "out_bytes": 874
+  }
+ },
+ "final": "def specified_element(nums: list[list[int]], n: int) -> list[int]:\n    \"\"\"Extract the n-th element (1-indexed) from each row of the 2-D list nums.\n\n    >>> specified_element([[1, 2, 3], [4, 5, 6]], 2)\n    [2, 5]\n    \"\"\"\n    return [row[n - 1] for row in nums]\n\n\ndef test_specified_element_first() -> None:\n    assert specified_element([[1, 2, 3, 2], [4, 5, 6, 4], [7, 8, 9, 7]], 1) == [1, 4, 7]\n\n\ndef test_specified_element_second() -> None:\n    assert specified_element([[1, 2, 3, 2], [4, 5, 6, 4], [7, 8, 9, 7]], 2) == [2, 5, 8]\n\n\ndef test_specified_element_third() -> None:\n    assert specified_element([[1, 2, 3, 2], [4, 5, 6, 4], [7, 8, 9, 7]], 3) == [3, 6, 9]\n\n\ndef test_specified_element_single_row() -> None:\n    assert specified_element([[10, 20, 30]], 3) == [30]\n\n\ndef test_specified_element_empty() -> None:\n    assert specified_element([], 2) == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 741,
+    "out": 1301,
+    "reasoning": 978
+   },
+   "out_bytes": 842,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1103,
+    "out": 441,
+    "reasoning": 107
+   },
+   "out_bytes": 874,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/154",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def specified_element(nums: list[list[int]], n: int) -> list[int]:\n    \"\"\"Extract the n-th element (1-indexed) from each row of the 2-D list nums.\n\n    >>> specified_element([[1, 2, 3], [4, 5, 6]], 2)\n    [2, 5]\n    \"\"\"\n    return [row[n - 1] for row in nums]\n\n\ndef test_specified_element_first() -> None:\n    assert specified_element([[1, 2, 3, 2], [4, 5, 6, 4], [7, 8, 9, 7]], 1) == [1, 4, 7]\n\n\ndef test_specified_element_second() -> None:\n    assert specified_element([[1, 2, 3, 2], [4, 5, 6, 4], [7, 8, 9, 7]], 2) == [2, 5, 8]\n\n\ndef test_specified_element_third() -> None:\n    assert specified_element([[1, 2, 3, 2], [4, 5, 6, 4], [7, 8, 9, 7]], 3) == [3, 6, 9]\n\n\ndef test_specified_element_single_row() -> None:\n    assert specified_element([[10, 20, 30]], 3) == [30]\n\n\ndef test_specified_element_empty() -> None:\n    assert specified_element([], 2) == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

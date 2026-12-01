@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 737,
+   "out": 1459,
+   "reasoning": 1210,
+   "out_bytes": 885
+  },
+  "body": {
+   "in": 1025,
+   "out": 511,
+   "reasoning": 226,
+   "out_bytes": 1001
+  }
+ },
+ "final": "import math\n\nimport pytest\n\n\ndef sum_of_square(n: int) -> int:\n    \"\"\"Return the sum of squares of the binomial coefficients of row n.\n\n    That is, sum(C(n, k) ** 2 for k in range(n + 1)), which by the\n    Vandermonde identity equals the central binomial coefficient C(2n, n).\n\n    Raises:\n        ValueError: if n is negative.\n    \"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    return sum(math.comb(n, k) ** 2 for k in range(n + 1))\n\n\ndef test_sum_of_square_base_case() -> None:\n    assert sum_of_square(0) == 1\n\n\ndef test_sum_of_square_small_rows() -> None:\n    assert sum_of_square(1) == 2\n    assert sum_of_square(2) == 6\n    assert sum_of_square(3) == 20\n    assert sum_of_square(4) == 70\n\n\ndef test_sum_of_square_matches_central_binomial_coefficient() -> None:\n    for n in range(15):\n        assert sum_of_square(n) == math.comb(2 * n, n)\n\n\ndef test_sum_of_square_rejects_negative() -> None:\n    with pytest.raises(ValueError):\n        sum_of_square(-1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 737,
+    "out": 1459,
+    "reasoning": 1210
+   },
+   "out_bytes": 885,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1025,
+    "out": 511,
+    "reasoning": 226
+   },
+   "out_bytes": 1001,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/905",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\nimport pytest\n\n\ndef sum_of_square(n: int) -> int:\n    \"\"\"Return the sum of squares of the binomial coefficients of row n.\n\n    That is, sum(C(n, k) ** 2 for k in range(n + 1)), which by the\n    Vandermonde identity equals the central binomial coefficient C(2n, n).\n\n    Raises:\n        ValueError: if n is negative.\n    \"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    return sum(math.comb(n, k) ** 2 for k in range(n + 1))\n\n\ndef test_sum_of_square_base_case() -> None:\n    assert sum_of_square(0) == 1\n\n\ndef test_sum_of_square_small_rows() -> None:\n    assert sum_of_square(1) == 2\n    assert sum_of_square(2) == 6\n    assert sum_of_square(3) == 20\n    assert sum_of_square(4) == 70\n\n\ndef test_sum_of_square_matches_central_binomial_coefficient() -> None:\n    for n in range(15):\n        assert sum_of_square(n) == math.comb(2 * n, n)\n\n\ndef test_sum_of_square_rejects_negative() -> None:\n    with pytest.raises(ValueError):\n        sum_of_square(-1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

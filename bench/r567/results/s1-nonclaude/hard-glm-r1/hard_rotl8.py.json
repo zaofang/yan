@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 769,
+   "out": 2266,
+   "reasoning": 1819,
+   "out_bytes": 1307
+  },
+  "body": {
+   "in": 1255,
+   "out": 1319,
+   "reasoning": 848,
+   "out_bytes": 1356
+  }
+ },
+ "final": "def rotl8(x: int, k: int) -> int:\n    \"\"\"Rotate the 8-bit value x left by k bits, wrapping the high bits around.\n\n    x is an int in 0..255 and k is an int in 0..7. The result is the 8-bit\n    value obtained by shifting x's bits left by k, with the k bits that fall\n    off the top re-entering at the bottom. The result stays within 0..255.\n    \"\"\"\n    k %= 8\n    return ((x << k) | (x >> (8 - k))) & 0xFF\n\n\ndef test_rotl8_zero_shift_is_identity() -> None:\n    for x in range(256):\n        assert rotl8(x, 0) == x\n\n\ndef test_rotl8_all_ones_is_invariant() -> None:\n    for k in range(8):\n        assert rotl8(0xFF, k) == 0xFF\n\n\ndef test_rotl8_examples() -> None:\n    assert rotl8(0x00, 3) == 0x00\n    assert rotl8(0x01, 1) == 0x02\n    assert rotl8(0x80, 1) == 0x01\n    assert rotl8(0x81, 1) == 0x03\n    assert rotl8(0xA5, 4) == 0x5A\n    assert rotl8(0xB4, 3) == 0xA5\n\n\ndef test_rotl8_round_trip() -> None:\n    for x in range(256):\n        for k in range(8):\n            assert rotl8(rotl8(x, k), 8 - k) == x\n\n\ndef test_rotl8_matches_bit_string_reference() -> None:\n    for x in range(256):\n        for k in range(8):\n            bits = format(x, \"08b\")\n            expected = int(bits[k:] + bits[:k], 2)\n            got = rotl8(x, k)\n            assert isinstance(got, int)\n            assert 0 <= got <= 255\n            assert got == expected\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 769,
+    "out": 2266,
+    "reasoning": 1819
+   },
+   "out_bytes": 1307,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1255,
+    "out": 1319,
+    "reasoning": 848
+   },
+   "out_bytes": 1356,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rotl8",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "def rotl8(x: int, k: int) -> int:\n    \"\"\"Rotate the 8-bit value x left by k bits, wrapping the high bits around.\n\n    x is an int in 0..255 and k is an int in 0..7. The result is the 8-bit\n    value obtained by shifting x's bits left by k, with the k bits that fall\n    off the top re-entering at the bottom. The result stays within 0..255.\n    \"\"\"\n    k %= 8\n    return ((x << k) | (x >> (8 - k))) & 0xFF\n\n\ndef test_rotl8_zero_shift_is_identity() -> None:\n    for x in range(256):\n        assert rotl8(x, 0) == x\n\n\ndef test_rotl8_all_ones_is_invariant() -> None:\n    for k in range(8):\n        assert rotl8(0xFF, k) == 0xFF\n\n\ndef test_rotl8_examples() -> None:\n    assert rotl8(0x00, 3) == 0x00\n    assert rotl8(0x01, 1) == 0x02\n    assert rotl8(0x80, 1) == 0x01\n    assert rotl8(0x81, 1) == 0x03\n    assert rotl8(0xA5, 4) == 0x5A\n    assert rotl8(0xB4, 3) == 0xA5\n\n\ndef test_rotl8_round_trip() -> None:\n    for x in range(256):\n        for k in range(8):\n            assert rotl8(rotl8(x, k), 8 - k) == x\n\n\ndef test_rotl8_matches_bit_string_reference() -> None:\n    for x in range(256):\n        for k in range(8):\n            bits = format(x, \"08b\")\n            expected = int(bits[k:] + bits[:k], 2)\n            got = rotl8(x, k)\n            assert isinstance(got, int)\n            assert 0 <= got <= 255\n            assert got == expected\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

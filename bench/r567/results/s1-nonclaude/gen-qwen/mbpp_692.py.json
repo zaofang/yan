@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 787,
+   "out": 432,
+   "reasoning": 0,
+   "out_bytes": 1257
+  },
+  "body": {
+   "in": 1267,
+   "out": 500,
+   "reasoning": 0,
+   "out_bytes": 1446
+  }
+ },
+ "final": "def last_two_digits(n: int) -> int:\n    \"\"\"Return the last two digits of n! (i.e. n! mod 100).\n\n    For n >= 10 the result is always 0, since 10! contains the factors\n    2^8 * 5^2 and hence is divisible by 100.  For 0 <= n < 10 the value is\n    computed directly (0! == 1).\n\n    Raises:\n        ValueError: If n is negative.\n    \"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    if n >= 10:\n        return 0\n    result = 1\n    for i in range(2, n + 1):\n        result = (result * i) % 100\n    return result\n\n\ndef test_small_values() -> None:\n    assert last_two_digits(0) == 1\n    assert last_two_digits(1) == 1\n    assert last_two_digits(2) == 2\n    assert last_two_digits(3) == 6\n    assert last_two_digits(4) == 24\n\n\ndef test_mid_values() -> None:\n    assert last_two_digits(5) == 20\n    assert last_two_digits(6) == 20\n    assert last_two_digits(7) == 40\n    assert last_two_digits(8) == 20\n    assert last_two_digits(9) == 80\n\n\ndef test_ten_and_above_are_zero() -> None:\n    for n in (10, 11, 12, 15, 20, 25, 100, 1000, 10**6):\n        assert last_two_digits(n) == 0\n\n\ndef test_matches_math_factorial() -> None:\n    import math\n\n    for n in range(0, 60):\n        assert last_two_digits(n) == math.factorial(n) % 100\n\n\ndef test_negative_raises() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        last_two_digits(-1)\n    with pytest.raises(ValueError):\n        last_two_digits(-100)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 787,
+    "out": 432,
+    "reasoning": 0
+   },
+   "out_bytes": 1257,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1267,
+    "out": 500,
+    "reasoning": 0
+   },
+   "out_bytes": 1446,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/692",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def last_two_digits(n: int) -> int:\n    \"\"\"Return the last two digits of n! (i.e. n! mod 100).\n\n    For n >= 10 the result is always 0, since 10! contains the factors\n    2^8 * 5^2 and hence is divisible by 100.  For 0 <= n < 10 the value is\n    computed directly (0! == 1).\n\n    Raises:\n        ValueError: If n is negative.\n    \"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    if n >= 10:\n        return 0\n    result = 1\n    for i in range(2, n + 1):\n        result = (result * i) % 100\n    return result\n\n\ndef test_small_values() -> None:\n    assert last_two_digits(0) == 1\n    assert last_two_digits(1) == 1\n    assert last_two_digits(2) == 2\n    assert last_two_digits(3) == 6\n    assert last_two_digits(4) == 24\n\n\ndef test_mid_values() -> None:\n    assert last_two_digits(5) == 20\n    assert last_two_digits(6) == 20\n    assert last_two_digits(7) == 40\n    assert last_two_digits(8) == 20\n    assert last_two_digits(9) == 80\n\n\ndef test_ten_and_above_are_zero() -> None:\n    for n in (10, 11, 12, 15, 20, 25, 100, 1000, 10**6):\n        assert last_two_digits(n) == 0\n\n\ndef test_matches_math_factorial() -> None:\n    import math\n\n    for n in range(0, 60):\n        assert last_two_digits(n) == math.factorial(n) % 100\n\n\ndef test_negative_raises() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        last_two_digits(-1)\n    with pytest.raises(ValueError):\n        last_two_digits(-100)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

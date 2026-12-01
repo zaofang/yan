@@ -1,0 +1,218 @@
+{
+ "final": "def wrapped(job: Callable[[], str]) -> str:\n    \"\"\"Run job and return \"start:\" + its result + \":end\".\n\n    The helper declares no capabilities of its own: any effects come from\n    the caller's closure. Nothing is printed or logged here.\n    \"\"\"\n    post out.startswith(\"start:\")\n    post out.endswith(\":end\")\n    post out.char_count() >= 10\n    ex wrapped(lambda: \"x\") == \"start:x:end\"\n    ex wrapped(lambda: \"\") == \"start::end\"\n    result = job()\n    return \"start:\" + result + \":end\"\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1944,
+    "out": 128,
+    "reasoning": 0
+   },
+   "out_bytes": 461
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.wrapped#ex2 (proposed) failed: `wrapped(lambda: \"\") == \"start::end\"` does not hold | repro: yan test --only task.wrapped#ex2\n1 of 2 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.wrapped#ex2"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2148,
+    "out": 143,
+    "reasoning": 0
+   },
+   "out_bytes": 510
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.wrapped#ex2 (proposed) failed: `wrapped(lambda: \"\") == \"start::end\"` does not hold | repro: yan test --only task.wrapped#ex2\n1 of 2 tests passed",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.wrapped#ex2"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2370,
+    "out": 160,
+    "reasoning": 0
+   },
+   "out_bytes": 564
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.wrapped#ex2 (proposed) failed: `wrapped(lambda: \"\") == \"start::end\"` does not hold | repro: yan test --only task.wrapped#ex2\n1 of 2 tests passed",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.wrapped#ex2"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2609,
+    "out": 143,
+    "reasoning": 0
+   },
+   "out_bytes": 510
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 3,
+   "stop": "the frozen ex line `wrapped(lambda: \"\") == \"start::end\"` is wrong \u2014 \"start:\" + \"\" + \":end\" is \"start::end\" (10 chars), not \"start::end\" (11 chars); the frozen post `out.char_count() >= 11` is likewise wrong for an empty job result (minimum is 10). Both frozen lines must change to `== \"start::end\"` and `>= 10`, which the frozen-spec rule forbids.",
+   "tools": [],
+   "usage": {
+    "in": 2831,
+    "out": 108,
+    "reasoning": 0
+   },
+   "out_bytes": 355
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3192,
+    "out": 126,
+    "reasoning": 0
+   },
+   "out_bytes": 448
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3394,
+    "out": 141,
+    "reasoning": 0
+   },
+   "out_bytes": 497
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/rt_closure_logging",
+ "tokens": {
+  "body": {
+   "in": 13352,
+   "out": 695,
+   "reasoning": 0,
+   "out_bytes": 2436
+  },
+  "spec": {
+   "in": 5136,
+   "out": 254,
+   "reasoning": 0,
+   "out_bytes": 909
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def wrapped(job: Callable[[], str]) -> str:\n    \"\"\"Run job and return its result wrapped as \"start:\" + result + \":end\".\n\n    The helper itself uses no capabilities; any effects come from the\n    caller's closure, so nothing is printed or logged here.\n    \"\"\"\n    post out.startswith(\"start:\")\n    post out.endswith(\":end\")\n    post out.char_count() >= 11\n    ex wrapped(lambda: \"x\") == \"start:x:end\"\n    ex wrapped(lambda: \"\") == \"start::end\"\n    result = job()\n    return \"start:\" + result + \":end\"\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 1,
+  "total": 2,
+  "ok": false,
+  "error": "<start:x:end>\npanic(assert): line 9: left is 10, right is 11\n  at wrapped task.yag:9:10\n  at main task.yag:18:20"
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def count_primes_nums(n: int) -> int:\n    \"\"\"Return the number of prime numbers strictly less than n.\"\"\"\n    pre n >= 0\n    post out >= 0\n    ex count_primes_nums(0) == 0\n    ex count_primes_nums(1) == 0\n    ex count_primes_nums(2) == 0\n    ex count_primes_nums(3) == 1\n    ex count_primes_nums(10) == 4\n    if n <= 2:\n        return 0\n    sieve = [True for _ in range(n)]\n    sieve[0] = False\n    sieve[1] = False\n    p = 2\n    while p * p < n:\n        if sieve[p]:\n            multiple = p * p\n            while multiple < n:\n                sieve[multiple] = False\n                multiple += p\n        p += 1\n    count = 0\n    for is_prime in sieve:\n        if is_prime:\n            count += 1\n    return count\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1843,
+    "out": 118,
+    "reasoning": 0
+   },
+   "out_bytes": 322
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2047,
+    "out": 234,
+    "reasoning": 0
+   },
+   "out_bytes": 725
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/256",
+ "tokens": {
+  "body": {
+   "in": 2047,
+   "out": 234,
+   "reasoning": 0,
+   "out_bytes": 725
+  },
+  "spec": {
+   "in": 1843,
+   "out": 118,
+   "reasoning": 0,
+   "out_bytes": 322
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_primes_nums(n: int) -> int:\n    \"\"\"Return the number of prime numbers strictly less than n.\"\"\"\n    pre n >= 0\n    post out >= 0\n    ex count_primes_nums(0) == 0\n    ex count_primes_nums(1) == 0\n    ex count_primes_nums(2) == 0\n    ex count_primes_nums(3) == 1\n    ex count_primes_nums(10) == 4\n    if n <= 2:\n        return 0\n    sieve = [True for _ in range(n)]\n    sieve[0] = False\n    sieve[1] = False\n    p = 2\n    while p * p < n:\n        if sieve[p]:\n            multiple = p * p\n            while multiple < n:\n                sieve[multiple] = False\n                multiple += p\n        p += 1\n    count = 0\n    for is_prime in sieve:\n        if is_prime:\n            count += 1\n    return count\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,105 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 5123,
+   "out": 2204,
+   "reasoning": 0,
+   "out_bytes": 7079
+  },
+  "body": {
+   "in": 8106,
+   "out": 1694,
+   "reasoning": 0,
+   "out_bytes": 5562
+  }
+ },
+ "final": "\"\"\"Square every element of a list in parallel using a thread pool.\"\"\"\n\nfrom collections.abc import Callable, Iterable\nfrom concurrent.futures import ThreadPoolExecutor\nfrom typing import Any\n\nimport pytest\n\n\ndef square(x: int) -> int:\n    \"\"\"Return x squared.\"\"\"\n    return x * x\n\n\ndef squares(xs: list[int]) -> list[int]:\n    \"\"\"Square each element of xs in a thread pool, preserving input order.\n\n    An empty list yields an empty list; xs is not modified.\n    \"\"\"\n    import concurrent.futures as cf\n\n    with cf.ThreadPoolExecutor() as pool:\n        return list(pool.map(square, xs))\n\n\ndef test_square_basic() -> None:\n    assert square(0) == 0\n    assert square(3) == 9\n    assert square(-4) == 16\n\n\ndef test_squares_empty() -> None:\n    assert squares([]) == []\n\n\ndef test_squares_single() -> None:\n    assert squares([7]) == [49]\n\n\ndef test_squares_order_preserved() -> None:\n    xs = [5, -3, 0, 2, -1, 4]\n    assert squares(xs) == [25, 9, 0, 4, 1, 16]\n\n\ndef test_squares_matches_sequential() -> None:\n    xs = list(range(-50, 51))\n    assert squares(xs) == [square(x) for x in xs]\n\n\ndef test_squares_duplicates() -> None:\n    assert squares([2, 2, -2]) == [4, 4, 4]\n\n\ndef test_squares_large_input() -> None:\n    xs = list(range(1000))\n    assert squares(xs) == [x * x for x in xs]\n\n\ndef test_squares_does_not_mutate_input() -> None:\n    xs = [1, 2, 3]\n    squares(xs)\n    assert xs == [1, 2, 3]\n\n\ndef test_squares_big_ints() -> None:\n    n = 10**20\n    assert squares([n, -n]) == [n * n, n * n]\n\n\ndef test_squares_uses_thread_pool(monkeypatch: pytest.MonkeyPatch) -> None:\n    \"\"\"squares must delegate to a ThreadPoolExecutor exactly once.\"\"\"\n    import concurrent.futures as cf\n\n    created: list[ThreadPoolExecutor] = []\n\n    class SpyExecutor(ThreadPoolExecutor):\n        def __init__(self, *args: Any, **kwargs: Any) -> None:\n            created.append(self)\n            super().__init__()\n\n    monkeypatch.setattr(cf, \"ThreadPoolExecutor\", SpyExecutor)\n    assert squares([1, 2, 3]) == [1, 4, 9]\n    assert len(created) == 1\n\n\ndef test_squares_maps_square(monkeypatch: pytest.MonkeyPatch) -> None:\n    \"\"\"The pool's map is called with square and the input values.\"\"\"\n    import concurrent.futures as cf\n\n    seen: list[tuple[Callable[[int], int], list[int]]] = []\n    real_map = ThreadPoolExecutor.map\n\n    def spy_map(\n        self: ThreadPoolExecutor,\n        fn: Callable[[int], int],\n        *iterables: Iterable[int],\n        **kwargs: Any,\n    ) -> Any:\n        values = list(iterables[0])\n        seen.append((fn, values))\n        return real_map(self, fn, values, **kwargs)\n\n    monkeypatch.setattr(cf.ThreadPoolExecutor, \"map\", spy_map)\n    assert squares([4, 5]) == [16, 25]\n    assert len(seen) == 1\n    assert seen[0][0] is square\n    assert seen[0][1] == [4, 5]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 800,
+    "out": 584,
+    "reasoning": 0
+   },
+   "out_bytes": 1810,
+   "ok": false,
+   "report": "test_task.py:71: error: Unused \"type: ignore\" comment  [unused-ignore]\ntest_task.py:71: error: No overload variant matches argument types \"ThreadPoolExecutor\", \"tuple[object, ...]\", \"dict[str, object]\"  [call-overload]\ntest_task.py:71: note: Error code \"call-overload\" not covered by \"type: ignore[arg-type]\" comment\ntest_task.py:71: note: Possible overload variants:\ntest_task.py:71: note:     def __init__(self: ThreadPoolExecutor, max_workers: int | None = ..., thread_name_prefix: str = ..., initializer: Callable[[], object] | None = ..., initargs: tuple[()] = ...) -> None\ntest_task.py:71: note:     def [_Ts] __init__(self: ThreadPoolExecutor, max_workers: int | None = ..., thread_name_prefix: str = ..., *, initializer: def (*args: *_Ts) -> object, initargs: tuple[*_Ts]) -> None\ntest_task.py:71: note:     def [_Ts] __init__(self: ThreadPoolExecutor, max_workers: int | None, thread_name_prefix: str, initializer: def (*args: *_Ts) -> object, initargs: tuple[*_Ts]) -> None\nFound 2 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1710,
+    "out": 797,
+    "reasoning": 0
+   },
+   "out_bytes": 2590,
+   "ok": false,
+   "report": "test_task.py:92: error: Redundant cast to \"object\"  [redundant-cast]\ntest_task.py:92: note: Error code \"redundant-cast\" not covered by \"type: ignore[arg-type]\" comment\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 2,
+   "usage": {
+    "in": 2613,
+    "out": 823,
+    "reasoning": 0
+   },
+   "out_bytes": 2679,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 3484,
+    "out": 842,
+    "reasoning": 0
+   },
+   "out_bytes": 2761,
+   "ok": false,
+   "report": "\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f5688bdbe10>\n\n    def test_squares_uses_thread_pool(monkeypatch: pytest.MonkeyPatch) -> None:\n        \"\"\"squares must delegate to a ThreadPoolExecutor exactly once.\"\"\"\n        import concurrent.futures as cf\n    \n        created: list[ThreadPoolExecutor] = []\n    \n        class SpyExecutor(ThreadPoolExecutor):\n            def __init__(self, *args: Any, **kwargs: Any) -> None:\n                created.append(self)\n                super().__init__()\n    \n        monkeypatch.setattr(cf, \"ThreadPoolExecutor\", SpyExecutor)\n        assert squares([1, 2, 3]) == [1, 4, 9]\n>       assert len(created) == 1\nE       assert 0 == 1\nE        +  where 0 = len([])\n\ntest_task.py:81: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_squares_uses_thread_pool - assert 0 == 1\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 9 passed in 0.04s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 4622,
+    "out": 852,
+    "reasoning": 0
+   },
+   "out_bytes": 2801,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/par_squares",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "\"\"\"Square every element of a list in parallel using a thread pool.\"\"\"\n\nfrom collections.abc import Callable, Iterable\nfrom concurrent.futures import ThreadPoolExecutor\nfrom typing import Any\n\nimport pytest\n\n\ndef square(x: int) -> int:\n    \"\"\"Return x squared.\"\"\"\n    return x * x\n\n\ndef squares(xs: list[int]) -> list[int]:\n    \"\"\"Square each element of xs in a thread pool, preserving input order.\n\n    An empty list yields an empty list; xs is not modified.\n    \"\"\"\n    with ThreadPoolExecutor() as pool:\n        return list(pool.map(square, xs))\n\n\ndef test_square_basic() -> None:\n    assert square(0) == 0\n    assert square(3) == 9\n    assert square(-4) == 16\n\n\ndef test_squares_empty() -> None:\n    assert squares([]) == []\n\n\ndef test_squares_single() -> None:\n    assert squares([7]) == [49]\n\n\ndef test_squares_order_preserved() -> None:\n    xs = [5, -3, 0, 2, -1, 4]\n    assert squares(xs) == [25, 9, 0, 4, 1, 16]\n\n\ndef test_squares_matches_sequential() -> None:\n    xs = list(range(-50, 51))\n    assert squares(xs) == [square(x) for x in xs]\n\n\ndef test_squares_duplicates() -> None:\n    assert squares([2, 2, -2]) == [4, 4, 4]\n\n\ndef test_squares_large_input() -> None:\n    xs = list(range(1000))\n    assert squares(xs) == [x * x for x in xs]\n\n\ndef test_squares_does_not_mutate_input() -> None:\n    xs = [1, 2, 3]\n    squares(xs)\n    assert xs == [1, 2, 3]\n\n\ndef test_squares_big_ints() -> None:\n    n = 10**20\n    assert squares([n, -n]) == [n * n, n * n]\n\n\ndef test_squares_uses_thread_pool(monkeypatch: pytest.MonkeyPatch) -> None:\n    \"\"\"squares must delegate to a ThreadPoolExecutor exactly once.\"\"\"\n    import concurrent.futures as cf\n\n    created: list[ThreadPoolExecutor] = []\n\n    class SpyExecutor(ThreadPoolExecutor):\n        def __init__(self, *args: Any, **kwargs: Any) -> None:\n            created.append(self)\n            super().__init__()\n\n    monkeypatch.setattr(cf, \"ThreadPoolExecutor\", SpyExecutor)\n    assert squares([1, 2, 3]) == [1, 4, 9]\n    assert len(created) == 1\n\n\ndef test_squares_maps_square(monkeypatch: pytest.MonkeyPatch) -> None:\n    \"\"\"The pool's map is called with square and the input values.\"\"\"\n    import concurrent.futures as cf\n\n    seen: list[tuple[Callable[[int], int], list[int]]] = []\n    real_map = ThreadPoolExecutor.map\n\n    def spy_map(\n        self: ThreadPoolExecutor,\n        fn: Callable[[int], int],\n        *iterables: Iterable[int],\n        **kwargs: Any,\n    ) -> Any:\n        values = list(iterables[0])\n        seen.append((fn, values))\n        return real_map(self, fn, values, **kwargs)\n\n    monkeypatch.setattr(cf.ThreadPoolExecutor, \"map\", spy_map)\n    assert squares([4, 5]) == [16, 25]\n    assert len(seen) == 1\n    assert seen[0][0] is square\n    assert seen[0][1] == [4, 5]\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": ".........F...                                                            [100%]\n=================================== FAILURES ===================================\nE   assert 0 == 1\n     +  where 0 = len([])\n/tmp/tmp2aouc2bt/test_hidden.py:81: assert 0 == 1\n=========================== short test summar"
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

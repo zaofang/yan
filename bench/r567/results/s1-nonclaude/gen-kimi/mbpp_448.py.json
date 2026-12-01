@@ -1,0 +1,104 @@
+{
+ "status": "body_failed",
+ "rounds_to_green": null,
+ "tokens": {
+  "spec": {
+   "in": 753,
+   "out": 189,
+   "reasoning": 0,
+   "out_bytes": 499
+  },
+  "body": {
+   "in": 6735,
+   "out": 1006,
+   "reasoning": 0,
+   "out_bytes": 2595
+  }
+ },
+ "final": "def cal_sum(n: int) -> int:\n    \"\"\"Return the sum of the first n Perrin numbers.\"\"\"\n    if n <= 0:\n        return 0\n    a, b, c = 3, 0, 2\n    total = 0\n    for _ in range(n):\n        total += a\n        a, b, c = b, c, a + b\n    return total\n\n\ndef test_cal_sum() -> None:\n    assert cal_sum(0) == 0\n    assert cal_sum(1) == 3\n    assert cal_sum(2) == 3\n    assert cal_sum(3) == 5\n    assert cal_sum(4) == 8\n    assert cal_sum(5) == 10\n    assert cal_sum(6) == 15\n    assert cal_sum(7) == 22\n    assert cal_sum(8) == 32\n    assert cal_sum(9) == 49\n    assert cal_sum(10) == 71\n    assert cal_sum(11) == 110\n    assert cal_sum(12) == 161\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 753,
+    "out": 189,
+    "reasoning": 0
+   },
+   "out_bytes": 499,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1000,
+    "out": 253,
+    "reasoning": 0
+   },
+   "out_bytes": 651,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n_________________________________ test_cal_sum _________________________________\n\n    def test_cal_sum() -> None:\n        assert cal_sum(0) == 0\n        assert cal_sum(1) == 3\n        assert cal_sum(2) == 3\n        assert cal_sum(3) == 5\n>       assert cal_sum(4) == 7\nE       assert 8 == 7\nE        +  where 8 = cal_sum(4)\n\ntest_task.py:18: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_cal_sum - assert 8 == 7\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.03s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1455,
+    "out": 251,
+    "reasoning": 0
+   },
+   "out_bytes": 648,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n_________________________________ test_cal_sum _________________________________\n\n    def test_cal_sum() -> None:\n        assert cal_sum(0) == 0\n        assert cal_sum(1) == 3\n        assert cal_sum(2) == 3\n        assert cal_sum(3) == 5\n>       assert cal_sum(4) == 7\nE       assert 8 == 7\nE        +  where 8 = cal_sum(4)\n\ntest_task.py:18: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_cal_sum - assert 8 == 7\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.01s"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 1908,
+    "out": 251,
+    "reasoning": 0
+   },
+   "out_bytes": 648,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n_________________________________ test_cal_sum _________________________________\n\n    def test_cal_sum() -> None:\n        assert cal_sum(0) == 0\n        assert cal_sum(1) == 3\n        assert cal_sum(2) == 3\n        assert cal_sum(3) == 5\n        assert cal_sum(4) == 8\n>       assert cal_sum(5) == 13\nE       assert 10 == 13\nE        +  where 10 = cal_sum(5)\n\ntest_task.py:19: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_cal_sum - assert 10 == 13\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.05s"
+  },
+  {
+   "phase": "body",
+   "round": 3,
+   "usage": {
+    "in": 2372,
+    "out": 251,
+    "reasoning": 0
+   },
+   "out_bytes": 648,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n_________________________________ test_cal_sum _________________________________\n\n    def test_cal_sum() -> None:\n        assert cal_sum(0) == 0\n        assert cal_sum(1) == 3\n        assert cal_sum(2) == 3\n        assert cal_sum(3) == 5\n        assert cal_sum(4) == 8\n        assert cal_sum(5) == 10\n        assert cal_sum(6) == 15\n>       assert cal_sum(7) == 22\nE       assert 20 == 22\nE        +  where 20 = cal_sum(7)\n\ntest_task.py:21: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_cal_sum - assert 20 == 22\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.04s"
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/448",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def cal_sum(n: int) -> int:\n    \"\"\"Return the sum of the first n Perrin numbers.\"\"\"\n    if n <= 0:\n        return 0\n    a, b, c = 3, 0, 2\n    total = a\n    for _ in range(1, n):\n        total += b\n        a, b, c = b, c, a + b\n    return total\n\n\ndef test_cal_sum() -> None:\n    assert cal_sum(0) == 0\n    assert cal_sum(1) == 3\n    assert cal_sum(2) == 3\n    assert cal_sum(3) == 5\n    assert cal_sum(4) == 7\n    assert cal_sum(5) == 12\n    assert cal_sum(6) == 17\n    assert cal_sum(7) == 29\n    assert cal_sum(8) == 39\n    assert cal_sum(9) == 68\n    assert cal_sum(10) == 90\n    assert cal_sum(11) == 158\n    assert cal_sum(12) == 209\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

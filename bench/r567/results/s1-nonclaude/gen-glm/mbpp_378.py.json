@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 738,
+   "out": 1298,
+   "reasoning": 915,
+   "out_bytes": 1222
+  },
+  "body": {
+   "in": 1160,
+   "out": 525,
+   "reasoning": 121,
+   "out_bytes": 1298
+  }
+ },
+ "final": "def move_first(test_list: list[int]) -> list[int]:\n    \"\"\"Return a new list with the last element shifted to the first position.\n\n    All other elements move one position to the right, preserving their\n    relative order. For a single-element list the result equals the input,\n    and for an empty list an empty list is returned. The input list is\n    not modified.\n    \"\"\"\n    if not test_list:\n        return []\n    return [test_list[-1], *test_list[:-1]]\n\n\ndef test_move_first_typical() -> None:\n    assert move_first([1, 2, 3, 4, 5]) == [5, 1, 2, 3, 4]\n\n\ndef test_move_first_two_elements() -> None:\n    assert move_first([1, 2]) == [2, 1]\n\n\ndef test_move_first_single_element() -> None:\n    assert move_first([7]) == [7]\n\n\ndef test_move_first_empty() -> None:\n    assert move_first([]) == []\n\n\ndef test_move_first_duplicates() -> None:\n    assert move_first([2, 2, 2]) == [2, 2, 2]\n\n\ndef test_move_first_negatives() -> None:\n    assert move_first([-1, 0, -5]) == [-5, -1, 0]\n\n\ndef test_move_first_preserves_tail_order() -> None:\n    assert move_first([3, 1, 4, 1, 5, 9]) == [9, 3, 1, 4, 1, 5]\n\n\ndef test_move_first_does_not_mutate_input() -> None:\n    xs = [1, 2, 3]\n    result = move_first(xs)\n    assert xs == [1, 2, 3]\n    assert result == [3, 1, 2]\n    assert result is not xs\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 738,
+    "out": 1298,
+    "reasoning": 915
+   },
+   "out_bytes": 1222,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1160,
+    "out": 525,
+    "reasoning": 121
+   },
+   "out_bytes": 1298,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/378",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def move_first(test_list: list[int]) -> list[int]:\n    \"\"\"Return a new list with the last element shifted to the first position.\n\n    All other elements move one position to the right, preserving their\n    relative order. For a single-element list the result equals the input,\n    and for an empty list an empty list is returned. The input list is\n    not modified.\n    \"\"\"\n    if not test_list:\n        return []\n    return [test_list[-1], *test_list[:-1]]\n\n\ndef test_move_first_typical() -> None:\n    assert move_first([1, 2, 3, 4, 5]) == [5, 1, 2, 3, 4]\n\n\ndef test_move_first_two_elements() -> None:\n    assert move_first([1, 2]) == [2, 1]\n\n\ndef test_move_first_single_element() -> None:\n    assert move_first([7]) == [7]\n\n\ndef test_move_first_empty() -> None:\n    assert move_first([]) == []\n\n\ndef test_move_first_duplicates() -> None:\n    assert move_first([2, 2, 2]) == [2, 2, 2]\n\n\ndef test_move_first_negatives() -> None:\n    assert move_first([-1, 0, -5]) == [-5, -1, 0]\n\n\ndef test_move_first_preserves_tail_order() -> None:\n    assert move_first([3, 1, 4, 1, 5, 9]) == [9, 3, 1, 4, 1, 5]\n\n\ndef test_move_first_does_not_mutate_input() -> None:\n    xs = [1, 2, 3]\n    result = move_first(xs)\n    assert xs == [1, 2, 3]\n    assert result == [3, 1, 2]\n    assert result is not xs\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

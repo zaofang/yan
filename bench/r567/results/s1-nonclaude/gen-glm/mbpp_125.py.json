@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 754,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  },
+  "body": {
+   "in": 1624,
+   "out": 30305,
+   "reasoning": 29834,
+   "out_bytes": 1520
+  }
+ },
+ "final": "def find_length(string: str, n: int) -> int:\n    \"\"\"Maximum difference between the number of 0s and the number of 1s\n    over all substrings of the first ``n`` characters of ``string``.\n\n    Each '0' is worth +1 and each '1' is worth -1, so the task reduces to\n    finding the maximum subarray sum, which is solved with Kadane's\n    algorithm.  The result is 0 when no non-empty substring has more 0s\n    than 1s (for example for a string consisting only of 1s).\n    \"\"\"\n    max_sum = 0\n    current_sum = 0\n    for ch in string[:n]:\n        current_sum += 1 if ch == \"0\" else -1\n        if current_sum < 0:\n            current_sum = 0\n        if current_sum > max_sum:\n            max_sum = current_sum\n    return max_sum\n\n\ndef test_find_length_example() -> None:\n    # Best substring: \"00001000\" (indices 2..9) with seven 0s and one 1.\n    assert find_length(\"11000010001\", 11) == 6\n\n\ndef test_find_length_single_characters() -> None:\n    assert find_length(\"0\", 1) == 1\n    assert find_length(\"1\", 1) == 0\n\n\ndef test_find_length_uniform_strings() -> None:\n    assert find_length(\"0000\", 4) == 4\n    assert find_length(\"1111\", 4) == 0\n\n\ndef test_find_length_mixed_strings() -> None:\n    assert find_length(\"10101\", 5) == 1\n    assert find_length(\"0010111\", 7) == 2\n    assert find_length(\"0110\", 4) == 1\n    assert find_length(\"1100110001\", 10) == 3\n\n\ndef test_find_length_respects_n() -> None:\n    assert find_length(\"0110\", 2) == 1\n    assert find_length(\"00\", 0) == 0\n    assert find_length(\"\", 0) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 754,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 795,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": false,
+   "report": "no tests ran in 0.00s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 829,
+    "out": 14305,
+    "reasoning": 13834
+   },
+   "out_bytes": 1520,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/125",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

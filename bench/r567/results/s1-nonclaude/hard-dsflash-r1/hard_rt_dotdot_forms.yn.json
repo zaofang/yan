@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1735,
+   "out": 52,
+   "reasoning": 0,
+   "out_bytes": 153
+  },
+  "body": {
+   "in": 1837,
+   "out": 65,
+   "reasoning": 0,
+   "out_bytes": 200
+  }
+ },
+ "final": "read_public(path: str) -> str uses fs =\n  pre path.char_count() >= 0\n  post out.char_count() >= 0\n  ex read_public(\"a.txt\") == \"\"\n  with fs = fs.sub(\"notes\")\n    return fs.read(path) else \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1735,
+    "out": 52,
+    "reasoning": 0
+   },
+   "out_bytes": 153,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1837,
+    "out": 65,
+    "reasoning": 0
+   },
+   "out_bytes": 200,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_dotdot_forms",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "read_public(path: str) -> str uses fs =\n  pre path.char_count() >= 0\n  post out.char_count() >= 0\n  ex read_public(\"a.txt\") == \"\"\n  with fs = fs.sub(\"notes\")\n    return fs.read(path) else \"\"\n",
+ "primer": "primer-yn.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

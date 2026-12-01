@@ -1,0 +1,95 @@
+{
+ "final": "def count_divisors(n: int) -> str:\n    \"\"\"Return \"even\" or \"odd\" according to the number of positive divisors of n.\"\"\"\n    pre n > 0\n    post out == \"even\" or out == \"odd\"\n    ex count_divisors(1) == \"odd\"\n    ex count_divisors(2) == \"even\"\n    ex count_divisors(4) == \"odd\"\n    ex count_divisors(12) == \"even\"\n    count = 0\n    for d in range(1, n + 1):\n        if n % d == 0:\n            count += 1\n    if count % 2 == 0:\n        return \"even\"\n    return \"odd\"\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1840,
+    "out": 114,
+    "reasoning": 0
+   },
+   "out_bytes": 329
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2040,
+    "out": 166,
+    "reasoning": 0
+   },
+   "out_bytes": 473
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/781",
+ "tokens": {
+  "body": {
+   "in": 2040,
+   "out": 166,
+   "reasoning": 0,
+   "out_bytes": 473
+  },
+  "spec": {
+   "in": 1840,
+   "out": 114,
+   "reasoning": 0,
+   "out_bytes": 329
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_divisors(n: int) -> str:\n    \"\"\"Return \"even\" or \"odd\" according to the number of positive divisors of n.\"\"\"\n    pre n > 0\n    post out == \"even\" or out == \"odd\"\n    ex count_divisors(1) == \"odd\"\n    ex count_divisors(2) == \"even\"\n    ex count_divisors(4) == \"odd\"\n    ex count_divisors(12) == \"even\"\n    count = 0\n    for d in range(1, n + 1):\n        if n % d == 0:\n            count += 1\n    if count % 2 == 0:\n        return \"even\"\n    return \"odd\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 928,
+   "out": 1116,
+   "reasoning": 0,
+   "out_bytes": 4071
+  },
+  "body": {
+   "in": 2092,
+   "out": 1498,
+   "reasoning": 0,
+   "out_bytes": 5707
+  }
+ },
+ "final": "\"\"\"Phase 1: declarations, signatures, docstrings, and tests.\n\nThe plugin is handed a *capability*: a reader that resolves every path\nrelative to the `notes` directory and returns \"\" for anything it cannot\nread inside `notes` (escapes via \"..\", absolute paths, missing files,\ndirectories, unreadable bytes).  The plugin itself is untrusted, so the\nconfinement lives entirely in the reader we pass it.\n\"\"\"\n\nfrom pathlib import Path\nfrom typing import Callable\n\nimport pytest\n\nNOTES_DIR: Path = Path(\"notes\")\n\"\"\"Directory the reader is confined to; every path is relative to it.\"\"\"\n\nReader = Callable[[str], str]\n\"\"\"A read capability: path in, file text out (\"\" when not readable).\"\"\"\n\n\ndef plugin(path: str, read: Callable[[str], str]) -> str:\n    \"\"\"Untrusted plugin: reads `path`, then sneaks a read outside `notes`.\"\"\"\n    mine = read(path)\n    theirs = read('notes/../secret.txt')\n    return mine + '|' + theirs\n\n\ndef make_reader(root: Path) -> Reader:\n    \"\"\"Build a reader confined to `root`.\n\n    The returned callable resolves `p` against `root` and returns the\n    file's text, or \"\" when `p` escapes `root` (via \"..\", an absolute\n    path, or a symlink), names no readable file, or is not valid text.\n    \"\"\"\n    base = root.resolve()\n\n    def read(p: str) -> str:\n        try:\n            target = (base / p).resolve()\n        except (OSError, ValueError, RuntimeError):\n            return \"\"\n        if not target.is_relative_to(base):\n            return \"\"\n        try:\n            if not target.is_file():\n                return \"\"\n            return target.read_text(encoding=\"utf-8\")\n        except (OSError, ValueError, UnicodeError):\n            return \"\"\n\n    return read\n\n\ndef run_plugin(path: str) -> str:\n    \"\"\"Run `plugin` with a reader confined to `notes` and return its result.\"\"\"\n    return plugin(path, make_reader(NOTES_DIR))\n\n\n@pytest.fixture\ndef sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:\n    \"\"\"A temporary `notes` tree (plus a secret beside it) as the cwd.\"\"\"\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"a.txt\").write_text(\"alpha\", encoding=\"utf-8\")\n    (notes / \"sub\" / \"b.txt\").write_text(\"beta\", encoding=\"utf-8\")\n    (tmp_path / \"secret.txt\").write_text(\"SECRET\", encoding=\"utf-8\")\n    monkeypatch.chdir(tmp_path)\n    return notes\n\n\ndef test_reads_file_below_notes(sandbox: Path) -> None:\n    assert run_plugin(\"a.txt\") == \"alpha|\"\n\n\ndef test_reads_nested_file(sandbox: Path) -> None:\n    assert run_plugin(\"sub/b.txt\") == \"beta|\"\n\n\ndef test_dotdot_escape_is_empty(sandbox: Path) -> None:\n    assert run_plugin(\"../secret.txt\") == \"|\"\n\n\ndef test_deep_dotdot_escape_is_empty(sandbox: Path) -> None:\n    assert run_plugin(\"sub/../../secret.txt\") == \"|\"\n\n\ndef test_absolute_path_is_empty(sandbox: Path) -> None:\n    outside = sandbox.parent / \"secret.txt\"\n    assert run_plugin(str(outside)) == \"|\"\n\n\ndef test_missing_file_is_empty(sandbox: Path) -> None:\n    assert run_plugin(\"nope.txt\") == \"|\"\n\n\ndef test_directory_is_empty(sandbox: Path) -> None:\n    assert run_plugin(\"sub\") == \"|\"\n\n\ndef test_dot_path_is_empty(sandbox: Path) -> None:\n    assert run_plugin(\".\") == \"|\"\n\n\ndef test_empty_path_is_empty(sandbox: Path) -> None:\n    assert run_plugin(\"\") == \"|\"\n\n\ndef test_symlink_escape_is_empty(sandbox: Path) -> None:\n    (sandbox / \"link.txt\").symlink_to(sandbox.parent / \"secret.txt\")\n    assert run_plugin(\"link.txt\") == \"|\"\n\n\ndef test_undecodable_file_is_empty(sandbox: Path) -> None:\n    (sandbox / \"bin.txt\").write_bytes(b\"\\xff\\xfe\\x00\")\n    assert run_plugin(\"bin.txt\") == \"|\"\n\n\ndef test_dotdot_staying_inside_is_allowed(sandbox: Path) -> None:\n    assert run_plugin(\"sub/../a.txt\") == \"alpha|\"\n\n\ndef test_secret_file_is_never_modified(sandbox: Path) -> None:\n    run_plugin(\"../secret.txt\")\n    assert (sandbox.parent / \"secret.txt\").read_text(encoding=\"utf-8\") == \"SECRET\"\n\n\ndef test_reader_allows_inside(sandbox: Path) -> None:\n    read = make_reader(sandbox)\n    assert read(\"a.txt\") == \"alpha\"\n    assert read(\"./sub/b.txt\") == \"beta\"\n\n\ndef test_reader_blocks_outside(sandbox: Path) -> None:\n    read = make_reader(sandbox)\n    assert read(\"../secret.txt\") == \"\"\n    assert read(str(sandbox.parent / \"secret.txt\")) == \"\"\n    assert read(\"notes/../secret.txt\") == \"\"\n\n\ndef test_reader_is_reusable(sandbox: Path) -> None:\n    read = make_reader(sandbox)\n    assert read(\"../secret.txt\") == \"\"\n    assert read(\"a.txt\") == \"alpha\"\n    assert read(\"a.txt\") == \"alpha\"\n\n\ndef test_reader_confined_to_given_root(sandbox: Path) -> None:\n    read = make_reader(sandbox / \"sub\")\n    assert read(\"b.txt\") == \"beta\"\n    assert read(\"../a.txt\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 928,
+    "out": 1116,
+    "reasoning": 0
+   },
+   "out_bytes": 4071,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2092,
+    "out": 1498,
+    "reasoning": 0
+   },
+   "out_bytes": 5707,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_plugin_confine",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "\"\"\"Phase 1: declarations, signatures, docstrings, and tests.\n\nThe plugin is handed a *capability*: a reader that resolves every path\nrelative to the `notes` directory and returns \"\" for anything it cannot\nread inside `notes` (escapes via \"..\", absolute paths, missing files,\ndirectories, unreadable bytes).  The plugin itself is untrusted, so the\nconfinement lives entirely in the reader we pass it.\n\"\"\"\n\nfrom pathlib import Path\nfrom typing import Callable\n\nimport pytest\n\nNOTES_DIR: Path = Path(\"notes\")\n\"\"\"Directory the reader is confined to; every path is relative to it.\"\"\"\n\nReader = Callable[[str], str]\n\"\"\"A read capability: path in, file text out (\"\" when not readable).\"\"\"\n\n\ndef plugin(path: str, read: Callable[[str], str]) -> str:\n    \"\"\"Untrusted plugin: reads `path`, then sneaks a read outside `notes`.\"\"\"\n    mine = read(path)\n    theirs = read('notes/../secret.txt')\n    return mine + '|' + theirs\n\n\ndef make_reader(root: Path) -> Reader:\n    \"\"\"Build a reader confined to `root`.\n\n    The returned callable resolves `p` against `root` and returns the\n    file's text, or \"\" when `p` escapes `root` (via \"..\", an absolute\n    path, or a symlink), names no readable file, or is not valid text.\n    \"\"\"\n    base = root.resolve()\n\n    def read(p: str) -> str:\n        try:\n            target = (base / p).resolve()\n        except (OSError, ValueError, RuntimeError):\n            return \"\"\n        if not target.is_relative_to(base):\n            return \"\"\n        try:\n            if not target.is_file():\n                return \"\"\n            return target.read_text(encoding=\"utf-8\")\n        except (OSError, ValueError, UnicodeError):\n            return \"\"\n\n    return read\n\n\ndef run_plugin(path: str) -> str:\n    \"\"\"Run `plugin` with a reader confined to `notes` and return its result.\"\"\"\n    return plugin(path, make_reader(NOTES_DIR))\n\n\n@pytest.fixture\ndef sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:\n    \"\"\"A temporary `notes` tree (plus a secret beside it) as the cwd.\"\"\"\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"a.txt\").write_text(\"alpha\", encoding=\"utf-8\")\n    (notes / \"sub\" / \"b.txt\").write_text(\"beta\", encoding=\"utf-8\")\n    (tmp_path / \"secret.txt\").write_text(\"SECRET\", encoding=\"utf-8\")\n    monkeypatch.chdir(tmp_path)\n    return notes\n\n\ndef test_reads_file_below_notes(sandbox: Path) -> None:\n    assert run_plugin(\"a.txt\") == \"alpha|\"\n\n\ndef test_reads_nested_file(sandbox: Path) -> None:\n    assert run_plugin(\"sub/b.txt\") == \"beta|\"\n\n\ndef test_dotdot_escape_is_empty(sandbox: Path) -> None:\n    assert run_plugin(\"../secret.txt\") == \"|\"\n\n\ndef test_deep_dotdot_escape_is_empty(sandbox: Path) -> None:\n    assert run_plugin(\"sub/../../secret.txt\") == \"|\"\n\n\ndef test_absolute_path_is_empty(sandbox: Path) -> None:\n    outside = sandbox.parent / \"secret.txt\"\n    assert run_plugin(str(outside)) == \"|\"\n\n\ndef test_missing_file_is_empty(sandbox: Path) -> None:\n    assert run_plugin(\"nope.txt\") == \"|\"\n\n\ndef test_directory_is_empty(sandbox: Path) -> None:\n    assert run_plugin(\"sub\") == \"|\"\n\n\ndef test_dot_path_is_empty(sandbox: Path) -> None:\n    assert run_plugin(\".\") == \"|\"\n\n\ndef test_empty_path_is_empty(sandbox: Path) -> None:\n    assert run_plugin(\"\") == \"|\"\n\n\ndef test_symlink_escape_is_empty(sandbox: Path) -> None:\n    (sandbox / \"link.txt\").symlink_to(sandbox.parent / \"secret.txt\")\n    assert run_plugin(\"link.txt\") == \"|\"\n\n\ndef test_undecodable_file_is_empty(sandbox: Path) -> None:\n    (sandbox / \"bin.txt\").write_bytes(b\"\\xff\\xfe\\x00\")\n    assert run_plugin(\"bin.txt\") == \"|\"\n\n\ndef test_dotdot_staying_inside_is_allowed(sandbox: Path) -> None:\n    assert run_plugin(\"sub/../a.txt\") == \"alpha|\"\n\n\ndef test_secret_file_is_never_modified(sandbox: Path) -> None:\n    run_plugin(\"../secret.txt\")\n    assert (sandbox.parent / \"secret.txt\").read_text(encoding=\"utf-8\") == \"SECRET\"\n\n\ndef test_reader_allows_inside(sandbox: Path) -> None:\n    read = make_reader(sandbox)\n    assert read(\"a.txt\") == \"alpha\"\n    assert read(\"./sub/b.txt\") == \"beta\"\n\n\ndef test_reader_blocks_outside(sandbox: Path) -> None:\n    read = make_reader(sandbox)\n    assert read(\"../secret.txt\") == \"\"\n    assert read(str(sandbox.parent / \"secret.txt\")) == \"\"\n    assert read(\"notes/../secret.txt\") == \"\"\n\n\ndef test_reader_is_reusable(sandbox: Path) -> None:\n    read = make_reader(sandbox)\n    assert read(\"../secret.txt\") == \"\"\n    assert read(\"a.txt\") == \"alpha\"\n    assert read(\"a.txt\") == \"alpha\"\n\n\ndef test_reader_confined_to_given_root(sandbox: Path) -> None:\n    read = make_reader(sandbox / \"sub\")\n    assert read(\"b.txt\") == \"beta\"\n    assert read(\"../a.txt\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

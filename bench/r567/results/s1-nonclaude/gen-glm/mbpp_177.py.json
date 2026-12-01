@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 744,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  },
+  "body": {
+   "in": 1604,
+   "out": 23428,
+   "reasoning": 22878,
+   "out_bytes": 1773
+  }
+ },
+ "final": "from math import gcd\n\nimport pytest\n\n\ndef answer(l: int, r: int) -> tuple[int, int]:\n    \"\"\"Find two distinct numbers a, b with l <= a < b <= r whose least\n    common multiple also lies within [l, r].\n\n    A valid pair exists exactly when 2 * l <= r: then (l, 2 * l) works,\n    since lcm(l, 2 * l) == 2 * l.  When 2 * l > r, every pair of distinct\n    numbers in the range has an lcm strictly greater than r, so (-1, -1)\n    is returned to report that no such pair exists.\n\n    Raises ValueError unless 1 <= l <= r.\n    \"\"\"\n    if l < 1 or r < l:\n        raise ValueError(\"require 1 <= l <= r\")\n    if 2 * l <= r:\n        return (l, 2 * l)\n    return (-1, -1)\n\n\ndef _lcm(a: int, b: int) -> int:\n    \"\"\"Least common multiple of two positive integers.\"\"\"\n    return a * b // gcd(a, b)\n\n\ndef test_answer_returns_pair_when_room_for_double() -> None:\n    assert answer(1, 10) == (1, 2)\n    assert answer(1, 2) == (1, 2)\n    assert answer(2, 4) == (2, 4)\n    assert answer(5, 10) == (5, 10)\n\n\ndef test_answer_reports_no_pair_otherwise() -> None:\n    assert answer(1, 1) == (-1, -1)\n    assert answer(3, 5) == (-1, -1)\n    assert answer(7, 13) == (-1, -1)\n\n\ndef test_answer_matches_exhaustive_search() -> None:\n    for l in range(1, 8):\n        for r in range(l, 16):\n            a, b = answer(l, r)\n            valid = [\n                (x, y)\n                for x in range(l, r + 1)\n                for y in range(x + 1, r + 1)\n                if l <= _lcm(x, y) <= r\n            ]\n            if valid:\n                assert (a, b) in valid\n            else:\n                assert (a, b) == (-1, -1)\n\n\ndef test_answer_rejects_bad_range() -> None:\n    with pytest.raises(ValueError):\n        answer(0, 5)\n    with pytest.raises(ValueError):\n        answer(4, 3)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 744,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 785,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": false,
+   "report": "no tests ran in 0.00s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 819,
+    "out": 7428,
+    "reasoning": 6878
+   },
+   "out_bytes": 1773,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/177",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,81 @@
+{
+ "status": "spec_failed",
+ "rounds_to_green": null,
+ "tokens": {
+  "spec": {
+   "in": 5779,
+   "out": 613,
+   "reasoning": 0,
+   "out_bytes": 1526
+  },
+  "body": {
+   "in": 0,
+   "out": 0,
+   "reasoning": 0,
+   "out_bytes": 0
+  }
+ },
+ "final": null,
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1646,
+    "out": 182,
+    "reasoning": 0
+   },
+   "out_bytes": 446,
+   "ok": false,
+   "report": "E201 task.yn:18:43 test_all_even_lowest_index_wins: `> err` expected `List[int]`, found `Bad`\nE201 task.yn:19:15 test_all_even_lowest_index_wins: `Bad(n: 5)` cannot compare `List[int]` with `Bad`",
+   "codes": [
+    "E201"
+   ]
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1939,
+    "out": 181,
+    "reasoning": 0
+   },
+   "out_bytes": 441,
+   "ok": false,
+   "report": "E201 task.yn:18:56 test_all_even_lowest_index_wins: `Bad(n: 5)` cannot compare `List[int]` with `Bad`",
+   "codes": [
+    "E201"
+   ]
+  },
+  {
+   "phase": "spec",
+   "round": 2,
+   "usage": {
+    "in": 2194,
+    "out": 250,
+    "reasoning": 0
+   },
+   "out_bytes": 639,
+   "ok": false,
+   "report": "E100 task.yn:15:4 `ex all_even([2, 5, 3])` unexpected token; expected `(`\nE100 task.yn:16:4 `ex all_even([7, 9])` unexpected token; expected `(`",
+   "codes": [
+    "E100"
+   ]
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_first_failure",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": null,
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": null,
+ "hidden_final": null
+}

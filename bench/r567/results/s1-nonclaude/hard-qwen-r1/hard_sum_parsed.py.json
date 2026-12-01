@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 825,
+   "out": 499,
+   "reasoning": 0,
+   "out_bytes": 1736
+  },
+  "body": {
+   "in": 1372,
+   "out": 538,
+   "reasoning": 0,
+   "out_bytes": 1884
+  }
+ },
+ "final": "class BadInput(Exception):\n    def __init__(self, text: str) -> None:\n        self.text = text\n\n\ndef sum_parsed(xs: list[str]) -> int:\n    \"\"\"Sum all strings in xs parsed as integers.\n\n    Raises BadInput with the first string that cannot be parsed as an integer.\n    \"\"\"\n    total = 0\n    for s in xs:\n        try:\n            total += int(s)\n        except ValueError:\n            raise BadInput(s) from None\n    return total\n\n\ndef test_sum_parsed_empty() -> None:\n    assert sum_parsed([]) == 0\n\n\ndef test_sum_parsed_single() -> None:\n    assert sum_parsed([\"42\"]) == 42\n\n\ndef test_sum_parsed_multiple() -> None:\n    assert sum_parsed([\"1\", \"2\", \"3\"]) == 6\n\n\ndef test_sum_parsed_negative() -> None:\n    assert sum_parsed([\"-5\", \"10\", \"-3\"]) == 2\n\n\ndef test_sum_parsed_zero() -> None:\n    assert sum_parsed([\"0\", \"0\", \"0\"]) == 0\n\n\ndef test_sum_parsed_whitespace() -> None:\n    assert sum_parsed([\"  7  \", \" 8\"]) == 15\n\n\ndef test_sum_parsed_bad_input_first() -> None:\n    import pytest\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"abc\", \"1\", \"2\"])\n    assert exc_info.value.text == \"abc\"\n\n\ndef test_sum_parsed_bad_input_middle() -> None:\n    import pytest\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"1\", \"xyz\", \"3\"])\n    assert exc_info.value.text == \"xyz\"\n\n\ndef test_sum_parsed_bad_input_last() -> None:\n    import pytest\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"1\", \"2\", \"not_int\"])\n    assert exc_info.value.text == \"not_int\"\n\n\ndef test_sum_parsed_float_string() -> None:\n    import pytest\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"1\", \"2.5\", \"3\"])\n    assert exc_info.value.text == \"2.5\"\n\n\ndef test_sum_parsed_empty_string() -> None:\n    import pytest\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"1\", \"\", \"3\"])\n    assert exc_info.value.text == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 825,
+    "out": 499,
+    "reasoning": 0
+   },
+   "out_bytes": 1736,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1372,
+    "out": 538,
+    "reasoning": 0
+   },
+   "out_bytes": 1884,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/sum_parsed",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "class BadInput(Exception):\n    def __init__(self, text: str) -> None:\n        self.text = text\n\n\ndef sum_parsed(xs: list[str]) -> int:\n    \"\"\"Sum all strings in xs parsed as integers.\n\n    Raises BadInput with the first string that cannot be parsed as an integer.\n    \"\"\"\n    total = 0\n    for s in xs:\n        try:\n            total += int(s)\n        except ValueError:\n            raise BadInput(s) from None\n    return total\n\n\ndef test_sum_parsed_empty() -> None:\n    assert sum_parsed([]) == 0\n\n\ndef test_sum_parsed_single() -> None:\n    assert sum_parsed([\"42\"]) == 42\n\n\ndef test_sum_parsed_multiple() -> None:\n    assert sum_parsed([\"1\", \"2\", \"3\"]) == 6\n\n\ndef test_sum_parsed_negative() -> None:\n    assert sum_parsed([\"-5\", \"10\", \"-3\"]) == 2\n\n\ndef test_sum_parsed_zero() -> None:\n    assert sum_parsed([\"0\", \"0\", \"0\"]) == 0\n\n\ndef test_sum_parsed_whitespace() -> None:\n    assert sum_parsed([\"  7  \", \" 8\"]) == 15\n\n\ndef test_sum_parsed_bad_input_first() -> None:\n    import pytest\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"abc\", \"1\", \"2\"])\n    assert exc_info.value.text == \"abc\"\n\n\ndef test_sum_parsed_bad_input_middle() -> None:\n    import pytest\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"1\", \"xyz\", \"3\"])\n    assert exc_info.value.text == \"xyz\"\n\n\ndef test_sum_parsed_bad_input_last() -> None:\n    import pytest\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"1\", \"2\", \"not_int\"])\n    assert exc_info.value.text == \"not_int\"\n\n\ndef test_sum_parsed_float_string() -> None:\n    import pytest\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"1\", \"2.5\", \"3\"])\n    assert exc_info.value.text == \"2.5\"\n\n\ndef test_sum_parsed_empty_string() -> None:\n    import pytest\n    with pytest.raises(BadInput) as exc_info:\n        sum_parsed([\"1\", \"\", \"3\"])\n    assert exc_info.value.text == \"\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

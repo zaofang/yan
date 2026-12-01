@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 735,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  },
+  "body": {
+   "in": 776,
+   "out": 13473,
+   "reasoning": 13153,
+   "out_bytes": 911
+  }
+ },
+ "final": "import math\n\n\ndef round_up(a: float, digits: int) -> float:\n    \"\"\"Round ``a`` up (toward positive infinity) to ``digits`` decimals.\"\"\"\n    factor: float = 10.0 ** digits\n    return math.ceil(a * factor) / factor\n\n\ndef test_round_up_hundredths() -> None:\n    assert round_up(123.01234, 2) == 123.02\n\n\ndef test_round_up_tenths() -> None:\n    assert round_up(123.01234, 1) == 123.1\n\n\ndef test_round_up_whole() -> None:\n    assert round_up(123.01234, 0) == 124.0\n\n\ndef test_round_up_more_digits() -> None:\n    assert round_up(0.123456, 4) == 0.1235\n\n\ndef test_round_up_already_exact() -> None:\n    assert round_up(5.25, 2) == 5.25\n\n\ndef test_round_up_always_goes_up() -> None:\n    assert round_up(1.111, 2) == 1.12\n    assert round_up(1.2, 0) == 2.0\n\n\ndef test_round_up_negative() -> None:\n    assert round_up(-1.234, 2) == -1.23\n\n\ndef test_round_up_zero() -> None:\n    assert round_up(0.0, 3) == 0.0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 735,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 776,
+    "out": 13473,
+    "reasoning": 13153
+   },
+   "out_bytes": 911,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/830",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\n\ndef round_up(a: float, digits: int) -> float:\n    \"\"\"Round ``a`` up (toward positive infinity) to ``digits`` decimals.\"\"\"\n    factor: float = 10.0 ** digits\n    return math.ceil(a * factor) / factor\n\n\ndef test_round_up_hundredths() -> None:\n    assert round_up(123.01234, 2) == 123.02\n\n\ndef test_round_up_tenths() -> None:\n    assert round_up(123.01234, 1) == 123.1\n\n\ndef test_round_up_whole() -> None:\n    assert round_up(123.01234, 0) == 124.0\n\n\ndef test_round_up_more_digits() -> None:\n    assert round_up(0.123456, 4) == 0.1235\n\n\ndef test_round_up_already_exact() -> None:\n    assert round_up(5.25, 2) == 5.25\n\n\ndef test_round_up_always_goes_up() -> None:\n    assert round_up(1.111, 2) == 1.12\n    assert round_up(1.2, 0) == 2.0\n\n\ndef test_round_up_negative() -> None:\n    assert round_up(-1.234, 2) == -1.23\n\n\ndef test_round_up_zero() -> None:\n    assert round_up(0.0, 3) == 0.0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

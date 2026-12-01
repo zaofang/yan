@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 755,
+   "out": 79,
+   "reasoning": 0,
+   "out_bytes": 340
+  },
+  "body": {
+   "in": 874,
+   "out": 283,
+   "reasoning": 0,
+   "out_bytes": 1068
+  }
+ },
+ "final": "import re\n\n\ndef text_match_word(text: str) -> str:\n    \"\"\"Return the last word in text, ignoring trailing punctuation.\n\n    A word is a maximal run of letters/digits/underscores. Trailing\n    punctuation (and whitespace) after the final word is ignored.\n    Returns the empty string when text contains no word.\n    \"\"\"\n    match = re.search(r\"\\w+\", text[::-1])\n    if match is None:\n        return \"\"\n    return match.group(0)[::-1]\n\n\ndef test_text_match_word() -> None:\n    assert text_match_word(\"hello world\") == \"world\"\n    assert text_match_word(\"hello world!\") == \"world\"\n    assert text_match_word(\"hello world...\") == \"world\"\n    assert text_match_word(\"hello world?!\") == \"world\"\n    assert text_match_word(\"hello\") == \"hello\"\n    assert text_match_word(\"hello!\") == \"hello\"\n    assert text_match_word(\"\") == \"\"\n    assert text_match_word(\"!!!\") == \"\"\n    assert text_match_word(\"   \") == \"\"\n    assert text_match_word(\"foo_bar baz_qux.\") == \"baz_qux\"\n    assert text_match_word(\"a1 b2 c3.\") == \"c3\"\n    assert text_match_word(\"end.  \") == \"end\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 755,
+    "out": 79,
+    "reasoning": 0
+   },
+   "out_bytes": 340,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 874,
+    "out": 283,
+    "reasoning": 0
+   },
+   "out_bytes": 1068,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/337",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\n\ndef text_match_word(text: str) -> str:\n    \"\"\"Return the last word in text, ignoring trailing punctuation.\n\n    A word is a maximal run of letters/digits/underscores. Trailing\n    punctuation (and whitespace) after the final word is ignored.\n    Returns the empty string when text contains no word.\n    \"\"\"\n    match = re.search(r\"\\w+\", text[::-1])\n    if match is None:\n        return \"\"\n    return match.group(0)[::-1]\n\n\ndef test_text_match_word() -> None:\n    assert text_match_word(\"hello world\") == \"world\"\n    assert text_match_word(\"hello world!\") == \"world\"\n    assert text_match_word(\"hello world...\") == \"world\"\n    assert text_match_word(\"hello world?!\") == \"world\"\n    assert text_match_word(\"hello\") == \"hello\"\n    assert text_match_word(\"hello!\") == \"hello\"\n    assert text_match_word(\"\") == \"\"\n    assert text_match_word(\"!!!\") == \"\"\n    assert text_match_word(\"   \") == \"\"\n    assert text_match_word(\"foo_bar baz_qux.\") == \"baz_qux\"\n    assert text_match_word(\"a1 b2 c3.\") == \"c3\"\n    assert text_match_word(\"end.  \") == \"end\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

@@ -1,0 +1,138 @@
+{
+ "final": "\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1850,
+    "out": 9180,
+    "reasoning": 9034
+   },
+   "out_bytes": 392
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp_ltny23u/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmp_ltny23u/work/task.yag:12:8 safe_div: `b =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2063,
+    "out": 2014,
+    "reasoning": 1851
+   },
+   "out_bytes": 441
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: DivZero, safe_div. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2315,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: DivZero, safe_div. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 2,
+   "tools": [],
+   "usage": {
+    "in": 2377,
+    "out": 16000,
+    "reasoning": 15999
+   },
+   "out_bytes": 0
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: DivZero, safe_div. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 3,
+   "tools": [],
+   "usage": {
+    "in": 2439,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "body_failed",
+ "task": "hard/safe_div",
+ "tokens": {
+  "body": {
+   "in": 9194,
+   "out": 50014,
+   "reasoning": 49850,
+   "out_bytes": 441
+  },
+  "spec": {
+   "in": 1850,
+   "out": 9180,
+   "reasoning": 9034,
+   "out_bytes": 392
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmp_ltny23u/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmp_ltny23u/work/task.yag:12:8 safe_div: `b =` this branch special-cases an `ex` input"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "class DivZero:\n    a: int\n\n\ndef safe_div(a: int, b: int) -> int fail DivZero:\n    \"\"\"Divide a by b with integer division; fails with DivZero carrying the numerator a when b is 0.\"\"\"\n    post out == a // b\n    ex safe_div(7, 2) == 3\n    ex safe_div(9, 3) == 3\n    ex safe_div(-6, 3) == -2\n    ex safe_div(7, 0) == fail DivZero(a=7)\n    ex safe_div(5, 0) == fail DivZero(a=5)\n    if b == 0:\n        fail DivZero(a)\n    return a // b\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E200 ./task.yag:5:12 test_hidden_0: `safe_div` cannot find function `safe_div`\nE200 ./task.yag:8:9 test_hidden_1: `safe_div` cannot find function `safe_div`\n0 of 0 tests passed"
+ }
+}

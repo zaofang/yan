@@ -1,0 +1,95 @@
+{
+ "final": "def super_seq(x: str, y: str, m: int, n: int) -> int:\n    \"\"\"Return the length of the shortest string having x and y as subsequences.\n\n    m and n are the lengths of the prefixes of x and y to consider.\n    \"\"\"\n    pre m >= 0\n    pre n >= 0\n    pre m <= x.char_count()\n    pre n <= y.char_count()\n    post out >= m\n    post out >= n\n    post out <= m + n\n    ex super_seq(\"AGGTAB\", \"GXTXAYB\", 6, 7) == 9\n    ex super_seq(\"ABC\", \"ABC\", 3, 3) == 3\n    ex super_seq(\"ABC\", \"DEF\", 3, 3) == 6\n    ex super_seq(\"\", \"ABC\", 0, 3) == 3\n    xc = x.chars()\n    yc = y.chars()\n    dp: list[list[int]] = []\n    for i in range(m + 1):\n        dp.append([0] * (n + 1))\n    for i in range(m + 1):\n        for j in range(n + 1):\n            if i == 0:\n                dp[i][j] = j\n            elif j == 0:\n                dp[i][j] = i\n            elif xc[i - 1] == yc[j - 1]:\n                dp[i][j] = 1 + dp[i - 1][j - 1]\n            else:\n                a = dp[i - 1][j]\n                b = dp[i][j - 1]\n                if a < b:\n                    dp[i][j] = 1 + a\n                else:\n                    dp[i][j] = 1 + b\n    return dp[m][n]\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1857,
+    "out": 205,
+    "reasoning": 0
+   },
+   "out_bytes": 545
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2148,
+    "out": 404,
+    "reasoning": 0
+   },
+   "out_bytes": 1143
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/923",
+ "tokens": {
+  "body": {
+   "in": 2148,
+   "out": 404,
+   "reasoning": 0,
+   "out_bytes": 1143
+  },
+  "spec": {
+   "in": 1857,
+   "out": 205,
+   "reasoning": 0,
+   "out_bytes": 545
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def super_seq(x: str, y: str, m: int, n: int) -> int:\n    \"\"\"Return the length of the shortest string having x and y as subsequences.\n\n    m and n are the lengths of the prefixes of x and y to consider.\n    \"\"\"\n    pre m >= 0\n    pre n >= 0\n    pre m <= x.char_count()\n    pre n <= y.char_count()\n    post out >= m\n    post out >= n\n    post out <= m + n\n    ex super_seq(\"AGGTAB\", \"GXTXAYB\", 6, 7) == 9\n    ex super_seq(\"ABC\", \"ABC\", 3, 3) == 3\n    ex super_seq(\"ABC\", \"DEF\", 3, 3) == 6\n    ex super_seq(\"\", \"ABC\", 0, 3) == 3\n    xc = x.chars()\n    yc = y.chars()\n    dp: list[list[int]] = []\n    for i in range(m + 1):\n        dp.append([0] * (n + 1))\n    for i in range(m + 1):\n        for j in range(n + 1):\n            if i == 0:\n                dp[i][j] = j\n            elif j == 0:\n                dp[i][j] = i\n            elif xc[i - 1] == yc[j - 1]:\n                dp[i][j] = 1 + dp[i - 1][j - 1]\n            else:\n                a = dp[i - 1][j]\n                b = dp[i][j - 1]\n                if a < b:\n                    dp[i][j] = 1 + a\n                else:\n                    dp[i][j] = 1 + b\n    return dp[m][n]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

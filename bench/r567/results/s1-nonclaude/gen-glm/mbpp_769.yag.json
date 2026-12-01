@@ -1,0 +1,95 @@
+{
+ "final": "def diff(li1: list[int], li2: list[int]) -> list[int]:\n    \"\"\"Values of li1 that do not appear in li2, each kept once,\n    in order of first appearance in li1.\"\"\"\n    ex diff([10, 15, 20, 25, 30, 35, 40], [25, 30, 35]) == [10, 15, 20, 40]\n    ex diff([1, 2, 2, 3], [2]) == [1, 3]\n    ex diff([7], [7]) == []\n    ex diff([], [1, 2]) == []\n    banned = {x for x in li2}\n    seen: set[int] = set()\n    out: list[int] = []\n    for x in li1:\n        if x not in banned and x not in seen:\n            seen.add(x)\n            out.append(x)\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1833,
+    "out": 1443,
+    "reasoning": 1294
+   },
+   "out_bytes": 356
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2049,
+    "out": 801,
+    "reasoning": 593
+   },
+   "out_bytes": 558
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/769",
+ "tokens": {
+  "body": {
+   "in": 2049,
+   "out": 801,
+   "reasoning": 593,
+   "out_bytes": 558
+  },
+  "spec": {
+   "in": 1833,
+   "out": 1443,
+   "reasoning": 1294,
+   "out_bytes": 356
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def diff(li1: list[int], li2: list[int]) -> list[int]:\n    \"\"\"Values of li1 that do not appear in li2, each kept once,\n    in order of first appearance in li1.\"\"\"\n    ex diff([10, 15, 20, 25, 30, 35, 40], [25, 30, 35]) == [10, 15, 20, 40]\n    ex diff([1, 2, 2, 3], [2]) == [1, 3]\n    ex diff([7], [7]) == []\n    ex diff([], [1, 2]) == []\n    banned = {x for x in li2}\n    seen: set[int] = set()\n    out: list[int] = []\n    for x in li1:\n        if x not in banned and x not in seen:\n            seen.add(x)\n            out.append(x)\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

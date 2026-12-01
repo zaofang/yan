@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 748,
+   "out": 2967,
+   "reasoning": 2618,
+   "out_bytes": 1012
+  },
+  "body": {
+   "in": 1136,
+   "out": 2743,
+   "reasoning": 2337,
+   "out_bytes": 1181
+  }
+ },
+ "final": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Elementwise sums of every unordered pair of tuples in test_list.\n\n    Each pair of tuples (a, b), where a occurs before b in test_list,\n    contributes (a[0] + b[0], a[1] + b[1]) to the result. Pairs are\n    ordered by the index of a, then by the index of b. With fewer than\n    two tuples the result is empty.\n    \"\"\"\n    out: list[tuple[int, int]] = []\n    for i, a in enumerate(test_list):\n        for b in test_list[i + 1 :]:\n            out.append((a[0] + b[0], a[1] + b[1]))\n    return out\n\n\ndef test_find_combinations() -> None:\n    assert find_combinations([(1, 3), (5, 7), (1, 3), (2, 4)]) == [\n        (6, 10),\n        (2, 6),\n        (3, 7),\n        (6, 10),\n        (7, 11),\n        (3, 7),\n    ]\n    assert find_combinations([(1, 2), (3, 4), (5, 6)]) == [(4, 6), (6, 8), (8, 10)]\n    assert find_combinations([(2, 4), (6, 8), (8, 10)]) == [(8, 12), (10, 14), (14, 18)]\n\n\ndef test_find_combinations_small_inputs() -> None:\n    assert find_combinations([]) == []\n    assert find_combinations([(7, -3)]) == []\n    assert find_combinations([(0, 0), (0, 0)]) == [(0, 0)]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 748,
+    "out": 2967,
+    "reasoning": 2618
+   },
+   "out_bytes": 1012,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1136,
+    "out": 2743,
+    "reasoning": 2337
+   },
+   "out_bytes": 1181,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/780",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Elementwise sums of every unordered pair of tuples in test_list.\n\n    Each pair of tuples (a, b), where a occurs before b in test_list,\n    contributes (a[0] + b[0], a[1] + b[1]) to the result. Pairs are\n    ordered by the index of a, then by the index of b. With fewer than\n    two tuples the result is empty.\n    \"\"\"\n    out: list[tuple[int, int]] = []\n    for i, a in enumerate(test_list):\n        for b in test_list[i + 1 :]:\n            out.append((a[0] + b[0], a[1] + b[1]))\n    return out\n\n\ndef test_find_combinations() -> None:\n    assert find_combinations([(1, 3), (5, 7), (1, 3), (2, 4)]) == [\n        (6, 10),\n        (2, 6),\n        (3, 7),\n        (6, 10),\n        (7, 11),\n        (3, 7),\n    ]\n    assert find_combinations([(1, 2), (3, 4), (5, 6)]) == [(4, 6), (6, 8), (8, 10)]\n    assert find_combinations([(2, 4), (6, 8), (8, 10)]) == [(8, 12), (10, 14), (14, 18)]\n\n\ndef test_find_combinations_small_inputs() -> None:\n    assert find_combinations([]) == []\n    assert find_combinations([(7, -3)]) == []\n    assert find_combinations([(0, 0), (0, 0)]) == [(0, 0)]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

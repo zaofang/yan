@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 788,
+   "out": 696,
+   "reasoning": 0,
+   "out_bytes": 1916
+  },
+  "body": {
+   "in": 1532,
+   "out": 815,
+   "reasoning": 0,
+   "out_bytes": 2305
+  }
+ },
+ "final": "def babylonian_squareroot(number: int) -> float:\n    \"\"\"Compute the square root of a non-negative integer using the Babylonian method.\n\n    The Babylonian method (also known as Heron's method) is an iterative\n    algorithm that refines an initial guess by averaging the guess with\n    number / guess until convergence.\n\n    Args:\n        number: A non-negative integer whose square root is to be computed.\n\n    Returns:\n        The square root of number as a float, accurate to within 1e-10.\n\n    Raises:\n        ValueError: If number is negative.\n    \"\"\"\n    if number < 0:\n        raise ValueError(\"number must be non-negative\")\n    if number == 0:\n        return 0.0\n\n    target = float(number)\n    guess = target if target >= 1.0 else 1.0\n    for _ in range(1000):\n        next_guess = 0.5 * (guess + target / guess)\n        if abs(next_guess - guess) <= 1e-15 * next_guess:\n            return next_guess\n        guess = next_guess\n    return guess\n\n\ndef test_zero() -> None:\n    assert babylonian_squareroot(0) == 0.0\n\n\ndef test_one() -> None:\n    assert babylonian_squareroot(1) == 1.0\n\n\ndef test_perfect_squares() -> None:\n    assert abs(babylonian_squareroot(4) - 2.0) < 1e-10\n    assert abs(babylonian_squareroot(9) - 3.0) < 1e-10\n    assert abs(babylonian_squareroot(16) - 4.0) < 1e-10\n    assert abs(babylonian_squareroot(25) - 5.0) < 1e-10\n    assert abs(babylonian_squareroot(100) - 10.0) < 1e-10\n\n\ndef test_non_perfect_squares() -> None:\n    import math\n    assert abs(babylonian_squareroot(2) - math.sqrt(2)) < 1e-10\n    assert abs(babylonian_squareroot(3) - math.sqrt(3)) < 1e-10\n    assert abs(babylonian_squareroot(5) - math.sqrt(5)) < 1e-10\n    assert abs(babylonian_squareroot(10) - math.sqrt(10)) < 1e-10\n\n\ndef test_large_number() -> None:\n    import math\n    assert abs(babylonian_squareroot(1000000) - 1000.0) < 1e-10\n    assert abs(babylonian_squareroot(123456789) - math.sqrt(123456789)) < 1e-6\n\n\ndef test_negative_raises() -> None:\n    import pytest\n    with pytest.raises(ValueError):\n        babylonian_squareroot(-1)\n    with pytest.raises(ValueError):\n        babylonian_squareroot(-100)\n\n\ndef test_result_squared_is_close() -> None:\n    for n in [2, 7, 13, 50, 99, 1000]:\n        result = babylonian_squareroot(n)\n        assert abs(result * result - n) < 1e-8\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 788,
+    "out": 696,
+    "reasoning": 0
+   },
+   "out_bytes": 1916,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1532,
+    "out": 815,
+    "reasoning": 0
+   },
+   "out_bytes": 2305,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/246",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def babylonian_squareroot(number: int) -> float:\n    \"\"\"Compute the square root of a non-negative integer using the Babylonian method.\n\n    The Babylonian method (also known as Heron's method) is an iterative\n    algorithm that refines an initial guess by averaging the guess with\n    number / guess until convergence.\n\n    Args:\n        number: A non-negative integer whose square root is to be computed.\n\n    Returns:\n        The square root of number as a float, accurate to within 1e-10.\n\n    Raises:\n        ValueError: If number is negative.\n    \"\"\"\n    if number < 0:\n        raise ValueError(\"number must be non-negative\")\n    if number == 0:\n        return 0.0\n\n    target = float(number)\n    guess = target if target >= 1.0 else 1.0\n    for _ in range(1000):\n        next_guess = 0.5 * (guess + target / guess)\n        if abs(next_guess - guess) <= 1e-15 * next_guess:\n            return next_guess\n        guess = next_guess\n    return guess\n\n\ndef test_zero() -> None:\n    assert babylonian_squareroot(0) == 0.0\n\n\ndef test_one() -> None:\n    assert babylonian_squareroot(1) == 1.0\n\n\ndef test_perfect_squares() -> None:\n    assert abs(babylonian_squareroot(4) - 2.0) < 1e-10\n    assert abs(babylonian_squareroot(9) - 3.0) < 1e-10\n    assert abs(babylonian_squareroot(16) - 4.0) < 1e-10\n    assert abs(babylonian_squareroot(25) - 5.0) < 1e-10\n    assert abs(babylonian_squareroot(100) - 10.0) < 1e-10\n\n\ndef test_non_perfect_squares() -> None:\n    import math\n    assert abs(babylonian_squareroot(2) - math.sqrt(2)) < 1e-10\n    assert abs(babylonian_squareroot(3) - math.sqrt(3)) < 1e-10\n    assert abs(babylonian_squareroot(5) - math.sqrt(5)) < 1e-10\n    assert abs(babylonian_squareroot(10) - math.sqrt(10)) < 1e-10\n\n\ndef test_large_number() -> None:\n    import math\n    assert abs(babylonian_squareroot(1000000) - 1000.0) < 1e-10\n    assert abs(babylonian_squareroot(123456789) - math.sqrt(123456789)) < 1e-6\n\n\ndef test_negative_raises() -> None:\n    import pytest\n    with pytest.raises(ValueError):\n        babylonian_squareroot(-1)\n    with pytest.raises(ValueError):\n        babylonian_squareroot(-100)\n\n\ndef test_result_squared_is_close() -> None:\n    for n in [2, 7, 13, 50, 99, 1000]:\n        result = babylonian_squareroot(n)\n        assert abs(result * result - n) < 1e-8\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}
