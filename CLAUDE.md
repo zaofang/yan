@@ -19,7 +19,24 @@ Issues are the source of truth for every step and to-do (lead, 2026-11-06; entry
 2. Progress: comment when a PR opens (link it), when blocked (one line, reason), and when scope changes.
 3. Close: the PR body says `Closes #N`; merge closes it. Work that ends without a PR closes `not_planned` with a reason.
 4. New work: every new decision, to-do or follow-up becomes an issue in the turn it is found, with `Depends on #N` lines, added to its milestone tracker. Search open issues for the row id first.
-5. Decisions: `owner:antonio kind:decision`; record the answer and date in a comment, then close.
+5. Decisions: under standing acceptance (below) an agent decides, opens a `kind:decision` issue with the
+   choice, its evidence and the date, and closes it. A reserved decision is `owner:antonio kind:decision`;
+   record his answer and date in a comment, then close.
+
+## Standing acceptance
+
+STANDING ACCEPTANCE (lead, 2026-11-30, #2437), his words: "I want everything to be decided in the most
+long-term, correct, robust, most like data, evidence-based and research-based way possible. And I want it
+to be accepted right now. And without waiting for me in the future. Accept everything."
+
+Wherever these rules say the lead decides, accepts or gives a card on a design question (an RFC item, a
+spec row, a study's recommendation, a frozen name), the lead's acceptance is given in advance. Choose the
+option the evidence supports for the long term (data, measurements, cited research), record it with that
+evidence, and proceed; the PR merges on green.
+
+Reserved to the lead: money, accounts, releases, public posts, gate approvals and waivers (a card that
+lets a gate fail, such as spec debt growing), and the lead-owned paths: `tests/`, existing conformance
+cases, `tools/guard.py`, CODEOWNERS and `.github/`.
 
 ## Changing the spec
 
@@ -27,8 +44,8 @@ CASE WITH ROW (lead decision 2026-11-16, #1025; replaces the 2026-11-12 spec fre
 percent of rows without a case, 524 of 887, main 5f7a7e3): every new spec row lands with its conformance
 case in the same PR, so spec debt cannot grow. A row with no case is not merged.
 
-The spec is `spec/` (one file per top-level section). It changes only for rows the lead accepted, in a
-PR the lead merges.
+The spec is `spec/` (one file per top-level section). It changes only for accepted rows (standing
+acceptance, above), in a PR that merges on green.
 
 1. Research goes in a study (a Claude Doc artifact), listed the same day in `docs/research/README.md`.
 2. A proposal is `rfcs/NNNN-slug.md` from `rfcs/0000-template.md`. Label items D1, D2. Never put an R

@@ -42,4 +42,4 @@ def test_render_passes_lint(tmp_path: Path) -> None:
 
 def test_laws_counts_real_table() -> None:
     counts = report.laws(report.LAWS.read_text(encoding="utf-8"))
-    assert sum(counts.values()) == 16
+    assert sum(counts.values()) == 17
