@@ -164,6 +164,7 @@ conformance case in the same PR set.
 | [0147](0147-prove-level-goals.md) | The goals of the `prove` level | accepted | R1277 |
 | [0148](0148-extern-views-across-the-c-boundary.md) | Extern views across the C boundary | accepted | pending |
 | [0144](0144-stage-0-sees-written-impls.md) | Stage 0 sees written impls | accepted | R1272, R1273 |
+| [0149](0149-format-types.md) | The rest of the format mini-language: float and radix types, `#`, `z`, `_`, zero fill with groups | accepted | R1297 to R1299 |
 | [0153](0153-run-with-type-errors.md) | Run with type errors in development builds | accepted | pending (#2405) |
 | [0154](0154-dbg-in-pure-code.md) | `dbg` in any function, including pure ones | accepted | pending (#2405) |
 | [0155](0155-dev-loop-latency-and-watch.md) | Dev-loop latency target, watch mode and the default for hot reload | accepted | pending (#2405) |

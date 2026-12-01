@@ -644,6 +644,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1324 | A top-level `let name: Lazy[T] = Lazy(f)`, `f` a function with no parameters, is the one top-level value that is not a stage-0 constant: `f` runs once at the first `force()` from any task, uses no capability but `alloc` (E714), `T` is `Sync` (E344), and the value lives until `main` returns (RFC 0139 D2) | 6.3, 15.2 |
 | R1325 | In Yan Core a top-level `Lazy` is the item `lazy Path: Type = Path`, read by calling it, `Path()`, which returns a `let` view valid for the whole run; allocations reachable from it are not leaks (R1100) (RFC 0139 D3) | 3.5, 6.3, 6.9 |
 | R1268 | every `unsafe` block and `unsafe impl` carries a `-- safety:` comment above it or at the end of its line naming the 6.8 obligations it meets, W865 otherwise; `unsafe fn`, `unsafe trait` and `unsafe extern` need none (RFC 0140 D1) | 6.8, 25 |
+| R1297 | f-string float layouts as CPython 3.12: `e`, `E`, `f`, `F`, `g`, `G`, `%` on a `float` or an `int` converted by `float(x)`, a precision with no type, `#` and `z`; `n` stays E017, localized formats being `@yan/i18n` (RFC 0149 D1, D4) | 17.3 |
+| R1298 | f-string radix types `x`, `X`, `b`, `o` on `int` and `bigint` with `#` prefixes, and `_` grouping by four for them and by three otherwise; `,` with a radix type is E017 (RFC 0149 D2) | 17.3 |
+| R1299 | f-string fill `0` after the sign pads inside the digit groups as CPython does; the `0` flag fills a `str` on the right, and a precision on a `str` keeps that many chars (RFC 0149 D3) | 17.3 |
 
 <!-- /rows -->
 

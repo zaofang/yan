@@ -53,8 +53,9 @@ fn expr_callees(e: &j::Expr, out: &mut HashSet<String>) {
                 if pieces.iter().any(|p| matches!(p, j::FPiece::Expr(_, Some(_)))))
         {
             out.insert("fmt_pad".into());
-            out.insert("fmt_sign".into());
-            out.insert("fmt_group".into());
+            out.insert("fmt_num".into());
+            out.insert("fmt_radix".into());
+            out.insert("fmt_cut".into());
         }
         if let j::ExprKind::Call(f, args) = &e.kind {
             match &f.kind {
