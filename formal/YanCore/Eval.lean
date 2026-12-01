@@ -50,6 +50,9 @@ structure St where
   out : Array String := #[]
   /-- the next frame number; only `YanCore.Ref` uses it -/
   next : Nat := 0
+  /-- where a parameter holds a closure that captures by reference: the closure's function and
+  the locations of its captures, by position; only `YanCore.Ref` uses it -/
+  ptrs : Std.HashMap String (String × List (Option String)) := {}
 
 /-- The result of running an action from a state. -/
 inductive Res (α : Type) where
