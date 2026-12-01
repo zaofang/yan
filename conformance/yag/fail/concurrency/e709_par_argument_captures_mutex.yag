@@ -1,5 +1,5 @@
 # spec: 4.6, 6.5
-# rows: R1273
+# rows: R1292
 # expect: E709 at 16:17
 
 def both(f: par Callable[[int], int]) -> int:
