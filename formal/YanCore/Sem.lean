@@ -143,7 +143,7 @@ inductive CallFn : Prog → St → Call → Res Value → Prop
       p.fns[g]? = none → CallFn p st c (.err (.unsupported s!"closure of `{g}`") s)
   | clos : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = some (g, cv) →
       p.fns[g]? = some f → InvokeLoop p s.env f (cv ++ vs) s r →
-      CallFn p st c (r.catchThen (closFailHandler c f cv.length) (closRet c cv.length))
+      CallFn p st c (r.catchThen (closFailHandler c g f cv.length) (closRet c g cv.length))
 
 inductive EvalRhs : Prog → St → Rhs → Res Value → Prop
   | call : CallFn p st c r → EvalRhs p st (.call c) r

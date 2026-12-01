@@ -6,6 +6,7 @@ decision lands. Accepted rows are registered in [`spec/rows.toml`](../../spec/ro
 
 | Date | Study | Outcome |
 | --- | --- | --- |
+| 2026-11-30 | [What yan can take from Roc](2026-11-30-roc.md) | Study at `af492e5`; Roc read from its own docs on `main` (post Zig rewrite); four ideas taken: RFC 0153 (run with type errors), 0154 (`dbg`), 0155 (dev-loop target, watch), 0156 (platform packages), accepted as recommended by the lead 2026-11-30 ("Accept all four", #2403); rows in #2405, 0156 security review #2406; skips implicit RC, global inference, URL packages; no rows |
 | 2026-11-30 | [Design: property test generators, `assume`, `note`, `target`, `gen`](../../rfcs/0131-property-test-generators.md) | #2249; RFC 0131: D1 to D4 await lead; D1 already implemented in #2269 and #2285; no rows |
 | 2026-11-30 | [Design: platform tiers and target introspection](../../rfcs/0132-platform-tiers-and-target-introspection.md) | #2202, #2203; RFC 0132: D1 to D6 await lead; no rows |
 | 2026-11-30 | [Design: unused and unreachable lints](../../rfcs/0133-unused-and-unreachable-lints.md) | #2212; RFC 0133: D1 to D5 await lead; no rows |
@@ -150,3 +151,4 @@ decision lands. Accepted rows are registered in [`spec/rows.toml`](../../spec/ro
 | 2026-11-17 | Module, file and package structure: keep and avoid across 16 ecosystems | RFC 0084; D1 to D12; no rows |
 | 2026-11-17 | Design: one ownership analysis in `yan-check`, Drop/`@linear` partial-move rejection | #1583; D1 to D6, slices 1 to 4; D5 accepted 2026-11-17; no rows |
 | 2026-11-19 | Self-hosting sizing: stages, blockers, sizes, critical path | #851; estimates with stated assumptions A1 to A4; files #1737, #1738, #1739; no calendar date; no rows |
+| 2026-11-30 | [Study: extern views across the C boundary](https://claude.ai/artifact/E8zbFpb3pAzXaZfodWLd2g) | #2191, #2150 item 2; RFC 0148: R1280 to R1282, E922 |

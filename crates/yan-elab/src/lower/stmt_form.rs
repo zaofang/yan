@@ -394,6 +394,10 @@ impl Lower<'_, '_, '_> {
                 kind: j::WithKind::Bind(name, h),
                 body,
             } => {
+                // No backend routes allocation through a bound handler yet (#2324).
+                if name == "alloc" {
+                    return unsupported(yan_diag::message("E017.alloc_handler", &[]));
+                }
                 // A host handler is the platform's, or an attenuation of the held handle of
                 // the same capability (R672).
                 if let j::ExprKind::Call(f, _) = &h.kind

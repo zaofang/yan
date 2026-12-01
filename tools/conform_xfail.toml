@@ -9,10 +9,34 @@ issue = "#1527"
 reason = "M2b std (`http`, `json.parse_float`, `sim_net`) is not implemented; fails loud (E017)."
 
 [[fail]]
+case = "conformance/yn/run/ffi/allocator_out_of_memory.yn"
+executor = "interp"
+issue = "#2324"
+reason = "RFC 0150: `Global`, the `alloc` capability interface, `try_` collection methods, the allocator parameter of collections and `--ub` allocator tracking are not implemented; binding an `alloc` handler is E017, `Global` E200 and `try_append` E203 today."
+
+[[fail]]
+case = "conformance/ub/allocator_overlapping_blocks.yn"
+executor = "interp"
+issue = "#2324"
+reason = "RFC 0150: `Global`, the `alloc` capability interface, `try_` collection methods, the allocator parameter of collections and `--ub` allocator tracking are not implemented; binding an `alloc` handler is E017, `Global` E200 and `try_append` E203 today."
+
+[[fail]]
+case = "conformance/ub/allocator_free_wrong_size.yn"
+executor = "interp"
+issue = "#2324"
+reason = "RFC 0150: `Global`, the `alloc` capability interface, `try_` collection methods, the allocator parameter of collections and `--ub` allocator tracking are not implemented; binding an `alloc` handler is E017, `Global` E200 and `try_append` E203 today."
+
+[[fail]]
+case = "conformance/yn/fail/ffi/e415_allocator_not_send.yn"
+executor = "interp"
+issue = "#2324"
+reason = "RFC 0150: `Global`, the `alloc` capability interface, `try_` collection methods, the allocator parameter of collections and `--ub` allocator tracking are not implemented; binding an `alloc` handler is E017, `Global` E200 and `try_append` E203 today."
+
+[[fail]]
 case = "conformance/yag/pass/types/widen_newtype_list.yag"
 executor = "interp"
 issue = "#2311"
-reason = "`widen()` (R1266) is not implemented; fails loud (E200)."
+reason = "`widen()` works; the case calls `print` without `uses io` (E301), a case fix the lead owns (#2389)."
 
 [[fail]]
 case = "conformance/cli/panic-backtrace-cranelift"

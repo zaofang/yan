@@ -282,7 +282,9 @@ def evalArgs (p : Prog) (args : List Arg) : M (List Value) :=
     | .cap n => getVar n
     | .clos f caps => closValue f caps
 
-/-- Write back the by-reference captures of a closure passed on to their variables (D3). -/
+/-- Write back the by-reference captures of a closure passed on to their variables (D3). A
+callee that put another closure in the parameter hands back captures that are not these
+variables, so they keep their values. -/
 def writeCaps (caps : List (Conv × String)) (vs : List Value) : M Unit :=
   (caps.zip vs).forM fun
     | ((.inout, x), v) => setVar x v
@@ -291,7 +293,7 @@ def writeCaps (caps : List (Conv × String)) (vs : List Value) : M Unit :=
 def writeBack (args : List Arg) (outs : List (Option Value)) : M Unit :=
   (args.zip outs).forM fun
     | (.val .inout (.var x), some v) => setVar x v
-    | (.clos _ caps, some (.clos _ vs)) => writeCaps caps vs
+    | (.clos g caps, some (.clos g' vs)) => if g' == g then writeCaps caps vs else pure ()
     | _ => pure ()
 
 /-- The values of `f`'s `inout` parameters, by position. -/
@@ -367,27 +369,32 @@ def closAt (st : St) (x : String) : Option (String × List Value) :=
   | some (.clos f vs) => some (f, vs)
   | _ => none
 
-/-- Replace the by-reference captures of the closure in `x` with their final values. -/
-def updateCaps (x : String) (outs : List (Option Value)) : M Unit := do
+/-- Each value replaced by its final value, where it has one. -/
+def mergeOuts : List Value → List (Option Value) → List Value
+  | v :: vs, o :: os => o.getD v :: mergeOuts vs os
+  | vs, _ => vs
+
+/-- Replace the by-reference captures of the closure of `g` in `x` with their final values. -/
+def updateCaps (x g : String) (outs : List (Option Value)) : M Unit := do
   match (← get).env[x]? with
-  | some (.clos f vs) => setVar x (.clos f ((vs.zip outs).map fun (v, o) => o.getD v))
+  | some (.clos f vs) => if f == g then setVar x (.clos f (mergeOuts vs outs)) else pure ()
   | _ => pure ()
 
 /-- The handler a call through a closure puts around it: a failure writes back the `inout`
 arguments and the by-reference captures (R765). -/
-def closFailHandler (c : Call) (f : Fn) (k : Nat) : Sig → M (Value × List (Option Value))
+def closFailHandler (c : Call) (g : String) (f : Fn) (k : Nat) : Sig → M (Value × List (Option Value))
   | .fail (.data "__fail" [("value", v), ("outs", .tuple outs)]) => do
     let os := f.params.zip outs |>.map fun (q, o) => if q.conv == .inout then some o else none
     writeBack c.args (os.drop k)
-    updateCaps c.callee (os.take k)
+    updateCaps c.callee g (os.take k)
     throw (.fail v)
   | s => throw s
 
 /-- After a call through a closure with `k` captures returns: write back the `inout` arguments
 and the by-reference captures, then yield the result. -/
-def closRet (c : Call) (k : Nat) (r : Value × List (Option Value)) : M Value := do
+def closRet (c : Call) (g : String) (k : Nat) (r : Value × List (Option Value)) : M Value := do
   writeBack c.args (r.2.drop k)
-  updateCaps c.callee (r.2.take k)
+  updateCaps c.callee g (r.2.take k)
   return r.1
 
 /-- A built-in callee: `std.io.print` or an intrinsic. -/
@@ -471,7 +478,7 @@ def callFn : Nat → Prog → Call → M Value
         | none => unsupported s!"closure of `{g}`"
         | some f => do
           let saved := (← get).env
-          tryCatch (invokeLoop n p saved f (cv ++ vs)) (closFailHandler c f cv.length) >>= closRet c cv.length
+          tryCatch (invokeLoop n p saved f (cv ++ vs)) (closFailHandler c g f cv.length) >>= closRet c g cv.length
     else
     match builtin c vs with
     | some r => r

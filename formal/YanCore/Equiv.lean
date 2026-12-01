@@ -423,7 +423,7 @@ theorem cmp_callFn_closUnknown (ha : evalArgs p c.args st = .ok vs s) (hv : c.vi
 theorem cmp_callFn_clos (ha : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = true)
     (hc : closAt s c.callee = some (g, cv)) (hf : p.fns[g]? = some f)
     (_ : InvokeLoop p s.env f (cv ++ vs) s r) (ih : Ev[invokeLoop m p s.env f (cv ++ vs) s, r]) :
-    Ev[callFn m p c st, r.catchThen (closFailHandler c f cv.length) (closRet c cv.length)] := by
+    Ev[callFn m p c st, r.catchThen (closFailHandler c g f cv.length) (closRet c g cv.length)] := by
   obtain ⟨N, h⟩ := ih
   exact ev_succ N fun k hk => by
     rw [callFn_succ, ha]; simp only [hv, ↓reduceIte]; rw [hc]; dsimp only

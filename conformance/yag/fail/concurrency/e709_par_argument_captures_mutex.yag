@@ -1,0 +1,16 @@
+# spec: 4.6, 6.5
+# rows: R1292
+# expect: E709 at 16:17
+
+def both(f: par Callable[[int], int]) -> int:
+    par:
+        a = f(1)
+        b = f(2)
+    return a + b
+
+def read(m: Mutex[int], x: int) -> int:
+    g = m.lock()
+    return x + g.get()
+
+def h(m: Mutex[int]) -> int:
+    return both(lambda x: read(m, x))
