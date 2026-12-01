@@ -2943,7 +2943,7 @@ topic = "`@thread_affine` on an extern block makes the library's capability neit
 sections = "12.1, 6.4, 25"
 
 [[entry]]
-rows = "R1268"
+rows = "R1309"
 topic = "the `main_thread` sched handler runs its scope as `sequential` on the first thread and implements Concurrent; in a `par` block written in its scope a thread-affine capability is Send and Sync; it is bound only as `with sched = main_thread()` in the body of `main` outside `par`, `par for` and closures, and any other call is E921 (RFC 0135 D5, D6)"
 sections = "9.1, 6.4, 12.1, 25"
 
