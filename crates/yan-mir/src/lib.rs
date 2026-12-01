@@ -19,8 +19,9 @@ mod text;
 mod validate;
 
 pub use layout::{Layout, SumLayout, layout};
-pub use lower::{Shape, layout_of, lower};
+pub use lower::{Shape, layout_of, lower, lower_reporting};
 pub use parse::ParseError;
+pub use pool::Inline;
 pub use text::VERSION as TEXT_VERSION;
 pub use validate::{Form, Rule, Violation};
 
@@ -834,6 +835,8 @@ pub enum RtFn {
     FfiCall,
     /// As `FfiCall`, `-> f64`.
     FfiCallF64,
+    /// `() -> i64`: the error slot the last `FfiCall` with the `SAVE` bit left (RFC 0135 D1).
+    FfiCode,
     /// `(lib Str, symbol Str, kind word, plan Str, 8 ints, 8 f64s) -> i64`: as `FfiCall` with
     /// `View` and `MutView` arguments, `yan_rt::ffi::views::Plan` text (12.5).
     FfiCallViews,
