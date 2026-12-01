@@ -3157,3 +3157,8 @@ sections = "18.1, 18.7"
 rows = "R1312"
 topic = "a panic's stack trace is one `  at PATH file:line:col` line per frame, innermost first, `par` branches continuing into their parent, spawned tasks adding `  spawned at` and the spawner's frames, foreign frames as `<foreign>`, truncated past 100 frames, the same on every backend (RFC 0143 D3)"
 sections = "8.3, 18.7"
+
+[[entry]]
+rows = "R1296"
+topic = "`--color=auto|always|never` on every command; under `auto`, `NO_COLOR` then `FORCE_COLOR` then a terminal not `dumb`; colour never the only signal; ASCII glyphs when `TERM` is `dumb` or the first of `LC_ALL`, `LC_CTYPE`, `LANG` names no UTF-8 codeset; the line format is the screen-reader format (RFC 0152 D1, #2234)"
+sections = "18.2"

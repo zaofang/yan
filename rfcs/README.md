@@ -152,6 +152,7 @@ conformance case in the same PR set.
 | [0133](0133-unused-and-unreachable-lints.md) | Lints for unused imports, items and dependencies, and unreachable code | draft | pending |
 | [0136](0136-scoped-and-checking-attributes-on-a-derived-method.md) | Scoped and checking attributes on a method of a `derived` block | accepted | R1256 to R1259 |
 | [0137](0137-checking-attributes-on-a-sub.md) | Checking attributes on a `sub` of an impl | accepted | R1260, R1261 |
+| [0152](0152-colour-and-glyph-fallback.md) | `--color`, `FORCE_COLOR` and the ASCII fallback | accepted | R1296 |
 | [0141](0141-nat-parameter-of-a-function-in-types.md) | A function's `Nat` parameter in its types | accepted | R1270 |
 | [0142](0142-info-of-a-std-trait.md) | `info` of a std trait handle | accepted | R1271 |
 | [0145](0145-par-callables-and-par-for-in-yan-core.md) | `par` callables and `par for` in Yan Core | accepted | R1291, R1292 (D3, D4 pending) |
