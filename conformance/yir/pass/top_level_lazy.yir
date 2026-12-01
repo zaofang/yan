@@ -5,7 +5,7 @@
 module conf.top_level_lazy
 
 fn table() -> List[i64] {
-    let xs: List[i64] = list_new_i64()
+    let xs: List[i64] = std.list.new[i64]()
     ret xs
 }
 
@@ -13,6 +13,6 @@ lazy conf.top_level_lazy.TABLE: List[i64] = conf.top_level_lazy.table
 
 fn count() -> i64 {
     let v: View[List[i64]] = conf.top_level_lazy.TABLE()
-    let n: i64 = list_len(let v)
+    let n: i64 = std.list.len[i64](let v)
     ret n
 }
