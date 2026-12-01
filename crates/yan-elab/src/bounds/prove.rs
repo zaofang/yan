@@ -46,12 +46,7 @@ pub(crate) fn pres(m: &j::Module) -> Pres {
             };
             let spec = Spec {
                 params: names(&f.params),
-                positional: f
-                    .params
-                    .iter()
-                    .filter(|p| !matches!(p, j::Param::Slash))
-                    .take_while(|p| !matches!(p, j::Param::Pack { .. }))
-                    .count(),
+                positional: positional(&f.params),
                 requires: clauses(false),
                 ensures: clauses(true),
             };
@@ -67,7 +62,31 @@ pub(crate) struct Prove<'a> {
     pres: &'a Pres,
     /// Of the function being checked.
     contracts: &'a [j::Contract],
+    name: String,
     params: Vec<String>,
+    positional: usize,
+}
+
+/// A loop `decreases`, its value at the head of the body held in the term `m`.
+pub(super) struct Measure {
+    expr: j::Expr,
+    m: String,
+    bounded: bool,
+}
+
+fn one(c: Lin) -> Facts {
+    Facts {
+        lin: vec![c],
+        ..Facts::default()
+    }
+}
+
+fn positional(params: &[j::Param]) -> usize {
+    params
+        .iter()
+        .filter(|p| !matches!(p, j::Param::Slash))
+        .take_while(|p| !matches!(p, j::Param::Pack { .. }))
+        .count()
 }
 
 impl<'a> Prove<'a> {
@@ -76,7 +95,9 @@ impl<'a> Prove<'a> {
             code: cx.prove?,
             pres: &cx.pres,
             contracts: &body.contracts,
+            name: f.name.clone(),
             params: names(&f.params),
+            positional: positional(&f.params),
         })
     }
 }
@@ -90,17 +111,79 @@ impl Solver<'_> {
             return;
         };
         for c in contracts {
-            match c {
-                j::Contract::Pre(e) => self.assume(e, true, f),
-                j::Contract::Decreases(e) => self.unproven(e.span, "`decreases`"),
-                _ => {}
+            if let j::Contract::Pre(e) = c {
+                self.assume(e, true, f);
             }
         }
-        for p in params {
-            f.lin.extend(eq(
-                &Lin::term(var(&format!("old_{p}"))),
-                &Lin::term(var(&p)),
-            ));
+        for p in &params {
+            f.lin
+                .extend(eq(&Lin::term(var(&format!("old_{p}"))), &Lin::term(var(p))));
+        }
+        for c in contracts {
+            if let j::Contract::Decreases(e) = c {
+                self.bounded(e, f, "`decreases`");
+            }
+        }
+    }
+
+    /// `e >= 0` under `f`; unproven otherwise.
+    fn bounded(&mut self, e: &j::Expr, f: &Facts, clause: &str) {
+        if !self.nonneg(e, f) {
+            self.unproven(e.span, clause);
+        }
+    }
+
+    fn nonneg(&mut self, e: &j::Expr, f: &Facts) -> bool {
+        let mut side = Vec::new();
+        let Some(l) = self.lin(e, &mut side) else {
+            return false;
+        };
+        let mut g = f.clone();
+        g.lin.extend(side);
+        self.holds(&g, one(l.scale(-1).add(&Lin::konst(-1))))
+    }
+
+    /// At a call of the function itself, each single-term `decreases` is smaller than on entry.
+    fn recursion(&mut self, at: Span, args: &[j::Arg], f: &Facts) {
+        let Some((contracts, params, positional)) = self
+            .prove
+            .as_ref()
+            .map(|p| (p.contracts, p.params.clone(), p.positional))
+        else {
+            return;
+        };
+        for c in contracts {
+            let j::Contract::Decreases(e) = c else {
+                continue;
+            };
+            let mut side = Vec::new();
+            let Some(l) = self.lin(e, &mut side) else {
+                continue;
+            };
+            let mut before = l.clone();
+            let mut after = l;
+            for p in &params {
+                before = before.subst(&var(p), &Lin::term(var(&format!("old_{p}"))));
+                after = after.subst(&var(p), &Lin::term(format!("p:{p}")));
+            }
+            let mut g = f.clone();
+            for (i, p) in params.iter().enumerate() {
+                let arg = args
+                    .iter()
+                    .find(|a| a.name.as_deref() == Some(p.as_str()))
+                    .or_else(|| args.get(i).filter(|a| a.name.is_none() && i < positional));
+                let Some(j::ArgKind::Expr(x)) = arg.map(|a| &a.kind) else {
+                    continue;
+                };
+                let mut side = Vec::new();
+                if let Some(lx) = self.lin(x, &mut side) {
+                    g.lin.extend(side);
+                    after = after.subst(&format!("p:{p}"), &lx);
+                }
+            }
+            if !self.holds(&g, one(ge(&after, &before))) {
+                self.unproven(at, "`decreases`");
+            }
         }
     }
 
@@ -135,6 +218,11 @@ impl Solver<'_> {
     /// Each `requires` of a module function at a call of it by name, with the arguments in
     /// place of the parameters.
     pub(super) fn calls(&mut self, at: Span, callee: &j::Expr, args: &[j::Arg], f: &Facts) {
+        if let (K::Name(n), Some(p)) = (&callee.kind, &self.prove)
+            && *n == p.name
+        {
+            self.recursion(at, args, f);
+        }
         let Some(spec) = self.spec(callee) else {
             return;
         };
@@ -234,50 +322,100 @@ impl Solver<'_> {
         facts
     }
 
-    /// A written `invariant` is a goal on entry and at the end of the body, under the other
-    /// invariants and the loop condition; a body with a `continue` has back edges the end
-    /// facts do not cover, so its step is unproven. `decreases` is no goal a rule proves yet.
+    /// Each loop `decreases` is bounded below at the head of the body; its value there is
+    /// held in a term the body cannot change.
+    pub(super) fn measures(
+        &mut self,
+        contracts: &[j::LoopContract],
+        head: &mut Facts,
+    ) -> Vec<Measure> {
+        if self.prove.is_none() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for c in contracts {
+            let j::LoopContract::Decreases(e) = c else {
+                continue;
+            };
+            let bounded = self.nonneg(e, head);
+            let mut side = Vec::new();
+            let m = self.fresh();
+            if let Some(l) = self.lin(e, &mut side) {
+                head.lin.extend(side);
+                head.lin.extend(eq(&Lin::term(m.clone()), &l));
+            }
+            out.push(Measure {
+                expr: e.clone(),
+                m,
+                bounded,
+            });
+        }
+        out
+    }
+
+    /// A written `invariant` is a goal on entry and at every edge back to the head: the end of
+    /// the body and each `continue`, under the other invariants and the loop condition. A
+    /// `decreases` is bounded below at the head and smaller at every such edge. A labelled
+    /// `continue` that may reach the loop leaves the step unproven.
     pub(super) fn loop_clauses(
         &mut self,
         contracts: &[j::LoopContract],
         entry: &Facts,
         end: Option<&Facts>,
-        continues: bool,
+        edges: &Edges,
+        measures: &[Measure],
     ) {
         if self.prove.is_none() {
             return;
         }
+        let back: Vec<&Facts> = end.into_iter().chain(&edges.facts).collect();
+        let reaches = !back.is_empty() || edges.unknown;
         for c in contracts {
-            match c {
-                j::LoopContract::Invariant(e) => {
-                    let mut neg = Facts::default();
-                    self.assume(e, false, &mut neg);
-                    self.decide(e.span, entry, neg.clone(), "`invariant` on entry");
-                    match end {
-                        Some(end) if !continues => {
-                            self.decide(e.span, end, neg, "`invariant` after the body");
-                        }
-                        Some(_) => self.unproven(e.span, "`invariant` after the body"),
-                        None => {}
-                    }
+            let j::LoopContract::Invariant(e) = c else {
+                continue;
+            };
+            let mut neg = Facts::default();
+            self.assume(e, false, &mut neg);
+            self.decide(e.span, entry, neg.clone(), "`invariant` on entry");
+            if reaches && (edges.unknown || !back.iter().all(|f| self.holds(f, neg.clone()))) {
+                self.unproven(e.span, "`invariant` after the body");
+            }
+        }
+        for m in measures {
+            let mut ok = m.bounded && !edges.unknown;
+            for f in &back {
+                if !ok {
+                    break;
                 }
-                j::LoopContract::Decreases(e) => self.unproven(e.span, "`decreases`"),
+                let mut g = (*f).clone();
+                let mut side = Vec::new();
+                ok = match self.lin(&m.expr, &mut side) {
+                    Some(l) => {
+                        g.lin.extend(side);
+                        self.holds(&g, one(ge(&l, &Lin::term(m.m.clone()))))
+                    }
+                    None => false,
+                };
+            }
+            if !ok {
+                self.unproven(m.expr.span, "`decreases`");
             }
         }
     }
 
-    /// Proven when the facts with the negated goal `neg` have no integer solution (R605).
-    /// `neg` may say less than the negation, never more, so a predicate outside the fragment
-    /// is unproven.
-    fn decide(&mut self, at: Span, f: &Facts, neg: Facts, clause: &str) {
+    /// The facts with the negated goal `neg` have no integer solution (R605). `neg` may say
+    /// less than the negation, never more, so a predicate outside the fragment is unproven.
+    fn holds(&self, f: &Facts, neg: Facts) -> bool {
         let mut all = f.clone();
         all.lin.extend(neg.lin);
         all.ors.extend(neg.ors);
-        if !all
-            .cases()
+        all.cases()
             .iter()
             .all(|c| unsat(&with_lens(c, &Lin::default())))
-        {
+    }
+
+    fn decide(&mut self, at: Span, f: &Facts, neg: Facts, clause: &str) {
+        if !self.holds(f, neg) {
             self.unproven(at, clause);
         }
     }
