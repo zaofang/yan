@@ -271,6 +271,18 @@ pub(crate) fn len(n: &str) -> String {
     format!("len:{n}")
 }
 
+/// The `x` of `len(x)` or `x.len()`.
+fn len_operand<'a>(f: &'a j::Expr, args: &'a [j::Arg]) -> Option<&'a j::Expr> {
+    match (&f.kind, args) {
+        (K::Name(n), [a]) if n == "len" => match &a.kind {
+            j::ArgKind::Expr(x) => Some(x),
+            _ => None,
+        },
+        (K::Attr(x, m, _), []) if m == "len" => Some(x),
+        _ => None,
+    }
+}
+
 /// `a >= b`, `a == b` as constraints.
 fn ge(a: &Lin, b: &Lin) -> Lin {
     a.sub(b)
@@ -289,6 +301,17 @@ struct Solver<'a> {
     release: bool,
     fresh: usize,
     out: Vec<Finding>,
+    /// The loops being analyzed, innermost last.
+    edges: Vec<Edges>,
+}
+
+/// What reaches the head of a loop other than the end of its body.
+#[derive(Default)]
+struct Edges {
+    /// The facts at each `continue` to the loop.
+    facts: Vec<Facts>,
+    /// A labelled `continue` may target the loop; its facts are not tracked.
+    unknown: bool,
 }
 
 pub(crate) fn check(
@@ -304,6 +327,7 @@ pub(crate) fn check(
         release,
         fresh: 0,
         out: Vec::new(),
+        edges: Vec::new(),
     };
     let mut f = Facts::default();
     s.entry(&mut f);
@@ -388,19 +412,14 @@ impl Solver<'_> {
                     _ => return None,
                 }
             }
-            K::Call(f, args) if matches!(&f.kind, K::Name(n) if n == "len") && args.len() == 1 => {
-                match &args[0].kind {
-                    j::ArgKind::Expr(x) => match &x.kind {
-                        K::Name(n) => Lin::term(len(n)),
-                        _ => {
-                            let t = Lin::term(self.fresh());
-                            side.push(t.clone());
-                            t
-                        }
-                    },
-                    _ => return None,
+            K::Call(f, args) => match len_operand(f, args)?.kind {
+                K::Name(ref n) => Lin::term(len(n)),
+                _ => {
+                    let t = Lin::term(self.fresh());
+                    side.push(t.clone());
+                    t
                 }
-            }
+            },
             _ => return None,
         })
     }
@@ -491,6 +510,14 @@ impl Solver<'_> {
         (!exits(stmts)).then_some(out)
     }
 
+    /// The facts at the end of a loop body, and what else reaches the loop head.
+    fn body(&mut self, stmts: &[j::Stmt], f: Facts) -> (Option<Facts>, Edges) {
+        self.edges.push(Edges::default());
+        let end = self.block(stmts, f);
+        let edges = self.edges.pop().unwrap_or_default();
+        (end, edges)
+    }
+
     fn stmt(&mut self, s: &j::Stmt, mut f: Facts) -> Facts {
         use j::StmtKind as S;
         match &s.kind {
@@ -501,11 +528,15 @@ impl Solver<'_> {
                 }
                 self.returns(s.span, e.as_ref(), &f);
             }
+            S::Continue => {
+                if let Some(e) = self.edges.last_mut() {
+                    e.facts.push(f.clone());
+                }
+            }
+            S::ContinueTo(_) => self.edges.iter_mut().for_each(|e| e.unknown = true),
             S::Ghost { .. }
             | S::Break
-            | S::Continue
             | S::BreakTo(_)
-            | S::ContinueTo(_)
             | S::Pass
             | S::Unreachable
             | S::Reveal(_) => {}
@@ -602,6 +633,7 @@ impl Solver<'_> {
                 ..
             } => {
                 let changed = assigned(body, self.sites);
+                let entry = f.clone();
                 let mut kept: Vec<Lin> = if continues(body) {
                     Vec::new()
                 } else {
@@ -626,7 +658,7 @@ impl Solver<'_> {
                     inside.lin.extend(kept.iter().cloned());
                     self.expr(cond, &mut inside);
                     self.assume(cond, true, &mut inside);
-                    let Some(end) = self.block(body, inside) else {
+                    let Some(end) = self.body(body, inside).0 else {
                         break;
                     };
                     let n = kept.len();
@@ -644,11 +676,19 @@ impl Solver<'_> {
                         }
                     }
                 }
-                self.loop_clauses(contracts);
                 self.expr(cond, &mut f);
                 let mut inside = f.clone();
                 self.assume(cond, true, &mut inside);
-                self.stmts(body, inside);
+                if self.prove.is_some() {
+                    for c in contracts {
+                        if let j::LoopContract::Invariant(e) = c {
+                            self.assume(e, true, &mut inside);
+                        }
+                    }
+                }
+                let measures = self.measures(contracts, &mut inside);
+                let (end, edges) = self.body(body, inside);
+                self.loop_clauses(contracts, &entry, end.as_ref(), &edges, &measures);
                 if !breaks(body) {
                     self.assume(cond, false, &mut f);
                 }
@@ -663,7 +703,7 @@ impl Solver<'_> {
                     inside.kill(n);
                 }
                 self.loop_facts(target, iter, &changed, &mut inside);
-                self.stmts(body, inside);
+                self.body(body, inside);
                 for n in changed.iter().chain(target) {
                     f.kill(n);
                 }

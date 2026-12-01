@@ -30,6 +30,10 @@ impl Lower<'_, '_, '_> {
             if variadic {
                 return self.variadic_call(name, sig, args, at);
             }
+            if let Some((sp, msg)) = crate::ffi::count_written(self.g, name, args, recv.is_some()) {
+                self.err("E922", sp, msg);
+                return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+            }
         }
         // A prelude intrinsic typed here is still called by its std path.
         let path = format!("std.prelude.{name}");
@@ -344,12 +348,13 @@ impl Lower<'_, '_, '_> {
         args: &[j::Arg],
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
-        if self.g.unsafe_fns.contains(path) && !self.in_unsafe {
-            self.err(
-                "E903",
-                at,
-                yan_diag::message("E903.unsafe_fn_call", &[("path", path)]),
-            );
+        if sig.is_unsafe && !self.in_unsafe {
+            let key = if recv.is_some() {
+                "E903.unsafe_method_call"
+            } else {
+                "E903.unsafe_fn_call"
+            };
+            self.err("E903", at, yan_diag::message(key, &[("path", path)]));
         }
         let mut out: Vec<Arg> = sig
             .caps

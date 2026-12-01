@@ -1626,6 +1626,7 @@ impl Parser {
             self.bump();
         }
         Ok(Trait {
+            unsafe_: false,
             name,
             tparams,
             supers: Vec::new(),
@@ -1650,6 +1651,7 @@ impl Parser {
         if self.eat_op("...") {
             self.expect_newline()?;
             return Ok(Impl {
+                unsafe_: false,
                 tparams,
                 trait_,
                 args,
@@ -1657,7 +1659,6 @@ impl Parser {
                 assoc: Vec::new(),
                 fns: Vec::new(),
                 subs: Vec::new(),
-                header: false,
             });
         }
         self.expect_newline_then_indent()?;
@@ -1687,6 +1688,7 @@ impl Parser {
             self.bump();
         }
         Ok(Impl {
+            unsafe_: false,
             tparams,
             trait_,
             args,
@@ -1694,7 +1696,6 @@ impl Parser {
             assoc,
             fns,
             subs: Vec::new(),
-            header: false,
         })
     }
 

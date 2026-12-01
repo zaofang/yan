@@ -1,0 +1,19 @@
+-- spec: 10.2, 25
+-- rows: R1288
+-- note: RFC 0150 D6; an unsafe trait needs unsafe impl, and a safe trait refuses it
+-- expect: E920 at 15:1
+-- expect: E920 at 18:1
+
+type P = { x: int }
+
+unsafe trait Sealed
+  tag(self) -> int
+
+trait Plain
+  tag(self) -> int
+
+impl Sealed for P
+  tag(self) -> int = 1
+
+unsafe impl Plain for P
+  tag(self) -> int = 2

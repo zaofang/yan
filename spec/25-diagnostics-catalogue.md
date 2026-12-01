@@ -200,7 +200,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E414 | view or second-class value escapes or outlives its source | 4.5 |
 | E415 | non-Send value crosses a task boundary | 6.4 |
 | E416 | `copy` of a `Share` value (fix: `share`) | 4.2 |
-| E417 | non-Sync value borrowed by two `par` branches | 6.4 |
+| E417 | non-Sync value borrowed by two `par` branches, or captured by a closure passed to a `par` parameter (R1292) | 6.4 |
 | E418 | `Atomic[T]` where the target has no lock-free form | 6.2 |
 | E419 | exposed provenance outside an `ffi` module | 6.6 |
 | E420 | `become` argument borrows a caller local *new* | 3.5 |
@@ -258,7 +258,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E702 | hole in a release build | 21.2 |
 | E705 | `par` branch reads a binding another branch makes, or a place it writes; reported as E705 alone, not also E402 (R471) | 9.2 |
 | E708 | `par concurrent` under a handler without concurrent forward progress | 9.1 |
-| E709 | shared mutable state or nondeterministic channel operation without `nondet` | 6.5 |
+| E709 | shared mutable state or nondeterministic channel operation without `nondet`, a closure passed to a `par` parameter among them (R1292) | 6.5 |
 | E710 | `virtual` time handler under the `pool` scheduler *new* | 7.3 |
 | E711 | `select` arm is not `recv()`, `send(v)`, `after(d)` or `deadline(t)` *new* | 15.3 |
 | E712 | body of a streaming (unit-bodied) par for can fail new | 9.3 |
@@ -357,6 +357,8 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | E917 | inout argument of a `packed` field the packing under-aligns (R1236) *new* | 5.2 |
 | E918 | `@layout` arguments that name no layout (R1237) *new* | 5.2 |
 | E919 | extern block link name that is not a bare library name (R1253) *new* | 12.1 |
+| E920 | impl whose `unsafe` does not match its trait: an unsafe trait implemented without `unsafe impl`, or `unsafe impl` of a safe trait (R1288) *new* | 10.2 |
+| E922 | extern parameter default other than a bound count `len(...)` of view parameters of the item, a bound count of a non-integer type or bound twice, or written at a call (R1281) *new* | 12.1 |
 
 ### 25.12 Patches, notes, internal errors and panics
 

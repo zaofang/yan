@@ -1,0 +1,39 @@
+# spec: 8.5
+# rows: R1301, R1302
+# flags: --level prove
+# note: an invariant and a measure a continue breaks, and a call that does not decrease, stay runtime checks
+# expect: W420 at 15:19
+# expect: W420 at 25:19
+# expect: W420 at 36:16
+
+"""A continue is an edge back to the loop head; a recursive call must decrease the measure."""
+
+def invariant_broken(n: int) -> int:
+    pre n >= 0
+    i = 0
+    while i < n:
+        invariant i <= 3
+        i = i + 1
+        if i == 2:
+            continue
+    return i
+
+def measure_not_decreasing(n: int) -> int:
+    pre n >= 0
+    i = 0
+    while i < n:
+        decreases n - i
+        if i == 2:
+            continue
+        i = i + 1
+    return i
+
+def fact(n: int) -> int:
+    pre n >= 0
+    decreases n
+    if n == 0:
+        return 1
+    return n * fact(n)
+
+pub def main() uses io:
+    io.print(invariant_broken(2))

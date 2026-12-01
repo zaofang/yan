@@ -109,7 +109,7 @@ impl Lower<'_, '_, '_> {
                     (Rhs::Atom(Atom::Name(n.clone(), at)), l.ty.clone())
                 } else if let Some(t) = self.g.consts.get(n) {
                     (Rhs::Atom(Atom::Name(n.clone(), at)), t.clone())
-                } else if self.g.unsafe_fns.contains(n) {
+                } else if self.g.fns.get(n).is_some_and(|s| s.is_unsafe) {
                     self.err("E912", at, yan_diag::message("E912", &[("n", n)]));
                     (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)
                 } else if let Some(s) = self.g.variant_of.get(n).cloned() {
