@@ -27184,6 +27184,62 @@
    }
   },
   {
+   "path": "cli/add-falls-back-above-root-toolchain",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "19.4"
+   ],
+   "rows": [
+    "R1295"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.4",
+    "rows": [
+     "R1295"
+    ],
+    "note": "when no version is within the root's `yan` requirement, `yan add` writes the newest and says it needs a newer toolchain (RFC 0160 D1)",
+    "command": [
+     "add",
+     "@r/lib"
+    ],
+    "files": [
+     "package.yag"
+    ],
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/add-prefers-root-toolchain",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "19.4"
+   ],
+   "rows": [
+    "R1295"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.4",
+    "rows": [
+     "R1295"
+    ],
+    "note": "`yan add` writes the newest version within the root's `yan` requirement and names the newer one it passed over (RFC 0160 D1)",
+    "command": [
+     "add",
+     "@r/lib"
+    ],
+    "files": [
+     "package.yag"
+    ],
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "cli/build-release-toolchain",
    "kind": "cli",
    "milestone": "M1",
@@ -28061,6 +28117,33 @@
      "m.yag"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/update-holds-back-above-root-toolchain",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "19.4"
+   ],
+   "rows": [
+    "R1295"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.4",
+    "rows": [
+     "R1295"
+    ],
+    "note": "`yan update` moves only within the root's `yan` requirement and reports the newest version above it as held back (RFC 0160 D1)",
+    "command": [
+     "update"
+    ],
+    "files": [
+     "package.yag"
+    ],
+    "milestone": "M2b"
    }
   },
   {

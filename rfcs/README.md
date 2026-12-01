@@ -171,4 +171,5 @@ conformance case in the same PR set.
 | [0157](0157-prove-loop-invariants.md) | Loop invariants at the `prove` level | accepted | R1300 |
 | [0158](0158-prove-decreases-and-continue-edges.md) | `decreases` and `continue` edges at the `prove` level | accepted | R1301, R1302 |
 | [0159](0159-prove-assert-goals.md) | `assert` as a `prove`-level goal | accepted | R1303 |
+| [0160](0160-toolchain-aware-resolution.md) | Toolchain-aware `yan add` and `yan update` | accepted | R1295 |
 | [0161](0161-trust-root-rotation.md) | Trust root rotation and revocation | draft | none yet |

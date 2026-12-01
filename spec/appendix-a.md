@@ -639,6 +639,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1311 | `yan demangle` prints symbols as the package, `:` and the path in Yan's spelling, filters standard input with no arguments, appends the hash with `--hash` and leaves other text unchanged (RFC 0143 D2) | 18.1, 18.7 |
 | R1312 | a panic's stack trace is one `  at PATH file:line:col` line per frame, innermost first, `par` branches continuing into their parent, spawned tasks adding `  spawned at` and the spawner's frames, foreign frames as `<foreign>`, truncated past 100 frames, the same on every backend (RFC 0143 D3) | 8.3, 18.7 |
 | R1296 | `--color=auto|always|never` on every command; under `auto`, `NO_COLOR` then `FORCE_COLOR` then a terminal not `dumb`; colour never the only signal; ASCII glyphs when `TERM` is `dumb` or the first of `LC_ALL`, `LC_CTYPE`, `LANG` names no UTF-8 codeset; the line format is the screen-reader format (RFC 0152 D1, #2234) | 18.2 |
+| R1295 | `.info` carries a version's `yan` requirement; `yan add` and `yan update` prefer versions within the root's `yan` requirement (else the installed toolchain), `add` naming the newest it passed over or falling back to the newest candidate, `update` holding back and reporting the newest above the bound (RFC 0160 D1, #2218) | 19.3, 19.4, 20.3 |
 
 <!-- /rows -->
 
