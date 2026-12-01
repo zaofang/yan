@@ -161,8 +161,6 @@ conformance case in the same PR set.
 | [0154](0154-dbg-in-pure-code.md) | `dbg` in any function, including pure ones | accepted | pending (#2405) |
 | [0155](0155-dev-loop-latency-and-watch.md) | Dev-loop latency target, watch mode and the default for hot reload | accepted | pending (#2405) |
 | [0156](0156-platform-packages.md) | Platform packages: user-written platforms with an entry contract | accepted | pending (#2405) |
-<<<<<<< HEAD
 | [0151](0151-prove-on-a-function-or-method.md) | `@prove` on a function or method | accepted | R1290 |
-=======
 | [0150](0150-the-allocator-trait.md) | The Allocator trait and unsafe traits | accepted | R1283 to R1289 |
->>>>>>> origin/main
+| [0157](0157-prove-loop-invariants.md) | Loop invariants at the `prove` level | accepted | R1300 |

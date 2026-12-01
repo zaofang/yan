@@ -613,6 +613,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1287 | an allocator type is Send and Sync by the structural computation of R1040, and a collection over `A` is Send or Sync only if `A` is; `Global` is both, `Arena` is Send and not Sync (RFC 0150 D5) | 5.5, 6.4 |
 | R1288 | `unsafe trait` declares a trait whose impls are written `unsafe impl`; an impl whose `unsafe` does not match its trait is E920; `Allocator`, `Send` and `Sync` are unsafe traits; an unsafe trait is declared only in std and `ffi` modules (E901) (RFC 0150 D6) | 10.2, 25 |
 | R1289 | a trait signature may be `unsafe`; an impl defines it with an `unsafe` method, and an impl method is `unsafe` only when it defines one (E298); a call of an unsafe method is an unsafe operation (E903) (RFC 0150 D7, amends R1010) | 3, 10.2, 15.2 |
+| R1300 | a written loop `invariant` is a prove-level goal on entry and after the body, decided by R345 under the other invariants and the loop condition; unproven keeps its runtime check and is W420, or E603 in a @@prove module (RFC 0157, #2351 item 1) | 8.5 |
 
 <!-- /rows -->
 

@@ -234,14 +234,33 @@ impl Solver<'_> {
         facts
     }
 
-    /// Written loop clauses are goals no rule proves yet.
-    pub(super) fn loop_clauses(&mut self, contracts: &[j::LoopContract]) {
+    /// A written `invariant` is a goal on entry and at the end of the body, under the other
+    /// invariants and the loop condition; a body with a `continue` has back edges the end
+    /// facts do not cover, so its step is unproven. `decreases` is no goal a rule proves yet.
+    pub(super) fn loop_clauses(
+        &mut self,
+        contracts: &[j::LoopContract],
+        entry: &Facts,
+        end: Option<&Facts>,
+        continues: bool,
+    ) {
         if self.prove.is_none() {
             return;
         }
         for c in contracts {
             match c {
-                j::LoopContract::Invariant(e) => self.unproven(e.span, "`invariant`"),
+                j::LoopContract::Invariant(e) => {
+                    let mut neg = Facts::default();
+                    self.assume(e, false, &mut neg);
+                    self.decide(e.span, entry, neg.clone(), "`invariant` on entry");
+                    match end {
+                        Some(end) if !continues => {
+                            self.decide(e.span, end, neg, "`invariant` after the body");
+                        }
+                        Some(_) => self.unproven(e.span, "`invariant` after the body"),
+                        None => {}
+                    }
+                }
                 j::LoopContract::Decreases(e) => self.unproven(e.span, "`decreases`"),
             }
         }
