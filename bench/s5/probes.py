@@ -11,8 +11,14 @@ YAN = os.environ.get("S5_YAN", "yan")
 
 def run(cmd: list[str]) -> str:
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL,
-                           cwd=S / "probes")
+        r = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            stdin=subprocess.DEVNULL,
+            cwd=S / "probes",
+        )
     except subprocess.TimeoutExpired:
         return "timeout after 120 s"
     lines = (r.stdout + r.stderr).strip().splitlines()

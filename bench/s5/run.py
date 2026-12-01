@@ -48,21 +48,31 @@ INTERP_FULL = {"lexer": True, "csv": True, "iter": False, "graph": False}
 SCALING: dict[str, list[tuple[int, list[tuple[str, str]]]]] = {
     "iter": [(n, [("i < 400000", f"i < {n}")]) for n in (2000, 4000, 8000)],
     "graph": [
-        (n, [("let n = 40000", f"let n = {n}"), ("e < 200000", f"e < {5 * n}"),
-             ("s * 1000", "s * 100")])
+        (
+            n,
+            [
+                ("let n = 40000", f"let n = {n}"),
+                ("e < 200000", f"e < {5 * n}"),
+                ("s * 1000", "s * 100"),
+            ],
+        )
         for n in (1000, 2000, 4000)
     ],
 }
 
 
-def sh(cmd: list[str], stdin: Path | None = None, timeout: float = 3600) -> subprocess.CompletedProcess[str]:
+def sh(
+    cmd: list[str], stdin: Path | None = None, timeout: float = 3600
+) -> subprocess.CompletedProcess[str]:
     with open(stdin) if stdin else open(os.devnull) as f:
         return subprocess.run(cmd, stdin=f, capture_output=True, text=True, timeout=timeout)
 
 
 def loc(path: Path) -> int:
     marks = ("//",) if path.suffix == ".rs" else ("--",)
-    return sum(1 for ln in path.read_text().splitlines() if ln.strip() and not ln.strip().startswith(marks))
+    return sum(
+        1 for ln in path.read_text().splitlines() if ln.strip() and not ln.strip().startswith(marks)
+    )
 
 
 def sizes(exe: Path) -> dict[str, int]:
@@ -109,8 +119,11 @@ def dhat(cmd: list[str], stdin: Path | None, tag: str) -> dict[str, int] | None:
     if not tot:
         return None
     n = lambda s: int(s.replace(",", ""))  # noqa: E731
-    return {"alloc_bytes": n(tot.group(1)), "alloc_blocks": n(tot.group(2)),
-            "peak_bytes": n(peak.group(1)) if peak else -1}
+    return {
+        "alloc_bytes": n(tot.group(1)),
+        "alloc_blocks": n(tot.group(2)),
+        "peak_bytes": n(peak.group(1)) if peak else -1,
+    }
 
 
 def first_line(r: subprocess.CompletedProcess[str]) -> str:
@@ -142,8 +155,19 @@ def main(names: list[str]) -> None:
         d = S / "programs" / name
         stdin = DATA / p["input"] if p["input"] else None
         rexe = WORK / f"{name}.rust"
-        subprocess.run(["rustc", "-C", "opt-level=3", "-C", "overflow-checks=on", "-o", str(rexe),
-                        str(d / "main.rs")], check=True)
+        subprocess.run(
+            [
+                "rustc",
+                "-C",
+                "opt-level=3",
+                "-C",
+                "overflow-checks=on",
+                "-o",
+                str(rexe),
+                str(d / "main.rs"),
+            ],
+            check=True,
+        )
         expect = sh([str(rexe)], stdin).stdout
         (WORK / f"{name}.expected").write_text(expect)
         cases: list[tuple[str, str, list[str], dict[str, Any]]] = [
@@ -154,21 +178,36 @@ def main(names: list[str]) -> None:
             info: dict[str, Any] = {"loc": loc(f), "yir": yir_counts(f)}
             exe = WORK / f"{name}.{f.stem}.cranelift"
             b = sh([YAN, "build", "--release", "--backend", "cranelift", "-o", str(exe), str(f)])
-            cases.append(("cranelift", src, [str(exe)],
-                          {**info, "binary": sizes(exe)} if b.returncode == 0 else
-                          {**info, "build_error": first_line(b)}))
+            cases.append(
+                (
+                    "cranelift",
+                    src,
+                    [str(exe)],
+                    {**info, "binary": sizes(exe)}
+                    if b.returncode == 0
+                    else {**info, "build_error": first_line(b)},
+                )
+            )
             cases.append(("machine", src, [YAN, "run", "--backend", "machine", str(f)], dict(info)))
             cases.append(("interp", src, [YAN, "run", str(f)], dict(info)))
         for executor, src, cmd, info in cases:
-            row: dict[str, Any] = {"program": name, "variant": src, "executor": executor,
-                                   "main_commit": commit, "date": "2026-12-01", **info}
+            row: dict[str, Any] = {
+                "program": name,
+                "variant": src,
+                "executor": executor,
+                "main_commit": commit,
+                "date": "2026-12-01",
+                **info,
+            }
             rows.append(row)
             if "build_error" in info:
                 row["status"] = "build-failed"
                 continue
             if executor == "interp" and not INTERP_FULL[name]:
                 row["status"] = "not-run"
-                row["reason"] = "quadratic on the interpreter: every `let` list argument is deep-copied"
+                row["reason"] = (
+                    "quadratic on the interpreter: every `let` list argument is deep-copied"
+                )
                 row["scaling"] = scaling(name, d / src)
                 continue
             r = sh(cmd, stdin)
@@ -178,7 +217,9 @@ def main(names: list[str]) -> None:
                 continue
             row["status"] = "ok" if r.stdout == expect else "mismatch"
             row.update(wall(cmd, stdin))
-            print(f"{name:6} {src:13} {executor:9} {row['status']} {row['wall_s']:.3f}s", flush=True)
+            print(
+                f"{name:6} {src:13} {executor:9} {row['status']} {row['wall_s']:.3f}s", flush=True
+            )
             if row["wall_s"] <= VALGRIND_MAX_WALL:
                 jobs.append((row, cmd, stdin, f"{name}.{Path(src).stem}.{executor}"))
             else:
@@ -215,7 +256,8 @@ def scaling(name: str, src: Path) -> list[dict[str, Any]]:
 def table() -> None:
     """Print results.json as the README's markdown table."""
     rows = json.loads((S / "results.json").read_text())["rows"]
-    print("| program | variant | executor | status | instructions | wall ms | allocs | alloc MB | LOC | stripped KB |")
+    head = "program variant executor status instructions wall_ms allocs alloc_MB LOC stripped_KB"
+    print("| " + " | ".join(h.replace("_", " ") for h in head.split()) + " |")
     print("|---|---|---|---|---:|---:|---:|---:|---:|---:|")
     for r in rows:
         ins = f"{r['instructions'] / 1e6:,.0f}M" if r.get("instructions") else "-"
@@ -223,8 +265,13 @@ def table() -> None:
         a = r.get("alloc") or {}
         blocks = f"{a['alloc_blocks']:,}" if a else "-"
         mb = f"{a['alloc_bytes'] / 1e6:,.1f}" if a else "-"
-        kb = f"{r['binary']['stripped_bytes'] // 1024:,}" if r.get("binary") and r["executor"] in ("rust", "cranelift") else "-"
-        print(f"| {r['program']} | {r['variant']} | {r['executor']} | {r['status']} | {ins} | {w} | {blocks} | {mb} | {r['loc']} | {kb} |")
+        kb = (
+            f"{r['binary']['stripped_bytes'] // 1024:,}"
+            if r.get("binary") and r["executor"] in ("rust", "cranelift")
+            else "-"
+        )
+        cells = [r["program"], r["variant"], r["executor"], r["status"], ins, w, blocks, mb]
+        print("| " + " | ".join(str(c) for c in [*cells, r["loc"], kb]) + " |")
 
 
 if __name__ == "__main__":

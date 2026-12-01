@@ -7,11 +7,46 @@ from pathlib import Path
 SEED = 20261201
 PUNCT = "+-*/=(){};,<>"
 CITIES = [
-    "amsterdam", "athens", "austin", "bangkok", "beijing", "berlin", "bogota", "boston",
-    "cairo", "chicago", "dakar", "delhi", "denver", "dubai", "dublin", "geneva",
-    "hanoi", "havana", "istanbul", "jakarta", "kyiv", "lagos", "lima", "lisbon",
-    "london", "madrid", "manila", "miami", "milan", "moscow", "mumbai", "nairobi",
-    "oslo", "paris", "porto", "quito", "recife", "rome", "santiago", "seoul",
+    "amsterdam",
+    "athens",
+    "austin",
+    "bangkok",
+    "beijing",
+    "berlin",
+    "bogota",
+    "boston",
+    "cairo",
+    "chicago",
+    "dakar",
+    "delhi",
+    "denver",
+    "dubai",
+    "dublin",
+    "geneva",
+    "hanoi",
+    "havana",
+    "istanbul",
+    "jakarta",
+    "kyiv",
+    "lagos",
+    "lima",
+    "lisbon",
+    "london",
+    "madrid",
+    "manila",
+    "miami",
+    "milan",
+    "moscow",
+    "mumbai",
+    "nairobi",
+    "oslo",
+    "paris",
+    "porto",
+    "quito",
+    "recife",
+    "rome",
+    "santiago",
+    "seoul",
 ]
 TAGS = ["new", "used", "refurb", "promo", "bulk", "retail", "export", "gift"]
 
@@ -60,5 +95,7 @@ def main(out_dir: Path, scale: float = 1.0) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "data",
-         float(sys.argv[2]) if len(sys.argv) > 2 else 1.0)
+    main(
+        Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "data",
+        float(sys.argv[2]) if len(sys.argv) > 2 else 1.0,
+    )
