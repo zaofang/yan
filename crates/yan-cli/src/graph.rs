@@ -71,7 +71,8 @@ fn around(path: &Path) -> Vec<Package> {
 
 /// The packages around `dir`, as the compiler sees them from a file there.
 pub(crate) fn around_dir(dir: &Path) -> Vec<Package> {
-    around(&dir.join("."))
+    // A file name, since `Path::parent` drops a trailing `.` together with the directory before it.
+    around(&dir.join("package.yag"))
 }
 
 /// The packages `yan.lock` pins whose source is on disk: an override's directory, or the unpacked
