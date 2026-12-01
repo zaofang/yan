@@ -44,7 +44,7 @@
 - No null, exceptions, inheritance, implicit conversions, or operator overloading outside the listed traits.
 - No syntactic macros in any surface.
 - No `async`/`await`, no unwinding, no language runtime, no tracing garbage collector and no implicit reference counting.
-- No formatting options.
+- No formatting options and no skip marker: `yan fmt` formats every line, with no `fmt: off` (gofmt's model).
 - No Unicode identifiers, and no localized keywords.
 - No hiding of remoteness: distribution is visible in capabilities and failure types.
 - No optional features or conditional dependencies in 0.1.0.
