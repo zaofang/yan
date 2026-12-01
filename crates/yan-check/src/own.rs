@@ -46,6 +46,10 @@ fn rhs(r: &Rhs) -> Vec<&Name> {
         | Rhs::Dyn {
             copy: false,
             place: p,
+        }
+        | Rhs::Widen {
+            copy: false,
+            place: p,
         } => vec![&p.root],
         Rhs::Rest { root, .. } => vec![root],
         Rhs::Closure(c) => c
@@ -54,7 +58,10 @@ fn rhs(r: &Rhs) -> Vec<&Name> {
             .filter(|(cv, ..)| *cv == Conv::Sink)
             .map(|(_, n, _)| n)
             .collect(),
-        Rhs::Proj(_) | Rhs::Copy(_) | Rhs::Dyn { copy: true, .. } => Vec::new(),
+        Rhs::Proj(_)
+        | Rhs::Copy(_)
+        | Rhs::Dyn { copy: true, .. }
+        | Rhs::Widen { copy: true, .. } => Vec::new(),
     }
 }
 

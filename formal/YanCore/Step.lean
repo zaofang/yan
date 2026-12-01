@@ -84,6 +84,15 @@ theorem callFn_succ : callFn (n+1) p c st =
     match evalArgs p c.args st with
     | .err e s => .err e s
     | .ok vs s =>
+      if c.viaVar then
+        match closAt s c.callee with
+        | none => .err (.unsupported s!"`{c.callee}` is not a closure") s
+        | some (g, cv) =>
+          match p.fns[g]? with
+          | none => .err (.unsupported s!"closure of `{g}`") s
+          | some f =>
+            (invokeLoop n p s.env f (cv ++ vs) s).catchThen (closFailHandler c g f cv.length) (closRet c g cv.length)
+      else
       match builtin c vs with
       | some act => act s
       | none =>
@@ -95,14 +104,27 @@ theorem callFn_succ : callFn (n+1) p c st =
   | err => rfl
   | ok vs s =>
     simp only
-    cases hb : builtin c vs with
-    | some => rfl
-    | none =>
-      cases hf : p.fns[c.callee]? with
-      | none => rfl
-      | some f =>
-        simp only [bind_apply, tryCatch_apply]
-        cases invokeLoop n p s.env f vs s <;> rfl
+    cases hv : c.viaVar
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      cases hb : builtin c vs with
+      | some => rfl
+      | none =>
+        cases hf : p.fns[c.callee]? with
+        | none => rfl
+        | some f =>
+          simp only [bind_apply, tryCatch_apply]
+          cases invokeLoop n p s.env f vs s <;> rfl
+    · simp only [↓reduceIte, bind_apply, get_apply]
+      cases hc : closAt s c.callee with
+      | none => simp only [unsupported, throw_apply]
+      | some gc =>
+        obtain ⟨g, cv⟩ := gc
+        simp only
+        cases hf : p.fns[g]? with
+        | none => simp only [unsupported, throw_apply]
+        | some f =>
+          simp only [bind_apply, tryCatch_apply, get_apply]
+          cases invokeLoop n p s.env f (cv ++ vs) s <;> rfl
 
 /-- `abort` throws whatever type it is used at. -/
 theorem abort_andThen (k : α → M β) : ((abort f saved e : M α) st).andThen k = (abort f saved e : M β) st := by

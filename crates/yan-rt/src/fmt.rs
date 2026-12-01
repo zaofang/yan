@@ -38,7 +38,7 @@ pub fn float_repr(f: f64) -> String {
     }
     let a = f.abs();
     if a != 0.0 && !(1e-4..1e16).contains(&a) {
-        let e = format!("{f:e}");
+        let e = shortest_exp(f);
         let (m, x) = e.split_once('e').expect("exponent form");
         let (sign, digits) = match x.strip_prefix('-') {
             Some(d) => ('-', d),
@@ -46,8 +46,21 @@ pub fn float_repr(f: f64) -> String {
         };
         return format!("{m}e{sign}{digits:0>2}");
     }
-    let s = format!("{f}");
+    let e = shortest_exp(f);
+    let (m, x) = e.split_once('e').expect("exponent form");
+    let x: i32 = x.parse().expect("exponent");
+    let digits = m.replace(['-', '.'], "").len() as i32;
+    let s = format!("{f:.*}", (digits - 1 - x).max(0) as usize);
     if s.contains('.') { s } else { format!("{s}.0") }
+}
+
+/// The shortest round-trip digits in exponent form, a tie between two such strings going to the
+/// even one as CPython's `repr` does (Rust picks the upper): the correctly rounded string of
+/// that many digits, which round-trips whenever any string of that length does.
+fn shortest_exp(f: f64) -> String {
+    let e = format!("{f:e}");
+    let (m, _) = e.split_once('e').expect("exponent form");
+    format!("{f:.*e}", m.replace(['-', '.'], "").len() - 1)
 }
 
 /// CPython `format(f, ".{prec}f")`: the exact value rounded half to even at `prec` digits.

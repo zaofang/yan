@@ -20,13 +20,15 @@ pub enum Kind {
 }
 
 /// Appended lines copied from written ones: line `at + i` of the augmented text is written line
-/// `line + i`, for `i` below `len`, and its column plus `shift` is the written one.
+/// `line + i`, for `i` below `len`, and its column plus `shift` is the written one. A fence
+/// translated from the other surface maps every line to its marker instead.
 #[derive(Clone, Copy)]
 struct Segment {
     at: u32,
     len: u32,
     line: u32,
     shift: i64,
+    translated: bool,
 }
 
 /// One appended function.
@@ -46,16 +48,32 @@ pub struct Example {
     last: u32,
     /// The written lines a fence's appended text was copied from.
     copied: Vec<Segment>,
+    /// A guide page's fence, whose `func` is the page's stem.
+    page: bool,
+}
+
+/// What a guide page's test ids start with: its file, which no module path can spell, so a module
+/// named `docs` cannot share them.
+pub fn guide_key(stem: &str) -> String {
+    format!("docs/{stem}.md")
 }
 
 impl Example {
-    /// The test id `yan test` reports: `module.f#ex1`, or `module.f#fence1` for a fence.
+    /// The test id `yan test` reports: `module.f#ex1`, `module.f#fence1` for a doc fence, or
+    /// `docs/page.md#fence1` for a guide page's.
     pub fn id(&self, module: &str) -> String {
         let what = match self.kind {
             Kind::Fence => "fence",
             _ => "ex",
         };
-        format!("{module}.{}#{what}{}", self.func, self.k)
+        let owner = if self.page {
+            guide_key(&self.func)
+        } else if self.func.is_empty() {
+            module.to_owned()
+        } else {
+            format!("{module}.{}", self.func)
+        };
+        format!("{owner}#{what}{}", self.k)
     }
 
     pub fn is_fence(&self) -> bool {
@@ -64,7 +82,13 @@ impl Example {
 
     /// The written line of line `line` of the augmented text, when a fence copied it.
     pub fn source_line(&self, line: u32) -> Option<u32> {
-        self.segment(line).map(|s| s.line + line - s.at)
+        self.segment(line).map(|s| {
+            if s.translated {
+                self.span.line
+            } else {
+                s.line + line - s.at
+            }
+        })
     }
 
     fn segment(&self, line: u32) -> Option<&Segment> {
@@ -111,6 +135,7 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
             first,
             last: next - 1,
             copied: Vec::new(),
+            page: false,
         });
     };
     for it in &m.items {
@@ -243,6 +268,43 @@ fn runs_here(tag: &str, yag: bool) -> Option<bool> {
     }
 }
 
+/// The fences `yan test` numbers (R315): closed ones in a code surface, counted from 1, each with
+/// whether it runs in a file of this surface.
+fn numbered<'f, 'a>(
+    fs: &'f [yan_hir::doc::Fence<'a>],
+    yag: bool,
+) -> impl Iterator<Item = (usize, &'f yan_hir::doc::Fence<'a>, bool)> {
+    fs.iter()
+        .filter(|fe| fe.close.is_some())
+        .filter_map(move |fe| Some((fe, runs_here(fe.tag, yag)?)))
+        .zip(1..)
+        .map(|((fe, here), k)| (k, fe, here))
+}
+
+/// The fences of `lines` that `yan test` numbers, each with its number and its body without the
+/// fence's indentation.
+pub fn fence_bodies(lines: &[&str]) -> Vec<(usize, String)> {
+    let fs = yan_hir::doc::fences(lines.iter().copied());
+    numbered(&fs, true)
+        .map(|(k, fe, _)| {
+            let body: Vec<&str> = dedent(fe, fe.open).into_iter().map(|(_, l)| l).collect();
+            (k, body.join("\n"))
+        })
+        .collect()
+}
+
+/// `fence_bodies` of the doc of each item of `src` that has fences, by item name.
+pub fn doc_fences(file: &str, src: &str) -> Vec<(String, Vec<(usize, String)>)> {
+    docs(file, src, !file.ends_with(".yn"))
+        .into_iter()
+        .map(|(item, doc)| {
+            let lines: Vec<&str> = doc.iter().map(|(_, l)| l.as_str()).collect();
+            (item, fence_bodies(&lines))
+        })
+        .filter(|(_, fs)| !fs.is_empty())
+        .collect()
+}
+
 /// Lines of a fence, without the fence's indentation, each with its written line counted from 0.
 fn dedent<'a>(fe: &yan_hir::doc::Fence<'a>, open: usize) -> Vec<(usize, &'a str)> {
     fe.body
@@ -268,6 +330,7 @@ fn copy(
     lines: &[(usize, &str)],
     pad: &str,
     tick: usize,
+    translated: bool,
 ) -> Segment {
     let at = *next;
     for (_, l) in lines {
@@ -283,6 +346,7 @@ fn copy(
         len: lines.len() as u32,
         line: lines.first().map_or(0, |(k, _)| *k as u32 + 1),
         shift: tick as i64 - pad.len() as i64,
+        translated,
     }
 }
 
@@ -341,7 +405,7 @@ pub fn fences(
     module: &str,
     fixtures: Option<&BTreeMap<String, String>>,
     ceiling: Option<&[String]>,
-) -> (String, Vec<Example>, Vec<String>) {
+) -> (String, Vec<Example>, Vec<(String, String)>) {
     let yag = !file.ends_with(".yn");
     let uses = yag.then(|| fence_uses(ceiling));
     let lines: Vec<&str> = src.lines().collect();
@@ -351,37 +415,52 @@ pub fn fences(
     let (mut found, mut other) = (Vec::new(), Vec::new());
     for (item, doc) in docs(file, src, yag) {
         let fs = yan_hir::doc::fences(doc.iter().map(|(_, l)| l.as_str()));
-        let mut k = 0;
-        for fe in fs.iter().filter(|fe| fe.close.is_some()) {
-            let Some(here) = runs_here(fe.tag, yag) else {
-                continue;
-            };
-            k += 1;
+        for (k, fe, here) in numbered(&fs, yag) {
             let at = doc[fe.open].0;
             let tick = lines[at].find("```").unwrap_or(0);
             let mut x = Example {
                 kind: Kind::Fence,
                 func: item.clone(),
                 k,
-                name: format!("fence_of_{}_{k}", item.to_lowercase()),
+                name: if item.is_empty() {
+                    format!("module_fence_{k}")
+                } else {
+                    format!("fence_of_{}_{k}", item.to_lowercase().replace('.', "_"))
+                },
                 span: marker(at, tick),
                 text: String::new(),
                 first: next + 1,
                 last: 0,
                 copied: Vec::new(),
+                page: false,
             };
-            if !here {
-                other.push(x.id(module));
-                continue;
-            }
-            let (head, pad) = fence_head(&x.name, yag, uses.as_deref(), fixtures);
-            out.push_str(&head);
-            next += head.lines().count() as u32;
-            let body: Vec<(usize, &str)> = dedent(fe, fe.open)
+            let written: Vec<(usize, &str)> = dedent(fe, fe.open)
                 .into_iter()
                 .map(|(i, l)| (doc[i].0, l))
                 .collect();
-            x.copied.push(copy(&mut out, &mut next, &body, &pad, tick));
+            let translated = !here;
+            let owned = if here {
+                String::new()
+            } else {
+                let text: Vec<&str> = written.iter().map(|(_, l)| *l).collect();
+                match translate(&text.join("\n"), fe.tag, false) {
+                    Ok(t) => t,
+                    Err(why) => {
+                        other.push((x.id(module), why));
+                        continue;
+                    }
+                }
+            };
+            let body: Vec<(usize, &str)> = if here {
+                written
+            } else {
+                owned.lines().map(|l| (at, l)).collect()
+            };
+            let (head, pad) = fence_head(&x.name, yag, uses.as_deref(), fixtures);
+            out.push_str(&head);
+            next += head.lines().count() as u32;
+            x.copied
+                .push(copy(&mut out, &mut next, &body, &pad, tick, translated));
             if body.iter().all(|(_, l)| l.trim().is_empty()) {
                 out.push_str(&empty_body(&pad, yag));
                 next += 1;
@@ -404,7 +483,7 @@ pub fn guide(
     yag: bool,
     fixtures: Option<&BTreeMap<String, String>>,
     ceiling: Option<&[String]>,
-) -> (String, Vec<Example>, Vec<String>) {
+) -> (String, Vec<Example>, Vec<(String, String)>) {
     let lines: Vec<&str> = page.lines().collect();
     let declared = crate::doc_site::front_matter(page).and_then(|(fm, _)| {
         fm.lines().find_map(|l| {
@@ -420,33 +499,55 @@ pub fn guide(
     });
     let uses = declared.or_else(|| yag.then(|| fence_uses(ceiling)));
     let (mut found, mut other) = (Vec::new(), Vec::new());
-    let mut items: Vec<(usize, Block, usize)> = Vec::new();
-    let mut steps: Vec<(Block, usize)> = Vec::new();
-    let mut ks: Vec<(usize, usize, usize)> = Vec::new();
     let fences = yan_hir::doc::fences(lines.iter().copied());
-    for fe in fences.iter().filter(|fe| fe.close.is_some()) {
-        let Some(here) = runs_here(fe.tag, yag) else {
-            continue;
-        };
-        let k = ks.len() + other.len() + 1;
+    // Each block of a fence in the other surface, translated to this one first, so the loop below
+    // can borrow it.
+    let mut translations: BTreeMap<usize, Result<Vec<(String, bool)>, String>> = BTreeMap::new();
+    for (k, fe, here) in numbered(&fences, yag) {
+        if !here {
+            let t = blocks(dedent(fe, fe.open))
+                .into_iter()
+                .map(|block| {
+                    let text: Vec<&str> = block.iter().map(|(_, l)| *l).collect();
+                    let text = text.join("\n");
+                    let items = is_items(&text, !yag);
+                    Ok((translate(&text, fe.tag, items)?, items))
+                })
+                .collect();
+            translations.insert(k, t);
+        }
+    }
+    let mut items: Vec<(usize, Block, usize, bool)> = Vec::new();
+    let mut steps: Vec<(Block, usize, bool)> = Vec::new();
+    let mut ks: Vec<(usize, usize, usize)> = Vec::new();
+    for (k, fe, here) in numbered(&fences, yag) {
         let tick = lines[fe.open].find("```").unwrap_or(0);
         if !here {
-            other.push(format!("docs.{stem}#fence{k}"));
+            match &translations[&k] {
+                Ok(ts) => {
+                    for (text, item) in ts {
+                        let block: Block = text.lines().map(|l| (fe.open, l)).collect();
+                        if *item {
+                            items.push((k, block, tick, true));
+                        } else {
+                            steps.push((block, tick, true));
+                        }
+                    }
+                }
+                Err(why) => {
+                    other.push((format!("{}#fence{k}", guide_key(stem)), why.clone()));
+                    continue;
+                }
+            }
+            ks.push((k, steps.len(), fe.open));
             continue;
         }
         for block in blocks(dedent(fe, fe.open)) {
             let text: String = block.iter().map(|(_, l)| format!("{l}\n")).collect();
-            let is_items = if yag {
-                matches!(yan_yag::parse("guide", &text, false), (Some(m), d)
-                    if !m.items.is_empty() && d.iter().all(|d| d.severity != Severity::Error))
+            if is_items(&text, yag) {
+                items.push((k, block, tick, false));
             } else {
-                let (m, d) = yan_yn::parse("guide", &text);
-                !m.items.is_empty() && d.iter().all(|d| d.severity != Severity::Error)
-            };
-            if is_items {
-                items.push((k, block, tick));
-            } else {
-                steps.push((block, tick));
+                steps.push((block, tick, false));
             }
         }
         ks.push((k, steps.len(), fe.open));
@@ -454,8 +555,8 @@ pub fn guide(
     let mut out = String::new();
     let mut next = 1;
     let mut copied: BTreeMap<usize, Vec<Segment>> = BTreeMap::new();
-    for (k, block, tick) in &items {
-        let seg = copy(&mut out, &mut next, block, "", *tick);
+    for (k, block, tick, translated) in &items {
+        let seg = copy(&mut out, &mut next, block, "", *tick, *translated);
         copied.entry(*k).or_default().push(seg);
         out.push('\n');
         next += 1;
@@ -467,8 +568,8 @@ pub fn guide(
         out.push_str(&head);
         next += head.lines().count() as u32;
         let mut segs = copied.remove(&k).unwrap_or_default();
-        for (block, tick) in &steps[..upto] {
-            segs.push(copy(&mut out, &mut next, block, &pad, *tick));
+        for (block, tick, translated) in &steps[..upto] {
+            segs.push(copy(&mut out, &mut next, block, &pad, *tick, *translated));
         }
         out.push_str(&empty_body(&pad, yag));
         next += 1;
@@ -482,6 +583,7 @@ pub fn guide(
             first,
             last: next - 1,
             copied: segs,
+            page: true,
         });
     }
     (out, found, other)
@@ -489,6 +591,120 @@ pub fn guide(
 
 /// Lines of a fence, each with its written line counted from 0.
 type Block<'a> = Vec<(usize, &'a str)>;
+
+/// Whether `text` reads as items (a `def`, a `class`, an import) in Yan Agent, or in Yan.
+fn is_items(text: &str, yag: bool) -> bool {
+    if yag {
+        matches!(yan_yag::parse("guide", text, false), (Some(m), d)
+            if !m.items.is_empty() && d.iter().all(|d| d.severity != Severity::Error))
+    } else {
+        let (m, d) = yan_yn::parse("guide", text);
+        !m.items.is_empty() && d.iter().all(|d| d.severity != Severity::Error)
+    }
+}
+
+/// The text of a fence tagged `tag`, in the other surface than the file's, in the file's: read
+/// to the HIR and printed back, as `yan view` projects a module (16.4, 16.5). `items` reads it
+/// as items, else as the statements of a function body. `Err` says why it cannot run here.
+fn translate(text: &str, tag: &str, items: bool) -> Result<String, String> {
+    const BODY: &str = "fence_body";
+    let from_yag = match tag.trim_end_matches('!') {
+        "yag" => true,
+        "yn" => false,
+        t => {
+            return Err(format!(
+                "not supported yet: a `{t}` fence runs only in a `{t}` file"
+            ));
+        }
+    };
+    let indent = |pad: &str| -> String {
+        text.lines()
+            .map(|l| {
+                if l.trim().is_empty() {
+                    String::new()
+                } else {
+                    format!("{pad}{l}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let src = match (from_yag, items) {
+        (_, true) => format!("{text}\n"),
+        (true, false) => format!("def {BODY}():\n{}\n", indent("    ")),
+        (false, false) => format!("{BODY}() =\n{}\n", indent("  ")),
+    };
+    let unreadable = |d: &[Diagnostic]| {
+        d.iter()
+            .find(|d| d.severity == Severity::Error)
+            .map(|d| format!("the fence does not read: {}", d.message))
+    };
+    let printed = if from_yag {
+        let (m, d) = yan_yag::parse("fence.yag", &src, false);
+        if let Some(why) = unreadable(&d) {
+            return Err(why);
+        }
+        let m = m.ok_or("the fence does not read")?;
+        yan_ide::yn_text(&m).map_err(|w| format!("the fence holds {w}, which Yan cannot spell"))?
+    } else {
+        let (m, d) = yan_yn::parse("fence.yn", &src);
+        if let Some(why) = unreadable(&d) {
+            return Err(why);
+        }
+        let (h, d) = yan_yn::lower("fence.yn", &src, &m)
+            .map_err(|u| format!("the fence holds {}, which Yan Agent cannot spell", u.what))?;
+        if let Some(why) = unreadable(&d) {
+            return Err(why);
+        }
+        let h = yan_yag::resugar(h)
+            .map_err(|w| format!("the fence holds {w}, which Yan Agent cannot spell"))?;
+        yan_yag::print(&h)
+    };
+    if items {
+        return Ok(printed);
+    }
+    let body = body_of(&printed, BODY).ok_or("the fence did not translate to a function body")?;
+    // A Yan block's last expression is its value; a Yan Agent statement cannot discard one (E312).
+    if body
+        .lines()
+        .last()
+        .is_some_and(|l| l.starts_with("return "))
+    {
+        return Err(
+            "the fence ends in a value, which Yan Agent cannot discard; end it with a statement"
+                .into(),
+        );
+    }
+    Ok(body)
+}
+
+/// The body of function `name` in printed text, without its indentation.
+fn body_of(printed: &str, name: &str) -> Option<String> {
+    let lines: Vec<&str> = printed.lines().collect();
+    let head = lines.iter().position(|l| {
+        l.starts_with(&format!("def {name}(")) || l.starts_with(&format!("{name}("))
+    })?;
+    let inline = lines[head]
+        .split_once(") =")
+        .map(|(_, e)| e.trim())
+        .filter(|e| !e.is_empty());
+    if let Some(e) = inline {
+        return Some(e.to_owned());
+    }
+    let body: Vec<&str> = lines[head + 1..]
+        .iter()
+        .take_while(|l| l.trim().is_empty() || l.starts_with([' ', '\t']))
+        .copied()
+        .collect();
+    let lead = body
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.len() - l.trim_start().len())
+        .min()
+        .unwrap_or(0);
+    let body: Vec<&str> = body.iter().map(|l| l.get(lead..).unwrap_or("")).collect();
+    Some(body.join("\n").trim_end().to_owned())
+}
 
 /// The blocks of a fence: a line at the left margin and the indented or blank lines after it.
 fn blocks(lines: Block<'_>) -> Vec<Block<'_>> {
@@ -513,54 +729,163 @@ fn marker(at: usize, tick: usize) -> Span {
     }
 }
 
-/// Each documented function, record and trait of `src`, with its doc's lines: the line of the
-/// file, counted from 0, and the text without the doc marker.
+/// Each doc of `src` with its owner and lines: the line of the file, counted from 0, and the text
+/// without the doc marker. The owner is `""` for the module's doc, an item's name, `Trait.method`
+/// for a trait method and `Type.method` for an impl's, with the trait after the type when two
+/// impls of one type document the same method (R315).
 fn docs(file: &str, src: &str, yag: bool) -> Vec<(String, Vec<(usize, String)>)> {
-    let lines: Vec<&str> = src.lines().collect();
-    let mut out = Vec::new();
+    let mut out = Owners::default();
     if yag {
-        let (Some(m), _) = yan_yag::parse(file, src, false) else {
-            return out;
-        };
-        for it in &m.items {
-            let (name, doc) = match &it.kind {
-                ItemKind::Func(f) | ItemKind::Lemma(f) | ItemKind::Sub(f) => {
-                    (&f.name, f.body.as_ref().and_then(|b| b.doc.as_ref()))
-                }
-                ItemKind::Record(r) => (&r.name, r.doc.as_ref()),
-                ItemKind::Trait(t) => (&t.name, t.doc.as_ref()),
-                _ => continue,
-            };
-            let at = doc.and(yan_hir::doc::docstring(&lines, it.name_span.line as usize));
-            if let Some((first, last)) = at {
-                let doc = (first..=last).map(|k| (k, lines[k].to_owned())).collect();
-                out.push((name.clone(), doc));
-            }
-        }
-        return out;
+        yag_docs(file, src, &mut out);
+    } else {
+        yn_docs(file, src, &mut out);
     }
+    out.0
+}
+
+#[derive(Default)]
+struct Owners(Vec<(String, Vec<(usize, String)>)>);
+
+impl Owners {
+    fn push(&mut self, owner: String, alt: Option<String>, doc: Vec<(usize, String)>) {
+        if doc.is_empty() {
+            return;
+        }
+        let taken = |o: &str| self.0.iter().any(|(x, _)| x == o);
+        let owner = match alt {
+            Some(a) if taken(&owner) => a,
+            _ => owner,
+        };
+        self.0.push((owner, doc));
+    }
+}
+
+fn yag_docs(file: &str, src: &str, out: &mut Owners) {
+    use yan_hir::Type;
+    let lines: Vec<&str> = src.lines().collect();
+    let (Some(m), _) = yan_yag::parse(file, src, false) else {
+        return;
+    };
+    let doc_at = |has: bool, line: u32| -> Vec<(usize, String)> {
+        let at = has
+            .then(|| yan_hir::doc::docstring(&lines, line as usize))
+            .flatten();
+        at.map(|(first, last)| (first..=last).map(|k| (k, lines[k].to_owned())).collect())
+            .unwrap_or_default()
+    };
+    let first = m
+        .items
+        .first()
+        .map_or(lines.len() as u32, |it| it.span.line);
+    let module = doc_at(m.doc.is_some(), 0);
+    if module.iter().all(|(k, _)| (*k as u32) < first) {
+        out.push(String::new(), None, module);
+    }
+    let func_doc = |f: &FuncDef| {
+        doc_at(
+            f.body.as_ref().is_some_and(|b| b.doc.is_some()),
+            f.name_span.line,
+        )
+    };
+    for it in &m.items {
+        match &it.kind {
+            ItemKind::Func(f) | ItemKind::Lemma(f) | ItemKind::Sub(f) => {
+                out.push(f.name.clone(), None, func_doc(f));
+            }
+            ItemKind::Record(r) => out.push(
+                r.name.clone(),
+                None,
+                doc_at(r.doc.is_some(), it.name_span.line),
+            ),
+            ItemKind::Trait(t) => {
+                out.push(
+                    t.name.clone(),
+                    None,
+                    doc_at(t.doc.is_some(), it.name_span.line),
+                );
+                for (_, f) in &t.sigs {
+                    out.push(format!("{}.{}", t.name, f.name), None, func_doc(f));
+                }
+            }
+            ItemKind::Impl(i) => {
+                let ty = match &i.for_ty {
+                    Type::Named { path, .. } => path.last().cloned().unwrap_or_default(),
+                    t => yan_yag::print_type(t),
+                };
+                let tr = i.trait_.last().map(|t| format!("{ty}.{t}"));
+                for (_, f) in i.fns.iter().chain(&i.subs) {
+                    let alt = tr.as_ref().map(|t| format!("{t}.{}", f.name));
+                    out.push(format!("{ty}.{}", f.name), alt, func_doc(f));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn yn_docs(file: &str, src: &str, out: &mut Owners) {
+    use yan_yn::ast::{ItemKind as K, TypeKind};
     let (m, _) = yan_yn::parse(file, src);
     let docs: BTreeMap<u32, String> = m.docs().into_iter().collect();
-    for it in &m.items {
-        use yan_yn::ast::ItemKind as K;
-        let name = match &it.kind {
-            K::Fn(f) => &f.sig.name,
-            K::Type(t) => &t.name,
-            K::Trait(t) => &t.name,
-            _ => continue,
-        };
+    let above = |line: u32| -> Vec<(usize, String)> {
         let mut doc = Vec::new();
-        let mut l = it.span.line;
+        let mut l = line;
         while let Some(t) = l.checked_sub(1).and_then(|p| docs.get(&p)) {
             l -= 1;
             doc.push((l as usize - 1, t.clone()));
         }
-        if !doc.is_empty() {
-            doc.reverse();
-            out.push((name.clone(), doc));
+        doc.reverse();
+        doc
+    };
+    // The first run of `---` lines before the attributes and items, unless it ends directly
+    // above the first item, whose doc it then is (13.1).
+    let first = m.items.first().map(|i| i.span.line);
+    let bound = m.attrs.iter().map(|a| a.span.line).chain(first).min();
+    if let Some(&start) = docs.keys().filter(|&&l| bound.is_none_or(|b| l < b)).min() {
+        let mut end = start;
+        while docs.contains_key(&(end + 1)) {
+            end += 1;
+        }
+        if first != Some(end + 1) {
+            out.push(String::new(), None, above(end + 1));
         }
     }
-    out
+    let start = |attrs: &[yan_yn::ast::Attr], line: u32| {
+        attrs
+            .iter()
+            .map(|a| a.span.line)
+            .chain([line])
+            .min()
+            .unwrap_or(line)
+    };
+    for it in &m.items {
+        let at = start(&it.attrs, it.span.line);
+        match &it.kind {
+            K::Fn(f) => out.push(f.sig.name.clone(), None, above(at)),
+            K::Type(t) => out.push(t.name.clone(), None, above(at)),
+            K::Trait(t) => {
+                out.push(t.name.clone(), None, above(at));
+                for f in &t.methods {
+                    let at = start(&f.attrs, f.sig.span.line);
+                    out.push(format!("{}.{}", t.name, f.sig.name), None, above(at));
+                }
+            }
+            K::Impl(i) => {
+                let ty = match &i.for_type.kind {
+                    TypeKind::Path { path, .. } => path.last().cloned().unwrap_or_default(),
+                    _ => continue,
+                };
+                let tr = i.trait_path.last().map(|t| format!("{ty}.{t}"));
+                for f in &i.items {
+                    let K::Fn(fd) = &f.kind else { continue };
+                    let alt = tr.as_ref().map(|t| format!("{t}.{}", fd.sig.name));
+                    let at = start(&f.attrs, f.span.line);
+                    out.push(format!("{ty}.{}", fd.sig.name), alt, above(at));
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Diagnostics of the augmented text, as the written text reports them: errors in an appended
@@ -581,7 +906,7 @@ pub fn remap(diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diagnostic> {
                 Kind::Fence => "common.doc_fence",
             };
             d.span = match x.segment(d.span.line) {
-                Some(s) => {
+                Some(s) if !s.translated => {
                     let col = |c: u32| (i64::from(c) + s.shift).max(1) as u32;
                     let line = s.line + d.span.line - s.at;
                     let end = x.source_line(d.span.end_line).unwrap_or(line);
@@ -592,14 +917,19 @@ pub fn remap(diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diagnostic> {
                         end_col: col(d.span.end_col),
                     }
                 }
-                None => x.span,
+                _ => x.span,
             };
-            d.item.clone_from(&x.func);
             let what = yan_diag::message(what, &[]);
-            d.notes.push(yan_diag::message(
-                "common.note_in_ex",
-                &[("what", &what), ("func", &x.func)],
-            ));
+            if x.func.is_empty() {
+                d.notes
+                    .push(yan_diag::message("common.note_in_module_doc", &[]));
+            } else {
+                d.item.clone_from(&x.func);
+                d.notes.push(yan_diag::message(
+                    "common.note_in_ex",
+                    &[("what", &what), ("func", &x.func)],
+                ));
+            }
             Some(d)
         })
         .collect()
@@ -642,13 +972,41 @@ mod tests {
 
     #[test]
     fn doc_fences_run_with_fixtures_and_text_fences_do_not() {
-        let src = "def f(n: int) -> int:\n    \"\"\"Doubles.\n\n    ```\n    print(f(2))\n    assert f(3) == 6\n    ```\n\n    ```text\n    not code\n    ```\n\n    ```yag\n    assert f(3) == 7\n    ```\n\n    ```\n    assert (fs.read(\"a/b.txt\") else \"\") == \"hi\"\n    ```\n\n    ```yn\n    f(1)\n    ```\n    \"\"\"\n    return n * 2\n";
+        let src = "def f(n: int) -> int:\n    \"\"\"Doubles.\n\n    ```\n    print(f(2))\n    assert f(3) == 6\n    ```\n\n    ```text\n    not code\n    ```\n\n    ```yag\n    assert f(3) == 7\n    ```\n\n    ```\n    assert (fs.read(\"a/b.txt\") else \"\") == \"hi\"\n    ```\n\n    ```yn\n    assert f(1) == 3\n    ```\n    \"\"\"\n    return n * 2\n";
         let v = verdicts(&[("m.yag", src), ("docs/fixtures/a/b.txt", "hi")]);
         let want = [
             ("m.f#fence1", true),
             ("m.f#fence2", false),
             ("m.f#fence3", true),
             ("m.f#fence4", false),
+        ];
+        let want: Vec<(String, bool)> = want.iter().map(|(i, p)| ((*i).into(), *p)).collect();
+        assert_eq!(v, want);
+    }
+
+    #[test]
+    fn module_and_method_doc_fences_run_and_other_surface_fences_are_translated() {
+        let src = "\"\"\"The module.\n\n```\nassert 1 + 1 == 2\n```\n\"\"\"\n\n\ntrait Size:\n    def size(self: Self) -> int:\n        \"\"\"The size.\n\n        ```\n        assert Bag(n=2).size() == 2\n        ```\n        \"\"\"\n        ...\n\n\nclass Bag:\n    n: int\n\n\nimpl Size for Bag:\n    def size(self: Bag) -> int:\n        \"\"\"The count.\n\n        ```yn\n        let y = Bag(n: 4).size()\n        assert y == 4\n        ```\n\n        ```yn\n        assert Bag(n: 1).size() == 3\n        ```\n\n        ```yir\n        let x: i64 = 1\n        ```\n        \"\"\"\n        return self.n\n";
+        let v = verdicts(&[("n.yag", src)]);
+        let want = [
+            ("n#fence1", true),
+            ("n.Bag.size#fence1", true),
+            ("n.Bag.size#fence2", false),
+            ("n.Bag.size#fence3", false),
+            ("n.Size.size#fence1", true),
+        ];
+        let want: Vec<(String, bool)> = want.iter().map(|(i, p)| ((*i).into(), *p)).collect();
+        assert_eq!(v, want);
+    }
+
+    #[test]
+    fn yan_module_method_and_agent_fences_run_in_yan() {
+        let src = "--- The module.\n---\n--- ```\n--- assert 1 + 1 == 2\n--- ```\n\n--- Has a size.\npub trait Size\n  --- The size.\n  ---\n  --- ```\n  --- assert Bag(n: 2).size() == 2\n  --- ```\n  size(self) -> int\n\npub type Bag = { n: int }\n\nimpl Size for Bag\n  --- The count.\n  ---\n  --- ```yag\n  --- x = Bag(n=4).size()\n  --- assert x == 4\n  --- ```\n  size(self) -> int = self.n\n";
+        let v = verdicts(&[("n.yn", src)]);
+        let want = [
+            ("n#fence1", true),
+            ("n.Bag.size#fence1", true),
+            ("n.Size.size#fence1", true),
         ];
         let want: Vec<(String, bool)> = want.iter().map(|(i, p)| ((*i).into(), *p)).collect();
         assert_eq!(v, want);
@@ -683,10 +1041,10 @@ mod tests {
             ("docs/fixtures/a.txt", "hi"),
         ]);
         let want = [
-            ("docs.caps#fence1", true),
-            ("docs.index#fence1", true),
-            ("docs.index#fence2", true),
-            ("docs.index#fence3", false),
+            ("docs/caps.md#fence1", true),
+            ("docs/index.md#fence1", true),
+            ("docs/index.md#fence2", true),
+            ("docs/index.md#fence3", false),
         ];
         let want: Vec<(String, bool)> = want.iter().map(|(i, p)| ((*i).into(), *p)).collect();
         assert_eq!(v, want);

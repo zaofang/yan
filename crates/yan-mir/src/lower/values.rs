@@ -525,7 +525,13 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.call(c, Some(v))?;
                 Ok(ops)
             }
-            y::Rhs::Proj(p) | y::Rhs::Move(p) => {
+            // A newtype has its base type's layout (R1266), so `widen` reads the place as it is.
+            y::Rhs::Proj(p)
+            | y::Rhs::Move(p)
+            | y::Rhs::Widen {
+                copy: false,
+                place: p,
+            } => {
                 let (at, s) = self.place(p)?;
                 Ok(self.read(&at, &s))
             }
@@ -541,7 +547,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
                 Ok(v.locals.iter().map(|l| Operand::Local(*l)).collect())
             }
-            y::Rhs::Copy(p) => {
+            y::Rhs::Copy(p)
+            | y::Rhs::Widen {
+                copy: true,
+                place: p,
+            } => {
                 let (at, s) = self.place(p)?;
                 let v = self.read(&at, &s);
                 self.clone_value(v, &s)

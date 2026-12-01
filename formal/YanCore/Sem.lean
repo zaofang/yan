@@ -130,13 +130,20 @@ inductive CheckAll : Prog → St → List Rhs → Res Unit → Prop
 
 inductive CallFn : Prog → St → Call → Res Value → Prop
   | argsErr : evalArgs p c.args st = .err e s → CallFn p st c (.err e s)
-  | builtin : evalArgs p c.args st = .ok vs s → builtin c vs = some act →
+  | builtin : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = some act →
       CallFn p st c (act s)
-  | unknown : evalArgs p c.args st = .ok vs s → builtin c vs = none → p.fns[c.callee]? = none →
-      CallFn p st c (.err (.unsupported s!"call to `{c.callee}`") s)
-  | fn : evalArgs p c.args st = .ok vs s → builtin c vs = none → p.fns[c.callee]? = some f →
-      InvokeLoop p s.env f vs s r →
+  | unknown : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
+      p.fns[c.callee]? = none → CallFn p st c (.err (.unsupported s!"call to `{c.callee}`") s)
+  | fn : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
+      p.fns[c.callee]? = some f → InvokeLoop p s.env f vs s r →
       CallFn p st c (r.catchThen (failHandler c f) (callRet c))
+  | closNone : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = none →
+      CallFn p st c (.err (.unsupported s!"`{c.callee}` is not a closure") s)
+  | closUnknown : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = some (g, cv) →
+      p.fns[g]? = none → CallFn p st c (.err (.unsupported s!"closure of `{g}`") s)
+  | clos : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = some (g, cv) →
+      p.fns[g]? = some f → InvokeLoop p s.env f (cv ++ vs) s r →
+      CallFn p st c (r.catchThen (closFailHandler c g f cv.length) (closRet c g cv.length))
 
 inductive EvalRhs : Prog → St → Rhs → Res Value → Prop
   | call : CallFn p st c r → EvalRhs p st (.call c) r
