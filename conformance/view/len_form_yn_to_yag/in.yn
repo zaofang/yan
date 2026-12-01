@@ -1,0 +1,4 @@
+total(xs: List[int], ys: List[int]) -> int =
+  let a = xs.len()
+  let b = len(ys)
+  a + b + xs[xs.len() - 1]

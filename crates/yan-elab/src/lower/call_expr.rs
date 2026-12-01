@@ -108,6 +108,24 @@ impl Lower<'_, '_, '_> {
         }
         let session = |e: &j::Expr| matches!(&e.kind, j::ExprKind::Name(s) if s == "session" && !self.value_bound(s));
         match &f.kind {
+            // `mem.allocate(..)`: a std function written in Yan, copied in as `mem.allocate`.
+            j::ExprKind::Attr(b, m, _)
+                if let j::ExprKind::Name(module) = &b.kind
+                    && !self.value_bound(module)
+                    && self
+                        .cx
+                        .links
+                        .homes
+                        .get(&format!("{module}.{m}"))
+                        .is_some_and(|d| d.home.package == "std") =>
+            {
+                let named = j::Expr {
+                    kind: j::ExprKind::Name(format!("{module}.{m}")),
+                    span: f.span,
+                    paren: false,
+                };
+                self.call_expr_inner(&named, args, at, want)
+            }
             j::ExprKind::Index(b, k)
                 if let j::ExprKind::Name(c) = &b.kind
                     && matches!(

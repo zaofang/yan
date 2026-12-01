@@ -40,10 +40,12 @@ mod profile;
 mod reflect;
 mod reify;
 mod s0caps;
+mod s0impls;
 mod session;
 mod spin;
 mod stage0;
 mod stdlib;
+mod stdsrc;
 mod supers;
 mod tools;
 mod ty;
@@ -65,6 +67,7 @@ pub use desugar::{DepKind, DepName, Manifest, manifest};
 pub use exports::export_symbols;
 pub use package::{DepScope, PULLED, PackageEnv, referenced};
 pub use stdlib::{StdInfo, StdModule, install_std};
+pub use stdsrc::{StdSrc, install_std_src};
 pub use ty::Ty;
 
 /// How the module is checked.
@@ -74,6 +77,8 @@ pub struct Options {
     pub strict: bool,
     /// `--level release` (8.5).
     pub release: bool,
+    /// `--level prove` (8.5).
+    pub prove: bool,
     /// The module came from Yan, whose lints differ from Yan Agent's (15.3).
     pub yn: bool,
     /// The module is an ffi module, under the package's `ffi/` directory (12).
@@ -278,6 +283,8 @@ pub(crate) struct Sig {
     pub from: Vec<String>,
     /// Erased ghost parameters, by position among all written parameters, and name.
     pub ghosts: Vec<(usize, String)>,
+    /// Written `unsafe`: calls need `unsafe` (E903), no value use (E912) (RFC 0076, R1289).
+    pub is_unsafe: bool,
 }
 
 impl Sig {
@@ -349,8 +356,9 @@ pub(crate) struct Globals {
     pub generated: RefCell<Vec<y::Item>>,
     /// Extern functions: whether each is `safe` and variadic (12.1).
     pub externs: HashMap<String, (bool, bool)>,
-    /// Functions written `unsafe fn`: calls need `unsafe` (E903), no value use (E912) (RFC 0076).
-    pub unsafe_fns: HashSet<String>,
+    /// The counts of each extern function bound to its views with `= len(v, ...)` (12.5); they
+    /// are not in its `Sig`, since a call never passes them.
+    pub extern_counts: HashMap<String, Vec<ffi::Bound>>,
     /// The `@layout` of each record and sum that has one (5.2, RFC 0083 D5).
     pub layouts: HashMap<String, yan_core::facts::Repr>,
     /// Records marked `@derive(Cli)`, with their `@help` texts (RFC 0019 D14).
@@ -378,6 +386,8 @@ pub(crate) struct Globals {
     pub kernels: HashMap<String, kernel::Grid>,
     /// The std sum types in scope.
     pub std_sums: std::collections::HashSet<String>,
+    /// The records marked `@newtype`, whose one field `widen` unwraps (R1266).
+    pub newtypes: HashSet<String>,
     /// Functions called from a `test_` function (E601).
     pub tested: HashSet<String>,
     /// Each trait's methods, with `Self` as a type parameter.
@@ -407,11 +417,27 @@ pub(crate) struct Globals {
     pub broken: Vec<String>,
 }
 
+/// Runs `lower` with the `prove` level on when `decs` has `@prove` (8.5): an unproven goal in
+/// the item is E603, as in a `@@prove` module.
+fn with_prove<T>(decs: &[j::Decorator], cx: &mut Cx, lower: impl FnOnce(&mut Cx) -> T) -> T {
+    let outer = cx.prove;
+    if decs.iter().any(|d| d.path == ["prove"]) {
+        cx.prove = Some("E603");
+    }
+    let r = lower(cx);
+    cx.prove = outer;
+    r
+}
+
 pub(crate) struct Cx<'s> {
     pub file: &'s str,
     pub src: &'s str,
     pub strict: bool,
     pub release: bool,
+    /// The code of an unproven contract goal when the `prove` level applies: E603 in a
+    /// `@@prove` module, W420 under `--level prove` (8.5).
+    pub(crate) prove: Option<&'static str>,
+    pub(crate) pres: bounds::Pres,
     pub yn: bool,
     pub ffi: bool,
     pub library: bool,
@@ -748,7 +774,13 @@ impl Globals {
                 {
                     name = last.clone();
                 }
-                if let Some(t) = ty::builtin(&name, &a) {
+                // A type the module declares hides a std type of the same name (17.2).
+                let declared = self.type_params.contains_key(&name)
+                    || self.records.contains_key(&name)
+                    || self.sums.contains_key(&name);
+                if !(declared && ty::collection(&name).is_some())
+                    && let Some(t) = ty::builtin(&name, &a)
+                {
                     return Ok(t);
                 }
                 match (name.as_str(), a.as_slice()) {
@@ -897,26 +929,28 @@ pub fn elaborate_pkg(
     manifest: Option<Manifest>,
     env: Option<&PackageEnv>,
 ) -> Result<(y::Module, TriviaTable, Vec<Diagnostic>), Unsupported> {
-    let linked;
     let mut links = package::Linked::default();
-    let m = match env {
-        Some(env) => {
-            let mut c = m.clone();
-            links = package::link(&mut c, env).map_err(|e| Unsupported {
-                what: e.what,
-                at: e.at,
-                code: e.code,
-            })?;
-            linked = c;
-            &linked
-        }
-        None => m,
-    };
+    let mut linked = m.clone();
+    if let Some(env) = env {
+        links = package::link(&mut linked, env).map_err(|e| Unsupported {
+            what: e.what,
+            at: e.at,
+            code: e.code,
+        })?;
+    }
+    stdsrc::include(&mut linked, &mut links.homes);
+    let m = &linked;
     let mut cx = Cx {
         file,
         src,
         strict: opts.strict,
         release: opts.release,
+        prove: if m.attrs.iter().any(|d| d.path == ["prove"]) {
+            Some("E603")
+        } else {
+            opts.prove.then_some("W420")
+        },
+        pres: bounds::pres(m),
         yn: opts.yn,
         ffi: opts.ffi,
         library: opts.library,
@@ -1349,6 +1383,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             },
             j::ItemKind::Record(c) => {
                 g.records.insert(c.name.clone(), Vec::new());
+                if it.decorators.iter().any(|d| d.path == ["newtype"]) {
+                    g.newtypes.insert(c.name.clone());
+                }
                 if !c.tparams.is_empty() {
                     let ps = plain_tparams(&c.tparams, None).map_err(|u| u.at(it.span))?;
                     g.declare_tparams(&c.name, ps, value_kinds(&c.tparams));
@@ -1597,9 +1634,6 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 cx.ffi = outer;
                 let s = s?;
                 g.fns.insert(f.name.clone(), s);
-                if f.unsafe_at.is_some() {
-                    g.unsafe_fns.insert(f.name.clone());
-                }
                 first.insert(f.name.clone(), f.name_span);
                 if it.decorators.iter().any(|d| d.path == ["deprecated"]) {
                     g.deprecated.insert(f.name.clone());
@@ -2023,6 +2057,7 @@ fn sig_body(
         cap_tys,
         from: f.ret.as_ref().map(|r| r.from.clone()).unwrap_or_default(),
         ghosts,
+        is_unsafe: f.unsafe_at.is_some(),
     })
 }
 
@@ -2362,7 +2397,9 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             let outer = cx.ffi;
             cx.ffi |= f.unsafe_at.is_some();
             tybounds::signature(g, sig, f, cx);
-            let def = lower::function(g, f, sig, it.vis.is_pub(), cx);
+            let def = with_prove(&it.decorators, cx, |cx| {
+                lower::function(g, f, sig, it.vis.is_pub(), cx)
+            });
             cx.ffi = outer;
             let def = def?;
             if g.reentrant.contains(&f.name) && !sig.params.is_empty() {
@@ -2376,6 +2413,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
         }
         j::ItemKind::Extern(x) => y::ItemKind::Extern(ffi::lower(g, x, cx)?),
         j::ItemKind::Trait(t) => y::ItemKind::Trait(y::Trait {
+            is_unsafe: t.unsafe_,
             vis: it.vis,
             path: vec![t.name.clone()],
             tparams: g.trait_params[&t.name]
@@ -2419,11 +2457,13 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             let key = for_ty.to_string();
             *g.self_ty.borrow_mut() = Some(for_ty.clone());
             let mut fns = Vec::new();
-            for (_, f) in &i.fns {
+            for (decs, f) in &i.fns {
                 let s = &g.methods[&(key.clone(), f.name.clone())];
                 let at = cx.diags.len();
                 tybounds::signature(g, s, f, cx);
-                fns.push(lower::function(g, f, s, false, cx));
+                fns.push(with_prove(decs, cx, |cx| {
+                    lower::function(g, f, s, false, cx)
+                }));
                 cx.method_ranges.push(at..cx.diags.len());
             }
             let mut assoc = Vec::new();
@@ -2432,7 +2472,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             }
             *g.self_ty.borrow_mut() = None;
             y::ItemKind::Impl(y::Impl {
-                is_unsafe: false,
+                is_unsafe: i.unsafe_,
                 tparams: Vec::new(),
                 trait_: tybounds::Bound {
                     args: g.impls.get(&(tr.clone(), key)).cloned().unwrap_or_default(),
@@ -2472,6 +2512,9 @@ mod meta_selftest;
 
 #[cfg(test)]
 mod subscript_selftest;
+
+#[cfg(test)]
+mod ffi_selftest;
 
 /// The rest of the line from the start of `span`: an `ex` expression runs to the end of its line.
 fn source_text(src: &str, span: yan_diag::Span) -> Option<String> {
