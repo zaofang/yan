@@ -647,6 +647,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1297 | f-string float layouts as CPython 3.12: `e`, `E`, `f`, `F`, `g`, `G`, `%` on a `float` or an `int` converted by `float(x)`, a precision with no type, `#` and `z`; `n` stays E017, localized formats being `@yan/i18n` (RFC 0149 D1, D4) | 17.3 |
 | R1298 | f-string radix types `x`, `X`, `b`, `o` on `int` and `bigint` with `#` prefixes, and `_` grouping by four for them and by three otherwise; `,` with a radix type is E017 (RFC 0149 D2) | 17.3 |
 | R1299 | f-string fill `0` after the sign pads inside the digit groups as CPython does; the `0` flag fills a `str` on the right, and a precision on a `str` keeps that many chars (RFC 0149 D3) | 17.3 |
+| R1326 | `yan build --emit mir -o OUT F` writes the canonical MIR text of F (R1113) to OUT in place of an executable, the same text `yan view --as mir F` prints; `--verify` with `--emit mir` is a tool failure (RFC 0097, #2270) | 18.1, 22.4 |
 
 <!-- /rows -->
 

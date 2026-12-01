@@ -3202,3 +3202,8 @@ sections = "17.3"
 rows = "R1299"
 topic = "f-string fill `0` after the sign pads inside the digit groups as CPython does; the `0` flag fills a `str` on the right, and a precision on a `str` keeps that many chars (RFC 0149 D3)"
 sections = "17.3"
+
+[[entry]]
+rows = "R1326"
+topic = "`yan build --emit mir -o OUT F` writes the canonical MIR text of F (R1113) to OUT in place of an executable, the same text `yan view --as mir F` prints; `--verify` with `--emit mir` is a tool failure (RFC 0097, #2270)"
+sections = "18.1, 22.4"

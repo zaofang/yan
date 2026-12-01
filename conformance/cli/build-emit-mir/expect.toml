@@ -1,0 +1,6 @@
+spec = "18.1"
+rows = ["R1326"]
+note = "`--emit mir` writes the same canonical MIR text that `yan view --as mir` prints"
+command = ["build", "--emit", "mir", "-o", "out.mir", "m.yag"]
+files = ["out.mir"]
+milestone = "M1b"

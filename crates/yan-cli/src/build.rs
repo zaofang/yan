@@ -1,5 +1,6 @@
 //! `yan build`: compile to an object and link it with `libyan_rt.a` through the system `cc` (M1b).
 //! `--verify` builds twice in separate roots and refuses any byte difference (19.5, E010).
+//! `--emit mir` writes the canonical MIR text (22.4) in place of the executable.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -9,7 +10,16 @@ use yan_diag::{Diagnostic, Span};
 
 use crate::{checked, inline_arms, lower_native_reporting, print_diags, tool_failure};
 
-pub fn run(file: &Path, output: &Path, verify: bool, mut db: Database) -> ExitCode {
+#[derive(Clone, Copy, PartialEq, clap::ValueEnum)]
+pub enum Emit {
+    Exe,
+    Mir,
+}
+
+pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Database) -> ExitCode {
+    if verify && emit == Emit::Mir {
+        return tool_failure("--verify applies to executables, not to --emit mir");
+    }
     let files = db
         .open(file)
         .map(|f| yan_db::module_files(&db, f))
@@ -23,6 +33,12 @@ pub fn run(file: &Path, output: &Path, verify: bool, mut db: Database) -> ExitCo
         Err(code) => return code,
     };
     print_diags(&inline_arms(&file.display().to_string(), &inline));
+    if emit == Emit::Mir {
+        return match std::fs::write(output, program.to_string()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => tool_failure(&format!("{}: {e}", output.display())),
+        };
+    }
     let source = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
     let Some(rt) = runtime_library() else {
         return tool_failure("libyan_rt.a not found beside the yan executable");
