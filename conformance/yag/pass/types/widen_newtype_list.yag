@@ -12,6 +12,6 @@ def total(xs: list[int]) -> int:
     return t
 
 
-def main() -> None:
+def main() -> None uses io:
     ps = [Pos(1), Pos(2)]
-    print(total(widen(ps)))
+    io.print(f"{total(widen(ps))}")
