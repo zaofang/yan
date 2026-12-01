@@ -22,6 +22,7 @@ fn program(i: i128) -> Program {
         funcs: vec![Func {
             name: "main".into(),
             params: 0,
+            inout: Vec::new(),
             ret: vec![Ty::Unit],
             locals: vec![Ty::Int(IntTy {
                 bits: 64,

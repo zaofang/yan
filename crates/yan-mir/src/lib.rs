@@ -1220,7 +1220,12 @@ pub struct Func {
     pub unsafe_fn: bool,
     /// The first `params` locals are the parameters, in order.
     pub params: u32,
-    /// The result slots, then the final value of each `inout` parameter's slots.
+    /// The parameter slots passed `inout`, ascending: each comes in as a parameter and its final
+    /// value goes back as one of the last `inout.len()` results, in this order (printed `inout`).
+    pub inout: Vec<Local>,
+    /// The result slots, then the final value of each `inout` slot. Every function uses the tail
+    /// convention, and results that [`returns_by_area`] puts in memory come back through an area
+    /// the caller passes.
     pub ret: Vec<Ty>,
     pub locals: Vec<Ty>,
     /// Groups of locals that live in memory, one word each in order, because their address is
@@ -1228,6 +1233,15 @@ pub struct Func {
     pub pinned: Vec<Vec<Local>>,
     /// Block 0 is the entry.
     pub blocks: Vec<Block>,
+}
+
+/// Results that are not `unit` beyond this many come back through a caller-provided return area:
+/// the tail convention has only a few result registers and aarch64 rejects more.
+pub const MAX_REG_RETS: usize = 4;
+
+/// Whether a function with results `ret` returns them through a caller-provided area.
+pub fn returns_by_area(ret: &[Ty]) -> bool {
+    ret.iter().filter(|t| **t != Ty::Unit).count() > MAX_REG_RETS
 }
 
 #[derive(Clone, Debug, PartialEq)]

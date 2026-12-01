@@ -946,6 +946,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             unsafe_fn: false,
             name: name.to_owned(),
             params: n_params,
+            inout: self.inout,
             ret,
             locals: self.locals,
             pinned: self.pinned,

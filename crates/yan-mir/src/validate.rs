@@ -169,6 +169,7 @@ impl Checker<'_> {
             );
         }
         self.pinned();
+        self.inout();
         if f.blocks.is_empty() {
             self.report(Rule::Target, None, None, "no entry block".into());
             return;
@@ -189,6 +190,32 @@ impl Checker<'_> {
             self.term(b, &blk.term);
         }
         self.defs();
+    }
+
+    /// Each `inout` slot is a parameter, in ascending order, and its final value fills one of the
+    /// last results with the parameter's type.
+    fn inout(&mut self) {
+        let f = self.f;
+        let n = f.inout.len();
+        if !f.inout.windows(2).all(|w| w[0] < w[1])
+            || f.inout.iter().any(|l| *l >= f.params)
+            || n > f.ret.len()
+        {
+            let s: Vec<String> = f.inout.iter().map(|l| format!("%{l}")).collect();
+            let msg = format!(
+                "`inout` {} are not ascending parameters with results",
+                s.join(", ")
+            );
+            self.report(Rule::Id, None, None, msg);
+            return;
+        }
+        for (l, r) in f.inout.iter().zip(&f.ret[f.ret.len() - n..]) {
+            let t = f.locals[*l as usize];
+            if t != *r {
+                let msg = format!("`inout` %{l} of type {t} returns as {r}");
+                self.report(Rule::Type, None, None, msg);
+            }
+        }
     }
 
     fn pinned(&mut self) {
@@ -634,6 +661,19 @@ mod tests {
             "fn 0 \"main\"() -> (unit) {\n  local %0: i64\nbb0:\n  %0 = copy 0\n  switch %0 [bb0, bb3] else bb0\n}\n",
         );
         assert_eq!(rules(&t, Form::Backend), [Rule::Target]);
+    }
+
+    #[test]
+    fn an_inout_slot_must_be_a_parameter_returned_with_its_type() {
+        let f = "fn 1 \"f\"(inout i64) -> (i64) {\nbb0:\n  ret %0\n}\n";
+        let rules_of = |f: &str| rules(&body(&format!("{MAIN}\n{f}")), Form::Backend);
+        assert!(rules_of(f).is_empty());
+        let ty = f
+            .replace("-> (i64)", "-> (f64)")
+            .replace("ret %0", "ret 1.5");
+        assert_eq!(rules_of(&ty), [Rule::Type]);
+        let none = f.replace("-> (i64)", "-> ()").replace("ret %0", "ret");
+        assert_eq!(rules_of(&none), [Rule::Id]);
     }
 
     #[test]

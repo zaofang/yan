@@ -345,8 +345,13 @@ impl Func {
         quoted(f, &self.name)?;
         f.write_char('(')?;
         let params = self.params as usize;
-        let first = &self.locals[..params];
-        list(f, first, |f, t| t.fmt(f))?;
+        let first: Vec<_> = self.locals[..params].iter().enumerate().collect();
+        list(f, &first, |f, (i, t)| {
+            if self.inout.contains(&(*i as crate::Local)) {
+                f.write_str("inout ")?;
+            }
+            t.fmt(f)
+        })?;
         f.write_str(") -> (")?;
         tys(f, &self.ret)?;
         f.write_str(") {\n")?;
@@ -415,6 +420,7 @@ pub(crate) mod tests {
             name: "main".into(),
             unsafe_fn: false,
             params: 0,
+            inout: Vec::new(),
             ret: vec![Ty::Unit],
             locals: vec![I64, I64, Ty::Bool, Ty::Ptr, Ty::F64],
             pinned: vec![vec![1]],
@@ -505,6 +511,7 @@ pub(crate) mod tests {
             name: "id \"x\"".into(),
             unsafe_fn: true,
             params: 1,
+            inout: vec![0],
             ret: vec![I64, I64],
             locals: vec![I64],
             pinned: vec![],
@@ -553,7 +560,7 @@ bb2:
   panic "overflow" (s1: %0)
 }
 
-unsafe fn 1 "id \"x\""(i64) -> (i64, i64) {
+unsafe fn 1 "id \"x\""(inout i64) -> (i64, i64) {
 bb0:
   ret %0, %0
 }

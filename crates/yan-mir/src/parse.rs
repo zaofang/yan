@@ -755,7 +755,7 @@ impl<'a> Reader<'a> {
     }
 
     fn func(&mut self, id: usize) -> Result<Func, ParseError> {
-        let (unsafe_fn, name, param_tys, ret) = self.on_line(|c| {
+        let (unsafe_fn, name, param_tys, inout, ret) = self.on_line(|c| {
             let unsafe_fn = c.eat("unsafe ");
             c.expect("fn ")?;
             if c.num::<usize>()? != id {
@@ -763,11 +763,21 @@ impl<'a> Reader<'a> {
             }
             c.expect(" ")?;
             let name = c.quoted()?;
-            let params = c.tys()?;
+            c.expect("(")?;
+            let mut n = 0;
+            let mut inout = Vec::new();
+            let params = c.seq(')', |c| {
+                if c.eat("inout ") {
+                    inout.push(n);
+                }
+                n += 1;
+                c.ty()
+            })?;
+            c.expect(")")?;
             c.expect(" -> ")?;
             let ret = c.tys()?;
             c.expect(" {")?;
-            Ok((unsafe_fn, name, params, ret))
+            Ok((unsafe_fn, name, params, inout, ret))
         })?;
         let params = param_tys.len() as u32;
         let mut locals = param_tys;
@@ -802,6 +812,7 @@ impl<'a> Reader<'a> {
             name,
             unsafe_fn,
             params,
+            inout,
             ret,
             locals,
             pinned,

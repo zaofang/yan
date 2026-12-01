@@ -364,6 +364,7 @@ impl Cx {
             unsafe_fn: g.unsafe_fn,
             name: format!("{}$co", g.name),
             params: 1,
+            inout: Vec::new(),
             ret: vec![I64],
             locals: std::iter::once(Ty::Ptr)
                 .chain(g.locals.iter().copied())
