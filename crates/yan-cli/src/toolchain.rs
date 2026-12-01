@@ -10,7 +10,7 @@ use crate::graph::around_dir;
 pub const INSTALLED: &str = env!("CARGO_PKG_VERSION");
 
 /// `"0.1.x"` as the lowest version it admits: `x` and `*` count as 0.
-fn parse(req: &str) -> Option<[u64; 3]> {
+pub fn parse(req: &str) -> Option<[u64; 3]> {
     let mut v = [0; 3];
     let mut n = 0;
     for part in req.trim().split('.') {
