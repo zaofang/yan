@@ -116,6 +116,8 @@ fn float_repr_matches_cpython() {
         (f64::MAX, "1.7976931348623157e+308"),
         (0.0001, "0.0001"),
         (9999999999999998.0, "9999999999999998.0"),
+        // Exactly -577486135484599.25: both 16-digit strings round-trip, CPython takes the even one (#2379).
+        (-577_486_135_484_599.2, "-577486135484599.2"),
     ] {
         assert_eq!(yan_rt::fmt::float_repr(f), want);
     }

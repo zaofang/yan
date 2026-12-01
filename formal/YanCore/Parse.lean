@@ -208,21 +208,24 @@ partial def ty : P Ty := do
   if ← isSym "(" then
     advance
     let args ← sepBy ")" (do
-      let _ ← eatKw "let"; let _ ← eatKw "inout"; let _ ← eatKw "sink"; ty)
+      let k ← if ← eatKw "inout" then pure Conv.inout else if ← eatKw "sink" then pure Conv.sink
+        else do let _ ← eatKw "let"; pure Conv.let_
+      return (k, ← ty))
     if ← eatSym "->" then
       let r ← ty
       if ← eatKw "uses" then
         let _ ← ident
         while ← eatSym "," do let _ ← ident
-      if ← eatKw "fail" then let _ ← failTy
-      return .named name (args ++ [r])
-    return .named name args
+      let fs ← if ← eatKw "fail" then failTy else pure []
+      if name == "Fn" then return .fn args r fs
+      return .named name (args.map (·.2) ++ [r])
+    return .named name (args.map (·.2))
   return .named name []
 where
-  failTy : P Ty := do
+  failTy : P (List Ty) := do
     let t ← ty
-    if ← eatSym "|" then let _ ← failTy
-    return t
+    if ← eatSym "|" then return t :: (← failTy)
+    return [t]
 
 def conv : P Conv := do
   if ← eatKw "let" then return .let_
@@ -634,9 +637,79 @@ def desugar (m : Module) : Except String Module := do
   let (fns, _) ← (m.fns.mapM dFn).run []
   return { m with fns }
 
+/-! ### The failure of a closure (R1200)
+
+A closure written without `fail` fails with the types its `fail` statements raise and the
+failures of the calls it applies `?` to or `become`s, in order of first appearance. A closure
+that calls another closure takes that closure's failure, so the pass repeats until nothing
+changes. -/
+
+def Ty.addAll (acc : List Ty) (ts : List Ty) : List Ty :=
+  ts.foldl (fun acc t => if acc.contains t then acc else acc ++ [t]) acc
+
+def literalTy : Lit → Ty
+  | .int _ => .named "i64" [] | .float _ => .named "f64" [] | .bool _ => .named "bool" []
+  | .str _ => .named "Str" [] | .unit => .named "Unit" []
+
+partial def raised (m : Module) (fns : List Fn) (tys : List (String × Ty)) (acc : List Ty) :
+    Block → Except String (List Ty)
+  | [] => pure acc
+  | s :: ss => do
+    let (acc, tys) ← stmt tys acc s
+    raised m fns tys acc ss
+where
+  callFails (tys : List (String × Ty)) (c : Call) : List Ty :=
+    if c.viaVar then
+      match (tys.lookup c.callee).bind Ty.fnSig? with
+      | some (_, _, fs) => fs
+      | none => []
+    else (fns.find? (·.name == c.callee)).map (·.fails) |>.getD []
+  atomTy (tys : List (String × Ty)) : Atom → Except String Ty
+    | .lit l => pure (literalTy l)
+    | .var x =>
+      match tys.lookup x with
+      | some t => pure t
+      | none =>
+        match m.shapes.find? (·.name == x) with
+        | some sh => if sh.fields.isEmpty then pure (.named (sh.sum.getD x) []) else
+          throw s!"the failure of a closure that fails with `{x}`; write its `fail`"
+        | none => throw s!"the failure of a closure that fails with `{x}`; write its `fail`"
+  forget (tys : List (String × Ty)) (xs : List String) : List (String × Ty) :=
+    tys.filter (!xs.contains ·.1)
+  stmt (tys : List (String × Ty)) (acc : List Ty) : Stmt → Except String (List Ty × List (String × Ty))
+    | .let_ _ pat t r => do
+      let acc := match r with | .prop c => Ty.addAll acc (callFails tys c) | _ => acc
+      let tys := forget tys pat.binds
+      return (acc, match pat with | .bind x => (x, t) :: tys | _ => tys)
+    | .assign _ (.prop c) | .assert (.prop c) | .rhs (.prop c) =>
+      return (Ty.addAll acc (callFails tys c), tys)
+    | .become c => return (Ty.addAll acc (callFails tys c), tys)
+    | .fail a => return (Ty.addAll acc [← atomTy tys a], tys)
+    | .if_ _ t e => do return (← raised m fns tys (← raised m fns tys acc t) e, tys)
+    | .match_ _ arms => do
+      let acc ← arms.foldlM (fun acc (q, b) => raised m fns (forget tys q.binds) acc b) acc
+      return (acc, tys)
+    | .loop _ b => do return (← raised m fns tys acc b, tys)
+    | .jp _ ps b => do return (← raised m fns (ps ++ forget tys (ps.map (·.1))) acc b, tys)
+    | .par bs => do return (← bs.foldlM (raised m fns tys) acc, tys)
+    | _ => pure (acc, tys)
+
+def isClosureFn (name : String) : Bool := (name.splitOn "%closure").length > 1
+
+def inferFails (m : Module) : Except String Module := do
+  let todo := (m.fns.filter fun f => isClosureFn f.name && f.fails.isEmpty).map (·.name)
+  let mut fns := m.fns
+  for _ in [0:todo.length + 1] do
+    let cur := fns
+    fns ← fns.mapM fun f => do
+      if todo.contains f.name then
+        return { f with fails := ← raised m cur (f.params.map fun q => (q.name, q.ty)) [] f.body }
+      else pure f
+  return { m with fns }
+
 def parse (src : String) : Except String Module := do
   let toks ← lex src
   let (m, _) ← (moduleP.run toks).run {}
-  desugar m
+  inferFails (← desugar m)
 
 end YanCore

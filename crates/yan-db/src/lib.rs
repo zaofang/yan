@@ -46,6 +46,21 @@ pub fn std_modules() -> Vec<(&'static str, String, &'static str, yan_hir::Module
         .collect()
 }
 
+/// The std items written in Yan (RFC 0150), as HIR whose spans are `PULLED` lines down: the
+/// elaborator copies them into a module that names them.
+pub fn std_yn_modules() -> Vec<(&'static str, yan_hir::Module)> {
+    yan_std::YN_SOURCES
+        .iter()
+        .map(|&(module, file, src)| {
+            let (ast, diags) = yan_yn::parse_pulled(file, src);
+            assert!(diags.is_empty(), "std.{module}: {diags:?}");
+            let (m, diags) = yan_yn::lower(file, src, &ast).expect("std lowers");
+            assert!(diags.is_empty(), "std.{module}: {diags:?}");
+            (module, m)
+        })
+        .collect()
+}
+
 /// A source file: its path and its text.
 #[salsa::input(debug)]
 pub struct SourceFile {
@@ -109,7 +124,10 @@ impl salsa::Database for Database {}
 impl Database {
     pub fn new(strict: bool, release: bool) -> Self {
         static STD: Once = Once::new();
-        STD.call_once(|| yan_elab::install_std(std_modules));
+        STD.call_once(|| {
+            yan_elab::install_std(std_modules);
+            yan_elab::install_std_src(std_yn_modules);
+        });
         let db = Self::default();
         Settings::new(&db, strict, release, false, false, false);
         PackageGraph::new(&db, Vec::new());
