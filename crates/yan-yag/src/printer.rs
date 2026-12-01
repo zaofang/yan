@@ -271,6 +271,11 @@ fn args(a: &[Arg]) -> String {
 fn lit(l: &Lit) -> String {
     match l {
         Lit::Int(s) | Lit::Float(s) => s.clone(),
+        Lit::Str { prefix, value } if prefix == "b" => {
+            let q = QUOTE.get();
+            let body: String = value.chars().map(|c| yan_hir::byte_escape(c, q)).collect();
+            format!("b{q}{body}{q}")
+        }
         Lit::Str { prefix, value } if prefix.contains('r') => {
             let q = QUOTE.get();
             format!("{prefix}{q}{value}{q}")

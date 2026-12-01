@@ -16,6 +16,11 @@ A `become` passes the frame's `inout` locations on by position, which is the poi
 for the `become` that `Module.typeOk` accepts: each `inout` argument is the function's own
 `inout` parameter in the same position.
 
+A call through a closure variable passes the captures first, as `YanCore.Sem` does. An `inout`
+capture gets a location of a new frame, and the closure variable takes its final value when the
+call ends (`closEnd`); an argument is passed as a pointer only where the lifted function declares
+its parameter `inout` (`viaTargets`).
+
 `YanCore.T2` proves the two semantics agree on every module `Module.typeOk` accepts. -/
 
 namespace YanCore.Ref
@@ -45,7 +50,9 @@ def Step.ren : Step → Step
 
 def Place.ren (pl : Place) : Place := { root := rn p ρ pl.root, path := pl.path.map (Step.ren p ρ) }
 
-def Call.ren (c : Call) : Call := { c with args := c.args.map (Arg.ren p ρ) }
+/-- A call through a variable names the variable's location; any other callee is a function. -/
+def Call.ren (c : Call) : Call :=
+  { c with callee := if c.viaVar then rn p ρ c.callee else c.callee, args := c.args.map (Arg.ren p ρ) }
 
 def Rhs.ren : Rhs → Rhs
   | .atom a => .atom (Atom.ren p ρ a)
@@ -128,6 +135,34 @@ def enter (f : Fn) (tgt : List (Option String)) (args : List Value) (st : St) : 
       | ((q, v), none) => some (key st.next q.name, v)
       | _ => none) st.env }
 
+/-- The locations of a closure call's `inout` captures, by position: frame `n`, for each of the
+first `k` parameters of `f` that is `inout`. -/
+def capTargets (n : Nat) (f : Fn) (k : Nat) : List (Option String) :=
+  (f.params.take k).map fun q => if q.conv == .inout then some (key n q.name) else none
+
+/-- The locations a call through a closure passes on: an argument's location only where `f`
+declares the parameter `inout` and the argument is passed `inout`. -/
+def viaTargets (f : Fn) (k : Nat) (args : List Arg) : List (Option String) :=
+  ((f.params.drop k).zip args).map fun (q, a) => if q.conv == .inout then a.inoutVar? else none
+
+/-- The store a call through a closure of `f` with captures `cv` starts from: a new frame number
+whose locations hold the `inout` captures. -/
+def capAlloc (f : Fn) (cv : List Value) (st : St) : St :=
+  { st with
+    next := st.next + 1
+    env := bindEnv (((capTargets st.next f cv.length).zip cv).filterMap fun (t, v) => t.map (·, v)) st.env }
+
+/-- The final values of a closure call's `inout` captures. -/
+def capOuts (tc : List (Option String)) (st : St) : List (Option Value) :=
+  tc.map (·.bind fun t => st.env[t]?)
+
+/-- After a call through the closure of `g` in `x`, normal or failed: the closure takes the final
+values of its `inout` captures, as in `YanCore.closRet`. -/
+def closEnd (x g : String) (tc : List (Option String)) : Res Value → Res Value
+  | .ok v s => (updateCaps x g (capOuts tc s) s).andThen fun _ => pure v
+  | .err (.fail v) s => (updateCaps x g (capOuts tc s) s).andThen fun _ => throw (.fail v)
+  | r => r
+
 mutual
 
 inductive InvokeLoop : Prog → List (Option String) → Fn → List Value → St → Res Value → Prop
@@ -163,12 +198,21 @@ inductive CheckAll : Prog → St → List Rhs → Res Unit → Prop
 
 inductive CallFn : Prog → St → Call → Res Value → Prop
   | argsErr : evalArgs p c.args st = .err e s → CallFn p st c (.err e s)
-  | builtin : evalArgs p c.args st = .ok vs s → builtin c vs = some act →
+  | builtin : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = some act →
       CallFn p st c (act s)
-  | unknown : evalArgs p c.args st = .ok vs s → builtin c vs = none → p.fns[c.callee]? = none →
-      CallFn p st c (.err (.unsupported s!"call to `{c.callee}`") s)
-  | fn : evalArgs p c.args st = .ok vs s → builtin c vs = none → p.fns[c.callee]? = some f →
-      InvokeLoop p (targets c f) f vs s r → CallFn p st c r
+  | unknown : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
+      p.fns[c.callee]? = none → CallFn p st c (.err (.unsupported s!"call to `{c.callee}`") s)
+  | fn : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
+      p.fns[c.callee]? = some f → InvokeLoop p (targets c f) f vs s r → CallFn p st c r
+  | closNone : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = none →
+      CallFn p st c (.err (.unsupported s!"`{c.callee}` is not a closure") s)
+  | closUnknown : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = some (g, cv) →
+      closFn p g cv.length c.args = none → CallFn p st c (.err (.unsupported s!"closure of `{g}`") s)
+  | clos : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = some (g, cv) →
+      closFn p g cv.length c.args = some f →
+      InvokeLoop p (capTargets s.next f cv.length ++ viaTargets f cv.length c.args) f (cv ++ vs)
+        (capAlloc f cv s) r →
+      CallFn p st c (closEnd c.callee g (capTargets s.next f cv.length) r)
 
 inductive EvalRhs : Prog → St → Rhs → Res Value → Prop
   | call : CallFn p st c r → EvalRhs p st (.call c) r
