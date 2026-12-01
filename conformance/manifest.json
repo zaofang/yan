@@ -24368,6 +24368,7 @@
     "command": [
      "toolchain"
     ],
+    "at": "package.yag:1:78",
     "code": "E025"
    }
   },
@@ -28058,6 +28059,39 @@
    }
   },
   {
+   "path": "cli/remove-drops-dependency",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R896"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R896"
+    ],
+    "note": "`yan remove` drops the dependency from package.yag and rewrites yan.lock without it; remove is one of the commands that write the lock (R896)",
+    "commands": [
+     [
+      "lock"
+     ],
+     [
+      "remove",
+      "@r/lib"
+     ]
+    ],
+    "files": [
+     "package.yag",
+     "yan.lock"
+    ]
+   }
+  },
+  {
    "path": "cli/schema-gen",
    "kind": "cli",
    "milestone": "M1",
@@ -28372,6 +28406,39 @@
      "package.yag"
     ],
     "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/vendor-copies-locked-and-prunes",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "19.4"
+   ],
+   "rows": [
+    "R948"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.4",
+    "rows": [
+     "R948"
+    ],
+    "note": "`yan vendor` keeps the locked archive and its bundle in vendor/ and prunes an archive the lock does not name (R948)",
+    "commands": [
+     [
+      "lock"
+     ],
+     [
+      "vendor"
+     ]
+    ],
+    "files": [
+     "vendor/archives/5b50660018d91b633974912cd14e9a49219a93bc9edca73df91049861c1091ae.zip",
+     "vendor/src/5b50660018d91b633974912cd14e9a49219a93bc9edca73df91049861c1091ae/ffi/native.yn",
+     "yan.lock"
+    ]
    }
   },
   {
