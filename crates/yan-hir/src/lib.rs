@@ -116,6 +116,9 @@ pub struct XParam {
     pub callback: Option<Callback>,
     pub ty: Type,
     pub ty_span: Span,
+    /// `= len(v, ...)`, binding a count to view parameters of the item (12.5); elaboration
+    /// rejects any other default.
+    pub default: Option<Expr>,
 }
 
 impl ItemKind {
@@ -270,6 +273,8 @@ pub struct Variant {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trait {
+    /// `unsafe trait` (10.2, R1288): its impls are `unsafe impl`.
+    pub unsafe_: bool,
     pub name: Name,
     pub tparams: Vec<TParam>,
     /// The supertraits (10.2, RFC 0112), in written order.
@@ -284,6 +289,8 @@ pub struct Trait {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Impl {
+    /// `unsafe impl` (10.2, R1288).
+    pub unsafe_: bool,
     /// The type parameters the impl ranges over (10.2, RFC 0114).
     pub tparams: Vec<TParam>,
     pub trait_: Path,
@@ -293,8 +300,6 @@ pub struct Impl {
     pub fns: Vec<(Vec<Decorator>, FuncDef)>,
     /// `sub` items (4.4, R457): inlined at each use, never lowered on their own.
     pub subs: Vec<(Vec<Decorator>, FuncDef)>,
-    /// Only the head of an impl, kept so `implements` can answer in a stage-0 run (no methods).
-    pub header: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

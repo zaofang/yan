@@ -1,0 +1,30 @@
+# spec: 8.5
+# rows: R1301, R1302
+# note: a continue edge and a decreases measure the solver of 8.6 proves are no W420
+# stdout:
+# 5
+# 24
+
+def count(n: int) -> int:
+    pre n >= 0
+    post out == n
+    i = 0
+    while i < n:
+        invariant i >= 0
+        invariant i <= n
+        decreases n - i
+        i = i + 1
+        if i == 2:
+            continue
+    return i
+
+def fact(n: int) -> int:
+    pre n >= 0
+    decreases n
+    if n == 0:
+        return 1
+    return n * fact(n - 1)
+
+pub def main() uses io:
+    io.print(count(5))
+    io.print(fact(4))
