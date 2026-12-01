@@ -1,5 +1,5 @@
 -- spec: 12.1
--- rows: R1283, R1285
+-- rows: R1300, R1302
 -- note: `@errno(-1)`, `@errno(null)` and bare `@errno` fail with `SysError` from the slot read right after the call; `open` and `fopen` of a missing file are ENOENT (2), `getpriority` of an unknown `which` is EINVAL (22)
 -- stdout:
 -- open 2

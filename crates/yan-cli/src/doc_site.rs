@@ -306,7 +306,13 @@ fn module_page(
 ) -> String {
     let mut body = format!("<h1>module {}</h1>\n", escape(&m.module));
     if let Some(d) = &m.doc {
-        body += &markdown(&d.body, &m.module, targets, None);
+        let mut marks = Marks {
+            key: m.module.clone(),
+            checks,
+            cumulative: false,
+            used: Vec::new(),
+        };
+        body += &markdown(&d.body, &m.module, targets, Some(&mut marks));
     }
     for i in public(m) {
         body += &item(m, i, targets, impls, checks);
@@ -478,7 +484,7 @@ fn badges(names: &[impl AsRef<str>], word: &str) -> String {
 /// module's own scope; raw HTML is shown as text, since a doc is not trusted markup.
 fn guide_marks<'a>(g: &Guide, checks: &'a Checks) -> Marks<'a> {
     Marks {
-        key: format!("docs.{}", g.stem),
+        key: crate::examples::guide_key(&g.stem),
         checks,
         cumulative: true,
         used: Vec::new(),

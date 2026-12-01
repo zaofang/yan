@@ -222,6 +222,7 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
                 cap_tys: Vec::new(),
                 from: Vec::new(),
                 ghosts: Vec::new(),
+                is_unsafe: false,
             },
         );
     }
@@ -231,7 +232,7 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
 /// The error-slot markers (RFC 0135 D1, D2).
 pub(crate) const SLOTS: [&str; 2] = ["errno", "last_error"];
 
-/// Whether the extern item `name` reads an error slot, so fails with `SysError`; E920 for a
+/// Whether the extern item `name` reads an error slot, so fails with `SysError`; E923 for a
 /// marker that is malformed or does not fit the result `ret`.
 fn slot_check(attrs: &[j::Decorator], ret: &Ty, name: &str, cx: &mut Cx) -> bool {
     let marks: Vec<&j::Decorator> = attrs
@@ -240,14 +241,14 @@ fn slot_check(attrs: &[j::Decorator], ret: &Ty, name: &str, cx: &mut Cx) -> bool
         .collect();
     let [d] = marks.as_slice() else {
         if let Some(d) = marks.get(1) {
-            cx.err("E920", d.span, name, yan_diag::message("E920.twice", &[]));
+            cx.err("E923", d.span, name, yan_diag::message("E923.twice", &[]));
         }
         return !marks.is_empty();
     };
     let marker = d.path[0].as_str();
     let bad = |cx: &mut Cx, key: &str| {
         cx.err(
-            "E920",
+            "E923",
             d.span,
             name,
             yan_diag::message(key, &[("marker", marker), ("t", &ret.to_string())]),
@@ -255,9 +256,9 @@ fn slot_check(attrs: &[j::Decorator], ret: &Ty, name: &str, cx: &mut Cx) -> bool
     };
     // The host is the only target (RFC 0083 D4).
     if marker == "last_error" && !cfg!(windows) {
-        bad(cx, "E920.last_error");
+        bad(cx, "E923.last_error");
     } else if *ret == Ty::Unit {
-        bad(cx, "E920.no_result");
+        bad(cx, "E923.no_result");
     } else {
         let arg = match d.args.as_deref() {
             None | Some([]) => return true,
@@ -283,10 +284,10 @@ fn slot_check(attrs: &[j::Decorator], ret: &Ty, name: &str, cx: &mut Cx) -> bool
             Some(_) if arg.is_some_and(int) && matches!(ret, Ty::Int | Ty::Fixed(_)) => {
                 let negative = matches!(arg.map(|e| &e.kind), Some(j::ExprKind::Unary(..)));
                 if negative && matches!(ret, Ty::Fixed(t) if t.starts_with('u')) {
-                    bad(cx, "E920");
+                    bad(cx, "E923");
                 }
             }
-            _ => bad(cx, "E920"),
+            _ => bad(cx, "E923"),
         }
     }
     true
@@ -373,6 +374,7 @@ fn xparam(p: &j::XParam, s: &P) -> y::XParam {
             name: p.name.clone(),
             escaping: c == j::Callback::Escaping,
             ty: y::FnType {
+                par: false,
                 params: ps.iter().map(|t| (y::Conv::Let, t.core())).collect(),
                 ret: Box::new(r.core()),
                 uses: None,

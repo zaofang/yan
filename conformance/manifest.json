@@ -1248,6 +1248,26 @@
    ]
   },
   {
+   "path": "yag/fail/concurrency/e417_par_argument_captures_cell.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "6.4"
+   ],
+   "rows": [
+    "R1273"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 12,
+     "col": 17
+    }
+   ]
+  },
+  {
    "path": "yag/fail/concurrency/e705_branch_reads_sibling.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -1375,6 +1395,26 @@
      "code": "E709",
      "line": 12,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/concurrency/e709_par_argument_captures_mutex.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "6.5"
+   ],
+   "rows": [
+    "R1273"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E709",
+     "line": 16,
+     "col": 17
     }
    ]
   },
@@ -8502,6 +8542,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/concurrency/par_callable_captures.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1272",
+    "R1273"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "23\n25\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/concurrency/par_concurrent_channel_progress.yag",
    "kind": "run",
    "milestone": "M2a",
@@ -14125,6 +14182,26 @@
    ]
   },
   {
+   "path": "yn/fail/concurrency/e417_par_argument_captures_cell.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.6",
+    "6.4"
+   ],
+   "rows": [
+    "R1273"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 11,
+     "col": 31
+    }
+   ]
+  },
+  {
    "path": "yn/fail/concurrency/e705_branch_reads_sibling.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14735,6 +14812,36 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e298_unsafe_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "3",
+    "10.2"
+   ],
+   "rows": [
+    "R1289"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E298",
+     "line": 16,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 17,
+     "col": 10
+    },
+    {
+     "code": "E903",
+     "line": 26,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e301_extern_call_without_uses.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -14748,6 +14855,31 @@
      "code": "E301",
      "line": 8,
      "col": 20
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e415_allocator_not_send.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "6.4"
+   ],
+   "rows": [
+    "R1287"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W863",
+     "line": 16,
+     "col": 3
+    },
+    {
+     "code": "E415",
+     "line": 16,
+     "col": 11
     }
    ]
   },
@@ -15015,62 +15147,27 @@
    ]
   },
   {
-   "path": "yn/fail/ffi/e920_errno_condition.yn",
+   "path": "yn/fail/ffi/e920_impl_unsafe_mismatch.yn",
    "kind": "fail",
    "milestone": "M3",
    "spec": [
-    "12.1",
+    "10.2",
     "25"
    ],
    "rows": [
-    "R1283"
+    "R1288"
    ],
    "flags": [],
    "expect": [
-    {
-     "code": "E920",
-     "line": 11,
-     "col": 3
-    },
-    {
-     "code": "E920",
-     "line": 13,
-     "col": 3
-    },
     {
      "code": "E920",
      "line": 15,
-     "col": 3
+     "col": 1
     },
     {
      "code": "E920",
-     "line": 17,
-     "col": 3
-    },
-    {
-     "code": "E920",
-     "line": 20,
-     "col": 3
-    }
-   ]
-  },
-  {
-   "path": "yn/fail/ffi/e920_last_error_off_windows.yn",
-   "kind": "fail",
-   "milestone": "M3",
-   "spec": [
-    "12.1",
-    "25"
-   ],
-   "rows": [
-    "R1284"
-   ],
-   "flags": [],
-   "expect": [
-    {
-     "code": "E920",
-     "line": 7,
-     "col": 3
+     "line": 18,
+     "col": 1
     }
    ]
   },
@@ -15115,6 +15212,66 @@
      "code": "E922",
      "line": 6,
      "col": 43
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e923_errno_condition.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "25"
+   ],
+   "rows": [
+    "R1300"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E923",
+     "line": 11,
+     "col": 3
+    },
+    {
+     "code": "E923",
+     "line": 13,
+     "col": 3
+    },
+    {
+     "code": "E923",
+     "line": 15,
+     "col": 3
+    },
+    {
+     "code": "E923",
+     "line": 17,
+     "col": 3
+    },
+    {
+     "code": "E923",
+     "line": 20,
+     "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e923_last_error_off_windows.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "25"
+   ],
+   "rows": [
+    "R1301"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E923",
+     "line": 7,
+     "col": 3
     }
    ]
   },
@@ -16287,6 +16444,25 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e200_stage0_calls_unseen_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1273"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 25,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e201_attribute_argument.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -16785,6 +16961,25 @@
      "code": "E339",
      "line": 21,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e339_written_impl_reaches_itself.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1273"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E339",
+     "line": 20,
+     "col": 15
     }
    ]
   },
@@ -18466,6 +18661,56 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/allocator_out_of_memory.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "7.1",
+    "7.3"
+   ],
+   "rows": [
+    "R1286"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "out of memory\n0\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/allocator_reallocate.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5"
+   ],
+   "rows": [
+    "R1283",
+    "R1285"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7 9\nmoved\n5\nfreed 3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/allocator_trait.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "10.2"
+   ],
+   "rows": [
+    "R1283",
+    "R1285"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\nzero\nfull\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ffi/ptr_of_across_suspend.yn",
    "kind": "run",
    "milestone": "M3",
@@ -19258,6 +19503,36 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/written_impl_stage0_call.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1272"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "p|box of p|p!|box of p!\nbox of p!\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/written_impl_stage0_uncalled.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1273"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "tag 7\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/numbers/checked_as_in_range.yn",
    "kind": "run",
    "milestone": "M3",
@@ -19809,8 +20084,8 @@
     "12.1"
    ],
    "rows": [
-    "R1283",
-    "R1285"
+    "R1300",
+    "R1302"
    ],
    "flags": [],
    "expect": [],
@@ -20127,6 +20402,21 @@
    "rows": [
     "R963",
     "R964"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yir/pass/par_fn_type.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1272",
+    "R1273"
    ],
    "flags": [],
    "expect": []
@@ -20613,6 +20903,27 @@
      "code": "E416",
      "line": 7,
      "col": 22
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e417_par_argument_captures_cell.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.6",
+    "6.4"
+   ],
+   "rows": [
+    "R1272",
+    "R1273"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 21,
+     "col": 27
     }
    ]
   },
@@ -21480,6 +21791,38 @@
      "col": 14
     }
    ]
+  },
+  {
+   "path": "ub/allocator_free_wrong_size.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1284"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "16"
+  },
+  {
+   "path": "ub/allocator_overlapping_blocks.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1284"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "17"
   },
   {
    "path": "ub/atomic_release_acquire_forbids_stale.yag",
@@ -25691,6 +26034,46 @@
      "R1152"
     ],
     "as": "yag"
+   }
+  },
+  {
+   "path": "view/len_form_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R282"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "as": "yn",
+    "rows": [
+     "R282"
+    ]
+   }
+  },
+  {
+   "path": "view/len_form_yn_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R282"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "as": "yag",
+    "rows": [
+     "R282"
+    ]
    }
   },
   {

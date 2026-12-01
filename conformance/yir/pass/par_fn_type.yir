@@ -1,0 +1,22 @@
+-- spec: 3.5, 4.6
+-- rows: R1272, R1273
+
+module conf.par_fn
+
+fn both(let f: par Fn(let i64) -> i64) -> i64 {
+    par {
+        { let a: i64 = f(let 1) }
+        { let b: i64 = f(let 2) }
+    }
+    let c: i64 = add_checked_i64(let a, let b)
+    ret c
+}
+
+fn g(let k: i64) -> i64 {
+    let h: par Fn(let i64) -> i64 = fn [let k](let x: i64) -> i64 {
+        let y: i64 = add_checked_i64(let x, let k)
+        ret y
+    }
+    let r: i64 = both(let h)
+    ret r
+}

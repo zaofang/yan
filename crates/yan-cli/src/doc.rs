@@ -62,13 +62,20 @@ fn checks(root: &Path, modules: &[ModuleDocs], guides: &[Guide]) -> Result<Check
     for m in modules {
         let src = std::fs::read_to_string(&m.file).map_err(|e| format!("{}: {e}", m.file))?;
         for (item, fences) in crate::examples::doc_fences(&m.file, &src) {
-            checks.fences.insert(format!("{}.{item}", m.module), fences);
+            let key = if item.is_empty() {
+                m.module.clone()
+            } else {
+                format!("{}.{item}", m.module)
+            };
+            checks.fences.insert(key, fences);
         }
     }
     for g in guides {
         let lines: Vec<&str> = g.text.lines().collect();
         let fences = crate::examples::fence_bodies(&lines);
-        checks.fences.insert(format!("docs.{}", g.stem), fences);
+        checks
+            .fences
+            .insert(crate::examples::guide_key(&g.stem), fences);
     }
     Ok(checks)
 }
