@@ -598,9 +598,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1265 | Every type parameter is invariant, `Fn` parameter and result types included: `list[Pos]` is not a `list[int]` (E201); no declaration-site variance (RFC 0134 D2) | 3.5, 10.1 |
 | R1266 | `widen(x)` converts a value whose type differs from the expected one only where a newtype or refined type stands for its base, at any depth, at no run-time cost; it consumes `x`, needs the newtype's `value` visible (else E201), and E201 proposes it (RFC 0134 D3) | 10.1 |
 | R1277 | the `prove` level applies to a @@prove module and under `--level prove`; `requires` is a goal at each call by name in the module and `ensures` at each return, decided by R345; a goal not proven keeps its runtime check and is W420, or E603 in a @@prove module (RFC 0147, #2334) | 8.5 |
-| R1292 | a function not exported under a C name has the symbol `_Y0`, `P` and the package, the module and item path as length-prefixed identifiers (`T` before a trait, `G` and a kind for a generated item), `I` for an instance, and `h` with 64 bits of its salted hash (RFC 0143 D1, #2211) | 18.7 |
-| R1293 | `yan demangle` prints symbols as the package, `:` and the path in Yan's spelling, filters standard input with no arguments, appends the hash with `--hash` and leaves other text unchanged (RFC 0143 D2) | 18.1, 18.7 |
-| R1294 | a panic's stack trace is one `  at PATH file:line:col` line per frame, innermost first, `par` branches continuing into their parent, spawned tasks adding `  spawned at` and the spawner's frames, foreign frames as `<foreign>`, truncated past 100 frames, the same on every backend (RFC 0143 D3) | 8.3, 18.7 |
+| R1310 | a function not exported under a C name has the symbol `_Y0`, `P` and the package, the module and item path as length-prefixed identifiers (`T` before a trait, `G` and a kind for a generated item), `I` for an instance, and `h` with 64 bits of its salted hash (RFC 0143 D1, #2211) | 18.7 |
+| R1311 | `yan demangle` prints symbols as the package, `:` and the path in Yan's spelling, filters standard input with no arguments, appends the hash with `--hash` and leaves other text unchanged (RFC 0143 D2) | 18.1, 18.7 |
+| R1312 | a panic's stack trace is one `  at PATH file:line:col` line per frame, innermost first, `par` branches continuing into their parent, spawned tasks adding `  spawned at` and the spawner's frames, foreign frames as `<foreign>`, truncated past 100 frames, the same on every backend (RFC 0143 D3) | 8.3, 18.7 |
 
 <!-- /rows -->
 

@@ -1,5 +1,5 @@
 spec = "18.7"
-rows = ["R1294"]
+rows = ["R1312"]
 note = "native code from the cranelift backend prints the same panic line and frames as the interpreter (RFC 0143 D3)"
 commands = [["run", "--backend", "cranelift", "m.yag"]]
 exit = 101

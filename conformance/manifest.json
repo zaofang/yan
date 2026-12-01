@@ -26030,16 +26030,16 @@
     "18.7"
    ],
    "rows": [
-    "R1292",
-    "R1293"
+    "R1310",
+    "R1311"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "18.7",
     "rows": [
-     "R1292",
-     "R1293"
+     "R1310",
+     "R1311"
     ],
     "note": "`yan demangle --hash` appends the item's hash, marked `instance` for a monomorphized instance (RFC 0143 D1, D2)",
     "command": [
@@ -26059,16 +26059,16 @@
     "18.7"
    ],
    "rows": [
-    "R1292",
-    "R1293"
+    "R1310",
+    "R1311"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "18.7",
     "rows": [
-     "R1292",
-     "R1293"
+     "R1310",
+     "R1311"
     ],
     "note": "`yan demangle` prints a plain path, an escaped scoped package with a leading-underscore name, and a trait impl's closure; text that is not a well-formed symbol prints unchanged (RFC 0143 D1, D2)",
     "command": [
@@ -26364,14 +26364,14 @@
     "18.7"
    ],
    "rows": [
-    "R1294"
+    "R1312"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "18.7",
     "rows": [
-     "R1294"
+     "R1312"
     ],
     "note": "a panic prints one `  at PATH file:line:col` line per frame, innermost first: the panic's own position, then each call's (RFC 0143 D3)",
     "commands": [
@@ -26392,14 +26392,14 @@
     "18.7"
    ],
    "rows": [
-    "R1294"
+    "R1312"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "18.7",
     "rows": [
-     "R1294"
+     "R1312"
     ],
     "note": "native code from the cranelift backend prints the same panic line and frames as the interpreter (RFC 0143 D3)",
     "commands": [
@@ -26422,14 +26422,14 @@
     "18.7"
    ],
    "rows": [
-    "R1294"
+    "R1312"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "18.7",
     "rows": [
-     "R1294"
+     "R1312"
     ],
     "note": "native code from the machine backend prints the same panic line and frames as the interpreter (RFC 0143 D3)",
     "commands": [
@@ -26452,14 +26452,14 @@
     "18.7"
    ],
    "rows": [
-    "R1294"
+    "R1312"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "18.7",
     "rows": [
-     "R1294"
+     "R1312"
     ],
     "note": "a panic in a `par` branch continues its frames into the function that opened the `par`, at the branch's call (RFC 0143 D3)",
     "commands": [

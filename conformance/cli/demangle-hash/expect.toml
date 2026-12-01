@@ -1,5 +1,5 @@
 spec = "18.7"
-rows = ["R1292", "R1293"]
+rows = ["R1310", "R1311"]
 note = "`yan demangle --hash` appends the item's hash, marked `instance` for a monomorphized instance (RFC 0143 D1, D2)"
 command = ["demangle", "--hash", "_Y0P4demo4util3sumh0123456789abcdef", "_Y0P4demo3geo5PointT4Show4showGc0_Ih0123456789abcdef"]
 milestone = "M2b"
