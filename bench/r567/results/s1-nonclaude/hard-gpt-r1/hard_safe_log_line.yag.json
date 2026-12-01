@@ -1,0 +1,97 @@
+{
+ "final": "def log_line(level: str, message: str) uses io:\n    \"\"\"Print one line formatted as `[level] message`, preserving both inputs verbatim.\"\"\"\n    io.print(\"[\" + level + \"] \" + message)\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "W831"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1856,
+    "out": 45,
+    "reasoning": 0
+   },
+   "out_bytes": 164
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 1972,
+    "out": 56,
+    "reasoning": 0
+   },
+   "out_bytes": 199
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/safe_log_line",
+ "tokens": {
+  "body": {
+   "in": 1972,
+   "out": 56,
+   "reasoning": 0,
+   "out_bytes": 199
+  },
+  "spec": {
+   "in": 1856,
+   "out": 45,
+   "reasoning": 0,
+   "out_bytes": 164
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def log_line(level: str, message: str) -> None uses io:\n    \"\"\"Print one line formatted as `[level] message`, preserving both inputs verbatim.\"\"\"\n    io.print(\"[\" + level + \"] \" + message)\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

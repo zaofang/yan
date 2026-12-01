@@ -1,0 +1,95 @@
+{
+ "final": "def find_element(arr: list[int], ranges: list[list[int]], rotations: int, index: int) -> int:\n    \"\"\"Element of arr at index after range rotations.\n\n    Each ranges entry is an inclusive [left, right] span. Right-rotate each of\n    the first rotations spans once, in order (the span's last element moves to\n    its front). Spans past rotations are ignored. Return the value then at index.\n    \"\"\"\n    pre rotations >= 0\n    pre rotations <= ranges.len()\n    pre index >= 0\n    pre index < arr.len()\n    post rotations > 0 or out == arr[index]\n    ex find_element([1, 2, 3, 4, 5], [[0, 2], [0, 3]], 2, 1) == 3\n    ex find_element([1, 2, 3, 4, 5], [[0, 2]], 1, 0) == 3\n    ex find_element([1, 2, 3, 4, 5], [[0, 2]], 0, 1) == 2\n    i = index\n    for step in range(rotations):\n        r = rotations - 1 - step\n        left = ranges[r][0]\n        right = ranges[r][1]\n        if i == left:\n            i = right\n        else:\n            if i > left and i <= right:\n                i = i - 1\n    return arr[i]\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3162,
+    "out": 5970,
+    "reasoning": 5705
+   },
+   "out_bytes": 743
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3500,
+    "out": 4596,
+    "reasoning": 4251
+   },
+   "out_bytes": 1015
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/304",
+ "tokens": {
+  "body": {
+   "in": 3500,
+   "out": 4596,
+   "reasoning": 4251,
+   "out_bytes": 1015
+  },
+  "spec": {
+   "in": 3162,
+   "out": 5970,
+   "reasoning": 5705,
+   "out_bytes": 743
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_element(arr: list[int], ranges: list[list[int]], rotations: int, index: int) -> int:\n    \"\"\"Element of arr at index after range rotations.\n\n    Each ranges entry is an inclusive [left, right] span. Right-rotate each of\n    the first rotations spans once, in order (the span's last element moves to\n    its front). Spans past rotations are ignored. Return the value then at index.\n    \"\"\"\n    pre rotations >= 0\n    pre rotations <= ranges.len()\n    pre index >= 0\n    pre index < arr.len()\n    post rotations > 0 or out == arr[index]\n    ex find_element([1, 2, 3, 4, 5], [[0, 2], [0, 3]], 2, 1) == 3\n    ex find_element([1, 2, 3, 4, 5], [[0, 2]], 1, 0) == 3\n    ex find_element([1, 2, 3, 4, 5], [[0, 2]], 0, 1) == 2\n    i = index\n    for step in range(rotations):\n        r = rotations - 1 - step\n        left = ranges[r][0]\n        right = ranges[r][1]\n        if i == left:\n            i = right\n        else:\n            if i > left and i <= right:\n                i = i - 1\n    return arr[i]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

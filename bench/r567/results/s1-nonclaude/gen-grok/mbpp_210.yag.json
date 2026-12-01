@@ -1,0 +1,176 @@
+{
+ "final": "def is_allowed_specific_char(string: str) -> bool:\n    \"\"\"True when every character of string is in a-z, A-Z or 0-9.\"\"\"\n    ex is_allowed_specific_char(\"ABCDEFabcdef123450\") == True\n    ex is_allowed_specific_char(\"*&%@#!}{\") == False\n    ex is_allowed_specific_char(\"\") == True\n    _ = re.fullmatch(string, \"[a-zA-Z0-9]*\") else err -> return False\n    return True\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3169,
+    "out": 3719,
+    "reasoning": 3619
+   },
+   "out_bytes": 297
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpli4id3ko/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E202 /tmp/tmpli4id3ko/work/task.yag:6:22 is_allowed_specific_char: `pattern` `fullmatch` has no parameter `pattern`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E202"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 3342,
+    "out": 4413,
+    "reasoning": 4282
+   },
+   "out_bytes": 383
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpli4id3ko/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E315 /tmp/tmpli4id3ko/work/task.yag:6:9 is_allowed_specific_char: `re.` the failure of this call is not handled; add `?` or `else` | note: Python raises a callee's error implicitly; Yan Agent does not. Write `f(x)?` to pass the failure on (this function must declare the same `fail E`), or `f(x) else v` or `f(x) else err -> v` to handle it",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E315"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 3579,
+    "out": 30061,
+    "reasoning": 29934
+   },
+   "out_bytes": 368
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpli4id3ko/work/task.yag:1:1 the patch introduces 3 error(s)\n#2 E315 /tmp/tmpli4id3ko/work/task.yag:6:15 is_allowed_specific_char: `re.` the failure of this call is not handled; add `?` or `else` | note: Python raises a callee's error implicitly; Yan Agent does not. Write `f(x)?` to pass the failure on (this function must declare the same `fail E`), or `f(x) else v` or `f(x) else err -> v` to handle it\n#3 E201 /tmp/tmpli4id3ko/work/task.yag:6:57 is_allowed_specific_char: `else None` expected `Match`, found `None`\n#4 E201 /tmp/tmpli4id3ko/work/task.yag:7:8 is_allowed_specific_char: `matched is` a `Match` is never `None`",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E315",
+      "E201",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 3882,
+    "out": 9283,
+    "reasoning": 9147
+   },
+   "out_bytes": 411
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "/tmp/tmpli4id3ko/work/task.yag does not parse",
+   "round": 3,
+   "tools": [],
+   "usage": {
+    "in": 4283,
+    "out": 16964,
+    "reasoning": 16835
+   },
+   "out_bytes": 375
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "body_failed",
+ "task": "mbpp/210",
+ "tokens": {
+  "body": {
+   "in": 15086,
+   "out": 60721,
+   "reasoning": 60198,
+   "out_bytes": 1537
+  },
+  "spec": {
+   "in": 3169,
+   "out": 3719,
+   "reasoning": 3619,
+   "out_bytes": 297
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E202",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpli4id3ko/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E202 /tmp/tmpli4id3ko/work/task.yag:6:22 is_allowed_specific_char: `pattern` `fullmatch` has no parameter `pattern`"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E315",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpli4id3ko/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E315 /tmp/tmpli4id3ko/work/task.yag:6:9 is_allowed_specific_char: `re.` the failure of this call is not handled; add `?` or `else` | note: Python raises a callee's error implicitly; Yan Agent does not. Write `f(x)?` to pass the failure on (this function must declare the same `fail E`), or `f(x) else v` or `f(x) else err "
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "codes": [
+    "E201",
+    "E315",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpli4id3ko/work/task.yag:1:1 the patch introduces 3 error(s)\n#2 E315 /tmp/tmpli4id3ko/work/task.yag:6:15 is_allowed_specific_char: `re.` the failure of this call is not handled; add `?` or `else` | note: Python raises a callee's error implicitly; Yan Agent does not. Write `f(x)?` to pass the failure on (this function must declare the same `fail E`), or `f(x) else v` or `f(x) else err"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_allowed_specific_char(string: str) -> bool:\n    \"\"\"True when every character of string is in a-z, A-Z or 0-9.\"\"\"\n    ex is_allowed_specific_char(\"ABCDEFabcdef123450\") == True\n    ex is_allowed_specific_char(\"*&%@#!}{\") == False\n    ex is_allowed_specific_char(\"\") == True\n    _ = re.fullmatch(pattern=\"[a-zA-Z0-9]*\", string=string) else return False\n    return True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E202 ./task.yag:6:22 is_allowed_specific_char: `pattern` `fullmatch` has no parameter `pattern`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E100 ./task.yag:6:58 `return` unexpected `return`; expected a name\n0 of 0 tests passed"
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def count_alpha_dig_spl(string: str) -> tuple[int, int, int]:\n    \"\"\"Return counts of Unicode letters, digits, and all other characters, in that order. Whitespace counts as other.\"\"\"\n    post out[0] >= 0 and out[1] >= 0 and out[2] >= 0\n    post out[0] + out[1] + out[2] == string.char_count()\n    ex count_alpha_dig_spl(\"A\u00e9z7 !\") == (3, 1, 2)\n    ex count_alpha_dig_spl(\"\") == (0, 0, 0)\n    letters = 0\n    digits = 0\n    other = 0\n    for ch in string.chars():\n        if ch.isalpha():\n            letters += 1\n        elif ch.isdigit():\n            digits += 1\n        else:\n            other += 1\n    return (letters, digits, other)\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1843,
+    "out": 146,
+    "reasoning": 0
+   },
+   "out_bytes": 406
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2060,
+    "out": 212,
+    "reasoning": 0
+   },
+   "out_bytes": 647
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/828",
+ "tokens": {
+  "body": {
+   "in": 2060,
+   "out": 212,
+   "reasoning": 0,
+   "out_bytes": 647
+  },
+  "spec": {
+   "in": 1843,
+   "out": 146,
+   "reasoning": 0,
+   "out_bytes": 406
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_alpha_dig_spl(string: str) -> tuple[int, int, int]:\n    \"\"\"Return counts of Unicode letters, digits, and all other characters, in that order. Whitespace counts as other.\"\"\"\n    post out[0] >= 0 and out[1] >= 0 and out[2] >= 0\n    post out[0] + out[1] + out[2] == string.char_count()\n    ex count_alpha_dig_spl(\"A\u00e9z7 !\") == (3, 1, 2)\n    ex count_alpha_dig_spl(\"\") == (0, 0, 0)\n    letters = 0\n    digits = 0\n    other = 0\n    for ch in string.chars():\n        if ch.isalpha():\n            letters += 1\n        elif ch.isdigit():\n            digits += 1\n        else:\n            other += 1\n    return (letters, digits, other)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

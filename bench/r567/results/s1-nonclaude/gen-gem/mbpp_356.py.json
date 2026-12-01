@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 866,
+   "out": 128,
+   "reasoning": 0,
+   "out_bytes": 322
+  },
+  "body": {
+   "in": 1037,
+   "out": 138,
+   "reasoning": 0,
+   "out_bytes": 339
+  }
+ },
+ "final": "def find_angle(a: int, b: int) -> int:\n    \"\"\"Return the third interior angle of a triangle in degrees given two angles.\"\"\"\n    return 180 - (a + b)\n\n\ndef test_find_angle() -> None:\n    assert find_angle(47, 89) == 44\n    assert find_angle(45, 95) == 40\n    assert find_angle(50, 40) == 90\n    assert find_angle(60, 60) == 60\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 866,
+    "out": 128,
+    "reasoning": 0
+   },
+   "out_bytes": 322,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1037,
+    "out": 138,
+    "reasoning": 0
+   },
+   "out_bytes": 339,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/356",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_angle(a: int, b: int) -> int:\n    \"\"\"Return the third interior angle of a triangle in degrees given two angles.\"\"\"\n    return 180 - (a + b)\n\n\ndef test_find_angle() -> None:\n    assert find_angle(47, 89) == 44\n    assert find_angle(45, 95) == 40\n    assert find_angle(50, 40) == 90\n    assert find_angle(60, 60) == 60\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

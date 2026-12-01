@@ -1,0 +1,95 @@
+{
+ "final": "def sort_counter(dict1: dict[str, int]) -> list[tuple[str, int]]:\n    \"\"\"Sort dictionary items by value in descending order.\"\"\"\n    post out.len() == dict1.len()\n    ex sort_counter(\n        {\"Math\": 81, \"Physics\": 83, \"Chemistry\": 87},\n    ) == [(\"Chemistry\", 87), (\"Physics\", 83), (\"Math\", 81)]\n    ex sort_counter({}) == []\n    pairs: list[tuple[str, int]] = [(k.copy(), v) for k, v in dict1.items()]\n    pairs.sort(key=lambda p: -p[1])\n    return pairs\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2026,
+    "out": 308,
+    "reasoning": 189
+   },
+   "out_bytes": 330
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2216,
+    "out": 1083,
+    "reasoning": 917
+   },
+   "out_bytes": 452
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/475",
+ "tokens": {
+  "body": {
+   "in": 2216,
+   "out": 1083,
+   "reasoning": 917,
+   "out_bytes": 452
+  },
+  "spec": {
+   "in": 2026,
+   "out": 308,
+   "reasoning": 189,
+   "out_bytes": 330
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sort_counter(dict1: dict[str, int]) -> list[tuple[str, int]]:\n    \"\"\"Sort dictionary items by value in descending order.\"\"\"\n    post out.len() == dict1.len()\n    ex sort_counter({\"Math\": 81, \"Physics\": 83, \"Chemistry\": 87}) == [(\"Chemistry\", 87), (\"Physics\", 83), (\"Math\", 81)]\n    ex sort_counter({}) == []\n    pairs: list[tuple[str, int]] = [(k.copy(), v) for k, v in dict1.items()]\n    pairs.sort(key=lambda p: -p[1])\n    return pairs\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def checked_add(a: int, b: int) -> int | None:\n    \"\"\"Add two 64-bit signed integers. Return None when the sum does not fit in int.\"\"\"\n    post (\n        out is None\n    ) == ((a > 0 and b > 9223372036854775807 - a) or (a < 0 and b < -9223372036854775807 - 1 - a))\n    post out is None or (out else 0) == a + b\n    ex checked_add(1, 2) == 3\n    ex checked_add(-2, -3) == -5\n    ex checked_add(9223372036854775807, 1) is None\n    ex checked_add(a=-9223372036854775807 - 1, b=-1) is None\n    if a > 0 and b > 9223372036854775807 - a:\n        return None\n    if a < 0 and b < -9223372036854775807 - 1 - a:\n        return None\n    return a + b\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3162,
+    "out": 7167,
+    "reasoning": 6974
+   },
+   "out_bytes": 490
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3428,
+    "out": 2455,
+    "reasoning": 2208
+   },
+   "out_bytes": 636
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/checked_add",
+ "tokens": {
+  "body": {
+   "in": 3428,
+   "out": 2455,
+   "reasoning": 2208,
+   "out_bytes": 636
+  },
+  "spec": {
+   "in": 3162,
+   "out": 7167,
+   "reasoning": 6974,
+   "out_bytes": 490
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": "def checked_add(a: int, b: int) -> int | None:\n    \"\"\"Add two 64-bit signed integers. Return None when the sum does not fit in int.\"\"\"\n    post (out is None) == ((a > 0 and b > 9223372036854775807 - a) or (a < 0 and b < -9223372036854775807 - 1 - a))\n    post out is None or (out else 0) == a + b\n    ex checked_add(1, 2) == 3\n    ex checked_add(-2, -3) == -5\n    ex checked_add(9223372036854775807, 1) is None\n    ex checked_add(a=-9223372036854775807 - 1, b=-1) is None\n    if a > 0 and b > 9223372036854775807 - a:\n        return None\n    if a < 0 and b < -9223372036854775807 - 1 - a:\n        return None\n    return a + b\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

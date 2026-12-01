@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 878,
+   "out": 881,
+   "reasoning": 448,
+   "out_bytes": 1075
+  },
+  "body": {
+   "in": 1354,
+   "out": 462,
+   "reasoning": 0,
+   "out_bytes": 1156
+  }
+ },
+ "final": "from typing import Final\n\nINT64_MIN: Final[int] = -(1 << 63)\nINT64_MAX: Final[int] = (1 << 63) - 1\n\n\ndef checked_add(a: int, b: int) -> int | None:\n    \"\"\"Return a + b if it fits in a 64-bit signed integer, else None.\"\"\"\n    res = a + b\n    if INT64_MIN <= res <= INT64_MAX:\n        return res\n    return None\n\n\ndef test_checked_add_basic() -> None:\n    assert checked_add(0, 0) == 0\n    assert checked_add(2, 3) == 5\n    assert checked_add(-10, 4) == -6\n    assert checked_add(-5, -7) == -12\n\n\ndef test_checked_add_boundaries() -> None:\n    assert checked_add(INT64_MAX, 0) == INT64_MAX\n    assert checked_add(INT64_MAX - 1, 1) == INT64_MAX\n    assert checked_add(INT64_MIN, 0) == INT64_MIN\n    assert checked_add(INT64_MIN + 1, -1) == INT64_MIN\n    assert checked_add(INT64_MAX, INT64_MIN) == -1\n\n\ndef test_checked_add_overflow_and_underflow() -> None:\n    assert checked_add(INT64_MAX, 1) is None\n    assert checked_add(1, INT64_MAX) is None\n    assert checked_add(INT64_MAX, INT64_MAX) is None\n    assert checked_add(INT64_MIN, -1) is None\n    assert checked_add(-1, INT64_MIN) is None\n    assert checked_add(INT64_MIN, INT64_MIN) is None\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 878,
+    "out": 881,
+    "reasoning": 448
+   },
+   "out_bytes": 1075,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1354,
+    "out": 462,
+    "reasoning": 0
+   },
+   "out_bytes": 1156,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/checked_add",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": "from typing import Final\n\nINT64_MIN: Final[int] = -(1 << 63)\nINT64_MAX: Final[int] = (1 << 63) - 1\n\n\ndef checked_add(a: int, b: int) -> int | None:\n    \"\"\"Return a + b if it fits in a 64-bit signed integer, else None.\"\"\"\n    res = a + b\n    if INT64_MIN <= res <= INT64_MAX:\n        return res\n    return None\n\n\ndef test_checked_add_basic() -> None:\n    assert checked_add(0, 0) == 0\n    assert checked_add(2, 3) == 5\n    assert checked_add(-10, 4) == -6\n    assert checked_add(-5, -7) == -12\n\n\ndef test_checked_add_boundaries() -> None:\n    assert checked_add(INT64_MAX, 0) == INT64_MAX\n    assert checked_add(INT64_MAX - 1, 1) == INT64_MAX\n    assert checked_add(INT64_MIN, 0) == INT64_MIN\n    assert checked_add(INT64_MIN + 1, -1) == INT64_MIN\n    assert checked_add(INT64_MAX, INT64_MIN) == -1\n\n\ndef test_checked_add_overflow_and_underflow() -> None:\n    assert checked_add(INT64_MAX, 1) is None\n    assert checked_add(1, INT64_MAX) is None\n    assert checked_add(INT64_MAX, INT64_MAX) is None\n    assert checked_add(INT64_MIN, -1) is None\n    assert checked_add(-1, INT64_MIN) is None\n    assert checked_add(INT64_MIN, INT64_MIN) is None\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

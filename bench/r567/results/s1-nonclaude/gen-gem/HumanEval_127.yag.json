@@ -1,0 +1,126 @@
+{
+ "final": "def is_prime(n: int) -> bool:\n    \"\"\"Return True if n is a prime number, False otherwise.\"\"\"\n    ex is_prime(1) == False\n    ex is_prime(2) == True\n    ex is_prime(4) == False\n    if n < 2:\n        return False\n    d = 2\n    while d * d <= n:\n        if n % d == 0:\n            return False\n        d += 1\n    return True\n\ndef intersection(interval1: tuple[int, int], interval2: tuple[int, int]) -> str:\n    \"\"\"Return 'YES' if the length of the intersection of two closed intervals is prime, else 'NO'.\"\"\"\n    pre interval1[0] <= interval1[1] and interval2[0] <= interval2[1]\n    post out == \"YES\" or out == \"NO\"\n    ex intersection(interval1=(1, 2), interval2=(2, 3)) == \"NO\"\n    ex intersection(interval1=(-1, 1), interval2=(0, 4)) == \"NO\"\n    ex intersection(interval1=(-3, -1), interval2=(-5, 5)) == \"YES\"\n    start = interval1[0] if interval1[0] > interval2[0] else interval2[0]\n    end = interval1[1] if interval1[1] < interval2[1] else interval2[1]\n    length = end - start\n    if length > 0 and is_prime(length):\n        return \"YES\"\n    return \"NO\"\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2254,
+    "out": 697,
+    "reasoning": 456
+   },
+   "out_bytes": 690
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpq0ohep78/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpq0ohep78/work/task.yag:8:8 is_prime: `n =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2566,
+    "out": 400,
+    "reasoning": 0
+   },
+   "out_bytes": 1143
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3076,
+    "out": 434,
+    "reasoning": 61
+   },
+   "out_bytes": 1068
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/127",
+ "tokens": {
+  "body": {
+   "in": 5642,
+   "out": 834,
+   "reasoning": 61,
+   "out_bytes": 2211
+  },
+  "spec": {
+   "in": 2254,
+   "out": 697,
+   "reasoning": 456,
+   "out_bytes": 690
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmpq0ohep78/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpq0ohep78/work/task.yag:8:8 is_prime: `n =` this branch special-cases an `ex` input"
+  }
+ ],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_prime(n: int) -> bool:\n    \"\"\"Return True if n is a prime number, False otherwise.\"\"\"\n    ex is_prime(1) == False\n    ex is_prime(2) == True\n    ex is_prime(4) == False\n    if n < 2:\n        return False\n    if n == 2:\n        return True\n    if n % 2 == 0:\n        return False\n    d = 3\n    while d * d <= n:\n        if n % d == 0:\n            return False\n        d += 2\n    return True\n\ndef intersection(interval1: tuple[int, int], interval2: tuple[int, int]) -> str:\n    \"\"\"Return 'YES' if the length of the intersection of two closed intervals is prime, else 'NO'.\"\"\"\n    pre interval1[0] <= interval1[1] and interval2[0] <= interval2[1]\n    post out == \"YES\" or out == \"NO\"\n    ex intersection(interval1=(1, 2), interval2=(2, 3)) == \"NO\"\n    ex intersection(interval1=(-1, 1), interval2=(0, 4)) == \"NO\"\n    ex intersection(interval1=(-3, -1), interval2=(-5, 5)) == \"YES\"\n    start = interval1[0] if interval1[0] > interval2[0] else interval2[0]\n    end = interval1[1] if interval1[1] < interval2[1] else interval2[1]\n    length = end - start\n    if length > 0 and is_prime(length):\n        return \"YES\"\n    return \"NO\"\n",
+ "primer": "primer.md",
+ "cases": 8,
+ "hidden_first": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ }
+}

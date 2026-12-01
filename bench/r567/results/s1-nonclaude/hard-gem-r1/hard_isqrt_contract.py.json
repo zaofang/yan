@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 885,
+   "out": 307,
+   "reasoning": 0,
+   "out_bytes": 784
+  },
+  "body": {
+   "in": 1235,
+   "out": 823,
+   "reasoning": 407,
+   "out_bytes": 1067
+  }
+ },
+ "final": "import pytest\n\n\ndef isqrt(n: int) -> int:\n    \"\"\"Return the largest non-negative integer r such that r * r <= n.\"\"\"\n    assert n >= 0\n    if n == 0:\n        r = 0\n    else:\n        r = 1 << ((n.bit_length() + 1) // 2)\n        while True:\n            nxt = (r + n // r) // 2\n            if nxt >= r:\n                break\n            r = nxt\n    assert r >= 0 and r * r <= n < (r + 1) * (r + 1)\n    return r\n\n\ndef test_isqrt_small() -> None:\n    assert isqrt(0) == 0\n    assert isqrt(1) == 1\n    assert isqrt(2) == 1\n    assert isqrt(3) == 1\n    assert isqrt(4) == 2\n\n\ndef test_isqrt_medium_and_large() -> None:\n    assert isqrt(15) == 3\n    assert isqrt(16) == 4\n    assert isqrt(17) == 4\n    assert isqrt(99) == 9\n    assert isqrt(100) == 10\n    big = 10**30 + 123456789\n    assert isqrt(big * big) == big\n    assert isqrt(big * big - 1) == big - 1\n    assert isqrt(big * big + 2 * big) == big\n\n\ndef test_isqrt_precondition() -> None:\n    with pytest.raises(AssertionError):\n        isqrt(-1)\n    with pytest.raises(AssertionError):\n        isqrt(-100)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 885,
+    "out": 307,
+    "reasoning": 0
+   },
+   "out_bytes": 784,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1235,
+    "out": 823,
+    "reasoning": 407
+   },
+   "out_bytes": 1067,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "import pytest\n\n\ndef isqrt(n: int) -> int:\n    \"\"\"Return the largest non-negative integer r such that r * r <= n.\"\"\"\n    assert n >= 0\n    if n == 0:\n        r = 0\n    else:\n        r = 1 << ((n.bit_length() + 1) // 2)\n        while True:\n            nxt = (r + n // r) // 2\n            if nxt >= r:\n                break\n            r = nxt\n    assert r >= 0 and r * r <= n < (r + 1) * (r + 1)\n    return r\n\n\ndef test_isqrt_small() -> None:\n    assert isqrt(0) == 0\n    assert isqrt(1) == 1\n    assert isqrt(2) == 1\n    assert isqrt(3) == 1\n    assert isqrt(4) == 2\n\n\ndef test_isqrt_medium_and_large() -> None:\n    assert isqrt(15) == 3\n    assert isqrt(16) == 4\n    assert isqrt(17) == 4\n    assert isqrt(99) == 9\n    assert isqrt(100) == 10\n    big = 10**30 + 123456789\n    assert isqrt(big * big) == big\n    assert isqrt(big * big - 1) == big - 1\n    assert isqrt(big * big + 2 * big) == big\n\n\ndef test_isqrt_precondition() -> None:\n    with pytest.raises(AssertionError):\n        isqrt(-1)\n    with pytest.raises(AssertionError):\n        isqrt(-100)\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

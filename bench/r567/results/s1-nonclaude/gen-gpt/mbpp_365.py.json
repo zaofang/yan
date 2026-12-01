@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1685,
+   "out": 334,
+   "reasoning": 25,
+   "out_bytes": 972
+  },
+  "body": {
+   "in": 1143,
+   "out": 182,
+   "reasoning": 0,
+   "out_bytes": 568
+  }
+ },
+ "final": "import pytest\n\n\ndef count_digit(n: int) -> int:\n    \"\"\"Count the decimal digits of n, ignoring its sign. Zero has one digit.\"\"\"\n    n = abs(n)\n    digits = 1\n    while n >= 10:\n        n //= 10\n        digits += 1\n    return digits\n\n\n@pytest.mark.parametrize(\n    (\"n\", \"expected\"),\n    [\n        (0, 1),\n        (9, 1),\n        (10, 2),\n        (999, 3),\n        (1000, 4),\n        (10203, 5),\n        (-7, 1),\n        (-100, 3),\n        (10**100, 101),\n    ],\n)\ndef test_count_digit(n: int, expected: int) -> None:\n    assert count_digit(n) == expected\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 733,
+    "out": 176,
+    "reasoning": 17
+   },
+   "out_bytes": 500,
+   "ok": false,
+   "report": "test_task.py:4: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 952,
+    "out": 158,
+    "reasoning": 8
+   },
+   "out_bytes": 472,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1143,
+    "out": 182,
+    "reasoning": 0
+   },
+   "out_bytes": 568,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/365",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef count_digit(n: int) -> int:\n    \"\"\"Count the decimal digits of n, ignoring its sign. Zero has one digit.\"\"\"\n    n = abs(n)\n    digits = 1\n    while n >= 10:\n        n //= 10\n        digits += 1\n    return digits\n\n\n@pytest.mark.parametrize(\n    (\"n\", \"expected\"),\n    [\n        (0, 1),\n        (9, 1),\n        (10, 2),\n        (999, 3),\n        (1000, 4),\n        (10203, 5),\n        (-7, 1),\n        (-100, 3),\n        (10**100, 101),\n    ],\n)\ndef test_count_digit(n: int, expected: int) -> None:\n    assert count_digit(n) == expected\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2020,
+   "out": 3726,
+   "reasoning": 3486,
+   "out_bytes": 599
+  },
+  "body": {
+   "in": 2305,
+   "out": 566,
+   "reasoning": 269,
+   "out_bytes": 764
+  }
+ },
+ "final": "def right_insertion(a: list[int], x: int) -> int:\n    \"\"\"Index at which to insert x in sorted a, after any existing equals.\"\"\"\n    lo = 0\n    hi = len(a)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] <= x:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n\n\ndef test_right_insertion() -> None:\n    assert right_insertion([1, 2, 4, 4, 5], 4) == 4\n    assert right_insertion([1, 2, 4, 4, 5], 3) == 2\n    assert right_insertion([1, 2, 4, 4, 5], 0) == 0\n    assert right_insertion([1, 2, 4, 4, 5], 6) == 5\n    assert right_insertion([], 1) == 0\n    assert right_insertion([2, 2, 2], 2) == 3\n    assert right_insertion([1], 0) == 0\n    assert right_insertion([1], 1) == 1\n    assert right_insertion([1], 2) == 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2020,
+    "out": 3726,
+    "reasoning": 3486
+   },
+   "out_bytes": 599,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2305,
+    "out": 566,
+    "reasoning": 269
+   },
+   "out_bytes": 764,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/786",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def right_insertion(a: list[int], x: int) -> int:\n    \"\"\"Index at which to insert x in sorted a, after any existing equals.\"\"\"\n    lo = 0\n    hi = len(a)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] <= x:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n\n\ndef test_right_insertion() -> None:\n    assert right_insertion([1, 2, 4, 4, 5], 4) == 4\n    assert right_insertion([1, 2, 4, 4, 5], 3) == 2\n    assert right_insertion([1, 2, 4, 4, 5], 0) == 0\n    assert right_insertion([1, 2, 4, 4, 5], 6) == 5\n    assert right_insertion([], 1) == 0\n    assert right_insertion([2, 2, 2], 2) == 3\n    assert right_insertion([1], 0) == 0\n    assert right_insertion([1], 1) == 1\n    assert right_insertion([1], 2) == 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

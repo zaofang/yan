@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1708,
+   "out": 358,
+   "reasoning": 27,
+   "out_bytes": 1018
+  },
+  "body": {
+   "in": 1171,
+   "out": 248,
+   "reasoning": 0,
+   "out_bytes": 771
+  }
+ },
+ "final": "import pytest\n\n\ndef count_primes_nums(n: int) -> int:\n    \"\"\"Return the number of primes strictly less than the non-negative integer n.\"\"\"\n    if n <= 2:\n        return 0\n\n    is_prime = [True] * n\n    is_prime[0] = is_prime[1] = False\n    p = 2\n    while p * p < n:\n        if is_prime[p]:\n            for multiple in range(p * p, n, p):\n                is_prime[multiple] = False\n        p += 1\n\n    return sum(is_prime)\n\n\n@pytest.mark.parametrize(\n    (\"n\", \"expected\"),\n    [(0, 0), (1, 0), (2, 0), (3, 1), (4, 2), (10, 4), (11, 4), (12, 5)],\n)\ndef test_count_primes_nums_boundaries(n: int, expected: int) -> None:\n    assert count_primes_nums(n) == expected\n\n\ndef test_count_primes_nums_larger_input() -> None:\n    assert count_primes_nums(1000) == 168\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 739,
+    "out": 186,
+    "reasoning": 16
+   },
+   "out_bytes": 523,
+   "ok": false,
+   "report": "test_task.py:4: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 969,
+    "out": 172,
+    "reasoning": 11
+   },
+   "out_bytes": 495,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1171,
+    "out": 248,
+    "reasoning": 0
+   },
+   "out_bytes": 771,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/256",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef count_primes_nums(n: int) -> int:\n    \"\"\"Return the number of primes strictly less than the non-negative integer n.\"\"\"\n    if n <= 2:\n        return 0\n\n    is_prime = [True] * n\n    is_prime[0] = is_prime[1] = False\n    p = 2\n    while p * p < n:\n        if is_prime[p]:\n            for multiple in range(p * p, n, p):\n                is_prime[multiple] = False\n        p += 1\n\n    return sum(is_prime)\n\n\n@pytest.mark.parametrize(\n    (\"n\", \"expected\"),\n    [(0, 0), (1, 0), (2, 0), (3, 1), (4, 2), (10, 4), (11, 4), (12, 5)],\n)\ndef test_count_primes_nums_boundaries(n: int, expected: int) -> None:\n    assert count_primes_nums(n) == expected\n\n\ndef test_count_primes_nums_larger_input() -> None:\n    assert count_primes_nums(1000) == 168\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

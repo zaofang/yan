@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2100,
+   "out": 7722,
+   "reasoning": 7228,
+   "out_bytes": 1406
+  },
+  "body": {
+   "in": 2639,
+   "out": 7305,
+   "reasoning": 6673,
+   "out_bytes": 1918
+  }
+ },
+ "final": "import pytest\n\n\nclass Bad(Exception):\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    \"\"\"Return x if even; raise Bad(x) if odd.\"\"\"\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Checked values in order, or the Bad of the lowest-index odd element.\"\"\"\n    from concurrent.futures import Future, ThreadPoolExecutor\n\n    with ThreadPoolExecutor(max_workers=max(1, len(xs))) as pool:\n        futures: list[Future[int]] = [pool.submit(check, x) for x in xs]\n    out: list[int] = []\n    first: Bad | None = None\n    for fut in futures:\n        try:\n            out.append(fut.result())\n        except Bad as err:\n            if first is None:\n                first = err\n    if first is not None:\n        raise first\n    return out\n\n\ndef test_check_even() -> None:\n    assert check(0) == 0\n    assert check(4) == 4\n    assert check(-2) == -2\n\n\ndef test_check_odd() -> None:\n    with pytest.raises(Bad) as exc:\n        check(1)\n    assert exc.value.n == 1\n    with pytest.raises(Bad) as exc:\n        check(-3)\n    assert exc.value.n == -3\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_all_even() -> None:\n    assert all_even([2, 0, -6, 8]) == [2, 0, -6, 8]\n\n\ndef test_all_even_single_even() -> None:\n    assert all_even([4]) == [4]\n\n\ndef test_all_even_single_odd() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([9])\n    assert exc.value.n == 9\n\n\ndef test_all_even_first_odd() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([5, 2, 3])\n    assert exc.value.n == 5\n\n\ndef test_all_even_lowest_index() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([2, 4, 7, 9, 1])\n    assert exc.value.n == 7\n\n\ndef test_all_even_last_odd() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([2, 4, 6, 11])\n    assert exc.value.n == 11\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2100,
+    "out": 7722,
+    "reasoning": 7228
+   },
+   "out_bytes": 1406,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2639,
+    "out": 7305,
+    "reasoning": 6673
+   },
+   "out_bytes": 1918,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/par_lowest_failure",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "import pytest\n\n\nclass Bad(Exception):\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    \"\"\"Return x if even; raise Bad(x) if odd.\"\"\"\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Checked values in order, or the Bad of the lowest-index odd element.\"\"\"\n    from concurrent.futures import Future, ThreadPoolExecutor\n\n    with ThreadPoolExecutor(max_workers=max(1, len(xs))) as pool:\n        futures: list[Future[int]] = [pool.submit(check, x) for x in xs]\n    out: list[int] = []\n    first: Bad | None = None\n    for fut in futures:\n        try:\n            out.append(fut.result())\n        except Bad as err:\n            if first is None:\n                first = err\n    if first is not None:\n        raise first\n    return out\n\n\ndef test_check_even() -> None:\n    assert check(0) == 0\n    assert check(4) == 4\n    assert check(-2) == -2\n\n\ndef test_check_odd() -> None:\n    with pytest.raises(Bad) as exc:\n        check(1)\n    assert exc.value.n == 1\n    with pytest.raises(Bad) as exc:\n        check(-3)\n    assert exc.value.n == -3\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_all_even() -> None:\n    assert all_even([2, 0, -6, 8]) == [2, 0, -6, 8]\n\n\ndef test_all_even_single_even() -> None:\n    assert all_even([4]) == [4]\n\n\ndef test_all_even_single_odd() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([9])\n    assert exc.value.n == 9\n\n\ndef test_all_even_first_odd() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([5, 2, 3])\n    assert exc.value.n == 5\n\n\ndef test_all_even_lowest_index() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([2, 4, 7, 9, 1])\n    assert exc.value.n == 7\n\n\ndef test_all_even_last_odd() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([2, 4, 6, 11])\n    assert exc.value.n == 11\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

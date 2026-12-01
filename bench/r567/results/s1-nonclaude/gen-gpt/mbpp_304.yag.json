@@ -1,0 +1,134 @@
+{
+ "final": "def find_element(arr: list[int], ranges: list[list[int]], rotations: int, index: int) -> int:\n    \"\"\"Return the value at zero-based index after applying the first rotations ranges in order.\n    Each [lo, hi] rotates that inclusive slice right by one: the value at hi\n    moves to lo, and each value from lo through hi - 1 moves one place right.\n    \"\"\"\n    pre rotations >= 0 and rotations <= ranges.len()\n    pre index >= 0 and index < arr.len()\n    pre all(\n        [\n            r.len() == 2 and r[\n                0\n            ] >= 0 and r[0] <= r[1] and r[1] < arr.len() for r in ranges[:rotations]\n        ],\n    )\n    post out in arr\n    post rotations != 0 or out == arr[index]\n    ex find_element([10, 20, 30, 40], [[0, 2], [1, 3]], rotations=2, index=2) == 10\n    ex find_element([10, 20, 30, 40], [[0, 2], [1, 3]], rotations=1, index=2) == 20\n    ex find_element([10, 20, 30, 40], [], rotations=0, index=2) == 30\n    pos = index\n    for i in range(rotations - 1, -1, -1):\n        lo = ranges[i][0]\n        hi = ranges[i][1]\n        if pos == lo:\n            pos = hi\n        elif lo < pos and pos <= hi:\n            pos -= 1\n    return arr[pos]\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1846,
+    "out": 291,
+    "reasoning": 0
+   },
+   "out_bytes": 874
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp3n8yqxr8/work/task.yag:1:1 the patch introduces 5 error(s)\n#2 E201 /tmp/tmp3n8yqxr8/work/task.yag:22:18 find_element: `= ranges[i]` cannot unpack `list[int]` into 2 targets\n#3 E200 /tmp/tmp3n8yqxr8/work/task.yag:23:19 find_element: `lo:` cannot find `lo` | maybe: lo -> i | maybe: lo -> pos\n#4 E200 /tmp/tmp3n8yqxr8/work/task.yag:24:19 find_element: `pos = hi` cannot find `hi` | maybe: hi -> i\n#5 E200 /tmp/tmp3n8yqxr8/work/task.yag:25:14 find_element: `lo <` cannot find `lo` | maybe: lo -> i | maybe: lo -> pos\n#6 E200 /tmp/tmp3n8yqxr8/work/task.yag:25:34 find_element: `hi:` cannot find `hi` | maybe: hi -> i",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201",
+      "E200",
+      "E200",
+      "E200",
+      "E200"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2208,
+    "out": 351,
+    "reasoning": 0
+   },
+   "out_bytes": 1073
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2832,
+    "out": 359,
+    "reasoning": 0
+   },
+   "out_bytes": 1098
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/304",
+ "tokens": {
+  "body": {
+   "in": 5040,
+   "out": 710,
+   "reasoning": 0,
+   "out_bytes": 2171
+  },
+  "spec": {
+   "in": 1846,
+   "out": 291,
+   "reasoning": 0,
+   "out_bytes": 874
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E200",
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp3n8yqxr8/work/task.yag:1:1 the patch introduces 5 error(s)\n#2 E201 /tmp/tmp3n8yqxr8/work/task.yag:22:18 find_element: `= ranges[i]` cannot unpack `list[int]` into 2 targets\n#3 E200 /tmp/tmp3n8yqxr8/work/task.yag:23:19 find_element: `lo:` cannot find `lo` | maybe: lo -> i | maybe: lo -> pos\n#4 E200 /tmp/tmp3n8yqxr8/work/task.yag:24:19 find_element: `pos = hi` cannot find `hi` | mayb"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_element(arr: list[int], ranges: list[list[int]], rotations: int, index: int) -> int:\n    \"\"\"Return the value at zero-based index after applying the first rotations ranges in order.\n    Each [lo, hi] rotates that inclusive slice right by one: the value at hi\n    moves to lo, and each value from lo through hi - 1 moves one place right.\n    \"\"\"\n    pre rotations >= 0 and rotations <= ranges.len()\n    pre index >= 0 and index < arr.len()\n    pre all(r.len() == 2 and r[0] >= 0 and r[0] <= r[1] and r[1] < arr.len() for r in ranges[:rotations])\n    post out in arr\n    post rotations != 0 or out == arr[index]\n    ex find_element([10, 20, 30, 40], [[0, 2], [1, 3]], rotations=2, index=2) == 10\n    ex find_element([10, 20, 30, 40], [[0, 2], [1, 3]], rotations=1, index=2) == 20\n    ex find_element([10, 20, 30, 40], [], rotations=0, index=2) == 30\n    pos = index\n    for i in range(rotations - 1, -1, -1):\n        lo, hi = ranges[i]\n        if pos == lo:\n            pos = hi\n        elif lo < pos and pos <= hi:\n            pos -= 1\n    return arr[pos]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:16:18 find_element: `ranges` cannot unpack `list[int]` into 2 targets\nE200 ./task.yag:17:19 find_element: `lo` cannot find `lo` | maybe: lo -> all | maybe: lo -> i | maybe: lo -> pos\nE200 ./task.yag:18:19 find_element: `hi` cannot find `hi` | maybe: hi -> i\nE200 ./task.yag:19:14 find"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

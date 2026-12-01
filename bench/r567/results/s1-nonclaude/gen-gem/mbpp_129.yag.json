@@ -1,0 +1,95 @@
+{
+ "final": "def magic_square_test(my_matrix: list[list[int]]) -> bool:\n    \"\"\"Return True if my_matrix is a magic square, False otherwise.\"\"\"\n    ex magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 8]]) == True\n    ex magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 7]]) == False\n    ex magic_square_test([[7, 12, 1, 14], [2, 13, 8, 11], [16, 3, 10, 5], [9, 6, 15, 4]]) == True\n    n = my_matrix.len()\n    if n == 0:\n        return False\n    for row in my_matrix:\n        if row.len() != n:\n            return False\n    target = 0\n    for val in my_matrix[0]:\n        target += val\n    for r in range(n):\n        row_sum = 0\n        col_sum = 0\n        for c in range(n):\n            row_sum += my_matrix[r][c]\n            col_sum += my_matrix[c][r]\n        if row_sum != target or col_sum != target:\n            return False\n    diag1 = 0\n    diag2 = 0\n    for i in range(n):\n        diag1 += my_matrix[i][i]\n        diag2 += my_matrix[i][n - 1 - i]\n    if diag1 != target or diag2 != target:\n        return False\n    return True\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2021,
+    "out": 869,
+    "reasoning": 680
+   },
+   "out_bytes": 383
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2281,
+    "out": 1844,
+    "reasoning": 1435
+   },
+   "out_bytes": 1028
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/129",
+ "tokens": {
+  "body": {
+   "in": 2281,
+   "out": 1844,
+   "reasoning": 1435,
+   "out_bytes": 1028
+  },
+  "spec": {
+   "in": 2021,
+   "out": 869,
+   "reasoning": 680,
+   "out_bytes": 383
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def magic_square_test(my_matrix: list[list[int]]) -> bool:\n    \"\"\"Return True if my_matrix is a magic square, False otherwise.\"\"\"\n    ex magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 8]]) == True\n    ex magic_square_test([[2, 7, 6], [9, 5, 1], [4, 3, 7]]) == False\n    ex magic_square_test([[7, 12, 1, 14], [2, 13, 8, 11], [16, 3, 10, 5], [9, 6, 15, 4]]) == True\n    n = my_matrix.len()\n    if n == 0:\n        return False\n    for row in my_matrix:\n        if row.len() != n:\n            return False\n    target = 0\n    for val in my_matrix[0]:\n        target += val\n    for r in range(n):\n        row_sum = 0\n        col_sum = 0\n        for c in range(n):\n            row_sum += my_matrix[r][c]\n            col_sum += my_matrix[c][r]\n        if row_sum != target or col_sum != target:\n            return False\n    diag1 = 0\n    diag2 = 0\n    for i in range(n):\n        diag1 += my_matrix[i][i]\n        diag2 += my_matrix[i][n - 1 - i]\n    if diag1 != target or diag2 != target:\n        return False\n    return True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

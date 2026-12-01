@@ -1,0 +1,95 @@
+{
+ "final": "def answer(l: int, r: int) -> tuple[int, int]:\n    \"\"\"Find two distinct integers in [l, r] whose LCM also lies in [l, r], or (-1, -1) if none exist.\"\"\"\n    pre l >= 1 and l <= r\n    post out == (-1, -1) or (l <= out[0] and out[0] < out[1] and out[1] <= r)\n    ex answer(3, 8) == (3, 6)\n    ex answer(4, 7) == (-1, -1)\n    if l <= r // 2:\n        return (l, 2 * l)\n    return (-1, -1)\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2032,
+    "out": 998,
+    "reasoning": 851
+   },
+   "out_bytes": 336
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2250,
+    "out": 478,
+    "reasoning": 304
+   },
+   "out_bytes": 394
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/177",
+ "tokens": {
+  "body": {
+   "in": 2250,
+   "out": 478,
+   "reasoning": 304,
+   "out_bytes": 394
+  },
+  "spec": {
+   "in": 2032,
+   "out": 998,
+   "reasoning": 851,
+   "out_bytes": 336
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def answer(l: int, r: int) -> tuple[int, int]:\n    \"\"\"Find two distinct integers in [l, r] whose LCM also lies in [l, r], or (-1, -1) if none exist.\"\"\"\n    pre l >= 1 and l <= r\n    post out == (-1, -1) or (l <= out[0] and out[0] < out[1] and out[1] <= r)\n    ex answer(3, 8) == (3, 6)\n    ex answer(4, 7) == (-1, -1)\n    if l <= r // 2:\n        return (l, 2 * l)\n    return (-1, -1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

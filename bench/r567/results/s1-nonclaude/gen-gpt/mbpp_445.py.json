@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 807,
+   "out": 294,
+   "reasoning": 0,
+   "out_bytes": 797
+  },
+  "body": {
+   "in": 1144,
+   "out": 403,
+   "reasoning": 0,
+   "out_bytes": 1132
+  }
+ },
+ "final": "type IntPair = tuple[int, int]\ntype FourPairs = tuple[IntPair, IntPair, IntPair, IntPair]\n\n\ndef index_multiplication(test_tup1: FourPairs, test_tup2: FourPairs) -> FourPairs:\n    \"\"\"Return four pairs whose elements are the products at matching indices.\"\"\"\n    def multiply_pair(left: IntPair, right: IntPair) -> IntPair:\n        return left[0] * right[0], left[1] * right[1]\n\n    return (\n        multiply_pair(test_tup1[0], test_tup2[0]),\n        multiply_pair(test_tup1[1], test_tup2[1]),\n        multiply_pair(test_tup1[2], test_tup2[2]),\n        multiply_pair(test_tup1[3], test_tup2[3]),\n    )\n\n\ndef test_index_multiplication_matches_indices() -> None:\n    left: FourPairs = ((1, 2), (3, 4), (5, 6), (7, 8))\n    right: FourPairs = ((8, 7), (6, 5), (4, 3), (2, 1))\n    assert index_multiplication(left, right) == ((8, 14), (18, 20), (20, 18), (14, 8))\n\n\ndef test_index_multiplication_signs_and_zeros() -> None:\n    left: FourPairs = ((-2, 0), (3, -4), (0, 5), (-1, -6))\n    right: FourPairs = ((-3, 7), (-2, 3), (9, 0), (4, -2))\n    assert index_multiplication(left, right) == ((6, 0), (-6, -12), (0, 0), (-4, 12))\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 807,
+    "out": 294,
+    "reasoning": 0
+   },
+   "out_bytes": 797,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1144,
+    "out": 403,
+    "reasoning": 0
+   },
+   "out_bytes": 1132,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/445",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "type IntPair = tuple[int, int]\ntype FourPairs = tuple[IntPair, IntPair, IntPair, IntPair]\n\n\ndef index_multiplication(test_tup1: FourPairs, test_tup2: FourPairs) -> FourPairs:\n    \"\"\"Return four pairs whose elements are the products at matching indices.\"\"\"\n    def multiply_pair(left: IntPair, right: IntPair) -> IntPair:\n        return left[0] * right[0], left[1] * right[1]\n\n    return (\n        multiply_pair(test_tup1[0], test_tup2[0]),\n        multiply_pair(test_tup1[1], test_tup2[1]),\n        multiply_pair(test_tup1[2], test_tup2[2]),\n        multiply_pair(test_tup1[3], test_tup2[3]),\n    )\n\n\ndef test_index_multiplication_matches_indices() -> None:\n    left: FourPairs = ((1, 2), (3, 4), (5, 6), (7, 8))\n    right: FourPairs = ((8, 7), (6, 5), (4, 3), (2, 1))\n    assert index_multiplication(left, right) == ((8, 14), (18, 20), (20, 18), (14, 8))\n\n\ndef test_index_multiplication_signs_and_zeros() -> None:\n    left: FourPairs = ((-2, 0), (3, -4), (0, 5), (-1, -6))\n    right: FourPairs = ((-3, 7), (-2, 3), (9, 0), (4, -2))\n    assert index_multiplication(left, right) == ((6, 0), (-6, -12), (0, 0), (-4, 12))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

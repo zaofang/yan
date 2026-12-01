@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 746,
+   "out": 363,
+   "reasoning": 59,
+   "out_bytes": 901
+  },
+  "body": {
+   "in": 1091,
+   "out": 323,
+   "reasoning": 0,
+   "out_bytes": 973
+  }
+ },
+ "final": "# mypy: allow-empty-bodies\n\nimport pytest\n\nINT64_MIN = -(1 << 63)\nINT64_MAX = (1 << 63) - 1\n\n\ndef checked_add(a: int, b: int) -> int | None:\n    \"\"\"Return the sum of two signed 64-bit integers, or None if it does not fit.\"\"\"\n    total = a + b\n    return total if INT64_MIN <= total <= INT64_MAX else None\n\n\n@pytest.mark.parametrize(\n    (\"a\", \"b\", \"expected\"),\n    [\n        (0, 0, 0),\n        (12, 30, 42),\n        (-12, -30, -42),\n        (12, -30, -18),\n        (INT64_MAX, INT64_MIN, -1),\n        (INT64_MAX - 1, 1, INT64_MAX),\n        (INT64_MIN + 1, -1, INT64_MIN),\n    ],\n)\ndef test_checked_add_in_range(a: int, b: int, expected: int) -> None:\n    assert checked_add(a, b) == expected\n\n\n@pytest.mark.parametrize(\n    (\"a\", \"b\"),\n    [\n        (INT64_MAX, 1),\n        (INT64_MIN, -1),\n        (INT64_MAX, INT64_MAX),\n        (INT64_MIN, INT64_MIN),\n    ],\n)\ndef test_checked_add_out_of_range(a: int, b: int) -> None:\n    assert checked_add(a, b) is None\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 746,
+    "out": 363,
+    "reasoning": 59
+   },
+   "out_bytes": 901,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1091,
+    "out": 323,
+    "reasoning": 0
+   },
+   "out_bytes": 973,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/checked_add",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": "# mypy: allow-empty-bodies\n\nimport pytest\n\nINT64_MIN = -(1 << 63)\nINT64_MAX = (1 << 63) - 1\n\n\ndef checked_add(a: int, b: int) -> int | None:\n    \"\"\"Return the sum of two signed 64-bit integers, or None if it does not fit.\"\"\"\n    total = a + b\n    return total if INT64_MIN <= total <= INT64_MAX else None\n\n\n@pytest.mark.parametrize(\n    (\"a\", \"b\", \"expected\"),\n    [\n        (0, 0, 0),\n        (12, 30, 42),\n        (-12, -30, -42),\n        (12, -30, -18),\n        (INT64_MAX, INT64_MIN, -1),\n        (INT64_MAX - 1, 1, INT64_MAX),\n        (INT64_MIN + 1, -1, INT64_MIN),\n    ],\n)\ndef test_checked_add_in_range(a: int, b: int, expected: int) -> None:\n    assert checked_add(a, b) == expected\n\n\n@pytest.mark.parametrize(\n    (\"a\", \"b\"),\n    [\n        (INT64_MAX, 1),\n        (INT64_MIN, -1),\n        (INT64_MAX, INT64_MAX),\n        (INT64_MIN, INT64_MIN),\n    ],\n)\ndef test_checked_add_out_of_range(a: int, b: int) -> None:\n    assert checked_add(a, b) is None\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

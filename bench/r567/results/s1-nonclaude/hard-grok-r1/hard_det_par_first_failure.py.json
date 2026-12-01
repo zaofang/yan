@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2087,
+   "out": 12605,
+   "reasoning": 12234,
+   "out_bytes": 1059
+  },
+  "body": {
+   "in": 2503,
+   "out": 4668,
+   "reasoning": 4270,
+   "out_bytes": 1181
+  }
+ },
+ "final": "import pytest\nfrom concurrent.futures import ThreadPoolExecutor\n\n\nclass Bad(Exception):\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check each int in a thread pool; return results or raise the lowest-index Bad.\"\"\"\n    with ThreadPoolExecutor() as pool:\n        return list(pool.map(check, xs))\n\n\ndef test_all_even_returns_checked_values() -> None:\n    assert all_even([2, 0, -4, 8]) == [2, 0, -4, 8]\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_lowest_index_bad() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([2, 4, 9, 1, 6, 3])\n    err = exc.value\n    assert isinstance(err, Bad)\n    assert err.n == 9\n\n\ndef test_all_even_first_is_bad() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([7, 2, 3])\n    err = exc.value\n    assert isinstance(err, Bad)\n    assert err.n == 7\n\n\ndef test_all_even_all_bad() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([5, 3, 1])\n    err = exc.value\n    assert isinstance(err, Bad)\n    assert err.n == 5\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2087,
+    "out": 12605,
+    "reasoning": 12234
+   },
+   "out_bytes": 1059,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2503,
+    "out": 4668,
+    "reasoning": 4270
+   },
+   "out_bytes": 1181,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_first_failure",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "import pytest\nfrom concurrent.futures import ThreadPoolExecutor\n\n\nclass Bad(Exception):\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check each int in a thread pool; return results or raise the lowest-index Bad.\"\"\"\n    with ThreadPoolExecutor() as pool:\n        return list(pool.map(check, xs))\n\n\ndef test_all_even_returns_checked_values() -> None:\n    assert all_even([2, 0, -4, 8]) == [2, 0, -4, 8]\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_lowest_index_bad() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([2, 4, 9, 1, 6, 3])\n    err = exc.value\n    assert isinstance(err, Bad)\n    assert err.n == 9\n\n\ndef test_all_even_first_is_bad() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([7, 2, 3])\n    err = exc.value\n    assert isinstance(err, Bad)\n    assert err.n == 7\n\n\ndef test_all_even_all_bad() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([5, 3, 1])\n    err = exc.value\n    assert isinstance(err, Bad)\n    assert err.n == 5\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

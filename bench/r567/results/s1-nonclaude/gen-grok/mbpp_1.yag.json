@@ -1,0 +1,95 @@
+{
+ "final": "def min_cost(cost: list[list[int]], m: int, n: int) -> int:\n    \"\"\"Minimum cost path from (0, 0) to (m, n) in a positive cost matrix.\n\n    From (i, j) the only legal steps are (i + 1, j), (i, j + 1) and\n    (i + 1, j + 1). The path cost sums every cell visited, including both\n    ends. cost is a non-empty rectangular matrix of positive integers.\n    \"\"\"\n    pre cost.len() > 0\n    pre m >= 0 and n >= 0\n    pre m < cost.len() and n < cost[0].len()\n    post out >= cost[0][0] and out >= cost[m][n]\n    ex min_cost([[1, 2, 3], [4, 8, 2], [1, 5, 3]], m=2, n=2) == 8\n    ex min_cost([[1]], m=0, n=0) == 1\n    rows = m + 1\n    cols = n + 1\n    dp: list[list[int]] = []\n    for i in range(rows):\n        row: list[int] = []\n        for j in range(cols):\n            row.append(0)\n        dp.append(row)\n    dp[0][0] = cost[0][0]\n    for j in range(1, cols):\n        dp[0][j] = dp[0][j - 1] + cost[0][j]\n    for i in range(1, rows):\n        dp[i][0] = dp[i - 1][0] + cost[i][0]\n        for j in range(1, cols):\n            best = dp[i - 1][j]\n            if dp[i][j - 1] < best:\n                best = dp[i][j - 1]\n            if dp[i - 1][j - 1] < best:\n                best = dp[i - 1][j - 1]\n            dp[i][j] = best + cost[i][j]\n    return dp[m][n]\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3184,
+    "out": 6229,
+    "reasoning": 5979
+   },
+   "out_bytes": 621
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3507,
+    "out": 6408,
+    "reasoning": 5888
+   },
+   "out_bytes": 1261
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/1",
+ "tokens": {
+  "body": {
+   "in": 3507,
+   "out": 6408,
+   "reasoning": 5888,
+   "out_bytes": 1261
+  },
+  "spec": {
+   "in": 3184,
+   "out": 6229,
+   "reasoning": 5979,
+   "out_bytes": 621
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_cost(cost: list[list[int]], m: int, n: int) -> int:\n    \"\"\"Minimum cost path from (0, 0) to (m, n) in a positive cost matrix.\n\n    From (i, j) the only legal steps are (i + 1, j), (i, j + 1) and\n    (i + 1, j + 1). The path cost sums every cell visited, including both\n    ends. cost is a non-empty rectangular matrix of positive integers.\n    \"\"\"\n    pre cost.len() > 0\n    pre m >= 0 and n >= 0\n    pre m < cost.len() and n < cost[0].len()\n    post out >= cost[0][0] and out >= cost[m][n]\n    ex min_cost([[1, 2, 3], [4, 8, 2], [1, 5, 3]], m=2, n=2) == 8\n    ex min_cost([[1]], m=0, n=0) == 1\n    rows = m + 1\n    cols = n + 1\n    dp: list[list[int]] = []\n    for i in range(rows):\n        row: list[int] = []\n        for j in range(cols):\n            row.append(0)\n        dp.append(row)\n    dp[0][0] = cost[0][0]\n    for j in range(1, cols):\n        dp[0][j] = dp[0][j - 1] + cost[0][j]\n    for i in range(1, rows):\n        dp[i][0] = dp[i - 1][0] + cost[i][0]\n        for j in range(1, cols):\n            best = dp[i - 1][j]\n            if dp[i][j - 1] < best:\n                best = dp[i][j - 1]\n            if dp[i - 1][j - 1] < best:\n                best = dp[i - 1][j - 1]\n            dp[i][j] = best + cost[i][j]\n    return dp[m][n]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

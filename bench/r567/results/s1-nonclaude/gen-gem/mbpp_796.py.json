@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 865,
+   "out": 400,
+   "reasoning": 207,
+   "out_bytes": 496
+  },
+  "body": {
+   "in": 1101,
+   "out": 199,
+   "reasoning": 0,
+   "out_bytes": 518
+  }
+ },
+ "final": "def return_sum(dict: dict[str, int]) -> int:\n    \"\"\"Return the sum of all values in the given dictionary.\"\"\"\n    return sum(dict.values())\n\n\ndef test_return_sum_basic() -> None:\n    assert return_sum({\"a\": 100, \"b\": 200, \"c\": 300}) == 600\n\n\ndef test_return_sum_empty() -> None:\n    assert return_sum({}) == 0\n\n\ndef test_return_sum_negatives_and_zero() -> None:\n    assert return_sum({\"x\": -10, \"y\": 0, \"z\": 25}) == 15\n\n\ndef test_return_sum_single_item() -> None:\n    assert return_sum({\"only\": 42}) == 42\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 865,
+    "out": 400,
+    "reasoning": 207
+   },
+   "out_bytes": 496,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1101,
+    "out": 199,
+    "reasoning": 0
+   },
+   "out_bytes": 518,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/796",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def return_sum(dict: dict[str, int]) -> int:\n    \"\"\"Return the sum of all values in the given dictionary.\"\"\"\n    return sum(dict.values())\n\n\ndef test_return_sum_basic() -> None:\n    assert return_sum({\"a\": 100, \"b\": 200, \"c\": 300}) == 600\n\n\ndef test_return_sum_empty() -> None:\n    assert return_sum({}) == 0\n\n\ndef test_return_sum_negatives_and_zero() -> None:\n    assert return_sum({\"x\": -10, \"y\": 0, \"z\": 25}) == 15\n\n\ndef test_return_sum_single_item() -> None:\n    assert return_sum({\"only\": 42}) == 42\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

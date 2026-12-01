@@ -1,0 +1,95 @@
+{
+ "final": "def check_greater(arr: list[int], number: int) -> str:\n    \"\"\"Return \"Yes\" if number is strictly greater than every element of arr, otherwise \"No\". An empty arr yields \"Yes\".\"\"\"\n    post out == \"Yes\" or out == \"No\"\n    ex check_greater([1, 2, 3, 4, 5], 4) == \"No\"\n    ex check_greater([2, 3, 4, 5, 6], 8) == \"Yes\"\n    ex check_greater([9, 7, 4, 8, 6, 1], 11) == \"Yes\"\n    ex check_greater([], 1) == \"Yes\"\n    for x in arr:\n        if number <= x:\n            return \"No\"\n    return \"Yes\"\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3153,
+    "out": 3166,
+    "reasoning": 3000
+   },
+   "out_bytes": 423
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3392,
+    "out": 910,
+    "reasoning": 725
+   },
+   "out_bytes": 498
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/433",
+ "tokens": {
+  "body": {
+   "in": 3392,
+   "out": 910,
+   "reasoning": 725,
+   "out_bytes": 498
+  },
+  "spec": {
+   "in": 3153,
+   "out": 3166,
+   "reasoning": 3000,
+   "out_bytes": 423
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_greater(arr: list[int], number: int) -> str:\n    \"\"\"Return \"Yes\" if number is strictly greater than every element of arr, otherwise \"No\". An empty arr yields \"Yes\".\"\"\"\n    post out == \"Yes\" or out == \"No\"\n    ex check_greater([1, 2, 3, 4, 5], 4) == \"No\"\n    ex check_greater([2, 3, 4, 5, 6], 8) == \"Yes\"\n    ex check_greater([9, 7, 4, 8, 6, 1], 11) == \"Yes\"\n    ex check_greater([], 1) == \"Yes\"\n    for x in arr:\n        if number <= x:\n            return \"No\"\n    return \"Yes\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

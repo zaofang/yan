@@ -1,0 +1,95 @@
+{
+ "final": "def all_bits_set_in_the_given_range(n: int, l: int, r: int) -> bool:\n    \"\"\"Check whether all 1-indexed bits of n from position l to r inclusive are unset (0).\"\"\"\n    pre l >= 1 and l <= r\n    ex all_bits_set_in_the_given_range(4, 1, 2) == True\n    ex all_bits_set_in_the_given_range(17, 2, 4) == True\n    ex all_bits_set_in_the_given_range(39, 4, 6) == False\n    x = n\n    i = 1\n    while i <= r:\n        if x == 0:\n            return True\n        if x == -1:\n            return False\n        if i >= l and (x & 1) != 0:\n            return False\n        x = x >> 1\n        i += 1\n    return True\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2042,
+    "out": 1055,
+    "reasoning": 894
+   },
+   "out_bytes": 378
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2274,
+    "out": 1714,
+    "reasoning": 1475
+   },
+   "out_bytes": 607
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/228",
+ "tokens": {
+  "body": {
+   "in": 2274,
+   "out": 1714,
+   "reasoning": 1475,
+   "out_bytes": 607
+  },
+  "spec": {
+   "in": 2042,
+   "out": 1055,
+   "reasoning": 894,
+   "out_bytes": 378
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def all_bits_set_in_the_given_range(n: int, l: int, r: int) -> bool:\n    \"\"\"Check whether all 1-indexed bits of n from position l to r inclusive are unset (0).\"\"\"\n    pre l >= 1 and l <= r\n    ex all_bits_set_in_the_given_range(4, 1, 2) == True\n    ex all_bits_set_in_the_given_range(17, 2, 4) == True\n    ex all_bits_set_in_the_given_range(39, 4, 6) == False\n    x = n\n    i = 1\n    while i <= r:\n        if x == 0:\n            return True\n        if x == -1:\n            return False\n        if i >= l and (x & 1) != 0:\n            return False\n        x = x >> 1\n        i += 1\n    return True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 756,
+   "out": 359,
+   "reasoning": 14,
+   "out_bytes": 1100
+  },
+  "body": {
+   "in": 1142,
+   "out": 404,
+   "reasoning": 0,
+   "out_bytes": 1298
+  }
+ },
+ "final": "def max_sum_rectangular_grid(grid: list[list[int]], n: int) -> int:\n    \"\"\"Return the maximum sum of nonadjacent cells in a 2-by-n grid.\n\n    Cells touching horizontally, vertically, or diagonally are adjacent.\n    Choosing no cells is allowed. Both rows must have length n.\n    \"\"\"\n    two_back = 0\n    one_back = 0\n    for col in range(n):\n        best_cell = max(grid[0][col], grid[1][col])\n        two_back, one_back = one_back, max(one_back, two_back + best_cell)\n    return one_back\n\n\ndef test_empty_grid() -> None:\n    assert max_sum_rectangular_grid([[], []], 0) == 0\n\n\ndef test_single_column() -> None:\n    assert max_sum_rectangular_grid([[4], [9]], 1) == 9\n\n\ndef test_horizontal_neighbors_conflict() -> None:\n    assert max_sum_rectangular_grid([[8, 9], [0, 0]], 2) == 9\n\n\ndef test_diagonal_neighbors_conflict() -> None:\n    assert max_sum_rectangular_grid([[8, 0], [0, 9]], 2) == 9\n\n\ndef test_separated_columns_can_beat_the_largest_cell() -> None:\n    assert max_sum_rectangular_grid([[6, 10, 1], [2, 0, 7]], 3) == 13\n\n\ndef test_negative_columns_can_be_skipped() -> None:\n    grid = [[5, -1, -4, 2], [1, -3, -2, 6]]\n    assert max_sum_rectangular_grid(grid, 4) == 11\n\n\ndef test_all_negative_grid() -> None:\n    assert max_sum_rectangular_grid([[-2, -5], [-3, -1]], 2) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 756,
+    "out": 359,
+    "reasoning": 14
+   },
+   "out_bytes": 1100,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1142,
+    "out": 404,
+    "reasoning": 0
+   },
+   "out_bytes": 1298,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/314",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_rectangular_grid(grid: list[list[int]], n: int) -> int:\n    \"\"\"Return the maximum sum of nonadjacent cells in a 2-by-n grid.\n\n    Cells touching horizontally, vertically, or diagonally are adjacent.\n    Choosing no cells is allowed. Both rows must have length n.\n    \"\"\"\n    two_back = 0\n    one_back = 0\n    for col in range(n):\n        best_cell = max(grid[0][col], grid[1][col])\n        two_back, one_back = one_back, max(one_back, two_back + best_cell)\n    return one_back\n\n\ndef test_empty_grid() -> None:\n    assert max_sum_rectangular_grid([[], []], 0) == 0\n\n\ndef test_single_column() -> None:\n    assert max_sum_rectangular_grid([[4], [9]], 1) == 9\n\n\ndef test_horizontal_neighbors_conflict() -> None:\n    assert max_sum_rectangular_grid([[8, 9], [0, 0]], 2) == 9\n\n\ndef test_diagonal_neighbors_conflict() -> None:\n    assert max_sum_rectangular_grid([[8, 0], [0, 9]], 2) == 9\n\n\ndef test_separated_columns_can_beat_the_largest_cell() -> None:\n    assert max_sum_rectangular_grid([[6, 10, 1], [2, 0, 7]], 3) == 13\n\n\ndef test_negative_columns_can_be_skipped() -> None:\n    grid = [[5, -1, -4, 2], [1, -3, -2, 6]]\n    assert max_sum_rectangular_grid(grid, 4) == 11\n\n\ndef test_all_negative_grid() -> None:\n    assert max_sum_rectangular_grid([[-2, -5], [-3, -1]], 2) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

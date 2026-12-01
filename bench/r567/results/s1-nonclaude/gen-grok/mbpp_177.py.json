@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2023,
+   "out": 6039,
+   "reasoning": 5647,
+   "out_bytes": 996
+  },
+  "body": {
+   "in": 2460,
+   "out": 3903,
+   "reasoning": 3487,
+   "out_bytes": 1052
+  }
+ },
+ "final": "import math\n\n\ndef answer(l: int, r: int) -> tuple[int, int]:\n    \"\"\"Return two distinct integers in [l, r] whose LCM also lies in [l, r].\n\n    The result ``(x, y)`` satisfies ``l <= x < y <= r`` and\n    ``l <= lcm(x, y) <= r``. If no such pair exists, return ``(-1, -1)``.\n    \"\"\"\n    if 2 * l > r:\n        return (-1, -1)\n    return (l, 2 * l)\n\n\ndef _is_valid(l: int, r: int, x: int, y: int) -> bool:\n    if not (l <= x < y <= r):\n        return False\n    return l <= x // math.gcd(x, y) * y <= r\n\n\ndef test_answer_exists() -> None:\n    cases = ((1, 2), (2, 4), (3, 8), (13, 69), (1, 1337), (8, 16))\n    for l, r in cases:\n        x, y = answer(l, r)\n        assert _is_valid(l, r, x, y)\n\n\ndef test_answer_impossible() -> None:\n    assert answer(1, 1) == (-1, -1)\n    assert answer(2, 3) == (-1, -1)\n    assert answer(88, 89) == (-1, -1)\n    assert answer(5, 9) == (-1, -1)\n    assert answer(10, 19) == (-1, -1)\n\n\ndef test_answer_distinct_and_ordered() -> None:\n    x, y = answer(4, 12)\n    assert x < y\n    assert _is_valid(4, 12, x, y)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2023,
+    "out": 6039,
+    "reasoning": 5647
+   },
+   "out_bytes": 996,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2460,
+    "out": 3903,
+    "reasoning": 3487
+   },
+   "out_bytes": 1052,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/177",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\n\ndef answer(l: int, r: int) -> tuple[int, int]:\n    \"\"\"Return two distinct integers in [l, r] whose LCM also lies in [l, r].\n\n    The result ``(x, y)`` satisfies ``l <= x < y <= r`` and\n    ``l <= lcm(x, y) <= r``. If no such pair exists, return ``(-1, -1)``.\n    \"\"\"\n    if 2 * l > r:\n        return (-1, -1)\n    return (l, 2 * l)\n\n\ndef _is_valid(l: int, r: int, x: int, y: int) -> bool:\n    if not (l <= x < y <= r):\n        return False\n    return l <= x // math.gcd(x, y) * y <= r\n\n\ndef test_answer_exists() -> None:\n    cases = ((1, 2), (2, 4), (3, 8), (13, 69), (1, 1337), (8, 16))\n    for l, r in cases:\n        x, y = answer(l, r)\n        assert _is_valid(l, r, x, y)\n\n\ndef test_answer_impossible() -> None:\n    assert answer(1, 1) == (-1, -1)\n    assert answer(2, 3) == (-1, -1)\n    assert answer(88, 89) == (-1, -1)\n    assert answer(5, 9) == (-1, -1)\n    assert answer(10, 19) == (-1, -1)\n\n\ndef test_answer_distinct_and_ordered() -> None:\n    x, y = answer(4, 12)\n    assert x < y\n    assert _is_valid(4, 12, x, y)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

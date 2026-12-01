@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1880,
+   "out": 724,
+   "reasoning": 65,
+   "out_bytes": 1720
+  },
+  "body": {
+   "in": 1503,
+   "out": 387,
+   "reasoning": 0,
+   "out_bytes": 1065
+  }
+ },
+ "final": "def find_min(arr: list[int], low: int, high: int) -> int:\n    \"\"\"Return the minimum value between low and high, both inclusive.\n\n    arr must be a rotation of a non-decreasing list, with 0 <= low <= high < len(arr).\n    \"\"\"\n    while low < high:\n        mid = (low + high) // 2\n        if arr[mid] > arr[high]:\n            low = mid + 1\n        elif arr[mid] < arr[high]:\n            high = mid\n        else:\n            high -= 1\n    return arr[low]\n\n\ndef test_min_at_rotation_point() -> None:\n    assert find_min([4, 5, 1, 2, 3], 0, 4) == 1\n\n\ndef test_unrotated() -> None:\n    assert find_min([-3, 0, 2, 7], 0, 3) == -3\n\n\ndef test_min_at_last_index() -> None:\n    assert find_min([2, 3, 4, 1], 0, 3) == 1\n\n\ndef test_single_element() -> None:\n    assert find_min([8], 0, 0) == 8\n\n\ndef test_duplicate_values() -> None:\n    assert find_min([2, 2, 2, 1, 2], 0, 4) == 1\n\n\ndef test_search_respects_bounds() -> None:\n    arr = [6, 7, 1, 2, 3, 4, 5]\n    assert find_min(arr, 0, 1) == 6\n    assert find_min(arr, 1, 2) == 1\n    assert find_min(arr, 3, 5) == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 743,
+    "out": 368,
+    "reasoning": 34
+   },
+   "out_bytes": 874,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1137,
+    "out": 356,
+    "reasoning": 31
+   },
+   "out_bytes": 846,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1503,
+    "out": 387,
+    "reasoning": 0
+   },
+   "out_bytes": 1065,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/225",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_min(arr: list[int], low: int, high: int) -> int:\n    \"\"\"Return the minimum value between low and high, both inclusive.\n\n    arr must be a rotation of a non-decreasing list, with 0 <= low <= high < len(arr).\n    \"\"\"\n    while low < high:\n        mid = (low + high) // 2\n        if arr[mid] > arr[high]:\n            low = mid + 1\n        elif arr[mid] < arr[high]:\n            high = mid\n        else:\n            high -= 1\n    return arr[low]\n\n\ndef test_min_at_rotation_point() -> None:\n    assert find_min([4, 5, 1, 2, 3], 0, 4) == 1\n\n\ndef test_unrotated() -> None:\n    assert find_min([-3, 0, 2, 7], 0, 3) == -3\n\n\ndef test_min_at_last_index() -> None:\n    assert find_min([2, 3, 4, 1], 0, 3) == 1\n\n\ndef test_single_element() -> None:\n    assert find_min([8], 0, 0) == 8\n\n\ndef test_duplicate_values() -> None:\n    assert find_min([2, 2, 2, 1, 2], 0, 4) == 1\n\n\ndef test_search_respects_bounds() -> None:\n    arr = [6, 7, 1, 2, 3, 4, 5]\n    assert find_min(arr, 0, 1) == 6\n    assert find_min(arr, 1, 2) == 1\n    assert find_min(arr, 3, 5) == 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 884,
+   "out": 998,
+   "reasoning": 712,
+   "out_bytes": 672
+  },
+  "body": {
+   "in": 1213,
+   "out": 1137,
+   "reasoning": 806,
+   "out_bytes": 772
+  }
+ },
+ "final": "def all_bits_set_in_the_given_range(n: int, l: int, r: int) -> bool:\n    \"\"\"Return True if all bits of n in the 1-based inclusive range [l, r] from LSB are unset (0).\"\"\"\n    if l > r:\n        return True\n    mask = ((1 << (r - l + 1)) - 1) << (l - 1)\n    return (n & mask) == 0\n\n\ndef test_all_bits_set_in_the_given_range() -> None:\n    assert all_bits_set_in_the_given_range(4, 1, 2) is True\n    assert all_bits_set_in_the_given_range(17, 2, 4) is True\n    assert all_bits_set_in_the_given_range(39, 4, 6) is False\n    assert all_bits_set_in_the_given_range(50, 2, 5) is False\n    assert all_bits_set_in_the_given_range(0, 1, 10) is True\n    assert all_bits_set_in_the_given_range(1, 1, 1) is False\n    assert all_bits_set_in_the_given_range(2, 1, 1) is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 884,
+    "out": 998,
+    "reasoning": 712
+   },
+   "out_bytes": 672,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1213,
+    "out": 1137,
+    "reasoning": 806
+   },
+   "out_bytes": 772,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/228",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def all_bits_set_in_the_given_range(n: int, l: int, r: int) -> bool:\n    \"\"\"Return True if all bits of n in the 1-based inclusive range [l, r] from LSB are unset (0).\"\"\"\n    if l > r:\n        return True\n    mask = ((1 << (r - l + 1)) - 1) << (l - 1)\n    return (n & mask) == 0\n\n\ndef test_all_bits_set_in_the_given_range() -> None:\n    assert all_bits_set_in_the_given_range(4, 1, 2) is True\n    assert all_bits_set_in_the_given_range(17, 2, 4) is True\n    assert all_bits_set_in_the_given_range(39, 4, 6) is False\n    assert all_bits_set_in_the_given_range(50, 2, 5) is False\n    assert all_bits_set_in_the_given_range(0, 1, 10) is True\n    assert all_bits_set_in_the_given_range(1, 1, 1) is False\n    assert all_bits_set_in_the_given_range(2, 1, 1) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

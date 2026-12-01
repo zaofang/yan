@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2032,
+   "out": 668,
+   "reasoning": 438,
+   "out_bytes": 557
+  },
+  "body": {
+   "in": 2307,
+   "out": 2776,
+   "reasoning": 2391,
+   "out_bytes": 980
+  }
+ },
+ "final": "def super_seq(x: str, y: str, m: int, n: int) -> int:\n    \"\"\"Length of the shortest string having both x[:m] and y[:n] as subsequences.\"\"\"\n    prev: list[int] = [0] * (n + 1)\n    for i in range(1, m + 1):\n        curr: list[int] = [0] * (n + 1)\n        xi: str = x[i - 1]\n        for j in range(1, n + 1):\n            if xi == y[j - 1]:\n                curr[j] = prev[j - 1] + 1\n            else:\n                left: int = curr[j - 1]\n                up: int = prev[j]\n                curr[j] = left if left > up else up\n        prev = curr\n    return m + n - prev[n]\n\n\ndef test_super_seq() -> None:\n    assert super_seq(\"AGGTAB\", \"GXTXAYB\", 6, 7) == 9\n    assert super_seq(\"geek\", \"eke\", 4, 3) == 5\n    assert super_seq(\"abc\", \"abc\", 3, 3) == 3\n    assert super_seq(\"abc\", \"def\", 3, 3) == 6\n    assert super_seq(\"abc\", \"\", 3, 0) == 3\n    assert super_seq(\"\", \"xyz\", 0, 3) == 3\n    assert super_seq(\"\", \"\", 0, 0) == 0\n    assert super_seq(\"abac\", \"cab\", 4, 3) == 5\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2032,
+    "out": 668,
+    "reasoning": 438
+   },
+   "out_bytes": 557,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2307,
+    "out": 2776,
+    "reasoning": 2391
+   },
+   "out_bytes": 980,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/923",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def super_seq(x: str, y: str, m: int, n: int) -> int:\n    \"\"\"Length of the shortest string having both x[:m] and y[:n] as subsequences.\"\"\"\n    prev: list[int] = [0] * (n + 1)\n    for i in range(1, m + 1):\n        curr: list[int] = [0] * (n + 1)\n        xi: str = x[i - 1]\n        for j in range(1, n + 1):\n            if xi == y[j - 1]:\n                curr[j] = prev[j - 1] + 1\n            else:\n                left: int = curr[j - 1]\n                up: int = prev[j]\n                curr[j] = left if left > up else up\n        prev = curr\n    return m + n - prev[n]\n\n\ndef test_super_seq() -> None:\n    assert super_seq(\"AGGTAB\", \"GXTXAYB\", 6, 7) == 9\n    assert super_seq(\"geek\", \"eke\", 4, 3) == 5\n    assert super_seq(\"abc\", \"abc\", 3, 3) == 3\n    assert super_seq(\"abc\", \"def\", 3, 3) == 6\n    assert super_seq(\"abc\", \"\", 3, 0) == 3\n    assert super_seq(\"\", \"xyz\", 0, 3) == 3\n    assert super_seq(\"\", \"\", 0, 0) == 0\n    assert super_seq(\"abac\", \"cab\", 4, 3) == 5\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

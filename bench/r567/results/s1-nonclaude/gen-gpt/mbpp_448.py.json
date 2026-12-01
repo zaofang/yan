@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 730,
+   "out": 307,
+   "reasoning": 74,
+   "out_bytes": 581
+  },
+  "body": {
+   "in": 1004,
+   "out": 282,
+   "reasoning": 0,
+   "out_bytes": 698
+  }
+ },
+ "final": "def cal_sum(n: int) -> int:\n    \"\"\"Sum the first n Perrin numbers, returning 0 if n <= 0.\n\n    The sequence starts with P(0) = 3, P(1) = 0, and P(2) = 2.\n    For k >= 3, P(k) = P(k - 2) + P(k - 3).\n    \"\"\"\n    a, b, c = 3, 0, 2\n    total = 0\n    for _ in range(n):\n        total += a\n        a, b, c = b, c, a + b\n    return total\n\n\ndef test_cal_sum_empty() -> None:\n    assert cal_sum(0) == 0\n    assert cal_sum(-1) == 0\n\n\ndef test_cal_sum_initial_terms() -> None:\n    assert cal_sum(1) == 3\n    assert cal_sum(2) == 3\n    assert cal_sum(3) == 5\n\n\ndef test_cal_sum_recurrence_terms() -> None:\n    assert cal_sum(4) == 8\n    assert cal_sum(10) == sum((3, 0, 2, 3, 2, 5, 5, 7, 10, 12))\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 730,
+    "out": 307,
+    "reasoning": 74
+   },
+   "out_bytes": 581,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1004,
+    "out": 282,
+    "reasoning": 0
+   },
+   "out_bytes": 698,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/448",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def cal_sum(n: int) -> int:\n    \"\"\"Sum the first n Perrin numbers, returning 0 if n <= 0.\n\n    The sequence starts with P(0) = 3, P(1) = 0, and P(2) = 2.\n    For k >= 3, P(k) = P(k - 2) + P(k - 3).\n    \"\"\"\n    a, b, c = 3, 0, 2\n    total = 0\n    for _ in range(n):\n        total += a\n        a, b, c = b, c, a + b\n    return total\n\n\ndef test_cal_sum_empty() -> None:\n    assert cal_sum(0) == 0\n    assert cal_sum(-1) == 0\n\n\ndef test_cal_sum_initial_terms() -> None:\n    assert cal_sum(1) == 3\n    assert cal_sum(2) == 3\n    assert cal_sum(3) == 5\n\n\ndef test_cal_sum_recurrence_terms() -> None:\n    assert cal_sum(4) == 8\n    assert cal_sum(10) == sum((3, 0, 2, 3, 2, 5, 5, 7, 10, 12))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def sort_by_dnf(arr: list[int], n: int) -> list[int]:\n    \"\"\"Return arr of only 0, 1, and 2 grouped in that order, without a sorting algorithm.\"\"\"\n    pre n == arr.len()\n    post out.len() == n\n    ex sort_by_dnf([0, 2, 1, 2, 0], 5) == [0, 0, 1, 2, 2]\n    out = arr.copy()\n    low = 0\n    mid = 0\n    high = n - 1\n    while mid <= high:\n        v = out[mid]\n        if v == 0:\n            t = out[low]\n            out[low] = v\n            out[mid] = t\n            low += 1\n            mid += 1\n        elif v == 1:\n            mid += 1\n        else:\n            t = out[high]\n            out[high] = v\n            out[mid] = t\n            high -= 1\n    return out\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3169,
+    "out": 2610,
+    "reasoning": 2494
+   },
+   "out_bytes": 270
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3358,
+    "out": 2702,
+    "reasoning": 2458
+   },
+   "out_bytes": 674
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/815",
+ "tokens": {
+  "body": {
+   "in": 3358,
+   "out": 2702,
+   "reasoning": 2458,
+   "out_bytes": 674
+  },
+  "spec": {
+   "in": 3169,
+   "out": 2610,
+   "reasoning": 2494,
+   "out_bytes": 270
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sort_by_dnf(arr: list[int], n: int) -> list[int]:\n    \"\"\"Return arr of only 0, 1, and 2 grouped in that order, without a sorting algorithm.\"\"\"\n    pre n == arr.len()\n    post out.len() == n\n    ex sort_by_dnf([0, 2, 1, 2, 0], 5) == [0, 0, 1, 2, 2]\n    out = arr.copy()\n    low = 0\n    mid = 0\n    high = n - 1\n    while mid <= high:\n        v = out[mid]\n        if v == 0:\n            t = out[low]\n            out[low] = v\n            out[mid] = t\n            low += 1\n            mid += 1\n        elif v == 1:\n            mid += 1\n        else:\n            t = out[high]\n            out[high] = v\n            out[mid] = t\n            high -= 1\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

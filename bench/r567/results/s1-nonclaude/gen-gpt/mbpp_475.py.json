@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 736,
+   "out": 178,
+   "reasoning": 0,
+   "out_bytes": 546
+  },
+  "body": {
+   "in": 957,
+   "out": 197,
+   "reasoning": 0,
+   "out_bytes": 609
+  }
+ },
+ "final": "def sort_counter(dict1: dict[str, int]) -> list[tuple[str, int]]:\n    \"\"\"Return (key, count) pairs sorted by descending count, then ascending key.\"\"\"\n    return sorted(dict1.items(), key=lambda pair: (-pair[1], pair[0]))\n\n\ndef test_sort_counter_by_value() -> None:\n    assert sort_counter({\"a\": 2, \"b\": -1, \"c\": 5, \"d\": 0}) == [\n        (\"c\", 5),\n        (\"a\", 2),\n        (\"d\", 0),\n        (\"b\", -1),\n    ]\n\n\ndef test_sort_counter_ties_by_key() -> None:\n    assert sort_counter({\"z\": 3, \"a\": 3}) == [(\"a\", 3), (\"z\", 3)]\n\n\ndef test_sort_counter_empty() -> None:\n    assert sort_counter({}) == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 736,
+    "out": 178,
+    "reasoning": 0
+   },
+   "out_bytes": 546,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 957,
+    "out": 197,
+    "reasoning": 0
+   },
+   "out_bytes": 609,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/475",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sort_counter(dict1: dict[str, int]) -> list[tuple[str, int]]:\n    \"\"\"Return (key, count) pairs sorted by descending count, then ascending key.\"\"\"\n    return sorted(dict1.items(), key=lambda pair: (-pair[1], pair[0]))\n\n\ndef test_sort_counter_by_value() -> None:\n    assert sort_counter({\"a\": 2, \"b\": -1, \"c\": 5, \"d\": 0}) == [\n        (\"c\", 5),\n        (\"a\", 2),\n        (\"d\", 0),\n        (\"b\", -1),\n    ]\n\n\ndef test_sort_counter_ties_by_key() -> None:\n    assert sort_counter({\"z\": 3, \"a\": 3}) == [(\"a\", 3), (\"z\", 3)]\n\n\ndef test_sort_counter_empty() -> None:\n    assert sort_counter({}) == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

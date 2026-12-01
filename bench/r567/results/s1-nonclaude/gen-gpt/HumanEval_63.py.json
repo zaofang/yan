@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 834,
+   "out": 197,
+   "reasoning": 0,
+   "out_bytes": 498
+  },
+  "body": {
+   "in": 1074,
+   "out": 272,
+   "reasoning": 0,
+   "out_bytes": 681
+  }
+ },
+ "final": "import pytest\n\n\ndef fibfib(n: int) -> int:\n    \"\"\"Return the n-th FibFib number for n >= 0, starting with 0, 0, 1.\"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    if n < 2:\n        return 0\n    a, b, c = 0, 0, 1\n    for _ in range(2, n):\n        a, b, c = b, c, a + b + c\n    return c\n\n\n@pytest.mark.parametrize(\n    (\"n\", \"expected\"),\n    [(0, 0), (1, 0), (2, 1), (3, 1), (4, 2), (5, 4), (8, 24)],\n)\ndef test_fibfib_values(n: int, expected: int) -> None:\n    assert fibfib(n) == expected\n\n\ndef test_fibfib_large_index() -> None:\n    a, b, c = 0, 0, 1\n    for _ in range(3, 1001):\n        a, b, c = b, c, a + b + c\n    assert fibfib(1000) == c\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 834,
+    "out": 197,
+    "reasoning": 0
+   },
+   "out_bytes": 498,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1074,
+    "out": 272,
+    "reasoning": 0
+   },
+   "out_bytes": 681,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/63",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef fibfib(n: int) -> int:\n    \"\"\"Return the n-th FibFib number for n >= 0, starting with 0, 0, 1.\"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    if n < 2:\n        return 0\n    a, b, c = 0, 0, 1\n    for _ in range(2, n):\n        a, b, c = b, c, a + b + c\n    return c\n\n\n@pytest.mark.parametrize(\n    (\"n\", \"expected\"),\n    [(0, 0), (1, 0), (2, 1), (3, 1), (4, 2), (5, 4), (8, 24)],\n)\ndef test_fibfib_values(n: int, expected: int) -> None:\n    assert fibfib(n) == expected\n\n\ndef test_fibfib_large_index() -> None:\n    a, b, c = 0, 0, 1\n    for _ in range(3, 1001):\n        a, b, c = b, c, a + b + c\n    assert fibfib(1000) == c\n",
+ "primer": "primer.md",
+ "cases": 7,
+ "hidden_first": {
+  "passed": 7,
+  "total": 7,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 7,
+  "total": 7,
+  "ok": true
+ }
+}

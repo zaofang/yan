@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2047,
+   "out": 1758,
+   "reasoning": 1449,
+   "out_bytes": 668
+  },
+  "body": {
+   "in": 2401,
+   "out": 826,
+   "reasoning": 498,
+   "out_bytes": 706
+  }
+ },
+ "final": "def rotl8(x: int, k: int) -> int:\n    \"\"\"Rotate an 8-bit value left by k bits, wrapping the high bits around.\"\"\"\n    return ((x << k) | (x >> (8 - k))) & 0xFF\n\n\ndef test_rotl8() -> None:\n    assert rotl8(0b00000001, 0) == 0b00000001\n    assert rotl8(0b00000001, 1) == 0b00000010\n    assert rotl8(0b10000000, 1) == 0b00000001\n    assert rotl8(0b10000001, 1) == 0b00000011\n    assert rotl8(0b00000001, 7) == 0b10000000\n    assert rotl8(0b10000000, 7) == 0b01000000\n    assert rotl8(0b10110000, 4) == 0b00001011\n    assert rotl8(0b11110000, 4) == 0b00001111\n    assert rotl8(0, 5) == 0\n    assert rotl8(0xFF, 3) == 0xFF\n    assert rotl8(255, 0) == 255\n    assert 0 <= rotl8(0b11001010, 3) <= 255\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2047,
+    "out": 1758,
+    "reasoning": 1449
+   },
+   "out_bytes": 668,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2401,
+    "out": 826,
+    "reasoning": 498
+   },
+   "out_bytes": 706,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rotl8",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "def rotl8(x: int, k: int) -> int:\n    \"\"\"Rotate an 8-bit value left by k bits, wrapping the high bits around.\"\"\"\n    return ((x << k) | (x >> (8 - k))) & 0xFF\n\n\ndef test_rotl8() -> None:\n    assert rotl8(0b00000001, 0) == 0b00000001\n    assert rotl8(0b00000001, 1) == 0b00000010\n    assert rotl8(0b10000000, 1) == 0b00000001\n    assert rotl8(0b10000001, 1) == 0b00000011\n    assert rotl8(0b00000001, 7) == 0b10000000\n    assert rotl8(0b10000000, 7) == 0b01000000\n    assert rotl8(0b10110000, 4) == 0b00001011\n    assert rotl8(0b11110000, 4) == 0b00001111\n    assert rotl8(0, 5) == 0\n    assert rotl8(0xFF, 3) == 0xFF\n    assert rotl8(255, 0) == 255\n    assert 0 <= rotl8(0b11001010, 3) <= 255\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

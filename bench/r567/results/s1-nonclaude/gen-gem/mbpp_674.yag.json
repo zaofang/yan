@@ -1,0 +1,95 @@
+{
+ "final": "def remove_duplicate(string: str) -> str:\n    \"\"\"Remove duplicate words from string while preserving the order of first occurrence.\"\"\"\n    ex remove_duplicate(\n        \"Python Exercises Practice Solution Exercises\",\n    ) == \"Python Exercises Practice Solution\"\n    ex remove_duplicate(\n        \"Python Exercises Practice Solution Python\",\n    ) == \"Python Exercises Practice Solution\"\n    ex remove_duplicate(\"\") == \"\"\n    seen: dict[str, bool] = {}\n    words: list[str] = []\n    for w in string.split():\n        if w not in seen:\n            seen[w.copy()] = True\n            words.append(w.copy())\n    return \" \".join(words)\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2020,
+    "out": 206,
+    "reasoning": 116
+   },
+   "out_bytes": 408
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2181,
+    "out": 1445,
+    "reasoning": 1290
+   },
+   "out_bytes": 608
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/674",
+ "tokens": {
+  "body": {
+   "in": 2181,
+   "out": 1445,
+   "reasoning": 1290,
+   "out_bytes": 608
+  },
+  "spec": {
+   "in": 2020,
+   "out": 206,
+   "reasoning": 116,
+   "out_bytes": 408
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def remove_duplicate(string: str) -> str:\n    \"\"\"Remove duplicate words from string while preserving the order of first occurrence.\"\"\"\n    ex remove_duplicate(\"Python Exercises Practice Solution Exercises\") == \"Python Exercises Practice Solution\"\n    ex remove_duplicate(\"Python Exercises Practice Solution Python\") == \"Python Exercises Practice Solution\"\n    ex remove_duplicate(\"\") == \"\"\n    seen: dict[str, bool] = {}\n    words: list[str] = []\n    for w in string.split():\n        if w not in seen:\n            seen[w.copy()] = True\n            words.append(w.copy())\n    return \" \".join(words)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2021,
+   "out": 1692,
+   "reasoning": 1495,
+   "out_bytes": 545
+  },
+  "body": {
+   "in": 2263,
+   "out": 705,
+   "reasoning": 480,
+   "out_bytes": 606
+  }
+ },
+ "final": "def swap_ends(xs: list[int]) -> None:\n    \"\"\"Swap the first and last elements of xs in place.\n\n    An empty or one-element list is unchanged.\n    \"\"\"\n    if len(xs) < 2:\n        return\n    xs[0], xs[-1] = xs[-1], xs[0]\n\n\ndef test_swap_ends() -> None:\n    xs = [1, 2, 3, 4]\n    swap_ends(xs)\n    assert xs == [4, 2, 3, 1]\n\n    pair = [8, 3]\n    swap_ends(pair)\n    assert pair == [3, 8]\n\n    empty: list[int] = []\n    swap_ends(empty)\n    assert empty == []\n\n    single = [9]\n    swap_ends(single)\n    assert single == [9]\n\n    same = [5, 5, 5]\n    swap_ends(same)\n    assert same == [5, 5, 5]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2021,
+    "out": 1692,
+    "reasoning": 1495
+   },
+   "out_bytes": 545,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2263,
+    "out": 705,
+    "reasoning": 480
+   },
+   "out_bytes": 606,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/swap_ends",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def swap_ends(xs: list[int]) -> None:\n    \"\"\"Swap the first and last elements of xs in place.\n\n    An empty or one-element list is unchanged.\n    \"\"\"\n    if len(xs) < 2:\n        return\n    xs[0], xs[-1] = xs[-1], xs[0]\n\n\ndef test_swap_ends() -> None:\n    xs = [1, 2, 3, 4]\n    swap_ends(xs)\n    assert xs == [4, 2, 3, 1]\n\n    pair = [8, 3]\n    swap_ends(pair)\n    assert pair == [3, 8]\n\n    empty: list[int] = []\n    swap_ends(empty)\n    assert empty == []\n\n    single = [9]\n    swap_ends(single)\n    assert single == [9]\n\n    same = [5, 5, 5]\n    swap_ends(same)\n    assert same == [5, 5, 5]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

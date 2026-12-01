@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2033,
+   "out": 2202,
+   "reasoning": 1965,
+   "out_bytes": 630
+  },
+  "body": {
+   "in": 2315,
+   "out": 3519,
+   "reasoning": 3216,
+   "out_bytes": 850
+  }
+ },
+ "final": "def find_length(string: str, n: int) -> int:\n    \"\"\"Maximum (count of 0s minus count of 1s) over any non-empty substring of string[:n].\"\"\"\n    best = -n if n else 0\n    current = 0\n    for ch in string[:n]:\n        current += 1 if ch == \"0\" else -1\n        if current > best:\n            best = current\n        if current < 0:\n            current = 0\n    return best\n\n\ndef test_find_length() -> None:\n    assert find_length(\"11000010001\", 11) == 6\n    assert find_length(\"1111\", 4) == -1\n    assert find_length(\"0000\", 4) == 4\n    assert find_length(\"0\", 1) == 1\n    assert find_length(\"1\", 1) == -1\n    assert find_length(\"01\", 2) == 1\n    assert find_length(\"10\", 2) == 1\n    assert find_length(\"0011\", 4) == 2\n    assert find_length(\"110011\", 6) == 2\n    assert find_length(\"1010\", 4) == 1\n    assert find_length(\"111000111\", 9) == 3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2033,
+    "out": 2202,
+    "reasoning": 1965
+   },
+   "out_bytes": 630,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2315,
+    "out": 3519,
+    "reasoning": 3216
+   },
+   "out_bytes": 850,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/125",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_length(string: str, n: int) -> int:\n    \"\"\"Maximum (count of 0s minus count of 1s) over any non-empty substring of string[:n].\"\"\"\n    best = -n if n else 0\n    current = 0\n    for ch in string[:n]:\n        current += 1 if ch == \"0\" else -1\n        if current > best:\n            best = current\n        if current < 0:\n            current = 0\n    return best\n\n\ndef test_find_length() -> None:\n    assert find_length(\"11000010001\", 11) == 6\n    assert find_length(\"1111\", 4) == -1\n    assert find_length(\"0000\", 4) == 4\n    assert find_length(\"0\", 1) == 1\n    assert find_length(\"1\", 1) == -1\n    assert find_length(\"01\", 2) == 1\n    assert find_length(\"10\", 2) == 1\n    assert find_length(\"0011\", 4) == 2\n    assert find_length(\"110011\", 6) == 2\n    assert find_length(\"1010\", 4) == 1\n    assert find_length(\"111000111\", 9) == 3\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

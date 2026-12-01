@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 797,
+   "out": 575,
+   "reasoning": 77,
+   "out_bytes": 1863
+  },
+  "body": {
+   "in": 1336,
+   "out": 817,
+   "reasoning": 61,
+   "out_bytes": 3055
+  }
+ },
+ "final": "from pathlib import Path\n\nimport pytest\n\n\ndef read_note(name: str) -> str:\n    \"\"\"Read a text file under ./notes; return '' if inaccessible or outside it.\"\"\"\n    import os\n    import stat\n\n    parts = name.split(\"/\")\n    if name.startswith(\"/\") or not parts[-1] or \"..\" in parts:\n        return \"\"\n\n    # Open each component relative to a pinned directory. A symlink swap\n    # between two opens must not redirect the next lookup.\n    if os.open not in os.supports_dir_fd:\n        return \"\"\n    try:\n        file_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK\n        dir_flags = file_flags | os.O_DIRECTORY\n        directory = os.open(\"notes\", dir_flags)\n        try:\n            for part in parts[:-1]:\n                if part in (\"\", \".\"):\n                    continue\n                child = os.open(part, dir_flags, dir_fd=directory)\n                os.close(directory)\n                directory = child\n\n            fd = os.open(parts[-1], file_flags, dir_fd=directory)\n            try:\n                if not stat.S_ISREG(os.fstat(fd).st_mode):\n                    return \"\"\n                with open(fd, \"r\", encoding=\"utf-8\", closefd=False) as stream:\n                    return stream.read()\n            finally:\n                os.close(fd)\n        finally:\n            os.close(directory)\n    except (OSError, ValueError):\n        return \"\"\n\n\n@pytest.fixture\ndef notes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:\n    monkeypatch.chdir(tmp_path)\n    root = tmp_path / \"notes\"\n    (root / \"sub\").mkdir(parents=True)\n    return root\n\n\ndef test_reads_files_relative_to_notes(notes: Path) -> None:\n    (notes.parent / \"a.txt\").write_text(\"wrong file\", encoding=\"utf-8\")\n    (notes / \"a.txt\").write_text(\"first\\nsecond\\n\", encoding=\"utf-8\")\n    (notes / \"sub\" / \"b.txt\").write_text(\"nested\", encoding=\"utf-8\")\n\n    assert read_note(\"a.txt\") == \"first\\nsecond\\n\"\n    assert read_note(\"sub/b.txt\") == \"nested\"\n\n\n@pytest.mark.parametrize(\"name\", [\"\", \"missing.txt\", \"sub/missing.txt\", \"sub\"])\ndef test_returns_empty_when_no_file_can_be_read(notes: Path, name: str) -> None:\n    assert read_note(name) == \"\"\n\n\ndef test_rejects_paths_outside_notes(notes: Path) -> None:\n    sibling = notes.parent / \"notes-backup\"\n    sibling.mkdir()\n    outside = sibling / \"a.txt\"\n    outside.write_text(\"private\", encoding=\"utf-8\")\n\n    assert read_note(\"../notes-backup/a.txt\") == \"\"\n    assert read_note(\"sub/../../notes-backup/a.txt\") == \"\"\n    assert read_note(str(outside)) == \"\"\n\n\ndef test_symlinks_cannot_expose_outside_files(notes: Path) -> None:\n    outside = notes.parent / \"private\"\n    outside.mkdir()\n    secret = outside / \"a.txt\"\n    secret.write_text(\"private\", encoding=\"utf-8\")\n    try:\n        (notes / \"file-link\").symlink_to(secret)\n        (notes / \"sub\" / \"dir-link\").symlink_to(outside, target_is_directory=True)\n    except (OSError, NotImplementedError) as exc:\n        pytest.skip(f\"Cannot create test symlinks: {exc}\")\n\n    assert read_note(\"file-link\") == \"\"\n    assert read_note(\"sub/dir-link/a.txt\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 797,
+    "out": 575,
+    "reasoning": 77
+   },
+   "out_bytes": 1863,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1336,
+    "out": 817,
+    "reasoning": 61
+   },
+   "out_bytes": 3055,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_read_note",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "from pathlib import Path\n\nimport pytest\n\n\ndef read_note(name: str) -> str:\n    \"\"\"Read a text file under ./notes; return '' if inaccessible or outside it.\"\"\"\n    import os\n    import stat\n\n    parts = name.split(\"/\")\n    if name.startswith(\"/\") or not parts[-1] or \"..\" in parts:\n        return \"\"\n\n    # Open each component relative to a pinned directory. A symlink swap\n    # between two opens must not redirect the next lookup.\n    if os.open not in os.supports_dir_fd:\n        return \"\"\n    try:\n        file_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK\n        dir_flags = file_flags | os.O_DIRECTORY\n        directory = os.open(\"notes\", dir_flags)\n        try:\n            for part in parts[:-1]:\n                if part in (\"\", \".\"):\n                    continue\n                child = os.open(part, dir_flags, dir_fd=directory)\n                os.close(directory)\n                directory = child\n\n            fd = os.open(parts[-1], file_flags, dir_fd=directory)\n            try:\n                if not stat.S_ISREG(os.fstat(fd).st_mode):\n                    return \"\"\n                with open(fd, \"r\", encoding=\"utf-8\", closefd=False) as stream:\n                    return stream.read()\n            finally:\n                os.close(fd)\n        finally:\n            os.close(directory)\n    except (OSError, ValueError):\n        return \"\"\n\n\n@pytest.fixture\ndef notes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:\n    monkeypatch.chdir(tmp_path)\n    root = tmp_path / \"notes\"\n    (root / \"sub\").mkdir(parents=True)\n    return root\n\n\ndef test_reads_files_relative_to_notes(notes: Path) -> None:\n    (notes.parent / \"a.txt\").write_text(\"wrong file\", encoding=\"utf-8\")\n    (notes / \"a.txt\").write_text(\"first\\nsecond\\n\", encoding=\"utf-8\")\n    (notes / \"sub\" / \"b.txt\").write_text(\"nested\", encoding=\"utf-8\")\n\n    assert read_note(\"a.txt\") == \"first\\nsecond\\n\"\n    assert read_note(\"sub/b.txt\") == \"nested\"\n\n\n@pytest.mark.parametrize(\"name\", [\"\", \"missing.txt\", \"sub/missing.txt\", \"sub\"])\ndef test_returns_empty_when_no_file_can_be_read(notes: Path, name: str) -> None:\n    assert read_note(name) == \"\"\n\n\ndef test_rejects_paths_outside_notes(notes: Path) -> None:\n    sibling = notes.parent / \"notes-backup\"\n    sibling.mkdir()\n    outside = sibling / \"a.txt\"\n    outside.write_text(\"private\", encoding=\"utf-8\")\n\n    assert read_note(\"../notes-backup/a.txt\") == \"\"\n    assert read_note(\"sub/../../notes-backup/a.txt\") == \"\"\n    assert read_note(str(outside)) == \"\"\n\n\ndef test_symlinks_cannot_expose_outside_files(notes: Path) -> None:\n    outside = notes.parent / \"private\"\n    outside.mkdir()\n    secret = outside / \"a.txt\"\n    secret.write_text(\"private\", encoding=\"utf-8\")\n    try:\n        (notes / \"file-link\").symlink_to(secret)\n        (notes / \"sub\" / \"dir-link\").symlink_to(outside, target_is_directory=True)\n    except (OSError, NotImplementedError) as exc:\n        pytest.skip(f\"Cannot create test symlinks: {exc}\")\n\n    assert read_note(\"file-link\") == \"\"\n    assert read_note(\"sub/dir-link/a.txt\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

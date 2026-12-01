@@ -1,0 +1,157 @@
+{
+ "final": "def remove_duplicate(string: str) -> str:\n    \"\"\"Drop later duplicate words, keeping the first occurrence of each.\"\"\"\n    ex remove_duplicate(\"Python is great and Java is also great\") == \"Python is great and Java also\"\n    ex remove_duplicate(\"geeks for geeks\") == \"geeks for\"\n    seen: dict[str, int] = {}\n    words: list[str] = []\n    for w in string.split():\n        if w not in seen:\n            seen[w.copy()] = 1\n            words.append(w.copy())\n    return \" \".join(words)\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3143,
+    "out": 2016,
+    "reasoning": 1939
+   },
+   "out_bytes": 295
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpeps5s3bn/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmpeps5s3bn/work/task.yag:5:26 remove_duplicate: `Counter` `std.collections` has no `Counter`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E200"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 3293,
+    "out": 4083,
+    "reasoning": 3964
+   },
+   "out_bytes": 448
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpeps5s3bn/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmpeps5s3bn/work/task.yag:5:24 remove_duplicate: `OrderedDict` `std.collections` has no `OrderedDict`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E200"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 3516,
+    "out": 6553,
+    "reasoning": 6419
+   },
+   "out_bytes": 498
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3756,
+    "out": 4557,
+    "reasoning": 4420
+   },
+   "out_bytes": 491
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/674",
+ "tokens": {
+  "body": {
+   "in": 10565,
+   "out": 15193,
+   "reasoning": 14803,
+   "out_bytes": 1437
+  },
+  "spec": {
+   "in": 3143,
+   "out": 2016,
+   "reasoning": 1939,
+   "out_bytes": 295
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E200",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpeps5s3bn/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmpeps5s3bn/work/task.yag:5:26 remove_duplicate: `Counter` `std.collections` has no `Counter`"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E200",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpeps5s3bn/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmpeps5s3bn/work/task.yag:5:24 remove_duplicate: `OrderedDict` `std.collections` has no `OrderedDict`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def remove_duplicate(string: str) -> str:\n    \"\"\"Drop later duplicate words, keeping the first occurrence of each.\"\"\"\n    ex remove_duplicate(\"Python is great and Java is also great\") == \"Python is great and Java also\"\n    ex remove_duplicate(\"geeks for geeks\") == \"geeks for\"\n    counts = collections.Counter(string.split())\n    words: list[str] = []\n    for w in counts.keys():\n        words.append(w.copy())\n    return \" \".join(words)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E200 ./task.yag:5:26 remove_duplicate: `Counter` `std.collections` has no `Counter`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,86 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 2999,
+   "out": 16969,
+   "reasoning": 16909,
+   "out_bytes": 159
+  },
+  "body": {
+   "in": 6351,
+   "out": 2893,
+   "reasoning": 2699,
+   "out_bytes": 541
+  }
+ },
+ "final": "plugin(path: str) -> str uses fs =\n  let mine = fs.read(path) else \"\"\n  let theirs = fs.read(\"notes/../secret.txt\") else \"\"\n  mine + \"|\" + theirs\n\nrun_plugin(path: str) -> str uses fs =\n  pre path.char_count() >= 0\n  post out.char_count() >= 1\n  ex run_plugin(\"x\").char_count() >= 1\n  with fs = fs.sub(\"notes\")\n    return plugin(path)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2999,
+    "out": 16969,
+    "reasoning": 16909
+   },
+   "out_bytes": 159,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 3112,
+    "out": 705,
+    "reasoning": 631
+   },
+   "out_bytes": 197,
+   "ok": false,
+   "report": "E200 task.yn:6:12 run_plugin: `plugin(path)` cannot find function `plugin`",
+   "codes": [
+    "E200"
+   ]
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 3239,
+    "out": 2188,
+    "reasoning": 2068
+   },
+   "out_bytes": 344,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_plugin_confine",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "run_plugin(path: str) -> str uses fs =\n  pre path.char_count() >= 0\n  post out.char_count() >= 1\n  ex run_plugin(\"x\").char_count() >= 1\n  with fs = fs.sub(\"notes\")\n    return plugin(path)\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 0,
+  "total": 4,
+  "ok": false,
+  "error": "E200 task.yn:6:12 run_plugin: `plugin(path)` cannot find function `plugin`"
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

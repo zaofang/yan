@@ -1,0 +1,95 @@
+{
+ "final": "def count_divisors(n: int) -> str:\n    \"\"\"Return \"odd\" if n has an odd number of positive divisors, otherwise \"even\".\"\"\"\n    pre n > 0\n    post out == \"odd\" or out == \"even\"\n    ex count_divisors(1) == \"odd\"\n    ex count_divisors(36) == \"odd\"\n    ex count_divisors(12) == \"even\"\n    lo = 1\n    hi = n\n    while lo <= hi:\n        mid = lo + (hi - lo) // 2\n        q = n // mid\n        if mid > q:\n            hi = mid - 1\n        elif mid < q:\n            lo = mid + 1\n        else:\n            if n % mid == 0:\n                return \"odd\"\n            return \"even\"\n    return \"even\"\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1834,
+    "out": 133,
+    "reasoning": 27
+   },
+   "out_bytes": 297
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2009,
+    "out": 211,
+    "reasoning": 0
+   },
+   "out_bytes": 662
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/781",
+ "tokens": {
+  "body": {
+   "in": 2009,
+   "out": 211,
+   "reasoning": 0,
+   "out_bytes": 662
+  },
+  "spec": {
+   "in": 1834,
+   "out": 133,
+   "reasoning": 27,
+   "out_bytes": 297
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_divisors(n: int) -> str:\n    \"\"\"Return \"odd\" if n has an odd number of positive divisors, otherwise \"even\".\"\"\"\n    pre n > 0\n    post out == \"odd\" or out == \"even\"\n    ex count_divisors(1) == \"odd\"\n    ex count_divisors(36) == \"odd\"\n    ex count_divisors(12) == \"even\"\n    # Divisors come in distinct pairs unless n is a perfect square.\n    lo = 1\n    hi = n\n    while lo <= hi:\n        mid = lo + (hi - lo) // 2\n        q = n // mid\n        if mid > q:\n            hi = mid - 1\n        elif mid < q:\n            lo = mid + 1\n        else:\n            if n % mid == 0:\n                return \"odd\"\n            return \"even\"\n    return \"even\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

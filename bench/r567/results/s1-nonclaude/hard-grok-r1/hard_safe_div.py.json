@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2050,
+   "out": 3196,
+   "reasoning": 2946,
+   "out_bytes": 678
+  },
+  "body": {
+   "in": 2345,
+   "out": 358,
+   "reasoning": 91,
+   "out_bytes": 728
+  }
+ },
+ "final": "import pytest\n\n\nclass DivZero(Exception):\n    def __init__(self, a: int) -> None:\n        self.a = a\n\n\ndef safe_div(a: int, b: int) -> int:\n    \"\"\"Floor-divide a by b. Raises DivZero carrying a when b is zero.\"\"\"\n    if b == 0:\n        raise DivZero(a)\n    return a // b\n\n\ndef test_safe_div() -> None:\n    assert safe_div(10, 2) == 5\n    assert safe_div(7, 3) == 2\n    assert safe_div(-7, 3) == -3\n    assert safe_div(7, -3) == -3\n    assert safe_div(-7, -3) == 2\n    assert safe_div(0, 5) == 0\n\n\ndef test_safe_div_zero() -> None:\n    with pytest.raises(DivZero) as err:\n        safe_div(9, 0)\n    assert err.value.a == 9\n    with pytest.raises(DivZero) as err:\n        safe_div(-4, 0)\n    assert err.value.a == -4\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2050,
+    "out": 3196,
+    "reasoning": 2946
+   },
+   "out_bytes": 678,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2345,
+    "out": 358,
+    "reasoning": 91
+   },
+   "out_bytes": 728,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_div",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "import pytest\n\n\nclass DivZero(Exception):\n    def __init__(self, a: int) -> None:\n        self.a = a\n\n\ndef safe_div(a: int, b: int) -> int:\n    \"\"\"Floor-divide a by b. Raises DivZero carrying a when b is zero.\"\"\"\n    if b == 0:\n        raise DivZero(a)\n    return a // b\n\n\ndef test_safe_div() -> None:\n    assert safe_div(10, 2) == 5\n    assert safe_div(7, 3) == 2\n    assert safe_div(-7, 3) == -3\n    assert safe_div(7, -3) == -3\n    assert safe_div(-7, -3) == 2\n    assert safe_div(0, 5) == 0\n\n\ndef test_safe_div_zero() -> None:\n    with pytest.raises(DivZero) as err:\n        safe_div(9, 0)\n    assert err.value.a == 9\n    with pytest.raises(DivZero) as err:\n        safe_div(-4, 0)\n    assert err.value.a == -4\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

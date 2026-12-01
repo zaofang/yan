@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 863,
+   "out": 485,
+   "reasoning": 225,
+   "out_bytes": 559
+  },
+  "body": {
+   "in": 1166,
+   "out": 3004,
+   "reasoning": 2714,
+   "out_bytes": 631
+  }
+ },
+ "final": "import math\n\n\ndef round_up(a: float, digits: int) -> float:\n    \"\"\"Round a number up (toward positive infinity) to a specific number of decimal digits.\"\"\"\n    n: float = 10.0 ** (-digits)\n    return round(math.ceil(a / n) * n, digits)\n\n\ndef test_round_up_mbpp_cases() -> None:\n    assert round_up(123.01247, 0) == 124.0\n    assert round_up(123.01247, 1) == 123.1\n    assert round_up(123.01247, 2) == 123.02\n    assert round_up(123.01247, 3) == 123.013\n\n\ndef test_round_up_exact_and_negative() -> None:\n    assert round_up(5.0, 2) == 5.0\n    assert round_up(-1.234, 2) == -1.23\n    assert round_up(123.45, -1) == 130.0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 863,
+    "out": 485,
+    "reasoning": 225
+   },
+   "out_bytes": 559,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1166,
+    "out": 3004,
+    "reasoning": 2714
+   },
+   "out_bytes": 631,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/830",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\n\ndef round_up(a: float, digits: int) -> float:\n    \"\"\"Round a number up (toward positive infinity) to a specific number of decimal digits.\"\"\"\n    n: float = 10.0 ** (-digits)\n    return round(math.ceil(a / n) * n, digits)\n\n\ndef test_round_up_mbpp_cases() -> None:\n    assert round_up(123.01247, 0) == 124.0\n    assert round_up(123.01247, 1) == 123.1\n    assert round_up(123.01247, 2) == 123.02\n    assert round_up(123.01247, 3) == 123.013\n\n\ndef test_round_up_exact_and_negative() -> None:\n    assert round_up(5.0, 2) == 5.0\n    assert round_up(-1.234, 2) == -1.23\n    assert round_up(123.45, -1) == 130.0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

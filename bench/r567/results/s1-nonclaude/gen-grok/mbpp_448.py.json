@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2009,
+   "out": 10097,
+   "reasoning": 9879,
+   "out_bytes": 501
+  },
+  "body": {
+   "in": 2272,
+   "out": 1048,
+   "reasoning": 698,
+   "out_bytes": 863
+  }
+ },
+ "final": "def cal_sum(n: int) -> int:\n    \"\"\"Sum of Perrin numbers P(0) through P(n).\n\n    P(0) = 3, P(1) = 0, P(2) = 2, and P(k) = P(k - 2) + P(k - 3) for k > 2.\n    n is a non-negative index.\n    \"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    p0, p1, p2 = 3, 0, 2\n    total = 0\n    for i in range(n + 1):\n        if i == 0:\n            cur = p0\n        elif i == 1:\n            cur = p1\n        elif i == 2:\n            cur = p2\n        else:\n            cur = p0 + p1\n            p0, p1, p2 = p1, p2, cur\n        total += cur\n    return total\n\n\ndef test_cal_sum_edges() -> None:\n    assert cal_sum(0) == 3\n    assert cal_sum(1) == 3\n    assert cal_sum(2) == 5\n\n\ndef test_cal_sum() -> None:\n    assert cal_sum(3) == 8\n    assert cal_sum(4) == 10\n    assert cal_sum(6) == 20\n    assert cal_sum(9) == 49\n    assert cal_sum(12) == 117\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2009,
+    "out": 10097,
+    "reasoning": 9879
+   },
+   "out_bytes": 501,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2272,
+    "out": 1048,
+    "reasoning": 698
+   },
+   "out_bytes": 863,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/448",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def cal_sum(n: int) -> int:\n    \"\"\"Sum of Perrin numbers P(0) through P(n).\n\n    P(0) = 3, P(1) = 0, P(2) = 2, and P(k) = P(k - 2) + P(k - 3) for k > 2.\n    n is a non-negative index.\n    \"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    p0, p1, p2 = 3, 0, 2\n    total = 0\n    for i in range(n + 1):\n        if i == 0:\n            cur = p0\n        elif i == 1:\n            cur = p1\n        elif i == 2:\n            cur = p2\n        else:\n            cur = p0 + p1\n            p0, p1, p2 = p1, p2, cur\n        total += cur\n    return total\n\n\ndef test_cal_sum_edges() -> None:\n    assert cal_sum(0) == 3\n    assert cal_sum(1) == 3\n    assert cal_sum(2) == 5\n\n\ndef test_cal_sum() -> None:\n    assert cal_sum(3) == 8\n    assert cal_sum(4) == 10\n    assert cal_sum(6) == 20\n    assert cal_sum(9) == 49\n    assert cal_sum(12) == 117\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2833,
+   "out": 11533,
+   "reasoning": 11472,
+   "out_bytes": 154
+  },
+  "body": {
+   "in": 2947,
+   "out": 685,
+   "reasoning": 620,
+   "out_bytes": 161
+  }
+ },
+ "final": "add_name(var dst: List[str], s: str) =\n  pre dst.len() >= 0\n  post (dst.get(dst.len() - 1) else \"\") == s\n  ex add_name(&[], \"Ada\")\n  dst.append(copy s)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2833,
+    "out": 11533,
+    "reasoning": 11472
+   },
+   "out_bytes": 154,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2947,
+    "out": 685,
+    "reasoning": 620
+   },
+   "out_bytes": 161,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/append_copy",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "add_name(var dst: List[str], s: str) =\n  pre dst.len() >= 0\n  post (dst.get(dst.len() - 1) else \"\") == s\n  ex add_name(&[], \"Ada\")\n  dst.append(copy s)\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

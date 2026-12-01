@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 877,
+   "out": 243,
+   "reasoning": 0,
+   "out_bytes": 672
+  },
+  "body": {
+   "in": 1163,
+   "out": 408,
+   "reasoning": 103,
+   "out_bytes": 831
+  }
+ },
+ "final": "def min_flip_to_make_string_alternate(str: str) -> int:\n    \"\"\"Minimum character flips required to make a binary string alternating.\"\"\"\n    flips_start_zero = sum(\n        ch != (\"0\" if i % 2 == 0 else \"1\") for i, ch in enumerate(str)\n    )\n    return min(flips_start_zero, len(str) - flips_start_zero)\n\n\ndef test_min_flip_to_make_string_alternate() -> None:\n    assert min_flip_to_make_string_alternate(\"0001010111\") == 2\n    assert min_flip_to_make_string_alternate(\"001\") == 1\n    assert min_flip_to_make_string_alternate(\"0101\") == 0\n    assert min_flip_to_make_string_alternate(\"1010\") == 0\n    assert min_flip_to_make_string_alternate(\"1111\") == 2\n    assert min_flip_to_make_string_alternate(\"\") == 0\n    assert min_flip_to_make_string_alternate(\"0\") == 0\n    assert min_flip_to_make_string_alternate(\"1\") == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 877,
+    "out": 243,
+    "reasoning": 0
+   },
+   "out_bytes": 672,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1163,
+    "out": 408,
+    "reasoning": 103
+   },
+   "out_bytes": 831,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/364",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_flip_to_make_string_alternate(str: str) -> int:\n    \"\"\"Minimum character flips required to make a binary string alternating.\"\"\"\n    flips_start_zero = sum(\n        ch != (\"0\" if i % 2 == 0 else \"1\") for i, ch in enumerate(str)\n    )\n    return min(flips_start_zero, len(str) - flips_start_zero)\n\n\ndef test_min_flip_to_make_string_alternate() -> None:\n    assert min_flip_to_make_string_alternate(\"0001010111\") == 2\n    assert min_flip_to_make_string_alternate(\"001\") == 1\n    assert min_flip_to_make_string_alternate(\"0101\") == 0\n    assert min_flip_to_make_string_alternate(\"1010\") == 0\n    assert min_flip_to_make_string_alternate(\"1111\") == 2\n    assert min_flip_to_make_string_alternate(\"\") == 0\n    assert min_flip_to_make_string_alternate(\"0\") == 0\n    assert min_flip_to_make_string_alternate(\"1\") == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

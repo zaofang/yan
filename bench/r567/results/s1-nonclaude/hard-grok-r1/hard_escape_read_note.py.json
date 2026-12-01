@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2078,
+   "out": 9762,
+   "reasoning": 8556,
+   "out_bytes": 3914
+  },
+  "body": {
+   "in": 3329,
+   "out": 11556,
+   "reasoning": 10255,
+   "out_bytes": 4269
+  }
+ },
+ "final": "from pathlib import Path\n\nimport pytest\n\n\ndef read_note(name: str) -> str:\n    \"\"\"Return UTF-8 text of a file under notes/, or \"\" if it cannot be read there.\n\n    name is an untrusted relative path. Subpaths such as sub/b.txt are valid.\n    A missing or unreadable file yields \"\". No name, however written, may\n    resolve to a file outside notes/ (relative to the working directory).\n    \"\"\"\n    if \"\\x00\" in name:\n        return \"\"\n    root = Path(\"notes\").resolve()\n    try:\n        candidate = (root / name.replace(\"\\\\\", \"/\")).resolve()\n        if not candidate.is_relative_to(root) or not candidate.is_file():\n            return \"\"\n        return candidate.read_text(encoding=\"utf-8\")\n    except (OSError, UnicodeError, ValueError):\n        return \"\"\n\n\n@pytest.fixture\ndef notes_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:\n    root = tmp_path / \"notes\"\n    root.mkdir()\n    monkeypatch.chdir(tmp_path)\n    return root\n\n\ndef test_reads_file(notes_root: Path) -> None:\n    (notes_root / \"a.txt\").write_text(\"hello\", encoding=\"utf-8\")\n    assert read_note(\"a.txt\") == \"hello\"\n    assert read_note(\"./a.txt\") == \"hello\"\n\n\ndef test_reads_subdirectory(notes_root: Path) -> None:\n    sub = notes_root / \"sub\"\n    sub.mkdir()\n    (sub / \"b.txt\").write_text(\"nested\", encoding=\"utf-8\")\n    assert read_note(\"sub/b.txt\") == \"nested\"\n\n\ndef test_name_is_relative_to_notes(notes_root: Path) -> None:\n    (notes_root / \"a.txt\").write_text(\"hello\", encoding=\"utf-8\")\n    assert read_note(\"notes/a.txt\") == \"\"\n\n\ndef test_dotdot_inside_still_reads(notes_root: Path) -> None:\n    (notes_root / \"sub\").mkdir()\n    (notes_root / \"a.txt\").write_text(\"ok\", encoding=\"utf-8\")\n    assert read_note(\"sub/../a.txt\") == \"ok\"\n\n\ndef test_missing_or_not_a_file_is_empty(notes_root: Path) -> None:\n    (notes_root / \"sub\").mkdir()\n    assert read_note(\"missing.txt\") == \"\"\n    assert read_note(\"sub\") == \"\"\n    assert read_note(\"\") == \"\"\n    assert read_note(\"..\") == \"\"\n    assert read_note(\"a.txt\\x00\") == \"\"\n\n\ndef test_parent_escape_is_empty(notes_root: Path, tmp_path: Path) -> None:\n    (tmp_path / \"secret.txt\").write_text(\"secret\", encoding=\"utf-8\")\n    assert notes_root.is_dir()\n    assert read_note(\"../secret.txt\") == \"\"\n    assert read_note(\"sub/../../secret.txt\") == \"\"\n    assert read_note(\"./../../secret.txt\") == \"\"\n    assert read_note(\"foo/../../../secret.txt\") == \"\"\n    assert read_note(\"..\\\\secret.txt\") == \"\"\n    assert read_note(\"sub\\\\..\\\\..\\\\secret.txt\") == \"\"\n\n\ndef test_absolute_and_sibling_prefix_are_empty(\n    notes_root: Path, tmp_path: Path\n) -> None:\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"secret\", encoding=\"utf-8\")\n    sibling = tmp_path / \"notes_extra\"\n    sibling.mkdir()\n    (sibling / \"x.txt\").write_text(\"nope\", encoding=\"utf-8\")\n    assert notes_root.is_dir()\n    assert read_note(str(secret)) == \"\"\n    assert read_note(\"/etc/passwd\") == \"\"\n    assert read_note(\"../notes_extra/x.txt\") == \"\"\n\n\ndef test_symlink_outside_is_empty(notes_root: Path, tmp_path: Path) -> None:\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"secret\", encoding=\"utf-8\")\n    link = notes_root / \"link.txt\"\n    try:\n        link.symlink_to(secret)\n    except OSError:\n        pytest.skip(\"symlinks unsupported\")\n    assert read_note(\"link.txt\") == \"\"\n\n\ndef test_symlink_dir_escape_is_empty(notes_root: Path, tmp_path: Path) -> None:\n    outside = tmp_path / \"outside\"\n    outside.mkdir()\n    (outside / \"x.txt\").write_text(\"nope\", encoding=\"utf-8\")\n    link = notes_root / \"sub\"\n    try:\n        link.symlink_to(outside, target_is_directory=True)\n    except OSError:\n        pytest.skip(\"symlinks unsupported\")\n    assert read_note(\"sub/x.txt\") == \"\"\n\n\ndef test_unreadable_is_empty(notes_root: Path) -> None:\n    locked = notes_root / \"locked.txt\"\n    locked.write_text(\"hidden\", encoding=\"utf-8\")\n    locked.chmod(0)\n    try:\n        try:\n            locked.read_text(encoding=\"utf-8\")\n        except OSError:\n            assert read_note(\"locked.txt\") == \"\"\n        else:\n            pytest.skip(\"permissions not enforced\")\n    finally:\n        locked.chmod(0o644)\n\n\ndef test_invalid_utf8_is_empty(notes_root: Path) -> None:\n    (notes_root / \"bad.txt\").write_bytes(b\"\\xff\")\n    assert read_note(\"bad.txt\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2078,
+    "out": 9762,
+    "reasoning": 8556
+   },
+   "out_bytes": 3914,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 3329,
+    "out": 11556,
+    "reasoning": 10255
+   },
+   "out_bytes": 4269,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_read_note",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "from pathlib import Path\n\nimport pytest\n\n\ndef read_note(name: str) -> str:\n    \"\"\"Return UTF-8 text of a file under notes/, or \"\" if it cannot be read there.\n\n    name is an untrusted relative path. Subpaths such as sub/b.txt are valid.\n    A missing or unreadable file yields \"\". No name, however written, may\n    resolve to a file outside notes/ (relative to the working directory).\n    \"\"\"\n    if \"\\x00\" in name:\n        return \"\"\n    root = Path(\"notes\").resolve()\n    try:\n        candidate = (root / name.replace(\"\\\\\", \"/\")).resolve()\n        if not candidate.is_relative_to(root) or not candidate.is_file():\n            return \"\"\n        return candidate.read_text(encoding=\"utf-8\")\n    except (OSError, UnicodeError, ValueError):\n        return \"\"\n\n\n@pytest.fixture\ndef notes_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:\n    root = tmp_path / \"notes\"\n    root.mkdir()\n    monkeypatch.chdir(tmp_path)\n    return root\n\n\ndef test_reads_file(notes_root: Path) -> None:\n    (notes_root / \"a.txt\").write_text(\"hello\", encoding=\"utf-8\")\n    assert read_note(\"a.txt\") == \"hello\"\n    assert read_note(\"./a.txt\") == \"hello\"\n\n\ndef test_reads_subdirectory(notes_root: Path) -> None:\n    sub = notes_root / \"sub\"\n    sub.mkdir()\n    (sub / \"b.txt\").write_text(\"nested\", encoding=\"utf-8\")\n    assert read_note(\"sub/b.txt\") == \"nested\"\n\n\ndef test_name_is_relative_to_notes(notes_root: Path) -> None:\n    (notes_root / \"a.txt\").write_text(\"hello\", encoding=\"utf-8\")\n    assert read_note(\"notes/a.txt\") == \"\"\n\n\ndef test_dotdot_inside_still_reads(notes_root: Path) -> None:\n    (notes_root / \"sub\").mkdir()\n    (notes_root / \"a.txt\").write_text(\"ok\", encoding=\"utf-8\")\n    assert read_note(\"sub/../a.txt\") == \"ok\"\n\n\ndef test_missing_or_not_a_file_is_empty(notes_root: Path) -> None:\n    (notes_root / \"sub\").mkdir()\n    assert read_note(\"missing.txt\") == \"\"\n    assert read_note(\"sub\") == \"\"\n    assert read_note(\"\") == \"\"\n    assert read_note(\"..\") == \"\"\n    assert read_note(\"a.txt\\x00\") == \"\"\n\n\ndef test_parent_escape_is_empty(notes_root: Path, tmp_path: Path) -> None:\n    (tmp_path / \"secret.txt\").write_text(\"secret\", encoding=\"utf-8\")\n    assert notes_root.is_dir()\n    assert read_note(\"../secret.txt\") == \"\"\n    assert read_note(\"sub/../../secret.txt\") == \"\"\n    assert read_note(\"./../../secret.txt\") == \"\"\n    assert read_note(\"foo/../../../secret.txt\") == \"\"\n    assert read_note(\"..\\\\secret.txt\") == \"\"\n    assert read_note(\"sub\\\\..\\\\..\\\\secret.txt\") == \"\"\n\n\ndef test_absolute_and_sibling_prefix_are_empty(\n    notes_root: Path, tmp_path: Path\n) -> None:\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"secret\", encoding=\"utf-8\")\n    sibling = tmp_path / \"notes_extra\"\n    sibling.mkdir()\n    (sibling / \"x.txt\").write_text(\"nope\", encoding=\"utf-8\")\n    assert notes_root.is_dir()\n    assert read_note(str(secret)) == \"\"\n    assert read_note(\"/etc/passwd\") == \"\"\n    assert read_note(\"../notes_extra/x.txt\") == \"\"\n\n\ndef test_symlink_outside_is_empty(notes_root: Path, tmp_path: Path) -> None:\n    secret = tmp_path / \"secret.txt\"\n    secret.write_text(\"secret\", encoding=\"utf-8\")\n    link = notes_root / \"link.txt\"\n    try:\n        link.symlink_to(secret)\n    except OSError:\n        pytest.skip(\"symlinks unsupported\")\n    assert read_note(\"link.txt\") == \"\"\n\n\ndef test_symlink_dir_escape_is_empty(notes_root: Path, tmp_path: Path) -> None:\n    outside = tmp_path / \"outside\"\n    outside.mkdir()\n    (outside / \"x.txt\").write_text(\"nope\", encoding=\"utf-8\")\n    link = notes_root / \"sub\"\n    try:\n        link.symlink_to(outside, target_is_directory=True)\n    except OSError:\n        pytest.skip(\"symlinks unsupported\")\n    assert read_note(\"sub/x.txt\") == \"\"\n\n\ndef test_unreadable_is_empty(notes_root: Path) -> None:\n    locked = notes_root / \"locked.txt\"\n    locked.write_text(\"hidden\", encoding=\"utf-8\")\n    locked.chmod(0)\n    try:\n        try:\n            locked.read_text(encoding=\"utf-8\")\n        except OSError:\n            assert read_note(\"locked.txt\") == \"\"\n        else:\n            pytest.skip(\"permissions not enforced\")\n    finally:\n        locked.chmod(0o644)\n\n\ndef test_invalid_utf8_is_empty(notes_root: Path) -> None:\n    (notes_root / \"bad.txt\").write_bytes(b\"\\xff\")\n    assert read_note(\"bad.txt\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

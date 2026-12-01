@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 870,
+   "out": 1441,
+   "reasoning": 1153,
+   "out_bytes": 589
+  },
+  "body": {
+   "in": 1201,
+   "out": 6841,
+   "reasoning": 6526,
+   "out_bytes": 646
+  }
+ },
+ "final": "def diff(li1: list[int], li2: list[int]) -> list[int]:\n    \"\"\"Return elements present in either li1 or li2, but not in both.\"\"\"\n    return list(set(li1) - set(li2)) + list(set(li2) - set(li1))\n\n\ndef test_diff_symmetric() -> None:\n    assert diff([1, 2, 3, 4, 5], [6, 7, 1]) == [2, 3, 4, 5, 6, 7]\n    assert diff([1, 2, 3], [6, 7, 1]) == [2, 3, 6, 7]\n\n\ndef test_diff_subset() -> None:\n    res = diff([10, 15, 20, 25, 30, 35, 40], [25, 40, 35])\n    assert res == [10, 20, 30, 15]\n\n\ndef test_diff_edge_cases() -> None:\n    assert diff([], []) == []\n    assert diff([1, 1, 2], [1, 2, 2]) == []\n    assert set(diff([1, 2], [])) == {1, 2}\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 870,
+    "out": 1441,
+    "reasoning": 1153
+   },
+   "out_bytes": 589,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1201,
+    "out": 6841,
+    "reasoning": 6526
+   },
+   "out_bytes": 646,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/769",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def diff(li1: list[int], li2: list[int]) -> list[int]:\n    \"\"\"Return elements present in either li1 or li2, but not in both.\"\"\"\n    return list(set(li1) - set(li2)) + list(set(li2) - set(li1))\n\n\ndef test_diff_symmetric() -> None:\n    assert diff([1, 2, 3, 4, 5], [6, 7, 1]) == [2, 3, 4, 5, 6, 7]\n    assert diff([1, 2, 3], [6, 7, 1]) == [2, 3, 6, 7]\n\n\ndef test_diff_subset() -> None:\n    res = diff([10, 15, 20, 25, 30, 35, 40], [25, 40, 35])\n    assert res == [10, 20, 30, 15]\n\n\ndef test_diff_edge_cases() -> None:\n    assert diff([], []) == []\n    assert diff([1, 1, 2], [1, 2, 2]) == []\n    assert set(diff([1, 2], [])) == {1, 2}\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2019,
+   "out": 588,
+   "reasoning": 445,
+   "out_bytes": 380
+  },
+  "body": {
+   "in": 2207,
+   "out": 280,
+   "reasoning": 120,
+   "out_bytes": 427
+  }
+ },
+ "final": "def longest(a: list[int], b: list[int]) -> list[int]:\n    \"\"\"Return the longer of the two lists; the first wins a tie.\"\"\"\n    if len(a) >= len(b):\n        return a\n    return b\n\n\ndef test_longest() -> None:\n    assert longest([1, 2, 3], [4, 5]) == [1, 2, 3]\n    assert longest([1], [2, 3]) == [2, 3]\n    assert longest([1, 2], [3, 4]) == [1, 2]\n    assert longest([], []) == []\n    assert longest([7], [8]) == [7]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2019,
+    "out": 588,
+    "reasoning": 445
+   },
+   "out_bytes": 380,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2207,
+    "out": 280,
+    "reasoning": 120
+   },
+   "out_bytes": 427,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/take_longest",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def longest(a: list[int], b: list[int]) -> list[int]:\n    \"\"\"Return the longer of the two lists; the first wins a tie.\"\"\"\n    if len(a) >= len(b):\n        return a\n    return b\n\n\ndef test_longest() -> None:\n    assert longest([1, 2, 3], [4, 5]) == [1, 2, 3]\n    assert longest([1], [2, 3]) == [2, 3]\n    assert longest([1, 2], [3, 4]) == [1, 2]\n    assert longest([], []) == []\n    assert longest([7], [8]) == [7]\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

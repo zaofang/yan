@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2101,
+   "out": 4715,
+   "reasoning": 4445,
+   "out_bytes": 703
+  },
+  "body": {
+   "in": 2416,
+   "out": 1755,
+   "reasoning": 1411,
+   "out_bytes": 934
+  }
+ },
+ "final": "def special_filter(nums: list[int]) -> int:\n    \"\"\"Return how many values are > 10 and have odd first and last digits.\"\"\"\n    total = 0\n    for n in nums:\n        if n <= 10:\n            continue\n        text = str(n)\n        first = int(text[0])\n        last = int(text[-1])\n        if first % 2 == 1 and last % 2 == 1:\n            total += 1\n    return total\n\n\ndef test_special_filter() -> None:\n    assert special_filter([15, -73, 14, -15]) == 1\n    assert special_filter([33, -2, -3, 45, 21, 109]) == 2\n\n\ndef test_special_filter_edges() -> None:\n    assert special_filter([]) == 0\n    assert special_filter([10, 11, 12, 21, 22]) == 1\n    assert special_filter([11, 13, 15, 17, 19, 31, 99]) == 7\n    assert special_filter([-11, -33, 0, 9, 10]) == 0\n    assert special_filter([101, 111, 121, 201, 13579]) == 4\n    assert special_filter([98, 100, 110, 41, 14]) == 0\n    assert special_filter([1001, 1000, 999, 73]) == 3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2101,
+    "out": 4715,
+    "reasoning": 4445
+   },
+   "out_bytes": 703,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2416,
+    "out": 1755,
+    "reasoning": 1411
+   },
+   "out_bytes": 934,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/146",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def special_filter(nums: list[int]) -> int:\n    \"\"\"Return how many values are > 10 and have odd first and last digits.\"\"\"\n    total = 0\n    for n in nums:\n        if n <= 10:\n            continue\n        text = str(n)\n        first = int(text[0])\n        last = int(text[-1])\n        if first % 2 == 1 and last % 2 == 1:\n            total += 1\n    return total\n\n\ndef test_special_filter() -> None:\n    assert special_filter([15, -73, 14, -15]) == 1\n    assert special_filter([33, -2, -3, 45, 21, 109]) == 2\n\n\ndef test_special_filter_edges() -> None:\n    assert special_filter([]) == 0\n    assert special_filter([10, 11, 12, 21, 22]) == 1\n    assert special_filter([11, 13, 15, 17, 19, 31, 99]) == 7\n    assert special_filter([-11, -33, 0, 9, 10]) == 0\n    assert special_filter([101, 111, 121, 201, 13579]) == 4\n    assert special_filter([98, 100, 110, 41, 14]) == 0\n    assert special_filter([1001, 1000, 999, 73]) == 3\n",
+ "primer": "primer.md",
+ "cases": 7,
+ "hidden_first": {
+  "passed": 7,
+  "total": 7,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 7,
+  "total": 7,
+  "ok": true
+ }
+}

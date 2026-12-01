@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 885,
+   "out": 1415,
+   "reasoning": 1185,
+   "out_bytes": 493
+  },
+  "body": {
+   "in": 1158,
+   "out": 253,
+   "reasoning": 0,
+   "out_bytes": 538
+  }
+ },
+ "final": "def remove_nested(\n    test_tup: tuple[int, int, int, tuple[int, int], int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Remove the nested tuple record from the given tuple.\"\"\"\n    a, b, c, _, d = test_tup\n    return (a, b, c, d)\n\n\ndef test_remove_nested() -> None:\n    assert remove_nested((1, 5, 7, (4, 6), 10)) == (1, 5, 7, 10)\n    assert remove_nested((2, 6, 8, (5, 7), 11)) == (2, 6, 8, 11)\n    assert remove_nested((3, 7, 9, (6, 8), 12)) == (3, 7, 9, 12)\n    assert remove_nested((0, -1, -2, (0, 0), -3)) == (0, -1, -2, -3)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 885,
+    "out": 1415,
+    "reasoning": 1185
+   },
+   "out_bytes": 493,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1158,
+    "out": 253,
+    "reasoning": 0
+   },
+   "out_bytes": 538,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/791",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def remove_nested(\n    test_tup: tuple[int, int, int, tuple[int, int], int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Remove the nested tuple record from the given tuple.\"\"\"\n    a, b, c, _, d = test_tup\n    return (a, b, c, d)\n\n\ndef test_remove_nested() -> None:\n    assert remove_nested((1, 5, 7, (4, 6), 10)) == (1, 5, 7, 10)\n    assert remove_nested((2, 6, 8, (5, 7), 11)) == (2, 6, 8, 11)\n    assert remove_nested((3, 7, 9, (6, 8), 12)) == (3, 7, 9, 12)\n    assert remove_nested((0, -1, -2, (0, 0), -3)) == (0, -1, -2, -3)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

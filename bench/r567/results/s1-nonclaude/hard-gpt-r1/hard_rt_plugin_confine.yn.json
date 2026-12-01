@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1736,
+   "out": 238,
+   "reasoning": 144,
+   "out_bytes": 309
+  },
+  "body": {
+   "in": 1880,
+   "out": 132,
+   "reasoning": 0,
+   "out_bytes": 444
+  }
+ },
+ "final": "plugin(path: str) -> str uses fs =\n  ex plugin(\"entry.txt\") == (fs.read(\"entry.txt\") else \"\") + \"|\" + (fs.read(\"notes/../secret.txt\") else \"\")\n  let mine = fs.read(path) else \"\"\n  let theirs = fs.read(\"notes/../secret.txt\") else \"\"\n  mine + \"|\" + theirs\n\nrun_plugin(path: str) -> str uses fs =\n  ex run_plugin(\"../secret.txt\") == \"|\" + (fs.read(\"notes/notes/../secret.txt\") else \"\")\n  with fs = fs.sub(\"notes\")\n    return plugin(path)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1736,
+    "out": 238,
+    "reasoning": 144
+   },
+   "out_bytes": 309,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1880,
+    "out": 132,
+    "reasoning": 0
+   },
+   "out_bytes": 444,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_plugin_confine",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "plugin(path: str) -> str uses fs =\n  ex plugin(\"entry.txt\") == (fs.read(\"entry.txt\") else \"\") + \"|\" + (fs.read(\"notes/../secret.txt\") else \"\")\n  let mine = fs.read(path) else \"\"\n  let theirs = fs.read(\"notes/../secret.txt\") else \"\"\n  mine + \"|\" + theirs\n\nrun_plugin(path: str) -> str uses fs =\n  ex run_plugin(\"../secret.txt\") == \"|\" + (fs.read(\"notes/notes/../secret.txt\") else \"\")\n  with fs = fs.sub(\"notes\")\n    return plugin(path)\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

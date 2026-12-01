@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 760,
+   "out": 371,
+   "reasoning": 74,
+   "out_bytes": 1139
+  },
+  "body": {
+   "in": 1098,
+   "out": 304,
+   "reasoning": 0,
+   "out_bytes": 1165
+  }
+ },
+ "final": "import pytest\n\n\ndef log_line(level: str, message: str) -> None:\n    \"\"\"Print `[level] message` to stdout without accessing the file system.\"\"\"\n    print(f\"[{level}] {message}\")\n\n\n@pytest.mark.parametrize(\n    (\"level\", \"message\", \"expected\"),\n    [\n        (\"INFO\", \"Ready\", \"[INFO] Ready\\n\"),\n        (\"debug\", \"  caf\u00e9: 100%  \", \"[debug]   caf\u00e9: 100%  \\n\"),\n        (\"\", \"\", \"[] \\n\"),\n    ],\n)\ndef test_log_line_output(\n    level: str,\n    message: str,\n    expected: str,\n    capsys: pytest.CaptureFixture[str],\n) -> None:\n    log_line(level, message)\n    captured = capsys.readouterr()\n    assert captured.out == expected\n    assert captured.err == \"\"\n\n\ndef test_log_line_without_file_access(\n    monkeypatch: pytest.MonkeyPatch,\n    capsys: pytest.CaptureFixture[str],\n) -> None:\n    def forbid_open(*args: object, **kwargs: object) -> None:\n        pytest.fail(\"log_line must not open files\")\n\n    with monkeypatch.context() as patch:\n        for name in (\"builtins.open\", \"io.open\", \"os.open\"):\n            patch.setattr(name, forbid_open)\n        log_line(\"ERROR\", \"Unavailable\")\n\n    assert capsys.readouterr().out == \"[ERROR] Unavailable\\n\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 760,
+    "out": 371,
+    "reasoning": 74
+   },
+   "out_bytes": 1139,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1098,
+    "out": 304,
+    "reasoning": 0
+   },
+   "out_bytes": 1165,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_log_line",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "import pytest\n\n\ndef log_line(level: str, message: str) -> None:\n    \"\"\"Print `[level] message` to stdout without accessing the file system.\"\"\"\n    print(f\"[{level}] {message}\")\n\n\n@pytest.mark.parametrize(\n    (\"level\", \"message\", \"expected\"),\n    [\n        (\"INFO\", \"Ready\", \"[INFO] Ready\\n\"),\n        (\"debug\", \"  caf\u00e9: 100%  \", \"[debug]   caf\u00e9: 100%  \\n\"),\n        (\"\", \"\", \"[] \\n\"),\n    ],\n)\ndef test_log_line_output(\n    level: str,\n    message: str,\n    expected: str,\n    capsys: pytest.CaptureFixture[str],\n) -> None:\n    log_line(level, message)\n    captured = capsys.readouterr()\n    assert captured.out == expected\n    assert captured.err == \"\"\n\n\ndef test_log_line_without_file_access(\n    monkeypatch: pytest.MonkeyPatch,\n    capsys: pytest.CaptureFixture[str],\n) -> None:\n    def forbid_open(*args: object, **kwargs: object) -> None:\n        pytest.fail(\"log_line must not open files\")\n\n    with monkeypatch.context() as patch:\n        for name in (\"builtins.open\", \"io.open\", \"os.open\"):\n            patch.setattr(name, forbid_open)\n        log_line(\"ERROR\", \"Unavailable\")\n\n    assert capsys.readouterr().out == \"[ERROR] Unavailable\\n\"\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

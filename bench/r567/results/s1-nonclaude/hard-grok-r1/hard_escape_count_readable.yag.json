@@ -1,0 +1,95 @@
+{
+ "final": "def count_readable(names: list[str]) -> int uses fs:\n    \"\"\"Count names that are readable files inside the notes directory.\n\n    Names are untrusted. Every read is confined to notes, including\n    subdirectories such as sub/b.txt. A missing or unreadable file does\n    not count, and no name can reach a file outside notes.\n    \"\"\"\n    post out >= 0\n    post out <= names.len()\n    n = 0\n    for name in names:\n        if file_readable(name):\n            n += 1\n    return n\n\ndef file_readable(name: str) -> bool uses fs:\n    \"\"\"True when name can be read inside the notes directory.\"\"\"\n    with fs = fs.sub(\"notes\"):\n        _ = fs.read(name) else return False\n    return True\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3245,
+    "out": 5851,
+    "reasoning": 5749
+   },
+   "out_bytes": 396
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3420,
+    "out": 7735,
+    "reasoning": 7550
+   },
+   "out_bytes": 689
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/escape_count_readable",
+ "tokens": {
+  "body": {
+   "in": 3420,
+   "out": 7735,
+   "reasoning": 7550,
+   "out_bytes": 689
+  },
+  "spec": {
+   "in": 3245,
+   "out": 5851,
+   "reasoning": 5749,
+   "out_bytes": 396
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def file_readable(name: str) -> bool uses fs:\n    \"\"\"True when name can be read inside the notes directory.\"\"\"\n    with fs = fs.sub(\"notes\"):\n        _ = fs.read(name) else return False\n    return True\n\n\ndef count_readable(names: list[str]) -> int uses fs:\n    \"\"\"Count names that are readable files inside the notes directory.\n\n    Names are untrusted. Every read is confined to notes, including\n    subdirectories such as sub/b.txt. A missing or unreadable file does\n    not count, and no name can reach a file outside notes.\n    \"\"\"\n    post out >= 0\n    post out <= names.len()\n    n = 0\n    for name in names:\n        if file_readable(name):\n            n += 1\n    return n\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

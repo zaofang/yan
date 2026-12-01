@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2028,
+   "out": 1506,
+   "reasoning": 1339,
+   "out_bytes": 478
+  },
+  "body": {
+   "in": 2240,
+   "out": 872,
+   "reasoning": 675,
+   "out_bytes": 612
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef square(x: int) -> int:\n    \"\"\"Return the square of x.\"\"\"\n    return x * x\n\n\ndef squares(xs: list[int]) -> list[int]:\n    \"\"\"Square every element of xs in parallel with a thread pool.\n\n    Results keep the same order as xs.\n    \"\"\"\n    with ThreadPoolExecutor() as pool:\n        return list(pool.map(square, xs))\n\n\ndef test_squares() -> None:\n    assert squares([]) == []\n    assert squares([0]) == [0]\n    assert squares([1, 2, 3, 4]) == [1, 4, 9, 16]\n    assert squares([-3, -1, 2]) == [9, 1, 4]\n    assert squares([5, 5, 5]) == [25, 25, 25]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2028,
+    "out": 1506,
+    "reasoning": 1339
+   },
+   "out_bytes": 478,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2240,
+    "out": 872,
+    "reasoning": 675
+   },
+   "out_bytes": 612,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/par_squares",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef square(x: int) -> int:\n    \"\"\"Return the square of x.\"\"\"\n    return x * x\n\n\ndef squares(xs: list[int]) -> list[int]:\n    \"\"\"Square every element of xs in parallel with a thread pool.\n\n    Results keep the same order as xs.\n    \"\"\"\n    with ThreadPoolExecutor() as pool:\n        return list(pool.map(square, xs))\n\n\ndef test_squares() -> None:\n    assert squares([]) == []\n    assert squares([0]) == [0]\n    assert squares([1, 2, 3, 4]) == [1, 4, 9, 16]\n    assert squares([-3, -1, 2]) == [9, 1, 4]\n    assert squares([5, 5, 5]) == [25, 25, 25]\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

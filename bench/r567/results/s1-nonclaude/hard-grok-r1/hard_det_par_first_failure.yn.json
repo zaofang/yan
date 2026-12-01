@@ -1,0 +1,86 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 2873,
+   "out": 2885,
+   "reasoning": 2789,
+   "out_bytes": 245
+  },
+  "body": {
+   "in": 6237,
+   "out": 1572,
+   "reasoning": 1313,
+   "out_bytes": 603
+  }
+ },
+ "final": "type Bad = { n: int }\n\ncheck(x: int) -> int fail Bad =\n  post out == x\n  ex check(2) == 2\n  if x % 2 == 1\n    fail Bad(n: x)\n  x\n\nall_even(xs: List[int]) -> List[int] fail Bad =\n  pre xs.len() >= 0\n  post out == xs\n  ex all_even([2, 4]) == [2, 4]\n  let ys = par for x in xs\n    check(x)?\n  ys\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2873,
+    "out": 2885,
+    "reasoning": 2789
+   },
+   "out_bytes": 245,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 3022,
+    "out": 1265,
+    "reasoning": 1136
+   },
+   "out_bytes": 301,
+   "ok": false,
+   "report": "E315 task.yn:15:5 all_even: `check(x)` the failure of this call is not handled; add `?` or `else`",
+   "codes": [
+    "E315"
+   ]
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 3215,
+    "out": 307,
+    "reasoning": 177
+   },
+   "out_bytes": 302,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_first_failure",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "type Bad = { n: int }\n\ncheck(x: int) -> int fail Bad =\n  post out == x\n  ex check(2) == 2\n  if x % 2 == 1\n    fail Bad(n: x)\n  x\n\nall_even(xs: List[int]) -> List[int] fail Bad =\n  pre xs.len() >= 0\n  post out == xs\n  ex all_even([2, 4]) == [2, 4]\n  let ys = par for x in xs\n    check(x)\n  ys\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 0,
+  "total": 1,
+  "ok": false,
+  "error": "E315 ./task.yn:15:5 all_even: `check(x)` the failure of this call is not handled; add `?` or `else`\n0 of 0 tests passed\nE315 ./task.yn:15:5 all_even: `check(x)` the failure of this call is not handled; add `?` or `else`\n0 of 0 tests passed\nE315 ./task.yn:15:5 all_even: `check(x)` the failure of this"
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

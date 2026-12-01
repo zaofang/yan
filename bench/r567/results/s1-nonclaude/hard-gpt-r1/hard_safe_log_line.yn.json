@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1582,
+   "out": 66,
+   "reasoning": 23,
+   "out_bytes": 122
+  },
+  "body": {
+   "in": 1675,
+   "out": 48,
+   "reasoning": 0,
+   "out_bytes": 144
+  }
+ },
+ "final": "log_line(level: str, message: str) uses io =\n  ex log_line(\"INFO\", \"Ready\") -- prints [INFO] Ready\n  io.print(\"[\\(level)] \\(message)\")\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1582,
+    "out": 66,
+    "reasoning": 23
+   },
+   "out_bytes": 122,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1675,
+    "out": 48,
+    "reasoning": 0
+   },
+   "out_bytes": 144,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_log_line",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "log_line(level: str, message: str) uses io =\n  ex log_line(\"INFO\", \"Ready\") -- prints [INFO] Ready\n  io.print(\"[\\(level)] \\(message)\")\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

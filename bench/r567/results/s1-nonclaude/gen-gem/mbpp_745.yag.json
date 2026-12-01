@@ -1,0 +1,95 @@
+{
+ "final": "def is_self_dividing(n: int) -> bool:\n    \"\"\"True when positive integer n contains no zero digit and is divisible by each of its digits.\"\"\"\n    ex is_self_dividing(12) == True\n    ex is_self_dividing(10) == False\n    ex is_self_dividing(23) == False\n    if n == 0:\n        return False\n    temp = -n if n < 0 else n\n    while temp > 0:\n        d = temp % 10\n        if d == 0 or n % d != 0:\n            return False\n        temp = temp // 10\n    return True\n\ndef divisible_by_digits(startnum: int, endnum: int) -> list[int]:\n    \"\"\"Return all numbers in [startnum, endnum] that are divisible by every digit they contain.\"\"\"\n    ex divisible_by_digits(1, 22) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 22]\n    ex divisible_by_digits(20, 25) == [22, 24]\n    out: list[int] = []\n    if startnum > endnum:\n        return out\n    x = startnum\n    while True:\n        if is_self_dividing(x):\n            out.append(x)\n        if x == endnum:\n            break\n        x += 1\n    return out\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2037,
+    "out": 1386,
+    "reasoning": 1159
+   },
+   "out_bytes": 570
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2335,
+    "out": 1153,
+    "reasoning": 783
+   },
+   "out_bytes": 994
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/745",
+ "tokens": {
+  "body": {
+   "in": 2335,
+   "out": 1153,
+   "reasoning": 783,
+   "out_bytes": 994
+  },
+  "spec": {
+   "in": 2037,
+   "out": 1386,
+   "reasoning": 1159,
+   "out_bytes": 570
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_self_dividing(n: int) -> bool:\n    \"\"\"True when positive integer n contains no zero digit and is divisible by each of its digits.\"\"\"\n    ex is_self_dividing(12) == True\n    ex is_self_dividing(10) == False\n    ex is_self_dividing(23) == False\n    if n == 0:\n        return False\n    temp = -n if n < 0 else n\n    while temp > 0:\n        d = temp % 10\n        if d == 0 or n % d != 0:\n            return False\n        temp = temp // 10\n    return True\n\ndef divisible_by_digits(startnum: int, endnum: int) -> list[int]:\n    \"\"\"Return all numbers in [startnum, endnum] that are divisible by every digit they contain.\"\"\"\n    ex divisible_by_digits(1, 22) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 22]\n    ex divisible_by_digits(20, 25) == [22, 24]\n    out: list[int] = []\n    if startnum > endnum:\n        return out\n    x = startnum\n    while True:\n        if is_self_dividing(x):\n            out.append(x)\n        if x == endnum:\n            break\n        x += 1\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

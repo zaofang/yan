@@ -1,0 +1,95 @@
+{
+ "final": "def first_odd(nums: list[int]) -> int:\n    \"\"\"Return the first odd number in nums.\"\"\"\n    pre [n for n in nums if n % 2 != 0].len() > 0\n    post out == [n for n in nums if n % 2 != 0][0]\n    ex first_odd([1, 2, 3]) == 1\n    ex first_odd([2, 4, 7, 8]) == 7\n    ex first_odd([-2, 0, -5, 4]) == -5\n    odds = [n for n in nums if n % 2 != 0]\n    return odds[0]\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3147,
+    "out": 6068,
+    "reasoning": 5930
+   },
+   "out_bytes": 313
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3358,
+    "out": 1142,
+    "reasoning": 983
+   },
+   "out_bytes": 367
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/807",
+ "tokens": {
+  "body": {
+   "in": 3358,
+   "out": 1142,
+   "reasoning": 983,
+   "out_bytes": 367
+  },
+  "spec": {
+   "in": 3147,
+   "out": 6068,
+   "reasoning": 5930,
+   "out_bytes": 313
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def first_odd(nums: list[int]) -> int:\n    \"\"\"Return the first odd number in nums.\"\"\"\n    pre [n for n in nums if n % 2 != 0].len() > 0\n    post out == [n for n in nums if n % 2 != 0][0]\n    ex first_odd([1, 2, 3]) == 1\n    ex first_odd([2, 4, 7, 8]) == 7\n    ex first_odd([-2, 0, -5, 4]) == -5\n    odds = [n for n in nums if n % 2 != 0]\n    return odds[0]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

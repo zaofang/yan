@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 860,
+   "out": 234,
+   "reasoning": 81,
+   "out_bytes": 445
+  },
+  "body": {
+   "in": 1056,
+   "out": 165,
+   "reasoning": 0,
+   "out_bytes": 470
+  }
+ },
+ "final": "import math\nimport pytest\n\n\ndef surfacearea_sphere(r: int) -> float:\n    \"\"\"Calculate the surface area of a sphere with radius r.\"\"\"\n    return 4.0 * math.pi * r * r\n\n\ndef test_surfacearea_sphere() -> None:\n    assert surfacearea_sphere(0) == 0.0\n    assert surfacearea_sphere(10) == pytest.approx(4 * math.pi * 100)\n    assert surfacearea_sphere(15) == pytest.approx(4 * math.pi * 225)\n    assert surfacearea_sphere(20) == pytest.approx(4 * math.pi * 400)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 860,
+    "out": 234,
+    "reasoning": 81
+   },
+   "out_bytes": 445,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1056,
+    "out": 165,
+    "reasoning": 0
+   },
+   "out_bytes": 470,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/85",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\nimport pytest\n\n\ndef surfacearea_sphere(r: int) -> float:\n    \"\"\"Calculate the surface area of a sphere with radius r.\"\"\"\n    return 4.0 * math.pi * r * r\n\n\ndef test_surfacearea_sphere() -> None:\n    assert surfacearea_sphere(0) == 0.0\n    assert surfacearea_sphere(10) == pytest.approx(4 * math.pi * 100)\n    assert surfacearea_sphere(15) == pytest.approx(4 * math.pi * 225)\n    assert surfacearea_sphere(20) == pytest.approx(4 * math.pi * 400)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

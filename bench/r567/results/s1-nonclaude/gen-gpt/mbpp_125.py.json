@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1803,
+   "out": 501,
+   "reasoning": 38,
+   "out_bytes": 1564
+  },
+  "body": {
+   "in": 1319,
+   "out": 293,
+   "reasoning": 0,
+   "out_bytes": 978
+  }
+ },
+ "final": "def find_length(string: str, n: int) -> int:\n    \"\"\"Return the maximum count of zeros minus ones over nonempty substrings.\n\n    The input must be a binary string with n == len(string).\n    For an empty string, return 0.\n    \"\"\"\n    if n == 0:\n        return 0\n\n    best = -1\n    current = 0\n    for bit in string:\n        score = 1 if bit == \"0\" else -1\n        current = max(0, current) + score\n        best = max(best, current)\n    return best\n\n\ndef test_empty_string() -> None:\n    assert find_length(\"\", 0) == 0\n\n\ndef test_all_ones() -> None:\n    assert find_length(\"1111\", 4) == -1\n\n\ndef test_all_zeros() -> None:\n    assert find_length(\"0000\", 4) == 4\n\n\ndef test_best_substring_is_internal() -> None:\n    # \"00100\" scores 3, even though neither run of zeros scores more than 2.\n    assert find_length(\"110010011\", 9) == 3\n\n\ndef test_best_substring_touches_an_endpoint() -> None:\n    assert find_length(\"00111\", 5) == 2\n    assert find_length(\"11100\", 5) == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 753,
+    "out": 275,
+    "reasoning": 38
+   },
+   "out_bytes": 796,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1050,
+    "out": 226,
+    "reasoning": 0
+   },
+   "out_bytes": 768,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1319,
+    "out": 293,
+    "reasoning": 0
+   },
+   "out_bytes": 978,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/125",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_length(string: str, n: int) -> int:\n    \"\"\"Return the maximum count of zeros minus ones over nonempty substrings.\n\n    The input must be a binary string with n == len(string).\n    For an empty string, return 0.\n    \"\"\"\n    if n == 0:\n        return 0\n\n    best = -1\n    current = 0\n    for bit in string:\n        score = 1 if bit == \"0\" else -1\n        current = max(0, current) + score\n        best = max(best, current)\n    return best\n\n\ndef test_empty_string() -> None:\n    assert find_length(\"\", 0) == 0\n\n\ndef test_all_ones() -> None:\n    assert find_length(\"1111\", 4) == -1\n\n\ndef test_all_zeros() -> None:\n    assert find_length(\"0000\", 4) == 4\n\n\ndef test_best_substring_is_internal() -> None:\n    # \"00100\" scores 3, even though neither run of zeros scores more than 2.\n    assert find_length(\"110010011\", 9) == 3\n\n\ndef test_best_substring_touches_an_endpoint() -> None:\n    assert find_length(\"00111\", 5) == 2\n    assert find_length(\"11100\", 5) == 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

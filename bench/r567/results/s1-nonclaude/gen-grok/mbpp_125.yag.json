@@ -1,0 +1,95 @@
+{
+ "final": "def find_length(string: str, n: int) -> int:\n    \"\"\"Max (zeros minus ones) over any non-empty substring of a binary string.\"\"\"\n    pre n == string.char_count() and n >= 1\n    post out <= n and out >= -1\n    ex find_length(\"11000010001\", 11) == 6\n    ex find_length(\"1111\", 4) == -1\n    best = -n\n    cur = 0\n    for c in string.chars():\n        v = 1\n        if c == \"1\":\n            v = -1\n        cur = cur + v\n        if cur > best:\n            best = cur\n        if cur < 0:\n            cur = 0\n    return best\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3164,
+    "out": 2220,
+    "reasoning": 2115
+   },
+   "out_bytes": 300
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3342,
+    "out": 4130,
+    "reasoning": 3952
+   },
+   "out_bytes": 525
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/125",
+ "tokens": {
+  "body": {
+   "in": 3342,
+   "out": 4130,
+   "reasoning": 3952,
+   "out_bytes": 525
+  },
+  "spec": {
+   "in": 3164,
+   "out": 2220,
+   "reasoning": 2115,
+   "out_bytes": 300
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_length(string: str, n: int) -> int:\n    \"\"\"Max (zeros minus ones) over any non-empty substring of a binary string.\"\"\"\n    pre n == string.char_count() and n >= 1\n    post out <= n and out >= -1\n    ex find_length(\"11000010001\", 11) == 6\n    ex find_length(\"1111\", 4) == -1\n    best = -n\n    cur = 0\n    for c in string.chars():\n        v = 1\n        if c == \"1\":\n            v = -1\n        cur = cur + v\n        if cur > best:\n            best = cur\n        if cur < 0:\n            cur = 0\n    return best\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

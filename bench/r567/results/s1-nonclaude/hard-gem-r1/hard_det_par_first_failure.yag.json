@@ -1,0 +1,95 @@
+{
+ "final": "class Bad:\n    n: int\n\ndef check(x: int) -> int fail Bad:\n    \"\"\"Return x if it is even, otherwise fail with Bad(x).\"\"\"\n    ex check(2) == 2\n    ex check(3) == Err(Bad(n=3))\n    if x % 2 == 1:\n        fail Bad(n=x)\n    return x\n\ndef all_even(xs: list[int]) -> list[int] fail Bad:\n    \"\"\"Check every element in parallel and fail with the lowest-index bad element.\"\"\"\n    post out == xs\n    ex all_even([]) == []\n    ex all_even([2, 4, 6]) == [2, 4, 6]\n    ex all_even([2, 5, 3]) == Err(Bad(n=5))\n    return par [check(x)? for x in xs]\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2084,
+    "out": 1349,
+    "reasoning": 1169
+   },
+   "out_bytes": 467
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2335,
+    "out": 902,
+    "reasoning": 690
+   },
+   "out_bytes": 544
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/det_par_first_failure",
+ "tokens": {
+  "body": {
+   "in": 2335,
+   "out": 902,
+   "reasoning": 690,
+   "out_bytes": 544
+  },
+  "spec": {
+   "in": 2084,
+   "out": 1349,
+   "reasoning": 1169,
+   "out_bytes": 467
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "class Bad:\n    n: int\n\ndef check(x: int) -> int fail Bad:\n    \"\"\"Return x if it is even, otherwise fail with Bad(x).\"\"\"\n    ex check(2) == 2\n    ex check(3) == fail Bad(n=3)\n    if x % 2 == 1:\n        fail Bad(n=x)\n    return x\n\ndef all_even(xs: list[int]) -> list[int] fail Bad:\n    \"\"\"Check every element in parallel and fail with the lowest-index bad element.\"\"\"\n    post out == xs\n    ex all_even([]) == []\n    ex all_even([2, 4, 6]) == [2, 4, 6]\n    ex all_even([2, 5, 3]) == fail Bad(n=5)\n    return par [check(x)? for x in xs]\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

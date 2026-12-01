@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2025,
+   "out": 9631,
+   "reasoning": 9078,
+   "out_bytes": 1232
+  },
+  "body": {
+   "in": 2623,
+   "out": 5753,
+   "reasoning": 5081,
+   "out_bytes": 1615
+  }
+ },
+ "final": "def check_triplet(a: list[int], n: int, sum: int, count: int) -> bool:\n    \"\"\"Return True if ``count`` elements of ``a[:n]`` add up to ``sum``.\n\n    Indices are distinct. ``n`` satisfies ``0 <= n <= len(a)``. A selection\n    of ``count == 0`` is valid only when ``sum == 0``.\n    \"\"\"\n    if count == 0:\n        return sum == 0\n    if count < 0 or n < count:\n        return False\n\n    def pick(i: int, left: int, need: int) -> bool:\n        if left == 0:\n            return need == 0\n        if n - i < left:\n            return False\n        if pick(i + 1, left - 1, need - a[i]):\n            return True\n        return pick(i + 1, left, need)\n\n    return pick(0, count, sum)\n\n\ndef test_check_triplet() -> None:\n    assert check_triplet([1, 4, 45, 6, 10, 8], 6, 22, 3) is True\n    assert check_triplet([1, 2, 3, 4, 5], 5, 9, 3) is True\n    assert check_triplet([1, 2, 3], 3, 10, 3) is False\n    assert check_triplet([1, 2, 3, 9], 3, 6, 3) is True\n    assert check_triplet([1, 2, 3, 9], 3, 12, 3) is False\n    assert check_triplet([2, 2, 2], 3, 6, 3) is True\n    assert check_triplet([2, 2], 2, 6, 3) is False\n    assert check_triplet([-5, 1, 4, 2], 4, 0, 3) is True\n    assert check_triplet([-2, -3, -4], 3, -9, 3) is True\n    assert check_triplet([1, 2, 3, 4], 4, 7, 2) is True\n    assert check_triplet([1, 2, 3, 4], 4, 10, 4) is True\n    assert check_triplet([1, 2, 3], 3, 2, 1) is True\n    assert check_triplet([1, 2, 3], 3, 0, 0) is True\n    assert check_triplet([1, 2, 3], 3, 1, 0) is False\n    assert check_triplet([1, 2, 3], 0, 0, 0) is True\n    assert check_triplet([1, 2, 3], 0, 1, 1) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2025,
+    "out": 9631,
+    "reasoning": 9078
+   },
+   "out_bytes": 1232,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2623,
+    "out": 5753,
+    "reasoning": 5081
+   },
+   "out_bytes": 1615,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/121",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_triplet(a: list[int], n: int, sum: int, count: int) -> bool:\n    \"\"\"Return True if ``count`` elements of ``a[:n]`` add up to ``sum``.\n\n    Indices are distinct. ``n`` satisfies ``0 <= n <= len(a)``. A selection\n    of ``count == 0`` is valid only when ``sum == 0``.\n    \"\"\"\n    if count == 0:\n        return sum == 0\n    if count < 0 or n < count:\n        return False\n\n    def pick(i: int, left: int, need: int) -> bool:\n        if left == 0:\n            return need == 0\n        if n - i < left:\n            return False\n        if pick(i + 1, left - 1, need - a[i]):\n            return True\n        return pick(i + 1, left, need)\n\n    return pick(0, count, sum)\n\n\ndef test_check_triplet() -> None:\n    assert check_triplet([1, 4, 45, 6, 10, 8], 6, 22, 3) is True\n    assert check_triplet([1, 2, 3, 4, 5], 5, 9, 3) is True\n    assert check_triplet([1, 2, 3], 3, 10, 3) is False\n    assert check_triplet([1, 2, 3, 9], 3, 6, 3) is True\n    assert check_triplet([1, 2, 3, 9], 3, 12, 3) is False\n    assert check_triplet([2, 2, 2], 3, 6, 3) is True\n    assert check_triplet([2, 2], 2, 6, 3) is False\n    assert check_triplet([-5, 1, 4, 2], 4, 0, 3) is True\n    assert check_triplet([-2, -3, -4], 3, -9, 3) is True\n    assert check_triplet([1, 2, 3, 4], 4, 7, 2) is True\n    assert check_triplet([1, 2, 3, 4], 4, 10, 4) is True\n    assert check_triplet([1, 2, 3], 3, 2, 1) is True\n    assert check_triplet([1, 2, 3], 3, 0, 0) is True\n    assert check_triplet([1, 2, 3], 3, 1, 0) is False\n    assert check_triplet([1, 2, 3], 0, 0, 0) is True\n    assert check_triplet([1, 2, 3], 0, 1, 1) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ }
+}

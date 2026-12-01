@@ -1,0 +1,95 @@
+{
+ "final": "def string_sequence(n: int) -> str:\n    \"\"\"Return the integers from 0 through n as decimal strings separated by single spaces.\"\"\"\n    pre n >= 0\n    post out == \" \".join([str(i) for i in range(n)] + [str(n)])\n    ex string_sequence(0) == \"0\"\n    ex string_sequence(5) == \"0 1 2 3 4 5\"\n    parts = [str(i) for i in range(n)]\n    parts.append(str(n))\n    return \" \".join(parts)\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1859,
+    "out": 100,
+    "reasoning": 0
+   },
+   "out_bytes": 303
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2030,
+    "out": 124,
+    "reasoning": 0
+   },
+   "out_bytes": 386
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/15",
+ "tokens": {
+  "body": {
+   "in": 2030,
+   "out": 124,
+   "reasoning": 0,
+   "out_bytes": 386
+  },
+  "spec": {
+   "in": 1859,
+   "out": 100,
+   "reasoning": 0,
+   "out_bytes": 303
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def string_sequence(n: int) -> str:\n    \"\"\"Return the integers from 0 through n as decimal strings separated by single spaces.\"\"\"\n    pre n >= 0\n    post out == \" \".join([str(i) for i in range(n)] + [str(n)])\n    ex string_sequence(0) == \"0\"\n    ex string_sequence(5) == \"0 1 2 3 4 5\"\n    parts = [str(i) for i in range(n)]\n    parts.append(str(n))\n    return \" \".join(parts)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 743,
+   "out": 232,
+   "reasoning": 25,
+   "out_bytes": 677
+  },
+  "body": {
+   "in": 991,
+   "out": 222,
+   "reasoning": 0,
+   "out_bytes": 740
+  }
+ },
+ "final": "def check_greater(arr: list[int], number: int) -> str:\n    \"\"\"Return 'Yes' if number is strictly greater than every element, else 'No'.\n\n    An empty list yields 'Yes' because it has no counterexample.\n    \"\"\"\n    return \"Yes\" if all(number > element for element in arr) else \"No\"\n\n\ndef test_greater_than_every_element() -> None:\n    assert check_greater([4, 1, 3], 5) == \"Yes\"\n\n\ndef test_equal_to_maximum() -> None:\n    assert check_greater([2, 5, 5], 5) == \"No\"\n\n\ndef test_greater_than_only_some_elements() -> None:\n    assert check_greater([1, 7, 2], 4) == \"No\"\n\n\ndef test_negative_numbers() -> None:\n    assert check_greater([-8, -3], -2) == \"Yes\"\n\n\ndef test_empty_array() -> None:\n    assert check_greater([], 0) == \"Yes\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 743,
+    "out": 232,
+    "reasoning": 25
+   },
+   "out_bytes": 677,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 991,
+    "out": 222,
+    "reasoning": 0
+   },
+   "out_bytes": 740,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/433",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_greater(arr: list[int], number: int) -> str:\n    \"\"\"Return 'Yes' if number is strictly greater than every element, else 'No'.\n\n    An empty list yields 'Yes' because it has no counterexample.\n    \"\"\"\n    return \"Yes\" if all(number > element for element in arr) else \"No\"\n\n\ndef test_greater_than_every_element() -> None:\n    assert check_greater([4, 1, 3], 5) == \"Yes\"\n\n\ndef test_equal_to_maximum() -> None:\n    assert check_greater([2, 5, 5], 5) == \"No\"\n\n\ndef test_greater_than_only_some_elements() -> None:\n    assert check_greater([1, 7, 2], 4) == \"No\"\n\n\ndef test_negative_numbers() -> None:\n    assert check_greater([-8, -3], -2) == \"Yes\"\n\n\ndef test_empty_array() -> None:\n    assert check_greater([], 0) == \"Yes\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

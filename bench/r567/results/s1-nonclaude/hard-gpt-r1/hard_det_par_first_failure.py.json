@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2141,
+   "out": 1083,
+   "reasoning": 183,
+   "out_bytes": 3420
+  },
+  "body": {
+   "in": 1824,
+   "out": 504,
+   "reasoning": 0,
+   "out_bytes": 1929
+  }
+ },
+ "final": "import sys\nfrom threading import Event, Lock\n\nimport pytest\n\n\nclass Bad(Exception):\n    n: int\n\n    def __init__(self, n: int) -> None:\n        \"\"\"Store the offending value in self.n.\"\"\"\n        self.n = n\n\n\ndef check(x: int) -> int:\n    \"\"\"Return x if it is even; otherwise raise Bad(x).\"\"\"\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element in a thread pool and return results in input order.\n\n    If any checks raise Bad, raise the one from the lowest input index,\n    regardless of completion order.\n    \"\"\"\n    from concurrent.futures import ThreadPoolExecutor\n\n    with ThreadPoolExecutor() as pool:\n        futures = [pool.submit(check, x) for x in xs]\n        return [future.result() for future in futures]\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_preserves_order_and_duplicates() -> None:\n    assert all_even([8, -2, 8, 0]) == [8, -2, 8, 0]\n\n\ndef test_all_even_raises_bad_with_offending_value() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([0, -3, 4])\n    assert exc.value.n == -3\n\n\ndef test_all_even_uses_index_not_completion_order(\n    monkeypatch: pytest.MonkeyPatch,\n) -> None:\n    xs = [9, 3, 2, 2, 0]\n    seen: list[int] = []\n    lock = Lock()\n    later_failed = Event()\n    first_bad = Bad(9)\n\n    def controlled_check(x: int) -> int:\n        with lock:\n            seen.append(x)\n        if x == 9:\n            assert later_failed.wait(timeout=5), \"checks did not run in parallel\"\n            raise first_bad\n        if x == 3:\n            try:\n                raise Bad(x)\n            finally:\n                later_failed.set()\n        return x\n\n    monkeypatch.setattr(sys.modules[all_even.__module__], \"check\", controlled_check)\n    with pytest.raises(Bad) as exc:\n        all_even(xs)\n\n    assert exc.value is first_bad\n    assert sorted(seen) == sorted(xs)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 800,
+    "out": 643,
+    "reasoning": 183
+   },
+   "out_bytes": 1738,
+   "ok": false,
+   "report": "test_task.py:15: error: Unused \"type: ignore\" comment  [unused-ignore]\ntest_task.py:20: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 2 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1341,
+    "out": 440,
+    "reasoning": 0
+   },
+   "out_bytes": 1682,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1824,
+    "out": 504,
+    "reasoning": 0
+   },
+   "out_bytes": 1929,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_first_failure",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "import sys\nfrom threading import Event, Lock\n\nimport pytest\n\n\nclass Bad(Exception):\n    n: int\n\n    def __init__(self, n: int) -> None:\n        \"\"\"Store the offending value in self.n.\"\"\"\n        self.n = n\n\n\ndef check(x: int) -> int:\n    \"\"\"Return x if it is even; otherwise raise Bad(x).\"\"\"\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element in a thread pool and return results in input order.\n\n    If any checks raise Bad, raise the one from the lowest input index,\n    regardless of completion order.\n    \"\"\"\n    from concurrent.futures import ThreadPoolExecutor\n\n    with ThreadPoolExecutor() as pool:\n        futures = [pool.submit(check, x) for x in xs]\n        return [future.result() for future in futures]\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_preserves_order_and_duplicates() -> None:\n    assert all_even([8, -2, 8, 0]) == [8, -2, 8, 0]\n\n\ndef test_all_even_raises_bad_with_offending_value() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([0, -3, 4])\n    assert exc.value.n == -3\n\n\ndef test_all_even_uses_index_not_completion_order(\n    monkeypatch: pytest.MonkeyPatch,\n) -> None:\n    xs = [9, 3, 2, 2, 0]\n    seen: list[int] = []\n    lock = Lock()\n    later_failed = Event()\n    first_bad = Bad(9)\n\n    def controlled_check(x: int) -> int:\n        with lock:\n            seen.append(x)\n        if x == 9:\n            assert later_failed.wait(timeout=5), \"checks did not run in parallel\"\n            raise first_bad\n        if x == 3:\n            try:\n                raise Bad(x)\n            finally:\n                later_failed.set()\n        return x\n\n    monkeypatch.setattr(sys.modules[all_even.__module__], \"check\", controlled_check)\n    with pytest.raises(Bad) as exc:\n        all_even(xs)\n\n    assert exc.value is first_bad\n    assert sorted(seen) == sorted(xs)\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

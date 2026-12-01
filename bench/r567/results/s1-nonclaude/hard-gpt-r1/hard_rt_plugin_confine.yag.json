@@ -1,0 +1,95 @@
+{
+ "final": "def plugin(path: str) -> str uses fs:\n    \"\"\"Read path and \"notes/../secret.txt\" using the current fs.\n    Return the results in order, separated by \"|\", using \"\" for each failed read.\n    \"\"\"\n    post \"|\" in out\n    mine = fs.read(path) else \"\"\n    theirs = fs.read(\"notes/../secret.txt\") else \"\"\n    return mine + \"|\" + theirs\n\ndef run_plugin(path: str) -> str uses fs:\n    \"\"\"Return plugin(path) with fs confined to the notes directory.\n    Both reads are relative to that directory, so \"notes/../secret.txt\"\n    refers to secret.txt within the confinement, not in its parent.\n    \"\"\"\n    post \"|\" in out\n    with fs = fs.sub(\"notes\"):\n        return plugin(path)\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1998,
+    "out": 164,
+    "reasoning": 30
+   },
+   "out_bytes": 518
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2201,
+    "out": 173,
+    "reasoning": 0
+   },
+   "out_bytes": 677
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/rt_plugin_confine",
+ "tokens": {
+  "body": {
+   "in": 2201,
+   "out": 173,
+   "reasoning": 0,
+   "out_bytes": 677
+  },
+  "spec": {
+   "in": 1998,
+   "out": 164,
+   "reasoning": 30,
+   "out_bytes": 518
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def plugin(path: str) -> str uses fs:\n    \"\"\"Read path and \"notes/../secret.txt\" using the current fs.\n    Return the results in order, separated by \"|\", using \"\" for each failed read.\n    \"\"\"\n    post \"|\" in out\n    mine = fs.read(path) else \"\"\n    theirs = fs.read(\"notes/../secret.txt\") else \"\"\n    return mine + \"|\" + theirs\n\ndef run_plugin(path: str) -> str uses fs:\n    \"\"\"Return plugin(path) with fs confined to the notes directory.\n    Both reads are relative to that directory, so \"notes/../secret.txt\"\n    refers to secret.txt within the confinement, not in its parent.\n    \"\"\"\n    post \"|\" in out\n    with fs = fs.sub(\"notes\"):\n        return plugin(path)\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

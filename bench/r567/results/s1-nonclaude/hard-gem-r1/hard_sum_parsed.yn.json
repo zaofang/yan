@@ -1,0 +1,101 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 1689,
+   "out": 390,
+   "reasoning": 322,
+   "out_bytes": 169
+  },
+  "body": {
+   "in": 6203,
+   "out": 1479,
+   "reasoning": 905,
+   "out_bytes": 1433
+  }
+ },
+ "final": "type BadInput = { text: str }\n\nsum_parsed(xs: List[str]) -> int fail BadInput =\n  ex sum_parsed([]) == 0\n  ex sum_parsed([\"10\", \"-3\", \"5\"]) == 12\n  var total = 0\n  for s in xs\n    let v = s.parse_int() else fail BadInput(text: copy s)\n    total += v\n  total\n\ncheck_err(e: BadInput, want: str) -> int =\n  if e.text == want\n    return 1\n  0\n\ntest_sum_parsed() =\n  assert sum_parsed([\"1\", \"2\", \"3\"]) == 6\n  let r = sum_parsed([\"1\", \"nope\", \"bad\"]) else err -> check_err(err, \"nope\")\n  assert r == 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1689,
+    "out": 390,
+    "reasoning": 322
+   },
+   "out_bytes": 169,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1808,
+    "out": 164,
+    "reasoning": 0
+   },
+   "out_bytes": 417,
+   "ok": false,
+   "report": "E201 task.yn:14:56 test_sum_parsed: `err.text` expected `int`, found `str`\nE201 task.yn:15:17 test_sum_parsed: `= \"nope\"` cannot compare `int` with `str`",
+   "codes": [
+    "E201"
+   ]
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2067,
+    "out": 793,
+    "reasoning": 585
+   },
+   "out_bytes": 511,
+   "ok": false,
+   "report": "E100 task.yn:14:9 `end of line` unexpected token; expected an indented block",
+   "codes": [
+    "E100"
+   ]
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 2328,
+    "out": 522,
+    "reasoning": 320
+   },
+   "out_bytes": 505,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/sum_parsed",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "type BadInput = { text: str }\n\nsum_parsed(xs: List[str]) -> int fail BadInput =\n  ex sum_parsed([]) == 0\n  ex sum_parsed([\"10\", \"-3\", \"5\"]) == 12\n  var total = 0\n  for s in xs\n    let v = s.parse_int() else fail BadInput(text: copy s)\n    total += v\n  total\n\ntest_sum_parsed() =\n  assert sum_parsed([\"1\", \"2\", \"3\"]) == 6\n  let bad = sum_parsed([\"1\", \"nope\", \"3\"]) else err -> err.text\n  assert bad == \"nope\"\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yn:14:56 test_sum_parsed: `err.text` expected `int`, found `str`\nE201 ./task.yn:15:17 test_sum_parsed: `\"nope\"` cannot compare `int` with `str`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

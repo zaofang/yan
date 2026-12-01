@@ -1,0 +1,95 @@
+{
+ "final": "def move_first(test_list: list[int]) -> list[int]:\n    \"\"\"Shift the last element of test_list to the first position.\"\"\"\n    pre test_list.len() >= 1\n    post out.len() == test_list.len()\n    post out[0] == test_list[test_list.len() - 1]\n    ex move_first([1, 2, 3, 4]) == [4, 1, 2, 3]\n    ex move_first([7]) == [7]\n    n = test_list.len()\n    return [test_list[n - 1]] + test_list[:n - 1]\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3150,
+    "out": 1483,
+    "reasoning": 1355
+   },
+   "out_bytes": 333
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3351,
+    "out": 838,
+    "reasoning": 682
+   },
+   "out_bytes": 399
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/378",
+ "tokens": {
+  "body": {
+   "in": 3351,
+   "out": 838,
+   "reasoning": 682,
+   "out_bytes": 399
+  },
+  "spec": {
+   "in": 3150,
+   "out": 1483,
+   "reasoning": 1355,
+   "out_bytes": 333
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def move_first(test_list: list[int]) -> list[int]:\n    \"\"\"Shift the last element of test_list to the first position.\"\"\"\n    pre test_list.len() >= 1\n    post out.len() == test_list.len()\n    post out[0] == test_list[test_list.len() - 1]\n    ex move_first([1, 2, 3, 4]) == [4, 1, 2, 3]\n    ex move_first([7]) == [7]\n    n = test_list.len()\n    return [test_list[n - 1]] + test_list[:n - 1]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

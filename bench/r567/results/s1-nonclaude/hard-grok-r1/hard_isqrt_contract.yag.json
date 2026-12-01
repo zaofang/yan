@@ -1,0 +1,95 @@
+{
+ "final": "def isqrt(n: int) -> int:\n    \"\"\"Largest integer r such that r * r <= n.\"\"\"\n    pre n >= 0\n    post out * out <= n and (out + 1) * (out + 1) > n\n    ex isqrt(0) == 0\n    ex isqrt(8) == 2\n    ex isqrt(9) == 3\n    rest = n\n    res = 0\n    bit = 1 << 62\n    while bit > rest:\n        bit = bit >> 2\n    while bit != 0:\n        if rest >= res + bit:\n            rest = rest - (res + bit)\n            res = (res >> 1) + bit\n        else:\n            res = res >> 1\n        bit = bit >> 2\n    return res\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3161,
+    "out": 2072,
+    "reasoning": 1975
+   },
+   "out_bytes": 226
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3331,
+    "out": 12612,
+    "reasoning": 12424
+   },
+   "out_bytes": 508
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/isqrt_contract",
+ "tokens": {
+  "body": {
+   "in": 3331,
+   "out": 12612,
+   "reasoning": 12424,
+   "out_bytes": 508
+  },
+  "spec": {
+   "in": 3161,
+   "out": 2072,
+   "reasoning": 1975,
+   "out_bytes": 226
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "def isqrt(n: int) -> int:\n    \"\"\"Largest integer r such that r * r <= n.\"\"\"\n    pre n >= 0\n    post out * out <= n and (out + 1) * (out + 1) > n\n    ex isqrt(0) == 0\n    ex isqrt(8) == 2\n    ex isqrt(9) == 3\n    rest = n\n    res = 0\n    bit = 1 << 62\n    while bit > rest:\n        bit = bit >> 2\n    while bit != 0:\n        if rest >= res + bit:\n            rest = rest - (res + bit)\n            res = (res >> 1) + bit\n        else:\n            res = res >> 1\n        bit = bit >> 2\n    return res\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

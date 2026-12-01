@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1611,
+   "out": 153,
+   "reasoning": 20,
+   "out_bytes": 397
+  },
+  "body": {
+   "in": 1794,
+   "out": 179,
+   "reasoning": 15,
+   "out_bytes": 454
+  }
+ },
+ "final": "type Bad = { n: int }\n\ncheck(x: int) -> int fail Bad =\n  post out == x\n  post out % 2 == 0\n  ex check(4) == 4\n  if x % 2 == 1\n    fail Bad(n: x)\n  x\n\nall_even(xs: List[int]) -> List[int] fail Bad =\n  post out == xs\n  ex all_even([4, -2, 0]) == [4, -2, 0]\n  -- Check every element in parallel. If any check fails, propagate the\n  -- failure at the lowest input index, regardless of completion order.\n  let ys = par for x in xs\n    check(x)?\n  ys\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1611,
+    "out": 153,
+    "reasoning": 20
+   },
+   "out_bytes": 397,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1794,
+    "out": 179,
+    "reasoning": 15
+   },
+   "out_bytes": 454,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_first_failure",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "type Bad = { n: int }\n\ncheck(x: int) -> int fail Bad =\n  post out == x\n  post out % 2 == 0\n  ex check(4) == 4\n  if x % 2 == 1\n    fail Bad(n: x)\n  x\n\nall_even(xs: List[int]) -> List[int] fail Bad =\n  post out == xs\n  ex all_even([4, -2, 0]) == [4, -2, 0]\n  -- Check every element in parallel. If any check fails, propagate the\n  -- failure at the lowest input index, regardless of completion order.\n  let ys = par for x in xs\n    check(x)?\n  ys\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

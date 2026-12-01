@@ -1,0 +1,133 @@
+{
+ "final": "def min_flip_to_make_string_alternate(str: str) -> int:\n    \"\"\"Return the minimum number of single-bit flips needed to make adjacent bits differ.\"\"\"\n    pre all([bit == \"0\" or bit == \"1\" for bit in str.chars()])\n    post out >= 0 and out <= str.char_count() // 2\n    ex min_flip_to_make_string_alternate(\"\") == 0\n    ex min_flip_to_make_string_alternate(\"10101\") == 0\n    ex min_flip_to_make_string_alternate(\"0011\") == 2\n    expected = \"0\"\n    mismatches = 0\n    for bit in str.chars():\n        if bit != expected:\n            mismatches += 1\n        expected = \"1\" if expected == \"0\" else \"0\"\n    return min(mismatches, str.char_count() - mismatches)\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 W111 /tmp/tmp5mf7fywu/work/task.yag:1:5 `min_flip_to_make_string_alternate` `min_flip_to_make_string_alternate` is longer than 32 characters\n#2 N18 /tmp/tmp5mf7fywu/work/task.yag:3:13 `(bit in (\"0\", \"1\") for bit in str.chars())` generator argument normalized to a list comprehension\n#3 E201 /tmp/tmp5mf7fywu/work/task.yag:3:20 min_flip_to_make_string_alternate: `(bit in (\"0\", \"1\") for bit in str.chars())` `in` on a `tuple[str, str]`\n#4 E201 /tmp/tmp5mf7fywu/work/task.yag:5:8 min_flip_to_make_string_alternate: `assert (all([bit in (\"0\", \"1\") for bit in str.chars()]))` `in` on a `tuple[str, str]` | in `pre` for an `ex` line of `min_flip_to_make_string_alternate`\n#5 E201 /tmp/tmp5mf7fywu/work/task.yag:6:8 min_flip_to_make_string_alternate: `assert (all([bit in (\"0\", \"1\") for bit in str.chars()]))` `in` on a `tuple[str, str]` | in `pre` for an `ex` line of `min_flip_to_make_string_alternate`\n#6 E201 /tmp/tmp5mf7fywu/work/task.yag:7:8 min_flip_to_make_string_alternate: `assert (all([bit in (\"0\", \"1\") for bit in str.chars()]))` `in` on a `tuple[str, str]` | in `pre` for an `ex` line of `min_flip_to_make_string_alternate`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "W111",
+      "N18",
+      "E201",
+      "E201",
+      "E201",
+      "E201"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1842,
+    "out": 126,
+    "reasoning": 0
+   },
+   "out_bytes": 431
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "W111"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2389,
+    "out": 130,
+    "reasoning": 0
+   },
+   "out_bytes": 440
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2590,
+    "out": 193,
+    "reasoning": 0
+   },
+   "out_bytes": 663
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/364",
+ "tokens": {
+  "body": {
+   "in": 2590,
+   "out": 193,
+   "reasoning": 0,
+   "out_bytes": 663
+  },
+  "spec": {
+   "in": 4231,
+   "out": 256,
+   "reasoning": 0,
+   "out_bytes": 871
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E201",
+    "N18",
+    "W111"
+   ],
+   "report": "#1 W111 /tmp/tmp5mf7fywu/work/task.yag:1:5 `min_flip_to_make_string_alternate` `min_flip_to_make_string_alternate` is longer than 32 characters\n#2 N18 /tmp/tmp5mf7fywu/work/task.yag:3:13 `(bit in (\"0\", \"1\") for bit in str.chars())` generator argument normalized to a list comprehension\n#3 E201 /tmp/tmp5mf7fywu/work/task.yag:3:20 min_flip_to_make_string_alternate: `(bit in (\"0\", \"1\") for bit in str."
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def min_flip_to_make_string_alternate(str: str) -> int:\n    \"\"\"Return the minimum number of single-bit flips needed to make adjacent bits differ.\"\"\"\n    pre all([bit == \"0\" or bit == \"1\" for bit in str.chars()])\n    post out >= 0 and out <= str.char_count() // 2\n    ex min_flip_to_make_string_alternate(\"\") == 0\n    ex min_flip_to_make_string_alternate(\"10101\") == 0\n    ex min_flip_to_make_string_alternate(\"0011\") == 2\n    expected = \"0\"\n    mismatches = 0\n    for bit in str.chars():\n        if bit != expected:\n            mismatches += 1\n        expected = \"1\" if expected == \"0\" else \"0\"\n    return min(mismatches, str.char_count() - mismatches)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

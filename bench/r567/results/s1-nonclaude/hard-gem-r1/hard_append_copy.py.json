@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 882,
+   "out": 785,
+   "reasoning": 639,
+   "out_bytes": 419
+  },
+  "body": {
+   "in": 1071,
+   "out": 153,
+   "reasoning": 0,
+   "out_bytes": 434
+  }
+ },
+ "final": "def add_name(dst: list[str], s: str) -> None:\n    \"\"\"Append s to dst in place.\"\"\"\n    dst.append(str(s))\n\n\ndef test_add_name_empty() -> None:\n    names: list[str] = []\n    ref = names\n    add_name(names, \"alice\")\n    assert names == [\"alice\"]\n    assert names is ref\n\n\ndef test_add_name_multiple() -> None:\n    names = [\"alice\"]\n    add_name(names, \"bob\")\n    add_name(names, \"\")\n    assert names == [\"alice\", \"bob\", \"\"]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 882,
+    "out": 785,
+    "reasoning": 639
+   },
+   "out_bytes": 419,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1071,
+    "out": 153,
+    "reasoning": 0
+   },
+   "out_bytes": 434,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/append_copy",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def add_name(dst: list[str], s: str) -> None:\n    \"\"\"Append s to dst in place.\"\"\"\n    dst.append(str(s))\n\n\ndef test_add_name_empty() -> None:\n    names: list[str] = []\n    ref = names\n    add_name(names, \"alice\")\n    assert names == [\"alice\"]\n    assert names is ref\n\n\ndef test_add_name_multiple() -> None:\n    names = [\"alice\"]\n    add_name(names, \"bob\")\n    add_name(names, \"\")\n    assert names == [\"alice\", \"bob\", \"\"]\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

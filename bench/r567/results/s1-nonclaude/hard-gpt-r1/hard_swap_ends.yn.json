@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1564,
+   "out": 350,
+   "reasoning": 208,
+   "out_bytes": 381
+  },
+  "body": {
+   "in": 1756,
+   "out": 197,
+   "reasoning": 0,
+   "out_bytes": 528
+  }
+ },
+ "final": "swap_ends(var xs: List[int]) =\n  ex swap_ends_result([1, 2, 3, 4]) == [4, 2, 3, 1]\n  ex swap_ends_result([]) == []\n  ex swap_ends_result([7]) == [7]\n  if xs.len() > 1\n    let last = xs.len() - 1\n    let first_value = xs[0]\n    xs[0] = xs[last]\n    xs[last] = first_value\n\n-- Example helper: copy xs, call swap_ends on the mutable copy, and yield it.\nswap_ends_result(xs: List[int]) -> List[int] =\n  post out.len() == xs.len()\n  ex swap_ends_result([5, 9]) == [9, 5]\n  var result = copy xs\n  swap_ends(&result)\n  result\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1564,
+    "out": 350,
+    "reasoning": 208
+   },
+   "out_bytes": 381,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1756,
+    "out": 197,
+    "reasoning": 0
+   },
+   "out_bytes": 528,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/swap_ends",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "swap_ends(var xs: List[int]) =\n  ex swap_ends_result([1, 2, 3, 4]) == [4, 2, 3, 1]\n  ex swap_ends_result([]) == []\n  ex swap_ends_result([7]) == [7]\n  if xs.len() > 1\n    let last = xs.len() - 1\n    let first_value = xs[0]\n    xs[0] = xs[last]\n    xs[last] = first_value\n\n-- Example helper: copy xs, call swap_ends on the mutable copy, and yield it.\nswap_ends_result(xs: List[int]) -> List[int] =\n  post out.len() == xs.len()\n  ex swap_ends_result([5, 9]) == [9, 5]\n  var result = copy xs\n  swap_ends(&result)\n  result\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,97 @@
+{
+ "final": "def all_bits_set_in_the_given_range(n: int, l: int, r: int) -> bool:\n    \"\"\"Return True iff every bit from l through r is unset, counting the least significant bit as position 1.\"\"\"\n    pre 1 <= l and l <= r and r <= 64\n    post out == all([((n >> (p - 1)) & 1) == 0 for p in range(l, r + 1)])\n    ex all_bits_set_in_the_given_range(9, 2, 3) == True\n    ex all_bits_set_in_the_given_range(9, 2, 4) == False\n    for p in range(l, r + 1):\n        if ((n >> (p - 1)) & 1) != 0:\n            return False\n    return True\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1847,
+    "out": 218,
+    "reasoning": 68
+   },
+   "out_bytes": 423
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2066,
+    "out": 185,
+    "reasoning": 0
+   },
+   "out_bytes": 524
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/228",
+ "tokens": {
+  "body": {
+   "in": 2066,
+   "out": 185,
+   "reasoning": 0,
+   "out_bytes": 524
+  },
+  "spec": {
+   "in": 1847,
+   "out": 218,
+   "reasoning": 68,
+   "out_bytes": 423
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def all_bits_set_in_the_given_range(n: int, l: int, r: int) -> bool:\n    \"\"\"Return True iff every bit from l through r is unset, counting the least significant bit as position 1.\"\"\"\n    pre 1 <= l and l <= r and r <= 64\n    post out == all(((n >> (p - 1)) & 1) == 0 for p in range(l, r + 1))\n    ex all_bits_set_in_the_given_range(9, 2, 3) == True\n    ex all_bits_set_in_the_given_range(9, 2, 4) == False\n    for p in range(l, r + 1):\n        if ((n >> (p - 1)) & 1) != 0:\n            return False\n    return True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

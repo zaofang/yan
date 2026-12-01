@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 862,
+   "out": 451,
+   "reasoning": 315,
+   "out_bytes": 349
+  },
+  "body": {
+   "in": 1041,
+   "out": 802,
+   "reasoning": 616,
+   "out_bytes": 480
+  }
+ },
+ "final": "def count_digit(n: int) -> int:\n    \"\"\"Count the number of base-10 digits in an integer n.\"\"\"\n    val = abs(n)\n    if val == 0:\n        return 1\n    count = 0\n    while val > 0:\n        val //= 10\n        count += 1\n    return count\n\n\ndef test_count_digit() -> None:\n    assert count_digit(0) == 1\n    assert count_digit(7) == 1\n    assert count_digit(42) == 2\n    assert count_digit(12345) == 5\n    assert count_digit(-987) == 3\n    assert count_digit(10**20) == 21\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 862,
+    "out": 451,
+    "reasoning": 315
+   },
+   "out_bytes": 349,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1041,
+    "out": 802,
+    "reasoning": 616
+   },
+   "out_bytes": 480,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/365",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_digit(n: int) -> int:\n    \"\"\"Count the number of base-10 digits in an integer n.\"\"\"\n    val = abs(n)\n    if val == 0:\n        return 1\n    count = 0\n    while val > 0:\n        val //= 10\n        count += 1\n    return count\n\n\ndef test_count_digit() -> None:\n    assert count_digit(0) == 1\n    assert count_digit(7) == 1\n    assert count_digit(42) == 2\n    assert count_digit(12345) == 5\n    assert count_digit(-987) == 3\n    assert count_digit(10**20) == 21\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

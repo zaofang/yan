@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 860,
+   "out": 571,
+   "reasoning": 480,
+   "out_bytes": 335
+  },
+  "body": {
+   "in": 994,
+   "out": 98,
+   "reasoning": 0,
+   "out_bytes": 362
+  }
+ },
+ "final": "def convert(string: str) -> list[str]:\n    \"\"\"Convert a space-separated string of words into a list of strings.\"\"\"\n    return list(string.split(\" \"))\n\n\ndef test_convert() -> None:\n    assert convert(\"python program\") == [\"python\", \"program\"]\n    assert convert(\"Data Analysis\") == [\"Data\", \"Analysis\"]\n    assert convert(\"language\") == [\"language\"]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 860,
+    "out": 571,
+    "reasoning": 480
+   },
+   "out_bytes": 335,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 994,
+    "out": 98,
+    "reasoning": 0
+   },
+   "out_bytes": 362,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/708",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def convert(string: str) -> list[str]:\n    \"\"\"Convert a space-separated string of words into a list of strings.\"\"\"\n    return list(string.split(\" \"))\n\n\ndef test_convert() -> None:\n    assert convert(\"python program\") == [\"python\", \"program\"]\n    assert convert(\"Data Analysis\") == [\"Data\", \"Analysis\"]\n    assert convert(\"language\") == [\"language\"]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

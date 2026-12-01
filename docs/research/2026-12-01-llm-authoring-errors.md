@@ -116,36 +116,38 @@ draft; the data gives no case for weakening them.
 ## Non-Claude follow-up
 
 Run 2026-12-01, yan at 66eebd06, harness from main 1228406. Results: `bench/r567/results/s1-nonclaude/`
-(`analysis.md` is `s1_analyze.py`'s output), cost ledger `ledger.jsonl`, pairing `bench/r567/paired.py`,
-recurrence counts `bench/r567/s1_recur.py`. Issue for new classes: #2441.
+(`analysis.md` is `s1_analyze.py`'s output over all seven models), cost ledger `ledger.jsonl`, pairing
+`bench/r567/paired.py`, recurrence counts `bench/r567/s1_recur.py`. Issue for new classes: #2441.
 
 ### Models and limits
 
-OpenRouter listed the flagship of each family (`/api/v1/models`, 2026-12-01). The session's OpenRouter
-key had $0.03 left of its $100 limit, so every OpenRouter call to a priced model returned HTTP 402.
-Only Fireworks was usable, and it serves the open-weight families alone. Four of the seven families
-were run; three were not:
+Flagship of each family from OpenRouter's `/api/v1/models` (2026-12-01). The first attempt had no
+usable OpenRouter credit (HTTP 402), so the open-weight families ran first through Fireworks; the
+three closed families ran after the key's limit was raised. Prices are OpenRouter list, $/M in / out.
 
-| family | id run (Fireworks) | OpenRouter list price, $/M in / out | note |
+| family | id run | price | route |
 |---|---|---|---|
-| Moonshot Kimi | `accounts/fireworks/models/kimi-k3p1-pro` | 0.253 / 8.8 | K3.1 Pro, flagship |
-| Z.ai GLM | `accounts/fireworks/models/glm-5p3` | 0.0699 / 1.4 | GLM-5.3, flagship; thinking-only |
-| Qwen | `accounts/fireworks/models/qwen4-max` | 1.425 / 4.275 | Qwen4 Max, flagship |
-| DeepSeek | `accounts/fireworks/models/deepseek-v4p1-flash-1017` | 0.02 / 0.2 | the only current DeepSeek on Fireworks; a Flash model, not the Pro flagship (`deepseek/deepseek-v4-pro-0813`, 0.111 / 4.3) |
-| OpenAI GPT | `openai/gpt-6.2-astra` (8 / 40) | | not run: HTTP 402 |
-| Google Gemini | `google/gemini-4-carbon` (4 / 20); `gemini-4-neon` is newer, mid-priced (3 / 15) | | not run: HTTP 402 |
-| xAI Grok | `x-ai/grok-4.7` (2 / 6) | | not run: HTTP 402 |
+| OpenAI GPT | `openai/gpt-6.2-astra` | 8 / 40 | OpenRouter |
+| Google Gemini | `google/gemini-4-carbon` (`gemini-4-neon` is newer but mid-priced, 3 / 15) | 4 / 20 | OpenRouter |
+| xAI Grok | `x-ai/grok-4.7` | 2 / 6 | OpenRouter |
+| Moonshot Kimi | `accounts/fireworks/models/kimi-k3p1-pro` (OpenRouter `moonshotai/kimi-k3.1-pro`) | 0.253 / 8.8 | Fireworks |
+| Z.ai GLM | `accounts/fireworks/models/glm-5p3` (`z-ai/glm-5.3`) | 0.0699 / 1.4 | Fireworks |
+| Qwen | `accounts/fireworks/models/qwen4-max` (`qwen/qwen4-max`) | 1.425 / 4.275 | Fireworks |
+| DeepSeek | `accounts/fireworks/models/deepseek-v4p1-flash-1017` | 0.02 / 0.2 | Fireworks |
 
-- Fireworks reports no cost, so the ledger prices tokens at the OpenRouter list prices above: an
-  estimate, $9.42 in all (Qwen $3.24, GLM $4.53, Kimi $1.61, DeepSeek $0.04), against the $60 cap.
-- Temperature 0.3 (`R567_TEMPERATURE`); the Claude runs used the CLI default. Fireworks runs send
-  `reasoning_effort: none` (harness default), so Kimi, Qwen and DeepSeek ran without thinking. GLM-5.3
-  rejects that setting, so it ran with thinking on (`R567_FW_THINK=1`, added to `model.py`). The
-  Claude runs thought as the CLI defaults. Reasoning mode is therefore a second difference from the
-  Claude baseline, and it is not controlled.
-- GLM spent its 16,000-token cap on thinking in 40 calls; those replies are empty and count as
-  failures (the S4 runs show the same, see the other study).
-- One run per task and arm; hard suite once (36 tasks, `--tag hard-M-r1`), not twice as for Claude.
+- DeepSeek on Fireworks is a Flash model, not the Pro flagship (`deepseek/deepseek-v4-pro-0813`, 0.111 /
+  4.3), which was not run.
+- Cost: $42.35 of the $60 cap. OpenRouter models report their cost: GPT $7.43, Gemini $13.59, Grok
+  $11.91. Fireworks reports none, so Kimi $1.61, GLM $4.53, Qwen $3.24, DeepSeek $0.04 are estimates
+  from the OpenRouter list prices.
+- Temperature 0.3 (`R567_TEMPERATURE`); the Claude runs used the CLI default. OpenRouter models ran with
+  each provider's default reasoning (all three reason). Fireworks runs send `reasoning_effort: none`
+  (harness default): Kimi, Qwen and DeepSeek ran without thinking. GLM-5.3 rejects that setting, so it
+  ran with thinking on (`R567_FW_THINK=1`, new in `model.py`) and spent its 16,000-token cap on thinking
+  in 40 calls; those replies are empty and count as failures. Reasoning is therefore uncontrolled
+  across models, as is the Claude runs' CLI default.
+- One run per task and arm; hard suite once (36 tasks, `--tag hard-M-r1`), not twice as for Claude. Two
+  calls failed on a malformed OpenRouter response (JSONDecodeError) and were rerun.
 
 ### Results
 
@@ -153,67 +155,70 @@ Gen suite (60 HumanEval and MBPP tasks, seed 7, 5 shots), pass@1 and after repai
 
 | model | py pass@1 | yag pass@1 | gap | py repaired | yag repaired | yag fail / py pass | py fail / yag pass | p (sign) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
+| GPT-6.2 Astra | 88% | 67% | -21 | 88% | 83% | 14 | 1 | 0.001 |
+| Gemini 4 Carbon | 97% | 92% | -5 | 97% | 93% | 3 | 0 | 0.25 |
+| Grok 4.7 | 87% | 77% | -10 | 87% | 77% | 6 | 0 | 0.031 |
 | Kimi K3.1 Pro | 80% | 68% | -12 | 80% | 77% | 8 | 1 | 0.039 |
 | GLM-5.3 | 82% | 72% | -10 | 83% | 88% | 10 | 4 | 0.18 |
 | Qwen4 Max | 72% | 60% | -12 | 72% | 77% | 11 | 4 | 0.12 |
 | DeepSeek V4.1 Flash | 73% | 48% | -25 | 72% | 68% | 15 | 0 | 0.0001 |
-| pooled, four models | 77% | 62% | -15 | 77% | 78% | 44 | 9 | 1.2e-6 |
+| pooled, closed three | 91% | 79% | -12 | 91% | 84% | 23 | 1 | 3.0e-6 |
+| pooled, open four | 77% | 62% | -15 | 77% | 78% | 44 | 9 | 1.2e-6 |
+| pooled, seven | 83% | 69% | -14 | 83% | 80% | 67 | 10 | 1.7e-11 |
 | Claude, four models | 91% | 90% | -1.6 | 91% | 90% | 8 | 4 | 0.39 |
 
-- First draft: yag is behind Python in every model, and the pooled paired test is decisive (44 vs 9).
-  The Claude result, no separable gap, does not carry over to these four models.
-- After repair the gap closes (pooled 78% yag vs 77% py; paired 11 vs 11 discordant, p = 1). The yan
-  checker's repair loop is what recovers it. This is consistent with the Claude result: the cost sits
-  in first-draft errors that diagnostics fix.
-- First drafts compile 93% to 98% in yag, as for Claude; the loss is wrong answers after compiling
-  (90 first drafts compiled but failed hidden tests, against 14 or fewer in any other bucket) and
+- First draft: yag is behind Python in all seven non-Claude models (never ahead), and pooled the gap is
+  decisive. The Claude result, no separable gap, does not carry over to any other family tried. It is
+  not a closed-vs-open effect: GPT and Grok show it too, and Gemini, the closest to Claude, still
+  trails by 5 points with 3 discordant tasks against 0.
+- After repair: the open four close the gap (pooled 78% yag vs 77% py; 11 vs 11 discordant). The closed
+  three do not: yag 84% vs py 91%, 1 vs 9 discordant (p = 0.02); all seven pooled, 12 vs 20 (p = 0.22).
+  GPT's yag arm went from 67% to 83% with repair, Grok's did not move (77% to 77%).
+- First drafts compile 93% to 100% in yag (GPT 88%); the loss is wrong answers after compiling and
   type errors, not syntax the models cannot write.
-- Hard suite, pass@1 / after repair, four-model mean: py 90 / 96, yag 77 / 90, yn 79 / 89. Claude
-  was 94 / 96, 96 / 100, 97 / 100. On yan-specific tasks the open-weight models do worse in yan than
-  in Python at first draft, which Claude did not (DeepSeek: py 100, yag 78, yn 61; Kimi, with yn 92
-  against py 83, is the exception). Per model and arm is in `analysis.md`.
+- Hard suite, pass@1 / after repair, mean of the seven: py 92 / 96, yag 84 / 93, yn 84 / 93. Claude was
+  94 / 96, 96 / 100, 97 / 100. Gemini is the only model better in yag (100 / 100) than in py (89 / 97).
+  GPT 97 / 94 / 92, Grok 94 / 86 / 83, DeepSeek 100 / 78 / 61 (py / yag / yn). Per model and arm is in
+  `analysis.md`.
 
-Diagnostics in failed rounds, yan arms (257 in all, against Claude's 71): types 30% (E201, 72), syntax
-18% (E100, 35), agent rules 14%, names and std API 14%, ownership 10%, contracts, failure handling and
-effects 3% to 4% each. Types, not agent rules, are the top construct here; for Claude agent rules were
-first because P006 and W806 dominated a small total.
+Diagnostics in failed rounds, yan arms (329 in all, against Claude's 71): types 30% (E201), syntax 17%
+(E100), agent rules 16%, names and std API 14%, ownership 10%, contracts, failure handling and effects
+3% to 4% each. Types, not agent rules, are the top construct; for Claude agent rules were first
+because P006 and W806 dominated a small total.
 
 ### Recurrence of the Claude ranking
 
-Task runs (of 528 yan task runs; regex over repair reports, `s1_recur.py`):
+Task runs (of 924 yan task runs; regex over repair reports, `s1_recur.py`):
 
-| class | issue | Kimi | GLM | Qwen | DeepSeek | all | Claude (of 816) |
-|---|---|---:|---:|---:|---:|---:|---:|
-| W806 on guards | #2421 | 4 | 2 | 2 | 3 | 11 | 8 |
-| tuple and set built-ins | #2423 | 1 | 4 | 2 | 4 | 11 | 5 |
-| bigint with int | #2425 | 2 | 1 | 7 | 3 | 13 | 2 |
-| `match` in contracts | #2426 | 2 | 0 | 1 | 0 | 3 | 4 |
-| empty literals | #2424 | 0 | 0 | 1 | 1 | 2 | 4 |
-| `ex` failures | #2427 | 0 | 0 | 1 | 0 | 1 | about 5 rounds |
-| `%` beside `//` | #2281 | 0 | 0 | 0 | 0 | 0 | 2 |
+| class | issue | GPT | Gem | Grok | Kimi | GLM | Qwen | DeepSeek | all | Claude (of 816) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| W806 on guards | #2421 | 0 | 2 | 1 | 4 | 2 | 2 | 3 | 14 | 8 |
+| tuple and set built-ins | #2423 | 4 | 0 | 1 | 1 | 4 | 2 | 4 | 16 | 5 |
+| bigint with int | #2425 | 5 | 0 | 0 | 2 | 1 | 7 | 3 | 18 | 2 |
+| `match` in contracts | #2426 | 1 | 0 | 0 | 2 | 0 | 1 | 0 | 4 | 4 |
+| empty literals | #2424 | 1 | 0 | 0 | 0 | 0 | 1 | 1 | 3 | 4 |
+| `ex` failures | #2427 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 | about 5 rounds |
+| `%` beside `//` | #2281 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 2 |
 
 The regexes are coarse (the bigint and tuple/set rows count any report that mentions them). Read:
 
-- W806, tuple/set built-ins and bigint recur and are all four models' problem, so the top of the
-  ranking holds: #2421, #2423, #2425. Bigint rose from 2 runs to 13 and is the largest of the three
-  here; it moves up (the E201 `z %` "`int` does not take a `bigint`" in hash-mixing tasks).
-- `match` in contracts (#2426), empty literals (#2424), `ex` failures (#2427) and E101 (#2281) are rare
-  here (0 to 3 runs); they stay low.
-- New classes, filed as one issue, #2441: E403 on Python mutation habits (12 runs, all four models),
-  E413 on `x = xs[i]` (7 runs, three models), `implies` written in a yag contract (4 runs, three
-  models). E602 (recursion without `decreases`, 4 runs) and `old(p)` on a non-`var` parameter (3 runs)
-  follow the spec and are not filed. Set literals, `>>=` and tuple-assignment targets are E017 and
-  fall under #2423.
-- Ranking holds for the Python-parity gaps; the share of ownership diagnostics is larger than
-  Claude's (10% against 7%, with E403 and E413 the bulk), so "ownership costs nothing" is a Claude
-  result and the primer may need a worked example for these models.
+- W806, tuple/set built-ins and bigint recur across families, so the top of the ranking holds: #2421,
+  #2423, #2425. Bigint rose from 2 runs to 18 and is the largest; it moves up.
+- `match` in contracts (#2426), empty literals (#2424), `ex` failures (#2427) and E101 (#2281) stay
+  rare (1 to 4 runs).
+- New classes, filed as one issue, #2441: E403 on Python mutation habits (12 runs, four open models),
+  E413 on `x = xs[i]` (11 runs, four models, GPT included), `implies` written in a yag contract (4
+  runs, three models). E602 (recursion without `decreases`, 5 runs) and `old(p)` on a non-`var`
+  parameter follow the spec and are not filed. Set literals, `>>=` and tuple-assignment targets are
+  E017 and fall under #2423.
+- Ownership diagnostics are 10% of the total against Claude's 7%, so "ownership costs nothing" is a
+  Claude result; the primer may need a worked example for E403 and E413.
 
 ### What this changes
 
 1. The recommendation to fix #2421, #2423, #2425, #2424 first stands; do #2425 ahead of #2424.
-2. "No significant yag/py gap on generic tasks" holds for Claude only. For the four open-weight models
-   yag is 15 points under Python at first draft (p < 1e-5) and level after repair. A yan feature that
-   cuts first-draft failures is worth more than the Claude data alone suggested. Claim limited to
-   these four models, one run each, thinking off for three of them.
-3. GPT, Gemini and Grok are untested; rerun with `openrouter:` ids from the table once the key has
-   credit.
+2. "No significant yag/py gap on generic tasks" holds for Claude only. For every other model tried, yag
+   is 5 to 25 points under Python at first draft (seven models pooled, p < 1e-10), and repair closes
+   it for the open models but not for GPT, Gemini or Grok. A feature that cuts first-draft failures is
+   worth more than the Claude data suggested. Limits: one run per task, 60 tasks, reasoning mode
+   uncontrolled, DeepSeek Flash rather than Pro.

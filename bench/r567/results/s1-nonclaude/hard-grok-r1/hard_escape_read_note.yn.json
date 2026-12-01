@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2918,
+   "out": 3046,
+   "reasoning": 2978,
+   "out_bytes": 194
+  },
+  "body": {
+   "in": 3039,
+   "out": 600,
+   "reasoning": 514,
+   "out_bytes": 241
+  }
+ },
+ "final": "read_note(name: str) -> str uses fs =\n  pre name.char_count() >= 0\n  post out.char_count() >= 0\n  ex read_note(\"missing.txt\") == \"\"\n  ex read_note(\"../outside.txt\") == \"\"\n  with fs = fs.sub(\"notes\")\n    return fs.read(name) else \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2918,
+    "out": 3046,
+    "reasoning": 2978
+   },
+   "out_bytes": 194,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 3039,
+    "out": 600,
+    "reasoning": 514
+   },
+   "out_bytes": 241,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_read_note",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "read_note(name: str) -> str uses fs =\n  pre name.char_count() >= 0\n  post out.char_count() >= 0\n  ex read_note(\"missing.txt\") == \"\"\n  ex read_note(\"../outside.txt\") == \"\"\n  with fs = fs.sub(\"notes\")\n    return fs.read(name) else \"\"\n",
+ "primer": "primer-yn.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

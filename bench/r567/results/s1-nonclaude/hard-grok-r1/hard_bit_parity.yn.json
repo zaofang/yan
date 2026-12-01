@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2812,
+   "out": 1981,
+   "reasoning": 1908,
+   "out_bytes": 182
+  },
+  "body": {
+   "in": 2938,
+   "out": 878,
+   "reasoning": 791,
+   "out_bytes": 200
+  }
+ },
+ "final": "parity(x: u8) -> bool =\n  post out == ((bits.count_ones(x) % 2) == 1)\n  ex parity(0 as u8) == False\n  ex parity(1 as u8) == True\n  ex parity(3 as u8) == False\n  (bits.count_ones(x) % 2) == 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2812,
+    "out": 1981,
+    "reasoning": 1908
+   },
+   "out_bytes": 182,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2938,
+    "out": 878,
+    "reasoning": 791
+   },
+   "out_bytes": 200,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/bit_parity",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "parity(x: u8) -> bool =\n  post out == ((bits.count_ones(x) % 2) == 1)\n  ex parity(0 as u8) == False\n  ex parity(1 as u8) == True\n  ex parity(3 as u8) == False\n  (bits.count_ones(x) % 2) == 1\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 870,
+   "out": 620,
+   "reasoning": 346,
+   "out_bytes": 701
+  },
+  "body": {
+   "in": 1187,
+   "out": 406,
+   "reasoning": 73,
+   "out_bytes": 861
+  }
+ },
+ "final": "def right_insertion(a: list[int], x: int) -> int:\n    \"\"\"Locate the rightmost insertion point for x in sorted list a.\"\"\"\n    lo, hi = 0, len(a)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if x < a[mid]:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo\n\n\ndef test_right_insertion_basic() -> None:\n    assert right_insertion([1, 2, 4, 5], 6) == 4\n    assert right_insertion([1, 2, 4, 5], 3) == 2\n    assert right_insertion([1, 2, 4, 5], 0) == 0\n\n\ndef test_right_insertion_duplicates() -> None:\n    assert right_insertion([1, 2, 2, 2, 4], 2) == 4\n    assert right_insertion([2, 2, 2], 2) == 3\n\n\ndef test_right_insertion_edge_cases() -> None:\n    assert right_insertion([], 10) == 0\n    assert right_insertion([5], 5) == 1\n    assert right_insertion([5], 3) == 0\n    assert right_insertion([-5, -2, 0, 3], -2) == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 870,
+    "out": 620,
+    "reasoning": 346
+   },
+   "out_bytes": 701,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1187,
+    "out": 406,
+    "reasoning": 73
+   },
+   "out_bytes": 861,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/786",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def right_insertion(a: list[int], x: int) -> int:\n    \"\"\"Locate the rightmost insertion point for x in sorted list a.\"\"\"\n    lo, hi = 0, len(a)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if x < a[mid]:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo\n\n\ndef test_right_insertion_basic() -> None:\n    assert right_insertion([1, 2, 4, 5], 6) == 4\n    assert right_insertion([1, 2, 4, 5], 3) == 2\n    assert right_insertion([1, 2, 4, 5], 0) == 0\n\n\ndef test_right_insertion_duplicates() -> None:\n    assert right_insertion([1, 2, 2, 2, 4], 2) == 4\n    assert right_insertion([2, 2, 2], 2) == 3\n\n\ndef test_right_insertion_edge_cases() -> None:\n    assert right_insertion([], 10) == 0\n    assert right_insertion([5], 5) == 1\n    assert right_insertion([5], 3) == 0\n    assert right_insertion([-5, -2, 0, 3], -2) == 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

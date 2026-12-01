@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1798,
+   "out": 552,
+   "reasoning": 33,
+   "out_bytes": 1324
+  },
+  "body": {
+   "in": 1357,
+   "out": 273,
+   "reasoning": 0,
+   "out_bytes": 682
+  }
+ },
+ "final": "def ap_sum(a: int, n: int, d: int) -> int:\n    \"\"\"Sum the first n terms starting at a with common difference d, for n >= 0.\"\"\"\n    return n * (2 * a + (n - 1) * d) // 2\n\n\ndef test_ap_sum_increasing() -> None:\n    assert ap_sum(2, 5, 3) == 40  # 2 + 5 + 8 + 11 + 14\n\n\ndef test_ap_sum_decreasing() -> None:\n    assert ap_sum(4, 5, -3) == -10  # 4 + 1 - 2 - 5 - 8\n\n\ndef test_ap_sum_constant() -> None:\n    assert ap_sum(-3, 4, 0) == -12\n\n\ndef test_ap_sum_single_term() -> None:\n    assert ap_sum(7, 1, -5) == 7\n\n\ndef test_ap_sum_empty() -> None:\n    assert ap_sum(7, 0, 3) == 0\n\n\ndef test_ap_sum_large_integers() -> None:\n    assert ap_sum(10**20, 2, 1) == 2 * 10**20 + 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 737,
+    "out": 284,
+    "reasoning": 20
+   },
+   "out_bytes": 676,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1061,
+    "out": 268,
+    "reasoning": 13
+   },
+   "out_bytes": 648,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1357,
+    "out": 273,
+    "reasoning": 0
+   },
+   "out_bytes": 682,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/335",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ap_sum(a: int, n: int, d: int) -> int:\n    \"\"\"Sum the first n terms starting at a with common difference d, for n >= 0.\"\"\"\n    return n * (2 * a + (n - 1) * d) // 2\n\n\ndef test_ap_sum_increasing() -> None:\n    assert ap_sum(2, 5, 3) == 40  # 2 + 5 + 8 + 11 + 14\n\n\ndef test_ap_sum_decreasing() -> None:\n    assert ap_sum(4, 5, -3) == -10  # 4 + 1 - 2 - 5 - 8\n\n\ndef test_ap_sum_constant() -> None:\n    assert ap_sum(-3, 4, 0) == -12\n\n\ndef test_ap_sum_single_term() -> None:\n    assert ap_sum(7, 1, -5) == 7\n\n\ndef test_ap_sum_empty() -> None:\n    assert ap_sum(7, 0, 3) == 0\n\n\ndef test_ap_sum_large_integers() -> None:\n    assert ap_sum(10**20, 2, 1) == 2 * 10**20 + 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

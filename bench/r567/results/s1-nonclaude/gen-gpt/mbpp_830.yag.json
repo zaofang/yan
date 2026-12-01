@@ -1,0 +1,95 @@
+{
+ "final": "def round_up(a: float, digits: int) -> float:\n    \"\"\"Round toward positive infinity to the smallest multiple of 10**(-digits) at least as large as a. Negative digits round to tens, hundreds, and so on.\"\"\"\n    ex round_up(1.234, 2) == 1.24\n    ex round_up(-1.234, 2) == -1.23\n    ex round_up(2.5, 1) == 2.5\n    ex round_up(123.0, -1) == 130.0\n    if a == 0.0:\n        return a\n    text = str(abs(a)).lower()\n    if text == \"inf\" or text == \"nan\":\n        return a\n    if digits < -308:\n        if a < 0.0:\n            return -0.0\n        return float(\"inf\")\n    mantissa, _, exponent_text = text.partition(\"e\")\n    exponent = exponent_text.parse_int() else 0\n    whole, _, fraction = mantissa.partition(\".\")\n    places = fraction.char_count() - exponent\n    if digits >= places:\n        return a\n    numeral = whole + fraction\n    cut = max(0, whole.char_count() + exponent + digits)\n    kept: list[str] = []\n    discarded_nonzero = False\n    for i, ch in enumerate(numeral.chars()):\n        if i < cut:\n            kept.append(ch.copy())\n        elif ch != \"0\":\n            discarded_nonzero = True\n    if not discarded_nonzero:\n        return a\n    if a > 0.0:\n        i = kept.len() - 1\n        while i >= 0 and kept[i] == \"9\":\n            kept[i] = \"0\"\n            i -= 1\n        if i < 0:\n            kept = [\"1\"] + kept\n        else:\n            digit = kept[i].parse_int() else 0\n            kept[i] = str(digit + 1)\n    elif kept.len() == 0:\n        return -0.0\n    sign = \"-\" if a < 0.0 else \"\"\n    rounded = sign + \"\".join(kept) + \"e\" + str(-digits)\n    return rounded.parse_float() else float(\"inf\")\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1831,
+    "out": 133,
+    "reasoning": 0
+   },
+   "out_bytes": 360
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2035,
+    "out": 768,
+    "reasoning": 245
+   },
+   "out_bytes": 1760
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/830",
+ "tokens": {
+  "body": {
+   "in": 2035,
+   "out": 768,
+   "reasoning": 245,
+   "out_bytes": 1760
+  },
+  "spec": {
+   "in": 1831,
+   "out": 133,
+   "reasoning": 0,
+   "out_bytes": 360
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def round_up(a: float, digits: int) -> float:\n    \"\"\"Round toward positive infinity to the smallest multiple of 10**(-digits) at least as large as a. Negative digits round to tens, hundreds, and so on.\"\"\"\n    ex round_up(1.234, 2) == 1.24\n    ex round_up(-1.234, 2) == -1.23\n    ex round_up(2.5, 1) == 2.5\n    ex round_up(123.0, -1) == 130.0\n    if a == 0.0:\n        return a\n\n    # Work in decimal so binary scaling cannot push an exact decimal\n    # multiple just above an integer before the ceiling is taken.\n    text = str(abs(a)).lower()\n    if text == \"inf\" or text == \"nan\":\n        return a\n    if digits < -308:\n        if a < 0.0:\n            return -0.0\n        return float(\"inf\")\n\n    mantissa, _, exponent_text = text.partition(\"e\")\n    exponent = exponent_text.parse_int() else 0\n    whole, _, fraction = mantissa.partition(\".\")\n    places = fraction.char_count() - exponent\n    if digits >= places:\n        return a\n\n    numeral = whole + fraction\n    cut = max(0, whole.char_count() + exponent + digits)\n    kept: list[str] = []\n    discarded_nonzero = False\n    for i, ch in enumerate(numeral.chars()):\n        if i < cut:\n            kept.append(ch.copy())\n        elif ch != \"0\":\n            discarded_nonzero = True\n    if not discarded_nonzero:\n        return a\n\n    if a > 0.0:\n        i = kept.len() - 1\n        while i >= 0 and kept[i] == \"9\":\n            kept[i] = \"0\"\n            i -= 1\n        if i < 0:\n            kept = [\"1\"] + kept\n        else:\n            digit = kept[i].parse_int() else 0\n            kept[i] = str(digit + 1)\n    elif kept.len() == 0:\n        return -0.0\n\n    sign = \"-\" if a < 0.0 else \"\"\n    rounded = sign + \"\".join(kept) + \"e\" + str(-digits)\n    return rounded.parse_float() else float(\"inf\")\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1656,
+   "out": 553,
+   "reasoning": 469,
+   "out_bytes": 197
+  },
+  "body": {
+   "in": 1791,
+   "out": 721,
+   "reasoning": 484,
+   "out_bytes": 568
+  }
+ },
+ "final": "parity(x: u8) -> bool =\n  ex parity(0 as u8) == False\n  ex parity(1 as u8) == True\n  ex parity(3 as u8) == False\n  ex parity(7 as u8) == True\n  ex parity(255 as u8) == False\n  var n = int(x)\n  var ones = 0\n  while n > 0\n    ones += n % 2\n    n = n // 2\n  ones % 2 == 1\n\ntest_parity() =\n  assert parity(0 as u8) == False\n  assert parity(1 as u8) == True\n  assert parity(2 as u8) == True\n  assert parity(3 as u8) == False\n  assert parity(7 as u8) == True\n  assert parity(128 as u8) == True\n  assert parity(254 as u8) == True\n  assert parity(255 as u8) == False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1656,
+    "out": 553,
+    "reasoning": 469
+   },
+   "out_bytes": 197,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1791,
+    "out": 721,
+    "reasoning": 484
+   },
+   "out_bytes": 568,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/bit_parity",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "parity(x: u8) -> bool =\n  ex parity(0 as u8) == False\n  ex parity(1 as u8) == True\n  ex parity(3 as u8) == False\n  ex parity(7 as u8) == True\n  ex parity(255 as u8) == False\n  var n = int(x)\n  var ones = 0\n  while n > 0\n    ones += n % 2\n    n = n // 2\n  ones % 2 == 1\n\ntest_parity() =\n  assert parity(0 as u8) == False\n  assert parity(1 as u8) == True\n  assert parity(2 as u8) == True\n  assert parity(3 as u8) == False\n  assert parity(7 as u8) == True\n  assert parity(128 as u8) == True\n  assert parity(254 as u8) == True\n  assert parity(255 as u8) == False\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def super_seq(x: str, y: str, m: int, n: int) -> int:\n    \"\"\"Length of the shortest common supersequence of the first m chars of x and n chars of y.\"\"\"\n    pre 0 <= m and m <= x.char_count()\n    pre 0 <= n and n <= y.char_count()\n    post out >= 0 and out <= m + n\n    ex super_seq(\"AGGTAB\", \"GXTXAYB\", 6, 7) == 9\n    ex super_seq(\"geek\", \"eke\", 4, 3) == 5\n    xs = [c for c in x.chars()]\n    ys = [c for c in y.chars()]\n    prev = [j for j in range(n + 1)]\n    for i in range(1, m + 1):\n        curr = [0 for _ in range(n + 1)]\n        curr[0] = i\n        for j in range(1, n + 1):\n            if xs[i - 1] == ys[j - 1]:\n                curr[j] = 1 + prev[j - 1]\n            else:\n                a = prev[j]\n                b = curr[j - 1]\n                if a < b:\n                    curr[j] = 1 + a\n                else:\n                    curr[j] = 1 + b\n        prev = curr\n    return prev[n]\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2040,
+    "out": 305,
+    "reasoning": 154
+   },
+   "out_bytes": 375
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2262,
+    "out": 1790,
+    "reasoning": 1445
+   },
+   "out_bytes": 911
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/923",
+ "tokens": {
+  "body": {
+   "in": 2262,
+   "out": 1790,
+   "reasoning": 1445,
+   "out_bytes": 911
+  },
+  "spec": {
+   "in": 2040,
+   "out": 305,
+   "reasoning": 154,
+   "out_bytes": 375
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def super_seq(x: str, y: str, m: int, n: int) -> int:\n    \"\"\"Length of the shortest common supersequence of the first m chars of x and n chars of y.\"\"\"\n    pre 0 <= m and m <= x.char_count()\n    pre 0 <= n and n <= y.char_count()\n    post out >= 0 and out <= m + n\n    ex super_seq(\"AGGTAB\", \"GXTXAYB\", 6, 7) == 9\n    ex super_seq(\"geek\", \"eke\", 4, 3) == 5\n    xs = [c for c in x.chars()]\n    ys = [c for c in y.chars()]\n    prev = [j for j in range(n + 1)]\n    for i in range(1, m + 1):\n        curr = [0 for _ in range(n + 1)]\n        curr[0] = i\n        for j in range(1, n + 1):\n            if xs[i - 1] == ys[j - 1]:\n                curr[j] = 1 + prev[j - 1]\n            else:\n                a = prev[j]\n                b = curr[j - 1]\n                if a < b:\n                    curr[j] = 1 + a\n                else:\n                    curr[j] = 1 + b\n        prev = curr\n    return prev[n]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

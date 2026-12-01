@@ -1,0 +1,95 @@
+{
+ "final": "def move_first(test_list: list[int]) -> list[int]:\n    \"\"\"Shift the last element of test_list to the first position.\"\"\"\n    post out.len() == test_list.len()\n    ex move_first([1, 2, 3, 4]) == [4, 1, 2, 3]\n    ex move_first([7]) == [7]\n    ex move_first([]) == []\n    n = test_list.len()\n    if n <= 1:\n        return test_list.copy()\n    out: list[int] = [test_list[n - 1]]\n    for i in range(n - 1):\n        out.append(test_list[i])\n    return out\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2028,
+    "out": 271,
+    "reasoning": 157
+   },
+   "out_bytes": 282
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2213,
+    "out": 185,
+    "reasoning": 0
+   },
+   "out_bytes": 460
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/378",
+ "tokens": {
+  "body": {
+   "in": 2213,
+   "out": 185,
+   "reasoning": 0,
+   "out_bytes": 460
+  },
+  "spec": {
+   "in": 2028,
+   "out": 271,
+   "reasoning": 157,
+   "out_bytes": 282
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def move_first(test_list: list[int]) -> list[int]:\n    \"\"\"Shift the last element of test_list to the first position.\"\"\"\n    post out.len() == test_list.len()\n    ex move_first([1, 2, 3, 4]) == [4, 1, 2, 3]\n    ex move_first([7]) == [7]\n    ex move_first([]) == []\n    n = test_list.len()\n    if n <= 1:\n        return test_list.copy()\n    out: list[int] = [test_list[n - 1]]\n    for i in range(n - 1):\n        out.append(test_list[i])\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

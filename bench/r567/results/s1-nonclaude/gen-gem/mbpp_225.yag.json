@@ -1,0 +1,95 @@
+{
+ "final": "def find_min(arr: list[int], low: int, high: int) -> int:\n    \"\"\"Find the minimum element in a sorted and rotated subarray arr[low..high].\"\"\"\n    pre arr.len() > 0\n    pre 0 <= low and low <= high and high < arr.len()\n    post out in arr\n    ex find_min([5, 6, 1, 2, 3, 4], 0, 5) == 1\n    ex find_min([1, 2, 3, 4], 0, 3) == 1\n    ex find_min([2, 1], 0, 1) == 1\n    l = low\n    r = high\n    while l < r:\n        if arr[l] < arr[r]:\n            return arr[l]\n        mid = l + (r - l) // 2\n        if arr[mid] > arr[r]:\n            l = mid + 1\n        elif arr[mid] < arr[r]:\n            r = mid\n        else:\n            r -= 1\n    return arr[l]\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2031,
+    "out": 170,
+    "reasoning": 0
+   },
+   "out_bytes": 379
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2272,
+    "out": 1724,
+    "reasoning": 1453
+   },
+   "out_bytes": 655
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/225",
+ "tokens": {
+  "body": {
+   "in": 2272,
+   "out": 1724,
+   "reasoning": 1453,
+   "out_bytes": 655
+  },
+  "spec": {
+   "in": 2031,
+   "out": 170,
+   "reasoning": 0,
+   "out_bytes": 379
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:679094162929826dd82efff4fa09c0c6b76aafdb42a056b26be93ca5ddc17e4d",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_min(arr: list[int], low: int, high: int) -> int:\n    \"\"\"Find the minimum element in a sorted and rotated subarray arr[low..high].\"\"\"\n    pre arr.len() > 0\n    pre 0 <= low and low <= high and high < arr.len()\n    post out in arr\n    ex find_min([5, 6, 1, 2, 3, 4], 0, 5) == 1\n    ex find_min([1, 2, 3, 4], 0, 3) == 1\n    ex find_min([2, 1], 0, 1) == 1\n    l = low\n    r = high\n    while l < r:\n        if arr[l] < arr[r]:\n            return arr[l]\n        mid = l + (r - l) // 2\n        if arr[mid] > arr[r]:\n            l = mid + 1\n        elif arr[mid] < arr[r]:\n            r = mid\n        else:\n            r -= 1\n    return arr[l]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}
