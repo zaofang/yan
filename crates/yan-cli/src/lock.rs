@@ -939,6 +939,7 @@ fn overridden(
         ffi: foreign.modules,
         libs: foreign.libs,
         requirements: manifest.dependencies.clone(),
+        yan: manifest.yan.clone(),
         yanked: false,
         yank_reason: None,
         fixes: Vec::new(),

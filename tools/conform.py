@@ -14,7 +14,8 @@ An executor is any command that implements:
     CMD ARGS... --format json             -> run in a pkg/ case's copied root; JSON records
     CMD ARGS...                           -> run in a cli/ case's copied root; stdout, stderr and
                                              exit status; a `code` in expect.toml needs exit 1
-                                             and that code on stderr (E279)
+                                             and that code on stderr (E279); `{version}` in
+                                             expect.stdout is `CMD --version`'s last word
     CMD fmt FILE                          -> rewrites FILE in place; exit 1 if it does not load
     CMD view --as T FILE                  -> stdout is the text of FILE in form T (a view/ case)
     CMD view --as mir --check FILE.mir    -> exit 0 and the canonical text on stdout, or exit 1
@@ -707,6 +708,15 @@ def _judge_mcp(case: Case, ex: Executor) -> Result:
     return Result(name, ex.name, "pass")
 
 
+def _with_version(ex: Executor, root: Path, expected: Path) -> str:
+    """The expected text, with `{version}` standing for the executor's own `--version`."""
+    text = expected.read_text(encoding="utf-8")
+    if "{version}" not in text:
+        return text
+    out, _, _ = ex.cli(root, ["--version"])
+    return text.replace("{version}", out.split()[-1] if out.split() else "")
+
+
 def _judge_cli(case: Case, ex: Executor) -> Result:
     name = str(case.path)
     commands = case.meta.get("commands", [case.meta.get("command")])
@@ -734,7 +744,7 @@ def _judge_cli(case: Case, ex: Executor) -> Result:
         if code != want:
             return Result(name, ex.name, "fail", f"exit {code}, expected {want}")
         expected = case.path / "expect.stdout"
-        if expected.is_file() and stdout != expected.read_text(encoding="utf-8"):
+        if expected.is_file() and stdout != _with_version(ex, root, expected):
             return Result(name, ex.name, "fail", f"stdout {stdout!r}")
         expected = case.path / "expect.stderr"
         if expected.is_file() and stderr != expected.read_text(encoding="utf-8"):

@@ -3159,6 +3159,16 @@ topic = "a panic's stack trace is one `  at PATH file:line:col` line per frame, 
 sections = "8.3, 18.7"
 
 [[entry]]
+rows = "R1296"
+topic = "`--color=auto|always|never` on every command; under `auto`, `NO_COLOR` then `FORCE_COLOR` then a terminal not `dumb`; colour never the only signal; ASCII glyphs when `TERM` is `dumb` or the first of `LC_ALL`, `LC_CTYPE`, `LANG` names no UTF-8 codeset; the line format is the screen-reader format (RFC 0152 D1, #2234)"
+sections = "18.2"
+
+[[entry]]
+rows = "R1295"
+topic = "`.info` carries a version's `yan` requirement; `yan add` and `yan update` prefer versions within the root's `yan` requirement (else the installed toolchain), `add` naming the newest it passed over or falling back to the newest candidate, `update` holding back and reporting the newest above the bound (RFC 0160 D1, #2218)"
+sections = "19.3, 19.4, 20.3"
+
+[[entry]]
 rows = "R1268"
 topic = "every `unsafe` block and `unsafe impl` carries a `-- safety:` comment above it or at the end of its line naming the 6.8 obligations it meets, W865 otherwise; `unsafe fn`, `unsafe trait` and `unsafe extern` need none (RFC 0140 D1)"
 sections = "6.8, 25"
