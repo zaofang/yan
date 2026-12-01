@@ -3048,6 +3048,11 @@ topic = "a loop `decreases M` is a prove-level goal: `M >= 0` at the head of the
 sections = "8.5"
 
 [[entry]]
+rows = "R1275"
+topic = "a byte string literal `b\"...\"` holds printable ASCII and the escapes `\\xNN`, `\\n`, `\\t`, `\\r`, `\\\\`, `\\\"` and `\\'`, one byte each; any other character or escape is E100; `show(b)` reads back as the same bytes (#2198)"
+sections = "13.1, 15.1, 17.3"
+
+[[entry]]
 rows = "R1304"
 topic = "`yan build` and `yan view --as mir` warn W864 on a plain `par` that runs inline because an arm is not pool-safe, naming the first reason; a `par` inline only by scheduler, place or `YAN_THREADS` gets none (RFC 0086 D5, #1632 item 3)"
 sections = "6.7, 25.10"

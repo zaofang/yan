@@ -14,7 +14,7 @@ Restrictions beyond 3.5, each a choice of this model:
 - `try` needs a callee with one failure type, and contract clauses call nothing that fails;
 - a function whose return type is not `Unit` has a `ret`, `fail`, `become` or `unreachable`
   among the top-level statements of its body;
-- `become` needs a callee with the same parameters and return type;
+- `become` needs a function of the module (not a closure) with the same parameters and return type;
 - a `become` passes the function's own `inout` parameters in place, at the same positions;
 - a variable a function binds, or passes `inout`, is not the name of a nullary variant;
 - the one capability type is `Io` and the string type is `Str`;
@@ -380,7 +380,7 @@ def stmtOk (c : Ctx) (sc : List String) : Stmt → Option (List String)
   | .become cl =>
     match c.userFn cl.callee with
     | some g =>
-      if g.params.map (fun q => (q.conv, q.ty)) == c.sig && g.ret == c.ret && g.fails.all (· ∈ c.fails)
+      if !cl.viaVar && g.params.map (fun q => (q.conv, q.ty)) == c.sig && g.ret == c.ret && g.fails.all (· ∈ c.fails)
         && c.argsOk sc cl.args (g.params.map (·.ty)) && (cl.args.zip g.params).all (fun (a, q) => a.convOk q)
         && cl.args.map Arg.inoutVar? == c.inouts then some sc
       else none
@@ -484,22 +484,26 @@ def gamma (S : Shapes) (f : Fn) : List (String × Ty) :=
 
 def Prog.nul (p : Prog) (x : String) : Bool := p.shapes[x]? == some []
 
+/-- A closure created or passed on is clean when it captures by copy only: `YanCore.Ref` does not
+yet hold a closure's by-reference captures in the caller's locations. -/
 def Arg.clean (p : Prog) : Arg → Bool
   | .val .inout (.var x) | .cap x => !p.nul x
-  | .clos .. => false
+  | .clos _ caps => caps.all (·.1 != .inout)
   | _ => true
 
 /-- A call that `YanCore.Ref` passes the same way as `YanCore.Sem`: clean arguments, the law of
-exclusivity, and each argument with its parameter's convention. -/
+exclusivity, and each argument with its parameter's convention. A call through a variable does
+not pass that variable `inout`, so the write-back leaves the closure in place. -/
 def Call.clean (p : Prog) (c : Call) : Bool :=
-  !c.viaVar && c.args.all (Arg.clean p) && exclusiveArgs c.args &&
+  c.args.all (Arg.clean p) && exclusiveArgs c.args &&
+    if c.viaVar then c.args.all (·.inoutVar? != some c.callee) else
     match p.fns[c.callee]? with
     | some f => c.args.length == f.params.length && (c.args.zip f.params).all fun (a, q) => a.convOk q
     | none => true
 
 def Rhs.clean (p : Prog) : Rhs → Bool
   | .call c | .prop c | .try_ c => c.clean p
-  | .closure .. => false
+  | .closure _ caps => caps.all (·.1 != .inout)
   | _ => true
 
 mutual
@@ -511,7 +515,7 @@ def Stmt.clean (p : Prog) (io : List (Option String)) : Stmt → Bool
   | .match_ _ arms => Stmt.cleanArms p io arms
   | .loop _ b => Block.clean p io b
   | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p io b
-  | .become c => c.clean p && c.args.map Arg.inoutVar? == io
+  | .become c => !c.viaVar && c.clean p && c.args.map Arg.inoutVar? == io
   | .par bs => Stmt.cleanBranches p io bs
   | _ => true
 
@@ -548,7 +552,8 @@ def Module.typeOk (m : Module) : Bool :=
   | some f => f.params.all fun q => if q.isCap then q.ty == tyName "Io" else q.ty == tyName "Unit"
   | none => false
 
-/-- Every function is clean: the modules T2 covers. Closures are not clean yet (RFC 0121, step 3). -/
+/-- Every function is clean: the modules T2 covers. A closure that captures by reference is not
+clean yet (RFC 0121, step 3). -/
 def Module.clean (m : Module) : Bool := m.fns.all (·.clean (Prog.ofModule m))
 
 end YanCore
