@@ -157,10 +157,18 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
             );
         }
         let mut ps = Vec::new();
+        let mut tys = Vec::new();
         for p in params {
             let t = g.ty(&p.ty, cx, p.ty_span)?;
             if !is_c(g, &t) {
                 cx.err("E904", p.ty_span, name, not_c(&t));
+            }
+            tys.push(t);
+        }
+        let bound = counts(name, params, &tys, cx);
+        for (k, (p, t)) in params.iter().zip(tys).enumerate() {
+            if bound.iter().any(|b| b.at == k) {
+                continue;
             }
             ps.push(P {
                 name: p.name.clone(),
@@ -191,6 +199,9 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
             None => Ty::Unit,
         };
         g.externs.insert(name.clone(), (*safe, *variadic));
+        if !bound.is_empty() {
+            g.extern_counts.insert(name.clone(), bound);
+        }
         g.fns.insert(
             name.clone(),
             Sig {
@@ -206,6 +217,7 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
                 cap_tys: Vec::new(),
                 from: Vec::new(),
                 ghosts: Vec::new(),
+                is_unsafe: false,
             },
         );
     }
@@ -234,24 +246,21 @@ pub(crate) fn lower(g: &Globals, x: &j::Extern, cx: &mut Cx) -> R<y::Extern> {
                     .map(|p| (p.name.as_str(), &p.ty))
                     .collect();
                 let attrs = crate::access::lower(name, attrs, &named, &sig.ret, *name_span, cx)?;
+                let bound = g.extern_counts.get(name).map(Vec::as_slice).unwrap_or(&[]);
+                let mut written = sig.params.iter();
                 let params = params
                     .iter()
-                    .zip(&sig.params)
-                    .map(|(p, s)| match (&s.ty, p.callback) {
-                        (Ty::Fn(_, ps, r), Some(c)) => y::XParam::Callback {
-                            name: p.name.clone(),
-                            escaping: c == j::Callback::Escaping,
-                            ty: y::FnType {
-                                params: ps.iter().map(|t| (y::Conv::Let, t.core())).collect(),
-                                ret: Box::new(r.core()),
-                                uses: None,
-                                fail: None,
-                            },
-                        },
-                        (t, _) => y::XParam::Value {
-                            name: p.name.clone(),
-                            ty: t.core(),
-                        },
+                    .enumerate()
+                    .map(|(k, p)| {
+                        if let Some(b) = bound.iter().find(|b| b.at == k) {
+                            return y::XParam::Count {
+                                name: b.name.clone(),
+                                ty: b.ty.core(),
+                                views: b.views.clone(),
+                            };
+                        }
+                        let s = written.next().expect("one `Sig` parameter per written one");
+                        xparam(p, s)
                     })
                     .collect();
                 y::XItem::Fn {
@@ -287,6 +296,159 @@ pub(crate) fn lower(g: &Globals, x: &j::Extern, cx: &mut Cx) -> R<y::Extern> {
         link: x.link.clone(),
         items,
     })
+}
+
+/// A parameter of an extern item written as a value or a callback, typed `s`.
+fn xparam(p: &j::XParam, s: &P) -> y::XParam {
+    match (&s.ty, p.callback) {
+        (Ty::Fn(_, ps, r), Some(c)) => y::XParam::Callback {
+            name: p.name.clone(),
+            escaping: c == j::Callback::Escaping,
+            ty: y::FnType {
+                par: false,
+                params: ps.iter().map(|t| (y::Conv::Let, t.core())).collect(),
+                ret: Box::new(r.core()),
+                uses: None,
+                fail: None,
+            },
+        },
+        (t, _) => y::XParam::Value {
+            name: p.name.clone(),
+            ty: t.core(),
+        },
+    }
+}
+
+/// A parameter of an extern item bound to the common length of some of its views,
+/// `count: c_uint = len(params)` (12.5, #2191 D1). A call never passes it.
+#[derive(Clone, Debug)]
+pub(crate) struct Bound {
+    /// Its position among the item's written parameters.
+    pub at: usize,
+    pub name: String,
+    pub ty: Ty,
+    /// The view parameters it is the length of.
+    pub views: Vec<String>,
+}
+
+/// A C integer type a count may have: every `core.ffi` integer, not `bool` or a float.
+fn is_c_int(t: &Ty) -> bool {
+    matches!(t, Ty::Int)
+        || matches!(
+            t,
+            Ty::Fixed("i8" | "u8" | "i16" | "u16" | "i32" | "u32" | "i64" | "u64")
+        )
+}
+
+/// The counts of extern item `item` bound with `= len(v, ...)`, checked once here for both
+/// backends (12.5, #2191 D1). Any other default, a `len` of something that is not a view
+/// parameter of the item, a count of a non-integer type and a view bound twice are E922.
+fn counts(item: &str, params: &[j::XParam], tys: &[Ty], cx: &mut Cx) -> Vec<Bound> {
+    let is_view = |n: &str| {
+        params
+            .iter()
+            .zip(tys)
+            .any(|(p, t)| p.name == n && matches!(t, Ty::Foreign("View" | "MutView", _)))
+    };
+    let mut out: Vec<Bound> = Vec::new();
+    for (k, (p, t)) in params.iter().zip(tys).enumerate() {
+        let Some(d) = &p.default else {
+            continue;
+        };
+        let names = match &d.kind {
+            j::ExprKind::Call(f, args)
+                if matches!(&f.kind, j::ExprKind::Name(n) if n == "len")
+                    && !args.is_empty()
+                    && p.callback.is_none() =>
+            {
+                args.iter()
+                    .map(|a| match (&a.name, &a.kind) {
+                        (None, j::ArgKind::Expr(e)) => match &e.kind {
+                            j::ExprKind::Name(n) => Ok(n.clone()),
+                            _ => Err(a.span),
+                        },
+                        _ => Err(a.span),
+                    })
+                    .collect::<Result<Vec<_>, Span>>()
+            }
+            _ => {
+                cx.err("E922", d.span, item, yan_diag::message("E922", &[]));
+                continue;
+            }
+        };
+        let names = match names {
+            Ok(ns) => ns,
+            Err(at) => {
+                cx.err("E922", at, item, yan_diag::message("E922", &[]));
+                continue;
+            }
+        };
+        if let Some(v) = names.iter().find(|v| !is_view(v)) {
+            let msg = yan_diag::message("E922.not_view", &[("arg", v), ("name", item)]);
+            cx.err("E922", d.span, item, msg);
+            continue;
+        }
+        if !is_c_int(t) {
+            let msg = yan_diag::message("E922.type", &[("name", &p.name), ("t", &t.to_string())]);
+            cx.err("E922", p.ty_span, item, msg);
+            continue;
+        }
+        let twice = names.iter().enumerate().find_map(|(i, v)| {
+            let first = out
+                .iter()
+                .find(|b| b.views.contains(v))
+                .map(|b| b.name.clone());
+            let repeated = names[..i].contains(v).then(|| p.name.clone());
+            first.or(repeated).map(|f| (v.clone(), f))
+        });
+        if let Some((v, first)) = twice {
+            let msg = yan_diag::message(
+                "E922.twice",
+                &[("view", &v), ("first", &first), ("second", &p.name)],
+            );
+            cx.err("E922", d.span, item, msg);
+            continue;
+        }
+        out.push(Bound {
+            at: k,
+            name: p.name.clone(),
+            ty: t.clone(),
+            views: names,
+        });
+    }
+    out
+}
+
+/// E922 when a call of an extern item writes one of its bound counts, by name or as a
+/// positional argument past the ones the call passes; the compiler passes them (12.5).
+pub(crate) fn count_written(
+    g: &Globals,
+    name: &str,
+    args: &[j::Arg],
+    recv: bool,
+) -> Option<(Span, String)> {
+    let bound = g.extern_counts.get(name)?;
+    let passed = g.fns.get(name)?.params.len();
+    let msg = |b: &Bound| {
+        yan_diag::message(
+            "E922.written",
+            &[("count", &b.name), ("views", &b.views.join("`, `"))],
+        )
+    };
+    for a in args {
+        if let Some(n) = &a.name
+            && let Some(b) = bound.iter().find(|b| b.name == *n)
+        {
+            return Some((a.span, msg(b)));
+        }
+    }
+    let positional: Vec<&j::Arg> = args.iter().filter(|a| a.name.is_none()).collect();
+    let given = positional.len() + usize::from(recv);
+    if given > passed && given <= passed + bound.len() {
+        let extra = passed.saturating_sub(usize::from(recv));
+        return Some((positional[extra].span, msg(&bound[0])));
+    }
+    None
 }
 
 /// E907: an `@export` item is `pub` and its signature uses only C profile types.

@@ -251,10 +251,22 @@ fn main() {
         writeln!(sources, "    ({:?}, include_str!({:?})),", f.module, f.path).unwrap();
         writeln!(tier_rows, "    Tier::{:?},", f.tier).unwrap();
     }
+    let mut yn_sources = String::from("pub const YN_SOURCES: &[(&str, &str, &str)] = &[\n");
+    let mut yn: Vec<&File> = all.iter().filter(|f| f.path.ends_with(".yn")).collect();
+    yn.sort_by(|a, b| a.module.cmp(&b.module));
+    for f in &yn {
+        let file = format!("{}/{}.yn", f.tier.dir(), f.module.replace('.', "/"));
+        writeln!(
+            yn_sources,
+            "    ({:?}, {file:?}, include_str!({:?})),",
+            f.module, f.path
+        )
+        .unwrap();
+    }
     let out_dir = Path::new(&env::var("OUT_DIR").unwrap()).to_owned();
     fs::write(
         out_dir.join("sources.rs"),
-        sources + "];\n\n" + &tier_rows + "];\n",
+        sources + "];\n\n" + &tier_rows + "];\n\n" + &yn_sources + "];\n",
     )
     .unwrap();
 

@@ -173,19 +173,36 @@ theorem sound_callFn : callFn (n+1) p c st = r → r.oof = false → CallFn p st
   | ok vs s =>
     rw [ha] at hno
     dsimp only at hno ⊢
-    cases hb : builtin c vs with
-    | some act => exact .builtin ha hb
-    | none =>
-      rw [hb] at hno
-      dsimp only at hno ⊢
-      cases hf : p.fns[c.callee]? with
-      | none => exact .unknown ha hb hf
-      | some f =>
-        rw [hf] at hno
+    cases hv : c.viaVar
+    · simp only [hv, Bool.false_eq_true, ↓reduceIte] at hno ⊢
+      cases hb : builtin c vs with
+      | some act => exact .builtin ha hv hb
+      | none =>
+        rw [hb] at hno
         dsimp only at hno ⊢
-        have hio : (invokeLoop n p s.env f vs s).oof = false := by
-          no_oof invokeLoop n p s.env f vs s using hno
-        exact .fn ha hb hf (ih.invokeLoop rfl hio)
+        cases hf : p.fns[c.callee]? with
+        | none => exact .unknown ha hv hb hf
+        | some f =>
+          rw [hf] at hno
+          dsimp only at hno ⊢
+          have hio : (invokeLoop n p s.env f vs s).oof = false := by
+            no_oof invokeLoop n p s.env f vs s using hno
+          exact .fn ha hv hb hf (ih.invokeLoop rfl hio)
+    · simp only [hv, ↓reduceIte] at hno ⊢
+      cases hc : closAt s c.callee with
+      | none => exact .closNone ha hv hc
+      | some gc =>
+        obtain ⟨g, cv⟩ := gc
+        rw [hc] at hno
+        dsimp only at hno ⊢
+        cases hf : p.fns[g]? with
+        | none => exact .closUnknown ha hv hc hf
+        | some f =>
+          rw [hf] at hno
+          dsimp only at hno ⊢
+          have hio : (invokeLoop n p s.env f (cv ++ vs) s).oof = false := by
+            no_oof invokeLoop n p s.env f (cv ++ vs) s using hno
+          exact .clos ha hv hc hf (ih.invokeLoop rfl hio)
 
 theorem sound_evalRhs : evalRhs (n+1) p rhs st = r → r.oof = false → EvalRhs p st rhs r := by
   intro hr hno; subst hr
@@ -373,22 +390,44 @@ theorem cmp_checkAll_true (_ : EvalRhs p st rh (.ok v s)) (hb : asBool v s = .ok
 theorem cmp_callFn_argsErr (ha : evalArgs p c.args st = .err e s) : Ev[callFn m p c st, .err e s] :=
   ev_succ 0 fun _ _ => by rw [callFn_succ, ha]
 
-theorem cmp_callFn_builtin (ha : evalArgs p c.args st = .ok vs s) (hb : builtin c vs = some act) :
-    Ev[callFn m p c st, act s] :=
-  ev_succ 0 fun _ _ => by rw [callFn_succ, ha]; dsimp only; rw [hb]
+theorem cmp_callFn_builtin (ha : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = false)
+    (hb : builtin c vs = some act) : Ev[callFn m p c st, act s] :=
+  ev_succ 0 fun _ _ => by
+    rw [callFn_succ, ha]; simp only [hv, Bool.false_eq_true, ↓reduceIte]; rw [hb]
 
-theorem cmp_callFn_unknown (ha : evalArgs p c.args st = .ok vs s) (hb : builtin c vs = none)
-    (hf : p.fns[c.callee]? = none) :
+theorem cmp_callFn_unknown (ha : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = false)
+    (hb : builtin c vs = none) (hf : p.fns[c.callee]? = none) :
     Ev[callFn m p c st, .err (.unsupported s!"call to `{c.callee}`") s] :=
-  ev_succ 0 fun _ _ => by rw [callFn_succ, ha]; dsimp only; rw [hb]; dsimp only; rw [hf]
+  ev_succ 0 fun _ _ => by
+    rw [callFn_succ, ha]; simp only [hv, Bool.false_eq_true, ↓reduceIte]; rw [hb]; dsimp only; rw [hf]
 
-theorem cmp_callFn_fn (ha : evalArgs p c.args st = .ok vs s) (hb : builtin c vs = none)
-    (hf : p.fns[c.callee]? = some f) (_ : InvokeLoop p s.env f vs s r)
+theorem cmp_callFn_fn (ha : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = false)
+    (hb : builtin c vs = none) (hf : p.fns[c.callee]? = some f) (_ : InvokeLoop p s.env f vs s r)
     (ih : Ev[invokeLoop m p s.env f vs s, r]) :
     Ev[callFn m p c st, r.catchThen (failHandler c f) (callRet c)] := by
   obtain ⟨N, h⟩ := ih
   exact ev_succ N fun k hk => by
-    rw [callFn_succ, ha]; dsimp only; rw [hb]; dsimp only; rw [hf]; dsimp only; rw [h k hk]
+    rw [callFn_succ, ha]; simp only [hv, Bool.false_eq_true, ↓reduceIte]; rw [hb]; dsimp only
+    rw [hf]; dsimp only; rw [h k hk]
+
+theorem cmp_callFn_closNone (ha : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = true)
+    (hc : closAt s c.callee = none) :
+    Ev[callFn m p c st, .err (.unsupported s!"`{c.callee}` is not a closure") s] :=
+  ev_succ 0 fun _ _ => by rw [callFn_succ, ha]; simp only [hv, ↓reduceIte]; rw [hc]
+
+theorem cmp_callFn_closUnknown (ha : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = true)
+    (hc : closAt s c.callee = some (g, cv)) (hf : p.fns[g]? = none) :
+    Ev[callFn m p c st, .err (.unsupported s!"closure of `{g}`") s] :=
+  ev_succ 0 fun _ _ => by rw [callFn_succ, ha]; simp only [hv, ↓reduceIte]; rw [hc]; dsimp only; rw [hf]
+
+theorem cmp_callFn_clos (ha : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = true)
+    (hc : closAt s c.callee = some (g, cv)) (hf : p.fns[g]? = some f)
+    (_ : InvokeLoop p s.env f (cv ++ vs) s r) (ih : Ev[invokeLoop m p s.env f (cv ++ vs) s, r]) :
+    Ev[callFn m p c st, r.catchThen (closFailHandler c g f cv.length) (closRet c g cv.length)] := by
+  obtain ⟨N, h⟩ := ih
+  exact ev_succ N fun k hk => by
+    rw [callFn_succ, ha]; simp only [hv, ↓reduceIte]; rw [hc]; dsimp only
+    rw [hf]; dsimp only; rw [h k hk]
 
 theorem cmp_evalRhs_call (_ : CallFn p st c r) (ih : Ev[callFn m p c st, r]) :
     Ev[evalRhs m p (.call c) st, r] := by
@@ -592,6 +631,7 @@ theorem complete_invokeLoop (h : InvokeLoop p saved f args st r) : Ev[invokeLoop
     cmp_afterBody_become cmp_afterBody_becomeUnknown cmp_afterBody_ret cmp_afterBody_abort
     cmp_checkAll_nil cmp_checkAll_err cmp_checkAll_notBool cmp_checkAll_false cmp_checkAll_true
     cmp_callFn_argsErr cmp_callFn_builtin cmp_callFn_unknown cmp_callFn_fn
+    cmp_callFn_closNone cmp_callFn_closUnknown cmp_callFn_clos
     cmp_evalRhs_call cmp_evalRhs_prop cmp_evalRhs_try cmp_evalRhs_simple
     cmp_execBlock_mk
     cmp_execSeq_nil cmp_execSeq_jp cmp_execSeq_ok cmp_execSeq_err cmp_execSeq_jumpOk cmp_execSeq_jumpErr
@@ -620,6 +660,7 @@ theorem complete_afterBody (h : AfterBody p saved f sig st r) : Ev[afterBody m p
     cmp_afterBody_become cmp_afterBody_becomeUnknown cmp_afterBody_ret cmp_afterBody_abort
     cmp_checkAll_nil cmp_checkAll_err cmp_checkAll_notBool cmp_checkAll_false cmp_checkAll_true
     cmp_callFn_argsErr cmp_callFn_builtin cmp_callFn_unknown cmp_callFn_fn
+    cmp_callFn_closNone cmp_callFn_closUnknown cmp_callFn_clos
     cmp_evalRhs_call cmp_evalRhs_prop cmp_evalRhs_try cmp_evalRhs_simple
     cmp_execBlock_mk
     cmp_execSeq_nil cmp_execSeq_jp cmp_execSeq_ok cmp_execSeq_err cmp_execSeq_jumpOk cmp_execSeq_jumpErr
@@ -648,6 +689,7 @@ theorem complete_checkAll (h : CheckAll p st rs r) : Ev[checkAll m p rs st, r] :
     cmp_afterBody_become cmp_afterBody_becomeUnknown cmp_afterBody_ret cmp_afterBody_abort
     cmp_checkAll_nil cmp_checkAll_err cmp_checkAll_notBool cmp_checkAll_false cmp_checkAll_true
     cmp_callFn_argsErr cmp_callFn_builtin cmp_callFn_unknown cmp_callFn_fn
+    cmp_callFn_closNone cmp_callFn_closUnknown cmp_callFn_clos
     cmp_evalRhs_call cmp_evalRhs_prop cmp_evalRhs_try cmp_evalRhs_simple
     cmp_execBlock_mk
     cmp_execSeq_nil cmp_execSeq_jp cmp_execSeq_ok cmp_execSeq_err cmp_execSeq_jumpOk cmp_execSeq_jumpErr
@@ -676,6 +718,7 @@ theorem complete_callFn (h : CallFn p st c r) : Ev[callFn m p c st, r] :=
     cmp_afterBody_become cmp_afterBody_becomeUnknown cmp_afterBody_ret cmp_afterBody_abort
     cmp_checkAll_nil cmp_checkAll_err cmp_checkAll_notBool cmp_checkAll_false cmp_checkAll_true
     cmp_callFn_argsErr cmp_callFn_builtin cmp_callFn_unknown cmp_callFn_fn
+    cmp_callFn_closNone cmp_callFn_closUnknown cmp_callFn_clos
     cmp_evalRhs_call cmp_evalRhs_prop cmp_evalRhs_try cmp_evalRhs_simple
     cmp_execBlock_mk
     cmp_execSeq_nil cmp_execSeq_jp cmp_execSeq_ok cmp_execSeq_err cmp_execSeq_jumpOk cmp_execSeq_jumpErr
@@ -704,6 +747,7 @@ theorem complete_evalRhs (h : EvalRhs p st rhs r) : Ev[evalRhs m p rhs st, r] :=
     cmp_afterBody_become cmp_afterBody_becomeUnknown cmp_afterBody_ret cmp_afterBody_abort
     cmp_checkAll_nil cmp_checkAll_err cmp_checkAll_notBool cmp_checkAll_false cmp_checkAll_true
     cmp_callFn_argsErr cmp_callFn_builtin cmp_callFn_unknown cmp_callFn_fn
+    cmp_callFn_closNone cmp_callFn_closUnknown cmp_callFn_clos
     cmp_evalRhs_call cmp_evalRhs_prop cmp_evalRhs_try cmp_evalRhs_simple
     cmp_execBlock_mk
     cmp_execSeq_nil cmp_execSeq_jp cmp_execSeq_ok cmp_execSeq_err cmp_execSeq_jumpOk cmp_execSeq_jumpErr
@@ -732,6 +776,7 @@ theorem complete_execBlock (h : ExecBlock p st b r) : Ev[execBlock m p b st, r] 
     cmp_afterBody_become cmp_afterBody_becomeUnknown cmp_afterBody_ret cmp_afterBody_abort
     cmp_checkAll_nil cmp_checkAll_err cmp_checkAll_notBool cmp_checkAll_false cmp_checkAll_true
     cmp_callFn_argsErr cmp_callFn_builtin cmp_callFn_unknown cmp_callFn_fn
+    cmp_callFn_closNone cmp_callFn_closUnknown cmp_callFn_clos
     cmp_evalRhs_call cmp_evalRhs_prop cmp_evalRhs_try cmp_evalRhs_simple
     cmp_execBlock_mk
     cmp_execSeq_nil cmp_execSeq_jp cmp_execSeq_ok cmp_execSeq_err cmp_execSeq_jumpOk cmp_execSeq_jumpErr
@@ -760,6 +805,7 @@ theorem complete_execSeq (h : ExecSeq p jps st ss r) : Ev[execSeq m p jps ss st,
     cmp_afterBody_become cmp_afterBody_becomeUnknown cmp_afterBody_ret cmp_afterBody_abort
     cmp_checkAll_nil cmp_checkAll_err cmp_checkAll_notBool cmp_checkAll_false cmp_checkAll_true
     cmp_callFn_argsErr cmp_callFn_builtin cmp_callFn_unknown cmp_callFn_fn
+    cmp_callFn_closNone cmp_callFn_closUnknown cmp_callFn_clos
     cmp_evalRhs_call cmp_evalRhs_prop cmp_evalRhs_try cmp_evalRhs_simple
     cmp_execBlock_mk
     cmp_execSeq_nil cmp_execSeq_jp cmp_execSeq_ok cmp_execSeq_err cmp_execSeq_jumpOk cmp_execSeq_jumpErr
@@ -788,6 +834,7 @@ theorem complete_runJp (h : RunJp p jps st k args r) : Ev[runJp m p jps k args s
     cmp_afterBody_become cmp_afterBody_becomeUnknown cmp_afterBody_ret cmp_afterBody_abort
     cmp_checkAll_nil cmp_checkAll_err cmp_checkAll_notBool cmp_checkAll_false cmp_checkAll_true
     cmp_callFn_argsErr cmp_callFn_builtin cmp_callFn_unknown cmp_callFn_fn
+    cmp_callFn_closNone cmp_callFn_closUnknown cmp_callFn_clos
     cmp_evalRhs_call cmp_evalRhs_prop cmp_evalRhs_try cmp_evalRhs_simple
     cmp_execBlock_mk
     cmp_execSeq_nil cmp_execSeq_jp cmp_execSeq_ok cmp_execSeq_err cmp_execSeq_jumpOk cmp_execSeq_jumpErr
@@ -816,6 +863,7 @@ theorem complete_execStmt (h : ExecStmt p st s r) : Ev[execStmt m p s st, r] :=
     cmp_afterBody_become cmp_afterBody_becomeUnknown cmp_afterBody_ret cmp_afterBody_abort
     cmp_checkAll_nil cmp_checkAll_err cmp_checkAll_notBool cmp_checkAll_false cmp_checkAll_true
     cmp_callFn_argsErr cmp_callFn_builtin cmp_callFn_unknown cmp_callFn_fn
+    cmp_callFn_closNone cmp_callFn_closUnknown cmp_callFn_clos
     cmp_evalRhs_call cmp_evalRhs_prop cmp_evalRhs_try cmp_evalRhs_simple
     cmp_execBlock_mk
     cmp_execSeq_nil cmp_execSeq_jp cmp_execSeq_ok cmp_execSeq_err cmp_execSeq_jumpOk cmp_execSeq_jumpErr
@@ -844,6 +892,7 @@ theorem complete_loopIter (h : LoopIter p st l body r) : Ev[loopIter m p l body 
     cmp_afterBody_become cmp_afterBody_becomeUnknown cmp_afterBody_ret cmp_afterBody_abort
     cmp_checkAll_nil cmp_checkAll_err cmp_checkAll_notBool cmp_checkAll_false cmp_checkAll_true
     cmp_callFn_argsErr cmp_callFn_builtin cmp_callFn_unknown cmp_callFn_fn
+    cmp_callFn_closNone cmp_callFn_closUnknown cmp_callFn_clos
     cmp_evalRhs_call cmp_evalRhs_prop cmp_evalRhs_try cmp_evalRhs_simple
     cmp_execBlock_mk
     cmp_execSeq_nil cmp_execSeq_jp cmp_execSeq_ok cmp_execSeq_err cmp_execSeq_jumpOk cmp_execSeq_jumpErr
@@ -872,6 +921,7 @@ theorem complete_execPar (h : ExecPar p st bs r) : Ev[execPar m p bs st, r] :=
     cmp_afterBody_become cmp_afterBody_becomeUnknown cmp_afterBody_ret cmp_afterBody_abort
     cmp_checkAll_nil cmp_checkAll_err cmp_checkAll_notBool cmp_checkAll_false cmp_checkAll_true
     cmp_callFn_argsErr cmp_callFn_builtin cmp_callFn_unknown cmp_callFn_fn
+    cmp_callFn_closNone cmp_callFn_closUnknown cmp_callFn_clos
     cmp_evalRhs_call cmp_evalRhs_prop cmp_evalRhs_try cmp_evalRhs_simple
     cmp_execBlock_mk
     cmp_execSeq_nil cmp_execSeq_jp cmp_execSeq_ok cmp_execSeq_err cmp_execSeq_jumpOk cmp_execSeq_jumpErr
