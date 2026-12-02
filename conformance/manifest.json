@@ -3496,17 +3496,17 @@
    "expect": [
     {
      "code": "E100",
-     "line": 7,
+     "line": 8,
      "col": 29
     },
     {
      "code": "E103",
-     "line": 10,
+     "line": 11,
      "col": 16
     },
     {
      "code": "E100",
-     "line": 10,
+     "line": 11,
      "col": 18
     }
    ]
