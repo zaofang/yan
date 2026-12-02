@@ -344,6 +344,7 @@ pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &s
     let seed = match capability {
         "rand" => crate::rand::seed_of(h),
         "cluster" if h < REPLAY_BASE => crate::cluster::sim_seed(h).map(|s| s as u64),
+        "fault" => crate::fault::seed_of(h),
         _ => None,
     };
     let result = outcome(
@@ -703,10 +704,13 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
 }
 
 /// The handler a trace header names for `capability` bound to `h`: `Seeded` for a seeded `rand`,
-/// `Sim` for `cluster`, `live` for a host handler.
+/// `Sim` for `cluster`, `FaultHandler` for a `never()` or `sim(seed)` fault handler, `live` for
+/// a host handler, as the interpreter names them.
 pub(crate) fn binding(h: i64, capability: &str) -> &'static str {
     if capability == "rand" && crate::rand::is_seeded(h) {
         "Seeded"
+    } else if capability == "fault" && crate::fault::is_made(h) {
+        "FaultHandler"
     } else if capability == "cluster" {
         "Sim"
     } else {
