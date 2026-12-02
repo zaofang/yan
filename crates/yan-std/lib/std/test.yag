@@ -76,8 +76,10 @@ pub class TraceEntry:
 
 @since("1.0")
 pub class TraceHeader:
-    """What a trace was recorded under: the toolchain minor (a trace replays on the minor that wrote it), each `capability=handler` binding an operation ran under, and the seeds of the seeded handlers."""
+    """What a trace was recorded under (7.6): the toolchain minor (a trace replays on the minor that wrote it), the identity hashes of the run's root items, the package edition, each `capability=handler` binding an operation ran under, and the seeds of the seeded handlers."""
     pub toolchain: str
+    pub roots: list[str]
+    pub edition: str
     pub bindings: list[str]
     pub seeds: list[int]
 

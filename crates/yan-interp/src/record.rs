@@ -63,13 +63,14 @@ pub(crate) fn digest(id: Id, args: &[Value]) -> Option<i128> {
     }
     let args = args.get(1..).unwrap_or_default();
     Some(yan_rt::tracewire::digest(
+        split(id).0,
         args.iter().map(tracewire::to_dyn).collect(),
     ))
 }
 
 impl Rec {
-    /// Logs one operation run under `handler`. The redaction hook is the codec's: a `Secret`
-    /// is recorded without its content.
+    /// Logs one operation run under `handler`, its result after the capability's redaction hook
+    /// (`yan_rt::tracewire::HOOKS`): a `Secret` is recorded as the hash of its content.
     pub(crate) fn log(
         &mut self,
         id: Id,
@@ -82,9 +83,10 @@ impl Rec {
         let next = self.next.entry(task.to_vec()).or_default();
         let index = *next;
         *next += 1;
+        let capability = split(id).0;
         let result = match r {
-            Ok(_) if tracewire::is_handler_op(id) => tracewire::handler_outcome(),
-            _ => tracewire::outcome(r),
+            Ok(_) if tracewire::is_handler_op(id) => tracewire::handler_outcome(capability),
+            _ => tracewire::outcome(capability, r),
         };
         if crate::cov::mode() == crate::cov::Mode::Debug {
             let (capability, op) = split(id);
@@ -126,6 +128,7 @@ impl Rec {
     pub(crate) fn file(&self) -> Vec<u8> {
         yan_rt::tracewire::file(&yan_rt::tracewire::File {
             toolchain: &toolchain(),
+            build: &yan_rt::tracewire::build(),
             bindings: &self.bindings,
             seeds: &self.seeds,
             entries: self
@@ -168,10 +171,13 @@ impl Rec {
             .collect();
         let strs =
             |xs: &[String]| Value::List(xs.iter().map(|x| Value::Str(x.as_str().into())).collect());
+        let build = yan_rt::tracewire::build();
         let header = Value::Data {
             name: "TraceHeader".into(),
             fields: vec![
                 ("toolchain".into(), Value::Str(toolchain().into())),
+                ("roots".into(), strs(&build.roots)),
+                ("edition".into(), Value::Str(build.edition.as_str().into())),
                 ("bindings".into(), strs(&self.bindings)),
                 (
                     "seeds".into(),
@@ -212,6 +218,18 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_capability_operation_has_a_redaction_hook() {
+        let missing: Vec<&str> = yan_std::registry::ENTRIES
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.effect == Effect::Cap)
+            .map(|(i, _)| split(Id(i as u16)).0)
+            .filter(|c| yan_rt::tracewire::hook(c).is_none())
+            .collect();
+        assert!(missing.is_empty(), "no redaction hook: {missing:?}");
+    }
 
     #[test]
     fn the_digest_of_a_counter_matches_the_native_runtime() {

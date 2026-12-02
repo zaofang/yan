@@ -1,6 +1,10 @@
 //! The canonical `Wire` bytes of a trace (7.6, R305), shared by both backends: a capability
 //! result as an `Outcome`, an argument digest, and a whole trace file. All use fixed schemas, so
-//! a result decodes without knowing its type.
+//! a result decodes without knowing its type. Every value passes its capability's redaction hook
+//! ([`redact`]) before it is encoded, and the build a trace was recorded on ([`Build`]) heads the
+//! file.
+
+use std::sync::Mutex;
 
 use crate::wire::{Def, Limits, Schema, Schemas, Val, decode, encode};
 
@@ -66,8 +70,8 @@ pub fn schemas(root: &str) -> Schemas {
                 ),
             ],
         ),
-        // A `Secret[T]` is recorded without its content (the redaction hook).
-        v("Secret", vec![]),
+        // A `Secret[T]` is recorded as the hash of its content (17.4), never the content.
+        v("Secret", vec![field("hash", Schema::Bytes)]),
         // An integer beyond 64 bits, in decimal.
         v("Wide", vec![field("value", Schema::Str)]),
         v("Duration", vec![field("nanos", Schema::Int)]),
@@ -90,6 +94,8 @@ pub fn schemas(root: &str) -> Schemas {
     ]);
     let file = Def::Record(vec![
         field("toolchain", Schema::Str),
+        field("roots", Schema::List(Box::new(Schema::Str))),
+        field("edition", Schema::Str),
         field("bindings", Schema::List(Box::new(Schema::Str))),
         field("seeds", Schema::List(Box::new(Schema::Int))),
         field(
@@ -109,10 +115,113 @@ pub fn schemas(root: &str) -> Schemas {
     }
 }
 
-/// The canonical bytes of an outcome whose value is the `Dyn` `v`.
-pub fn outcome(ok: bool, v: Val) -> Vec<u8> {
+/// What a capability's redaction hook (7.6) keeps of the values its operations exchange, before
+/// they are recorded or digested.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Redaction {
+    /// Every value as it is, except that a `Secret[T]` keeps only the hash of its content (17.4).
+    /// The results of the built-in capabilities are ones `yan replay` reproduces (7.1), so the
+    /// hook may drop nothing else: a redacted result cannot be fed back.
+    Secrets,
+}
+
+/// The redaction hook of each built-in capability, by the name a trace entry gives it, sorted.
+/// A capability operation of std whose capability is missing here is a toolchain bug; the
+/// interpreter's tests check the table against the registry.
+pub const HOOKS: &[(&str, Redaction)] = &[
+    ("cluster", Redaction::Secrets),
+    ("crypto_rand", Redaction::Secrets),
+    ("env", Redaction::Secrets),
+    ("fault", Redaction::Secrets),
+    ("fs", Redaction::Secrets),
+    ("io", Redaction::Secrets),
+    ("log", Redaction::Secrets),
+    ("metrics", Redaction::Secrets),
+    ("net", Redaction::Secrets),
+    ("proc", Redaction::Secrets),
+    ("rand", Redaction::Secrets),
+    ("sched", Redaction::Secrets),
+    ("time", Redaction::Secrets),
+    ("toolchain", Redaction::Secrets),
+];
+
+/// The redaction hook of `capability`.
+pub fn hook(capability: &str) -> Option<Redaction> {
+    HOOKS
+        .binary_search_by(|(c, _)| (*c).cmp(capability))
+        .ok()
+        .map(|i| HOOKS[i].1)
+}
+
+/// A `Secret` whose content, the `Dyn` `content`, has not passed a redaction hook yet. Only
+/// [`redact`] turns it into what a trace holds; encoding it before that fails, so a content never
+/// reaches the bytes.
+pub fn unredacted_secret(content: Val) -> Val {
+    Val::Variant(SECRET, vec![content])
+}
+
+/// The hash a trace holds for a secret's content: BLAKE3 in key-derivation mode, with a context
+/// of its own, over the canonical bytes of the content's `Dyn`.
+fn secret_hash(content: &Val) -> Vec<u8> {
+    let bytes = encode(&schemas("Dyn"), content).expect("a value of the fixed schema");
+    blake3::derive_key("yan 2026-12-02 trace secret hash (7.6, 17.4)", &bytes).to_vec()
+}
+
+/// `v` as the hook `r` lets a trace hold it.
+fn apply(r: Redaction, v: Val) -> Val {
+    match (r, v) {
+        (Redaction::Secrets, Val::Variant(SECRET, mut f)) => match f.pop() {
+            Some(Val::Bytes(h)) if f.is_empty() => Val::Variant(SECRET, vec![Val::Bytes(h)]),
+            Some(content) if f.is_empty() => {
+                Val::Variant(SECRET, vec![Val::Bytes(secret_hash(&content))])
+            }
+            other => Val::Variant(SECRET, f.into_iter().chain(other).collect()),
+        },
+        (r, Val::Variant(k, f)) => Val::Variant(k, f.into_iter().map(|x| apply(r, x)).collect()),
+        (r, Val::List(xs)) => Val::List(xs.into_iter().map(|x| apply(r, x)).collect()),
+        (r, Val::Tuple(xs)) => Val::Tuple(xs.into_iter().map(|x| apply(r, x)).collect()),
+        (r, Val::Record(xs)) => Val::Record(xs.into_iter().map(|x| apply(r, x)).collect()),
+        (_, v) => v,
+    }
+}
+
+/// The `Dyn` `v`, exchanged by an operation of `capability`, as its redaction hook lets a trace
+/// hold it.
+pub fn redact(capability: &str, v: Val) -> Val {
+    let r = hook(capability).unwrap_or_else(|| {
+        panic!("capability `{capability}` has no redaction hook (tracewire::HOOKS)")
+    });
+    apply(r, v)
+}
+
+/// The text a replayed secret holds in place of its content, which the trace does not have: a
+/// NUL, which no environment variable can hold, then a tag and the recorded hash in hex.
+/// `expose` of such a secret panics `diverged` on both backends.
+pub fn redacted_text(hash: &[u8]) -> String {
+    let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+    format!("{REDACTED}{hex}")
+}
+
+const REDACTED: &str = "\0yan:redacted:";
+
+/// Whether `s` is the text of a replayed, redacted secret.
+pub fn is_redacted(s: &str) -> bool {
+    s.starts_with(REDACTED)
+}
+
+/// The message of the `diverged` panic of `expose` on a replayed, redacted secret.
+pub const REDACTED_EXPOSE: &str =
+    "`expose` of a replayed secret: the trace holds only the hash of its content (7.6, 17.4)";
+
+/// The canonical bytes of the outcome of an operation of `capability` whose value is the `Dyn`
+/// `v`, after the capability's redaction hook.
+pub fn outcome(capability: &str, ok: bool, v: Val) -> Vec<u8> {
     let k = usize::from(!ok);
-    encode(&schemas("Outcome"), &Val::Variant(k, vec![v])).expect("a value of the fixed schema")
+    encode(
+        &schemas("Outcome"),
+        &Val::Variant(k, vec![redact(capability, v)]),
+    )
+    .expect("a value of the fixed schema")
 }
 
 /// The outcome in `bytes`: whether it succeeded, and its `Dyn` value.
@@ -123,11 +232,12 @@ pub fn from_outcome(bytes: &[u8]) -> Option<(bool, Val)> {
     Some((k == 0, f.pop()?))
 }
 
-/// The digest of an operation's arguments (its handler excluded): FNV-1a of the canonical bytes of
-/// the `Dyn` list of the arguments, so both backends agree on it.
-pub fn digest(args: Vec<Val>) -> i128 {
-    let bytes = encode(&schemas("Dyn"), &Val::Variant(LIST, vec![Val::List(args)]))
-        .expect("a value of the fixed schema");
+/// The digest of the arguments of an operation of `capability` (its handler excluded): FNV-1a of
+/// the canonical bytes of the `Dyn` list of the arguments after the capability's redaction hook,
+/// so both backends agree on it.
+pub fn digest(capability: &str, args: Vec<Val>) -> i128 {
+    let args = redact(capability, Val::Variant(LIST, vec![Val::List(args)]));
+    let bytes = encode(&schemas("Dyn"), &args).expect("a value of the fixed schema");
     let mut h = 0xcbf2_9ce4_8422_2325_u64;
     for b in bytes {
         h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
@@ -135,9 +245,43 @@ pub fn digest(args: Vec<Val>) -> i128 {
     i128::from(h >> 1)
 }
 
+/// The build a trace is recorded on, which its header names besides the toolchain minor (7.6):
+/// the edition of the package (20.4), and the identity hashes (3.6, R348) of the run's root
+/// items, the functions the run started from. An identity hash, not the salted one, because a
+/// trace replays on every patch of the minor that wrote it (20.2) and the header names the minor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Build {
+    pub edition: String,
+    pub roots: Vec<String>,
+}
+
+/// The edition of a module outside every package, and of a run no driver described: the edition
+/// in progress (20.4).
+pub const NEXT_EDITION: &str = "next";
+
+static BUILD: Mutex<Option<Build>> = Mutex::new(None);
+
+/// Names the build of the run about to start; the driver calls it once per run, before `main`.
+pub fn set_build(b: Build) {
+    *BUILD.lock().expect("the build of the run") = Some(b);
+}
+
+/// The build of the current run: the `next` edition and no root items when no driver named it.
+pub fn build() -> Build {
+    BUILD
+        .lock()
+        .expect("the build of the run")
+        .clone()
+        .unwrap_or_else(|| Build {
+            edition: NEXT_EDITION.into(),
+            roots: Vec::new(),
+        })
+}
+
 /// A trace file: the header and each entry, as `Wire` bytes.
 pub struct File<'a> {
     pub toolchain: &'a str,
+    pub build: &'a Build,
     pub bindings: &'a [String],
     pub seeds: &'a [i64],
     /// Each entry's task path, index, capability, operation, argument digest and result.
@@ -161,9 +305,103 @@ pub fn file(f: &File) -> Vec<u8> {
         .collect();
     let v = Val::Record(vec![
         Val::Str(f.toolchain.into()),
+        Val::List(f.build.roots.iter().map(|r| Val::Str(r.clone())).collect()),
+        Val::Str(f.build.edition.clone()),
         Val::List(f.bindings.iter().map(|b| Val::Str(b.clone())).collect()),
         Val::List(f.seeds.iter().map(|s| Val::Int(*s)).collect()),
         Val::List(entries),
     ]);
     encode(&schemas("File"), &v).expect("a value of the fixed schema")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text(s: &str) -> Val {
+        Val::Variant(STR, vec![Val::Str(s.into())])
+    }
+
+    #[test]
+    fn the_hooks_are_sorted_and_each_capability_is_found() {
+        assert!(HOOKS.windows(2).all(|w| w[0].0 < w[1].0));
+        for (c, r) in HOOKS {
+            assert_eq!(hook(c), Some(*r));
+        }
+        assert_eq!(hook("audit"), None);
+    }
+
+    #[test]
+    fn a_secret_inside_a_result_keeps_only_its_hash() {
+        let v = Val::Variant(
+            LIST,
+            vec![Val::List(vec![unredacted_secret(text("pin 1234"))])],
+        );
+        let bytes = outcome("env", true, v.clone());
+        assert!(!bytes.windows(8).any(|w| w == b"pin 1234"));
+        assert_eq!(bytes, outcome("env", true, v));
+        let (_, back) = from_outcome(&bytes).unwrap();
+        let Val::Variant(LIST, f) = back else {
+            panic!("a list")
+        };
+        let [Val::List(xs)] = &f[..] else {
+            panic!("its items")
+        };
+        assert!(
+            matches!(&xs[0], Val::Variant(SECRET, h) if matches!(&h[..], [Val::Bytes(h)] if h.len() == 32))
+        );
+    }
+
+    #[test]
+    fn an_argument_digest_covers_the_secret_hash_not_its_content() {
+        let a = digest("env", vec![unredacted_secret(text("a"))]);
+        assert_eq!(a, digest("env", vec![unredacted_secret(text("a"))]));
+        assert_ne!(a, digest("env", vec![unredacted_secret(text("b"))]));
+    }
+
+    #[test]
+    fn a_secret_that_skipped_its_hook_cannot_be_encoded() {
+        let v = Val::Variant(0, vec![unredacted_secret(text("x"))]);
+        assert!(encode(&schemas("Outcome"), &v).is_err());
+    }
+
+    #[test]
+    #[should_panic(expected = "no redaction hook")]
+    fn a_capability_without_a_hook_is_refused() {
+        redact("audit", text("x"));
+    }
+
+    #[test]
+    fn the_redacted_text_is_recognised_and_holds_no_content() {
+        let t = redacted_text(&[0xab, 0x01]);
+        assert!(is_redacted(&t) && t.ends_with("ab01"));
+        assert!(!is_redacted("yan:redacted:ab01"));
+    }
+
+    #[test]
+    fn the_file_header_names_the_build_in_the_order_of_7_6() {
+        let b = Build {
+            edition: "2027".into(),
+            roots: vec!["r1".into()],
+        };
+        let bytes = file(&File {
+            toolchain: "0.0",
+            build: &b,
+            bindings: &["io=live".into()],
+            seeds: &[7],
+            entries: Vec::new(),
+        });
+        let Ok(Val::Record(f)) = decode(&schemas("File"), &bytes, Limits::default()) else {
+            panic!("a file")
+        };
+        assert_eq!(
+            f[..4],
+            [
+                Val::Str("0.0".into()),
+                Val::List(vec![Val::Str("r1".into())]),
+                Val::Str("2027".into()),
+                Val::List(vec![Val::Str("io=live".into())]),
+            ]
+        );
+    }
 }

@@ -1168,9 +1168,13 @@ impl Machine<'_> {
             }
             // The machine neither records nor replays: every hooked operation runs live.
             RtFn::HookBegin => Val::I(0),
-            RtFn::HookArg | RtFn::HookEnd | RtFn::HookEndF | RtFn::HookRefuse | RtFn::HookFill => {
-                Val::U
-            }
+            // Nor does it hold a replayed secret, so `expose` has nothing to refuse.
+            RtFn::HookArg
+            | RtFn::HookEnd
+            | RtFn::HookEndF
+            | RtFn::HookRefuse
+            | RtFn::HookFill
+            | RtFn::SecretExpose => Val::U,
             RtFn::MetricsCounter => {
                 let name = self.str_of(a[1].addr())?;
                 yan_rt::metricshandler::record(

@@ -55,7 +55,8 @@ pub(crate) fn to_dyn(v: &Value) -> Val {
                 }))),
             ],
         ),
-        Value::Secret(_) => Val::Variant(SECRET, vec![]),
+        // The capability's redaction hook replaces the content with its hash before recording.
+        Value::Secret(v) => unredacted_secret(to_dyn(v)),
         // A zone is recorded as its ID; `env.local_zone` replay restores it.
         Value::Zone(z) => Val::Variant(STR, vec![Val::Str(z.id().to_owned())]),
         Value::Duration(n) => nanos(*n, DURATION),
@@ -68,11 +69,11 @@ pub(crate) fn to_dyn(v: &Value) -> Val {
     }
 }
 
-/// The recorded outcome of an operation: its value, or the failure it returned.
-pub(crate) fn outcome(r: &Result<Value, Value>) -> Vec<u8> {
+/// The recorded outcome of an operation of `capability`: its value, or the failure it returned.
+pub(crate) fn outcome(capability: &str, r: &Result<Value, Value>) -> Vec<u8> {
     match r {
-        Ok(v) => yan_rt::tracewire::outcome(true, to_dyn(v)),
-        Err(v) => yan_rt::tracewire::outcome(false, to_dyn(v)),
+        Ok(v) => yan_rt::tracewire::outcome(capability, true, to_dyn(v)),
+        Err(v) => yan_rt::tracewire::outcome(capability, false, to_dyn(v)),
     }
 }
 
@@ -85,8 +86,12 @@ pub(crate) fn is_handler_op(id: Id) -> bool {
 }
 
 /// The recorded result of a handler operation; replay hands back the replay handler instead.
-pub(crate) fn handler_outcome() -> Vec<u8> {
-    yan_rt::tracewire::outcome(true, Val::Variant(OPAQUE, vec![Val::Str("handler".into())]))
+pub(crate) fn handler_outcome(capability: &str) -> Vec<u8> {
+    yan_rt::tracewire::outcome(
+        capability,
+        true,
+        Val::Variant(OPAQUE, vec![Val::Str("handler".into())]),
+    )
 }
 
 fn str_of(v: &Val) -> Option<&str> {
@@ -175,7 +180,12 @@ fn from_dyn(v: Val) -> Option<Value> {
                 fields,
             }
         }
-        SECRET => Value::Secret(Rc::new(Value::Unit)),
+        // The trace holds the hash only: the secret replays as the redacted text, which
+        // `expose` refuses.
+        SECRET => match one(&mut f)? {
+            Val::Bytes(h) => Value::Secret(Rc::new(Value::Str(redacted_text(&h).into()))),
+            _ => return None,
+        },
         WIDE => Value::Int(str_of(&one(&mut f)?)?.parse().ok()?),
         DURATION | INSTANT | MONO => {
             let Val::Int(n) = one(&mut f)? else {
@@ -220,27 +230,31 @@ mod tests {
             data("Some", vec![("value", Value::Float(1.5))]),
             Value::Duration(7),
         ]));
-        assert_eq!(from_outcome(&outcome(&ok)), Ok(ok));
+        assert_eq!(from_outcome(&outcome("io", &ok)), Ok(ok));
         let fail = Err(data("Closed", vec![]));
-        assert_eq!(from_outcome(&outcome(&fail)), Ok(fail));
+        assert_eq!(from_outcome(&outcome("io", &fail)), Ok(fail));
     }
 
     #[test]
     fn equal_results_give_equal_bytes() {
         let r = Ok(data("P", vec![("x", Value::Float(f64::NAN))]));
-        assert_eq!(outcome(&r), outcome(&r.clone()));
+        assert_eq!(outcome("io", &r), outcome("io", &r.clone()));
     }
 
     #[test]
-    fn a_secret_is_recorded_without_its_content() {
+    fn a_secret_is_recorded_as_its_hash_and_replays_redacted() {
         let r = Ok(Value::Secret(Rc::new(Value::Str("hunter2".into()))));
-        let bytes = outcome(&r);
+        let bytes = outcome("env", &r);
         assert!(!bytes.windows(7).any(|w| w == b"hunter2"));
+        let Ok(Ok(Value::Secret(back))) = from_outcome(&bytes) else {
+            panic!("a secret")
+        };
+        assert!(matches!(&*back, Value::Str(s) if yan_rt::tracewire::is_redacted(s)));
     }
 
     #[test]
     fn a_value_with_no_recorded_form_cannot_be_fed_back() {
         let r = Ok(Value::Cap("fs".into()));
-        assert!(from_outcome(&outcome(&r)).is_err());
+        assert!(from_outcome(&outcome("fs", &r)).is_err());
     }
 }

@@ -40,6 +40,7 @@ mod store;
 mod term;
 mod test;
 mod toolchain;
+mod tracebuild;
 mod trust;
 mod vendor;
 mod w806;
@@ -1726,10 +1727,12 @@ fn run_program(
         .open(file)
         .map(|f| yan_db::module_files(&db, f))
         .unwrap_or_default();
+    let edition = tracebuild::edition(&mut db, file);
     let module = match checked(&mut db, file) {
         Ok(m) => m,
         Err(code) => return code,
     };
+    tracebuild::set(edition, module, &["main"]);
     if record.is_some() && !matches!(backend, Backend::Interp | Backend::Cranelift) {
         return tool_failure("not supported yet: `--record` on the machine backend (#1973)");
     }

@@ -193,6 +193,8 @@ pub struct Manifest {
     pub yan_span: Span,
     /// The package's own `version`.
     pub version: Option<String>,
+    /// The `edition` (20.4): `next` or a year.
+    pub edition: Option<String>,
     /// The workspace members' directories, relative to the manifest (root only, 19.1).
     pub members: Vec<String>,
     /// The requirements of `dependencies` alone, the ones dependents inherit (R636).
@@ -430,6 +432,7 @@ pub fn manifest(m: &j::Module) -> Option<Manifest> {
             })
             .unwrap_or_default(),
         version: string("version"),
+        edition: string("edition"),
         members: strs("members").unwrap_or_default(),
         dependencies: reqs("dependencies"),
         dev_dependencies: reqs("dev_dependencies"),

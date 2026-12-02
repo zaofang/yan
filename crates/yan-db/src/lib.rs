@@ -654,6 +654,19 @@ fn lone_sub_item_lint(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// The edition (20.4) `file` is written in: its package's, else the one a script-form manifest in
+/// the file names; `None` when no manifest names one, which is the edition in progress.
+pub fn edition(db: &dyn Db, file: SourceFile) -> Option<String> {
+    let packages = PackageGraph::get(db).packages(db);
+    if let Some(m) = package_manifest(packages, file.path(db)) {
+        return m.edition;
+    }
+    match front(db, file) {
+        Ok(Front::Hir(h, _)) => yan_elab::manifest(h).and_then(|m| m.edition),
+        _ => None,
+    }
+}
+
 /// The manifest of the package that owns `path` (19.1). A `package.yag` itself carries its own.
 fn package_manifest(packages: &[Package], path: &Path) -> Option<yan_elab::Manifest> {
     if path.file_name().is_some_and(|n| n == "package.yag") {

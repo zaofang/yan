@@ -611,11 +611,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                 );
                 let some =
                     self.scalar_op(ScalarOp::CtSelect, I64, vec![some, Operand::Int(1), zero]);
-                if res == Res::OptSecret {
-                    (13, some, Operand::Int(0))
-                } else {
-                    (4, some, Operand::Local(d.locals[at]))
-                }
+                // A secret passes its content, which the runtime's redaction hook hashes.
+                (
+                    if res == Res::OptSecret { 13 } else { 4 },
+                    some,
+                    Operand::Local(d.locals[at]),
+                )
             }
             _ => return unsupported("a hooked operation without its result"),
         };

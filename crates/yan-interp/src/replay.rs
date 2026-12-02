@@ -87,8 +87,10 @@ pub(crate) fn from_file(bytes: &[u8]) -> Result<Replay, String> {
     };
     let [
         Val::Str(toolchain),
+        _roots,
+        _edition,
         Val::List(bindings),
-        _,
+        _seeds,
         Val::List(entries),
     ] = &f[..]
     else {

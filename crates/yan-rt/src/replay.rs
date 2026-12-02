@@ -10,8 +10,8 @@ use crate::abi::{List, leak, str_block, str_list};
 use crate::actor::unsupported;
 use crate::map::{Map, yan_rt_map_push};
 use crate::tracewire::{
-    BOOL, BYTES, DATA, DICT, DURATION, FLOAT, INSTANT, INT, LIST, MONO, OPAQUE, STR, TUPLE, UNIT,
-    WIDE, digest, from_outcome, outcome,
+    BOOL, BYTES, DATA, DICT, DURATION, FLOAT, INSTANT, INT, LIST, MONO, OPAQUE, SECRET, STR, TUPLE,
+    UNIT, WIDE, digest, from_outcome, outcome, redacted_text,
 };
 use crate::wire::Val;
 
@@ -37,8 +37,9 @@ pub enum Slot<'a> {
     StrDict(Vec<(&'a str, &'a str)>),
     /// `Option`: `Some(str)`, or `None` for no text.
     OptStr(Option<&'a str>),
-    /// `Option[Secret[str]]`: whether a secret is present; its content is never recorded.
-    OptSecret(bool),
+    /// `Option[Secret[str]]`: the secret's content when present, which the redaction hook turns
+    /// into its hash before it is recorded.
+    OptSecret(Option<&'a str>),
     /// A failing `fs` operation: the `FsError` with its path and reason.
     FsErr(&'a str, &'a str),
     /// A `log` `Level` by its rank: `DebugLevel` to `ErrorLevel`.
@@ -126,10 +127,13 @@ impl Slot<'_> {
                         .collect(),
                 )],
             ),
-            Slot::OptSecret(false) => data("None", vec![]),
-            Slot::OptSecret(true) => data(
+            Slot::OptSecret(None) => data("None", vec![]),
+            Slot::OptSecret(Some(s)) => data(
                 "Some",
-                vec![("value", Val::Variant(crate::tracewire::SECRET, vec![]))],
+                vec![(
+                    "value",
+                    crate::tracewire::unredacted_secret(Slot::Str(s).to_dyn()),
+                )],
             ),
             Slot::OptStr(None) => data("None", vec![]),
             Slot::OptStr(Some(s)) => data("Some", vec![("value", Slot::Str(s).to_dyn())]),
@@ -307,12 +311,15 @@ pub fn begin(h: i64, capability: &str, op: &str, args: &[Slot]) -> Run {
     let mut st = state();
     if h < REPLAY_BASE {
         return match st.rec {
-            Some(_) => Run::Live(Some(digest(args.iter().map(Slot::to_dyn).collect()))),
+            Some(_) => Run::Live(Some(digest(
+                capability,
+                args.iter().map(Slot::to_dyn).collect(),
+            ))),
             None => Run::Live(None),
         };
     }
     st.diverged = None;
-    let args = digest(args.iter().map(Slot::to_dyn).collect());
+    let args = digest(capability, args.iter().map(Slot::to_dyn).collect());
     let got = describe(capability, op, args);
     let st = &mut *st;
     let Some(t) = st.tables.get_mut((h - REPLAY_BASE) as usize) else {
@@ -371,6 +378,7 @@ pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &s
         op: op.into(),
         args,
         result: outcome(
+            capability,
             !matches!(r, Slot::FsErr(..) | Slot::ProcErr(..)),
             r.to_dyn(),
         ),
@@ -419,6 +427,7 @@ pub fn record_file() -> Vec<u8> {
     let rec = st.rec.as_ref().expect("a recording");
     crate::tracewire::file(&crate::tracewire::File {
         toolchain: &toolchain(),
+        build: &crate::tracewire::build(),
         bindings: &rec.bindings,
         seeds: &rec.seeds,
         entries: rec
@@ -447,8 +456,9 @@ fn strs(xs: &[String]) -> i64 {
     l as i64
 }
 
-/// A part of `trace()`'s `Trace`, built as a native block: 0 the toolchain, 1 the bindings,
-/// 2 the seeds, 3 the entries.
+/// A part of `trace()`'s `Trace`, built as a native block, in the order of the fields of
+/// `TraceHeader` and `Trace`: 0 the toolchain, 1 the root item hashes, 2 the edition, 3 the
+/// bindings, 4 the seeds, 5 the entries.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_rec_part(part: i64) -> i64 {
     let st = state();
@@ -457,8 +467,10 @@ pub extern "C" fn yan_rt_rec_part(part: i64) -> i64 {
     };
     match part {
         0 => str_block(&toolchain()) as i64,
-        1 => strs(&rec.bindings),
-        2 => leak(List {
+        1 => strs(&crate::tracewire::build().roots),
+        2 => str_block(&crate::tracewire::build().edition) as i64,
+        3 => strs(&rec.bindings),
+        4 => leak(List {
             words: 1,
             data: rec.seeds.iter().map(|s| *s as u64).collect(),
             limit: -1,
@@ -718,7 +730,7 @@ fn finish(h: i64, capability: *const String, op: *const String, r: Slot) {
 /// (`a` the block), 4 `str | None` (`a` the tag, `b` the block), 5 `Instant` or 6 `Mono` (`a` the
 /// low word, `b` the high), 7 `list[str]` (`a` the block), 8 `dict[str, str]` (`a` the block),
 /// 9 a failing `fs` operation (`a` the path block, `b` the reason block), 11 `bytes` (`a` the block),
-/// 12 a handler, 13 `Secret[str] | None` (`a` whether present), 15 a `Node` (`a` its id block),
+/// 12 a handler, 13 `Secret[str] | None` (`a` whether present, `b` the content's block), 15 a `Node` (`a` its id block),
 /// 16 a `list[Node]` (`a` the block of id blocks).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_end(
@@ -737,7 +749,7 @@ pub extern "C" fn yan_rt_hook_end(
         // SAFETY: the lowering passes a `bytes` block.
         11 => Slot::Bytes(unsafe { &*(a as *const Vec<u8>) }),
         12 => Slot::Handler,
-        13 => Slot::OptSecret(a != 0),
+        13 => Slot::OptSecret((a != 0).then(|| name(b as *const String))),
         5 | 6 => {
             check_wide(b, a);
             if kind == 5 {
@@ -920,8 +932,18 @@ pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
         },
         (12, Val::Variant(DATA, f)) => match &f[..] {
             [Val::Str(n), Val::List(fs)] if n == "None" && fs.is_empty() => 0,
-            // A secret has no recorded content: a present one replays as the empty text.
-            [Val::Str(n), Val::List(_)] if n == "Some" => str_block("") as i64,
+            // A secret is recorded as its hash: a present one replays as the redacted text,
+            // which `expose` refuses.
+            [Val::Str(n), Val::List(fs)] if n == "Some" => match &fs[..] {
+                [Val::Tuple(p)] => match p.get(1) {
+                    Some(Val::Variant(SECRET, h)) => match &h[..] {
+                        [Val::Bytes(h)] => str_block(&redacted_text(h)) as i64,
+                        _ => bad(),
+                    },
+                    _ => bad(),
+                },
+                _ => bad(),
+            },
             _ => bad(),
         },
         _ => bad(),
@@ -1009,6 +1031,15 @@ pub extern "C" fn yan_rt_hook_out_f() -> f64 {
     }
 }
 
+/// `expose` of a `Secret[str]` whose content is the block `s`: panics `diverged` when the secret
+/// was replayed from a trace, which holds only its hash (7.6, 17.4).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_secret_expose(s: *const String) {
+    if crate::tracewire::is_redacted(name(s)) {
+        crate::actor::panic_with("diverged", crate::tracewire::REDACTED_EXPOSE);
+    }
+}
+
 /// An operation that no hook records yet: fails loudly when a recorder or `replay` is on.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_refuse(h: i64, capability: *const String, op: *const String) {
@@ -1032,6 +1063,7 @@ mod tests {
     #[test]
     fn a_digest_is_over_the_wire_bytes_of_the_arguments() {
         let d = digest(
+            "metrics",
             [Slot::Str("hits"), Slot::Int(2)]
                 .iter()
                 .map(Slot::to_dyn)
@@ -1046,7 +1078,10 @@ mod tests {
 
     #[test]
     fn a_command_digests_as_the_interpreter_command_record() {
-        let d = digest(vec![Slot::Command("git", vec!["--version"]).to_dyn()]);
+        let d = digest(
+            "proc",
+            vec![Slot::Command("git", vec!["--version"]).to_dyn()],
+        );
         assert_eq!(d, COMMAND_DIGEST);
     }
 
@@ -1071,7 +1106,7 @@ mod tests {
         assert!(
             matches!(&d, Val::Variant(DICT, f) if matches!(&f[0], Val::List(kv) if kv.len() == 1))
         );
-        let l = outcome(true, Slot::StrList(vec!["x", "y"]).to_dyn());
+        let l = outcome("io", true, Slot::StrList(vec!["x", "y"]).to_dyn());
         assert_eq!(
             from_outcome(&l).unwrap().1,
             Slot::StrList(vec!["x", "y"]).to_dyn()
@@ -1081,16 +1116,32 @@ mod tests {
     #[test]
     fn an_optional_text_is_recorded_as_the_option_data() {
         assert!(matches!(Slot::OptStr(None).to_dyn(), Val::Variant(DATA, _)));
-        let some = outcome(true, Slot::OptStr(Some("x")).to_dyn());
+        let some = outcome("io", true, Slot::OptStr(Some("x")).to_dyn());
         let (_, v) = from_outcome(&some).unwrap();
         assert_eq!(v, Slot::OptStr(Some("x")).to_dyn());
     }
 
     #[test]
     fn a_recorded_outcome_reads_back() {
-        let bytes = outcome(true, Slot::Uint(5).to_dyn());
+        let bytes = outcome("io", true, Slot::Uint(5).to_dyn());
         let (ok, v) = from_outcome(&bytes).unwrap();
         assert!(ok);
         assert_eq!(uint_of(&v), Some(5));
+    }
+
+    #[test]
+    fn a_secret_is_recorded_as_its_hash_and_replays_as_the_redacted_text() {
+        let bytes = outcome("env", true, Slot::OptSecret(Some("hunter2")).to_dyn());
+        assert!(!bytes.windows(7).any(|w| w == b"hunter2"));
+        let again = outcome("env", true, Slot::OptSecret(Some("hunter2")).to_dyn());
+        assert_eq!(bytes, again);
+        let other = outcome("env", true, Slot::OptSecret(Some("hunter3")).to_dyn());
+        assert_ne!(bytes, other);
+        HOOK.with(|k| k.borrow_mut().out = Some(from_outcome(&bytes).unwrap().1));
+        let p = yan_rt_hook_out(12) as *const String;
+        // SAFETY: `hook_out` made a fresh `Str` block.
+        let text = unsafe { &*p };
+        assert!(crate::tracewire::is_redacted(text));
+        assert!(!text.contains("hunter2"));
     }
 }

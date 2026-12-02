@@ -16,7 +16,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             (id::STD_TEST_RECORD, []) => vec![self.rt(RtFn::RecStart, I64, vec![])],
             (id::STD_TEST_TRACE, [(_, r)]) => {
                 self.atom_any(r)?;
-                (0..4)
+                // `TraceHeader`'s toolchain, roots, edition, bindings and seeds, then the entries.
+                (0..6)
                     .map(|part| self.rt(RtFn::RecPart, Ty::Ptr, vec![Operand::Int(part)]))
                     .collect()
             }

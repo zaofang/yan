@@ -704,6 +704,7 @@ const RT: &[RtFn] = &[
     RtFn::HookOutF,
     RtFn::HookRefuse,
     RtFn::HookFill,
+    RtFn::SecretExpose,
     RtFn::CryptoFill,
     RtFn::CryptoBytes,
     RtFn::Civil,
@@ -1192,6 +1193,12 @@ fn rt_fn(
         RtFn::HookFill => (
             "yan_rt_hook_fill",
             yan_rt::replay::yan_rt_hook_fill as *const u8,
+            &[I64],
+            None,
+        ),
+        RtFn::SecretExpose => (
+            "yan_rt_secret_expose",
+            yan_rt::replay::yan_rt_secret_expose as *const u8,
             &[I64],
             None,
         ),

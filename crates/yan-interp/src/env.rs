@@ -181,7 +181,13 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_ENV_EXPOSE,
         Bind::Plain(|a| match a {
-            [Value::Secret(v)] => Ok((**v).clone()),
+            // A secret replayed from a trace holds only the hash of its content (7.6, 17.4).
+            [Value::Secret(v)] => match &**v {
+                Value::Str(s) if yan_rt::tracewire::is_redacted(s) => {
+                    crate::panic_with("diverged", yan_rt::tracewire::REDACTED_EXPOSE)
+                }
+                v => Ok(v.clone()),
+            },
             _ => bad_args(STD_ENV_EXPOSE),
         }),
     ),
