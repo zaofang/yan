@@ -67,7 +67,7 @@ pub fn lower_in(
         diags: Vec::new(),
         inferred,
         inferred_fail,
-        docs: m.docs().into_iter().collect(),
+        docs: m.docs().into_iter().map(|(l, c, t)| (l, (c, t))).collect(),
         doc: None,
         self_ty: named(&["Self"], Vec::new()),
         fresh: 0,
@@ -114,7 +114,11 @@ pub fn lower_in(
     let module = h::Module {
         header: Vec::new(),
         attrs: m.attrs.iter().map(|a| l.attr(a)).collect::<R<_>>()?,
-        doc: m.doc.clone().or_else(|| l.module_doc(m)),
+        doc: m
+            .doc
+            .clone()
+            .map(h::doc::Doc::new)
+            .or_else(|| l.module_doc(m)),
         items,
         reexports,
     };
@@ -127,10 +131,10 @@ struct Lower<'a> {
     diags: Vec<Diagnostic>,
     inferred: HashMap<String, Vec<String>>,
     inferred_fail: HashMap<String, Vec<String>>,
-    /// `---` lines by line number.
-    docs: HashMap<u32, String>,
+    /// `---` lines by line number, with the column their text starts at.
+    docs: HashMap<u32, (u32, String)>,
     /// The doc comment above the item being lowered.
-    doc: Option<String>,
+    doc: Option<h::doc::Doc>,
     /// What an unannotated `self` is: the impl's type, else `Self`.
     self_ty: h::Type,
     /// Names made up by desugaring, numbered.
@@ -399,7 +403,7 @@ impl Lower<'_> {
 
     /// The module's doc (13.1): the first run of `---` lines before the module's attributes and
     /// items, unless it ends directly above the first item, whose doc it then is.
-    fn module_doc(&self, m: &Module) -> Option<String> {
+    fn module_doc(&self, m: &Module) -> Option<h::doc::Doc> {
         let first = m.items.first().map(|i| i.span.line);
         let bound = m.attrs.iter().map(|a| a.span.line).chain(first).min();
         let start = *self
@@ -418,18 +422,20 @@ impl Lower<'_> {
     }
 
     /// The consecutive `---` lines that end on the line before `line`.
-    fn doc_above(&self, line: u32) -> Option<String> {
+    fn doc_above(&self, line: u32) -> Option<h::doc::Doc> {
         let mut lines = Vec::new();
         let mut l = line.checked_sub(1)?;
-        while let Some(t) = self.docs.get(&l) {
-            lines.push(t.as_str());
+        while let Some((col, t)) = self.docs.get(&l) {
+            lines.push((l, *col, t.as_str()));
             l = l.checked_sub(1)?;
         }
         if lines.is_empty() {
             return None;
         }
         lines.reverse();
-        Some(lines.join("\n"))
+        let text: Vec<&str> = lines.iter().map(|(_, _, t)| *t).collect();
+        let origin = lines.iter().map(|&(l, c, _)| (l, c)).collect();
+        Some(h::doc::Doc::written(text.join("\n"), origin))
     }
 
     fn attr(&mut self, a: &Attr) -> R<h::Decorator> {

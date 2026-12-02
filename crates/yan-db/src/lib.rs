@@ -308,6 +308,22 @@ pub fn front(db: &dyn Db, file: SourceFile) -> Result<Front, String> {
     })
 }
 
+/// The doc index of a Yan Agent or Yan module (RFC 0120 D6): one record per doc position, read
+/// once from the HIR and the syntax tree. None for Yan Core and for a module the front end
+/// stopped on.
+#[salsa::tracked(returns(ref))]
+pub fn doc_index(db: &dyn Db, file: SourceFile) -> Option<docs::DocIndex> {
+    let Ok(Front::Hir(m, _)) = front(db, file) else {
+        return None;
+    };
+    let s = surface(file.path(db))?;
+    let cst = match s {
+        yan_names::Surface::Yn => yn_syntax(db, file).0.cst.clone(),
+        _ => yan_yag::syntax(file.text(db)),
+    };
+    Some(docs::index(m, &cst, s))
+}
+
 /// A Yan file's syntax tree and parse diagnostics; tools read what was written from it, since
 /// lowering fills in inferred `uses`.
 #[salsa::tracked(returns(ref))]
@@ -453,10 +469,10 @@ fn elaborate(db: &dyn Db, file: SourceFile, m: &yan_hir::Module, diags: Vec<Diag
         Ok((y, table, mut errs)) => {
             let stop = has_error(&errs);
             errs.extend(diags);
-            if let Some(sf) = surface(path) {
+            if let (Some(sf), Some(index)) = (surface(path), doc_index(db, file)) {
                 errs.extend(docs::lint(
                     &name,
-                    file.text(db),
+                    index,
                     m,
                     sf,
                     pkg.map_or_else(|| lone_sub_item_lint(path), |p| p.sub_item_lint),

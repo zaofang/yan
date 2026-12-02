@@ -2,11 +2,12 @@
 //! agent view and as coverage. Signatures are Yan Agent text whatever the source surface (R312).
 
 use serde::Serialize;
+use yan_db::docs::DocIndex;
 use yan_db::{Db, Front, SourceFile};
 use yan_hir as h;
 
 /// Bumped on any change to the JSON shape (R312).
-pub const SCHEMA: u32 = 3;
+pub const SCHEMA: u32 = 4;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ModuleDocs {
@@ -38,6 +39,8 @@ pub struct ItemDocs {
     #[serde(rename = "impl")]
     pub impl_of: Option<ImplOf>,
     pub doc: Option<Doc>,
+    /// The declaration whose doc `doc` is, when the item has none of its own (R1316).
+    pub inherited_from: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -70,23 +73,23 @@ pub struct Entry {
     pub text: String,
 }
 
-impl From<h::doc::Doc> for Doc {
-    fn from(d: h::doc::Doc) -> Self {
+impl From<&h::doc::Doc> for Doc {
+    fn from(d: &h::doc::Doc) -> Self {
         Doc {
-            summary: d.summary,
-            body: d.body,
+            summary: d.summary.clone(),
+            body: d.body.clone(),
             sections: d
                 .sections
-                .into_iter()
+                .iter()
                 .map(|s| Section {
                     tag: s.tag,
-                    text: s.text,
+                    text: s.text.clone(),
                     entries: s
                         .entries
-                        .into_iter()
+                        .iter()
                         .map(|e| Entry {
-                            name: e.name,
-                            text: e.text,
+                            name: e.name.clone(),
+                            text: e.text.clone(),
                         })
                         .collect(),
                 })
@@ -103,15 +106,16 @@ pub fn index(db: &dyn Db, file: SourceFile, module: &str) -> Result<ModuleDocs, 
         Front::Stopped(_) => return Err(format!("{path} has errors; run `yan check`")),
         Front::Yir(_) => return Err(format!("{path}: `yan doc` reads Yan Agent and Yan")),
     };
+    let index = yan_db::doc_index(db, file).as_ref();
     Ok(ModuleDocs {
         module: module.to_owned(),
         file: path,
-        doc: m.doc.as_deref().map(|d| h::doc::parse(d).into()),
-        items: m.items.iter().filter_map(item).collect(),
+        doc: index.and_then(|i| i.module.as_ref()).map(Doc::from),
+        items: m.items.iter().filter_map(|it| item(it, index)).collect(),
     })
 }
 
-fn item(it: &h::Item) -> Option<ItemDocs> {
+fn item(it: &h::Item, index: Option<&DocIndex>) -> Option<ItemDocs> {
     use h::ItemKind as K;
     let kind = match &it.kind {
         K::Func(_) => "function",
@@ -125,6 +129,7 @@ fn item(it: &h::Item) -> Option<ItemDocs> {
         K::Extern(_) => "extern",
         K::Verbatim(_) => return None,
     };
+    let record = index.and_then(|i| i.of(it));
     let printed = yan_yag::print(&crate::single(&head(it)));
     let (mut signature, contracts) = crate::split_header(&crate::header(&printed));
     if matches!(it.kind, K::Record(_) | K::Trait(_)) {
@@ -164,7 +169,8 @@ fn item(it: &h::Item) -> Option<ItemDocs> {
         fails,
         facts,
         impl_of,
-        doc: crate::item_doc(it).map(|d| h::doc::parse(d).into()),
+        doc: record.map(|r| Doc::from(&r.doc)),
+        inherited_from: record.and_then(|r| r.inherited_from.clone()),
     })
 }
 

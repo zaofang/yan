@@ -65,7 +65,11 @@ pub(crate) fn attach(g: &Globals, m: &j::Module, items: &mut [y::Item], cx: &mut
                 continue;
             }
         };
-        let doc = f.body.as_ref().and_then(|b| b.doc.clone());
+        let doc = f
+            .body
+            .as_ref()
+            .and_then(|b| b.doc.as_ref())
+            .map(|d| &d.text);
         let tool = json!({
             "doc": doc,
             "uses": sig.caps,

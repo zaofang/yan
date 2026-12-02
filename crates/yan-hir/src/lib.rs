@@ -17,7 +17,7 @@ pub struct Module {
     /// Leading comment lines, kept by the printer (conformance headers).
     pub header: Vec<String>,
     pub attrs: Vec<Decorator>,
-    pub doc: Option<String>,
+    pub doc: Option<doc::Doc>,
     pub items: Vec<Item>,
     /// `pub use path.item as name` (RFC 0084 D5): aliases in the module's name table.
     pub reexports: Vec<Reexport>,
@@ -206,7 +206,7 @@ pub enum Param {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Body {
-    pub doc: Option<String>,
+    pub doc: Option<doc::Doc>,
     pub contracts: Vec<Contract>,
     pub stmts: Vec<Stmt>,
 }
@@ -231,7 +231,7 @@ pub enum Contract {
 pub struct Record {
     pub name: Name,
     pub tparams: Vec<TParam>,
-    pub doc: Option<String>,
+    pub doc: Option<doc::Doc>,
     pub fields: Vec<Field>,
     /// The number of leading fields before a `/`: positional-only (R437).
     pub positional: usize,
@@ -279,7 +279,7 @@ pub struct Trait {
     pub tparams: Vec<TParam>,
     /// The supertraits (10.2, RFC 0112), in written order.
     pub supers: Vec<Bound>,
-    pub doc: Option<String>,
+    pub doc: Option<doc::Doc>,
     pub assoc: Vec<Name>,
     pub sigs: Vec<(Vec<Decorator>, FuncDef)>,
     /// The `derived` block (10.4, RFC 0106): the methods of the impl each `@derive` produces,

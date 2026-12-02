@@ -1,13 +1,29 @@
-//! The doc model of 18.9 (R310, R846 to R848): a doc's summary, its prose and its tagged sections.
+//! The doc model of 18.9 (R310, R846 to R848, R1315): one record per doc position, parsed once
+//! from the text as written into its summary, its prose and its tagged sections (RFC 0120 D6).
+//! Every reader takes the record; none parses a doc's text or reads the source for it again.
 
-/// A doc comment or docstring, parsed.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// A doc comment or docstring: the text as written and its parse.
+#[derive(Clone, Debug, Default)]
 pub struct Doc {
+    /// The doc as written: a docstring's value, or the joined text of a run of `#:` or `---`
+    /// lines without their markers. The printers print it; the fields below are read from it.
+    pub text: String,
     /// The first sentence (R310).
     pub summary: String,
     /// The Markdown before the first tagged section, summary included.
     pub body: String,
     pub sections: Vec<Section>,
+    /// The 1-based source line and byte column of the first byte of each line of `text`, for
+    /// diagnostics on a doc; empty for a doc no source wrote.
+    pub origin: Vec<(u32, u32)>,
+}
+
+/// Two docs are the same doc when their text is: everything else is read from it, and where it
+/// was written is not part of what it says.
+impl PartialEq for Doc {
+    fn eq(&self, other: &Self) -> bool {
+        self.text == other.text
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -51,8 +67,38 @@ pub const TAGS: [&str; 10] = [
 const ENTRY_TAGS: [&str; 3] = ["Args", "Attributes", "Variants"];
 
 impl Doc {
+    /// The doc of `text`, written nowhere in a source.
+    pub fn new(text: impl Into<String>) -> Doc {
+        parse(&text.into())
+    }
+
+    /// The doc of `text`, whose line `k` starts at `origin[k]` in its source.
+    pub fn written(text: impl Into<String>, origin: Vec<(u32, u32)>) -> Doc {
+        Doc {
+            origin,
+            ..Doc::new(text)
+        }
+    }
+
     pub fn section(&self, tag: &str) -> Option<&Section> {
         self.sections.iter().find(|s| s.tag == tag)
+    }
+
+    /// No summary, or the summary `...` of an unfilled skeleton (R1319): no doc for W830, W861
+    /// and E026.
+    pub fn is_missing(&self) -> bool {
+        matches!(self.summary.trim(), "" | "...")
+    }
+
+    /// Line `k` of the text as written.
+    pub fn line(&self, k: usize) -> Option<&str> {
+        self.text.lines().nth(k)
+    }
+
+    /// The source position of byte `col` of line `k` of the text, when the source wrote it.
+    pub fn at(&self, k: usize, col: usize) -> Option<(u32, u32)> {
+        let (line, start) = *self.origin.get(k)?;
+        Some((line, start + col as u32))
     }
 }
 
@@ -117,7 +163,10 @@ pub fn docstring(lines: &[&str], def: usize) -> Option<(usize, usize)> {
 /// next tag line or to the first line indented no deeper than the tag, which is prose again; a tag
 /// line inside a code fence is prose.
 pub fn parse(raw: &str) -> Doc {
-    let mut doc = Doc::default();
+    let mut doc = Doc {
+        text: raw.to_owned(),
+        ..Doc::default()
+    };
     let mut body = Vec::new();
     let mut open: Option<Open> = None;
     let mut fenced = false;

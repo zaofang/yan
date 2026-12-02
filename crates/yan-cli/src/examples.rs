@@ -826,7 +826,7 @@ fn yag_docs(file: &str, src: &str, out: &mut Owners) {
 fn yn_docs(file: &str, src: &str, out: &mut Owners) {
     use yan_yn::ast::{ItemKind as K, TypeKind};
     let (m, _) = yan_yn::parse(file, src);
-    let docs: BTreeMap<u32, String> = m.docs().into_iter().collect();
+    let docs: BTreeMap<u32, String> = m.docs().into_iter().map(|(l, _, t)| (l, t)).collect();
     let above = |line: u32| -> Vec<(usize, String)> {
         let mut doc = Vec::new();
         let mut l = line;
