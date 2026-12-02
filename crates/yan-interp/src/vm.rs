@@ -493,7 +493,6 @@ impl<'o> Vm<'o> {
         Ok((r, finals))
     }
 
-    /// Call closure `c`; a closure cannot fail, since function types have no `fail` yet.
     /// Call a std function bound to the VM on the arguments at `base`, taken off the stack so
     /// the closures it calls run on it.
     fn native_vm<T>(
@@ -512,7 +511,9 @@ impl<'o> Vm<'o> {
         Ok(r)
     }
 
-    pub(crate) fn apply(&mut self, c: &Rc<Clo>, args: Vec<Value>) -> R<Value> {
+    /// Call closure `c` from a std function. `Err` is the closure's failure, which the std
+    /// function returns as its own: a closure argument is fail-transparent (4.6, R1173).
+    pub(crate) fn apply(&mut self, c: &Rc<Clo>, args: Vec<Value>) -> R<Result<Value, Value>> {
         let base = self.stack.len();
         let n = args.len();
         self.stack.extend(args);
@@ -522,9 +523,16 @@ impl<'o> Vm<'o> {
         self.chain = chain;
         let r = r?;
         release(&mut self.stack, base);
-        match r {
+        Ok(r)
+    }
+
+    /// [`Vm::apply`] for a closure that outlives the call that took it (an actor message, a
+    /// supervisor's start, a `Lazy` initializer): only a non-escaping closure may fail (4.6),
+    /// so a failure here is refused by name.
+    pub(crate) fn apply_stored(&mut self, c: &Rc<Clo>, args: Vec<Value>, what: &str) -> R<Value> {
+        match self.apply(c, args)? {
             Ok(v) => Ok(v),
-            Err(_) => unsupported("a closure failed inside std.iter"),
+            Err(_) => unsupported(format!("a failure of {what}")),
         }
     }
 
@@ -1811,7 +1819,7 @@ impl<'o> Vm<'o> {
                         let item = code.name.rsplit("closure in ").next().unwrap_or_default();
                         Ok(self.native_vm(new_base, |vm, a| f(vm, item, a))?)
                     }
-                    Bind::VmFallible(f) => self.native_vm(new_base, f)?,
+                    Bind::VmFallible(f) => self.native_vm(new_base, |vm, a| f(vm, id, a))?,
                 };
                 if let (Some(args), Some(h), false) = (digest.flatten(), &handler, served) {
                     let logged = crate::crypto_rand::filled(id, &self.stack[new_base..], &r);

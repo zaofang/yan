@@ -11,7 +11,9 @@ use crate::{Interp, R, Value};
 
 /// A capability operation whose `Err` is the failure value.
 pub(crate) type CapFn = fn(&mut Interp, &mut [Value]) -> R<Result<Value, Value>>;
-pub(crate) type VmFn = fn(&mut Vm, &mut [Value]) -> R<Result<Value, Value>>;
+/// A std function run in the VM, told its own id, whose `Err` is the failure value: its own, or
+/// that of a closure it called (4.6).
+pub(crate) type VmFn = fn(&mut Vm, Id, &mut [Value]) -> R<Result<Value, Value>>;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Bind {
@@ -26,7 +28,7 @@ pub(crate) enum Bind {
     Vm(fn(&mut Vm, Id, &mut [Value]) -> R<Value>),
     /// Runs in the VM and is told the item its call is written in.
     Site(fn(&mut Vm, &str, &mut [Value]) -> R<Value>),
-    /// Runs in the VM and may fail; `Err` is the failure value.
+    /// Runs in the VM and may fail, or call closures that fail; `Err` is the failure value.
     VmFallible(VmFn),
 }
 
@@ -34,13 +36,13 @@ pub(crate) enum Bind {
 static VM: LazyLock<Vec<(Id, Bind)>> = LazyLock::new(|| {
     let iter = crate::iter::IDS
         .iter()
-        .map(|&id| (id, Bind::Vm(|vm, id, a| vm.iter_call(id, a))));
+        .map(|&id| (id, Bind::VmFallible(|vm, id, a| vm.iter_call(id, a))));
     let keyed = crate::keyed::IDS
         .iter()
-        .map(|&id| (id, Bind::Vm(|vm, id, a| vm.keyed_call(id, a))));
+        .map(|&id| (id, Bind::VmFallible(|vm, id, a| vm.keyed_call(id, a))));
     let once = crate::once::IDS
         .iter()
-        .map(|&id| (id, Bind::Vm(|vm, id, a| vm.once_call(id, a))));
+        .map(|&id| (id, Bind::VmFallible(|vm, id, a| vm.once_call(id, a))));
     iter.chain(keyed).chain(once).collect()
 });
 

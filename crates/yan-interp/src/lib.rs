@@ -15,6 +15,17 @@ use num_bigint::BigInt;
 use yan_core::ast::*;
 use yan_diag::Span;
 
+/// The value of an outcome `R<Result<T, Value>>`, or return the failure `Err(e)` from the
+/// enclosing std function, which then fails as the closure it called did (4.6, R1173).
+macro_rules! passed {
+    ($e:expr) => {
+        match $e? {
+            Ok(v) => v,
+            Err(e) => return Ok(Err(e)),
+        }
+    };
+}
+
 mod bench;
 pub use bench::{Bench, bench};
 mod bind;
@@ -1902,5 +1913,215 @@ end
              assert eq_i64(let n, let 13)\n std.io.print(cap io, let \"done\")\n ret ()\n}\n",
         );
         assert_eq!((s, out.as_str()), (0, "done\n"));
+    }
+    /// A closure that fails while std calls it fails that std call with its failure, which
+    /// propagates like any other (4.6, R1173, #2032): `sorted` and `list.sort` with `key=`,
+    /// and a sort that fails leaves its `inout` list as it was.
+    #[test]
+    fn a_failing_key_fails_the_sort_that_called_it() {
+        let (s, out) = run_src(
+            r#"
+record Bad { code: i64 }
+
+fn check(let x: i64) -> i64 fail Bad {
+    let b: bool = lt_i64(let x, let 0)
+    if b {
+        let e: Bad = Bad { code: x }
+        fail e
+    }
+    ret x
+}
+
+fn sorted_by_check(let xs: List[i64]) -> List[i64] fail Bad {
+    let i: Iter[i64] = std.list.iter[i64](let xs)
+    let k: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {
+        let c: i64 = check(let v)?
+        ret c
+    }
+    let o: Option[Fn(let i64) -> i64] = Some { value: k }
+    let r: List[i64] = std.prelude.sorted[i64, i64](let i, let o, let false)
+    ret r
+}
+
+fn sort_by_check(inout ys: List[i64]) -> Unit fail Bad {
+    let k: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {
+        let c: i64 = check(let v)?
+        ret c
+    }
+    let o: Option[Fn(let i64) -> i64] = Some { value: k }
+    std.list.sort[i64, i64](inout ys, let o, let false)
+    ret ()
+}
+
+pub fn main(cap io: Io) -> Unit {
+    var a: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout a, sink 3)
+    std.list.append[i64](inout a, sink 1)
+    std.list.append[i64](inout a, sink 2)
+    let r1: Result[List[i64], Bad] = try sorted_by_check(let a)
+    let s1: Str = std.fmt.show[Result[List[i64], Bad]](let r1)
+    std.io.print(cap io, let s1)
+    std.list.append[i64](inout a, sink -4)
+    let r2: Result[List[i64], Bad] = try sorted_by_check(let a)
+    let s2: Str = std.fmt.show[Result[List[i64], Bad]](let r2)
+    std.io.print(cap io, let s2)
+    let r3: Result[Unit, Bad] = try sort_by_check(inout a)
+    let s3: Str = std.fmt.show[Result[Unit, Bad]](let r3)
+    std.io.print(cap io, let s3)
+    let s4: Str = std.fmt.show[List[i64]](let a)
+    std.io.print(cap io, let s4)
+    ret ()
+}
+"#,
+        );
+        assert_eq!(
+            (s, out.as_str()),
+            (
+                0,
+                "Ok(value=[1, 2, 3])\nErr(error=Bad(code=-4))\nErr(error=Bad(code=-4))\n\
+                 [3, 1, 2, -4]\n"
+            )
+        );
+    }
+
+    /// The same through std.iter: an eager consumer (`fold`), a lazy adapter drained by
+    /// `collect`, and one pulled by a `for` loop (4.6, #2032).
+    #[test]
+    fn a_failing_closure_fails_the_iter_call_that_pulled_it() {
+        let (s, out) = run_src(
+            r#"
+record Bad { code: i64 }
+
+fn check(let x: i64) -> i64 fail Bad {
+    let b: bool = lt_i64(let x, let 0)
+    if b {
+        let e: Bad = Bad { code: x }
+        fail e
+    }
+    ret x
+}
+
+fn mapped(let xs: List[i64]) -> List[i64] fail Bad {
+    let i: Iter[i64] = std.list.iter[i64](let xs)
+    let f: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {
+        let c: i64 = check(let v)?
+        ret c
+    }
+    let m: Iter[i64] = std.iter.ops.map[i64, i64](sink i, let f)
+    let r: List[i64] = std.iter.ops.collect[i64](let m)
+    ret r
+}
+
+fn folded(let xs: List[i64]) -> i64 fail Bad {
+    let i: Iter[i64] = std.list.iter[i64](let xs)
+    let f: Fn(let i64, let i64) -> i64 = fn [](let a: i64, let v: i64) -> i64 {
+        let c: i64 = check(let v)?
+        let s: i64 = add_checked_i64(let a, let c)
+        ret s
+    }
+    let r: i64 = std.iter.ops.fold[i64, i64](let i, let 0, let f)
+    ret r
+}
+
+fn looped(let xs: List[i64]) -> i64 fail Bad {
+    var t: i64 = 0
+    let i: Iter[i64] = std.list.iter[i64](let xs)
+    let f: Fn(let i64) -> bool = fn [](let v: i64) -> bool {
+        let c: i64 = check(let v)?
+        let g: bool = gt_i64(let c, let 1)
+        ret g
+    }
+    let k: Iter[i64] = std.iter.ops.filter[i64](sink i, let f)
+    loop 'l {
+        let d: bool = std.iter.ops.done[i64](let k)
+        if d {
+            break 'l
+        }
+        let y: i64 = std.iter.ops.current[i64](let k)
+        t = add_checked_i64(let t, let y)
+    }
+    ret t
+}
+
+fn show_all(cap io: Io, let xs: List[i64]) -> Unit {
+    let r1: Result[List[i64], Bad] = try mapped(let xs)
+    let s1: Str = std.fmt.show[Result[List[i64], Bad]](let r1)
+    std.io.print(cap io, let s1)
+    let r2: Result[i64, Bad] = try folded(let xs)
+    let s2: Str = std.fmt.show[Result[i64, Bad]](let r2)
+    std.io.print(cap io, let s2)
+    let r3: Result[i64, Bad] = try looped(let xs)
+    let s3: Str = std.fmt.show[Result[i64, Bad]](let r3)
+    std.io.print(cap io, let s3)
+    ret ()
+}
+
+pub fn main(cap io: Io) -> Unit {
+    var a: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout a, sink 1)
+    std.list.append[i64](inout a, sink 2)
+    std.list.append[i64](inout a, sink 3)
+    show_all(cap io, let a)
+    std.list.append[i64](inout a, sink -5)
+    show_all(cap io, let a)
+    ret ()
+}
+"#,
+        );
+        assert_eq!(
+            (s, out.as_str()),
+            (
+                0,
+                "Ok(value=[1, 2, 3])\nOk(value=6)\nOk(value=5)\n\
+                 Err(error=Bad(code=-5))\nErr(error=Bad(code=-5))\nErr(error=Bad(code=-5))\n"
+            )
+        );
+    }
+
+    /// A failing `Once.get_or_init` initializer fails the call and leaves the cell unset, so a
+    /// later initializer still runs (4.6, 6.3, #2032).
+    #[test]
+    fn a_failing_initializer_leaves_the_once_unset() {
+        let (s, out) = run_src(
+            r#"
+record Bad { code: i64 }
+
+fn check(let x: i64) -> i64 fail Bad {
+    let b: bool = lt_i64(let x, let 0)
+    if b {
+        let e: Bad = Bad { code: x }
+        fail e
+    }
+    ret x
+}
+
+fn init(let o: Once[i64], let x: i64) -> i64 fail Bad {
+    let f: Fn() -> i64 = fn [let x]() -> i64 {
+        let c: i64 = check(let x)?
+        ret c
+    }
+    let r: i64 = std.sync.once.get_or_init[i64](let o, let f)
+    ret r
+}
+
+pub fn main(cap io: Io) -> Unit {
+    let o: Once[i64] = std.sync.once.Once[i64]()
+    let r1: Result[i64, Bad] = try init(let o, let -5)
+    let s1: Str = std.fmt.show[Result[i64, Bad]](let r1)
+    std.io.print(cap io, let s1)
+    let g: Option[i64] = std.sync.once.get[i64](let o)
+    let s2: Str = std.fmt.show[Option[i64]](let g)
+    std.io.print(cap io, let s2)
+    let r3: Result[i64, Bad] = try init(let o, let 7)
+    let s3: Str = std.fmt.show[Result[i64, Bad]](let r3)
+    std.io.print(cap io, let s3)
+    ret ()
+}
+"#,
+        );
+        assert_eq!(
+            (s, out.as_str()),
+            (0, "Err(error=Bad(code=-5))\nNone\nOk(value=7)\n")
+        );
     }
 }

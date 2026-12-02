@@ -88,11 +88,12 @@ pub(crate) const BINDS: &[(yan_std::registry::Id, Bind)] = &[
     ),
     (
         STD_PTR_MAP_ADDR,
-        Bind::Vm(|vm, _, a| match &*a {
+        // The closure's failure is the call's (4.6).
+        Bind::VmFallible(|vm, _, a| match &*a {
             [Ptr(p), Closure(f)] => {
-                let r = vm.apply(f, vec![Int(p.addr.into())])?;
+                let r = passed!(vm.apply(f, vec![Int(p.addr.into())]));
                 match addr_of(&r) {
-                    Some(addr) => Ok(Ptr(PtrVal { addr, prov: p.prov })),
+                    Some(addr) => Ok(Ok(Ptr(PtrVal { addr, prov: p.prov }))),
                     None => bad_args(STD_PTR_MAP_ADDR),
                 }
             }

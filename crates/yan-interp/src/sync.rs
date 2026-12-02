@@ -443,7 +443,7 @@ fn run_queued(vm: &mut Vm, id: usize) -> R<bool> {
     a.running = true;
     // The message runs under this std frame, so it cannot park; the caller still may.
     let park_ok = vm.it.park_ok;
-    let r = vm.apply(&m, vec![args]);
+    let r = vm.apply_stored(&m, vec![args], "an actor message");
     vm.it.park_ok = park_ok;
     vm.it.actors[id].running = false;
     vm.it.progress += 1;
@@ -637,7 +637,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_ACTOR_RETAKE,
-        Bind::VmFallible(|vm, a| {
+        Bind::VmFallible(|vm, _, a| {
             let (id, me) = (chan(&a[0]), vm.task_path.clone());
             let Value::Int(since) = a[1] else {
                 return bad_args(STD_ACTOR_RETAKE);
@@ -672,7 +672,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_ACTOR_SEND,
-        Bind::VmFallible(|vm, a| {
+        Bind::VmFallible(|vm, _, a| {
             let id = chan(&a[0]);
             let me = vm.task_path.clone();
             if let Some(e) = crate::simfault::lost_send(&mut vm.it, &me) {
@@ -782,7 +782,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_CHAN_RECEIVER_RECV,
-        Bind::VmFallible(|vm, a| {
+        Bind::VmFallible(|vm, _, a| {
             if preempt(&mut vm.it) {
                 return Ok(Ok(Value::Unit));
             }
@@ -807,7 +807,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_CHAN_RECEIVER_TRY_RECV,
-        Bind::VmFallible(|vm, a| {
+        Bind::VmFallible(|vm, _, a| {
             if preempt(&mut vm.it) {
                 return Ok(Ok(Value::Unit));
             }
@@ -854,7 +854,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_PRELUDE_SELECT_WAIT,
-        Bind::VmFallible(|vm, a| {
+        Bind::VmFallible(|vm, _, a| {
             if preempt(&mut vm.it) {
                 return Ok(Ok(Value::Unit));
             }
@@ -867,7 +867,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_CHAN_SENDER_SEND,
-        Bind::VmFallible(|vm, a| {
+        Bind::VmFallible(|vm, _, a| {
             if preempt(&mut vm.it) {
                 return Ok(Ok(Value::Unit));
             }
@@ -890,7 +890,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_CHAN_SENDER_TRY_SEND,
-        Bind::VmFallible(|vm, a| {
+        Bind::VmFallible(|vm, _, a| {
             if preempt(&mut vm.it) {
                 return Ok(Ok(Value::Unit));
             }
@@ -1128,7 +1128,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_SYNC_ATOMIC_WAIT,
-        Bind::VmFallible(|vm, a| {
+        Bind::VmFallible(|vm, _, a| {
             if preempt(&mut vm.it) {
                 return Ok(Ok(Value::Unit));
             }
