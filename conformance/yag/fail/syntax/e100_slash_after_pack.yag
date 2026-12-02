@@ -1,0 +1,6 @@
+# spec: 13.2, 25.3
+# rows: R428
+# expect: E100 at 5:25
+
+def f(a: int, **k: int, /) -> int:
+    return a
