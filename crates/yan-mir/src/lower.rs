@@ -40,6 +40,7 @@ mod proc;
 mod prop;
 mod ptr;
 mod rand;
+pub(crate) mod refusal;
 mod regex;
 mod replay;
 mod scope;
@@ -270,7 +271,7 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
             Todo::Def(def) => {
                 let f: &y::FnDef = mono.borrow().defs[def];
                 let item = mono.borrow().item_hashes[def].clone();
-                Fn::new(&mono, &types, &mut prog.strings, me).func(f, item)?
+                Fn::new(&mono, &types, &mut prog.strings, me).func_located(f, item)?
             }
             Todo::Closure(c, caps, tys) => {
                 Fn::new(&mono, &types, &mut prog.strings, me).closure(c, caps, tys)?

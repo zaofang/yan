@@ -19,6 +19,7 @@ mod text;
 mod validate;
 
 pub use layout::{Layout, SumLayout, layout};
+pub use lower::refusal::{Refusal, lower_located};
 pub use lower::{Shape, layout_of, lower, lower_reporting};
 pub use parse::ParseError;
 pub use pool::Inline;

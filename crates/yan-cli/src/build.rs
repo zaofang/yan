@@ -28,10 +28,11 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
         Ok(m) => m,
         Err(code) => return code,
     };
-    let (program, inline) = match lower_native_reporting(&file.display().to_string(), module) {
-        Ok(p) => p,
-        Err(code) => return code,
-    };
+    let (program, inline) =
+        match lower_native_reporting(&file.display().to_string(), &files, module) {
+            Ok(p) => p,
+            Err(code) => return code,
+        };
     print_diags(&inline_arms(&file.display().to_string(), &inline));
     if emit == Emit::Mir {
         return match std::fs::write(output, program.to_string()) {

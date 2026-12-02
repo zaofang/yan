@@ -2781,6 +2781,7 @@ version = "0.0.0"
 dependencies = [
  "yan-check",
  "yan-core",
+ "yan-diag",
  "yan-rt",
  "yan-std",
 ]
