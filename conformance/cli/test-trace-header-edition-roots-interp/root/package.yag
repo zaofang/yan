@@ -1,0 +1,8 @@
+package: Package = Package(
+    name="@conf/trace_header_test",
+    version="0.1.0",
+    yan="0.0.x",
+    platform="cli",
+    capabilities=["rand"],
+    edition="2027",
+)
