@@ -1583,12 +1583,15 @@ impl<'a> Parser<'a> {
         let value = if self.at_block() {
             let start = self.span();
             let stmts = self.block()?;
+            self.ghost_value_check(ghost, "E100.ghost_block_value");
             Expr {
                 kind: ExprKind::Block(stmts),
                 span: self.since(start),
             }
         } else if self.is_kw("par") {
-            self.par_for()?
+            let value = self.par_for()?;
+            self.ghost_value_check(ghost, "E100.ghost_par_value");
+            value
         } else {
             // Any binding takes the block here, so that `blockbind_check` names what is wrong.
             self.let_value = true;
@@ -1603,6 +1606,14 @@ impl<'a> Parser<'a> {
             ty,
             value,
         })
+    }
+
+    /// An indented block or a `par for` as a binding's value is `blockbind`, and `ghost` takes
+    /// `bind`, which has neither (15.2, R465): E100 at `ghost`, which is what breaks the rule.
+    fn ghost_value_check(&mut self, ghost: Option<Span>, key: &str) {
+        if let Some(g) = ghost {
+            self.report("E100", g, &yan_diag::message(key, &[]));
+        }
     }
 
     /// A fallback block is `blockbind`'s `dblock`, and the binding before it is `let`, with no

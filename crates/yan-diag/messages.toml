@@ -322,6 +322,8 @@
 "E100.blockbind_ghost" = "a `ghost` binding takes no fallback block; keep the fallback on this line, as in `else return`"
 "E100.blockbind_type" = "a binding with a fallback block takes no type; drop the type, or keep the fallback on this line, as in `else return`"
 "E100.blockbind_var" = "a fallback block follows only `let`, not `var`; write `let`, or keep the fallback on this line, as in `else return`"
+"E100.ghost_block_value" = "a `ghost` binding takes no indented block as its value; write the value as one expression on this line, or move the block into a function and call it here"
+"E100.ghost_par_value" = "a `ghost` binding takes no `par for` as its value; bind the `par for` with `let`, or write the ghost value as one expression on this line"
 "E100.fallback_block" = "an indented block after a fallback `else` belongs to a `let`: write `let x = e else` before the block, or keep the fallback on this line, as in `else return`"
 "E100.grid" = "a grid element is a literal, a name or a parenthesized expression"
 "E100.indent" = "indent of {indent} matches no enclosing block; use {outer} to close the inner block or {inner} to stay in it"
