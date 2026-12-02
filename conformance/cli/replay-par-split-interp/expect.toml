@@ -1,0 +1,5 @@
+spec = "7.6"
+rows = ["R305", "R685"]
+note = "a par under a seeded rand records no split entry, and under replay(t) every branch draws its recorded entries, plain par on the parent's stream and par concurrent on each task's, on the interp backend (#2495)"
+commands = [["run", "--backend", "interp", "m.yn"]]
+milestone = "M1"

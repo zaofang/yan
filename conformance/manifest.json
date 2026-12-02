@@ -27855,6 +27855,86 @@
    }
   },
   {
+   "path": "cli/debug-trace-binding-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R306"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R306"
+    ],
+    "note": "under yan debug --trace, the program's own trace header names the binding the original run recorded (rand=live), not the debugger's stand-in replay handler, for a trace recorded on the cranelift backend (#2496)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ],
+     [
+      "debug",
+      "m.yn",
+      "--trace",
+      "t.trace",
+      "at(6, h)"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/debug-trace-binding-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R306"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R306"
+    ],
+    "note": "under yan debug --trace, the program's own trace header names the binding the original run recorded (rand=live), not the debugger's stand-in replay handler, for a trace recorded on the interp backend (#2496)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ],
+     [
+      "debug",
+      "m.yn",
+      "--trace",
+      "t.trace",
+      "at(6, h)"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/debug-why",
    "kind": "cli",
    "milestone": "M1",
@@ -28587,6 +28667,74 @@
    }
   },
   {
+   "path": "cli/record-nested-recorder-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "an in-program record() starts a recorder beside yan run --record's, so the trace file keeps the operations before it and each in-program trace holds what ran since its own record(), on the cranelift backend (#2497)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ]
+    ],
+    "files": [
+     "t.trace"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/record-nested-recorder-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "an in-program record() starts a recorder beside yan run --record's, so the trace file keeps the operations before it and each in-program trace holds what ran since its own record(), on the interp backend (#2497)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ]
+    ],
+    "files": [
+     "t.trace"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/record-nested-replay-cranelift",
    "kind": "cli",
    "milestone": "M1",
@@ -28872,6 +29020,68 @@
      "R305"
     ],
     "note": "env.var recorded and replayed under with env = replay(t) gives the same value on the interp backend (#2033, #1988)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/replay-par-split-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R685"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R685"
+    ],
+    "note": "a par under a seeded rand records no split entry, and under replay(t) every branch draws its recorded entries, plain par on the parent's stream and par concurrent on each task's, on the cranelift backend (#2495)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/replay-par-split-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R685"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R685"
+    ],
+    "note": "a par under a seeded rand records no split entry, and under replay(t) every branch draws its recorded entries, plain par on the parent's stream and par concurrent on each task's, on the interp backend (#2495)",
     "commands": [
      [
       "run",
