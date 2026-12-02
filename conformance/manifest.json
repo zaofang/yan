@@ -6754,6 +6754,28 @@
    ]
   },
   {
+   "path": "yag/fail/syntax/e102_unclosed_interpolation.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1",
+    "25.3"
+   ],
+   "rows": [
+    "R298"
+   ],
+   "flags": [
+    "--strict"
+   ],
+   "expect": [
+    {
+     "code": "E102",
+     "line": 7,
+     "col": 15
+    }
+   ]
+  },
+  {
    "path": "yag/fail/syntax/e102_unclosed_string.yag",
    "kind": "fail",
    "milestone": "M1",
