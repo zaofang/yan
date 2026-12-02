@@ -9,6 +9,7 @@ mod accuracy;
 mod affine;
 mod attrfn;
 mod blocks;
+mod bound_names;
 mod bounds;
 mod calls;
 mod chan_names;
@@ -635,12 +636,7 @@ impl Globals {
             j::Type::Dyn { path, args } => {
                 let name = path.join(".");
                 if !self.traits.contains_key(&name) {
-                    cx.err(
-                        "E200",
-                        span,
-                        &name,
-                        yan_diag::message("E200.unresolved_trait", &[("s", &name)]),
-                    );
+                    bound_names::unresolved(cx, span, &name, &name);
                     return Ok(Ty::Err);
                 }
                 let mut a = Vec::new();
@@ -1793,6 +1789,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             heads.push((tr, Vec::new(), head, it.span));
         }
     }
+    bound_names::check(g, m, cx);
     supers::check(g, m, cx)
 }
 
@@ -1905,7 +1902,7 @@ fn tparams(
             };
             // A path of several names is one the linker resolved to no item.
             let tr = path.join(".");
-            let args = trait_args(g, &tr, args, "E017.generic_nat_bounds", at, cx)?;
+            let args = bound_names::args(g, &tr, args, "E017.generic_nat_bounds", at, cx)?;
             bs.push(tybounds::Bound { tr, args });
         }
         out.push((name.clone(), bs));
@@ -2523,6 +2520,8 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
 mod actor_selftest;
 #[cfg(test)]
 mod auto_traits_selftest;
+#[cfg(test)]
+mod bound_names_selftest;
 #[cfg(test)]
 mod supervisor_selftest;
 
