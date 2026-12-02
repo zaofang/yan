@@ -481,7 +481,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 305, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 308, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

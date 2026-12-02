@@ -11,8 +11,7 @@ main() uses io, rand =
   with rand = seeded(7)
     a = rand.next_u64()
     first = rand.split(0)
-    s = rand.state() else
-      return
+    let s = rand.state() else return
     b = rand.next_u64()
     child = rand.split(0)
     with rand = child
