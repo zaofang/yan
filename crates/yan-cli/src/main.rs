@@ -31,6 +31,7 @@ mod schema;
 mod semver;
 mod serve;
 mod sig;
+mod snapshot;
 mod store;
 mod term;
 mod test;
@@ -469,6 +470,11 @@ enum Command {
         /// `.yan/coverage/coverage.json` (R303).
         #[arg(long)]
         coverage: bool,
+        /// Apply every new or changed snapshot, and remove those no longer taken, as one patch
+        /// logged for `yan undo`, for the tests that otherwise pass; the files stay proposed
+        /// until tests.lock approves them (R302, R300).
+        #[arg(long, conflicts_with_all = ["gate", "fuzz", "coverage"])]
+        update: bool,
     },
     /// Run one task through the spec gate as a client of `yan mcp` (the reference agent
     /// loop), and print its run record.
@@ -799,6 +805,7 @@ fn run(cli: Cli) -> ExitCode {
             fuzz,
             for_,
             coverage,
+            update,
         } => {
             if coverage && (fuzz.is_some() || ub) {
                 let with = if ub { "--ub" } else { "--fuzz" };
@@ -826,6 +833,16 @@ fn run(cli: Cli) -> ExitCode {
                 );
             }
             let sim = sim.map(|sweep| test::Sim { sweep, seed });
+            if update {
+                return update_snapshots(
+                    format,
+                    only.as_deref(),
+                    no_cache,
+                    (locked, offline),
+                    sim,
+                    cases,
+                );
+            }
             if coverage {
                 return coverage_tests(
                     format,
@@ -1105,6 +1122,24 @@ fn run_tests(
     let cache = (!no_cache).then(|| test::cache_file(root));
     let report = test::run_sim(root, only, gate, cache.as_deref(), None, sim, cases);
     test_report(format, report, gate)
+}
+
+/// `yan test --update` (R302): run the tests and apply the snapshots that differ as one patch.
+fn update_snapshots(
+    format: Format,
+    only: Option<&str>,
+    no_cache: bool,
+    locked: (bool, bool),
+    sim: Option<test::Sim>,
+    cases: Option<u32>,
+) -> ExitCode {
+    if let Err(code) = lock_gate(locked, Some(format)) {
+        return code;
+    }
+    let root = Path::new(".");
+    let cache = (!no_cache).then(|| test::cache_file(root));
+    let report = test::run_update(root, only, cache.as_deref(), sim, cases);
+    test_report(format, report, false)
 }
 
 /// Print a `yan test` report; exit 1 when it failed.

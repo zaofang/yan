@@ -260,6 +260,7 @@ pub(crate) fn run(
             reach: t.reach,
             sim: None,
             counterexample,
+            snapshots: Vec::new(),
         });
     }
     Ok((records, fuzzed))

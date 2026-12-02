@@ -58,6 +58,7 @@ static TABLE: LazyLock<Vec<Option<Bind>>> = LazyLock::new(|| {
         .chain(crate::crypto_rand::BINDS)
         .chain(crate::fault::BINDS)
         .chain(crate::prop::BINDS)
+        .chain(crate::snap::BINDS)
         .chain(crate::sync::BINDS)
         .chain(crate::cluster::BINDS)
         .chain(crate::simcheck::BINDS)
