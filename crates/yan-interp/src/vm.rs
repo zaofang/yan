@@ -1654,10 +1654,16 @@ impl<'o> Vm<'o> {
                     .then(|| self.stack.get(new_base).cloned().unwrap_or_default());
                 let replayed = crate::replay::handler(&self.stack[new_base..])
                     .zip(crate::record::digest(id, &self.stack[new_base..]));
-                let r = match b {
+                // An operation a `replay(trace)` of the program serves performs nothing in this
+                // run: its result is already in the trace the program holds, so a recorder does
+                // not log it (7.3, 7.6, #2490). The driver's replay of a trace file stands in for
+                // the live capabilities, and its operations are logged as they were.
+                let served = replayed.is_some_and(|(h, _)| self.it.replays[h].made);
+                let mut r = match b {
                     _ if let Some((h, args)) = replayed => {
                         let mut r = self.it.replay_step(h, id, &self.task_path, args)?;
                         crate::crypto_rand::restore(id, &mut self.stack[new_base..], &mut r)?;
+                        crate::rand::restore(id, &mut self.stack[new_base..], &r)?;
                         r
                     }
                     Bind::Plain(f) => Ok(f(&mut self.stack[new_base..])?),
@@ -1672,12 +1678,13 @@ impl<'o> Vm<'o> {
                     }
                     Bind::VmFallible(f) => self.native_vm(new_base, f)?,
                 };
-                if let (Some(args), Some(h), Some(rec)) =
-                    (digest.flatten(), &handler, &mut self.it.rec)
+                if let (Some(args), Some(h), Some(rec), false) =
+                    (digest.flatten(), &handler, &mut self.it.rec, served)
                 {
                     let logged = crate::crypto_rand::filled(id, &self.stack[new_base..], &r);
                     rec.log(id, h, &self.task_path, args, logged.as_ref().unwrap_or(&r));
                 }
+                crate::rand::settle(id, &mut r);
                 if let Some(before) = before {
                     self.count_allocs(s, new_base, &before, &r)?;
                 }

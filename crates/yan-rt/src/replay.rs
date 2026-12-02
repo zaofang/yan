@@ -659,7 +659,9 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
     }
 }
 
-fn binding(h: i64, capability: &str) -> &'static str {
+/// The handler a trace header names for `capability` bound to `h`: `Seeded` for a seeded `rand`,
+/// `Sim` for `cluster`, `live` for a host handler.
+pub(crate) fn binding(h: i64, capability: &str) -> &'static str {
     if capability == "rand" && crate::rand::seed_of(h).is_some() {
         "Seeded"
     } else if capability == "cluster" {
@@ -681,7 +683,9 @@ fn finish(h: i64, capability: *const String, op: *const String, r: Slot) {
 /// 9 a failing `fs` operation (`a` the path block, `b` the reason block), 11 `bytes` (`a` the block),
 /// 12 a handler, 13 `Secret[str] | None` (`a` whether present, `b` the content's block), 15 a `Node` (`a` its id block),
 /// 16 a `list[Node]` (`a` the block of id blocks), 17 a value of any shape [`crate::dynslots`]
-/// reads (`a` a block of its slots, `b` the `Str` block of its schemas' JSON).
+/// reads (`a` a block of its slots, `b` the `Str` block of its schemas' JSON), 18 a
+/// `rand.shuffle` of the list block `a`, recorded as its permutation from the swap indices
+/// staged as kind 30 ([`crate::rand::permutation`]).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_end(
     h: i64,
@@ -740,6 +744,22 @@ pub extern "C" fn yan_rt_hook_end(
             return;
         }
         15 => Slot::Node(name(a as *const String)),
+        18 => {
+            // The swap indices `rand.shuffle` staged as kind 30, taken even off the record.
+            let w = HOOK.with(|k| std::mem::take(&mut k.borrow_mut().args));
+            let js = w.iter().filter(|x| x.0 == 30).map(|x| x.1 as usize);
+            // SAFETY: the lowering passes the shuffled list's block.
+            let n = unsafe { crate::abi::yan_rt_list_len(a as *const List) } as usize;
+            let p = crate::rand::permutation(n, js);
+            let p = p.iter().map(|&i| Slot::Int(i as i64).to_dyn()).collect();
+            finish(
+                h,
+                capability,
+                op,
+                Slot::Dyn(Val::Variant(LIST, vec![Val::List(p)])),
+            );
+            return;
+        }
         17 => {
             // Read only for the recorder: a live run off the record keeps its value as it is.
             if HOOK.with(|k| k.borrow().digest.is_none()) {
@@ -985,6 +1005,27 @@ pub unsafe extern "C" fn yan_rt_hook_fill(buf: *mut Vec<u8>) {
     buf.copy_from_slice(b);
 }
 
+/// Replay of `rand.shuffle`: the recorded permutation reorders the list block `l` in place
+/// (7.6, R305). Each element moves whole, so ownership is unchanged.
+///
+/// # Safety
+/// `l` is a `List` block.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_hook_permute(l: *mut List) {
+    let Val::Variant(LIST, f) = out() else { bad() };
+    let [Val::List(xs)] = &f[..] else { bad() };
+    // A word that is not an index is -1, which no permutation holds.
+    let xs: Vec<i64> = xs.iter().map(|x| uint_of(x).unwrap_or(-1)).collect();
+    // SAFETY: the caller's contract.
+    let n = unsafe { crate::abi::yan_rt_list_len(l) } as usize;
+    // SAFETY: as above.
+    let l = unsafe { &mut *l };
+    match crate::rand::recorded_permutation(&xs, n) {
+        Ok(p) => crate::rand::permute(&mut l.data, l.words, &p),
+        Err(why) => unsupported(&why),
+    }
+}
+
 /// The replayed result, a value of any shape [`crate::dynslots`] lays out, into `into`; `schema`
 /// is the `Str` block of its schemas' JSON.
 ///
@@ -1067,6 +1108,20 @@ mod tests {
             vec![Slot::Command("git", vec!["--version"]).to_dyn()],
         );
         assert_eq!(d, COMMAND_DIGEST);
+    }
+
+    #[test]
+    fn a_replayed_shuffle_moves_whole_elements_in_the_recorded_order() {
+        let p = Val::List([1, 2, 0].map(|i| Slot::Int(i).to_dyn()).to_vec());
+        HOOK.with(|k| k.borrow_mut().out = Some(Val::Variant(LIST, vec![p])));
+        let mut l = List {
+            words: 2,
+            data: vec![10, 11, 20, 21, 30, 31],
+            limit: -1,
+        };
+        // SAFETY: `l` is a `List`.
+        unsafe { yan_rt_hook_permute(&mut l) };
+        assert_eq!(l.data, [20, 21, 30, 31, 10, 11]);
     }
 
     #[test]

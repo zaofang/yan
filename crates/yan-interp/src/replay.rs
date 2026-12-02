@@ -19,6 +19,10 @@ struct Entry {
 pub(crate) struct Replay {
     streams: HashMap<Vec<usize>, Vec<Entry>>,
     cursor: HashMap<Vec<usize>, usize>,
+    /// A `replay(trace)` the program made, rather than the replay of a trace file that stands in
+    /// for the live capabilities (R306). A recorder does not log what the program's replay
+    /// serves (#2490).
+    pub(crate) made: bool,
 }
 
 const HANDLER: &str = "ReplayHandler";
@@ -67,6 +71,7 @@ fn parse(trace: &Value, live: &[String]) -> Option<Replay> {
     Some(Replay {
         streams,
         cursor: HashMap::new(),
+        made: true,
     })
 }
 
@@ -153,6 +158,7 @@ pub(crate) fn from_file(bytes: &[u8]) -> Result<Replay, String> {
     Ok(Replay {
         streams,
         cursor: HashMap::new(),
+        made: false,
     })
 }
 

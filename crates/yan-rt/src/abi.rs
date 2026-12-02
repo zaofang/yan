@@ -1473,16 +1473,17 @@ pub extern "C" fn yan_rt_rand_next(h: i64) -> i64 {
 /// A divergence is read with `yan_rt_replay_div(4)`; the draw is then 0.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_rand_next_op(h: i64) -> i64 {
-    use crate::replay::{Run, Slot, begin, end, uint_of};
+    use crate::replay::{Run, Slot, begin, binding, end, uint_of};
     match begin(h, "rand", "next_u64", &[]) {
         Run::Live(digest) => {
             let x = crate::rand::next(h) as i64;
+            // The OS generator is `live`, as every other operation and the interpreter name it.
             end(
                 h,
                 digest,
                 "rand",
                 "next_u64",
-                "Seeded",
+                binding(h, "rand"),
                 Slot::Uint(x as u64),
             );
             x

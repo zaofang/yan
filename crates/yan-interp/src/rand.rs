@@ -64,6 +64,39 @@ fn branch(it: &mut Interp, h: &Value, k: i128) -> R<Value> {
     }
 }
 
+/// Replay of `rand.shuffle`: the recorded permutation reorders the list (7.6, R305). The
+/// outcome stays the permutation, which a recorder logs, until `settle`.
+pub(super) fn restore(id: Id, args: &mut [Value], r: &Result<Value, Value>) -> R<()> {
+    if id != STD_RAND_SHUFFLE {
+        return Ok(());
+    }
+    let (Ok(Value::List(p)), [_, Value::List(xs)]) = (r, args) else {
+        return unsupported("replay of `rand.shuffle`: a recorded result that is not a list");
+    };
+    // A word that is not an index is -1, which no permutation holds.
+    let p: Vec<i64> = p
+        .iter()
+        .map(|v| match v {
+            Value::Int(i) => i64::try_from(*i).unwrap_or(-1),
+            _ => -1,
+        })
+        .collect();
+    match yan_rt::rand::recorded_permutation(&p, xs.len()) {
+        Ok(p) => {
+            yan_rt::rand::permute(xs, 1, &p);
+            Ok(())
+        }
+        Err(why) => unsupported(why),
+    }
+}
+
+/// The program's result of `rand.shuffle` once its permutation is logged: `()`.
+pub(super) fn settle(id: Id, r: &mut Result<Value, Value>) {
+    if id == STD_RAND_SHUFFLE && r.is_ok() {
+        *r = Ok(Value::Unit);
+    }
+}
+
 pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_RAND_SPLIT,
@@ -129,15 +162,49 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_RAND_SHUFFLE,
         Bind::Cap(|it, a| match a {
+            // The outcome is the permutation the trace records; `settle` makes it `()`.
             [h, Value::List(xs)] => {
                 let h = h.clone();
+                let mut js = Vec::new();
                 for i in (1..xs.len()).rev() {
                     let j = below(i as u64 + 1, || next(it, &h)) as usize;
                     xs.swap(i, j);
+                    js.push(j);
                 }
-                Ok(Value::Unit)
+                let p = yan_rt::rand::permutation(xs.len(), js);
+                Ok(Value::List(
+                    p.into_iter().map(|i| Value::Int(i as i128)).collect(),
+                ))
             }
             _ => bad_args(STD_RAND_SHUFFLE),
         }),
     ),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ints(xs: &[i128]) -> Value {
+        Value::List(xs.iter().map(|&i| Value::Int(i)).collect())
+    }
+
+    #[test]
+    fn a_shuffle_is_recorded_as_its_permutation_and_replayed_in_that_order() {
+        // The bytes native code records for the same permutation (`yan_rt_hook_end` kind 18).
+        let r = Ok(ints(&[1, 2, 0]));
+        assert_eq!(
+            crate::tracewire::outcome("rand", &r),
+            b"\x00\x07\x03\x02\x02\x02\x04\x02\x00"
+        );
+        let mut args = [Value::Unit, ints(&[10, 20, 30])];
+        restore(STD_RAND_SHUFFLE, &mut args, &r).unwrap();
+        assert!(matches!(&args[1], Value::List(xs) if matches!(xs[..],
+            [Value::Int(20), Value::Int(30), Value::Int(10)])));
+        let mut r = r;
+        settle(STD_RAND_SHUFFLE, &mut r);
+        assert!(matches!(r, Ok(Value::Unit)));
+        let mut args = [Value::Unit, ints(&[10, 20])];
+        assert!(restore(STD_RAND_SHUFFLE, &mut args, &Ok(ints(&[1, 2, 0]))).is_err());
+    }
+}
