@@ -72,8 +72,9 @@ pub(crate) fn record(t: &Target) -> Result<Db, String> {
     Ok(rec)
 }
 
-/// The program as it is at `rev`: a file, or a git revision of `file`, written to `scratch`.
-fn rev_file(file: &Path, rev: &str, scratch: &Path) -> Result<PathBuf, String> {
+/// The program as it is at `rev`: a file, or a git revision of `file`, written to `scratch`. A
+/// revision is never passed to git as an option. `yan profile --diff` reads its revision here too.
+pub(crate) fn rev_file(file: &Path, rev: &str, scratch: &Path) -> Result<PathBuf, String> {
     if Path::new(rev).is_file() {
         return Ok(PathBuf::from(rev));
     }

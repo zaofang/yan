@@ -26,6 +26,7 @@ mod metadata;
 mod mv;
 mod new;
 mod patch;
+mod profile;
 mod publish;
 mod pyimport;
 mod registry;
@@ -611,6 +612,37 @@ enum Command {
         #[arg(last = true)]
         args: Vec<String>,
     },
+    /// Profile a program on the interpreter as `yan run` runs it (18.4, R307). With `--count`,
+    /// attribute its abstract steps, the count `yan test --bench` gates on, to items and tasks,
+    /// self and inclusive; otherwise report its wall time with the off-CPU time split by
+    /// capability operation and call site. The report goes to stderr.
+    Profile {
+        file: PathBuf,
+        /// Count abstract steps (each executed call and loop iteration) by item and task.
+        #[arg(long)]
+        count: bool,
+        /// With `--count`, report each item's change in steps from REV: a file, or a git
+        /// revision of FILE.
+        #[arg(long, value_name = "REV", requires = "count")]
+        diff: Option<String>,
+        /// Profile one run of the `bench_` function NAME of FILE, as `yan test --bench` counts
+        /// it, instead of `main`.
+        #[arg(long, value_name = "NAME", conflicts_with = "args")]
+        bench: Option<String>,
+        /// Virtually speed up one line and report the effect on `progress` throughput (M2b; not
+        /// supported yet).
+        #[arg(long)]
+        causal: bool,
+        /// `json` writes the report as one JSON object.
+        #[arg(long, value_enum)]
+        format: Option<Format>,
+        /// Write the report to this file instead of stderr.
+        #[arg(long, short)]
+        output: Option<PathBuf>,
+        /// The program's arguments, after `--`.
+        #[arg(last = true)]
+        args: Vec<String>,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -815,6 +847,26 @@ fn run(cli: Cli) -> ExitCode {
             }
             code
         }
+        Command::Profile {
+            file,
+            count,
+            diff,
+            bench,
+            causal,
+            format,
+            output,
+            args,
+        } => profile::command(&profile::Opts {
+            file: &file,
+            interp: cli.backend == Backend::Interp,
+            count,
+            diff: diff.as_deref(),
+            bench: bench.as_deref(),
+            causal,
+            json: matches!(format, Some(Format::Json)),
+            output: output.as_deref(),
+            args,
+        }),
         Command::Build {
             file,
             strict,
@@ -1742,6 +1794,16 @@ fn run_program(
         }
         None => yan_interp::run_reporting(module, &mut out, args),
     };
+    run_exit(run, file, &files)
+}
+
+/// The exit of an interpreter run of `file`, whose modules are `files`: its status, with a
+/// failure or panic reported on stderr.
+fn run_exit(
+    run: Result<(i32, Option<String>), Stop>,
+    file: &Path,
+    files: &[(String, PathBuf)],
+) -> ExitCode {
     match run {
         Ok((status, failure)) => {
             if let Some(f) = failure {
@@ -1751,7 +1813,7 @@ fn run_program(
         }
         Err(Stop::Panic(p)) => {
             let file_of =
-                |item: &str| yan_db::file_of_item(&files, item).map(|f| f.display().to_string());
+                |item: &str| yan_db::file_of_item(files, item).map(|f| f.display().to_string());
             eprintln!("{}", p.render_in(&file.display().to_string(), &file_of));
             ExitCode::from(yan_rt::abi::panic_exit(&p.kind) as u8)
         }
