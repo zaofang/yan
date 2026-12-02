@@ -95,23 +95,24 @@ pub fn str_lit(s: &str) -> String {
     format!("\"{}\"", escape(s, false))
 }
 
+/// `s` inside a literal quoted by the current quote (13.1, RFC 0162); in an f-string's literal
+/// part (`braces`) a brace is doubled.
 fn escape(s: &str, braces: bool) -> String {
     let q = QUOTE.get();
-    let mut out = String::new();
-    for c in s.chars() {
+    let mut out = String::with_capacity(s.len());
+    let mut cs = s.chars().peekable();
+    while let Some(c) = cs.next() {
         match c {
-            '\\' => out.push_str("\\\\"),
-            c if c == q => {
-                out.push('\\');
+            '{' | '}' if braces => {
+                out.push(c);
                 out.push(c);
             }
-            '\n' => out.push_str("\\n"),
-            '\t' => out.push_str("\\t"),
-            '\r' => out.push_str("\\r"),
-            '\0' => out.push_str("\\0"),
-            '{' if braces => out.push_str("{{"),
-            '}' if braces => out.push_str("}}"),
-            c => out.push(c),
+            c => out.push_str(&yan_core::escape::printed(
+                c,
+                q,
+                cs.peek().copied(),
+                crate::lexer::forbidden,
+            )),
         }
     }
     out

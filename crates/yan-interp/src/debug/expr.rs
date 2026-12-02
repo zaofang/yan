@@ -18,6 +18,7 @@
 use std::rc::Rc;
 
 use crate::{Key, Value};
+use yan_core::escape::{BadEscape, Escaped, Surface, escape};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Expr {
@@ -84,13 +85,22 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
                     None => return Err("unterminated string".into()),
                     Some(&q) if q == c => break,
                     Some('\\') => {
-                        text.push(match cs.get(i + 1) {
-                            Some('n') => '\n',
-                            Some('t') => '\t',
-                            Some(&e) => e,
-                            None => return Err("unterminated string".into()),
-                        });
-                        i += 2;
+                        // The escapes of a Yan Agent string (13.1); a backslash before the line
+                        // end cannot occur in one line.
+                        let rest: String = cs[i + 1..].iter().collect();
+                        if rest.is_empty() {
+                            return Err("unterminated string".into());
+                        }
+                        let len = match escape(&rest, Surface::Agent, false) {
+                            Ok((Escaped::Char(e), len)) => {
+                                text.push(e);
+                                len
+                            }
+                            Ok((Escaped::Continuation, len)) => len,
+                            Err(BadEscape::Truncated) => return Err("unterminated string".into()),
+                            Err(e) => return Err(e.message(&rest)),
+                        };
+                        i += 1 + rest[..len].chars().count();
                         continue;
                     }
                     Some(&ch) => text.push(ch),
@@ -461,6 +471,12 @@ mod tests {
         assert_eq!(run("xs[-1] == 4 and len(xs) > 1"), Ok(Value::Bool(true)));
         assert_eq!(run("x / 2"), Ok(Value::Float(3.5)));
         assert_eq!(run("'a' + \"b\""), Ok(Value::Str("ab".into())));
+        assert_eq!(
+            run(r#""a\tb\x41\u{e9}""#),
+            Ok(Value::Str("a\tbA\u{e9}".into()))
+        );
+        assert!(run(r#""\q""#).unwrap_err().contains("unknown escape"));
+        assert!(run(r#""\012""#).unwrap_err().contains("octal"));
     }
 
     #[test]
