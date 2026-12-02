@@ -1699,6 +1699,12 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
     cx.ffi = module_ffi;
     let mut heads: Vec<genimpl::Head> = Vec::new();
     for it in &m.items {
+        // An impl of a trait that is none is E200 in `bound_names::check`, and has nothing to add.
+        if let j::ItemKind::Impl(i) = &it.kind
+            && !g.impl_names_trait(i)
+        {
+            continue;
+        }
         if let j::ItemKind::Impl(i) = &it.kind
             && !i.tparams.is_empty()
         {
@@ -2464,6 +2470,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                 .collect(),
             derived: None,
         }),
+        j::ItemKind::Impl(i) if !g.impl_names_trait(i) => return Ok(None),
         j::ItemKind::Impl(i) if !i.tparams.is_empty() => {
             return genimpl::lower(g, i, it.span, cx);
         }

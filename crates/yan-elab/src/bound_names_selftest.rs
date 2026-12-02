@@ -121,3 +121,82 @@ type Pair[T: Nope] = { a: T, b: T }
 ";
     assert_eq!(errors(&yn(src)), ["E200 6:1 unresolved trait `Nope`"]);
 }
+
+#[test]
+fn an_impl_of_a_trait_nothing_declares_is_e200_once() {
+    let src = "trait Shown
+  text(self) -> str
+
+type P = { v: int }
+
+type Q = { v: int }
+
+type R = { v: int }
+
+type Box[T] = { item: T }
+
+impl Nope for P
+  text(self) -> str = \"p\"
+
+impl Wants[int] for Q
+  text(self) -> str = \"q\"
+
+impl nomod.Gone for R
+  text(self) -> str = \"r\"
+
+impl[T: Shown] Lost for Box[T]
+  text(self) -> str = \"b\"
+
+impl Shown for P
+  text(self) -> str = \"shown\"
+";
+    assert_eq!(
+        errors(&yn(src)),
+        [
+            "E200 12:1 unresolved trait `Nope`",
+            "E200 15:1 unresolved trait `Wants`",
+            "E200 18:1 unresolved trait `nomod.Gone`",
+            "E200 21:1 unresolved trait `Lost`",
+        ]
+    );
+}
+
+#[test]
+fn an_impl_in_yan_agent_of_a_trait_nothing_declares_is_e200() {
+    let src = "class P:\n    x: int\n\n\
+               impl Nope for P:\n    def f(self: Self) -> int:\n        return 1\n\n\
+               impl Gone[int] for P:\n    def g(self: Self) -> int:\n        return 2\n";
+    assert_eq!(
+        errors(&yag(src)),
+        [
+            "E200 4:1 unresolved trait `Nope`",
+            "E200 8:1 unresolved trait `Gone`"
+        ]
+    );
+}
+
+#[test]
+fn an_impl_of_a_trait_declared_later_or_by_std_is_accepted() {
+    let src = "type P = { v: int }
+
+impl Late for P
+  late(self) -> int = 1
+
+trait Late
+  late(self) -> int
+
+type Bad = { msg: str }
+
+impl Exit for Bad
+  code(self) -> u8 = 3
+
+main() uses io =
+  io.print(\"ok\")
+";
+    assert_eq!(errors(&yn(src)), Vec::<String>::new());
+    let src = "class H:\n    n: int\n\n\
+               impl Sched for H:\n    def width(self: Self) -> int:\n        return 1\n\n\
+               impl Concurrent for H: ...\n\n\
+               def main() uses io:\n    io.print(\"ok\")\n";
+    assert_eq!(errors(&yag(src)), Vec::<String>::new());
+}
