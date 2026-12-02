@@ -126,12 +126,20 @@ pub(crate) enum Op {
         dst: Reg,
         src: Reg,
     },
-    /// `dst` is the `rand` handler of branch `k` of a `par` under the handler in `src` (R685). The
-    /// split is derived from the seed and the branch, never a choice, so it is not an operation:
-    /// a recorder does not log it and a replay handler stands in for every branch (7.6, #2495).
+    /// `dst` is the split counter a `par` takes from the `rand` handler in `src` before its
+    /// branches start, as an int; the handler's counter advances (R685, R824).
+    RandTake {
+        dst: Reg,
+        src: Reg,
+    },
+    /// `dst` is the `rand` handler of branch `k` of a `par` under the handler in `src`, which
+    /// took the split counter in `c` (R685). The split is derived from the seed, the counter and
+    /// the branch, never a choice, so it is not an operation: a recorder does not log it and a
+    /// replay handler stands in for every branch (7.6, #2495).
     RandBranch {
         dst: Reg,
         src: Reg,
+        c: Reg,
         k: u32,
     },
     Clear(Reg),
@@ -1461,6 +1469,8 @@ impl<'g, 'm> FnC<'g, 'm> {
             return blocks.iter().for_each(|b| self.block(b));
         };
         let saved = self.temp();
+        let c = self.temp();
+        self.emit(Op::RandTake { dst: c, src: reg });
         self.emit(Op::Restore {
             dst: saved,
             src: reg,
@@ -1470,6 +1480,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             self.emit(Op::RandBranch {
                 dst: reg,
                 src: saved,
+                c,
                 k: k as u32,
             });
             self.block(b);
@@ -1496,6 +1507,15 @@ impl<'g, 'm> FnC<'g, 'm> {
                 v
             })
             .collect();
+        // The split counter is taken once, before any task runs (R685).
+        let take = rand.map(|parent| {
+            let c = self.temp();
+            self.emit(Op::RandTake {
+                dst: c,
+                src: parent,
+            });
+            c
+        });
         let at = self.code.ops.len();
         self.emit(Op::Par(0));
         let mut entries = Vec::new();
@@ -1514,11 +1534,12 @@ impl<'g, 'm> FnC<'g, 'm> {
                     saved.push((n.clone(), old));
                 }
             }
-            if let Some(parent) = rand {
+            if let (Some(parent), Some(c)) = (rand, take) {
                 let branch = self.temp();
                 self.emit(Op::RandBranch {
                     dst: branch,
                     src: parent,
+                    c,
                     k: k as u32,
                 });
                 self.regs.insert("rand".into(), branch);

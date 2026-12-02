@@ -226,7 +226,7 @@ impl<'m, 's> Runner<'m, 's> {
         while failing.is_none() && ran < cases && !(best.is_some() && ran >= cases / 2) {
             // The first case is the simplest one, all choices zero.
             let n = ran + discards;
-            let rng = (n > 0).then(|| ChaCha8::new(split(seed, u64::from(n))));
+            let rng = (n > 0).then(|| ChaCha8::new(split(seed, 0, u64::from(n))));
             match self.case(&[], rng, &mut Vec::new()) {
                 (Outcome::Pass, drawn) => {
                     ran += 1;

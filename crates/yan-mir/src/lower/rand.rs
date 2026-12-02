@@ -172,23 +172,45 @@ impl<'m> Fn<'_, 'm> {
         Ok(())
     }
 
-    /// Bind each `Rand` handler in scope to the handler of branch `k` of a `par`; the result
-    /// restores them.
-    pub(super) fn split_rands(&mut self, k: usize) -> Vec<(String, Var)> {
-        let mut saved = Vec::new();
+    /// The split counter each `Rand` handler in scope takes for a `par`, before its branches
+    /// start (R685, R824), so a branch's handler does not depend on the order its arm runs in.
+    pub(super) fn take_rands(&mut self) -> Vec<(String, Operand)> {
+        let mut taken = Vec::new();
         for n in self.rands.clone() {
-            let Some(old) = self.names.get(&n).cloned() else {
+            let Some(h) = self.names.get(&n).map(|v| Self::ops(v)[0].clone()) else {
+                continue;
+            };
+            let c = self.rt(RtFn::RandTake, I64, vec![h]);
+            taken.push((n, c));
+        }
+        taken
+    }
+
+    /// Bind each `Rand` handler in scope to the handler of branch `k` of the `par` that took the
+    /// counters `taken` (`take_rands`); the result restores them.
+    pub(super) fn split_rands(
+        &mut self,
+        taken: &[(String, Operand)],
+        k: usize,
+    ) -> Vec<(String, Var)> {
+        let mut saved = Vec::new();
+        for (n, c) in taken {
+            let Some(old) = self.names.get(n).cloned() else {
                 continue;
             };
             let b = self.rt(
-                RtFn::RandSplit,
+                RtFn::RandBranch,
                 I64,
-                vec![Self::ops(&old)[0].clone(), Operand::Int(k as i128)],
+                vec![
+                    Self::ops(&old)[0].clone(),
+                    c.clone(),
+                    Operand::Int(k as i128),
+                ],
             );
             let var = self.var(Shape::Scalar(I64));
             self.copy_to(&var.locals.clone(), vec![b]);
             self.names.insert(n.clone(), var);
-            saved.push((n, old));
+            saved.push((n.clone(), old));
         }
         saved
     }

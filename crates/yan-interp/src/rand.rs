@@ -12,11 +12,21 @@ pub(crate) enum Gen {
     Pcg64Dxsm(Pcg64Dxsm),
 }
 
+/// A `seeded` generator and its split counter `c` (R685, R824): how many splits the handler has
+/// made, a `par` or an explicit `split` each.
+pub(crate) struct Rng {
+    generator: Gen,
+    splits: u64,
+}
+
 /// A `seeded` handler: the index of its generator in the interpreter.
 pub(crate) fn seeded(it: &mut Interp, seed: u64, algorithm: &str) -> Value {
-    it.rngs.push(match algorithm {
-        "Pcg64Dxsm" => Gen::Pcg64Dxsm(Pcg64Dxsm::new(seed)),
-        _ => Gen::ChaCha8(ChaCha8::new(seed)),
+    it.rngs.push(Rng {
+        generator: match algorithm {
+            "Pcg64Dxsm" => Gen::Pcg64Dxsm(Pcg64Dxsm::new(seed)),
+            _ => Gen::ChaCha8(ChaCha8::new(seed)),
+        },
+        splits: 0,
     });
     Value::Data {
         name: "Seeded".into(),
@@ -34,7 +44,7 @@ fn next(it: &mut Interp, h: &Value) -> u64 {
         && name == "Seeded"
         && let Value::Int(i) = fields[0].1
     {
-        return match &mut it.rngs[i as usize] {
+        return match &mut it.rngs[i as usize].generator {
             Gen::ChaCha8(g) => g.next_u64(),
             Gen::Pcg64Dxsm(g) => g.next_u64(),
         };
@@ -51,13 +61,29 @@ fn below_int(it: &mut Interp, h: &Value, n: i128) -> R<i128> {
     Ok(below(n as u64, || next(it, h)).into())
 }
 
-/// The handler for branch `k` of a `par` (RFC 0019 D5). Any other handler, a replay handler
-/// among them, stands in for every branch.
-pub(crate) fn branch(it: &mut Interp, h: &Value, k: i128) -> R<Value> {
+/// Takes the next split counter of handler `h` for a split (R685, R824): its current `c`, which
+/// then advances. A `par` takes one before its branches start. Any other handler, a replay
+/// handler among them, has no counter: 0.
+pub(crate) fn take_split(it: &mut Interp, h: &Value) -> u64 {
+    if let Value::Data { name, fields } = h
+        && name == "Seeded"
+        && let Value::Int(i) = fields[0].1
+    {
+        let r = &mut it.rngs[i as usize];
+        let c = r.splits;
+        r.splits = c.wrapping_add(1);
+        return c;
+    }
+    0
+}
+
+/// The handler for branch `k` of the split of `h` that took counter `c` (R685, R824). Any other
+/// handler, a replay handler among them, stands in for every branch.
+pub(crate) fn branch(it: &mut Interp, h: &Value, c: u64, k: i128) -> R<Value> {
     match h {
         Value::Data { name, fields } if name == "Seeded" => match &fields[1..] {
             [(_, Value::Int(seed)), (_, Value::Str(alg))] if &**alg == "ChaCha8" => {
-                Ok(seeded(it, split(*seed as u64, k as u64), alg))
+                Ok(seeded(it, split(*seed as u64, c, k as u64), alg))
             }
             _ => unsupported("`seeded(seed, Pcg64Dxsm())` in a `par`, which cannot split (E402)"),
         },
@@ -102,9 +128,11 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_RAND_SPLIT,
         Bind::Cap(|it, a| match a {
+            // An explicit split is a split of its own: it takes the next counter (R685).
             [h, Value::Int(k)] => {
                 let h = h.clone();
-                branch(it, &h, *k)
+                let c = take_split(it, &h);
+                branch(it, &h, c, *k)
             }
             _ => bad_args(STD_RAND_SPLIT),
         }),

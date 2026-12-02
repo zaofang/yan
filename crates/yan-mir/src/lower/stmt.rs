@@ -497,6 +497,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             } if blocks.len() > 1 => {
                 let tasks: Vec<BlockId> = blocks.iter().map(|_| self.block_new()).collect();
                 let join = self.block_new();
+                let taken = self.take_rands();
                 self.finish(Term::Par {
                     tasks: tasks.clone(),
                     join,
@@ -504,7 +505,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 for (k, (b, t)) in blocks.iter().zip(tasks).enumerate() {
                     self.cur = t;
                     self.enter_frame(false);
-                    let saved = self.split_rands(k);
+                    let saved = self.split_rands(&taken, k);
                     self.block_in(b)?;
                     self.restore_rands(saved);
                     self.flush_deferred();
@@ -517,6 +518,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             // Each arm and the join start a block of their own, so `pool` finds the arms
             // (the shape `pool::arms` reads).
             K::Par { blocks, .. } => {
+                let taken = self.take_rands();
                 self.emit(Inst::Arm(ArmEvent::Fork));
                 let entries: Vec<BlockId> = blocks.iter().map(|_| self.block_new()).collect();
                 let join = self.block_new();
@@ -525,7 +527,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     self.cur = entries[k];
                     self.emit(Inst::Arm(ArmEvent::Enter(k as u32)));
                     self.enter_frame(true);
-                    let saved = self.split_rands(k);
+                    let saved = self.split_rands(&taken, k);
                     self.block_in(b)?;
                     self.restore_rands(saved);
                     self.flush_deferred();
