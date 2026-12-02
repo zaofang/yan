@@ -1,0 +1,2 @@
+pub def main() uses io:
+    io.print("a\u{61c}b\u{200b}c")

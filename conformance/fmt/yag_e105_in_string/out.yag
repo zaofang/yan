@@ -1,0 +1,2 @@
+def f() -> str:
+    return "a\u{61c}b\u{200b}c"

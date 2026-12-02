@@ -1,0 +1,7 @@
+# spec: 13.1
+# note: U+061C ARABIC LETTER MARK, a Bidi_Control character, in a comment and outside a string, as in Yan (#2536)
+# expect: E105 at 6:21
+# expect: E105 at 7:14
+
+def f() -> int:  # a؜b
+    return 1 ؜

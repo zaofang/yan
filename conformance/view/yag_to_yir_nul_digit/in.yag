@@ -1,0 +1,2 @@
+def f() -> str:
+    return "a\u{0}1\0x"

@@ -1,0 +1,7 @@
+# spec: 13.1, 20.3
+# note: an interpolation on a later line of a triple-quoted f-string is placed on its own line (#2526)
+# expect: E200 at 7:9
+
+def show() -> str:
+    return f"""first
+second {missing} x"""

@@ -1,0 +1,3 @@
+spec = "13.1"
+rows = ["R1331"]
+note = "an E105 character inside a literal prints as `\\u{H}`, U+061C included (#2536)"

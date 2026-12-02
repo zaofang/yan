@@ -1,0 +1,4 @@
+spec = "3.5, 13.1"
+rows = ["R1331"]
+as = "yir"
+note = "yan view prints an E105 character in a string as `\\u{H}` (#2536)"

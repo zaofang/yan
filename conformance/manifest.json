@@ -3550,6 +3550,28 @@
    ]
   },
   {
+   "path": "yag/fail/lex/e105_arabic_letter_mark.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E105",
+     "line": 6,
+     "col": 21
+    },
+    {
+     "code": "E105",
+     "line": 7,
+     "col": 14
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lex/e105_bidi_in_comment.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -6878,6 +6900,24 @@
    ]
   },
   {
+   "path": "yag/fail/syntax/e102_fstring_later_line.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1",
+    "25.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E102",
+     "line": 7,
+     "col": 8
+    }
+   ]
+  },
+  {
    "path": "yag/fail/syntax/e102_unclosed_bracket.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -7299,6 +7339,24 @@
      "code": "W817",
      "line": 5,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e200_fstring_later_line.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1",
+    "20.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 7,
+     "col": 9
     }
    ]
   },
@@ -21470,6 +21528,26 @@
    ]
   },
   {
+   "path": "yir/fail/e100_octal_escape.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "15.1"
+   ],
+   "rows": [
+    "R1329"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 9,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e141_yield_in_fn.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -22226,6 +22304,22 @@
    "expect": [],
    "stdout": "",
    "exit": 101
+  },
+  {
+   "path": "yir/run/string_escapes.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "15.1"
+   ],
+   "rows": [
+    "R1329"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "A~\u00e9\n",
+   "exit": 0
   },
   {
    "path": "yir/run/try_failing_closure_call.yir",
@@ -26864,6 +26958,26 @@
    }
   },
   {
+   "path": "fmt/yag_e105_in_string",
+   "kind": "fmt",
+   "milestone": "M1",
+   "spec": [
+    "13.1"
+   ],
+   "rows": [
+    "R1331"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "13.1",
+    "rows": [
+     "R1331"
+    ],
+    "note": "an E105 character inside a literal prints as `\\u{H}`, U+061C included (#2536)"
+   }
+  },
+  {
    "path": "fmt/yag_string_escapes",
    "kind": "fmt",
    "milestone": "M1",
@@ -27146,6 +27260,30 @@
    }
   },
   {
+   "path": "view/mir_e105",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "18.1",
+    "22.4"
+   ],
+   "rows": [
+    "R1113",
+    "R1331"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.1, 22.4",
+    "rows": [
+     "R1113",
+     "R1331"
+    ],
+    "as": "mir",
+    "note": "yan view prints an E105 character in a string as `\\u{H}` (#2536)"
+   }
+  },
+  {
    "path": "view/mir_hello",
    "kind": "view",
    "milestone": "M1",
@@ -27209,6 +27347,50 @@
    "expect_toml": {
     "spec": "16.4",
     "as": "yir"
+   }
+  },
+  {
+   "path": "view/yag_to_yir_e105",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "3.5",
+    "13.1"
+   ],
+   "rows": [
+    "R1331"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5, 13.1",
+    "rows": [
+     "R1331"
+    ],
+    "as": "yir",
+    "note": "yan view prints an E105 character in a string as `\\u{H}` (#2536)"
+   }
+  },
+  {
+   "path": "view/yag_to_yir_nul_digit",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "3.5",
+    "13.1"
+   ],
+   "rows": [
+    "R1331"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5, 13.1",
+    "rows": [
+     "R1331"
+    ],
+    "as": "yir",
+    "note": "NUL before a digit prints as `\\u{0}` in Yan Core text, which reads back; `\\0` would read as an octal escape (#2535)"
    }
   },
   {
@@ -27434,6 +27616,28 @@
      "R1121"
     ],
     "code": "I107"
+   }
+  },
+  {
+   "path": "mir/string_escapes",
+   "kind": "mir",
+   "milestone": "M1",
+   "spec": [
+    "22.4"
+   ],
+   "rows": [
+    "R1327",
+    "R1331"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "22.4",
+    "rows": [
+     "R1327",
+     "R1331"
+    ],
+    "note": "MIR text strings print and read Yan's escapes: NUL as `\\0`, or `\\u{0}` before a digit (#2535)"
    }
   },
   {
@@ -28478,6 +28682,34 @@
     "rows": [
      "R292"
     ],
+    "command": [
+     "fix",
+     "m.yag"
+    ],
+    "files": [
+     "m.yag"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/fix-rename-fstring-later-line",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.2"
+   ],
+   "rows": [
+    "R292"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.2",
+    "rows": [
+     "R292"
+    ],
+    "note": "the E110 rename reaches uses on a later line of a triple-quoted f-string (#2526)",
     "command": [
      "fix",
      "m.yag"
