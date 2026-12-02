@@ -541,6 +541,27 @@ mod rename_fix {
         assert_eq!(fix["edits"][1]["span"]["col"], 17);
     }
 
+    /// An interpolation on a later line of a triple-quoted f-string is placed on its own line, not
+    /// counted from the start of the body (#2526): its diagnostics and its rename edits.
+    #[test]
+    fn interpolations_on_later_lines_keep_their_position() {
+        let src = "def addOne(x: int) -> int:\n    return x\n\ndef main() uses io:\n    io.print(f\"\"\"a\n  {addOne(2)} {addOne(3)}\"\"\")\n";
+        let (_, d) = parse("t.yag", src, false);
+        let fix = &d.iter().find(|d| d.code == "E110").expect("E110").fixes[0];
+        let at = |k: usize| {
+            let s = &fix["edits"][k]["span"];
+            (s["line"].clone(), s["col"].clone())
+        };
+        assert_eq!(at(1), (6.into(), 4.into()), "{fix}");
+        assert_eq!(at(2), (6.into(), 16.into()), "{fix}");
+        for strict in [true, false] {
+            let d = parse("t.yag", "y: str = f\"\"\"a\n  b{x\"\"\"\n", strict).1;
+            let e102: Vec<_> = d.iter().filter(|d| d.code == "E102").collect();
+            assert_eq!(e102.len(), 1, "{d:?}");
+            assert_eq!((e102[0].span.line, e102[0].span.col), (2, 4));
+        }
+    }
+
     #[test]
     fn a_taken_spelling_gets_no_fix() {
         let src =
