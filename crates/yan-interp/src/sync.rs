@@ -133,6 +133,18 @@ fn rmw(it: &mut Interp, a: &mut [Value], f: fn(i128, i128) -> i128) -> Value {
 
 /// The park key of a task waiting on an atom: apart from channels and actors (R959).
 const FUTEX_KEY: usize = 1 << 62;
+/// The park key of a task waiting for a `Mutex` under schedule exploration (R304).
+const MUTEX_KEY: usize = 3 << 60;
+
+/// Under schedule exploration (R304) a task at task level yields before a synchronizing
+/// operation, and the operation runs when the explorer resumes it; whether it yielded.
+fn preempt(it: &mut Interp) -> bool {
+    if !it.park_ok || it.force || !crate::explore::yield_here() {
+        return false;
+    }
+    it.park = Some((false, crate::explore::YIELD_KEY));
+    true
+}
 
 /// `wait` and `notify` are for 32-bit atomics only (6.2).
 fn word32(it: &Interp, i: usize, op: &str) -> R<()> {
@@ -771,6 +783,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_CHAN_RECEIVER_RECV,
         Bind::VmFallible(|vm, a| {
+            if preempt(&mut vm.it) {
+                return Ok(Ok(Value::Unit));
+            }
             let c = chan(&a[0]);
             loop {
                 if let Some(e) = cancelled(&vm.it)? {
@@ -793,6 +808,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_CHAN_RECEIVER_TRY_RECV,
         Bind::VmFallible(|vm, a| {
+            if preempt(&mut vm.it) {
+                return Ok(Ok(Value::Unit));
+            }
             let c = chan(&a[0]);
             if let Some(e) = cancelled(&vm.it)? {
                 return Ok(Err(e));
@@ -823,6 +841,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_CHAN_SENDER_CLOSE,
         Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
             drop_sender(it, &a[0]);
             a[0] = Value::Data {
                 name: "Sender".into(),
@@ -833,7 +854,12 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_PRELUDE_SELECT_WAIT,
-        Bind::VmFallible(|vm, a| select_wait(vm, a)),
+        Bind::VmFallible(|vm, a| {
+            if preempt(&mut vm.it) {
+                return Ok(Ok(Value::Unit));
+            }
+            select_wait(vm, a)
+        }),
     ),
     (
         STD_CHAN_RECEIVER_SHARE,
@@ -842,6 +868,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_CHAN_SENDER_SEND,
         Bind::VmFallible(|vm, a| {
+            if preempt(&mut vm.it) {
+                return Ok(Ok(Value::Unit));
+            }
             let c = open_sender(&a[0])?;
             loop {
                 let it = &mut vm.it;
@@ -862,6 +891,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_CHAN_SENDER_TRY_SEND,
         Bind::VmFallible(|vm, a| {
+            if preempt(&mut vm.it) {
+                return Ok(Ok(Value::Unit));
+            }
             let c = open_sender(&a[0])?;
             let it = &mut vm.it;
             if let Some(e) = cancelled(it)? {
@@ -908,7 +940,21 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_SYNC_MUTEX_LOCK,
         Bind::Cap(|it, a| {
-            let m = &mut it.mutexes[atom(&a[0])];
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
+            let i = atom(&a[0]);
+            // Under schedule exploration a task can be preempted holding the guard, so a task
+            // that finds the mutex held waits for the unlock (R304); when every task waits, the
+            // scheduler forces one and it reports the deadlock.
+            if it.mutexes[i].1 && crate::explore::active() && it.park_ok {
+                if it.force {
+                    return panic("deadlock");
+                }
+                it.park = Some((false, MUTEX_KEY + i));
+                return Ok(Value::Unit);
+            }
+            let m = &mut it.mutexes[i];
             if m.1 {
                 return panic_with("deadlock", "a task locked a `Mutex` it already holds");
             }
@@ -923,6 +969,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_SYNC_MUTEX_TRY_LOCK,
         Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
             let m = &mut it.mutexes[atom(&a[0])];
             if m.1 {
                 return Ok(Value::Data {
@@ -965,11 +1014,19 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_SYNC_ATOMIC_LOAD,
-        Bind::Cap(|it, a| Ok(it.atoms[atom(&a[0])].clone())),
+        Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
+            Ok(it.atoms[atom(&a[0])].clone())
+        }),
     ),
     (
         STD_SYNC_ATOMIC_STORE,
         Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
             it.atoms[atom(&a[0])] = std::mem::take(&mut a[1]);
             Ok(Value::Unit)
         }),
@@ -977,45 +1034,93 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_SYNC_ATOMIC_SWAP,
         Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
             let v = std::mem::take(&mut a[1]);
             Ok(std::mem::replace(&mut it.atoms[atom(&a[0])], v))
         }),
     ),
     (
         STD_SYNC_ATOMIC_COMPARE_EXCHANGE,
-        Bind::Cap(|it, a| Ok(cas(it, a))),
+        Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
+            Ok(cas(it, a))
+        }),
     ),
     (
         STD_SYNC_ATOMIC_COMPARE_EXCHANGE_WEAK,
-        Bind::Cap(|it, a| Ok(cas(it, a))),
+        Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
+            Ok(cas(it, a))
+        }),
     ),
     (
         STD_SYNC_ATOMIC_FETCH_ADD,
-        Bind::Cap(|it, a| Ok(rmw(it, a, |x, y| x + y))),
+        Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
+            Ok(rmw(it, a, |x, y| x + y))
+        }),
     ),
     (
         STD_SYNC_ATOMIC_FETCH_SUB,
-        Bind::Cap(|it, a| Ok(rmw(it, a, |x, y| x - y))),
+        Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
+            Ok(rmw(it, a, |x, y| x - y))
+        }),
     ),
     (
         STD_SYNC_ATOMIC_FETCH_AND,
-        Bind::Cap(|it, a| Ok(rmw(it, a, |x, y| x & y))),
+        Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
+            Ok(rmw(it, a, |x, y| x & y))
+        }),
     ),
     (
         STD_SYNC_ATOMIC_FETCH_OR,
-        Bind::Cap(|it, a| Ok(rmw(it, a, |x, y| x | y))),
+        Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
+            Ok(rmw(it, a, |x, y| x | y))
+        }),
     ),
     (
         STD_SYNC_ATOMIC_FETCH_XOR,
-        Bind::Cap(|it, a| Ok(rmw(it, a, |x, y| x ^ y))),
+        Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
+            Ok(rmw(it, a, |x, y| x ^ y))
+        }),
     ),
     (
         STD_SYNC_ATOMIC_FETCH_MAX,
-        Bind::Cap(|it, a| Ok(rmw(it, a, i128::max))),
+        Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
+            Ok(rmw(it, a, i128::max))
+        }),
     ),
     (
         STD_SYNC_ATOMIC_FETCH_MIN,
-        Bind::Cap(|it, a| Ok(rmw(it, a, i128::min))),
+        Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
+            Ok(rmw(it, a, i128::min))
+        }),
     ),
     (
         STD_SYNC_ATOMIC_INTO_INNER,
@@ -1024,6 +1129,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_SYNC_ATOMIC_WAIT,
         Bind::VmFallible(|vm, a| {
+            if preempt(&mut vm.it) {
+                return Ok(Ok(Value::Unit));
+            }
             let (i, expected) = (atom(&a[0]), a[1].clone());
             word32(&vm.it, i, "wait")?;
             let me = vm.task_path.clone();
@@ -1057,6 +1165,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_SYNC_ATOMIC_NOTIFY_ONE,
         Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
             word32(it, atom(&a[0]), "notify_one")?;
             Ok(notify(it, atom(&a[0]), 1))
         }),
@@ -1064,6 +1175,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_SYNC_ATOMIC_NOTIFY_ALL,
         Bind::Cap(|it, a| {
+            if preempt(it) {
+                return Ok(Value::Unit);
+            }
             word32(it, atom(&a[0]), "notify_all")?;
             Ok(notify(it, atom(&a[0]), usize::MAX))
         }),

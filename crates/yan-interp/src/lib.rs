@@ -31,6 +31,7 @@ mod ct;
 pub mod debug;
 mod encoding;
 mod env;
+pub mod explore;
 mod fault;
 mod ffi_views;
 mod fuzz;
@@ -845,6 +846,64 @@ pub fn test_sim(
         fired,
         snaps,
     }
+}
+
+/// [`test_metered`] under one schedule of `yan test --explore` (R304): `policy` chooses at each
+/// scheduling decision, and the choices it made come back with the result.
+pub fn test_explore(
+    m: &Module,
+    f: &str,
+    limits: Limits,
+    out: &mut (dyn Write + Send),
+    spent: &mut u64,
+    policy: explore::Policy,
+) -> (Tested, explore::Schedule) {
+    let ((result, snaps, schedule), c) = std::thread::scope(|s| {
+        std::thread::Builder::new()
+            .stack_size(1 << 30)
+            .spawn_scoped(s, || {
+                cov::exact(false, || {
+                    fault::begin(None);
+                    snap::begin();
+                    explore::begin(Some(policy));
+                    let r = entry(
+                        m,
+                        f,
+                        out,
+                        Some(limits),
+                        Vec::new(),
+                        spent,
+                        Mode::Run,
+                        &mut None,
+                    )
+                    .map(|r| r.is_ok());
+                    let schedule = explore::take();
+                    fault::take_fired();
+                    (r, snap::take(), schedule)
+                })
+            })
+            .expect("spawn the test thread")
+            .join()
+            .unwrap_or_else(|_| {
+                (
+                    (
+                        unsupported("the interpreter crashed"),
+                        Vec::new(),
+                        explore::Schedule::default(),
+                    ),
+                    None,
+                )
+            })
+    });
+    cov::absorb(c);
+    (
+        Tested {
+            result,
+            fired: Vec::new(),
+            snaps,
+        },
+        schedule,
+    )
 }
 
 /// What [`test_sim`] ran to.

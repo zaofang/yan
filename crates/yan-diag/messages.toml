@@ -1052,6 +1052,7 @@
 "decorators.cases_other_than" = "`@cases` other than one positive integer on a `test_` function"
 "decorators.default_layout" = "has default layout"
 "decorators.derived_body" = "has no `derived` body"
+"decorators.explore_other_than" = "`@explore` other than bare, `explore(bound)` or `pct(depth, runs)` with positive integers, on a `test_` function"
 "decorators.forbid_alloc_allocates" = "`{name}` is `@forbid(alloc)` and this allocates"
 "decorators.forbid_counts_reference" = "`{name}` is `@forbid({what})` and this counts a reference"
 "decorators.given_twice" = "`{name}` is given twice"
