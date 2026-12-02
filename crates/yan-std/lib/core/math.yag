@@ -297,7 +297,7 @@ pub def isqrt(n: int) -> int:
     if n < 2:
         return n
     x = n
-    y = n // 2 + 1
+    y = n // 2 + n % 2
     while y < x:
         x = y
         y = (x + n // x) // 2
