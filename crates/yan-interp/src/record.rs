@@ -40,10 +40,9 @@ pub(crate) struct Recs {
 pub(crate) struct Rec {
     entries: Vec<Entry>,
     next: HashMap<Vec<usize>, i128>,
-    /// `capability=handler` for each handler an operation ran under, in first-use order.
-    bindings: Vec<String>,
-    /// The seeds of the handlers the operations ran under, each as its 64-bit word (#2504).
-    seeds: Vec<u64>,
+    /// `capability=handler` for each handler an operation ran under and its seeds, as the header
+    /// names them.
+    bound: yan_rt::tracewire::Bound,
 }
 
 /// `std.<module>.<op>` as its capability and operation.
@@ -186,15 +185,7 @@ impl Rec {
     }
 
     fn bind(&mut self, capability: &str, (name, seed): (&str, Option<u64>)) {
-        let b = format!("{capability}={name}");
-        if !self.bindings.contains(&b) {
-            self.bindings.push(b);
-        }
-        if let Some(s) = seed
-            && !self.seeds.contains(&s)
-        {
-            self.seeds.push(s);
-        }
+        self.bound.note(&format!("{capability}={name}"), seed);
     }
 
     /// The trace file `yan run --record` writes (7.6): header, then every entry.
@@ -202,8 +193,7 @@ impl Rec {
         yan_rt::tracewire::file(&yan_rt::tracewire::File {
             toolchain: &toolchain(),
             build: &yan_rt::tracewire::build(),
-            bindings: &self.bindings,
-            seeds: &self.seeds,
+            bound: &self.bound,
             entries: self
                 .entries
                 .iter()
@@ -251,13 +241,14 @@ impl Rec {
                 ("toolchain".into(), Value::Str(toolchain().into())),
                 ("roots".into(), strs(&build.roots)),
                 ("edition".into(), Value::Str(build.edition.as_str().into())),
-                ("bindings".into(), strs(&self.bindings)),
+                ("bindings".into(), strs(self.bound.bindings())),
                 (
                     "seeds".into(),
                     Value::List(
-                        self.seeds
-                            .iter()
-                            .map(|s| Value::Int(seed_word(*s)))
+                        self.bound
+                            .seeds()
+                            .into_iter()
+                            .map(|s| Value::Int(seed_word(s)))
                             .collect(),
                     ),
                 ),
@@ -344,8 +335,8 @@ mod tests {
             .map(|e| (e.task.clone(), e.index))
             .collect();
         assert_eq!(indices, [(vec![], 0), (vec![0], 0)]);
-        assert_eq!(recs.made[1].bindings, ["rand=Seeded"]);
-        assert_eq!(recs.made[1].seeds, [3]);
+        assert_eq!(recs.made[1].bound.bindings(), ["rand=Seeded"]);
+        assert_eq!(recs.made[1].bound.seeds(), [3]);
         assert!(Recs::new(false).file().is_none());
     }
 
@@ -377,6 +368,22 @@ mod tests {
         };
         assert!(matches!(&header[4].1, Value::List(xs)
             if matches!(xs[..], [Value::Int(s)] if s == i128::from(i64::MIN))));
+    }
+
+    /// A `rand` seed and a `sim` seed with the same bits are both in the header, each with its
+    /// binding, never merged by value (#2512).
+    #[test]
+    fn seeds_of_different_bindings_are_not_merged() {
+        let mut recs = Recs::new(false);
+        let id = recs.start();
+        let ok = Ok(Value::Int(4));
+        recs.log(STD_CLUSTER_NODES, ("Sim", Some(7)), &[], 0, &ok);
+        recs.log(STD_RAND_BELOW, ("Seeded", Some(7)), &[], 0, &ok);
+        recs.log(STD_RAND_BELOW, ("Seeded", Some(9)), &[], 0, &ok);
+        recs.log(STD_RAND_BELOW, ("Seeded", Some(7)), &[], 0, &ok);
+        let rec = &recs.made[id];
+        assert_eq!(rec.bound.bindings(), ["cluster=Sim", "rand=Seeded"]);
+        assert_eq!(rec.bound.seeds(), [7, 7, 9]);
     }
 
     #[test]

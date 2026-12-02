@@ -87,6 +87,7 @@ fn table(id: registry::Id) -> Option<(&'static [Arg], Res)> {
         id::STD_RAND_NEXT_F64 => (&[], Res::Float),
         id::STD_RAND_BOOL => (&[], Res::Bool),
         id::STD_RAND_BELOW => (&[Int], Res::Int),
+        id::STD_FAULT_MAYBE => (&[Str], Res::Bool),
         id::STD_RAND_RANGE => (&[Int, Int], Res::Int),
         id::STD_IO_PRINT | id::STD_IO_EPRINT => (&[Str], Res::Unit),
         id::STD_IO_READ_ALL => (&[], Res::Str),

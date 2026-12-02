@@ -8,7 +8,7 @@ use yan_diag::{Severity, Span};
 use yan_names::{Surface, TYPES, type_row};
 
 use crate::ast::*;
-use crate::lexer::{FPart, Issue, Rename, Tok, Token, lex};
+use crate::lexer::{FPart, Issue, Rename, Tok, Token, lex, lex_interpolation};
 
 const RESERVED: [&str; 34] = [
     "def",
@@ -3144,9 +3144,12 @@ impl Parser {
     /// The interpolation is code, so its lexical issues are the file's (13.1): a forbidden
     /// character or an unknown token in it is reported where it stands (#2561). N03 is not: a
     /// single-quoted string is the canonical spelling inside a double-quoted f-string. When the
-    /// lexer stops early its last issue says why, and it is the interpolation's error.
+    /// lexer stops early its last issue says why, and it is the interpolation's error. Its braces
+    /// are a bracket, so a line break in a triple-quoted f-string's interpolation is joined as in
+    /// any bracket (13.1; Python 3.12 does the same, PEP 701), and everything after the
+    /// expression is an error, never dropped (#2571).
     fn sub_expr(&mut self, src: &str, line: u32, col: u32) -> P<Expr> {
-        let lexed = lex(src);
+        let lexed = lex_interpolation(src);
         let shift = |mut s: Span| {
             if s.line == 1 {
                 s.col += col - 1;
@@ -3183,7 +3186,6 @@ impl Parser {
         let toks = lexed
             .tokens
             .into_iter()
-            .filter(|t| !matches!(t.tok, Tok::Indent | Tok::Dedent))
             .map(|t| Token {
                 span: shift(t.span),
                 ..t
@@ -3205,7 +3207,7 @@ impl Parser {
         let r = sub.expr();
         self.issues.append(&mut sub.issues);
         let e = r?;
-        if !matches!(sub.tok(), Tok::Newline | Tok::Eof) {
+        if sub.tok() != &Tok::Eof {
             return Err(PErr {
                 code: "E100",
                 span: sub.span(),
