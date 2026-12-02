@@ -5073,6 +5073,25 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e414_slice_of_local_returned.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 8,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e414_try_lock_option_named.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -11459,6 +11478,21 @@
    "flags": [],
    "expect": [],
    "stdout": "3 4\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/view_field_returned_through_local.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "20\n",
    "exit": 0
   },
   {
