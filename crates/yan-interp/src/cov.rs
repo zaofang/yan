@@ -125,6 +125,21 @@ pub(crate) fn edge(code: u32, pc: usize, outcome: bool) {
     }
 }
 
+/// Record feature `class` at position `pos` of operation `at` under the edge sink: a value class
+/// an operation implemented in Rust saw ([`crate::opcov`]), hashed into the edge map.
+pub(crate) fn feature(at: u64, pos: u32, class: u32) {
+    if MODE.get() != Mode::Edges {
+        return;
+    }
+    let k = at.wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(29)
+        ^ (u64::from(pos) << 32 | u64::from(class));
+    let s = (k.wrapping_mul(0xBF58_476D_1CE4_E5B9) >> 48) as usize;
+    TRACE.with_borrow_mut(|t| {
+        let h = &mut t.hits[s];
+        *h = h.saturating_add(1);
+    });
+}
+
 /// `edge` of an integer compare and branch, with `cmp` of its operands.
 #[cold]
 #[inline(never)]
