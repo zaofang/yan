@@ -1,0 +1,475 @@
+//! Debugger expressions (R306): a pure fragment of Yan Agent expressions evaluated over recorded
+//! values. Evaluation reads the frame's variables and nothing else; it calls no program function
+//! and binds no capability, so it cannot change the run it inspects.
+//!
+//! ```text
+//! expr    = or
+//! or      = and ("or" and)*
+//! and     = not ("and" not)*
+//! not     = "not" not | cmp
+//! cmp     = sum (("==" | "!=" | "<" | "<=" | ">" | ">=") sum)?
+//! sum     = product (("+" | "-") product)*
+//! product = unary (("*" | "/" | "//" | "%") unary)*
+//! unary   = "-" unary | postfix
+//! postfix = primary ("." name | "." int | "[" expr "]")*
+//! primary = int | float | string | True | False | None | name | "len(" expr ")" | "(" expr ")"
+//! ```
+
+use std::rc::Rc;
+
+use crate::{Key, Value};
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Expr {
+    Lit(Value),
+    Name(String),
+    Field(Box<Expr>, String),
+    Index(Box<Expr>, Box<Expr>),
+    Neg(Box<Expr>),
+    Not(Box<Expr>),
+    Len(Box<Expr>),
+    Bin(&'static str, Box<Expr>, Box<Expr>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Tok {
+    Int(i128),
+    Float(f64),
+    Str(String),
+    Name(String),
+    Sym(&'static str),
+}
+
+const SYMS: [&str; 18] = [
+    "==", "!=", "<=", ">=", "//", "<", ">", "+", "-", "*", "/", "%", ".", "[", "]", "(", ")", ",",
+];
+
+fn lex(s: &str) -> Result<Vec<Tok>, String> {
+    let cs: Vec<char> = s.chars().collect();
+    let mut i = 0;
+    let mut out = Vec::new();
+    while i < cs.len() {
+        let c = cs[i];
+        if c.is_whitespace() {
+            i += 1;
+        } else if c.is_ascii_digit() {
+            let start = i;
+            while i < cs.len() && (cs[i].is_ascii_digit() || cs[i] == '_') {
+                i += 1;
+            }
+            let float = i + 1 < cs.len() && cs[i] == '.' && cs[i + 1].is_ascii_digit();
+            if float {
+                i += 1;
+                while i < cs.len() && cs[i].is_ascii_digit() {
+                    i += 1;
+                }
+            }
+            let text: String = cs[start..i].iter().filter(|c| **c != '_').collect();
+            out.push(if float {
+                Tok::Float(text.parse().map_err(|_| format!("bad number `{text}`"))?)
+            } else {
+                Tok::Int(text.parse().map_err(|_| format!("bad number `{text}`"))?)
+            });
+        } else if c.is_alphabetic() || c == '_' {
+            let start = i;
+            while i < cs.len() && (cs[i].is_alphanumeric() || cs[i] == '_') {
+                i += 1;
+            }
+            out.push(Tok::Name(cs[start..i].iter().collect()));
+        } else if c == '"' || c == '\'' {
+            let mut text = String::new();
+            i += 1;
+            loop {
+                match cs.get(i) {
+                    None => return Err("unterminated string".into()),
+                    Some(&q) if q == c => break,
+                    Some('\\') => {
+                        text.push(match cs.get(i + 1) {
+                            Some('n') => '\n',
+                            Some('t') => '\t',
+                            Some(&e) => e,
+                            None => return Err("unterminated string".into()),
+                        });
+                        i += 2;
+                        continue;
+                    }
+                    Some(&ch) => text.push(ch),
+                }
+                i += 1;
+            }
+            i += 1;
+            out.push(Tok::Str(text));
+        } else {
+            let rest: String = cs[i..].iter().take(2).collect();
+            match SYMS.iter().find(|s| rest.starts_with(**s)) {
+                Some(s) => {
+                    out.push(Tok::Sym(s));
+                    i += s.len();
+                }
+                None => return Err(format!("unexpected `{c}`")),
+            }
+        }
+    }
+    Ok(out)
+}
+
+struct Parser {
+    toks: Vec<Tok>,
+    at: usize,
+}
+
+impl Parser {
+    fn peek(&self) -> Option<&Tok> {
+        self.toks.get(self.at)
+    }
+
+    fn eat(&mut self, s: &str) -> bool {
+        let hit = match self.peek() {
+            Some(Tok::Sym(x)) => *x == s,
+            Some(Tok::Name(x)) => x == s,
+            _ => false,
+        };
+        if hit {
+            self.at += 1;
+        }
+        hit
+    }
+
+    fn expect(&mut self, s: &str) -> Result<(), String> {
+        if self.eat(s) {
+            Ok(())
+        } else {
+            Err(format!("expected `{s}`"))
+        }
+    }
+
+    fn or(&mut self) -> Result<Expr, String> {
+        let mut e = self.and()?;
+        while self.eat("or") {
+            e = Expr::Bin("or", Box::new(e), Box::new(self.and()?));
+        }
+        Ok(e)
+    }
+
+    fn and(&mut self) -> Result<Expr, String> {
+        let mut e = self.not()?;
+        while self.eat("and") {
+            e = Expr::Bin("and", Box::new(e), Box::new(self.not()?));
+        }
+        Ok(e)
+    }
+
+    fn not(&mut self) -> Result<Expr, String> {
+        if self.eat("not") {
+            return Ok(Expr::Not(Box::new(self.not()?)));
+        }
+        self.cmp()
+    }
+
+    fn cmp(&mut self) -> Result<Expr, String> {
+        let e = self.sum()?;
+        for op in ["==", "!=", "<=", ">=", "<", ">"] {
+            if self.eat(op) {
+                return Ok(Expr::Bin(op, Box::new(e), Box::new(self.sum()?)));
+            }
+        }
+        Ok(e)
+    }
+
+    fn sum(&mut self) -> Result<Expr, String> {
+        let mut e = self.product()?;
+        loop {
+            let op = if self.eat("+") {
+                "+"
+            } else if self.eat("-") {
+                "-"
+            } else {
+                return Ok(e);
+            };
+            e = Expr::Bin(op, Box::new(e), Box::new(self.product()?));
+        }
+    }
+
+    fn product(&mut self) -> Result<Expr, String> {
+        let mut e = self.unary()?;
+        loop {
+            let op = ["*", "//", "/", "%"].into_iter().find(|op| self.eat(op));
+            let Some(op) = op else { return Ok(e) };
+            e = Expr::Bin(op, Box::new(e), Box::new(self.unary()?));
+        }
+    }
+
+    fn unary(&mut self) -> Result<Expr, String> {
+        if self.eat("-") {
+            return Ok(Expr::Neg(Box::new(self.unary()?)));
+        }
+        self.postfix()
+    }
+
+    fn postfix(&mut self) -> Result<Expr, String> {
+        let mut e = self.primary()?;
+        loop {
+            if self.eat(".") {
+                match self.toks.get(self.at).cloned() {
+                    Some(Tok::Name(n)) => e = Expr::Field(Box::new(e), n),
+                    Some(Tok::Int(i)) => e = Expr::Field(Box::new(e), i.to_string()),
+                    _ => return Err("expected a field after `.`".into()),
+                }
+                self.at += 1;
+            } else if self.eat("[") {
+                let i = self.or()?;
+                self.expect("]")?;
+                e = Expr::Index(Box::new(e), Box::new(i));
+            } else {
+                return Ok(e);
+            }
+        }
+    }
+
+    fn primary(&mut self) -> Result<Expr, String> {
+        let t = self.toks.get(self.at).cloned();
+        self.at += 1;
+        Ok(match t {
+            Some(Tok::Int(i)) => Expr::Lit(Value::Int(i)),
+            Some(Tok::Float(f)) => Expr::Lit(Value::Float(f)),
+            Some(Tok::Str(s)) => Expr::Lit(Value::Str(s.into())),
+            Some(Tok::Name(n)) => match n.as_str() {
+                "True" | "true" => Expr::Lit(Value::Bool(true)),
+                "False" | "false" => Expr::Lit(Value::Bool(false)),
+                "None" => Expr::Lit(Value::Unit),
+                _ if self.eat("(") => {
+                    if n != "len" {
+                        return Err(format!(
+                            "not supported yet: calling `{n}` in a debugger expression; only `len` is evaluated (R306)"
+                        ));
+                    }
+                    let a = self.or()?;
+                    self.expect(")")?;
+                    Expr::Len(Box::new(a))
+                }
+                _ => Expr::Name(n),
+            },
+            Some(Tok::Sym("(")) => {
+                let e = self.or()?;
+                self.expect(")")?;
+                e
+            }
+            Some(t) => return Err(format!("unexpected {t:?}")),
+            None => return Err("expected an expression".into()),
+        })
+    }
+}
+
+/// Parse a debugger expression.
+pub(crate) fn parse(s: &str) -> Result<Expr, String> {
+    let mut p = Parser {
+        toks: lex(s)?,
+        at: 0,
+    };
+    let e = p.or()?;
+    match p.peek() {
+        None => Ok(e),
+        Some(t) => Err(format!("unexpected {t:?} after the expression")),
+    }
+}
+
+/// The variables `e` reads, each once, in order.
+pub(crate) fn names(e: &Expr, out: &mut Vec<String>) {
+    match e {
+        Expr::Lit(_) => {}
+        Expr::Name(n) => {
+            if !out.contains(n) {
+                out.push(n.clone());
+            }
+        }
+        Expr::Field(a, _) | Expr::Neg(a) | Expr::Not(a) | Expr::Len(a) => names(a, out),
+        Expr::Index(a, b) | Expr::Bin(_, a, b) => {
+            names(a, out);
+            names(b, out);
+        }
+    }
+}
+
+/// Evaluate `e`, reading variables through `var`.
+pub(crate) fn eval(e: &Expr, var: &dyn Fn(&str) -> Option<Value>) -> Result<Value, String> {
+    Ok(match e {
+        Expr::Lit(v) => v.clone(),
+        Expr::Name(n) => var(n).ok_or_else(|| format!("`{n}` has no value here"))?,
+        Expr::Field(a, f) => {
+            let v = eval(a, var)?;
+            field(&v, f).ok_or_else(|| format!("no field `{f}`"))?
+        }
+        Expr::Index(a, i) => index(&eval(a, var)?, &eval(i, var)?)?,
+        Expr::Neg(a) => match eval(a, var)? {
+            Value::Int(n) => Value::Int(n.checked_neg().ok_or("overflow")?),
+            Value::Float(x) => Value::Float(-x),
+            v => return Err(format!("cannot negate {}", kind(&v))),
+        },
+        Expr::Not(a) => match eval(a, var)? {
+            Value::Bool(b) => Value::Bool(!b),
+            v => return Err(format!("`not` of {}", kind(&v))),
+        },
+        Expr::Len(a) => Value::Int(match eval(a, var)? {
+            Value::List(xs) | Value::Tuple(xs) => xs.len(),
+            Value::Str(s) => s.chars().count(),
+            Value::Dict(d) => d.len(),
+            Value::Set(s) => s.len(),
+            Value::Deque(d, _) => d.len(),
+            Value::Bytes(b) => b.len(),
+            Value::ByteArray(b) => b.len(),
+            v => return Err(format!("`len` of {}", kind(&v))),
+        } as i128),
+        Expr::Bin(op @ ("and" | "or"), a, b) => {
+            let Value::Bool(x) = eval(a, var)? else {
+                return Err(format!("`{op}` of a value that is not a bool"));
+            };
+            if (*op == "and") != x {
+                return Ok(Value::Bool(x));
+            }
+            match eval(b, var)? {
+                Value::Bool(y) => Value::Bool(y),
+                _ => return Err(format!("`{op}` of a value that is not a bool")),
+            }
+        }
+        Expr::Bin(op, a, b) => binary(op, eval(a, var)?, eval(b, var)?)?,
+    })
+}
+
+fn kind(v: &Value) -> &'static str {
+    match v {
+        Value::Int(_) => "an int",
+        Value::Float(_) => "a float",
+        Value::Bool(_) => "a bool",
+        Value::Str(_) => "a str",
+        Value::List(_) => "a list",
+        Value::Data { .. } => "a record",
+        _ => "this value",
+    }
+}
+
+pub(crate) fn field(v: &Value, f: &str) -> Option<Value> {
+    match v {
+        Value::Data { fields, .. } => fields
+            .iter()
+            .find(|(n, _)| &**n == f)
+            .map(|(_, v)| v.clone()),
+        Value::Tuple(xs) => xs.get(f.parse::<usize>().ok()?).cloned(),
+        Value::Secret(_) => Some(Value::Str("***".into())),
+        _ => None,
+    }
+}
+
+pub(crate) fn index(v: &Value, i: &Value) -> Result<Value, String> {
+    let at = |len: usize| -> Result<usize, String> {
+        let Value::Int(n) = i else {
+            return Err("an index that is not an int".into());
+        };
+        let k = if *n < 0 { *n + len as i128 } else { *n };
+        usize::try_from(k)
+            .ok()
+            .filter(|k| *k < len)
+            .ok_or_else(|| format!("index {n} is out of range for length {len}"))
+    };
+    Ok(match v {
+        Value::List(xs) | Value::Tuple(xs) => xs[at(xs.len())?].clone(),
+        Value::Str(s) => {
+            let cs: Vec<char> = s.chars().collect();
+            Value::Char(cs[at(cs.len())?])
+        }
+        Value::Dict(d) => d
+            .get(&Key(i.clone()))
+            .cloned()
+            .ok_or_else(|| "no such key".to_owned())?,
+        v => return Err(format!("cannot index {}", kind(v))),
+    })
+}
+
+fn binary(op: &str, a: Value, b: Value) -> Result<Value, String> {
+    use Value::*;
+    let float = |v: &Value| match v {
+        Int(n) => Some(*n as f64),
+        Float(x) => Some(*x),
+        _ => None,
+    };
+    let ord = |o: std::cmp::Ordering| -> Value {
+        Bool(match op {
+            "<" => o.is_lt(),
+            "<=" => o.is_le(),
+            ">" => o.is_gt(),
+            _ => o.is_ge(),
+        })
+    };
+    Ok(match (op, &a, &b) {
+        ("==", ..) => Bool(a == b || float(&a).zip(float(&b)).is_some_and(|(x, y)| x == y)),
+        ("!=", ..) => Bool(!(a == b || float(&a).zip(float(&b)).is_some_and(|(x, y)| x == y))),
+        ("<" | "<=" | ">" | ">=", Int(x), Int(y)) => ord(x.cmp(y)),
+        ("<" | "<=" | ">" | ">=", Str(x), Str(y)) => ord(x.cmp(y)),
+        ("<" | "<=" | ">" | ">=", ..) => match float(&a).zip(float(&b)) {
+            Some((x, y)) => ord(x.partial_cmp(&y).ok_or("comparison with NaN")?),
+            None => return Err(format!("cannot compare {} and {}", kind(&a), kind(&b))),
+        },
+        ("+", Str(x), Str(y)) => Str(Rc::from(format!("{x}{y}"))),
+        ("+", List(x), List(y)) => List(x.iter().chain(y).cloned().collect()),
+        (_, Int(x), Int(y)) => {
+            let r = match op {
+                "+" => x.checked_add(*y),
+                "-" => x.checked_sub(*y),
+                "*" => x.checked_mul(*y),
+                "//" if *y != 0 => {
+                    Some(x.div_euclid(*y) - i128::from(x.rem_euclid(*y) != 0 && *y < 0))
+                }
+                "%" if *y != 0 => {
+                    Some(x - y * (x.div_euclid(*y) - i128::from(x.rem_euclid(*y) != 0 && *y < 0)))
+                }
+                "/" if *y != 0 => return Ok(Float(*x as f64 / *y as f64)),
+                _ => return Err("division by zero".into()),
+            };
+            Int(r.ok_or("overflow")?)
+        }
+        _ => match float(&a).zip(float(&b)) {
+            Some((x, y)) => Float(match op {
+                "+" => x + y,
+                "-" => x - y,
+                "*" => x * y,
+                "/" => x / y,
+                "//" => (x / y).floor(),
+                _ => x - y * (x / y).floor(),
+            }),
+            None => return Err(format!("`{op}` of {} and {}", kind(&a), kind(&b))),
+        },
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(s: &str) -> Result<Value, String> {
+        let xs = Value::List(vec![Value::Int(3), Value::Int(4)]);
+        eval(&parse(s)?, &|n| match n {
+            "x" => Some(Value::Int(7)),
+            "xs" => Some(xs.clone()),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn evaluates_arithmetic_comparison_and_projection() {
+        assert_eq!(run("x * 2 + 1"), Ok(Value::Int(15)));
+        assert_eq!(run("-7 // 2"), Ok(Value::Int(-4)));
+        assert_eq!(run("-7 % 2"), Ok(Value::Int(1)));
+        assert_eq!(run("xs[-1] == 4 and len(xs) > 1"), Ok(Value::Bool(true)));
+        assert_eq!(run("x / 2"), Ok(Value::Float(3.5)));
+        assert_eq!(run("'a' + \"b\""), Ok(Value::Str("ab".into())));
+    }
+
+    #[test]
+    fn refuses_calls_and_reports_unknown_names() {
+        assert!(run("f(x)").unwrap_err().starts_with("not supported yet"));
+        assert_eq!(run("y"), Err("`y` has no value here".into()));
+        assert!(run("xs[2]").unwrap_err().contains("out of range"));
+        let mut ns = Vec::new();
+        names(&parse("xs[x] + x").unwrap(), &mut ns);
+        assert_eq!(ns, ["xs", "x"]);
+    }
+}

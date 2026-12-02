@@ -70,6 +70,98 @@ fn parse(trace: &Value, live: &[String]) -> Option<Replay> {
     })
 }
 
+/// The `Replay` of a trace file (7.6), for the debugger (R306), which feeds it every capability
+/// `main` takes: the entries of a capability bound only to handlers the program makes itself
+/// (`seeded`, `fake_fs`) are skipped, since those handlers run again as they ran. A capability
+/// bound both live and to such a handler cannot be told apart entry by entry, so it is refused.
+pub(crate) fn from_file(bytes: &[u8]) -> Result<Replay, String> {
+    use yan_rt::wire::{Limits, Val, decode};
+    let lim = Limits {
+        depth: 16,
+        bytes: bytes.len(),
+        len: usize::MAX,
+    };
+    let bad = || "not a trace file (7.6)".to_owned();
+    let Ok(Val::Record(f)) = decode(&yan_rt::tracewire::schemas("File"), bytes, lim) else {
+        return Err(bad());
+    };
+    let [
+        Val::Str(toolchain),
+        Val::List(bindings),
+        _,
+        Val::List(entries),
+    ] = &f[..]
+    else {
+        return Err(bad());
+    };
+    if *toolchain != crate::record::toolchain() {
+        return Err(format!(
+            "the trace was written by toolchain {toolchain}, and a trace replays only on the minor that wrote it (20.2)"
+        ));
+    }
+    let mut live: Vec<&str> = Vec::new();
+    let mut made: Vec<&str> = Vec::new();
+    for b in bindings {
+        let Val::Str(b) = b else { return Err(bad()) };
+        let (cap, handler) = b.split_once('=').ok_or_else(bad)?;
+        if handler == "live" {
+            &mut live
+        } else {
+            &mut made
+        }
+        .push(cap);
+    }
+    if let Some(c) = live.iter().find(|c| made.contains(c)) {
+        return Err(format!(
+            "not supported yet: replaying a trace that binds `{c}` both live and to a handler the program makes (R306)"
+        ));
+    }
+    let mut streams: HashMap<Vec<usize>, Vec<Entry>> = HashMap::new();
+    for e in entries {
+        let Val::Record(e) = e else { return Err(bad()) };
+        let [
+            Val::Str(task),
+            _,
+            Val::Str(capability),
+            Val::Str(op),
+            Val::Int(args),
+            Val::Bytes(result),
+        ] = &e[..]
+        else {
+            return Err(bad());
+        };
+        if made.contains(&capability.as_str()) {
+            continue;
+        }
+        let task = if task.is_empty() {
+            Vec::new()
+        } else {
+            task.split('.')
+                .map(|i| i.parse().ok())
+                .collect::<Option<_>>()
+                .ok_or_else(bad)?
+        };
+        streams.entry(task).or_default().push(Entry {
+            capability: capability.clone(),
+            op: op.clone(),
+            args: i128::from(*args),
+            result: result.clone(),
+        });
+    }
+    Ok(Replay {
+        streams,
+        cursor: HashMap::new(),
+    })
+}
+
+/// A replay handler value for replay `id`, which stands in for a capability.
+pub(crate) fn handler_value(id: usize) -> Value {
+    Value::Data {
+        name: HANDLER.into(),
+        fields: vec![("id".into(), Value::Int(id as i128))],
+    }
+}
+
 /// The replay a call's handler argument names, if it is one.
 pub(crate) fn handler(args: &[Value]) -> Option<usize> {
     match args.first() {

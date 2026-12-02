@@ -10,6 +10,8 @@ mod bench;
 mod build;
 mod closure;
 mod coverage;
+mod dap;
+mod debug;
 mod deps;
 mod doc;
 mod doc_site;
@@ -307,6 +309,37 @@ enum Command {
         /// Keep the most relevant items within this many tokens.
         #[arg(long)]
         budget: Option<usize>,
+    },
+    /// Debug a program on the interpreter (18.4, R306): record its run, replaying `--trace` when
+    /// given, and answer queries from the record; with no query, read session commands from stdin.
+    Debug {
+        /// The program; with `--dap`, the client's `launch` request names it instead.
+        #[arg(required_unless_present = "dap")]
+        file: Option<PathBuf>,
+        /// Queries: `at(POS, EXPR)`, `why(POS, EXPR)`, `last_write(POS, PLACE)`, `diverge(REV)`, and
+        /// `state`, `step`, `next`, `out`, `back`, `back_into` of a POS. POS is `[FILE:]LINE[#N]` or `@STEP`.
+        queries: Vec<String>,
+        /// A trace from `yan run --record` (7.6) whose capability results the run replays.
+        #[arg(long)]
+        trace: Option<PathBuf>,
+        /// Debug this test function instead of `main`, under the test handler set (7.3).
+        #[arg(long)]
+        test: Option<String>,
+        /// `json` prints each answer as one JSON object.
+        #[arg(long, value_enum)]
+        format: Option<Format>,
+        /// Cut each answer to about this many tokens.
+        #[arg(long)]
+        max_tokens: Option<usize>,
+        /// Ops the debugger records before it stops the run.
+        #[arg(long, default_value_t = yan_interp::debug::MAX_OPS)]
+        max_ops: usize,
+        /// Serve the Debug Adapter Protocol on stdio.
+        #[arg(long, conflicts_with_all = ["queries", "format"])]
+        dap: bool,
+        /// The program's arguments, after `--`.
+        #[arg(last = true)]
+        args: Vec<String>,
     },
     /// Print the shortest chain that makes an item need a capability, `fail` member or panic kind (18.4, R612).
     Why {
@@ -974,6 +1007,45 @@ fn run(cli: Cli) -> ExitCode {
             ),
             Err(msg) => tool_failure(&msg),
         },
+        Command::Debug { .. } if cli.backend != Backend::Interp => tool_failure(
+            "not supported yet: `yan debug` on native code; fork checkpoints for native debug builds are M2a (R306), and the interpreter answers every query",
+        ),
+        Command::Debug {
+            file,
+            queries,
+            trace,
+            test,
+            format,
+            max_tokens,
+            max_ops,
+            dap,
+            args,
+        } => {
+            if dap {
+                return dap::serve(max_ops);
+            }
+            let file = file.expect("clap requires a file without --dap");
+            let trace = match trace
+                .map(|p| std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display())))
+            {
+                Some(Ok(t)) => Some(t),
+                Some(Err(msg)) => return tool_failure(&msg),
+                None => None,
+            };
+            let t = debug::Target {
+                file: &file,
+                trace,
+                test,
+                args,
+                max_ops,
+            };
+            debug::command(
+                &t,
+                &queries,
+                matches!(format, Some(Format::Json)),
+                max_tokens,
+            )
+        }
         Command::Why { item, fact, format } => {
             why::command(&item, &fact, matches!(format, Some(Format::Json)))
         }
@@ -1544,11 +1616,23 @@ fn hash(file: &Path, reverse: bool, format: Format) -> ExitCode {
 /// The module of `file` once it loads and checks clean; otherwise the failure is reported and
 /// its exit code returned.
 fn checked<'a>(db: &'a mut Database, file: &Path) -> Result<&'a yan_core::ast::Module, ExitCode> {
-    let f = match db.open(file) {
-        Ok(f) => f,
-        Err(msg) => return Err(tool_failure(&msg)),
-    };
-    let module = match yan_db::load(db, f) {
+    checked_or(db, file).map_err(|e| match e {
+        Ok(diags) => {
+            print_diags(&diags);
+            ExitCode::FAILURE
+        }
+        Err(msg) => tool_failure(&msg),
+    })
+}
+
+/// The checked module of `file`, or the diagnostics that stop it (`Ok`) or why it cannot be
+/// loaded (`Err`).
+fn checked_or<'a>(
+    db: &'a mut Database,
+    file: &Path,
+) -> Result<&'a yan_core::ast::Module, Result<Vec<Diagnostic>, String>> {
+    let f = db.open(file).map_err(Err)?;
+    match yan_db::load(db, f) {
         Ok(Loaded::Ready(m, _, _)) => {
             let mut diags = yan_ide::diagnostics(db, f).expect("a ready module checks");
             diags.extend(db.graph_diagnostics());
@@ -1563,21 +1647,16 @@ fn checked<'a>(db: &'a mut Database, file: &Path) -> Result<&'a yan_core::ast::M
             }
             let diags = finish(diags, DEFAULT_MAX_ERRORS);
             if diags.iter().any(|d| d.severity == Severity::Error) {
-                print_diags(&diags);
-                return Err(ExitCode::FAILURE);
+                return Err(Ok(diags));
             }
-            m
+            Ok(m)
         }
         Ok(Loaded::Stopped(d)) if yan_db::has_error(d) => {
-            print_diags(&finish(d.clone(), DEFAULT_MAX_ERRORS));
-            return Err(ExitCode::FAILURE);
+            Err(Ok(finish(d.clone(), DEFAULT_MAX_ERRORS)))
         }
-        Ok(Loaded::Stopped(_)) => {
-            return Err(tool_failure(&format!("{} does not parse", file.display())));
-        }
-        Err(msg) => return Err(tool_failure(msg)),
-    };
-    Ok(module)
+        Ok(Loaded::Stopped(_)) => Err(Err(format!("{} does not parse", file.display()))),
+        Err(msg) => Err(Err(msg.to_string())),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1638,12 +1717,7 @@ fn run_program(
             }
         }
     } else {
-        let instances = if yan_opt::has_instance_impls(module) {
-            yan_opt::monomorphize(&name, module).and_then(|m| yan_opt::elaborate_drops(&m))
-        } else {
-            yan_opt::elaborate_drops(module)
-        };
-        match instances {
+        match interp_module(&name, module) {
             Ok(m) => {
                 optimized = m;
                 &optimized
@@ -1683,6 +1757,18 @@ fn run_program(
         }
         Err(Stop::Unsupported(what)) => tool_failure(&format!("not supported yet: {what}")),
         Err(Stop::Limit(what)) => tool_failure(&format!("stage-0 {what} limit at run time")),
+    }
+}
+
+/// The module the interpreter runs for `module`: its instances made and its drops elaborated.
+fn interp_module(
+    name: &str,
+    module: &yan_core::ast::Module,
+) -> Result<yan_core::ast::Module, yan_opt::Error> {
+    if yan_opt::has_instance_impls(module) {
+        yan_opt::monomorphize(name, module).and_then(|m| yan_opt::elaborate_drops(&m))
+    } else {
+        yan_opt::elaborate_drops(module)
     }
 }
 

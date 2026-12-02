@@ -164,7 +164,13 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
 - **Patch protocol** (18.3, `yan patch`): item-addressed edits (add, replace, delete) with base
   checks, atomicity and P001 to P006 refusals; P006 protects contracts and `@test_support` items.
 - **MCP server** (`yan mcp`, in `yan-cli`): `check`, `check_patch`, `apply_patch`, `autofix`, `sig`,
-  `spec_check`, `run_tests`.
+  `spec_check`, `run_tests`, `debug`.
+- **Debugger** (18.4, R306; `yan-interp/src/debug/`, `yan debug` and `yan-cli/src/{debug,dap}.rs`):
+  one trace query engine behind the CLI, the MCP `debug` tool and a DAP server (`yan debug --dap`).
+  The interpreter replays a run from its capability trace (7.6) with the `Debug` sink of `cov.rs`
+  on, which records every op, frame and register write with its dynamic def-use dependencies;
+  `at`, `why`, `last_write`, `diverge`, stepping and reverse stepping are lookups in that record.
+  Interpreter only: native fork checkpoints are M2a and `--backend cranelift` is refused.
 - **Reference agent loop** (`yan agent`, RFC 0014): two phases. Spec phase: the model writes the
   signature, contracts and `ex` examples; the spec gate checks them (E619, `post` names, R767). Body
   phase: the model writes the body under a frozen spec; holes (`...`) elaborate and run as

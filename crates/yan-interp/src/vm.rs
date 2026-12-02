@@ -365,6 +365,8 @@ impl<'o> Vm<'o> {
         let cov = crate::cov::mode();
         if cov == crate::cov::Mode::Exact {
             crate::cov::register(&p.codes);
+        } else if cov == crate::cov::Mode::Debug {
+            crate::debug::sink::register(&p.codes);
         }
         Vm {
             codes: p.codes,
@@ -517,9 +519,27 @@ impl<'o> Vm<'o> {
     /// Lay out the frame at `base`, whose first `nargs` slots hold the arguments: every call,
     /// a tail call too, starts here.
     fn enter(&mut self, f: usize, clo: Option<&Clo>, base: usize, nargs: usize) {
+        if self.cov != crate::cov::Mode::Off {
+            return self.enter_hooked(f, clo, base, nargs);
+        }
+        self.lay_out(f, clo, base, nargs);
+    }
+
+    /// `enter` under a coverage or debug sink, which see the call.
+    #[cold]
+    #[inline(never)]
+    fn enter_hooked(&mut self, f: usize, clo: Option<&Clo>, base: usize, nargs: usize) {
         if self.cov == crate::cov::Mode::Exact {
             crate::cov::call(f as u32);
         }
+        self.lay_out(f, clo, base, nargs);
+        if self.cov == crate::cov::Mode::Debug {
+            crate::debug::sink::enter(f, base, &self.stack, clo);
+        }
+    }
+
+    #[inline(always)]
+    fn lay_out(&mut self, f: usize, clo: Option<&Clo>, base: usize, nargs: usize) {
         let code = &self.codes[f];
         let np = code.nparams as usize;
         release(&mut self.stack, base + nargs.min(np));
@@ -885,8 +905,16 @@ impl<'o> Vm<'o> {
         base: usize,
     ) -> R<Result<Value, Value>> {
         loop {
-            if COV && self.cov == crate::cov::Mode::Exact {
-                crate::cov::op(code.id, *pc);
+            if COV {
+                match self.cov {
+                    crate::cov::Mode::Exact => crate::cov::op(code.id, *pc),
+                    crate::cov::Mode::Debug
+                        if !crate::debug::sink::op(code, *pc, base, &self.stack) =>
+                    {
+                        return Err(Stop::Limit("debug"));
+                    }
+                    _ => {}
+                }
             }
             let op = code.ops[*pc];
             *pc += 1;
