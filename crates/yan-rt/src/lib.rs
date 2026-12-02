@@ -38,6 +38,8 @@ pub mod dynslots;
 #[allow(unsafe_code)]
 pub mod envhandler;
 #[allow(unsafe_code)]
+pub mod fault;
+#[allow(unsafe_code)]
 pub mod ffi;
 pub mod fmt;
 #[allow(unsafe_code)]

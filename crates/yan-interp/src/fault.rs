@@ -1,4 +1,5 @@
-//! std.fault: `maybe` under the `never` and `sim(seed)` handlers of std.test (7.1, 7.3).
+//! std.fault: `maybe` under the `never` and `sim(seed)` handlers of std.test (7.1, 7.3). Which
+//! points fire is `yan_rt::fault::fires`, which native code shares.
 
 use std::cell::{Cell, RefCell};
 
@@ -38,18 +39,6 @@ fn handler(seed: Option<i128>) -> Value {
     }
 }
 
-/// Whether point `name` fires under `sim(seed)`: one bit of a hash of the seed and the name.
-fn fires(seed: i128, name: &str) -> bool {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ seed as u64;
-    for b in name.bytes() {
-        h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
-    }
-    h ^= h >> 30;
-    h = h.wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    h ^= h >> 27;
-    h & 1 == 1
-}
-
 pub(super) static BINDS: &[(Id, Bind)] = &[
     (STD_TEST_NEVER, Bind::Plain(|_| Ok(handler(None)))),
     (
@@ -64,7 +53,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         Bind::Cap(|_, a| match a {
             [Value::Data { fields, .. }, Value::Str(n)] => {
                 let fired = match fields.as_slice() {
-                    [(_, Value::Int(s))] => fires(*s, n),
+                    [(_, Value::Int(s))] => yan_rt::fault::fires(*s as u64, n),
                     _ => false,
                 };
                 if fired {

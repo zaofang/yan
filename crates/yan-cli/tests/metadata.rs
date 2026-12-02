@@ -1,5 +1,7 @@
 //! `yan metadata --json` and dependency root names (RFC 0084 D4, D13).
 
+mod common;
+
 use std::path::Path;
 use std::process::Command;
 
@@ -17,7 +19,7 @@ fn workspace(tag: &str) -> std::path::PathBuf {
 }
 
 fn yan(dir: &Path, args: &[&str]) -> (String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .args(args)
         .current_dir(dir)
         .output()

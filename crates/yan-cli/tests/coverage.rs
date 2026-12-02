@@ -2,6 +2,8 @@
 //! exact coverage sink, the line ends with the package totals, and `.yan/coverage/` holds the
 //! LCOV and JSON reports, whose counts match a hand count.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -41,7 +43,7 @@ fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
 }
 
 fn yan(dir: &Path, args: &[&str]) -> (Option<i32>, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .args(args)
         .current_dir(dir)
         .output()

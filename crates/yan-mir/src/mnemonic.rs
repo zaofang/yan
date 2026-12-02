@@ -147,6 +147,9 @@ mnemonics!(RtFn {
     ShowFloat = "show_float",
     GraphemeCount = "grapheme_count",
     RandSeeded = "rand_seeded",
+    FaultSim = "fault_sim",
+    FaultNever = "fault_never",
+    FaultMaybe = "fault_maybe",
     RandSplit = "rand_split",
     RandTake = "rand_take",
     RandBranch = "rand_branch",
@@ -475,7 +478,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 302, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 305, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

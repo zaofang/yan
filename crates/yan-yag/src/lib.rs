@@ -434,6 +434,49 @@ def opt(x: int | None, f: Callable[[int], int, fail(E), uses(io)]) -> int | None
         );
     }
 
+    /// An interpolation is code: the lexer's issues in it are reported where they stand (#2561),
+    /// except N03, since single quotes are canonical inside a double-quoted f-string.
+    #[test]
+    fn lexical_errors_inside_interpolations() {
+        for strict in [true, false] {
+            assert_eq!(
+                codes("y: str = f\"{x\u{200B}}\"\n", strict),
+                [("E105".into(), 1, 14)]
+            );
+            assert_eq!(
+                codes("y: str = f\"{x + 1 $}\"\n", strict),
+                [("E100".into(), 1, 19)]
+            );
+            // Inside the braces `;` ends no line, so `y` is not dropped but refused, as in `(x; y)`.
+            assert_eq!(
+                codes("y: str = f\"{x; y}\"\n", strict),
+                [("E103".into(), 1, 14), ("E100".into(), 1, 16)]
+            );
+            // The lexer stops at the line break in a one-line string: that is the one error.
+            assert_eq!(
+                codes("y: str = f\"\"\"{'a\nb'}\"\"\"\n", strict),
+                [("E102".into(), 1, 15)]
+            );
+            assert_eq!(codes("y: str = f\"{d['k']}\"\n", strict), []);
+        }
+    }
+
+    /// An interpolation's braces are a bracket: a line break in a triple-quoted f-string's
+    /// interpolation is joined (13.1, PEP 701), never the end of the expression (#2571).
+    #[test]
+    fn line_breaks_inside_interpolations_are_joined() {
+        let f = |body: &str| format!("def f(x: int) -> str:\n    return f\"\"\"{body}\"\"\"\n");
+        let printed = roundtrip(&f("{x\n + 100}"));
+        assert!(printed.contains("{x + 100}"), "{printed}");
+        let printed = roundtrip(&f("a{x +\n    100:>5}b{(x,\n x)}"));
+        assert!(printed.contains("a{x + 100:>5}b{(x, x)}"), "{printed}");
+        // What follows the expression is refused where it stands, never dropped.
+        for strict in [true, false] {
+            assert_eq!(codes(&f("{x\n y}"), strict), [("E100".into(), 3, 2)]);
+            assert_eq!(codes(&f("{f(x\n}"), strict)[0], ("E102".into(), 2, 16));
+        }
+    }
+
     #[test]
     fn statement_after_multiline_brackets() {
         let src = "def f() -> int:\n    xs = [\n        1,\n    ]\n    return len(xs)\n";
