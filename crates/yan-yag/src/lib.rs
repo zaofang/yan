@@ -434,6 +434,32 @@ def opt(x: int | None, f: Callable[[int], int, fail(E), uses(io)]) -> int | None
         );
     }
 
+    /// An interpolation is code: the lexer's issues in it are reported where they stand (#2561),
+    /// except N03, since single quotes are canonical inside a double-quoted f-string.
+    #[test]
+    fn lexical_errors_inside_interpolations() {
+        for strict in [true, false] {
+            assert_eq!(
+                codes("y: str = f\"{x\u{200B}}\"\n", strict),
+                [("E105".into(), 1, 14)]
+            );
+            assert_eq!(
+                codes("y: str = f\"{x + 1 $}\"\n", strict),
+                [("E100".into(), 1, 19)]
+            );
+            assert_eq!(
+                codes("y: str = f\"{x; y}\"\n", strict),
+                [("E103".into(), 1, 14)]
+            );
+            // The lexer stops at the line break in a one-line string: that is the one error.
+            assert_eq!(
+                codes("y: str = f\"\"\"{'a\nb'}\"\"\"\n", strict),
+                [("E102".into(), 1, 15)]
+            );
+            assert_eq!(codes("y: str = f\"{d['k']}\"\n", strict), []);
+        }
+    }
+
     #[test]
     fn statement_after_multiline_brackets() {
         let src = "def f() -> int:\n    xs = [\n        1,\n    ]\n    return len(xs)\n";
