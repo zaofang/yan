@@ -1,0 +1,8 @@
+# spec: 4.5
+# rows: R2
+# note: a slice of a local list is a view of it, so returning it escapes the local (#2524)
+# expect: E414 at 8:12
+
+def leak() -> View[int]:
+    xs = [1, 2, 3]
+    return xs[0:2]

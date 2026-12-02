@@ -1,0 +1,32 @@
+# spec: 4.5
+# rows: R2
+# note: a view of a parameter's view field, bound to a local and returned under `from`, borrows the parameter, as does a call `from` a parameter given `&r.inner`; both are legal (#2524)
+# stdout:
+# 20
+
+class Windows:
+    xs: View[int]
+    pos: int
+
+class Rising:
+    inner: Windows
+
+def window(var w: Windows) -> View[int] | None from w:
+    if w.pos + 2 > len(w.xs):
+        return None
+    v = w.xs[w.pos:w.pos + 2]
+    w.pos += 1
+    return v
+
+def rising(var r: Rising) -> View[int] | None from r:
+    w = window(&r.inner) else return None
+    return w
+
+pub def main() uses io:
+    xs = [3, 1, 4, 1, 5]
+    r = Rising(inner=Windows(xs=xs, pos=0))
+    n = 0
+    while True:
+        w = rising(&r) else break
+        n += w[0] + w[1]
+    io.print(str(n))
