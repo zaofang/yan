@@ -1,0 +1,11 @@
+main() uses io, env =
+  with env = fake_env(vars: {"TOKEN": "t0k"})
+    r = record()
+    s1 = env.secret("TOKEN")
+    t = trace(r)
+    with env = replay(t)
+      s2 = env.secret("TOKEN")
+      io.print("\(s1 != None) \(s2 != None)")
+      match s2
+        Some(s) -> io.print(s.expose())
+        None -> io.print("none")

@@ -1,0 +1,5 @@
+spec = "7.6, 20.4"
+rows = ["R305"]
+note = "a file outside every package records the edition in progress, next, and its root item, on the cranelift backend (#1980)"
+commands = [["run", "--backend", "cranelift", "m.yn"]]
+milestone = "M1"
