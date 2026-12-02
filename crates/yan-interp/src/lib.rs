@@ -56,6 +56,8 @@ mod replay;
 mod scope;
 mod simcheck;
 mod simfault;
+mod snap;
+pub use snap::Snap;
 #[cfg(test)]
 mod std_parity;
 #[cfg(test)]
@@ -380,35 +382,26 @@ fn stage0_here(
     }
 }
 
-/// 10.4: scalars, strings, lists, tuples and data of them cross into run time.
+/// 10.4: scalars, strings, lists, tuples and data of them cross into run time, as the literal
+/// a snapshot stores (R302).
 fn materialize(v: &Value) -> Stage0 {
-    use yan_core::ast::{ConstVal as C, Literal as L};
-    fn go(v: &Value) -> Result<C, &'static str> {
-        Ok(match v {
-            Value::Unit => C::Lit(L::Unit),
-            Value::Bool(b) => C::Lit(L::Bool(*b)),
-            Value::Int(n) => C::Lit(L::Int(n.to_string())),
-            Value::Float(f) => C::Lit(L::Float(format!("{f:?}"))),
-            Value::Char(c) => C::Lit(L::Char(*c)),
-            Value::Str(s) => C::Lit(L::Str(s.to_string())),
-            Value::List(xs) => C::List(xs.iter().map(go).collect::<Result<_, _>>()?),
-            Value::Tuple(xs) => C::Tuple(xs.iter().map(go).collect::<Result<_, _>>()?),
-            Value::Data { name, fields } => C::Path {
-                path: vec![name.clone()],
-                fields: Some(
-                    fields
-                        .iter()
-                        .map(|(n, x)| Ok::<_, &str>((n.clone(), go(x)?)))
-                        .collect::<Result<_, _>>()?,
-                ),
-            },
-            Value::Closure(_) => return Err("a function value"),
-            Value::Type(_) => return Err("a `Type`"),
-            Value::Ptr(_) => return Err("a `Ptr`"),
-            _ => return Err("this value"),
-        })
+    fn crosses(v: &Value) -> Result<(), &'static str> {
+        match v {
+            Value::Unit
+            | Value::Bool(_)
+            | Value::Int(_)
+            | Value::Float(_)
+            | Value::Char(_)
+            | Value::Str(_) => Ok(()),
+            Value::List(xs) | Value::Tuple(xs) => xs.iter().try_for_each(crosses),
+            Value::Data { fields, .. } => fields.iter().try_for_each(|(_, x)| crosses(x)),
+            Value::Closure(_) => Err("a function value"),
+            Value::Type(_) => Err("a `Type`"),
+            Value::Ptr(_) => Err("a `Ptr`"),
+            _ => Err("this value"),
+        }
     }
-    match go(v) {
+    match crosses(v).and_then(|()| snap::literal(v)) {
         Ok(c) => Stage0::Value(c),
         Err(k) => Stage0::NotMaterializable(k),
     }
@@ -793,7 +786,7 @@ pub fn test_metered(
 }
 
 /// [`test_metered`] under `yan test --sim` (RFC 0070): every `sim(seed)` uses `seed` when given,
-/// and the fault points that fired come back with the result, as (name, occurrence).
+/// and the fault points that fired and the snapshots taken (R302) come back with the result.
 pub fn test_sim(
     m: &Module,
     f: &str,
@@ -801,14 +794,15 @@ pub fn test_sim(
     out: &mut (dyn Write + Send),
     spent: &mut u64,
     seed: Option<i128>,
-) -> (R<bool>, Vec<(String, u64)>) {
+) -> Tested {
     let exact = cov::collecting();
-    let ((r, fired), c) = std::thread::scope(|s| {
+    let ((result, fired, snaps), c) = std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
             .spawn_scoped(s, || {
                 cov::exact(exact, || {
                     fault::begin(seed);
+                    snap::begin();
                     let r = entry(
                         m,
                         f,
@@ -820,15 +814,38 @@ pub fn test_sim(
                         &mut None,
                     )
                     .map(|r| r.is_ok());
-                    (r, fault::take_fired())
+                    (r, fault::take_fired(), snap::take())
                 })
             })
             .expect("spawn the test thread")
             .join()
-            .unwrap_or_else(|_| ((unsupported("the interpreter crashed"), Vec::new()), None))
+            .unwrap_or_else(|_| {
+                (
+                    (
+                        unsupported("the interpreter crashed"),
+                        Vec::new(),
+                        Vec::new(),
+                    ),
+                    None,
+                )
+            })
     });
     cov::absorb(c);
-    (r, fired)
+    Tested {
+        result,
+        fired,
+        snaps,
+    }
+}
+
+/// What [`test_sim`] ran to.
+pub struct Tested {
+    /// `Ok(false)` means the test returned a failure.
+    pub result: R<bool>,
+    /// The fault points that fired, as (name, occurrence).
+    pub fired: Vec<(String, u64)>,
+    /// The snapshots the test took, in call order (R302).
+    pub snaps: Vec<Snap>,
 }
 
 /// Run the nullary `fn f` of `m`, which may use the `toolchain` capability, under `limits`

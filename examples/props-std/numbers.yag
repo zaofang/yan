@@ -104,9 +104,7 @@ def test_format_width(n: int32, w: uint8):
     assert f"{n:<12}" == t.ljust(12)
     assert f"{n:^12}" == t.center(12)
 
-# Skipped until #2468 is fixed (`str(2.0 ** -24)` reads back as another float): rename back to
-# `test_float_repr_round_trip` in the fix.
-def skip_test_float_repr_round_trip(x: float):
+def test_float_repr_round_trip(x: float):
     assume(math.is_finite(x))
     assert float(str(x)) == x
     assert str(x).parse_float() == Some(x)

@@ -67,6 +67,21 @@ pub fn parse(file: &str, src: &str) -> (Option<Module>, Vec<Diagnostic>) {
     (module, diags)
 }
 
+/// Parse `src` as one constant value (3.5 `ConstVal`), as a snapshot file holds one (R302).
+pub fn parse_const(src: &str) -> Result<ConstVal, String> {
+    let lexed = lex(src).map_err(|e| e.message)?;
+    let mut p = Parser {
+        src,
+        toks: lexed.tokens,
+        pos: 0,
+    };
+    let v = p.const_val().map_err(|e| e.message)?;
+    if !p.at_eof() {
+        return Err(describe(p.peek()));
+    }
+    Ok(v)
+}
+
 fn describe(t: &Tok) -> String {
     match t {
         Tok::Name(n) => yan_diag::message("parse.quoted", &[("text", n)]),

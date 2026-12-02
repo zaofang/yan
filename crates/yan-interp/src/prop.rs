@@ -22,6 +22,11 @@ thread_local! {
     static SCORE: Cell<Option<f64>> = const { Cell::new(None) };
 }
 
+/// Whether a property test case is running on this thread.
+pub(crate) fn in_case() -> bool {
+    IN_CASE.get()
+}
+
 /// `std.test.assume`, `std.test.note` and `std.test.target` (R301).
 pub(super) static BINDS: &[(Id, Bind)] = &[
     (
