@@ -133,6 +133,11 @@ impl<'m> Fn<'_, 'm> {
                     let bound =
                         me.scalar_op(ScalarOp::AddChecked, I64, vec![i.clone(), Operand::Int(1)]);
                     let j = me.below(&h, bound);
+                    // Under a hook the swap index is staged, so the recorder logs the
+                    // permutation (`yan_rt::rand::permutation`, R305).
+                    if me.hooking {
+                        me.hook_stage(30, j.clone());
+                    }
                     let at = |me: &mut Self, k: Operand| {
                         At::Mem(me.rt(RtFn::ListAt, Ty::Ptr, vec![list.clone(), k]), 0)
                     };

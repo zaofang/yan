@@ -356,6 +356,8 @@ pub enum RtFn {
     HookRefuse,
     /// `(bytes)`: the replayed `bytes` result into a `bytearray` block of the same length.
     HookFill,
+    /// `(list)`: the replayed permutation of a `rand.shuffle` reorders the list block in place.
+    HookPermute,
     /// `(Str)`: before `expose` of a `Secret[str]`, panics `diverged` when the secret was replayed
     /// from a trace, which holds only its hash (7.6, 17.4).
     SecretExpose,
@@ -915,6 +917,7 @@ impl RtFn {
                 | HookOut
                 | HookOutF
                 | HookOutDyn
+                | HookPermute
                 | ReplayDiv
                 | RandSeeded
                 | RandSplit

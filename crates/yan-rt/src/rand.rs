@@ -127,6 +127,44 @@ impl Pcg64Dxsm {
     }
 }
 
+/// The permutation a shuffle of `n` elements makes with swap indices `js`, one for each `i`
+/// from `n - 1` down to 1 (Fisher-Yates, as both backends draw it): element `k` of the result
+/// is the original index of the element that ends at position `k`. A trace records a
+/// `rand.shuffle` as this list (7.6, R305), the one nondeterministic choice the operation makes.
+pub fn permutation(n: usize, js: impl IntoIterator<Item = usize>) -> Vec<usize> {
+    let mut p: Vec<usize> = (0..n).collect();
+    for (i, j) in (1..n).rev().zip(js) {
+        p.swap(i, j);
+    }
+    p
+}
+
+/// A recorded shuffle permutation for a list of `n` elements, checked: each of `0..n` once.
+pub fn recorded_permutation(xs: &[i64], n: usize) -> Result<Vec<usize>, String> {
+    let mut seen = vec![false; n];
+    let p: Option<Vec<usize>> = xs
+        .iter()
+        .map(|&x| {
+            let i = usize::try_from(x).ok().filter(|&i| i < n)?;
+            (!std::mem::replace(&mut seen[i], true)).then_some(i)
+        })
+        .collect();
+    match p {
+        Some(p) if p.len() == n => Ok(p),
+        _ => Err(format!(
+            "replay of `rand.shuffle`: the trace holds no permutation of the list's {n} elements"
+        )),
+    }
+}
+
+/// Puts the elements of `data`, `words` slots each, in the order of permutation `p`.
+pub fn permute<T: Clone>(data: &mut [T], words: usize, p: &[usize]) {
+    let old = data.to_vec();
+    for (k, &i) in p.iter().enumerate() {
+        data[k * words..(k + 1) * words].clone_from_slice(&old[i * words..(i + 1) * words]);
+    }
+}
+
 /// `[0, 1)` from the top 53 bits.
 pub fn f64_from(x: u64) -> f64 {
     (x >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
@@ -287,5 +325,22 @@ mod tests {
             });
         }
         assert!(calls > 100);
+    }
+
+    #[test]
+    fn a_shuffle_permutation_is_recorded_checked_and_applied() {
+        // Swaps (2, 0) then (1, 1) over [a, b, c]: [c, b, a].
+        let p = permutation(3, [0, 1]);
+        assert_eq!(p, vec![2, 1, 0]);
+        assert_eq!(recorded_permutation(&[2, 1, 0], 3), Ok(p.clone()));
+        assert!(recorded_permutation(&[2, 2, 0], 3).is_err());
+        assert!(recorded_permutation(&[2, 1], 3).is_err());
+        assert!(recorded_permutation(&[3, 1, 0], 3).is_err());
+        assert!(recorded_permutation(&[-1, 1, 0], 3).is_err());
+        let mut words = [10, 11, 20, 21, 30, 31];
+        permute(&mut words, 2, &p);
+        assert_eq!(words, [30, 31, 20, 21, 10, 11]);
+        assert_eq!(permutation(0, []), Vec::<usize>::new());
+        assert_eq!(permutation(1, []), vec![0]);
     }
 }

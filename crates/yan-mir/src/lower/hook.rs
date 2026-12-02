@@ -61,6 +61,9 @@ enum Res {
     NodeList,
     /// A value recorded by its shape: its slots in a block, with its schemas.
     Shaped,
+    /// `rand.shuffle`: unit, with the permutation recorded as the result (from the swap
+    /// indices the shuffle stages) and applied to the list on replay.
+    Permute,
 }
 
 /// What a value recorded by its shape needs: its schemas' JSON and its shape.
@@ -171,7 +174,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let res = if id == id::STD_RAND_CHOICE {
                     Res::Shaped
                 } else {
-                    Res::Unit
+                    Res::Permute
                 };
                 (Some((&[Arg::Shaped][..], res)), String::new())
             }
@@ -191,6 +194,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                             | Res::Handler
                             | Res::Fill
                             | Res::Shaped
+                            | Res::Permute
                     ))
         });
         let Some((kinds, res)) = hook else {
@@ -202,10 +206,11 @@ impl<'a, 'm> Fn<'a, 'm> {
             });
             return Ok(false);
         };
-        // The path of an `fs` operation, or the buffer `fill_bytes` fills.
+        // The path of an `fs` operation, the buffer `fill_bytes` fills or the list `shuffle`
+        // reorders.
         let subject = match (res, args.first()) {
             (Res::FsRead | Res::FsList, Some((_, a))) => Some(self.scalar1(a)?),
-            (Res::Fill, Some((_, a))) => Some(self.atom_any(a)?.0[0].clone()),
+            (Res::Fill | Res::Permute, Some((_, a))) => Some(self.atom_any(a)?.0[0].clone()),
             _ => None,
         };
         for ((_, a), k) in args.iter().zip(kinds) {
@@ -289,7 +294,7 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// Stages one word for the next hook call: an argument before `HookBegin`, or a part of a
     /// result before `HookEnd`.
-    fn hook_stage(&mut self, kind: i128, w: Operand) {
+    pub(super) fn hook_stage(&mut self, kind: i128, w: Operand) {
         self.emit(Inst::Rt {
             dst: None,
             f: RtFn::HookArg,
@@ -364,6 +369,15 @@ impl<'a, 'm> Fn<'a, 'm> {
                     dst: None,
                     f: RtFn::HookFill,
                     args: vec![buf],
+                });
+                return Ok(());
+            }
+            Res::Permute => {
+                let list = subject.expect("`shuffle` has its list");
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::HookPermute,
+                    args: vec![list],
                 });
                 return Ok(());
             }
@@ -549,6 +563,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             (Res::Bytes, Some(d)) => (11, Operand::Local(d.locals[0]), zero),
             (Res::Fill, _) => (11, subject.expect("`fill_bytes` has its buffer"), zero),
+            (Res::Permute, _) => (18, subject.expect("`shuffle` has its list"), zero),
             (Res::Handler, _) => (12, zero.clone(), zero),
             (Res::Zone, Some(d)) => (3, Operand::Local(d.locals[0]), zero),
             (Res::Instant | Res::Mono, Some(d)) => (
