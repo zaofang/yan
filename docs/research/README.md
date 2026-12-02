@@ -157,3 +157,4 @@ decision lands. Accepted rows are registered in [`spec/rows.toml`](../../spec/ro
 | 2026-11-17 | Design: one ownership analysis in `yan-check`, Drop/`@linear` partial-move rejection | #1583; D1 to D6, slices 1 to 4; D5 accepted 2026-11-17; no rows |
 | 2026-11-19 | Self-hosting sizing: stages, blockers, sizes, critical path | #851; estimates with stated assumptions A1 to A4; files #1737, #1738, #1739; no calendar date; no rows |
 | 2026-11-30 | [Study: extern views across the C boundary](https://claude.ai/artifact/E8zbFpb3pAzXaZfodWLd2g) | #2191, #2150 item 2; RFC 0148: R1280 to R1282, E922 |
+| 2026-12-02 | [Study: string escapes in Yan Agent and Yan](https://claude.ai/artifact/2t5cLXr73yboEwhqHFFAUd) | #2278; RFC 0162: R1329 to R1331, E100 |

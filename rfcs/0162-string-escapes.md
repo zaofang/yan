@@ -1,7 +1,7 @@
 # 0162: String literal escapes
 
 - Status: accepted
-- Research: study "String escapes in Yan Agent and Yan" (2026-12-02, #2278); Python 3.12.3, 3.13.18 and 3.15.0b4 run on each escape; escape counts in the CPython 3.13 standard library and a Python 3.12 site-packages tree; the Rust Reference (tokens, character escapes); The Swift Programming Language (strings and characters); ECMAScript strict-mode octal escapes; the Go specification (rune and string literals)
+- Research: [study "String escapes in Yan Agent and Yan"](https://claude.ai/artifact/2t5cLXr73yboEwhqHFFAUd) (2026-12-02, #2278); Python 3.12.3, 3.13.18 and 3.15.0b4 run on each escape; escape counts in the CPython 3.13 standard library and a Python 3.12 site-packages tree; the Rust Reference (tokens, character escapes); The Swift Programming Language (strings and characters); ECMAScript strict-mode octal escapes; the Go specification (rune and string literals)
 - Rows: R1329 to R1331
 
 ## Summary
