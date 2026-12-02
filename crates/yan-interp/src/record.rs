@@ -35,7 +35,7 @@ pub(crate) struct Rec {
 }
 
 /// `std.<module>.<op>` as its capability and operation.
-fn split(id: Id) -> (&'static str, &'static str) {
+pub(crate) fn split(id: Id) -> (&'static str, &'static str) {
     let mut parts = entry(id).path.splitn(3, '.').skip(1);
     (parts.next().unwrap_or(""), parts.next().unwrap_or(""))
 }
@@ -49,10 +49,16 @@ pub(crate) fn toolchain() -> String {
     )
 }
 
+/// Whether std function `id` is a capability operation: one a trace records and the wall-clock
+/// profile times (R305, R307).
+pub(crate) fn is_capability_op(id: Id) -> bool {
+    entry(id).effect == Effect::Cap
+}
+
 /// The digest of a capability operation's arguments, without its handler; none for a call that
 /// is not a capability operation.
 pub(crate) fn digest(id: Id, args: &[Value]) -> Option<i128> {
-    if entry(id).effect != Effect::Cap {
+    if !is_capability_op(id) {
         return None;
     }
     let args = args.get(1..).unwrap_or_default();

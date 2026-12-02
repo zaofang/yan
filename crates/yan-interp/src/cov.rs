@@ -31,6 +31,8 @@ const MAX_CMPS: usize = 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mode {
     Off,
+    /// The profile sink of `yan profile` ([`crate::prof`], R307), which counts no coverage.
+    Profile,
     /// The hashed edge map and compare log of `--fuzz`.
     Edges,
     /// Exact per-op counts for `--coverage`.
@@ -119,7 +121,7 @@ pub(crate) fn edge(code: u32, pc: usize, outcome: bool) {
             let h = &mut t.hits[slot(code, pc, outcome)];
             *h = h.saturating_add(1);
         }),
-        Mode::Off | Mode::Debug => {}
+        Mode::Off | Mode::Debug | Mode::Profile => {}
     }
 }
 
@@ -455,6 +457,11 @@ pub(crate) fn absorb(c: Option<Coverage>) {
             }
         });
     }
+}
+
+/// Set `mode` on this thread, returning the mode it replaces.
+pub(crate) fn set(mode: Mode) -> Mode {
+    MODE.replace(mode)
 }
 
 /// AFL's hit-count bucket of a counter, as one bit: 1, 2, 3, 4-7, 8-15, 16-31, 32-127, 128+.

@@ -144,6 +144,13 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
   branches, calls and division (#38); evaluates stage 0 (comptime, #72); prints `panic(kind): message`
   with a stack trace; runs `yan test` with `ex` lines as tests. It is the oracle every other back end
   must match.
+- **Profiler** (18.4, R307; `yan-interp/src/prof.rs`, `yan profile` in `yan-cli/src/profile.rs`):
+  the `Profile` sink of `cov.rs` reads the VM's step counter, the one `yan test --bench` gates on,
+  at each frame, tail-call and task event and charges the steps since the last one to the item on
+  top (self) and to every outermost activation on the stack (inclusive), as callgrind does; tasks
+  are named by their trace path. Capability operations are timed, wall and thread CPU, so the
+  off-CPU time splits by operation and call site. `--diff REV` reruns the program at REV.
+  Interpreter only: hardware counters are M2a and `--causal` M2b; both are refused.
 - **Optimizer** (`yan-opt`, RFC 0028): Yan Core in, Yan Core out, so every pass is visible with
   `yan view` and checkable by the differential law (optimized and unoptimized runs agree).
   Monomorphization (#170) turns each reached generic instance into an `inst fn id[i64]` item. Drop
