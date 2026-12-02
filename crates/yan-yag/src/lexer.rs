@@ -120,6 +120,18 @@ impl Default for Resume {
     }
 }
 
+impl Resume {
+    /// Inside the braces of an f-string interpolation, which are a bracket: line breaks in its
+    /// expression are joined (13.1), as in a replacement field of Python 3.12 (PEP 701).
+    pub fn interpolation() -> Resume {
+        Resume {
+            brackets: vec![(b'{', Span::default())],
+            at_line_start: false,
+            ..Resume::default()
+        }
+    }
+}
+
 /// Where a step that produced tokens began.
 pub struct Mark {
     pub at: usize,
@@ -168,11 +180,7 @@ pub struct Prefix {
 /// Lexes a prefix of a source from a token boundary. A string still open at the end is the tail,
 /// not an error.
 pub fn lex_prefix(src: &str, from: &Resume, marks: bool) -> Prefix {
-    let mut lx = Lexer::new(src);
-    lx.indents.clone_from(&from.indents);
-    lx.brackets.clone_from(&from.brackets);
-    lx.at_line_start = from.at_line_start;
-    lx.after_newline = from.after_newline;
+    let mut lx = Lexer::resumed(src, from);
     lx.marks = marks.then(Vec::new);
     let _ = lx.scan();
     let mut marks = lx.marks.take().unwrap_or_default();
@@ -237,7 +245,31 @@ pub fn lex(src: &str) -> Lexed {
     }
 }
 
+/// Lexes the expression of an f-string interpolation, inside its braces (`Resume::interpolation`):
+/// no NEWLINE, INDENT or DEDENT, and a bracket it opens and does not close is E102.
+pub fn lex_interpolation(src: &str) -> Lexed {
+    let mut lx = Lexer::resumed(src, &Resume::interpolation());
+    let fatal = lx.scan().is_err() || lx.closed(1).is_err();
+    let at = lx.here();
+    lx.push_at(Tok::Eof, at);
+    Lexed {
+        comments: lx.comments,
+        tokens: lx.toks,
+        issues: lx.issues,
+        fatal,
+    }
+}
+
 impl<'a> Lexer<'a> {
+    fn resumed(src: &'a str, from: &Resume) -> Lexer<'a> {
+        let mut lx = Lexer::new(src);
+        lx.indents.clone_from(&from.indents);
+        lx.brackets.clone_from(&from.brackets);
+        lx.at_line_start = from.at_line_start;
+        lx.after_newline = from.after_newline;
+        lx
+    }
+
     fn new(src: &'a str) -> Lexer<'a> {
         Lexer {
             src,
@@ -351,7 +383,12 @@ impl<'a> Lexer<'a> {
 
     fn run(&mut self) -> Result<(), ()> {
         self.scan()?;
-        if let Some((_, sp)) = self.brackets.first().copied() {
+        self.closed(0)
+    }
+
+    /// E102 at the first bracket still open after the `outer` ones the lexing started inside.
+    fn closed(&mut self, outer: usize) -> Result<(), ()> {
+        if let Some((_, sp)) = self.brackets.get(outer).copied() {
             self.issue(
                 "E102",
                 Severity::Error,

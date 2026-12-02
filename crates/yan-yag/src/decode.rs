@@ -247,17 +247,26 @@ impl<'a> State<'a> {
             base: 0,
             pushed: Vec::new(),
             cache: Map::default(),
-            resume: Resume::default(),
+            resume: if inner {
+                Resume::interpolation()
+            } else {
+                Resume::default()
+            },
             contract: Contract::new(),
             tail: String::new(),
         }
     }
 
     /// Whether `src` starts, or when `whole` is, the expression of an f-string interpolation.
-    /// Canonical text has no space at either end of it.
+    /// It is lexed inside its braces, so a line break in it is joined as the parser joins it
+    /// (#2571). Canonical text has no space at either end of it and no line break.
     fn interpolation(&mut self, src: &str, whole: bool) -> bool {
         let src = if self.strict { src } else { src.trim_start() };
-        if self.strict && whole && src.ends_with(char::is_whitespace) {
+        if self.strict
+            && (src.starts_with(char::is_whitespace)
+                || src.contains('\n')
+                || whole && src.ends_with(char::is_whitespace))
+        {
             return false;
         }
         if src.is_empty() {
@@ -615,7 +624,7 @@ impl<'a> State<'a> {
         let buf = [self.tail.as_str(), text].concat();
         let p = lex_prefix(&buf, &self.resume, false);
         if p.error
-            || p.depth > 0
+            || p.depth > usize::from(self.inner)
             || matches!(p.tail, Tail::Str(_))
             || !p.tokens.iter().all(|t| radix_digits(&t.tok, true))
         {
@@ -1220,6 +1229,10 @@ mod tests {
             (r#"f"{ x }""#, true),
             (r#"f"{x +}""#, false),
             (r#"f"{x""#, false),
+            // A line break in an interpolation is joined, as in any bracket (#2571).
+            ("f\"\"\"{x\n + 1}\"\"\"", true),
+            ("f\"\"\"{(x,\n  x)}\"\"\"", true),
+            ("f\"\"\"{x\n y}\"\"\"", false),
         ] {
             let src = format!("y: str = {e}\n");
             assert_eq!(accepts(&loose, &src), ok, "{e}");
