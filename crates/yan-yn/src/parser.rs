@@ -28,6 +28,9 @@ pub struct Parser<'a> {
     sign_binary: bool,
     fn_kind: Option<FnKind>,
     reported: HashSet<(u32, u32, &'static str)>,
+    /// The next `expr` is a `let` or `var` value, whose fallback `else` may open an indented
+    /// block (`blockbind`, 15.2, R433). Taken by that `expr`, so nested ones never see it.
+    let_value: bool,
     /// Syntax nodes as token index ranges, for the lossless tree (R995).
     pub nodes: Vec<(Kind, usize, usize)>,
 }
@@ -79,6 +82,7 @@ impl<'a> Parser<'a> {
             sign_binary: false,
             fn_kind: None,
             reported: HashSet::new(),
+            let_value: false,
             nodes: Vec::new(),
         }
     }
@@ -1584,6 +1588,8 @@ impl<'a> Parser<'a> {
         } else if self.is_kw("par") {
             self.par_for()?
         } else {
+            // `ghost` takes `bind`, which has no `dblock` (15.2).
+            self.let_value = !ghost;
             self.expr()?
         };
         self.end_stmt()?;
@@ -1601,7 +1607,7 @@ impl<'a> Parser<'a> {
         let cond = self.expr()?;
         if self.is_kw("then") {
             let e = self.cond_rest(start, cond)?;
-            let e = self.fallback_rest(e)?;
+            let e = self.fallback_rest(e, false)?;
             self.end_stmt()?;
             return Ok(StmtKind::Expr(e));
         }
@@ -1717,6 +1723,7 @@ impl<'a> Parser<'a> {
     }
 
     fn expr_(&mut self) -> P<Expr> {
+        let let_value = std::mem::take(&mut self.let_value);
         let start = self.span();
         let lambda_params = match self.peek() {
             Tok::Name(n) if *self.peek_n(1) == Tok::Punct("->") => {
@@ -1744,14 +1751,16 @@ impl<'a> Parser<'a> {
             return Ok(self.mk(start, ExprKind::Lambda { params, body }));
         }
         let lhs = self.cond()?;
-        self.fallback_rest(lhs)
+        self.fallback_rest(lhs, let_value)
     }
 
-    fn fallback_rest(&mut self, lhs: Expr) -> P<Expr> {
+    /// The fallback `else` after `lhs`. An indented block after it is `blockbind`'s `dblock`,
+    /// which only a `let` or `var` value takes (15.2, R433); anywhere else it is E100.
+    fn fallback_rest(&mut self, lhs: Expr, let_value: bool) -> P<Expr> {
         if !self.is_kw("else") {
             return Ok(lhs);
         }
-        self.bump();
+        let at = self.bump().span;
         let start = lhs.span;
         let fb = match self.peek() {
             Tok::Name(n) if *self.peek_n(1) == Tok::Punct("->") => {
@@ -1759,12 +1768,14 @@ impl<'a> Parser<'a> {
                 self.bump();
                 self.bump();
                 if self.at_block() {
-                    Fallback::Block(Some(n), self.block()?)
+                    Fallback::Block(Some(n), self.fallback_block(let_value, at)?)
                 } else {
                     Fallback::Bind(n, self.expr()?)
                 }
             }
-            Tok::Newline if *self.peek_n(1) == Tok::Indent => Fallback::Block(None, self.block()?),
+            Tok::Newline if *self.peek_n(1) == Tok::Indent => {
+                Fallback::Block(None, self.fallback_block(let_value, at)?)
+            }
             Tok::Kw("return" | "fail" | "break" | "continue" | "unreachable") => {
                 Fallback::Diverge(self.diverge()?)
             }
@@ -1783,6 +1794,15 @@ impl<'a> Parser<'a> {
             self.mix(&lhs);
         }
         Ok(self.mk(start, ExprKind::Fallback(Box::new(lhs), Box::new(fb))))
+    }
+
+    /// `at` is the `else`, which the diagnostic marks.
+    fn fallback_block(&mut self, let_value: bool, at: Span) -> P<Vec<Stmt>> {
+        if !let_value {
+            self.report("E100", at, &yan_diag::message("E100.fallback_block", &[]));
+            return Err(());
+        }
+        self.block()
     }
 
     fn cond(&mut self) -> P<Expr> {

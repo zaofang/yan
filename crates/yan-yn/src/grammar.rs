@@ -245,6 +245,49 @@ mod tests {
         );
     }
 
+    /// An indented block after a fallback `else` is `blockbind`'s `dblock`: a `let` value takes
+    /// it, and an assignment, expression statement, `return`, arm, expression body or `ghost let`
+    /// does not (15.2, R433; #2605).
+    #[test]
+    fn a_fallback_block_follows_only_a_let() {
+        let g = grammar();
+        let head = "main() uses io, rand =\n  with rand = seeded(7)\n";
+        for stmt in [
+            "    let s = rand.state() else\n      return\n",
+            "    let s = rand.state() else e ->\n      io.print(e)\n      return\n",
+            "    let Some(s) = rand.state() else\n      return\n",
+        ] {
+            let src = format!("{head}{stmt}");
+            assert!(parses(&src), "parser rejects:\n{src}");
+            assert!(g.accepts(&src), "grammar rejects:\n{src}");
+        }
+        for stmt in [
+            "    s = rand.state() else\n      return\n",
+            "    s = rand.state() else e ->\n      return\n",
+            "    rand.state() else\n      return\n",
+            "    return rand.state() else\n      return\n",
+            "    ghost let s = rand.state() else\n      return\n",
+        ] {
+            let src = format!("{head}{stmt}");
+            assert!(!parses(&src), "parser accepts:\n{src}");
+            assert!(!g.accepts(&src), "grammar accepts:\n{src}");
+        }
+        let arm = "f(x: int?) -> int =\n  match x\n    _ -> x else\n      return 0\n";
+        assert!(!parses(arm) && !g.accepts(arm), "{arm}");
+        let body = "f(x: int?) -> int = x else\n  return 0\n";
+        assert!(!parses(body) && !g.accepts(body), "{body}");
+        let issue = format!("{head}    s = rand.state() else\n      return\n");
+        let diags = crate::parse("t.yn", &issue).1;
+        assert!(
+            diags
+                .iter()
+                .any(|d| d.code == "E100" && d.message.contains("belongs to a `let`")),
+            "{diags:?}"
+        );
+        let one_line = format!("{head}    s = rand.state() else return\n");
+        assert!(parses(&one_line) && g.accepts(&one_line), "{one_line}");
+    }
+
     #[test]
     fn reserved_word_after_dot_is_a_field_name() {
         let src = "main() uses env =\n  v = env.var(\"X\")\n";
