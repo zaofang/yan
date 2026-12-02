@@ -1,0 +1,2 @@
+def bench_sum():
+    assert bench.sum_to(1000) == 499500

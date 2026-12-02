@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R309"]
+note = "`f`'s body is a typed hole (H701), so `test_f`, which reaches it, reports `incomplete` without running; `test_g` reaches no hole and passes"
+commands = [["test"]]
+exit = 1
+milestone = "M1"

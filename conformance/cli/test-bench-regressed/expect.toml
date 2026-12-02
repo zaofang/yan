@@ -1,0 +1,7 @@
+spec = "18.4"
+rows = ["R307", "R309"]
+note = "the stored baseline of `bench_sum` (same test hash, same counter) is 991 steps and the bench now takes 1001: the count rose, so the bench fails and the run exits 1, and the baseline stays as it was"
+commands = [["test", "--bench"]]
+exit = 1
+files = [".yan/bench/benches.b.bench_sum.toml"]
+milestone = "M1"

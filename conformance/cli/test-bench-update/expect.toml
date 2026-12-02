@@ -1,0 +1,7 @@
+spec = "18.4"
+rows = ["R307", "R309"]
+note = "with the same 991-step baseline, `--bench --update` records the current count, 1001, as the baseline and passes"
+commands = [["test", "--bench", "--update"]]
+exit = 0
+files = [".yan/bench/benches.b.bench_sum.toml"]
+milestone = "M1"

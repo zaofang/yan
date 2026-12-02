@@ -1,0 +1,7 @@
+spec = "18.4"
+rows = ["R307", "R309", "R449", "R1079"]
+note = "plain `yan test` runs `tests/` and skips `benches/`; `--bench` also runs `bench_sum` from `benches/` and, with no baseline, records its abstract-step count (1000 loop iterations and its calls) in .yan/bench/; wall time is printed beside it and not checked"
+commands = [["test"], ["test", "--bench"]]
+exit = 0
+files = [".yan/bench/benches.b.bench_sum.toml"]
+milestone = "M1"
