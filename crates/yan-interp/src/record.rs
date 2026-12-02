@@ -41,7 +41,7 @@ fn split(id: Id) -> (&'static str, &'static str) {
 }
 
 /// The toolchain minor that writes a trace; a trace replays on the minor that wrote it (20.2).
-fn toolchain() -> String {
+pub(crate) fn toolchain() -> String {
     format!(
         "{}.{}",
         env!("CARGO_PKG_VERSION_MAJOR"),
@@ -80,6 +80,10 @@ impl Rec {
             Ok(_) if tracewire::is_handler_op(id) => tracewire::handler_outcome(),
             _ => tracewire::outcome(r),
         };
+        if crate::cov::mode() == crate::cov::Mode::Debug {
+            let (capability, op) = split(id);
+            crate::debug::sink::cap(task_path(task), index, capability, op);
+        }
         self.entries.push(Entry {
             task: task.to_vec(),
             index,

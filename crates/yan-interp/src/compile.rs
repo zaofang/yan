@@ -29,6 +29,11 @@ impl Opnd {
     pub(crate) fn idx(&self) -> usize {
         (self.0 & !K) as usize
     }
+
+    /// The operand that reads register `r`.
+    pub(crate) fn reg(r: Reg) -> Opnd {
+        Opnd(r)
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -383,6 +388,9 @@ pub(crate) struct Code {
     pub contracts: Vec<ContractC>,
     /// The branch entry pcs and the join pc of each `par concurrent`.
     pub pars: Vec<(Vec<u32>, u32)>,
+    /// Each name the code binds and its register, in binding order; a name a `par` task
+    /// rebinds has one entry per register (the debugger's variables, R306).
+    pub names: Vec<(Name, Reg)>,
 }
 
 /// A checked `requires` clause: its item's identity hash, its position among the item's
@@ -799,7 +807,10 @@ impl<'g, 'm> FnC<'g, 'm> {
             }
             let r = c.temp();
             // A repeated parameter name keeps its first slot.
-            c.regs.entry(param_name(p).clone()).or_insert(r);
+            if !c.regs.contains_key(param_name(p)) {
+                c.regs.insert(param_name(p).clone(), r);
+                c.code.names.push((param_name(p).clone(), r));
+            }
         }
         c.code.nparams = c.code.nregs;
         let mut names = extra.to_vec();
@@ -960,6 +971,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         }
         let r = self.temp();
         self.regs.insert(n.clone(), r);
+        self.code.names.push((n.clone(), r));
         r
     }
 
@@ -1494,6 +1506,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                 if shared && let Some(old) = self.regs.get(n).copied() {
                     let fresh = self.temp();
                     self.regs.insert(n.clone(), fresh);
+                    self.code.names.push((n.clone(), fresh));
                     saved.push((n.clone(), old));
                 }
             }

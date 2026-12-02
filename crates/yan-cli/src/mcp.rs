@@ -1,6 +1,6 @@
 //! `yan mcp` (21.4): the agent server over stdio, newline-delimited JSON-RPC 2.0.
-//! It serves `check`, `check_patch`, `apply_patch`, `autofix`, `doc_stub`, `sig`, `spec_check` and
-//! `run_tests`, answered from one query database that lives as long as the server. Code runs
+//! It serves `check`, `check_patch`, `apply_patch`, `autofix`, `doc_stub`, `sig`, `spec_check`,
+//! `run_tests` and `debug`, answered from one query database that lives as long as the server. Code runs
 //! only in a trusted root, under per-call and per-session budgets (R676).
 
 use std::cell::RefCell;
@@ -388,6 +388,19 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
             let given = server.call_budget();
             let mut left = given;
             let r = query(root, str_arg(args, "body")?, args, &mut left);
+            server.settle(given, left);
+            r
+        }
+        "debug" => {
+            server.require_trust(tool)?;
+            let given = server.call_budget();
+            // An op is at most one step of the run, so the call's steps bound the record.
+            let max_ops = yan_interp::debug::MAX_OPS.min(given.steps as usize);
+            let started = Instant::now();
+            let mut ops = 0;
+            let r = crate::debug::tool(root, args, max_ops, &mut ops);
+            let mut left = given;
+            left.spend(ops as u64, started.elapsed());
             server.settle(given, left);
             r
         }
@@ -888,6 +901,22 @@ fn tools() -> Value {
             },
         },
         {
+            "name": "debug",
+            "description": "One query of the debugger's trace query engine (R306) over a recorded run of `file`: replaying `trace` (from `yan run --record`), or running the test function `test`. Queries: at(POS, EXPR), why(POS, EXPR), last_write(POS, PLACE), diverge(REV), and state, step, next, out, back, back_into of a POS; POS is [FILE:]LINE[#N] or @STEP. Stateless and token-budgeted; evaluation is pure and binds no capability. Runs only in a root trusted with `yan trust`.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "file": {"type": "string", "description": "the program, a path beneath the root"},
+                    "trace": {"type": "string", "description": "a trace file beneath the root"},
+                    "test": {"type": "string", "description": "a test function of the program"},
+                    "query": {"type": "string"},
+                    "max_tokens": {"type": "integer"},
+                },
+                "required": ["file", "query"],
+            },
+            "outputSchema": {"type": "object", "properties": {"query": {"type": "string"}}},
+        },
+        {
             "name": "sig",
             "description": "Signatures, contracts and examples of a module, within an optional token budget.",
             "inputSchema": {
@@ -947,7 +976,7 @@ mod tests {
         assert!(respond(&d, &note).is_none());
         let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
         let r = respond(&d, &list).unwrap();
-        assert_eq!(r["result"]["tools"].as_array().unwrap().len(), 13);
+        assert_eq!(r["result"]["tools"].as_array().unwrap().len(), 14);
     }
 
     #[test]
@@ -1126,6 +1155,76 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("m.yag"), src).unwrap();
         dir
+    }
+
+    #[test]
+    fn debug_answers_one_stateless_query_over_a_test_run() {
+        let dir = package(
+            "debug",
+            "def double(n: int) -> int:\n    m = n * 2\n    return m\n\ndef test_double():\n    assert double(21) == 42\n",
+        );
+        let s = Server::new(&dir, true);
+        let q = |query: &str| {
+            tool(
+                &s,
+                "debug",
+                json!({"file": "m.yag", "test": "test_double", "query": query}),
+            )
+        };
+        let r = q("why(3, m)");
+        assert_eq!(r["structuredContent"]["value"], "42", "{r}");
+        let causes = r["structuredContent"]["causes"].as_array().unwrap();
+        assert!(
+            causes.iter().any(|c| c["what"] == "n = 21 (argument)"),
+            "{r}"
+        );
+        let r = q("next(2)");
+        assert_eq!(r["structuredContent"]["at"], "m.yag:3:5", "{r}");
+        let small = tool(
+            &s,
+            "debug",
+            json!({"file": "m.yag", "test": "test_double", "query": "why(3, m)", "max_tokens": 30}),
+        );
+        assert!(
+            small["structuredContent"]["more"].as_u64().unwrap() > 0,
+            "{small}"
+        );
+        assert!(s.left.borrow().steps < PER_SESSION.steps);
+        for (args, msg) in [
+            (
+                json!({"file": "m.yag", "query": "why(3, m)"}),
+                "never binds a live capability",
+            ),
+            (
+                json!({"file": "../m.yag", "test": "test_double", "query": "state(@0)"}),
+                "beneath the served root",
+            ),
+            (
+                json!({"file": "m.yag", "test": "test_double", "query": "set m = 1"}),
+                "stateless",
+            ),
+            (
+                json!({"file": "m.yag", "test": "test_double", "query": "diverge(../m.yag)"}),
+                "beneath the served root",
+            ),
+            (
+                json!({"file": "m.yag", "test": "test_double", "query": "diverge(HEAD~1)"}),
+                "no file",
+            ),
+        ] {
+            let r = tool(&s, "debug", args);
+            assert_eq!(r["isError"], true, "{r}");
+            assert!(
+                r["content"][0]["text"].as_str().unwrap().contains(msg),
+                "{r}"
+            );
+        }
+        let untrusted = tool(
+            &Server::new(&dir, false),
+            "debug",
+            json!({"file": "m.yag", "test": "test_double", "query": "state(@0)"}),
+        );
+        assert_eq!(untrusted["isError"], true, "{untrusted}");
     }
 
     #[test]

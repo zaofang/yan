@@ -26,6 +26,7 @@ pub mod cov;
 mod crypto_rand;
 mod csvwire;
 mod ct;
+pub mod debug;
 mod encoding;
 mod env;
 mod fault;
@@ -959,6 +960,9 @@ enum Mode<'a> {
     Tool(ToolCall),
     /// A test run with these value arguments, as a property test draws them (R301).
     Args(Vec<Value>),
+    /// A run under the debugger (R306): recording its trace, and replaying a given one into
+    /// every capability the entry function takes.
+    Debug(Option<replay::Replay>, &'a mut Vec<u8>),
 }
 
 /// A served tool call: its decoded arguments and the root its `fs` is confined beneath.
@@ -1009,9 +1013,14 @@ fn entry_in(
     mode: Mode,
     exit: &mut Option<i32>,
 ) -> R<Result<Value, Value>> {
+    let mut replayed = None;
     let (host, tool, record, given) = match mode {
         Mode::Run => (None, None, None, Vec::new()),
         Mode::Record(buf) => (None, None, Some(buf), Vec::new()),
+        Mode::Debug(r, buf) => {
+            replayed = r;
+            (None, None, Some(buf), Vec::new())
+        }
         Mode::Query(h) => (Some(h), None, None, Vec::new()),
         Mode::Tool(t) => (None, Some(t), None, Vec::new()),
         Mode::Args(a) => (None, None, None, a),
@@ -1107,10 +1116,16 @@ fn entry_in(
         task_done: false,
         host,
     };
+    // Under a replayed trace no capability is live: each one replays (R306).
+    let replaying = replayed.is_some();
+    if let Some(r) = replayed {
+        it.replays.push(r);
+    }
     // The test handler set (7.3): `rand = seeded(0)`, `env = fake_env()`, `proc = fake_proc()`.
     let args = args
         .into_iter()
         .map(|a| match a {
+            Value::Cap(_) if replaying => replay::handler_value(0),
             a if root.is_some() => a,
             Value::Cap(n) if limits.is_some() && n == "rand" => rand::seeded(&mut it, 0, "ChaCha8"),
             Value::Cap(n) if limits.is_some() && n == "env" => env::test_default(),

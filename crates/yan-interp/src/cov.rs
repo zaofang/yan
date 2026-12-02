@@ -8,6 +8,9 @@
 //! counts every op run and every call, so each op maps back to its statement span
 //! ([`Code::spans`]) for line, region, branch and contract-clause coverage.
 //!
+//! The debug sink ([`crate::debug`], R306) is a third mode on the same hooks: the VM hands it every
+//! op, call and capability read, and it counts no coverage.
+//!
 //! When no sink is set the VM runs a copy of its loop compiled without the hooks; each call pays
 //! one predictable branch on a mode the VM read when it was made, and nothing else.
 
@@ -32,6 +35,8 @@ pub(crate) enum Mode {
     Edges,
     /// Exact per-op counts for `--coverage`.
     Exact,
+    /// The debugger's recording sink (R306), which counts no coverage.
+    Debug,
 }
 
 thread_local! {
@@ -66,6 +71,20 @@ pub(crate) fn mode() -> Mode {
     MODE.get()
 }
 
+/// Set the debug sink's mode on this thread until the guard drops (R306).
+pub(crate) fn debug() -> DebugGuard {
+    DebugGuard(MODE.replace(Mode::Debug))
+}
+
+/// Restores the mode a debug run replaced.
+pub(crate) struct DebugGuard(Mode);
+
+impl Drop for DebugGuard {
+    fn drop(&mut self) {
+        MODE.set(self.0);
+    }
+}
+
 /// Set an empty edge sink on this thread, so VMs made from now on record into it.
 pub fn begin() {
     TRACE.with_borrow_mut(|t| {
@@ -96,10 +115,11 @@ pub(crate) fn edge(code: u32, pc: usize, outcome: bool) {
             let i = s.at(code, pc);
             s.taken[i][usize::from(outcome)] += 1;
         }),
-        _ => TRACE.with_borrow_mut(|t| {
+        Mode::Edges => TRACE.with_borrow_mut(|t| {
             let h = &mut t.hits[slot(code, pc, outcome)];
             *h = h.saturating_add(1);
         }),
+        Mode::Off | Mode::Debug => {}
     }
 }
 

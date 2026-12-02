@@ -1,0 +1,409 @@
+//! `yan debug` (18.4, R306): the interpreter's debugger. One trace query engine
+//! ([`yan_interp::debug`]) answers the command line, the MCP `debug` tool and the DAP server.
+//!
+//! A run is recorded once, replaying a capability trace when one is given (7.6), and queries are
+//! answered from the record: `at`, `why`, `last_write`, `diverge` and the cursor motions. With no
+//! query, a session reads commands from stdin. Native fork checkpoints are M2a and refused.
+
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use yan_interp::debug::{self, Answer, Db, Query, Run, Session};
+
+/// What to record.
+pub(crate) struct Target<'a> {
+    pub file: &'a Path,
+    /// A trace file's bytes to replay.
+    pub trace: Option<Vec<u8>>,
+    /// A test function to run instead of `main`.
+    pub test: Option<String>,
+    pub args: Vec<String>,
+    pub max_ops: usize,
+}
+
+/// Check `t.file` and record its run under the debugger.
+pub(crate) fn record(t: &Target) -> Result<Db, String> {
+    let mut db = yan_db::Database::new(false, false);
+    let files = db
+        .open(t.file)
+        .map(|f| yan_db::module_files(&db, f))
+        .unwrap_or_default();
+    let module = crate::checked_or(&mut db, t.file).map_err(|e| match e {
+        Ok(diags) => diags
+            .iter()
+            .map(|d| d.render_line(None))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Err(msg) => msg,
+    })?;
+    let name = t.file.display().to_string();
+    if let Ok(m) = yan_opt::optimize(&name, module)
+        && let Ok(p) = yan_mir::lower(&m)
+        && crate::touches_raw_memory(&p)
+    {
+        return Err("not supported yet: debugging a program that touches raw memory, which runs on the machine backend (R306)".into());
+    }
+    let m = crate::interp_module(&name, module).map_err(|e| match e {
+        yan_opt::Error::Diag(d) => d.render_line(None),
+        yan_opt::Error::Unsupported(w) => format!("not supported yet: {w} in drop elaboration"),
+    })?;
+    let f = t.test.as_deref().unwrap_or("main");
+    let defined = m
+        .items
+        .iter()
+        .any(|i| matches!(&i.kind, yan_core::ast::ItemKind::Fn(d) if d.path.join(".") == f));
+    if !defined {
+        return Err(format!("{}: no function `{f}` to debug", t.file.display()));
+    }
+    let run = Run {
+        trace: t.trace.as_deref(),
+        max_ops: t.max_ops,
+    };
+    let mut rec = debug::record(&m, f, t.test.is_some(), t.args.clone(), run)?;
+    if rec.steps() == 0
+        && let debug::End::Unsupported(w) = rec.end()
+    {
+        return Err(format!("not supported yet: {w}"));
+    }
+    rec.set_files(&name, &|item| {
+        yan_db::file_of_item(&files, item).map(|f| f.display().to_string())
+    });
+    Ok(rec)
+}
+
+/// The program as it is at `rev`: a file, or a git revision of `file`, written to `scratch`.
+fn rev_file(file: &Path, rev: &str, scratch: &Path) -> Result<PathBuf, String> {
+    if Path::new(rev).is_file() {
+        return Ok(PathBuf::from(rev));
+    }
+    if rev.starts_with('-') {
+        return Err(format!("`{rev}` is neither a file nor a git revision"));
+    }
+    let dir = file.parent().filter(|d| !d.as_os_str().is_empty());
+    let name = file
+        .file_name()
+        .ok_or_else(|| format!("{}: not a file", file.display()))?;
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir.unwrap_or(Path::new(".")))
+        .arg("show")
+        .arg(format!("{rev}:./{}", name.to_string_lossy()))
+        .output()
+        .map_err(|e| format!("`{rev}` is not a file, and git cannot run: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "`{rev}` is neither a file nor a git revision of {}: {}",
+            file.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    std::fs::create_dir_all(scratch).map_err(|e| e.to_string())?;
+    let path = scratch.join(name);
+    std::fs::write(&path, out.stdout).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+/// Answer one query over the record `db` of `t`; `diverge` records `t` again at the revision,
+/// replaying the same trace.
+pub(crate) fn answer(db: &Db, t: &Target, text: &str) -> Result<Answer, String> {
+    match Query::parse(text)? {
+        Query::Diverge(rev) => {
+            let scratch =
+                std::env::temp_dir().join(format!("yan-debug-rev-{}", std::process::id()));
+            let path = rev_file(t.file, &rev, &scratch);
+            let other = path.and_then(|p| {
+                record(&Target {
+                    file: &p,
+                    // A test runs under the test handler set, so it needs no trace.
+                    trace: t.test.is_none().then(|| db.trace().to_vec()),
+                    test: t.test.clone(),
+                    args: t.args.clone(),
+                    max_ops: t.max_ops,
+                })
+            });
+            let _ = std::fs::remove_dir_all(&scratch);
+            Ok(debug::diverge(db, &other?, &rev))
+        }
+        q => db.answer(&q),
+    }
+}
+
+/// Print an answer as text, or as one JSON object per line.
+fn print(a: &Answer, json: bool, max_tokens: Option<usize>, out: &mut dyn Write) {
+    let (j, text) = a.render(max_tokens);
+    let _ = if json {
+        writeln!(out, "{j}")
+    } else {
+        writeln!(out, "{text}")
+    };
+}
+
+/// `yan debug FILE [QUERY...]`.
+pub(crate) fn command(
+    t: &Target,
+    queries: &[String],
+    json: bool,
+    max_tokens: Option<usize>,
+) -> ExitCode {
+    let db = match record(t) {
+        Ok(db) => db,
+        Err(msg) => {
+            eprintln!("yan: {msg}");
+            return ExitCode::from(2);
+        }
+    };
+    let mut out = std::io::stdout().lock();
+    if !queries.is_empty() {
+        for q in queries {
+            match answer(&db, t, q) {
+                Ok(a) => print(&a, json, max_tokens, &mut out),
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        return ExitCode::SUCCESS;
+    }
+    session(
+        &db,
+        t,
+        json,
+        max_tokens,
+        &mut std::io::stdin().lock(),
+        &mut out,
+    );
+    ExitCode::SUCCESS
+}
+
+/// A session: one command per line until `quit` or the end of input.
+fn session(
+    db: &Db,
+    t: &Target,
+    json: bool,
+    max_tokens: Option<usize>,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+) {
+    let mut s = Session::new(db);
+    let last = db
+        .last()
+        .map_or(String::new(), |s| format!(" (last op {})", db.describe(s)));
+    let _ = writeln!(
+        out,
+        "recorded {} ops; the run {}{last}",
+        db.steps(),
+        db.end().render()
+    );
+    print(
+        &db.answer_state("state", s.cursor, Some(s.cursor)),
+        json,
+        max_tokens,
+        out,
+    );
+    for line in input.lines() {
+        let Ok(line) = line else { break };
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if matches!(line, "quit" | "q" | "exit") {
+            break;
+        }
+        let r = match Query::parse(line) {
+            Ok(Query::Diverge(_)) => answer(db, t, line),
+            _ => s.command(line),
+        };
+        match r {
+            Ok(a) => print(&a, json, max_tokens, out),
+            Err(msg) => {
+                let _ = writeln!(out, "error: {msg}");
+            }
+        }
+        let _ = out.flush();
+    }
+}
+
+/// The MCP `debug` tool (21.4): stateless, so each call records the run again, and
+/// token-budgeted. `file` and `trace` resolve beneath the served root (R676).
+/// `p`, a relative path that stays beneath `root` (the MCP server's served root).
+fn beneath_path(root: &Path, p: &str, key: &str) -> Result<PathBuf, String> {
+    let rel = Path::new(p);
+    if rel.is_absolute()
+        || rel
+            .components()
+            .any(|c| !matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err(format!(
+            "`{key}`: `{p}` is not a path beneath the served root"
+        ));
+    }
+    let full = root.join(rel);
+    let (Ok(r), Ok(f)) = (root.canonicalize(), full.canonicalize()) else {
+        return Err(format!("`{key}`: no file `{p}`"));
+    };
+    if !f.starts_with(&r) {
+        return Err(format!("`{key}`: `{p}` leaves the served root"));
+    }
+    Ok(f)
+}
+
+pub(crate) fn tool(
+    root: &Path,
+    args: &serde_json::Value,
+    max_ops: usize,
+    ops: &mut usize,
+) -> Result<serde_json::Value, String> {
+    let beneath = |key: &str| -> Result<Option<PathBuf>, String> {
+        args[key]
+            .as_str()
+            .map(|p| beneath_path(root, p, key))
+            .transpose()
+    };
+    let file = beneath("file")?.ok_or("missing `file`")?;
+    let query = args["query"].as_str().ok_or("missing `query`")?;
+    if query.trim_start().starts_with("set") {
+        return Err("MCP queries are stateless: setting a variable is allowed only in a live session (R306)".into());
+    }
+    let trace = match beneath("trace")? {
+        Some(p) => Some(std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?),
+        None => None,
+    };
+    // `diverge` reads another version: over MCP, only a file beneath the root, never a git revision.
+    let query = match Query::parse(query)? {
+        Query::Diverge(rev) => {
+            let p = beneath_path(root, &rev, "diverge")?;
+            format!("diverge({})", p.display())
+        }
+        _ => query.to_owned(),
+    };
+    let query = query.as_str();
+    let test = args["test"].as_str().map(str::to_owned);
+    if trace.is_none() && test.is_none() {
+        return Err("the debug tool replays a `trace` or runs a `test`; it never binds a live capability (R306)".into());
+    }
+    let t = Target {
+        file: &file,
+        trace,
+        test,
+        args: Vec::new(),
+        max_ops,
+    };
+    let mut db = record(&t)?;
+    *ops = db.steps();
+    if let Ok(r) = root.canonicalize() {
+        db.relative_to(&r);
+    }
+    let a = answer(&db, &t, query)?;
+    let budget = args["max_tokens"].as_u64().map_or(2000, |n| n as usize);
+    let (j, text) = a.render(Some(budget));
+    Ok(serde_json::json!({
+        "content": [{"type": "text", "text": text}],
+        "structuredContent": j,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn program(name: &str, src: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("yan-debug-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("m.yag");
+        std::fs::write(&p, src).unwrap();
+        p
+    }
+
+    const SRC: &str = "def scale(x: int, k: int) -> int:\n    y = x * k\n    return y + 1\n\npub def main() uses io:\n    total = 0\n    xs = [1, 2, 3]\n    for x in xs:\n        total += scale(x, 2)\n    io.print(total)\n";
+
+    fn target(p: &Path) -> Target<'_> {
+        Target {
+            file: p,
+            trace: None,
+            test: None,
+            args: Vec::new(),
+            max_ops: debug::MAX_OPS,
+        }
+    }
+
+    fn text(db: &Db, t: &Target, q: &str) -> String {
+        answer(db, t, q).unwrap().render(None).1
+    }
+
+    #[test]
+    fn answers_at_why_and_last_write_over_one_run() {
+        let p = program("q", SRC);
+        let t = target(&p);
+        let db = record(&t).unwrap();
+        assert_eq!(db.end(), &debug::End::Returned);
+        let at = text(&db, &t, "at(9, total)");
+        assert!(at.contains("#1") && at.contains("total = 0"), "{at}");
+        assert!(at.contains("#3") && at.contains("total = 8"), "{at}");
+        let at = text(&db, &t, "at(3, y * 2)");
+        assert!(
+            at.contains("y * 2 = 4") && at.contains("y * 2 = 12"),
+            "{at}"
+        );
+        let why = text(&db, &t, "why(10, total)");
+        assert!(why.starts_with("total = 15 at"), "{why}");
+        assert!(why.contains("total = 8"), "{why}");
+        assert!(why.contains("y = 6"), "{why}");
+        assert!(why.contains("x = 3 (argument)"), "{why}");
+        let lw = text(&db, &t, "last_write(10, total)");
+        assert!(lw.contains("last written at") && lw.contains(":9:"), "{lw}");
+        assert!(lw.contains("(was 8)"), "{lw}");
+    }
+
+    #[test]
+    fn steps_forward_and_back_through_calls() {
+        let p = program("m", SRC);
+        let t = target(&p);
+        let db = record(&t).unwrap();
+        let mut s = Session::new(&db);
+        let first = s.cursor;
+        assert!(s.command("where").unwrap().render(None).1.contains(":6:"));
+        s.command("break 2").unwrap();
+        let c = s.command("continue").unwrap().render(None).1;
+        assert!(c.contains("in scale") && c.contains("x = 1"), "{c}");
+        let o = s.command("out").unwrap().render(None).1;
+        assert!(o.contains("in main"), "{o}");
+        let rc = s.command("reverse_continue").unwrap().render(None).1;
+        assert!(rc.contains("in scale"), "{rc}");
+        while s.command("back").unwrap().render(None).1.starts_with('@') && s.cursor != first {}
+        assert_eq!(s.cursor, first);
+        assert!(
+            s.command("set total = 1")
+                .unwrap_err()
+                .starts_with("not supported yet")
+        );
+    }
+
+    #[test]
+    fn a_trace_replays_capabilities_and_diverge_finds_the_changed_write() {
+        let p = program(
+            "d",
+            "pub def main() uses io, env:\n    n = len(env.args())\n    m = n * 10\n    io.print(m)\n",
+        );
+        // Record a live run's trace with two arguments, then replay it.
+        let mut t = target(&p);
+        t.args = vec!["a".into(), "b".into()];
+        let live = record(&t).unwrap();
+        let trace = live.trace().to_vec();
+        let t2 = Target {
+            trace: Some(trace),
+            args: Vec::new(),
+            ..target(&p)
+        };
+        let db = record(&t2).unwrap();
+        let why = text(&db, &t2, "why(4, m)");
+        assert!(why.contains("m = 20"), "{why}");
+        assert!(why.contains("capability env.args"), "{why}");
+        let other = p.with_file_name("rev.yag");
+        std::fs::write(&other, "pub def main() uses io, env:\n    n = len(env.args())\n    m = n * 100\n    io.print(m)\n").unwrap();
+        let d = text(&db, &t2, &format!("diverge({})", other.display()));
+        assert!(d.contains("m = 20") && d.contains("m = 200"), "{d}");
+        assert!(d.starts_with("the runs diverge"), "{d}");
+    }
+}
