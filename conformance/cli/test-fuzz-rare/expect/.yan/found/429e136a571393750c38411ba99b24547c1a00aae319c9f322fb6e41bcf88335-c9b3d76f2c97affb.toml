@@ -1,0 +1,8 @@
+# A proposed regression test (R300): a failing input `yan test --fuzz` found and shrunk (R303).
+test = "tests.r.test_rare"
+hash = "blake3:429e136a571393750c38411ba99b24547c1a00aae319c9f322fb6e41bcf88335"
+found_by = "fuzz"
+failure = "assert failed at tests/r.yag:4: `c != 4321`; left is 4321, right is 4321"
+args = ["a = 1000", "b = 5000", "c = 4321"]
+choices = "0 1000 0 5000 0 4321"
+repro = "yan test --only tests.r.test_rare"

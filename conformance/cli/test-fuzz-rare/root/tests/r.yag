@@ -1,0 +1,4 @@
+def test_rare(a: int, b: int, c: int):
+    if a >= 1000 and a < 1010:
+        if b >= 5000 and b < 5005:
+            assert c != 4321
