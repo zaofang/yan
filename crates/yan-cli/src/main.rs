@@ -8,6 +8,7 @@ mod agent;
 mod audit;
 mod build;
 mod closure;
+mod coverage;
 mod deps;
 mod doc;
 mod doc_site;
@@ -463,6 +464,11 @@ enum Command {
         /// With `--fuzz`, how long to fuzz in all: `30s`, `5m`, `1h` (default 10,000 cases per test).
         #[arg(long = "for", value_name = "DURATION", requires = "fuzz", value_parser = fuzz::parse_duration)]
         for_: Option<std::time::Duration>,
+        /// Run every selected test, none from the cache, and report line, region, branch and
+        /// contract-clause coverage per item to `.yan/coverage/lcov.info` (LCOV) and
+        /// `.yan/coverage/coverage.json` (R303).
+        #[arg(long)]
+        coverage: bool,
     },
     /// Run one task through the spec gate as a client of `yan mcp` (the reference agent
     /// loop), and print its run record.
@@ -792,7 +798,15 @@ fn run(cli: Cli) -> ExitCode {
             cases,
             fuzz,
             for_,
+            coverage,
         } => {
+            if coverage && (fuzz.is_some() || ub) {
+                let with = if ub { "--ub" } else { "--fuzz" };
+                return tool_failure(&format!(
+                    "not supported yet: `yan test --coverage {with}`: coverage runs the tests \
+                     once each on the interpreter"
+                ));
+            }
             if let Some(name) = fuzz {
                 if ub {
                     return tool_failure(
@@ -812,6 +826,16 @@ fn run(cli: Cli) -> ExitCode {
                 );
             }
             let sim = sim.map(|sweep| test::Sim { sweep, seed });
+            if coverage {
+                return coverage_tests(
+                    format,
+                    gate,
+                    only.as_deref(),
+                    (locked, offline),
+                    sim,
+                    cases,
+                );
+            }
             run_tests(
                 format,
                 gate,
@@ -1098,6 +1122,23 @@ fn test_report(format: Format, report: Result<test::Report, String>, gate: bool)
     } else {
         ExitCode::SUCCESS
     }
+}
+
+/// `yan test --coverage` (R303): run the tests under the coverage sink, report as `yan test`
+/// does with the package totals, and write the LCOV and JSON reports.
+fn coverage_tests(
+    format: Format,
+    gate: bool,
+    only: Option<&str>,
+    locked: (bool, bool),
+    sim: Option<test::Sim>,
+    cases: Option<u32>,
+) -> ExitCode {
+    if let Err(code) = lock_gate(locked, Some(format)) {
+        return code;
+    }
+    let report = test::run_coverage(Path::new("."), only, gate, sim, cases);
+    test_report(format, report, gate)
 }
 
 /// `yan test --fuzz` (R303): fuzz property tests and report as `yan test` does, with each fuzzed

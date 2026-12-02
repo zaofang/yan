@@ -113,15 +113,19 @@ pub fn test_prop(
 
 /// Run `f` on a thread of its own with a deep stack, as every property test case runs; `None`
 /// when the interpreter crashed.
+/// A thread collecting coverage gets what the test covered (R303).
 pub(crate) fn on_test_thread<T: Send>(f: impl FnOnce() -> T + Send) -> Option<T> {
-    std::thread::scope(|s| {
+    let exact = crate::cov::collecting();
+    let (r, c) = std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
-            .spawn_scoped(s, f)
+            .spawn_scoped(s, || crate::cov::exact(exact, f))
             .expect("spawn the test thread")
             .join()
-            .ok()
-    })
+            .map_or((None, None), |(r, c)| (Some(r), c))
+    });
+    crate::cov::absorb(c);
+    r
 }
 
 impl Prop {

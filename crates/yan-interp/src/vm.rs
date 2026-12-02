@@ -47,8 +47,8 @@ pub(crate) struct Vm<'o> {
     costs: Vec<Cost>,
     /// The least `deadline` in `costs` of each resource.
     cost_next: [u64; 2],
-    /// Whether a coverage sink was set on this thread when the VM was made (R303).
-    cov: bool,
+    /// The coverage sink set on this thread when the VM was made (R303).
+    cov: crate::cov::Mode,
 }
 
 /// The resources a `cost` bound limits, by their index in [`Vm::counts`].
@@ -362,6 +362,10 @@ enum Target {
 
 impl<'o> Vm<'o> {
     pub(crate) fn new(p: Program, it: Interp<'o>) -> Self {
+        let cov = crate::cov::mode();
+        if cov == crate::cov::Mode::Exact {
+            crate::cov::register(&p.codes);
+        }
         Vm {
             codes: p.codes,
             stack: Vec::with_capacity(1 << 12),
@@ -376,7 +380,7 @@ impl<'o> Vm<'o> {
             counts: [0; 2],
             costs: Vec::new(),
             cost_next: [u64::MAX; 2],
-            cov: crate::cov::on(),
+            cov,
         }
     }
 
@@ -510,8 +514,12 @@ impl<'o> Vm<'o> {
         }
     }
 
-    /// Lay out the frame at `base`, whose first `nargs` slots hold the arguments.
+    /// Lay out the frame at `base`, whose first `nargs` slots hold the arguments: every call,
+    /// a tail call too, starts here.
     fn enter(&mut self, f: usize, clo: Option<&Clo>, base: usize, nargs: usize) {
+        if self.cov == crate::cov::Mode::Exact {
+            crate::cov::call(f as u32);
+        }
         let code = &self.codes[f];
         let np = code.nparams as usize;
         release(&mut self.stack, base + nargs.min(np));
@@ -861,7 +869,25 @@ impl<'o> Vm<'o> {
         pc: &mut usize,
         base: usize,
     ) -> R<Result<Value, Value>> {
+        if self.cov == crate::cov::Mode::Off {
+            self.exec_ops::<false>(code, pc, base)
+        } else {
+            self.exec_ops::<true>(code, pc, base)
+        }
+    }
+
+    /// `exec_from`, with the coverage hooks compiled in when `COV`, so a run with no sink pays
+    /// nothing for them per op (R303).
+    fn exec_ops<const COV: bool>(
+        &mut self,
+        code: &mut Rc<Code>,
+        pc: &mut usize,
+        base: usize,
+    ) -> R<Result<Value, Value>> {
         loop {
+            if COV && self.cov == crate::cov::Mode::Exact {
+                crate::cov::op(code.id, *pc);
+            }
             let op = code.ops[*pc];
             *pc += 1;
             match op {
@@ -973,13 +999,13 @@ impl<'o> Vm<'o> {
                 }
                 Op::JmpIf { cond, to } => match self.val(code, base, cond) {
                     Value::Bool(true) => {
-                        if self.cov {
+                        if COV {
                             crate::cov::edge(code.id, *pc - 1, true);
                         }
                         *pc = to as usize;
                     }
                     Value::Bool(false) => {
-                        if self.cov {
+                        if COV {
                             crate::cov::edge(code.id, *pc - 1, false);
                         }
                     }
@@ -987,12 +1013,12 @@ impl<'o> Vm<'o> {
                 },
                 Op::JmpIfNot { cond, to } => match self.val(code, base, cond) {
                     Value::Bool(true) => {
-                        if self.cov {
+                        if COV {
                             crate::cov::edge(code.id, *pc - 1, true);
                         }
                     }
                     Value::Bool(false) => {
-                        if self.cov {
+                        if COV {
                             crate::cov::edge(code.id, *pc - 1, false);
                         }
                         *pc = to as usize;
@@ -1011,7 +1037,7 @@ impl<'o> Vm<'o> {
                     let t = match (self.val(code, base, a), self.val(code, base, b)) {
                         (Value::Int(a), Value::Int(b)) => {
                             let t = cmp(c, a, b);
-                            if self.cov {
+                            if COV {
                                 crate::cov::cmp_edge(code.id, *pc - 1, t, *a, *b);
                             }
                             set(&mut self.stack[base + dst as usize], Scalar::B(t));
@@ -1022,7 +1048,7 @@ impl<'o> Vm<'o> {
                             self.stack[base + dst as usize] = v;
                             match &self.stack[base + dst as usize] {
                                 Value::Bool(t) => {
-                                    if self.cov {
+                                    if COV {
                                         crate::cov::edge(code.id, *pc - 1, *t);
                                     }
                                     *t
@@ -1123,7 +1149,7 @@ impl<'o> Vm<'o> {
                     if let (Value::Int(a), Value::Int(b)) =
                         (self.val(code, base, a), self.val(code, base, b))
                     {
-                        if self.cov && matches!(op, IntOp::Cmp(_)) {
+                        if COV && matches!(op, IntOp::Cmp(_)) {
                             crate::cov::cmp(*a, *b);
                         }
                         match int_op(op, ty, *a, *b) {
@@ -1198,7 +1224,11 @@ impl<'o> Vm<'o> {
                     self.costs.push(c);
                 }
                 Op::Check { src, info } => {
-                    if !matches!(self.stack[base + src as usize], Value::Bool(true)) {
+                    let held = matches!(self.stack[base + src as usize], Value::Bool(true));
+                    if COV {
+                        crate::cov::clause(code.id, *pc - 1, held);
+                    }
+                    if !held {
                         let c = &code.contracts[info as usize];
                         let mut fields = vec![("clause".to_owned(), Operand::Int(c.clause.into()))];
                         if let Some(h) = c.item {
@@ -1218,7 +1248,11 @@ impl<'o> Vm<'o> {
                     }
                 }
                 Op::Assert { src, info } => {
-                    if !matches!(self.stack[base + src as usize], Value::Bool(true)) {
+                    let held = matches!(self.stack[base + src as usize], Value::Bool(true));
+                    if COV {
+                        crate::cov::clause(code.id, *pc - 1, held);
+                    }
+                    if !held {
                         let a = &code.asserts[info as usize];
                         let mut msg = format!("line {}", a.line);
                         let mut fields = Vec::new();
@@ -1246,7 +1280,7 @@ impl<'o> Vm<'o> {
                     let p = &code.pats[pat as usize];
                     let v = &self.stack[base + src as usize];
                     if matches(p, v) {
-                        if self.cov {
+                        if COV {
                             crate::cov::edge(code.id, *pc - 1, true);
                         }
                         let mut out = Vec::new();
@@ -1255,7 +1289,7 @@ impl<'o> Vm<'o> {
                             self.stack[base + r as usize] = v;
                         }
                     } else {
-                        if self.cov {
+                        if COV {
                             crate::cov::edge(code.id, *pc - 1, false);
                         }
                         *pc = to as usize;
@@ -1570,6 +1604,8 @@ impl<'o> Vm<'o> {
         Ok(outcome)
     }
 
+    // Inlined into each copy of the run loop, as into the one loop before it had two (R303).
+    #[inline(always)]
     fn read(&self, code: &Code, base: usize, p: &PlaceC) -> R<Value> {
         let mut v = &self.stack[base + p.root as usize];
         for (proj, src) in p.projs.iter().zip(&p.src) {
@@ -1618,6 +1654,7 @@ impl<'o> Vm<'o> {
         Ok(dup(v))
     }
 
+    #[inline(always)]
     fn write(&mut self, code: &Code, base: usize, p: &PlaceC, v: Value) -> R<()> {
         for proj in &p.projs {
             if let Proj_::Index(i) = proj
@@ -1645,8 +1682,11 @@ impl<'o> Vm<'o> {
         };
         // A byte of a `bytearray` is no `Value` slot: the last projection stores into it.
         let r = match projs.split_last() {
-            Some((Proj_::Index(i), init)) => walk_mut(&mut root, init, at).and_then(|s| match s {
-                Value::ByteArray(b) => {
+            // A match, not `and_then`: a closure here is not inlined into both copies of the run
+            // loop, and costs a call per indexed store (R303).
+            Some((Proj_::Index(i), init)) => match walk_mut(&mut root, init, at) {
+                Err(e) => Err(e),
+                Ok(Value::ByteArray(b)) => {
                     let (Value::Int(i), Value::Int(x)) = (at(i), &v) else {
                         unreachable!("checked")
                     };
@@ -1659,8 +1699,8 @@ impl<'o> Vm<'o> {
                         None => out_of_range(*i, len),
                     }
                 }
-                s => walk_mut(s, &projs[init.len()..], at).map(|slot| *slot = v.clone()),
-            }),
+                Ok(s) => walk_mut(s, &projs[init.len()..], at).map(|slot| *slot = v.clone()),
+            },
             _ => walk_mut(&mut root, projs, at).map(|slot| *slot = v),
         };
         match guard {

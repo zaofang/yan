@@ -377,6 +377,8 @@ pub(crate) struct Code {
     pub name: String,
     /// The statement each op came from, by pc.
     pub spans: Vec<Span>,
+    /// Where the code is declared: its function's name, or the statement that makes a closure.
+    pub decl: Span,
     pub asserts: Vec<AssertC>,
     pub contracts: Vec<ContractC>,
     /// The branch entry pcs and the join pc of each `par concurrent`.
@@ -389,7 +391,16 @@ pub(crate) struct Code {
 pub(crate) struct ContractC {
     pub item: Option<[u8; 32]>,
     pub clause: u32,
+    pub kind: ClauseKind,
     pub vars: Vec<(Name, Reg)>,
+}
+
+/// Which kind of contract clause a [`ContractC`] checks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClauseKind {
+    Requires,
+    Ensures,
+    Cost,
 }
 
 /// Where an `assert` is, and the operands of the comparison it tests, if any.
@@ -804,6 +815,7 @@ impl<'g, 'm> FnC<'g, 'm> {
     fn item(g: &'g mut Globals<'m>, name: Name, f: &FnDef, item: Option<[u8; 32]>) -> Code {
         let mut c = FnC::new(g, &f.params, f.body.as_ref(), &[]);
         c.code.name = name;
+        c.code.decl = f.name_span;
         c.at = f.name_span;
         c.item = item;
         let mut clause = 0;
@@ -817,7 +829,12 @@ impl<'g, 'm> FnC<'g, 'm> {
                         .into_iter()
                         .filter_map(|n| c.regs.get(&n).map(|r| (n, *r)))
                         .collect();
-                    c.code.contracts.push(ContractC { item, clause, vars });
+                    c.code.contracts.push(ContractC {
+                        item,
+                        clause,
+                        kind: ClauseKind::Requires,
+                        vars,
+                    });
                     c.emit(Op::Check { src: t, info });
                     clause += 1;
                 }
@@ -840,6 +857,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                         c.code.contracts.push(ContractC {
                             item,
                             clause,
+                            kind: ClauseKind::Cost,
                             vars: Vec::new(),
                         });
                         c.emit(Op::CostBegin {
@@ -856,9 +874,9 @@ impl<'g, 'm> FnC<'g, 'm> {
         match &f.body {
             Some(b) => {
                 c.block(b);
-                c.unsupported("function body ended without `ret`");
+                c.fell_off("function body ended without `ret`");
             }
-            None => c.unsupported("call of a function without a body"),
+            None => c.fell_off("call of a function without a body"),
         }
         c.code
     }
@@ -901,6 +919,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             self.code.contracts.push(ContractC {
                 item: self.item,
                 clause,
+                kind: ClauseKind::Ensures,
                 vars,
             });
             self.emit(Op::Check { src: t, info });
@@ -917,10 +936,11 @@ impl<'g, 'm> FnC<'g, 'm> {
             c.tys.entry(n).or_insert(t);
         }
         c.code.name = format!("closure in {}", self.code.name);
+        c.code.decl = self.at;
         c.at = self.at;
         c.code.capture_regs = names.iter().map(|n| c.regs[n]).collect();
         c.block(&k.body);
-        c.unsupported("function body ended without `ret`");
+        c.fell_off("function body ended without `ret`");
         let code = c.code;
         self.g.codes[id] = Some(code);
         id
@@ -1005,6 +1025,13 @@ impl<'g, 'm> FnC<'g, 'm> {
             | Op::Match { to: t, .. } => *t = to,
             _ => unreachable!("patched op has no target"),
         }
+    }
+
+    /// The trap at the end of a body, which no statement wrote: it has no span, so coverage
+    /// does not count it as code (R303).
+    fn fell_off(&mut self, msg: &str) {
+        self.at = Span::default();
+        self.unsupported(msg);
     }
 
     fn unsupported(&mut self, msg: impl Into<String>) {
