@@ -1,13 +1,14 @@
 //! The trait a bound names (10.1, 10.2): a bound on a type parameter of a function, an impl or a
-//! type, and a supertrait, names a trait the module declares or one the compiler derives, E200
-//! otherwise. Each bound is checked here once, at the item that writes it, whatever reads it
+//! type, a supertrait, and the trait an impl header implements, names a trait the module declares
+//! or one the compiler derives (an impl header also one std declares or knows by name),
+//! E200 otherwise. Each name is checked here once, at the item that writes it, whatever reads it
 //! later; a signature is elaborated again for each instance, so the check is not in [`crate::sig`].
 
 use yan_diag::Span;
 use yan_hir as j;
 
 use crate::ty::Ty;
-use crate::{Cx, Globals, R, decorators, derived, trait_args};
+use crate::{Cx, Globals, R, decorators, derived, impls, trait_args};
 
 impl Globals {
     /// `tr` names a trait: one the module declares, before or after the bound (one of another
@@ -16,7 +17,22 @@ impl Globals {
     pub(crate) fn names_trait(&self, tr: &str) -> bool {
         self.trait_params.contains_key(tr) || decorators::DERIVABLE.contains(&tr)
     }
+
+    /// The trait impl `i` implements is one: a trait [`Self::names_trait`] accepts, a trait the
+    /// std sources declare (`Sched`, `Concurrent`), or a std trait known by name alone. An impl
+    /// of none is E200 in [`check`] and has no methods to collect or lower.
+    pub(crate) fn impl_names_trait(&self, i: &j::Impl) -> bool {
+        let tr = i.trait_.join(".");
+        self.names_trait(&tr)
+            || yan_std::registry::is_trait(&tr)
+            || STD_IMPLS.contains(&tr.as_str())
+            || impls::STD_UNSAFE.contains(&tr.as_str())
+    }
 }
+
+/// The std traits an impl implements that no std source declares, besides the `unsafe` ones
+/// (R1288) and the derivable ones: `Index[K]` (RFC 0115 D4), `Drop` (R343) and `Exit` (R430).
+const STD_IMPLS: [&str; 3] = ["Index", "Drop", "Exit"];
 
 /// E200 at `at`: `name` is a trait nothing declares.
 pub(crate) fn unresolved(cx: &mut Cx, at: Span, item: &str, name: &str) {
@@ -45,7 +61,7 @@ pub(crate) fn args(
     args.iter().map(|a| g.ty(a, cx, at)).collect()
 }
 
-/// E200 for each bound of the module that names no trait, once per bound.
+/// E200 for each bound and impl header of the module that names no trait, once per name.
 pub(crate) fn check(g: &Globals, m: &j::Module, cx: &mut Cx) {
     for it in &m.items {
         match &it.kind {
@@ -62,7 +78,11 @@ pub(crate) fn check(g: &Globals, m: &j::Module, cx: &mut Cx) {
             // The impl a `@derive` makes copies the type's bounds and the trait's block.
             j::ItemKind::Impl(_) if derived::site(it, cx).is_some() => {}
             j::ItemKind::Impl(i) => {
-                tparams(g, &i.tparams, it.span, &i.trait_.join("."), cx);
+                let tr = i.trait_.join(".");
+                if !g.impl_names_trait(i) {
+                    unresolved(cx, it.span, &tr, &tr);
+                }
+                tparams(g, &i.tparams, it.span, &tr, cx);
                 for (_, f) in i.fns.iter().chain(&i.subs) {
                     func(g, f, cx);
                 }

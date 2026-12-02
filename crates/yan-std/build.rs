@@ -108,9 +108,15 @@ fn files(dir: &Path, root: &Path, tier: Tier, out: &mut Vec<File>) {
     }
 }
 
-/// The registry rows of one `.yag` source, whose declarations are one signature per line, and
-/// the names of its capability traits.
-fn scan(module: &str, src: &str, rows: &mut Vec<Row>, caps: &mut Vec<String>) {
+/// The registry rows of one `.yag` source, whose declarations are one signature per line, the
+/// names of its capability traits, and the names of all its traits.
+fn scan(
+    module: &str,
+    src: &str,
+    rows: &mut Vec<Row>,
+    caps: &mut Vec<String>,
+    traits: &mut Vec<String>,
+) {
     let (mut intrinsic, mut cap) = (false, false);
     for line in src.lines() {
         if line == "@intrinsic" {
@@ -126,9 +132,11 @@ fn scan(module: &str, src: &str, rows: &mut Vec<Row>, caps: &mut Vec<String>) {
             intrinsic = false;
             cap = false;
         } else if let Some(t) = line.strip_prefix("pub trait ") {
+            let name = t.split([':', '[']).next().unwrap().to_owned();
             if cap {
-                caps.push(t.split([':', '[']).next().unwrap().to_owned());
+                caps.push(name.clone());
             }
+            traits.push(name);
             intrinsic = false;
         } else if let Some(def) = line.strip_prefix("    def ").filter(|_| cap) {
             let name = def.split(['[', '(']).next().unwrap();
@@ -270,11 +278,13 @@ fn main() {
     )
     .unwrap();
 
-    let (mut rows, mut caps) = (Vec::new(), Vec::new());
+    let (mut rows, mut caps, mut traits) = (Vec::new(), Vec::new(), Vec::new());
     for f in &yag {
-        scan(&f.module, &f.src, &mut rows, &mut caps);
+        scan(&f.module, &f.src, &mut rows, &mut caps, &mut traits);
     }
     caps.sort();
+    traits.sort();
+    traits.dedup();
     scalars(&out_dir, &mut rows);
     rows.sort_by(|a, b| a.path.cmp(&b.path));
     let mut out = String::new();
@@ -301,6 +311,12 @@ fn main() {
         out,
         "\n/// The std capability traits, sorted.\npub static CAPABILITIES: [&str; {}] = {caps:?};",
         caps.len()
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "\n/// The traits the std sources declare, sorted.\npub static TRAITS: [&str; {}] = {traits:?};",
+        traits.len()
     )
     .unwrap();
     fs::write(out_dir.join("registry.rs"), out).unwrap();

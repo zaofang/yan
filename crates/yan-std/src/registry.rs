@@ -63,6 +63,11 @@ pub fn is_capability(name: &str) -> bool {
     CAPABILITIES.binary_search(&name).is_ok()
 }
 
+/// Whether `name` is a trait the std sources declare (`Sched`, `Concurrent`, `Io`).
+pub fn is_trait(name: &str) -> bool {
+    TRAITS.binary_search(&name).is_ok()
+}
+
 #[cfg(test)]
 mod selftest {
     use super::*;
@@ -86,5 +91,12 @@ mod selftest {
         );
         assert!(id("add_checked_i64").is_some() && id("not_bool").is_some());
         assert!(id("not_i64").is_some() && id("not_f64").is_none());
+    }
+
+    #[test]
+    fn std_traits_are_listed_capabilities_among_them() {
+        assert!(is_trait("Sched") && is_trait("Concurrent") && is_trait("Io"));
+        assert!(!is_trait("Nope") && !is_trait("Drop"));
+        assert!(CAPABILITIES.iter().all(|c| is_trait(c)));
     }
 }
