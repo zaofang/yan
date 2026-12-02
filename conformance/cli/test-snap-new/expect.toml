@@ -1,0 +1,7 @@
+spec = "18.4"
+rows = ["R302", "R300"]
+note = "a test's first `snap` and `snap_text` calls fail it and write `<file>.new` beside `snapshots/<module>/<test>.<n>.yir` (a canonical Yan Core literal: records by reflection, insertion-ordered dicts, shortest round-trip floats) and `.txt` (raw text)"
+commands = [["test", "--no-cache"]]
+exit = 1
+files = ["snapshots/tests.s/test_order.1.yir.new", "snapshots/tests.s/test_order.2.txt.new"]
+milestone = "M1"
