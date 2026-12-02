@@ -2654,6 +2654,7 @@ dependencies = [
  "toml",
  "yan-check",
  "yan-core",
+ "yan-cst",
  "yan-diag",
  "yan-elab",
  "yan-hir",

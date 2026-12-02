@@ -1106,7 +1106,7 @@ pub fn elaborate_pkg(
     // Docstrings are trivia (16.5): an item's own, by index into `items`, and the module's, which
     // rides on the first item elaboration lowers.
     let mut docs: Vec<(usize, Attach, String)> = Vec::new();
-    let mut module_doc = m.doc.clone();
+    let mut module_doc = m.doc.as_ref().map(|d| d.text.clone());
     if let Some(fs) = g.records.get("TileOrigin") {
         items.push(y::Item {
             attrs: Vec::new(),
@@ -1213,10 +1213,11 @@ pub fn elaborate_pkg(
                 });
             }
             let own = match &it.kind {
-                j::ItemKind::Func(f) => f.body.as_ref().and_then(|b| b.doc.clone()),
-                j::ItemKind::Record(r) => r.doc.clone(),
+                j::ItemKind::Func(f) => f.body.as_ref().and_then(|b| b.doc.as_ref()),
+                j::ItemKind::Record(r) => r.doc.as_ref(),
                 _ => None,
-            };
+            }
+            .map(|d| d.text.clone());
             if let Some(d) = own {
                 docs.push((items.len(), Attach::Dangling, d));
             }
@@ -2317,11 +2318,10 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
         j::ItemKind::Func(f) => {
             if it.vis.is_pub() && f.name != "main" {
                 let body = f.body.as_ref();
-                let summary = body
-                    .and_then(|b| b.doc.as_deref())
-                    .map(|d| j::doc::parse(d).summary)
-                    .filter(|s| !matches!(s.trim(), "" | "..."));
-                if summary.is_none() {
+                let documented = body
+                    .and_then(|b| b.doc.as_ref())
+                    .is_some_and(|d| !d.is_missing());
+                if !documented {
                     cx.warn(
                         "W830",
                         f.name_span,

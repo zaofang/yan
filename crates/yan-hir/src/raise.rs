@@ -116,8 +116,8 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
                 });
             }
             let (module_doc, item_doc) = marks.docs();
-            doc = doc.or(module_doc);
-            set_doc(&mut i, item_doc);
+            doc = doc.or(module_doc.map(crate::doc::Doc::new));
+            set_doc(&mut i, item_doc.map(crate::doc::Doc::new));
             items.push(i);
         }
         if !marks
@@ -670,7 +670,7 @@ fn last(p: &[y::Name]) -> String {
     p.last().cloned().unwrap_or_default()
 }
 
-fn set_doc(i: &mut Item, doc: Option<String>) {
+fn set_doc(i: &mut Item, doc: Option<crate::doc::Doc>) {
     match &mut i.kind {
         ItemKind::Func(f) => {
             if let Some(b) = &mut f.body {

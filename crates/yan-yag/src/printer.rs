@@ -31,7 +31,7 @@ pub(crate) fn print_with(m: &Module, trivia: Comments) -> String {
         p.out.push_str(&format!("@@{}\n", decorator(a)));
     }
     if let Some(d) = &m.doc {
-        p.out.push_str(&docstring(d));
+        p.out.push_str(&docstring(&d.text));
         p.out.push('\n');
     }
     let mut end = None;
@@ -605,7 +605,7 @@ impl Printer {
                     &format!("{pubs}class {}{}:", c.name, tparams(&c.tparams)),
                 );
                 if let Some(d) = &c.doc {
-                    self.line(1, &docstring(d));
+                    self.line(1, &docstring(&d.text));
                 }
                 if c.fields.is_empty() {
                     self.line(1, "pass");
@@ -648,7 +648,7 @@ impl Printer {
                     &format!("{pubs}trait {}{}:", t.name, tparams(&t.tparams)),
                 );
                 if let Some(d) = &t.doc {
-                    self.line(1, &docstring(d));
+                    self.line(1, &docstring(&d.text));
                 }
                 for a in &t.assoc {
                     self.line(1, &format!("type {a}"));
@@ -705,7 +705,7 @@ impl Printer {
         self.line(depth, &format!("{pubs}{sig}"));
         let d = depth + 1;
         if let Some(doc) = &b.doc {
-            self.line(d, &docstring(doc));
+            self.line(d, &docstring(&doc.text));
         }
         let order = |c: &Contract| match c {
             Contract::Pre(_) => 0,

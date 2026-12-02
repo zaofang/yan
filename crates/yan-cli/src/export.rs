@@ -583,7 +583,7 @@ impl Emitter {
         ));
         self.depth += 1;
         if let Some(d) = &body.doc {
-            self.line(&py_str(d));
+            self.line(&py_str(&d.text));
         }
         for c in &body.contracts {
             if let Contract::Pre(e) = c {

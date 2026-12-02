@@ -158,6 +158,18 @@ fn syntax(
     b.finish()
 }
 
+/// The doc record of a docstring whose literal starts at `at`: line 0 of its value follows the
+/// opening quotes, and every later line is the source line as written.
+fn written_doc(value: String, at: Span) -> yan_hir::doc::Doc {
+    let one_line = at.end_line == at.line;
+    let triple = !one_line || (at.end_col - at.col) as usize >= value.len() + 6;
+    let open = if triple { 3 } else { 1 };
+    let origin = (0..value.lines().count().max(1) as u32)
+        .map(|k| (at.line + k, if k == 0 { at.col + open } else { 1 }))
+        .collect();
+    yan_hir::doc::Doc::written(value, origin)
+}
+
 /// `myValue` as `my_value`; `None` when that is not a valid name or changes nothing.
 fn snake_case(n: &str) -> Option<String> {
     let mut out = String::new();
@@ -534,7 +546,7 @@ impl Parser {
         if let Tok::Str { value, .. } = self.tok()
             && matches!(self.tok_at(1), Tok::Newline)
         {
-            m.doc = Some(value.clone());
+            m.doc = Some(written_doc(value.clone(), self.span()));
             self.bump();
             self.bump();
         }
@@ -1259,15 +1271,15 @@ impl Parser {
         })
     }
 
-    fn docstring(&mut self) -> Option<String> {
+    fn docstring(&mut self) -> Option<yan_hir::doc::Doc> {
         if let Tok::Str { value, prefix, .. } = self.tok()
             && prefix.is_empty()
             && matches!(self.tok_at(1), Tok::Newline)
         {
-            let v = value.clone();
+            let d = written_doc(value.clone(), self.span());
             self.bump();
             self.bump();
-            return Some(v);
+            return Some(d);
         }
         None
     }

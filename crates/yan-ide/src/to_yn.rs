@@ -46,7 +46,7 @@ pub fn to_yn(m: &h::Module) -> R<Module> {
             .iter()
             .map(|h| h.trim_start_matches('#').trim().to_owned())
             .collect(),
-        doc: m.doc.clone(),
+        doc: m.doc.as_ref().map(|d| d.text.clone()),
         attrs: m.attrs.iter().map(attr).collect::<R<_>>()?,
         items: m.items.iter().map(|i| c.item(i)).collect::<R<_>>()?,
         cst: Default::default(),
@@ -257,15 +257,18 @@ fn field(f: &h::Field) -> R<Field> {
 }
 
 fn fn_doc(f: &h::FuncDef) -> Option<String> {
-    f.body.as_ref().and_then(|b| b.doc.clone())
+    f.body
+        .as_ref()
+        .and_then(|b| b.doc.as_ref())
+        .map(|d| d.text.clone())
 }
 
 impl Conv {
     fn item(&mut self, i: &h::Item) -> R<Item> {
         let doc = match &i.kind {
             h::ItemKind::Func(f) | h::ItemKind::Lemma(f) | h::ItemKind::Sub(f) => fn_doc(f),
-            h::ItemKind::Record(r) => r.doc.clone(),
-            h::ItemKind::Trait(t) => t.doc.clone(),
+            h::ItemKind::Record(r) => r.doc.as_ref().map(|d| d.text.clone()),
+            h::ItemKind::Trait(t) => t.doc.as_ref().map(|d| d.text.clone()),
             _ => None,
         };
         let kind = match &i.kind {

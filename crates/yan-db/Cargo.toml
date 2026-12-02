@@ -14,6 +14,7 @@ serde_json.workspace = true
 toml.workspace = true
 yan-check.workspace = true
 yan-core.workspace = true
+yan-cst.workspace = true
 yan-diag.workspace = true
 yan-elab.workspace = true
 yan-hir.workspace = true

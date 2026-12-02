@@ -20,15 +20,17 @@ pub struct Module {
 }
 
 impl Module {
-    /// `---` doc comments: line and text, without the marker and the one space after it, so an
-    /// indented section entry or fence line keeps its indent (R846).
-    pub fn docs(&self) -> Vec<(u32, String)> {
-        self.cst
-            .docs()
-            .into_iter()
-            .map(|(line, text)| {
-                let t = &text[3..];
-                (line, t.strip_prefix(' ').unwrap_or(t).trim_end().to_owned())
+    /// `---` doc comments: line, the byte column where the text starts and the text, without the
+    /// marker and the one space after it, so an indented section entry or fence line keeps its
+    /// indent (R846).
+    pub fn docs(&self) -> Vec<(u32, u32, String)> {
+        yan_cst::positioned(&self.cst.syntax())
+            .filter(|(_, _, t)| t.kind() == yan_cst::Kind::DocComment)
+            .map(|(line, col, t)| {
+                let t = &t.text()[3..];
+                let text = t.strip_prefix(' ').unwrap_or(t);
+                let col = col + 3 + (t.len() - text.len()) as u32;
+                (line, col, text.trim_end().to_owned())
             })
             .collect()
     }

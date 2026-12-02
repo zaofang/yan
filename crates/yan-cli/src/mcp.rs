@@ -1,5 +1,5 @@
 //! `yan mcp` (21.4): the agent server over stdio, newline-delimited JSON-RPC 2.0.
-//! It serves `check`, `check_patch`, `apply_patch`, `autofix`, `sig`, `spec_check` and
+//! It serves `check`, `check_patch`, `apply_patch`, `autofix`, `doc_stub`, `sig`, `spec_check` and
 //! `run_tests`, answered from one query database that lives as long as the server. Code runs
 //! only in a trusted root, under per-call and per-session budgets (R676).
 
@@ -262,6 +262,11 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
             let name = str_arg(args, "name")?;
             let (module, item) = split(root, name);
             autofix(root, &module, item.as_deref())
+        }
+        "doc_stub" => {
+            let name = str_arg(args, "name")?;
+            let (module, item) = split(root, name);
+            doc_stub(root, &module, item.as_deref())
         }
         "sig" => {
             let module = str_arg(args, "module")?;
@@ -616,6 +621,60 @@ fn autofix(root: &Path, module: &str, item: Option<&str>) -> Result<Value, Strin
     }))
 }
 
+/// The patch inserting the doc skeletons of R1319 into each undocumented item of `module`, or into
+/// `item` alone. A skeleton that is a `#:` run above the item is not part of an item's patch text;
+/// it is returned under `stubs` as lines to insert, and the text says so.
+fn doc_stub(root: &Path, module: &str, item: Option<&str>) -> Result<Value, String> {
+    let path = patch::module_path(root, module)?;
+    let file = path.display().to_string();
+    let src = read(&path)?;
+    let m = patch::parse(&file, &src)?;
+    let mut db = Database::new(false, false);
+    let f = db.file(&path, &src);
+    let stubs = yan_ide::doc_stubs(&db, f, item)?;
+    let mut lines: Vec<String> = src.lines().map(|l| format!("{l}\n")).collect();
+    for s in stubs.iter().rev() {
+        lines.insert(s.line as usize - 1, s.text.clone());
+    }
+    let after = patch::parse(&file, &lines.concat())?;
+    let mut base = serde_json::Map::new();
+    let mut replace = Vec::new();
+    let mut runs = Vec::new();
+    for s in &stubs {
+        let (Some(old), Some(new)) = (
+            patch::find(&m.items, &s.item),
+            patch::find(&after.items, &s.item),
+        ) else {
+            return Err(format!("`{}` was lost inserting its doc skeleton", s.item));
+        };
+        let text = patch::item_text(new);
+        if text == patch::item_text(old) {
+            runs.push(s);
+        } else {
+            base.insert(s.item.clone(), Value::String(patch::hash(old)));
+            replace.push(Value::String(text.trim_end().to_owned()));
+        }
+    }
+    let p = json!({"module": module, "base": base, "replace": replace});
+    let mut text = if stubs.is_empty() {
+        "nothing to document".to_owned()
+    } else if replace.is_empty() {
+        String::new()
+    } else {
+        p.to_string()
+    };
+    for s in &runs {
+        text.push_str(&format!(
+            "\ninsert before line {} for `{}`:\n{}",
+            s.line, s.item, s.text
+        ));
+    }
+    Ok(json!({
+        "content": [{"type": "text", "text": text.trim()}],
+        "structuredContent": {"patch": p, "stubs": runs},
+    }))
+}
+
 /// `pricing.value` is item `value` of module `pricing` when `pricing.yag` exists and
 /// `pricing/value.yag` does not.
 fn split(root: &Path, name: &str) -> (String, Option<String>) {
@@ -723,6 +782,19 @@ fn tools() -> Value {
                 "required": ["name"],
             },
             "outputSchema": {"type": "object", "properties": {"patch": {"type": "object"}}},
+        },
+        {
+            "name": "doc_stub",
+            "description": "The patch inserting a doc skeleton (summary `...`, an entry per parameter, field or variant, `Returns:` and `Fails:`) into each undocumented item of a module, or into `module.item` alone, for an agent to fill. A `#:` skeleton above a type or constant comes back under `stubs` as lines to insert.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"name": {"type": "string"}},
+                "required": ["name"],
+            },
+            "outputSchema": {
+                "type": "object",
+                "properties": {"patch": {"type": "object"}, "stubs": {"type": "array"}},
+            },
         },
         {
             "name": "pack_context",
@@ -875,7 +947,7 @@ mod tests {
         assert!(respond(&d, &note).is_none());
         let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
         let r = respond(&d, &list).unwrap();
-        assert_eq!(r["result"]["tools"].as_array().unwrap().len(), 12);
+        assert_eq!(r["result"]["tools"].as_array().unwrap().len(), 13);
     }
 
     #[test]
@@ -952,6 +1024,31 @@ mod tests {
         assert_eq!(c["expected"], "Point");
         assert!(c["definitions"].as_array().unwrap().is_empty());
         assert!(c["bindings"].as_array().unwrap().len() < 3);
+    }
+
+    #[test]
+    fn doc_stub_patches_docstrings_and_returns_runs() {
+        let dir = package(
+            "docstub",
+            "LIMIT: int = 3\n\ndef scale(x: float, by: float) -> float:\n    return x * by\n",
+        );
+        let s = Server::new(&dir, true);
+        let r = tool(&s, "doc_stub", json!({"name": "m"}));
+        let c = &r["structuredContent"];
+        assert_eq!(c["stubs"][0]["item"], "LIMIT", "{r}");
+        assert_eq!(c["stubs"][0]["text"], "#: ...\n");
+        let patch = c["patch"].clone();
+        assert_eq!(patch["replace"].as_array().unwrap().len(), 1, "{r}");
+        let r = tool(&s, "apply_patch", json!({"patch": patch}));
+        assert_eq!(r["structuredContent"]["written"], true, "{r}");
+        let after = std::fs::read_to_string(dir.join("m.yag")).unwrap();
+        assert!(
+            after.contains("Args:\n        x: ...\n        by: ..."),
+            "{after}"
+        );
+        let r = tool(&s, "doc_stub", json!({"name": "m.scale"}));
+        assert_eq!(r["content"][0]["text"], "nothing to document", "{r}");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

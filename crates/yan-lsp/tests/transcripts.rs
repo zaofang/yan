@@ -54,3 +54,8 @@ fn yn_session() {
 fn yag_codeaction() {
     replay("yag_codeaction");
 }
+
+#[test]
+fn yag_docstub() {
+    replay("yag_docstub");
+}
