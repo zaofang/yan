@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R304"]
+note = "`@explore` takes a bare form, `explore(bound)` or `pct(depth, runs)` with positive integer literals on a `test_` function; any other handler fails loud as not supported yet (E017) rather than running unexplored"
+commands = [["test", "--explore"]]
+exit = 1
+milestone = "M1"

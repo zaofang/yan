@@ -28640,6 +28640,171 @@
    }
   },
   {
+   "path": "cli/test-explore-attr-refused",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R304"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R304"
+    ],
+    "note": "`@explore` takes a bare form, `explore(bound)` or `pct(depth, runs)` with positive integer literals on a `test_` function; any other handler fails loud as not supported yet (E017) rather than running unexplored",
+    "commands": [
+     [
+      "test",
+      "--explore"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-explore-deadlock",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R304",
+    "R300",
+    "R396"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R304",
+     "R300",
+     "R396"
+    ],
+    "note": "two tasks lock two mutexes in opposite orders: the plain run passes; under `--explore` a `lock()` that finds the mutex held by another task waits, a probe of the estimate reaches the state where every task waits, which is a `deadlock` panic, and the report says no handler ran; the schedule is shrunk to one preemption and written to .yan/found/",
+    "commands": [
+     [
+      "test",
+      "--no-cache"
+     ],
+     [
+      "test",
+      "--explore"
+     ]
+    ],
+    "exit": 1,
+    "files": [
+     ".yan/found/38f1d20179b012a35313aec46f5200c19f7c9503a29b7dcc965ff81bfe0ba277-dc29475d83cd7df0.toml"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-explore-every-schedule",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R304"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R304"
+    ],
+    "note": "a bare `@explore` estimates first (32 probes, Knuth's estimator), the estimate 84 fits the default budget of 100,000, so `explore` runs and visits every schedule (90); a pinned `explore(50)` skips the estimate; the report names the handler that ran; a test without `@explore` runs once as before",
+    "commands": [
+     [
+      "test",
+      "--explore"
+     ]
+    ],
+    "exit": 0,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-explore-lost-update",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R304",
+    "R300"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R304",
+     "R300"
+    ],
+    "note": "a load-then-store increment from two `par concurrent` tasks passes the plain run, which switches only where a task blocks; `--explore` under the pinned `explore(1000)` preempts at each atomic operation, finds the lost update on its second execution, shrinks the schedule to one preemption and writes it to .yan/found/ as a proposed test",
+    "commands": [
+     [
+      "test",
+      "--no-cache"
+     ],
+     [
+      "test",
+      "--explore"
+     ]
+    ],
+    "exit": 1,
+    "files": [
+     ".yan/found/00d3254c1856470ad3116d58c463b689a1f1fb74bada749008463e850e6715f0-dc29475d83cd7df0.toml"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-explore-pct-pinned",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R304",
+    "R300"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R304",
+     "R300"
+    ],
+    "note": "`@explore(pct(2, 200))` pins the sched handler `pct(depth, runs)`: no estimate, the step count from the default schedule, then seeded PCT runs until one fails (its third); the shrunk schedule goes to .yan/found/ with the handler that found it",
+    "commands": [
+     [
+      "test",
+      "--explore"
+     ]
+    ],
+    "exit": 1,
+    "files": [
+     ".yan/found/bb88b836454ee54911cbce5d931b68464c4e8bf5fe152b14ab255e5712751c1d-dc29475d83cd7df0.toml"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/test-fuzz-rare",
    "kind": "cli",
    "milestone": "M1",
@@ -28904,6 +29069,34 @@
       "test",
       "--format",
       "json"
+     ]
+    ],
+    "exit": 0,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-mutex-guard-unlocks",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "6.3"
+   ],
+   "rows": [
+    "R1022"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "6.3",
+    "rows": [
+     "R1022"
+    ],
+    "note": "`yan test` elaborates drops as `yan run` does, so a `MutexGuard` unlocks at the end of the function that bound it and a second `lock()` of the same mutex succeeds instead of panicking with `deadlock`",
+    "commands": [
+     [
+      "test",
+      "--no-cache"
      ]
     ],
     "exit": 0,

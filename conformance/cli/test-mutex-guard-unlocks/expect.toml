@@ -1,0 +1,6 @@
+spec = "6.3"
+rows = ["R1022"]
+note = "`yan test` elaborates drops as `yan run` does, so a `MutexGuard` unlocks at the end of the function that bound it and a second `lock()` of the same mutex succeeds instead of panicking with `deadlock`"
+commands = [["test", "--no-cache"]]
+exit = 0
+milestone = "M1"

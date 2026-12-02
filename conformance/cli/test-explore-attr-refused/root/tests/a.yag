@@ -1,0 +1,3 @@
+@explore(dpor(3))
+def test_bad() uses nondet:
+    assert 1 + 1 == 2

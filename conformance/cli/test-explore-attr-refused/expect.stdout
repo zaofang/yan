@@ -1,0 +1,2 @@
+E017 ./tests/a.yag:2:1 test_bad: `def` `@explore` other than bare, `explore(bound)` or `pct(depth, runs)` with positive integers, on a `test_` function: not supported by this toolchain yet
+0 of 0 tests passed
