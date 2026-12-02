@@ -800,12 +800,13 @@ impl Machine<'_> {
                 Val::I(i128::from(self.new_str(&out)))
             }
             RtFn::ReadLine => match yan_rt::abi::read_line() {
-                Some(l) => Val::I(i128::from(self.new_str(&l))),
-                None => Val::I(0),
+                Ok(Some(l)) => Val::I(i128::from(self.new_str(&l))),
+                Ok(None) => Val::I(0),
+                Err(e) => return unsupported(yan_rt::abi::stdin_reason(&e)),
             },
             RtFn::ReadAll => match yan_rt::abi::read_all() {
                 Ok(s) => Val::I(i128::from(self.new_str(&s))),
-                Err(e) => return unsupported(format!("stdin: {e}")),
+                Err(e) => return unsupported(yan_rt::abi::stdin_reason(&e)),
             },
             RtFn::ParseFloat => match yan_rt::text::parse_float(&self.str_of(a[0].addr())?) {
                 Some(v) => {
