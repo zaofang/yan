@@ -106,6 +106,7 @@ pub(crate) fn clobbers(op: &Op, out: &mut Vec<Reg>) {
         | Op::Dyn { .. }
         | Op::Widen { .. }
         | Op::Read { .. }
+        | Op::RandTake { .. }
         | Op::RandBranch { .. }
         | Op::JmpIf { .. }
         | Op::JmpIfNot { .. }
