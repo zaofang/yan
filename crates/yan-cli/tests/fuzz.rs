@@ -4,13 +4,13 @@
 
 mod common;
 
-use std::path::PathBuf;
+use common::TempDir;
+use std::path::Path;
 use std::process::Command;
 
-fn package(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("yan-fuzz-cli-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+/// The package, in a directory removed when the test ends (#2613).
+fn package(name: &str) -> TempDir {
+    let dir = TempDir::new(&format!("yan-fuzz-cli-{name}"));
     std::fs::write(
         dir.join("m.yag"),
         "def test_rare(a: int, b: int):\n    if a >= 1000 and a < 1010:\n        \
@@ -20,7 +20,7 @@ fn package(name: &str) -> PathBuf {
     dir
 }
 
-fn yan(dir: &PathBuf, args: &[&str]) -> (Option<i32>, String, String) {
+fn yan(dir: &Path, args: &[&str]) -> (Option<i32>, String, String) {
     let out = Command::new(common::yan())
         .args(args)
         .current_dir(dir)
@@ -74,4 +74,13 @@ fn fuzz_with_ub_is_refused_and_for_needs_fuzz() {
     let (code, _, err) = yan(&dir, &["test", "--for", "5s"]);
     assert_eq!(code, Some(2), "{err}");
     assert!(err.contains("--fuzz"), "{err}");
+}
+
+#[test]
+fn the_package_directory_is_removed_when_the_test_ends() {
+    let dir = package("drop");
+    let path = dir.to_path_buf();
+    assert!(path.join("m.yag").is_file());
+    drop(dir);
+    assert!(!path.exists(), "{} is left behind", path.display());
 }
