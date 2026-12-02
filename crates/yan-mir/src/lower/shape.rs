@@ -646,7 +646,7 @@ pub(super) fn result(ok: Shape, err: Shape) -> Shape {
     prelude_sum("Result", &[ok, err])
 }
 
-fn prelude_decl(name: &str) -> Option<&'static y::Sum> {
+pub(super) fn prelude_decl(name: &str) -> Option<&'static y::Sum> {
     yan_core::prelude::items()
         .iter()
         .find_map(|it| match &it.kind {

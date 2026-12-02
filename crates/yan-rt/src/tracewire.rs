@@ -36,6 +36,22 @@ pub const INSTANT: usize = 15;
 pub const MONO: usize = 16;
 pub const OPAQUE: usize = 17;
 
+/// The `Dyn` of a record or of a variant of a sum: `Data` named `name`, with its fields in order.
+pub fn data(name: &str, fields: Vec<(&str, Val)>) -> Val {
+    Val::Variant(
+        DATA,
+        vec![
+            Val::Str(name.into()),
+            Val::List(
+                fields
+                    .into_iter()
+                    .map(|(n, v)| Val::Tuple(vec![Val::Str(n.into()), v]))
+                    .collect(),
+            ),
+        ],
+    )
+}
+
 fn field(n: &str, t: Schema) -> (String, Schema) {
     (n.into(), t)
 }

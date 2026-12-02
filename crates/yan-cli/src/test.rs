@@ -1085,6 +1085,7 @@ fn run_all(
             Err(msg) => return Err(msg.clone()),
         };
         let hashes = yan_core::hash::hash_module(&m);
+        let edition = crate::tracebuild::edition_of(&db, f);
         let holes = hole_items(&m, &holes);
         // Tests run the module `yan run` and `yan debug` run: its instances made and its drops
         // elaborated, so a `MutexGuard` unlocks and a `Sender` closes where it goes out of scope.
@@ -1125,6 +1126,9 @@ fn run_all(
                 continue;
             }
             let hash = found[&id].0.clone();
+            // A trace the test records names its package's edition and the test as its root.
+            let build = crate::tracebuild::build(edition.clone(), &hashes, &[&fname]);
+            yan_rt::tracewire::set_build(build.clone());
             let reached = reach(&m, &hashes, i);
             let hole = reached.iter().find_map(|&j| holes.get(&j));
             if let (Some((item, at)), None) = (hole, &shared) {
@@ -1208,6 +1212,7 @@ fn run_all(
                     Some(_) => targets.push(crate::fuzz::Target {
                         id,
                         hash,
+                        build,
                         fname,
                         m: m.clone(),
                         shown: shown.clone(),

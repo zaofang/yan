@@ -1,7 +1,8 @@
 //! The `Wire` round trip of a call through `Remote` (R402) over native slots: the value is read
 //! from its slots, encoded and decoded by [`crate::wire`] under the default limits, and the
 //! decoded value is laid out again, as `yan-interp/src/cluster.rs` does over `Value`s. The slot
-//! layout is `yan-mir`'s, as in [`crate::jsonslots`].
+//! layout is `yan-mir`'s, as in [`crate::jsonslots`]. The trace codec ([`crate::dynslots`])
+//! reads and lays out a recorded value through the same walk.
 
 use crate::jsonslots::Slot;
 use crate::wire::{Def, Limits, Schema, Schemas, Val, WireError, decode, encode};
@@ -11,7 +12,7 @@ fn fields<'a>(sc: &'a Schemas, n: &str) -> &'a Def {
 }
 
 /// The slots of a value of type `t`.
-fn width(sc: &Schemas, t: &Schema) -> usize {
+pub(crate) fn width(sc: &Schemas, t: &Schema) -> usize {
     let fs = |fs: &[(String, Schema)]| fs.iter().map(|(_, t)| width(sc, t)).sum::<usize>();
     match t {
         Schema::Option(e) => 1 + width(sc, e),
@@ -35,6 +36,8 @@ fn key_schema(sc: &Schemas, t: &Schema, out: &mut String) {
         Schema::Int => out.push_str("i64"),
         Schema::Float => out.push('f'),
         Schema::Str => out.push('s'),
+        // A `char` is its code point, as `yan-mir` keys it.
+        Schema::Char => out.push_str("u32"),
         Schema::Tuple(ts) => {
             out.push('(');
             ts.iter().for_each(|t| key_schema(sc, t, out));
@@ -104,7 +107,7 @@ impl Heap for Raw {
 }
 
 /// The codec's value of type `t` held in `w`, exactly its slots.
-fn read<H: Heap>(h: &H, sc: &Schemas, t: &Schema, w: &[u64]) -> Result<Val, H::Err> {
+pub(crate) fn read<H: Heap>(h: &H, sc: &Schemas, t: &Schema, w: &[u64]) -> Result<Val, H::Err> {
     let parts = |ts: &mut dyn Iterator<Item = &Schema>, w: &[u64]| {
         let mut at = 0;
         ts.map(|t| {
@@ -120,6 +123,9 @@ fn read<H: Heap>(h: &H, sc: &Schemas, t: &Schema, w: &[u64]) -> Result<Val, H::E
         Schema::Bool => Val::Bool(w[0] & 0xff != 0),
         Schema::Int => Val::Int(w[0] as i64),
         Schema::Float => Val::Float(f64::from_bits(w[0])),
+        Schema::Char => {
+            Val::Char(char::from_u32(w[0] as u32).expect("a `char` slot holds a code point"))
+        }
         Schema::Str => Val::Str(h.text(w[0])?),
         Schema::List(e) => {
             let data = h.list(w[0])?;
@@ -169,18 +175,19 @@ fn read<H: Heap>(h: &H, sc: &Schemas, t: &Schema, w: &[u64]) -> Result<Val, H::E
                 Val::Variant(k, parts(&mut vs[k].1.iter().map(|f| &f.1), &w[at..])?)
             }
         },
-        Schema::Char | Schema::Bytes => unreachable!("no native slots for {t:?}"),
+        Schema::Bytes => unreachable!("no native slots for {t:?}"),
     })
 }
 
 /// The slots of `v`, a value of type `t`.
-fn write(sc: &Schemas, t: &Schema, v: Val, out: &mut Vec<Slot>) {
+pub(crate) fn write(sc: &Schemas, t: &Schema, v: Val, out: &mut Vec<Slot>) {
     let zeros = |n: usize, out: &mut Vec<Slot>| out.extend((0..n).map(|_| Slot::Word(0)));
     match (t, v) {
         (_, Val::Unit) => out.push(Slot::Word(0)),
         (_, Val::Bool(b)) => out.push(Slot::Word(u64::from(b))),
         (_, Val::Int(i)) => out.push(Slot::Word(i as u64)),
         (_, Val::Float(f)) => out.push(Slot::Word(f.to_bits())),
+        (_, Val::Char(c)) => out.push(Slot::Word(u64::from(c))),
         (_, Val::Str(s)) => out.push(Slot::Str(s)),
         (Schema::List(e), Val::List(xs)) => {
             let mut slots = Vec::new();
@@ -298,6 +305,13 @@ pub fn roundtrip_in<H: Heap>(
 /// The schemas the elaborator emitted as JSON.
 pub fn schemas(json: &str) -> Schemas {
     serde_json::from_str(json).expect("the elaborator's schema")
+}
+
+/// `sc` as the JSON [`schemas`] reads, with its definitions in name order, so a compiler that
+/// emits it emits the same text on every run.
+pub fn schemas_json(sc: &Schemas) -> String {
+    let defs: std::collections::BTreeMap<&String, &Def> = sc.defs.iter().collect();
+    serde_json::json!({ "root": sc.root, "defs": defs }).to_string()
 }
 
 /// The slot count of the schema's root type.

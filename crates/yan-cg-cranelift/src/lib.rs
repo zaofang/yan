@@ -702,6 +702,7 @@ const RT: &[RtFn] = &[
     RtFn::HookEndF,
     RtFn::HookOut,
     RtFn::HookOutF,
+    RtFn::HookOutDyn,
     RtFn::HookRefuse,
     RtFn::HookFill,
     RtFn::SecretExpose,
@@ -1184,10 +1185,16 @@ fn rt_fn(
             &[],
             Some(F64),
         ),
+        RtFn::HookOutDyn => (
+            "yan_rt_hook_out_dyn",
+            yan_rt::replay::yan_rt_hook_out_dyn as *const u8,
+            &[I64, I64],
+            None,
+        ),
         RtFn::HookRefuse => (
             "yan_rt_hook_refuse",
             yan_rt::replay::yan_rt_hook_refuse as *const u8,
-            &[I64, I64, I64],
+            &[I64, I64, I64, I64],
             None,
         ),
         RtFn::HookFill => (

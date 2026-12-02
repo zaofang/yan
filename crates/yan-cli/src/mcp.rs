@@ -446,6 +446,7 @@ fn query(root: &Path, body: &str, args: &Value, budget: &mut Budget) -> Result<V
         Ok(Loaded::Stopped(d)) => return Ok(diagnostics(d.clone(), max_tokens(args))),
         Err(msg) => return Err(msg.clone()),
     };
+    crate::tracebuild::set(crate::tracebuild::edition_of(&db, f), &m, &["query"]);
     let mut limits = budget.limits(Limits::default());
     if let Some(n) = args["steps"].as_u64() {
         limits.steps = limits.steps.min(n);
@@ -512,10 +513,19 @@ fn spec_check(
         Ok(Loaded::Stopped(d)) => return Ok(examples::remap(d.clone(), &exs)),
         Err(msg) => return Err(msg.clone()),
     };
+    let edition = crate::tracebuild::edition_of(&db, f);
+    // Hashed only when an example runs: untrusted code runs none.
+    let hashes = if trusted {
+        yan_core::hash::hash_module(&m)
+    } else {
+        Vec::new()
+    };
     for x in exs
         .iter()
         .filter(|x| trusted && matches!(x.kind, Kind::Pre))
     {
+        let build = crate::tracebuild::build(edition.clone(), &hashes, &[&x.name]);
+        yan_rt::tracewire::set_build(build);
         let mut out = Vec::new();
         let (start, mut steps) = (Instant::now(), 0);
         let r = yan_interp::test_metered(
