@@ -82,6 +82,8 @@ pub struct Report {
     pub tests: Vec<Record>,
     /// Under `--fuzz`, each fuzzed test's executions, corpus and edges (R303).
     pub fuzz: Vec<crate::fuzz::Fuzzed>,
+    /// Under `--coverage`, the package totals; the reports are written (R303).
+    pub coverage: Option<crate::coverage::Summary>,
 }
 
 impl Report {
@@ -118,6 +120,7 @@ impl Report {
             })
         }));
         out.extend(self.fuzz.iter().map(crate::fuzz::Fuzzed::json));
+        out.extend(self.coverage.iter().map(crate::coverage::Summary::json));
         serde_json::Value::Array(out)
     }
 
@@ -149,6 +152,7 @@ impl Report {
             ));
         }
         out.extend(self.fuzz.iter().map(crate::fuzz::Fuzzed::line));
+        out.extend(self.coverage.iter().map(crate::coverage::Summary::line));
         let passed = self.tests.iter().filter(|t| t.verdict == Verdict::Pass);
         out.push(format!(
             "{} of {} tests passed",
@@ -636,7 +640,23 @@ pub fn run_sim(
     sim: Option<Sim>,
     cases: Option<u32>,
 ) -> Result<Report, String> {
-    run_all(root, filter, gate, cache, budget, sim, cases, false, None)
+    run_all(
+        root, filter, gate, cache, budget, sim, cases, false, None, false,
+    )
+}
+
+/// `yan test --coverage` (R303): run every selected test, none from the cache, under the
+/// interpreter's exact coverage sink, and write the LCOV and JSON reports.
+pub fn run_coverage(
+    root: &Path,
+    filter: Option<&str>,
+    gate: bool,
+    sim: Option<Sim>,
+    cases: Option<u32>,
+) -> Result<Report, String> {
+    run_all(
+        root, filter, gate, None, None, sim, cases, false, None, true,
+    )
 }
 
 /// `yan test --fuzz` (R303): fuzz the property tests `opts` selects, on the interpreter.
@@ -651,6 +671,7 @@ pub fn run_fuzz(root: &Path, opts: &crate::fuzz::Opts) -> Result<Report, String>
         None,
         false,
         Some(opts),
+        false,
     )
 }
 
@@ -658,7 +679,18 @@ pub fn run_fuzz(root: &Path, opts: &crate::fuzz::Opts) -> Result<Report, String>
 /// with the output that run printed; nothing is run (R314, R315).
 pub fn checked(root: &Path) -> Result<BTreeMap<String, String>, String> {
     let file = cache_file(root);
-    let r = run_all(root, None, false, Some(&file), None, None, None, true, None)?;
+    let r = run_all(
+        root,
+        None,
+        false,
+        Some(&file),
+        None,
+        None,
+        None,
+        true,
+        None,
+        false,
+    )?;
     Ok(r.tests
         .into_iter()
         .filter(|t| t.verdict == Verdict::Pass)
@@ -667,7 +699,8 @@ pub fn checked(root: &Path) -> Result<BTreeMap<String, String>, String> {
 }
 
 /// `run_sim`, or with `replay` only the tests the cache holds a verdict for, without running
-/// any, or with `fuzz` the property tests `filter` selects, fuzzed (R303).
+/// any, or with `fuzz` the property tests `filter` selects, fuzzed (R303). With `coverage`
+/// every test runs under the exact coverage sink and the reports are written (R303).
 #[allow(clippy::too_many_arguments)]
 fn run_all(
     root: &Path,
@@ -679,6 +712,7 @@ fn run_all(
     cases: Option<u32>,
     replay: bool,
     fuzz: Option<&crate::fuzz::Opts>,
+    coverage: bool,
 ) -> Result<Report, String> {
     let mut targets = Vec::new();
     let mut not_prop = Vec::new();
@@ -707,7 +741,7 @@ fn run_all(
             ceiling.as_deref(),
         );
         exs.extend(fenced);
-        units.push((name, file, shown, text, exs, elsewhere, false));
+        units.push((name, file, shown, text, exs, elsewhere, false, src));
     }
     let yag = !root.join("package.yn").is_file();
     for page in crate::doc_site::guides(&root.join("docs"))? {
@@ -723,9 +757,26 @@ fn run_all(
             .join("examples/.docs")
             .join(format!("{}.{ext}", page.stem));
         let shown = format!("docs/{}.md", page.stem);
-        units.push(("docs".into(), file, shown, text, exs, elsewhere, true));
+        units.push((
+            "docs".into(),
+            file,
+            shown,
+            text,
+            exs,
+            elsewhere,
+            true,
+            String::new(),
+        ));
     }
-    for (name, file, shown, text, exs, elsewhere, page) in units {
+    let mut collector = coverage.then(|| {
+        crate::coverage::Collector::new(
+            units
+                .iter()
+                .filter(|u| !u.6)
+                .map(|u| (u.0.as_str(), u.2.as_str(), u.7.as_str(), u.1.as_path())),
+        )
+    });
+    for (name, file, shown, text, exs, elsewhere, page, written) in units {
         if page && exs.is_empty() && elsewhere.is_empty() {
             continue;
         }
@@ -786,6 +837,11 @@ fn run_all(
             Err(msg) => return Err(msg.clone()),
         };
         let hashes = yan_core::hash::hash_module(&m);
+        // A guide page's fences are not package code.
+        let covered = collector.is_some() && !page;
+        if covered {
+            yan_interp::cov::collect_begin();
+        }
         let (shared, source) = match fuzz {
             Some(_) => (
                 Some(std::rc::Rc::new(m.clone())),
@@ -937,7 +993,24 @@ fn run_all(
                 sim: sim_fail,
             });
         }
+        if let (true, Some(c)) = (covered, collector.as_mut()) {
+            let mut got = yan_interp::cov::collect_end();
+            got.merge(yan_interp::cov::baseline(&m));
+            let files = yan_db::module_files(&db, f);
+            let unit = crate::coverage::Unit {
+                module: &name,
+                src: &written,
+                exs: &exs,
+                front: yan_db::front(&db, f).as_ref().ok(),
+                files: &files,
+            };
+            c.add(&unit, got);
+        }
     }
+    let coverage = match &collector {
+        Some(c) => Some(c.write(root)?),
+        None => None,
+    };
     let mut fuzzed = Vec::new();
     if let Some(opts) = fuzz {
         let name = opts.name.as_deref().unwrap_or("all");
@@ -1001,6 +1074,7 @@ fn run_all(
         diags: finish(diags, DEFAULT_MAX_ERRORS),
         tests,
         fuzz: fuzzed,
+        coverage,
     })
 }
 

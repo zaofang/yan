@@ -765,26 +765,31 @@ pub fn test_metered(
     out: &mut (dyn Write + Send),
     spent: &mut u64,
 ) -> R<bool> {
-    std::thread::scope(|s| {
+    let exact = cov::collecting();
+    let (r, c) = std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
             .spawn_scoped(s, || {
-                entry(
-                    m,
-                    f,
-                    out,
-                    Some(limits),
-                    Vec::new(),
-                    spent,
-                    Mode::Run,
-                    &mut None,
-                )
-                .map(|r| r.is_ok())
+                cov::exact(exact, || {
+                    entry(
+                        m,
+                        f,
+                        out,
+                        Some(limits),
+                        Vec::new(),
+                        spent,
+                        Mode::Run,
+                        &mut None,
+                    )
+                    .map(|r| r.is_ok())
+                })
             })
             .expect("spawn the test thread")
             .join()
-            .unwrap_or_else(|_| unsupported("the interpreter crashed"))
-    })
+            .unwrap_or_else(|_| (unsupported("the interpreter crashed"), None))
+    });
+    cov::absorb(c);
+    r
 }
 
 /// [`test_metered`] under `yan test --sim` (RFC 0070): every `sim(seed)` uses `seed` when given,
@@ -797,28 +802,33 @@ pub fn test_sim(
     spent: &mut u64,
     seed: Option<i128>,
 ) -> (R<bool>, Vec<(String, u64)>) {
-    std::thread::scope(|s| {
+    let exact = cov::collecting();
+    let ((r, fired), c) = std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
             .spawn_scoped(s, || {
-                fault::begin(seed);
-                let r = entry(
-                    m,
-                    f,
-                    out,
-                    Some(limits),
-                    Vec::new(),
-                    spent,
-                    Mode::Run,
-                    &mut None,
-                )
-                .map(|r| r.is_ok());
-                (r, fault::take_fired())
+                cov::exact(exact, || {
+                    fault::begin(seed);
+                    let r = entry(
+                        m,
+                        f,
+                        out,
+                        Some(limits),
+                        Vec::new(),
+                        spent,
+                        Mode::Run,
+                        &mut None,
+                    )
+                    .map(|r| r.is_ok());
+                    (r, fault::take_fired())
+                })
             })
             .expect("spawn the test thread")
             .join()
-            .unwrap_or_else(|_| (unsupported("the interpreter crashed"), Vec::new()))
-    })
+            .unwrap_or_else(|_| ((unsupported("the interpreter crashed"), Vec::new()), None))
+    });
+    cov::absorb(c);
+    (r, fired)
 }
 
 /// Run the nullary `fn f` of `m`, which may use the `toolchain` capability, under `limits`
