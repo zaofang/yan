@@ -275,7 +275,7 @@ impl<'a, 'm> Fn<'a, 'm> {
 
         self.cur = other;
         let status = self.rt(RtFn::ReplayDiv, I64, vec![Operand::Int(4)]);
-        self.replay_check(status);
+        self.replay_check(status)?;
         self.hook_replayed(res, dst.as_ref(), subject.clone(), &h, shaped.as_ref())?;
         self.goto(join);
 

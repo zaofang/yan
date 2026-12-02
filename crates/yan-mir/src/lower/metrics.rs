@@ -25,7 +25,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let h = handler(self);
                 let (name, delta) = (self.scalar1(name)?, self.scalar1(delta)?);
                 let status = self.rt(RtFn::MetricsCounter, I64, vec![h, name, delta]);
-                self.replay_check(status);
+                self.replay_check(status)?;
             }
             (id::STD_METRICS_GAUGE | id::STD_METRICS_HISTOGRAM, [(_, name), (_, value)]) => {
                 let h = handler(self);
@@ -36,7 +36,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     I64,
                     vec![h, Operand::Int(kind), name, value],
                 );
-                self.replay_check(status);
+                self.replay_check(status)?;
             }
             (
                 id::STD_TEST_METRICS_STDERR

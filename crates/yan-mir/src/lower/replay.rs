@@ -60,8 +60,25 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(true)
     }
 
+    /// Whether a function returning `ret` declares `ReplayDiverged` (R1201, RFC 0113 D2).
     pub(super) fn replay_failure(ret: &Shape) -> bool {
-        matches!(ret.variant("Err"), Some((_, _, efs)) if matches!(&efs[0].1, Shape::Rec(n, _) if n == "ReplayDiverged"))
+        Self::replay_diverged(ret).is_some()
+    }
+
+    /// The `ReplayDiverged` record a function returning `ret` declares: its failure type, or a
+    /// member of its union failure type (RFC 0113 D2).
+    fn replay_diverged(ret: &Shape) -> Option<&Shape> {
+        let is = |s: &Shape| matches!(s, Shape::Rec(n, _) if n == "ReplayDiverged");
+        match &ret.variant("Err")?.2.first()?.1 {
+            e if is(e) => Some(e),
+            Shape::Sum(u, ms) if u == "Union" => {
+                ms.iter().find_map(|(_, fs)| match fs.as_slice() {
+                    [(_, m)] if is(m) => Some(m),
+                    _ => None,
+                })
+            }
+            _ => None,
+        }
     }
 
     pub(super) fn is_cap_op(c: &y::Call) -> bool {
@@ -70,14 +87,15 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     /// After a hooked operation: when `status` says that the replay diverged, fail
-    /// `ReplayDiverged` from a function that declares it, else panic.
-    pub(super) fn replay_check(&mut self, status: Operand) {
+    /// `ReplayDiverged` from a function that declares it, injected into its union failure type
+    /// as `?` injects a member (8.1), else panic.
+    pub(super) fn replay_check(&mut self, status: Operand) -> R<()> {
         let ok = self.scalar_op(ScalarOp::Eq, I64, vec![status, Operand::Int(0)]);
         let (good, bad) = self.branch(ok);
         self.cur = bad;
         let mine = self.sig(self.me as FuncId).ret.clone();
-        match mine.variant("Err") {
-            Some((_, _, efs)) if Self::replay_failure(&mine) => {
+        match (Self::replay_diverged(&mine).cloned(), mine.variant("Err")) {
+            (Some(rd), Some((_, _, efs))) => {
                 let e = efs[0].1.clone();
                 let ev: Vec<Operand> = (0..4)
                     .map(|part| {
@@ -85,6 +103,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                         self.rt(RtFn::ReplayDiv, ty, vec![Operand::Int(part)])
                     })
                     .collect();
+                let ev = self.widen_err(ev, &rd, &e)?;
                 let drops = self.replay_drops.clone();
                 self.unwind(&drops, Some((&e, &ev)));
                 self.ret(Self::variant_value(&mine, "Err", ev));
@@ -92,5 +111,6 @@ impl<'a, 'm> Fn<'a, 'm> {
             _ => self.finish(Term::Panic("diverged")),
         }
         self.cur = good;
+        Ok(())
     }
 }

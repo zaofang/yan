@@ -3232,3 +3232,8 @@ sections = "13.1"
 rows = "R1331"
 topic = "`yan fmt` and `yan view` print a string's `\\n`, `\\r`, `\\t`, `\\\\` and quote escaped, NUL as `\\0`, or `\\u{0}` before a digit, and every other control character and E105 character as `\\u{H}`, so the printed literal reads back in both surfaces (RFC 0162 D9, #2278)"
 sections = "13.1"
+
+[[entry]]
+rows = "R1332"
+topic = "a function declares `ReplayDiverged` for R1201 when its failure type is `ReplayDiverged` or a union with `ReplayDiverged` as a member; a divergence there is injected into the union as `?` injects a member (8.1) (RFC 0113 D2, #2135)"
+sections = "7.6"

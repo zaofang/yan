@@ -34,7 +34,7 @@ Options weighed:
 2. Exact type only. Matches the code today, but forces a wrapper function around any replayed body that has another failure.
 
 - Decision: accepted as recommended (Antonio, "I hereby accept everything without needing to confirm until further notice", message cmsg_014jqsmRQfVdtFkGwF8cBScEQ7CTRH73qnYrioCb5WZ1Yh, 2026-11-30)
-- Row: pending
+- Row: R1332
 
 ### D3: the `diverged` panic
 
