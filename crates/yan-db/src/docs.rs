@@ -956,14 +956,12 @@ fn unknown_entries(
             .and_then(|l| l.find(e.name.as_str()))
             .unwrap_or(0);
         if let Some(at) = at_doc(doc, e.line, col, e.name.len()) {
-            let key = format!("W860.{}", tag.to_lowercase());
-            out.push(warn(
-                file,
-                "W860",
-                at,
-                item,
-                yan_diag::message(&key, &[("name", &e.name)]),
-            ));
+            let text = match tag {
+                "Attributes" => yan_diag::message("W860.attributes", &[("name", &e.name)]),
+                "Variants" => yan_diag::message("W860.variants", &[("name", &e.name)]),
+                _ => yan_diag::message("W860", &[("name", &e.name)]),
+            };
+            out.push(warn(file, "W860", at, item, text));
         }
     }
     out
