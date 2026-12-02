@@ -646,7 +646,12 @@ impl<'a> State<'a> {
                 // is probed.
                 let body = &self.tail[s.start + s.prefix.len() + if s.triple { 3 } else { 1 }..];
                 let fstring = s.prefix.contains(['f', 't']);
-                let literal = !fstring || in_literal(body, s.prefix.contains('r'));
+                let raw = s.prefix.contains(['r', 'b']);
+                let literal = if fstring {
+                    in_literal(body, s.prefix.contains('r'))
+                } else {
+                    raw || open_text(body, Surface::Agent).is_some_and(|(_, cut)| !cut)
+                };
                 Box::new(move |t| {
                     literal
                         && !t.contains(|c| {
@@ -717,13 +722,16 @@ fn past_escape(body: &str, k: usize) -> usize {
 }
 
 /// Whether an f-string body so far ends outside its interpolations, and not after a `{` or `}` that
-/// the next character may double.
+/// the next character may double, nor inside an escape the next character may refuse.
 fn in_literal(body: &str, raw: bool) -> bool {
     let b = body.as_bytes();
     let mut k = 0;
     while k < b.len() {
         match b[k] {
-            b'\\' if !raw => k = past_escape(body, k),
+            b'\\' if !raw => match escape(&body[k + 1..], Surface::Agent, true) {
+                Ok((_, len)) | Err(BadEscape::Refused { len, .. }) => k += 1 + len,
+                Err(BadEscape::Truncated) => return false,
+            },
             b'{' | b'}' if b.get(k + 1) == Some(&b[k]) => k += 2,
             b'{' => k = interpolation_end(b, k + 1).0 + 1,
             _ => k += 1,
@@ -1425,6 +1433,29 @@ mod tests {
                 s.advance(c).expect("a masked character");
                 text.push_str(c);
             }
+        }
+    }
+
+    #[test]
+    fn an_open_escape_masks_only_what_it_takes() {
+        let d = Decoder::new(true);
+        let alphabet = Vocab::of_text((' '..='~').chain(['\n']).map(String::from).collect());
+        for prefix in [
+            "def f():\n    x = \"a\\",
+            "def f():\n    x = f\"a\\",
+            "def f():\n    x = \"a\\x4",
+        ] {
+            let mut s = d.start();
+            s.advance(prefix).expect(prefix);
+            let mask = s.mask(&alphabet);
+            for (c, m) in alphabet.entries().iter().zip(&mask) {
+                let c = std::str::from_utf8(c).unwrap();
+                let mut t = d.start();
+                t.advance(prefix).expect(prefix);
+                assert_eq!(*m, t.advance(c).is_some(), "{prefix:?} then {c:?}");
+            }
+            let e = alphabet.entries().iter().position(|c| c == b"e").unwrap();
+            assert_eq!(mask[e], prefix.ends_with("x4"), "{prefix:?} then \"e\"");
         }
     }
 
