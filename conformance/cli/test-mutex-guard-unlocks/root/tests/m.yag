@@ -1,0 +1,10 @@
+def add(m: Mutex[int]) -> None:
+    g = m.lock()
+    g.set(g.get() + 1)
+
+def test_guard_unlocks_at_scope_end():
+    m = Mutex[int](0)
+    add(m)
+    add(m)
+    g = m.lock()
+    assert g.get() == 2

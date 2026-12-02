@@ -1,0 +1,27 @@
+def bump(c: Atomic[int]) -> None uses nondet:
+    _ = c.fetch_add(1, Ordering.SeqCst())
+
+@explore
+def test_fetch_add() uses nondet:
+    c = Atomic[int](0)
+    par concurrent:
+        bump(c)
+        bump(c)
+        bump(c)
+    assert c.load(LoadOrdering.SeqCst()) == 3
+
+def add(m: Mutex[int]) -> None uses nondet:
+    g = m.lock()
+    g.set(g.get() + 1)
+
+@explore(explore(50))
+def test_mutex() uses nondet:
+    m = Mutex[int](0)
+    par concurrent:
+        add(m)
+        add(m)
+    g = m.lock()
+    assert g.get() == 2
+
+def test_plain():
+    assert 1 + 1 == 2
