@@ -1,0 +1,11 @@
+-- spec: 7.1, 17.3
+-- rows: R823
+-- note: an at that is not a multiple of 8 bytes panics with value
+-- stdout:
+-- before
+-- exit: 101
+
+main() uses io, rand =
+  io.print("before")
+  with rand = seeded(1, at: 12)
+    io.print("\(rand.next_u64())")
