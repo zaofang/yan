@@ -1,0 +1,3 @@
+FAIL tests.r.test_lost_update (proposed) failed: assert failed at tests/r.yag:11: `c.load(LoadOrdering.SeqCst()) == 2`; left is 1, right is 2 | counterexample: schedule = 0 0 1 1 1 (1 preemption) | repro: yan test --explore --only tests.r.test_lost_update
+explore tests.r.test_lost_update: explore(1000) ran 2 executions
+0 of 1 tests passed

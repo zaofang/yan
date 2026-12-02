@@ -1,0 +1,9 @@
+# A proposed regression test (R300): a failing schedule `yan test --explore` found and shrunk (R304). `schedule` is the task chosen at each scheduling decision, by its index in its `par concurrent` block.
+test = "tests.d.test_lock_order"
+hash = "blake3:38f1d20179b012a35313aec46f5200c19f7c9503a29b7dcc965ff81bfe0ba277"
+found_by = "explore"
+handler = "estimate"
+failure = "panic(deadlock): every task is blocked"
+schedule = "0 0 1 1 1"
+preemptions = 1
+repro = "yan test --explore --only tests.d.test_lock_order"
