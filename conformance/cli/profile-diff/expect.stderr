@@ -1,0 +1,13 @@
+profile of `main`: 46 steps (interp steps 1)
+self  self%  inclusive   incl%  calls  item
+  30  65.2%         30   65.2%      1  sum m.yag:4:5
+  14  30.4%         14   30.4%     15  fib m.yag:11:5
+   2   4.3%         46  100.0%      1  main m.yag:16:9
+   0   0.0%          0    0.0%     20  add m.yag:1:5
+self  inclusive  task
+  46         46  (root)
+diff from `old.yag`: 36 -> 46 steps (+10, +27.8%)
+self before  after  delta  inclusive before  after  delta  item
+         20     30    +10                20     30    +10  sum
+          2      2      0                36     46    +10  main
+2 items unchanged

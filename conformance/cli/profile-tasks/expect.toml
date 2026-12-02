@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R307", "R378"]
+note = "steps are attributed to tasks by trace path: task 0 parks in `take`'s `recv` and, resumed, spends 6 steps (its call of `take`, the call of `spin` and 4 iterations); task 1 only sends; the root keeps the 3 steps after the block and includes all 9"
+commands = [["profile", "--count", "t.yag"]]
+exit = 0
+milestone = "M1"

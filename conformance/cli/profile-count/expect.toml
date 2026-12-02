@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R307", "R378"]
+note = "`yan profile --count` runs `main` as `yan run` does and reports to stderr each item's abstract steps, self and inclusive, and its calls: `sum`'s 10 loop iterations and 10 calls of `add`, `fib(5)`'s 14 recursive calls counted once in its inclusive count, and the root task; the counter is the one `yan test --bench` gates on"
+commands = [["profile", "--count", "m.yag"]]
+exit = 0
+milestone = "M1"
