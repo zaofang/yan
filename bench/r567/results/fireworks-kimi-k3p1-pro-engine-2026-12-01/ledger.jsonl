@@ -1,0 +1,639 @@
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1848, "out": 1, "reasoning": 0, "cost": 0.000476344, "secs": 1.3, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1843, "out": 1, "reasoning": 0, "cost": 0.000475079, "secs": 1.56, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1837, "out": 1, "reasoning": 0, "cost": 0.000473561, "secs": 1.77, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1834, "out": 1, "reasoning": 0, "cost": 0.000472802, "secs": 1.84, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1837, "out": 87, "reasoning": 0, "cost": 0.0012303610000000001, "secs": 2.17, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.93, "finish": "reply", "tokens": 87, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1834, "out": 91, "reasoning": 0, "cost": 0.001264802, "secs": 2.41, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.26, "finish": "reply", "tokens": 91, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1843, "out": 89, "reasoning": 0, "cost": 0.001249479, "secs": 3.25, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.81, "finish": "reply", "tokens": 89, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2018, "out": 1, "reasoning": 0, "cost": 0.000519354, "secs": 1.37, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1848, "out": 164, "reasoning": 0, "cost": 0.0019107440000000002, "secs": 4.67, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.97, "finish": "reply", "tokens": 164, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2025, "out": 1, "reasoning": 0, "cost": 0.000521125, "secs": 1.55, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2017, "out": 1, "reasoning": 0, "cost": 0.000519101, "secs": 2.74, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2105, "out": 1, "reasoning": 0, "cost": 0.000541365, "secs": 1.24, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2018, "out": 99, "reasoning": 0, "cost": 0.001381754, "secs": 2.57, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.94, "finish": "reply", "tokens": 99, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2025, "out": 104, "reasoning": 0, "cost": 0.001427525, "secs": 2.32, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.88, "finish": "reply", "tokens": 104, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2017, "out": 124, "reasoning": 0, "cost": 0.001601501, "secs": 2.28, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.02, "finish": "reply", "tokens": 124, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 1, "reasoning": 0, "cost": 0.00047381400000000003, "secs": 1.31, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1851, "out": 1, "reasoning": 0, "cost": 0.000477103, "secs": 1.25, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1834, "out": 1, "reasoning": 0, "cost": 0.000472802, "secs": 1.27, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2105, "out": 276, "reasoning": 0, "cost": 0.002961365, "secs": 4.23, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.47, "finish": "reply", "tokens": 276, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2498, "out": 1, "reasoning": 0, "cost": 0.000640794, "secs": 1.02, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1834, "out": 79, "reasoning": 0, "cost": 0.001159202, "secs": 2.17, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.44, "finish": "reply", "tokens": 79, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1851, "out": 102, "reasoning": 0, "cost": 0.001365903, "secs": 2.88, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.13, "finish": "reply", "tokens": 102, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 117, "reasoning": 0, "cost": 0.001494614, "secs": 3.63, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.94, "finish": "reply", "tokens": 117, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2006, "out": 1, "reasoning": 0, "cost": 0.000516318, "secs": 0.89, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2046, "out": 1, "reasoning": 0, "cost": 0.000526438, "secs": 1.23, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2048, "out": 1, "reasoning": 0, "cost": 0.000526944, "secs": 1.54, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2006, "out": 142, "reasoning": 0, "cost": 0.001757118, "secs": 3.14, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.04, "finish": "reply", "tokens": 142, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2046, "out": 123, "reasoning": 0, "cost": 0.001600038, "secs": 3.1, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.33, "finish": "reply", "tokens": 123, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2498, "out": 256, "reasoning": 0, "cost": 0.002884794, "secs": 5.13, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 6.15, "finish": "reply", "tokens": 256, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1905, "out": 1, "reasoning": 0, "cost": 0.000490765, "secs": 1.42, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2269, "out": 1, "reasoning": 0, "cost": 0.000582857, "secs": 1.18, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1870, "out": 1, "reasoning": 0, "cost": 0.00048191, "secs": 0.96, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2048, "out": 137, "reasoning": 0, "cost": 0.0017237440000000001, "secs": 4.18, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.73, "finish": "reply", "tokens": 137, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1839, "out": 1, "reasoning": 0, "cost": 0.000474067, "secs": 1.01, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2269, "out": 126, "reasoning": 0, "cost": 0.001682857, "secs": 2.38, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.56, "finish": "reply", "tokens": 126, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1905, "out": 146, "reasoning": 0, "cost": 0.001766765, "secs": 3.17, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.59, "finish": "reply", "tokens": 146, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1870, "out": 148, "reasoning": 0, "cost": 0.0017755100000000001, "secs": 3.07, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.03, "finish": "reply", "tokens": 148, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2055, "out": 1, "reasoning": 0, "cost": 0.000528715, "secs": 1.02, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1839, "out": 69, "reasoning": 0, "cost": 0.0010724670000000001, "secs": 1.95, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.96, "finish": "reply", "tokens": 69, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2144, "out": 1, "reasoning": 0, "cost": 0.000551232, "secs": 1.16, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2111, "out": 1, "reasoning": 0, "cost": 0.000542883, "secs": 1.06, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2001, "out": 1, "reasoning": 0, "cost": 0.000515053, "secs": 0.89, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2055, "out": 119, "reasoning": 0, "cost": 0.001567115, "secs": 3.03, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.06, "finish": "reply", "tokens": 119, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2001, "out": 92, "reasoning": 0, "cost": 0.001315853, "secs": 2.1, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.99, "finish": "reply", "tokens": 92, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2111, "out": 209, "reasoning": 0, "cost": 0.002373283, "secs": 3.3, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.35, "finish": "reply", "tokens": 209, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2267, "out": 1, "reasoning": 0, "cost": 0.000582351, "secs": 1.02, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2144, "out": 216, "reasoning": 0, "cost": 0.002443232, "secs": 3.75, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.91, "finish": "reply", "tokens": 216, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1845, "out": 1, "reasoning": 0, "cost": 0.000475585, "secs": 1.12, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1847, "out": 1, "reasoning": 0, "cost": 0.000476091, "secs": 0.99, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1920, "out": 1, "reasoning": 0, "cost": 0.00049456, "secs": 1.53, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1845, "out": 128, "reasoning": 0, "cost": 0.001593185, "secs": 2.81, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.93, "finish": "reply", "tokens": 128, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1847, "out": 120, "reasoning": 0, "cost": 0.001523291, "secs": 2.5, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.5, "finish": "reply", "tokens": 120, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1920, "out": 107, "reasoning": 0, "cost": 0.00142736, "secs": 2.4, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.93, "finish": "reply", "tokens": 107, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2066, "out": 1, "reasoning": 0, "cost": 0.000531498, "secs": 1.05, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2060, "out": 1, "reasoning": 0, "cost": 0.00052998, "secs": 0.91, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2267, "out": 343, "reasoning": 0, "cost": 0.0035919510000000003, "secs": 5.33, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 6.35, "finish": "reply", "tokens": 343, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2120, "out": 1, "reasoning": 0, "cost": 0.00054516, "secs": 1.3, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2770, "out": 1, "reasoning": 0, "cost": 0.00070961, "secs": 1.72, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2060, "out": 148, "reasoning": 0, "cost": 0.00182358, "secs": 2.62, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.53, "finish": "reply", "tokens": 148, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2120, "out": 182, "reasoning": 0, "cost": 0.0021379600000000004, "secs": 3.45, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.75, "finish": "reply", "tokens": 182, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2066, "out": 263, "reasoning": 0, "cost": 0.0028370980000000006, "secs": 4.71, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.76, "finish": "reply", "tokens": 263, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1836, "out": 1, "reasoning": 0, "cost": 0.000473308, "secs": 2.08, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 1, "reasoning": 0, "cost": 0.00047381400000000003, "secs": 1.43, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2435, "out": 1, "reasoning": 0, "cost": 0.000624855, "secs": 1.72, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1836, "out": 70, "reasoning": 0, "cost": 0.001080508, "secs": 2.09, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.18, "finish": "reply", "tokens": 70, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 74, "reasoning": 0, "cost": 0.001116214, "secs": 1.92, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.35, "finish": "reply", "tokens": 74, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2770, "out": 334, "reasoning": 0, "cost": 0.0036400100000000004, "secs": 5.51, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 7.23, "finish": "reply", "tokens": 334, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1999, "out": 1, "reasoning": 0, "cost": 0.000514547, "secs": 1.07, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2005, "out": 1, "reasoning": 0, "cost": 0.000516065, "secs": 0.93, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 3401, "out": 1, "reasoning": 0, "cost": 0.000869253, "secs": 1.25, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1999, "out": 94, "reasoning": 0, "cost": 0.0013329470000000001, "secs": 1.98, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.05, "finish": "reply", "tokens": 94, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2005, "out": 108, "reasoning": 0, "cost": 0.001457665, "secs": 2.4, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.33, "finish": "reply", "tokens": 108, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2435, "out": 263, "reasoning": 0, "cost": 0.002930455, "secs": 5.21, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 6.93, "finish": "reply", "tokens": 263, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2783, "out": 1, "reasoning": 0, "cost": 0.000712899, "secs": 1.81, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 3401, "out": 338, "reasoning": 0, "cost": 0.003834853, "secs": 4.86, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 6.11, "finish": "reply", "tokens": 338, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2783, "out": 263, "reasoning": 0, "cost": 0.0030184990000000004, "secs": 4.04, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.84, "finish": "reply", "tokens": 263, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 3152, "out": 1, "reasoning": 0, "cost": 0.000806256, "secs": 1.0, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 3152, "out": 263, "reasoning": 0, "cost": 0.0031118560000000005, "secs": 3.99, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.0, "finish": "reply", "tokens": 263, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1848, "out": 1, "reasoning": 0, "cost": 0.000476344, "secs": 1.24, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1843, "out": 1, "reasoning": 0, "cost": 0.000475079, "secs": 1.49, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1837, "out": 1, "reasoning": 0, "cost": 0.000473561, "secs": 1.67, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1834, "out": 1, "reasoning": 0, "cost": 0.000472802, "secs": 1.71, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1834, "out": 98, "reasoning": 0, "cost": 0.001326402, "secs": 3.05, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1837, "out": 67, "reasoning": 0, "cost": 0.001054361, "secs": 1.75, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.42, "finish": "reply", "tokens": 67, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1843, "out": 89, "reasoning": 0, "cost": 0.001249479, "secs": 2.05, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.54, "finish": "reply", "tokens": 89, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1834, "out": 91, "reasoning": 0, "cost": 0.001264802, "secs": 1.92, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.63, "finish": "reply", "tokens": 91, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1843, "out": 153, "reasoning": 0, "cost": 0.001812679, "secs": 3.64, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1848, "out": 169, "reasoning": 0, "cost": 0.001954744, "secs": 4.06, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1837, "out": 164, "reasoning": 0, "cost": 0.0019079610000000001, "secs": 4.09, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1848, "out": 164, "reasoning": 0, "cost": 0.0019107440000000002, "secs": 3.09, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.33, "finish": "reply", "tokens": 164, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2025, "out": 1, "reasoning": 0, "cost": 0.000521125, "secs": 1.08, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2018, "out": 1, "reasoning": 0, "cost": 0.000519354, "secs": 1.51, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2105, "out": 1, "reasoning": 0, "cost": 0.000541365, "secs": 0.99, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1997, "out": 1, "reasoning": 0, "cost": 0.000514041, "secs": 2.05, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2018, "out": 106, "reasoning": 0, "cost": 0.001443354, "secs": 2.51, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2082, "out": 168, "reasoning": 0, "cost": 0.002005146, "secs": 3.05, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2018, "out": 99, "reasoning": 0, "cost": 0.001381754, "secs": 1.78, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.29, "finish": "reply", "tokens": 99, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1997, "out": 104, "reasoning": 0, "cost": 0.0014204410000000002, "secs": 1.86, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.91, "finish": "reply", "tokens": 104, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2025, "out": 104, "reasoning": 0, "cost": 0.001427525, "secs": 2.69, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.77, "finish": "reply", "tokens": 104, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 1, "reasoning": 0, "cost": 0.00047381400000000003, "secs": 0.83, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2087, "out": 237, "reasoning": 0, "cost": 0.002613611, "secs": 3.92, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1851, "out": 1, "reasoning": 0, "cost": 0.000477103, "secs": 0.96, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 136, "reasoning": 0, "cost": 0.0016618140000000002, "secs": 2.86, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2103, "out": 285, "reasoning": 0, "cost": 0.0030400590000000003, "secs": 4.67, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1834, "out": 1, "reasoning": 0, "cost": 0.000472802, "secs": 2.09, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1851, "out": 121, "reasoning": 0, "cost": 0.001533103, "secs": 3.06, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 93, "reasoning": 0, "cost": 0.001283414, "secs": 2.14, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.97, "finish": "reply", "tokens": 93, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1851, "out": 91, "reasoning": 0, "cost": 0.0012691030000000002, "secs": 2.09, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.05, "finish": "reply", "tokens": 91, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2105, "out": 280, "reasoning": 0, "cost": 0.002996565, "secs": 5.9, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 6.89, "finish": "reply", "tokens": 280, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2024, "out": 1, "reasoning": 0, "cost": 0.000520872, "secs": 1.09, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2035, "out": 1, "reasoning": 0, "cost": 0.000523655, "secs": 1.04, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2060, "out": 156, "reasoning": 0, "cost": 0.00189398, "secs": 2.99, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2430, "out": 237, "reasoning": 0, "cost": 0.00270039, "secs": 3.8, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1834, "out": 77, "reasoning": 0, "cost": 0.001141602, "secs": 2.4, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.49, "finish": "reply", "tokens": 77, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2504, "out": 1, "reasoning": 0, "cost": 0.000642312, "secs": 1.04, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2058, "out": 145, "reasoning": 0, "cost": 0.001796674, "secs": 2.94, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2004, "out": 1, "reasoning": 0, "cost": 0.000515812, "secs": 0.99, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2498, "out": 269, "reasoning": 0, "cost": 0.002999194, "secs": 4.52, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1834, "out": 73, "reasoning": 0, "cost": 0.001106402, "secs": 1.66, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2035, "out": 112, "reasoning": 0, "cost": 0.0015004550000000001, "secs": 2.23, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.27, "finish": "reply", "tokens": 112, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2024, "out": 137, "reasoning": 0, "cost": 0.001717672, "secs": 2.71, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.8, "finish": "reply", "tokens": 137, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1905, "out": 120, "reasoning": 0, "cost": 0.001537965, "secs": 2.82, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2247, "out": 1, "reasoning": 0, "cost": 0.000577291, "secs": 1.08, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1905, "out": 1, "reasoning": 0, "cost": 0.000490765, "secs": 1.44, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2296, "out": 145, "reasoning": 0, "cost": 0.0018568880000000001, "secs": 3.11, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2004, "out": 140, "reasoning": 0, "cost": 0.001739012, "secs": 3.05, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.05, "finish": "reply", "tokens": 140, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2504, "out": 264, "reasoning": 0, "cost": 0.0029567120000000002, "secs": 4.28, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.32, "finish": "reply", "tokens": 264, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1993, "out": 136, "reasoning": 0, "cost": 0.0017010290000000002, "secs": 3.06, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1905, "out": 41, "reasoning": 0, "cost": 0.0008427650000000001, "secs": 1.66, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1870, "out": 155, "reasoning": 0, "cost": 0.0018371099999999999, "secs": 3.74, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2247, "out": 115, "reasoning": 0, "cost": 0.001580491, "secs": 2.42, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.5, "finish": "reply", "tokens": 115, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1839, "out": 1, "reasoning": 0, "cost": 0.000474067, "secs": 0.98, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1870, "out": 1, "reasoning": 0, "cost": 0.00048191, "secs": 1.29, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2055, "out": 1, "reasoning": 0, "cost": 0.000528715, "secs": 1.17, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2111, "out": 200, "reasoning": 0, "cost": 0.002294083, "secs": 3.82, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2517, "out": 145, "reasoning": 0, "cost": 0.001912801, "secs": 2.91, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1839, "out": 57, "reasoning": 0, "cost": 0.000966867, "secs": 1.86, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.84, "finish": "reply", "tokens": 57, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1946, "out": 26, "reasoning": 0, "cost": 0.0007211380000000001, "secs": 2.39, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.49, "finish": "reply", "tokens": 67, "replaced": 1}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1870, "out": 148, "reasoning": 0, "cost": 0.0017755100000000001, "secs": 3.35, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.64, "finish": "reply", "tokens": 148, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1839, "out": 89, "reasoning": 0, "cost": 0.001248467, "secs": 4.19, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1989, "out": 1, "reasoning": 0, "cost": 0.000512017, "secs": 1.58, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2055, "out": 122, "reasoning": 0, "cost": 0.0015935150000000002, "secs": 2.92, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.09, "finish": "reply", "tokens": 122, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2755, "out": 145, "reasoning": 0, "cost": 0.001973015, "secs": 3.07, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2055, "out": 187, "reasoning": 0, "cost": 0.0021655150000000002, "secs": 3.24, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2111, "out": 216, "reasoning": 0, "cost": 0.002434883, "secs": 5.02, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1989, "out": 80, "reasoning": 0, "cost": 0.001207217, "secs": 1.83, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.42, "finish": "reply", "tokens": 80, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2111, "out": 1, "reasoning": 0, "cost": 0.000542883, "secs": 2.11, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2065, "out": 1, "reasoning": 0, "cost": 0.000531245, "secs": 4.6, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2270, "out": 1, "reasoning": 0, "cost": 0.00058311, "secs": 2.62, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2014, "out": 112, "reasoning": 0, "cost": 0.001495142, "secs": 3.69, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1845, "out": 1, "reasoning": 0, "cost": 0.000475585, "secs": 1.74, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1920, "out": 115, "reasoning": 0, "cost": 0.00149776, "secs": 2.68, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1845, "out": 140, "reasoning": 0, "cost": 0.001698785, "secs": 3.38, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2065, "out": 150, "reasoning": 0, "cost": 0.0018424449999999998, "secs": 3.48, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 8.08, "finish": "reply", "tokens": 150, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1847, "out": 119, "reasoning": 0, "cost": 0.0015144910000000002, "secs": 2.79, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2111, "out": 209, "reasoning": 0, "cost": 0.002373283, "secs": 5.0, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 7.12, "finish": "reply", "tokens": 209, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1920, "out": 1, "reasoning": 0, "cost": 0.00049456, "secs": 0.97, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1847, "out": 1, "reasoning": 0, "cost": 0.000476091, "secs": 0.77, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2121, "out": 191, "reasoning": 0, "cost": 0.002217413, "secs": 3.98, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1845, "out": 149, "reasoning": 0, "cost": 0.001777985, "secs": 4.38, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 6.11, "finish": "reply", "tokens": 149, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2328, "out": 451, "reasoning": 0, "cost": 0.0045577840000000005, "secs": 7.9, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2052, "out": 136, "reasoning": 0, "cost": 0.001715956, "secs": 2.63, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2270, "out": 386, "reasoning": 0, "cost": 0.00397111, "secs": 6.58, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 9.2, "finish": "reply", "tokens": 386, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2087, "out": 1, "reasoning": 0, "cost": 0.000536811, "secs": 1.61, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1920, "out": 107, "reasoning": 0, "cost": 0.00142736, "secs": 2.19, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.16, "finish": "reply", "tokens": 107, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2071, "out": 360, "reasoning": 0, "cost": 0.0036919630000000004, "secs": 5.58, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1836, "out": 74, "reasoning": 0, "cost": 0.001115708, "secs": 2.31, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1847, "out": 128, "reasoning": 0, "cost": 0.001593691, "secs": 2.62, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.4, "finish": "reply", "tokens": 128, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1836, "out": 1, "reasoning": 0, "cost": 0.000473308, "secs": 0.91, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2120, "out": 1, "reasoning": 0, "cost": 0.00054516, "secs": 1.53, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2068, "out": 1, "reasoning": 0, "cost": 0.000532004, "secs": 1.25, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 81, "reasoning": 0, "cost": 0.0011778140000000001, "secs": 2.55, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1863, "out": 145, "reasoning": 0, "cost": 0.001747339, "secs": 3.6, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1899, "out": 142, "reasoning": 0, "cost": 0.001730047, "secs": 2.72, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1836, "out": 65, "reasoning": 0, "cost": 0.001036508, "secs": 2.21, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.12, "finish": "reply", "tokens": 65, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1996, "out": 98, "reasoning": 0, "cost": 0.0013673880000000002, "secs": 2.63, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2087, "out": 235, "reasoning": 0, "cost": 0.002596011, "secs": 4.17, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.78, "finish": "reply", "tokens": 235, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2005, "out": 115, "reasoning": 0, "cost": 0.0015192650000000001, "secs": 2.26, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1994, "out": 1, "reasoning": 0, "cost": 0.000513282, "secs": 1.25, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2435, "out": 1, "reasoning": 0, "cost": 0.000624855, "secs": 0.98, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2120, "out": 182, "reasoning": 0, "cost": 0.0021379600000000004, "secs": 3.76, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.29, "finish": "reply", "tokens": 182, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2068, "out": 160, "reasoning": 0, "cost": 0.001931204, "secs": 3.48, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.73, "finish": "reply", "tokens": 160, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1863, "out": 1, "reasoning": 0, "cost": 0.000480139, "secs": 0.81, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2127, "out": 187, "reasoning": 0, "cost": 0.002183731, "secs": 3.44, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2094, "out": 187, "reasoning": 0, "cost": 0.002175382, "secs": 3.45, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1994, "out": 89, "reasoning": 0, "cost": 0.001287682, "secs": 2.16, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.42, "finish": "reply", "tokens": 89, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 1, "reasoning": 0, "cost": 0.00047381400000000003, "secs": 1.17, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1853, "out": 174, "reasoning": 0, "cost": 0.002000009, "secs": 3.41, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1840, "out": 118, "reasoning": 0, "cost": 0.0015039200000000002, "secs": 2.83, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1899, "out": 1, "reasoning": 0, "cost": 0.0004892470000000001, "secs": 1.43, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 99, "reasoning": 0, "cost": 0.001336214, "secs": 2.54, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.71, "finish": "reply", "tokens": 99, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1836, "out": 123, "reasoning": 0, "cost": 0.001546908, "secs": 2.68, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1836, "out": 107, "reasoning": 0, "cost": 0.001406108, "secs": 2.75, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1863, "out": 141, "reasoning": 0, "cost": 0.0017121390000000001, "secs": 3.18, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.99, "finish": "reply", "tokens": 141, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2435, "out": 292, "reasoning": 0, "cost": 0.003185655, "secs": 5.22, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 6.2, "finish": "reply", "tokens": 292, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2030, "out": 1, "reasoning": 0, "cost": 0.00052239, "secs": 1.15, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2097, "out": 1, "reasoning": 0, "cost": 0.000539341, "secs": 0.98, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2113, "out": 202, "reasoning": 0, "cost": 0.002312189, "secs": 3.99, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1899, "out": 135, "reasoning": 0, "cost": 0.001668447, "secs": 2.9, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.33, "finish": "reply", "tokens": 135, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2044, "out": 134, "reasoning": 0, "cost": 0.001696332, "secs": 4.21, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2833, "out": 1, "reasoning": 0, "cost": 0.000725549, "secs": 1.82, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2127, "out": 1, "reasoning": 0, "cost": 0.000546931, "secs": 1.28, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2030, "out": 134, "reasoning": 0, "cost": 0.00169279, "secs": 2.96, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.11, "finish": "reply", "tokens": 134, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2045, "out": 199, "reasoning": 0, "cost": 0.002268585, "secs": 4.13, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2097, "out": 183, "reasoning": 0, "cost": 0.0021409410000000004, "secs": 3.5, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.48, "finish": "reply", "tokens": 183, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1858, "out": 120, "reasoning": 0, "cost": 0.001526074, "secs": 2.8, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2029, "out": 122, "reasoning": 0, "cost": 0.001586937, "secs": 5.33, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2431, "out": 195, "reasoning": 0, "cost": 0.002331043, "secs": 3.99, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1853, "out": 1, "reasoning": 0, "cost": 0.000477609, "secs": 1.54, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1840, "out": 1, "reasoning": 0, "cost": 0.00047432, "secs": 1.27, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2127, "out": 180, "reasoning": 0, "cost": 0.002122131, "secs": 3.71, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.99, "finish": "reply", "tokens": 180, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2833, "out": 292, "reasoning": 0, "cost": 0.003286349, "secs": 4.81, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 6.62, "finish": "reply", "tokens": 292, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1840, "out": 116, "reasoning": 0, "cost": 0.0014863200000000002, "secs": 2.0, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.27, "finish": "reply", "tokens": 116, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 81, "reasoning": 0, "cost": 0.0011778140000000001, "secs": 2.93, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 3231, "out": 1, "reasoning": 0, "cost": 0.000826243, "secs": 1.1, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1836, "out": 1, "reasoning": 0, "cost": 0.000473308, "secs": 2.07, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2049, "out": 1, "reasoning": 0, "cost": 0.000527197, "secs": 1.19, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 3231, "out": 1, "reasoning": 0, "cost": 0.000826243, "secs": 1.02, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2348, "out": 220, "reasoning": 0, "cost": 0.002530044, "secs": 5.71, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2767, "out": 195, "reasoning": 0, "cost": 0.0024160510000000002, "secs": 4.3, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2064, "out": 195, "reasoning": 0, "cost": 0.002238192, "secs": 4.76, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1853, "out": 142, "reasoning": 0, "cost": 0.001718409, "secs": 4.39, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.93, "finish": "reply", "tokens": 142, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1836, "out": 101, "reasoning": 0, "cost": 0.0013533080000000001, "secs": 2.87, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.94, "finish": "reply", "tokens": 101, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2049, "out": 132, "reasoning": 0, "cost": 0.001679997, "secs": 2.64, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.82, "finish": "reply", "tokens": 132, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2005, "out": 115, "reasoning": 0, "cost": 0.0015192650000000001, "secs": 3.62, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2088, "out": 1, "reasoning": 0, "cost": 0.000537064, "secs": 2.37, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1836, "out": 1, "reasoning": 0, "cost": 0.000473308, "secs": 0.86, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2030, "out": 1, "reasoning": 0, "cost": 0.00052239, "secs": 1.95, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 3103, "out": 201, "reasoning": 0, "cost": 0.0025538590000000003, "secs": 4.17, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2395, "out": 210, "reasoning": 0, "cost": 0.002453935, "secs": 4.81, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 3232, "out": 291, "reasoning": 0, "cost": 0.0033784960000000004, "secs": 5.23, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 7.35, "finish": "reply", "tokens": 292, "replaced": 1}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2663, "out": 220, "reasoning": 0, "cost": 0.002609739, "secs": 4.89, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1837, "out": 111, "reasoning": 0, "cost": 0.001441561, "secs": 2.98, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1836, "out": 96, "reasoning": 0, "cost": 0.001309308, "secs": 2.33, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.19, "finish": "reply", "tokens": 96, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1858, "out": 1, "reasoning": 0, "cost": 0.000478874, "secs": 1.11, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2088, "out": 170, "reasoning": 0, "cost": 0.002024264, "secs": 3.75, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 6.12, "finish": "reply", "tokens": 170, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2030, "out": 116, "reasoning": 0, "cost": 0.00153439, "secs": 2.37, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.32, "finish": "reply", "tokens": 116, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1852, "out": 68, "reasoning": 0, "cost": 0.001066956, "secs": 2.52, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2025, "out": 1, "reasoning": 0, "cost": 0.000521125, "secs": 1.43, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2381, "out": 1, "reasoning": 0, "cost": 0.000611193, "secs": 1.23, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1854, "out": 124, "reasoning": 0, "cost": 0.0015602620000000002, "secs": 2.66, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 1, "reasoning": 0, "cost": 0.00047381400000000003, "secs": 1.41, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2034, "out": 123, "reasoning": 0, "cost": 0.0015970020000000001, "secs": 2.67, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2978, "out": 224, "reasoning": 0, "cost": 0.002724634, "secs": 3.81, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1858, "out": 186, "reasoning": 0, "cost": 0.002106874, "secs": 3.39, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.5, "finish": "reply", "tokens": 186, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 74, "reasoning": 0, "cost": 0.001116214, "secs": 1.92, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.33, "finish": "reply", "tokens": 74, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2381, "out": 163, "reasoning": 0, "cost": 0.0020367930000000003, "secs": 2.63, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.87, "finish": "reply", "tokens": 163, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2025, "out": 166, "reasoning": 0, "cost": 0.001973125, "secs": 3.31, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.74, "finish": "reply", "tokens": 166, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2006, "out": 114, "reasoning": 0, "cost": 0.001510718, "secs": 3.69, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2064, "out": 144, "reasoning": 0, "cost": 0.001789392, "secs": 2.87, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2137, "out": 1, "reasoning": 0, "cost": 0.000549461, "secs": 1.07, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2005, "out": 1, "reasoning": 0, "cost": 0.000516065, "secs": 0.73, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2303, "out": 1, "reasoning": 0, "cost": 0.000591459, "secs": 1.09, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1842, "out": 106, "reasoning": 0, "cost": 0.0013988260000000001, "secs": 3.07, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1847, "out": 84, "reasoning": 0, "cost": 0.001206491, "secs": 2.69, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1837, "out": 1, "reasoning": 0, "cost": 0.000473561, "secs": 2.06, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 64, "reasoning": 0, "cost": 0.001028214, "secs": 2.33, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 65, "reasoning": 0, "cost": 0.0010370140000000002, "secs": 2.59, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2005, "out": 108, "reasoning": 0, "cost": 0.001457665, "secs": 2.76, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.49, "finish": "reply", "tokens": 108, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2017, "out": 102, "reasoning": 0, "cost": 0.001407901, "secs": 2.08, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2034, "out": 121, "reasoning": 0, "cost": 0.0015794020000000001, "secs": 2.57, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1837, "out": 84, "reasoning": 0, "cost": 0.0012039610000000001, "secs": 2.09, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.15, "finish": "reply", "tokens": 84, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2303, "out": 155, "reasoning": 0, "cost": 0.0019466589999999999, "secs": 3.26, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.36, "finish": "reply", "tokens": 155, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1852, "out": 1, "reasoning": 0, "cost": 0.000477356, "secs": 1.44, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1989, "out": 69, "reasoning": 0, "cost": 0.001110417, "secs": 2.25, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2608, "out": 1, "reasoning": 0, "cost": 0.000668624, "secs": 1.26, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2014, "out": 1, "reasoning": 0, "cost": 0.000518342, "secs": 1.54, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2137, "out": 261, "reasoning": 0, "cost": 0.0028374610000000003, "secs": 5.56, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 6.64, "finish": "reply", "tokens": 261, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1988, "out": 97, "reasoning": 0, "cost": 0.0013565640000000002, "secs": 3.06, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1854, "out": 96, "reasoning": 0, "cost": 0.001313862, "secs": 2.93, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1852, "out": 59, "reasoning": 0, "cost": 0.000987756, "secs": 1.74, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.19, "finish": "reply", "tokens": 59, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2541, "out": 1, "reasoning": 0, "cost": 0.000651673, "secs": 1.05, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2014, "out": 96, "reasoning": 0, "cost": 0.0013543420000000001, "secs": 2.22, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.76, "finish": "reply", "tokens": 96, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2262, "out": 139, "reasoning": 0, "cost": 0.001795486, "secs": 4.35, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1841, "out": 85, "reasoning": 0, "cost": 0.001213773, "secs": 2.68, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2004, "out": 1, "reasoning": 0, "cost": 0.000515812, "secs": 1.57, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2226, "out": 101, "reasoning": 0, "cost": 0.001451978, "secs": 2.4, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2608, "out": 160, "reasoning": 0, "cost": 0.0020678240000000002, "secs": 3.16, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.42, "finish": "reply", "tokens": 160, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1854, "out": 1, "reasoning": 0, "cost": 0.000477862, "secs": 1.3, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2966, "out": 1, "reasoning": 0, "cost": 0.000759198, "secs": 0.99, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2004, "out": 101, "reasoning": 0, "cost": 0.0013958120000000002, "secs": 2.64, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.21, "finish": "reply", "tokens": 101, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2469, "out": 105, "reasoning": 0, "cost": 0.0015486570000000002, "secs": 2.71, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2012, "out": 113, "reasoning": 0, "cost": 0.0015034360000000001, "secs": 2.99, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1840, "out": 121, "reasoning": 0, "cost": 0.0015303200000000002, "secs": 3.18, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2541, "out": 282, "reasoning": 0, "cost": 0.003124473, "secs": 4.69, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.74, "finish": "reply", "tokens": 282, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2036, "out": 226, "reasoning": 0, "cost": 0.002503908, "secs": 5.31, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1842, "out": 1, "reasoning": 0, "cost": 0.000474826, "secs": 1.09, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1854, "out": 164, "reasoning": 0, "cost": 0.001912262, "secs": 3.07, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.37, "finish": "reply", "tokens": 164, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2966, "out": 155, "reasoning": 0, "cost": 0.002114398, "secs": 2.82, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.81, "finish": "reply", "tokens": 155, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1847, "out": 1, "reasoning": 0, "cost": 0.000476091, "secs": 1.21, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2718, "out": 107, "reasoning": 0, "cost": 0.0016292540000000001, "secs": 2.3, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2111, "out": 1, "reasoning": 0, "cost": 0.000542883, "secs": 1.27, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 1, "reasoning": 0, "cost": 0.00047381400000000003, "secs": 1.06, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1842, "out": 95, "reasoning": 0, "cost": 0.001302026, "secs": 2.21, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.3, "finish": "reply", "tokens": 95, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1912, "out": 105, "reasoning": 0, "cost": 0.0014077360000000001, "secs": 3.09, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1849, "out": 99, "reasoning": 0, "cost": 0.001338997, "secs": 2.77, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1847, "out": 77, "reasoning": 0, "cost": 0.0011448909999999999, "secs": 2.2, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.41, "finish": "reply", "tokens": 77, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2047, "out": 203, "reasoning": 0, "cost": 0.002304291, "secs": 4.0, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1842, "out": 68, "reasoning": 0, "cost": 0.001064426, "secs": 2.02, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2030, "out": 1, "reasoning": 0, "cost": 0.00052239, "secs": 1.31, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 58, "reasoning": 0, "cost": 0.0009754140000000001, "secs": 1.87, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.93, "finish": "reply", "tokens": 58, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2017, "out": 1, "reasoning": 0, "cost": 0.000519101, "secs": 1.08, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1989, "out": 1, "reasoning": 0, "cost": 0.000512017, "secs": 0.93, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2111, "out": 184, "reasoning": 0, "cost": 0.002153283, "secs": 3.42, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.7, "finish": "reply", "tokens": 184, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2103, "out": 160, "reasoning": 0, "cost": 0.001940059, "secs": 2.91, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2034, "out": 135, "reasoning": 0, "cost": 0.001702602, "secs": 2.82, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2030, "out": 110, "reasoning": 0, "cost": 0.00148159, "secs": 2.23, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.54, "finish": "reply", "tokens": 110, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1989, "out": 62, "reasoning": 0, "cost": 0.001048817, "secs": 1.35, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.29, "finish": "reply", "tokens": 62, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1996, "out": 72, "reasoning": 0, "cost": 0.001138588, "secs": 2.54, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2256, "out": 1, "reasoning": 0, "cost": 0.000579568, "secs": 0.96, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2343, "out": 203, "reasoning": 0, "cost": 0.002379179, "secs": 3.52, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1854, "out": 1, "reasoning": 0, "cost": 0.000477862, "secs": 0.84, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 1, "reasoning": 0, "cost": 0.00047381400000000003, "secs": 1.85, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 102, "reasoning": 0, "cost": 0.001362614, "secs": 2.18, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2017, "out": 95, "reasoning": 0, "cost": 0.001346301, "secs": 3.49, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.57, "finish": "reply", "tokens": 95, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1854, "out": 61, "reasoning": 0, "cost": 0.0010058620000000002, "secs": 1.57, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.41, "finish": "reply", "tokens": 61, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1845, "out": 110, "reasoning": 0, "cost": 0.001434785, "secs": 2.43, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1841, "out": 1, "reasoning": 0, "cost": 0.000474573, "secs": 0.82, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2319, "out": 183, "reasoning": 0, "cost": 0.0021971070000000002, "secs": 3.32, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 77, "reasoning": 0, "cost": 0.0011426140000000001, "secs": 1.89, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.74, "finish": "reply", "tokens": 77, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2026, "out": 110, "reasoning": 0, "cost": 0.001480578, "secs": 2.24, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2256, "out": 128, "reasoning": 0, "cost": 0.0016971680000000002, "secs": 3.41, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.37, "finish": "reply", "tokens": 128, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2008, "out": 1, "reasoning": 0, "cost": 0.000516824, "secs": 1.14, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2623, "out": 203, "reasoning": 0, "cost": 0.0024500190000000003, "secs": 3.84, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2008, "out": 1, "reasoning": 0, "cost": 0.000516824, "secs": 2.3, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1840, "out": 1, "reasoning": 0, "cost": 0.00047432, "secs": 1.13, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1841, "out": 94, "reasoning": 0, "cost": 0.001292973, "secs": 3.45, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.27, "finish": "reply", "tokens": 94, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2609, "out": 185, "reasoning": 0, "cost": 0.0022880770000000003, "secs": 3.56, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1844, "out": 82, "reasoning": 0, "cost": 0.0011881320000000002, "secs": 2.57, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2041, "out": 163, "reasoning": 0, "cost": 0.0019507730000000003, "secs": 4.11, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2008, "out": 128, "reasoning": 0, "cost": 0.0016344240000000002, "secs": 2.67, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.82, "finish": "reply", "tokens": 128, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2028, "out": 1, "reasoning": 0, "cost": 0.000521884, "secs": 1.01, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2008, "out": 92, "reasoning": 0, "cost": 0.001317624, "secs": 2.92, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.22, "finish": "reply", "tokens": 92, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2250, "out": 1, "reasoning": 0, "cost": 0.00057805, "secs": 1.36, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2919, "out": 220, "reasoning": 0, "cost": 0.002674507, "secs": 3.79, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1840, "out": 114, "reasoning": 0, "cost": 0.0014687200000000002, "secs": 3.14, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.27, "finish": "reply", "tokens": 114, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1912, "out": 1, "reasoning": 0, "cost": 0.000492536, "secs": 1.36, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1848, "out": 118, "reasoning": 0, "cost": 0.0015059440000000002, "secs": 2.75, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2310, "out": 165, "reasoning": 0, "cost": 0.00203643, "secs": 3.08, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2047, "out": 1, "reasoning": 0, "cost": 0.000526691, "secs": 1.16, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2012, "out": 150, "reasoning": 0, "cost": 0.001829036, "secs": 3.29, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2028, "out": 122, "reasoning": 0, "cost": 0.001586684, "secs": 3.19, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.2, "finish": "reply", "tokens": 122, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1840, "out": 88, "reasoning": 0, "cost": 0.00123992, "secs": 2.29, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2250, "out": 132, "reasoning": 0, "cost": 0.00173085, "secs": 3.52, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.88, "finish": "reply", "tokens": 132, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1849, "out": 1, "reasoning": 0, "cost": 0.000476597, "secs": 1.43, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2302, "out": 150, "reasoning": 0, "cost": 0.0019024060000000001, "secs": 2.85, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2498, "out": 1, "reasoning": 0, "cost": 0.000640794, "secs": 1.2, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2052, "out": 181, "reasoning": 0, "cost": 0.002111956, "secs": 3.54, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2047, "out": 147, "reasoning": 0, "cost": 0.0018114910000000001, "secs": 3.15, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.31, "finish": "reply", "tokens": 147, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1912, "out": 191, "reasoning": 0, "cost": 0.002164536, "secs": 3.75, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.12, "finish": "reply", "tokens": 191, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2014, "out": 105, "reasoning": 0, "cost": 0.0014335419999999999, "secs": 2.09, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2581, "out": 163, "reasoning": 0, "cost": 0.0020873930000000003, "secs": 3.29, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1842, "out": 1, "reasoning": 0, "cost": 0.000474826, "secs": 0.97, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1849, "out": 122, "reasoning": 0, "cost": 0.0015413970000000001, "secs": 2.52, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.95, "finish": "reply", "tokens": 122, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2196, "out": 1, "reasoning": 0, "cost": 0.000564388, "secs": 1.66, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1849, "out": 82, "reasoning": 0, "cost": 0.001189397, "secs": 2.28, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2064, "out": 1, "reasoning": 0, "cost": 0.000530992, "secs": 1.14, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2592, "out": 150, "reasoning": 0, "cost": 0.0019757760000000003, "secs": 3.08, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2498, "out": 138, "reasoning": 0, "cost": 0.001846394, "secs": 3.0, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.2, "finish": "reply", "tokens": 138, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1842, "out": 68, "reasoning": 0, "cost": 0.001064426, "secs": 1.86, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.84, "finish": "reply", "tokens": 68, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2850, "out": 169, "reasoning": 0, "cost": 0.00220825, "secs": 3.66, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1870, "out": 148, "reasoning": 0, "cost": 0.0017755100000000001, "secs": 3.76, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2003, "out": 1, "reasoning": 0, "cost": 0.000515559, "secs": 0.95, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 1, "reasoning": 0, "cost": 0.00047381400000000003, "secs": 2.55, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2064, "out": 158, "reasoning": 0, "cost": 0.0019125919999999999, "secs": 3.37, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.51, "finish": "reply", "tokens": 158, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2882, "out": 150, "reasoning": 0, "cost": 0.002049146, "secs": 3.15, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2003, "out": 72, "reasoning": 0, "cost": 0.001140359, "secs": 2.41, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.36, "finish": "reply", "tokens": 72, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2196, "out": 251, "reasoning": 0, "cost": 0.002764388, "secs": 4.76, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 6.42, "finish": "reply", "tokens": 251, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1843, "out": 136, "reasoning": 0, "cost": 0.001663079, "secs": 3.61, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2373, "out": 1, "reasoning": 0, "cost": 0.000609169, "secs": 1.5, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2104, "out": 190, "reasoning": 0, "cost": 0.002204312, "secs": 3.96, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1844, "out": 1, "reasoning": 0, "cost": 0.000475332, "secs": 1.21, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1845, "out": 1, "reasoning": 0, "cost": 0.000475585, "secs": 1.47, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 95, "reasoning": 0, "cost": 0.001301014, "secs": 3.02, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.57, "finish": "reply", "tokens": 95, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1844, "out": 75, "reasoning": 0, "cost": 0.001126532, "secs": 1.89, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.1, "finish": "reply", "tokens": 75, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1854, "out": 64, "reasoning": 0, "cost": 0.001032262, "secs": 1.79, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2017, "out": 97, "reasoning": 0, "cost": 0.001363901, "secs": 7.42, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2373, "out": 162, "reasoning": 0, "cost": 0.0020259690000000003, "secs": 2.58, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.09, "finish": "reply", "tokens": 162, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2026, "out": 1, "reasoning": 0, "cost": 0.000521378, "secs": 1.47, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1855, "out": 195, "reasoning": 0, "cost": 0.002185315, "secs": 4.04, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1845, "out": 103, "reasoning": 0, "cost": 0.001373185, "secs": 2.33, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.8, "finish": "reply", "tokens": 103, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2065, "out": 147, "reasoning": 0, "cost": 0.001816045, "secs": 3.04, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2012, "out": 1, "reasoning": 0, "cost": 0.000517836, "secs": 0.85, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2004, "out": 68, "reasoning": 0, "cost": 0.001105412, "secs": 1.68, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2681, "out": 1, "reasoning": 0, "cost": 0.0006870930000000001, "secs": 1.54, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2041, "out": 1, "reasoning": 0, "cost": 0.000525173, "secs": 1.54, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2322, "out": 101, "reasoning": 0, "cost": 0.001476266, "secs": 2.18, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2026, "out": 103, "reasoning": 0, "cost": 0.001418978, "secs": 2.11, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.58, "finish": "reply", "tokens": 103, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 93, "reasoning": 0, "cost": 0.001283414, "secs": 2.35, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2235, "out": 1, "reasoning": 0, "cost": 0.000574255, "secs": 1.02, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2012, "out": 143, "reasoning": 0, "cost": 0.001767436, "secs": 2.93, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.79, "finish": "reply", "tokens": 143, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1832, "out": 62, "reasoning": 0, "cost": 0.0010090960000000001, "secs": 1.94, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2302, "out": 1, "reasoning": 0, "cost": 0.000591206, "secs": 0.77, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1844, "out": 88, "reasoning": 0, "cost": 0.0012409320000000001, "secs": 2.27, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2041, "out": 156, "reasoning": 0, "cost": 0.001889173, "secs": 3.02, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.56, "finish": "reply", "tokens": 156, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2235, "out": 103, "reasoning": 0, "cost": 0.001471855, "secs": 1.81, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.83, "finish": "reply", "tokens": 103, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2017, "out": 128, "reasoning": 0, "cost": 0.001636701, "secs": 2.39, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2136, "out": 256, "reasoning": 0, "cost": 0.002793208, "secs": 5.38, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2310, "out": 1, "reasoning": 0, "cost": 0.00059323, "secs": 1.13, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2425, "out": 1, "reasoning": 0, "cost": 0.000622325, "secs": 1.52, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2018, "out": 113, "reasoning": 0, "cost": 0.0015049540000000002, "secs": 2.26, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2302, "out": 143, "reasoning": 0, "cost": 0.001840806, "secs": 2.7, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.47, "finish": "reply", "tokens": 143, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2681, "out": 349, "reasoning": 0, "cost": 0.003749493, "secs": 5.6, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 7.14, "finish": "reply", "tokens": 349, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1980, "out": 69, "reasoning": 0, "cost": 0.00110814, "secs": 3.6, "finish": "stop"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2592, "out": 1, "reasoning": 0, "cost": 0.0006645760000000001, "secs": 1.39, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2310, "out": 158, "reasoning": 0, "cost": 0.00197483, "secs": 2.74, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.87, "finish": "reply", "tokens": 158, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2425, "out": 103, "reasoning": 0, "cost": 0.001519925, "secs": 2.23, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 3280, "out": 1, "reasoning": 0, "cost": 0.00083864, "secs": 1.94, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2581, "out": 1, "reasoning": 0, "cost": 0.000661793, "secs": 1.0, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2527, "out": 1, "reasoning": 0, "cost": 0.000648131, "secs": 1.03, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2528, "out": 1, "reasoning": 0, "cost": 0.000648384, "secs": 1.01, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2592, "out": 143, "reasoning": 0, "cost": 0.001914176, "secs": 2.75, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.14, "finish": "reply", "tokens": 143, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2529, "out": 1, "reasoning": 0, "cost": 0.000648637, "secs": 1.25, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2882, "out": 1, "reasoning": 0, "cost": 0.000737946, "secs": 1.17, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2581, "out": 164, "reasoning": 0, "cost": 0.002096193, "secs": 3.21, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.21, "finish": "reply", "tokens": 164, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2529, "out": 1, "reasoning": 0, "cost": 0.000648637, "secs": 0.89, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2529, "out": 1, "reasoning": 0, "cost": 0.000648637, "secs": 1.17, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2857, "out": 1, "reasoning": 0, "cost": 0.000731621, "secs": 1.6, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 3280, "out": 352, "reasoning": 0, "cost": 0.00392744, "secs": 5.45, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 7.4, "finish": "reply", "tokens": 352, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2882, "out": 143, "reasoning": 0, "cost": 0.0019875459999999998, "secs": 2.84, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.01, "finish": "reply", "tokens": 143, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1848, "out": 1, "reasoning": 0, "cost": 0.000476344, "secs": 1.36, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1840, "out": 1, "reasoning": 0, "cost": 0.00047432, "secs": 1.08, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2857, "out": 159, "reasoning": 0, "cost": 0.002122021, "secs": 2.98, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.58, "finish": "reply", "tokens": 159, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2529, "out": 1, "reasoning": 0, "cost": 0.000648637, "secs": 3.82, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1848, "out": 85, "reasoning": 0, "cost": 0.001215544, "secs": 2.46, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.83, "finish": "reply", "tokens": 85, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1870, "out": 1, "reasoning": 0, "cost": 0.00048191, "secs": 1.21, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1840, "out": 69, "reasoning": 0, "cost": 0.00107272, "secs": 2.77, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.86, "finish": "reply", "tokens": 69, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2026, "out": 1, "reasoning": 0, "cost": 0.000521378, "secs": 1.11, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2529, "out": 1, "reasoning": 0, "cost": 0.000648637, "secs": 1.93, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2002, "out": 1, "reasoning": 0, "cost": 0.000515306, "secs": 1.12, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1870, "out": 67, "reasoning": 0, "cost": 0.0010627100000000001, "secs": 1.9, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2529, "out": 1, "reasoning": 0, "cost": 0.000648637, "secs": 1.28, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1937, "out": 1, "reasoning": 0, "cost": 0.000498861, "secs": 1.09, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2026, "out": 124, "reasoning": 0, "cost": 0.0016037780000000001, "secs": 2.63, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.74, "finish": "reply", "tokens": 124, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1849, "out": 1, "reasoning": 0, "cost": 0.000476597, "secs": 1.18, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2002, "out": 99, "reasoning": 0, "cost": 0.001377706, "secs": 2.33, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.44, "finish": "reply", "tokens": 99, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1938, "out": 4, "reasoning": 0, "cost": 0.000525514, "secs": 1.68, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1843, "out": 1, "reasoning": 0, "cost": 0.000475079, "secs": 1.14, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1855, "out": 1, "reasoning": 0, "cost": 0.000478115, "secs": 1.37, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1849, "out": 83, "reasoning": 0, "cost": 0.001198197, "secs": 2.54, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.72, "finish": "reply", "tokens": 83, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1941, "out": 1, "reasoning": 0, "cost": 0.000499873, "secs": 1.54, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2067, "out": 1, "reasoning": 0, "cost": 0.000531751, "secs": 1.03, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1942, "out": 17, "reasoning": 0, "cost": 0.000640926, "secs": 1.05, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 8.48, "finish": "reply", "tokens": 89, "replaced": 3}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2381, "out": 1, "reasoning": 0, "cost": 0.000611193, "secs": 1.73, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2067, "out": 77, "reasoning": 0, "cost": 0.001200551, "secs": 1.91, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.95, "finish": "reply", "tokens": 77, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1855, "out": 162, "reasoning": 0, "cost": 0.001894915, "secs": 3.67, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.05, "finish": "reply", "tokens": 162, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1843, "out": 148, "reasoning": 0, "cost": 0.001768679, "secs": 4.73, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 5.87, "finish": "reply", "tokens": 148, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2237, "out": 1, "reasoning": 0, "cost": 0.000574761, "secs": 1.07, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2110, "out": 1, "reasoning": 0, "cost": 0.00054263, "secs": 1.2, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2084, "out": 1, "reasoning": 0, "cost": 0.000536052, "secs": 0.86, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2381, "out": 113, "reasoning": 0, "cost": 0.001596793, "secs": 2.49, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.23, "finish": "reply", "tokens": 113, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2237, "out": 91, "reasoning": 0, "cost": 0.0013667610000000002, "secs": 2.29, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.37, "finish": "reply", "tokens": 91, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2587, "out": 1, "reasoning": 0, "cost": 0.000663311, "secs": 1.66, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2537, "out": 1, "reasoning": 0, "cost": 0.000650661, "secs": 0.95, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2110, "out": 223, "reasoning": 0, "cost": 0.00249623, "secs": 3.55, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.76, "finish": "reply", "tokens": 223, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2084, "out": 155, "reasoning": 0, "cost": 0.001891252, "secs": 3.56, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.42, "finish": "reply", "tokens": 155, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1854, "out": 1, "reasoning": 0, "cost": 0.000477862, "secs": 0.72, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 1, "reasoning": 0, "cost": 0.00047381400000000003, "secs": 1.11, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2537, "out": 95, "reasoning": 0, "cost": 0.001477861, "secs": 2.42, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.38, "finish": "reply", "tokens": 95, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2587, "out": 155, "reasoning": 0, "cost": 0.0020185109999999997, "secs": 2.79, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 4.45, "finish": "reply", "tokens": 155, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1854, "out": 57, "reasoning": 0, "cost": 0.0009706620000000001, "secs": 1.54, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.26, "finish": "reply", "tokens": 57, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1832, "out": 1, "reasoning": 0, "cost": 0.000472296, "secs": 0.97, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1844, "out": 1, "reasoning": 0, "cost": 0.000475332, "secs": 0.86, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2004, "out": 1, "reasoning": 0, "cost": 0.000515812, "secs": 0.98, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1838, "out": 86, "reasoning": 0, "cost": 0.001221814, "secs": 2.45, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.56, "finish": "reply", "tokens": 86, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1832, "out": 61, "reasoning": 0, "cost": 0.001000296, "secs": 1.88, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 2.85, "finish": "reply", "tokens": 61, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2017, "out": 1, "reasoning": 0, "cost": 0.000519101, "secs": 1.04, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2004, "out": 61, "reasoning": 0, "cost": 0.001043812, "secs": 2.17, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.15, "finish": "reply", "tokens": 61, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1844, "out": 98, "reasoning": 0, "cost": 0.0013289320000000001, "secs": 3.0, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.86, "finish": "reply", "tokens": 98, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1986, "out": 1, "reasoning": 0, "cost": 0.000511258, "secs": 1.55, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2035, "out": 1, "reasoning": 0, "cost": 0.000523655, "secs": 1.06, "finish": "render"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2017, "out": 121, "reasoning": 0, "cost": 0.0015751010000000002, "secs": 2.76, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.81, "finish": "reply", "tokens": 121, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 1986, "out": 68, "reasoning": 0, "cost": 0.0011008580000000001, "secs": 1.67, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.22, "finish": "reply", "tokens": 68, "replaced": 0}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 2035, "out": 123, "reasoning": 0, "cost": 0.0015972550000000001, "secs": 2.42, "finish": "cut"}
+{"model": "accounts/fireworks/models/kimi-k3p1-pro", "in": 0, "out": 0, "reasoning": 0, "cost": 0.0, "secs": 3.48, "finish": "reply", "tokens": 123, "replaced": 0}
