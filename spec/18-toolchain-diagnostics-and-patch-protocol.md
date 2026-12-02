@@ -10,7 +10,7 @@ One binary, `yan`, provides every tool. All subcommands share the query database
 | `yan mv <from> <to>` | move a module and rewrite every `use` and qualified name that reaches it (R1081) | M1 |
 | `yan check [--strict] [--level check\|release\|prove] [--stage0-profile]` | parse, elaborate, check and lint; no code generation | M1 |
 | `yan run [file] [--record f.trace]` | run on the interpreter (M1) or native code (M1b+; Cranelift in stage 0, LLVM in the shipped compiler, R968); a single `.yag` file with a `package` constant runs as a script | M1 |
-| `yan test [--only p] [--no-cache] [--update] [--fuzz name] [--mutate] [--ub] [--explore[=N]] [--math] [--coverage] [--bench]` | examples, `test_` functions, property tests, snapshots, fuzzing, mutation testing, UB and schedule checking; `--coverage` gives line, branch and contract-clause coverage as LCOV, and `--bench` runs `bench_` functions (R449) | M1 |
+| `yan test [--only p] [--no-cache] [--update] [--fuzz name] [--mutate] [--ub] [--explore[=N]] [--math] [--coverage] [--bench]` | examples, `test_` functions, property tests, snapshots, fuzzing, mutation testing, UB and schedule checking; `--coverage` gives line, branch and contract-clause coverage as LCOV, and `--bench` runs `bench_` functions (R449) | M1; `--mutate` M2b (R378) |
 | `yan fmt [--check]` | canonical printing for either surface | M1 |
 | `yan sig <module> [--budget n]` | signatures, contracts and examples only; with a budget, the most relevant within n tokens | M1 |
 | `yan patch <patch.json> [--check]`, `yan undo`, `yan op log` | apply a patch (18.3); revert operations from `.yan/oplog.jsonl` | M1 |
