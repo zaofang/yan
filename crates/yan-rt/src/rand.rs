@@ -146,7 +146,7 @@ pub fn below(n: u64, mut next: impl FnMut() -> u64) -> u64 {
 
 /// The seed of branch `k` of a `par` under a handler seeded with `parent`.
 pub fn split(parent: u64, k: u64) -> u64 {
-    let mut a = k + 1;
+    let mut a = k.wrapping_add(1);
     let mut b = parent ^ splitmix64(&mut a);
     splitmix64(&mut b)
 }

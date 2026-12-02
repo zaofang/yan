@@ -200,7 +200,7 @@ pub(crate) fn run(
     loop {
         let mut turned = false;
         for (t, (fuzz, found, out)) in targets.iter().zip(&mut states) {
-            if found.is_some() || fuzz.execs() >= budget || over() {
+            if found.is_some() || fuzz.execs() >= budget || (fuzz.execs() > 0 && over()) {
                 continue;
             }
             turned = true;

@@ -283,7 +283,8 @@ impl Fuzz {
     }
 }
 
-/// Fuzz property test `f` of `m` for up to `execs` more cases, stopping early at `until`. Returns
+/// Fuzz property test `f` of `m` for up to `execs` more cases, stopping early at `until` once it
+/// has run one. Returns
 /// the shrunk failure, reported as `test_prop` reports one, when a case fails or cannot run.
 #[allow(clippy::too_many_arguments)]
 pub fn fuzz_prop(
@@ -300,7 +301,8 @@ pub fn fuzz_prop(
     on_test_thread(|| {
         let mut runner = Runner::new(m, f, limits, spent, sim);
         let end = fuzz.execs.saturating_add(execs);
-        while fuzz.execs < end && until.is_none_or(|t| Instant::now() < t) {
+        // A test runs at least one case, so a pass under `--for` never rests on none.
+        while fuzz.execs < end && (fuzz.execs == 0 || until.is_none_or(|t| Instant::now() < t)) {
             let (prefix, tail) = fuzz.next();
             cov::begin();
             let (o, drawn) = runner.case(&prefix, tail, &mut Vec::new());
