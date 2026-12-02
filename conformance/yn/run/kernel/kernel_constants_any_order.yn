@@ -1,0 +1,23 @@
+-- spec: 10.4, 11.2
+-- rows: R954
+-- note: stage-0 constants read stage-0 constants declared after them, directly and through a function, and fold in tile sizes and indices (#2595)
+-- stdout:
+-- 2 4 3
+
+let last: int = #(w - h)
+let three: int = #(wide())
+let h: int = 1
+let w: int = #(h * 2)
+
+wide() -> int = w + 1
+
+@kernel(tile: h, w)
+@access(a: rows(0), out: rows(0))
+pick(at: TileOrigin, a: Array[2, 2, int]) -> Array[2, 2, int] =
+  for j in range(0, w)
+    out[at.i0, j] = a[at.i0, last % w]
+
+main() uses io, gpu =
+  let r = gpu.launch(pick, [1 2; 3 4]) else e ->
+    return
+  io.print("\(r[0, 0]) \(r[1, 1]) \(three)")

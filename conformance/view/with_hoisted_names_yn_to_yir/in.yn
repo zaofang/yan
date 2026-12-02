@@ -1,0 +1,9 @@
+main() uses io, rand =
+  with rand = seeded(7)
+    first = rand.split(1)
+    child = rand.split(2)
+    with rand = first
+      fb = rand.below(100)
+    with rand = child
+      cb = rand.below(100)
+    io.print("\(fb) \(cb)")

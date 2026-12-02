@@ -1,0 +1,7 @@
+pub def main() -> None uses io, fault:
+    with fault = sim(3):
+        r = record()
+        a = fault.maybe("disk")
+        b = fault.maybe("net")
+        t = trace(r)
+        io.print(f"{a} {b} {t.header.bindings} {t.header.seeds} {len(t.entries)}")

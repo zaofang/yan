@@ -1,0 +1,6 @@
+spec = "7.6"
+rows = ["R305"]
+note = "a sim(seed) fault handler is named fault=FaultHandler with its seed in the trace header, and its fault.maybe operations are recorded, in the program's trace and in the trace file of yan run --record, on the cranelift backend (#2513)"
+commands = [["run", "--backend", "cranelift", "--record", "t.trace", "m.yag"]]
+files = ["t.trace"]
+milestone = "M1"
