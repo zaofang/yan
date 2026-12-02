@@ -176,3 +176,4 @@ conformance case in the same PR set.
 | [0159](0159-prove-assert-goals.md) | `assert` as a `prove`-level goal | accepted | R1303 |
 | [0160](0160-toolchain-aware-resolution.md) | Toolchain-aware `yan add` and `yan update` | accepted | R1295 |
 | [0161](0161-trust-root-rotation.md) | Trust root rotation and revocation | draft | none yet |
+| [0162](0162-string-escapes.md) | String literal escapes | accepted | pending |
