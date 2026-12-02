@@ -1,0 +1,6 @@
+spec = "7.6, 17.4"
+rows = ["R305", "R1202"]
+note = "a trace holds a secret as its hash only, so expose of the replayed secret panics diverged instead of returning a made-up value, on the interp backend (#1981)"
+commands = [["run", "--backend", "interp", "m.yn"]]
+exit = 101
+milestone = "M1"

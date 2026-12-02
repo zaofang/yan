@@ -28620,6 +28620,130 @@
    }
   },
   {
+   "path": "cli/replay-env-var-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "env.var recorded and replayed under with env = replay(t) gives the same value on the cranelift backend (#2033, #1988)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/replay-env-var-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "env.var recorded and replayed under with env = replay(t) gives the same value on the interp backend (#2033, #1988)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/replay-secret-expose-diverged-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6",
+    "17.4"
+   ],
+   "rows": [
+    "R305",
+    "R1202"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6, 17.4",
+    "rows": [
+     "R305",
+     "R1202"
+    ],
+    "note": "a trace holds a secret as its hash only, so expose of the replayed secret panics diverged instead of returning a made-up value, on the cranelift backend (#1981)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yn"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/replay-secret-expose-diverged-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6",
+    "17.4"
+   ],
+   "rows": [
+    "R305",
+    "R1202"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6, 17.4",
+    "rows": [
+     "R305",
+     "R1202"
+    ],
+    "note": "a trace holds a secret as its hash only, so expose of the replayed secret panics diverged instead of returning a made-up value, on the interp backend (#1981)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "m.yn"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/schema-gen",
    "kind": "cli",
    "milestone": "M1",
@@ -29402,6 +29526,124 @@
     "files": [
      "snapshots/tests.s/test_order.1.yir",
      "snapshots/tests.s/test_order.2.txt"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/trace-header-edition-roots-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "the trace header names the package edition and the identity hash of the root item main, besides the toolchain, bindings and seeds, on the cranelift backend (#1980)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yag"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/trace-header-edition-roots-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "the trace header names the package edition and the identity hash of the root item main, besides the toolchain, bindings and seeds, on the interp backend (#1980)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "src/main.yag"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/trace-header-script-next-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6",
+    "20.4"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6, 20.4",
+    "rows": [
+     "R305"
+    ],
+    "note": "a file outside every package records the edition in progress, next, and its root item, on the cranelift backend (#1980)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/trace-header-script-next-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6",
+    "20.4"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6, 20.4",
+    "rows": [
+     "R305"
+    ],
+    "note": "a file outside every package records the edition in progress, next, and its root item, on the interp backend (#1980)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "m.yn"
+     ]
     ],
     "milestone": "M1"
    }

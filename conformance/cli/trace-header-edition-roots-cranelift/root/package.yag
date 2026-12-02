@@ -1,0 +1,1 @@
+package: Package = Package(name="@t/p", version="0.1.0", edition="2027", yan="0.0.x", platform="cli")
