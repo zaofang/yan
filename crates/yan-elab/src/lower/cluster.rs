@@ -111,7 +111,7 @@ impl Lower<'_, '_, '_> {
                     continue;
                 }
             };
-            let text = serde_json::to_string(&sc).expect("schemas serialize");
+            let text = yan_rt::wireslots::schemas_json(&sc);
             let c = call(
                 "std.cluster.wire_start",
                 vec![p.ty.targ()],
@@ -265,7 +265,7 @@ impl Lower<'_, '_, '_> {
                 return Ok(x);
             }
         };
-        let text = serde_json::to_string(&sc).expect("schemas serialize");
+        let text = yan_rt::wireslots::schemas_json(&sc);
         let c = call(
             if reply {
                 "std.cluster.wire_reply"
@@ -294,7 +294,7 @@ impl Lower<'_, '_, '_> {
                 return Ok(x);
             }
         };
-        let text = serde_json::to_string(&sc).expect("schemas serialize");
+        let text = yan_rt::wireslots::schemas_json(&sc);
         let c = call(
             "std.cluster.wire_send",
             vec![t.targ()],
