@@ -379,6 +379,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         if super::ptr::PTR_IDS.contains(&id) {
             return self.ptr_call(id, c, dst);
         }
+        if super::fault::FAULT_IDS.contains(&id) {
+            return self.fault_call(id, c, dst);
+        }
         if super::crypto_rand::CRYPTO_RAND_IDS.contains(&id) {
             return self.crypto_rand_call(id, c, dst);
         }

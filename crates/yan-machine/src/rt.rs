@@ -105,9 +105,11 @@ impl Machine<'_> {
     }
 
     fn map(&mut self, v: Val) -> Result<&mut Map, Stop> {
-        self.maps
-            .get_mut(&v.addr())
-            .ok_or_else(|| Stop::Fault(format!("{:#x} is not a Map block", v.addr())))
+        let addr = v.addr();
+        if !self.maps.contains_key(&addr) {
+            return Err(self.no_block("Map", addr));
+        }
+        Ok(self.maps.get_mut(&addr).expect("checked above"))
     }
 
     /// `n` slots at `addr`; uninitialised bytes read as zero.
@@ -307,6 +309,16 @@ impl Machine<'_> {
         }
     }
 
+    /// A handle that names no live `kind` block. Through a freed block it is `ub(2)` under `--ub`,
+    /// as a read through one is (#2548): a free takes the block out of its table, so the table
+    /// cannot tell a freed handle from a wrong one, and `Memory` can. Anything else is a fault.
+    fn no_block(&self, kind: &str, addr: u64) -> Stop {
+        match self.freed_block(&format!("{kind} use"), addr) {
+            ub @ Stop::Ub(..) => ub,
+            _ => Stop::Fault(format!("{addr:#x} is not a {kind} block")),
+        }
+    }
+
     pub(crate) fn new_str(&mut self, s: &str) -> u64 {
         let a = self.mem.alloc(s.len());
         let bytes: Vec<Byte> = s.bytes().map(Byte::Init).collect();
@@ -331,9 +343,11 @@ impl Machine<'_> {
     }
 
     fn list(&mut self, v: Val) -> Result<&mut List, Stop> {
-        self.lists
-            .get_mut(&v.addr())
-            .ok_or_else(|| Stop::Fault(format!("{:#x} is not a List block", v.addr())))
+        let addr = v.addr();
+        if !self.lists.contains_key(&addr) {
+            return Err(self.no_block("List", addr));
+        }
+        Ok(self.lists.get_mut(&addr).expect("checked above"))
     }
 
     fn new_bytes(&mut self, b: Vec<u8>) -> Val {
@@ -343,15 +357,18 @@ impl Machine<'_> {
     }
 
     fn bytes_ref(&self, v: Val) -> Result<&Vec<u8>, Stop> {
+        let addr = v.addr();
         self.bytes
-            .get(&v.addr())
-            .ok_or_else(|| Stop::Fault(format!("{:#x} is not a bytes block", v.addr())))
+            .get(&addr)
+            .ok_or_else(|| self.no_block("bytes", addr))
     }
 
     fn bytes_mut(&mut self, v: Val) -> Result<&mut Vec<u8>, Stop> {
-        self.bytes
-            .get_mut(&v.addr())
-            .ok_or_else(|| Stop::Fault(format!("{:#x} is not a bytes block", v.addr())))
+        let addr = v.addr();
+        if !self.bytes.contains_key(&addr) {
+            return Err(self.no_block("bytes", addr));
+        }
+        Ok(self.bytes.get_mut(&addr).expect("checked above"))
     }
 
     fn element(&mut self, l: Val, i: i128) -> Result<Val, Stop> {
@@ -746,6 +763,14 @@ impl Machine<'_> {
             RtFn::FrexpM => Val::F(yan_rt::math::frexp(a[0].float()).0),
             RtFn::FrexpE => Val::I(i128::from(yan_rt::math::frexp(a[0].float()).1)),
             RtFn::Fmod => Val::F(a[0].float() % a[1].float()),
+            RtFn::FaultSim => Val::I(i128::from(yan_rt::fault::handler(Some(
+                a[0].int() as i64 as u64
+            )))),
+            RtFn::FaultNever => Val::I(i128::from(yan_rt::fault::handler(None))),
+            RtFn::FaultMaybe => Val::B(yan_rt::fault::maybe(
+                a[0].int() as i64,
+                &self.str_of(a[1].addr())?,
+            )),
             RtFn::RandSeeded => Val::I(i128::from(yan_rt::rand::seeded(
                 a[0].int() as u64,
                 a[1].int() == 1,
@@ -2092,7 +2117,7 @@ impl yan_rt::wireslots::Heap for MemBlocks<'_> {
             .0
             .lists
             .get(&block)
-            .ok_or_else(|| Stop::Fault(format!("{block:#x} is not a List block")))?;
+            .ok_or_else(|| self.0.no_block("List", block))?;
         self.0.words(l.data, l.words * l.len)
     }
 
@@ -2101,7 +2126,7 @@ impl yan_rt::wireslots::Heap for MemBlocks<'_> {
             .0
             .maps
             .get(&block)
-            .ok_or_else(|| Stop::Fault(format!("{block:#x} is not a Map block")))?;
+            .ok_or_else(|| self.0.no_block("Map", block))?;
         self.0.words(m.data, (m.kw + m.vw) * m.index.len())
     }
 }

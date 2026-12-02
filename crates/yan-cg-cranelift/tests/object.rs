@@ -130,27 +130,19 @@ fn objects_link_and_match_the_interpreter() {
     );
 }
 
-/// `f()?` as a statement, with `f` returning `None fail E`, returns the failure (#649).
-#[test]
-fn a_discarded_propagation_returns_the_failure() {
+/// The stdout of `src` built to a native executable, and of `src` on the interpreter.
+fn native_and_interpreted(name: &str, src: &str) -> (String, String) {
     let lib = static_lib();
-    let dir = std::env::temp_dir().join(format!("yan-propagate-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("yan-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let src = dir.join("propagate_none.yag");
-    std::fs::write(
-        &src,
-        "class Bad:\n    n: int\n\n\
-         def boom(n: int) -> None fail Bad:\n    fail Bad(n=n)\n\n\
-         def run() -> int fail Bad:\n    boom(2)?\n    return 5\n\n\
-         pub def main() uses io:\n    r = run() else err -> err.n\n    io.print(f\"{r}\")\n",
-    )
-    .unwrap();
-    let m = load(&src).expect("the program loads clean");
-    let m = yan_opt::optimize("propagate_none", &m).unwrap();
+    let file = dir.join(format!("{name}.yag"));
+    std::fs::write(&file, src).unwrap();
+    let m = load(&file).expect("the program loads clean");
+    let m = yan_opt::optimize(name, &m).unwrap();
     let program = yan_mir::lower(&m).unwrap();
-    let o = dir.join("propagate_none.o");
+    let o = dir.join(format!("{name}.o"));
     std::fs::write(&o, yan_cg_cranelift::compile_object(&program).unwrap()).unwrap();
-    let exe = dir.join("propagate_none");
+    let exe = dir.join(name);
     let cc = Command::new("cc")
         .arg(&o)
         .arg(&lib)
@@ -165,5 +157,45 @@ fn a_discarded_propagation_returns_the_failure() {
     );
     let run = Command::new(&exe).output().unwrap();
     let _ = std::fs::remove_dir_all(dir);
-    assert_eq!(String::from_utf8_lossy(&run.stdout), "2\n");
+    let interp = interpreted(&m).expect("the interpreter runs it").0;
+    (
+        String::from_utf8_lossy(&run.stdout).into_owned(),
+        String::from_utf8_lossy(&interp).into_owned(),
+    )
+}
+
+/// `f()?` as a statement, with `f` returning `None fail E`, returns the failure (#649).
+#[test]
+fn a_discarded_propagation_returns_the_failure() {
+    let (native, _) = native_and_interpreted(
+        "propagate_none",
+        "class Bad:\n    n: int\n\n\
+         def boom(n: int) -> None fail Bad:\n    fail Bad(n=n)\n\n\
+         def run() -> int fail Bad:\n    boom(2)?\n    return 5\n\n\
+         pub def main() uses io:\n    r = run() else err -> err.n\n    io.print(f\"{r}\")\n",
+    );
+    assert_eq!(native, "2\n");
+}
+
+/// `Fault` handlers run in native code as on the interpreter (#2513): the ambient handler and
+/// `never()` never fire, `sim(seed)` fires the points the interpreter fires, a `Fault`
+/// parameter carries its handler, and a trace names each binding and the sim seed and replays.
+#[test]
+fn faults_fire_and_trace_as_on_the_interpreter() {
+    let (native, interp) = native_and_interpreted(
+        "faults",
+        "def flaky(n: int) -> int uses fault:\n    if fault.maybe(f\"step{n}\"):\n        return 0\n    return n\n\n\
+         pub def main() uses io, fault:\n    r = record()\n    a = fault.maybe(\"disk\")\n\
+         \x20   with fault = never():\n        b = fault.maybe(\"disk\")\n\
+         \x20   with fault = sim(3):\n        c = fault.maybe(\"disk\")\n        d = flaky(4)\n\
+         \x20   t = trace(r)\n\
+         \x20   io.print(f\"{a} {b} {c} {d} {t.header.bindings} {t.header.seeds} {len(t.entries)}\")\n\
+         \x20   with fault = replay(t):\n        a2 = fault.maybe(\"disk\")\n        b2 = fault.maybe(\"disk\")\n\
+         \x20       c2 = fault.maybe(\"disk\")\n        io.print(f\"{a2} {b2} {c2}\")\n",
+    );
+    assert_eq!(native, interp);
+    assert_eq!(
+        native,
+        "False False True 0 ['fault=live', 'fault=FaultHandler'] [3] 4\nFalse False True\n"
+    );
 }

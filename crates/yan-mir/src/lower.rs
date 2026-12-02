@@ -22,6 +22,7 @@ mod entry;
 mod env;
 mod error;
 mod extern_call;
+mod fault;
 mod hook;
 mod iter;
 mod jsonvalue;
@@ -377,6 +378,7 @@ fn handler_cap(p: &y::Param) -> Option<(&str, &'static str)> {
         y::Param::Cap { name, ty } if ty.path == ["Proc"] => Some((name, "Proc")),
         y::Param::Cap { name, ty } if ty.path == ["Io"] => Some((name, "Io")),
         y::Param::Cap { name, ty } if ty.path == ["CryptoRand"] => Some((name, "CryptoRand")),
+        y::Param::Cap { name, ty } if ty.path == ["Fault"] => Some((name, "Fault")),
         _ => None,
     }
 }
@@ -1379,7 +1381,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                 // An unbound `Fs`, `Log` or `Env` is the ambient one.
                 Some((
                     _,
-                    "Fs" | "Log" | "Metrics" | "Env" | "Time" | "Proc" | "Io" | "CryptoRand",
+                    "Fs" | "Log" | "Metrics" | "Env" | "Time" | "Proc" | "Io" | "CryptoRand"
+                    | "Fault",
                 )) if !self.names.contains_key(n) => out.push(Operand::Int(0)),
                 Some(_) if def.path != ["main"] => out.extend(Self::ops(self.name(n)?)),
                 _ => {}

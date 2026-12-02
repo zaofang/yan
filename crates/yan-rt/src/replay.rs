@@ -223,9 +223,8 @@ struct Entry {
 struct Rec {
     entries: Vec<Entry>,
     next: HashMap<String, i128>,
-    bindings: Vec<String>,
-    /// The seeds of the seeded handlers an operation ran under, all 64 bits (#2504).
-    seeds: Vec<u64>,
+    /// The handlers the operations ran under and their seeds, as the header names them.
+    bound: crate::tracewire::Bound,
 }
 
 /// One `replay(trace)` handler: each task's entries and how many of them it has consumed.
@@ -345,6 +344,7 @@ pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &s
     let seed = match capability {
         "rand" => crate::rand::seed_of(h),
         "cluster" if h < REPLAY_BASE => crate::cluster::sim_seed(h).map(|s| s as u64),
+        "fault" => crate::fault::seed_of(h),
         _ => None,
     };
     let result = outcome(
@@ -379,14 +379,7 @@ struct Op<'a> {
 impl Recs {
     fn log(&mut self, o: &Op) {
         for rec in self.all() {
-            if !rec.bindings.contains(&o.binding) {
-                rec.bindings.push(o.binding.clone());
-            }
-            if let Some(seed) = o.seed
-                && !rec.seeds.contains(&seed)
-            {
-                rec.seeds.push(seed);
-            }
+            rec.bound.note(&o.binding, o.seed);
             let index = rec.next.entry(o.task.clone()).or_default();
             let entry = Entry {
                 task: o.task.clone(),
@@ -444,8 +437,7 @@ pub fn record_file() -> Vec<u8> {
     crate::tracewire::file(&crate::tracewire::File {
         toolchain: &toolchain(),
         build: &crate::tracewire::build(),
-        bindings: &rec.bindings,
-        seeds: &rec.seeds,
+        bound: &rec.bound,
         entries: rec
             .entries
             .iter()
@@ -485,10 +477,10 @@ pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
         0 => str_block(&toolchain()) as i64,
         1 => strs(&crate::tracewire::build().roots),
         2 => str_block(&crate::tracewire::build().edition) as i64,
-        3 => strs(&rec.bindings),
+        3 => strs(rec.bound.bindings()),
         4 => leak(List {
             words: 1,
-            data: rec.seeds.clone(),
+            data: rec.bound.seeds(),
             limit: -1,
         }) as i64,
         _ => {
@@ -712,10 +704,13 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
 }
 
 /// The handler a trace header names for `capability` bound to `h`: `Seeded` for a seeded `rand`,
-/// `Sim` for `cluster`, `live` for a host handler.
+/// `Sim` for `cluster`, `FaultHandler` for a `never()` or `sim(seed)` fault handler, `live` for
+/// a host handler, as the interpreter names them.
 pub(crate) fn binding(h: i64, capability: &str) -> &'static str {
     if capability == "rand" && crate::rand::is_seeded(h) {
         "Seeded"
+    } else if capability == "fault" && crate::fault::is_made(h) {
+        "FaultHandler"
     } else if capability == "cluster" {
         "Sim"
     } else {
@@ -1171,8 +1166,8 @@ mod tests {
             .map(|e| (e.task.as_str(), e.index))
             .collect();
         assert_eq!(indices, [("", 0), ("0", 0)]);
-        assert_eq!(recs.made[1].bindings, ["rand=Seeded"]);
-        assert_eq!(recs.made[1].seeds, [3]);
+        assert_eq!(recs.made[1].bound.bindings(), ["rand=Seeded"]);
+        assert_eq!(recs.made[1].bound.seeds(), [3]);
     }
 
     /// A `replay` handler stands in for every branch of a `par`, and is no seeded handler, so
