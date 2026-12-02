@@ -609,7 +609,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                 || name == "env"
                 || name == "io"
                 || name == "time"
-                || name == "crypto_rand" =>
+                || name == "crypto_rand"
+                || name == "fault" =>
             {
                 self.with_rand(name, handler, body)
             }

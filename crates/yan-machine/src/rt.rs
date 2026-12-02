@@ -746,6 +746,14 @@ impl Machine<'_> {
             RtFn::FrexpM => Val::F(yan_rt::math::frexp(a[0].float()).0),
             RtFn::FrexpE => Val::I(i128::from(yan_rt::math::frexp(a[0].float()).1)),
             RtFn::Fmod => Val::F(a[0].float() % a[1].float()),
+            RtFn::FaultSim => Val::I(i128::from(yan_rt::fault::handler(Some(
+                a[0].int() as i64 as u64
+            )))),
+            RtFn::FaultNever => Val::I(i128::from(yan_rt::fault::handler(None))),
+            RtFn::FaultMaybe => Val::B(yan_rt::fault::maybe(
+                a[0].int() as i64,
+                &self.str_of(a[1].addr())?,
+            )),
             RtFn::RandSeeded => Val::I(i128::from(yan_rt::rand::seeded(
                 a[0].int() as u64,
                 a[1].int() == 1,
