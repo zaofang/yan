@@ -1,0 +1,5 @@
+spec = "7.6"
+rows = ["R305", "R306"]
+note = "under yan debug --trace, the program's own trace header names the binding the original run recorded (rand=live), not the debugger's stand-in replay handler, for a trace recorded on the interp backend (#2496)"
+commands = [["run", "--backend", "interp", "--record", "t.trace", "m.yn"], ["debug", "m.yn", "--trace", "t.trace", "at(6, h)"]]
+milestone = "M1"
