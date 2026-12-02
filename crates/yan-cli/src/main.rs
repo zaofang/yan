@@ -6,6 +6,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 
 mod agent;
 mod audit;
+mod bench;
 mod build;
 mod closure;
 mod coverage;
@@ -470,9 +471,15 @@ enum Command {
         /// `.yan/coverage/coverage.json` (R303).
         #[arg(long)]
         coverage: bool,
+        /// Also run the `bench_` functions on the interpreter (R307, R449): each gates on its
+        /// abstract-step count against its baseline in `.yan/bench/`, and fails when the count
+        /// rises; wall time and its 95% confidence interval are reported beside it.
+        #[arg(long, conflicts_with_all = ["fuzz", "coverage"])]
+        bench: bool,
         /// Apply every new or changed snapshot, and remove those no longer taken, as one patch
         /// logged for `yan undo`, for the tests that otherwise pass; the files stay proposed
         /// until tests.lock approves them (R302, R300).
+        /// With `--bench`, also record this run's counts as the baselines in `.yan/bench/` (R307).
         #[arg(long, conflicts_with_all = ["gate", "fuzz", "coverage"])]
         update: bool,
     },
@@ -805,8 +812,16 @@ fn run(cli: Cli) -> ExitCode {
             fuzz,
             for_,
             coverage,
+            bench,
             update,
         } => {
+            if bench && cli.backend != Backend::Interp {
+                return tool_failure(
+                    "not supported yet: `yan test --bench` on a native backend: benches gate on \
+                     the interpreter's abstract steps, and native counts come from hardware \
+                     counters (R307)",
+                );
+            }
             if coverage && (fuzz.is_some() || ub) {
                 let with = if ub { "--ub" } else { "--fuzz" };
                 return tool_failure(&format!(
@@ -833,6 +848,18 @@ fn run(cli: Cli) -> ExitCode {
                 );
             }
             let sim = sim.map(|sweep| test::Sim { sweep, seed });
+            if bench {
+                return bench_tests(
+                    format,
+                    gate,
+                    only.as_deref(),
+                    no_cache,
+                    (locked, offline),
+                    sim,
+                    cases,
+                    bench::Opts { update },
+                );
+            }
             if update {
                 return update_snapshots(
                     format,
@@ -1157,6 +1184,28 @@ fn test_report(format: Format, report: Result<test::Report, String>, gate: bool)
     } else {
         ExitCode::SUCCESS
     }
+}
+
+/// `yan test --bench` (R307): run the tests as `yan test` does and the `bench_` functions, each
+/// held to its baseline, and report both.
+#[allow(clippy::too_many_arguments)]
+fn bench_tests(
+    format: Format,
+    gate: bool,
+    only: Option<&str>,
+    no_cache: bool,
+    locked: (bool, bool),
+    sim: Option<test::Sim>,
+    cases: Option<u32>,
+    opts: bench::Opts,
+) -> ExitCode {
+    if let Err(code) = lock_gate(locked, Some(format)) {
+        return code;
+    }
+    let root = Path::new(".");
+    let cache = (!no_cache).then(|| test::cache_file(root));
+    let report = test::run_bench(root, only, gate, cache.as_deref(), sim, cases, opts);
+    test_report(format, report, gate)
 }
 
 /// `yan test --coverage` (R303): run the tests under the coverage sink, report as `yan test`
