@@ -1,6 +1,7 @@
 //! The analysis API (22.2, R560) over the query database: diagnostics, hover, inlay hints and
 //! view-as. `yan-cli` and `yan mcp` use it, and the language server will.
 
+mod assist;
 mod context;
 pub mod docs;
 mod hole;
@@ -10,6 +11,9 @@ mod to_yn;
 use std::collections::HashMap;
 use std::path::Path;
 
+pub use assist::{
+    Completion, CompletionKind, ParamHelp, SignatureHelp, completions, signature_help,
+};
 pub use context::{Packed, TypeHit, pack_context, search_type};
 pub use hole::{DEFAULT_MAX_TOKENS, HoleContext};
 pub use hover::{Hover, hover};

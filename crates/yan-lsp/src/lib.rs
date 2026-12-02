@@ -73,6 +73,8 @@ impl Server {
                 "positionEncoding": self.encoding.name(),
                 "textDocumentSync": { "openClose": true, "change": 1 },
                 "hoverProvider": true,
+                "signatureHelpProvider": { "triggerCharacters": ["(", ","] },
+                "completionProvider": {},
                 "documentFormattingProvider": true,
                 "documentSymbolProvider": true,
                 "codeActionProvider": { "codeActionKinds": ["quickfix"] },
@@ -146,6 +148,8 @@ impl Server {
         let Request { id, method, params } = r;
         let result = match method.as_str() {
             "textDocument/hover" => self.hover(&params),
+            "textDocument/signatureHelp" => self.signature_help(&params),
+            "textDocument/completion" => self.completion(&params),
             "textDocument/formatting" => self.formatting(&params),
             "textDocument/documentSymbol" => self.symbols(&params),
             "textDocument/codeAction" => self.code_actions(&params),
@@ -189,6 +193,66 @@ impl Server {
                 "range": range(h.span, text, self.encoding),
             }),
         })
+    }
+
+    /// The signature of the call at the position, its active parameter and that parameter's
+    /// doc (RFC 0120 D7).
+    fn signature_help(&self, params: &Value) -> Result<Value, String> {
+        let (_, file) = self.doc(params)?;
+        let text = file.text(&self.db);
+        let (line, col) = pos::from_lsp(text, &params["position"], self.encoding);
+        Ok(match yan_ide::signature_help(&self.db, file, line, col) {
+            None => Value::Null,
+            Some(h) => json!({
+                "signatures": [{
+                    "label": h.label,
+                    "documentation": h.doc.map(|d| json!({ "kind": "markdown", "value": d })),
+                    "parameters": h.params.iter().map(|p| json!({
+                        "label": p.label,
+                        "documentation": p.doc.as_ref().map(|d| json!({ "kind": "markdown", "value": d })),
+                    })).collect::<Vec<_>>(),
+                }],
+                "activeSignature": 0,
+                "activeParameter": h.active,
+            }),
+        })
+    }
+
+    /// The module's names with their summaries; deprecated ones are tagged (RFC 0120 D7, R1321).
+    fn completion(&self, params: &Value) -> Result<Value, String> {
+        let (_, file) = self.doc(params)?;
+        let text = file.text(&self.db);
+        let (line, col) = pos::from_lsp(text, &params["position"], self.encoding);
+        let items: Vec<Value> = yan_ide::completions(&self.db, file, line, col)
+            .into_iter()
+            .map(|c| {
+                let kind = match c.kind {
+                    yan_ide::CompletionKind::Function => 3,
+                    yan_ide::CompletionKind::Type => 22,
+                    yan_ide::CompletionKind::Trait => 8,
+                    yan_ide::CompletionKind::Variant => 20,
+                    yan_ide::CompletionKind::Const => 21,
+                };
+                let doc = [c.summary.clone(), c.deprecated.clone()]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join("\n\n");
+                let mut item = json!({
+                    "label": c.label,
+                    "kind": kind,
+                    "detail": c.detail,
+                });
+                if !doc.is_empty() {
+                    item["documentation"] = json!({ "kind": "markdown", "value": doc });
+                }
+                if c.deprecated.is_some() {
+                    item["tags"] = json!([1]);
+                }
+                item
+            })
+            .collect();
+        Ok(Value::Array(items))
     }
 
     fn formatting(&self, params: &Value) -> Result<Value, String> {

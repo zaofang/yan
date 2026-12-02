@@ -20,10 +20,17 @@
                   "quickfix"
                 ]
               },
+              "completionProvider": {},
               "documentFormattingProvider": true,
               "documentSymbolProvider": true,
               "hoverProvider": true,
               "positionEncoding": "utf-16",
+              "signatureHelpProvider": {
+                "triggerCharacters": [
+                  "(",
+                  ","
+                ]
+              },
               "textDocumentSync": {
                 "change": 1,
                 "openClose": true
