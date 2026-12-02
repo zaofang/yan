@@ -82,6 +82,17 @@ impl ChaCha8 {
         self.index += 2;
         u64::from(hi) << 32 | u64::from(lo)
     }
+
+    /// Moves to word `w` of the stream, the `w`-th `next_u64` from the start, in O(1): eight
+    /// words to a block of the 64-bit counter (R823).
+    pub fn seek(&mut self, w: u64) {
+        self.counter = w / 8;
+        self.index = 16;
+        if !w.is_multiple_of(8) {
+            self.refill();
+            self.index = (w % 8) as usize * 2;
+        }
+    }
 }
 
 /// PCG with a 128-bit LCG, the cheap multiplier and the DXSM output: `rand_pcg` 0.9's
@@ -113,6 +124,23 @@ impl Pcg64Dxsm {
             .state
             .wrapping_mul(u128::from(PCG_MUL))
             .wrapping_add(self.increment);
+    }
+
+    /// Moves `n` words ahead, as `n` calls of `next_u64` would, by Brown's jump-ahead for an LCG
+    /// in O(log n) steps (R823).
+    pub fn advance(&mut self, mut n: u64) {
+        let (mut mul, mut add) = (1u128, 0u128);
+        let (mut cur_mul, mut cur_add) = (u128::from(PCG_MUL), self.increment);
+        while n > 0 {
+            if n & 1 == 1 {
+                mul = mul.wrapping_mul(cur_mul);
+                add = add.wrapping_mul(cur_mul).wrapping_add(cur_add);
+            }
+            cur_add = cur_mul.wrapping_add(1).wrapping_mul(cur_add);
+            cur_mul = cur_mul.wrapping_mul(cur_mul);
+            n >>= 1;
+        }
+        self.state = mul.wrapping_mul(self.state).wrapping_add(add);
     }
 
     pub fn next_u64(&mut self) -> u64 {
@@ -192,36 +220,128 @@ pub fn split(parent: u64, c: u64, k: u64) -> u64 {
     splitmix64(&mut b)
 }
 
+#[derive(Clone, Debug, PartialEq)]
 enum Gen {
     ChaCha8(ChaCha8),
     Pcg64Dxsm(Pcg64Dxsm),
 }
 
-struct Handler {
+/// The version tag that opens a `RandState` (R823): the layout below, versioned with the
+/// module (20.5).
+pub const STATE_VERSION: u8 = 1;
+/// The bytes of a `RandState`.
+pub const STATE_LEN: usize = 26;
+
+/// A `seeded` stream (R683, R823): its algorithm and seed, its split counter `c` (R685, R824),
+/// how many splits it has made, a `par` or an explicit `split` each, and its position, the bytes
+/// of the stream consumed, 8 per `next_u64`. The interpreter and native code both hold their
+/// handlers as these, so `state` and `seeded(state)` agree.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stream {
     seed: u64,
-    /// The split counter `c` (R685, R824): how many splits this handler has made, a `par` or an
-    /// explicit `split` each.
     splits: u64,
+    position: u64,
     state: Gen,
+}
+
+impl Stream {
+    /// `seeded(seed, algorithm, at)` (`pcg`: `Pcg64Dxsm()`): `at` bytes into the stream, or
+    /// `None` when `at` is negative or not a multiple of 8, the `value` panic (R823).
+    pub fn new(seed: u64, pcg: bool, at: i64) -> Option<Stream> {
+        let at = u64::try_from(at).ok().filter(|a| a.is_multiple_of(8))?;
+        Some(Stream::at(seed, pcg, 0, at))
+    }
+
+    fn at(seed: u64, pcg: bool, splits: u64, position: u64) -> Stream {
+        let state = if pcg {
+            let mut g = Pcg64Dxsm::new(seed);
+            g.advance(position / 8);
+            Gen::Pcg64Dxsm(g)
+        } else {
+            let mut g = ChaCha8::new(seed);
+            g.seek(position / 8);
+            Gen::ChaCha8(g)
+        };
+        Stream {
+            seed,
+            splits,
+            position,
+            state,
+        }
+    }
+
+    pub fn seed(&self) -> u64 {
+        self.seed
+    }
+
+    pub fn next_u64(&mut self) -> u64 {
+        self.position = self.position.wrapping_add(8);
+        match &mut self.state {
+            Gen::ChaCha8(g) => g.next_u64(),
+            Gen::Pcg64Dxsm(g) => g.next_u64(),
+        }
+    }
+
+    /// Takes the next split counter for a split (R685, R824): the current `c`, which then
+    /// advances.
+    pub fn take_split(&mut self) -> u64 {
+        let c = self.splits;
+        self.splits = c.wrapping_add(1);
+        c
+    }
+
+    /// The stream of branch `k` of the split that took counter `c`; `None` for `Pcg64Dxsm`,
+    /// which cannot split.
+    pub fn branch(&self, c: u64, k: u64) -> Option<Stream> {
+        match self.state {
+            Gen::ChaCha8(_) => Some(Stream::at(split(self.seed, c, k), false, 0, 0)),
+            Gen::Pcg64Dxsm(_) => None,
+        }
+    }
+
+    /// `state()` (R823): the version tag, then the algorithm (0 `ChaCha8`, 1 `Pcg64Dxsm`), the
+    /// seed, the split counter and the position, each a little-endian `uint64`.
+    pub fn state(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(STATE_LEN);
+        out.push(STATE_VERSION);
+        out.push(u8::from(matches!(self.state, Gen::Pcg64Dxsm(_))));
+        for w in [self.seed, self.splits, self.position] {
+            out.extend_from_slice(&w.to_le_bytes());
+        }
+        out
+    }
+
+    /// `seeded(state)` (R823): the stream `state` was taken from, at the same position and with
+    /// the same split counter; `None` for bytes no `state()` of this version gives, the `value`
+    /// panic.
+    pub fn restore(state: &[u8]) -> Option<Stream> {
+        let [version, alg, rest @ ..] = state else {
+            return None;
+        };
+        if *version != STATE_VERSION || *alg > 1 || rest.len() != 24 {
+            return None;
+        }
+        let word = |i: usize| u64::from_le_bytes(rest[8 * i..8 * i + 8].try_into().expect("8"));
+        let (seed, splits, position) = (word(0), word(1), word(2));
+        position
+            .is_multiple_of(8)
+            .then(|| Stream::at(seed, *alg == 1, splits, position))
+    }
 }
 
 /// The `seeded` handlers made so far. A handler value is its index plus one; 0 is the OS
 /// generator.
-static HANDLERS: std::sync::Mutex<Vec<Handler>> = std::sync::Mutex::new(Vec::new());
+static HANDLERS: std::sync::Mutex<Vec<Stream>> = std::sync::Mutex::new(Vec::new());
 
-fn register(seed: u64, pcg: bool) -> i64 {
-    let state = if pcg {
-        Gen::Pcg64Dxsm(Pcg64Dxsm::new(seed))
-    } else {
-        Gen::ChaCha8(ChaCha8::new(seed))
-    };
+fn register(s: Stream) -> i64 {
     let mut hs = HANDLERS.lock().expect("the rand handlers");
-    hs.push(Handler {
-        seed,
-        splits: 0,
-        state,
-    });
+    hs.push(s);
     hs.len() as i64
+}
+
+fn with<T>(h: i64, f: impl FnOnce(&mut Stream) -> T) -> T {
+    let mut hs = HANDLERS.lock().expect("the rand handlers");
+    f(&mut hs[h as usize - 1])
 }
 
 /// Whether `h` is a `seeded` handler, made by `seeded` or split from one: not the OS generator
@@ -233,16 +353,29 @@ pub fn is_seeded(h: i64) -> bool {
 /// The seed of handler `h`, all 64 bits of it (#2504); none for the OS generator and a `replay`
 /// handler.
 pub fn seed_of(h: i64) -> Option<u64> {
-    if !is_seeded(h) {
-        return None;
-    }
-    let hs = HANDLERS.lock().expect("the rand handlers");
-    hs.get(h as usize - 1).map(|e| e.seed)
+    is_seeded(h).then(|| with(h, |s| s.seed))
 }
 
 /// A `seeded(seed)` handler (`pcg`: `seeded(seed, Pcg64Dxsm())`).
 pub fn seeded(seed: u64, pcg: bool) -> i64 {
-    register(seed, pcg)
+    register(Stream::at(seed, pcg, 0, 0))
+}
+
+/// A `seeded(seed, algorithm, at)` handler; `None` for an `at` that is negative or not a
+/// multiple of 8 (R823).
+pub fn seeded_at(seed: u64, pcg: bool, at: i64) -> Option<i64> {
+    Stream::new(seed, pcg, at).map(register)
+}
+
+/// A `seeded(state)` handler; `None` for bytes that are not a `RandState` (R823).
+pub fn restored(state: &[u8]) -> Option<i64> {
+    Stream::restore(state).map(register)
+}
+
+/// `rand.state()` under handler `h` (R823): the state of a `seeded` handler; none for the OS
+/// generator and a `replay` handler.
+pub fn state_of(h: i64) -> Option<Vec<u8>> {
+    is_seeded(h).then(|| with(h, |s| s.state()))
 }
 
 /// The next word under handler `h`.
@@ -252,11 +385,7 @@ pub fn next(h: i64) -> u64 {
         getrandom::fill(&mut b).expect("the OS generator");
         return u64::from_le_bytes(b);
     }
-    let mut hs = HANDLERS.lock().expect("the rand handlers");
-    match &mut hs[h as usize - 1].state {
-        Gen::ChaCha8(g) => g.next_u64(),
-        Gen::Pcg64Dxsm(g) => g.next_u64(),
-    }
+    with(h, Stream::next_u64)
 }
 
 /// Takes the next split counter of `h` for a split (R685, R824): its current `c`, which then
@@ -266,11 +395,7 @@ pub fn take_split(h: i64) -> u64 {
     if !is_seeded(h) {
         return 0;
     }
-    let mut hs = HANDLERS.lock().expect("the rand handlers");
-    let e = &mut hs[h as usize - 1];
-    let c = e.splits;
-    e.splits = c.wrapping_add(1);
-    c
+    with(h, Stream::take_split)
 }
 
 /// The handler for branch `k` of the split of `h` that took counter `c`; `None` for a
@@ -281,15 +406,8 @@ pub fn branch(h: i64, c: u64, k: u64) -> Option<i64> {
     if !is_seeded(h) {
         return Some(h);
     }
-    let parent = {
-        let hs = HANDLERS.lock().expect("the rand handlers");
-        let e = &hs[h as usize - 1];
-        match e.state {
-            Gen::ChaCha8(_) => e.seed,
-            Gen::Pcg64Dxsm(_) => return None,
-        }
-    };
-    Some(register(split(parent, c, k), false))
+    let b = with(h, |s| s.branch(c, k))?;
+    Some(register(b))
 }
 
 /// `rand.split(k)`: a split of its own, which takes the next counter of `h`, so two explicit
@@ -335,6 +453,90 @@ mod tests {
             for _ in 0..100 {
                 assert_eq!(ours.next_u64(), theirs.next_u64());
             }
+        }
+    }
+
+    /// `seeded(seed, at=8 * w)` starts at word `w`, as `rand_chacha`'s `set_word_pos(2 * w)` and
+    /// `rand_pcg`'s `advance(w)` do (R823).
+    #[test]
+    fn a_stream_seeks_to_any_word() {
+        for seed in [0, 42, u64::MAX] {
+            for w in [0u64, 1, 7, 8, 9, 15, 16, 1000, 1 << 40] {
+                let mut c = ChaCha8::new(seed);
+                c.seek(w);
+                let mut theirs = rand_chacha::ChaCha8Rng::from_seed(key(seed));
+                theirs.set_word_pos(u128::from(w) * 2);
+                let mut p = Pcg64Dxsm::new(seed);
+                p.advance(w);
+                let [a, b, cc, d] = four(seed);
+                let mut pcg = rand_pcg::Lcg128CmDxsm64::new(
+                    u128::from(a) << 64 | u128::from(b),
+                    u128::from(cc) << 64 | u128::from(d),
+                );
+                pcg.advance(u128::from(w));
+                for _ in 0..20 {
+                    assert_eq!(c.next_u64(), theirs.next_u64(), "seed {seed} word {w}");
+                    assert_eq!(p.next_u64(), pcg.next_u64(), "seed {seed} word {w}");
+                }
+            }
+        }
+    }
+
+    /// `state()` then `seeded(state)` continues the stream, split counter included, and the
+    /// layout is pinned (R823, #2511).
+    #[test]
+    fn a_state_restores_the_stream_and_its_split_counter() {
+        for pcg in [false, true] {
+            let mut s = Stream::new(9, pcg, 16).expect("a multiple of 8");
+            s.next_u64();
+            s.take_split();
+            let state = s.state();
+            assert_eq!(state.len(), STATE_LEN);
+            let mut r = Stream::restore(&state).expect("a state");
+            assert_eq!(r, s);
+            assert_eq!(r.next_u64(), s.next_u64());
+            assert_eq!(r.take_split(), 1);
+            let mut fresh = Stream::new(9, pcg, 0).expect("0");
+            for _ in 0..4 {
+                fresh.next_u64();
+            }
+            assert_eq!(fresh.next_u64(), r.next_u64());
+        }
+        let s = Stream::new(0x0102, false, 24).expect("24");
+        assert_eq!(
+            s.state(),
+            [
+                [1, 0].as_slice(),
+                &0x0102u64.to_le_bytes(),
+                &0u64.to_le_bytes(),
+                &24u64.to_le_bytes()
+            ]
+            .concat()
+        );
+        // A restored handler takes the next counter, so its splits draw new streams.
+        let h = seeded(3, false);
+        let first = split_op(h, 0).expect("ChaCha8 splits");
+        let again = restored(&state_of(h).expect("seeded")).expect("a state");
+        let second = split_op(again, 0).expect("ChaCha8 splits");
+        assert_ne!(seed_of(first), seed_of(second));
+        assert_eq!(seed_of(second), Some(split(3, 1, 0)));
+        assert_eq!(state_of(0), None);
+    }
+
+    #[test]
+    fn a_bad_position_or_state_is_refused() {
+        assert_eq!(Stream::new(1, false, 4), None);
+        assert_eq!(Stream::new(1, true, -8), None);
+        let good = Stream::new(1, false, 0).expect("0").state();
+        assert!(Stream::restore(&good).is_some());
+        for bad in [
+            &good[..25],
+            &[[2u8].as_slice(), &good[1..]].concat()[..],
+            &[[1u8, 2].as_slice(), &good[2..]].concat()[..],
+            &[&good[..18], &4u64.to_le_bytes()[..]].concat()[..],
+            &[],
+        ] {
+            assert_eq!(Stream::restore(bad), None, "{bad:?}");
         }
     }
 

@@ -1466,6 +1466,30 @@ pub extern "C" fn yan_rt_rand_seeded(seed: i64, algorithm: i64) -> i64 {
     crate::rand::seeded(seed as u64, algorithm == 1)
 }
 
+/// `seeded(seed, algorithm, at)` (R823): the `value` panic for an `at` that is negative or not a
+/// multiple of 8.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_rand_seeded_at(seed: i64, algorithm: i64, at: i64) -> i64 {
+    crate::rand::seeded_at(seed as u64, algorithm == 1, at).unwrap_or_else(|| panic("value"))
+}
+
+/// `rand.state()` under `h` (R823): the `RandState` bytes of a `seeded` handler, or null for
+/// `None`.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_rand_state(h: i64) -> *mut Vec<u8> {
+    crate::rand::state_of(h).map_or(std::ptr::null_mut(), leak)
+}
+
+/// `seeded(state)` (R823): the `value` panic for bytes that are not a `RandState`.
+///
+/// # Safety
+/// `b` is a `bytes` block.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_rand_restore(b: *const Vec<u8>) -> i64 {
+    // SAFETY: the caller's contract.
+    crate::rand::restored(unsafe { &*b }).unwrap_or_else(|| panic("value"))
+}
+
 /// A split handler, or the end of the program for a handler that cannot split (E402 at run time,
 /// as the interpreter does).
 fn split_or_exit(b: Option<i64>) -> i64 {

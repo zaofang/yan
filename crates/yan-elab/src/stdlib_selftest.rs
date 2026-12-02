@@ -232,3 +232,28 @@ fn empty_float_sum_is_negative_zero() {
                \x20   io.print(f\"{sum(xs)} {xs.iter().sum()} {sum(ys)} {ys.iter().sum()}\")\n";
     assert_eq!(run(src), "-0.0 -0.0 0 0\n");
 }
+
+#[test]
+fn a_rand_state_restores_the_stream_and_at_seeks_into_it() {
+    // R823: `seeded(state)` resumes where `rand.state()` was taken, its split counter too (R685),
+    // and `seeded(seed, at=n)` starts `n` bytes in, 8 per `next_u64`.
+    let src = "pub def main() uses io:\n    with rand = seeded(7):\n\
+               \x20       a = rand.next_u64()\n        first = rand.split(0)\n\
+               \x20       s = rand.state()\n        b = rand.next_u64()\n\
+               \x20       child = rand.split(0)\n\
+               \x20       with rand = child:\n            cb = rand.next_u64()\n\
+               \x20       if s is not None:\n\
+               \x20           with rand = seeded(s):\n\
+               \x20               again = rand.split(0)\n\
+               \x20               io.print(f\"{rand.next_u64() == b} {a != b}\")\n\
+               \x20               with rand = again:\n\
+               \x20                   io.print(f\"{rand.next_u64() == cb}\")\n\
+               \x20       with rand = first:\n            io.print(f\"{rand.next_u64() != cb}\")\n\
+               \x20   with rand = seeded(7, at=8):\n        io.print(f\"{rand.next_u64()}\")\n\
+               \x20   with rand = seeded(7):\n        io.print(f\"{rand.next_u64()} {rand.next_u64()}\")\n";
+    let out = run(src);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines[..3], ["True True", "True", "True"], "{out}");
+    let second = lines[4].split(' ').nth(1).expect("two words");
+    assert_eq!(lines[3], second, "{out}");
+}

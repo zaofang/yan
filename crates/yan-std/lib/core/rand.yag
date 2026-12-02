@@ -5,6 +5,14 @@ under every handler and implementation."""
 @since("1.0")
 pub type Algorithm = ChaCha8() | Pcg64Dxsm()
 
+@since("1.0")
+@derive(Wire)
+pub class RandState:
+    """Where a `seeded` stream is (R823): opaque bytes, a version tag, then the algorithm, seed,
+    split counter and position, laid out by this module and versioned with it (20.5).
+    `seeded(state)` restores it."""
+    data: bytes
+
 @capability
 @since("1.0")
 pub trait Rand:
@@ -16,3 +24,4 @@ pub trait Rand:
     def choice[T](self: Self, xs: list[T]) -> T: ...
     def shuffle[T](self: Self, var xs: list[T]) -> None: ...
     def split(self: Self, branch: int) -> Rand: ...
+    def state(self: Self) -> RandState | None: ...

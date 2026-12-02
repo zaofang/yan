@@ -338,6 +338,24 @@ impl Lower<'_, '_, '_> {
             }
             "dict" | "set" | "enumerate" | "zip" | "reversed" | "hash" | "repr" | "atan2"
             | "hypot" => unsupported(yan_diag::message("E017.message_5", &[("n", n)])),
+            // `seeded(state)` restores a `RandState` (R823); `seeded(seed, ...)` is below.
+            "seeded"
+                if let [
+                    j::Arg {
+                        name: None,
+                        kind: j::ArgKind::Expr(e),
+                        ..
+                    },
+                ] = args
+                    && self.probe(e) == Some(Ty::Data("RandState".into())) =>
+            {
+                let path = "std.test.seeded_state";
+                let p = crate::stdlib::decl(path)
+                    .and_then(|d| d.plain())
+                    .expect("std.test declares `seeded_state`");
+                let (r, t, _) = self.std_call(path, p, Vec::new(), args, n, at)?;
+                Ok((r, t))
+            }
             // std.test is in scope without an import (assumption A7).
             _ if crate::stdlib::decl(&format!("std.test.{n}"))
                 .is_some_and(|d| d.typed_at_call()) =>

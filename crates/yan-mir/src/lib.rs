@@ -419,6 +419,13 @@ pub enum RtFn {
     GraphemeCount,
     /// `(seed, algorithm tag) -> handler`: a `seeded` generator, as an index in `yan_rt::rand`.
     RandSeeded,
+    /// `(seed, algorithm tag, at) -> handler`: `seeded(seed, algorithm, at)`, `at` bytes into
+    /// the stream; panics `value` for an `at` that is negative or not a multiple of 8 (R823).
+    RandSeededAt,
+    /// `(handler) -> bytes`: the `RandState` of a `seeded` handler, or null (R823).
+    RandState,
+    /// `(bytes) -> handler`: `seeded(state)`; panics `value` for bytes that are not a state.
+    RandRestore,
     /// `(handler, k) -> handler`: `rand.split(k)`, a split of its own (R685).
     RandSplit,
     /// `(handler) -> c`: the split counter a `par` takes before its branches start (R685).
@@ -924,6 +931,9 @@ impl RtFn {
                 | HookPermute
                 | ReplayDiv
                 | RandSeeded
+                | RandSeededAt
+                | RandState
+                | RandRestore
                 | RandSplit
                 | RandTake
                 | RandBranch
