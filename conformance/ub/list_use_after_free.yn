@@ -1,0 +1,11 @@
+-- spec: 6.7, 6.9
+-- note: Ptr.read copies the inner list's handle; assigning xs drops the inner list, so the copy's index reads a freed block, item 2, not a machine fault (#2548)
+-- ub: 2
+
+main() =
+  var xs = [[1]]
+  let p = xs.as_ptr()
+  unsafe
+    let a = p.read()
+    xs = [[2]]
+    assert a[0] == 1
