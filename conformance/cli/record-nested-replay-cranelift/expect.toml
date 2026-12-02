@@ -1,0 +1,6 @@
+spec = "7.6"
+rows = ["R305"]
+note = "under yan run --record, operations that a replay(t) handler of the program serves are not logged again, so the trace file is the same bytes on both backends, on the cranelift backend (#2490)"
+commands = [["run", "--backend", "cranelift", "--record", "t.trace", "m.yn"]]
+files = ["t.trace"]
+milestone = "M1"

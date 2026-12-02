@@ -1,0 +1,16 @@
+main() uses io, rand =
+  with rand = seeded(3)
+    r = record()
+    a = rand.next_u64()
+    b = rand.below(10)
+    var xs = [1, 2, 3, 4]
+    rand.shuffle(&xs)
+    t = trace(r)
+    with rand = replay(t)
+      a2 = rand.next_u64()
+      b2 = rand.below(10)
+      var ys = [1, 2, 3, 4]
+      rand.shuffle(&ys)
+      io.print("\(a == a2) \(b == b2) \(xs == ys)")
+    c = rand.below(100)
+    io.print("\(t.header.bindings) \(c)")

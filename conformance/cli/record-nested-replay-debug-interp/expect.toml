@@ -1,0 +1,5 @@
+spec = "7.6"
+rows = ["R305", "R306"]
+note = "a run that draws from the OS generator and replays its own trace with replay(t) records rand as live and only the operations the generator serves, so yan debug --trace replays the trace file, recorded on the interp backend (#2490)"
+commands = [["run", "--backend", "interp", "--record", "t.trace", "m.yn"], ["debug", "m.yn", "--trace", "t.trace", "at(8, same)"]]
+milestone = "M1"
