@@ -14,7 +14,12 @@ pub def virtual(start: Instant) -> std.time.Time: ...
 
 @intrinsic
 @since("1.0")
-pub def seeded(seed: uint64, algorithm: Algorithm = ChaCha8()) -> std.rand.Rand: ...
+pub def seeded(seed: uint64, algorithm: Algorithm = ChaCha8(), at: int = 0) -> std.rand.Rand: ...
+
+# `seeded(state)`, which elaboration calls for a `RandState` argument (R823).
+@intrinsic
+@since("1.0")
+pub def seeded_state(state: std.rand.RandState) -> std.rand.Rand: ...
 
 @intrinsic
 @since("1.0")

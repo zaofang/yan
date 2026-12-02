@@ -1,0 +1,24 @@
+-- spec: 7.1, 17.3
+-- rows: R823, R683
+-- note: seeded(seed, algorithm, at: n) starts n bytes into the stream, 8 per next_u64, for ChaCha8 and Pcg64Dxsm alike; the os handler of yan run has no state
+-- stdout:
+-- 3 True
+-- 5 True
+-- None
+
+draw(n: int) -> List[u64] uses rand =
+  var xs: List[u64] = []
+  for _ in range(0, n)
+    xs.append(rand.next_u64())
+  xs
+
+main() uses io, rand =
+  with rand = seeded(11)
+    xs = draw(4)
+    with rand = seeded(11, at: 24)
+      io.print("\(xs.len() - 1) \(rand.next_u64() == xs[3])")
+  with rand = seeded(11, Pcg64Dxsm())
+    ys = draw(6)
+    with rand = seeded(11, Pcg64Dxsm(), at: 40)
+      io.print("\(ys.len() - 1) \(rand.next_u64() == ys[5])")
+  io.print("\(rand.state())")

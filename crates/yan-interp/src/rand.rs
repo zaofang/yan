@@ -1,33 +1,33 @@
 //! std.rand: the `seeded` handler, the OS generator and the derived operations (RFC 0019 D3,
 //! D4), all over `next_u64`.
 
-use yan_rt::rand::{ChaCha8, Pcg64Dxsm, below, f64_from, split};
+use yan_rt::rand::{Stream, below, f64_from};
 use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
 use super::{Interp, R, Value, panic, unsupported};
 
-pub(crate) enum Gen {
-    ChaCha8(ChaCha8),
-    Pcg64Dxsm(Pcg64Dxsm),
-}
-
-/// A `seeded` generator and its split counter `c` (R685, R824): how many splits the handler has
-/// made, a `par` or an explicit `split` each.
-pub(crate) struct Rng {
-    generator: Gen,
-    splits: u64,
-}
-
-/// A `seeded` handler: the index of its generator in the interpreter.
-pub(crate) fn seeded(it: &mut Interp, seed: u64, algorithm: &str) -> Value {
-    it.rngs.push(Rng {
-        generator: match algorithm {
-            "Pcg64Dxsm" => Gen::Pcg64Dxsm(Pcg64Dxsm::new(seed)),
-            _ => Gen::ChaCha8(ChaCha8::new(seed)),
+/// The index of `h`'s stream in the interpreter, when `h` is a `seeded` handler.
+fn stream(h: &Value) -> Option<usize> {
+    match h {
+        Value::Data { name, fields } if name == "Seeded" => match fields[0].1 {
+            Value::Int(i) => Some(i as usize),
+            _ => None,
         },
-        splits: 0,
-    });
+        _ => None,
+    }
+}
+
+/// A `seeded` handler for stream `s` (yan_rt's, shared with native code, R683, R823): the index
+/// of its stream in the interpreter, with its seed and algorithm, which a trace header reads.
+fn handler(it: &mut Interp, s: Stream) -> Value {
+    let seed = s.seed();
+    let algorithm = if s.state()[1] == 1 {
+        "Pcg64Dxsm"
+    } else {
+        "ChaCha8"
+    };
+    it.rngs.push(s);
     Value::Data {
         name: "Seeded".into(),
         fields: vec![
@@ -38,16 +38,25 @@ pub(crate) fn seeded(it: &mut Interp, seed: u64, algorithm: &str) -> Value {
     }
 }
 
+/// A `seeded(seed, algorithm)` handler at the start of its stream.
+pub(crate) fn seeded(it: &mut Interp, seed: u64, algorithm: &str) -> Value {
+    let s = Stream::new(seed, algorithm == "Pcg64Dxsm", 0).expect("0 is a position");
+    handler(it, s)
+}
+
+/// `rand.state()` under `h` (R823): `Some` of a `RandState` for a `seeded` handler, `None` for
+/// any other.
+fn state(it: &Interp, h: &Value) -> Value {
+    super::native::opt(stream(h).map(|i| {
+        let b = Value::Bytes(it.rngs[i].state().into());
+        super::data("RandState", "data", b)
+    }))
+}
+
 /// The next word under handler `h`; any other handler value is the OS generator.
 fn next(it: &mut Interp, h: &Value) -> u64 {
-    if let Value::Data { name, fields } = h
-        && name == "Seeded"
-        && let Value::Int(i) = fields[0].1
-    {
-        return match &mut it.rngs[i as usize].generator {
-            Gen::ChaCha8(g) => g.next_u64(),
-            Gen::Pcg64Dxsm(g) => g.next_u64(),
-        };
+    if let Some(i) = stream(h) {
+        return it.rngs[i].next_u64();
     }
     let mut b = [0u8; 8];
     getrandom::fill(&mut b).expect("the OS generator");
@@ -65,29 +74,18 @@ fn below_int(it: &mut Interp, h: &Value, n: i128) -> R<i128> {
 /// then advances. A `par` takes one before its branches start. Any other handler, a replay
 /// handler among them, has no counter: 0.
 pub(crate) fn take_split(it: &mut Interp, h: &Value) -> u64 {
-    if let Value::Data { name, fields } = h
-        && name == "Seeded"
-        && let Value::Int(i) = fields[0].1
-    {
-        let r = &mut it.rngs[i as usize];
-        let c = r.splits;
-        r.splits = c.wrapping_add(1);
-        return c;
-    }
-    0
+    stream(h).map_or(0, |i| it.rngs[i].take_split())
 }
 
 /// The handler for branch `k` of the split of `h` that took counter `c` (R685, R824). Any other
 /// handler, a replay handler among them, stands in for every branch.
 pub(crate) fn branch(it: &mut Interp, h: &Value, c: u64, k: i128) -> R<Value> {
-    match h {
-        Value::Data { name, fields } if name == "Seeded" => match &fields[1..] {
-            [(_, Value::Int(seed)), (_, Value::Str(alg))] if &**alg == "ChaCha8" => {
-                Ok(seeded(it, split(*seed as u64, c, k as u64), alg))
-            }
-            _ => unsupported("`seeded(seed, Pcg64Dxsm())` in a `par`, which cannot split (E402)"),
-        },
-        h => Ok(h.clone()),
+    let Some(i) = stream(h) else {
+        return Ok(h.clone());
+    };
+    match it.rngs[i].branch(c, k as u64) {
+        Some(b) => Ok(handler(it, b)),
+        None => unsupported("`seeded(seed, Pcg64Dxsm())` in a `par`, which cannot split (E402)"),
     }
 }
 
@@ -140,10 +138,30 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_TEST_SEEDED,
         Bind::Cap(|it, a| match a {
-            [Value::Int(s), Value::Data { name, .. }] => Ok(seeded(it, *s as u64, name)),
+            [Value::Int(s), Value::Data { name, .. }, Value::Int(at)] => {
+                let at = i64::try_from(*at).unwrap_or(-1);
+                match Stream::new(*s as u64, &**name == "Pcg64Dxsm", at) {
+                    Some(st) => Ok(handler(it, st)),
+                    None => panic("value"),
+                }
+            }
             _ => bad_args(STD_TEST_SEEDED),
         }),
     ),
+    (
+        STD_TEST_SEEDED_STATE,
+        Bind::Cap(|it, a| match a {
+            [Value::Data { name, fields }] if name == "RandState" => match &fields[..] {
+                [(_, Value::Bytes(b))] => match Stream::restore(b) {
+                    Some(st) => Ok(handler(it, st)),
+                    None => panic("value"),
+                },
+                _ => bad_args(STD_TEST_SEEDED_STATE),
+            },
+            _ => bad_args(STD_TEST_SEEDED_STATE),
+        }),
+    ),
+    (STD_RAND_STATE, Bind::Cap(|it, a| Ok(state(it, &a[0])))),
     (
         STD_RAND_NEXT_U64,
         Bind::Cap(|it, a| Ok(Value::Int(next(it, &a[0]).into()))),

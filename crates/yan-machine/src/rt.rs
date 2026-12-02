@@ -775,6 +775,17 @@ impl Machine<'_> {
                 a[0].int() as u64,
                 a[1].int() == 1,
             ))),
+            RtFn::RandSeededAt => Val::I(i128::from(
+                yan_rt::rand::seeded_at(a[0].int() as u64, a[1].int() == 1, a[2].int() as i64)
+                    .ok_or(Stop::Panic("value"))?,
+            )),
+            RtFn::RandState => match yan_rt::rand::state_of(a[0].int() as i64) {
+                Some(b) => self.new_bytes(b),
+                None => Val::I(0),
+            },
+            RtFn::RandRestore => Val::I(i128::from(
+                yan_rt::rand::restored(self.bytes_ref(a[0])?).ok_or(Stop::Panic("value"))?,
+            )),
             RtFn::RandNext => Val::I(i128::from(yan_rt::rand::next(a[0].int() as i64) as i64)),
             RtFn::CryptoFill => {
                 if !yan_rt::crypto_rand::fill_bytes(self.bytes_mut(a[0])?) {

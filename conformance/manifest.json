@@ -20697,6 +20697,56 @@
    "exit": 0
   },
   {
+   "path": "yn/run/rand/rand_seeded_at_not_word.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.1",
+    "17.3"
+   ],
+   "rows": [
+    "R823"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "before\n",
+   "exit": 101
+  },
+  {
+   "path": "yn/run/rand/rand_seeded_at_seeks.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.1",
+    "17.3"
+   ],
+   "rows": [
+    "R823",
+    "R683"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 True\n5 True\nNone\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/rand/rand_state_restores_stream.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.1",
+    "17.3"
+   ],
+   "rows": [
+    "R823",
+    "R685"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\nTrue\nTrue\nTrue\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/replay_crypto_rand.yn",
    "kind": "run",
    "milestone": "M3",

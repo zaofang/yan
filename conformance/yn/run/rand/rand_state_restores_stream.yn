@@ -1,0 +1,27 @@
+-- spec: 7.1, 17.3
+-- rows: R823, R685
+-- note: seeded(state) resumes the stream where rand.state() was taken, and the split counter with it, so the next split draws the same branch stream and not the one the earlier split drew
+-- stdout:
+-- True
+-- True
+-- True
+-- True
+
+main() uses io, rand =
+  with rand = seeded(7)
+    a = rand.next_u64()
+    first = rand.split(0)
+    let s = rand.state() else return
+    b = rand.next_u64()
+    child = rand.split(0)
+    with rand = child
+      cb = rand.next_u64()
+    with rand = seeded(s)
+      io.print("\(rand.next_u64() == b and a != b)")
+      again = rand.split(0)
+      with rand = again
+        n = rand.next_u64()
+        io.print("\(n == cb)")
+      with rand = first
+        io.print("\(rand.next_u64() != cb)")
+      io.print("\(rand.state() == rand.state())")

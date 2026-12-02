@@ -6,7 +6,9 @@ use super::*;
 
 pub(super) const RAND_IDS: &[registry::Id] = &[
     id::STD_TEST_SEEDED,
+    id::STD_TEST_SEEDED_STATE,
     id::STD_RAND_SPLIT,
+    id::STD_RAND_STATE,
     id::STD_RAND_NEXT_U64,
     id::STD_RAND_NEXT_F64,
     id::STD_RAND_BOOL,
@@ -47,15 +49,44 @@ impl<'m> Fn<'_, 'm> {
             }
         };
         match (id, args.as_slice()) {
-            (id::STD_TEST_SEEDED, [(_, seed), (_, alg)]) => {
+            (id::STD_TEST_SEEDED, [(_, seed), (_, alg), (_, at)]) => {
                 let seed = self.scalar1(seed)?;
                 let tag = match alg {
                     y::Atom::Name(n, _) if n == "ChaCha8" => Operand::Int(0),
                     y::Atom::Name(n, _) if n == "Pcg64Dxsm" => Operand::Int(1),
                     a => self.atom_any(a)?.0[0].clone(),
                 };
-                let h = self.rt(RtFn::RandSeeded, I64, vec![seed, tag]);
+                // The start of the stream keeps the call the handler always had.
+                let h = match self.scalar1(at)? {
+                    Operand::Int(0) => self.rt(RtFn::RandSeeded, I64, vec![seed, tag]),
+                    at => self.rt(RtFn::RandSeededAt, I64, vec![seed, tag, at]),
+                };
                 set(self, vec![h]);
+            }
+            (id::STD_TEST_SEEDED_STATE, [(_, state)]) => {
+                // A `RandState` is its one `bytes` field (R823).
+                let b = self.atom_any(state)?.0[0].clone();
+                let h = self.rt(RtFn::RandRestore, I64, vec![b]);
+                set(self, vec![h]);
+            }
+            (id::STD_RAND_STATE, []) => {
+                let Some(dst) = dst else {
+                    return Ok(());
+                };
+                let h = self.rand_handler(c)?;
+                let p = self.rt(RtFn::RandState, Ty::Ptr, vec![h]);
+                let none = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
+                let (n, s) = self.branch(none);
+                let join = self.block_new();
+                self.cur = n;
+                let v = Self::variant_value(&dst.shape, "None", Vec::new());
+                self.copy_to(&dst.locals, v);
+                self.goto(join);
+                self.cur = s;
+                let v = Self::variant_value(&dst.shape, "Some", vec![p]);
+                self.copy_to(&dst.locals, v);
+                self.goto(join);
+                self.cur = join;
             }
             (id::STD_RAND_SPLIT, [(_, k)]) => {
                 let h = self.rand_handler(c)?;
