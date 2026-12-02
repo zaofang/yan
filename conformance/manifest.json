@@ -28174,6 +28174,47 @@
    }
   },
   {
+   "path": "cli/test-fuzz-rare",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R300",
+    "R301",
+    "R303"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R300",
+     "R301",
+     "R303"
+    ],
+    "note": "100 random cases miss the nested branch and pass; `--fuzz` reaches it, shrinks the failure, writes it to .yan/found/ as a proposed test and to .yan/examples/ for plain `yan test` to replay first",
+    "commands": [
+     [
+      "test",
+      "--no-cache"
+     ],
+     [
+      "test",
+      "--fuzz",
+      "tests.r.test_rare"
+     ]
+    ],
+    "exit": 1,
+    "files": [
+     ".yan/found/429e136a571393750c38411ba99b24547c1a00aae319c9f322fb6e41bcf88335-c9b3d76f2c97affb.toml",
+     ".yan/examples/429e136a571393750c38411ba99b24547c1a00aae319c9f322fb6e41bcf88335"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/test-isolation-caps",
    "kind": "cli",
    "milestone": "M1",
