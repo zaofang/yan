@@ -238,7 +238,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     pub(super) fn stmt(&mut self, s: &'m y::Stmt) -> R<()> {
-        self.lower_stmt(s)?;
+        super::refusal::at(self.lower_stmt(s), super::refusal::stmt_span(s))?;
         // A terminator leaves the block; nothing after it reads what it moved. A drop marks
         // where its glue runs, which a branch may defer to the exit (`drop_owned`).
         if self.flagged_drop(&s.kind).is_none()

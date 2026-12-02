@@ -1567,11 +1567,15 @@ fn view_mir(file: &Path, check: bool) -> ExitCode {
         return check_mir_text(file, check);
     }
     let mut db = Database::new(false, false);
+    let files = db
+        .open(file)
+        .map(|f| yan_db::module_files(&db, f))
+        .unwrap_or_default();
     let module = match checked(&mut db, file) {
         Ok(m) => m,
         Err(code) => return code,
     };
-    match lower_native_reporting(&file.display().to_string(), module) {
+    match lower_native_reporting(&file.display().to_string(), &files, module) {
         Ok((p, inline)) => {
             print!("{p}");
             print_diags(&inline_arms(&file.display().to_string(), &inline));
@@ -1807,11 +1811,11 @@ fn run_program(
     yan_rt::signal::yan_rt_signals();
     yan_rt::envhandler::set_program_args(args.clone());
     if backend == Backend::Cranelift {
-        return native(&file.display().to_string(), module, jit, record);
+        return native(&file.display().to_string(), &files, module, jit, record);
     }
     let name = file.display().to_string();
     if backend == Backend::Machine || ub.is_some() {
-        return match lower_native(&name, module) {
+        return match lower_native(&name, &files, module) {
             Ok(p) => machine(&p, ub),
             Err(code) => code,
         };
@@ -2133,13 +2137,18 @@ fn apply_patch(file: &Path, module: Option<&str>, check: bool, format: Format) -
 
 /// Run `m` as native code. A panic exits from inside the program.
 /// Optimized Yan Core of `m` lowered for the native backends; failures are reported.
-fn lower_native(file: &str, m: &yan_core::ast::Module) -> Result<yan_mir::Program, ExitCode> {
-    lower_native_reporting(file, m).map(|(p, _)| p)
+fn lower_native(
+    file: &str,
+    files: &[(String, PathBuf)],
+    m: &yan_core::ast::Module,
+) -> Result<yan_mir::Program, ExitCode> {
+    lower_native_reporting(file, files, m).map(|(p, _)| p)
 }
 
 /// [`lower_native`], with the plain `par` blocks whose arms stay off the worker pool.
 fn lower_native_reporting(
     file: &str,
+    files: &[(String, PathBuf)],
     m: &yan_core::ast::Module,
 ) -> Result<(yan_mir::Program, Vec<yan_mir::Inline>), ExitCode> {
     let m = match yan_opt::optimize(file, m) {
@@ -2154,7 +2163,26 @@ fn lower_native_reporting(
             )));
         }
     };
-    yan_mir::lower_reporting(&m).map_err(|what| tool_failure(&format!("not supported yet: {what}")))
+    yan_mir::lower_located(&m).map_err(|r| {
+        print_diags(&[native_refusal(file, files, &r)]);
+        ExitCode::FAILURE
+    })
+}
+
+/// E017 at the construct native code cannot run yet (R649), in the file of the item it is in:
+/// a record, like any construct the toolchain does not support, not a tool failure (#2587).
+fn native_refusal(file: &str, files: &[(String, PathBuf)], r: &yan_mir::Refusal) -> Diagnostic {
+    let path = r
+        .item
+        .as_deref()
+        .and_then(|i| yan_db::file_of_item(files, i))
+        .map_or_else(|| file.to_owned(), |p| p.display().to_string());
+    let src = std::fs::read_to_string(&path).unwrap_or_default();
+    let d = yan_db::unsupported_record(&path, &src, &r.what, r.at);
+    match &r.item {
+        Some(item) => d.with_item(item.as_str()),
+        None => d,
+    }
 }
 
 fn touches_raw_memory(p: &yan_mir::Program) -> bool {
@@ -2227,12 +2255,18 @@ fn machine(p: &yan_mir::Program, ub: Option<UbRun>) -> ExitCode {
     }
 }
 
-fn native(file: &str, m: &yan_core::ast::Module, jit: Jit, record: Option<&Path>) -> ExitCode {
+fn native(
+    file: &str,
+    files: &[(String, PathBuf)],
+    m: &yan_core::ast::Module,
+    jit: Jit,
+    record: Option<&Path>,
+) -> ExitCode {
     let jit = match jit {
         Jit::Lazy => yan_cg_cranelift::Jit::Lazy,
         Jit::Eager => yan_cg_cranelift::Jit::Eager,
     };
-    let program = match lower_native(file, m) {
+    let program = match lower_native(file, files, m) {
         Ok(p) => p,
         Err(code) => return code,
     };

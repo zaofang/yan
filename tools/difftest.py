@@ -25,6 +25,8 @@ ALLOWLIST = ROOT / "tools" / "difftest_allow.toml"
 TIMEOUT = 120
 TOOL_FAILURE = 2
 PANIC = re.compile(r"^(panic\([a-z_]+\)):.*$")
+# A construct a backend does not lower yet is E017 at the construct, exit 1 (R649, #2587).
+REFUSAL = re.compile(r"^E017 \S+ .*: not supported by this toolchain yet$")
 EXAMPLES = ("examples/tally/g5_tally.yag", "examples/tally/g5_tally.yn")
 
 
@@ -94,11 +96,13 @@ def diagnostics(stderr: str) -> str:
 
 
 def refused(o: Outcome) -> bool:
+    if o.exit == 1 and REFUSAL.match(o.stderr.strip()):
+        return True
     return o.exit == TOOL_FAILURE and o.stderr.startswith("yan: not supported yet")
 
 
 def compare(program: str, backend: str, oracle: Outcome, got: Outcome) -> list[Mismatch]:
-    if refused(got):
+    if refused(got) and got != oracle:
         return [Mismatch(program, backend, "refused", "", got.stderr.strip())]
     return [
         Mismatch(program, backend, f, str(getattr(oracle, f)), str(getattr(got, f)))
