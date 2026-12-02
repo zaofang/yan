@@ -6,7 +6,7 @@
 //! declares. Any other shape is refused with a phrase naming it, so the operation fails loudly
 //! when a recorder or `replay` is on.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use yan_rt::wire::{Def, Schema, Schemas};
 
@@ -15,7 +15,7 @@ use super::super::{I64, Ty};
 
 struct Builder<'t, 'm> {
     types: &'t Types<'m>,
-    defs: HashMap<String, Def>,
+    defs: BTreeMap<String, Def>,
     /// Each sum described so far, by its shape, with its definition's name. A record's name is
     /// its own (its instance's, for a generic one), which `yan_rt::map` keys a dict by; a sum's is
     /// numbered, since two instances of `Option` share the name.
@@ -27,7 +27,7 @@ struct Builder<'t, 'm> {
 pub(in crate::lower) fn schemas(types: &Types, s: &Shape) -> Result<String, String> {
     let mut b = Builder {
         types,
-        defs: HashMap::new(),
+        defs: BTreeMap::new(),
         sums: Vec::new(),
     };
     let value = b.schema(s)?;
@@ -122,6 +122,7 @@ fn refused(s: &Shape) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
 
     fn types() -> Types<'static> {
         Types {

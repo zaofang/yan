@@ -310,8 +310,7 @@ pub fn schemas(json: &str) -> Schemas {
 /// `sc` as the JSON [`schemas`] reads, with its definitions in name order, so a compiler that
 /// emits it emits the same text on every run.
 pub fn schemas_json(sc: &Schemas) -> String {
-    let defs: std::collections::BTreeMap<&String, &Def> = sc.defs.iter().collect();
-    serde_json::json!({ "root": sc.root, "defs": defs }).to_string()
+    serde_json::to_string(sc).expect("schemas serialize")
 }
 
 /// The slot count of the schema's root type.
