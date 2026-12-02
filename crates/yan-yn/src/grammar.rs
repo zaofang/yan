@@ -343,6 +343,38 @@ mod tests {
         }
     }
 
+    /// An indented block or a `par for` as a binding's value is `blockbind`, and `ghost` takes
+    /// `bind`, which has neither (15.2, R465): a syntax refusal, E100 at `ghost` (#2620), never
+    /// E017's "not supported yet". Without `ghost` the same value still parses.
+    #[test]
+    fn a_ghost_binding_takes_no_block_or_par_for_value() {
+        let g = grammar();
+        let head = "f(xs: List[int]) -> int =\n";
+        for (stmt, word) in [
+            ("  ghost let n =\n    xs.len()\n  0\n", "indented block"),
+            (
+                "  ghost let ys = par for x in xs\n    x + 1\n  0\n",
+                "`par for`",
+            ),
+        ] {
+            let src = format!("{head}{stmt}");
+            assert!(!g.accepts(&src), "grammar accepts:\n{src}");
+            let got: Vec<_> = crate::parse("t.yn", &src)
+                .1
+                .into_iter()
+                .map(|d| (d.code, d.span.line, d.span.col, d.message))
+                .collect();
+            assert_eq!(got.len(), 1, "{src}\n{got:?}");
+            let (code, line, col, message) = &got[0];
+            assert_eq!((code.as_str(), *line, *col), ("E100", 2, 3), "{src}");
+            assert!(message.contains(word), "{message}");
+            let plain = src.replace("ghost let", "let");
+            assert!(parses(&plain) && g.accepts(&plain), "{plain}");
+        }
+        let one_line = format!("{head}  ghost let n = xs.len()\n  0\n");
+        assert!(parses(&one_line) && g.accepts(&one_line), "{one_line}");
+    }
+
     #[test]
     fn reserved_word_after_dot_is_a_field_name() {
         let src = "main() uses env =\n  v = env.var(\"X\")\n";
