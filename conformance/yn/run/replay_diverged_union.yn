@@ -1,0 +1,32 @@
+-- spec: 7.6
+-- rows: R1201
+-- note: a function failing a union with ReplayDiverged as a member declares it, so a divergence is injected into the union and caught by try
+-- stdout:
+-- failed Busy(code=-1)
+-- replayed 2
+-- diverged
+
+type Busy = Busy(code: int)
+
+replayed(t: Trace, n: int) -> int fail Busy | ReplayDiverged uses metrics =
+  held = [n]
+  with metrics = replay(t)
+    if n < 0
+      fail Busy(n)
+    metrics.counter("hits", n)
+    held.len() + held[0] - 1
+
+main() uses io, metrics =
+  with metrics = discard_metrics()
+    r = record()
+    metrics.counter("hits", 2)
+    t = trace(r)
+    match try replayed(t, -1)
+      Ok(_) -> io.print("replayed")
+      Err(e) -> io.print("failed \(e)")
+    match try replayed(t, 2)
+      Ok(k) -> io.print("replayed \(k)")
+      Err(_) -> io.print("failed")
+    match try replayed(t, 3)
+      Ok(_) -> io.print("replayed")
+      Err(_) -> io.print("diverged")

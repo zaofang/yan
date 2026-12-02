@@ -45,10 +45,16 @@ impl Lower<'_, '_, '_> {
         }
     }
 
-    /// A capability operation in a function failing `ReplayDiverged` can fail that way under
-    /// `replay` (R305), so it is lowered as a `?` and ownership gives it a drop list.
+    /// A capability operation in a function that declares `ReplayDiverged`, as its failure type
+    /// or a member of a union one (RFC 0113 D2), can fail that way under `replay` (R305), so it
+    /// is lowered as a `?` and ownership gives it a drop list.
     pub(super) fn replay_hook(&self, c: &y::Call) -> bool {
-        self.sig.fail == Some(Ty::Data("ReplayDiverged".into()))
+        let diverged = Ty::Data("ReplayDiverged".into());
+        let declares = match &self.sig.fail {
+            Some(Ty::Union(ms)) => ms.contains(&diverged),
+            f => f.as_ref() == Some(&diverged),
+        };
+        declares
             && registry::id(&c.path.join("."))
                 .is_some_and(|id| registry::entry(id).effect == registry::Effect::Cap)
     }
