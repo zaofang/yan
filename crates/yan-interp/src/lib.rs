@@ -15,6 +15,8 @@ use num_bigint::BigInt;
 use yan_core::ast::*;
 use yan_diag::Span;
 
+mod bench;
+pub use bench::{Bench, bench};
 mod bind;
 mod bits;
 mod civil;
