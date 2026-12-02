@@ -1,0 +1,18 @@
+-- spec: 15.2, 15.3
+-- rows: R433, R464
+-- note: an indented block after a fallback `else` is `blockbind`'s, so only a `let` takes it (#2605)
+-- expect: E100 at 11:22
+-- expect: E100 at 16:5
+
+type Bad = { code: int }
+
+main() uses io, rand =
+  with rand = seeded(7)
+    s = rand.state() else
+      return
+    io.print("\(s)")
+
+f(x: int?) -> int fail Bad =
+  x else err ->
+    fail Bad(code: 0)
+  0

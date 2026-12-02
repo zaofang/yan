@@ -18251,6 +18251,32 @@
    ]
   },
   {
+   "path": "yn/fail/syntax/e100_fallback_block_outside_let.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "15.2",
+    "15.3"
+   ],
+   "rows": [
+    "R433",
+    "R464"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 11,
+     "col": 22
+    },
+    {
+     "code": "E100",
+     "line": 16,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yn/fail/syntax/e100_record_type_field_modifier.yn",
    "kind": "fail",
    "milestone": "M3",
