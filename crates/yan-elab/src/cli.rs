@@ -1,7 +1,7 @@
 //! `@derive(Cli)` (RFC 0019 D14): the argument schema of a record, which `cli.parse_args[T]`
 //! passes to the interpreter's parser as JSON.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use serde_json::{Value as J, json};
 use yan_hir as j;
@@ -65,7 +65,7 @@ fn fields(
     g: &Globals,
     owner: &str,
     fs: &[Field],
-    help: &HashMap<String, String>,
+    help: &BTreeMap<String, String>,
 ) -> Result<Vec<J>, String> {
     let mut out = Vec::new();
     let (mut rest, mut cmd) = (false, false);
@@ -123,7 +123,7 @@ fn fields(
                         "name": v,
                         "cmd": kebab(v),
                         "about": help.get(v).cloned().unwrap_or_default(),
-                        "fields": fields(g, v, vfs, &HashMap::new())?,
+                        "fields": fields(g, v, vfs, &BTreeMap::new())?,
                     }));
                 }
                 json!({"kind": "cmd", "commands": cmds})
@@ -186,8 +186,8 @@ pub(crate) fn schema(g: &Globals, name: &str) -> Result<String, String> {
 }
 
 /// The `@help(key="text", ...)` arguments of a record, or why one is not a string.
-pub(crate) fn help(d: &j::Decorator) -> Result<HashMap<String, String>, String> {
-    let mut out = HashMap::new();
+pub(crate) fn help(d: &j::Decorator) -> Result<BTreeMap<String, String>, String> {
+    let mut out = BTreeMap::new();
     for a in d.args.as_deref().unwrap_or_default() {
         match (&a.name, &a.kind) {
             (

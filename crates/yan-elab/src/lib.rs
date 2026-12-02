@@ -57,7 +57,7 @@ mod views;
 mod wire;
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use yan_core::ast as y;
 use yan_diag::{Applicability, Diagnostic, Span};
@@ -368,8 +368,8 @@ pub(crate) struct Globals {
     pub extern_counts: HashMap<String, Vec<ffi::Bound>>,
     /// The `@layout` of each record and sum that has one (5.2, RFC 0083 D5).
     pub layouts: HashMap<String, yan_core::facts::Repr>,
-    /// Records marked `@derive(Cli)`, with their `@help` texts (RFC 0019 D14).
-    pub clis: HashMap<String, HashMap<String, String>>,
+    /// Records marked `@derive(Cli)`, with their `@help` texts in key order (RFC 0019 D14).
+    pub clis: HashMap<String, BTreeMap<String, String>>,
     /// Records and sums marked `@derive(Wire)` (17.4).
     pub wires: HashSet<String>,
     /// `(trait, type)` for each `@derive` on a record or sum.
@@ -2547,6 +2547,9 @@ mod subscript_selftest;
 
 #[cfg(test)]
 mod ffi_selftest;
+
+#[cfg(test)]
+mod order_selftest;
 
 /// The rest of the line from the start of `span`: an `ex` expression runs to the end of its line.
 fn source_text(src: &str, span: yan_diag::Span) -> Option<String> {

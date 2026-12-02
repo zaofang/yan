@@ -6,7 +6,7 @@
 //! when the block ends.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::mem;
 use std::rc::Rc;
 
@@ -180,8 +180,9 @@ struct Lower<'a, 'c, 's> {
     /// Types learned for empty `[]` and `{}` bindings, by the span of the literal (R808).
     hints: Rc<RefCell<HashMap<Span, Ty>>>,
     /// Names read after the block that bound them, with their types: the next lowering
-    /// declares each before a statement that binds it on every path (R832).
-    hoists: Rc<RefCell<HashMap<String, Ty>>>,
+    /// declares each before a statement that binds it on every path (R832). Kept in name order,
+    /// so every elaboration declares them in the same order.
+    hoists: Hoists,
     /// Locals bound to an empty literal with no type yet, and that literal's span.
     open: HashMap<String, Span>,
 }
@@ -808,7 +809,7 @@ pub(crate) fn function(
 }
 
 type Hints = Rc<RefCell<HashMap<Span, Ty>>>;
-type Hoists = Rc<RefCell<HashMap<String, Ty>>>;
+type Hoists = Rc<RefCell<BTreeMap<String, Ty>>>;
 
 /// Lowers `f`; when it binds empty `[]` or `{}` and a later use types them, lowers again with
 /// those types, so `xs = []` then `xs.append(1)` needs no annotation.
