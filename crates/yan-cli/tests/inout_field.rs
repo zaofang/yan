@@ -1,5 +1,7 @@
 //! `&place` of a heap-typed field or element (#1468): the write-back keeps the place's owner.
 
+mod common;
+
 use std::process::Command;
 
 const PROGRAM: &str = "class H:
@@ -30,7 +32,7 @@ fn run(backend: &str) -> std::process::Output {
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("inout_field.yag");
     std::fs::write(&file, PROGRAM).unwrap();
-    Command::new(env!("CARGO_BIN_EXE_yan"))
+    Command::new(common::yan())
         .args(["run", "--backend", backend])
         .arg(&file)
         .output()
@@ -67,7 +69,7 @@ pub def main() uses io:
 ",
     )
     .unwrap();
-    let built = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let built = Command::new(common::yan())
         .arg("build")
         .arg(&src)
         .arg("-o")

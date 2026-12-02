@@ -3,6 +3,8 @@
 //! `<file>.new`, `yan test --update` applies them as one patch that `yan undo` reverts, and a
 //! change is reported by the field paths it touches.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -33,7 +35,7 @@ fn package(name: &str) -> PathBuf {
 }
 
 fn yan(dir: &Path, args: &[&str]) -> (Option<i32>, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .args(args)
         .current_dir(dir)
         .output()
@@ -115,7 +117,7 @@ fn snap_outside_a_test_panics_on_both_backends() {
     // Native code runs no tests, so `snap` panics there as it does on the interpreter outside
     // `yan test`: kind `contract`, and nothing after it runs.
     for backend in ["interp", "cranelift"] {
-        let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+        let out = Command::new(common::yan())
             .args(["run", "--backend", backend, "main.yag"])
             .current_dir(&dir)
             .output()

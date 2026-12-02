@@ -1,5 +1,7 @@
 //! Compile-side graph diagnostics and `yan audit` library paths (RFC 0079 D3, D5).
 
+mod common;
+
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -32,7 +34,7 @@ fn write(dir: &Path, rel: &str, text: &str) {
 }
 
 fn yan(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .args(args)
         .current_dir(dir)
         .output()

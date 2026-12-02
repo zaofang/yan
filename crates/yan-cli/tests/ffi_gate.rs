@@ -1,6 +1,8 @@
 //! A foreign library is a capability: `uses none` externs still meet the ceiling (12.2, R673),
 //! and only `<root>/ffi/` of a package (found by `package.yag`) is an `ffi` module.
 
+mod common;
+
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -34,7 +36,7 @@ fn check_with(caps: &str, allow: &str, module: &str) -> String {
 }
 
 fn run_check(file: &Path) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .arg("check")
         .arg(file)
         .output()

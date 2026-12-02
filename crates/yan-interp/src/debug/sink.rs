@@ -220,7 +220,7 @@ impl Builder {
                         .map(|a| {
                             let o = match a {
                                 ArgC::Val(o) => *o,
-                                ArgC::Inout(r) => Opnd::reg(*r),
+                                ArgC::Inout(r) | ArgC::Let(r) => Opnd::reg(*r),
                             };
                             self.dep(&l.cur, caller, o).into_iter().collect()
                         })

@@ -1,0 +1,20 @@
+-- spec: 15.1
+-- rows: R1329
+-- note: Yan has no octal, letter-control, four-digit `\u` or brace escapes
+-- expect: E100 at 13:12
+-- expect: E100 at 14:12
+-- expect: E100 at 15:12
+-- expect: E100 at 16:12
+-- expect: E100 at 17:12
+-- expect: E100 at 18:12
+-- expect: E100 at 19:12
+
+f() -> List[str] =
+  let a = "\q"
+  let b = "\x4"
+  let c = "\012"
+  let d = "\a"
+  let e = "\u00e9"
+  let g = "\{"
+  let h = "\u{1234567}"
+  [a, b, c, d, e, g, h]

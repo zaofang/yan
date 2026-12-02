@@ -2972,8 +2972,26 @@ impl Parser {
                             line,
                             col,
                             fmt,
-                            ..
-                        } => FPiece::Expr(self.sub_expr(&src, line, col)?, fmt),
+                            closed,
+                        } => {
+                            if !closed {
+                                // The string ended before this interpolation's `}` (13.1): at
+                                // its `{`, as Yan's lexer reports an unclosed `\(`.
+                                let at = col.saturating_sub(1).max(1);
+                                let sp = Span {
+                                    line,
+                                    col: at,
+                                    end_line: line,
+                                    end_col: at,
+                                };
+                                self.error(
+                                    "E102",
+                                    sp,
+                                    yan_diag::message("E102.interpolation", &[]),
+                                );
+                            }
+                            FPiece::Expr(self.sub_expr(&src, line, col)?, fmt)
+                        }
                     });
                 }
                 return Ok(mk(ExprKind::FStr { template, pieces }));
@@ -3122,6 +3140,11 @@ impl Parser {
     }
 
     /// Parse an f-string interpolation, with spans placed where its text sits in the file.
+    ///
+    /// The interpolation is code, so its lexical issues are the file's (13.1): a forbidden
+    /// character or an unknown token in it is reported where it stands (#2561). N03 is not: a
+    /// single-quoted string is the canonical spelling inside a double-quoted f-string. When the
+    /// lexer stops early its last issue says why, and it is the interpolation's error.
     fn sub_expr(&mut self, src: &str, line: u32, col: u32) -> P<Expr> {
         let lexed = lex(src);
         let shift = |mut s: Span| {
@@ -3135,6 +3158,28 @@ impl Parser {
             s.end_line += line - 1;
             s
         };
+        let mut issues: Vec<Issue> = lexed
+            .issues
+            .into_iter()
+            .filter(|i| i.code != "N03")
+            .map(|mut i| {
+                i.span = shift(i.span);
+                if let Some(f) = &mut i.fix {
+                    f.spans.iter_mut().for_each(|s| *s = shift(*s));
+                }
+                i
+            })
+            .collect();
+        if lexed.fatal {
+            let stop = issues.pop().expect("a fatal lex reports why it stopped");
+            self.issues.append(&mut issues);
+            return Err(PErr {
+                code: stop.code,
+                span: stop.span,
+                message: stop.message,
+            });
+        }
+        self.issues.append(&mut issues);
         let toks = lexed
             .tokens
             .into_iter()

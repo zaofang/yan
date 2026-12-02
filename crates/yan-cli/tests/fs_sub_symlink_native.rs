@@ -1,5 +1,7 @@
 //! `fs.sub` and `fs.only` in native code do not follow a symlink out of their directory (R674).
 
+mod common;
+
 use std::process::Command;
 
 #[test]
@@ -17,7 +19,7 @@ fn native_fs_derived_handlers_refuse_symlink_out_of_the_grant() {
     )
     .unwrap();
     let run = |backend: &str| {
-        let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+        let out = Command::new(common::yan())
             .args(["run", "--backend", backend, "m.yag"])
             .current_dir(&dir)
             .output()

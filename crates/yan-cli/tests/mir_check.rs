@@ -1,6 +1,8 @@
 //! `yan view --as mir --check` (RFC 0097 D7): valid programs pass, a violation
 //! reports its I-code and fails.
 
+mod common;
+
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -12,7 +14,7 @@ fn check(example: &str) -> Output {
 }
 
 fn check_file(file: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_yan"))
+    Command::new(common::yan())
         .args(["view", "--as", "mir", "--check"])
         .arg(file)
         .output()

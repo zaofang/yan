@@ -13,6 +13,7 @@ pub mod prelude;
 pub mod subst;
 pub mod target;
 pub use yan_std::intrinsics;
+pub mod escape;
 pub mod lexer;
 mod parser;
 mod printer;

@@ -2,6 +2,8 @@
 //! command (R309), then each fuzzed test's executions, corpus and edges; `--ub` is refused until
 //! property tests have a checked-interpreter runner.
 
+mod common;
+
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -19,7 +21,7 @@ fn package(name: &str) -> PathBuf {
 }
 
 fn yan(dir: &PathBuf, args: &[&str]) -> (Option<i32>, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .args(args)
         .current_dir(dir)
         .output()

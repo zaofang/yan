@@ -1,6 +1,7 @@
 //! Yan Agent tokens and the layout rules of 13.1: INDENT and DEDENT at line starts outside brackets,
 //! newlines joined inside brackets.
 
+use yan_core::escape::{BadEscape, Escaped, Surface, escape, forbidden};
 use yan_diag::{Severity, Span};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -70,12 +71,6 @@ pub(crate) const OPS: [&str; 49] = [
     "-=", "*=", "/=", "%=", "&=", "|=", "^=", "@@", "+", "-", "*", "/", "%", "@", "&", "|", "^",
     "~", "<", ">", "=", ".", ",", ":", "(", ")", "[", "]", "{", "}", "?", "!", ";", "\\",
 ];
-
-/// Bidirectional controls, zero-width characters and tag characters (13.1, E105).
-pub(crate) fn forbidden(c: char) -> bool {
-    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200B}'..='\u{200F}' | '\u{2060}' | '\u{FEFF}')
-        || ('\u{E0000}'..='\u{E007F}').contains(&c)
-}
 
 struct Lexer<'a> {
     src: &'a str,
@@ -694,8 +689,9 @@ impl<'a> Lexer<'a> {
         let sp = self.span_from(start, line, ls);
         let single_quoted = quote == '\'';
         self.single |= single_quoted && prefix != "c";
+        let anchor = (body_start, body_line, body_ls);
         if prefix == "c" && single_quoted {
-            let v = unescape(body);
+            let v = self.decode(body, anchor);
             let mut cs = v.chars();
             return match (cs.next(), cs.next()) {
                 (Some(c), None) => {
@@ -717,7 +713,7 @@ impl<'a> Lexer<'a> {
         let tok = if interp {
             Tok::FStr {
                 template: prefix.contains('t'),
-                parts: self.fparts(body, body_line, body_start - body_ls + 1, raw),
+                parts: self.fparts(body, anchor, raw),
             }
         } else {
             let value = if prefix.contains('b') {
@@ -725,7 +721,7 @@ impl<'a> Lexer<'a> {
             } else if raw {
                 body.to_owned()
             } else {
-                unescape(body)
+                self.decode(body, anchor)
             };
             if prefix.contains('c') && value.contains('\0') {
                 self.issue(
@@ -780,6 +776,69 @@ impl<'a> Lexer<'a> {
         })
     }
 
+    /// The value of the non-raw literal text `text`, which starts at `anchor` (its byte offset in
+    /// the source, line and line start); E100 at each escape not taken (13.1, RFC 0162).
+    fn decode(&mut self, text: &str, anchor: (usize, u32, usize)) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut k = 0;
+        while let Some(i) = text[k..].find('\\') {
+            out.push_str(&text[k..k + i]);
+            k = self.decode_one(text, k + i, anchor, &mut out);
+        }
+        out.push_str(&text[k..]);
+        out
+    }
+
+    /// Decodes the escape at the backslash at `k` of `text` onto `out`, or reports it (E100), and
+    /// returns where the text goes on.
+    fn decode_one(
+        &mut self,
+        text: &str,
+        k: usize,
+        anchor: (usize, u32, usize),
+        out: &mut String,
+    ) -> usize {
+        let rest = &text[k + 1..];
+        let len = match escape(rest, Surface::Agent, false) {
+            Ok((Escaped::Char(c), len)) => {
+                out.push(c);
+                len
+            }
+            Ok((Escaped::Continuation, len)) => len,
+            Err(e) => {
+                let len = match e {
+                    BadEscape::Refused { len, .. } => len,
+                    BadEscape::Truncated => rest.len(),
+                };
+                let at = anchor.0 + k;
+                let (line, col) = self.position(anchor, at);
+                let (end_line, end_col) = self.position(anchor, at + 1 + len);
+                let sp = Span {
+                    line,
+                    col,
+                    end_line,
+                    end_col,
+                };
+                let message = e.message(rest);
+                self.issue("E100", Severity::Error, sp, message);
+                len
+            }
+        };
+        k + 1 + len
+    }
+
+    /// The line and column of byte `at` of the source, counted from `anchor`.
+    fn position(&self, anchor: (usize, u32, usize), at: usize) -> (u32, u32) {
+        let (from, mut line, mut ls) = anchor;
+        for (j, c) in self.src[from..at].char_indices() {
+            if c == '\n' {
+                line += 1;
+                ls = from + j + 1;
+            }
+        }
+        (line, (at - ls) as u32 + 1)
+    }
+
     fn unclosed(&mut self, start: usize, line: u32, ls: usize) -> Result<(), ()> {
         let c = (start - ls) as u32 + 1;
         let sp = Span {
@@ -797,14 +856,18 @@ impl<'a> Lexer<'a> {
         Err(())
     }
 
-    /// Split an f-string body at `{...}` interpolations; `{{` and `}}` are literal braces.
-    fn fparts(&mut self, body: &str, line: u32, col: usize, raw: bool) -> Vec<FPart> {
+    /// Split an f-string body at `{...}` interpolations; `{{` and `}}` are literal braces. Outside a
+    /// raw string an escape is decoded whole, so the brace of `\u{...}` or `\N{...}` opens nothing.
+    /// Each interpolation's position is that of its text, on whatever line of a triple-quoted body
+    /// it stands.
+    fn fparts(&mut self, body: &str, anchor: (usize, u32, usize), raw: bool) -> Vec<FPart> {
         let mut parts = Vec::new();
         let mut lit = String::new();
         let b = body.as_bytes();
         let mut k = 0;
         while k < b.len() {
             match b[k] {
+                b'\\' if !raw => k = self.decode_one(body, k, anchor, &mut lit),
                 b'{' if b.get(k + 1) == Some(&b'{') => {
                     lit.push('{');
                     k += 2;
@@ -815,20 +878,17 @@ impl<'a> Lexer<'a> {
                 }
                 b'{' => {
                     if !lit.is_empty() {
-                        parts.push(FPart::Lit(if raw {
-                            mem_take(&mut lit)
-                        } else {
-                            unescape(&mem_take(&mut lit))
-                        }));
+                        parts.push(FPart::Lit(mem_take(&mut lit)));
                     }
                     let open = k;
                     let colon;
                     (k, colon) = interpolation_end(b, k + 1);
                     let end = colon.unwrap_or(k);
+                    let (line, col) = self.position(anchor, anchor.0 + open + 1);
                     parts.push(FPart::Expr {
                         src: body[open + 1..end].to_owned(),
                         line,
-                        col: (col + open + 1) as u32,
+                        col,
                         fmt: colon.map(|c| body[c + 1..k.min(body.len())].to_owned()),
                         closed: k < body.len(),
                     });
@@ -842,7 +902,7 @@ impl<'a> Lexer<'a> {
             }
         }
         if !lit.is_empty() {
-            parts.push(FPart::Lit(if raw { lit } else { unescape(&lit) }));
+            parts.push(FPart::Lit(lit));
         }
         parts
     }
@@ -874,34 +934,4 @@ pub fn interpolation_end(b: &[u8], mut k: usize) -> (usize, Option<usize>) {
 
 fn mem_take(s: &mut String) -> String {
     std::mem::take(s)
-}
-
-pub fn unescape(s: &str) -> String {
-    let mut out = String::new();
-    let mut cs = s.chars().peekable();
-    while let Some(c) = cs.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match cs.next() {
-            Some('n') => out.push('\n'),
-            Some('t') => out.push('\t'),
-            Some('r') => out.push('\r'),
-            Some('0') => out.push('\0'),
-            Some('\n') => {}
-            Some('x') => {
-                let h: String = cs.by_ref().take(2).collect();
-                out.extend(u32::from_str_radix(&h, 16).ok().and_then(char::from_u32));
-            }
-            Some('u') if cs.peek() == Some(&'{') => {
-                cs.next();
-                let h: String = cs.by_ref().take_while(|c| *c != '}').collect();
-                out.extend(u32::from_str_radix(&h, 16).ok().and_then(char::from_u32));
-            }
-            Some(c) => out.push(c),
-            None => out.push('\\'),
-        }
-    }
-    out
 }

@@ -144,6 +144,15 @@ fn dup(v: &Value) -> Value {
     }
 }
 
+/// Whether `v` is a scalar, whose copy costs what a move does.
+#[inline(always)]
+fn is_scalar(v: &Value) -> bool {
+    matches!(
+        v,
+        Value::Int(_) | Value::Bool(_) | Value::Float(_) | Value::Unit
+    )
+}
+
 /// `stack.truncate(len)`, skipping drop glue for scalars.
 #[inline(always)]
 fn release(stack: &mut Vec<Value>, len: usize) {
@@ -924,6 +933,7 @@ impl<'o> Vm<'o> {
             unreachable!("a parked callee is called by a call op");
         };
         let s = &code.sites[site as usize];
+        // A park gave every lent argument back (`call_site`), so none is lent here.
         let r = self.finish_code_call(base, s, c.base, r, c.rebox.clone());
         if let Some(ret) = self.call_outcome(base, s, dst, r)? {
             return Ok(ret);
@@ -1241,7 +1251,8 @@ impl<'o> Vm<'o> {
                 Op::Become { site } => {
                     let s = &code.sites[site as usize];
                     let new_base = self.stack.len();
-                    self.push_args(code, base, s);
+                    // The frame ends with the tail call, so nothing is lent back to it.
+                    self.push_args(code, base, s, false);
                     let target = match self.unbox(s, new_base) {
                         Some((f, _)) => Target::Code(f, None),
                         None => self.target_at(s, base, new_base),
@@ -1505,15 +1516,85 @@ impl<'o> Vm<'o> {
         e
     }
 
-    /// Push the arguments of `s` on the stack; `inout` ones are moved out of the frame.
-    fn push_args(&mut self, code: &Code, base: usize, s: &Site) {
-        for a in &s.args {
+    /// Push the arguments of `s` on the stack; `inout` ones are moved out of the frame. With
+    /// `lend`, a `let` argument holding a heap value is moved out too, lent for the call (4.3):
+    /// the mask has bit `i` set for each lent argument `i`, which `give_back` or `unlend`
+    /// returns to the frame. Scalars are copied, as copying them costs what moving does.
+    fn push_args(&mut self, code: &Code, base: usize, s: &Site, lend: bool) -> u64 {
+        let mut lent = 0u64;
+        // The debugger shows the caller's variables during the call (R306).
+        let lend = lend && self.cov != crate::cov::Mode::Debug;
+        for (i, a) in s.args.iter().enumerate() {
             let v = match a {
                 ArgC::Inout(r) => mem::take(&mut self.stack[base + *r as usize]),
                 ArgC::Val(o) => dup(self.val(code, base, *o)),
+                ArgC::Let(r) => {
+                    let at = base + *r as usize;
+                    match &self.stack[at] {
+                        Value::Int(n) => Value::Int(*n),
+                        Value::Bool(b) => Value::Bool(*b),
+                        Value::Float(f) => Value::Float(*f),
+                        Value::Unit => Value::Unit,
+                        v if !lend => v.clone(),
+                        _ => {
+                            lent |= 1 << i;
+                            mem::take(&mut self.stack[at])
+                        }
+                    }
+                }
             };
             self.stack.push(v);
         }
+        lent
+    }
+
+    /// Return as copies the lent arguments of `s` (pushed at `args`) for which `keep` is false,
+    /// leaving the callee its own; the mask of those still lent.
+    #[inline(never)]
+    fn unlend(
+        &mut self,
+        base: usize,
+        s: &Site,
+        args: usize,
+        mut lent: u64,
+        keep: impl Fn(usize) -> bool,
+    ) -> u64 {
+        let mut rest = lent;
+        while rest != 0 {
+            let i = rest.trailing_zeros() as usize;
+            rest &= rest - 1;
+            if keep(i) {
+                continue;
+            }
+            if let ArgC::Let(r) = s.args[i] {
+                self.stack[base + r as usize] = self.stack[args + i].clone();
+            }
+            lent &= !(1 << i);
+        }
+        lent
+    }
+
+    /// Move the lent arguments of `s` (pushed at `args`) back to the caller's frame at `base`.
+    /// A callee that consumed one broke 4.3, which the interpreter reports rather than lose
+    /// the caller's value.
+    #[inline(never)]
+    fn give_back(&mut self, base: usize, s: &Site, args: usize, mut lent: u64) -> R<()> {
+        while lent != 0 {
+            let i = lent.trailing_zeros() as usize;
+            lent &= lent - 1;
+            if let ArgC::Let(r) = s.args[i] {
+                let v = mem::take(&mut self.stack[args + i]);
+                if is_scalar(&v) {
+                    return unsupported(format!(
+                        "`{}` consumed its `let` argument {}",
+                        s.name,
+                        i + 1
+                    ));
+                }
+                self.stack[base + r as usize] = v;
+            }
+        }
+        Ok(())
     }
 
     /// A call through a `dyn` value (R1004): the type it carries picks the method, and its datum
@@ -1620,8 +1701,12 @@ impl<'o> Vm<'o> {
 
     fn call_site(&mut self, code: &Code, base: usize, s: &Site) -> R<Result<Value, Value>> {
         let new_base = self.stack.len();
-        self.push_args(code, base, s);
+        let mut lent = self.push_args(code, base, s, true);
         let nargs = s.args.len();
+        // Unboxing a lent `dyn` receiver would change the caller's value: it is copied.
+        if lent & 1 == 1 && matches!(self.stack.get(new_base), Some(Value::Dyn(..))) {
+            lent = self.unlend(base, s, new_base, lent, |_| false);
+        }
         let unboxed = self.unbox(s, new_base);
         let target = match &unboxed {
             Some((f, _)) => Target::Code(*f, None),
@@ -1630,6 +1715,21 @@ impl<'o> Vm<'o> {
         let rebox = unboxed
             .filter(|_| matches!(s.args.first(), Some(ArgC::Inout(_))))
             .map(|(_, t)| t);
+        // A callee keeps only the lent arguments it only reads (`crate::lend`).
+        if lent != 0 {
+            lent = match &target {
+                Target::Code(f, _) => {
+                    let callee = self.codes[*f].clone();
+                    self.unlend(base, s, new_base, lent, |i| {
+                        callee.lends.get(i) == Some(&true)
+                    })
+                }
+                Target::Native if s.id.is_some_and(crate::lend::native_reads) => lent,
+                Target::Native | Target::Extern(_) => {
+                    self.unlend(base, s, new_base, lent, |_| false)
+                }
+            };
+        }
         let outcome = match target {
             Target::Code(f, clo) => {
                 if let Some((l, depth, ..)) = &mut self.limits {
@@ -1642,12 +1742,18 @@ impl<'o> Vm<'o> {
                 self.enter(f, clo.as_deref(), new_base, nargs);
                 let r = self.exec(f, new_base)?;
                 if self.it.park.is_some() {
-                    // The callee's frame stays on the stack; it is saved with the task.
+                    // The callee's frame stays on the stack; it is saved with the task. Other
+                    // tasks may read the caller's frame meanwhile, so lent values go back as
+                    // copies.
                     if let Some((_, depth, ..)) = &mut self.limits {
                         *depth -= 1;
                     }
+                    self.unlend(base, s, new_base, lent, |_| false);
                     self.park_rebox(rebox);
                     return Ok(Ok(Value::Unit));
+                }
+                if lent != 0 {
+                    self.give_back(base, s, new_base, lent)?;
                 }
                 return Ok(self.finish_code_call(base, s, new_base, r, rebox));
             }
@@ -1720,6 +1826,9 @@ impl<'o> Vm<'o> {
                         self.stack[base + *r as usize] = v;
                     }
                 }
+                if lent != 0 {
+                    self.give_back(base, s, new_base, lent)?;
+                }
                 r
             }
             Target::Extern(e) => {
@@ -1749,6 +1858,9 @@ impl<'o> Vm<'o> {
                         let v = mem::take(&mut self.stack[new_base + i]);
                         self.stack[base + *r as usize] = v;
                     }
+                }
+                if lent != 0 {
+                    self.give_back(base, s, new_base, lent)?;
                 }
                 r
             }

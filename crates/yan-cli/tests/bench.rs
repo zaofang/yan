@@ -2,6 +2,8 @@
 //! `--bench`, each gates on its abstract-step count against its baseline in `.yan/bench/`, wall
 //! time is reported beside it, and the native backends refuse. Nothing here asserts wall time.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -30,7 +32,7 @@ fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
 }
 
 fn yan(dir: &Path, args: &[&str]) -> (Option<i32>, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .args(args)
         .current_dir(dir)
         .output()

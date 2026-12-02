@@ -3485,6 +3485,71 @@
    ]
   },
   {
+   "path": "yag/fail/lex/e100_string_escape.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1"
+   ],
+   "rows": [
+    "R1329",
+    "R1330"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 16,
+     "col": 10
+    },
+    {
+     "code": "E100",
+     "line": 17,
+     "col": 10
+    },
+    {
+     "code": "E100",
+     "line": 18,
+     "col": 10
+    },
+    {
+     "code": "E100",
+     "line": 19,
+     "col": 10
+    },
+    {
+     "code": "E100",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E100",
+     "line": 21,
+     "col": 10
+    },
+    {
+     "code": "E100",
+     "line": 22,
+     "col": 10
+    },
+    {
+     "code": "E100",
+     "line": 23,
+     "col": 10
+    },
+    {
+     "code": "E100",
+     "line": 24,
+     "col": 12
+    },
+    {
+     "code": "E100",
+     "line": 25,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lex/e105_bidi_in_comment.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -13648,6 +13713,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/strings/string_escapes.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "13.1"
+   ],
+   "rows": [
+    "R1329",
+    "R1330"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[10, 13, 9, 0, 92, 39, 34]\nTrue\nTrue\nTrue\n2\nabcd\n\u00e91A{A}\nTrue\n2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/tail/become_constant_stack.yag",
    "kind": "run",
    "milestone": "M1",
@@ -16495,6 +16576,55 @@
      "code": "E100",
      "line": 9,
      "col": 15
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/lex/e100_string_escape.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "15.1"
+   ],
+   "rows": [
+    "R1329"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 13,
+     "col": 12
+    },
+    {
+     "code": "E100",
+     "line": 14,
+     "col": 12
+    },
+    {
+     "code": "E100",
+     "line": 15,
+     "col": 12
+    },
+    {
+     "code": "E100",
+     "line": 16,
+     "col": 12
+    },
+    {
+     "code": "E100",
+     "line": 17,
+     "col": 12
+    },
+    {
+     "code": "E100",
+     "line": 18,
+     "col": 12
+    },
+    {
+     "code": "E100",
+     "line": 19,
+     "col": 12
     }
    ]
   },
@@ -26678,6 +26808,27 @@
    }
   },
   {
+   "path": "fmt/yag_string_escapes",
+   "kind": "fmt",
+   "milestone": "M1",
+   "spec": [
+    "13.1"
+   ],
+   "rows": [
+    "R1330",
+    "R1331"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "13.1",
+    "rows": [
+     "R1330",
+     "R1331"
+    ]
+   }
+  },
+  {
    "path": "fmt/yn_canonical_form",
    "kind": "fmt",
    "milestone": "M1",
@@ -26726,6 +26877,25 @@
     "spec": "15",
     "rows": [
      "R1227"
+    ]
+   }
+  },
+  {
+   "path": "fmt/yn_string_escapes",
+   "kind": "fmt",
+   "milestone": "M1",
+   "spec": [
+    "15.1"
+   ],
+   "rows": [
+    "R1331"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "15.1",
+    "rows": [
+     "R1331"
     ]
    }
   },

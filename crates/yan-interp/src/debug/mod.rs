@@ -10,7 +10,7 @@
 //! Queries: `at(loc, expr)`, `why(loc, expr)`, `last_write(loc, place)`, the cursor motions
 //! `state`, `step`, `next`, `out`, `back` and `back_into`, and `diverge` of two runs of one trace.
 
-mod effects;
+pub(crate) mod effects;
 mod expr;
 mod query;
 pub(crate) mod sink;

@@ -894,9 +894,9 @@ fn wire_names_rename_json_keys_csv_columns_and_tags() {
                \x20 io.print(json.dump[R](R(id: 1, name: \"a\")))\n\
                \x20 io.print(json.dump[S](Circle(r: 1.5)))\n\
                \x20 io.print(csv.dump[R]([R(id: 1, name: \"a\")]))\n\
-               \x20 s = json.parse[S](\"\\{\\\"tag\\\":\\\"circle\\\",\\\"radius\\\":2}\") else e -> Unit()\n\
+               \x20 s = json.parse[S](\"{\\\"tag\\\":\\\"circle\\\",\\\"radius\\\":2}\") else e -> Unit()\n\
                \x20 io.print(json.dump[S](s))\n\
-               \x20 old = json.parse[R](\"\\{\\\"id\\\":1,\\\"name\\\":\\\"a\\\"}\") else e -> R(id: 0, name: \"\")\n\
+               \x20 old = json.parse[R](\"{\\\"id\\\":1,\\\"name\\\":\\\"a\\\"}\") else e -> R(id: 0, name: \"\")\n\
                \x20 io.print(\"\\(old.id)\")\n";
     let (ast, d) = yan_yn::parse("t.yn", src);
     assert!(d.is_empty(), "{d:?}");
@@ -1842,4 +1842,36 @@ fn a_returned_value_holding_a_view_of_a_local_is_e414() {
          def g(xs: View[int]) -> View[int] from xs:\n    v = xs\n    return head(v)\n"
     );
     assert!(codes(&ok).is_empty(), "{:?}", codes(&ok));
+}
+
+#[test]
+fn a_view_of_a_parameter_field_returned_through_a_local_is_not_e414() {
+    // #2524: `v = w.xs[a:b]` borrows the parameter `w`, and so does a call `from` it given
+    // `&r.inner`; returning either under `from` is legal (4.5). The same through a local record
+    // still escapes.
+    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
+    let types = "class Windows:\n    xs: View[int]\n    pos: int\n\n\
+                 class Rising:\n    inner: Windows\n\n";
+    let ok = format!(
+        "{types}def window(var w: Windows) -> View[int] from w:\n    v = w.xs[w.pos:w.pos + 2]\n\
+         \x20   w.pos += 1\n    return v\n\n\
+         def rising(var r: Rising) -> View[int] from r:\n    w = window(&r.inner)\n    return w\n\n\
+         def next(var w: Windows) -> View[int] | None from w:\n    if w.pos >= len(w.xs):\n\
+         \x20       return None\n    v = w.xs[w.pos:w.pos + 1]\n    w.pos += 1\n    return v\n\n\
+         def opt(var r: Rising) -> View[int] | None from r:\n    w = next(&r.inner) else return None\n\
+         \x20   return w\n\n\
+         def first(xs: List[int]) -> View[int] from xs:\n    v = xs[0:1]\n    return v\n"
+    );
+    assert!(codes(&ok).is_empty(), "{:?}", codes(&ok));
+    assert_eq!(
+        codes(&format!(
+            "{types}def f() -> View[int]:\n    xs = [1, 2]\n    w = Windows(xs=xs, pos=0)\n\
+             \x20   v = w.xs[0:1]\n    return v\n"
+        )),
+        ["E414"]
+    );
+    assert_eq!(
+        codes("def f() -> View[int]:\n    xs = [1, 2]\n    return xs[0:1]\n"),
+        ["E414"]
+    );
 }

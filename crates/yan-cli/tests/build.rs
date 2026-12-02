@@ -1,10 +1,10 @@
 //! `yan build` (T11c): every `run` case it can compile gives the interpreter's stdout and exit
 //! code, and frees every runtime block.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+mod common;
 
-const YAN: &str = env!("CARGO_BIN_EXE_yan");
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
 
 fn cases(dir: &Path, out: &mut Vec<PathBuf>) {
     let mut entries: Vec<_> = std::fs::read_dir(dir)
@@ -21,17 +21,19 @@ fn cases(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// A run's exit status, stdout and stderr, for a failure message (#2531).
+fn shown(who: &str, o: &Output) -> String {
+    format!(
+        "--- {who}: {}\n--- stdout\n{}--- stderr\n{}",
+        o.status,
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    )
+}
+
 #[test]
 fn built_programs_match_the_interpreter() {
-    let lib = Path::new(YAN).parent().unwrap().join("libyan_rt.a");
-    if !lib.exists() {
-        let mut build = Command::new(env!("CARGO"));
-        build.args(["build", "-q", "-p", "yan-rt"]);
-        if lib.parent().unwrap().file_name().unwrap() == "release" {
-            build.arg("--release");
-        }
-        assert!(build.status().unwrap().success());
-    }
+    let yan = common::yan();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/yag/run");
     let mut files = Vec::new();
     cases(&root, &mut files);
@@ -42,7 +44,7 @@ fn built_programs_match_the_interpreter() {
     for file in files {
         let name = file.file_stem().unwrap().to_string_lossy().into_owned();
         let exe = dir.join(&name);
-        let build = Command::new(YAN)
+        let build = Command::new(yan)
             .arg("build")
             .arg(&file)
             .arg("-o")
@@ -53,16 +55,27 @@ fn built_programs_match_the_interpreter() {
             skipped += 1;
             continue;
         }
-        let expect = Command::new(YAN).arg("run").arg(&file).output().unwrap();
-        let run = Command::new(&exe)
-            .env("YAN_REPORT_LIVE", "1")
+        let expect = Command::new(yan)
+            .arg("run")
+            .arg(&file)
+            .stdin(Stdio::null())
             .output()
             .unwrap();
-        assert_eq!(run.stdout, expect.stdout, "{name}: stdout");
-        assert_eq!(run.status.code(), expect.status.code(), "{name}: exit code");
+        let run = Command::new(&exe)
+            .env("YAN_REPORT_LIVE", "1")
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let case = file.display();
+        assert!(
+            run.stdout == expect.stdout && run.status.code() == expect.status.code(),
+            "{case}: the built program differs from the interpreter\n{}{}",
+            shown("interpreter", &expect),
+            shown("built", &run)
+        );
         let stderr = String::from_utf8_lossy(&run.stderr);
         if run.status.success() {
-            assert!(stderr.contains("live: 0\n"), "{name}: leaked\n{stderr}");
+            assert!(stderr.contains("live: 0\n"), "{case}: leaked\n{stderr}");
         }
         built += 1;
     }
@@ -73,6 +86,7 @@ fn built_programs_match_the_interpreter() {
 
 #[test]
 fn a_matched_result_payload_is_freed_once() {
+    let yan = common::yan();
     let dir = std::env::temp_dir().join(format!("yan-result-match-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let src = dir.join("r.yag");
@@ -85,7 +99,7 @@ fn a_matched_result_payload_is_freed_once() {
     )
     .unwrap();
     let exe = dir.join("r");
-    let build = Command::new(YAN)
+    let build = Command::new(yan)
         .arg("build")
         .arg(&src)
         .arg("-o")
@@ -109,6 +123,7 @@ fn a_matched_result_payload_is_freed_once() {
 
 #[test]
 fn a_field_read_out_of_a_dropped_owner_is_not_freed() {
+    let yan = common::yan();
     let dir = std::env::temp_dir().join(format!("yan-field-move-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let src = dir.join("r.yag");
@@ -122,7 +137,7 @@ fn a_field_read_out_of_a_dropped_owner_is_not_freed() {
     )
     .unwrap();
     let exe = dir.join("r");
-    let build = Command::new(YAN)
+    let build = Command::new(yan)
         .arg("build")
         .arg(&src)
         .arg("-o")
