@@ -37,8 +37,9 @@ fn built_programs_match_the_interpreter() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/yag/run");
     let mut files = Vec::new();
     cases(&root, &mut files);
-    let dir = std::env::temp_dir().join(format!("yan-build-test-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    // Each built program is removed once compared: a debug build is about 50 MB, and keeping
+    // all of them held about 20 GB of the temp directory at the end of a run (#2613).
+    let dir = common::TempDir::new("yan-build-test");
 
     let (mut built, mut skipped) = (0, 0);
     for file in files {
@@ -77,9 +78,9 @@ fn built_programs_match_the_interpreter() {
         if run.status.success() {
             assert!(stderr.contains("live: 0\n"), "{case}: leaked\n{stderr}");
         }
+        let _ = std::fs::remove_file(&exe);
         built += 1;
     }
-    let _ = std::fs::remove_dir_all(dir);
     eprintln!("built {built}, not yet native {skipped}");
     assert!(built >= 20, "only {built} run cases build");
 }
@@ -87,8 +88,7 @@ fn built_programs_match_the_interpreter() {
 #[test]
 fn a_matched_result_payload_is_freed_once() {
     let yan = common::yan();
-    let dir = std::env::temp_dir().join(format!("yan-result-match-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::TempDir::new("yan-result-match");
     let src = dir.join("r.yag");
     std::fs::write(
         &src,
@@ -115,7 +115,6 @@ fn a_matched_result_payload_is_freed_once() {
         .env("YAN_REPORT_LIVE", "1")
         .output()
         .unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
     assert!(run.status.success(), "{:?}", run.status);
     assert_eq!(String::from_utf8_lossy(&run.stdout), "v5\ne\n");
     assert!(String::from_utf8_lossy(&run.stderr).contains("live: 0\n"));
@@ -124,8 +123,7 @@ fn a_matched_result_payload_is_freed_once() {
 #[test]
 fn a_field_read_out_of_a_dropped_owner_is_not_freed() {
     let yan = common::yan();
-    let dir = std::env::temp_dir().join(format!("yan-field-move-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::TempDir::new("yan-field-move");
     let src = dir.join("r.yag");
     std::fs::write(
         &src,
@@ -153,7 +151,6 @@ fn a_field_read_out_of_a_dropped_owner_is_not_freed() {
         .env("YAN_REPORT_LIVE", "1")
         .output()
         .unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
     assert!(run.status.success(), "{:?}", run.status);
     assert_eq!(String::from_utf8_lossy(&run.stdout), "pq\nok\n");
     assert!(String::from_utf8_lossy(&run.stderr).contains("live: 0\n"));

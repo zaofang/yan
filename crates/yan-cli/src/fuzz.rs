@@ -292,12 +292,39 @@ mod tests {
                         def test_plain():\n    \
                         assert 1 == 1\n";
 
-    fn package(name: &str, src: &str) -> PathBuf {
+    /// A package directory, removed with its contents when dropped, also when the test that
+    /// holds it panics (#2613).
+    struct Package(PathBuf);
+
+    impl std::ops::Deref for Package {
+        type Target = Path;
+
+        fn deref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Package {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn package(name: &str, src: &str) -> Package {
         let dir = std::env::temp_dir().join(format!("yan-fuzz-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("m.yag"), src).unwrap();
-        dir
+        Package(dir)
+    }
+
+    #[test]
+    fn a_package_directory_is_removed_when_dropped() {
+        let dir = package("drop", RARE);
+        let path = dir.to_path_buf();
+        assert!(path.join("m.yag").is_file());
+        drop(dir);
+        assert!(!path.exists(), "{} is left behind", path.display());
     }
 
     fn opts(name: &str) -> Opts {
