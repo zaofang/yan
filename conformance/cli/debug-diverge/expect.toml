@@ -1,0 +1,5 @@
+spec = "18.4"
+rows = ["R306", "R378"]
+note = "`diverge(rev)` replays the run's capability trace on another version and names the first write that differs"
+command = ["debug", "m.yag", "diverge(m2.yag)", "--", "a", "b"]
+milestone = "M1"

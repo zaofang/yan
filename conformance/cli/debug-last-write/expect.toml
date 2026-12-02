@@ -1,0 +1,5 @@
+spec = "18.4"
+rows = ["R306", "R378"]
+note = "`last_write(loc, place)` names the last write that changed a place before a hit"
+command = ["debug", "m.yag", "last_write(10#1, total)"]
+milestone = "M1"

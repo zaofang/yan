@@ -1,0 +1,1 @@
+{"at":"m.yag:11:5","causes":[{"at":"m.yag:9:9","depth":1,"fn":"main","from":[24,27,30],"literals":["2","1"],"name":"total","step":33,"value":"15","what":"total = 15"}],"expr":"total","fn":"main","more":16,"query":"why","step":38,"value":"15"}

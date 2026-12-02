@@ -1,0 +1,5 @@
+spec = "18.4"
+rows = ["R306", "R378"]
+note = "`--format json --max-tokens` returns the same answer as JSON, cut to the budget with a `more` count"
+command = ["debug", "m.yag", "--format", "json", "--max-tokens", "40", "why(11, total)"]
+milestone = "M1"

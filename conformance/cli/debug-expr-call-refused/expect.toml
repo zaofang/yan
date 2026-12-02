@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R306", "R378"]
+note = "a debugger expression is pure: a call other than `len` is refused as not supported yet, never run"
+command = ["debug", "m.yag", "at(3, scale(y, 1))"]
+exit = 1
+milestone = "M1"

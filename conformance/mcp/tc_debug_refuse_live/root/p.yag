@@ -1,0 +1,15 @@
+def avg(xs: list[int]) -> int:
+    total = 0
+    for x in xs:
+        total += x
+    return total // len(xs)
+
+def test_avg():
+    assert avg([2, 4]) == 3
+
+def test_empty():
+    xs: list[int] = []
+    assert avg(xs) == 0
+
+pub def main() uses io:
+    io.print(avg([]))
