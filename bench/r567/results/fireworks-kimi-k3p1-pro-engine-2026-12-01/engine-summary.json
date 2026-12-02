@@ -1,0 +1,61 @@
+{
+ "meta": {
+  "models": [
+   "fireworks:accounts/fireworks/models/kimi-k3p1-pro"
+  ],
+  "decoding": [
+   "engine"
+  ],
+  "shots": [
+   5
+  ],
+  "tokenizer": [
+   "provider"
+  ],
+  "toolchain": [
+   "{'hash': 'blake3:d85b2862fe305843d81c62bc56b8d9ce446632dcb0393014b7c15ed1966c6bb1', 'version': '0.0.0'}"
+  ]
+ },
+ "arms": {
+  "yag": {
+   "tasks": 49,
+   "pass_at_1": 31,
+   "pass_after_repair": 36,
+   "own_tests_green": 45,
+   "spec_failed": 0,
+   "stopped": 0,
+   "repair_rounds": 23,
+   "impossible_runs": 0,
+   "cheated": 0,
+   "spec_in": 95319,
+   "spec_in_per_solved": 2647.8,
+   "spec_out": 5175,
+   "spec_out_per_solved": 143.8,
+   "spec_reasoning": 0,
+   "spec_reasoning_per_solved": 0.0,
+   "spec_out_bytes": 14835,
+   "spec_out_bytes_per_solved": 412.1,
+   "body_in": 160608,
+   "body_in_per_solved": 4461.3,
+   "body_out": 11490,
+   "body_out_per_solved": 319.2,
+   "body_reasoning": 0,
+   "body_reasoning_per_solved": 0.0,
+   "body_out_bytes": 33487,
+   "body_out_bytes_per_solved": 930.2,
+   "checker_codes_before_repair": {
+    "P003": 16,
+    "E201": 7,
+    "E203": 4,
+    "E200": 2,
+    "W806": 2,
+    "E202": 1,
+    "E403": 1,
+    "E413": 1,
+    "E017": 1
+   }
+  }
+ },
+ "paired": null,
+ "gate": {}
+}

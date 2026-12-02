@@ -1,0 +1,1 @@
+FAIL mbpp_671.yag.json: RuntimeError('yan: model: RuntimeError(\'no viable token among the model\\\'s top 36 after b\\\'```yag\\\\ndef set_right_most_unset_bit(n: int) -> int:\\\\n    """Set the rightmost unset bit of n and return the resulting integer."""\\\\n    pre n >= 0\\\\n    post out >= n\\\\n    ex set_right_most_unset_bit(10) == 11\\\\n    ex ')
