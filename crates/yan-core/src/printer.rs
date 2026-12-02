@@ -57,10 +57,9 @@ fn conv(c: Conv) -> &'static str {
 }
 
 /// `c` in a literal quoted by `quote`, before `next`, as both surfaces print it (R1331), so that
-/// the lexer reads it back with Yan's escapes. E105 characters print as themselves until the
-/// surfaces' set is shared (#2536).
+/// the lexer reads it back with Yan's escapes.
 fn escape(c: char, quote: char, next: Option<char>) -> String {
-    crate::escape::printed(c, quote, next, |_| false)
+    crate::escape::printed(c, quote, next)
 }
 
 fn string(s: &str) -> String {

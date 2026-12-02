@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet, VecDeque};
 
+use yan_core::escape::forbidden;
 use yan_hir::{Item, ItemKind, Module, Param, TArg, Type};
 
 use super::{header, single};
@@ -231,18 +232,11 @@ fn idents(text: &str) -> HashSet<String> {
         .collect()
 }
 
-/// Zero-width, bidirectional-control and tag characters.
+/// The E105 characters (zero-width, bidirectional-control and tag characters) and the invisible
+/// operators U+2061 to U+2064.
 fn strip_hidden(text: &str) -> String {
     text.chars()
-        .filter(|&c| {
-            !matches!(c,
-                '\u{200B}'..='\u{200F}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2060}'..='\u{2064}'
-                | '\u{2066}'..='\u{2069}'
-                | '\u{FEFF}'
-                | '\u{E0000}'..='\u{E007F}')
-        })
+        .filter(|&c| !(forbidden(c) || ('\u{2061}'..='\u{2064}').contains(&c)))
         .collect()
 }
 
@@ -312,6 +306,9 @@ mod tests {
 
     #[test]
     fn hidden_characters_are_removed() {
-        assert_eq!(strip_hidden("a\u{200B}b\u{202E}c\u{E0041}"), "abc");
+        assert_eq!(
+            strip_hidden("a\u{200B}b\u{202E}c\u{E0041}\u{61C}\u{2062}"),
+            "abc"
+        );
     }
 }

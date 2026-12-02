@@ -1025,7 +1025,7 @@ fn str_lit(s: &StrLit) -> String {
 
 /// `c` in a literal quoted by `quote`, before `next` (15.1, RFC 0162).
 fn escape(c: char, quote: char, next: Option<char>) -> String {
-    yan_core::escape::printed(c, quote, next, crate::lexer::forbidden)
+    yan_core::escape::printed(c, quote, next)
 }
 
 /// `s` as a string literal.

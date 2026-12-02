@@ -1882,9 +1882,14 @@ p_escape(c: char, quote: int, next_digit: bool) -> str uses none =
     return "\\\\"
   if o == quote
     return "\\" + c.to_str()
-  if o < 32 or (o >= 127 and o <= 159)
+  if o < 32 or (o >= 127 and o <= 159) or p_forbidden(o)
     return "\\u{" + p_hex(o) + "}"
   c.to_str()
+
+--- The E105 characters, which print as `\u{H}` (`forbidden` in `crates/yan-core/src/escape.rs`): the
+--- Bidi_Control characters, the zero-width characters and the tag characters.
+p_forbidden(o: int) -> bool uses none =
+  o == 1564 or o == 8206 or o == 8207 or (o >= 8234 and o <= 8238) or (o >= 8294 and o <= 8297) or (o >= 8203 and o <= 8205) or o == 8288 or o == 65279 or (o >= 917504 and o <= 917631)
 
 p_string(s: str) -> str uses none =
   let cs: List[char] = s.chars().collect()

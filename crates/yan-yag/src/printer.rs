@@ -107,12 +107,7 @@ fn escape(s: &str, braces: bool) -> String {
                 out.push(c);
                 out.push(c);
             }
-            c => out.push_str(&yan_core::escape::printed(
-                c,
-                q,
-                cs.peek().copied(),
-                crate::lexer::forbidden,
-            )),
+            c => out.push_str(&yan_core::escape::printed(c, q, cs.peek().copied())),
         }
     }
     out
