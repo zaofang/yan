@@ -7,7 +7,7 @@ use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
 use std::hash::{BuildHasherDefault, Hash, Hasher};
-use std::io::{BufRead, Write};
+use std::io::Write;
 use std::rc::Rc;
 
 use indexmap::{IndexMap, IndexSet};
@@ -1434,24 +1434,16 @@ static BUILTINS: &[(yan_std::registry::Id, bind::Bind)] = {
         ),
         (
             STD_IO_READ_LINE,
-            Bind::Cap(|_, _| {
-                let mut line = String::new();
-                match std::io::stdin().lock().read_line(&mut line) {
-                    Ok(0) => Ok(native::opt(None)),
-                    Ok(_) => {
-                        let line = line.strip_suffix('\n').unwrap_or(&line);
-                        let line = line.strip_suffix('\r').unwrap_or(line);
-                        Ok(native::opt(Some(Value::Str(line.into()))))
-                    }
-                    Err(e) => unsupported(format!("stdin: {e}")),
-                }
+            Bind::Cap(|_, _| match yan_rt::abi::read_line() {
+                Ok(l) => Ok(native::opt(l.map(|l| Value::Str(l.into())))),
+                Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
             }),
         ),
         (
             STD_IO_READ_ALL,
             Bind::Cap(|_, _| match yan_rt::abi::read_all() {
                 Ok(s) => Ok(Value::Str(s.into())),
-                Err(e) => unsupported(format!("stdin: {e}")),
+                Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
             }),
         ),
         (STD_LIST_NEW, Bind::Plain(|_| Ok(Value::List(Vec::new())))),

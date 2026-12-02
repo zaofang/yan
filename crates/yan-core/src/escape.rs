@@ -1,6 +1,7 @@
 //! The escapes of a non-raw string, f-string, template or char literal in Yan Agent and Yan
-//! (13.1, 15.1, RFC 0162). Both lexers, the Yan Agent constrained decoder and the debugger's
-//! expressions decode an escape here and nowhere else.
+//! (13.1, 15.1, RFC 0162). Both lexers, the Yan Agent constrained decoder, the debugger's
+//! expressions and the readers of Yan Core text and MIR text (which take Yan's set) decode an
+//! escape here and nowhere else.
 //!
 //! Both surfaces take `\n`, `\r`, `\t`, `\\`, `\"`, `\'`, `\0` (not followed by a digit), `\xHH`
 //! (U+0000 to U+00FF) and `\u{H}` (one to six hex digits, a Unicode scalar value). Yan Agent also
