@@ -1215,7 +1215,7 @@ mod tests {
         ] {
             let src = format!("y: str = {e}\n");
             assert_eq!(accepts(&loose, &src), ok, "{e}");
-            assert_eq!(parses(&src), ok || e.ends_with("{x\""), "{e}");
+            assert_eq!(parses(&src), ok, "{e}");
         }
     }
 
@@ -1241,14 +1241,7 @@ mod tests {
             if src.replace(" ", "").contains("()") {
                 continue; // `()` is a tuple to the parser and not to 13.2
             }
-            // The parser takes an interpolation the string ends inside of (#2284).
-            let closed = crate::lexer::lex(&src).tokens.iter().all(|t| match &t.tok {
-                Tok::FStr { parts, .. } => parts
-                    .iter()
-                    .all(|p| !matches!(p, FPart::Expr { closed: false, .. })),
-                _ => true,
-            });
-            let want = parses(&src) && closed;
+            let want = parses(&src);
             taken += usize::from(want);
             if accepts(&d, &src) != want {
                 differ.push(format!("parser {want}: {src}"));

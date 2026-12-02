@@ -372,10 +372,15 @@ pub fn read_line() -> Option<String> {
 /// `std.io.read_all`: the rest of stdin.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_read_all() -> *mut String {
+    str_block(&read_all().unwrap_or_default())
+}
+
+/// The rest of stdin, or the read error (stdin that is not UTF-8, for one).
+pub fn read_all() -> std::io::Result<String> {
     use std::io::Read;
     let mut s = String::new();
-    let _ = std::io::stdin().lock().read_to_string(&mut s);
-    str_block(&s)
+    std::io::stdin().lock().read_to_string(&mut s)?;
+    Ok(s)
 }
 
 thread_local! {

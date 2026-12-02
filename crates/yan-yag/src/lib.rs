@@ -549,4 +549,31 @@ mod rename_fix {
         let e110 = d.iter().find(|d| d.code == "E110").expect("E110");
         assert!(e110.fixes.is_empty(), "{e110:?}");
     }
+
+    /// An interpolation the string ends inside of is E102 at its `{`, in both modes (#2284),
+    /// including one whose format spec unbalances the bracket count.
+    #[test]
+    fn unclosed_interpolation_is_e102() {
+        let codes = |src: &str, strict: bool| -> Vec<(String, u32, u32)> {
+            parse("t.yag", src, strict)
+                .1
+                .into_iter()
+                .map(|d| (d.code, d.span.line, d.span.col))
+                .collect()
+        };
+        for strict in [true, false] {
+            for (src, col) in [
+                ("y: str = f\"{x\"\n", 12),
+                ("y: str = f\"{1 : ]}\"\n", 12),
+                ("y: str = f\"ab{x}{y\"\n", 17),
+            ] {
+                let got = codes(src, strict);
+                assert!(
+                    got.contains(&("E102".to_owned(), 1, col)),
+                    "{src:?} strict {strict}: {got:?}"
+                );
+            }
+        }
+        assert!(codes("y: str = f\"{x}\"\n", true).is_empty());
+    }
 }
