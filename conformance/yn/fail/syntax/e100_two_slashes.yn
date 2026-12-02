@@ -1,0 +1,5 @@
+-- spec: 15.2
+-- rows: R428
+-- expect: E100 at 5:22
+
+f(a: int, /, b: int, /) -> int = a + b

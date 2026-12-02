@@ -1,0 +1,12 @@
+# spec: 13.2, 25.3
+# rows: R428
+# expect: E100 at 9:21
+
+type P = P(x: int, y: int)
+
+def f(p: P) -> int:
+    match p:
+        case P(x=1, 2):
+            return 1
+        case _:
+            return 0

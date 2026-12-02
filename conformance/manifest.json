@@ -6598,6 +6598,66 @@
    ]
   },
   {
+   "path": "yag/fail/syntax/e100_keyword_pattern_order.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.2",
+    "25.3"
+   ],
+   "rows": [
+    "R428"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 9,
+     "col": 21
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/syntax/e100_slash_after_pack.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.2",
+    "25.3"
+   ],
+   "rows": [
+    "R428"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 5,
+     "col": 25
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/syntax/e100_two_slashes.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.2",
+    "25.3"
+   ],
+   "rows": [
+    "R428"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 5,
+     "col": 26
+    }
+   ]
+  },
+  {
    "path": "yag/fail/syntax/e100_unexpected_token.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -17886,6 +17946,25 @@
      "code": "E100",
      "line": 5,
      "col": 8
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/syntax/e100_two_slashes.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "15.2"
+   ],
+   "rows": [
+    "R428"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 5,
+     "col": 22
     }
    ]
   },
