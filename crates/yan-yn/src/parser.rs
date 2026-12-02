@@ -1353,10 +1353,10 @@ impl<'a> Parser<'a> {
             Ok(k)
         };
         match self.peek() {
-            Tok::Kw("let" | "var") => self.bind(false),
+            Tok::Kw("let" | "var") => self.bind(None),
             Tok::Name(w) if w == "ghost" && matches!(self.peek_n(1), Tok::Kw("let" | "var")) => {
-                self.bump();
-                self.bind(true)
+                let ghost = self.bump().span;
+                self.bind(Some(ghost))
             }
             Tok::Kw("return") => {
                 self.bump();
@@ -1569,8 +1569,10 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn bind(&mut self, ghost: bool) -> P<StmtKind> {
-        let mutable = matches!(self.bump().tok, Tok::Kw("var"));
+    /// `ghost` is the span of the `ghost` word before the binding, if any.
+    fn bind(&mut self, ghost: Option<Span>) -> P<StmtKind> {
+        let word = self.bump();
+        let (mutable, word) = (matches!(word.tok, Tok::Kw("var")), word.span);
         let pattern = self.pattern()?;
         let ty = if self.eat_p(":") {
             Some(self.ty()?)
@@ -1588,18 +1590,47 @@ impl<'a> Parser<'a> {
         } else if self.is_kw("par") {
             self.par_for()?
         } else {
-            // `ghost` takes `bind`, which has no `dblock` (15.2).
-            self.let_value = !ghost;
+            // Any binding takes the block here, so that `blockbind_check` names what is wrong.
+            self.let_value = true;
             self.expr()?
         };
         self.end_stmt()?;
+        self.blockbind_check(word, mutable, ghost, ty.as_ref(), &value);
         Ok(StmtKind::Let {
             mutable,
-            ghost,
+            ghost: ghost.is_some(),
             pattern,
             ty,
             value,
         })
+    }
+
+    /// A fallback block is `blockbind`'s `dblock`, and the binding before it is `let`, with no
+    /// type and no `ghost`: "only let and no type, checked after parsing" (15.2, R433; `ghost`
+    /// takes `bind`, which has no `dblock`). Each word that breaks this is E100 where it stands.
+    fn blockbind_check(
+        &mut self,
+        word: Span,
+        mutable: bool,
+        ghost: Option<Span>,
+        ty: Option<&Type>,
+        value: &Expr,
+    ) {
+        let ExprKind::Fallback(_, fb) = &value.kind else {
+            return;
+        };
+        if !matches!(**fb, Fallback::Block(..)) {
+            return;
+        }
+        let ty = ty.map(|t| (t.span, "E100.blockbind_type"));
+        let violations = [
+            ghost.map(|g| (g, "E100.blockbind_ghost")),
+            mutable.then_some((word, "E100.blockbind_var")),
+            ty,
+        ];
+        for (span, key) in violations.into_iter().flatten() {
+            self.report("E100", span, &yan_diag::message(key, &[]));
+        }
     }
 
     fn if_stmt(&mut self, start: Span) -> P<StmtKind> {

@@ -87,7 +87,7 @@ fn written(v: u32) -> String {
 
 /// The escape at the start of `rest`, the text after a backslash, and how many bytes of `rest` it
 /// covers. `open` says that more text may follow `rest`, so an escape cut short by its end is
-/// `Truncated` rather than refused.
+/// `Truncated` rather than refused, as long as some completion of it is a Unicode scalar value.
 pub fn escape(rest: &str, surface: Surface, open: bool) -> Result<(Escaped, usize), BadEscape> {
     let mut cs = rest.chars();
     let Some(c) = cs.next() else {
@@ -182,7 +182,14 @@ fn fixed_hex(
         .count();
     if hex < digits {
         return Err(if open && hex == rest.len() - 1 {
-            BadEscape::Truncated
+            let shift = 4 * (digits - hex);
+            let lo = u64::from_str_radix(&rest[1..=hex], 16).unwrap_or(0) << shift;
+            let hi = lo | ((1 << shift) - 1);
+            if lo > 0x10FFFF || ((0xD800..=0xDFFF).contains(&lo) && hi <= 0xDFFF) {
+                refused(1 + hex, "E100.escape_scalar", "")
+            } else {
+                BadEscape::Truncated
+            }
         } else {
             refused(1 + hex, key, "")
         });
@@ -204,7 +211,16 @@ fn braced(rest: &str, open: bool) -> Result<(Escaped, usize), BadEscape> {
         return Err(refused(len, "E100.unicode_brace", ""));
     }
     match body[hex..].chars().next() {
-        None if open => return Err(BadEscape::Truncated),
+        None if open => {
+            let v = u32::from_str_radix(&body[..hex], 16).unwrap_or(0);
+            return Err(
+                if char::from_u32(v).is_some() || (hex < 6 && v <= 0x10FFFF >> 4) {
+                    BadEscape::Truncated
+                } else {
+                    refused(2 + hex, "E100.escape_scalar", "")
+                },
+            );
+        }
         Some('}') => {}
         _ => return Err(refused(2 + hex, "E100.unicode_brace", "")),
     }
@@ -370,6 +386,59 @@ mod tests {
         assert_eq!(fix("@N{BULLET} x").0, 9);
         assert_eq!(fix("@N{BULLET").0, 8);
         assert_eq!(fix("@x4\"").0, 2);
+    }
+
+    /// An open escape is `Truncated` only while some completion is a scalar value, so a decoder
+    /// that masks by `escape` never offers a prefix no character can finish (#2622).
+    #[test]
+    fn an_open_escape_is_truncated_only_while_it_can_finish() {
+        let open = |s: &str| escape(&at(s)[1..], Surface::Agent, true);
+        for s in [
+            "@U",
+            "@U0010",
+            "@U0010FFF",
+            "@U0000D7F",
+            "@uD",
+            "@uD7",
+            "@uE",
+            "@u{",
+            "@u{10FFF",
+            "@u{D800",
+            "@u{11000",
+            "@x",
+        ] {
+            assert_eq!(open(s), Err(BadEscape::Truncated), "{s}");
+        }
+        for s in [
+            "@Ua",
+            "@U0011",
+            "@Uab342b3",
+            "@U0000D8",
+            "@uD8",
+            "@uDFF",
+            "@u{110000",
+            "@u{FFFFFF",
+        ] {
+            assert!(
+                matches!(
+                    open(s),
+                    Err(BadEscape::Refused {
+                        key: "E100.escape_scalar",
+                        ..
+                    })
+                ),
+                "{s}: {:?}",
+                open(s)
+            );
+        }
+        // The rule, checked against every completion of every one- and two-digit `\U00` prefix.
+        for a in 0..16u32 {
+            for b in 0..16u32 {
+                let p = format!("@U00{a:X}{b:X}");
+                let can = (0..0x10000).any(|r| char::from_u32((a << 20) | (b << 16) | r).is_some());
+                assert_eq!(open(&p) == Err(BadEscape::Truncated), can, "{p}");
+            }
+        }
     }
 
     #[test]
