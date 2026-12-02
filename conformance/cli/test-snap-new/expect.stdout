@@ -1,0 +1,2 @@
+FAIL tests.s.test_order (proposed) failed: snapshot snapshots/tests.s/test_order.1.yir is new; snapshot snapshots/tests.s/test_order.2.txt is new; wrote the .new files; accept with `yan test --update --only tests.s.test_order` | repro: yan test --only tests.s.test_order
+0 of 1 tests passed

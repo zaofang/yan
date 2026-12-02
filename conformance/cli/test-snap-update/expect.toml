@@ -1,0 +1,7 @@
+spec = "18.4"
+rows = ["R302", "R300"]
+note = "`yan test --update` applies the changed, new and no longer taken snapshots as one patch, after which `yan test` passes; the files stay proposed, since tests.lock does not list them"
+commands = [["test", "--update"], ["test", "--no-cache"]]
+exit = 0
+files = ["snapshots/tests.s/test_order.1.yir", "snapshots/tests.s/test_order.2.txt"]
+milestone = "M1"

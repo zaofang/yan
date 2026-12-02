@@ -1,0 +1,17 @@
+# spec: 14.4, 17.2
+# rows: R834
+# note: isqrt is the floor square root for every n; 2 and 3 give 1 (issue 2469: the first Newton step started at n // 2 + 1 and returned 2 for n = 2)
+# stdout:
+# 0 1 1 1 2 2 9 10
+# 0
+
+pub def main() uses io:
+    bad = 0
+    n = 0
+    while n < 20000:
+        r = math.isqrt(n)
+        if r * r > n or (r + 1) * (r + 1) <= n:
+            bad += 1
+        n += 1
+    io.print(f"{math.isqrt(0)} {math.isqrt(1)} {math.isqrt(2)} {math.isqrt(3)} {math.isqrt(4)} {math.isqrt(8)} {math.isqrt(99)} {math.isqrt(100)}")
+    io.print(f"{bad}")
