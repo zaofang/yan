@@ -223,3 +223,83 @@ fn normalize(p: &Path) -> PathBuf {
     }
     out
 }
+
+/// The module's stage-0 constants `name = #e` with their expressions, each after the stage-0
+/// constants it reads, directly or through the module's functions it calls, so a constant's value
+/// does not depend on item order (16.5, law 4). A cycle is left in source order, where the read
+/// that closes it reports the unbound name.
+pub(crate) fn in_dependency_order(items: &[j::Item]) -> Vec<(&j::Item, &str, &j::Expr)> {
+    use std::collections::{BTreeSet, HashMap, HashSet};
+    let stage0: Vec<(&j::Item, &str, &j::Expr)> = items
+        .iter()
+        .filter_map(|it| match &it.kind {
+            j::ItemKind::Const {
+                name,
+                value:
+                    j::Expr {
+                        kind: j::ExprKind::Stage(e),
+                        ..
+                    },
+                ..
+            } => Some((it, name.as_str(), &**e)),
+            _ => None,
+        })
+        .collect();
+    let bodies: HashMap<&str, &[j::Stmt]> = items
+        .iter()
+        .filter_map(|it| match &it.kind {
+            j::ItemKind::Func(f) => f.body.as_ref().map(|b| (f.name.as_str(), &b.stmts[..])),
+            _ => None,
+        })
+        .collect();
+    fn names<'e>(e: &'e j::Expr, out: &mut BTreeSet<&'e str>) {
+        lower::walk(e, &mut |e| {
+            if let j::ExprKind::Name(n) = &e.kind {
+                out.insert(n.as_str());
+            }
+        });
+    }
+    fn stmt_names<'e>(stmts: &'e [j::Stmt], out: &mut BTreeSet<&'e str>) {
+        for s in stmts {
+            lower::stmt_exprs(s).into_iter().for_each(|e| names(e, out));
+            lower::sub_blocks(s)
+                .into_iter()
+                .for_each(|b| stmt_names(b, out));
+        }
+    }
+    let index: HashMap<&str, usize> = stage0.iter().enumerate().map(|(i, c)| (c.1, i)).collect();
+    // The stage-0 constants each one reads, through the functions it reaches.
+    let reads: Vec<BTreeSet<usize>> = stage0
+        .iter()
+        .map(|(_, _, e)| {
+            let mut seen = BTreeSet::new();
+            names(e, &mut seen);
+            let mut called = HashSet::new();
+            while let Some(f) = seen
+                .iter()
+                .copied()
+                .find(|n| bodies.contains_key(n) && !called.contains(n))
+            {
+                called.insert(f);
+                stmt_names(bodies[f], &mut seen);
+            }
+            seen.iter().filter_map(|n| index.get(n).copied()).collect()
+        })
+        .collect();
+    fn visit(i: usize, reads: &[BTreeSet<usize>], state: &mut [u8], out: &mut Vec<usize>) {
+        if state[i] != 0 {
+            return;
+        }
+        state[i] = 1;
+        for &d in &reads[i] {
+            visit(d, reads, state, out);
+        }
+        state[i] = 2;
+        out.push(i);
+    }
+    let (mut state, mut order) = (vec![0; stage0.len()], Vec::new());
+    for i in 0..stage0.len() {
+        visit(i, &reads, &mut state, &mut order);
+    }
+    order.into_iter().map(|i| stage0[i]).collect()
+}

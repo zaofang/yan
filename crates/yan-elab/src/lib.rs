@@ -1288,24 +1288,16 @@ pub fn elaborate_pkg(
     spin::check(&m.items, &mut cx);
     items.extend(stdlib::lower(&g, &std_fns)?);
     items.extend(g.generated.take());
-    for it in &m.items {
-        if let j::ItemKind::Const {
-            name,
-            value:
-                j::Expr {
-                    kind: j::ExprKind::Stage(e),
-                    span,
-                    ..
-                },
-            ..
-        } = &it.kind
-            && let Some(value) = stage0::constant(&g, it, name, e, *span, &items, &mut cx)?
-        {
+    for (it, name, e) in stage0::in_dependency_order(&m.items) {
+        let j::ItemKind::Const { value, .. } = &it.kind else {
+            unreachable!("a stage-0 constant")
+        };
+        if let Some(value) = stage0::constant(&g, it, name, e, value.span, &items, &mut cx)? {
             items.push(y::Item {
                 attrs: Vec::new(),
                 kind: y::ItemKind::Const(y::Const {
                     vis: it.vis,
-                    path: vec![name.clone()],
+                    path: vec![name.into()],
                     ty: g.consts[name].core(),
                     value,
                 }),

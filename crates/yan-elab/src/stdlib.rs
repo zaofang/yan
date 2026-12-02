@@ -881,7 +881,7 @@ fn bodies(m: &j::Module) -> Vec<Body> {
                 crate::calls::body_callees(b, &mut names);
                 crate::kernel::array_callees(&b.stmts, &mut names);
                 if crate::kernel::takes_origin(f) {
-                    names.insert("checked2".into());
+                    names.extend(["checked2", "site_line", "site_col"].map(String::from));
                 }
             }
         }

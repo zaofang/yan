@@ -83,6 +83,7 @@ static TABLE: LazyLock<Vec<Option<Bind>>> = LazyLock::new(|| {
         .chain(crate::time::BINDS)
         .chain(crate::toolchain::BINDS)
         .chain(crate::civil::BINDS)
+        .chain(crate::site::BINDS)
         .chain(VM.iter())
     {
         assert!(

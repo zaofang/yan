@@ -24,6 +24,18 @@ pub class KernelFault:
     pub line: int
     pub col: int
 
+# The line of this call in its module's source. Each backend reads it from the call's span when it
+# compiles the call, so a source position never enters the hashed text of the calling item (16.5,
+# law 4).
+@intrinsic
+@since("1.0")
+pub def site_line() -> int: ...
+
+# The column of this call in its module's source, read from its span as `site_line` is.
+@intrinsic
+@since("1.0")
+pub def site_col() -> int: ...
+
 @since("1.0")
 pub def checked2(row: int, i: int, rows: int, cols: int, i0: int, i1: int, line: int, col: int) -> int fail KernelFault:
     """`offset2` in a `@kernel` body, where an index outside its axis fails the launch."""

@@ -46,6 +46,7 @@ mod scope;
 mod sets;
 mod shape;
 mod show;
+mod site;
 mod sorted;
 mod stmt;
 mod switch;
