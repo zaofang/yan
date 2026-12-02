@@ -1,0 +1,22 @@
+def clamp(x: int, hi: int) -> int:
+    pre hi >= 0
+    post out <= hi
+    ex clamp(5, 3) == 3
+    ex clamp(1, 3) == 1
+    if x > hi:
+        return hi
+    return x
+
+def sign(n: int) -> int:
+    if n < 0:
+        return -1
+    elif n == 0:
+        return 0
+    return 1
+
+def unused() -> int:
+    return 7
+
+def test_sign():
+    assert sign(5) == 1
+    assert sign(0) == 0

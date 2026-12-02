@@ -1,0 +1,7 @@
+spec = "18.4"
+rows = ["R303"]
+note = "`--coverage` runs the tests once on the interpreter and writes LCOV: `clamp` runs for its two `ex` lines (one over the bound, one under), `sign` for 5 and 0 so `return -1` never runs, `unused` never runs; each `if` is two BRDA arms and a `pre`/`post` line counts its evaluations"
+commands = [["test", "--coverage"]]
+exit = 0
+files = [".yan/coverage/lcov.info"]
+milestone = "M1"

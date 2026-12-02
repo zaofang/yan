@@ -28174,6 +28174,37 @@
    }
   },
   {
+   "path": "cli/test-coverage-counts",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R303"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R303"
+    ],
+    "note": "`--coverage` runs the tests once on the interpreter and writes LCOV: `clamp` runs for its two `ex` lines (one over the bound, one under), `sign` for 5 and 0 so `return -1` never runs, `unused` never runs; each `if` is two BRDA arms and a `pre`/`post` line counts its evaluations",
+    "commands": [
+     [
+      "test",
+      "--coverage"
+     ]
+    ],
+    "exit": 0,
+    "files": [
+     ".yan/coverage/lcov.info"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/test-fuzz-rare",
    "kind": "cli",
    "milestone": "M1",
