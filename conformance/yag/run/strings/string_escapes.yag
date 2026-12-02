@@ -1,0 +1,27 @@
+# spec: 13.1
+# rows: R1329, R1330
+# note: each escape stands for what Python 3.12 gives it; `\u{...}` in an f-string opens no interpolation
+# stdout:
+# [10, 13, 9, 0, 92, 39, 34]
+# True
+# True
+# True
+# 2
+# abcd
+# é1A{A}
+# True
+# 2
+
+def main() uses io:
+    print([ord(c'\n'), ord(c'\r'), ord(c'\t'), ord(c'\0'), ord(c'\\'), ord(c'\''), ord(c'\"')])
+    print("\x41\x7e\xe9\xff" == "A~éÿ")
+    print("\u{e9}\u{1F600}" == "é😀")
+    print("\u00e9\U0001F600" == "é😀")
+    print(len("\0x"))
+    s = "ab\
+cd"
+    print(s)
+    x = 1
+    print(f"\u{e9}{x}\x41{{\u{41}}}")
+    print("""a\tb""" == "a" + "\t" + "b")
+    print(len(r"\q"))
