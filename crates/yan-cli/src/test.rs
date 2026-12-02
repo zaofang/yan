@@ -52,6 +52,9 @@ pub struct Record {
     pub instructions: Option<u64>,
     /// The test's snapshot files against what it took (R302).
     pub snapshots: Vec<snapshot::Outcome>,
+    /// The command that repeats a failure, where `yan test --only <id>` does not: a schedule
+    /// `yan test --explore` found (R304).
+    pub repro: Option<String>,
 }
 
 /// `yan test --sim[=N]` (RFC 0070): `sweep` seeds per simulated test, or exactly `seed`.
@@ -110,6 +113,8 @@ pub struct Report {
     pub bench: Vec<crate::bench::Benched>,
     /// Under `--update`, the snapshot files written, as one patch (R302).
     pub updated: Vec<String>,
+    /// Under `--explore`, each explored test's handler and executions (R304).
+    pub explore: Vec<crate::explore::Explored>,
 }
 
 impl Report {
@@ -143,11 +148,12 @@ impl Report {
                 "cached": t.cached,
                 "instructions": t.instructions,
                 "counterexample": t.counterexample,
-                "repro": repro(&t.id, t.sim.as_ref()),
+                "repro": t.repro.clone().unwrap_or_else(|| repro(&t.id, t.sim.as_ref())),
                 "snapshots": t.snapshots.iter().map(snapshot::Outcome::json).collect::<Vec<_>>(),
             })
         }));
         out.extend(self.bench.iter().map(crate::bench::Benched::json));
+        out.extend(self.explore.iter().map(crate::explore::Explored::json));
         out.extend(self.fuzz.iter().map(crate::fuzz::Fuzzed::json));
         out.extend(self.coverage.iter().map(crate::coverage::Summary::json));
         serde_json::Value::Array(out)
@@ -185,10 +191,13 @@ impl Report {
                 } else {
                     format!(" | output: {}", t.output.trim_end().replace('\n', "\\n"))
                 },
-                repro(&t.id, t.sim.as_ref())
+                t.repro
+                    .clone()
+                    .unwrap_or_else(|| repro(&t.id, t.sim.as_ref()))
             ));
         }
         out.extend(self.bench.iter().map(crate::bench::Benched::line));
+        out.extend(self.explore.iter().map(crate::explore::Explored::line));
         out.extend(self.fuzz.iter().map(crate::fuzz::Fuzzed::line));
         out.extend(self.coverage.iter().map(crate::coverage::Summary::line));
         let updated = self.tests.iter().flat_map(|t| &t.snapshots);
@@ -759,6 +768,7 @@ pub fn run_sim(
         false,
         Snapshots::Propose,
         None,
+        None,
     )
 }
 
@@ -783,6 +793,7 @@ pub fn run_update(
         None,
         false,
         Snapshots::Update,
+        None,
         None,
     )
 }
@@ -816,6 +827,7 @@ pub fn run_bench(
             Snapshots::Propose
         },
         Some(opts),
+        None,
     )
 }
 
@@ -841,6 +853,34 @@ pub fn run_coverage(
         true,
         Snapshots::Propose,
         None,
+        None,
+    )
+}
+
+/// `yan test --explore[=N]` (R304): run every selected test as `run_sim` does, and explore the
+/// schedules of the `@explore` tests, none of them from the cache.
+pub fn run_explore(
+    root: &Path,
+    filter: Option<&str>,
+    gate: bool,
+    cache: Option<&Path>,
+    cases: Option<u32>,
+    opts: &crate::explore::Opts,
+) -> Result<Report, String> {
+    run_all(
+        root,
+        filter,
+        gate,
+        cache,
+        None,
+        None,
+        cases,
+        false,
+        None,
+        false,
+        Snapshots::Propose,
+        None,
+        Some(opts),
     )
 }
 
@@ -858,6 +898,7 @@ pub fn run_fuzz(root: &Path, opts: &crate::fuzz::Opts) -> Result<Report, String>
         Some(opts),
         false,
         Snapshots::Propose,
+        None,
         None,
     )
 }
@@ -878,6 +919,7 @@ pub fn checked(root: &Path) -> Result<BTreeMap<String, String>, String> {
         None,
         false,
         Snapshots::Compare,
+        None,
         None,
     )?;
     Ok(r.tests
@@ -906,8 +948,10 @@ fn run_all(
     coverage: bool,
     snapshots: Snapshots,
     bench: Option<crate::bench::Opts>,
+    explore: Option<&crate::explore::Opts>,
 ) -> Result<Report, String> {
     let mut targets = Vec::new();
+    let mut explored = Vec::new();
     let mut benched = Vec::new();
     let mut not_prop = Vec::new();
     let locked = lock(root)?;
@@ -992,6 +1036,7 @@ fn run_all(
                 counterexample: None,
                 instructions: None,
                 snapshots: Vec::new(),
+                repro: None,
             });
         }
         // A guide page's diagnostics name the page, not the module it was run as.
@@ -1041,6 +1086,14 @@ fn run_all(
         };
         let hashes = yan_core::hash::hash_module(&m);
         let holes = hole_items(&m, &holes);
+        // Tests run the module `yan run` and `yan debug` run: its instances made and its drops
+        // elaborated, so a `MutexGuard` unlocks and a `Sender` closes where it goes out of scope.
+        let run_m = crate::interp_module(&name, &m).map_err(|e| match e {
+            yan_opt::Error::Diag(d) => d.render_line(None),
+            yan_opt::Error::Unsupported(w) => {
+                format!("{shown}: not supported yet: {w} in drop elaboration")
+            }
+        })?;
         // A guide page's fences are not package code.
         let covered = collector.is_some() && !page;
         if covered {
@@ -1048,7 +1101,7 @@ fn run_all(
         }
         let (shared, source) = match fuzz {
             Some(_) => (
-                Some(std::rc::Rc::new(m.clone())),
+                Some(std::rc::Rc::new(run_m.clone())),
                 Some(std::rc::Rc::<str>::from(&*text)),
             ),
             None => (None, None),
@@ -1089,12 +1142,13 @@ fn run_all(
                     counterexample: None,
                     instructions: None,
                     snapshots: Vec::new(),
+                    repro: None,
                 });
                 continue;
             }
             if let (Some(opts), true) = (bench, ex.is_none() && fname.starts_with("bench_")) {
                 let target = crate::bench::Target {
-                    m: &m,
+                    m: &run_m,
                     fname: &fname,
                     id,
                     hash,
@@ -1119,6 +1173,36 @@ fn run_all(
                 .iter()
                 .any(|p| matches!(p, y::Param::Value { .. }))
                 .then(|| case_budget(it, cases));
+            if let (Some(opts), Some(pinned)) = (explore, crate::explore::pinned(it)) {
+                if let Some(why) = crate::explore::refused(prop.is_some()) {
+                    return Err(format!("{id}: {why}"));
+                }
+                let t = crate::explore::Target {
+                    m: &run_m,
+                    fname: &fname,
+                    id: &id,
+                    hash: &hash,
+                    shown: &shown,
+                    text: &text,
+                };
+                let o = crate::explore::run(root, &t, pinned, opts)?;
+                explored.push(o.explored);
+                tests.push(Record {
+                    reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                    id,
+                    hash,
+                    approved: false,
+                    verdict: o.verdict,
+                    output: o.output,
+                    cached: false,
+                    sim: None,
+                    counterexample: o.schedule,
+                    instructions: Some(o.steps),
+                    snapshots: Vec::new(),
+                    repro: o.repro,
+                });
+                continue;
+            }
             if let (Some(m), Some(text)) = (&shared, &source) {
                 match prop {
                     Some(_) => targets.push(crate::fuzz::Target {
@@ -1186,7 +1270,7 @@ fn run_all(
                             Some(n) => {
                                 let file = examples_file(root, &hash);
                                 let p = yan_interp::test_prop(
-                                    &m,
+                                    &run_m,
                                     &fname,
                                     limits,
                                     &mut out,
@@ -1213,7 +1297,7 @@ fn run_all(
                             }
                             None => {
                                 let t = yan_interp::test_sim(
-                                    &m, &fname, limits, &mut out, &mut steps, seed,
+                                    &run_m, &fname, limits, &mut out, &mut steps, seed,
                                 );
                                 (t.result, t.fired, t.snaps)
                             }
@@ -1292,11 +1376,12 @@ fn run_all(
                 sim: sim_fail,
                 instructions,
                 snapshots: outcomes,
+                repro: None,
             });
         }
         if let (true, Some(c)) = (covered, collector.as_mut()) {
             let mut got = yan_interp::cov::collect_end();
-            got.merge(yan_interp::cov::baseline(&m));
+            got.merge(yan_interp::cov::baseline(&run_m));
             let files = yan_db::module_files(&db, f);
             let unit = crate::coverage::Unit {
                 module: &name,
@@ -1388,6 +1473,7 @@ fn run_all(
         coverage,
         bench: benched,
         updated,
+        explore: explored,
     })
 }
 
@@ -1516,6 +1602,25 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("m.yag"), src).unwrap();
         dir
+    }
+
+    #[test]
+    fn tests_run_with_drops_elaborated_as_yan_run_does() {
+        // The guard of the first `add` unlocks at its end, so the second can lock (6.3).
+        let dir = package(
+            "drops",
+            "def add(m: Mutex[int]) -> None:\n    \
+             g = m.lock()\n    \
+             g.set(g.get() + 1)\n\n\
+             def test_twice():\n    \
+             m = Mutex[int](0)\n    \
+             add(m)\n    \
+             add(m)\n    \
+             g = m.lock()\n    \
+             assert g.get() == 2\n",
+        );
+        let r = run_sim(&dir, None, false, None, None, None, None).unwrap();
+        assert!(r.tests[0].verdict == Verdict::Pass);
     }
 
     #[test]
