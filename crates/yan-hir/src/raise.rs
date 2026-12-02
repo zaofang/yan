@@ -8,7 +8,7 @@
 //! recognised only in the shape elaboration emits.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use yan_core::ast as y;
 use yan_diag::Span;
@@ -1181,7 +1181,9 @@ struct Fold<'a> {
     uses: HashMap<String, usize>,
     /// The next tuple raised was written in parentheses (R868).
     paren_tuple: bool,
-    pending: HashMap<String, Pending>,
+    /// Temporaries not yet placed, by name; in name order, so a failure names the same one on
+    /// every run.
+    pending: BTreeMap<String, Pending>,
     /// Pending temporaries bound by a std call without effects, which may go unused.
     pure: std::collections::HashSet<String>,
     /// Labels of the enclosing loops, innermost last.
@@ -1209,7 +1211,7 @@ impl<'a> Fold<'a> {
             types,
             uses,
             paren_tuple: false,
-            pending: HashMap::new(),
+            pending: BTreeMap::new(),
             pure: Default::default(),
             loops: Vec::new(),
             pre: Vec::new(),
