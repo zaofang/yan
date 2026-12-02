@@ -1,0 +1,5 @@
+spec = "17.3"
+rows = ["R685", "R824"]
+note = "each split of a seeded rand takes the next split counter, so two par blocks in a row, a par concurrent after them and two explicit rand.split(0) calls each draw new streams, and the parent's own stream is unchanged, on the cranelift backend (#2503)"
+commands = [["run", "--backend", "cranelift", "m.yn"]]
+milestone = "M1"
