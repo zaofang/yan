@@ -7,7 +7,7 @@ use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
 use std::hash::{BuildHasherDefault, Hash, Hasher};
-use std::io::{BufRead, Read, Write};
+use std::io::{BufRead, Write};
 use std::rc::Rc;
 
 use indexmap::{IndexMap, IndexSet};
@@ -1448,12 +1448,9 @@ static BUILTINS: &[(yan_std::registry::Id, bind::Bind)] = {
         ),
         (
             STD_IO_READ_ALL,
-            Bind::Cap(|_, _| {
-                let mut s = String::new();
-                match std::io::stdin().lock().read_to_string(&mut s) {
-                    Ok(_) => Ok(Value::Str(s.into())),
-                    Err(e) => unsupported(format!("stdin: {e}")),
-                }
+            Bind::Cap(|_, _| match yan_rt::abi::read_all() {
+                Ok(s) => Ok(Value::Str(s.into())),
+                Err(e) => unsupported(format!("stdin: {e}")),
             }),
         ),
         (STD_LIST_NEW, Bind::Plain(|_| Ok(Value::List(Vec::new())))),

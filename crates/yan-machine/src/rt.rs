@@ -786,6 +786,10 @@ impl Machine<'_> {
                 Some(l) => Val::I(i128::from(self.new_str(&l))),
                 None => Val::I(0),
             },
+            RtFn::ReadAll => match yan_rt::abi::read_all() {
+                Ok(s) => Val::I(i128::from(self.new_str(&s))),
+                Err(e) => return unsupported(format!("stdin: {e}")),
+            },
             RtFn::ParseFloat => match yan_rt::text::parse_float(&self.str_of(a[0].addr())?) {
                 Some(v) => {
                     self.write_words(a[1].addr(), &[v.to_bits()])?;
