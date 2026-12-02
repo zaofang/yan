@@ -894,9 +894,9 @@ fn wire_names_rename_json_keys_csv_columns_and_tags() {
                \x20 io.print(json.dump[R](R(id: 1, name: \"a\")))\n\
                \x20 io.print(json.dump[S](Circle(r: 1.5)))\n\
                \x20 io.print(csv.dump[R]([R(id: 1, name: \"a\")]))\n\
-               \x20 s = json.parse[S](\"\\{\\\"tag\\\":\\\"circle\\\",\\\"radius\\\":2}\") else e -> Unit()\n\
+               \x20 s = json.parse[S](\"{\\\"tag\\\":\\\"circle\\\",\\\"radius\\\":2}\") else e -> Unit()\n\
                \x20 io.print(json.dump[S](s))\n\
-               \x20 old = json.parse[R](\"\\{\\\"id\\\":1,\\\"name\\\":\\\"a\\\"}\") else e -> R(id: 0, name: \"\")\n\
+               \x20 old = json.parse[R](\"{\\\"id\\\":1,\\\"name\\\":\\\"a\\\"}\") else e -> R(id: 0, name: \"\")\n\
                \x20 io.print(\"\\(old.id)\")\n";
     let (ast, d) = yan_yn::parse("t.yn", src);
     assert!(d.is_empty(), "{d:?}");
