@@ -2,12 +2,13 @@
 //!
 //! A read is an operand, so a constant is kept as a leaf of `why`; a write is a register of the
 //! frame. Frame bookkeeping (`with` restores, drops, join points, deadline and supervisor scopes)
-//! is neither: it moves no program value.
+//! is neither: it moves no program value. [`clobbers`] adds what bookkeeping and moves do to
+//! registers, for lending `let` arguments (`crate::lend`).
 
 use crate::compile::{ArgC, CPat, Callee, Code, Op, Opnd, Proj_, Reg};
 
 /// The operands `op` reads and the registers it writes, appended to `reads` and `writes`.
-pub(super) fn of(code: &Code, op: &Op, reads: &mut Vec<Opnd>, writes: &mut Vec<Reg>) {
+pub(crate) fn of(code: &Code, op: &Op, reads: &mut Vec<Opnd>, writes: &mut Vec<Reg>) {
     let reg = |r: Reg| Opnd::reg(r);
     match *op {
         Op::Move { dst, src } | Op::Dyn { dst, src, .. } | Op::Widen { dst, src, .. } => {
@@ -87,6 +88,54 @@ pub(super) fn of(code: &Code, op: &Op, reads: &mut Vec<Opnd>, writes: &mut Vec<R
     }
 }
 
+/// The registers `op` empties or overwrites that [`of`] does not list as writes: a source it
+/// moves out of, and the frame bookkeeping. A `become` replaces the whole frame, which the
+/// caller handles.
+pub(crate) fn clobbers(op: &Op, out: &mut Vec<Reg>) {
+    match *op {
+        Op::Write { src, .. } | Op::Restore { src, .. } => out.push(src),
+        Op::Clear(r) | Op::DropSender(r) | Op::DropGuard(r) | Op::SetCont { reg: r, .. } => {
+            out.push(r)
+        }
+        Op::DeadlineBegin { saved, floor, .. } => out.extend([saved, floor]),
+        Op::Move { .. }
+        | Op::Dyn { .. }
+        | Op::Widen { .. }
+        | Op::Read { .. }
+        | Op::RandBranch { .. }
+        | Op::JmpIf { .. }
+        | Op::JmpIfNot { .. }
+        | Op::CmpJmp { .. }
+        | Op::Int { .. }
+        | Op::Float { .. }
+        | Op::Bool { .. }
+        | Op::Not { .. }
+        | Op::Ret(_)
+        | Op::Fail(_)
+        | Op::FailShield(_)
+        | Op::Call { .. }
+        | Op::Become { .. }
+        | Op::CostBegin { .. }
+        | Op::Check { .. }
+        | Op::Assert { .. }
+        | Op::Match { .. }
+        | Op::Tuple { .. }
+        | Op::Data { .. }
+        | Op::Closure { .. }
+        | Op::SupBegin(_)
+        | Op::DeadlineEnd { .. }
+        | Op::SupEnd
+        | Op::Jmp(_)
+        | Op::Loop(_)
+        | Op::Par(_)
+        | Op::TaskEnd
+        | Op::JmpCont(_)
+        | Op::Panic(_)
+        | Op::CompileError(_)
+        | Op::Unsupported(_) => {}
+    }
+}
+
 /// The root of place `place` and the operands of its index projections.
 fn place_reads(code: &Code, place: u32, reads: &mut Vec<Opnd>) {
     let p = &code.places[place as usize];
@@ -103,6 +152,7 @@ fn site_reads(code: &Code, site: u32, reads: &mut Vec<Opnd>, writes: &mut Vec<Re
     for a in &s.args {
         match a {
             ArgC::Val(o) => reads.push(*o),
+            ArgC::Let(r) => reads.push(Opnd::reg(*r)),
             ArgC::Inout(r) => {
                 reads.push(Opnd::reg(*r));
                 writes.push(*r);

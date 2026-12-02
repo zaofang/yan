@@ -40,6 +40,7 @@ mod iter;
 mod json;
 mod jsonwire;
 mod keyed;
+mod lend;
 mod log;
 mod math;
 mod meta;

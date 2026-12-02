@@ -318,6 +318,9 @@ pub(crate) enum Callee {
 pub(crate) enum ArgC {
     /// An `inout` argument: moved out, written back after the call.
     Inout(Reg),
+    /// A `let` argument in a register that no other argument of the call names: lent to a
+    /// callee that only reads it, copied otherwise (4.3, `crate::lend`).
+    Let(Reg),
     Val(Opnd),
 }
 
@@ -399,6 +402,8 @@ pub(crate) struct Code {
     /// Each name the code binds and its register, in binding order; a name a `par` task
     /// rebinds has one entry per register (the debugger's variables, R306).
     pub names: Vec<(Name, Reg)>,
+    /// For each parameter, whether a `let` argument may be lent to it (`crate::lend::params`).
+    pub lends: Vec<bool>,
 }
 
 /// A checked `requires` clause: its item's identity hash, its position among the item's
@@ -589,6 +594,7 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
             .map(|(id, c)| {
                 let mut c = c.unwrap_or_default();
                 c.id = id as u32;
+                c.lends = crate::lend::params(&c);
                 Rc::new(c)
             })
             .collect(),
@@ -1859,6 +1865,13 @@ impl<'g, 'm> FnC<'g, 'm> {
             }
             let r = match a {
                 Arg::Value(Conv::Inout, Atom::Name(n, _), _) => Ok(ArgC::Inout(self.reg_of(n))),
+                Arg::Value(Conv::Let, a @ Atom::Name(..), _) => self.atom(a).map(|o| {
+                    if o.konst().is_none() {
+                        ArgC::Let(o.idx() as Reg)
+                    } else {
+                        ArgC::Val(o)
+                    }
+                }),
                 Arg::Value(_, a, _) => self.atom(a).map(ArgC::Val),
                 Arg::Cap(n, _) => self.lookup(n).map(ArgC::Val),
             };
@@ -1929,6 +1942,33 @@ impl<'g, 'm> FnC<'g, 'm> {
                 Callee::Dyn { methods, local }
             }
         };
+        // A register the call reads twice, or picks its callee by, is copied, never lent; so is
+        // an argument past the 64th.
+        let local = match &callee {
+            Callee::Dyn { local, .. } => *local,
+            _ => None,
+        };
+        let named = |r: Reg| {
+            args.iter()
+                .filter(|a| match a {
+                    ArgC::Inout(q) | ArgC::Let(q) => *q == r,
+                    ArgC::Val(o) => o.konst().is_none() && o.idx() == r as usize,
+                })
+                .count()
+        };
+        let shared: Vec<bool> = args
+            .iter()
+            .enumerate()
+            // The lent mask has 64 bits (`Vm::push_args`).
+            .map(
+                |(i, a)| matches!(a, ArgC::Let(r) if i >= 64 || named(*r) > 1 || local == Some(*r)),
+            )
+            .collect();
+        for (a, shared) in args.iter_mut().zip(shared) {
+            if let (ArgC::Let(r), true) = (&*a, shared) {
+                *a = ArgC::Val(Opnd::reg(*r));
+            }
+        }
         self.code.sites.push(Site {
             callee,
             args,
@@ -1992,6 +2032,7 @@ fn intrinsic_op(name: &str, args: &[ArgC], dst: Reg, site: u32) -> Option<Op> {
         .iter()
         .map(|a| match a {
             ArgC::Val(o) => Some(*o),
+            ArgC::Let(r) => Some(Opnd::reg(*r)),
             ArgC::Inout(_) => None,
         })
         .collect::<Option<_>>()?;
