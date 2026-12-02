@@ -514,9 +514,12 @@ fn spec_check(
         Err(msg) => return Err(msg.clone()),
     };
     let edition = crate::tracebuild::edition_of(&db, f);
-    let hashes = trusted
-        .then(|| yan_core::hash::hash_module(&m))
-        .unwrap_or_default();
+    // Hashed only when an example runs: untrusted code runs none.
+    let hashes = if trusted {
+        yan_core::hash::hash_module(&m)
+    } else {
+        Vec::new()
+    };
     for x in exs
         .iter()
         .filter(|x| trusted && matches!(x.kind, Kind::Pre))
