@@ -8,7 +8,7 @@ use yan_hir as j;
 
 use crate::ty::Ty;
 use crate::tybounds::Bound;
-use crate::{Cx, Globals, R, decorators, impl_trait, trait_args};
+use crate::{Cx, Globals, R, bound_names, impl_trait};
 
 /// The supertraits of the std traits, which have no declaration (R1217).
 const STD: [(&str, &[&str]); 1] = [("Ord", &["Eq"])];
@@ -74,7 +74,7 @@ impl Globals {
 
 /// Records the supertraits of `t`, with `Self` and the parameters of `t` in scope. The linker
 /// leaves a path of several names only when it resolves to no item, so the joined path is a
-/// trait nothing declares (E200 in `check`).
+/// trait nothing declares (E200 in [`crate::bound_names::check`]).
 pub(crate) fn declare(g: &mut Globals, t: &j::Trait, at: Span, cx: &mut Cx) -> R<()> {
     let mut supers = Vec::new();
     for s in &t.supers {
@@ -82,7 +82,7 @@ pub(crate) fn declare(g: &mut Globals, t: &j::Trait, at: Span, cx: &mut Cx) -> R
             continue;
         };
         let tr = path.join(".");
-        let args = trait_args(g, &tr, args, "E017.supertrait_arguments_undeclared", at, cx)?;
+        let args = bound_names::args(g, &tr, args, "E017.supertrait_arguments_undeclared", at, cx)?;
         supers.push(Bound { tr, args });
     }
     if !supers.is_empty() {
@@ -98,14 +98,8 @@ pub(crate) fn check(g: &Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             j::ItemKind::Trait(t) => {
                 for s in g.supers.get(&t.name).into_iter().flatten() {
                     let s = &s.tr;
-                    if !g.traits.contains_key(s) && !decorators::DERIVABLE.contains(&s.as_str()) {
-                        cx.err(
-                            "E200",
-                            it.span,
-                            &t.name,
-                            yan_diag::message("E200.unresolved_trait", &[("s", s)]),
-                        );
-                    } else if g.implies(s, &t.name) {
+                    // A supertrait that names no trait is E200, with every bound.
+                    if g.names_trait(s) && g.implies(s, &t.name) {
                         cx.err(
                             "E297",
                             it.span,
