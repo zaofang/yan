@@ -1,5 +1,7 @@
 //! E909 across modules and packages of one linked program (12.8, #2048).
 
+mod common;
+
 use std::process::Command;
 
 const ROOT: &str = "package: Package = Package(name=\"@t/root\", version=\"1.0.0\", yan=\"1.x\", platform=\"cli\", capabilities=[\"io\"], members=[\"http\"], dependencies={\"web\": \"@t/http 1.2\"})\n";
@@ -23,7 +25,7 @@ fn linked(cmd: &str, dep_export: &str, tag: &str) -> String {
             "{dep_export}\npub def get(n: int) -> int:\n    \"\"\"Gets.\"\"\"\n    return n + 1\n\npub def helper(n: int) -> int:\n    \"\"\"Helps.\"\"\"\n    return n * 2\n"
         ),
     );
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .args([cmd, "src/main.yag"])
         .current_dir(&dir)
         .output()

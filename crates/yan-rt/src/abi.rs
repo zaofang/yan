@@ -350,29 +350,41 @@ pub unsafe extern "C" fn yan_rt_fail_main(s: *mut String, code: i64) -> ! {
     yan_rt_exit(code)
 }
 
-/// `std.io.read_line`: the next stdin line without its terminator, or null at end of input.
+/// `std.io.read_line`: the next stdin line without its terminator, or null at end of input. A read
+/// error stops the program as the interpreter and the machine do (#2522).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_read_line() -> *mut String {
-    read_line().map_or(std::ptr::null_mut(), |l| str_block(&l))
-}
-
-/// The next stdin line without its terminator, or `None` at end of input.
-pub fn read_line() -> Option<String> {
-    use std::io::BufRead;
-    let mut line = String::new();
-    match std::io::stdin().lock().read_line(&mut line) {
-        Ok(0) | Err(_) => None,
-        Ok(_) => {
-            let line = line.strip_suffix('\n').unwrap_or(&line);
-            Some(line.strip_suffix('\r').unwrap_or(line).to_string())
-        }
+    match read_line() {
+        Ok(l) => l.map_or(std::ptr::null_mut(), |l| str_block(&l)),
+        Err(e) => crate::actor::unsupported(&stdin_reason(&e)),
     }
 }
 
-/// `std.io.read_all`: the rest of stdin.
+/// The next stdin line without its terminator, `None` at end of input, or the read error (stdin that
+/// is not UTF-8, for one).
+pub fn read_line() -> std::io::Result<Option<String>> {
+    use std::io::BufRead;
+    let mut line = String::new();
+    if std::io::stdin().lock().read_line(&mut line)? == 0 {
+        return Ok(None);
+    }
+    let line = line.strip_suffix('\n').unwrap_or(&line);
+    Ok(Some(line.strip_suffix('\r').unwrap_or(line).to_string()))
+}
+
+/// What every backend reports when stdin cannot be read: `stdin: <error>` (#2522).
+pub fn stdin_reason(e: &std::io::Error) -> String {
+    format!("stdin: {e}")
+}
+
+/// `std.io.read_all`: the rest of stdin. A read error stops the program as the interpreter and the
+/// machine do (#2522).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_read_all() -> *mut String {
-    str_block(&read_all().unwrap_or_default())
+    match read_all() {
+        Ok(s) => str_block(&s),
+        Err(e) => crate::actor::unsupported(&stdin_reason(&e)),
+    }
 }
 
 /// The rest of stdin, or the read error (stdin that is not UTF-8, for one).

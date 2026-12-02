@@ -6,6 +6,7 @@
 
 use std::collections::HashSet;
 
+use yan_core::escape::{BadEscape, Escaped, Surface, escape, forbidden};
 use yan_diag::{Diagnostic, Span};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -135,12 +136,6 @@ const PUNCTS: [&str; 49] = [
     "&=", "|=", "^=", "**", "//", "<<", ">>", "..", "@@", "(", ")", "[", "]", "{", "}", ",", ":",
     ";", ".", "+", "-", "*", "/", "%", "@", "&", "|", "^", "~", "<", ">", "=", "?", "#",
 ];
-
-pub fn forbidden(c: char) -> bool {
-    matches!(c,
-        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
-        | '\u{200B}'..='\u{200D}' | '\u{2060}' | '\u{FEFF}' | '\u{E0000}'..='\u{E007F}')
-}
 
 fn value_name_ok(s: &str) -> bool {
     let b = s.as_bytes();
@@ -658,49 +653,31 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    /// At a backslash: decode a simple escape. Interpolation is handled by the caller.
+    /// At a backslash: decode one escape of 15.1 (RFC 0162), or report it (E100) and give `None`.
+    /// Interpolation is handled by the caller.
     fn escape(&mut self) -> Option<char> {
         let start = self.here();
-        self.bump();
-        let c = self.bump()?;
-        Some(match c {
-            'n' => '\n',
-            'r' => '\r',
-            't' => '\t',
-            '0' => '\0',
-            '\\' | '"' | '\'' | '{' | '}' => c,
-            'u' if self.peek() == Some('{') => {
-                self.bump();
-                let lo = self.pos;
-                while self.peek().is_some_and(|c| c.is_ascii_hexdigit()) {
-                    self.bump();
-                }
-                let hex = &self.src[lo..self.pos];
-                let v = u32::from_str_radix(hex, 16).ok().and_then(char::from_u32);
-                if self.peek() == Some('}') && v.is_some() {
-                    self.bump();
-                    return v;
-                }
+        let src = self.src;
+        let rest = &src[self.pos + 1..];
+        let decoded = escape(rest, Surface::Yan, false);
+        let len = match &decoded {
+            Ok((_, len)) | Err(BadEscape::Refused { len, .. }) => *len,
+            Err(BadEscape::Truncated) => rest.len(),
+        };
+        let end = self.pos + 1 + len;
+        while self.pos < end {
+            self.bump();
+        }
+        match decoded {
+            Ok((Escaped::Char(c), _)) => Some(c),
+            Ok((Escaped::Continuation, _)) => None,
+            Err(e) => {
                 let span = self.span_from(start);
-                self.error(
-                    "E100",
-                    span,
-                    "\\u",
-                    yan_diag::message("E100.unicode_escape", &[]),
-                );
-                return None;
+                let quote = format!("\\{}", &rest[..len]);
+                self.error("E100", span, &quote, e.message(rest));
+                None
             }
-            _ => {
-                let span = self.span_from(start);
-                self.error(
-                    "E100",
-                    span,
-                    &format!("\\{c}"),
-                    yan_diag::message("E100.escape", &[]),
-                );
-                return None;
-            }
-        })
+        }
     }
 
     fn string(&mut self, kind: StrKind, start: (u32, u32), lo: usize) -> Tok {

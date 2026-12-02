@@ -434,6 +434,32 @@ def opt(x: int | None, f: Callable[[int], int, fail(E), uses(io)]) -> int | None
         );
     }
 
+    /// An interpolation is code: the lexer's issues in it are reported where they stand (#2561),
+    /// except N03, since single quotes are canonical inside a double-quoted f-string.
+    #[test]
+    fn lexical_errors_inside_interpolations() {
+        for strict in [true, false] {
+            assert_eq!(
+                codes("y: str = f\"{x\u{200B}}\"\n", strict),
+                [("E105".into(), 1, 14)]
+            );
+            assert_eq!(
+                codes("y: str = f\"{x + 1 $}\"\n", strict),
+                [("E100".into(), 1, 19)]
+            );
+            assert_eq!(
+                codes("y: str = f\"{x; y}\"\n", strict),
+                [("E103".into(), 1, 14)]
+            );
+            // The lexer stops at the line break in a one-line string: that is the one error.
+            assert_eq!(
+                codes("y: str = f\"\"\"{'a\nb'}\"\"\"\n", strict),
+                [("E102".into(), 1, 15)]
+            );
+            assert_eq!(codes("y: str = f\"{d['k']}\"\n", strict), []);
+        }
+    }
+
     #[test]
     fn statement_after_multiline_brackets() {
         let src = "def f() -> int:\n    xs = [\n        1,\n    ]\n    return len(xs)\n";
@@ -515,6 +541,33 @@ mod syntax_selftest {
     }
 }
 
+/// 13.1's lexical safety rule: every E105 character, U+061C (ARABIC LETTER MARK) among them, is
+/// refused in a comment and outside a string, as in Yan (#2536).
+#[cfg(test)]
+mod lexical_safety {
+    #[test]
+    fn e105_characters_are_refused() {
+        for c in [
+            '\u{61C}',
+            '\u{200E}',
+            '\u{200B}',
+            '\u{202E}',
+            '\u{2067}',
+            '\u{E0041}',
+        ] {
+            for (src, col) in [
+                (format!("x: int = 1  # a{c}b\n"), 16),
+                (format!("x: int = 1 {c}\n"), 12),
+            ] {
+                let d = super::parse("t.yag", &src, true).1;
+                let e105: Vec<_> = d.iter().filter(|d| d.code == "E105").collect();
+                assert_eq!(e105.len(), 1, "U+{:04X} in {src:?}: {d:?}", u32::from(c));
+                assert_eq!((e105[0].span.line, e105[0].span.col), (1, col));
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod rename_fix {
     use super::*;
@@ -539,6 +592,27 @@ mod rename_fix {
         assert_eq!(fix["applicability"], "auto");
         assert_eq!(fix["edits"].as_array().unwrap().len(), 2);
         assert_eq!(fix["edits"][1]["span"]["col"], 17);
+    }
+
+    /// An interpolation on a later line of a triple-quoted f-string is placed on its own line, not
+    /// counted from the start of the body (#2526): its diagnostics and its rename edits.
+    #[test]
+    fn interpolations_on_later_lines_keep_their_position() {
+        let src = "def addOne(x: int) -> int:\n    return x\n\ndef main() uses io:\n    io.print(f\"\"\"a\n  {addOne(2)} {addOne(3)}\"\"\")\n";
+        let (_, d) = parse("t.yag", src, false);
+        let fix = &d.iter().find(|d| d.code == "E110").expect("E110").fixes[0];
+        let at = |k: usize| {
+            let s = &fix["edits"][k]["span"];
+            (s["line"].clone(), s["col"].clone())
+        };
+        assert_eq!(at(1), (6.into(), 4.into()), "{fix}");
+        assert_eq!(at(2), (6.into(), 16.into()), "{fix}");
+        for strict in [true, false] {
+            let d = parse("t.yag", "y: str = f\"\"\"a\n  b{x\"\"\"\n", strict).1;
+            let e102: Vec<_> = d.iter().filter(|d| d.code == "E102").collect();
+            assert_eq!(e102.len(), 1, "{d:?}");
+            assert_eq!((e102[0].span.line, e102[0].span.col), (2, 4));
+        }
     }
 
     #[test]

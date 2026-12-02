@@ -2,6 +2,8 @@
 
 use yan_diag::Span;
 
+use crate::escape::{BadEscape, Escaped, Surface};
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tok {
     Name(String),
@@ -233,34 +235,30 @@ fn number(cur: &mut Cursor) -> Tok {
     }
 }
 
+/// The escape after the backslash the cursor has just passed, which the cursor then passes. Yan
+/// Core text takes Yan's escapes (15.1, RFC 0162), decoded by `crate::escape` as both surfaces'
+/// are; a refused one is E100 with the surfaces' message.
 fn escape(cur: &mut Cursor) -> Result<char, String> {
-    Ok(match cur.bump() {
-        Some('n') => '\n',
-        Some('r') => '\r',
-        Some('t') => '\t',
-        Some('0') => '\0',
-        Some(c @ ('\\' | '"' | '\'')) => c,
-        Some('u') if cur.peek() == Some('{') => {
-            cur.bump();
-            let s = cur.pos;
-            cur.eat_while(|c| c.is_ascii_hexdigit());
-            let hex = &cur.src[s..cur.pos];
-            if cur.bump() != Some('}') {
-                return Err(yan_diag::message("E100.u_brace", &[]));
-            }
-            u32::from_str_radix(hex, 16)
-                .ok()
-                .and_then(char::from_u32)
-                .ok_or_else(|| yan_diag::message("E100.scalar", &[("hex", hex)]))?
+    let rest = &cur.src[cur.pos..];
+    if rest.is_empty() {
+        return Err(yan_diag::message("E100.unclosed_escape", &[]));
+    }
+    let (got, len) = match crate::escape::escape(rest, Surface::Yan, false) {
+        Ok((Escaped::Char(c), len)) => (Ok(c), len),
+        Ok((Escaped::Continuation, _)) => unreachable!("Yan has no line continuation"),
+        Err(e) => {
+            let len = match e {
+                BadEscape::Refused { len, .. } => len,
+                BadEscape::Truncated => unreachable!("a closed text is never truncated"),
+            };
+            (Err(e.message(rest)), len)
         }
-        Some(c) => {
-            return Err(yan_diag::message(
-                "E100.escape_core",
-                &[("char", &c.to_string())],
-            ));
-        }
-        None => return Err(yan_diag::message("E100.unclosed_escape", &[])),
-    })
+    };
+    let to = cur.pos + len;
+    while cur.pos < to {
+        cur.bump();
+    }
+    got
 }
 
 #[cfg(test)]
@@ -316,6 +314,24 @@ mod selftest {
                 Tok::Str("a\"\u{1F600}".into()),
             ]
         );
+    }
+
+    /// Strings and chars take Yan's escapes, decoded by `crate::escape` (#2535): `\xHH` too, and
+    /// neither an octal escape (`\0` before a digit) nor `\u{..}` with more than six digits.
+    #[test]
+    fn escapes_are_yans() {
+        assert_eq!(
+            toks(r#"'\x41' "\x41\0\u{10ffff}" '\0'"#)[..3],
+            [
+                Tok::Char('A'),
+                Tok::Str("A\0\u{10ffff}".into()),
+                Tok::Char('\0'),
+            ]
+        );
+        for (src, end) in [(r#""\01""#, 4), (r#""\u{0000041}""#, 12), (r#""a\q""#, 4)] {
+            let e = lex(src).err().unwrap();
+            assert_eq!((e.code, e.end), ("E100", end), "{src}: {}", e.message);
+        }
     }
 
     #[test]

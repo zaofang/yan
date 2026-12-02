@@ -1,6 +1,8 @@
 //! `unsafe fn` (RFC 0076): a `pre` that fails panics as a contract on the interpreter and native
 //! code and is `ub(16)` under `--ub`; misuse is a diagnostic.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -9,7 +11,7 @@ fn example() -> PathBuf {
 }
 
 fn yan(args: &[&str], file: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_yan"))
+    Command::new(common::yan())
         .args(args)
         .arg(file)
         .output()

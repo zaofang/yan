@@ -1,0 +1,2 @@
+def f() -> list[str]:
+    return ["éA", "\u{1b}[0m", "\u{0}1", "\u{200b}", "abcd"]

@@ -8,13 +8,14 @@
 
 use crate::grammar::{Contract, decoding_grammar, interpolation_grammar, token_class};
 use crate::lexer::{
-    FPart, OPS, OpenStr, Prefix, Resume, Tail, Tok, Token, forbidden, interpolation_end, lex_prefix,
+    FPart, OPS, OpenStr, Prefix, Resume, Tail, Tok, Token, interpolation_end, lex_prefix,
 };
 use crate::parser::AUGOPS;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::rc::Rc;
+use yan_core::escape::{BadEscape, Surface, escape, forbidden, open_text};
 use yan_ebnf::{Chart, Table, Term, Tk};
 
 /// Tokens kept out of the chart at the end of the text. The lexer looks at most two characters past a
@@ -149,23 +150,10 @@ fn str_terms(prefix: &str, quote: char) -> &'static [Term] {
     }
 }
 
-/// Whether `body` starts a char literal: one character or one escape.
+/// Whether `body` starts a char literal: one character or one escape, so far.
 fn char_prefix(body: &str) -> bool {
-    let mut cs = body.chars();
-    match (cs.next(), cs.next()) {
-        (None, _) | (Some('\\'), None) => true,
-        (Some('\\'), Some('x')) => cs.clone().count() <= 2 && cs.all(|c| c.is_ascii_hexdigit()),
-        (Some('\\'), Some('u')) => {
-            let rest = cs.as_str();
-            let hex = rest.strip_prefix('{').unwrap_or(rest).trim_end_matches('}');
-            (rest.is_empty() || rest.starts_with('{'))
-                && hex.chars().all(|c| c.is_ascii_hexdigit())
-                && rest.matches('}').count() <= 1
-                && (!rest.contains('}') || rest.ends_with('}'))
-        }
-        (Some('\\'), Some(_)) => cs.next().is_none(),
-        (Some(_), second) => second.is_none(),
-    }
+    open_text(body, Surface::Agent)
+        .is_some_and(|(v, cut)| v.chars().count() + usize::from(cut) <= 1)
 }
 
 /// Whether an integer token keeps to its radix: `0x`, `0o` and `0b` need digits of that radix, and
@@ -300,7 +288,7 @@ impl<'a> State<'a> {
         let src = match &p.tail {
             Tail::Str(s) if s.prefix.contains(['f', 't']) => {
                 let body = &self.tail[s.start + s.prefix.len() + if s.triple { 3 } else { 1 }..];
-                open_interpolation(body)
+                open_interpolation(body, s.prefix.contains('r'))
             }
             _ => None,
         };
@@ -325,13 +313,19 @@ impl<'a> State<'a> {
         }
     }
 
-    /// Whether the interpolations of an f-string body so far start expressions, and those whose
-    /// expression has ended are expressions.
-    fn fstring_body(&mut self, body: &str) -> bool {
+    /// Whether the escapes of an f-string body so far are taken (13.1) and its interpolations start
+    /// expressions, and those whose expression has ended are expressions.
+    fn fstring_body(&mut self, body: &str, raw: bool) -> bool {
         let b = body.as_bytes();
         let mut k = 0;
         while k < b.len() {
-            if b[k..].starts_with(b"{{") || b[k..].starts_with(b"}}") {
+            if b[k] == b'\\' && !raw {
+                match escape(&body[k + 1..], Surface::Agent, true) {
+                    Ok((_, len)) => k += 1 + len,
+                    Err(BadEscape::Truncated) => return true,
+                    Err(BadEscape::Refused { .. }) => return false,
+                }
+            } else if b[k..].starts_with(b"{{") || b[k..].starts_with(b"}}") {
                 k += 2;
             } else if b[k] == b'{' {
                 let (end, colon) = interpolation_end(b, k + 1);
@@ -577,12 +571,12 @@ impl<'a> State<'a> {
 
     fn open_str(&mut self, buf: &str, open: &OpenStr, s: &Summary) -> bool {
         let body = &buf[open.start + open.prefix.len() + if open.triple { 3 } else { 1 }..];
-        let nul = ["\\0", "\\x00", "\\u{0}"].iter().any(|z| body.contains(z));
         let inside = match (open.prefix.as_str(), open.quote) {
             ("c", '\'') => char_prefix(body),
-            ("c", _) => !nul,
-            (p, _) if p.contains(['f', 't']) => self.fstring_body(body),
-            _ => true,
+            (p, _) if p.contains(['f', 't']) => self.fstring_body(body, p.contains('r')),
+            (p, _) if p.contains(['r', 'b']) => true,
+            ("c", _) => open_text(body, Surface::Agent).is_some_and(|(v, _)| !v.contains('\0')),
+            _ => open_text(body, Surface::Agent).is_some(),
         };
         inside && self.takes_str(&open.prefix, open.quote, s)
     }
@@ -652,7 +646,12 @@ impl<'a> State<'a> {
                 // is probed.
                 let body = &self.tail[s.start + s.prefix.len() + if s.triple { 3 } else { 1 }..];
                 let fstring = s.prefix.contains(['f', 't']);
-                let literal = !fstring || in_literal(body);
+                let raw = s.prefix.contains(['r', 'b']);
+                let literal = if fstring {
+                    in_literal(body, s.prefix.contains('r'))
+                } else {
+                    raw || open_text(body, Surface::Agent).is_some_and(|(_, cut)| !cut)
+                };
                 Box::new(move |t| {
                     literal
                         && !t.contains(|c| {
@@ -693,11 +692,12 @@ impl<'a> State<'a> {
 
 /// The expression so far of the interpolation an f-string body so far ends in, before any format
 /// spec.
-fn open_interpolation(body: &str) -> Option<&str> {
+fn open_interpolation(body: &str, raw: bool) -> Option<&str> {
     let b = body.as_bytes();
     let mut k = 0;
     while k < b.len() {
         match b[k] {
+            b'\\' if !raw => k = past_escape(body, k),
             b'{' | b'}' if b.get(k + 1) == Some(&b[k]) => k += 2,
             b'{' => {
                 let (end, colon) = interpolation_end(b, k + 1);
@@ -712,13 +712,26 @@ fn open_interpolation(body: &str) -> Option<&str> {
     None
 }
 
+/// Where an f-string body goes on after the escape whose backslash is at `k`: past it, taken or
+/// not, or at the end when the end cuts it short. The brace of `\u{...}` opens nothing.
+fn past_escape(body: &str, k: usize) -> usize {
+    match escape(&body[k + 1..], Surface::Agent, true) {
+        Ok((_, len)) | Err(BadEscape::Refused { len, .. }) => k + 1 + len,
+        Err(BadEscape::Truncated) => body.len(),
+    }
+}
+
 /// Whether an f-string body so far ends outside its interpolations, and not after a `{` or `}` that
-/// the next character may double.
-fn in_literal(body: &str) -> bool {
+/// the next character may double, nor inside an escape the next character may refuse.
+fn in_literal(body: &str, raw: bool) -> bool {
     let b = body.as_bytes();
     let mut k = 0;
     while k < b.len() {
         match b[k] {
+            b'\\' if !raw => match escape(&body[k + 1..], Surface::Agent, true) {
+                Ok((_, len)) | Err(BadEscape::Refused { len, .. }) => k += 1 + len,
+                Err(BadEscape::Truncated) => return false,
+            },
             b'{' | b'}' if b.get(k + 1) == Some(&b[k]) => k += 2,
             b'{' => k = interpolation_end(b, k + 1).0 + 1,
             _ => k += 1,
@@ -1420,6 +1433,29 @@ mod tests {
                 s.advance(c).expect("a masked character");
                 text.push_str(c);
             }
+        }
+    }
+
+    #[test]
+    fn an_open_escape_masks_only_what_it_takes() {
+        let d = Decoder::new(true);
+        let alphabet = Vocab::of_text((' '..='~').chain(['\n']).map(String::from).collect());
+        for prefix in [
+            "def f():\n    x = \"a\\",
+            "def f():\n    x = f\"a\\",
+            "def f():\n    x = \"a\\x4",
+        ] {
+            let mut s = d.start();
+            s.advance(prefix).expect(prefix);
+            let mask = s.mask(&alphabet);
+            for (c, m) in alphabet.entries().iter().zip(&mask) {
+                let c = std::str::from_utf8(c).unwrap();
+                let mut t = d.start();
+                t.advance(prefix).expect(prefix);
+                assert_eq!(*m, t.advance(c).is_some(), "{prefix:?} then {c:?}");
+            }
+            let e = alphabet.entries().iter().position(|c| c == b"e").unwrap();
+            assert_eq!(mask[e], prefix.ends_with("x4"), "{prefix:?} then \"e\"");
         }
     }
 

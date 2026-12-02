@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+yan-core.workspace = true
 yan-cst.workspace = true
 yan-ebnf.workspace = true
 yan-diag.workspace = true

@@ -998,13 +998,14 @@ fn str_lit(s: &StrLit) -> String {
                 out.extend(t.chars().map(|c| yan_hir::byte_escape(c, '"')));
             }
             StrPart::Text(t) => {
-                for c in t.chars() {
+                let mut cs = t.chars().peekable();
+                while let Some(c) = cs.next() {
                     match c {
                         '{' | '}' if s.kind == StrKind::Template => {
                             out.push(c);
                             out.push(c);
                         }
-                        c => out.push_str(&escape(c, '"')),
+                        c => out.push_str(&escape(c, '"', cs.peek().copied())),
                     }
                 }
             }
@@ -1022,22 +1023,18 @@ fn str_lit(s: &StrLit) -> String {
     out
 }
 
-fn escape(c: char, quote: char) -> String {
-    match c {
-        '\\' => "\\\\".to_owned(),
-        '\n' => "\\n".to_owned(),
-        '\r' => "\\r".to_owned(),
-        '\t' => "\\t".to_owned(),
-        '\0' => "\\0".to_owned(),
-        c if c == quote => format!("\\{c}"),
-        c if c.is_control() || crate::lexer::forbidden(c) => format!("\\u{{{:x}}}", c as u32),
-        c => c.to_string(),
-    }
+/// `c` in a literal quoted by `quote`, before `next` (15.1, RFC 0162).
+fn escape(c: char, quote: char, next: Option<char>) -> String {
+    yan_core::escape::printed(c, quote, next)
 }
 
 /// `s` as a string literal.
 pub fn quoted(s: &str) -> String {
-    let body: String = s.chars().map(|c| escape(c, '"')).collect();
+    let mut cs = s.chars().peekable();
+    let mut body = String::with_capacity(s.len());
+    while let Some(c) = cs.next() {
+        body.push_str(&escape(c, '"', cs.peek().copied()));
+    }
     format!("\"{body}\"")
 }
 
@@ -1116,7 +1113,7 @@ pub fn expr(e: &Expr) -> String {
         ExprKind::Str(s) => str_lit(s),
         ExprKind::Char(c) => format!(
             "c'{}'",
-            c.chars().map(|c| escape(c, '\'')).collect::<String>()
+            c.chars().map(|c| escape(c, '\'', None)).collect::<String>()
         ),
         ExprKind::Bool(true) => "True".to_owned(),
         ExprKind::Bool(false) => "False".to_owned(),

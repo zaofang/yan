@@ -27,7 +27,36 @@ impl Lower<'_, '_, '_> {
                     self.borrows.contains_key(y) || self.views.contains(y) || self.is_ref_local(y);
                 return borrowing.then(|| self.chain(y));
             }
-            j::ExprKind::Index(b, _) | j::ExprKind::Slice(b, ..) => return self.sources(b),
+            j::ExprKind::Index(b, _) => return self.sources(b),
+            // Forms whose value is one of their operands borrow what those operands do:
+            // `f(x)?`, `f(x) else return None` and `a if c else b` (#2524).
+            j::ExprKind::Try(x) => return self.sources(x),
+            j::ExprKind::Fallback(x, fb) => {
+                let mut out = self.sources(x).unwrap_or_default();
+                if let j::Fallback::Value(v) | j::Fallback::Bind(_, v) = &**fb {
+                    out.extend(self.sources(v).unwrap_or_default());
+                }
+                out
+            }
+            j::ExprKind::Cond { then, els, .. } => {
+                let mut out = self.sources(then).unwrap_or_default();
+                out.extend(self.sources(els).unwrap_or_default());
+                out
+            }
+            // A slice is a view of its base place, so it borrows what the place does (#2524).
+            j::ExprKind::Slice(b, ..) => self.lent_by(b),
+            // A field that holds a view lends what its record does: `w.xs` of a parameter `w`
+            // borrows from `w` (#2524).
+            j::ExprKind::Attr(b, f, _) => {
+                let held = match self.ty_of_local(b)? {
+                    Ty::Data(r) | Ty::Inst(r, _) => self.g.views.ctors.get(&r),
+                    _ => None,
+                };
+                if !held.is_some_and(|fs| fs.contains(f)) {
+                    return None;
+                }
+                self.lent_by(b)
+            }
             j::ExprKind::Call(f, args) => match &f.kind {
                 j::ExprKind::Attr(recv, m, _) => {
                     let j::ExprKind::Name(y) = &recv.kind else {
@@ -47,7 +76,7 @@ impl Lower<'_, '_, '_> {
                     let mut out = Vec::new();
                     for (k, a) in args.iter().enumerate() {
                         let p = a.name.clone().or_else(|| lent.positional.get(k).cloned());
-                        if let (Some(p), j::ArgKind::Expr(x)) = (p, &a.kind)
+                        if let (Some(p), j::ArgKind::Expr(x) | j::ArgKind::Ref(x)) = (p, &a.kind)
                             && lent.lent.contains(&p)
                         {
                             out.extend(self.lent_by(x));
@@ -62,11 +91,15 @@ impl Lower<'_, '_, '_> {
         (!out.is_empty()).then_some(out)
     }
 
-    /// What an argument passed to a borrowed parameter or a view field lends: its sources, or
-    /// itself if it is an owned local or parameter.
+    /// What a place or an argument passed to a borrowed parameter or a view field lends: its
+    /// sources, or the local or parameter at the root of the place if it is owned (`xs`,
+    /// `r.inner`, `r.items[i]`).
     fn lent_by(&self, x: &j::Expr) -> Vec<String> {
         self.sources(x).unwrap_or_else(|| match &x.kind {
             j::ExprKind::Name(y) => vec![y.clone()],
+            j::ExprKind::Attr(b, ..) | j::ExprKind::Index(b, _) | j::ExprKind::Slice(b, ..) => {
+                self.lent_by(b)
+            }
             _ => Vec::new(),
         })
     }

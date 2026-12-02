@@ -2,6 +2,8 @@
 //! is the value, each `set` drops the old one, and dropping the arena or cell drops what it
 //! holds. The interpreter, the machine and native code agree and free what they allocated.
 
+mod common;
+
 use std::process::{Command, Output};
 
 const REF: &str = "main() uses io =\n  let arena = Arena()\n  let a = \"ab\"\n  let r = arena.alloc(a + \"cd\")\n  io.print(r.get())\n  r.set(a + \"ef\")\n  io.print(r.get())\n  let xs = arena.alloc([1, 2, 3])\n  xs.set([4, 5])\n  io.print(\"\\(xs.get().len())\")\n  let n = arena.alloc(7)\n  io.print(\"\\(n.get())\")\n";
@@ -21,7 +23,7 @@ fn run(name: &str, file: &str, backend: &str, src: &str, flags: &[&str]) -> Outp
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join(file);
     std::fs::write(&file, src).unwrap();
-    Command::new(env!("CARGO_BIN_EXE_yan"))
+    Command::new(common::yan())
         .args(["run", "--backend", backend])
         .args(flags)
         .arg(&file)

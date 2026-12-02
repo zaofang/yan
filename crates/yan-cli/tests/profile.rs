@@ -3,6 +3,8 @@
 //! profile splits off-CPU time by capability operation and call site; native code and `--causal`
 //! are refused. Nothing here asserts wall time.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -31,7 +33,7 @@ fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
 }
 
 fn yan(dir: &Path, args: &[&str]) -> (Option<i32>, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .args(args)
         .current_dir(dir)
         .output()

@@ -2859,6 +2859,7 @@ name = "yan-yag"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "yan-core",
  "yan-cst",
  "yan-diag",
  "yan-ebnf",
@@ -2871,6 +2872,7 @@ name = "yan-yn"
 version = "0.0.0"
 dependencies = [
  "jiff",
+ "yan-core",
  "yan-cst",
  "yan-diag",
  "yan-ebnf",

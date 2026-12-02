@@ -64,9 +64,6 @@ impl Machine<'_> {
         let List {
             words, len, data, ..
         } = *self.list(l)?;
-        if len == 0 {
-            return Ok((words, Vec::new()));
-        }
         let bytes = self
             .mem
             .read(data, 8 * words * len)
@@ -81,9 +78,7 @@ impl Machine<'_> {
             words, len, data, ..
         } = *self.list(l)?;
         debug_assert!(lo <= hi && hi <= len);
-        if lo == hi {
-            return Ok((words, Vec::new()));
-        }
+        // An empty range still reads through the element block, so a freed list is reported (#2530).
         let bytes = self
             .mem
             .read(data + (8 * words * lo) as u64, 8 * words * (hi - lo))
@@ -800,12 +795,13 @@ impl Machine<'_> {
                 Val::I(i128::from(self.new_str(&out)))
             }
             RtFn::ReadLine => match yan_rt::abi::read_line() {
-                Some(l) => Val::I(i128::from(self.new_str(&l))),
-                None => Val::I(0),
+                Ok(Some(l)) => Val::I(i128::from(self.new_str(&l))),
+                Ok(None) => Val::I(0),
+                Err(e) => return unsupported(yan_rt::abi::stdin_reason(&e)),
             },
             RtFn::ReadAll => match yan_rt::abi::read_all() {
                 Ok(s) => Val::I(i128::from(self.new_str(&s))),
-                Err(e) => return unsupported(format!("stdin: {e}")),
+                Err(e) => return unsupported(yan_rt::abi::stdin_reason(&e)),
             },
             RtFn::ParseFloat => match yan_rt::text::parse_float(&self.str_of(a[0].addr())?) {
                 Some(v) => {
