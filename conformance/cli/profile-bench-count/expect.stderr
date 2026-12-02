@@ -1,0 +1,6 @@
+profile of `bench_sum`: 1001 steps (interp steps 1)
+self  self%  inclusive   incl%  calls  item
+1000  99.9%       1000   99.9%      1  bench.sum_to src/lib.yag:1:9
+   1   0.1%       1001  100.0%      1  bench_sum benches/b.yag:1:5
+self  inclusive  task
+1001       1001  (root)

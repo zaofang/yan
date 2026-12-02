@@ -1,0 +1,17 @@
+def spin(n: int) -> int:
+    s = 0
+    for i in range(n):
+        s = s + 1
+    return s
+
+def take(var rx: Receiver[int]) -> int fail Cancelled | Timeout:
+    n = rx.recv()? else 0
+    return spin(n)
+
+pub def main() uses io:
+    tx, rx = Channel[int](0)
+    with sched = sequential():
+        par concurrent:
+            io.print(take(&rx) else e -> -1)
+            tx.send(4) else e -> None
+    io.print(spin(2))

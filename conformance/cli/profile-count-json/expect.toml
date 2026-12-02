@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R307", "R378"]
+note = "`--format json` writes the count profile as one JSON object: counter, total, items with self, inclusive and calls, and tasks by trace path (the root is \"\")"
+commands = [["profile", "--count", "--format", "json", "m.yag"]]
+exit = 0
+milestone = "M1"
