@@ -1,7 +1,8 @@
 # spec: 13.1
-# note: a character that starts no token is E100 inside an f-string interpolation too, and `;` is E103 there
+# note: a character that starts no token is E100 inside an f-string interpolation too, and `;` is E103 there; inside the braces `;` ends no line, so what follows it is refused (E100), as in `(x; y)`
 # expect: E100 at 7:29
 # expect: E103 at 10:16
+# expect: E100 at 10:18
 
 def show(total: int) -> str:
     return f"sum {total + 1 $}"
