@@ -19,6 +19,7 @@ mod text;
 mod validate;
 
 pub use layout::{Layout, SumLayout, layout};
+pub use lower::refusal::{Refusal, lower_located};
 pub use lower::{Shape, layout_of, lower, lower_reporting};
 pub use parse::ParseError;
 pub use pool::Inline;
@@ -426,6 +427,12 @@ pub enum RtFn {
     RandState,
     /// `(bytes) -> handler`: `seeded(state)`; panics `value` for bytes that are not a state.
     RandRestore,
+    /// `(seed) -> handler`: a `sim(seed)` fault handler, as an index in `yan_rt::fault`.
+    FaultSim,
+    /// `() -> handler`: a `never()` fault handler.
+    FaultNever,
+    /// `(handler, Str) -> bool`: `fault.maybe(name)`.
+    FaultMaybe,
     /// `(handler, k) -> handler`: `rand.split(k)`, a split of its own (R685).
     RandSplit,
     /// `(handler) -> c`: the split counter a `par` takes before its branches start (R685).
@@ -934,6 +941,9 @@ impl RtFn {
                 | RandSeededAt
                 | RandState
                 | RandRestore
+                | FaultSim
+                | FaultNever
+                | FaultMaybe
                 | RandSplit
                 | RandTake
                 | RandBranch

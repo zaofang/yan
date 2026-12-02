@@ -1,7 +1,7 @@
 //! `@derive(Wire)` (17.4): the schema of a record or sum that the std codecs and the actor
 //! transport read through `yan_rt::wire`.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use yan_rt::wire::{Def, Schema, Schemas};
 
@@ -85,7 +85,7 @@ pub(crate) fn schemas(g: &Globals, root: &Ty) -> Result<Schemas, String> {
         root,
         &mut todo,
     )?;
-    let mut defs = HashMap::new();
+    let mut defs = BTreeMap::new();
     while let Some(t) = todo.pop() {
         let n = t.to_string();
         if defs.contains_key(&n) {
@@ -146,4 +146,49 @@ pub(crate) fn schemas(g: &Globals, root: &Ty) -> Result<Schemas, String> {
         root: "$".into(),
         defs,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    /// A call through `Remote` embeds its schemas in the program as JSON; with the definitions in
+    /// a hash map their order, and so the caller's item hash, changed from run to run (#2586).
+    #[test]
+    fn a_remote_call_hashes_the_same_on_every_elaboration() {
+        let src = "\
+class Counter:
+    n: int
+
+def here(var self: Counter) -> Node uses cluster:
+    return cluster.self_node()
+
+@remote
+def make(start: int) -> Counter:
+    return Counter(n=start)
+
+pub def main() -> None fail RemoteError uses io, cluster:
+    with cluster = sim(2, 7):
+        ns = cluster.nodes()
+        a = cluster.spawn(ChildSpec(make, (10,)), placement=On(ns[1]))
+        io.print(f\"{a.here()? == ns[1]}\")
+";
+        let hash = || {
+            let (m, d) = yan_yag::parse("t.yag", src, false);
+            assert!(d.is_empty(), "{d:?}");
+            let (y, d) =
+                crate::elaborate("t.yag", src, &m.expect("parses"), crate::Options::default())
+                    .expect("supported");
+            assert!(
+                d.iter().all(|d| d.severity != yan_diag::Severity::Error),
+                "{d:?}"
+            );
+            yan_core::hash::hash_module(&y)
+                .into_iter()
+                .map(|h| (h.key, h.identity.to_string()))
+                .collect::<Vec<_>>()
+        };
+        let first = hash();
+        for _ in 0..24 {
+            assert_eq!(hash(), first);
+        }
+    }
 }
