@@ -345,7 +345,7 @@ fn stage0_here(
             nodes: Vec::new(),
             placed: None,
             sim: None,
-            rec: None,
+            recs: record::Recs::default(),
             replays: Vec::new(),
             pct: None,
             monitors: Vec::new(),
@@ -535,8 +535,8 @@ pub(crate) struct Interp<'o> {
     placed: Option<usize>,
     /// The `sim` handler last built: nodes, faults, seed and the clock at its binding (RFC 0063 D3).
     sim: Option<Value>,
-    /// The operations `record()` is logging, none until it is called (7.6, R305).
-    rec: Option<record::Rec>,
+    /// The recorders that are on: `yan run --record`'s and each `record()` (7.6, R305).
+    recs: record::Recs,
     /// Each `replay(trace)` handler, by handler (7.6, R305).
     replays: Vec<replay::Replay>,
     /// The PCT scheduler last built, which chooses the next task of a `par concurrent` (R999).
@@ -1154,7 +1154,7 @@ fn entry_in(
         nodes: Vec::new(),
         placed: None,
         sim: None,
-        rec: record.is_some().then(record::Rec::default),
+        recs: record::Recs::new(record.is_some()),
         replays: Vec::new(),
         pct: None,
         monitors: Vec::new(),
@@ -1206,8 +1206,8 @@ fn entry_in(
     }
     let r = vm.call(code, args);
     *spent += vm.steps();
-    if let (Some(buf), Some(rec)) = (record, &vm.it.rec) {
-        *buf = rec.file();
+    if let (Some(buf), Some(file)) = (record, vm.it.recs.file()) {
+        *buf = file;
     }
     let r = r?.0;
     // A failing `main` exits with the `code` of its error's `Exit` impl (8.1, R430).

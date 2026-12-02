@@ -15,10 +15,19 @@ impl<'a, 'm> Fn<'a, 'm> {
         let result = match (id, args.as_slice()) {
             (id::STD_TEST_RECORD, []) => vec![self.rt(RtFn::RecStart, I64, vec![])],
             (id::STD_TEST_TRACE, [(_, r)]) => {
-                self.atom_any(r)?;
+                // The `Recorder`'s one field, its `id`.
+                let Some(rec) = self.atom_any(r)?.0.first().cloned() else {
+                    return unsupported("`trace` of a value that is not a `Recorder`");
+                };
                 // `TraceHeader`'s toolchain, roots, edition, bindings and seeds, then the entries.
                 (0..6)
-                    .map(|part| self.rt(RtFn::RecPart, Ty::Ptr, vec![Operand::Int(part)]))
+                    .map(|part| {
+                        self.rt(
+                            RtFn::RecPart,
+                            Ty::Ptr,
+                            vec![rec.clone(), Operand::Int(part)],
+                        )
+                    })
                     .collect()
             }
             (id::STD_TEST_REPLAY, [(_, t), rest @ ..]) => {

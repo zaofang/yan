@@ -1047,6 +1047,11 @@ impl<'o> Vm<'o> {
                     let v = mem::take(&mut self.stack[base + src as usize]);
                     self.stack[base + dst as usize] = v;
                 }
+                Op::RandBranch { dst, src, k } => {
+                    let h = self.stack[base + src as usize].clone();
+                    let v = crate::rand::branch(&mut self.it, &h, k.into())?;
+                    self.stack[base + dst as usize] = v;
+                }
                 Op::DeadlineBegin {
                     src,
                     saved,
@@ -1646,8 +1651,8 @@ impl<'o> Vm<'o> {
                     .then(|| self.inout_sizes(s, new_base));
                 let digest = self
                     .it
-                    .rec
-                    .is_some()
+                    .recs
+                    .on()
                     .then(|| crate::record::digest(id, &self.stack[new_base..]));
                 let handler = digest
                     .is_some()
@@ -1678,11 +1683,24 @@ impl<'o> Vm<'o> {
                     }
                     Bind::VmFallible(f) => self.native_vm(new_base, f)?,
                 };
-                if let (Some(args), Some(h), Some(rec), false) =
-                    (digest.flatten(), &handler, &mut self.it.rec, served)
-                {
+                if let (Some(args), Some(h), false) = (digest.flatten(), &handler, served) {
                     let logged = crate::crypto_rand::filled(id, &self.stack[new_base..], &r);
-                    rec.log(id, h, &self.task_path, args, logged.as_ref().unwrap_or(&r));
+                    // The debugger's replay of a trace file stands in for the handler the run
+                    // recorded, and a header names that one (R306, #2496).
+                    let bound = match replayed {
+                        Some((rp, _)) => (
+                            self.it.replays[rp].stands_for(crate::record::split(id).0),
+                            None,
+                        ),
+                        None => crate::record::bound(h),
+                    };
+                    self.it.recs.log(
+                        id,
+                        bound,
+                        &self.task_path,
+                        args,
+                        logged.as_ref().unwrap_or(&r),
+                    );
                 }
                 crate::rand::settle(id, &mut r);
                 if let Some(before) = before {

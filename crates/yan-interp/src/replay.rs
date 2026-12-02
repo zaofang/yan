@@ -23,6 +23,9 @@ pub(crate) struct Replay {
     /// for the live capabilities (R306). A recorder does not log what the program's replay
     /// serves (#2490).
     pub(crate) made: bool,
+    /// For the replay of a trace file, the handler the file's header binds each capability to,
+    /// which the replay stands in for (#2496).
+    bound: HashMap<String, String>,
 }
 
 const HANDLER: &str = "ReplayHandler";
@@ -72,6 +75,7 @@ fn parse(trace: &Value, live: &[String]) -> Option<Replay> {
         streams,
         cursor: HashMap::new(),
         made: true,
+        bound: HashMap::new(),
     })
 }
 
@@ -108,9 +112,13 @@ pub(crate) fn from_file(bytes: &[u8]) -> Result<Replay, String> {
     }
     let mut live: Vec<&str> = Vec::new();
     let mut made: Vec<&str> = Vec::new();
+    let mut bound = HashMap::new();
     for b in bindings {
         let Val::Str(b) = b else { return Err(bad()) };
         let (cap, handler) = b.split_once('=').ok_or_else(bad)?;
+        bound
+            .entry(cap.to_owned())
+            .or_insert_with(|| handler.to_owned());
         if handler == "live" {
             &mut live
         } else {
@@ -159,6 +167,7 @@ pub(crate) fn from_file(bytes: &[u8]) -> Result<Replay, String> {
         streams,
         cursor: HashMap::new(),
         made: false,
+        bound,
     })
 }
 
@@ -204,6 +213,12 @@ fn describe(capability: &str, op: &str, args: i128) -> String {
 }
 
 impl Replay {
+    /// The handler a trace header names for `capability` served by this replay: the one the
+    /// trace file recorded, `live` when it recorded none.
+    pub(crate) fn stands_for(&self, capability: &str) -> &str {
+        self.bound.get(capability).map_or("live", String::as_str)
+    }
+
     /// The recorded outcome of the next operation of `task`, which must be `id` with `args`.
     fn step(&mut self, id: Id, task: &[usize], args: i128) -> R<Result<Value, Value>> {
         let path = entry(id).path;
