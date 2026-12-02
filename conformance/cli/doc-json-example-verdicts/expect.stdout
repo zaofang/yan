@@ -1,0 +1,67 @@
+{
+  "modules": [
+    {
+      "doc": {
+        "body": "Doubles and halves.",
+        "sections": [],
+        "summary": "Doubles and halves."
+      },
+      "examples": {
+        "m.double#ex1": {
+          "verdict": "pass"
+        },
+        "m.double#fence1": {
+          "verdict": "pass"
+        },
+        "m.half#ex1": {
+          "verdict": "unchecked"
+        }
+      },
+      "file": "src/m.yag",
+      "items": [
+        {
+          "contracts": [
+            "ex double(2) == 4"
+          ],
+          "doc": {
+            "body": "Doubles.\n\n```\nassert double(2) == 4\n```",
+            "sections": [],
+            "summary": "Doubles."
+          },
+          "facts": [],
+          "fails": [],
+          "impl": null,
+          "inherited_from": null,
+          "kind": "function",
+          "line": 3,
+          "name": "double",
+          "pub": true,
+          "signature": "pub def double(x: int) -> int:",
+          "uses": null
+        },
+        {
+          "contracts": [
+            "ex half(4) == 2"
+          ],
+          "doc": {
+            "body": "Halves.",
+            "sections": [],
+            "summary": "Halves."
+          },
+          "facts": [],
+          "fails": [],
+          "impl": null,
+          "inherited_from": null,
+          "kind": "function",
+          "line": 13,
+          "name": "half",
+          "pub": true,
+          "signature": "pub def half(x: int) -> int:",
+          "uses": null
+        }
+      ],
+      "module": "m"
+    }
+  ],
+  "schema": 5
+}

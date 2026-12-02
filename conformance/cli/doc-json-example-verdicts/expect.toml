@@ -1,0 +1,5 @@
+spec = "18.9"
+rows = ["ROW_A"]
+note = "`yan doc --json` reads the verdict cache and runs nothing: schema 5 gives each module an `examples` map from test id to the verdict for the current code; `half` was not run, so its example is unchecked"
+commands = [["test", "--only", "m.double"], ["doc", "--json"]]
+milestone = "M1"

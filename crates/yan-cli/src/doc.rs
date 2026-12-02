@@ -1,11 +1,14 @@
 //! `yan doc [--out DIR | --json | --agent [PATH] | --coverage]` over the package's modules and
 //! guide pages (18.9, R312, R316, R317). The site marks `ex` lines and fences that `yan test`
-//! checked and shows what each fence printed, read from the verdict cache (R314, R315).
+//! checked and shows what each fence printed, read from the verdict cache (R314, R315); the JSON
+//! index and the agent view carry each example's verdict (RFC 0163).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use crate::doc_site::{Checks, Guide};
+use crate::test::Verdict;
 use yan_ide::docs::{self, ModuleDocs};
 
 pub enum Output {
@@ -52,11 +55,30 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-/// What `yan test` last checked in the package at `root`, read from its verdict cache; nothing
-/// runs (R314, R315).
-fn checks(root: &Path, modules: &[ModuleDocs], guides: &[Guide]) -> Result<Checks, String> {
+/// The verdict cache of the package at `root` as `crate::test::cached` reads it, with the
+/// module verdicts filled into `modules`; nothing runs (R315, RFC 0163).
+fn verdicts(
+    root: &Path,
+    modules: &mut [ModuleDocs],
+) -> Result<BTreeMap<String, (Verdict, String)>, String> {
+    let verdicts = crate::test::cached(root)?;
+    crate::doc_checks::mark(modules, &verdicts)?;
+    Ok(verdicts)
+}
+
+/// What `yan test` last checked, from `verdicts`: the tests that passed, with what each printed,
+/// and the fences of each doc and guide page (R314, R315).
+fn checks(
+    verdicts: BTreeMap<String, (Verdict, String)>,
+    modules: &[ModuleDocs],
+    guides: &[Guide],
+) -> Result<Checks, String> {
     let mut checks = Checks {
-        verdicts: crate::test::checked(root)?,
+        verdicts: verdicts
+            .into_iter()
+            .filter(|(_, (v, _))| *v == Verdict::Pass)
+            .map(|(id, (_, out))| (id, out))
+            .collect(),
         ..Checks::default()
     };
     for m in modules {
@@ -107,13 +129,21 @@ pub fn render(modules: &[ModuleDocs], output: &Output) -> String {
 pub fn command(output: Output) -> ExitCode {
     let src = Path::new("src");
     let root = if src.is_dir() { src } else { Path::new(".") };
-    let modules = match index(root) {
+    let mut modules = match index(root) {
         Ok(m) => m,
+        Err(m) => return crate::tool_failure(&m),
+    };
+    let read = match output {
+        Output::Coverage => Ok(BTreeMap::new()),
+        _ => verdicts(Path::new("."), &mut modules),
+    };
+    let verdicts = match read {
+        Ok(v) => v,
         Err(m) => return crate::tool_failure(&m),
     };
     if let Output::Site(out) = &output {
         let written = crate::doc_site::guides(Path::new("docs")).and_then(|guides| {
-            let checks = checks(Path::new("."), &modules, &guides)?;
+            let checks = checks(verdicts, &modules, &guides)?;
             crate::doc_site::write(&modules, &guides, &checks, out)
         });
         return match written {
@@ -167,9 +197,23 @@ mod tests {
         crate::graph::install();
         let cache = crate::test::cache_file(&dir);
         crate::test::run(&dir, None, false, Some(&cache), None).unwrap();
-        let modules = index(&dir.join("src")).unwrap();
+        let mut modules = index(&dir.join("src")).unwrap();
         let guides = crate::doc_site::guides(&dir.join("docs")).unwrap();
-        let checks = checks(&dir, &modules, &guides).unwrap();
+        let read = verdicts(&dir, &mut modules).unwrap();
+        let checks = checks(read, &modules, &guides).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_str(&render(&modules, &Output::Json)).unwrap();
+        let examples = &json["modules"][0]["examples"];
+        assert_eq!(json["schema"], 5);
+        assert_eq!(
+            examples["m.double#ex1"],
+            serde_json::json!({"verdict": "pass"})
+        );
+        assert_eq!(examples["m.double#fence1"]["verdict"], "pass");
+        assert_eq!(examples["m.bad#ex1"]["verdict"], "fail");
+        assert_eq!(examples["m.bad#ex1"]["panic"], "`bad() == 2` does not hold");
+        assert_eq!(examples["m.bad#fence1"]["verdict"], "fail");
+        assert_eq!(examples.as_object().unwrap().len(), 4);
         let out = dir.join("site");
         crate::doc_site::write(&modules, &guides, &checks, &out).unwrap();
         let page = std::fs::read_to_string(out.join("m.html")).unwrap();
@@ -193,11 +237,43 @@ mod tests {
             page.contains(&format!("</code></pre>\n{unchecked}")),
             "{page}"
         );
+        let llms = std::fs::read_to_string(out.join("llms.txt")).unwrap();
+        assert!(llms.starts_with(docs::MARKED), "{llms}");
+        assert!(llms.contains("    ex double(2) == 4\n"), "{llms}");
+        assert!(llms.contains("    ex bad() == 2  # fail\n"), "{llms}");
         let index = std::fs::read_to_string(out.join("index.html")).unwrap();
         let shown: Vec<&str> = index.matches("<pre class=\"output\"><code>").collect();
         assert_eq!(shown.len(), 2, "{index}");
         assert!(index.contains("<code>1\n</code>"), "{index}");
         assert!(index.contains("<code>2\n</code>"), "{index}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn without_a_verdict_cache_every_example_is_unchecked() {
+        let dir = std::env::temp_dir().join(format!("yan-doc-unchecked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(
+            dir.join("src/m.yag"),
+            "pub def one() -> int:\n    \"\"\"One.\n\n    ```\n    assert one() == 1\n    ```\n    \"\"\"\n    ex one() == 1\n    return 1\n",
+        )
+        .unwrap();
+        let mut modules = index(&dir.join("src")).unwrap();
+        assert!(verdicts(&dir, &mut modules).unwrap().is_empty());
+        let examples = modules[0].examples.as_ref().unwrap();
+        assert_eq!(
+            examples.keys().collect::<Vec<_>>(),
+            ["m.one#ex1", "m.one#fence1"]
+        );
+        assert!(
+            examples
+                .values()
+                .all(|c| c.verdict == docs::Verdict::Unchecked && c.panic.is_none())
+        );
+        let view = render(&modules, &Output::Agent(None));
+        assert!(view.contains("    ex one() == 1  # unchecked\n"), "{view}");
+        assert!(!dir.join(".yan").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

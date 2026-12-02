@@ -14,6 +14,7 @@ mod dap;
 mod debug;
 mod deps;
 mod doc;
+mod doc_checks;
 mod doc_site;
 mod examples;
 mod explore;

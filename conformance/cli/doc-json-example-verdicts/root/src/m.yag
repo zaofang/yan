@@ -1,0 +1,16 @@
+"""Doubles and halves."""
+
+pub def double(x: int) -> int:
+    """Doubles.
+
+    ```
+    assert double(2) == 4
+    ```
+    """
+    ex double(2) == 4
+    return x * 2
+
+pub def half(x: int) -> int:
+    """Halves."""
+    ex half(4) == 2
+    return x // 2

@@ -1,0 +1,15 @@
+# An ex line passed yan test unless marked fail, budget or unchecked.
+
+# module m
+
+# Doubles and halves.
+
+pub def double(x: int) -> int:
+    """Doubles."""
+    ex double(2) == 4
+    ...
+
+pub def half(x: int) -> int:
+    """Halves."""
+    ex half(4) == 2  # unchecked
+    ...
