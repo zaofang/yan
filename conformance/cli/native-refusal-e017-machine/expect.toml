@@ -1,0 +1,6 @@
+spec = "18.2"
+rows = ["R649"]
+note = "a construct native code does not lower yet, here `[0] * 64` (std.list.repeat), is E017 at the construct and exit 1, not a message without a record, on the machine backend (#2587)"
+command = ["run", "--backend", "machine", "m.yag"]
+exit = 1
+milestone = "M1"

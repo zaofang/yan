@@ -1,0 +1,14 @@
+# spec: 13.1, 17.3
+# rows: R478 R1029
+# note: a line break inside the interpolation of a triple-quoted f-string is joined, as inside any bracket (PEP 701), never the end of the expression (#2571)
+# stdout:
+# 101
+# a  101b(1, 1)
+
+pub def main() uses io:
+    x = 1
+    io.print(f"""{x
+ + 100}""")
+    io.print(f"""a{x +
+    100:>5}b{(x,
+ x)}""")

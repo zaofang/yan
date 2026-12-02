@@ -1,0 +1,27 @@
+module in
+
+pub record RandState { data: Bytes }
+
+pub sum Algorithm { ChaCha8, Pcg64Dxsm }
+
+fn main(cap io: Io, cap rand: Rand) -> Unit {
+    var cb: i64 = 0
+    var fb: i64 = 0
+    let _t1: Rand = std.test.seeded(let 7, let ChaCha8, let 0)
+    with rand = _t1 {
+        let first: Rand = std.rand.split(cap rand, let 1)
+        let child: Rand = std.rand.split(cap rand, let 2)
+        with rand = first {
+            fb = std.rand.below(cap rand, let 100)
+        }
+        with rand = child {
+            cb = std.rand.below(cap rand, let 100)
+        }
+        let _t2: Str = std.fmt.show[i64](let fb)
+        let _t3: Str = std.text.concat(let _t2, let " ")
+        let _t4: Str = std.fmt.show[i64](let cb)
+        let _t5: Str = std.text.concat(let _t3, let _t4)
+        std.io.print(cap io, let _t5)
+    }
+    ret ()
+}

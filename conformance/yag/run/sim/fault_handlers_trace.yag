@@ -1,0 +1,27 @@
+# spec: 7.1, 7.6
+# rows: R305
+# note: Fault handlers run alike on both backends: the ambient handler and never() never fire, sim(seed) fires by seed and point name, a Fault parameter carries its handler, and the trace names each binding and the sim seed and replays (#2513)
+# stdout:
+# False False True 0 ['fault=live', 'fault=FaultHandler'] [3] 4
+# False False True
+
+def flaky(n: int) -> int uses fault:
+    if fault.maybe(f"step{n}"):
+        return 0
+    return n
+
+pub def main() uses io, fault:
+    r = record()
+    a = fault.maybe("disk")
+    with fault = never():
+        b = fault.maybe("disk")
+    with fault = sim(3):
+        c = fault.maybe("disk")
+        d = flaky(4)
+    t = trace(r)
+    io.print(f"{a} {b} {c} {d} {t.header.bindings} {t.header.seeds} {len(t.entries)}")
+    with fault = replay(t):
+        a2 = fault.maybe("disk")
+        b2 = fault.maybe("disk")
+        c2 = fault.maybe("disk")
+        io.print(f"{a2} {b2} {c2}")

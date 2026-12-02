@@ -1,0 +1,15 @@
+-- spec: 14.1, 7.6
+-- rows: R832
+-- note: names bound inside nested `with rand` blocks and read after them are hoisted before the outer block, the same way on every elaboration (#2598)
+-- stdout:
+-- 28 50
+
+main() uses io, rand =
+  with rand = seeded(7)
+    first = rand.split(1)
+    child = rand.split(2)
+    with rand = first
+      fb = rand.below(100)
+    with rand = child
+      cb = rand.below(100)
+    io.print("\(fb) \(cb)")

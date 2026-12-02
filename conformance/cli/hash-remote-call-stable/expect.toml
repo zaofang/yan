@@ -1,0 +1,5 @@
+spec = "3.6"
+rows = ["R348", "R519"]
+note = "the item hashes of a program that calls through `Remote` are the same on every run: the wire schemas the call embeds list their definitions in name order (#2586)"
+commands = [["hash", "m.yag"]]
+milestone = "M1"

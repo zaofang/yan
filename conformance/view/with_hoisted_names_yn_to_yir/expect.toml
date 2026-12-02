@@ -1,0 +1,4 @@
+spec = "14.1, 16.4"
+rows = ["R832"]
+as = "yir"
+note = "names hoisted out of nested `with` blocks are declared in name order, the same on every elaboration (#2598)"

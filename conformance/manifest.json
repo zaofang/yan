@@ -11713,6 +11713,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/sim/fault_handlers_trace.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "7.1",
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "False False True 0 ['fault=live', 'fault=FaultHandler'] [3] 4\nFalse False True\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/sim/pct_lost_update.yag",
    "kind": "run",
    "milestone": "M1",
@@ -13868,6 +13884,22 @@
    "flags": [],
    "expect": [],
    "stdout": "6 5 2 1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/fstring_interpolation_line_break.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "13.1",
+    "17.3"
+   ],
+   "rows": [
+    "R478 R1029"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "101\na  101b(1, 1)\n",
    "exit": 0
   },
   {
@@ -19960,6 +19992,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/kernel/kernel_constants_any_order.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "11.2"
+   ],
+   "rows": [
+    "R954"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2 4 3\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/kernel/kernel_fault.yn",
    "kind": "run",
    "milestone": "M3",
@@ -21356,6 +21404,22 @@
    "flags": [],
    "expect": [],
    "stdout": "8\np\n3\nq\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/with_hoisted_names.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "14.1",
+    "7.6"
+   ],
+   "rows": [
+    "R832"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "28 50\n",
    "exit": 0
   },
   {
@@ -27442,6 +27506,28 @@
    }
   },
   {
+   "path": "view/with_hoisted_names_yn_to_yir",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "16.4"
+   ],
+   "rows": [
+    "R832"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "14.1, 16.4",
+    "rows": [
+     "R832"
+    ],
+    "as": "yir",
+    "note": "names hoisted out of nested `with` blocks are declared in name order, the same on every elaboration (#2598)"
+   }
+  },
+  {
    "path": "view/yag_to_yir",
    "kind": "view",
    "milestone": "M1",
@@ -28881,6 +28967,35 @@
    }
   },
   {
+   "path": "cli/hash-remote-call-stable",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.6"
+   ],
+   "rows": [
+    "R348",
+    "R519"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.6",
+    "rows": [
+     "R348",
+     "R519"
+    ],
+    "note": "the item hashes of a program that calls through `Remote` are the same on every run: the wire schemas the call embeds list their definitions in name order (#2586)",
+    "commands": [
+     [
+      "hash",
+      "m.yag"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/ice-exits-70",
    "kind": "cli",
    "milestone": "M1",
@@ -28905,6 +29020,62 @@
      ]
     ],
     "exit": 70,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/native-refusal-e017-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.2"
+   ],
+   "rows": [
+    "R649"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.2",
+    "rows": [
+     "R649"
+    ],
+    "note": "a construct native code does not lower yet, here `[0] * 64` (std.list.repeat), is E017 at the construct and exit 1, not a message without a record, on the cranelift backend (#2587)",
+    "command": [
+     "run",
+     "--backend",
+     "cranelift",
+     "m.yag"
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/native-refusal-e017-machine",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.2"
+   ],
+   "rows": [
+    "R649"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.2",
+    "rows": [
+     "R649"
+    ],
+    "note": "a construct native code does not lower yet, here `[0] * 64` (std.list.repeat), is E017 at the construct and exit 1, not a message without a record, on the machine backend (#2587)",
+    "command": [
+     "run",
+     "--backend",
+     "machine",
+     "m.yag"
+    ],
+    "exit": 1,
     "milestone": "M1"
    }
   },
@@ -31043,6 +31214,74 @@
    }
   },
   {
+   "path": "cli/trace-header-fault-seed-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "a sim(seed) fault handler is named fault=FaultHandler with its seed in the trace header, and its fault.maybe operations are recorded, in the program's trace and in the trace file of yan run --record, on the cranelift backend (#2513)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yag"
+     ]
+    ],
+    "files": [
+     "t.trace"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/trace-header-fault-seed-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "a sim(seed) fault handler is named fault=FaultHandler with its seed in the trace header, and its fault.maybe operations are recorded, in the program's trace and in the trace file of yan run --record, on the interp backend (#2513)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "--record",
+      "t.trace",
+      "m.yag"
+     ]
+    ],
+    "files": [
+     "t.trace"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/trace-header-large-seed-cranelift",
    "kind": "cli",
    "milestone": "M1",
@@ -31170,6 +31409,74 @@
       "interp",
       "m.yn"
      ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/trace-header-seeds-per-binding-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "the trace header lists a seed once for each binding it seeds, in the order of the bindings, so a rand seed and a cluster sim seed with the same bits are both kept, in the program's trace and in the trace file of yan run --record, on the cranelift backend (#2512)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yag"
+     ]
+    ],
+    "files": [
+     "t.trace"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/trace-header-seeds-per-binding-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "the trace header lists a seed once for each binding it seeds, in the order of the bindings, so a rand seed and a cluster sim seed with the same bits are both kept, in the program's trace and in the trace file of yan run --record, on the interp backend (#2512)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "--record",
+      "t.trace",
+      "m.yag"
+     ]
+    ],
+    "files": [
+     "t.trace"
     ],
     "milestone": "M1"
    }
