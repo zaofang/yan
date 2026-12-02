@@ -3,7 +3,7 @@
 - Status: accepted
 - Research: this RFC (prior art below); measurements on `examples/tally/package` and the two new
   conformance cases at the commit of this RFC's PR, 2026-12-02; #2370 item 5
-- Rows: ROW_A, ROW_B
+- Rows: R1333, R1334
 
 ## Summary
 
@@ -59,7 +59,7 @@ no source for: R310 allows no per-fence flags, so a fence cannot ask to be skipp
 is `unchecked`.
 
 - Decision: accepted under standing acceptance (lead, 2026-11-30, #2437), 2026-12-02
-- Row: ROW_A
+- Row: R1333
 
 ### D2: one `examples` map per module, keyed by test id
 
@@ -76,7 +76,7 @@ cache by, so a reader can join the index with a test report or rerun one example
 id-keyed `index` is the same shape.
 
 - Decision: accepted under standing acceptance (lead, 2026-11-30, #2437), 2026-12-02
-- Row: ROW_A
+- Row: R1333
 
 ### D3: doc index schema 5, additive
 
@@ -93,7 +93,7 @@ default output, the one agents and tools read, without the verdicts; (3) a separ
 which loses the join between an item and its examples that the index exists to give.
 
 - Decision: accepted under standing acceptance (lead, 2026-11-30, #2437), 2026-12-02
-- Row: ROW_A
+- Row: R1333
 
 ### D4: read the verdict cache; run nothing
 
@@ -109,7 +109,7 @@ a documentation build as slow as the test suite, gives it the test handlers' eff
 depending on which command ran last.
 
 - Decision: accepted under standing acceptance (lead, 2026-11-30, #2437), 2026-12-02
-- Row: ROW_A
+- Row: R1333
 
 ### D5: the agent view marks what did not pass
 
@@ -132,12 +132,12 @@ is where Python's doctest puts its per-example directives. Byte counts are measu
 count was taken, since the eval harness tokenizer is not run here.
 
 - Decision: accepted under standing acceptance (lead, 2026-11-30, #2437), 2026-12-02
-- Row: ROW_B
+- Row: R1334
 
 ## Spec changes
 
 18.9: the Outputs bullet (R312) gains the doc index's `examples` map and the agent view's marks
-(ROW_A, ROW_B).
+(R1333, R1334).
 
 ## Gaps
 
