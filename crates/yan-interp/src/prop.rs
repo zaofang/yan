@@ -107,33 +107,41 @@ pub fn test_prop(
     cases: u32,
     replay: &[Vec<u64>],
 ) -> Prop {
+    on_test_thread(|| Runner::new(m, f, limits, spent, sim).run(out, seed, cases, replay))
+        .unwrap_or_else(Prop::crashed)
+}
+
+/// Run `f` on a thread of its own with a deep stack, as every property test case runs; `None`
+/// when the interpreter crashed.
+pub(crate) fn on_test_thread<T: Send>(f: impl FnOnce() -> T + Send) -> Option<T> {
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
-            .spawn_scoped(s, || {
-                Runner {
-                    m,
-                    f,
-                    program: compile::compile(m),
-                    limits,
-                    spent,
-                    sim,
-                    score: None,
-                }
-                .run(out, seed, cases, replay)
-            })
+            .spawn_scoped(s, f)
             .expect("spawn the test thread")
             .join()
-            .unwrap_or_else(|_| Prop {
-                result: super::unsupported("the interpreter crashed"),
-                fired: Vec::new(),
-                args: Vec::new(),
-                choices: Vec::new(),
-                cases: 0,
-                gave_up: false,
-                best: Vec::new(),
-            })
+            .ok()
     })
+}
+
+impl Prop {
+    /// The interpreter itself crashed running the test.
+    pub(crate) fn crashed() -> Prop {
+        Prop::unsupported("the interpreter crashed".into(), 0)
+    }
+
+    /// A test that could not run: `what` is not supported yet.
+    pub(crate) fn unsupported(what: String, cases: u32) -> Prop {
+        Prop {
+            result: super::unsupported(what),
+            fired: Vec::new(),
+            args: Vec::new(),
+            choices: Vec::new(),
+            cases,
+            gave_up: false,
+            best: Vec::new(),
+        }
+    }
 }
 
 /// A case's arguments and the choices drawn for them.
@@ -141,14 +149,14 @@ type Drawn = (Vec<Value>, Vec<u64>);
 
 /// How one case ended, as far as shrinking cares: a failure keeps its kind and place.
 #[derive(PartialEq)]
-enum Outcome {
+pub(crate) enum Outcome {
     Pass,
     Fail(String),
     Discard,
     Unsupported(String),
 }
 
-struct Runner<'m, 's> {
+pub(crate) struct Runner<'m, 's> {
     m: &'m Module,
     f: &'m str,
     program: compile::Program,
@@ -157,12 +165,34 @@ struct Runner<'m, 's> {
     sim: Option<i128>,
     /// The `target` score of the last case run, if it called `target`.
     score: Option<f64>,
+    /// The bound of each choice the last case drew, in draw order: choice `i` was in
+    /// `[0, bounds[i]]`.
+    pub(crate) bounds: Vec<u64>,
 }
 
 /// The passing case with the highest `target` score: (score, choices).
 type Best = Option<(f64, Vec<u64>)>;
 
-impl Runner<'_, '_> {
+impl<'m, 's> Runner<'m, 's> {
+    pub(crate) fn new(
+        m: &'m Module,
+        f: &'m str,
+        limits: Limits,
+        spent: &'s mut u64,
+        sim: Option<i128>,
+    ) -> Self {
+        Runner {
+            m,
+            f,
+            program: compile::compile(m),
+            limits,
+            spent,
+            sim,
+            score: None,
+            bounds: Vec::new(),
+        }
+    }
+
     fn run(
         &mut self,
         out: &mut (dyn Write + Send),
@@ -200,17 +230,7 @@ impl Runner<'_, '_> {
                         return self.report(out, Vec::new(), ran, true, Vec::new());
                     }
                 }
-                (Outcome::Unsupported(what), _) => {
-                    return Prop {
-                        result: super::unsupported(what),
-                        fired: Vec::new(),
-                        args: Vec::new(),
-                        choices: Vec::new(),
-                        cases: ran,
-                        gave_up: false,
-                        best: Vec::new(),
-                    };
-                }
+                (Outcome::Unsupported(what), _) => return Prop::unsupported(what, ran),
             }
         }
         if failing.is_none()
@@ -219,18 +239,27 @@ impl Runner<'_, '_> {
             failing = self.optimise(b, &mut ran, cases);
         }
         match failing {
-            Some((kind, drawn)) => {
-                let least = shrink(drawn, |c| match self.case(c, None, &mut Vec::new()) {
-                    (Outcome::Fail(k), d) if k == kind => Some(d),
-                    _ => None,
-                });
-                self.report(out, least, ran, false, Vec::new())
-            }
+            Some((kind, drawn)) => self.minimize(out, &kind, drawn, ran),
             None => {
                 let best = best.map(|(_, c)| c).unwrap_or_default();
                 self.report(out, Vec::new(), ran, false, best)
             }
         }
+    }
+
+    /// Shrink failing case `drawn` while it fails with `kind`, and report the least one.
+    pub(crate) fn minimize(
+        &mut self,
+        out: &mut (dyn Write + Send),
+        kind: &str,
+        drawn: Vec<u64>,
+        ran: u32,
+    ) -> Prop {
+        let least = shrink(drawn, |c| match self.case(c, None, &mut Vec::new()) {
+            (Outcome::Fail(k), d) if k == kind => Some(d),
+            _ => None,
+        });
+        self.report(out, least, ran, false, Vec::new())
     }
 
     fn keep_best(&self, best: &mut Best, drawn: Vec<u64>) {
@@ -331,7 +360,7 @@ impl Runner<'_, '_> {
     }
 
     /// Draw the arguments from `prefix` then `rng`, and run the test once.
-    fn case(
+    pub(crate) fn case(
         &mut self,
         prefix: &[u64],
         rng: Option<ChaCha8>,
@@ -365,7 +394,7 @@ impl Runner<'_, '_> {
     /// The value arguments of the test and the choices drawn for them; `None` when the case
     /// overran its draws.
     fn generate(
-        &self,
+        &mut self,
         prefix: &[u64],
         rng: Option<ChaCha8>,
         args: &mut Vec<String>,
@@ -386,6 +415,7 @@ impl Runner<'_, '_> {
                 prefix,
                 rng,
                 drawn: Vec::new(),
+                bounds: Vec::new(),
                 overrun: false,
             },
         };
@@ -398,6 +428,7 @@ impl Runner<'_, '_> {
                 vals.push(v);
             }
         }
+        self.bounds = g.src.bounds;
         Ok((!g.src.overrun).then_some((vals, g.src.drawn)))
     }
 
@@ -549,6 +580,8 @@ struct Source<'p> {
     prefix: &'p [u64],
     rng: Option<ChaCha8>,
     drawn: Vec<u64>,
+    /// The bound of each drawn choice.
+    bounds: Vec<u64>,
     overrun: bool,
 }
 
@@ -582,6 +615,7 @@ impl Source<'_> {
             (None, None) => 0,
         };
         self.drawn.push(v);
+        self.bounds.push(n);
         v
     }
 }

@@ -357,6 +357,8 @@ pub(crate) struct CloC {
 
 #[derive(Debug, Default)]
 pub(crate) struct Code {
+    /// Its index in `Program::codes`, which names its edges for coverage (R303).
+    pub id: u32,
     pub ops: Vec<Op>,
     pub consts: Vec<Value>,
     pub nregs: u32,
@@ -556,7 +558,12 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
         codes: g
             .codes
             .into_iter()
-            .map(|c| Rc::new(c.unwrap_or_default()))
+            .enumerate()
+            .map(|(id, c)| {
+                let mut c = c.unwrap_or_default();
+                c.id = id as u32;
+                Rc::new(c)
+            })
             .collect(),
         fns: g.fns,
         methods: g.methods,

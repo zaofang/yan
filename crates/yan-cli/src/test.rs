@@ -80,6 +80,8 @@ impl Verdict {
 pub struct Report {
     pub diags: Vec<Diagnostic>,
     pub tests: Vec<Record>,
+    /// Under `--fuzz`, each fuzzed test's executions, corpus and edges (R303).
+    pub fuzz: Vec<crate::fuzz::Fuzzed>,
 }
 
 impl Report {
@@ -115,6 +117,7 @@ impl Report {
                 "repro": repro(&t.id, t.sim.as_ref()),
             })
         }));
+        out.extend(self.fuzz.iter().map(crate::fuzz::Fuzzed::json));
         serde_json::Value::Array(out)
     }
 
@@ -145,6 +148,7 @@ impl Report {
                 repro(&t.id, t.sim.as_ref())
             ));
         }
+        out.extend(self.fuzz.iter().map(crate::fuzz::Fuzzed::line));
         let passed = self.tests.iter().filter(|t| t.verdict == Verdict::Pass);
         out.push(format!(
             "{} of {} tests passed",
@@ -561,14 +565,25 @@ fn prop_seed(test_hash: &str) -> u64 {
     u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().expect("8 bytes"))
 }
 
+/// The fuzzing seed of a property test: a function of its hash and the toolchain's, as its
+/// generator seed is (R301, R303), apart from it.
+fn fuzz_seed(test_hash: &str) -> u64 {
+    let mut h = blake3::Hasher::new();
+    h.update(b"yan fuzz seed 1\0");
+    h.update(test_hash.as_bytes());
+    h.update(b"\0");
+    h.update(toolchain_hash().as_bytes());
+    u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().expect("8 bytes"))
+}
+
 /// `.yan/examples/<test hash>`: the failing or best-target choice sequences of a property test,
 /// one per line, replayed before new cases (R301).
-fn examples_file(root: &Path, test_hash: &str) -> PathBuf {
+pub(crate) fn examples_file(root: &Path, test_hash: &str) -> PathBuf {
     let hex = test_hash.strip_prefix("blake3:").unwrap_or(test_hash);
     root.join(".yan/examples").join(hex)
 }
 
-fn read_examples(file: &Path) -> Vec<Vec<u64>> {
+pub(crate) fn read_examples(file: &Path) -> Vec<Vec<u64>> {
     std::fs::read_to_string(file)
         .unwrap_or_default()
         .lines()
@@ -577,7 +592,7 @@ fn read_examples(file: &Path) -> Vec<Vec<u64>> {
 }
 
 /// Keep `choices` as the test's failing or best-target example, or drop the file.
-fn write_examples(file: &Path, choices: Option<&[u64]>) -> Result<(), String> {
+pub(crate) fn write_examples(file: &Path, choices: Option<&[u64]>) -> Result<(), String> {
     let err = |e: std::io::Error| format!("{}: {e}", file.display());
     match choices {
         Some(c) => {
@@ -621,14 +636,29 @@ pub fn run_sim(
     sim: Option<Sim>,
     cases: Option<u32>,
 ) -> Result<Report, String> {
-    run_all(root, filter, gate, cache, budget, sim, cases, false)
+    run_all(root, filter, gate, cache, budget, sim, cases, false, None)
+}
+
+/// `yan test --fuzz` (R303): fuzz the property tests `opts` selects, on the interpreter.
+pub fn run_fuzz(root: &Path, opts: &crate::fuzz::Opts) -> Result<Report, String> {
+    run_all(
+        root,
+        opts.name.as_deref(),
+        false,
+        None,
+        None,
+        None,
+        None,
+        false,
+        Some(opts),
+    )
 }
 
 /// The tests of the package at `root` whose current code has a passing verdict in the cache,
 /// with the output that run printed; nothing is run (R314, R315).
 pub fn checked(root: &Path) -> Result<BTreeMap<String, String>, String> {
     let file = cache_file(root);
-    let r = run_all(root, None, false, Some(&file), None, None, None, true)?;
+    let r = run_all(root, None, false, Some(&file), None, None, None, true, None)?;
     Ok(r.tests
         .into_iter()
         .filter(|t| t.verdict == Verdict::Pass)
@@ -637,7 +667,7 @@ pub fn checked(root: &Path) -> Result<BTreeMap<String, String>, String> {
 }
 
 /// `run_sim`, or with `replay` only the tests the cache holds a verdict for, without running
-/// any.
+/// any, or with `fuzz` the property tests `filter` selects, fuzzed (R303).
 #[allow(clippy::too_many_arguments)]
 fn run_all(
     root: &Path,
@@ -648,7 +678,10 @@ fn run_all(
     sim: Option<Sim>,
     cases: Option<u32>,
     replay: bool,
+    fuzz: Option<&crate::fuzz::Opts>,
 ) -> Result<Report, String> {
+    let mut targets = Vec::new();
+    let mut not_prop = Vec::new();
     let locked = lock(root)?;
     let mut cache = cache.map(Cache::open);
     let mut diags = Vec::new();
@@ -697,7 +730,10 @@ fn run_all(
             continue;
         }
         let mut db = Database::new(false, false);
-        for (id, why) in elsewhere.into_iter().filter(|(id, _)| selected(id, filter)) {
+        for (id, why) in elsewhere
+            .into_iter()
+            .filter(|(id, _)| fuzz.is_none() && selected(id, filter))
+        {
             tests.push(Record {
                 id,
                 hash: String::new(),
@@ -750,6 +786,13 @@ fn run_all(
             Err(msg) => return Err(msg.clone()),
         };
         let hashes = yan_core::hash::hash_module(&m);
+        let (shared, source) = match fuzz {
+            Some(_) => (
+                Some(std::rc::Rc::new(m.clone())),
+                Some(std::rc::Rc::<str>::from(&*text)),
+            ),
+            None => (None, None),
+        };
         for (i, it) in m.items.iter().enumerate() {
             let ItemKind::Fn(fd) = &it.kind else {
                 continue;
@@ -773,6 +816,21 @@ fn run_all(
                 .iter()
                 .any(|p| matches!(p, y::Param::Value { .. }))
                 .then(|| case_budget(it, cases));
+            if let (Some(m), Some(text)) = (&shared, &source) {
+                match prop {
+                    Some(_) => targets.push(crate::fuzz::Target {
+                        id,
+                        hash,
+                        fname,
+                        m: m.clone(),
+                        shown: shown.clone(),
+                        text: text.clone(),
+                        reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                    }),
+                    None => not_prop.push(id),
+                }
+                continue;
+            }
             let mut counterexample = None;
             let seeds: Vec<Option<i128>> = match sim {
                 Some(Sim { seed: Some(s), .. }) if simulated => vec![Some(s)],
@@ -842,38 +900,8 @@ fn run_all(
                         if let Some(b) = budget.as_mut() {
                             b.spend(steps, start.elapsed());
                         }
-                        let v = match r {
-                            Ok(true) => Verdict::Pass,
-                            Ok(false) if prop.is_some() && counterexample.is_none() => {
-                                Verdict::Fail(format!(
-                                    "gave up: more than {} cases discarded",
-                                    prop.unwrap_or(0).saturating_mul(10)
-                                ))
-                            }
-                            Ok(false) => Verdict::Fail("returned a failure".into()),
-                            Err(Stop::Panic(p))
-                                if p.kind == "assert" && ex.is_some_and(|x| !x.is_fence()) =>
-                            {
-                                Verdict::Fail(format!(
-                                    "`{}` does not hold",
-                                    ex.expect("an ex line").text
-                                ))
-                            }
-                            Err(Stop::Panic(p)) if p.kind == "assert" => {
-                                let at = |n: usize| {
-                                    ex.and_then(|x| x.source_line(n as u32))
-                                        .map_or(n, |l| l as usize)
-                                };
-                                Verdict::Fail(assert_failed(&shown, &text, &p.message, at))
-                            }
-                            Err(Stop::Panic(p)) => {
-                                Verdict::Fail(format!("panic({}): {}", p.kind, p.message))
-                            }
-                            Err(Stop::Limit(_)) => Verdict::Budget,
-                            Err(Stop::Unsupported(what)) => {
-                                return Err(format!("{id}: not supported yet: {what}"));
-                            }
-                        };
+                        let gave_up = prop.filter(|_| counterexample.is_none());
+                        let v = verdict_of(r, gave_up, ex, &shown, &text, &id)?;
                         let out = String::from_utf8_lossy(&out).into_owned();
                         if v != Verdict::Pass && simulated {
                             failed_run = Some((seed, plan_hash(&fired)));
@@ -909,6 +937,22 @@ fn run_all(
                 sim: sim_fail,
             });
         }
+    }
+    let mut fuzzed = Vec::new();
+    if let Some(opts) = fuzz {
+        let name = opts.name.as_deref().unwrap_or("all");
+        if targets.is_empty() && diags.is_empty() {
+            return Err(match not_prop.iter().find(|id| *id == name) {
+                Some(id) => {
+                    format!("`{id}` is not a property test; `--fuzz` takes property tests (R303)")
+                }
+                None => format!("no property test matches `{name}`"),
+            });
+        }
+        let limits = Limits::default();
+        let (records, stats) = crate::fuzz::run(root, targets, opts, limits, fuzz_seed)?;
+        tests.extend(records);
+        fuzzed = stats;
     }
     for l in &locked {
         match found.get(&l.path) {
@@ -956,6 +1000,43 @@ fn run_all(
     Ok(Report {
         diags: finish(diags, DEFAULT_MAX_ERRORS),
         tests,
+        fuzz: fuzzed,
+    })
+}
+
+/// The verdict of test `id`, from file `shown` with source `text`, that ran to `r`. `gave_up` is
+/// the case budget of a property test whose `Ok(false)` means it gave up on discards; `ex` is
+/// the `ex` line or fence the test is, if any.
+pub(crate) fn verdict_of(
+    r: Result<bool, Stop>,
+    gave_up: Option<u32>,
+    ex: Option<&examples::Example>,
+    shown: &str,
+    text: &str,
+    id: &str,
+) -> Result<Verdict, String> {
+    Ok(match r {
+        Ok(true) => Verdict::Pass,
+        Ok(false) => match gave_up {
+            Some(n) => Verdict::Fail(format!(
+                "gave up: more than {} cases discarded",
+                n.saturating_mul(10)
+            )),
+            None => Verdict::Fail("returned a failure".into()),
+        },
+        Err(Stop::Panic(p)) if p.kind == "assert" && ex.is_some_and(|x| !x.is_fence()) => {
+            Verdict::Fail(format!("`{}` does not hold", ex.expect("an ex line").text))
+        }
+        Err(Stop::Panic(p)) if p.kind == "assert" => {
+            let at = |n: usize| {
+                ex.and_then(|x| x.source_line(n as u32))
+                    .map_or(n, |l| l as usize)
+            };
+            Verdict::Fail(assert_failed(shown, text, &p.message, at))
+        }
+        Err(Stop::Panic(p)) => Verdict::Fail(format!("panic({}): {}", p.kind, p.message)),
+        Err(Stop::Limit(_)) => Verdict::Budget,
+        Err(Stop::Unsupported(what)) => return Err(format!("{id}: not supported yet: {what}")),
     })
 }
 
