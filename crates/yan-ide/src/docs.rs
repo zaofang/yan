@@ -1,13 +1,15 @@
 //! The doc index of one module (18.9, R312, R314, R317): what `yan doc` renders as JSON, as the
 //! agent view and as coverage. Signatures are Yan Agent text whatever the source surface (R312).
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 use yan_db::docs::DocIndex;
 use yan_db::{Db, Front, SourceFile};
 use yan_hir as h;
 
 /// Bumped on any change to the JSON shape (R312).
-pub const SCHEMA: u32 = 4;
+pub const SCHEMA: u32 = 5;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ModuleDocs {
@@ -16,6 +18,41 @@ pub struct ModuleDocs {
     pub file: String,
     pub doc: Option<Doc>,
     pub items: Vec<ItemDocs>,
+    /// What `yan test` last found for each `ex` line and doc fence of the module, by test id
+    /// (`m.f#ex1`, `m.T.f#fence2`, `m#fence1`); `None` until the verdict cache is read (RFC 0163).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub examples: Option<BTreeMap<String, Check>>,
+}
+
+/// The verdict of one example for its current code, in `yan test`'s verdict names (RFC 0163).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Verdict {
+    Pass,
+    Fail,
+    /// The deterministic step budget ran out (R309).
+    Budget,
+    /// The cache holds no verdict for the example's current code.
+    Unchecked,
+}
+
+impl Verdict {
+    pub fn name(self) -> &'static str {
+        match self {
+            Verdict::Pass => "pass",
+            Verdict::Fail => "fail",
+            Verdict::Budget => "budget",
+            Verdict::Unchecked => "unchecked",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Check {
+    pub verdict: Verdict,
+    /// The panic kind of a failed example, as `yan test` reports it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub panic: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -112,6 +149,7 @@ pub fn index(db: &dyn Db, file: SourceFile, module: &str) -> Result<ModuleDocs, 
         file: path,
         doc: index.and_then(|i| i.module.as_ref()).map(Doc::from),
         items: m.items.iter().filter_map(|it| item(it, index)).collect(),
+        examples: None,
     })
 }
 
@@ -212,9 +250,15 @@ fn members(printed: &str) -> String {
     out.join("\n")
 }
 
+/// The first line of an agent view that marks its `ex` lines (RFC 0163).
+pub const MARKED: &str = "# An ex line passed yan test unless marked fail, budget or unchecked.";
+
 /// The agent view (R312): each `pub` item's signature, summary and `ex` lines as Yan Agent text.
+/// With the verdicts read, an `ex` line that did not pass ends in a comment naming its verdict,
+/// and the view opens with `MARKED` (RFC 0163).
 pub fn agent_view(modules: &[ModuleDocs]) -> String {
     let mut out = Vec::new();
+    let mut marked = false;
     for m in modules {
         let items: Vec<&ItemDocs> = m.items.iter().filter(|i| i.public).collect();
         if items.is_empty() {
@@ -236,8 +280,18 @@ pub fn agent_view(modules: &[ModuleDocs]) -> String {
                     lines.insert(0, format!("# {}", d.summary));
                 }
             }
-            for c in i.contracts.iter().filter(|c| c.starts_with("ex ")) {
+            for (k, c) in (1..).zip(i.contracts.iter().filter(|c| c.starts_with("ex "))) {
                 lines.extend(c.lines().map(|l| format!("    {l}")));
+                if let Some(checks) = &m.examples {
+                    marked = true;
+                    let id = format!("{}.{}#ex{k}", m.module, i.name);
+                    let v = checks.get(&id).map_or(Verdict::Unchecked, |c| c.verdict);
+                    if v != Verdict::Pass
+                        && let Some(last) = lines.last_mut()
+                    {
+                        last.push_str(&format!("  # {}", v.name()));
+                    }
+                }
             }
             if opens_block && i.signature.lines().count() == head + 1 {
                 lines.push("    ...".to_owned());
@@ -246,7 +300,12 @@ pub fn agent_view(modules: &[ModuleDocs]) -> String {
         }
         out.push(block.join("\n\n"));
     }
-    out.join("\n\n\n") + "\n"
+    let view = out.join("\n\n\n") + "\n";
+    if marked {
+        format!("{MARKED}\n\n{view}")
+    } else {
+        view
+    }
 }
 
 /// `pub` items without a doc, as `module.name` in source order (R317).
@@ -299,6 +358,48 @@ mod tests {
             "# module pts\n\n# Points.\n\npub def shift(p: int, d: int) -> int:\n    \"\"\"Moves a point.\"\"\"\n    ex shift(1, 2) == 3\n    ...\n\npub def bare() -> int:\n    ...\n"
         );
         assert_eq!(undocumented(&m), ["pts.bare"]);
+    }
+
+    #[test]
+    fn agent_view_marks_ex_lines_that_did_not_pass() {
+        let mut m = docs();
+        let check = |verdict, panic: Option<&str>| Check {
+            verdict,
+            panic: panic.map(str::to_owned),
+        };
+        let mut checks = BTreeMap::new();
+        checks.insert("pts.shift#ex1".to_owned(), check(Verdict::Pass, None));
+        m.examples = Some(checks.clone());
+        let view = agent_view(std::slice::from_ref(&m));
+        assert_eq!(
+            view,
+            format!("{MARKED}\n\n{}", agent_view(&[docs()])),
+            "a passing line carries no mark"
+        );
+        checks.insert(
+            "pts.shift#ex1".to_owned(),
+            check(Verdict::Fail, Some("`shift(1, 2) == 3` does not hold")),
+        );
+        m.examples = Some(checks.clone());
+        assert!(agent_view(std::slice::from_ref(&m)).contains("    ex shift(1, 2) == 3  # fail\n"));
+        checks.insert("pts.shift#ex1".to_owned(), check(Verdict::Budget, None));
+        m.examples = Some(checks);
+        assert!(
+            agent_view(std::slice::from_ref(&m)).contains("    ex shift(1, 2) == 3  # budget\n")
+        );
+        m.examples = Some(BTreeMap::new());
+        assert!(
+            agent_view(std::slice::from_ref(&m)).contains("    ex shift(1, 2) == 3  # unchecked\n")
+        );
+        let json = serde_json::to_value(&m).unwrap();
+        assert_eq!(json["examples"], serde_json::json!({}));
+        let json = serde_json::to_value(docs()).unwrap();
+        assert!(json.get("examples").is_none());
+        let fail = serde_json::to_value(check(Verdict::Fail, Some("boom"))).unwrap();
+        assert_eq!(
+            fail,
+            serde_json::json!({"verdict": "fail", "panic": "boom"})
+        );
     }
 
     #[test]

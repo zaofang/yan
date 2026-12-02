@@ -654,6 +654,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1330 | Yan Agent also takes Python's `\uHHHH` and `\UHHHHHHHH` (exactly four and eight hex digits, a Unicode scalar value) and a backslash before a line end, which stands for nothing; so every escape Yan Agent takes means what it means in Python 3.12 (RFC 0162 D4, D8, #2278) | 13.1 |
 | R1331 | `yan fmt` and `yan view` print a string's `\n`, `\r`, `\t`, `\\` and quote escaped, NUL as `\0`, or `\u{0}` before a digit, and every other control character and E105 character as `\u{H}`, so the printed literal reads back in both surfaces (RFC 0162 D9, #2278) | 13.1 |
 | R1332 | a function declares `ReplayDiverged` for R1201 when its failure type is `ReplayDiverged` or a union with `ReplayDiverged` as a member; a divergence there is injected into the union as `?` injects a member (8.1) (RFC 0113 D2, #2135) | 7.6 |
+| R1333 | `yan doc --json` reads the verdict cache and runs nothing: from doc index schema 5 each module has `examples`, a map from the test id of each `ex` line and doc fence to `{"verdict": V}`, V one of `pass`, `fail` (with `panic`), `budget` and `unchecked` (no verdict for the current code) (RFC 0163 D1 to D4, #2370) | 18.9 |
+| R1334 | the agent view and `llms.txt`, built with the verdicts read, open with `# An ex line passed yan test unless marked fail, budget or unchecked.` when they show an `ex` line, and end each `ex` line that did not pass with `  # V` (RFC 0163 D5, #2370) | 18.9 |
 
 <!-- /rows -->
 

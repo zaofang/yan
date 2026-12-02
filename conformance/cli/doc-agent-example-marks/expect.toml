@@ -1,0 +1,5 @@
+spec = "18.9"
+rows = ["R1334"]
+note = "the agent view opens with the marking line and ends an `ex` line that did not pass with its verdict; the line that passed carries no mark"
+commands = [["test", "--only", "m.double"], ["doc", "--agent"]]
+milestone = "M1"

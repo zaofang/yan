@@ -3237,3 +3237,13 @@ sections = "13.1"
 rows = "R1332"
 topic = "a function declares `ReplayDiverged` for R1201 when its failure type is `ReplayDiverged` or a union with `ReplayDiverged` as a member; a divergence there is injected into the union as `?` injects a member (8.1) (RFC 0113 D2, #2135)"
 sections = "7.6"
+
+[[entry]]
+rows = "R1333"
+topic = "`yan doc --json` reads the verdict cache and runs nothing: from doc index schema 5 each module has `examples`, a map from the test id of each `ex` line and doc fence to `{\"verdict\": V}`, V one of `pass`, `fail` (with `panic`), `budget` and `unchecked` (no verdict for the current code) (RFC 0163 D1 to D4, #2370)"
+sections = "18.9"
+
+[[entry]]
+rows = "R1334"
+topic = "the agent view and `llms.txt`, built with the verdicts read, open with `# An ex line passed yan test unless marked fail, budget or unchecked.` when they show an `ex` line, and end each `ex` line that did not pass with `  # V` (RFC 0163 D5, #2370)"
+sections = "18.9"

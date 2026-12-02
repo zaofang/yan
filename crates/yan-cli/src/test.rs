@@ -903,10 +903,14 @@ pub fn run_fuzz(root: &Path, opts: &crate::fuzz::Opts) -> Result<Report, String>
     )
 }
 
-/// The tests of the package at `root` whose current code has a passing verdict in the cache,
-/// with the output that run printed; nothing is run (R314, R315).
-pub fn checked(root: &Path) -> Result<BTreeMap<String, String>, String> {
+/// The tests of the package at `root` whose current code has a verdict in the cache, with that
+/// verdict and the output that run printed; nothing is run, and without a cache there are none
+/// (R314, R315, RFC 0163).
+pub fn cached(root: &Path) -> Result<BTreeMap<String, (Verdict, String)>, String> {
     let file = cache_file(root);
+    if !file.is_file() {
+        return Ok(BTreeMap::new());
+    }
     let r = run_all(
         root,
         None,
@@ -924,8 +928,7 @@ pub fn checked(root: &Path) -> Result<BTreeMap<String, String>, String> {
     )?;
     Ok(r.tests
         .into_iter()
-        .filter(|t| t.verdict == Verdict::Pass)
-        .map(|t| (t.id, t.output))
+        .map(|t| (t.id, (t.verdict, t.output)))
         .collect())
 }
 
