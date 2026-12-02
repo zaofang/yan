@@ -1,0 +1,5 @@
+spec = "7.6"
+rows = ["R305"]
+note = "env.var recorded and replayed under with env = replay(t) gives the same value on the cranelift backend (#2033, #1988)"
+commands = [["run", "--backend", "cranelift", "m.yn"]]
+milestone = "M1"

@@ -1,0 +1,5 @@
+spec = "7.6"
+rows = ["R305"]
+note = "the trace header names the package edition and the identity hash of the root item main, besides the toolchain, bindings and seeds, on the interp backend (#1980)"
+commands = [["run", "--backend", "interp", "src/main.yag"]]
+milestone = "M1"

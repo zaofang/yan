@@ -1,0 +1,7 @@
+def main() uses io, rand:
+    with rand = seeded(7):
+        r = record()
+        a = rand.next_u64()
+        t = trace(r)
+        h = t.header
+        print(f"{a > 0} {h.edition} {h.roots.len()} {h.roots[0].byte_len()} {h.bindings} {h.seeds}")
