@@ -14,8 +14,12 @@ pub(super) fn of(code: &Code, op: &Op, reads: &mut Vec<Opnd>, writes: &mut Vec<R
             reads.push(src);
             writes.push(dst);
         }
-        Op::Restore { dst, src } | Op::RandBranch { dst, src, .. } => {
+        Op::Restore { dst, src } | Op::RandTake { dst, src } => {
             reads.push(reg(src));
+            writes.push(dst);
+        }
+        Op::RandBranch { dst, src, c, .. } => {
+            reads.extend([reg(src), reg(c)]);
             writes.push(dst);
         }
         Op::Read { dst, place } => {

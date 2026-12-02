@@ -419,8 +419,12 @@ pub enum RtFn {
     GraphemeCount,
     /// `(seed, algorithm tag) -> handler`: a `seeded` generator, as an index in `yan_rt::rand`.
     RandSeeded,
-    /// `(handler, k) -> handler`: the handler of branch `k` of a `par`.
+    /// `(handler, k) -> handler`: `rand.split(k)`, a split of its own (R685).
     RandSplit,
+    /// `(handler) -> c`: the split counter a `par` takes before its branches start (R685).
+    RandTake,
+    /// `(handler, c, k) -> handler`: the handler of branch `k` of the `par` that took `c`.
+    RandBranch,
     /// `(handler) -> u64`.
     RandNext,
     /// `(handler) -> f64` in `[0, 1)`.
@@ -921,6 +925,8 @@ impl RtFn {
                 | ReplayDiv
                 | RandSeeded
                 | RandSplit
+                | RandTake
+                | RandBranch
                 | RandNext
                 | RandF64
                 | RandBelow

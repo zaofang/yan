@@ -224,7 +224,8 @@ struct Rec {
     entries: Vec<Entry>,
     next: HashMap<String, i128>,
     bindings: Vec<String>,
-    seeds: Vec<i64>,
+    /// The seeds of the seeded handlers an operation ran under, all 64 bits (#2504).
+    seeds: Vec<u64>,
 }
 
 /// One `replay(trace)` handler: each task's entries and how many of them it has consumed.
@@ -343,7 +344,7 @@ pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &s
     let Some(args) = digest else { return };
     let seed = match capability {
         "rand" => crate::rand::seed_of(h),
-        "cluster" if h < REPLAY_BASE => crate::cluster::sim_seed(h),
+        "cluster" if h < REPLAY_BASE => crate::cluster::sim_seed(h).map(|s| s as u64),
         _ => None,
     };
     let result = outcome(
@@ -371,7 +372,7 @@ struct Op<'a> {
     args: i128,
     /// `capability=handler`, as the header names it.
     binding: String,
-    seed: Option<i64>,
+    seed: Option<u64>,
     result: Vec<u8>,
 }
 
@@ -487,7 +488,7 @@ pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
         3 => strs(&rec.bindings),
         4 => leak(List {
             words: 1,
-            data: rec.seeds.iter().map(|s| *s as u64).collect(),
+            data: rec.seeds.clone(),
             limit: -1,
         }) as i64,
         _ => {
@@ -1179,12 +1180,12 @@ mod tests {
     #[test]
     fn a_replay_handler_splits_into_itself() {
         let h = REPLAY_BASE + 2;
-        assert_eq!(crate::rand::branch(h, 1), Some(h));
+        assert_eq!(crate::rand::branch(h, 0, 1), Some(h));
         assert_eq!(binding(h, "rand"), "live");
         assert_eq!(binding(0, "rand"), "live");
         let s = crate::rand::seeded(u64::MAX, false);
         assert_eq!(binding(s, "rand"), "Seeded");
-        let b = crate::rand::branch(s, 0).expect("ChaCha8 splits");
+        let b = crate::rand::branch(s, 0, 0).expect("ChaCha8 splits");
         assert_ne!(b, s);
         assert_eq!(binding(b, "rand"), "Seeded");
     }

@@ -736,6 +736,8 @@ const RT: &[RtFn] = &[
     RtFn::GraphemeCount,
     RtFn::RandSeeded,
     RtFn::RandSplit,
+    RtFn::RandTake,
+    RtFn::RandBranch,
     RtFn::RandNext,
     RtFn::RandF64,
     RtFn::RandBelow,
@@ -1346,6 +1348,18 @@ fn rt_fn(
             "yan_rt_rand_split",
             abi::yan_rt_rand_split as *const u8,
             &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::RandTake => (
+            "yan_rt_rand_take",
+            abi::yan_rt_rand_take as *const u8,
+            &[I64],
+            Some(I64),
+        ),
+        RtFn::RandBranch => (
+            "yan_rt_rand_branch",
+            abi::yan_rt_rand_branch as *const u8,
+            &[I64, I64, I64],
             Some(I64),
         ),
         RtFn::RandNext => (

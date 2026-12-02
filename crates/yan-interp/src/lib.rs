@@ -494,7 +494,7 @@ pub(crate) struct Interp<'o> {
     /// Nanoseconds slept under each `fixed_time` or `virtual` handler, by handler.
     clocks: Vec<i128>,
     /// The generator of each `seeded` handler, by handler.
-    rngs: Vec<rand::Gen>,
+    rngs: Vec<rand::Rng>,
     /// The program's arguments under the host `env` handler.
     args: Vec<String>,
     /// What a child process may touch, computed once from the entry handlers (RFC 0065 D5).

@@ -1060,15 +1060,26 @@ impl Machine<'_> {
                 a[0].int() as i64,
                 a[1].int() as i64,
             ))),
-            RtFn::RandSplit => match yan_rt::rand::branch(a[0].int() as i64, a[1].int() as u64) {
-                Some(b) => Val::I(i128::from(b)),
-                None => {
-                    return Err(Stop::Fail(
-                        "yan: `seeded(seed, Pcg64Dxsm())` in a `par` cannot split (E402)".into(),
-                        101,
-                    ));
+            RtFn::RandTake => Val::I(i128::from(
+                yan_rt::rand::take_split(a[0].int() as i64) as i64
+            )),
+            RtFn::RandSplit | RtFn::RandBranch => {
+                let h = a[0].int() as i64;
+                let b = match f {
+                    RtFn::RandSplit => yan_rt::rand::split_op(h, a[1].int() as u64),
+                    _ => yan_rt::rand::branch(h, a[1].int() as u64, a[2].int() as u64),
+                };
+                match b {
+                    Some(b) => Val::I(i128::from(b)),
+                    None => {
+                        return Err(Stop::Fail(
+                            "yan: `seeded(seed, Pcg64Dxsm())` in a `par` cannot split (E402)"
+                                .into(),
+                            101,
+                        ));
+                    }
                 }
-            },
+            }
             RtFn::Select => {
                 let slots = yan_rt::select::selections(
                     a[0].int() as i64,

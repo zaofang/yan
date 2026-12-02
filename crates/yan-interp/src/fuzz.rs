@@ -66,7 +66,7 @@ impl Fuzz {
     pub fn new(seed: u64, seeds: Vec<Vec<u64>>) -> Fuzz {
         Fuzz {
             seed,
-            rng: ChaCha8::new(split(seed, HAVOC)),
+            rng: ChaCha8::new(split(seed, 0, HAVOC)),
             solve: VecDeque::new(),
             seeds,
             next_seed: 0,
@@ -145,7 +145,7 @@ impl Fuzz {
             self.randoms += 1;
             return (
                 Vec::new(),
-                (n > 0).then(|| ChaCha8::new(split(self.seed, n))),
+                (n > 0).then(|| ChaCha8::new(split(self.seed, 0, n))),
             );
         }
         let c = match self.solve.pop_front() {

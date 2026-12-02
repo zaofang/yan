@@ -1449,11 +1449,10 @@ pub extern "C" fn yan_rt_rand_seeded(seed: i64, algorithm: i64) -> i64 {
     crate::rand::seeded(seed as u64, algorithm == 1)
 }
 
-/// The handler for branch `k` of a `par` under `h`. A handler that cannot split ends the
-/// program (E402 at run time, as the interpreter does).
-#[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_split(h: i64, k: i64) -> i64 {
-    match crate::rand::branch(h, k as u64) {
+/// A split handler, or the end of the program for a handler that cannot split (E402 at run time,
+/// as the interpreter does).
+fn split_or_exit(b: Option<i64>) -> i64 {
+    match b {
         Some(b) => b,
         None => {
             let report = "yan: `seeded(seed, Pcg64Dxsm())` in a `par` cannot split (E402)";
@@ -1462,6 +1461,24 @@ pub extern "C" fn yan_rt_rand_split(h: i64, k: i64) -> i64 {
             std::process::exit(101)
         }
     }
+}
+
+/// `rand.split(k)` under `h`: a split of its own, which takes the next split counter (R685).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_rand_split(h: i64, k: i64) -> i64 {
+    split_or_exit(crate::rand::split_op(h, k as u64))
+}
+
+/// The split counter a `par` under `h` takes before its branches start; it advances (R685).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_rand_take(h: i64) -> i64 {
+    crate::rand::take_split(h) as i64
+}
+
+/// The handler for branch `k` of the `par` under `h` that took split counter `c` (R685).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_rand_branch(h: i64, c: i64, k: i64) -> i64 {
+    split_or_exit(crate::rand::branch(h, c as u64, k as u64))
 }
 
 #[unsafe(no_mangle)]
