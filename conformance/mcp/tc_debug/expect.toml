@@ -1,0 +1,5 @@
+spec = "21.4"
+rows = ["R306", "R378"]
+server = "toolchain"
+note = "the `debug` tool answers one stateless query over a test run, cut to `max_tokens`"
+milestone = "M1"

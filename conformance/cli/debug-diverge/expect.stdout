@@ -1,0 +1,4 @@
+the runs diverge at named write 18 (of 19 and 19):
+  program: @38 m.yag:11:5: total = 17
+  m2.yag: @39 m2.yag:11:5: total = 19
+  ends: program returned; m2.yag panic(diverged): operation 1 of task ``: expected io.print(2338019328415497683), got io.print(2338024825973638738)

@@ -1,0 +1,5 @@
+spec = "21.4"
+rows = ["R306", "R378"]
+server = "toolchain"
+note = "the `debug` tool binds no live capability and is stateless: no trace and no test, or a `set`, is a tool error"
+milestone = "M1"

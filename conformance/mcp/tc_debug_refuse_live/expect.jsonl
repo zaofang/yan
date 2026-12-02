@@ -1,0 +1,3 @@
+{"id":1,"jsonrpc":"2.0","result":{"capabilities":{"tools":{}},"protocolVersion":"2026-07-28","serverInfo":{"name":"yan","version":"0.0.0"}}}
+{"id":2,"jsonrpc":"2.0","result":{"content":[{"text":"the debug tool replays a `trace` or runs a `test`; it never binds a live capability (R306)","type":"text"}],"isError":true}}
+{"id":3,"jsonrpc":"2.0","result":{"content":[{"text":"MCP queries are stateless: setting a variable is allowed only in a live session (R306)","type":"text"}],"isError":true}}

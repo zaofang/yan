@@ -27346,6 +27346,54 @@
    }
   },
   {
+   "path": "mcp/tc_debug",
+   "kind": "mcp",
+   "milestone": "M1",
+   "spec": [
+    "21.4"
+   ],
+   "rows": [
+    "R306",
+    "R378"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "21.4",
+    "rows": [
+     "R306",
+     "R378"
+    ],
+    "server": "toolchain",
+    "note": "the `debug` tool answers one stateless query over a test run, cut to `max_tokens`",
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "mcp/tc_debug_refuse_live",
+   "kind": "mcp",
+   "milestone": "M1",
+   "spec": [
+    "21.4"
+   ],
+   "rows": [
+    "R306",
+    "R378"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "21.4",
+    "rows": [
+     "R306",
+     "R378"
+    ],
+    "server": "toolchain",
+    "note": "the `debug` tool binds no live capability and is stateless: no trace and no test, or a `set`, is a tool error",
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "mcp/tc_pack_context",
    "kind": "mcp",
    "milestone": "M1",
@@ -27583,6 +27631,255 @@
     ],
     "exit": 1,
     "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/debug-at",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R306",
+    "R378"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R306",
+     "R378"
+    ],
+    "note": "`at(loc, expr)` evaluates a pure expression at every hit of a line in the recorded run",
+    "command": [
+     "debug",
+     "m.yag",
+     "at(3, y + 1)"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/debug-diverge",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R306",
+    "R378"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R306",
+     "R378"
+    ],
+    "note": "`diverge(rev)` replays the run's capability trace on another version and names the first write that differs",
+    "command": [
+     "debug",
+     "m.yag",
+     "diverge(m2.yag)",
+     "--",
+     "a",
+     "b"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/debug-expr-call-refused",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R306",
+    "R378"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R306",
+     "R378"
+    ],
+    "note": "a debugger expression is pure: a call other than `len` is refused as not supported yet, never run",
+    "command": [
+     "debug",
+     "m.yag",
+     "at(3, scale(y, 1))"
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/debug-json",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R306",
+    "R378"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R306",
+     "R378"
+    ],
+    "note": "`--format json --max-tokens` returns the same answer as JSON, cut to the budget with a `more` count",
+    "command": [
+     "debug",
+     "m.yag",
+     "--format",
+     "json",
+     "--max-tokens",
+     "40",
+     "why(11, total)"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/debug-last-write",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R306",
+    "R378"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R306",
+     "R378"
+    ],
+    "note": "`last_write(loc, place)` names the last write that changed a place before a hit",
+    "command": [
+     "debug",
+     "m.yag",
+     "last_write(10#1, total)"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/debug-replay-trace",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R306",
+    "R378",
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R306",
+     "R378",
+     "R305"
+    ],
+    "note": "a debug run replays a recorded capability trace (7.6), so `env.args()` answers from the trace, not the live arguments",
+    "commands": [
+     [
+      "run",
+      "--record",
+      "t.trace",
+      "m.yag",
+      "--",
+      "a",
+      "b"
+     ],
+     [
+      "debug",
+      "m.yag",
+      "--trace",
+      "t.trace",
+      "at(11, n)"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/debug-test-panic",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R306",
+    "R378"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R306",
+     "R378"
+    ],
+    "note": "a test function's run that panics is recorded up to the panic, and `why` explains the divisor",
+    "command": [
+     "debug",
+     "p.yag",
+     "--test",
+     "test_empty",
+     "why(5, len(xs))"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/debug-why",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R306",
+    "R378"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R306",
+     "R378"
+    ],
+    "note": "`why(loc, expr)` lists the dynamic dependencies of a value, back to the capability read it came from",
+    "command": [
+     "debug",
+     "m.yag",
+     "why(11, total)"
+    ],
+    "milestone": "M1"
    }
   },
   {

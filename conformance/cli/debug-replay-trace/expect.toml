@@ -1,0 +1,5 @@
+spec = "18.4"
+rows = ["R306", "R378", "R305"]
+note = "a debug run replays a recorded capability trace (7.6), so `env.args()` answers from the trace, not the live arguments"
+commands = [["run", "--record", "t.trace", "m.yag", "--", "a", "b"], ["debug", "m.yag", "--trace", "t.trace", "at(11, n)"]]
+milestone = "M1"

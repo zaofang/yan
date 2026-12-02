@@ -1,0 +1,5 @@
+spec = "18.4"
+rows = ["R306", "R378"]
+note = "`at(loc, expr)` evaluates a pure expression at every hit of a line in the recorded run"
+command = ["debug", "m.yag", "at(3, y + 1)"]
+milestone = "M1"

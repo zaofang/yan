@@ -1,0 +1,5 @@
+spec = "18.4"
+rows = ["R306", "R378"]
+note = "`why(loc, expr)` lists the dynamic dependencies of a value, back to the capability read it came from"
+command = ["debug", "m.yag", "why(11, total)"]
+milestone = "M1"

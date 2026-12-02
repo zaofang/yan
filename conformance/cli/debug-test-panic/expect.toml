@@ -1,0 +1,5 @@
+spec = "18.4"
+rows = ["R306", "R378"]
+note = "a test function's run that panics is recorded up to the panic, and `why` explains the divisor"
+command = ["debug", "p.yag", "--test", "test_empty", "why(5, len(xs))"]
+milestone = "M1"
