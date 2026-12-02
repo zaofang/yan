@@ -326,8 +326,8 @@ pub enum RtFn {
     MetricsFloat,
     /// `() -> recorder`: starts the recorder of `record()` (R305).
     RecStart,
-    /// `(part) -> block`: a part of the `Trace` of `trace()`: 0 toolchain, 1 bindings, 2 seeds,
-    /// 3 entries.
+    /// `(part) -> block`: a part of the `Trace` of `trace()`: 0 toolchain, 1 root item hashes,
+    /// 2 edition, 3 bindings, 4 seeds, 5 entries.
     RecPart,
     /// `(entries) -> handler`: the handler of `replay(trace)`.
     ReplayNew,
@@ -353,6 +353,9 @@ pub enum RtFn {
     HookRefuse,
     /// `(bytes)`: the replayed `bytes` result into a `bytearray` block of the same length.
     HookFill,
+    /// `(Str)`: before `expose` of a `Secret[str]`, panics `diverged` when the secret was replayed
+    /// from a trace, which holds only its hash (7.6, 17.4).
+    SecretExpose,
     /// `(bytes)`: fills a `bytearray` block from the OS generator.
     CryptoFill,
     /// `(n) -> bytes`: a new `bytes` block of `n` OS-random bytes.

@@ -72,6 +72,14 @@ impl<'a, 'm> Fn<'a, 'm> {
                     return unsupported("`expose` of this value");
                 };
                 let inner = fs[0].1.clone();
+                // Only `env.secret` replays a secret, always a `Secret[str]`.
+                if inner == Shape::Str {
+                    self.emit(Inst::Rt {
+                        dst: None,
+                        f: RtFn::SecretExpose,
+                        args: vec![v[0].clone()],
+                    });
+                }
                 let out = self.clone_value(v, &inner)?;
                 if let Some(d) = &dst {
                     self.copy_to(&d.locals.clone(), out);

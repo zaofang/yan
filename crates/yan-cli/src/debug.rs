@@ -29,6 +29,7 @@ pub(crate) fn record(t: &Target) -> Result<Db, String> {
         .open(t.file)
         .map(|f| yan_db::module_files(&db, f))
         .unwrap_or_default();
+    let edition = crate::tracebuild::edition(&mut db, t.file);
     let module = crate::checked_or(&mut db, t.file).map_err(|e| match e {
         Ok(diags) => diags
             .iter()
@@ -37,6 +38,7 @@ pub(crate) fn record(t: &Target) -> Result<Db, String> {
             .join("\n"),
         Err(msg) => msg,
     })?;
+    crate::tracebuild::set(edition, module, &[t.test.as_deref().unwrap_or("main")]);
     let name = t.file.display().to_string();
     if let Ok(m) = yan_opt::optimize(&name, module)
         && let Ok(p) = yan_mir::lower(&m)
