@@ -1,0 +1,10 @@
+def test_header() uses rand:
+    with rand = seeded(7):
+        r = record()
+        a = rand.next_u64()
+        t = trace(r)
+        h = t.header
+        assert a > 0
+        assert h.edition == "2027"
+        assert h.roots.len() == 1
+        assert h.roots[0].byte_len() == 64
