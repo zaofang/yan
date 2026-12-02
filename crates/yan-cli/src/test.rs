@@ -1,12 +1,13 @@
 //! `yan test` (18.4, R300, R309, R315): run the `test_` functions, `ex` lines and doc fences of a
-//! package, and with `--gate` hold the approved tests and snapshot files in `tests.lock` to their
-//! hashes. Verdicts are cached as 18.4 allows; a test's snapshots (R302) are cached with its
-//! verdict and compared with the stored files on every run.
+//! package, and with `--bench` its `bench_` functions (R307), and with `--gate` hold the approved
+//! tests and snapshot files in `tests.lock` to their hashes. Verdicts are cached as 18.4 allows;
+//! a test's snapshots (R302) are cached with its verdict and compared with the stored files on
+//! every run.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use yan_core::ast::{self as y, ItemKind};
 use yan_core::hash::Hashed;
@@ -46,6 +47,9 @@ pub struct Record {
     pub sim: Option<(i128, String)>,
     /// The shrunk arguments of a failing property test (R301), `name = value` each.
     pub counterexample: Option<String>,
+    /// The abstract steps the test took on the interpreter (R307, R309), all its cases and
+    /// seeds together; `None` when it did not run or its cached verdict holds no count.
+    pub instructions: Option<u64>,
     /// The test's snapshot files against what it took (R302).
     pub snapshots: Vec<snapshot::Outcome>,
 }
@@ -64,6 +68,8 @@ pub enum Verdict {
     Fail(String),
     /// The deterministic step budget ran out (R309).
     Budget,
+    /// The test reaches a typed hole (R309, 21.2), so it was not run; why, with the hole.
+    Incomplete(String),
 }
 
 impl Verdict {
@@ -72,6 +78,7 @@ impl Verdict {
             Verdict::Pass => "pass",
             Verdict::Fail(_) => "fail",
             Verdict::Budget => "budget",
+            Verdict::Incomplete(_) => "incomplete",
         }
     }
 
@@ -99,6 +106,8 @@ pub struct Report {
     pub fuzz: Vec<crate::fuzz::Fuzzed>,
     /// Under `--coverage`, the package totals; the reports are written (R303).
     pub coverage: Option<crate::coverage::Summary>,
+    /// Under `--bench`, each bench that ran to the end, with its count and wall time (R307).
+    pub bench: Vec<crate::bench::Benched>,
     /// Under `--update`, the snapshot files written, as one patch (R302).
     pub updated: Vec<String>,
 }
@@ -132,11 +141,13 @@ impl Report {
                     _ => None,
                 },
                 "cached": t.cached,
+                "instructions": t.instructions,
                 "counterexample": t.counterexample,
                 "repro": repro(&t.id, t.sim.as_ref()),
                 "snapshots": t.snapshots.iter().map(snapshot::Outcome::json).collect::<Vec<_>>(),
             })
         }));
+        out.extend(self.bench.iter().map(crate::bench::Benched::json));
         out.extend(self.fuzz.iter().map(crate::fuzz::Fuzzed::json));
         out.extend(self.coverage.iter().map(crate::coverage::Summary::json));
         serde_json::Value::Array(out)
@@ -153,6 +164,14 @@ impl Report {
                     None => format!("failed: {k}"),
                 },
                 Verdict::Budget => "ran out of its step budget".to_owned(),
+                Verdict::Incomplete(why) => {
+                    out.push(format!(
+                        "INCOMPLETE {} ({status}) {why} | repro: {}",
+                        t.id,
+                        repro(&t.id, t.sim.as_ref())
+                    ));
+                    continue;
+                }
             };
             let why = match &t.counterexample {
                 Some(c) => format!("{why} | counterexample: {c}"),
@@ -169,6 +188,7 @@ impl Report {
                 repro(&t.id, t.sim.as_ref())
             ));
         }
+        out.extend(self.bench.iter().map(crate::bench::Benched::line));
         out.extend(self.fuzz.iter().map(crate::fuzz::Fuzzed::line));
         out.extend(self.coverage.iter().map(crate::coverage::Summary::line));
         let updated = self.tests.iter().flat_map(|t| &t.snapshots);
@@ -199,13 +219,25 @@ impl Report {
 fn repro(id: &str, sim: Option<&(i128, String)>) -> String {
     match sim {
         Some((seed, _)) => format!("yan test --sim --seed {seed} --only {id}"),
+        None if is_bench(id) => format!("yan test --bench --only {id}"),
         None => format!("yan test --only {id}"),
     }
 }
 
+/// Whether test `id` names a `bench_` function (R309).
+fn is_bench(id: &str) -> bool {
+    id.rsplit('.')
+        .next()
+        .is_some_and(|f| f.starts_with("bench_"))
+}
+
+/// The wall-clock timeout of an I/O test, which gets no step budget (R309): Bazel's default for
+/// a test of no declared size (`moderate`).
+const IO_TIMEOUT: Duration = Duration::from_secs(300);
+
 /// The modules of the package at `root`: every `.yag` and `.yn` file under `src/`, or under
-/// `root` when it has no `src/`, keyed by module path, then the black-box roots `tests/` and
-/// `examples/` keyed with the root's name leading (RFC 0084 D8).
+/// `root` when it has no `src/`, keyed by module path, then the black-box roots `tests/`,
+/// `examples/` and `benches/` keyed with the root's name leading (RFC 0084 D8).
 pub fn modules(root: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
     let has_src = root.join("src").is_dir();
     let base = if has_src {
@@ -216,7 +248,7 @@ pub fn modules(root: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
     let mut out = BTreeMap::new();
     collect(root, &base, "", &mut out)?;
     if has_src {
-        for black_box in ["tests", "examples"] {
+        for black_box in ["tests", "examples", "benches"] {
             collect(root, &root.join(black_box), black_box, &mut out)?;
         }
     }
@@ -399,13 +431,25 @@ fn toolchain_hash() -> &'static str {
     })
 }
 
-/// Indices of the items `start` reaches through references, itself included, in order.
-fn reach(hashes: &[Hashed], start: usize) -> Vec<usize> {
+/// Indices of the items of `m` that `start` reaches through references, itself included, in
+/// order. A method call names no `impl`, so an `impl` is reached with the type or trait it
+/// implements: a test of `P` reaches every `impl ... for P` (18.4).
+fn reach(m: &y::Module, hashes: &[Hashed], start: usize) -> Vec<usize> {
     let mut seen = vec![false; hashes.len()];
     let mut todo = vec![start];
-    while let Some(i) = todo.pop() {
-        if !std::mem::replace(&mut seen[i], true) {
-            todo.extend(&hashes[i].refs);
+    loop {
+        while let Some(i) = todo.pop() {
+            if !std::mem::replace(&mut seen[i], true) {
+                todo.extend(&hashes[i].refs);
+            }
+        }
+        todo.extend((0..hashes.len()).filter(|&j| {
+            !seen[j]
+                && matches!(m.items[j].kind, ItemKind::Impl(_))
+                && hashes[j].refs.iter().any(|&r| seen[r])
+        }));
+        if todo.is_empty() {
+            break;
         }
     }
     (0..hashes.len()).filter(|&i| seen[i]).collect()
@@ -509,8 +553,8 @@ fn cache_key(
     Some(h.finalize().to_hex().to_string())
 }
 
-/// The verdict cache: key to `{verdict, panic?, output, snaps?}`, `snaps` the snapshots the
-/// run took as `[text, raw]` pairs (R302).
+/// The verdict cache: key to `{verdict, panic?, output, instructions?, snaps?}`, `snaps` the
+/// snapshots the run took as `[text, raw]` pairs (R302).
 struct Cache {
     file: PathBuf,
     entries: serde_json::Map<String, serde_json::Value>,
@@ -530,9 +574,10 @@ impl Cache {
         }
     }
 
-    fn get(&self, key: &str) -> Option<(Verdict, String, Vec<yan_interp::Snap>)> {
+    fn get(&self, key: &str) -> Option<(Verdict, String, Option<u64>, Vec<yan_interp::Snap>)> {
         let e = self.entries.get(key)?;
         let output = e.get("output")?.as_str()?.to_owned();
+        let steps = e.get("instructions").and_then(serde_json::Value::as_u64);
         let snaps = match e.get("snaps") {
             None => Vec::new(),
             Some(v) => v
@@ -546,12 +591,20 @@ impl Cache {
                 })
                 .collect::<Option<_>>()?,
         };
-        Some((Verdict::from_json(e)?, output, snaps))
+        Some((Verdict::from_json(e)?, output, steps, snaps))
     }
 
-    fn put(&mut self, key: String, v: &Verdict, output: &str, snaps: &[yan_interp::Snap]) {
+    fn put(
+        &mut self,
+        key: String,
+        v: &Verdict,
+        output: &str,
+        steps: u64,
+        snaps: &[yan_interp::Snap],
+    ) {
         let mut e = v.json();
         e["output"] = output.into();
+        e["instructions"] = steps.into();
         if !snaps.is_empty() {
             e["snaps"] = snaps
                 .iter()
@@ -705,6 +758,7 @@ pub fn run_sim(
         None,
         false,
         Snapshots::Propose,
+        None,
     )
 }
 
@@ -729,6 +783,39 @@ pub fn run_update(
         None,
         false,
         Snapshots::Update,
+        None,
+    )
+}
+
+/// `yan test --bench` (R307, R309): `run_sim`, and the `bench_` functions `filter` selects, each
+/// counted, timed and held to its baseline in `.yan/bench/`. With `opts.update` the baselines are
+/// rewritten and the snapshots applied as `yan test --update` does (R302).
+pub fn run_bench(
+    root: &Path,
+    filter: Option<&str>,
+    gate: bool,
+    cache: Option<&Path>,
+    sim: Option<Sim>,
+    cases: Option<u32>,
+    opts: crate::bench::Opts,
+) -> Result<Report, String> {
+    run_all(
+        root,
+        filter,
+        gate,
+        cache,
+        None,
+        sim,
+        cases,
+        false,
+        None,
+        false,
+        if opts.update {
+            Snapshots::Update
+        } else {
+            Snapshots::Propose
+        },
+        Some(opts),
     )
 }
 
@@ -753,6 +840,7 @@ pub fn run_coverage(
         None,
         true,
         Snapshots::Propose,
+        None,
     )
 }
 
@@ -770,6 +858,7 @@ pub fn run_fuzz(root: &Path, opts: &crate::fuzz::Opts) -> Result<Report, String>
         Some(opts),
         false,
         Snapshots::Propose,
+        None,
     )
 }
 
@@ -789,6 +878,7 @@ pub fn checked(root: &Path) -> Result<BTreeMap<String, String>, String> {
         None,
         false,
         Snapshots::Compare,
+        None,
     )?;
     Ok(r.tests
         .into_iter()
@@ -800,7 +890,8 @@ pub fn checked(root: &Path) -> Result<BTreeMap<String, String>, String> {
 /// `run_sim`, or with `replay` only the tests the cache holds a verdict for, without running
 /// any, or with `fuzz` the property tests `filter` selects, fuzzed (R303). With `coverage`
 /// every test runs under the exact coverage sink and the reports are written (R303). `snapshots`
-/// says what becomes of snapshots that differ from their files (R302).
+/// says what becomes of snapshots that differ from their files (R302). With `bench` the `bench_`
+/// functions run too (R307).
 #[allow(clippy::too_many_arguments)]
 fn run_all(
     root: &Path,
@@ -814,8 +905,10 @@ fn run_all(
     fuzz: Option<&crate::fuzz::Opts>,
     coverage: bool,
     snapshots: Snapshots,
+    bench: Option<crate::bench::Opts>,
 ) -> Result<Report, String> {
     let mut targets = Vec::new();
+    let mut benched = Vec::new();
     let mut not_prop = Vec::new();
     let locked = lock(root)?;
     let mut cache = cache.map(Cache::open);
@@ -897,6 +990,7 @@ fn run_all(
                 reach: Vec::new(),
                 sim: None,
                 counterexample: None,
+                instructions: None,
                 snapshots: Vec::new(),
             });
         }
@@ -913,9 +1007,15 @@ fn run_all(
                 diags.push(d);
             }
         }
+        // Items holding a typed hole (H701): a test that reaches one is incomplete (R309).
+        let mut holes = Vec::new();
         let m = match yan_db::load(&db, f) {
             Ok(Loaded::Ready(m, _, _)) => {
                 let d = examples::remap(yan_ide::diagnostics(&db, f)?, &exs);
+                for h in d.iter().filter(|d| d.code == "H701") {
+                    let at = format!("{shown}:{}", h.span.line);
+                    holes.push((h.item.clone(), h.span.line, at));
+                }
                 let errors = d.iter().any(|d| d.severity == Severity::Error);
                 for d in d.into_iter().filter(|d| d.severity == Severity::Error) {
                     let d = named(d);
@@ -940,6 +1040,7 @@ fn run_all(
             Err(msg) => return Err(msg.clone()),
         };
         let hashes = yan_core::hash::hash_module(&m);
+        let holes = hole_items(&m, &holes);
         // A guide page's fences are not package code.
         let covered = collector.is_some() && !page;
         if covered {
@@ -961,6 +1062,9 @@ fn run_all(
             let id = match ex {
                 Some(x) => x.id(&name),
                 None if fname.starts_with("test_") => format!("{name}.{fname}"),
+                None if bench.is_some() && fuzz.is_none() && fname.starts_with("bench_") => {
+                    format!("{name}.{fname}")
+                }
                 None => continue,
             };
             found.insert(id.clone(), (test_hash(&m, it), shown.clone(), it.span));
@@ -968,8 +1072,48 @@ fn run_all(
                 continue;
             }
             let hash = found[&id].0.clone();
-            let reached = reach(&hashes, i);
-            let simulated = matches!(binds(&m, &reached), Binds::Sim(_));
+            let reached = reach(&m, &hashes, i);
+            let hole = reached.iter().find_map(|&j| holes.get(&j));
+            if let (Some((item, at)), None) = (hole, &shared) {
+                tests.push(Record {
+                    id,
+                    hash,
+                    approved: false,
+                    verdict: Verdict::Incomplete(format!(
+                        "reaches the typed hole in `{item}` at {at}"
+                    )),
+                    output: String::new(),
+                    cached: false,
+                    reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                    sim: None,
+                    counterexample: None,
+                    instructions: None,
+                    snapshots: Vec::new(),
+                });
+                continue;
+            }
+            if let (Some(opts), true) = (bench, ex.is_none() && fname.starts_with("bench_")) {
+                let target = crate::bench::Target {
+                    m: &m,
+                    fname: &fname,
+                    id,
+                    hash,
+                    shown: &shown,
+                    text: &text,
+                    params: fd
+                        .params
+                        .iter()
+                        .any(|p| matches!(p, y::Param::Value { .. })),
+                    reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                };
+                let (record, b) = crate::bench::run(root, target, opts)?;
+                tests.push(record);
+                benched.extend(b);
+                continue;
+            }
+            let bound = binds(&m, &reached);
+            let io = matches!(bound, Binds::Real);
+            let simulated = matches!(bound, Binds::Sim(_));
             let prop = fd
                 .params
                 .iter()
@@ -1000,6 +1144,7 @@ fn run_all(
             };
             let (mut verdict, mut output, mut cached, mut failed_run) =
                 (Verdict::Pass, String::new(), true, None);
+            let mut instructions = Some(0u64);
             // The snapshots of the first seed's run, and what they are against their files.
             let (mut first, mut outcomes): (Option<(Option<i128>, Vec<yan_interp::Snap>)>, _) =
                 (None, Vec::new());
@@ -1012,9 +1157,12 @@ fn run_all(
                     .and_then(|k| cache.as_ref().and_then(|c| c.get(k)))
                     // A failing simulated run reruns so its fault plan can be printed, and a
                     // failing property test so its counterexample can.
-                    .filter(|(v, _, _)| *v == Verdict::Pass || !(simulated || prop.is_some()));
+                    .filter(|(v, _, _, _)| *v == Verdict::Pass || !(simulated || prop.is_some()));
                 let (v, out, snaps) = match hit {
-                    Some(v) => v,
+                    Some((v, out, steps, snaps)) => {
+                        instructions = instructions.zip(steps).map(|(a, b)| a + b);
+                        (v, out, snaps)
+                    }
                     None if replay => {
                         cached = false;
                         break;
@@ -1022,9 +1170,17 @@ fn run_all(
                     None => {
                         cached = false;
                         let mut out = Vec::new();
-                        let limits = budget
-                            .as_ref()
-                            .map_or(Limits::default(), |b| b.limits(Limits::default()));
+                        // An I/O test gets a wall-clock timeout instead of the step budget (R309).
+                        let base = if io {
+                            Limits {
+                                steps: u64::MAX,
+                                deadline: Some(Instant::now() + IO_TIMEOUT),
+                                ..Limits::default()
+                            }
+                        } else {
+                            Limits::default()
+                        };
+                        let limits = budget.as_ref().map_or(base, |b| b.limits(base));
                         let (start, mut steps) = (Instant::now(), 0);
                         let (r, fired, snaps) = match prop {
                             Some(n) => {
@@ -1065,8 +1221,17 @@ fn run_all(
                         if let Some(b) = budget.as_mut() {
                             b.spend(steps, start.elapsed());
                         }
+                        instructions = instructions.map(|n| n + steps);
                         let gave_up = prop.filter(|_| counterexample.is_none());
-                        let v = verdict_of(r, gave_up, ex, &shown, &text, &id)?;
+                        let timed_out =
+                            io && budget.is_none() && matches!(r, Err(Stop::Limit("time")));
+                        let v = match verdict_of(r, gave_up, ex, &shown, &text, &id)? {
+                            Verdict::Budget if timed_out => Verdict::Fail(format!(
+                                "timed out after {} s, the limit of an I/O test (R309)",
+                                IO_TIMEOUT.as_secs()
+                            )),
+                            v => v,
+                        };
                         let out = String::from_utf8_lossy(&out).into_owned();
                         if v != Verdict::Pass && simulated {
                             failed_run = Some((seed, plan_hash(&fired)));
@@ -1074,7 +1239,7 @@ fn run_all(
                         // A budget verdict depends on the session, not only the code (R676).
                         let metered = budget.is_some() && matches!(v, Verdict::Budget);
                         if let (Some(c), Some(k), false) = (cache.as_mut(), key, metered) {
-                            c.put(k, &v, &out, &snaps);
+                            c.put(k, &v, &out, steps, &snaps);
                         }
                         (v, out, snaps)
                     }
@@ -1125,6 +1290,7 @@ fn run_all(
                 cached,
                 reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
                 sim: sim_fail,
+                instructions,
                 snapshots: outcomes,
             });
         }
@@ -1220,6 +1386,7 @@ fn run_all(
         tests,
         fuzz: fuzzed,
         coverage,
+        bench: benched,
         updated,
     })
 }
@@ -1304,6 +1471,30 @@ pub(crate) fn verdict_of(
         Err(Stop::Limit(_)) => Verdict::Budget,
         Err(Stop::Unsupported(what)) => return Err(format!("{id}: not supported yet: {what}")),
     })
+}
+
+/// The items of `m` that hold a typed hole, by index, each with the function holding it and
+/// where: a hole `(name, line, at)` is in the last function named `name`, top level or in an
+/// `impl`, that starts at or before `line`.
+fn hole_items(m: &y::Module, holes: &[(String, u32, String)]) -> BTreeMap<usize, (String, String)> {
+    let mut out = BTreeMap::new();
+    for (name, line, at) in holes {
+        let fns = m.items.iter().enumerate().flat_map(|(j, it)| {
+            let fns: Vec<&y::FnDef> = match &it.kind {
+                ItemKind::Fn(d) => vec![d],
+                ItemKind::Impl(i) => i.fns.iter().collect(),
+                _ => Vec::new(),
+            };
+            fns.into_iter().map(move |d| (j, d))
+        });
+        let holder = fns
+            .filter(|(_, d)| d.path.join(".") == *name && d.name_span.line <= *line)
+            .max_by_key(|(_, d)| d.name_span.line);
+        if let Some((j, _)) = holder {
+            out.entry(j).or_insert_with(|| (name.clone(), at.clone()));
+        }
+    }
+    out
 }
 
 fn line_span(line: u32) -> Span {

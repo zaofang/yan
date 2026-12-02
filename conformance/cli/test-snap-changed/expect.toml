@@ -1,0 +1,7 @@
+spec = "18.4"
+rows = ["R302"]
+note = "a snapshot that differs from its stored file fails the test, names the changed field paths and writes `<file>.new`; the unchanged `.txt` snapshot passes"
+commands = [["test", "--no-cache"]]
+exit = 1
+files = ["snapshots/tests.s/test_order.1.yir.new"]
+milestone = "M1"

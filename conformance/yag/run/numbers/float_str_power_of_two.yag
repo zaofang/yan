@@ -1,0 +1,19 @@
+# spec: 17.3
+# rows: SQ20
+# note: str of a float is the shortest text that parses back to it, including at powers of two (#2468): 2**-24 is 5.960464477539063e-08, not ...062e-08
+# stdout:
+# 5.960464477539063e-08 True
+# 1.1102230246251565e-16 True
+# 0 failures in 2098 powers of two
+
+pub def main() uses io:
+    x = 2.0 ** -24
+    io.print(f"{str(x)} {float(str(x)) == x}")
+    y = 2.0 ** -53
+    io.print(f"{str(y)} {float(str(y)) == y}")
+    bad = 0
+    for k in range(-1074, 1024):
+        p = 2.0 ** k
+        if float(str(p)) != p:
+            bad += 1
+    io.print(f"{bad} failures in 2098 powers of two")

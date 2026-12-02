@@ -230,7 +230,7 @@ pub(crate) fn run(
                 let v = verdict_of(result, None, None, &t.shown, &t.text, &t.id)?;
                 let why = match &v {
                     Verdict::Pass => None,
-                    Verdict::Fail(why) => Some(why.as_str()),
+                    Verdict::Fail(why) | Verdict::Incomplete(why) => Some(why.as_str()),
                     Verdict::Budget => Some("ran out of its step budget"),
                 };
                 match why {
@@ -260,6 +260,7 @@ pub(crate) fn run(
             reach: t.reach,
             sim: None,
             counterexample,
+            instructions: None,
             snapshots: Vec::new(),
         });
     }

@@ -1,0 +1,17 @@
+class Item:
+    name: str
+    qty: int
+
+class Order:
+    id: int
+    items: list[Item]
+    notes: dict[str, str]
+    total: float
+
+def order() -> Order:
+    items = [Item(name="tea", qty=1), Item(name="cup", qty=3)]
+    return Order(id=7, items=items, notes={"to": "desk", "by": "noon"}, total=2.0 ** -24)
+
+def test_order():
+    snap(order())
+    snap_text("receipt\n")

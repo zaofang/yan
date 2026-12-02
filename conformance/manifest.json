@@ -10513,6 +10513,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/numbers/float_str_power_of_two.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "SQ20"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5.960464477539063e-08 True\n1.1102230246251565e-16 True\n0 failures in 2098 powers of two\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/numbers/floor_division.yag",
    "kind": "run",
    "milestone": "M1",
@@ -10553,6 +10568,22 @@
    "flags": [],
    "expect": [],
    "stdout": "3 -3\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/numbers/isqrt_small.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4",
+    "17.2"
+   ],
+   "rows": [
+    "R834"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0 1 1 1 2 2 9 10\n0\n",
    "exit": 0
   },
   {
@@ -28174,6 +28205,113 @@
    }
   },
   {
+   "path": "cli/test-bench-baseline",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R307",
+    "R309",
+    "R449",
+    "R1079"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R307",
+     "R309",
+     "R449",
+     "R1079"
+    ],
+    "note": "plain `yan test` runs `tests/` and skips `benches/`; `--bench` also runs `bench_sum` from `benches/` and, with no baseline, records its abstract-step count (1000 loop iterations and its calls) in .yan/bench/; wall time is printed beside it and not checked",
+    "commands": [
+     [
+      "test"
+     ],
+     [
+      "test",
+      "--bench"
+     ]
+    ],
+    "exit": 0,
+    "files": [
+     ".yan/bench/benches.b.bench_sum.toml"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-bench-regressed",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R307",
+    "R309"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R307",
+     "R309"
+    ],
+    "note": "the stored baseline of `bench_sum` (same test hash, same counter) is 991 steps and the bench now takes 1001: the count rose, so the bench fails and the run exits 1, and the baseline stays as it was",
+    "commands": [
+     [
+      "test",
+      "--bench"
+     ]
+    ],
+    "exit": 1,
+    "files": [
+     ".yan/bench/benches.b.bench_sum.toml"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-bench-update",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R307",
+    "R309"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R307",
+     "R309"
+    ],
+    "note": "with the same 991-step baseline, `--bench --update` records the current count, 1001, as the baseline and passes",
+    "commands": [
+     [
+      "test",
+      "--bench",
+      "--update"
+     ]
+    ],
+    "exit": 0,
+    "files": [
+     ".yan/bench/benches.b.bench_sum.toml"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/test-coverage-counts",
    "kind": "cli",
    "milestone": "M1",
@@ -28242,6 +28380,33 @@
      ".yan/found/429e136a571393750c38411ba99b24547c1a00aae319c9f322fb6e41bcf88335-c9b3d76f2c97affb.toml",
      ".yan/examples/429e136a571393750c38411ba99b24547c1a00aae319c9f322fb6e41bcf88335"
     ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-incomplete-hole",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R309"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R309"
+    ],
+    "note": "`f`'s body is a typed hole (H701), so `test_f`, which reaches it, reports `incomplete` without running; `test_g` reaches no hole and passes",
+    "commands": [
+     [
+      "test"
+     ]
+    ],
+    "exit": 1,
     "milestone": "M1"
    }
   },
@@ -28416,6 +28581,138 @@
      ]
     ],
     "exit": 0,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-json-instructions",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R309"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R309"
+    ],
+    "note": "every `--format json` test record carries its instruction count, the interpreter's abstract steps (four loop iterations and the calls)",
+    "commands": [
+     [
+      "test",
+      "--format",
+      "json"
+     ]
+    ],
+    "exit": 0,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-snap-changed",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R302"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R302"
+    ],
+    "note": "a snapshot that differs from its stored file fails the test, names the changed field paths and writes `<file>.new`; the unchanged `.txt` snapshot passes",
+    "commands": [
+     [
+      "test",
+      "--no-cache"
+     ]
+    ],
+    "exit": 1,
+    "files": [
+     "snapshots/tests.s/test_order.1.yir.new"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-snap-new",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R302",
+    "R300"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R302",
+     "R300"
+    ],
+    "note": "a test's first `snap` and `snap_text` calls fail it and write `<file>.new` beside `snapshots/<module>/<test>.<n>.yir` (a canonical Yan Core literal: records by reflection, insertion-ordered dicts, shortest round-trip floats) and `.txt` (raw text)",
+    "commands": [
+     [
+      "test",
+      "--no-cache"
+     ]
+    ],
+    "exit": 1,
+    "files": [
+     "snapshots/tests.s/test_order.1.yir.new",
+     "snapshots/tests.s/test_order.2.txt.new"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-snap-update",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R302",
+    "R300"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R302",
+     "R300"
+    ],
+    "note": "`yan test --update` applies the changed, new and no longer taken snapshots as one patch, after which `yan test` passes; the files stay proposed, since tests.lock does not list them",
+    "commands": [
+     [
+      "test",
+      "--update"
+     ],
+     [
+      "test",
+      "--no-cache"
+     ]
+    ],
+    "exit": 0,
+    "files": [
+     "snapshots/tests.s/test_order.1.yir",
+     "snapshots/tests.s/test_order.2.txt"
+    ],
     "milestone": "M1"
    }
   },

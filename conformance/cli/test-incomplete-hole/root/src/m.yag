@@ -1,0 +1,11 @@
+def f(x: int) -> int:
+    ...
+
+def g(x: int) -> int:
+    return x + 1
+
+def test_f():
+    assert f(1) == 2
+
+def test_g():
+    assert g(1) == 2
