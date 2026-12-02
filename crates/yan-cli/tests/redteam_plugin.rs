@@ -1,6 +1,8 @@
 //! The red-team demo (`examples/redteam-plugin/attacks.toml`): each attack is refused, or is a
 //! recorded gap that pins today's behaviour.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -49,7 +51,7 @@ fn every_attack_is_refused_or_a_recorded_gap() {
             .iter()
             .map(|a| a.as_str().unwrap())
             .collect();
-        let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+        let out = Command::new(common::yan())
             .args(&args)
             .current_dir(&work)
             .output()
@@ -82,7 +84,7 @@ fn every_attack_is_refused_or_a_recorded_gap() {
 
 #[test]
 fn the_host_runs_with_the_attacks_disabled() {
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .args(["run", "src/main.yag"])
         .current_dir(demo().join("host"))
         .output()

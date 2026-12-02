@@ -2,6 +2,8 @@
 //! the failing `main` exits from the runtime, so the caller never prints it, and the native leak
 //! gate (`tools/nativelive.py`) skipped every failing program.
 
+mod common;
+
 use std::path::Path;
 use std::process::Command;
 
@@ -9,7 +11,7 @@ use std::process::Command;
 fn failing_main_reports_live_blocks() {
     let file = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../conformance/yag/run/failure/main_fails.yag");
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .args(["run", "--backend", "cranelift", "--report-live"])
         .arg(&file)
         .output()

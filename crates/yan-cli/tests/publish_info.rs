@@ -1,5 +1,7 @@
 //! `yan publish --dry-run --info` prints the foreign fields of the version's `.info` (R1034).
 
+mod common;
+
 use std::process::Command;
 
 #[test]
@@ -17,7 +19,7 @@ fn publish_info_lists_ffi_and_libs() {
         "unsafe extern \"C\" lib zlib link \"z\"\n  safe f() -> c_int\n",
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .args(["publish", "--dry-run", "--info"])
         .current_dir(&dir)
         .output()
