@@ -294,15 +294,54 @@ pub fn build() -> Build {
         })
 }
 
+/// The handlers a recording's operations ran under, as its header names them (7.6), the one
+/// record both backends keep: each `capability=handler` binding once, in first-use order, and
+/// each seed once for each binding it seeds. A seed is keyed by its binding, never by its bits
+/// alone, so a `rand` seed and a `sim` seed with the same 64 bits are both kept (#2512).
+#[derive(Clone, Debug, Default)]
+pub struct Bound {
+    bindings: Vec<String>,
+    /// Each seed with the index of its binding in `bindings`, in first-use order.
+    seeds: Vec<(usize, u64)>,
+}
+
+impl Bound {
+    /// Notes that an operation ran under `binding` (`capability=handler`), seeded by `seed`.
+    pub fn note(&mut self, binding: &str, seed: Option<u64>) {
+        let b = match self.bindings.iter().position(|x| x == binding) {
+            Some(b) => b,
+            None => {
+                self.bindings.push(binding.to_owned());
+                self.bindings.len() - 1
+            }
+        };
+        if let Some(s) = seed
+            && !self.seeds.contains(&(b, s))
+        {
+            self.seeds.push((b, s));
+        }
+    }
+
+    pub fn bindings(&self) -> &[String] {
+        &self.bindings
+    }
+
+    /// The header's seeds: the seeds of each binding, all 64 bits, in the order of `bindings`
+    /// and, within one binding, of first use (#2504, #2512). The header's `Int` holds each as
+    /// the signed word with the same bits, so a seed of 2^63 or more is kept, and a seed below
+    /// 2^63 has the bytes it always had.
+    pub fn seeds(&self) -> Vec<u64> {
+        let mut seeds = self.seeds.clone();
+        seeds.sort_by_key(|&(b, _)| b);
+        seeds.into_iter().map(|(_, s)| s).collect()
+    }
+}
+
 /// A trace file: the header and each entry, as `Wire` bytes.
 pub struct File<'a> {
     pub toolchain: &'a str,
     pub build: &'a Build,
-    pub bindings: &'a [String],
-    /// The seeds of the seeded handlers, all 64 bits (#2504). The header's `Int` holds each as
-    /// the signed word with the same bits, so a seed of 2^63 or more is kept, and a seed below
-    /// 2^63 has the bytes it always had.
-    pub seeds: &'a [u64],
+    pub bound: &'a Bound,
     /// Each entry's task path, index, capability, operation, argument digest and result.
     pub entries: Vec<(String, i128, String, String, i128, Vec<u8>)>,
 }
@@ -326,8 +365,20 @@ pub fn file(f: &File) -> Vec<u8> {
         Val::Str(f.toolchain.into()),
         Val::List(f.build.roots.iter().map(|r| Val::Str(r.clone())).collect()),
         Val::Str(f.build.edition.clone()),
-        Val::List(f.bindings.iter().map(|b| Val::Str(b.clone())).collect()),
-        Val::List(f.seeds.iter().map(|s| Val::Int(*s as i64)).collect()),
+        Val::List(
+            f.bound
+                .bindings()
+                .iter()
+                .map(|b| Val::Str(b.clone()))
+                .collect(),
+        ),
+        Val::List(
+            f.bound
+                .seeds()
+                .into_iter()
+                .map(|s| Val::Int(s as i64))
+                .collect(),
+        ),
         Val::List(entries),
     ]);
     encode(&schemas("File"), &v).expect("a value of the fixed schema")
@@ -405,11 +456,14 @@ mod tests {
             edition: "next".into(),
             roots: Vec::new(),
         };
+        let mut bound = Bound::default();
+        for s in [7, 1 << 63, u64::MAX] {
+            bound.note("rand=Seeded", Some(s));
+        }
         let bytes = file(&File {
             toolchain: "0.0",
             build: &b,
-            bindings: &[],
-            seeds: &[7, 1 << 63, u64::MAX],
+            bound: &bound,
             entries: Vec::new(),
         });
         let Ok(Val::Record(f)) = decode(&schemas("File"), &bytes, Limits::default()) else {
@@ -421,17 +475,33 @@ mod tests {
         );
     }
 
+    /// A seed is kept once for each binding it seeds, never merged with another handler's seed
+    /// of the same bits, and listed in the order of the bindings (#2512).
+    #[test]
+    fn seeds_are_keyed_by_their_binding() {
+        let mut bound = Bound::default();
+        bound.note("cluster=Sim", Some(7));
+        bound.note("rand=Seeded", Some(7));
+        bound.note("io=live", None);
+        bound.note("rand=Seeded", Some(9));
+        bound.note("cluster=Sim", Some(5));
+        bound.note("rand=Seeded", Some(7));
+        assert_eq!(bound.bindings(), ["cluster=Sim", "rand=Seeded", "io=live"]);
+        assert_eq!(bound.seeds(), [7, 5, 7, 9]);
+    }
+
     #[test]
     fn the_file_header_names_the_build_in_the_order_of_7_6() {
         let b = Build {
             edition: "2027".into(),
             roots: vec!["r1".into()],
         };
+        let mut bound = Bound::default();
+        bound.note("io=live", None);
         let bytes = file(&File {
             toolchain: "0.0",
             build: &b,
-            bindings: &["io=live".into()],
-            seeds: &[7],
+            bound: &bound,
             entries: Vec::new(),
         });
         let Ok(Val::Record(f)) = decode(&schemas("File"), &bytes, Limits::default()) else {
