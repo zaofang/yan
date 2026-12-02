@@ -125,38 +125,175 @@ starts_with(cur: Cursor, p: str) -> bool uses none =
 lex_error(cur: Cursor, line: int, col: int, start: int, c: char, code: str, message: str) -> LexError uses none =
   LexError(code: code, message: message, line: line, col: col, end_line: cur.line, end_col: cur.col, start: start, end: max(cur.byte, start + utf8_len(c)))
 
---- Returns the char of an escape, whose backslash is already consumed.
+--- Returns the char of an escape, whose backslash is already consumed, and passes it: Yan's escapes, as
+--- `crates/yan-core/src/escape.rs` decodes them for Yan (RFC 0162). A refused one fails with the same
+--- E100 message, after passing as many chars as the Rust decoder covers.
 escape(var cur: Cursor) -> char fail str =
   if not has(cur, 0)
     fail "unclosed escape"
-  let c = bump(&cur)
-  if c == "n"
-    return "\n"
-  if c == "r"
-    return "\r"
-  if c == "t"
-    return "\t"
-  if c == "0"
-    return chr(0) else fail "unclosed escape"
-  if c == "\\" or c == "\"" or c == "'"
-    return c
-  if c == "u" and is_at(cur, 0, "{")
+  let c = at(cur, 0)
+  if c == "n" or c == "r" or c == "t" or c == "\\" or c == "\"" or c == "'"
     skip(&cur)
-    let from_pos = cur.pos
-    while has(cur, 0) and is_hex(at(cur, 0))
+    if c == "n"
+      return "\n"
+    if c == "r"
+      return "\r"
+    if c == "t"
+      return "\t"
+    return c
+  if c == "\n"
+    skip(&cur)
+    fail "a backslash before a line end continues nothing in a Yan string; write `\\n`, or use a triple-quoted string"
+  if ord(c) >= 48 and ord(c) <= 55
+    let e = esc_octal(&cur) else err ->
+      fail err
+    return e
+  if c == "x"
+    let hex = esc_hex_run(cur, 1, 2)
+    if hex < 2
+      let m = "`\(esc_what(cur, 1 + hex))`: `\\x` takes exactly two hex digits"
+      esc_pass(&cur, 1 + hex)
+      fail m
+    let n = hex_value(at(cur, 1)) * 16 + hex_value(at(cur, 2))
+    for _ in range(3)
       skip(&cur)
-    let hex = slice(cur.cs, from: from_pos, to: cur.pos)
-    if not has(cur, 0) or bump(&cur) != "}"
-      fail "expected `}` after a \\u escape"
-    var n = 0
-    for h in hex.chars()
-      n = n * 16 + hex_value(h)
-      if n > 1114111
-        fail "`\\u{\(hex)}` is not a Unicode scalar value"
-    if hex == ""
-      fail "`\\u{\(hex)}` is not a Unicode scalar value"
-    return chr(n) else fail "`\\u{\(hex)}` is not a Unicode scalar value"
-  fail "unknown escape `\\\(c)`"
+    return chr(n) else fail "unreachable"
+  if c == "u" and is_at(cur, 1, "{")
+    let e = esc_braced(&cur) else err ->
+      fail err
+    return e
+  if c == "u" or c == "U"
+    let n = 1 + esc_hex_run(cur, 1, 8)
+    let m = "`\(esc_what(cur, n))`: a Unicode escape in Yan is `\\u{H}` with one to six hex digits"
+    esc_pass(&cur, n)
+    fail m
+  if c == "N"
+    var n = 1
+    if is_at(cur, 1, "{")
+      n = 2
+      while has(cur, n) and at(cur, n) != "}" and at(cur, n) != "\"" and at(cur, n) != "'" and at(cur, n) != "\n"
+        n += 1
+      if is_at(cur, n, "}")
+        n += 1
+    let m = "`\(esc_what(cur, n))`: named escapes are not supported; write the character or `\\u{H}`"
+    esc_pass(&cur, n)
+    fail m
+  if c == "a" or c == "b" or c == "f" or c == "v"
+    var v = 11
+    if c == "a"
+      v = 7
+    else if c == "b"
+      v = 8
+    else if c == "f"
+      v = 12
+    let m = "`\(esc_what(cur, 1))` is not an escape in Yan; write `\(esc_written(v))`, or use a raw string for a regex"
+    esc_pass(&cur, 1)
+    fail m
+  let m = "unknown escape `\(esc_what(cur, 1))`; a string takes `\\n`, `\\r`, `\\t`, `\\0`, `\\\\`, `\\\"`, `\\'`, `\\xHH` and `\\u{H}`; write `\\\\` for a backslash, or use a raw string"
+  esc_pass(&cur, 1)
+  fail m
+
+--- `\0` alone is NUL; a digit after it, or another octal digit first, is an octal escape, which Yan
+--- does not have.
+esc_octal(var cur: Cursor) -> char fail str =
+  let first = at(cur, 0)
+  if first == "0" and not (has(cur, 1) and is_digit(at(cur, 1)))
+    skip(&cur)
+    return chr(0) else fail "unreachable"
+  var n = 0
+  var v = 0
+  while n < 3 and has(cur, n) and ord(at(cur, n)) >= 48 and ord(at(cur, n)) <= 55
+    v = v * 8 + ord(at(cur, n)) - 48
+    n += 1
+  var fix = esc_written(v)
+  if first == "0" and n == 1
+    fix = "\\x00" + at(cur, 1).to_str()
+    n = 2
+  let m = "`\(esc_what(cur, n))` reads as an octal escape in Python, which Yan does not have; write `\(fix)`"
+  esc_pass(&cur, n)
+  fail m
+
+--- `\u{H}`: one to six hex digits and a Unicode scalar value.
+esc_braced(var cur: Cursor) -> char fail str =
+  let hex = esc_hex_run(cur, 2, -1)
+  let shape = "`: `\\u{...}` takes one to six hex digits and a closing brace"
+  if hex > 6
+    var n = 2 + hex
+    if is_at(cur, n, "}")
+      n += 1
+    let m = "`" + esc_what(cur, n) + shape
+    esc_pass(&cur, n)
+    fail m
+  if not is_at(cur, 2 + hex, "}")
+    let m = "`" + esc_what(cur, 2 + hex) + shape
+    esc_pass(&cur, 2 + hex)
+    fail m
+  let n = 3 + hex
+  if hex == 0
+    let m = "`" + esc_what(cur, n) + shape
+    esc_pass(&cur, n)
+    fail m
+  var v = 0
+  for k in range(2, 2 + hex)
+    v = v * 16 + hex_value(at(cur, k))
+  let what = esc_what(cur, n)
+  for _ in range(n)
+    skip(&cur)
+  return chr(v) else fail "`\(what)` is not a Unicode scalar value"
+
+--- The number of hex digits from `k` chars on, at most `most` of them when it is not negative.
+esc_hex_run(cur: Cursor, k: int, most: int) -> int uses none =
+  var n = 0
+  while (most < 0 or n < most) and has(cur, k + n) and is_hex(at(cur, k + n))
+    n += 1
+  n
+
+--- The escape as written, its backslash and the `n` chars it covers, control chars as Rust's
+--- `escape_default` writes them.
+esc_what(cur: Cursor, n: int) -> str uses none =
+  var out = "\\"
+  for k in range(n)
+    if not has(cur, k)
+      break
+    let c = at(cur, k)
+    let o = ord(c)
+    if c == "\n"
+      out = out + "\\n"
+    else if c == "\r"
+      out = out + "\\r"
+    else if c == "\t"
+      out = out + "\\t"
+    else if o < 32 or (o >= 127 and o <= 159)
+      out = out + "\\u{" + esc_hex(o) + "}"
+    else
+      out = out + c.to_str()
+  out
+
+--- Passes the `n` chars of a refused escape.
+esc_pass(var cur: Cursor, n: int) uses none =
+  for _ in range(n)
+    if has(cur, 0)
+      skip(&cur)
+
+--- The escape that writes the scalar `v`: `\xHH` up to U+00FF, else `\u{H}`.
+esc_written(v: int) -> str uses none =
+  if v <= 255
+    let h = esc_hex(v)
+    if h.char_count() == 1
+      return "\\x0" + h
+    return "\\x" + h
+  "\\u{" + esc_hex(v) + "}"
+
+esc_hex(n: int) -> str uses none =
+  let digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+  if n == 0
+    return "0"
+  var out = ""
+  var m = n
+  while m > 0
+    out = digits[m % 16] + out
+    m = m // 16
+  out
 
 hex_value(c: char) -> int uses none =
   let o = ord(c)
@@ -1726,8 +1863,10 @@ p_hex(n: int) -> str uses none =
     m = m // 16
   out
 
---- `quote` is the code point of the delimiter that needs a backslash.
-p_escape(c: char, quote: int) -> str uses none =
+--- `quote` is the code point of the delimiter that needs a backslash; `next_digit` says that a digit
+--- follows, before which NUL prints as `\u{0}`, since `\0` and the digit would read as an octal escape
+--- (`crates/yan-core/src/escape.rs`, `printed`).
+p_escape(c: char, quote: int, next_digit: bool) -> str uses none =
   let o = ord(c)
   if o == 10
     return "\\n"
@@ -1735,6 +1874,8 @@ p_escape(c: char, quote: int) -> str uses none =
     return "\\r"
   if o == 9
     return "\\t"
+  if o == 0 and next_digit
+    return "\\u{0}"
   if o == 0
     return "\\0"
   if o == 92
@@ -1746,15 +1887,17 @@ p_escape(c: char, quote: int) -> str uses none =
   c.to_str()
 
 p_string(s: str) -> str uses none =
+  let cs: List[char] = s.chars().collect()
   var out = "\""
-  for c in s.chars()
-    out = out + p_escape(c, 34)
+  for i in range(len(cs))
+    let next_digit = i + 1 < len(cs) and ord(cs[i + 1]) >= 48 and ord(cs[i + 1]) <= 57
+    out = out + p_escape(cs[i].copy(), 34, next_digit)
   out + "\""
 
 p_char(s: str) -> str uses none =
   var out = "'"
   for c in s.chars()
-    out = out + p_escape(c, 39)
+    out = out + p_escape(c, 39, False)
   out + "'"
 
 p_path(v: List[str]) -> str uses none = ".".join(v)

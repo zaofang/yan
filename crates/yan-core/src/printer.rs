@@ -56,31 +56,28 @@ fn conv(c: Conv) -> &'static str {
     }
 }
 
-fn escape(c: char, quote: char) -> String {
-    match c {
-        '\n' => "\\n".into(),
-        '\r' => "\\r".into(),
-        '\t' => "\\t".into(),
-        '\0' => "\\0".into(),
-        '\\' => "\\\\".into(),
-        c if c == quote => format!("\\{c}"),
-        c if c.is_control() => format!("\\u{{{:x}}}", c as u32),
-        c => c.to_string(),
-    }
+/// `c` in a literal quoted by `quote`, before `next`, as both surfaces print it (R1331), so that
+/// the lexer reads it back with Yan's escapes. E105 characters print as themselves until the
+/// surfaces' set is shared (#2536).
+fn escape(c: char, quote: char, next: Option<char>) -> String {
+    crate::escape::printed(c, quote, next, |_| false)
 }
 
 fn string(s: &str) -> String {
-    format!(
-        "\"{}\"",
-        s.chars().map(|c| escape(c, '"')).collect::<String>()
-    )
+    let mut out = String::from('"');
+    let mut cs = s.chars().peekable();
+    while let Some(c) = cs.next() {
+        out.push_str(&escape(c, '"', cs.peek().copied()));
+    }
+    out.push('"');
+    out
 }
 
 fn literal(l: &Literal) -> String {
     match l {
         Literal::Int(s) | Literal::Float(s) => s.clone(),
         Literal::Str(s) => string(s),
-        Literal::Char(c) => format!("'{}'", escape(*c, '\'')),
+        Literal::Char(c) => format!("'{}'", escape(*c, '\'', None)),
         Literal::Bool(b) => b.to_string(),
         Literal::Unit => "()".into(),
     }
@@ -812,6 +809,21 @@ impl Printer {
 
 #[cfg(test)]
 mod tests {
+    /// A string prints as both surfaces print it, so it reads back with Yan's escapes (#2535): NUL
+    /// before a digit as `\u{0}`, which `\0` would make an octal escape.
+    #[test]
+    fn strings_read_back() {
+        use super::{Literal, literal};
+        let value = "\u{0}1\0x\u{1}'\"";
+        let printed = literal(&Literal::Str(value.into()));
+        assert_eq!(printed, r#""\u{0}1\0x\u{1}'\"""#);
+        let src = format!("module m\n\nfn f() -> Str {{\n    ret {printed}\n}}\n");
+        let (m, d) = crate::parser::parse("t.ycore", &src);
+        assert!(d.is_empty(), "{d:?}");
+        assert_eq!(super::print(&m.expect("parses")), src);
+        assert_eq!(literal(&Literal::Char('\'')), r"'\''");
+    }
+
     #[test]
     fn a_region_with_a_halo_round_trips() {
         let src = "module m\n\nunsafe extern \"C\" lib m link \"libm\" {\n    @access(a = rows(0, halo = 1), out = tile(4, 8)) safe fn f(a: Array[f64]) -> Array[f64]\n}\n";

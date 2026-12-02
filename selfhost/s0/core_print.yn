@@ -52,8 +52,10 @@ p_hex(n: int) -> str uses none =
     m = m // 16
   out
 
---- `quote` is the code point of the delimiter that needs a backslash.
-p_escape(c: char, quote: int) -> str uses none =
+--- `quote` is the code point of the delimiter that needs a backslash; `next_digit` says that a digit
+--- follows, before which NUL prints as `\u{0}`, since `\0` and the digit would read as an octal escape
+--- (`crates/yan-core/src/escape.rs`, `printed`).
+p_escape(c: char, quote: int, next_digit: bool) -> str uses none =
   let o = ord(c)
   if o == 10
     return "\\n"
@@ -61,6 +63,8 @@ p_escape(c: char, quote: int) -> str uses none =
     return "\\r"
   if o == 9
     return "\\t"
+  if o == 0 and next_digit
+    return "\\u{0}"
   if o == 0
     return "\\0"
   if o == 92
@@ -72,15 +76,17 @@ p_escape(c: char, quote: int) -> str uses none =
   c.to_str()
 
 p_string(s: str) -> str uses none =
+  let cs: List[char] = s.chars().collect()
   var out = "\""
-  for c in s.chars()
-    out = out + p_escape(c, 34)
+  for i in range(len(cs))
+    let next_digit = i + 1 < len(cs) and ord(cs[i + 1]) >= 48 and ord(cs[i + 1]) <= 57
+    out = out + p_escape(cs[i].copy(), 34, next_digit)
   out + "\""
 
 p_char(s: str) -> str uses none =
   var out = "'"
   for c in s.chars()
-    out = out + p_escape(c, 39)
+    out = out + p_escape(c, 39, False)
   out + "'"
 
 p_path(v: List[str]) -> str uses none = ".".join(v)
