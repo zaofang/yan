@@ -1,3 +1,5 @@
+mod common;
+
 use std::process::Command;
 
 fn audit(manifest_tail: &str) -> String {
@@ -20,7 +22,7 @@ fn audit(manifest_tail: &str) -> String {
         "pub def main() uses io:\n    io.print(\"x\")\n",
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .arg("audit")
         .current_dir(&dir)
         .output()

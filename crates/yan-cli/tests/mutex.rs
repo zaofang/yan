@@ -1,6 +1,8 @@
 //! `std.sync.mutex` (6.3): the guard unlocks at its scope's exit, on every path out of it. The
 //! interpreter, the machine and native code agree.
 
+mod common;
+
 use std::process::{Command, Output};
 
 const PROGRAM: &str = "def bump(m: Mutex[int]) -> None:
@@ -57,7 +59,7 @@ fn run(name: &str, backend: &str, src: &str, flags: &[&str]) -> Output {
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("mutex.yag");
     std::fs::write(&file, src).unwrap();
-    Command::new(env!("CARGO_BIN_EXE_yan"))
+    Command::new(common::yan())
         .args(["run", "--backend", backend])
         .args(flags)
         .arg(&file)
