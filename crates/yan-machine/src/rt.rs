@@ -74,6 +74,23 @@ impl Machine<'_> {
         Ok((words, bytes))
     }
 
+    /// A list's slot width in words, its length, and the slots of elements `lo..hi` only, so a
+    /// slice costs its own length rather than the whole list's (#2448).
+    fn slot_range(&mut self, l: Val, lo: usize, hi: usize) -> Result<(usize, Vec<Byte>), Stop> {
+        let List {
+            words, len, data, ..
+        } = *self.list(l)?;
+        debug_assert!(lo <= hi && hi <= len);
+        if lo == hi {
+            return Ok((words, Vec::new()));
+        }
+        let bytes = self
+            .mem
+            .read(data + (8 * words * lo) as u64, 8 * words * (hi - lo))
+            .ok_or_else(|| self.freed_block("list read", data))?;
+        Ok((words, bytes))
+    }
+
     /// Replaces a list's elements with `slots`, in a fresh data block.
     fn set_slots(&mut self, l: Val, slots: Vec<Byte>) -> Result<(), Stop> {
         let words = self.list(l)?.words;
@@ -786,6 +803,10 @@ impl Machine<'_> {
                 Some(l) => Val::I(i128::from(self.new_str(&l))),
                 None => Val::I(0),
             },
+            RtFn::ReadAll => match yan_rt::abi::read_all() {
+                Ok(s) => Val::I(i128::from(self.new_str(&s))),
+                Err(e) => return unsupported(format!("stdin: {e}")),
+            },
             RtFn::ParseFloat => match yan_rt::text::parse_float(&self.str_of(a[0].addr())?) {
                 Some(v) => {
                     self.write_words(a[1].addr(), &[v.to_bits()])?;
@@ -975,15 +996,17 @@ impl Machine<'_> {
                 Val::I(i128::from(self.new_str(&reason)))
             }
             RtFn::ListSlice => {
-                let (words, slots) = self.slots(a[0])?;
-                let n = slots.len().checked_div(8 * words).unwrap_or(0);
+                let n = self.list(a[0])?.len;
                 let b = |k: usize| (a[k].int() as i64, a[k + 1].int() as i64);
                 let picks =
                     yan_rt::slice::slice_picks(n, b(1), b(3), b(5)).ok_or(Stop::Panic("value"))?;
+                let lo = picks.iter().copied().min().unwrap_or(0);
+                let hi = picks.iter().copied().max().map_or(0, |k| k + 1);
+                let (words, slots) = self.slot_range(a[0], lo, hi)?;
                 let w = 8 * words;
                 let out = picks
                     .into_iter()
-                    .flat_map(|k| slots[k * w..(k + 1) * w].iter().copied())
+                    .flat_map(|k| slots[(k - lo) * w..(k - lo + 1) * w].iter().copied())
                     .collect();
                 self.new_list(words, out)
             }
@@ -1265,14 +1288,13 @@ impl Machine<'_> {
                 Val::U
             }
             RtFn::ListSliceExact => {
-                let (words, slots) = self.slots(a[0])?;
-                let n = slots.len().checked_div(8 * words).unwrap_or(0) as i128;
+                let n = self.list(a[0])?.len as i128;
                 let (i, j) = (a[1].int(), a[2].int());
                 if i < 0 || i > j || j > n {
                     return Err(Stop::Panic("bounds"));
                 }
-                let w = 8 * words as i128;
-                self.new_list(words, slots[(i * w) as usize..(j * w) as usize].to_vec())
+                let (words, slots) = self.slot_range(a[0], i as usize, j as usize)?;
+                self.new_list(words, slots)
             }
             RtFn::DqLimit => {
                 self.list(a[0])?.limit = a[1].int() as i64;
