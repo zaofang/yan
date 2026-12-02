@@ -738,6 +738,13 @@ pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, Str
     })
 }
 
+/// E017 for a construct a later stage, such as native lowering, cannot handle yet: the record
+/// at `at` in `file`, whose text is `src`; at line 1 when no span is known (R649).
+pub fn unsupported_record(file: &str, src: &str, what: &str, at: Option<Span>) -> Diagnostic {
+    let mut d = unsupported(file, src, what, at, None, Vec::new());
+    d.pop().expect("one record")
+}
+
 /// E017 for a construct found where lowering cannot go on with the next item, such as a type
 /// declaration other items depend on; at line 1 when no span is known (R649).
 fn unsupported(

@@ -24,6 +24,13 @@ private def symbols : List String :=
 private def isIdentStart (c : Char) : Bool := c.isAlpha || c == '_'
 private def isIdentChar (c : Char) : Bool := c.isAlphanum || c == '_'
 
+/-- The value of one hex digit; the Rust reader has already refused anything else (E100). -/
+private def hexVal (c : Char) : Nat :=
+  if c.isDigit then c.toNat - '0'.toNat
+  else if 'a' ≤ c ∧ c ≤ 'f' then c.toNat - 'a'.toNat + 10
+  else if 'A' ≤ c ∧ c ≤ 'F' then c.toNat - 'A'.toNat + 10
+  else 0
+
 def lex (src : String) : Except String (Array Token) := Id.run do
   let cs := src.toList.toArray
   let mut i := 0
@@ -66,9 +73,22 @@ def lex (src : String) : Except String (Array Token) := Id.run do
       let mut s := ""
       while i < cs.size && ch i != '"' do
         if ch i == '\\' then
+          -- Yan's escapes (spec 3.5, RFC 0162): `\xHH`, `\u{H}` and the single-character ones.
           let e := ch (i+1)
-          s := s.push (match e with | 'n' => '\n' | 't' => '\t' | '0' => '\x00' | x => x)
-          i := i + 2
+          if e == 'x' then
+            s := s.push (Char.ofNat (hexVal (ch (i+2)) * 16 + hexVal (ch (i+3))))
+            i := i + 4
+          else if e == 'u' && ch (i+2) == '{' then
+            let mut j := i + 3
+            let mut v := 0
+            while j < cs.size && ch j != '}' do
+              v := v * 16 + hexVal (ch j)
+              j := j + 1
+            s := s.push (Char.ofNat v)
+            i := j + 1
+          else
+            s := s.push (match e with | 'n' => '\n' | 't' => '\t' | 'r' => '\r' | '0' => '\x00' | x => x)
+            i := i + 2
         else
           if ch i == '\n' then line := line + 1
           s := s.push (ch i); i := i + 1

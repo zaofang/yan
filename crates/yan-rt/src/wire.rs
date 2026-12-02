@@ -2,7 +2,7 @@
 //! that `@derive(Wire)` accepts. The elaborator builds a [`Schemas`] from a type; std decoders and
 //! the actor transport call [`encode`] and [`decode`] with it.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// A type as `derive(Wire)` sees it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -30,10 +30,12 @@ pub enum Def {
     Sum(Vec<(String, Vec<(String, Schema)>)>),
 }
 
+/// The definitions are kept in name order, so the JSON the elaborator embeds in a program (and
+/// so the program's item hashes, 3.6) is the same on every run.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Schemas {
     pub root: String,
-    pub defs: HashMap<String, Def>,
+    pub defs: BTreeMap<String, Def>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -356,7 +358,7 @@ mod tests {
         ]);
         Schemas {
             root: "Shape".into(),
-            defs: HashMap::from([("Point".into(), point), ("Shape".into(), shape)]),
+            defs: BTreeMap::from([("Point".into(), point), ("Shape".into(), shape)]),
         }
     }
 
@@ -402,7 +404,7 @@ mod tests {
         ]);
         let s = Schemas {
             root: "R".into(),
-            defs: HashMap::from([("R".into(), Def::Record(vec![("t".into(), t)]))]),
+            defs: BTreeMap::from([("R".into(), Def::Record(vec![("t".into(), t)]))]),
         };
         let v = Val::Record(vec![Val::Tuple(vec![
             Val::Option(Some(Box::new(Val::Str("héllo".into())))),
@@ -419,7 +421,7 @@ mod tests {
     fn nan_is_canonical() {
         let s = Schemas {
             root: "P".into(),
-            defs: HashMap::from([("P".into(), Def::Record(vec![("f".into(), Schema::Float)]))]),
+            defs: BTreeMap::from([("P".into(), Def::Record(vec![("f".into(), Schema::Float)]))]),
         };
         let a = encode(&s, &Val::Record(vec![Val::Float(f64::NAN)])).unwrap();
         let b = encode(&s, &Val::Record(vec![Val::Float(-f64::NAN)])).unwrap();
@@ -472,7 +474,7 @@ mod tests {
     fn varint_bounds() {
         let s = Schemas {
             root: "P".into(),
-            defs: HashMap::from([("P".into(), Def::Record(vec![("n".into(), Schema::Int)]))]),
+            defs: BTreeMap::from([("P".into(), Def::Record(vec![("n".into(), Schema::Int)]))]),
         };
         let eleven = [0x80u8; 10].iter().chain(&[1]).copied().collect::<Vec<_>>();
         assert_eq!(decode(&s, &eleven, Limits::default()), Err(WireError::Size));
