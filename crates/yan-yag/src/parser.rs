@@ -2972,8 +2972,26 @@ impl Parser {
                             line,
                             col,
                             fmt,
-                            ..
-                        } => FPiece::Expr(self.sub_expr(&src, line, col)?, fmt),
+                            closed,
+                        } => {
+                            if !closed {
+                                // The string ended before this interpolation's `}` (13.1): at
+                                // its `{`, as Yan's lexer reports an unclosed `\(`.
+                                let at = col.saturating_sub(1).max(1);
+                                let sp = Span {
+                                    line,
+                                    col: at,
+                                    end_line: line,
+                                    end_col: at,
+                                };
+                                self.error(
+                                    "E102",
+                                    sp,
+                                    yan_diag::message("E102.interpolation", &[]),
+                                );
+                            }
+                            FPiece::Expr(self.sub_expr(&src, line, col)?, fmt)
+                        }
                     });
                 }
                 return Ok(mk(ExprKind::FStr { template, pieces }));
