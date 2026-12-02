@@ -1,5 +1,5 @@
 -- spec: 7.6
--- rows: R1201
+-- rows: R1201, R1332
 -- note: a function failing a union with ReplayDiverged as a member declares it, so a divergence is injected into the union and caught by try
 -- stdout:
 -- failed Busy(code=-1)

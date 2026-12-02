@@ -653,6 +653,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1329 | a non-raw string, triple-quoted string, `c"..."`, char `c'.'` or literal part of an f- or t-string in either surface takes `\n`, `\r`, `\t`, `\\`, `\"`, `\'`, `\0` (not before a digit), `\xHH` (exactly two hex digits, U+0000 to U+00FF) and `\u{H}` (one to six hex digits, a Unicode scalar value); every other escape is E100 at the escape, including octal escapes, `\a`, `\b`, `\f`, `\v`, `\N{...}`, and in Yan `\{`, `\}` and a backslash before a line end; an f- or t-string reads an escape whole, so the brace of `\u{...}` opens no interpolation (RFC 0162 D1 to D3, D5 to D8, #2278) | 13.1, 15.1 |
 | R1330 | Yan Agent also takes Python's `\uHHHH` and `\UHHHHHHHH` (exactly four and eight hex digits, a Unicode scalar value) and a backslash before a line end, which stands for nothing; so every escape Yan Agent takes means what it means in Python 3.12 (RFC 0162 D4, D8, #2278) | 13.1 |
 | R1331 | `yan fmt` and `yan view` print a string's `\n`, `\r`, `\t`, `\\` and quote escaped, NUL as `\0`, or `\u{0}` before a digit, and every other control character and E105 character as `\u{H}`, so the printed literal reads back in both surfaces (RFC 0162 D9, #2278) | 13.1 |
+| R1332 | a function declares `ReplayDiverged` for R1201 when its failure type is `ReplayDiverged` or a union with `ReplayDiverged` as a member; a divergence there is injected into the union as `?` injects a member (8.1) (RFC 0113 D2, #2135) | 7.6 |
 
 <!-- /rows -->
 

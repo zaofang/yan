@@ -20810,6 +20810,22 @@
    "exit": 101
   },
   {
+   "path": "yn/run/replay_diverged_union.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1201",
+    "R1332"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "failed Busy(code=-1)\nreplayed 2\ndiverged\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/replay_env_derived.yn",
    "kind": "run",
    "milestone": "M3",
