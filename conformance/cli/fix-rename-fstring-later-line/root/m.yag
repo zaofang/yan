@@ -1,0 +1,6 @@
+def addOne(x: int) -> int:
+    return x + 1
+
+def show() -> str:
+    return f"""first
+  {addOne(2)} and {addOne(3)}"""

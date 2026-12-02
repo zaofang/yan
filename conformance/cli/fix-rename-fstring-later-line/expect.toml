@@ -1,0 +1,6 @@
+spec = "18.2"
+rows = ["R292"]
+note = "the E110 rename reaches uses on a later line of a triple-quoted f-string (#2526)"
+command = ["fix", "m.yag"]
+files = ["m.yag"]
+milestone = "M1"

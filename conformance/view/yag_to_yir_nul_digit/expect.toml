@@ -1,0 +1,4 @@
+spec = "3.5, 13.1"
+rows = ["R1331"]
+as = "yir"
+note = "NUL before a digit prints as `\\u{0}` in Yan Core text, which reads back; `\\0` would read as an octal escape (#2535)"

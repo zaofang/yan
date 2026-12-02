@@ -1,0 +1,11 @@
+-- spec: 3.5, 15.1
+-- rows: R1329
+-- note: `\0` before a digit is an octal escape in Python, which Yan Core text, like Yan, refuses (#2535)
+-- expect: E100 at 9:18
+
+module conf.e100_octal
+
+fn f() -> Str {
+    let s: Str = "\01"
+    ret s
+}

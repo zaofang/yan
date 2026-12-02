@@ -1,0 +1,40 @@
+mir 1
+main fn0
+str 0 "io"
+str 1 "print"
+str 2 "a\u{0}1\0xA"
+str 3 "a\u{0}1\0xA"
+
+fn 0 "main"() -> (unit) {
+  local %0: i64
+  local %1: i64
+  local %2: bool
+  local %3: i64
+  local %4: bool
+  local %5: i64
+  local %6: unit
+bb0:
+  %0 = copy 0 @1
+  rt.hook_arg(1, s2) @2
+  %1 = rt.hook_begin(%0, s0, s1) @2
+  %2 = i64.eq %1, 0 @2
+  br %2, bb1, bb2
+bb1:
+  rt.print(s3) @2
+  rt.hook_end(%0, s0, s1, 0, 0, 0) @2
+  jump bb3
+bb2:
+  %3 = rt.replay_div(4) @2
+  %4 = i64.eq %3, 0 @2
+  br %4, bb4, bb5
+bb3:
+  %6 = copy () @2
+  ret ()
+bb4:
+  %5 = rt.hook_out(0) @2
+  jump bb3
+bb5:
+  panic "diverged"
+bb6:
+  panic "unreachable"
+}

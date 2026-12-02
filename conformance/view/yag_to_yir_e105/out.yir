@@ -1,0 +1,5 @@
+module in
+
+fn f() -> Str {
+    ret "a\u{61c}b\u{200b}c"
+}

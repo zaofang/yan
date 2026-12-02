@@ -1,0 +1,12 @@
+-- spec: 3.5, 15.1
+-- rows: R1329
+-- note: Yan Core text takes Yan's escapes: `\xHH` and `\u{H}` (#2535)
+-- stdout:
+-- A~é
+
+module conf.string_escapes
+
+fn main(cap io: Io) -> Unit {
+    std.io.print(cap io, let "\x41\x7e\u{e9}")
+    ret ()
+}

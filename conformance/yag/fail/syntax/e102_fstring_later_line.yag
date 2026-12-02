@@ -1,0 +1,7 @@
+# spec: 13.1, 25.3
+# note: an interpolation without its `}` on a later line of a triple-quoted f-string is E102 at its `{` (#2526)
+# expect: E102 at 7:8
+
+def show(x: int) -> str:
+    return f"""first
+second {x"""
