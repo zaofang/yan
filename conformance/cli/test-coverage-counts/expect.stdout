@@ -1,0 +1,2 @@
+coverage: lines 14 of 16, functions 3 of 4, regions 13 of 15, branches 5 of 6, clauses 4 of 4 | lcov: .yan/coverage/lcov.info | json: .yan/coverage/coverage.json
+3 of 3 tests passed
