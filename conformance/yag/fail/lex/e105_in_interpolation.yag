@@ -1,0 +1,6 @@
+# spec: 13.1
+# note: an f-string interpolation is code, so U+200B ZERO WIDTH SPACE after a name in it is outside a string
+# expect: E105 at 6:24
+
+def show(total: int) -> str:
+    return f"sum {total​}"

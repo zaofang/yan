@@ -3485,6 +3485,28 @@
    ]
   },
   {
+   "path": "yag/fail/lex/e100_in_interpolation.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 7,
+     "col": 29
+    },
+    {
+     "code": "E103",
+     "line": 10,
+     "col": 16
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lex/e100_string_escape.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -3563,6 +3585,23 @@
      "code": "E105",
      "line": 6,
      "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lex/e105_in_interpolation.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E105",
+     "line": 6,
+     "col": 24
     }
    ]
   },
@@ -22849,6 +22888,19 @@
    "expect": [],
    "ub": "none",
    "warn": "W862"
+  },
+  {
+   "path": "ub/list_use_after_free.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.7",
+    "6.9"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "ub": "2"
   },
   {
    "path": "ub/misaligned_access.yn",

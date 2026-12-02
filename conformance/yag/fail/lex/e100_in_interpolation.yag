@@ -1,0 +1,10 @@
+# spec: 13.1
+# note: a character that starts no token is E100 inside an f-string interpolation too, and `;` is E103 there
+# expect: E100 at 7:29
+# expect: E103 at 10:16
+
+def show(total: int) -> str:
+    return f"sum {total + 1 $}"
+
+def pair(a: int, b: int) -> str:
+    return f"{a; b}"
