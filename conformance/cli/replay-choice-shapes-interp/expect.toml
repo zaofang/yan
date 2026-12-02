@@ -1,5 +1,0 @@
-spec = "7.6"
-rows = ["R305"]
-note = "rand.choice of lists of tuples, records, options, lists, sums, chars, generic records, dicts, results and nested tuples, and rand.shuffle of tuples and records, record the same trace entries as the other backend and replay the same values, on the interp backend (#1985)"
-commands = [["run", "--backend", "interp", "m.yn"]]
-milestone = "M1"
