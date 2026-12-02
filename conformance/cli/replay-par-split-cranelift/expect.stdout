@@ -1,0 +1,3 @@
+['rand=Seeded']
+:0:rand.below :1:rand.below 0:0:rand.below 1:0:rand.below
+True True True True

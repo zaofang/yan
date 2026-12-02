@@ -1,0 +1,6 @@
+spec = "7.6"
+rows = ["R305", "R683"]
+note = "the trace header keeps a seed of 2^63 or more as the int with its 64 bits, in the program's trace and in the trace file of yan run --record, instead of dropping it, on the interp backend (#2504)"
+commands = [["run", "--backend", "interp", "--record", "t.trace", "m.yn"]]
+files = ["t.trace"]
+milestone = "M1"

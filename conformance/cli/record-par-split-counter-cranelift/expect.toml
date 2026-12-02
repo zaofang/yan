@@ -1,0 +1,6 @@
+spec = "7.6"
+rows = ["R305", "R685", "R824"]
+note = "yan run --record of two par blocks in a row under one seeded rand logs each branch's draws from its own stream and names every branch seed in the header, and the trace file is the same bytes on both backends, on the cranelift backend (#2503, #2504)"
+commands = [["run", "--backend", "cranelift", "--record", "t.trace", "m.yn"]]
+files = ["t.trace"]
+milestone = "M1"

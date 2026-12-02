@@ -182,9 +182,12 @@ pub fn below(n: u64, mut next: impl FnMut() -> u64) -> u64 {
     (m >> 64) as u64
 }
 
-/// The seed of branch `k` of a `par` under a handler seeded with `parent`.
-pub fn split(parent: u64, k: u64) -> u64 {
-    let mut a = k.wrapping_add(1);
+/// The seed of branch `k` of the split that took split counter `c` of a handler seeded with
+/// `parent` (R685, R824): `splitmix64(parent ^ splitmix64((c << 32 | k) + 1))`, with wrapping
+/// arithmetic on 64 bits. The first split of a handler (`c = 0`) gives branch `k` the seed of
+/// `k + 1` alone.
+pub fn split(parent: u64, c: u64, k: u64) -> u64 {
+    let mut a = (c << 32 | k).wrapping_add(1);
     let mut b = parent ^ splitmix64(&mut a);
     splitmix64(&mut b)
 }
@@ -196,6 +199,9 @@ enum Gen {
 
 struct Handler {
     seed: u64,
+    /// The split counter `c` (R685, R824): how many splits this handler has made, a `par` or an
+    /// explicit `split` each.
+    splits: u64,
     state: Gen,
 }
 
@@ -210,7 +216,11 @@ fn register(seed: u64, pcg: bool) -> i64 {
         Gen::ChaCha8(ChaCha8::new(seed))
     };
     let mut hs = HANDLERS.lock().expect("the rand handlers");
-    hs.push(Handler { seed, state });
+    hs.push(Handler {
+        seed,
+        splits: 0,
+        state,
+    });
     hs.len() as i64
 }
 
@@ -220,14 +230,14 @@ pub fn is_seeded(h: i64) -> bool {
     h > 0 && h < crate::replay::REPLAY_BASE
 }
 
-/// The seed of handler `h`; none for the OS generator.
-pub fn seed_of(h: i64) -> Option<i64> {
+/// The seed of handler `h`, all 64 bits of it (#2504); none for the OS generator and a `replay`
+/// handler.
+pub fn seed_of(h: i64) -> Option<u64> {
     if !is_seeded(h) {
         return None;
     }
     let hs = HANDLERS.lock().expect("the rand handlers");
-    hs.get(h as usize - 1)
-        .and_then(|e| i64::try_from(e.seed).ok())
+    hs.get(h as usize - 1).map(|e| e.seed)
 }
 
 /// A `seeded(seed)` handler (`pcg`: `seeded(seed, Pcg64Dxsm())`).
@@ -249,10 +259,25 @@ pub fn next(h: i64) -> u64 {
     }
 }
 
-/// The handler for branch `k` of a `par` under `h`; `None` for a `Pcg64Dxsm` handler, which
-/// cannot split. The OS generator and a `replay` handler stand in for every branch: the split is
-/// derived, not an operation, so a trace holds no entry for it (7.6, R685, #2495).
-pub fn branch(h: i64, k: u64) -> Option<i64> {
+/// Takes the next split counter of `h` for a split (R685, R824): its current `c`, which then
+/// advances. A `par` takes one before its branches start, so a branch's handler does not depend
+/// on the order its arm runs in. The OS generator and a `replay` handler have no counter: 0.
+pub fn take_split(h: i64) -> u64 {
+    if !is_seeded(h) {
+        return 0;
+    }
+    let mut hs = HANDLERS.lock().expect("the rand handlers");
+    let e = &mut hs[h as usize - 1];
+    let c = e.splits;
+    e.splits = c.wrapping_add(1);
+    c
+}
+
+/// The handler for branch `k` of the split of `h` that took counter `c`; `None` for a
+/// `Pcg64Dxsm` handler, which cannot split. The OS generator and a `replay` handler stand in for
+/// every branch: the split is derived, not an operation, so a trace holds no entry for it (7.6,
+/// R685, #2495).
+pub fn branch(h: i64, c: u64, k: u64) -> Option<i64> {
     if !is_seeded(h) {
         return Some(h);
     }
@@ -264,7 +289,14 @@ pub fn branch(h: i64, k: u64) -> Option<i64> {
             Gen::Pcg64Dxsm(_) => return None,
         }
     };
-    Some(register(split(parent, k), false))
+    Some(register(split(parent, c, k), false))
+}
+
+/// `rand.split(k)`: a split of its own, which takes the next counter of `h`, so two explicit
+/// splits, or one and a `par`, never hand out the same stream (R685, R824).
+pub fn split_op(h: i64, k: u64) -> Option<i64> {
+    let c = take_split(h);
+    branch(h, c, k)
 }
 
 #[cfg(test)]
@@ -312,6 +344,49 @@ mod tests {
         let mut p = Pcg64Dxsm::new(0);
         assert_eq!(c.next_u64(), 0xbf94_d133_2d8e_e5e8);
         assert_eq!(p.next_u64(), 0xa0b6_259b_0b18_7d87);
+    }
+
+    /// R685's split nonce, pinned: the first split of a handler (`c = 0`) gives branch `k` the
+    /// seed of `k + 1` alone, and the counter goes in the high word.
+    #[test]
+    fn the_split_seed_takes_the_counter_in_the_high_word() {
+        let old = |parent: u64, k: u64| {
+            let mut a = k + 1;
+            let mut b = parent ^ splitmix64(&mut a);
+            splitmix64(&mut b)
+        };
+        for (p, k) in [(3, 0), (3, 1), (u64::MAX, 7)] {
+            assert_eq!(split(p, 0, k), old(p, k));
+        }
+        assert_eq!(split(3, 1, 0), old(3, 1 << 32));
+        assert_eq!(split(3, 2, 5), old(3, 2 << 32 | 5));
+        assert_ne!(split(3, 1, 0), split(3, 0, 0));
+    }
+
+    /// Two `par` blocks in a row under one handler take counters 0 and 1, so their branches
+    /// draw different streams, and an explicit split takes the next counter too (#2503).
+    #[test]
+    fn each_split_of_a_handler_takes_the_next_counter() {
+        let h = seeded(3, false);
+        let first = take_split(h);
+        let a = branch(h, first, 0).expect("ChaCha8 splits");
+        let b = branch(h, take_split(h), 0).expect("ChaCha8 splits");
+        assert_eq!((first, take_split(h)), (0, 2));
+        assert_ne!(next(a), next(b));
+        let c = split_op(h, 0).expect("ChaCha8 splits");
+        assert_eq!(take_split(h), 4);
+        let seed = |h: i64| seed_of(h).expect("a seeded handler");
+        assert_eq!(
+            [seed(a), seed(b), seed(c)],
+            [split(3, 0, 0), split(3, 1, 0), split(3, 3, 0)]
+        );
+        // The parent's stream is unchanged by its splits.
+        let p = seeded(3, false);
+        assert_eq!(next(h), next(p));
+        // The OS generator and a `Pcg64Dxsm` handler have no counter to take.
+        assert_eq!((take_split(0), take_split(0)), (0, 0));
+        assert_eq!(branch(seeded(3, true), 0, 0), None);
+        assert_eq!(seed_of(seeded(u64::MAX, false)), Some(u64::MAX));
     }
 
     #[test]

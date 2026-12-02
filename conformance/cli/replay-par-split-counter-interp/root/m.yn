@@ -1,0 +1,34 @@
+main() fail Cancelled uses io, rand, nondet =
+  r = record()
+  var a = 0
+  var b = 0
+  var c = 0
+  var d = 0
+  var g = 0
+  with rand = seeded(3)
+    par
+      a = rand.below(100)
+      b = rand.below(100)
+    par
+      c = rand.below(100)
+      d = rand.below(100)
+    with rand = rand.split(0)
+      g = rand.below(100)
+  t = trace(r)
+  io.print("\(a) \(b) \(c) \(d) \(g)")
+  io.print(" ".join(t.entries.map(x -> "\(x.task):\(x.index):\(x.capability).\(x.op)")))
+  with rand = replay(t)
+    var a2 = 0
+    var b2 = 0
+    var c2 = 0
+    var d2 = 0
+    var g2 = 0
+    par
+      a2 = rand.below(100)
+      b2 = rand.below(100)
+    par
+      c2 = rand.below(100)
+      d2 = rand.below(100)
+    with rand = rand.split(0)
+      g2 = rand.below(100)
+    io.print("\(a == a2) \(b == b2) \(c == c2) \(d == d2) \(g == g2)")

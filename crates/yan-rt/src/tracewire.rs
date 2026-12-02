@@ -299,7 +299,10 @@ pub struct File<'a> {
     pub toolchain: &'a str,
     pub build: &'a Build,
     pub bindings: &'a [String],
-    pub seeds: &'a [i64],
+    /// The seeds of the seeded handlers, all 64 bits (#2504). The header's `Int` holds each as
+    /// the signed word with the same bits, so a seed of 2^63 or more is kept, and a seed below
+    /// 2^63 has the bytes it always had.
+    pub seeds: &'a [u64],
     /// Each entry's task path, index, capability, operation, argument digest and result.
     pub entries: Vec<(String, i128, String, String, i128, Vec<u8>)>,
 }
@@ -324,7 +327,7 @@ pub fn file(f: &File) -> Vec<u8> {
         Val::List(f.build.roots.iter().map(|r| Val::Str(r.clone())).collect()),
         Val::Str(f.build.edition.clone()),
         Val::List(f.bindings.iter().map(|b| Val::Str(b.clone())).collect()),
-        Val::List(f.seeds.iter().map(|s| Val::Int(*s)).collect()),
+        Val::List(f.seeds.iter().map(|s| Val::Int(*s as i64)).collect()),
         Val::List(entries),
     ]);
     encode(&schemas("File"), &v).expect("a value of the fixed schema")
@@ -392,6 +395,30 @@ mod tests {
         let t = redacted_text(&[0xab, 0x01]);
         assert!(is_redacted(&t) && t.ends_with("ab01"));
         assert!(!is_redacted("yan:redacted:ab01"));
+    }
+
+    /// A seed of 2^63 or more is kept, as the `Int` with its bits; a smaller one has the bytes it
+    /// always had (#2504).
+    #[test]
+    fn the_file_header_keeps_every_seed_bit_for_bit() {
+        let b = Build {
+            edition: "next".into(),
+            roots: Vec::new(),
+        };
+        let bytes = file(&File {
+            toolchain: "0.0",
+            build: &b,
+            bindings: &[],
+            seeds: &[7, 1 << 63, u64::MAX],
+            entries: Vec::new(),
+        });
+        let Ok(Val::Record(f)) = decode(&schemas("File"), &bytes, Limits::default()) else {
+            panic!("a file")
+        };
+        assert_eq!(
+            f[4],
+            Val::List(vec![Val::Int(7), Val::Int(i64::MIN), Val::Int(-1)])
+        );
     }
 
     #[test]

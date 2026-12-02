@@ -27855,6 +27855,86 @@
    }
   },
   {
+   "path": "cli/debug-trace-binding-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R306"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R306"
+    ],
+    "note": "under yan debug --trace, the program's own trace header names the binding the original run recorded (rand=live), not the debugger's stand-in replay handler, for a trace recorded on the cranelift backend (#2496)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ],
+     [
+      "debug",
+      "m.yn",
+      "--trace",
+      "t.trace",
+      "at(6, h)"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/debug-trace-binding-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R306"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R306"
+    ],
+    "note": "under yan debug --trace, the program's own trace header names the binding the original run recorded (rand=live), not the debugger's stand-in replay handler, for a trace recorded on the interp backend (#2496)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ],
+     [
+      "debug",
+      "m.yn",
+      "--trace",
+      "t.trace",
+      "at(6, h)"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/debug-why",
    "kind": "cli",
    "milestone": "M1",
@@ -28587,6 +28667,136 @@
    }
   },
   {
+   "path": "cli/rand-par-split-counter-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R685",
+    "R824"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.3",
+    "rows": [
+     "R685",
+     "R824"
+    ],
+    "note": "each split of a seeded rand takes the next split counter, so two par blocks in a row, a par concurrent after them and two explicit rand.split(0) calls each draw new streams, and the parent's own stream is unchanged, on the cranelift backend (#2503)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/rand-par-split-counter-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R685",
+    "R824"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.3",
+    "rows": [
+     "R685",
+     "R824"
+    ],
+    "note": "each split of a seeded rand takes the next split counter, so two par blocks in a row, a par concurrent after them and two explicit rand.split(0) calls each draw new streams, and the parent's own stream is unchanged, on the interp backend (#2503)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/record-nested-recorder-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "an in-program record() starts a recorder beside yan run --record's, so the trace file keeps the operations before it and each in-program trace holds what ran since its own record(), on the cranelift backend (#2497)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ]
+    ],
+    "files": [
+     "t.trace"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/record-nested-recorder-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "an in-program record() starts a recorder beside yan run --record's, so the trace file keeps the operations before it and each in-program trace holds what ran since its own record(), on the interp backend (#2497)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ]
+    ],
+    "files": [
+     "t.trace"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/record-nested-replay-cranelift",
    "kind": "cli",
    "milestone": "M1",
@@ -28718,6 +28928,154 @@
      "R305"
     ],
     "note": "under yan run --record, operations that a replay(t) handler of the program serves are not logged again, so the trace file is the same bytes on both backends, on the interp backend (#2490)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ]
+    ],
+    "files": [
+     "t.trace"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/record-par-split-counter-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R685",
+    "R824"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R685",
+     "R824"
+    ],
+    "note": "yan run --record of two par blocks in a row under one seeded rand logs each branch's draws from its own stream and names every branch seed in the header, and the trace file is the same bytes on both backends, on the cranelift backend (#2503, #2504)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ]
+    ],
+    "files": [
+     "t.trace"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/record-par-split-counter-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R685",
+    "R824"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R685",
+     "R824"
+    ],
+    "note": "yan run --record of two par blocks in a row under one seeded rand logs each branch's draws from its own stream and names every branch seed in the header, and the trace file is the same bytes on both backends, on the interp backend (#2503, #2504)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ]
+    ],
+    "files": [
+     "t.trace"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/record-par-split-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R685"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R685"
+    ],
+    "note": "the split of a seeded rand at a par is derived, not an operation, so yan run --record logs only each branch's draws, under rand=Seeded and the branch's task path, and the trace file is the same bytes on both backends, on the cranelift backend (#2495)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ]
+    ],
+    "files": [
+     "t.trace"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/record-par-split-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R685"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R685"
+    ],
+    "note": "the split of a seeded rand at a par is derived, not an operation, so yan run --record logs only each branch's draws, under rand=Seeded and the branch's task path, and the trace file is the same bytes on both backends, on the interp backend (#2495)",
     "commands": [
      [
       "run",
@@ -28872,6 +29230,134 @@
      "R305"
     ],
     "note": "env.var recorded and replayed under with env = replay(t) gives the same value on the interp backend (#2033, #1988)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/replay-par-split-counter-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R685",
+    "R824"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R685",
+     "R824"
+    ],
+    "note": "a trace of two par blocks in a row and an explicit split under one seeded rand replays every draw under replay(t), with the split counter of R685 deciding the recorded streams, on the cranelift backend (#2503)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/replay-par-split-counter-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R685",
+    "R824"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R685",
+     "R824"
+    ],
+    "note": "a trace of two par blocks in a row and an explicit split under one seeded rand replays every draw under replay(t), with the split counter of R685 deciding the recorded streams, on the interp backend (#2503)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/replay-par-split-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R685"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R685"
+    ],
+    "note": "a par under a seeded rand records no split entry, and under replay(t) every branch draws its recorded entries, plain par on the parent's stream and par concurrent on each task's, on the cranelift backend (#2495)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/replay-par-split-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R685"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R685"
+    ],
+    "note": "a par under a seeded rand records no split entry, and under replay(t) every branch draws its recorded entries, plain par on the parent's stream and par concurrent on each task's, on the interp backend (#2495)",
     "commands": [
      [
       "run",
@@ -29908,6 +30394,78 @@
       "interp",
       "src/main.yag"
      ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/trace-header-large-seed-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R683"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R683"
+    ],
+    "note": "the trace header keeps a seed of 2^63 or more as the int with its 64 bits, in the program's trace and in the trace file of yan run --record, instead of dropping it, on the cranelift backend (#2504)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ]
+    ],
+    "files": [
+     "t.trace"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/trace-header-large-seed-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R683"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R683"
+    ],
+    "note": "the trace header keeps a seed of 2^63 or more as the int with its 64 bits, in the program's trace and in the trace file of yan run --record, instead of dropping it, on the interp backend (#2504)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ]
+    ],
+    "files": [
+     "t.trace"
     ],
     "milestone": "M1"
    }

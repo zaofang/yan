@@ -1057,9 +1057,17 @@ impl<'o> Vm<'o> {
                     let v = mem::take(&mut self.stack[base + src as usize]);
                     self.stack[base + dst as usize] = v;
                 }
-                Op::RandBranch { dst, src, k } => {
+                Op::RandTake { dst, src } => {
                     let h = self.stack[base + src as usize].clone();
-                    let v = crate::rand::branch(&mut self.it, &h, k.into())?;
+                    let c = crate::rand::take_split(&mut self.it, &h);
+                    self.stack[base + dst as usize] = Value::Int(c.into());
+                }
+                Op::RandBranch { dst, src, c, k } => {
+                    let h = self.stack[base + src as usize].clone();
+                    let Value::Int(c) = self.stack[base + c as usize] else {
+                        return unsupported("a `par` split counter that is not an int");
+                    };
+                    let v = crate::rand::branch(&mut self.it, &h, c as u64, k.into())?;
                     self.stack[base + dst as usize] = v;
                 }
                 Op::DeadlineBegin {

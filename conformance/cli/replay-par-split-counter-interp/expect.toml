@@ -1,0 +1,5 @@
+spec = "7.6"
+rows = ["R305", "R685", "R824"]
+note = "a trace of two par blocks in a row and an explicit split under one seeded rand replays every draw under replay(t), with the split counter of R685 deciding the recorded streams, on the interp backend (#2503)"
+commands = [["run", "--backend", "interp", "m.yn"]]
+milestone = "M1"

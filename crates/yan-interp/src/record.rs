@@ -42,7 +42,8 @@ pub(crate) struct Rec {
     next: HashMap<Vec<usize>, i128>,
     /// `capability=handler` for each handler an operation ran under, in first-use order.
     bindings: Vec<String>,
-    seeds: Vec<i64>,
+    /// The seeds of the handlers the operations ran under, each as its 64-bit word (#2504).
+    seeds: Vec<u64>,
 }
 
 /// `std.<module>.<op>` as its capability and operation.
@@ -79,19 +80,29 @@ pub(crate) fn digest(id: Id, args: &[Value]) -> Option<i128> {
     ))
 }
 
-/// How a trace header names `handler`: its binding and its seed, if it has one.
-pub(crate) fn bound(handler: &Value) -> (&str, Option<i64>) {
+/// How a trace header names `handler`: its binding and its seed, if it has one. A seed is a
+/// 64-bit word, a `seeded` handler's `uint64` or a `sim` handler's `int`, so none is dropped
+/// (#2504); the header holds each as the `int` with the same bits (`seed_word`).
+pub(crate) fn bound(handler: &Value) -> (&str, Option<u64>) {
     match handler {
         Value::Cap(_) => ("live", None),
         Value::Data { name, fields } => (
             name.as_str(),
             fields.iter().find_map(|(n, v)| match (n.as_str(), v) {
-                ("seed", Value::Int(s)) => i64::try_from(*s).ok(),
+                ("seed", Value::Int(s)) => u64::try_from(*s)
+                    .ok()
+                    .or_else(|| i64::try_from(*s).ok().map(|s| s as u64)),
                 _ => None,
             }),
         ),
         _ => ("handler", None),
     }
+}
+
+/// A seed as `TraceHeader.seeds` holds it, and as the trace file's `Int` does: the `int` with
+/// the seed's 64 bits, so a `uint64` seed of 2^63 or more reads as negative (#2504).
+pub(crate) fn seed_word(seed: u64) -> i128 {
+    i128::from(seed as i64)
 }
 
 impl Recs {
@@ -119,7 +130,7 @@ impl Recs {
     pub(crate) fn log(
         &mut self,
         id: Id,
-        bound: (&str, Option<i64>),
+        bound: (&str, Option<u64>),
         task: &[usize],
         args: i128,
         r: &Result<Value, Value>,
@@ -155,7 +166,7 @@ impl Rec {
     fn log(
         &mut self,
         id: Id,
-        bound: (&str, Option<i64>),
+        bound: (&str, Option<u64>),
         task: &[usize],
         args: i128,
         result: &[u8],
@@ -174,7 +185,7 @@ impl Rec {
         index
     }
 
-    fn bind(&mut self, capability: &str, (name, seed): (&str, Option<i64>)) {
+    fn bind(&mut self, capability: &str, (name, seed): (&str, Option<u64>)) {
         let b = format!("{capability}={name}");
         if !self.bindings.contains(&b) {
             self.bindings.push(b);
@@ -243,7 +254,12 @@ impl Rec {
                 ("bindings".into(), strs(&self.bindings)),
                 (
                     "seeds".into(),
-                    Value::List(self.seeds.iter().map(|s| Value::Int((*s).into())).collect()),
+                    Value::List(
+                        self.seeds
+                            .iter()
+                            .map(|s| Value::Int(seed_word(*s)))
+                            .collect(),
+                    ),
                 ),
             ],
         };
@@ -331,6 +347,36 @@ mod tests {
         assert_eq!(recs.made[1].bindings, ["rand=Seeded"]);
         assert_eq!(recs.made[1].seeds, [3]);
         assert!(Recs::new(false).file().is_none());
+    }
+
+    /// A seed that does not fit an `int`, a `seeded` handler's `uint64` of 2^63 or more, is kept
+    /// in the header as the `int` with its bits, as native code keeps it (#2504).
+    #[test]
+    fn a_seed_beyond_an_int_is_kept_with_its_bits() {
+        let seeded = |s: i128| Value::Data {
+            name: "Seeded".into(),
+            fields: vec![("seed".into(), Value::Int(s))],
+        };
+        assert_eq!(bound(&seeded(u64::MAX.into())), ("Seeded", Some(u64::MAX)));
+        assert_eq!(bound(&seeded(-5)), ("Seeded", Some(-5i64 as u64)));
+        assert_eq!(bound(&seeded(1 << 64)).1, None);
+        let mut recs = Recs::new(true);
+        let id = recs.start();
+        recs.log(
+            STD_RAND_BELOW,
+            ("Seeded", Some(1 << 63)),
+            &[],
+            0,
+            &Ok(Value::Int(4)),
+        );
+        let Value::Data { fields, .. } = recs.made[id].trace() else {
+            panic!("a trace")
+        };
+        let Value::Data { fields: header, .. } = &fields[0].1 else {
+            panic!("a header")
+        };
+        assert!(matches!(&header[4].1, Value::List(xs)
+            if matches!(xs[..], [Value::Int(s)] if s == i128::from(i64::MIN))));
     }
 
     #[test]
