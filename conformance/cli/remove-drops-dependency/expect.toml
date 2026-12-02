@@ -1,0 +1,5 @@
+spec = "19.1"
+rows = ["R896"]
+note = "`yan remove` drops the dependency from package.yag and rewrites yan.lock without it; remove is one of the commands that write the lock (R896)"
+commands = [["lock"], ["remove", "@r/lib"]]
+files = ["package.yag", "yan.lock"]

@@ -1,0 +1,45 @@
+--- Under today's rule without a view in any record: the iterator records hold only cursors,
+--- the list is passed to each step as a `View[int]` parameter, and a window is its start index.
+
+type Windows = { pos: int, k: int }
+type Rising = { inner: Windows }
+
+next_window(xs: View[int], var w: Windows) -> int? =
+  if w.pos + w.k > xs.len()
+    return None
+  let s = w.pos
+  w.pos += 1
+  s
+
+next_rising(xs: View[int], var r: Rising) -> int? =
+  loop
+    let s = next_window(xs, &r.inner) else return None
+    if xs[s] < xs[s + r.inner.k - 1]
+      return s
+
+main() uses io =
+  var xs: List[int] = []
+  var x = 12345
+  var i = 0
+  while i < 400000
+    x = (x * 1103515245 + 12345) % 2147483648
+    xs.append(x % 1000)
+    i += 1
+  var it = Rising(inner: Windows(pos: 0, k: 16))
+  var count = 0
+  var h = 0
+  loop
+    let s = next_rising(xs, &it) else break
+    var lo = xs[s]
+    var hi = xs[s]
+    var t = 0
+    var j = s
+    while j < s + it.inner.k
+      let v = xs[j]
+      lo = min(lo, v)
+      hi = max(hi, v)
+      t += v
+      j += 1
+    count += 1
+    h = (h * 31 + (hi - lo) * 1000 + t % 1000) % 1000000007
+  io.print("windows \(count) hash \(h)")

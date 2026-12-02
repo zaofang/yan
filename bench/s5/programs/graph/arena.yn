@@ -1,0 +1,63 @@
+--- Shaped like the Rust program: nodes live in an `Arena` and edges are `Ref[Node]` into it.
+--- A `Ref` is read only through `get()` (which copies the whole node, #2308) and written only
+--- through `set()`, so adding an edge rebuilds the node, and reading a neighbour's id copies the
+--- neighbour. `Ref` is not trivially copyable, so storing one that is used again needs `copy`.
+
+type Node = { id: int, adj: List[Ref[Node]] }
+
+bfs(nodes: View[Ref[Node]], src: Ref[Node]) -> (int, int) =
+  var dist: List[int] = []
+  var i = 0
+  while i < nodes.len()
+    dist.append(-1)
+    i += 1
+  var q: List[Ref[Node]] = []
+  var head = 0
+  dist[src.get().id] = 0
+  q.append(src)
+  while head < q.len()
+    let u = q[head].get()
+    head += 1
+    for v in u.adj
+      let vid = v.get().id
+      if dist[vid] < 0
+        dist[vid] = dist[u.id] + 1
+        q.append(copy v)
+  var reached = 0
+  var h = 0
+  var k = 0
+  while k < dist.len()
+    if dist[k] >= 0
+      reached += 1
+      h = (h * 31 + dist[k] * 7 + k) % 1000000007
+    k += 1
+  (reached, h)
+
+main() uses io =
+  let n = 40000
+  let arena = Arena()
+  var nodes: List[Ref[Node]] = []
+  var id = 0
+  while id < n
+    nodes.append(arena.alloc(Node(id: id, adj: [])))
+    id += 1
+  var x = 777
+  var e = 0
+  while e < 200000
+    x = (x * 1103515245 + 12345) % 2147483648
+    let a = (x // 16) % n
+    x = (x * 1103515245 + 12345) % 2147483648
+    let b = (x // 16) % n
+    let old = nodes[a].get()
+    var adj = old.adj
+    adj.append(copy nodes[b])
+    nodes[a].set(Node(id: old.id, adj: adj))
+    e += 1
+  var total = 0
+  var s = 0
+  while s < 4
+    let (reached, h) = bfs(nodes, copy nodes[s * 1000])
+    io.print("source \(s * 1000) reached \(reached) hash \(h)")
+    total = (total + h) % 1000000007
+    s += 1
+  io.print("total \(total)")

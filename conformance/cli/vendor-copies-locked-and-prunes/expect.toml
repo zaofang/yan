@@ -1,0 +1,5 @@
+spec = "19.4"
+rows = ["R948"]
+note = "`yan vendor` keeps the locked archive and its bundle in vendor/ and prunes an archive the lock does not name (R948)"
+commands = [["lock"], ["vendor"]]
+files = ["vendor/archives/5b50660018d91b633974912cd14e9a49219a93bc9edca73df91049861c1091ae.zip", "vendor/src/5b50660018d91b633974912cd14e9a49219a93bc9edca73df91049861c1091ae/ffi/native.yn", "yan.lock"]

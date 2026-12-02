@@ -1,0 +1,15 @@
+-- probe: interpreter cost of passing a List to a `let` (view) parameter in a loop; n calls on a list of n
+first(xs: View[int]) -> int = xs[0]
+
+main() uses io =
+  var xs: List[int] = []
+  var i = 0
+  while i < 8000
+    xs.append(i)
+    i += 1
+  var t = 0
+  var k = 0
+  while k < 8000
+    t += first(xs)
+    k += 1
+  io.print("\(t)")

@@ -1,0 +1,9 @@
+-- probe: a record holding a Ref, built outside the arena's scope and returned with from
+type Edge = { to: Ref[int], w: int }
+
+mk(arena: Arena) -> Edge from arena = Edge(to: arena.alloc(5), w: 1)
+
+main() uses io =
+  let arena = Arena()
+  let e = mk(arena)
+  io.print("\(e.to.get() + e.w)")
