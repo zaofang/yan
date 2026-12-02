@@ -11,15 +11,15 @@ use super::bind::bad_args;
 use super::{R, Value};
 
 impl Vm<'_> {
-    /// `key(x)`, or `x` for an omitted key.
-    pub(crate) fn key(&mut self, key: &Value, x: &Value) -> R<Value> {
+    /// `key(x)`, or `x` for an omitted key; `Err` is the key's failure (4.6).
+    pub(crate) fn key(&mut self, key: &Value, x: &Value) -> R<Result<Value, Value>> {
         match key {
             Value::Closure(f) => self.apply(f, vec![x.clone()]),
             Value::Data { name, fields } if name == "Some" => match fields.first() {
                 Some((_, Value::Closure(f))) => self.apply(&f.clone(), vec![x.clone()]),
-                _ => Ok(x.clone()),
+                _ => Ok(Ok(x.clone())),
             },
-            _ => Ok(x.clone()),
+            _ => Ok(Ok(x.clone())),
         }
     }
 
@@ -34,15 +34,16 @@ impl Vm<'_> {
         }
     }
 
-    /// Sorted by key, calling `key` once per element.
+    /// Sort `xs` in place by key, calling `key` once per element before moving any, so a key
+    /// that fails leaves `xs` as it was and the failure is the sort's (4.6).
     /// `reverse` sorts descending and keeps equal keys in their input order, as Python's.
     fn sort_by_key(
         &mut self,
-        xs: Vec<Value>,
+        xs: &mut Vec<Value>,
         key: &Value,
         stable: bool,
         reverse: bool,
-    ) -> R<Vec<Value>> {
+    ) -> R<Result<(), Value>> {
         // Equal primitive keys cannot be told apart, so stable and unstable agree here.
         if !self.has_key(key)
             && let Some(mut ks) = xs
@@ -57,11 +58,12 @@ impl Vm<'_> {
             if reverse {
                 ks.reverse();
             }
-            return Ok(ks.into_iter().map(|k| Value::Int(k.into())).collect());
+            *xs = ks.into_iter().map(|k| Value::Int(k.into())).collect();
+            return Ok(Ok(()));
         }
         let mut ks = Vec::with_capacity(xs.len());
-        for x in &xs {
-            ks.push(self.key(key, x)?);
+        for x in xs.iter() {
+            ks.push(passed!(self.key(key, x)));
         }
         let mut ix: Vec<usize> = (0..xs.len()).collect();
         let order = |a: &usize, b: &usize| {
@@ -73,27 +75,37 @@ impl Vm<'_> {
         } else {
             ix.sort_unstable_by(order);
         }
-        let mut xs: Vec<Option<Value>> = xs.into_iter().map(Some).collect();
-        Ok(ix.into_iter().filter_map(|i| xs[i].take()).collect())
+        let mut old: Vec<Option<Value>> = std::mem::take(xs).into_iter().map(Some).collect();
+        *xs = ix.into_iter().filter_map(|i| old[i].take()).collect();
+        Ok(Ok(()))
     }
 
-    /// The first index whose key is not before `x` (`right`: not at or before).
-    fn bisect(&mut self, xs: &[Value], x: &Value, key: &Value, right: bool) -> R<usize> {
+    /// The first index whose key is not before `x` (`right`: not at or before), or the key's
+    /// failure.
+    fn bisect(
+        &mut self,
+        xs: &[Value],
+        x: &Value,
+        key: &Value,
+        right: bool,
+    ) -> R<Result<usize, Value>> {
         let (mut lo, mut hi) = (0, xs.len());
         while lo < hi {
             let mid = (lo + hi) / 2;
-            let o = cmp(&self.key(key, &xs[mid])?, x);
+            let o = cmp(&passed!(self.key(key, &xs[mid])), x);
             if o == Ordering::Less || (right && o == Ordering::Equal) {
                 lo = mid + 1;
             } else {
                 hi = mid;
             }
         }
-        Ok(lo)
+        Ok(Ok(lo))
     }
 
     /// `args` are the call's arguments in place; `var` ones are written back by the caller.
-    pub(crate) fn keyed_call(&mut self, id: Id, args: &mut [Value]) -> R<Value> {
+    /// `Err` is the failure of the key, which the call returns as its own (4.6, R1173); a `var`
+    /// list is then as it was.
+    pub(crate) fn keyed_call(&mut self, id: Id, args: &mut [Value]) -> R<Result<Value, Value>> {
         use Value::*;
         // `sort` and `sorted` take `reverse` after `key` (R659).
         let (reverse, args) = match (id, args) {
@@ -104,27 +116,29 @@ impl Vm<'_> {
             return bad_args(id);
         };
         let key = key.clone();
-        Ok(match (id, args) {
+        Ok(Ok(match (id, args) {
             (STD_LIST_SORT | STD_LIST_SORT_UNSTABLE, [List(xs)]) => {
                 let stable = id == STD_LIST_SORT;
-                *xs = self.sort_by_key(std::mem::take(xs), &key, stable, reverse)?;
+                passed!(self.sort_by_key(xs, &key, stable, reverse));
                 Unit
             }
             (STD_PRELUDE_SORTED, [Iter(i)]) => {
-                let xs = self.drain(&i.clone())?;
-                List(self.sort_by_key(xs, &key, true, reverse)?)
+                let mut xs = passed!(self.drain(&i.clone()));
+                passed!(self.sort_by_key(&mut xs, &key, true, reverse));
+                List(xs)
             }
             (STD_LIST_BISECT_LEFT | STD_LIST_BISECT_RIGHT, [List(xs), x]) => {
-                Int(self.bisect(xs, x, &key, id == STD_LIST_BISECT_RIGHT)? as i128)
+                Int(passed!(self.bisect(xs, x, &key, id == STD_LIST_BISECT_RIGHT)) as i128)
             }
             (STD_LIST_INSORT, [List(xs), x]) => {
-                let k = self.key(&key, x)?;
-                let at = self.bisect(xs, &k, &key, true)?;
+                let k = passed!(self.key(&key, x));
+                let at = passed!(self.bisect(xs, &k, &key, true));
                 xs.insert(at, std::mem::take(x));
                 Unit
             }
             (STD_PRELUDE_MIN | STD_PRELUDE_MAX, [a, b]) => {
-                let o = cmp(&self.key(&key, b)?, &self.key(&key, a)?);
+                let kb = passed!(self.key(&key, b));
+                let o = cmp(&kb, &passed!(self.key(&key, a)));
                 let pick_b = if id == STD_PRELUDE_MIN {
                     o == Ordering::Less
                 } else {
@@ -133,7 +147,7 @@ impl Vm<'_> {
                 if pick_b { b.clone() } else { a.clone() }
             }
             _ => return bad_args(id),
-        })
+        }))
     }
 }
 

@@ -24,33 +24,38 @@ fn cell(v: &Value) -> usize {
 }
 
 impl Vm<'_> {
-    pub(crate) fn once_call(&mut self, id: Id, args: &mut [Value]) -> R<Value> {
-        match (id, args) {
+    /// `Err` is the failure of the initializer `get_or_init` called, which the call returns as
+    /// its own and which leaves the cell unset (4.6, R1173).
+    pub(crate) fn once_call(&mut self, id: Id, args: &mut [Value]) -> R<Result<Value, Value>> {
+        Ok(Ok(match (id, args) {
             (STD_SYNC_ONCE_ONCE, []) => {
                 self.it.onces.push((None, None));
-                Ok(Value::Int(self.it.onces.len() as i128 - 1))
+                Value::Int(self.it.onces.len() as i128 - 1)
             }
             (STD_SYNC_LAZY_LAZY, [f]) => {
                 self.it.onces.push((None, Some(f.clone())));
-                Ok(Value::Int(self.it.onces.len() as i128 - 1))
+                Value::Int(self.it.onces.len() as i128 - 1)
             }
-            (STD_SYNC_ONCE_GET, [c]) => Ok(match &self.it.onces[cell(c)].0 {
+            (STD_SYNC_ONCE_GET, [c]) => match &self.it.onces[cell(c)].0 {
                 Some(v) => data("Some", "value", v.clone()),
                 None => Value::Data {
                     name: "None".into(),
                     fields: Vec::new(),
                 },
-            }),
-            (STD_SYNC_ONCE_GET_OR_INIT, [c, f]) => self.init(cell(c), Some(f.clone())),
-            (STD_SYNC_LAZY_FORCE, [c]) => self.init(cell(c), None),
-            _ => bad_args(id),
-        }
+            },
+            (STD_SYNC_ONCE_GET_OR_INIT, [c, f]) => passed!(self.init(cell(c), Some(f.clone()))),
+            (STD_SYNC_LAZY_FORCE, [c]) => passed!(self.init(cell(c), None)),
+            _ => return bad_args(id),
+        }))
     }
 
-    fn init(&mut self, c: usize, f: Option<Value>) -> R<Value> {
+    /// The cell's value, set by `f` (`get_or_init`) or the stored initializer (`force`) if
+    /// unset. Only `get_or_init`'s closure is an argument of the call, so only it may fail.
+    fn init(&mut self, c: usize, f: Option<Value>) -> R<Result<Value, Value>> {
         if let Some(v) = &self.it.onces[c].0 {
-            return Ok(v.clone());
+            return Ok(Ok(v.clone()));
         }
+        let stored = f.is_none();
         let f = match f {
             Some(f) => f,
             None => match self.it.onces[c].1.take() {
@@ -63,9 +68,13 @@ impl Vm<'_> {
         let Value::Closure(clo) = f else {
             return bad_args(STD_SYNC_ONCE_GET_OR_INIT);
         };
-        let v = self.apply(&clo, Vec::new())?;
+        let v = if stored {
+            self.apply_stored(&clo, Vec::new(), "a `Lazy` initializer")?
+        } else {
+            passed!(self.apply(&clo, Vec::new()))
+        };
         // A re-entrant `get_or_init` may have set the cell first; the first value stays.
         let slot = &mut self.it.onces[c].0;
-        Ok(slot.get_or_insert(v).clone())
+        Ok(Ok(slot.get_or_insert(v).clone()))
     }
 }

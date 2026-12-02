@@ -213,7 +213,7 @@ pub(crate) fn crash(vm: &mut Vm, id: usize, reason: Value) -> R<()> {
             .start
             .clone()
             .expect("a restartable child");
-        let state = vm.apply(&start, Vec::new())?;
+        let state = vm.apply_stored(&start, Vec::new(), "a supervised child's start")?;
         vm.it.actors[c].restart_with(state);
     }
     Ok(())
@@ -272,7 +272,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             };
             let (start, cap, policy) = (start.clone(), *cap, *policy);
             let home = crate::cluster::current(&vm.it, &vm.task_path);
-            let state = vm.apply(&start, Vec::new())?;
+            let state = vm.apply_stored(&start, Vec::new(), "a supervised child's start")?;
             super::sync::spawn(&mut vm.it, home, state, cap, restart, Some(start), policy)
         }),
     ),

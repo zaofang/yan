@@ -158,9 +158,11 @@ fn truthy(v: Value) -> bool {
 }
 
 impl Vm<'_> {
-    pub(crate) fn pull(&mut self, i: &It) -> R<Option<Value>> {
+    /// The next item of `i`, `None` at its end, or `Err` with the failure of a closure an
+    /// adapter called (4.6): the item it was called on is consumed.
+    pub(crate) fn pull(&mut self, i: &It) -> R<Result<Option<Value>, Value>> {
         let mut s = i.0.borrow_mut();
-        Ok(match &mut s.pipe {
+        Ok(Ok(match &mut s.pipe {
             Pipe::Items(xs) => xs.pop_front(),
             Pipe::Count(n, step) => {
                 let v = *n;
@@ -178,40 +180,42 @@ impl Vm<'_> {
                 *first = false;
                 acc.clone()
             }
-            Pipe::Accumulate(src, f, acc, _) => match self.pull(src)? {
+            Pipe::Accumulate(src, f, acc, _) => match passed!(self.pull(src)) {
                 Some(x) => {
-                    let next = match (acc.take(), &*f) {
+                    // A failing step keeps the running value, so a caller that handles the
+                    // failure pulls on from it.
+                    let next = match (acc.as_ref(), &*f) {
                         (None, _) => x,
-                        (Some(a), Some(f)) => self.apply(f, vec![a, x])?,
-                        (Some(a), None) => add(a, x)?,
+                        (Some(a), Some(f)) => passed!(self.apply(f, vec![a.clone(), x])),
+                        (Some(_), None) => add(acc.take().expect("matched"), x)?,
                     };
                     *acc = Some(next.clone());
                     Some(next)
                 }
                 None => None,
             },
-            Pipe::Map(src, f) => match self.pull(src)? {
-                Some(x) => Some(self.apply(f, vec![x])?),
+            Pipe::Map(src, f) => match passed!(self.pull(src)) {
+                Some(x) => Some(passed!(self.apply(f, vec![x]))),
                 None => None,
             },
             Pipe::Filter(src, f) => loop {
-                match self.pull(src)? {
-                    Some(x) if truthy(self.apply(f, vec![x.clone()])?) => break Some(x),
+                match passed!(self.pull(src)) {
+                    Some(x) if truthy(passed!(self.apply(f, vec![x.clone()]))) => break Some(x),
                     Some(_) => {}
                     None => break None,
                 }
             },
             Pipe::TakeWhile(_, _, true) => None,
-            Pipe::TakeWhile(src, f, done) => match self.pull(src)? {
-                Some(x) if truthy(self.apply(f, vec![x.clone()])?) => Some(x),
+            Pipe::TakeWhile(src, f, done) => match passed!(self.pull(src)) {
+                Some(x) if truthy(passed!(self.apply(f, vec![x.clone()]))) => Some(x),
                 _ => {
                     *done = true;
                     None
                 }
             },
             Pipe::DropWhile(src, f, dropping) => loop {
-                match self.pull(src)? {
-                    Some(x) if *dropping && truthy(self.apply(f, vec![x.clone()])?) => {}
+                match passed!(self.pull(src)) {
+                    Some(x) if *dropping && truthy(passed!(self.apply(f, vec![x.clone()]))) => {}
                     x => {
                         *dropping = false;
                         break x;
@@ -221,59 +225,58 @@ impl Vm<'_> {
             Pipe::Take(_, 0) => None,
             Pipe::Take(src, n) => {
                 *n -= 1;
-                self.pull(src)?
+                passed!(self.pull(src))
             }
             Pipe::Skip(src, n) => {
                 while *n > 0 {
                     *n -= 1;
-                    if self.pull(src)?.is_none() {
-                        return Ok(None);
+                    if passed!(self.pull(src)).is_none() {
+                        return Ok(Ok(None));
                     }
                 }
-                self.pull(src)?
+                passed!(self.pull(src))
             }
             Pipe::StepBy(src, n, first) => {
                 if !*first {
                     for _ in 1..*n {
-                        if self.pull(src)?.is_none() {
-                            return Ok(None);
+                        if passed!(self.pull(src)).is_none() {
+                            return Ok(Ok(None));
                         }
                     }
                 }
                 *first = false;
-                self.pull(src)?
+                passed!(self.pull(src))
             }
-            Pipe::Zip(a, b) => match self.pull(a)? {
-                Some(x) => self.pull(b)?.map(|y| Value::Tuple(vec![x, y])),
+            Pipe::Zip(a, b) => match passed!(self.pull(a)) {
+                Some(x) => passed!(self.pull(b)).map(|y| Value::Tuple(vec![x, y])),
                 None => None,
             },
             Pipe::Enumerate(src, i) => {
                 let n = *i;
                 *i += 1;
-                self.pull(src)?
-                    .map(|x| Value::Tuple(vec![Value::Int(n), x]))
+                passed!(self.pull(src)).map(|x| Value::Tuple(vec![Value::Int(n), x]))
             }
             Pipe::FlatMap(src, f, buf) => loop {
                 if let Some(x) = buf.pop_front() {
                     break Some(x);
                 }
-                match self.pull(src)? {
-                    Some(x) => match self.apply(f, vec![x])? {
+                match passed!(self.pull(src)) {
+                    Some(x) => match passed!(self.apply(f, vec![x])) {
                         Value::List(ys) => buf.extend(ys),
                         v => return unsupported(format!("flat_map result {v:?}")),
                     },
                     None => break None,
                 }
             },
-            Pipe::Chain(a, b) => match self.pull(a)? {
+            Pipe::Chain(a, b) => match passed!(self.pull(a)) {
                 Some(x) => Some(x),
-                None => self.pull(b)?,
+                None => passed!(self.pull(b)),
             },
             Pipe::Windows(src, n, buf) => {
                 while buf.len() < *n {
-                    match self.pull(src)? {
+                    match passed!(self.pull(src)) {
                         Some(x) => buf.push_back(x),
-                        None => return Ok(None),
+                        None => return Ok(Ok(None)),
                     }
                 }
                 let w = Value::List(buf.iter().cloned().collect());
@@ -283,26 +286,28 @@ impl Vm<'_> {
             Pipe::Chunks(src, n) => {
                 let mut c = Vec::new();
                 while c.len() < *n {
-                    match self.pull(src)? {
+                    match passed!(self.pull(src)) {
                         Some(x) => c.push(x),
                         None => break,
                     }
                 }
                 (!c.is_empty()).then_some(Value::List(c))
             }
-        })
+        }))
     }
 
-    pub(crate) fn drain(&mut self, i: &It) -> R<Vec<Value>> {
+    /// Every remaining item of `i`, or the failure of a closure an adapter called.
+    pub(crate) fn drain(&mut self, i: &It) -> R<Result<Vec<Value>, Value>> {
         let mut out = Vec::new();
-        while let Some(x) = self.pull(i)? {
+        while let Some(x) = passed!(self.pull(i)) {
             out.push(x);
         }
-        Ok(out)
+        Ok(Ok(out))
     }
 
-    /// The std.iter functions and the `iter()` methods of the containers.
-    pub(crate) fn iter_call(&mut self, id: Id, args: &mut [Value]) -> R<Value> {
+    /// The std.iter functions and the `iter()` methods of the containers. `Err` is the failure
+    /// of a closure one of them called, which the call returns as its own (4.6, R1173).
+    pub(crate) fn iter_call(&mut self, id: Id, args: &mut [Value]) -> R<Result<Value, Value>> {
         use Value::*;
         let size = |n: i128| -> R<usize> {
             if n < 1 {
@@ -311,7 +316,7 @@ impl Vm<'_> {
                 Ok(n as usize)
             }
         };
-        Ok(match (id, &*args) {
+        Ok(Ok(match (id, &*args) {
             (STD_LIST_ITER, [List(xs)]) => items(xs.clone()),
             (STD_TEXT_ITER | STD_TEXT_CHARS, [Str(s)]) => {
                 items(s.chars().map(Char).collect::<Vec<_>>())
@@ -336,12 +341,13 @@ impl Vm<'_> {
                 },
             )),
             (STD_ITER_ONCE, [x]) => items([x.clone()]),
-            (STD_PRELUDE_SET, [Iter(i)]) => {
-                Set(self.drain(&i.clone())?.into_iter().map(Key).collect())
-            }
+            (STD_PRELUDE_SET, [Iter(i)]) => Set(passed!(self.drain(&i.clone()))
+                .into_iter()
+                .map(Key)
+                .collect()),
             (STD_PRELUDE_DICT, [Iter(i)]) => {
                 let mut d = IndexMap::default();
-                for kv in self.drain(&i.clone())? {
+                for kv in passed!(self.drain(&i.clone())) {
                     if let Tuple(mut kv) = kv
                         && let (Some(v), Some(k)) = (kv.pop(), kv.pop())
                     {
@@ -412,19 +418,19 @@ impl Vm<'_> {
                         it(Pipe::Windows(i, size(*n)?, VecDeque::new()))
                     }
                     (STD_ITER_OPS_CHUNKS, [Int(n)]) => it(Pipe::Chunks(i, size(*n)?)),
-                    (STD_ITER_OPS_NEXT, []) => opt(self.pull(&i)?),
-                    (STD_ITER_OPS_COLLECT, []) => List(self.drain(&i)?),
+                    (STD_ITER_OPS_NEXT, []) => opt(passed!(self.pull(&i))),
+                    (STD_ITER_OPS_COLLECT, []) => List(passed!(self.drain(&i))),
                     (STD_ITER_OPS_FOLD, [init, Closure(f)]) => {
                         let mut acc = init.clone();
-                        while let Some(x) = self.pull(&i)? {
-                            acc = self.apply(f, vec![acc, x])?;
+                        while let Some(x) = passed!(self.pull(&i)) {
+                            acc = passed!(self.apply(f, vec![acc, x]));
                         }
                         acc
                     }
-                    (STD_ITER_OPS_COUNT, []) => Int(self.drain(&i)?.len() as i128),
+                    (STD_ITER_OPS_COUNT, []) => Int(passed!(self.drain(&i)).len() as i128),
                     (STD_ITER_OPS_ANY, [Closure(f)]) => loop {
-                        match self.pull(&i)? {
-                            Some(x) if truthy(self.apply(f, vec![x.clone()])?) => {
+                        match passed!(self.pull(&i)) {
+                            Some(x) if truthy(passed!(self.apply(f, vec![x.clone()]))) => {
                                 break Bool(true);
                             }
                             Some(_) => {}
@@ -432,8 +438,8 @@ impl Vm<'_> {
                         }
                     },
                     (STD_ITER_OPS_ALL, [Closure(f)]) => loop {
-                        match self.pull(&i)? {
-                            Some(x) if !truthy(self.apply(f, vec![x.clone()])?) => {
+                        match passed!(self.pull(&i)) {
+                            Some(x) if !truthy(passed!(self.apply(f, vec![x.clone()]))) => {
                                 break Bool(false);
                             }
                             Some(_) => {}
@@ -441,15 +447,15 @@ impl Vm<'_> {
                         }
                     },
                     (STD_ITER_OPS_CONTAINS, [x]) => loop {
-                        match self.pull(&i)? {
+                        match passed!(self.pull(&i)) {
                             Some(y) if y == *x => break Bool(true),
                             Some(_) => {}
                             None => break Bool(false),
                         }
                     },
                     (STD_ITER_OPS_FIND, [Closure(f)]) => loop {
-                        match self.pull(&i)? {
-                            Some(x) if truthy(self.apply(f, vec![x.clone()])?) => {
+                        match passed!(self.pull(&i)) {
+                            Some(x) if truthy(passed!(self.apply(f, vec![x.clone()]))) => {
                                 break opt(Some(x));
                             }
                             Some(_) => {}
@@ -466,8 +472,8 @@ impl Vm<'_> {
                     ) => {
                         let key = key.clone();
                         let mut best: Option<(Value, Value)> = None;
-                        while let Some(x) = self.pull(&i)? {
-                            let k = self.key(&key, &x)?;
+                        while let Some(x) = passed!(self.pull(&i)) {
+                            let k = passed!(self.key(&key, &x));
                             let o = best.as_ref().map(|(b, _)| cmp(&k, b));
                             let wins = match o {
                                 None => true,
@@ -505,10 +511,10 @@ impl Vm<'_> {
                             b => opt(b.map(|(_, x)| x)),
                         }
                     }
-                    (STD_ITER_OPS_SUM, []) => sum(self.drain(&i)?)?,
-                    (STD_ITER_OPS_SUM_FLOAT, []) => sum_float(self.drain(&i)?),
+                    (STD_ITER_OPS_SUM, []) => sum(passed!(self.drain(&i)))?,
+                    (STD_ITER_OPS_SUM_FLOAT, []) => sum_float(passed!(self.drain(&i))),
                     (STD_ITER_OPS_DONE, []) => {
-                        let x = self.pull(&i)?;
+                        let x = passed!(self.pull(&i));
                         let done = x.is_none();
                         i.0.borrow_mut().cur = x;
                         Bool(done)
@@ -518,7 +524,7 @@ impl Vm<'_> {
                 }
             }
             _ => return bad_args(id),
-        })
+        }))
     }
 }
 
