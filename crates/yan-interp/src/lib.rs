@@ -50,6 +50,7 @@ mod once;
 mod path;
 mod prelude;
 mod proc;
+pub mod prof;
 mod prop;
 mod ptr;
 mod rand;
@@ -468,16 +469,21 @@ impl Panic {
     pub fn render_in(&self, path: &str, file_of: &dyn Fn(&str) -> Option<String>) -> String {
         let mut s = format!("panic({}): {}", self.kind, self.message);
         for f in &self.trace {
-            let file =
-                f.at.is_pulled()
-                    .then(|| file_of(&f.item))
-                    .flatten()
-                    .unwrap_or_else(|| path.to_owned());
-            let (line, col) = (f.at.unlinked().line, f.at.col);
-            s += &format!("\n  at {} {file}:{line}:{col}", f.item);
+            s += &format!("\n  at {} {}", f.item, site(f.at, &f.item, path, file_of));
         }
         s
     }
+}
+
+/// `file:line:col` of `at` in `item` of the program at `path`: a span pulled from another module
+/// names that module's file, as `file_of` gives it for the item (R1312).
+pub fn site(at: Span, item: &str, path: &str, file_of: &dyn Fn(&str) -> Option<String>) -> String {
+    let file = at
+        .is_pulled()
+        .then(|| file_of(item))
+        .flatten()
+        .unwrap_or_else(|| path.to_owned());
+    format!("{file}:{}:{}", at.unlinked().line, at.col)
 }
 
 pub(crate) type R<T> = Result<T, Stop>;

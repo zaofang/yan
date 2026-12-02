@@ -362,6 +362,9 @@ enum Target {
 
 impl<'o> Vm<'o> {
     pub(crate) fn new(p: Program, it: Interp<'o>) -> Self {
+        if crate::cov::mode() == crate::cov::Mode::Profile {
+            crate::prof::register(&p.codes);
+        }
         let cov = crate::cov::mode();
         if cov == crate::cov::Mode::Exact {
             crate::cov::register(&p.codes);
@@ -669,11 +672,17 @@ impl<'o> Vm<'o> {
             };
             self.unwinding.clear();
             self.task_path.push(i);
+            if self.cov == crate::cov::Mode::Profile {
+                crate::prof::task_enter(self.counts[STEPS], &self.task_path);
+            }
             let prev_chain = mem::replace(&mut self.chain, true);
             self.it.scope = tasks[i].scope;
             let r = self.resume_into(code, &mut pc, base, &chain);
             tasks[i].scope = mem::replace(&mut self.it.scope, outer_scope);
             self.chain = prev_chain;
+            if self.cov == crate::cov::Mode::Profile {
+                crate::prof::task_leave(self.counts[STEPS]);
+            }
             self.task_path.pop();
             self.it.force = false;
             let t = &mut tasks[i];
@@ -850,34 +859,54 @@ impl<'o> Vm<'o> {
         base: usize,
         callee: &[Saved],
     ) -> R<Result<Value, Value>> {
-        if let Some((c, rest)) = callee.split_first() {
+        let Some((c, rest)) = callee.split_first() else {
+            return self.exec_from(code, pc, base);
+        };
+        if self.cov == crate::cov::Mode::Profile {
+            // The frame is on the profile's stack while its parked callees finish.
+            crate::prof::resume(code.id, self.counts[STEPS]);
+            let r = self.resume_parked(code, pc, base, c, rest);
+            crate::prof::leave(self.counts[STEPS]);
+            return r;
+        }
+        self.resume_parked(code, pc, base, c, rest)
+    }
+
+    /// `resume_into` with a parked callee `c`, which had called `rest`.
+    fn resume_parked(
+        &mut self,
+        code: &mut Rc<Code>,
+        pc: &mut usize,
+        base: usize,
+        c: &Saved,
+        rest: &[Saved],
+    ) -> R<Result<Value, Value>> {
+        if let Some((_, depth, ..)) = &mut self.limits {
+            *depth += 1;
+        }
+        let mut cc = c.code.clone();
+        let r = self.run_framed(
+            &mut cc,
+            c.pc,
+            c.base,
+            (c.deadline, c.shielded, c.scope),
+            c.floor,
+            rest,
+        )?;
+        if self.it.park.is_some() {
             if let Some((_, depth, ..)) = &mut self.limits {
-                *depth += 1;
+                *depth -= 1;
             }
-            let mut cc = c.code.clone();
-            let r = self.run_framed(
-                &mut cc,
-                c.pc,
-                c.base,
-                (c.deadline, c.shielded, c.scope),
-                c.floor,
-                rest,
-            )?;
-            if self.it.park.is_some() {
-                if let Some((_, depth, ..)) = &mut self.limits {
-                    *depth -= 1;
-                }
-                self.park_rebox(c.rebox.clone());
-                return Ok(Ok(Value::Unit));
-            }
-            let Op::Call { site, dst } = code.ops[*pc - 1] else {
-                unreachable!("a parked callee is called by a call op");
-            };
-            let s = &code.sites[site as usize];
-            let r = self.finish_code_call(base, s, c.base, r, c.rebox.clone());
-            if let Some(ret) = self.call_outcome(base, s, dst, r)? {
-                return Ok(ret);
-            }
+            self.park_rebox(c.rebox.clone());
+            return Ok(Ok(Value::Unit));
+        }
+        let Op::Call { site, dst } = code.ops[*pc - 1] else {
+            unreachable!("a parked callee is called by a call op");
+        };
+        let s = &code.sites[site as usize];
+        let r = self.finish_code_call(base, s, c.base, r, c.rebox.clone());
+        if let Some(ret) = self.call_outcome(base, s, dst, r)? {
+            return Ok(ret);
         }
         self.exec_from(code, pc, base)
     }
@@ -891,9 +920,45 @@ impl<'o> Vm<'o> {
     ) -> R<Result<Value, Value>> {
         if self.cov == crate::cov::Mode::Off {
             self.exec_ops::<false>(code, pc, base)
+        } else if self.cov == crate::cov::Mode::Profile {
+            self.exec_profiled(code, pc, base)
         } else {
             self.exec_ops::<true>(code, pc, base)
         }
+    }
+
+    /// `exec_from` under the profile sink (R307): the frame is on the profile's stack while it
+    /// runs, a fresh call when it starts at its first op.
+    #[cold]
+    #[inline(never)]
+    fn exec_profiled(
+        &mut self,
+        code: &mut Rc<Code>,
+        pc: &mut usize,
+        base: usize,
+    ) -> R<Result<Value, Value>> {
+        crate::prof::enter(code.id, *pc == 0, self.counts[STEPS]);
+        let r = self.exec_ops::<true>(code, pc, base);
+        crate::prof::leave(self.counts[STEPS]);
+        r
+    }
+
+    /// `call_site` under the profile sink: a capability operation is timed (R307).
+    #[cold]
+    #[inline(never)]
+    fn call_profiled(
+        &mut self,
+        code: &Code,
+        base: usize,
+        s: &Site,
+        pc: usize,
+    ) -> R<Result<Value, Value>> {
+        let t = crate::prof::cap_begin(s.id);
+        let r = self.call_site(code, base, s);
+        if let Some(t) = t {
+            crate::prof::cap_end(t, code.id, pc);
+        }
+        r
     }
 
     /// `exec_from`, with the coverage hooks compiled in when `COV`, so a run with no sink pays
@@ -1121,7 +1186,11 @@ impl<'o> Vm<'o> {
                 Op::Call { site, dst } => {
                     let s = &code.sites[site as usize];
                     self.it.park_ok = self.chain && self.task_base.is_some();
-                    let r = self.call_site(code, base, s);
+                    let r = if COV && self.cov == crate::cov::Mode::Profile {
+                        self.call_profiled(code, base, s, *pc - 1)
+                    } else {
+                        self.call_site(code, base, s)
+                    };
                     self.it.park_ok = false;
                     let r = r?;
                     if self.it.park.is_some() {
@@ -1165,6 +1234,9 @@ impl<'o> Vm<'o> {
                     self.enter(g, clo.as_deref(), base, nargs);
                     *code = self.codes[g].clone();
                     *pc = 0;
+                    if COV && self.cov == crate::cov::Mode::Profile {
+                        crate::prof::switch(code.id, self.counts[STEPS]);
+                    }
                 }
                 Op::Int {
                     op,

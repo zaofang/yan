@@ -45,6 +45,32 @@ pub fn bench(
     })
 }
 
+/// One run of `fn f` as a bench counts it: fresh capabilities under `limits`, with the result,
+/// the abstract steps the call took and its wall time. `yan profile --bench` runs the same call
+/// (R307), so its count is the bench's.
+pub(crate) fn once(
+    m: &Module,
+    program: compile::Program,
+    f: &str,
+    limits: Limits,
+    out: &mut dyn Write,
+) -> (R<bool>, u64, Duration) {
+    let mut spent = 0;
+    let start = Instant::now();
+    let r = entry_in(
+        m,
+        program,
+        f,
+        out,
+        Some(limits),
+        Vec::new(),
+        &mut spent,
+        Mode::Run,
+        &mut None,
+    );
+    (r.map(|r| r.is_ok()), spent, start.elapsed())
+}
+
 fn measure(
     m: &Module,
     f: &str,
@@ -53,23 +79,7 @@ fn measure(
     samples: &(dyn Fn(Duration) -> u32 + Sync),
 ) -> Bench {
     let program = compile::compile(m);
-    let run = |out: &mut dyn Write| {
-        let program = program.clone();
-        let mut spent = 0;
-        let start = Instant::now();
-        let r = entry_in(
-            m,
-            program,
-            f,
-            out,
-            Some(limits),
-            Vec::new(),
-            &mut spent,
-            Mode::Run,
-            &mut None,
-        );
-        (r.map(|r| r.is_ok()), spent, start.elapsed())
-    };
+    let run = |out: &mut dyn Write| once(m, program.clone(), f, limits, out);
     let (result, steps, first) = run(out);
     let mut b = Bench {
         result,
