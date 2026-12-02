@@ -1,0 +1,21 @@
+-- spec: 15.2
+-- rows: R464, R465
+-- note: an indented block or a `par for` as a binding's value is `blockbind`, and `ghost` takes `bind`, which has neither; each is E100 at `ghost`, not E017's "not supported yet" (#2620)
+-- expect: E100 at 11:3
+-- expect: E100 at 16:3
+
+count(xs: List[int]) -> int =
+  xs.len()
+
+f(xs: List[int]) -> int =
+  ghost let n =
+    count(xs)
+  xs.len()
+
+g(xs: List[int]) -> int =
+  ghost let ys = par for x in xs
+    x + 1
+  xs.len()
+
+main() =
+  io.print("\(f([1, 2]) + g([3]))")
