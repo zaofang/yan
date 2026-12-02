@@ -423,6 +423,38 @@ mod tests {
         assert!(r.tests[0].verdict == Verdict::Pass && r.fuzz[0].execs > 0);
     }
 
+    /// A property of std code with no branch of its own is guided by the std operations it calls
+    /// (#2597): these four reached no edge when only the VM's conditional ops counted.
+    #[test]
+    fn properties_of_std_code_reach_edges() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/props-std");
+        let dir = std::env::temp_dir().join(format!("yan-fuzz-std-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in std::fs::read_dir(&src).unwrap() {
+            let f = f.unwrap().path();
+            if f.extension().is_some_and(|e| e == "yag") {
+                std::fs::copy(&f, dir.join(f.file_name().unwrap())).unwrap();
+            }
+        }
+        for id in [
+            "collections.test_reverse_twice",
+            "collections.test_append_pop",
+            "numbers.test_bit_identities",
+            "strings.test_upper_lower_idempotent",
+        ] {
+            let timed = Opts {
+                name: Some(id.into()),
+                time: Some(Duration::from_millis(300)),
+            };
+            let r = run_fuzz(&dir, &timed).unwrap();
+            assert!(r.tests[0].verdict == Verdict::Pass, "{id}");
+            let f = &r.fuzz[0];
+            assert!(f.edges > 0 && f.corpus > 0, "{}", f.line());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn durations_take_a_unit() {
         assert_eq!(parse_duration("30s"), Ok(Duration::from_secs(30)));

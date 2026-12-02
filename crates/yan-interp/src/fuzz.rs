@@ -437,6 +437,8 @@ mod tests {
         assert_eq!(cov::end(hits), 0, "nothing is recorded without a sink");
         cov::begin();
         crate::run(&m, &mut Vec::new()).unwrap();
-        assert_eq!(cov::end(hits), 2, "the loop's exit branch, taken and not");
+        // The loop's exit branch, taken and not; and the classes `add_checked` saw (#2597): `i`
+        // zero and positive, the positive 1, and a positive sum.
+        assert_eq!(cov::end(hits), 6);
     }
 }

@@ -49,6 +49,7 @@ mod metrics;
 mod native;
 mod net;
 mod once;
+mod opcov;
 mod path;
 mod prelude;
 mod proc;

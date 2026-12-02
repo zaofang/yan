@@ -980,11 +980,11 @@ impl<'o> Vm<'o> {
         &mut self,
         code: &Code,
         base: usize,
-        s: &Site,
+        site: u32,
         pc: usize,
     ) -> R<Result<Value, Value>> {
-        let t = crate::prof::cap_begin(s.id);
-        let r = self.call_site(code, base, s);
+        let t = crate::prof::cap_begin(code.sites[site as usize].id);
+        let r = self.call_site(code, base, site);
         if let Some(t) = t {
             crate::prof::cap_end(t, code.id, pc);
         }
@@ -1230,9 +1230,9 @@ impl<'o> Vm<'o> {
                     let s = &code.sites[site as usize];
                     self.it.park_ok = self.chain && self.task_base.is_some();
                     let r = if COV && self.cov == crate::cov::Mode::Profile {
-                        self.call_profiled(code, base, s, *pc - 1)
+                        self.call_profiled(code, base, site, *pc - 1)
                     } else {
-                        self.call_site(code, base, s)
+                        self.call_site(code, base, site)
                     };
                     self.it.park_ok = false;
                     let r = r?;
@@ -1296,7 +1296,19 @@ impl<'o> Vm<'o> {
                         if COV && matches!(op, IntOp::Cmp(_)) {
                             crate::cov::cmp(*a, *b);
                         }
-                        match int_op(op, ty, *a, *b) {
+                        let r = int_op(op, ty, *a, *b);
+                        if COV
+                            && self.cov == crate::cov::Mode::Edges
+                            && !matches!(op, IntOp::Cmp(_))
+                        {
+                            let out = r.as_ref().ok().map(|v| match *v {
+                                Scalar::I(x) => Value::Int(x),
+                                Scalar::F(x) => Value::Float(x),
+                                Scalar::B(x) => Value::Bool(x),
+                            });
+                            crate::opcov::arith(code.id, *pc - 1, *a, *b, out.as_ref());
+                        }
+                        match r {
                             Ok(v) => set(&mut self.stack[base + dst as usize], v),
                             Err(kind) => return int_panic(kind, op, ty, *a, *b),
                         }
@@ -1482,7 +1494,7 @@ impl<'o> Vm<'o> {
 
     /// A typed op's generic path, for argument values it does not handle.
     fn slow(&mut self, code: &Code, base: usize, site: u32) -> R<Value> {
-        match self.call_site(code, base, &code.sites[site as usize])? {
+        match self.call_site(code, base, site)? {
             Ok(v) => Ok(v),
             Err(_) => unreachable!("intrinsics do not fail"),
         }
@@ -1699,7 +1711,8 @@ impl<'o> Vm<'o> {
         r
     }
 
-    fn call_site(&mut self, code: &Code, base: usize, s: &Site) -> R<Result<Value, Value>> {
+    fn call_site(&mut self, code: &Code, base: usize, site: u32) -> R<Result<Value, Value>> {
+        let s = &code.sites[site as usize];
         let new_base = self.stack.len();
         let mut lent = self.push_args(code, base, s, true);
         let nargs = s.args.len();
@@ -1730,6 +1743,9 @@ impl<'o> Vm<'o> {
                 }
             };
         }
+        // An operation the VM runs as Rust is covered at its call (`crate::opcov`, #2597).
+        let classes = (self.cov == crate::cov::Mode::Edges && !matches!(target, Target::Code(..)))
+            .then(|| crate::opcov::before(&self.stack[new_base..]));
         let outcome = match target {
             Target::Code(f, clo) => {
                 if let Some((l, depth, ..)) = &mut self.limits {
@@ -1865,6 +1881,9 @@ impl<'o> Vm<'o> {
                 r
             }
         };
+        if let Some(classes) = classes {
+            crate::opcov::call(code.id, site, &classes, outcome.as_ref());
+        }
         release(&mut self.stack, new_base);
         Ok(outcome)
     }
