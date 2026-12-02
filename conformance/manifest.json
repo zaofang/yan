@@ -4433,6 +4433,39 @@
    ]
   },
   {
+   "path": "yag/fail/names/e200_bound_names_no_trait.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.1",
+    "25.4"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 12,
+     "col": 5
+    },
+    {
+     "code": "E200",
+     "line": 16,
+     "col": 5
+    },
+    {
+     "code": "E200",
+     "line": 20,
+     "col": 5
+    },
+    {
+     "code": "E200",
+     "line": 24,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yag/fail/names/e250_duplicate_function.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -16974,6 +17007,49 @@
    ]
   },
   {
+   "path": "yn/fail/names/e200_bound_names_no_trait.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.1",
+    "25.4"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 13,
+     "col": 1
+    },
+    {
+     "code": "E200",
+     "line": 15,
+     "col": 1
+    },
+    {
+     "code": "E200",
+     "line": 17,
+     "col": 1
+    },
+    {
+     "code": "E200",
+     "line": 19,
+     "col": 1
+    },
+    {
+     "code": "E200",
+     "line": 21,
+     "col": 1
+    },
+    {
+     "code": "E200",
+     "line": 23,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/names/e250_duplicate_function.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -18273,6 +18349,68 @@
      "code": "E100",
      "line": 16,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/syntax/e100_fallback_block_untyped_let.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "15.2",
+    "15.3"
+   ],
+   "rows": [
+    "R433",
+    "R464",
+    "R465"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 13,
+     "col": 3
+    },
+    {
+     "code": "E100",
+     "line": 15,
+     "col": 10
+    },
+    {
+     "code": "E100",
+     "line": 17,
+     "col": 3
+    },
+    {
+     "code": "E100",
+     "line": 19,
+     "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/syntax/e100_ghost_block_value.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "15.2"
+   ],
+   "rows": [
+    "R464",
+    "R465"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 11,
+     "col": 3
+    },
+    {
+     "code": "E100",
+     "line": 16,
+     "col": 3
     }
    ]
   },

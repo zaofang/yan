@@ -1,0 +1,24 @@
+-- spec: 15.2, 15.3
+-- rows: R433, R464, R465
+-- note: a fallback block follows only `let`, with no type and no `ghost`: "only let and no type, checked after parsing", and `ghost` takes `bind`, which has no block; each is E100 at the word that breaks the rule (#2616)
+-- expect: E100 at 13:3
+-- expect: E100 at 15:10
+-- expect: E100 at 17:3
+-- expect: E100 at 19:3
+
+f() -> int fail str =
+  fail "no"
+
+g() -> int =
+  var a = f() else
+    return 1
+  let b: int = f() else
+    return 2
+  ghost let c = f() else
+    return 3
+  var d = f() else e ->
+    return 4
+  a + b + d
+
+main() =
+  io.print("\(g())")

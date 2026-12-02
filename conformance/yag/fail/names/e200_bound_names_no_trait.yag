@@ -1,0 +1,25 @@
+# spec: 10.1, 25.4
+# note: a bound that names no trait is E200 at the item that writes it, once per bound: a bound of one name, a path bound that resolves to no trait, a second bound after `+`, and a bound of a class's parameter (#2140 item 9)
+# expect: E200 at 12:5
+# expect: E200 at 16:5
+# expect: E200 at 20:5
+# expect: E200 at 24:1
+
+trait Shown:
+    def text(self: Self) -> str: ...
+
+
+def one[T: Nope](x: T) -> T:
+    return x
+
+
+def path[T: nomod.Shown](x: T) -> T:
+    return x
+
+
+def both[T: Shown + Gone](x: T) -> T:
+    return x
+
+
+class Box[T: Lost]:
+    item: T
