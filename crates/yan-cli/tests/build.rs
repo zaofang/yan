@@ -1,10 +1,10 @@
 //! `yan build` (T11c): every `run` case it can compile gives the interpreter's stdout and exit
 //! code, and frees every runtime block.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-
-const YAN: &str = env!("CARGO_BIN_EXE_yan");
 
 fn cases(dir: &Path, out: &mut Vec<PathBuf>) {
     let mut entries: Vec<_> = std::fs::read_dir(dir)
@@ -31,26 +31,9 @@ fn shown(who: &str, o: &Output) -> String {
     )
 }
 
-/// Builds the native runtime `yan build` links, once, before any test here builds a program. The
-/// tests run in parallel, and one that built before the library existed failed (#2531).
-fn runtime_lib() {
-    static BUILT: std::sync::Once = std::sync::Once::new();
-    BUILT.call_once(|| {
-        let lib = Path::new(YAN).parent().unwrap().join("libyan_rt.a");
-        if !lib.exists() {
-            let mut build = Command::new(env!("CARGO"));
-            build.args(["build", "-q", "-p", "yan-rt"]);
-            if lib.parent().unwrap().file_name().unwrap() == "release" {
-                build.arg("--release");
-            }
-            assert!(build.status().unwrap().success());
-        }
-    });
-}
-
 #[test]
 fn built_programs_match_the_interpreter() {
-    runtime_lib();
+    let yan = common::yan();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/yag/run");
     let mut files = Vec::new();
     cases(&root, &mut files);
@@ -61,7 +44,7 @@ fn built_programs_match_the_interpreter() {
     for file in files {
         let name = file.file_stem().unwrap().to_string_lossy().into_owned();
         let exe = dir.join(&name);
-        let build = Command::new(YAN)
+        let build = Command::new(yan)
             .arg("build")
             .arg(&file)
             .arg("-o")
@@ -72,7 +55,7 @@ fn built_programs_match_the_interpreter() {
             skipped += 1;
             continue;
         }
-        let expect = Command::new(YAN)
+        let expect = Command::new(yan)
             .arg("run")
             .arg(&file)
             .stdin(Stdio::null())
@@ -103,7 +86,7 @@ fn built_programs_match_the_interpreter() {
 
 #[test]
 fn a_matched_result_payload_is_freed_once() {
-    runtime_lib();
+    let yan = common::yan();
     let dir = std::env::temp_dir().join(format!("yan-result-match-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let src = dir.join("r.yag");
@@ -116,7 +99,7 @@ fn a_matched_result_payload_is_freed_once() {
     )
     .unwrap();
     let exe = dir.join("r");
-    let build = Command::new(YAN)
+    let build = Command::new(yan)
         .arg("build")
         .arg(&src)
         .arg("-o")
@@ -140,7 +123,7 @@ fn a_matched_result_payload_is_freed_once() {
 
 #[test]
 fn a_field_read_out_of_a_dropped_owner_is_not_freed() {
-    runtime_lib();
+    let yan = common::yan();
     let dir = std::env::temp_dir().join(format!("yan-field-move-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let src = dir.join("r.yag");
@@ -154,7 +137,7 @@ fn a_field_read_out_of_a_dropped_owner_is_not_freed() {
     )
     .unwrap();
     let exe = dir.join("r");
-    let build = Command::new(YAN)
+    let build = Command::new(yan)
         .arg("build")
         .arg(&src)
         .arg("-o")

@@ -41,19 +41,12 @@ impl Display for Ty {
     }
 }
 
-/// A quoted string; only `"`, `\`, `\n`, `\r`, `\t` and non-printable characters are escaped.
+/// A quoted string, its characters printed as Yan's (`yan_core::escape::printed`, R1331).
 fn quoted(f: &mut Formatter, s: &str) -> fmt::Result {
     f.write_char('"')?;
-    for c in s.chars() {
-        match c {
-            '"' => f.write_str("\\\"")?,
-            '\\' => f.write_str("\\\\")?,
-            '\n' => f.write_str("\\n")?,
-            '\r' => f.write_str("\\r")?,
-            '\t' => f.write_str("\\t")?,
-            c if c.is_control() => write!(f, "\\u{{{:x}}}", c as u32)?,
-            c => f.write_char(c)?,
-        }
+    let mut cs = s.chars().peekable();
+    while let Some(c) = cs.next() {
+        f.write_str(&yan_core::escape::printed(c, '"', cs.peek().copied()))?;
     }
     f.write_char('"')
 }

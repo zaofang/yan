@@ -6,6 +6,8 @@ use std::collections::HashSet;
 use std::fmt::{self, Display, Formatter};
 use std::sync::{Mutex, OnceLock};
 
+use yan_core::escape::{Escaped, Surface, escape};
+
 use crate::{
     ArmEvent, AtomicOp, Block, Func, Inst, IntTy, Loc, MemOrder, Operand, Program, RetagKind, RtFn,
     ScalarOp, Term, Ty, text::VERSION,
@@ -139,44 +141,29 @@ impl<'a> Cur<'a> {
         }
     }
 
+    /// A quoted string. Its escapes are Yan's (15.1, RFC 0162), decoded by `yan_core::escape` as
+    /// every Yan text's are; the printer writes a subset of them.
     fn quoted(&mut self) -> Res<String> {
         self.expect("\"")?;
+        let s = self.s;
         let mut out = String::new();
-        let mut chars = self.s.char_indices();
-        while let Some((i, c)) = chars.next() {
-            match c {
-                '"' => {
-                    self.s = &self.s[i + 1..];
-                    return Ok(out);
-                }
-                '\\' => match chars.next().map(|(_, c)| c) {
-                    Some('"') => out.push('"'),
-                    Some('\\') => out.push('\\'),
-                    Some('n') => out.push('\n'),
-                    Some('r') => out.push('\r'),
-                    Some('t') => out.push('\t'),
-                    Some('u') => {
-                        if chars.next().map(|(_, c)| c) != Some('{') {
-                            return Err("expected `{` after `\\u`".into());
-                        }
-                        let mut hex = String::new();
-                        loop {
-                            match chars.next().map(|(_, c)| c) {
-                                Some('}') => break,
-                                Some(c) if c.is_ascii_hexdigit() => hex.push(c),
-                                _ => return Err("bad `\\u{..}` escape".into()),
-                            }
-                        }
-                        let c = u32::from_str_radix(&hex, 16)
-                            .ok()
-                            .and_then(char::from_u32)
-                            .ok_or("bad `\\u{..}` escape")?;
-                        out.push(c);
-                    }
-                    _ => return Err("unknown escape".into()),
-                },
-                c => out.push(c),
+        let mut k = 0;
+        while let Some(i) = s[k..].find(['"', '\\']) {
+            let at = k + i;
+            out.push_str(&s[k..at]);
+            if s[at..].starts_with('"') {
+                self.s = &s[at + 1..];
+                return Ok(out);
             }
+            let rest = &s[at + 1..];
+            k = match escape(rest, Surface::Yan, false) {
+                Ok((Escaped::Char(c), len)) => {
+                    out.push(c);
+                    at + 1 + len
+                }
+                Ok((Escaped::Continuation, _)) => unreachable!("Yan has no line continuation"),
+                Err(e) => return Err(e.message(rest)),
+            };
         }
         Err("unterminated string".into())
     }
@@ -1008,6 +995,18 @@ mod tests {
             s: r#""a\"b\\c\n\u{1}é" rest"#,
         };
         assert_eq!(c.quoted().unwrap(), "a\"b\\c\n\u{1}é");
+    }
+
+    /// A string reads Yan's escapes, as `yan_core::escape` decodes them (#2535): `\xHH`, `\0` and
+    /// `\'` too, and no `\u{..}` of more than six digits nor an escape Yan refuses.
+    #[test]
+    fn strings_take_yans_escapes() {
+        let read = |s: &str| Cur { s }.quoted();
+        assert_eq!(read(r#""\x41\0\'\u{10ffff}""#).unwrap(), "A\0'\u{10ffff}");
+        for bad in [r#""\u{0000041}""#, r#""\q""#, r#""\01""#, r#""\u{d800}""#] {
+            let e = read(bad).expect_err(bad);
+            assert!(e.contains('`'), "{bad}: {e}");
+        }
     }
 
     #[test]

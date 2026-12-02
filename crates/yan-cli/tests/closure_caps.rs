@@ -1,5 +1,7 @@
 //! A closure argument that captures a capability must be covered by the callee's `uses` (R1025).
 
+mod common;
+
 use std::process::Command;
 
 fn check(src: &str) -> String {
@@ -10,7 +12,7 @@ fn check(src: &str) -> String {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("m.yag"), src).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .args(["check", "m.yag"])
         .current_dir(&dir)
         .output()

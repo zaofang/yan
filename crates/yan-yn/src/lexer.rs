@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use yan_core::escape::{BadEscape, Escaped, Surface, escape};
+use yan_core::escape::{BadEscape, Escaped, Surface, escape, forbidden};
 use yan_diag::{Diagnostic, Span};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -136,12 +136,6 @@ const PUNCTS: [&str; 49] = [
     "&=", "|=", "^=", "**", "//", "<<", ">>", "..", "@@", "(", ")", "[", "]", "{", "}", ",", ":",
     ";", ".", "+", "-", "*", "/", "%", "@", "&", "|", "^", "~", "<", ">", "=", "?", "#",
 ];
-
-pub fn forbidden(c: char) -> bool {
-    matches!(c,
-        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
-        | '\u{200B}'..='\u{200D}' | '\u{2060}' | '\u{FEFF}' | '\u{E0000}'..='\u{E007F}')
-}
 
 fn value_name_ok(s: &str) -> bool {
     let b = s.as_bytes();

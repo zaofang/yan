@@ -1,0 +1,4 @@
+-- an E105 character in a string prints as an escape (#2536)
+module edge.e105
+
+const S: str = "a​b؜c"
