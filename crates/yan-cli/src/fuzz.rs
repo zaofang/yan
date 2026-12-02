@@ -1,0 +1,429 @@
+//! `yan test --fuzz NAME [--for D]` (18.4, R303): coverage-guided fuzzing of property tests on the
+//! interpreter. The loop is `yan_interp::fuzz_prop`; this module seeds it from the saved inputs,
+//! round-robins the selected tests, keeps the corpus in `.yan/corpus/<test hash>/`, and writes a
+//! shrunk failure to `.yan/found/` as a proposed regression test (R300) and to
+//! `.yan/examples/<test hash>`, so plain `yan test` replays it first (R301).
+
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use yan_core::ast as y;
+use yan_interp::{Fuzz, Limits, Prop};
+
+use crate::test::{Record, Verdict, examples_file, read_examples, verdict_of, write_examples};
+
+/// Cases per test when no `--for` is given.
+pub const DEFAULT_CASES: u64 = 10_000;
+/// Cases a test runs before the next selected test takes its turn.
+const SLICE: u64 = 1_000;
+
+/// What `--fuzz` asked for.
+pub struct Opts {
+    /// The test id or prefix, or `None` for `all`.
+    pub name: Option<String>,
+    /// `--for`: how long to fuzz in all, else `DEFAULT_CASES` per test.
+    pub time: Option<Duration>,
+}
+
+/// A selected property test.
+pub(crate) struct Target {
+    pub id: String,
+    pub hash: String,
+    pub fname: String,
+    pub m: Rc<y::Module>,
+    /// The file the test is in, as shown, and the source it was loaded from.
+    pub shown: String,
+    pub text: Rc<str>,
+    pub reach: Vec<String>,
+}
+
+/// One test's fuzzing, for the report.
+pub struct Fuzzed {
+    pub id: String,
+    pub execs: u64,
+    pub corpus: usize,
+    pub edges: u32,
+    /// The proposed test written to `.yan/found/`, if a failure was found.
+    pub found: Option<PathBuf>,
+}
+
+impl Fuzzed {
+    pub fn line(&self) -> String {
+        format!(
+            "fuzz {}: {} executions, corpus {}, {} edges",
+            self.id, self.execs, self.corpus, self.edges
+        )
+    }
+
+    pub fn json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "kind": "fuzz",
+            "id": self.id,
+            "executions": self.execs,
+            "corpus": self.corpus,
+            "edges": self.edges,
+            "found": self.found.as_ref().map(|p| p.display().to_string()),
+        })
+    }
+}
+
+/// `30s`, `5m`, `1h` or `250ms`; a bare number is seconds.
+pub fn parse_duration(s: &str) -> Result<Duration, String> {
+    let at = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+    let (n, unit) = s.split_at(at);
+    let n: u64 = n
+        .parse()
+        .map_err(|_| format!("`{s}` is not a duration such as 30s or 5m"))?;
+    let secs = match unit {
+        "ms" => return Ok(Duration::from_millis(n)),
+        "" | "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        _ => return Err(format!("`{s}` is not a duration such as 30s or 5m")),
+    };
+    Ok(Duration::from_secs(n.saturating_mul(secs)))
+}
+
+fn hex(test_hash: &str) -> &str {
+    test_hash.strip_prefix("blake3:").unwrap_or(test_hash)
+}
+
+/// `.yan/corpus/<test hash>/`: one input per file, named by its content's hash.
+fn corpus_dir(root: &Path, test_hash: &str) -> PathBuf {
+    root.join(".yan/corpus").join(hex(test_hash))
+}
+
+/// A choice sequence as text: decimal choices separated by spaces, as `.yan/examples` keeps them.
+fn line(choices: &[u64]) -> String {
+    let words: Vec<String> = choices.iter().map(u64::to_string).collect();
+    words.join(" ")
+}
+
+/// The saved inputs of a test, replayed first: its examples, then its corpus by file name.
+fn seeds(root: &Path, test_hash: &str) -> Vec<Vec<u64>> {
+    let mut seeds = read_examples(&examples_file(root, test_hash));
+    let mut files: Vec<PathBuf> = std::fs::read_dir(corpus_dir(root, test_hash))
+        .map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).collect())
+        .unwrap_or_default();
+    files.sort();
+    for f in files {
+        seeds.extend(read_examples(&f));
+    }
+    seeds
+}
+
+fn save_corpus(root: &Path, test_hash: &str, added: Vec<Vec<u64>>) -> Result<(), String> {
+    if added.is_empty() {
+        return Ok(());
+    }
+    let dir = corpus_dir(root, test_hash);
+    let err = |e: std::io::Error| format!("{}: {e}", dir.display());
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    for c in added {
+        let text = line(&c) + "\n";
+        let name = blake3::hash(text.as_bytes()).to_hex()[..16].to_owned();
+        std::fs::write(dir.join(name), text).map_err(err)?;
+    }
+    Ok(())
+}
+
+/// Write the shrunk failure of `t` to `.yan/found/` as a proposed regression test (R300): the
+/// test, its hash, the failure, the arguments and choices, and the command that repeats it.
+fn write_found(
+    root: &Path,
+    t: &Target,
+    (args, choices): (&[String], &[u64]),
+    failure: &str,
+    output: &str,
+) -> Result<PathBuf, String> {
+    let choices = line(choices);
+    let input = blake3::hash(choices.as_bytes()).to_hex();
+    let file = root
+        .join(".yan/found")
+        .join(format!("{}-{}.toml", hex(&t.hash), &input[..16]));
+    let mut fields: Vec<(&str, toml::Value)> = vec![
+        ("test", t.id.clone().into()),
+        ("hash", t.hash.clone().into()),
+        ("found_by", "fuzz".into()),
+        ("failure", failure.into()),
+        (
+            "args",
+            toml::Value::Array(args.iter().map(|a| a.clone().into()).collect()),
+        ),
+        ("choices", choices.into()),
+    ];
+    if !output.is_empty() {
+        fields.push(("output", output.into()));
+    }
+    fields.push(("repro", format!("yan test --only {}", t.id).into()));
+    let mut text = "# A proposed regression test (R300): a failing input `yan test --fuzz` found \
+                    and shrunk (R303).\n"
+        .to_owned();
+    for (k, v) in fields {
+        text += &format!("{k} = {v}\n");
+    }
+    let err = |e: std::io::Error| format!("{}: {e}", file.display());
+    if let Some(d) = file.parent() {
+        std::fs::create_dir_all(d).map_err(err)?;
+    }
+    std::fs::write(&file, text).map_err(err)?;
+    Ok(file)
+}
+
+/// Fuzz `targets` in turns of `SLICE` cases until each has failed or run its budget, or `--for`
+/// has passed. Each test's seed is a function of its hash and the toolchain's (R301).
+pub(crate) fn run(
+    root: &Path,
+    targets: Vec<Target>,
+    opts: &Opts,
+    limits: Limits,
+    seed_of: impl Fn(&str) -> u64,
+) -> Result<(Vec<Record>, Vec<Fuzzed>), String> {
+    let until = opts.time.map(|d| Instant::now() + d);
+    let budget = if until.is_some() {
+        u64::MAX
+    } else {
+        DEFAULT_CASES
+    };
+    let mut states: Vec<(Fuzz, Option<Prop>, Vec<u8>)> = targets
+        .iter()
+        .map(|t| {
+            (
+                Fuzz::new(seed_of(&t.hash), seeds(root, &t.hash)),
+                None,
+                Vec::new(),
+            )
+        })
+        .collect();
+    let over = || until.is_some_and(|t| Instant::now() >= t);
+    loop {
+        let mut turned = false;
+        for (t, (fuzz, found, out)) in targets.iter().zip(&mut states) {
+            if found.is_some() || fuzz.execs() >= budget || (fuzz.execs() > 0 && over()) {
+                continue;
+            }
+            turned = true;
+            let n = SLICE.min(budget - fuzz.execs());
+            let mut steps = 0;
+            *found = yan_interp::fuzz_prop(
+                &t.m, &t.fname, limits, out, &mut steps, None, fuzz, n, until,
+            );
+            save_corpus(root, &t.hash, fuzz.take_added())?;
+        }
+        if !turned {
+            break;
+        }
+    }
+    let mut records = Vec::new();
+    let mut fuzzed = Vec::new();
+    for (t, (fuzz, found, out)) in targets.into_iter().zip(states) {
+        let output = String::from_utf8_lossy(&out).into_owned();
+        let (verdict, counterexample, file) = match found {
+            None => (Verdict::Pass, None, None),
+            Some(Prop {
+                result,
+                args,
+                choices,
+                ..
+            }) => {
+                let v = verdict_of(result, None, None, &t.shown, &t.text, &t.id)?;
+                let why = match &v {
+                    Verdict::Pass => None,
+                    Verdict::Fail(why) => Some(why.as_str()),
+                    Verdict::Budget => Some("ran out of its step budget"),
+                };
+                match why {
+                    None => (v, None, None),
+                    Some(why) => {
+                        write_examples(&examples_file(root, &t.hash), Some(&choices))?;
+                        let file = write_found(root, &t, (&args, &choices), why, &output)?;
+                        (v, Some(args.join(", ")), Some(file))
+                    }
+                }
+            }
+        };
+        fuzzed.push(Fuzzed {
+            id: t.id.clone(),
+            execs: fuzz.execs(),
+            corpus: fuzz.corpus(),
+            edges: fuzz.edges(),
+            found: file.map(|f| f.strip_prefix(root).map(Path::to_path_buf).unwrap_or(f)),
+        });
+        records.push(Record {
+            id: t.id,
+            hash: t.hash,
+            approved: false,
+            verdict,
+            output,
+            cached: false,
+            reach: t.reach,
+            sim: None,
+            counterexample,
+        });
+    }
+    Ok((records, fuzzed))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::path::{Path, PathBuf};
+    use std::time::Duration;
+
+    use super::{DEFAULT_CASES, Opts, parse_duration};
+    use crate::test::{Verdict, run_fuzz, run_sim};
+
+    /// Fails only when `a` lands in ten values and `b` in five out of the whole `int` range.
+    const RARE: &str = "def test_rare(a: int, b: int, c: int):\n    \
+                        if a >= 1000 and a < 1010:\n        \
+                        if b >= 5000 and b < 5005:\n            \
+                        assert c != 4321\n\n\
+                        def test_wide(a: int, xs: list[int]):\n    \
+                        if a > 10:\n        \
+                        if len(xs) > 3:\n            \
+                        assert len(xs) > 0\n\n\
+                        def test_plain():\n    \
+                        assert 1 == 1\n";
+
+    fn package(name: &str, src: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("yan-fuzz-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("m.yag"), src).unwrap();
+        dir
+    }
+
+    fn opts(name: &str) -> Opts {
+        Opts {
+            name: (name != "all").then(|| name.to_owned()),
+            time: None,
+        }
+    }
+
+    fn files(dir: &Path) -> BTreeSet<String> {
+        std::fs::read_dir(dir)
+            .map(|d| {
+                d.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn fuzzing_finds_a_rare_branch_plain_cases_miss_and_saves_it_for_replay() {
+        let dir = package("rare", RARE);
+        let plain = run_sim(&dir, Some("m.test_rare"), false, None, None, None, None).unwrap();
+        assert!(
+            plain.tests[0].verdict == Verdict::Pass,
+            "100 random cases miss it"
+        );
+
+        let r = run_fuzz(&dir, &opts("m.test_rare")).unwrap();
+        assert_eq!(r.tests.len(), 1);
+        let t = &r.tests[0];
+        assert!(matches!(&t.verdict, Verdict::Fail(w) if w.contains("c != 4321")));
+        assert_eq!(
+            t.counterexample.as_deref(),
+            Some("a = 1000, b = 5000, c = 4321")
+        );
+        let f = &r.fuzz[0];
+        assert!(f.execs <= DEFAULT_CASES && f.corpus > 0 && f.edges > 0);
+        let line = r.lines()[0].clone();
+        assert!(
+            line.ends_with("| repro: yan test --only m.test_rare"),
+            "{line}"
+        );
+        assert_eq!(
+            r.lines()[1],
+            format!(
+                "fuzz m.test_rare: {} executions, corpus {}, {} edges",
+                f.execs, f.corpus, f.edges
+            )
+        );
+
+        // The proposed test in `.yan/found/`, and its input in `.yan/examples/`.
+        let found = std::fs::read_to_string(dir.join(f.found.as_ref().unwrap())).unwrap();
+        let hex = t.hash.trim_start_matches("blake3:");
+        assert!(f.found.as_ref().unwrap().starts_with(".yan/found"));
+        for want in [
+            "test = \"m.test_rare\"",
+            "found_by = \"fuzz\"",
+            "args = [\"a = 1000\", \"b = 5000\", \"c = 4321\"]",
+            "choices = \"0 1000 0 5000 0 4321\"",
+            "repro = \"yan test --only m.test_rare\"",
+        ] {
+            assert!(found.contains(want), "{want} in {found}");
+        }
+        let example = std::fs::read_to_string(dir.join(".yan/examples").join(hex)).unwrap();
+        assert_eq!(example, "0 1000 0 5000 0 4321\n");
+        assert!(!files(&dir.join(".yan/corpus").join(hex)).is_empty());
+
+        // Plain `yan test` replays the saved input first and fails the same way.
+        let again = run_sim(&dir, Some("m.test_rare"), false, None, None, None, None).unwrap();
+        assert_eq!(again.tests[0].counterexample, t.counterexample);
+    }
+
+    #[test]
+    fn a_fuzz_run_is_deterministic_for_its_seed() {
+        let run = |name: &str| {
+            let dir = package(name, RARE);
+            let r = run_fuzz(&dir, &opts("m.test_wide")).unwrap();
+            let hex = r.tests[0].hash.trim_start_matches("blake3:").to_owned();
+            let f = &r.fuzz[0];
+            let corpus = files(&dir.join(".yan/corpus").join(hex));
+            (
+                r.tests[0].verdict == Verdict::Pass,
+                f.execs,
+                f.corpus,
+                f.edges,
+                corpus,
+            )
+        };
+        let a = run("det-a");
+        assert_eq!(a, run("det-b"));
+        assert!(a.0 && a.1 == DEFAULT_CASES && a.2 == a.4.len());
+        // A second run starts from the saved corpus and adds nothing it already had.
+        let dir = package("det-c", RARE);
+        let first = run_fuzz(&dir, &opts("m.test_wide")).unwrap();
+        let second = run_fuzz(&dir, &opts("m.test_wide")).unwrap();
+        assert!(second.fuzz[0].edges >= first.fuzz[0].edges);
+    }
+
+    #[test]
+    fn fuzz_all_takes_every_property_test_in_turn() {
+        let dir = package("all", RARE);
+        let r = run_fuzz(&dir, &opts("all")).unwrap();
+        let ids: Vec<&str> = r.fuzz.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(ids, ["m.test_rare", "m.test_wide"]);
+        assert!(r.fuzz[0].found.is_some() && r.fuzz[1].found.is_none());
+        assert!(r.fuzz[1].execs == DEFAULT_CASES);
+    }
+
+    #[test]
+    fn fuzz_names_a_property_test() {
+        let dir = package("names", RARE);
+        let err = |n: &str| run_fuzz(&dir, &opts(n)).err().unwrap();
+        assert_eq!(
+            err("m.test_plain"),
+            "`m.test_plain` is not a property test; `--fuzz` takes property tests (R303)"
+        );
+        assert_eq!(err("m.test_none"), "no property test matches `m.test_none`");
+        let timed = Opts {
+            name: Some("m.test_wide".into()),
+            time: Some(Duration::from_millis(200)),
+        };
+        let r = run_fuzz(&dir, &timed).unwrap();
+        assert!(r.tests[0].verdict == Verdict::Pass && r.fuzz[0].execs > 0);
+    }
+
+    #[test]
+    fn durations_take_a_unit() {
+        assert_eq!(parse_duration("30s"), Ok(Duration::from_secs(30)));
+        assert_eq!(parse_duration("5m"), Ok(Duration::from_secs(300)));
+        assert_eq!(parse_duration("1h"), Ok(Duration::from_secs(3600)));
+        assert_eq!(parse_duration("250ms"), Ok(Duration::from_millis(250)));
+        assert_eq!(parse_duration("12"), Ok(Duration::from_secs(12)));
+        assert!(parse_duration("5 minutes").is_err() && parse_duration("s").is_err());
+    }
+}

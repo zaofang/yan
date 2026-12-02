@@ -14,6 +14,7 @@ mod doc_site;
 mod examples;
 mod export;
 mod fix;
+mod fuzz;
 mod graph;
 mod lock;
 mod mcp;
@@ -451,6 +452,13 @@ enum Command {
         /// Cases per property test without its own `@cases(n)` (default 100; R301).
         #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
         cases: Option<u32>,
+        /// Fuzz property test NAME (an id or prefix, as `--only` takes), or `all` of them, on the
+        /// interpreter with edge coverage (R303); a failure is shrunk and written to `.yan/found/`.
+        #[arg(long, value_name = "NAME", conflicts_with_all = ["only", "sim", "cases", "gate"])]
+        fuzz: Option<String>,
+        /// With `--fuzz`, how long to fuzz in all: `30s`, `5m`, `1h` (default 10,000 cases per test).
+        #[arg(long = "for", value_name = "DURATION", requires = "fuzz", value_parser = fuzz::parse_duration)]
+        for_: Option<std::time::Duration>,
     },
     /// Run one task through the spec gate as a client of `yan mcp` (the reference agent
     /// loop), and print its run record.
@@ -778,7 +786,22 @@ fn run(cli: Cli) -> ExitCode {
             sim,
             seed,
             cases,
+            fuzz,
+            for_,
         } => {
+            if let Some(name) = fuzz {
+                if ub {
+                    return tool_failure(
+                        "not supported yet: `yan test --fuzz --ub`: property tests have no \
+                         checked-interpreter (6.7) runner yet",
+                    );
+                }
+                let opts = fuzz::Opts {
+                    name: (name != "all").then_some(name),
+                    time: for_,
+                };
+                return fuzz_tests(format, (locked, offline), &opts);
+            }
             if ub {
                 return tool_failure(
                     "not supported yet: `yan test --ub` (tests run on the interpreter)",
@@ -1040,7 +1063,13 @@ fn run_tests(
     }
     let root = Path::new(".");
     let cache = (!no_cache).then(|| test::cache_file(root));
-    let report = match test::run_sim(root, only, gate, cache.as_deref(), None, sim, cases) {
+    let report = test::run_sim(root, only, gate, cache.as_deref(), None, sim, cases);
+    test_report(format, report, gate)
+}
+
+/// Print a `yan test` report; exit 1 when it failed.
+fn test_report(format: Format, report: Result<test::Report, String>, gate: bool) -> ExitCode {
+    let report = match report {
         Ok(r) => r,
         Err(msg) => return tool_failure(&msg),
     };
@@ -1053,6 +1082,15 @@ fn run_tests(
     } else {
         ExitCode::SUCCESS
     }
+}
+
+/// `yan test --fuzz` (R303): fuzz property tests and report as `yan test` does, with each fuzzed
+/// test's executions, corpus and edges.
+fn fuzz_tests(format: Format, locked: (bool, bool), opts: &fuzz::Opts) -> ExitCode {
+    if let Err(code) = lock_gate(locked, Some(format)) {
+        return code;
+    }
+    test_report(format, test::run_fuzz(Path::new("."), opts), false)
 }
 
 fn audit(format: ReviewFormat) -> ExitCode {

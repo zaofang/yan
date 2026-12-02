@@ -1,0 +1,75 @@
+//! `yan test --fuzz` from the command line (R303): one line per failure ending in its repro
+//! command (R309), then each fuzzed test's executions, corpus and edges; `--ub` is refused until
+//! property tests have a checked-interpreter runner.
+
+use std::path::PathBuf;
+use std::process::Command;
+
+fn package(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("yan-fuzz-cli-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("m.yag"),
+        "def test_rare(a: int, b: int):\n    if a >= 1000 and a < 1010:\n        \
+         assert b != 77\n",
+    )
+    .unwrap();
+    dir
+}
+
+fn yan(dir: &PathBuf, args: &[&str]) -> (Option<i32>, String, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
+    (out.status.code(), text(out.stdout), text(out.stderr))
+}
+
+#[test]
+fn fuzz_reports_the_failure_and_its_statistics() {
+    let dir = package("lines");
+    let (code, out, err) = yan(&dir, &["test", "--no-cache"]);
+    assert_eq!(
+        (code, out.as_str()),
+        (Some(0), "1 of 1 tests passed\n"),
+        "{err}"
+    );
+    let (code, out, err) = yan(&dir, &["test", "--fuzz", "m.test_rare", "--for", "30s"]);
+    assert_eq!(code, Some(1), "{err}");
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 3, "{out}");
+    assert!(
+        lines[0].starts_with("FAIL m.test_rare (proposed) failed: "),
+        "{out}"
+    );
+    assert!(
+        lines[0].contains("| counterexample: a = 1000, b = 77 |"),
+        "{out}"
+    );
+    assert!(
+        lines[0].ends_with("| repro: yan test --only m.test_rare"),
+        "{out}"
+    );
+    assert!(lines[1].starts_with("fuzz m.test_rare: ") && lines[1].ends_with(" edges"));
+    assert_eq!(lines[2], "0 of 1 tests passed");
+    // The repro command fails the same way.
+    let (code, again, _) = yan(&dir, &["test", "--only", "m.test_rare"]);
+    assert_eq!((code, again.lines().next()), (Some(1), Some(lines[0])));
+}
+
+#[test]
+fn fuzz_with_ub_is_refused_and_for_needs_fuzz() {
+    let dir = package("ub");
+    let (code, _, err) = yan(&dir, &["test", "--fuzz", "all", "--ub"]);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(
+        err.contains("not supported yet: `yan test --fuzz --ub`"),
+        "{err}"
+    );
+    let (code, _, err) = yan(&dir, &["test", "--for", "5s"]);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("--fuzz"), "{err}");
+}

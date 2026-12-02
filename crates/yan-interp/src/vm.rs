@@ -47,6 +47,8 @@ pub(crate) struct Vm<'o> {
     costs: Vec<Cost>,
     /// The least `deadline` in `costs` of each resource.
     cost_next: [u64; 2],
+    /// Whether a coverage sink was set on this thread when the VM was made (R303).
+    cov: bool,
 }
 
 /// The resources a `cost` bound limits, by their index in [`Vm::counts`].
@@ -374,6 +376,7 @@ impl<'o> Vm<'o> {
             counts: [0; 2],
             costs: Vec::new(),
             cost_next: [u64::MAX; 2],
+            cov: crate::cov::on(),
         }
     }
 
@@ -969,13 +972,31 @@ impl<'o> Vm<'o> {
                     *pc = to as usize;
                 }
                 Op::JmpIf { cond, to } => match self.val(code, base, cond) {
-                    Value::Bool(true) => *pc = to as usize,
-                    Value::Bool(false) => {}
+                    Value::Bool(true) => {
+                        if self.cov {
+                            crate::cov::edge(code.id, *pc - 1, true);
+                        }
+                        *pc = to as usize;
+                    }
+                    Value::Bool(false) => {
+                        if self.cov {
+                            crate::cov::edge(code.id, *pc - 1, false);
+                        }
+                    }
                     v => return unsupported(format!("condition is not a bool: {v:?}")),
                 },
                 Op::JmpIfNot { cond, to } => match self.val(code, base, cond) {
-                    Value::Bool(true) => {}
-                    Value::Bool(false) => *pc = to as usize,
+                    Value::Bool(true) => {
+                        if self.cov {
+                            crate::cov::edge(code.id, *pc - 1, true);
+                        }
+                    }
+                    Value::Bool(false) => {
+                        if self.cov {
+                            crate::cov::edge(code.id, *pc - 1, false);
+                        }
+                        *pc = to as usize;
+                    }
                     v => return unsupported(format!("condition is not a bool: {v:?}")),
                 },
                 Op::CmpJmp {
@@ -990,6 +1011,9 @@ impl<'o> Vm<'o> {
                     let t = match (self.val(code, base, a), self.val(code, base, b)) {
                         (Value::Int(a), Value::Int(b)) => {
                             let t = cmp(c, a, b);
+                            if self.cov {
+                                crate::cov::cmp_edge(code.id, *pc - 1, t, *a, *b);
+                            }
                             set(&mut self.stack[base + dst as usize], Scalar::B(t));
                             t
                         }
@@ -997,7 +1021,12 @@ impl<'o> Vm<'o> {
                             let v = self.slow(code, base, site)?;
                             self.stack[base + dst as usize] = v;
                             match &self.stack[base + dst as usize] {
-                                Value::Bool(t) => *t,
+                                Value::Bool(t) => {
+                                    if self.cov {
+                                        crate::cov::edge(code.id, *pc - 1, *t);
+                                    }
+                                    *t
+                                }
                                 v => return unsupported(format!("condition is not a bool: {v:?}")),
                             }
                         }
@@ -1094,6 +1123,9 @@ impl<'o> Vm<'o> {
                     if let (Value::Int(a), Value::Int(b)) =
                         (self.val(code, base, a), self.val(code, base, b))
                     {
+                        if self.cov && matches!(op, IntOp::Cmp(_)) {
+                            crate::cov::cmp(*a, *b);
+                        }
                         match int_op(op, ty, *a, *b) {
                             Ok(v) => set(&mut self.stack[base + dst as usize], v),
                             Err(kind) => return int_panic(kind, op, ty, *a, *b),
@@ -1214,12 +1246,18 @@ impl<'o> Vm<'o> {
                     let p = &code.pats[pat as usize];
                     let v = &self.stack[base + src as usize];
                     if matches(p, v) {
+                        if self.cov {
+                            crate::cov::edge(code.id, *pc - 1, true);
+                        }
                         let mut out = Vec::new();
                         bindings(p, v, &mut out);
                         for (r, v) in out {
                             self.stack[base + r as usize] = v;
                         }
                     } else {
+                        if self.cov {
+                            crate::cov::edge(code.id, *pc - 1, false);
+                        }
                         *pc = to as usize;
                     }
                 }
