@@ -1,0 +1,5 @@
+spec = "7.6"
+rows = ["R305"]
+note = "a recorded rand.shuffle of ints, texts, tuples, records, one element and none is traced as its permutation, the same bytes on both backends, and a shuffle under replay(t) reorders the list as recorded, on the interp backend (#2491)"
+commands = [["run", "--backend", "interp", "m.yn"]]
+milestone = "M1"

@@ -1,0 +1,48 @@
+type P = { x: int, s: str }
+type Sh = Circle(r: int) | Square(s: int, t: str)
+type Box[T] = { item: T }
+
+main() uses io, rand =
+  with rand = seeded(11)
+    ts = [(1, "a"), (2, "b"), (3, "c")]
+    ps = [P(x: 1, s: "a"), P(x: 2, s: "b")]
+    os = [Some(1), None, Some(3)]
+    ls = [[1, 2], [3], []]
+    ss = [Circle(r: 1), Square(s: 2, t: "q")]
+    let cs: List[char] = "aéz".chars().collect()
+    bs = [Box(item: 1.5), Box(item: 2.5)]
+    ds = [{"a": 1}, {"b": 2, "c": 3}]
+    let rs: List[Result[int, str]] = [Ok(1), Err("x"), Ok(3)]
+    nested = [(Some(P(x: 9, s: "n")), [Circle(r: 4)]), (None, [])]
+    r = record()
+    a = rand.choice(ts)
+    b = rand.choice(ps)
+    c = rand.choice(os)
+    d = rand.choice(ls)
+    e = rand.choice(ss)
+    f = rand.choice(cs)
+    g = rand.choice(bs)
+    h = rand.choice(ds)
+    i = rand.choice(rs)
+    j = rand.choice(nested)
+    var ys = [(1, "a"), (2, "b"), (3, "c")]
+    rand.shuffle(&ys)
+    var zs = [P(x: 1, s: "a"), P(x: 2, s: "b")]
+    rand.shuffle(&zs)
+    t = trace(r)
+    for en in t.entries
+      io.print("\(en.capability).\(en.op) \(en.args) \(en.result)")
+    with rand = replay(t)
+      a2 = rand.choice(ts)
+      b2 = rand.choice(ps)
+      c2 = rand.choice(os)
+      d2 = rand.choice(ls)
+      e2 = rand.choice(ss)
+      f2 = rand.choice(cs)
+      g2 = rand.choice(bs)
+      h2 = rand.choice(ds)
+      i2 = rand.choice(rs)
+      j2 = rand.choice(nested)
+      io.print("\(a2) \(b2) \(c2) \(d2) \(e2) \(f2) \(g2) \(h2) \(i2) \(j2)")
+      same = "\(a) \(b) \(c) \(d) \(e) \(f) \(g) \(h) \(i) \(j)" == "\(a2) \(b2) \(c2) \(d2) \(e2) \(f2) \(g2) \(h2) \(i2) \(j2)"
+      io.print("\(same)")
