@@ -1,6 +1,7 @@
-"""Time each program in bench/programs under the Yan interpreter, typed Python and Rust.
+"""Time each program in bench/programs under the Yan interpreter, Yan native, typed Python and Rust.
 
-Every program directory holds main.yir, main.py and main.rs, which compute the same result with the
+Yan native is `yan --backend cranelift run` (JIT compile included in the time). Every program
+directory holds main.yir, main.py and main.rs, which compute the same result with the
 same algorithm and assert it, so a wrong answer fails the run. Each time is the median wall time of
 --runs runs after one warmup, minus the median time of the same language's bench/startup program.
 Rust is built with overflow checks on, the setting the M2a gate uses (R389).
@@ -18,7 +19,7 @@ from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent
 ROOT = BENCH.parent
-LANGS = ("yan", "py", "rs")
+LANGS = ("yan", "native", "py", "rs")
 FLOOR = 0.001
 RUSTC_FLAGS = ("-C", "opt-level=3", "-C", "overflow-checks=on", "-C", "codegen-units=1")
 
@@ -46,9 +47,17 @@ def build_rust(src: Path, out_dir: Path) -> Path:
     return exe
 
 
+def yan_commands(yan: Path, src: Path) -> dict[str, list[str]]:
+    """Yan executors (bench/callgrind.py uses them too): "yan" interprets, "native" is Cranelift."""
+    return {
+        "yan": [str(yan), "run", str(src)],
+        "native": [str(yan), "--backend", "cranelift", "run", str(src)],
+    }
+
+
 def commands(prog: Path, yan: Path, python: str, rust_dir: Path) -> dict[str, list[str]]:
     return {
-        "yan": [str(yan), "run", str(prog / "main.yir")],
+        **yan_commands(yan, prog / "main.yir"),
         "py": [python, str(prog / "main.py")],
         "rs": [str(build_rust(prog / "main.rs", rust_dir))],
     }
@@ -79,14 +88,15 @@ def ratio(num: float, den: float, digits: int) -> str:
 
 def report(rows: list[Row], startup: dict[str, float]) -> str:
     lines = [
-        "| program | yan ms | python ms | rust ms | yan/python | yan/rust |",
-        "|---|---:|---:|---:|---:|---:|",
+        "| program | yan ms | native ms | python ms | rust ms | yan/python | native/rust |",
+        "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for r in rows:
         net = {lang: r.net(lang, startup) for lang in LANGS}
         lines.append(
-            f"| {r.program} | {ms(net['yan'])} | {ms(net['py'])} | {ms(net['rs'])} "
-            f"| {ratio(net['yan'], net['py'], 1)} | {ratio(net['yan'], net['rs'], 0)} |"
+            f"| {r.program} | {ms(net['yan'])} | {ms(net['native'])} | {ms(net['py'])} "
+            f"| {ms(net['rs'])} | {ratio(net['yan'], net['py'], 1)} "
+            f"| {ratio(net['native'], net['rs'], 1)} |"
         )
     yp = statistics.geometric_mean(
         r.net("yan", startup) / max(r.net("py", startup), FLOOR) for r in rows
