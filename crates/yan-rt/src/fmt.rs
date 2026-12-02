@@ -56,11 +56,17 @@ pub fn float_repr(f: f64) -> String {
 
 /// The shortest round-trip digits in exponent form, a tie between two such strings going to the
 /// even one as CPython's `repr` does (Rust picks the upper): the correctly rounded string of
-/// that many digits, which round-trips whenever any string of that length does.
+/// that many digits when it reads back as `f`, else Rust's shortest digits, which always do. The
+/// rounded string can miss where the rounding interval is lopsided, at a power of two (#2468).
 fn shortest_exp(f: f64) -> String {
     let e = format!("{f:e}");
     let (m, _) = e.split_once('e').expect("exponent form");
-    format!("{f:.*e}", m.replace(['-', '.'], "").len() - 1)
+    let rounded = format!("{f:.*e}", m.replace(['-', '.'], "").len() - 1);
+    if rounded.parse::<f64>() == Ok(f) {
+        rounded
+    } else {
+        e
+    }
 }
 
 /// CPython `format(f, ".{prec}f")`: the exact value rounded half to even at `prec` digits.
@@ -215,5 +221,18 @@ mod tests {
         assert_eq!(float_spec(1e16, None, 'r', true, false), "1.e+16");
         assert_eq!(float_form(1.5, -1, 0), "1.5");
         assert_eq!(float_form(-0.0, 2, 'f' as i64 + 512), "0.00");
+    }
+
+    /// `repr` reads back as the float it shows, at every power of two (#2468), where the
+    /// rounding interval is lopsided, and the tie of #2379 still goes to the even digits.
+    #[test]
+    fn float_repr_round_trips_at_powers_of_two() {
+        for k in -1074..=1023 {
+            let x = 2f64.powi(k);
+            assert_eq!(float_repr(x).parse::<f64>(), Ok(x), "2 ** {k}");
+            assert_eq!(float_repr(-x).parse::<f64>(), Ok(-x), "-2 ** {k}");
+        }
+        assert_eq!(float_repr(2f64.powi(-24)), "5.960464477539063e-08");
+        assert_eq!(float_repr(-577486135484599.2), "-577486135484599.2");
     }
 }

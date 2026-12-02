@@ -261,6 +261,7 @@ pub(crate) fn run(
             sim: None,
             counterexample,
             instructions: None,
+            snapshots: Vec::new(),
         });
     }
     Ok((records, fuzzed))

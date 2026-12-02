@@ -253,7 +253,8 @@ fn fields(fs: &[Field]) -> String {
     }
 }
 
-fn const_val(c: &ConstVal) -> String {
+/// Canonical text of a constant value (3.5 `ConstVal`).
+pub fn const_val(c: &ConstVal) -> String {
     match c {
         ConstVal::Lit(l) => literal(l),
         ConstVal::Path {

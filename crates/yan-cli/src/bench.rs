@@ -252,6 +252,7 @@ pub fn run(root: &Path, t: Target, opts: Opts) -> Result<(Record, Option<Benched
         sim: None,
         counterexample: None,
         instructions: steps,
+        snapshots: Vec::new(),
     };
     if t.params {
         let why = "a `bench_` function takes no parameters (R307)".to_owned();

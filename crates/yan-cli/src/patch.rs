@@ -398,16 +398,37 @@ const OPLOG: &str = ".yan/oplog.jsonl";
 
 /// 18.3 rule 7: every applied patch is appended to `.yan/oplog.jsonl`.
 fn oplog(dir: &Path, file: &str, before: &str, after: &str) -> Result<(), String> {
+    append(dir, &Op::edit(file, before, after))
+}
+
+/// Logs the change of `file` from `before` to `after`, either `None` where the file is absent,
+/// as one operation that `yan undo` reverts (18.3 rule 7).
+pub fn log_change(
+    dir: &Path,
+    file: &Path,
+    before: Option<&str>,
+    after: Option<&str>,
+) -> Result<(), String> {
+    let mut op = Op::edit(
+        &file.display().to_string(),
+        before.unwrap_or(""),
+        after.unwrap_or(""),
+    );
+    op.created = before.is_none();
+    op.deleted = after.is_none();
+    append(dir, &op)
+}
+
+fn append(dir: &Path, op: &Op) -> Result<(), String> {
     use std::io::Write;
     let log = dir.join(OPLOG);
     std::fs::create_dir_all(log.parent().expect("the log has a directory"))
         .map_err(|e| format!("{}: {e}", log.display()))?;
-    let line = serde_json::json!({"file": file, "before": before, "after": after});
     std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(&log)
-        .and_then(|mut f| writeln!(f, "{line}"))
+        .and_then(|mut f| writeln!(f, "{}", op.json()))
         .map_err(|e| format!("oplog: {e}"))
 }
 
@@ -416,11 +437,47 @@ pub struct Op {
     pub file: String,
     pub before: String,
     pub after: String,
+    /// The operation made the file, which did not exist before it.
+    pub created: bool,
+    /// The operation removed the file.
+    pub deleted: bool,
 }
 
 impl Op {
+    fn edit(file: &str, before: &str, after: &str) -> Op {
+        Op {
+            file: file.to_owned(),
+            before: before.to_owned(),
+            after: after.to_owned(),
+            created: false,
+            deleted: false,
+        }
+    }
+
     pub fn hashes(&self) -> (String, String) {
         (text_hash(&self.before), text_hash(&self.after))
+    }
+
+    fn json(&self) -> serde_json::Value {
+        let mut v =
+            serde_json::json!({"file": self.file, "before": self.before, "after": self.after});
+        if self.created {
+            v["created"] = true.into();
+        }
+        if self.deleted {
+            v["deleted"] = true.into();
+        }
+        v
+    }
+
+    /// The file's text before the operation, `None` when it did not exist.
+    fn was(&self) -> Option<&str> {
+        (!self.created).then_some(self.before.as_str())
+    }
+
+    /// The file's text after the operation, `None` when it removed the file.
+    fn is(&self) -> Option<&str> {
+        (!self.deleted).then_some(self.after.as_str())
     }
 }
 
@@ -449,6 +506,8 @@ pub fn log(dir: &Path) -> Result<Vec<Op>, String> {
                 file: field("file")?,
                 before: field("before")?,
                 after: field("after")?,
+                created: v["created"].as_bool().unwrap_or(false),
+                deleted: v["deleted"].as_bool().unwrap_or(false),
             })
         })
         .collect()
@@ -462,29 +521,34 @@ pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
         return Err(format!("cannot undo {n}: the log holds {}", ops.len()));
     }
     let undone = ops.split_off(ops.len() - n);
-    let mut state: Vec<(PathBuf, String)> = Vec::new();
+    let mut state: Vec<(PathBuf, Option<String>)> = Vec::new();
     for op in undone.iter().rev() {
         let path = PathBuf::from(&op.file);
         let now = match state.iter().find(|(p, _)| *p == path) {
             Some((_, t)) => t.clone(),
-            None => read(&path)?,
+            None if !path.exists() => None,
+            None => Some(read(&path)?),
         };
-        if now != op.after {
+        if now.as_deref() != op.is() {
             return Err(format!("{}: changed since the operation", op.file));
         }
         state.retain(|(p, _)| *p != path);
-        state.push((path, op.before.clone()));
+        state.push((path, op.was().map(str::to_owned)));
     }
     for (path, text) in &state {
-        std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        let err = |e: std::io::Error| format!("{}: {e}", path.display());
+        match text {
+            Some(text) => {
+                if let Some(d) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+                    std::fs::create_dir_all(d).map_err(err)?;
+                }
+                std::fs::write(path, text).map_err(err)?;
+            }
+            None if path.exists() => std::fs::remove_file(path).map_err(err)?,
+            None => {}
+        }
     }
-    let kept: String = ops
-        .iter()
-        .map(|o| {
-            let line = serde_json::json!({"file": o.file, "before": o.before, "after": o.after});
-            format!("{line}\n")
-        })
-        .collect();
+    let kept: String = ops.iter().map(|o| format!("{}\n", o.json())).collect();
     std::fs::write(dir.join(OPLOG), kept).map_err(|e| format!("oplog: {e}"))?;
     Ok(undone)
 }

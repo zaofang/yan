@@ -146,9 +146,7 @@ def test_int_text_round_trip(n: int):
     assert str(n).int_of() == n
     assert int(str(n)) == n
 
-# Skipped until #2468 is fixed (`str(2.0 ** -24)` reads back as another float): rename back to
-# `test_float_text_round_trip` in the fix.
-def skip_test_float_text_round_trip(x: float):
+def test_float_text_round_trip(x: float):
     t = str(x)
     y = t.parse_float()
     if x != x:

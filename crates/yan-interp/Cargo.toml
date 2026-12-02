@@ -16,6 +16,7 @@ yan-sandbox.workspace = true
 yan-core.workspace = true
 yan-diag.workspace = true
 yan-mir.workspace = true
+yan-names.workspace = true
 indexmap.workspace = true
 jiff.workspace = true
 num-bigint.workspace = true

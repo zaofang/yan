@@ -17,8 +17,8 @@ pub mod lexer;
 mod parser;
 mod printer;
 
-pub use parser::parse;
-pub use printer::{expr as expr_text, print, ty as type_text};
+pub use parser::{parse, parse_const};
+pub use printer::{const_val as const_text, expr as expr_text, print, ty as type_text};
 
 #[cfg(test)]
 mod selftest {

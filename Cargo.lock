@@ -2750,6 +2750,7 @@ dependencies = [
  "yan-core",
  "yan-diag",
  "yan-mir",
+ "yan-names",
  "yan-rt",
  "yan-sandbox",
  "yan-std",

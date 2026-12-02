@@ -81,8 +81,7 @@ def test_gcd_lcm(a: int32, b: int32):
         assert math.gcd(x // g, y // g) == 1
         assert math.lcm(x, y) * g == abs(x * y)
 
-# Skipped until #2469 is fixed (`math.isqrt(2)` is 2): rename back to `test_isqrt` in the fix.
-def skip_test_isqrt(a: int):
+def test_isqrt(a: int):
     n = abs(a // 4)
     r = math.isqrt(n)
     assert r * r <= n
@@ -104,9 +103,7 @@ def test_format_width(n: int32, w: uint8):
     assert f"{n:<12}" == t.ljust(12)
     assert f"{n:^12}" == t.center(12)
 
-# Skipped until #2468 is fixed (`str(2.0 ** -24)` reads back as another float): rename back to
-# `test_float_repr_round_trip` in the fix.
-def skip_test_float_repr_round_trip(x: float):
+def test_float_repr_round_trip(x: float):
     assume(math.is_finite(x))
     assert float(str(x)) == x
     assert str(x).parse_float() == Some(x)

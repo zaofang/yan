@@ -1,6 +1,8 @@
 //! `yan test` (18.4, R300, R309, R315): run the `test_` functions, `ex` lines and doc fences of a
 //! package, and with `--bench` its `bench_` functions (R307), and with `--gate` hold the approved
-//! tests in `tests.lock` to their hashes. Verdicts are cached as 18.4 allows.
+//! tests and snapshot files in `tests.lock` to their hashes. Verdicts are cached as 18.4 allows;
+//! a test's snapshots (R302) are cached with its verdict and compared with the stored files on
+//! every run.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -16,6 +18,18 @@ use yan_interp::{Limits, Stop};
 use crate::mcp::Budget;
 
 use crate::examples;
+use crate::snapshot;
+
+/// What a run does with snapshots that differ from their stored files (R302).
+#[derive(Clone, Copy, PartialEq)]
+pub enum Snapshots {
+    /// Fail the test and write each `<file>.new`.
+    Propose,
+    /// Apply them, for the tests that otherwise pass, as one patch (`yan test --update`).
+    Update,
+    /// Fail the test and write nothing.
+    Compare,
+}
 
 /// One test's outcome.
 pub struct Record {
@@ -36,6 +50,8 @@ pub struct Record {
     /// The abstract steps the test took on the interpreter (R307, R309), all its cases and
     /// seeds together; `None` when it did not run or its cached verdict holds no count.
     pub instructions: Option<u64>,
+    /// The test's snapshot files against what it took (R302).
+    pub snapshots: Vec<snapshot::Outcome>,
 }
 
 /// `yan test --sim[=N]` (RFC 0070): `sweep` seeds per simulated test, or exactly `seed`.
@@ -92,6 +108,8 @@ pub struct Report {
     pub coverage: Option<crate::coverage::Summary>,
     /// Under `--bench`, each bench that ran to the end, with its count and wall time (R307).
     pub bench: Vec<crate::bench::Benched>,
+    /// Under `--update`, the snapshot files written, as one patch (R302).
+    pub updated: Vec<String>,
 }
 
 impl Report {
@@ -126,6 +144,7 @@ impl Report {
                 "instructions": t.instructions,
                 "counterexample": t.counterexample,
                 "repro": repro(&t.id, t.sim.as_ref()),
+                "snapshots": t.snapshots.iter().map(snapshot::Outcome::json).collect::<Vec<_>>(),
             })
         }));
         out.extend(self.bench.iter().map(crate::bench::Benched::json));
@@ -172,6 +191,21 @@ impl Report {
         out.extend(self.bench.iter().map(crate::bench::Benched::line));
         out.extend(self.fuzz.iter().map(crate::fuzz::Fuzzed::line));
         out.extend(self.coverage.iter().map(crate::coverage::Summary::line));
+        let updated = self.tests.iter().flat_map(|t| &t.snapshots);
+        out.extend(
+            updated
+                .filter(|o| o.updated)
+                .map(|o| format!("UPDATED {}", o.line())),
+        );
+        if !self.updated.is_empty() {
+            let n = self.updated.len();
+            out.push(format!(
+                "{n} snapshot file{} updated as one patch, proposed until tests.lock approves {} \
+                 (R300); `yan undo {n}` reverts it",
+                if n == 1 { "" } else { "s" },
+                if n == 1 { "it" } else { "them" },
+            ));
+        }
         let passed = self.tests.iter().filter(|t| t.verdict == Verdict::Pass);
         out.push(format!(
             "{} of {} tests passed",
@@ -519,7 +553,8 @@ fn cache_key(
     Some(h.finalize().to_hex().to_string())
 }
 
-/// The verdict cache: key to `{verdict, panic?, output, instructions?}`.
+/// The verdict cache: key to `{verdict, panic?, output, instructions?, snaps?}`, `snaps` the
+/// snapshots the run took as `[text, raw]` pairs (R302).
 struct Cache {
     file: PathBuf,
     entries: serde_json::Map<String, serde_json::Value>,
@@ -539,17 +574,43 @@ impl Cache {
         }
     }
 
-    fn get(&self, key: &str) -> Option<(Verdict, String, Option<u64>)> {
+    fn get(&self, key: &str) -> Option<(Verdict, String, Option<u64>, Vec<yan_interp::Snap>)> {
         let e = self.entries.get(key)?;
         let output = e.get("output")?.as_str()?.to_owned();
         let steps = e.get("instructions").and_then(serde_json::Value::as_u64);
-        Some((Verdict::from_json(e)?, output, steps))
+        let snaps = match e.get("snaps") {
+            None => Vec::new(),
+            Some(v) => v
+                .as_array()?
+                .iter()
+                .map(|s| {
+                    Some(yan_interp::Snap {
+                        text: s.get(0)?.as_str()?.to_owned(),
+                        raw: s.get(1)?.as_bool()?,
+                    })
+                })
+                .collect::<Option<_>>()?,
+        };
+        Some((Verdict::from_json(e)?, output, steps, snaps))
     }
 
-    fn put(&mut self, key: String, v: &Verdict, output: &str, steps: u64) {
+    fn put(
+        &mut self,
+        key: String,
+        v: &Verdict,
+        output: &str,
+        steps: u64,
+        snaps: &[yan_interp::Snap],
+    ) {
         let mut e = v.json();
         e["output"] = output.into();
         e["instructions"] = steps.into();
+        if !snaps.is_empty() {
+            e["snaps"] = snaps
+                .iter()
+                .map(|s| serde_json::json!([s.text, s.raw]))
+                .collect();
+        }
         self.entries.insert(key, e);
         self.dirty = true;
     }
@@ -686,12 +747,49 @@ pub fn run_sim(
     cases: Option<u32>,
 ) -> Result<Report, String> {
     run_all(
-        root, filter, gate, cache, budget, sim, cases, false, None, false, None,
+        root,
+        filter,
+        gate,
+        cache,
+        budget,
+        sim,
+        cases,
+        false,
+        None,
+        false,
+        Snapshots::Propose,
+        None,
+    )
+}
+
+/// `yan test --update` (R302): run every selected test and apply the snapshots that differ from
+/// their stored files, for the tests that otherwise pass, as one patch.
+pub fn run_update(
+    root: &Path,
+    filter: Option<&str>,
+    cache: Option<&Path>,
+    sim: Option<Sim>,
+    cases: Option<u32>,
+) -> Result<Report, String> {
+    run_all(
+        root,
+        filter,
+        false,
+        cache,
+        None,
+        sim,
+        cases,
+        false,
+        None,
+        false,
+        Snapshots::Update,
+        None,
     )
 }
 
 /// `yan test --bench` (R307, R309): `run_sim`, and the `bench_` functions `filter` selects, each
-/// counted, timed and held to its baseline in `.yan/bench/`.
+/// counted, timed and held to its baseline in `.yan/bench/`. With `opts.update` the baselines are
+/// rewritten and the snapshots applied as `yan test --update` does (R302).
 pub fn run_bench(
     root: &Path,
     filter: Option<&str>,
@@ -712,6 +810,11 @@ pub fn run_bench(
         false,
         None,
         false,
+        if opts.update {
+            Snapshots::Update
+        } else {
+            Snapshots::Propose
+        },
         Some(opts),
     )
 }
@@ -726,7 +829,18 @@ pub fn run_coverage(
     cases: Option<u32>,
 ) -> Result<Report, String> {
     run_all(
-        root, filter, gate, None, None, sim, cases, false, None, true, None,
+        root,
+        filter,
+        gate,
+        None,
+        None,
+        sim,
+        cases,
+        false,
+        None,
+        true,
+        Snapshots::Propose,
+        None,
     )
 }
 
@@ -743,6 +857,7 @@ pub fn run_fuzz(root: &Path, opts: &crate::fuzz::Opts) -> Result<Report, String>
         false,
         Some(opts),
         false,
+        Snapshots::Propose,
         None,
     )
 }
@@ -762,6 +877,7 @@ pub fn checked(root: &Path) -> Result<BTreeMap<String, String>, String> {
         true,
         None,
         false,
+        Snapshots::Compare,
         None,
     )?;
     Ok(r.tests
@@ -773,8 +889,9 @@ pub fn checked(root: &Path) -> Result<BTreeMap<String, String>, String> {
 
 /// `run_sim`, or with `replay` only the tests the cache holds a verdict for, without running
 /// any, or with `fuzz` the property tests `filter` selects, fuzzed (R303). With `coverage`
-/// every test runs under the exact coverage sink and the reports are written (R303). With
-/// `bench` the `bench_` functions run too (R307).
+/// every test runs under the exact coverage sink and the reports are written (R303). `snapshots`
+/// says what becomes of snapshots that differ from their files (R302). With `bench` the `bench_`
+/// functions run too (R307).
 #[allow(clippy::too_many_arguments)]
 fn run_all(
     root: &Path,
@@ -787,6 +904,7 @@ fn run_all(
     replay: bool,
     fuzz: Option<&crate::fuzz::Opts>,
     coverage: bool,
+    snapshots: Snapshots,
     bench: Option<crate::bench::Opts>,
 ) -> Result<Report, String> {
     let mut targets = Vec::new();
@@ -797,6 +915,7 @@ fn run_all(
     let mut diags = Vec::new();
     let mut tests = Vec::new();
     let mut found = BTreeMap::new();
+    let mut updated = Vec::new();
     let fixtures = fixtures(root)?;
     let ceiling = crate::lock::manifest_at(root).and_then(|m| m.capabilities);
     let mut units = Vec::new();
@@ -872,6 +991,7 @@ fn run_all(
                 sim: None,
                 counterexample: None,
                 instructions: None,
+                snapshots: Vec::new(),
             });
         }
         // A guide page's diagnostics name the page, not the module it was run as.
@@ -968,6 +1088,7 @@ fn run_all(
                     sim: None,
                     counterexample: None,
                     instructions: None,
+                    snapshots: Vec::new(),
                 });
                 continue;
             }
@@ -1024,6 +1145,9 @@ fn run_all(
             let (mut verdict, mut output, mut cached, mut failed_run) =
                 (Verdict::Pass, String::new(), true, None);
             let mut instructions = Some(0u64);
+            // The snapshots of the first seed's run, and what they are against their files.
+            let (mut first, mut outcomes): (Option<(Option<i128>, Vec<yan_interp::Snap>)>, _) =
+                (None, Vec::new());
             for seed in seeds {
                 let key = cache
                     .as_ref()
@@ -1033,11 +1157,11 @@ fn run_all(
                     .and_then(|k| cache.as_ref().and_then(|c| c.get(k)))
                     // A failing simulated run reruns so its fault plan can be printed, and a
                     // failing property test so its counterexample can.
-                    .filter(|(v, _, _)| *v == Verdict::Pass || !(simulated || prop.is_some()));
-                let (v, out) = match hit {
-                    Some((v, out, steps)) => {
+                    .filter(|(v, _, _, _)| *v == Verdict::Pass || !(simulated || prop.is_some()));
+                let (v, out, snaps) = match hit {
+                    Some((v, out, steps, snaps)) => {
                         instructions = instructions.zip(steps).map(|(a, b)| a + b);
-                        (v, out)
+                        (v, out, snaps)
                     }
                     None if replay => {
                         cached = false;
@@ -1058,7 +1182,7 @@ fn run_all(
                         };
                         let limits = budget.as_ref().map_or(base, |b| b.limits(base));
                         let (start, mut steps) = (Instant::now(), 0);
-                        let (r, fired) = match prop {
+                        let (r, fired, snaps) = match prop {
                             Some(n) => {
                                 let file = examples_file(root, &hash);
                                 let p = yan_interp::test_prop(
@@ -1080,15 +1204,18 @@ fn run_all(
                                 }
                                 if p.gave_up {
                                     counterexample = None;
-                                    (Ok(false), p.fired)
+                                    (Ok(false), p.fired, Vec::new())
                                 } else {
                                     counterexample =
                                         (!p.args.is_empty()).then(|| p.args.join(", "));
-                                    (p.result, p.fired)
+                                    (p.result, p.fired, Vec::new())
                                 }
                             }
                             None => {
-                                yan_interp::test_sim(&m, &fname, limits, &mut out, &mut steps, seed)
+                                let t = yan_interp::test_sim(
+                                    &m, &fname, limits, &mut out, &mut steps, seed,
+                                );
+                                (t.result, t.fired, t.snaps)
                             }
                         };
                         if let Some(b) = budget.as_mut() {
@@ -1112,16 +1239,41 @@ fn run_all(
                         // A budget verdict depends on the session, not only the code (R676).
                         let metered = budget.is_some() && matches!(v, Verdict::Budget);
                         if let (Some(c), Some(k), false) = (cache.as_mut(), key, metered) {
-                            c.put(k, &v, &out, steps);
+                            c.put(k, &v, &out, steps, &snaps);
                         }
-                        (v, out)
+                        (v, out, snaps)
                     }
                 };
+                // Every seed of a sweep is held to the same files, so each must take the same
+                // snapshots.
+                let v = match &first {
+                    Some((s, taken)) if v == Verdict::Pass && *taken != snaps => {
+                        let shown = |s: Option<i128>| s.map_or("none".into(), |s| s.to_string());
+                        Verdict::Fail(format!(
+                            "seeds {} and {} take different snapshots; a snapshot must not \
+                             depend on the seed (R302)",
+                            shown(*s),
+                            shown(seed),
+                        ))
+                    }
+                    _ => v,
+                };
+                if first.is_none() {
+                    first = Some((seed, snaps.clone()));
+                }
+                let (v, o) = judge(root, &name, &fname, &id, ex.is_some(), v, &snaps, snapshots)?;
+                outcomes = o;
                 if v != Verdict::Pass {
                     (verdict, output) = (v, out);
                     break;
                 }
                 output = out;
+            }
+            if snapshots == Snapshots::Update
+                && verdict == Verdict::Pass
+                && outcomes.iter().any(snapshot::Outcome::differs)
+            {
+                updated.extend(snapshot::apply(root, &mut outcomes)?);
             }
             if replay && !cached {
                 continue;
@@ -1139,6 +1291,7 @@ fn run_all(
                 reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
                 sim: sim_fail,
                 instructions,
+                snapshots: outcomes,
             });
         }
         if let (true, Some(c)) = (covered, collector.as_mut()) {
@@ -1174,6 +1327,16 @@ fn run_all(
         let (records, stats) = crate::fuzz::run(root, targets, opts, limits, fuzz_seed)?;
         tests.extend(records);
         fuzzed = stats;
+    }
+    // Snapshot files are approved by their path and hash, as tests are (R300, R302).
+    for (path, hash) in snapshot::files(root)? {
+        let at = Span {
+            line: 1,
+            col: 1,
+            end_line: 1,
+            end_col: 1,
+        };
+        found.insert(path.clone(), (hash, path, at));
     }
     for l in &locked {
         match found.get(&l.path) {
@@ -1224,6 +1387,53 @@ fn run_all(
         fuzz: fuzzed,
         coverage,
         bench: benched,
+        updated,
+    })
+}
+
+/// The verdict of test `test` of `module` (`id`), whose own verdict is `v`, given the snapshots
+/// `snaps` it took (R302), and its snapshot files against them. `ex` is an `ex` line or doc
+/// fence, which takes no snapshot. Under [`Snapshots::Update`] nothing is applied here, since a
+/// later seed may still fail.
+#[allow(clippy::too_many_arguments)]
+fn judge(
+    root: &Path,
+    module: &str,
+    test: &str,
+    id: &str,
+    ex: bool,
+    v: Verdict,
+    snaps: &[yan_interp::Snap],
+    mode: Snapshots,
+) -> Result<(Verdict, Vec<snapshot::Outcome>), String> {
+    if ex {
+        return Ok(match v {
+            Verdict::Pass if !snaps.is_empty() => (
+                Verdict::Fail(
+                    "an `ex` line or doc fence takes no snapshot: `snap` is for `test_` \
+                     functions (R302)"
+                        .into(),
+                ),
+                Vec::new(),
+            ),
+            v => (v, Vec::new()),
+        });
+    }
+    let mut outcomes = snapshot::check(root, module, test, snaps)?;
+    if v != Verdict::Pass {
+        // A test that stopped early took none of the snapshots after the stop.
+        outcomes.retain(|o| o.state != snapshot::State::NotTaken);
+    }
+    if mode != Snapshots::Compare && !(mode == Snapshots::Update && v == Verdict::Pass) {
+        snapshot::propose(root, module, test, &outcomes)?;
+    }
+    Ok(match (v, mode) {
+        (Verdict::Pass, Snapshots::Update) => (Verdict::Pass, outcomes),
+        (Verdict::Pass, _) => match snapshot::failure(&outcomes, id) {
+            Some(why) => (Verdict::Fail(why), outcomes),
+            None => (Verdict::Pass, outcomes),
+        },
+        (v, _) => (v, outcomes),
     })
 }
 
@@ -1298,7 +1508,7 @@ fn line_span(line: u32) -> Span {
 
 #[cfg(test)]
 mod tests {
-    use super::{Verdict, run_sim};
+    use super::{Report, Verdict, cache_file, run_sim, run_update, snapshot};
 
     fn package(name: &str, src: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("yan-prop-{name}-{}", std::process::id()));
@@ -1417,5 +1627,148 @@ mod tests {
             it("def test_a(n: int):\n    assert n == n\n"),
             it("@cases(9)\ndef test_a(n: int):\n    assert n == n\n")
         );
+    }
+
+    fn snap_states(r: &Report, id: &str) -> Vec<(String, snapshot::State)> {
+        let t = r.tests.iter().find(|t| t.id == id).unwrap();
+        t.snapshots
+            .iter()
+            .map(|o| (o.path.clone(), o.state.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn snapshots_fail_until_updated_then_report_changed_field_paths() {
+        let src = "class P:\n    x: int\n    tags: list[str]\n\n\
+                   def test_p():\n    snap(P(x=1, tags=[\"a\"]))\n    snap_text(\"one\\n\")\n";
+        let dir = package("snap", src);
+        let cache = cache_file(&dir);
+        // New snapshots fail the test and are proposed as `.new` files (R302).
+        let r = run_sim(&dir, None, false, Some(&cache), None, None, None).unwrap();
+        assert!(r.failed(false));
+        let new = dir.join("snapshots/m/test_p.1.yir.new");
+        assert_eq!(
+            std::fs::read_to_string(&new).unwrap(),
+            "P { x: 1, tags: [\"a\"] }\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("snapshots/m/test_p.2.txt.new")).unwrap(),
+            "one\n"
+        );
+        // `--update` applies them as one patch and the test passes, from the cache too.
+        let r = run_update(&dir, None, Some(&cache), None, None).unwrap();
+        assert!(!r.failed(false));
+        assert_eq!(
+            r.updated,
+            ["snapshots/m/test_p.1.yir", "snapshots/m/test_p.2.txt"]
+        );
+        assert!(!new.exists());
+        let r = run_sim(&dir, None, false, Some(&cache), None, None, None).unwrap();
+        assert!(!r.failed(false) && r.tests[0].cached);
+        // A change is reported by the field paths it touches.
+        std::fs::write(
+            dir.join("m.yag"),
+            src.replace("x=1, tags=[\"a\"]", "x=2, tags=[\"a\", \"b\"]"),
+        )
+        .unwrap();
+        let r = run_sim(&dir, None, false, Some(&cache), None, None, None).unwrap();
+        assert_eq!(
+            snap_states(&r, "m.test_p"),
+            [
+                (
+                    "snapshots/m/test_p.1.yir".into(),
+                    snapshot::State::Changed(vec![".x".into(), ".tags[1] (added)".into()])
+                ),
+                ("snapshots/m/test_p.2.txt".into(), snapshot::State::Same),
+            ]
+        );
+        // Undoing the patch restores what was there before it: no files.
+        crate::patch::undo(&dir, 2).unwrap();
+        assert!(!dir.join("snapshots/m/test_p.1.yir").exists());
+    }
+
+    #[test]
+    fn a_stored_snapshot_the_test_no_longer_takes_fails_it_and_update_removes_it() {
+        let dir = package("snapgone", "def test_a():\n    snap(1)\n    snap(2)\n");
+        run_update(&dir, None, None, None, None).unwrap();
+        std::fs::write(dir.join("m.yag"), "def test_a():\n    snap(1)\n").unwrap();
+        let r = run_sim(&dir, None, false, None, None, None, None).unwrap();
+        assert_eq!(
+            snap_states(&r, "m.test_a")[1],
+            ("snapshots/m/test_a.2.yir".into(), snapshot::State::NotTaken)
+        );
+        assert!(r.failed(false));
+        let r = run_update(&dir, None, None, None, None).unwrap();
+        assert!(!r.failed(false));
+        assert!(!dir.join("snapshots/m/test_a.2.yir").exists());
+        assert!(dir.join("snapshots/m/test_a.1.yir").exists());
+    }
+
+    #[test]
+    fn update_leaves_the_snapshots_of_a_failing_test_proposed() {
+        let dir = package(
+            "snapfail",
+            "def test_a():\n    snap([1, 2])\n    assert False\n",
+        );
+        let r = run_update(&dir, None, None, None, None).unwrap();
+        assert!(r.failed(false) && r.updated.is_empty());
+        assert!(dir.join("snapshots/m/test_a.1.yir.new").exists());
+        assert!(!dir.join("snapshots/m/test_a.1.yir").exists());
+    }
+
+    #[test]
+    fn a_locked_snapshot_file_is_held_to_its_hash_under_the_gate() {
+        let dir = package("snaplock", "def test_a():\n    snap(1)\n");
+        run_update(&dir, None, None, None, None).unwrap();
+        let file = "snapshots/m/test_a.1.yir";
+        let hash = snapshot::hash(&std::fs::read(dir.join(file)).unwrap());
+        std::fs::write(
+            dir.join("tests.lock"),
+            format!("format = 1\n\n[[test]]\npath = \"{file}\"\nhash = \"{hash}\"\n"),
+        )
+        .unwrap();
+        let r = run_sim(&dir, None, true, None, None, None, None).unwrap();
+        assert!(r.diags.is_empty() && !r.failed(true));
+        // An update rewrites the file, which is then proposed: the gate fails until it is
+        // approved again (R300).
+        std::fs::write(dir.join("m.yag"), "def test_a():\n    snap(2)\n").unwrap();
+        run_update(&dir, None, None, None, None).unwrap();
+        let r = run_sim(&dir, None, true, None, None, None, None).unwrap();
+        assert_eq!(
+            r.diags.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(),
+            ["E014"]
+        );
+        std::fs::remove_file(dir.join(file)).unwrap();
+        let r = run_sim(&dir, None, true, None, None, None, None).unwrap();
+        assert_eq!(
+            r.diags.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(),
+            ["E015"]
+        );
+    }
+
+    #[test]
+    fn snap_is_refused_in_property_tests_and_ex_lines() {
+        let dir = package(
+            "snaprefuse",
+            "def f(n: int) -> int:\n    ex g(1) == 1\n    return n\n\n\
+             def g(n: int) -> int:\n    snap(n)\n    return n\n\n\
+             def test_p(n: int):\n    snap(n)\n",
+        );
+        let r = run_sim(&dir, None, false, None, None, None, None).unwrap();
+        let why = |id: &str| match &r.tests.iter().find(|t| t.id == id).unwrap().verdict {
+            Verdict::Fail(k) => k.clone(),
+            _ => String::new(),
+        };
+        assert!(
+            why("m.test_p").contains("in a property test"),
+            "{}",
+            why("m.test_p")
+        );
+        assert!(
+            why("m.f#ex1").contains("takes no snapshot"),
+            "{}",
+            why("m.f#ex1")
+        );
+        assert!(!dir.join("snapshots").exists());
     }
 }

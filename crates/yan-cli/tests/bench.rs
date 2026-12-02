@@ -235,7 +235,6 @@ fn native_backends_refuse_and_flags_that_measure_otherwise_conflict() {
         );
     }
     assert_eq!(yan(&dir, &["test", "--bench", "--coverage"]).0, Some(2));
-    assert_eq!(yan(&dir, &["test", "--update"]).0, Some(2));
     assert!(!dir.join(".yan/bench").exists());
 }
 
