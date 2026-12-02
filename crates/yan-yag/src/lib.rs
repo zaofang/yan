@@ -465,20 +465,15 @@ def opt(x: int | None, f: Callable[[int], int, fail(E), uses(io)]) -> int | None
     /// interpolation is joined (13.1, PEP 701), never the end of the expression (#2571).
     #[test]
     fn line_breaks_inside_interpolations_are_joined() {
-        let printed = roundtrip("x = 1\ny = f\"\"\"{x\n + 100}\"\"\"\n");
+        let f = |body: &str| format!("def f(x: int) -> str:\n    return f\"\"\"{body}\"\"\"\n");
+        let printed = roundtrip(&f("{x\n + 100}"));
         assert!(printed.contains("{x + 100}"), "{printed}");
-        let printed = roundtrip("x = 1\ny = f\"\"\"a{x +\n    100:>5}b{(x,\n x)}\"\"\"\n");
+        let printed = roundtrip(&f("a{x +\n    100:>5}b{(x,\n x)}"));
         assert!(printed.contains("a{x + 100:>5}b{(x, x)}"), "{printed}");
         // What follows the expression is refused where it stands, never dropped.
         for strict in [true, false] {
-            assert_eq!(
-                codes("y = f\"\"\"{x\n y}\"\"\"\n", strict),
-                [("E100".into(), 2, 2)]
-            );
-            assert_eq!(
-                codes("y = f\"\"\"{f(x\n}\"\"\"\n", strict)[0],
-                ("E102".into(), 1, 9)
-            );
+            assert_eq!(codes(&f("{x\n y}"), strict), [("E100".into(), 3, 2)]);
+            assert_eq!(codes(&f("{f(x\n}"), strict)[0], ("E102".into(), 2, 16));
         }
     }
 
