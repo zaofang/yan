@@ -51,8 +51,9 @@ fn below_int(it: &mut Interp, h: &Value, n: i128) -> R<i128> {
     Ok(below(n as u64, || next(it, h)).into())
 }
 
-/// The handler for branch `k` of a `par` (RFC 0019 D5).
-fn branch(it: &mut Interp, h: &Value, k: i128) -> R<Value> {
+/// The handler for branch `k` of a `par` (RFC 0019 D5). Any other handler, a replay handler
+/// among them, stands in for every branch.
+pub(crate) fn branch(it: &mut Interp, h: &Value, k: i128) -> R<Value> {
     match h {
         Value::Data { name, fields } if name == "Seeded" => match &fields[1..] {
             [(_, Value::Int(seed)), (_, Value::Str(alg))] if &**alg == "ChaCha8" => {

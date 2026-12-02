@@ -1135,7 +1135,7 @@ fn rt_fn(
         RtFn::RecPart => (
             "yan_rt_rec_part",
             yan_rt::replay::yan_rt_rec_part as *const u8,
-            &[I64],
+            &[I64, I64],
             Some(I64),
         ),
         RtFn::ReplayNew => (

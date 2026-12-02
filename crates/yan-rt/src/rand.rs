@@ -214,9 +214,15 @@ fn register(seed: u64, pcg: bool) -> i64 {
     hs.len() as i64
 }
 
+/// Whether `h` is a `seeded` handler, made by `seeded` or split from one: not the OS generator
+/// (0) and not a `replay` handler (from [`crate::replay::REPLAY_BASE`]).
+pub fn is_seeded(h: i64) -> bool {
+    h > 0 && h < crate::replay::REPLAY_BASE
+}
+
 /// The seed of handler `h`; none for the OS generator.
 pub fn seed_of(h: i64) -> Option<i64> {
-    if h <= 0 {
+    if !is_seeded(h) {
         return None;
     }
     let hs = HANDLERS.lock().expect("the rand handlers");
@@ -244,9 +250,10 @@ pub fn next(h: i64) -> u64 {
 }
 
 /// The handler for branch `k` of a `par` under `h`; `None` for a `Pcg64Dxsm` handler, which
-/// cannot split.
+/// cannot split. The OS generator and a `replay` handler stand in for every branch: the split is
+/// derived, not an operation, so a trace holds no entry for it (7.6, R685, #2495).
 pub fn branch(h: i64, k: u64) -> Option<i64> {
-    if h <= 0 {
+    if !is_seeded(h) {
         return Some(h);
     }
     let parent = {

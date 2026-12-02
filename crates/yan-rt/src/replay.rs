@@ -240,14 +240,37 @@ struct Divergence {
     got: String,
 }
 
+/// The recorders that are on. Nested recorders each log every operation from their start
+/// (#2497): the trace file of `yan run --record` stays complete, and the trace of an in-program
+/// `record()` holds what ran since it began.
+struct Recs {
+    /// The recorder of `yan run --record`, which writes the trace file.
+    run: Option<Rec>,
+    /// The recorders the program made with `record()`, by `Recorder.id`.
+    made: Vec<Rec>,
+}
+
+impl Recs {
+    fn on(&self) -> bool {
+        self.run.is_some() || !self.made.is_empty()
+    }
+
+    fn all(&mut self) -> impl Iterator<Item = &mut Rec> {
+        self.run.iter_mut().chain(self.made.iter_mut())
+    }
+}
+
 struct State {
-    rec: Option<Rec>,
+    recs: Recs,
     tables: Vec<Table>,
     diverged: Option<Divergence>,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
-    rec: None,
+    recs: Recs {
+        run: None,
+        made: Vec::new(),
+    },
     tables: Vec::new(),
     diverged: None,
 });
@@ -274,12 +297,13 @@ pub enum Run {
 pub fn begin(h: i64, capability: &str, op: &str, args: &[Slot]) -> Run {
     let mut st = state();
     if h < REPLAY_BASE {
-        return match st.rec {
-            Some(_) => Run::Live(Some(digest(
+        return if st.recs.on() {
+            Run::Live(Some(digest(
                 capability,
                 args.iter().map(Slot::to_dyn).collect(),
-            ))),
-            None => Run::Live(None),
+            )))
+        } else {
+            Run::Live(None)
         };
     }
     st.diverged = None;
@@ -314,41 +338,67 @@ pub fn begin(h: i64, capability: &str, op: &str, args: &[Slot]) -> Run {
     }
 }
 
-/// A live operation's end: logs it when `begin` said a recorder is on.
+/// A live operation's end: logs it, in every recorder that is on, when `begin` said one is.
 pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &str, r: Slot) {
     let Some(args) = digest else { return };
-    let mut st = state();
-    let Some(rec) = &mut st.rec else { return };
-    let b = format!("{capability}={binding}");
-    if !rec.bindings.contains(&b) {
-        rec.bindings.push(b);
-    }
     let seed = match capability {
         "rand" => crate::rand::seed_of(h),
         "cluster" if h < REPLAY_BASE => crate::cluster::sim_seed(h),
         _ => None,
     };
-    if let Some(seed) = seed
-        && !rec.seeds.contains(&seed)
-    {
-        rec.seeds.push(seed);
-    }
-    let task = task_path();
-    let index = rec.next.entry(task.clone()).or_default();
-    let entry = Entry {
-        task,
-        index: *index,
-        capability: capability.into(),
-        op: op.into(),
+    let result = outcome(
+        capability,
+        !matches!(r, Slot::FsErr(..) | Slot::ProcErr(..)),
+        r.to_dyn(),
+    );
+    let op = Op {
+        task: task_path(),
+        capability,
+        op,
         args,
-        result: outcome(
-            capability,
-            !matches!(r, Slot::FsErr(..) | Slot::ProcErr(..)),
-            r.to_dyn(),
-        ),
+        binding: format!("{capability}={binding}"),
+        seed,
+        result,
     };
-    *index += 1;
-    rec.entries.push(entry);
+    state().recs.log(&op);
+}
+
+/// One live operation as the recorders log it.
+struct Op<'a> {
+    task: String,
+    capability: &'a str,
+    op: &'a str,
+    args: i128,
+    /// `capability=handler`, as the header names it.
+    binding: String,
+    seed: Option<i64>,
+    result: Vec<u8>,
+}
+
+impl Recs {
+    fn log(&mut self, o: &Op) {
+        for rec in self.all() {
+            if !rec.bindings.contains(&o.binding) {
+                rec.bindings.push(o.binding.clone());
+            }
+            if let Some(seed) = o.seed
+                && !rec.seeds.contains(&seed)
+            {
+                rec.seeds.push(seed);
+            }
+            let index = rec.next.entry(o.task.clone()).or_default();
+            let entry = Entry {
+                task: o.task.clone(),
+                index: *index,
+                capability: o.capability.into(),
+                op: o.op.into(),
+                args: o.args,
+                result: o.result.clone(),
+            };
+            *index += 1;
+            rec.entries.push(entry);
+        }
+    }
 }
 
 fn toolchain() -> String {
@@ -359,11 +409,12 @@ fn toolchain() -> String {
     )
 }
 
-/// `record()`: a fresh recorder.
+/// `record()`: a fresh recorder, beside any that are on; its `Recorder.id`.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_rec_start() -> i64 {
-    state().rec = Some(Rec::default());
-    0
+    let made = &mut state().recs.made;
+    made.push(Rec::default());
+    made.len() as i64 - 1
 }
 
 static RECORD_TO: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
@@ -379,7 +430,7 @@ extern "C" fn write_record() {
 /// `yan run --record`: records from the start of the run and writes the trace to `path` when
 /// the process ends, however it ends (normal exit, `exit`, a panic's exit).
 pub fn record_run(path: std::path::PathBuf) {
-    yan_rt_rec_start();
+    state().recs.run = Some(Rec::default());
     RECORD_TO.get_or_init(|| path);
     // SAFETY: `write_record` is a plain `extern "C"` function with no arguments.
     unsafe { libc::atexit(write_record) };
@@ -388,7 +439,7 @@ pub fn record_run(path: std::path::PathBuf) {
 /// The trace file of the recording (7.6): header, then every entry of the root task.
 pub fn record_file() -> Vec<u8> {
     let st = state();
-    let rec = st.rec.as_ref().expect("a recording");
+    let rec = st.recs.run.as_ref().expect("a recording");
     crate::tracewire::file(&crate::tracewire::File {
         toolchain: &toolchain(),
         build: &crate::tracewire::build(),
@@ -420,14 +471,14 @@ fn strs(xs: &[String]) -> i64 {
     l as i64
 }
 
-/// A part of `trace()`'s `Trace`, built as a native block, in the order of the fields of
-/// `TraceHeader` and `Trace`: 0 the toolchain, 1 the root item hashes, 2 the edition, 3 the
-/// bindings, 4 the seeds, 5 the entries.
+/// A part of `trace()`'s `Trace` of recorder `id`, built as a native block, in the order of the
+/// fields of `TraceHeader` and `Trace`: 0 the toolchain, 1 the root item hashes, 2 the edition,
+/// 3 the bindings, 4 the seeds, 5 the entries.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rec_part(part: i64) -> i64 {
+pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
     let st = state();
-    let Some(rec) = &st.rec else {
-        unsupported("`trace` without a `record`");
+    let Some(rec) = usize::try_from(id).ok().and_then(|i| st.recs.made.get(i)) else {
+        unsupported("`trace` of a recorder that `record` did not make");
     };
     match part {
         0 => str_block(&toolchain()) as i64,
@@ -555,11 +606,11 @@ impl Hook {
 /// entries of one task keep their order and arms need no path of their own.
 pub fn active() -> bool {
     let st = state();
-    st.rec.is_some() || !st.tables.is_empty()
+    st.recs.on() || !st.tables.is_empty()
 }
 
 fn recording(h: i64) -> bool {
-    h >= REPLAY_BASE || state().rec.is_some()
+    h >= REPLAY_BASE || state().recs.on()
 }
 
 /// A hooked operation's argument, in order: kind 0 an int, 1 a `Str` block, 2 a `Duration` or
@@ -662,7 +713,7 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
 /// The handler a trace header names for `capability` bound to `h`: `Seeded` for a seeded `rand`,
 /// `Sim` for `cluster`, `live` for a host handler.
 pub(crate) fn binding(h: i64, capability: &str) -> &'static str {
-    if capability == "rand" && crate::rand::seed_of(h).is_some() {
+    if capability == "rand" && crate::rand::is_seeded(h) {
         "Seeded"
     } else if capability == "cluster" {
         "Sim"
@@ -1080,6 +1131,63 @@ pub extern "C" fn yan_rt_hook_refuse(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn draw(task: &str) -> Op<'static> {
+        Op {
+            task: task.into(),
+            capability: "rand",
+            op: "below",
+            args: 0,
+            binding: "rand=Seeded".into(),
+            seed: Some(3),
+            result: Vec::new(),
+        }
+    }
+
+    /// Nested recorders each log every operation from their start (#2497): the run's recorder
+    /// keeps what came before a program's `record()`, and each program recorder indexes from 0.
+    #[test]
+    fn nested_recorders_each_log_from_their_start() {
+        let mut recs = Recs {
+            run: Some(Rec::default()),
+            made: Vec::new(),
+        };
+        recs.log(&draw(""));
+        recs.made.push(Rec::default());
+        recs.log(&draw(""));
+        recs.made.push(Rec::default());
+        recs.log(&draw(""));
+        recs.log(&draw("0"));
+        let count = |r: &Rec| r.entries.len();
+        let run = recs.run.as_ref().expect("the run's recorder");
+        assert_eq!(
+            (count(run), count(&recs.made[0]), count(&recs.made[1])),
+            (4, 3, 2)
+        );
+        let indices: Vec<(&str, i128)> = recs.made[1]
+            .entries
+            .iter()
+            .map(|e| (e.task.as_str(), e.index))
+            .collect();
+        assert_eq!(indices, [("", 0), ("0", 0)]);
+        assert_eq!(recs.made[1].bindings, ["rand=Seeded"]);
+        assert_eq!(recs.made[1].seeds, [3]);
+    }
+
+    /// A `replay` handler stands in for every branch of a `par`, and is no seeded handler, so
+    /// a header never names it `Seeded` (#2495).
+    #[test]
+    fn a_replay_handler_splits_into_itself() {
+        let h = REPLAY_BASE + 2;
+        assert_eq!(crate::rand::branch(h, 1), Some(h));
+        assert_eq!(binding(h, "rand"), "live");
+        assert_eq!(binding(0, "rand"), "live");
+        let s = crate::rand::seeded(u64::MAX, false);
+        assert_eq!(binding(s, "rand"), "Seeded");
+        let b = crate::rand::branch(s, 0).expect("ChaCha8 splits");
+        assert_ne!(b, s);
+        assert_eq!(binding(b, "rand"), "Seeded");
+    }
 
     /// The digest of `metrics.counter("hits", 2)`, pinned: the interpreter asserts the same
     /// number, so a trace replays across backends.

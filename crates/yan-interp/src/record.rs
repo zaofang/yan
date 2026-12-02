@@ -25,6 +25,17 @@ struct Entry {
     result: Vec<u8>,
 }
 
+/// The recorders that are on. Nested recorders each log every operation from their start
+/// (#2497): the trace file of `yan run --record` stays complete, and the trace of an in-program
+/// `record()` holds what ran since it began.
+#[derive(Default)]
+pub(crate) struct Recs {
+    /// The recorder of `yan run --record` (or of the debugger), which writes the trace file.
+    run: Option<Rec>,
+    /// The recorders the program made with `record()`, by `Recorder.id`.
+    made: Vec<Rec>,
+}
+
 #[derive(Default)]
 pub(crate) struct Rec {
     entries: Vec<Entry>,
@@ -68,51 +79,102 @@ pub(crate) fn digest(id: Id, args: &[Value]) -> Option<i128> {
     ))
 }
 
-impl Rec {
-    /// Logs one operation run under `handler`, its result after the capability's redaction hook
-    /// (`yan_rt::tracewire::HOOKS`): a `Secret` is recorded as the hash of its content.
+/// How a trace header names `handler`: its binding and its seed, if it has one.
+pub(crate) fn bound(handler: &Value) -> (&str, Option<i64>) {
+    match handler {
+        Value::Cap(_) => ("live", None),
+        Value::Data { name, fields } => (
+            name.as_str(),
+            fields.iter().find_map(|(n, v)| match (n.as_str(), v) {
+                ("seed", Value::Int(s)) => i64::try_from(*s).ok(),
+                _ => None,
+            }),
+        ),
+        _ => ("handler", None),
+    }
+}
+
+impl Recs {
+    /// The recorders of a run, with the trace file's when `run` is set.
+    pub(crate) fn new(run: bool) -> Self {
+        Self {
+            run: run.then(Rec::default),
+            made: Vec::new(),
+        }
+    }
+
+    pub(crate) fn on(&self) -> bool {
+        self.run.is_some() || !self.made.is_empty()
+    }
+
+    /// `record()`: a fresh recorder beside those that are on; its `Recorder.id`.
+    fn start(&mut self) -> usize {
+        self.made.push(Rec::default());
+        self.made.len() - 1
+    }
+
+    /// Logs one operation run under a handler the header names `bound`, in every recorder that
+    /// is on, its result after the capability's redaction hook (`yan_rt::tracewire::HOOKS`): a
+    /// `Secret` is recorded as the hash of its content.
     pub(crate) fn log(
         &mut self,
         id: Id,
-        handler: &Value,
+        bound: (&str, Option<i64>),
         task: &[usize],
         args: i128,
         r: &Result<Value, Value>,
     ) {
-        self.bind(split(id).0, handler);
-        let next = self.next.entry(task.to_vec()).or_default();
-        let index = *next;
-        *next += 1;
         let capability = split(id).0;
         let result = match r {
             Ok(_) if tracewire::is_handler_op(id) => tracewire::handler_outcome(capability),
             _ => tracewire::outcome(capability, r),
         };
-        if crate::cov::mode() == crate::cov::Mode::Debug {
+        // The debugger indexes the operations of its own recording, the trace file's.
+        if let Some(index) = self
+            .run
+            .as_mut()
+            .map(|rec| rec.log(id, bound, task, args, &result))
+            && crate::cov::mode() == crate::cov::Mode::Debug
+        {
             let (capability, op) = split(id);
             crate::debug::sink::cap(task_path(task), index, capability, op);
         }
+        for rec in &mut self.made {
+            rec.log(id, bound, task, args, &result);
+        }
+    }
+
+    /// The trace file `yan run --record` writes (7.6), when the run records one.
+    pub(crate) fn file(&self) -> Option<Vec<u8>> {
+        self.run.as_ref().map(Rec::file)
+    }
+}
+
+impl Rec {
+    /// Logs one operation and its recorded `result`; its index in its task.
+    fn log(
+        &mut self,
+        id: Id,
+        bound: (&str, Option<i64>),
+        task: &[usize],
+        args: i128,
+        result: &[u8],
+    ) -> i128 {
+        self.bind(split(id).0, bound);
+        let next = self.next.entry(task.to_vec()).or_default();
+        let index = *next;
+        *next += 1;
         self.entries.push(Entry {
             task: task.to_vec(),
             index,
             id,
             args,
-            result,
+            result: result.to_vec(),
         });
+        index
     }
 
-    fn bind(&mut self, capability: &str, handler: &Value) {
-        let (name, seed) = match handler {
-            Value::Cap(_) => ("live", None),
-            Value::Data { name, fields } => (
-                name.as_str(),
-                fields.iter().find_map(|(n, v)| match (n.as_str(), v) {
-                    ("seed", Value::Int(s)) => i64::try_from(*s).ok(),
-                    _ => None,
-                }),
-            ),
-            _ => ("handler", None),
-        };
+    fn bind(&mut self, capability: &str, (name, seed): (&str, Option<i64>)) {
         let b = format!("{capability}={name}");
         if !self.bindings.contains(&b) {
             self.bindings.push(b);
@@ -125,7 +187,7 @@ impl Rec {
     }
 
     /// The trace file `yan run --record` writes (7.6): header, then every entry.
-    pub(crate) fn file(&self) -> Vec<u8> {
+    fn file(&self) -> Vec<u8> {
         yan_rt::tracewire::file(&yan_rt::tracewire::File {
             toolchain: &toolchain(),
             build: &yan_rt::tracewire::build(),
@@ -199,17 +261,25 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_TEST_RECORD,
         Bind::Cap(|it, _| {
-            it.rec = Some(Rec::default());
+            let id = it.recs.start();
             Ok(Value::Data {
                 name: "Recorder".into(),
-                fields: vec![("id".into(), Value::Int(0))],
+                fields: vec![("id".into(), Value::Int(id as i128))],
             })
         }),
     ),
     (
         STD_TEST_TRACE,
-        Bind::Cap(|it, a| match (a, &it.rec) {
-            ([Value::Data { .. }], Some(rec)) => Ok(rec.trace()),
+        Bind::Cap(|it, a| match a {
+            [Value::Data { fields, .. }] => match fields.first() {
+                Some((_, Value::Int(id))) => {
+                    match usize::try_from(*id).ok().and_then(|i| it.recs.made.get(i)) {
+                        Some(rec) => Ok(rec.trace()),
+                        None => bad_args(STD_TEST_TRACE),
+                    }
+                }
+                _ => bad_args(STD_TEST_TRACE),
+            },
             _ => bad_args(STD_TEST_TRACE),
         }),
     ),
@@ -229,6 +299,38 @@ mod tests {
             .filter(|c| yan_rt::tracewire::hook(c).is_none())
             .collect();
         assert!(missing.is_empty(), "no redaction hook: {missing:?}");
+    }
+
+    /// Nested recorders each log every operation from their start (#2497): `--record`'s keeps
+    /// what came before the program's `record()`, and the program's ids do not count it.
+    #[test]
+    fn nested_recorders_each_log_from_their_start() {
+        let mut recs = Recs::new(true);
+        let ok = Ok(Value::Int(4));
+        let below = |recs: &mut Recs, task: &[usize]| {
+            recs.log(STD_RAND_BELOW, ("Seeded", Some(3)), task, 0, &ok);
+        };
+        below(&mut recs, &[]);
+        assert_eq!(recs.start(), 0);
+        below(&mut recs, &[]);
+        assert_eq!(recs.start(), 1);
+        below(&mut recs, &[]);
+        below(&mut recs, &[0]);
+        let count = |r: &Rec| r.entries.len();
+        let run = recs.run.as_ref().expect("the run's recorder");
+        assert_eq!(
+            (count(run), count(&recs.made[0]), count(&recs.made[1])),
+            (4, 3, 2)
+        );
+        let indices: Vec<(Vec<usize>, i128)> = recs.made[1]
+            .entries
+            .iter()
+            .map(|e| (e.task.clone(), e.index))
+            .collect();
+        assert_eq!(indices, [(vec![], 0), (vec![0], 0)]);
+        assert_eq!(recs.made[1].bindings, ["rand=Seeded"]);
+        assert_eq!(recs.made[1].seeds, [3]);
+        assert!(Recs::new(false).file().is_none());
     }
 
     #[test]

@@ -126,6 +126,14 @@ pub(crate) enum Op {
         dst: Reg,
         src: Reg,
     },
+    /// `dst` is the `rand` handler of branch `k` of a `par` under the handler in `src` (R685). The
+    /// split is derived from the seed and the branch, never a choice, so it is not an operation:
+    /// a recorder does not log it and a replay handler stands in for every branch (7.6, #2495).
+    RandBranch {
+        dst: Reg,
+        src: Reg,
+        k: u32,
+    },
     Clear(Reg),
     /// `Clear`, first closing the channel when the register holds its last `Sender`.
     DropSender(Reg),
@@ -1443,13 +1451,13 @@ impl<'g, 'm> FnC<'g, 'm> {
         }
     }
 
-    /// The branches of a `par` in source order. With `rand` in scope, branch `k` runs under
-    /// `rand.split(k)`, so its stream depends on its task path only (RFC 0019 D5).
+    /// The branches of a `par` in source order. With `rand` in scope, branch `k` runs under the
+    /// split handler of R685, so its stream depends on its task path only (RFC 0019 D5).
     fn par(&mut self, blocks: &[Block], concurrent: bool) {
+        if concurrent && blocks.len() > 1 {
+            return self.par_tasks(blocks);
+        }
         let Some(reg) = self.regs.get("rand").copied() else {
-            if concurrent && blocks.len() > 1 {
-                return self.par_tasks(blocks);
-            }
             return blocks.iter().for_each(|b| self.block(b));
         };
         let saved = self.temp();
@@ -1459,17 +1467,11 @@ impl<'g, 'm> FnC<'g, 'm> {
         });
         self.scopes.push(Scope::With { reg, saved });
         for (k, b) in blocks.iter().enumerate() {
-            let branch = self.konst(Value::Int(k as i128));
-            self.code.sites.push(Site {
-                callee: Callee::Native,
-                args: vec![ArgC::Val(Opnd(saved)), ArgC::Val(branch)],
-                id: registry::id("std.rand.split"),
-                name: "std.rand.split".into(),
-                mode: Mode::Plain,
-                shield: false,
+            self.emit(Op::RandBranch {
+                dst: reg,
+                src: saved,
+                k: k as u32,
             });
-            let site = self.code.sites.len() as u32 - 1;
-            self.emit(Op::Call { site, dst: reg });
             self.block(b);
         }
         self.scopes.pop();
@@ -1480,8 +1482,10 @@ impl<'g, 'm> FnC<'g, 'm> {
     }
 
     /// The branches of a `par concurrent` as tasks over this frame. A name bound in more than one
-    /// branch gets a register per branch, so interleaved branches do not share it.
+    /// branch gets a register per branch, so interleaved branches do not share it. With `rand` in
+    /// scope, task `k` runs under the split handler of R685 in a register of its own.
     fn par_tasks(&mut self, blocks: &[Block]) {
+        let rand = self.regs.get("rand").copied();
         let bound: Vec<Vec<Name>> = blocks
             .iter()
             .map(|b| {
@@ -1509,6 +1513,16 @@ impl<'g, 'm> FnC<'g, 'm> {
                     self.code.names.push((n.clone(), fresh));
                     saved.push((n.clone(), old));
                 }
+            }
+            if let Some(parent) = rand {
+                let branch = self.temp();
+                self.emit(Op::RandBranch {
+                    dst: branch,
+                    src: parent,
+                    k: k as u32,
+                });
+                self.regs.insert("rand".into(), branch);
+                saved.push(("rand".into(), parent));
             }
             let mut own = Vec::new();
             binds(b, &self.g.nullary, false, &mut own);
