@@ -1,0 +1,199 @@
+//! The `Wire` schemas by which a trace records a native value of a given shape (7.6, R305): the
+//! runtime reads the value's slots and lays them out again through them (`yan_rt::dynslots`),
+//! over the slot walk the `Remote` codec uses (`yan_rt::wireslots`). Only shapes whose slots hold
+//! what the interpreter's value holds are described: `()`, `bool`, `int`, `float`, `char`, `str`,
+//! lists, dicts, sets and tuples of them, and the records and sums the program or the prelude
+//! declares. Any other shape is refused with a phrase naming it, so the operation fails loudly
+//! when a recorder or `replay` is on.
+
+use std::collections::HashMap;
+
+use yan_rt::wire::{Def, Schema, Schemas};
+
+use super::super::shape::{Shape, Types, prelude_decl};
+use super::super::{I64, Ty};
+
+struct Builder<'t, 'm> {
+    types: &'t Types<'m>,
+    defs: HashMap<String, Def>,
+    /// Each sum described so far, by its shape, with its definition's name. A record's name is
+    /// its own (its instance's, for a generic one), which `yan_rt::map` keys a dict by; a sum's is
+    /// numbered, since two instances of `Option` share the name.
+    sums: Vec<(Shape, String)>,
+}
+
+/// The schemas, as the JSON `yan_rt::wireslots::schemas` reads, of a value of shape `s`; or a
+/// phrase naming the part of the shape a trace cannot record natively.
+pub(in crate::lower) fn schemas(types: &Types, s: &Shape) -> Result<String, String> {
+    let mut b = Builder {
+        types,
+        defs: HashMap::new(),
+        sums: Vec::new(),
+    };
+    let value = b.schema(s)?;
+    let root = yan_rt::dynslots::ROOT.to_owned();
+    b.defs
+        .insert(root.clone(), Def::Record(vec![("value".into(), value)]));
+    Ok(yan_rt::wireslots::schemas_json(&Schemas {
+        root,
+        defs: b.defs,
+    }))
+}
+
+/// The name a type was declared with: a generic instance's, without its arguments.
+fn declared(name: &str) -> &str {
+    name.split('[').next().unwrap_or(name)
+}
+
+impl Builder<'_, '_> {
+    fn fields(&mut self, fs: &[(String, Shape)]) -> Result<Vec<(String, Schema)>, String> {
+        fs.iter()
+            .map(|(n, s)| Ok((n.clone(), self.schema(s)?)))
+            .collect()
+    }
+
+    fn schema(&mut self, s: &Shape) -> Result<Schema, String> {
+        let boxed = |me: &mut Self, s: &Shape| me.schema(s).map(Box::new);
+        Ok(match s {
+            Shape::Scalar(Ty::Unit) => Schema::Unit,
+            Shape::Scalar(Ty::Bool) => Schema::Bool,
+            Shape::Scalar(I64) => Schema::Int,
+            Shape::Scalar(Ty::F64) => Schema::Float,
+            Shape::Char => Schema::Char,
+            Shape::Str => Schema::Str,
+            Shape::List(e) => Schema::List(boxed(self, e)?),
+            Shape::Set(k) => Schema::Set(boxed(self, k)?),
+            Shape::Map(k, v) => Schema::Dict(boxed(self, k)?, boxed(self, v)?),
+            Shape::Tuple(ts) if !ts.is_empty() => Schema::Tuple(
+                ts.iter()
+                    .map(|t| self.schema(t))
+                    .collect::<Result<_, _>>()?,
+            ),
+            Shape::Rec(name, fs) if self.types.recs.contains_key(declared(name)) => {
+                if !self.defs.contains_key(name) {
+                    let fs = self.fields(fs)?;
+                    self.defs.insert(name.clone(), Def::Record(fs));
+                }
+                Schema::Named(name.clone())
+            }
+            Shape::Sum(name, vs)
+                if self.types.sums.contains_key(declared(name))
+                    || (name != "Union" && prelude_decl(name).is_some()) =>
+            {
+                if let Some((_, key)) = self.sums.iter().find(|(t, _)| t == s) {
+                    return Ok(Schema::Named(key.clone()));
+                }
+                let key = format!("{name}#{}", self.sums.len());
+                self.sums.push((s.clone(), key.clone()));
+                let vs = vs
+                    .iter()
+                    .map(|(v, fs)| Ok((v.clone(), self.fields(fs)?)))
+                    .collect::<Result<_, String>>()?;
+                self.defs.insert(key.clone(), Def::Sum(vs));
+                Schema::Named(key)
+            }
+            _ => return Err(refused(s)),
+        })
+    }
+}
+
+/// What a trace cannot record natively in a value of shape `s`.
+fn refused(s: &Shape) -> String {
+    match s {
+        Shape::Scalar(Ty::Int(t)) => format!(
+            "an `{}{}`",
+            if t.signed { 'i' } else { 'u' },
+            t.storage_bytes() * 8
+        ),
+        Shape::Bytes | Shape::ByteArray => "a `bytes` or `bytearray`".into(),
+        Shape::BigInt => "a `bigint`".into(),
+        Shape::Path | Shape::WinPath => "a path".into(),
+        Shape::Heap(_) => "a `heap`".into(),
+        Shape::Deque(_) => "a `deque`".into(),
+        Shape::Tuple(_) => "an empty tuple".into(),
+        Shape::Sum(n, _) if n == "Union" => "a union".into(),
+        Shape::Rec(n, _) | Shape::Sum(n, _) => format!("a `{}`", declared(n)),
+        Shape::Named(k) | Shape::Boxed(k) => format!("the recursive type `{}`", declared(&k.0)),
+        Shape::Fn(..) => "a function".into(),
+        _ => "a value of this type".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn types() -> Types<'static> {
+        Types {
+            recs: HashMap::new(),
+            sums: HashMap::new(),
+            externs: HashMap::new(),
+            ctors: Default::default(),
+        }
+    }
+
+    fn option(t: Shape) -> Shape {
+        Shape::Sum(
+            "Option".into(),
+            vec![
+                ("Some".into(), vec![("value".into(), t)]),
+                ("None".into(), vec![]),
+            ],
+        )
+    }
+
+    #[test]
+    fn a_tuple_of_prelude_options_names_one_sum_per_instance() {
+        let s = Shape::Tuple(vec![
+            option(Shape::Scalar(I64)),
+            option(Shape::Str),
+            option(Shape::Scalar(I64)),
+            Shape::Char,
+        ]);
+        let sc = yan_rt::wireslots::schemas(&schemas(&types(), &s).unwrap());
+        assert_eq!(sc.root, yan_rt::dynslots::ROOT);
+        let Def::Record(fs) = &sc.defs[&sc.root] else {
+            panic!("the root is a record")
+        };
+        let named = |n: &str| Schema::Named(n.into());
+        assert_eq!(
+            fs[..],
+            [(
+                "value".into(),
+                Schema::Tuple(vec![
+                    named("Option#0"),
+                    named("Option#1"),
+                    named("Option#0"),
+                    Schema::Char
+                ])
+            )]
+        );
+        assert_eq!(sc.defs.len(), 3);
+        assert_eq!(yan_rt::dynslots::width(&sc), 2 + 2 + 2 + 1);
+    }
+
+    #[test]
+    fn the_schemas_are_the_same_text_each_time() {
+        let s = Shape::Tuple(vec![option(Shape::Scalar(I64)), option(Shape::Str)]);
+        assert_eq!(schemas(&types(), &s), schemas(&types(), &s));
+    }
+
+    #[test]
+    fn a_shape_native_code_does_not_record_is_refused_by_name() {
+        let refused = |s: Shape| schemas(&types(), &Shape::List(Box::new(s))).unwrap_err();
+        assert_eq!(refused(Shape::Bytes), "a `bytes` or `bytearray`");
+        assert_eq!(refused(Shape::BigInt), "a `bigint`");
+        assert_eq!(refused(Shape::Tuple(vec![])), "an empty tuple");
+        assert_eq!(
+            refused(Shape::Rec("Duration".into(), vec![])),
+            "a `Duration`"
+        );
+        assert_eq!(
+            refused(Shape::Tuple(vec![
+                Shape::Str,
+                Shape::Heap(Box::new(Shape::Str))
+            ])),
+            "a `heap`"
+        );
+    }
+}

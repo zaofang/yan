@@ -348,8 +348,11 @@ pub enum RtFn {
     HookOut,
     /// `() -> float`: the replayed float result.
     HookOutF,
-    /// `(handler, capability, op)`: fails when a recorder or `replay` is on, for an operation no
-    /// hook records yet.
+    /// `(out, schemas)`: the replayed result, a value of any shape `yan_rt::dynslots` lays out,
+    /// into the block `out`; `schemas` is a `Str` block of their JSON.
+    HookOutDyn,
+    /// `(handler, capability, op, why)`: fails when a recorder or `replay` is on, for an operation
+    /// no hook records yet; `why` is a `Str` block naming what native code cannot record, or empty.
     HookRefuse,
     /// `(bytes)`: the replayed `bytes` result into a `bytearray` block of the same length.
     HookFill,
@@ -911,6 +914,7 @@ impl RtFn {
                 | HookEndF
                 | HookOut
                 | HookOutF
+                | HookOutDyn
                 | ReplayDiv
                 | RandSeeded
                 | RandSplit

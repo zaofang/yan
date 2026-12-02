@@ -11,7 +11,7 @@ use crate::actor::unsupported;
 use crate::map::{Map, yan_rt_map_push};
 use crate::tracewire::{
     BOOL, BYTES, DATA, DICT, DURATION, FLOAT, INSTANT, INT, LIST, MONO, OPAQUE, SECRET, STR, TUPLE,
-    UNIT, WIDE, digest, from_outcome, outcome, redacted_text,
+    UNIT, WIDE, data, digest, from_outcome, outcome, redacted_text,
 };
 use crate::wire::Val;
 
@@ -46,12 +46,8 @@ pub enum Slot<'a> {
     Level(i64),
     /// A `list[tuple[str, str]]`.
     StrPairs(Vec<(String, String)>),
-    /// A `list[int]`.
-    IntList(Vec<i64>),
-    /// A `list[bool]`.
-    BoolList(Vec<bool>),
-    /// A `list[float]`.
-    FloatList(Vec<f64>),
+    /// A value of any shape [`crate::dynslots`] reads, already as its `Dyn`.
+    Dyn(Val),
     /// A `Command`: its program and arguments, every other field at its default.
     Command(&'a str, Vec<&'a str>),
     /// A finished `proc.run`: the `Output` with its exit code, signal, stdout and stderr.
@@ -79,21 +75,6 @@ fn opt_int(v: Option<i64>) -> Val {
 }
 
 const LEVELS: [&str; 4] = ["DebugLevel", "InfoLevel", "WarnLevel", "ErrorLevel"];
-
-fn data(name: &str, fields: Vec<(&str, Val)>) -> Val {
-    Val::Variant(
-        DATA,
-        vec![
-            Val::Str(name.into()),
-            Val::List(
-                fields
-                    .into_iter()
-                    .map(|(n, v)| Val::Tuple(vec![Val::Str(n.into()), v]))
-                    .collect(),
-            ),
-        ],
-    )
-}
 
 impl Slot<'_> {
     fn to_dyn(&self) -> Val {
@@ -137,24 +118,7 @@ impl Slot<'_> {
             ),
             Slot::OptStr(None) => data("None", vec![]),
             Slot::OptStr(Some(s)) => data("Some", vec![("value", Slot::Str(s).to_dyn())]),
-            Slot::IntList(xs) => Val::Variant(
-                LIST,
-                vec![Val::List(
-                    xs.iter().map(|x| Slot::Int(*x).to_dyn()).collect(),
-                )],
-            ),
-            Slot::BoolList(xs) => Val::Variant(
-                LIST,
-                vec![Val::List(
-                    xs.iter().map(|x| Slot::Bool(*x).to_dyn()).collect(),
-                )],
-            ),
-            Slot::FloatList(xs) => Val::Variant(
-                LIST,
-                vec![Val::List(
-                    xs.iter().map(|x| Slot::Float(*x).to_dyn()).collect(),
-                )],
-            ),
+            Slot::Dyn(v) => v.clone(),
             Slot::Node(id) => data("Node", vec![("id", Slot::Str(id).to_dyn())]),
             Slot::NodeList(ids) => Val::Variant(
                 LIST,
@@ -599,8 +563,11 @@ fn recording(h: i64) -> bool {
 }
 
 /// A hooked operation's argument, in order: kind 0 an int, 1 a `Str` block, 2 a `Duration` or
-/// 3 a `Mono` by its low word, 5 a `log` level's rank, 6 a `list[tuple[str, str]]` block, 7 a `list[int]` block, 8 a `bytearray` (recorded as the opaque `value`), 9 a `list[str]` block, 12 a `list[bool]` block, 13 a `list[float]` block. Kind 4 follows a time argument with its high word, which must be
-/// the sign of the low one: the codec records 64-bit nanoseconds.
+/// 3 a `Mono` by its low word, 5 a `log` level's rank, 6 a `list[tuple[str, str]]` block, 8 a
+/// `bytearray` (recorded as the opaque `value`), 9 a `list[str]` block, 10 then 11 a `Command`'s
+/// program and argument list, 14 then 15 the schemas of a value of one slot (a `Str` block of
+/// [`crate::dynslots`] JSON) and that slot. Kind 4 follows a time argument with its high word,
+/// which must be the sign of the low one: the codec records 64-bit nanoseconds.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_arg(kind: i64, word: i64) {
     HOOK.with(|h| {
@@ -637,7 +604,7 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
     let slots: Vec<Slot> = args
         .iter()
         .enumerate()
-        .filter(|(_, a)| a.0 != 11)
+        .filter(|(_, a)| !matches!(a.0, 11 | 14))
         .map(|(i, &(k, w))| match k {
             // A `Command`: its program, with its argument list (kind 11) right after.
             10 => Slot::Command(
@@ -665,30 +632,12 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
                     .map(|&p| name(p as *const String))
                     .collect(),
             ),
-            // SAFETY: the lowering passes a `list[int]` block for kind 7.
-            7 => Slot::IntList(
-                unsafe { &*(w as *const List) }
-                    .data
-                    .iter()
-                    .map(|&x| x as i64)
-                    .collect(),
-            ),
-            // SAFETY: the lowering passes a `list[bool]` block for kind 12.
-            12 => Slot::BoolList(
-                unsafe { &*(w as *const List) }
-                    .data
-                    .iter()
-                    .map(|&x| x != 0)
-                    .collect(),
-            ),
-            // SAFETY: the lowering passes a `list[float]` block for kind 13.
-            13 => Slot::FloatList(
-                unsafe { &*(w as *const List) }
-                    .data
-                    .iter()
-                    .map(|&x| f64::from_bits(x))
-                    .collect(),
-            ),
+            15 => {
+                let sc = crate::wireslots::schemas(name(args[i - 1].1 as *const String));
+                // SAFETY: the lowering stages the schemas as kind 14 right before, and the value
+                // in kind 15 is the one slot of their root type.
+                Slot::Dyn(unsafe { crate::dynslots::read(&sc, &[w as u64]) })
+            }
             _ => Slot::Int(w),
         })
         .collect();
@@ -731,7 +680,8 @@ fn finish(h: i64, capability: *const String, op: *const String, r: Slot) {
 /// low word, `b` the high), 7 `list[str]` (`a` the block), 8 `dict[str, str]` (`a` the block),
 /// 9 a failing `fs` operation (`a` the path block, `b` the reason block), 11 `bytes` (`a` the block),
 /// 12 a handler, 13 `Secret[str] | None` (`a` whether present, `b` the content's block), 15 a `Node` (`a` its id block),
-/// 16 a `list[Node]` (`a` the block of id blocks).
+/// 16 a `list[Node]` (`a` the block of id blocks), 17 a value of any shape [`crate::dynslots`]
+/// reads (`a` a block of its slots, `b` the `Str` block of its schemas' JSON).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_end(
     h: i64,
@@ -790,6 +740,21 @@ pub extern "C" fn yan_rt_hook_end(
             return;
         }
         15 => Slot::Node(name(a as *const String)),
+        17 => {
+            // Read only for the recorder: a live run off the record keeps its value as it is.
+            if HOOK.with(|k| k.borrow().digest.is_none()) {
+                finish(h, capability, op, Slot::Unit);
+                return;
+            }
+            let sc = crate::wireslots::schemas(name(b as *const String));
+            // SAFETY: the lowering passes a block of exactly the root type's slots.
+            let w =
+                unsafe { std::slice::from_raw_parts(a as *const u64, crate::dynslots::width(&sc)) };
+            // SAFETY: the slots hold a live value of the root type.
+            let v = unsafe { crate::dynslots::read(&sc, w) };
+            finish(h, capability, op, Slot::Dyn(v));
+            return;
+        }
         8 => {
             // SAFETY: the lowering passes a `dict[str, str]` block.
             let m = unsafe { &*(a as *const Map) };
@@ -1020,6 +985,19 @@ pub unsafe extern "C" fn yan_rt_hook_fill(buf: *mut Vec<u8>) {
     buf.copy_from_slice(b);
 }
 
+/// The replayed result, a value of any shape [`crate::dynslots`] lays out, into `into`; `schema`
+/// is the `Str` block of its schemas' JSON.
+///
+/// # Safety
+/// `into` has room for the root type's slots.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_hook_out_dyn(into: *mut u64, schema: *const String) {
+    let sc = crate::wireslots::schemas(name(schema));
+    let slots = crate::dynslots::lay_out(&sc, out()).unwrap_or_else(bad);
+    // SAFETY: the caller's contract.
+    unsafe { crate::abi::store_slots(into, slots) };
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_out_f() -> f64 {
     match out() {
@@ -1040,15 +1018,21 @@ pub extern "C" fn yan_rt_secret_expose(s: *const String) {
     }
 }
 
-/// An operation that no hook records yet: fails loudly when a recorder or `replay` is on.
+/// An operation that no hook records yet: fails loudly when a recorder or `replay` is on. `why`
+/// is what native code cannot record, or empty.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_hook_refuse(h: i64, capability: *const String, op: *const String) {
+pub extern "C" fn yan_rt_hook_refuse(
+    h: i64,
+    capability: *const String,
+    op: *const String,
+    why: *const String,
+) {
     if recording(h) {
-        unsupported(&format!(
-            "record or replay of `{}.{}` (#1979)",
-            name(capability),
-            name(op)
-        ));
+        let (capability, op, why) = (name(capability), name(op), name(why));
+        if why.is_empty() {
+            unsupported(&format!("record or replay of `{capability}.{op}` (#1979)"));
+        }
+        unsupported(&format!("record or replay of `{capability}.{op}`: {why}"));
     }
 }
 

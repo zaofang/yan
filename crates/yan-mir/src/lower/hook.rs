@@ -1,6 +1,9 @@
 //! Record and replay hooks of capability operations (7.6, R305): before the operation a replay
 //! branch, after it the record call, both keyed on the registry's `Effect::Cap`. Operations with
-//! no hook fail loudly when a recorder or `replay` is on.
+//! no hook fail loudly when a recorder or `replay` is on. `rand.choice` and `rand.shuffle`
+//! record their list, and `choice` its element, by the element's shape (`dyn_schema`).
+
+mod dyn_schema;
 
 use super::*;
 
@@ -12,10 +15,9 @@ enum Arg {
     Mono,
     Level,
     StrPairs,
-    IntList,
     StrList,
-    BoolList,
-    FloatList,
+    /// A value of one slot recorded by its shape: its schemas, then the slot, as kinds 14 and 15.
+    Shaped,
     /// A `bytearray`: the codec records any non-scalar argument as the opaque `value`.
     Opaque,
     /// A `Command`: the program, then the argument list, as kinds 10 and 11.
@@ -57,6 +59,15 @@ enum Res {
     Node,
     /// `cluster.nodes`: the id blocks, in view order.
     NodeList,
+    /// A value recorded by its shape: its slots in a block, with its schemas.
+    Shaped,
+}
+
+/// What a value recorded by its shape needs: its schemas' JSON and its shape.
+struct Shaped {
+    list: Operand,
+    item: Operand,
+    shape: Shape,
 }
 
 /// Operations that carry their own hook (`metrics.*`, `rand.next_u64`).
@@ -129,43 +140,65 @@ impl<'a, 'm> Fn<'a, 'm> {
             None => Operand::Int(0),
         };
         let args = Self::value_args(c)?;
-        let listed = match (id, args.as_slice()) {
+        // `rand.choice` and `rand.shuffle` record their list, and `choice` its element, by shape.
+        let shaped = match (id, args.as_slice()) {
             (id::STD_RAND_CHOICE | id::STD_RAND_SHUFFLE, [(_, xs)]) => {
-                let (_, shape) = self.atom_any(xs)?;
-                let Shape::List(e) = &shape else {
+                let (_, list) = self.atom_any(xs)?;
+                let Shape::List(e) = &list else {
                     return Ok(false);
                 };
-                let (kinds, item): (&[Arg], Res) = match **e {
-                    Shape::Scalar(I64) => (&[Arg::IntList], Res::Int),
-                    Shape::Scalar(Ty::Bool) => (&[Arg::BoolList], Res::Bool),
-                    Shape::Scalar(Ty::F64) => (&[Arg::FloatList], Res::Float),
-                    Shape::Str => (&[Arg::StrList], Res::Str),
-                    _ => (&[], Res::Unit),
-                };
-                (!kinds.is_empty()).then_some((
-                    kinds,
-                    if id == id::STD_RAND_CHOICE {
-                        item
-                    } else {
-                        Res::Unit
+                Some(
+                    match (
+                        dyn_schema::schemas(self.types, e),
+                        dyn_schema::schemas(self.types, &list),
+                    ) {
+                        (Ok(item), Ok(whole)) => Ok(Shaped {
+                            list: self.lit(&whole),
+                            item: self.lit(&item),
+                            shape: (**e).clone(),
+                        }),
+                        (Err(why), _) | (_, Err(why)) => Err(format!(
+                            "a list whose element holds {why}, which native code does not \
+                             record yet (#1985)"
+                        )),
                     },
-                ))
+                )
             }
             _ => None,
         };
-        let hook = listed.or_else(|| table(id)).filter(|(k, res)| {
+        let (hook, why) = match &shaped {
+            Some(Ok(_)) => {
+                let res = if id == id::STD_RAND_CHOICE {
+                    Res::Shaped
+                } else {
+                    Res::Unit
+                };
+                (Some((&[Arg::Shaped][..], res)), String::new())
+            }
+            Some(Err(why)) => (None, why.clone()),
+            None => (table(id), String::new()),
+        };
+        let shaped = shaped.and_then(Result::ok);
+        let hook = hook.filter(|(k, res)| {
             k.len() == args.len()
                 && (dst.is_some()
                     || matches!(
                         res,
-                        Res::Unit | Res::Int | Res::Bool | Res::Float | Res::Handler | Res::Fill
+                        Res::Unit
+                            | Res::Int
+                            | Res::Bool
+                            | Res::Float
+                            | Res::Handler
+                            | Res::Fill
+                            | Res::Shaped
                     ))
         });
         let Some((kinds, res)) = hook else {
+            let why = self.lit(&why);
             self.emit(Inst::Rt {
                 dst: None,
                 f: RtFn::HookRefuse,
-                args: vec![h, cap, op],
+                args: vec![h, cap, op, why],
             });
             return Ok(false);
         };
@@ -183,19 +216,23 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
                 continue;
             }
+            if let Arg::Shaped = k {
+                let list = shaped.as_ref().expect("a shaped argument has its schemas");
+                let w = self.scalar1(a)?;
+                self.hook_stage(14, list.list.clone());
+                self.hook_stage(15, w);
+                continue;
+            }
             let (kind, words) = match k {
                 Arg::Level => (5, vec![self.level(a)?]),
                 Arg::StrPairs => (6, vec![self.scalar1(a)?]),
-                Arg::IntList => (7, vec![self.scalar1(a)?]),
                 Arg::StrList => (9, vec![self.scalar1(a)?]),
-                Arg::BoolList => (12, vec![self.scalar1(a)?]),
-                Arg::FloatList => (13, vec![self.scalar1(a)?]),
                 Arg::Opaque => (8, vec![Operand::Int(0)]),
                 Arg::Int => (0, vec![self.scalar1(a)?]),
                 Arg::Str => (1, vec![self.scalar1(a)?]),
                 Arg::Duration => (2, self.time_words(a)?),
                 Arg::Mono => (3, self.time_words(a)?),
-                Arg::Command => unreachable!("staged above"),
+                Arg::Command | Arg::Shaped => unreachable!("staged above"),
             };
             // A time argument is its low word, then the high word as kind 4.
             let mut pushes = vec![(kind, words[words.len() - 1].clone())];
@@ -206,11 +243,19 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.hook_stage(kind, w);
             }
         }
+        // A discarded element is dropped once recorded or replayed.
+        let mut discarded = None;
         let dst = match (dst, res) {
             (Some(d), _) => Some(d),
             (None, Res::Int) => Some(self.var(Shape::Scalar(I64))),
             (None, Res::Bool) => Some(self.var(Shape::Scalar(Ty::Bool))),
             (None, Res::Float) => Some(self.var(Shape::Scalar(Ty::F64))),
+            (None, Res::Shaped) => {
+                let shape = shaped.as_ref().expect("a shaped result").shape.clone();
+                let v = self.var(shape);
+                discarded = Some(v.clone());
+                Some(v)
+            }
             (None, _) => None,
         };
         let mode = self.rt(
@@ -225,7 +270,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.cur = other;
         let status = self.rt(RtFn::ReplayDiv, I64, vec![Operand::Int(4)]);
         self.replay_check(status);
-        self.hook_replayed(res, dst.as_ref(), subject.clone(), &h)?;
+        self.hook_replayed(res, dst.as_ref(), subject.clone(), &h, shaped.as_ref())?;
         self.goto(join);
 
         self.cur = live;
@@ -233,9 +278,12 @@ impl<'a, 'm> Fn<'a, 'm> {
         let done = self.call(c, dst.clone());
         self.hooking = false;
         done?;
-        self.hook_recorded(res, dst.as_ref(), subject, [h, cap, op])?;
+        self.hook_recorded(res, dst.as_ref(), subject, [h, cap, op], shaped.as_ref())?;
         self.goto(join);
         self.cur = join;
+        if let Some(v) = discarded {
+            self.glue(&v.shape, &Self::ops(&v));
+        }
         Ok(true)
     }
 
@@ -270,6 +318,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         dst: Option<&Var>,
         subject: Option<Operand>,
         h: &Operand,
+        shaped: Option<&Shaped>,
     ) -> R<()> {
         let word =
             |me: &mut Self, ty: Ty, kind: i128| me.rt(RtFn::HookOut, ty, vec![Operand::Int(kind)]);
@@ -284,6 +333,22 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.scalar_op(ScalarOp::Ne, I64, vec![w, Operand::Int(0)])
             }
             Res::Float => self.rt(RtFn::HookOutF, Ty::F64, vec![]),
+            Res::Shaped => {
+                let (Some(d), Some(s)) = (dst, shaped) else {
+                    return unsupported("a replayed element without its result");
+                };
+                let n = Operand::Int(d.shape.width() as i128);
+                let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![n]);
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::HookOutDyn,
+                    args: vec![buf.clone(), s.item.clone()],
+                });
+                let v = self.read(&At::Mem(buf.clone(), 0), &d.shape);
+                self.free(RtFn::EnvFree, buf);
+                self.copy_to(&d.locals.clone(), v);
+                return Ok(());
+            }
             Res::Str => word(self, Ty::Ptr, 3),
             Res::Bytes => word(self, Ty::Ptr, 11),
             Res::Handler => {
@@ -444,6 +509,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         dst: Option<&Var>,
         subject: Option<Operand>,
         [h, cap, op]: [Operand; 3],
+        shaped: Option<&Shaped>,
     ) -> R<()> {
         let zero = Operand::Int(0);
         let (kind, a, b) = match (res, dst) {
@@ -467,6 +533,20 @@ impl<'a, 'm> Fn<'a, 'm> {
                 return Ok(());
             }
             (Res::Str, Some(d)) => (3, Operand::Local(d.locals[0]), zero),
+            (Res::Shaped, Some(d)) => {
+                let s = shaped.expect("a shaped result has its schemas");
+                let v = Self::ops(d);
+                let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(v.len() as i128)]);
+                // The element stays the program's: only the block is freed.
+                self.write(&At::Mem(buf.clone(), 0), v);
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::HookEnd,
+                    args: vec![h, cap, op, Operand::Int(17), buf.clone(), s.item.clone()],
+                });
+                self.free(RtFn::EnvFree, buf);
+                return Ok(());
+            }
             (Res::Bytes, Some(d)) => (11, Operand::Local(d.locals[0]), zero),
             (Res::Fill, _) => (11, subject.expect("`fill_bytes` has its buffer"), zero),
             (Res::Handler, _) => (12, zero.clone(), zero),
@@ -494,10 +574,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let (y, n) = self.branch(ok);
                 let join = self.block_new();
                 self.cur = n;
+                let why = self.lit("a sleep cut short by a deadline has no recorded form (#1985)");
                 self.emit(Inst::Rt {
                     dst: None,
                     f: RtFn::HookRefuse,
-                    args: vec![h.clone(), cap.clone(), op.clone()],
+                    args: vec![h.clone(), cap.clone(), op.clone(), why],
                 });
                 self.goto(join);
                 self.cur = y;

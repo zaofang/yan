@@ -30,6 +30,8 @@ pub struct Opts {
 pub(crate) struct Target {
     pub id: String,
     pub hash: String,
+    /// The build a trace the test records names (`crate::tracebuild`).
+    pub build: yan_rt::tracewire::Build,
     pub fname: String,
     pub m: Rc<y::Module>,
     /// The file the test is in, as shown, and the source it was loaded from.
@@ -205,6 +207,7 @@ pub(crate) fn run(
             }
             turned = true;
             let n = SLICE.min(budget - fuzz.execs());
+            yan_rt::tracewire::set_build(t.build.clone());
             let mut steps = 0;
             *found = yan_interp::fuzz_prop(
                 &t.m, &t.fname, limits, out, &mut steps, None, fuzz, n, until,
