@@ -1,0 +1,6 @@
+spec = "7.6"
+rows = ["R305"]
+note = "a trace recorded inside a test of yan test names the package edition and the identity hash of the test as its root, as yan run does for main, on the cranelift backend (#2484)"
+commands = [["test", "--no-cache", "--backend", "cranelift"]]
+exit = 0
+milestone = "M1"
