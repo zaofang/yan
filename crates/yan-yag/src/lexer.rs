@@ -864,8 +864,9 @@ impl<'a> Lexer<'a> {
 
     /// Split an f-string body at `{...}` interpolations; `{{` and `}}` are literal braces. Outside a
     /// raw string an escape is decoded whole, so the brace of `\u{...}` or `\N{...}` opens nothing.
+    /// Each interpolation's position is that of its text, on whatever line of a triple-quoted body
+    /// it stands.
     fn fparts(&mut self, body: &str, anchor: (usize, u32, usize), raw: bool) -> Vec<FPart> {
-        let (line, col) = (anchor.1, anchor.0 - anchor.2 + 1);
         let mut parts = Vec::new();
         let mut lit = String::new();
         let b = body.as_bytes();
@@ -889,10 +890,11 @@ impl<'a> Lexer<'a> {
                     let colon;
                     (k, colon) = interpolation_end(b, k + 1);
                     let end = colon.unwrap_or(k);
+                    let (line, col) = self.position(anchor, anchor.0 + open + 1);
                     parts.push(FPart::Expr {
                         src: body[open + 1..end].to_owned(),
                         line,
-                        col: (col + open + 1) as u32,
+                        col,
                         fmt: colon.map(|c| body[c + 1..k.min(body.len())].to_owned()),
                         closed: k < body.len(),
                     });
