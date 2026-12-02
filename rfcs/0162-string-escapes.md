@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: study "String escapes in Yan Agent and Yan" (2026-12-02, #2278); Python 3.12.3, 3.13.18 and 3.15.0b4 run on each escape; escape counts in the CPython 3.13 standard library and a Python 3.12 site-packages tree; the Rust Reference (tokens, character escapes); The Swift Programming Language (strings and characters); ECMAScript strict-mode octal escapes; the Go specification (rune and string literals)
-- Rows: pending
+- Rows: R1329 to R1331
 
 ## Summary
 
@@ -31,7 +31,7 @@ does with a SyntaxWarning (silent acceptance, which DL7 forbids, and which Pytho
 3.15 says such sequences "will not work in the future").
 
 - Decision: accepted under standing acceptance (lead, 2026-11-30, #2437), 2026-12-02
-- Row: pending
+- Row: R1329
 
 ### D2: `\xHH` is U+0000 to U+00FF
 
@@ -43,7 +43,7 @@ non-raw str literals) 256 literals use `\x80` to `\xff`, and `examples/props-std
 writes `\x85` for U+0085; capping would refuse them.
 
 - Decision: accepted under standing acceptance (lead, 2026-11-30, #2437), 2026-12-02
-- Row: pending
+- Row: R1329
 
 ### D3: `\u{H}` with one to six hex digits
 
@@ -52,7 +52,7 @@ a missing `}`, a surrogate or a value past U+10FFFF is E100. Both surfaces, Yan 
 MIR text already print and read this form, so it stays the form the printers emit (D9).
 
 - Decision: accepted under standing acceptance (lead, 2026-11-30, #2437), 2026-12-02
-- Row: pending
+- Row: R1329
 
 ### D4: Yan Agent also takes `\uHHHH` and `\UHHHHHHHH`
 
@@ -65,7 +65,7 @@ four-digit form for U+00A0 and U+FEFF and was reading `u00a0` until now. Yan doe
 one spelling per character on the human surface.
 
 - Decision: accepted under standing acceptance (lead, 2026-11-30, #2437), 2026-12-02
-- Row: pending
+- Row: R1330
 
 ### D5: no octal escapes; `\0` only before a non-digit
 
@@ -79,7 +79,7 @@ site-packages literals. `\08` and `\09`, NUL then a digit in Python, are refused
 reader has to know where octal stops.
 
 - Decision: accepted under standing acceptance (lead, 2026-11-30, #2437), 2026-12-02
-- Row: pending
+- Row: R1329
 
 ### D6: no `\a`, `\b`, `\f`, `\v`
 
@@ -89,7 +89,7 @@ boundary, the bug the Python regex HOWTO calls "the backslash plague"; refusing 
 a diagnostic. They appear in 20 of 49,990 and 24 of 90,601 literals.
 
 - Decision: accepted under standing acceptance (lead, 2026-11-30, #2437), 2026-12-02
-- Row: pending
+- Row: R1329
 
 ### D7: no `\N{name}`
 
@@ -100,7 +100,7 @@ f- or t-string the escape is read whole, so its brace opens no interpolation and
 escape's.
 
 - Decision: accepted under standing acceptance (lead, 2026-11-30, #2437), 2026-12-02
-- Row: pending
+- Row: R1329
 
 ### D8: a backslash before a line end continues the line in Yan Agent only
 
@@ -111,7 +111,7 @@ lexer took but no spec row named, no source of the 2,176 in the repository used,
 `{{`, `}}` and a plain brace.
 
 - Decision: accepted under standing acceptance (lead, 2026-11-30, #2437), 2026-12-02
-- Row: pending
+- Row: R1329, R1330
 
 ### D9: printers emit only escapes that read back
 
@@ -121,7 +121,7 @@ character as itself. The Yan Agent printer printed control characters and E105 c
 `"\u{200b}"` came back as an invisible character, against 13.1's lexical safety rule.
 
 - Decision: accepted under standing acceptance (lead, 2026-11-30, #2437), 2026-12-02
-- Row: pending
+- Row: R1331
 
 ### D10: one decoder
 
