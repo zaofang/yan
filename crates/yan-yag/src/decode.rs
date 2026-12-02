@@ -8,14 +8,14 @@
 
 use crate::grammar::{Contract, decoding_grammar, interpolation_grammar, token_class};
 use crate::lexer::{
-    FPart, OPS, OpenStr, Prefix, Resume, Tail, Tok, Token, forbidden, interpolation_end, lex_prefix,
+    FPart, OPS, OpenStr, Prefix, Resume, Tail, Tok, Token, interpolation_end, lex_prefix,
 };
 use crate::parser::AUGOPS;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::rc::Rc;
-use yan_core::escape::{BadEscape, Surface, escape, open_text};
+use yan_core::escape::{BadEscape, Surface, escape, forbidden, open_text};
 use yan_ebnf::{Chart, Table, Term, Tk};
 
 /// Tokens kept out of the chart at the end of the text. The lexer looks at most two characters past a

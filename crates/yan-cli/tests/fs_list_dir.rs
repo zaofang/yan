@@ -1,6 +1,8 @@
 //! `fs.list_dir` on the host lists sorted entries on every backend, and `fs.sub` lists beneath
 //! its grant without following symlinks out of it (R674).
 
+mod common;
+
 use std::process::Command;
 
 #[test]
@@ -23,7 +25,7 @@ fn list_dir_agrees_on_every_backend() {
     )
     .unwrap();
     let run = |backend: &str, file: &str| {
-        let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+        let out = Command::new(common::yan())
             .args(["run", "--backend", backend, file])
             .current_dir(&dir)
             .output()

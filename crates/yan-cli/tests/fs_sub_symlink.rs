@@ -1,5 +1,7 @@
 //! `fs.sub` does not follow a symlink out of its directory (R674).
 
+mod common;
+
 use std::process::Command;
 
 #[test]
@@ -16,7 +18,7 @@ fn fs_sub_refuses_symlink_out_of_the_grant() {
         "pub def main() uses io, fs:\n    with fs = fs.sub(\"box\"):\n        io.print(fs.read(\"link\") else e -> e.reason)\n        io.print(fs.read(\"ok\") else e -> e.reason)\n",
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .args(["run", "--backend", "interp", "m.yag"])
         .current_dir(&dir)
         .output()

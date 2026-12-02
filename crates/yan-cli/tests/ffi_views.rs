@@ -2,6 +2,8 @@
 //! with `= len(v, ...)` as their common length, the same on the interpreter and native code
 //! (12.5, #2191 D1 to D3).
 
+mod common;
+
 use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -96,7 +98,7 @@ impl Pkg {
     }
 
     fn yan(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_yan"))
+        Command::new(common::yan())
             .args(args)
             .arg(self.file())
             .output()

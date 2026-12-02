@@ -1,5 +1,7 @@
 //! `std.sync.atomic` (6.2): the interpreter, the machine and native code agree.
 
+mod common;
+
 use std::process::Command;
 
 const PROGRAM: &str = "def work(a: Atomic[int]) -> None uses nondet:
@@ -51,7 +53,7 @@ fn run_program(backend: &str, program: &str) -> String {
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("atomic.yag");
     std::fs::write(&file, program).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_yan"))
+    let out = Command::new(common::yan())
         .args(["run", "--backend", backend, "--report-live"])
         .arg(&file)
         .output()

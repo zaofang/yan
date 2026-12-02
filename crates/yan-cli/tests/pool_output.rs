@@ -2,6 +2,8 @@
 //! #1632 item 5): the arms are outlined, and at every thread count native code writes both
 //! streams as the interpreter does, in arm order.
 
+mod common;
+
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -36,7 +38,7 @@ fn file(name: &str) -> PathBuf {
 }
 
 fn yan(name: &str, args: &[&str], threads: &str) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_yan"))
+    Command::new(common::yan())
         .args(args)
         .arg(file(name))
         .env("YAN_THREADS", threads)

@@ -1,6 +1,8 @@
 //! `io.read_all` returns the rest of standard input on every backend (#2448), and every backend
 //! stops the same way on stdin it cannot read (#2522).
 
+mod common;
+
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -16,7 +18,7 @@ fn read_all_agrees_on_every_backend() {
     .unwrap();
     let input = "first line\nsecond é\n\nlast";
     let run = |backend: &str| {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_yan"))
+        let mut child = Command::new(common::yan())
             .args(["run", "--backend", backend, "m.yn"])
             .current_dir(&dir)
             .stdin(Stdio::piped())
@@ -65,7 +67,7 @@ fn unreadable_stdin_stops_every_backend() {
     let input: &[u8] = b"\xff\xfe not UTF-8\n";
     for file in ["all.yn", "line.yn"] {
         for backend in ["interp", "machine", "cranelift"] {
-            let mut child = Command::new(env!("CARGO_BIN_EXE_yan"))
+            let mut child = Command::new(common::yan())
                 .args(["run", "--backend", backend, file])
                 .current_dir(&dir)
                 .stdin(Stdio::piped())

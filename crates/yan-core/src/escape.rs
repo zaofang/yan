@@ -1,11 +1,15 @@
 //! The escapes of a non-raw string, f-string, template or char literal in Yan Agent and Yan
-//! (13.1, 15.1, RFC 0162). Both lexers, the Yan Agent constrained decoder and the debugger's
-//! expressions decode an escape here and nowhere else.
+//! (13.1, 15.1, RFC 0162). Both lexers, the Yan Agent constrained decoder, the debugger's
+//! expressions and the readers of Yan Core text and MIR text (which take Yan's set) decode an
+//! escape here and nowhere else.
 //!
 //! Both surfaces take `\n`, `\r`, `\t`, `\\`, `\"`, `\'`, `\0` (not followed by a digit), `\xHH`
 //! (U+0000 to U+00FF) and `\u{H}` (one to six hex digits, a Unicode scalar value). Yan Agent also
 //! takes Python's `\uHHHH` and `\UHHHHHHHH` and a backslash before a line end, which continues the
 //! line. Every other escape is E100: none means something other than it means in Python.
+//!
+//! The characters that 13.1's lexical safety rule forbids outside a literal (E105), and that a
+//! printer writes as `\u{H}` inside one, are `forbidden` here, for both surfaces.
 
 /// Whose escapes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -215,11 +219,22 @@ fn braced(rest: &str, open: bool) -> Result<(Escaped, usize), BadEscape> {
     }
 }
 
+/// The E105 characters of both surfaces (13.1, 15.1): Unicode's `Bidi_Control` characters (U+061C,
+/// U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069), the zero-width characters (U+200B to
+/// U+200D, U+2060, U+FEFF) and the tag characters (U+E0000 to U+E007F). Each can make the text a
+/// reader sees differ from the text the compiler reads ("Trojan Source").
+pub fn forbidden(c: char) -> bool {
+    matches!(c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        | '\u{200B}'..='\u{200D}' | '\u{2060}' | '\u{FEFF}'
+        | '\u{E0000}'..='\u{E007F}')
+}
+
 /// The source form of `c` inside a non-raw literal quoted by `quote`, shared by both surfaces'
 /// printers: `\n`, `\r`, `\t`, `\\` and the quote escaped; NUL as `\0`, or `\u{0}` when `next`
-/// is a digit, so that the two do not read as an octal escape; any other control character and the
-/// characters `forbidden` names as `\u{H}`; everything else as itself.
-pub fn printed(c: char, quote: char, next: Option<char>, forbidden: fn(char) -> bool) -> String {
+/// is a digit, so that the two do not read as an octal escape; any other control character and
+/// every `forbidden` character as `\u{H}`; everything else as itself.
+pub fn printed(c: char, quote: char, next: Option<char>) -> String {
     match c {
         '\n' => "\\n".to_owned(),
         '\r' => "\\r".to_owned(),
@@ -379,18 +394,37 @@ mod tests {
         assert_eq!(open_text(&at("@u00"), Surface::Yan), None);
     }
 
+    /// The E105 set is Unicode's `Bidi_Control` property, the zero-width characters and the tag
+    /// block, and nothing next to them (#2536: Yan Agent lacked U+061C).
+    #[test]
+    fn forbidden_set() {
+        let bidi_control = ['\u{061C}', '\u{200E}', '\u{200F}']
+            .into_iter()
+            .chain('\u{202A}'..='\u{202E}')
+            .chain('\u{2066}'..='\u{2069}');
+        let zero_width = ['\u{200B}', '\u{200C}', '\u{200D}', '\u{2060}', '\u{FEFF}'];
+        let set: Vec<char> = bidi_control
+            .chain(zero_width)
+            .chain('\u{E0000}'..='\u{E007F}')
+            .collect();
+        for &c in &set {
+            assert!(forbidden(c), "U+{:04X}", u32::from(c));
+        }
+        let all = (0..=0x10FFFF).filter_map(char::from_u32);
+        assert_eq!(all.filter(|&c| forbidden(c)).count(), set.len());
+    }
+
     #[test]
     fn printing_reads_back() {
-        let no = |_: char| false;
-        let value = "a\u{0}1\u{1}\0x\u{1b}\u{7f}\u{85}\"\\\n\u{e9}";
+        let value = "a\u{0}1\u{1}\0x\u{1b}\u{7f}\u{85}\"\\\n\u{e9}\u{61c}\u{200b}\u{e0041}";
         let text: String = value
             .chars()
             .zip(value.chars().skip(1).map(Some).chain([None]))
-            .map(|(c, n)| printed(c, '"', n, no))
+            .map(|(c, n)| printed(c, '"', n))
             .collect();
         assert_eq!(
             text,
-            "a\\u{0}1\\u{1}\\0x\\u{1b}\\u{7f}\\u{85}\\\"\\\\\\n\u{e9}"
+            "a\\u{0}1\\u{1}\\0x\\u{1b}\\u{7f}\\u{85}\\\"\\\\\\n\u{e9}\\u{61c}\\u{200b}\\u{e0041}"
         );
         for s in [Surface::Agent, Surface::Yan] {
             assert_eq!(decode(&text.replace('\\', "@"), s).unwrap(), value);
