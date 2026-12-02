@@ -1,0 +1,135 @@
+"""Property tests of std.collections (R488 to R493): deque, heap, sorted_set and sorted_dict against list models."""
+
+type Op = PushBack(x: int8) | PushFront(x: int8) | PopBack() | PopFront() | Rotate(n: int8)
+
+def test_deque_against_list(ops: list[Op]):
+    d: deque[int8] = deque()
+    model: list[int8] = []
+    for op in ops:
+        match op:
+            case PushBack(x):
+                d.append(x)
+                model.append(x)
+            case PushFront(x):
+                d.appendleft(x)
+                model.insert(0, x)
+            case PopBack():
+                if len(model) > 0:
+                    assert d.pop() == model.pop()
+            case PopFront():
+                if len(model) > 0:
+                    assert d.popleft() == model.remove_at(0)
+            case Rotate(n):
+                d.rotate(int(n))
+                if len(model) > 0:
+                    k = int(n) % len(model)
+                    model = model[len(model) - k:] + model[:len(model) - k]
+        assert len(d) == len(model)
+        assert d.first() == model.get(0)
+        assert d.last() == model.get(len(model) - 1)
+    assert [x for x in d] == model
+
+def test_deque_maxlen(xs: list[int8], m: uint8):
+    n = int(m) % 6
+    d: deque[int8] = deque([], maxlen=n)
+    for x in xs:
+        d.append(x)
+    assert d.maxlen() == Some(n)
+    want = xs[max(len(xs) - n, 0):]
+    assert [x for x in d] == want
+
+def test_heap_sorts(xs: list[int]):
+    h = heap(xs)
+    assert len(h) == len(xs)
+    out: list[int] = []
+    while len(h) > 0:
+        top = h.peek()
+        x = h.pop()
+        assert top == Some(x)
+        out.append(x)
+    assert out == sorted(xs)
+    assert h.peek() == None
+
+def test_heap_push_pushpop(xs: list[int], ys: list[int]):
+    h: heap[int] = heap()
+    for x in xs:
+        h.push(x)
+    model = xs.copy()
+    for y in ys:
+        got = h.pushpop(y)
+        model.append(y)
+        model.sort()
+        assert got == model.remove_at(0)
+    assert h.into_sorted() == sorted(model)
+
+def test_sorted_set_against_list(xs: list[int8], drops: list[int8], q: int8):
+    s: sorted_set[int8] = sorted_set()
+    for x in xs:
+        s.add(x)
+    for x in drops:
+        s.discard(x)
+    model: list[int8] = []
+    for x in sorted(xs):
+        if not (x in drops) and not (x in model):
+            model.append(x)
+    assert [x for x in s] == model
+    assert len(s) == len(model)
+    assert s.first() == model.get(0)
+    assert s.last() == model.get(len(model) - 1)
+    lo = [x for x in model if x <= q]
+    hi = [x for x in model if x >= q]
+    assert s.floor(q) == lo.get(len(lo) - 1)
+    assert s.ceiling(q) == hi.get(0)
+    assert s.range(q, 50) == [x for x in model if x >= q and x < 50]
+    assert s.contains(q) == (q in model)
+
+def distinct_sorted(xs: list[int8]) -> list[int8]:
+    out: list[int8] = []
+    for x in sorted(xs):
+        if len(out) == 0 or out[len(out) - 1] != x:
+            out.append(x)
+    return out
+
+def test_sorted_set_algebra(xs: list[int8], ys: list[int8]):
+    a = sorted_set(xs)
+    b = sorted_set(ys)
+    assert [x for x in a.union(b)] == distinct_sorted(xs + ys)
+    assert [x for x in a.intersection(b)] == distinct_sorted([x for x in xs if x in ys])
+
+def test_sorted_set_pops(xs: list[int8]):
+    s = sorted_set(xs)
+    asc: list[int8] = []
+    while len(s) > 0:
+        if len(asc) % 2 == 0:
+            asc.append(s.pop_first() else 0)
+        else:
+            asc.insert(0, s.pop_last() else 0)
+    assert s.pop_first() == None
+    assert len(asc) == len(set(xs))
+
+def test_sorted_dict_against_dict(keys: list[int8], vals: list[int], drops: list[int8], q: int8):
+    sd: sorted_dict[int8, int] = sorted_dict()
+    d: dict[int8, int] = {}
+    i = 0
+    for k in keys:
+        v = vals[i] if i < len(vals) else i
+        i += 1
+        sd[k] = v
+        d[k] = v
+    for k in drops:
+        assert sd.remove(k) == d.remove(k)
+    ks = sorted(d.keys())
+    assert sd.keys() == ks
+    assert sd.values() == [d[k] for k in ks]
+    assert sd.items() == [(k, d[k]) for k in ks]
+    assert len(sd) == len(d)
+    for k in keys:
+        assert sd.get(k) == d.get(k)
+        assert sd.contains_key(k) == d.contains_key(k)
+    lo = [k for k in ks if k <= q]
+    if len(lo) == 0:
+        assert sd.floor(q) == None
+    else:
+        k = lo[len(lo) - 1]
+        assert sd.floor(q) == Some((k, d[k]))
+    assert sd.range(q, 100) == [(k, d[k]) for k in ks if k >= q and k < 100]

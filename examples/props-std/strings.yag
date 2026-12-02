@@ -1,0 +1,215 @@
+"""Property tests of `str` (std.text): each checks an operation against an independent oracle."""
+
+def test_split_join_round_trip(s: str, sep: str):
+    assume(len(sep) > 0)
+    assert sep.join(s.split(sep)) == s
+
+def test_split_parts_hold_no_separator(s: str, sep: str):
+    assume(len(sep) > 0)
+    parts = s.split(sep)
+    assert len(parts) == s.count(sep) + 1
+    for p in parts:
+        assert not p.contains(sep)
+
+def test_split_whitespace_words(s: str):
+    words = s.split()
+    for w in words:
+        assert len(w) > 0
+        assert w.strip() == w
+    assert " ".join(words) == " ".join(" ".join(words).split())
+
+def adjust(i: int, n: int, lower: int, upper: int) -> int:
+    if i < 0:
+        return max(i + n, lower)
+    return min(i, upper)
+
+def slice_model[T](xs: list[T], a: int | None, b: int | None, step: int) -> list[T]:
+    """Python's slice indices (CPython `PySlice_GetIndicesEx`), written out."""
+    n = len(xs)
+    lower = 0 if step > 0 else -1
+    upper = n if step > 0 else n - 1
+    start = upper if step < 0 else lower
+    if a != None:
+        start = adjust(a, n, lower, upper)
+    stop = lower if step < 0 else upper
+    if b != None:
+        stop = adjust(b, n, lower, upper)
+    out: list[T] = []
+    m = start
+    while (step > 0 and m < stop) or (step < 0 and m > stop):
+        out.append(xs[m].copy())
+        m += step
+    return out
+
+def text_slice(s: str, a: int | None, b: int | None, step: int) -> str:
+    cs: list[str] = []
+    for c in s:
+        cs.append(c.to_str())
+    return "".join(slice_model(cs, a, b, step))
+
+def test_slice_model(s: str, i: int8, j: int8, k: int8):
+    a = int(i)
+    b = int(j)
+    step = int(k)
+    assume(step != 0)
+    assert s[:a] + s[a:] == s
+    assert s[a:b] == text_slice(s, a, b, 1)
+    assert s[a:b:step] == text_slice(s, a, b, step)
+    assert s[a::step] == text_slice(s, a, None, step)
+    assert s[:b:step] == text_slice(s, None, b, step)
+    assert s.slice_clamped(a, b, step) == text_slice(s, a, b, step)
+
+def test_slice_reverse_twice(s: str):
+    assert s[::-1][::-1] == s
+    assert len(s[::-1]) == len(s)
+
+def test_slice_step_length(s: str, k: int8):
+    step = int(k)
+    assume(step > 0)
+    assert len(s[::step]) == (len(s) + step - 1) // step
+
+def test_chars_and_bytes(s: str):
+    n = 0
+    out = ""
+    for c in s:
+        n += 1
+        out += c.to_str()
+    assert n == s.char_count()
+    assert out == s
+    assert s.byte_len() == len(s.bytes())
+    assert (s.bytes().decode_utf8() else e -> "") == s
+
+def test_upper_lower_idempotent(s: str):
+    assert s.upper().upper() == s.upper()
+    assert s.lower().lower() == s.lower()
+
+def test_strip_idempotent(s: str):
+    t = s.strip()
+    assert t.strip() == t
+    assert s.lstrip().rstrip() == t
+    assert s.rstrip().lstrip() == t
+
+def test_replace_count(s: str, old: str, new: str):
+    assume(len(old) > 0)
+    n = s.count(old)
+    r = s.replace(old, new)
+    assert len(r) == len(s) + n * (len(new) - len(old))
+    assert r == new.join(s.split(old))
+
+def test_partition(s: str, sep: str):
+    assume(len(sep) > 0)
+    (a, m, b) = s.partition(sep)
+    assert a + m + b == s
+    if s.contains(sep):
+        assert m == sep
+        assert not a.contains(sep)
+    else:
+        assert a == s
+        assert m == ""
+        assert b == ""
+
+def test_find_agrees_with_contains(s: str, part: str):
+    i = s.find(part)
+    assert (i >= 0) == s.contains(part)
+    if i >= 0:
+        assert s[i:i + len(part)] == part
+        if len(part) > 0:
+            assert not s[:i + len(part) - 1].contains(part)
+    j = s.rfind(part)
+    assert (j >= 0) == (i >= 0)
+    if j >= 0:
+        assert j >= i
+        assert s[j:j + len(part)] == part
+
+def test_prefix_suffix(a: str, b: str):
+    s = a + b
+    assert s.startswith(a)
+    assert s.endswith(b)
+    assert s.removeprefix(a) == b
+    assert s.removesuffix(b) == a
+
+def test_pad_widths(s: str, w: int8):
+    width = int(w)
+    for t in [s.ljust(width), s.rjust(width), s.center(width), s.zfill(width)]:
+        assert len(t) == max(len(s), width)
+    assert s.ljust(width).startswith(s)
+    assert s.rjust(width).endswith(s)
+
+def test_repeat_length(s: str, n: int8):
+    k = int(n)
+    r = s.repeat(k)
+    assert len(r) == max(k, 0) * len(s)
+    assert r == s * k
+
+def test_int_text_round_trip(n: int):
+    assert str(n).parse_int() == n
+    assert str(n).int_of() == n
+    assert int(str(n)) == n
+
+# Skipped until #2468 is fixed (`str(2.0 ** -24)` reads back as another float): rename back to
+# `test_float_text_round_trip` in the fix.
+def skip_test_float_text_round_trip(x: float):
+    t = str(x)
+    y = t.parse_float()
+    if x != x:
+        assert y != None
+    else:
+        assert y == x
+
+def test_ord_chr_round_trip(c: char):
+    assert (chr(ord(c)) else e -> ' ') == c
+    assert c.to_str().char_count() == 1
+    assert c.to_str().byte_len() == len(c.to_str().bytes())
+
+def test_order_is_code_point_order(a: str, b: str):
+    xs = [ord(c) for c in a]
+    ys = [ord(c) for c in b]
+    assert (a < b) == (xs < ys)
+    assert (a == b) == (xs == ys)
+    assert (a.bytes() < b.bytes()) == (a < b)
+
+def test_char_class_agrees_with_str(c: char):
+    t = c.to_str()
+    assert t.isdigit() == c.is_digit()
+    assert t.isalpha() == c.is_alpha()
+    assert t.isalnum() == c.is_alnum()
+    assert t.isspace() == c.is_space()
+
+def splitlines_model(s: str) -> list[str]:
+    """Python's `str.splitlines()`: every line boundary it knows, `\r\n` as one."""
+    ends = "\n\r\x0b\x0c\x1c\x1d\x1e\x85\u{2028}\u{2029}"
+    cs: list[str] = []
+    for c in s:
+        cs.append(c.to_str())
+    out: list[str] = []
+    line = ""
+    i = 0
+    while i < len(cs):
+        c = cs[i]
+        if ends.contains(c):
+            out.append(line)
+            line = ""
+            if c == "\r" and i + 1 < len(cs) and cs[i + 1] == "\n":
+                i += 1
+        else:
+            line += c
+        i += 1
+    if len(line) > 0:
+        out.append(line)
+    return out
+
+def test_splitlines_model(s: str):
+    assert s.splitlines() == splitlines_model(s)
+
+def test_str_keys_dedupe(xs: list[str]):
+    seen: list[str] = []
+    for x in xs:
+        if not (x in seen):
+            seen.append(x.copy())
+    d: dict[str, int] = {}
+    for x in xs:
+        d[x.copy()] = len(x)
+    assert d.keys() == seen
+    assert len(set(xs)) == len(seen)
+    for x in seen:
+        assert d[x] == len(x)

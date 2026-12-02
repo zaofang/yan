@@ -1,0 +1,229 @@
+"""Property tests of list, dict and set (std.list, std.dict, std.set) against plain-list models."""
+
+def insertion_sort(xs: list[int]) -> list[int]:
+    out: list[int] = []
+    for x in xs:
+        i = 0
+        while i < len(out) and out[i] <= x:
+            i += 1
+        out.insert(i, x)
+    return out
+
+def count_in(xs: list[int], x: int) -> int:
+    n = 0
+    for y in xs:
+        if y == x:
+            n += 1
+    return n
+
+def test_sort_matches_insertion_sort(xs: list[int]):
+    ys = xs.copy()
+    ys.sort()
+    assert ys == insertion_sort(xs)
+    assert sorted(xs) == ys
+    zs = xs.copy()
+    zs.sort_unstable()
+    assert zs == ys
+
+def test_insert_clamps(xs: list[int], i: int8, x: int):
+    k = int(i)
+    n = len(xs)
+    at = min(max(k + n if k < 0 else k, 0), n)
+    ys = xs.copy()
+    ys.insert(k, x)
+    assert ys == xs[:at] + [x] + xs[at:]
+
+def test_sort_by_key_is_stable(xs: list[tuple[int8, int]]):
+    ys = xs.copy()
+    ys.sort(key=lambda p: p[0])
+    out: list[tuple[int8, int]] = []
+    for x in xs:
+        i = 0
+        while i < len(out) and out[i][0] <= x[0]:
+            i += 1
+        out.insert(i, x)
+    assert ys == out
+
+def test_bisect_matches_scan(xs: list[int16], x: int16):
+    ys = xs.copy()
+    ys.sort()
+    lo = 0
+    while lo < len(ys) and ys[lo] < x:
+        lo += 1
+    hi = lo
+    while hi < len(ys) and ys[hi] <= x:
+        hi += 1
+    assert ys.bisect_left(x) == lo
+    assert ys.bisect_right(x) == hi
+    ys.insort(x)
+    assert [int(y) for y in ys] == insertion_sort([int(y) for y in xs] + [int(x)])
+
+def test_reverse_twice(xs: list[str]):
+    ys = xs.copy()
+    ys.reverse()
+    assert ys == xs[::-1]
+    ys.reverse()
+    assert ys == xs
+
+def adjust(i: int, n: int, lower: int, upper: int) -> int:
+    if i < 0:
+        return max(i + n, lower)
+    return min(i, upper)
+
+def slice_model[T](xs: list[T], a: int | None, b: int | None, step: int) -> list[T]:
+    """Python's slice indices (CPython `PySlice_GetIndicesEx`), written out."""
+    n = len(xs)
+    lower = 0 if step > 0 else -1
+    upper = n if step > 0 else n - 1
+    start = upper if step < 0 else lower
+    if a != None:
+        start = adjust(a, n, lower, upper)
+    stop = lower if step < 0 else upper
+    if b != None:
+        stop = adjust(b, n, lower, upper)
+    out: list[T] = []
+    m = start
+    while (step > 0 and m < stop) or (step < 0 and m > stop):
+        out.append(xs[m].copy())
+        m += step
+    return out
+
+def test_list_slice_model(xs: list[int], i: int8, j: int8, k: int8):
+    a = int(i)
+    b = int(j)
+    step = int(k)
+    assume(step != 0)
+    assert xs[:a] + xs[a:] == xs
+    assert xs[a:b] == slice_model(xs, a, b, 1)
+    assert xs.slice_clamped(a, b, None) == slice_model(xs, a, b, 1)
+    assert xs[a:b:step] == slice_model(xs, a, b, step)
+    assert xs[a::step] == slice_model(xs, a, None, step)
+    assert xs[:b:step] == slice_model(xs, None, b, step)
+    assert xs[::step] == slice_model(xs, None, None, step)
+
+def test_insert_and_remove_at(xs: list[int], i: uint8, x: int):
+    assume(int(i) <= len(xs))
+    k = int(i)
+    ys = xs.copy()
+    ys.insert(k, x)
+    assert ys == xs[:k] + [x] + xs[k:]
+    assert ys.remove_at(k) == x
+    assert ys == xs
+
+def test_append_pop(xs: list[int], x: int):
+    ys = xs.copy()
+    ys.append(x)
+    assert len(ys) == len(xs) + 1
+    assert ys.pop() == x
+    assert ys == xs
+
+def test_index_count_contains(xs: list[int8], x: int8):
+    n = count_in([int(y) for y in xs], int(x))
+    assert xs.count(x) == n
+    assert xs.contains(x) == (n > 0)
+    assert (x in xs) == (n > 0)
+    i = xs.index(x)
+    if n == 0:
+        assert i == None
+    else:
+        k = i else 0
+        assert xs[k] == x
+        assert not xs[:k].contains(x)
+
+def test_remove_first(xs: list[int8], x: int8):
+    assume(xs.contains(x))
+    k = xs.index(x) else 0
+    ys = xs.copy()
+    ys.remove(x)
+    assert ys == xs[:k] + xs[k + 1:]
+
+def test_map_filter_fold(xs: list[int32]):
+    doubled = xs.map(lambda x: int(x) * 2)
+    evens = xs.filter(lambda x: x % 2 == 0)
+    total = xs.fold(0, lambda a, x: a + int(x))
+    t = 0
+    for x in xs:
+        t += int(x)
+    assert len(doubled) == len(xs)
+    assert total == t
+    assert doubled.fold(0, lambda a, x: a + x) == 2 * t
+    assert evens == [x for x in xs if x % 2 == 0]
+
+def test_extend_concat_repeat(xs: list[int], ys: list[int], n: int8):
+    zs = xs.copy()
+    zs.extend(ys)
+    assert zs == xs + ys
+    assert zs == xs.concat(ys)
+    k = int(n)
+    assert len(xs * k) == len(xs) * max(k, 0)
+
+def test_dict_against_pairs(keys: list[int8], vals: list[int], drops: list[int8]):
+    d: dict[int8, int] = {}
+    model: list[tuple[int8, int]] = []
+    i = 0
+    for k in keys:
+        v = vals[i] if i < len(vals) else 0
+        i += 1
+        d[k] = v
+        found = False
+        j = 0
+        while j < len(model):
+            if model[j][0] == k:
+                model[j] = (k, v)
+                found = True
+            j += 1
+        if not found:
+            model.append((k, v))
+    for k in drops:
+        got = d.remove(k)
+        j = 0
+        old: int | None = None
+        while j < len(model):
+            if model[j][0] == k:
+                old = model[j][1]
+                _ = model.remove_at(j)
+            else:
+                j += 1
+        assert got == old
+    assert len(d) == len(model)
+    assert d.items() == model
+    assert d.keys() == [p[0] for p in model]
+    assert d.values() == [p[1] for p in model]
+    for p in model:
+        assert d.get(p[0]) == Some(p[1])
+        assert d.contains_key(p[0])
+        assert d[p[0]] == p[1]
+    for k in drops:
+        assert not d.contains_key(k)
+        assert d.get(k) == None
+
+def test_dict_setdefault(d: dict[int8, int], k: int8, v: int):
+    had = d.get(k)
+    e = d.copy()
+    r = e.setdefault(k, v)
+    if had == None:
+        assert r == v
+        assert len(e) == len(d) + 1
+    else:
+        assert Some(r) == had
+        assert e == d
+
+def test_set_against_list(xs: list[int8], ys: list[int8], drops: list[int8]):
+    a: set[int8] = set()
+    for x in xs:
+        a.add(x)
+    for x in drops:
+        a.discard(x)
+    b = set(ys)
+    for x in xs + ys + drops:
+        inx = x in xs and not (x in drops)
+        assert a.contains(x) == inx
+        assert a.union(b).contains(x) == (inx or x in ys)
+        assert a.intersection(b).contains(x) == (inx and x in ys)
+    n = 0
+    seen: list[int8] = []
+    for x in xs:
+        if not (x in drops) and not (x in seen):
+            seen.append(x)
+            n += 1
+    assert len(a) == n

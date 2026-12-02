@@ -1,0 +1,134 @@
+"""Property tests of `int` and `float` arithmetic, conversions and formatting (14.2 Numbers, std.math, std.fmt)."""
+
+def digits_value(s: str, base: int) -> int:
+    """An independent reader for `f"{n:x}"`, `:o` and `:b` output, accumulated negative so `int`'s minimum fits."""
+    neg = s.startswith("-")
+    t = s[1:] if neg else s
+    n = 0
+    for c in t:
+        d = "0123456789abcdef".find(c.to_str())
+        assert d >= 0 and d < base
+        n = n * base - d
+    return n if neg else -n
+
+def test_floor_div_mod(a: int32, b: int32):
+    assume(b != 0)
+    x = int(a)
+    y = int(b)
+    q = x // y
+    r = x % y
+    assert q * y + r == x
+    assert abs(r) < abs(y)
+    assert r == 0 or (r > 0) == (y > 0)
+
+def test_true_division_is_rounded(a: int32, b: int32):
+    assume(b != 0)
+    q = int(a) / int(b)
+    assert q == float(int(a)) / float(int(b))
+
+def test_bit_identities(a: int, b: int):
+    assert a ^ b ^ b == a
+    assert (a & b) | (a ^ b) == a | b
+    assert ~~a == a
+    assert (a & b) & ~b == 0
+    assert (a | b) & b == b
+    x = int(a // 4)
+    assert ~x == -x - 1
+
+def test_shift_round_trip(a: int32, k: uint8):
+    s = int(k) % 31
+    x = int(a)
+    assert (x << s) >> s == x
+    assert x >> s == x // (2 ** s)
+
+def test_int_float_round_trip(a: int32):
+    x = int(a) * 1024
+    assert int(float(x)) == x
+    assert float(x) == x
+
+def test_int_truncates_toward_zero(x: float):
+    assume(math.is_finite(x))
+    assume(abs(x) < 1000000000000.0)
+    n = int(x)
+    assert abs(float(n)) <= abs(x)
+    assert abs(x - float(n)) < 1.0
+    assert n == 0 or (n > 0) == (x > 0.0)
+
+def test_round_half_even(a: int32):
+    x = float(int(a)) + 0.5
+    r = round(x)
+    assert r % 2 == 0
+    assert abs(float(r) - x) == 0.5
+
+def test_floor_ceil(x: float):
+    assume(math.is_finite(x))
+    f = math.floor(x)
+    c = math.ceil(x)
+    assert f <= x
+    assert x <= c
+    assert c - f <= 1.0
+    assert (f == c) == (f == x)
+
+def test_gcd_lcm(a: int32, b: int32):
+    x = int(a)
+    y = int(b)
+    g = math.gcd(x, y)
+    assert g >= 0
+    if g == 0:
+        assert x == 0 and y == 0
+    else:
+        assert x % g == 0 and y % g == 0
+        assert math.gcd(x // g, y // g) == 1
+        assert math.lcm(x, y) * g == abs(x * y)
+
+# Skipped until #2469 is fixed (`math.isqrt(2)` is 2): rename back to `test_isqrt` in the fix.
+def skip_test_isqrt(a: int):
+    n = abs(a // 4)
+    r = math.isqrt(n)
+    assert r * r <= n
+    assert (r + 1) * (r + 1) > n
+
+def test_format_radix_round_trip(n: int):
+    assert digits_value(f"{n:x}", 16) == n
+    assert digits_value(f"{n:o}", 8) == n
+    assert digits_value(f"{n:b}", 2) == n
+    assert digits_value(f"{n}", 10) == n
+
+def test_format_width(n: int32, w: uint8):
+    width = int(w) % 40
+    t = str(n)
+    s = t.rjust(width)
+    assert len(s) == max(width, len(t))
+    assert s.strip() == t
+    assert f"{n:>12}" == t.rjust(12)
+    assert f"{n:<12}" == t.ljust(12)
+    assert f"{n:^12}" == t.center(12)
+
+# Skipped until #2468 is fixed (`str(2.0 ** -24)` reads back as another float): rename back to
+# `test_float_repr_round_trip` in the fix.
+def skip_test_float_repr_round_trip(x: float):
+    assume(math.is_finite(x))
+    assert float(str(x)) == x
+    assert str(x).parse_float() == Some(x)
+    assert (json.parse_float(str(x)) else e -> x + 1.0) == x
+
+def test_fixed_format_is_close(x: float, p: uint8):
+    assume(math.is_finite(x))
+    assume(abs(x) < 1000000000.0)
+    prec = int(p) % 10
+    s = fmt.show_fixed(x, prec)
+    assert fmt.show_fixed(x, 3) == f"{x:.3f}"
+    y = s.parse_float() else 0.0
+    # Within half a unit of the last digit, plus the rounding of reading `s` back.
+    assert abs(y - x) <= 0.5 * 10.0 ** (-prec) * (1.0 + 1e-12) + abs(x) * 4.5e-16
+    if prec == 0:
+        assert not s.contains(".")
+    else:
+        assert len(s.partition(".")[2]) == prec
+
+def test_min_max_abs(a: int, b: int):
+    assert min(a, b) <= max(a, b)
+    assert min(a, b) == a or min(a, b) == b
+    assume(a != -9223372036854775807 - 1)
+    assert abs(a) >= 0
+    assert abs(a) == abs(-a)
