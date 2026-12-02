@@ -568,9 +568,12 @@ impl<'o> Vm<'o> {
             Some(s) => (s.tasks, s.first, s.failed, s.cancel, s.scope),
             None => {
                 let scope = self.it.scopes.open(self.it.scope, false);
-                let prios = match self.it.pct.as_mut() {
-                    Some(p) => p.priorities(entries.len()),
-                    None => vec![0; entries.len()],
+                let prios = match crate::explore::priorities(entries.len()) {
+                    Some(p) => p,
+                    None => match self.it.pct.as_mut() {
+                        Some(p) => p.priorities(entries.len()),
+                        None => vec![0; entries.len()],
+                    },
                 };
                 (
                     entries
@@ -603,6 +606,8 @@ impl<'o> Vm<'o> {
         self.it.cancel.push(cancel);
         let outer_scope = self.it.scope;
         let mut yielded = false;
+        // The task that ran last, the default choice of schedule exploration (R304).
+        let mut last = None;
         let out = loop {
             let progress = self.it.progress;
             let cancelled = self.it.cancel.iter().any(|c| *c);
@@ -615,16 +620,21 @@ impl<'o> Vm<'o> {
                     !t.done && ((cancelled && !held) || t.seen.is_none_or(|s| s != progress))
                 })
                 .collect();
-            let next = match self.it.pct.as_mut() {
-                Some(p) => {
-                    let mut prios: Vec<i64> = tasks.iter().map(|t| t.prio).collect();
-                    let i = p.pick(&mut prios, &runnable);
-                    for (t, q) in tasks.iter_mut().zip(prios) {
-                        t.prio = q;
-                    }
-                    i
+            let explored = crate::explore::active();
+            let next = if explored || self.it.pct.is_some() {
+                let mut prios: Vec<i64> = tasks.iter().map(|t| t.prio).collect();
+                let i = match self.it.pct.as_mut() {
+                    // Schedule exploration (R304) overrides a scheduler the test binds.
+                    _ if explored => crate::explore::pick(&mut prios, &runnable, last).flatten(),
+                    Some(p) => p.pick(&mut prios, &runnable),
+                    None => unreachable!("checked above"),
+                };
+                for (t, q) in tasks.iter_mut().zip(prios) {
+                    t.prio = q;
                 }
-                None => runnable.iter().position(|r| *r),
+                i
+            } else {
+                runnable.iter().position(|r| *r)
             };
             // No task can progress: an idle actor runs a queued message, as an actor task would
             // (RFC 0056 D4), and the parked tasks retry.
@@ -661,6 +671,10 @@ impl<'o> Vm<'o> {
             self.it.force = forced;
             self.it.park = None;
             self.it.task_done = false;
+            if explored {
+                crate::explore::resuming(tasks[i].park.is_some());
+            }
+            last = Some(i);
             let mut pc = tasks[i].pc;
             let chain = mem::take(&mut tasks[i].chain);
             let height = if chain.is_empty() {
@@ -699,7 +713,11 @@ impl<'o> Vm<'o> {
                     t.seg = self.stack.split_off(height);
                     t.height = height;
                 }
+                // A task that yielded at a scheduling point (R304) stays runnable, and its
+                // yield is no progress another task waits on.
+                let yielded = now == (false, crate::explore::YIELD_KEY);
                 if prev != Some(now) {
+                    let was_recv = matches!(prev, Some((true, _)));
                     if let Some((true, c)) = prev
                         && let Some(k) = self.it.waiting_recv.iter().position(|w| *w == c)
                     {
@@ -708,11 +726,13 @@ impl<'o> Vm<'o> {
                     if now.0 {
                         self.it.waiting_recv.push(now.1);
                     }
-                    self.it.progress += 1;
+                    if !yielded || was_recv {
+                        self.it.progress += 1;
+                    }
                 }
                 t.pc = pc;
                 t.park = Some(now);
-                t.seen = Some(self.it.progress);
+                t.seen = (!yielded).then_some(self.it.progress);
                 continue;
             }
             if let Some((true, c)) = prev

@@ -151,6 +151,13 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
   are named by their trace path. Capability operations are timed, wall and thread CPU, so the
   off-CPU time splits by operation and call site. `--diff REV` reruns the program at REV.
   Interpreter only: hardware counters are M2a and `--causal` M2b; both are refused.
+- **Schedule exploration** (18.4, R304; `yan-interp/src/explore.rs`, `yan test --explore` in
+  `yan-cli/src/explore.rs`): while a policy is bound, a `par concurrent` task yields before each
+  synchronizing operation (atomic, `Mutex`, channel, `select`), the CHESS scheduling points, and
+  `run_tasks` asks the policy which runnable task goes next and records the choice. The runner
+  replays choice prefixes depth first (`explore`), samples them for Knuth's estimate, or runs
+  `yan_rt::pct::Pct` (`pct`), then shrinks a failing schedule by preemption count and writes it to
+  `.yan/found/`. Without a policy nothing yields. Interpreter only: native is M2 and refused.
 - **Optimizer** (`yan-opt`, RFC 0028): Yan Core in, Yan Core out, so every pass is visible with
   `yan view` and checkable by the differential law (optimized and unoptimized runs agree).
   Monomorphization (#170) turns each reached generic instance into an `inst fn id[i64]` item. Drop

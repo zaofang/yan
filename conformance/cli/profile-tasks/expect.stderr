@@ -1,0 +1,9 @@
+profile of `main`: 9 steps (interp steps 1)
+self  self%  inclusive   incl%  calls  item
+   6  66.7%          6   66.7%      2  spin t.yag:1:5
+   2  22.2%          9  100.0%      1  main t.yag:11:9
+   1  11.1%          5   55.6%      1  take t.yag:7:5
+self  inclusive  task
+   3          9  (root)
+   6          6  0
+   0          0  1

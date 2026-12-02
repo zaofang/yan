@@ -16,6 +16,7 @@ mod deps;
 mod doc;
 mod doc_site;
 mod examples;
+mod explore;
 mod export;
 mod fix;
 mod fuzz;
@@ -517,6 +518,23 @@ enum Command {
         /// With `--bench`, also record this run's counts as the baselines in `.yan/bench/` (R307).
         #[arg(long, conflicts_with_all = ["gate", "fuzz", "coverage"])]
         update: bool,
+        /// Explore the schedules of the `@explore` tests on the interpreter (R304): estimate the
+        /// executions first and run `explore` when they fit the budget N (default 100,000
+        /// executions), otherwise `pct(3, N)`, unless the test pins one; a failing schedule is
+        /// shrunk and written to `.yan/found/`.
+        #[arg(
+            long,
+            num_args = 0..=1,
+            default_missing_value = "100000",
+            value_name = "N",
+            value_parser = clap::value_parser!(u64).range(1..),
+            conflicts_with_all = ["fuzz", "coverage", "bench", "update", "sim"]
+        )]
+        explore: Option<u64>,
+        /// With `--explore`, report each `@explore` test's estimated execution count and run
+        /// only the probes behind it (R304).
+        #[arg(long, requires = "explore")]
+        estimate: bool,
     },
     /// Run one task through the spec gate as a client of `yan mcp` (the reference agent
     /// loop), and print its run record.
@@ -900,7 +918,22 @@ fn run(cli: Cli) -> ExitCode {
             coverage,
             bench,
             update,
+            explore,
+            estimate,
         } => {
+            if explore.is_some() && cli.backend != Backend::Interp {
+                return tool_failure(
+                    "not supported yet: `yan test --explore` on a native backend: schedule \
+                     exploration runs on the interpreter in M1, and native builds in M2 (R304, \
+                     R378)",
+                );
+            }
+            if explore.is_some() && ub {
+                return tool_failure(
+                    "not supported yet: `yan test --explore --ub`: schedules are explored on \
+                     the interpreter, not the checked interpreter (6.7)",
+                );
+            }
             if bench && cli.backend != Backend::Interp {
                 return tool_failure(
                     "not supported yet: `yan test --bench` on a native backend: benches gate on \
@@ -931,6 +964,21 @@ fn run(cli: Cli) -> ExitCode {
             if ub {
                 return tool_failure(
                     "not supported yet: `yan test --ub` (tests run on the interpreter)",
+                );
+            }
+            if let Some(budget) = explore {
+                let opts = explore::Opts {
+                    budget,
+                    estimate_only: estimate,
+                };
+                return explore_tests(
+                    format,
+                    gate,
+                    only.as_deref(),
+                    no_cache,
+                    (locked, offline),
+                    cases,
+                    &opts,
                 );
             }
             let sim = sim.map(|sweep| test::Sim { sweep, seed });
@@ -1347,6 +1395,26 @@ fn coverage_tests(
         return code;
     }
     let report = test::run_coverage(Path::new("."), only, gate, sim, cases);
+    test_report(format, report, gate)
+}
+
+/// `yan test --explore` (R304): run the tests as `yan test` does, explore the schedules of the
+/// `@explore` tests, and report which handler ran for each.
+fn explore_tests(
+    format: Format,
+    gate: bool,
+    only: Option<&str>,
+    no_cache: bool,
+    locked: (bool, bool),
+    cases: Option<u32>,
+    opts: &explore::Opts,
+) -> ExitCode {
+    if let Err(code) = lock_gate(locked, Some(format)) {
+        return code;
+    }
+    let root = Path::new(".");
+    let cache = (!no_cache).then(|| test::cache_file(root));
+    let report = test::run_explore(root, only, gate, cache.as_deref(), cases, opts);
     test_report(format, report, gate)
 }
 
@@ -1826,7 +1894,7 @@ fn run_exit(
 }
 
 /// The module the interpreter runs for `module`: its instances made and its drops elaborated.
-fn interp_module(
+pub(crate) fn interp_module(
     name: &str,
     module: &yan_core::ast::Module,
 ) -> Result<yan_core::ast::Module, yan_opt::Error> {

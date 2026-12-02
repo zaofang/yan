@@ -1,0 +1,7 @@
+spec = "18.4"
+rows = ["R307", "R378", "R449"]
+note = "`yan profile --count --bench NAME` profiles one run of a `bench_` function as `yan test --bench` counts it: its total, 1001 steps, is the baseline `yan test --bench` records, split between `bench.sum_to`'s loop and the bench's call of it"
+commands = [["test", "--bench"], ["profile", "--count", "--bench", "bench_sum", "benches/b.yag"]]
+exit = 0
+files = [".yan/bench/benches.b.bench_sum.toml"]
+milestone = "M1"

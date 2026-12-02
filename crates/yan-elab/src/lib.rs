@@ -1249,6 +1249,24 @@ pub fn elaborate_pkg(
                             value: y::ConstVal::Lit(y::Literal::Int(n.to_string())),
                         }]),
                     }))
+                    // R304: `yan test --explore` reads the handler a test pins.
+                    .chain(decorators::explore(it).map(|h| y::Attr {
+                        name: "explore".into(),
+                        args: h.map(|(f, ns)| {
+                            vec![y::AttrArg {
+                                name: None,
+                                value: y::ConstVal::Call(
+                                    vec![f.into()],
+                                    ns.iter()
+                                        .map(|n| y::AttrArg {
+                                            name: None,
+                                            value: y::ConstVal::Lit(y::Literal::Int(n.to_string())),
+                                        })
+                                        .collect(),
+                                ),
+                            }]
+                        }),
+                    }))
                     .chain(
                         matches!(it.kind, j::ItemKind::Record(_) | j::ItemKind::Type(_))
                             .then(|| g.layouts.get(it.kind.name()))

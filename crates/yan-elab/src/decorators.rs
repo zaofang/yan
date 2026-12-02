@@ -256,6 +256,11 @@ pub(crate) fn check(
             "cases" => {
                 return unsupported(yan_diag::message("decorators.cases_other_than", &[]));
             }
+            // Carried to Core, where `yan test --explore` reads it (R304).
+            "explore" if explore(it).is_some() => {}
+            "explore" => {
+                return unsupported(yan_diag::message("decorators.explore_other_than", &[]));
+            }
             "capability" if matches!(it.kind, j::ItemKind::Trait(_)) => {}
             // Carried to Core, where the auto-trait facts read it (RFC 0135 D4).
             "thread_affine" if matches!(it.kind, j::ItemKind::Extern(_)) => {}
@@ -352,6 +357,55 @@ pub(crate) fn cases(it: &j::Item) -> Option<u32> {
         ] if f.name.starts_with("test_") => n.replace('_', "").parse().ok().filter(|&n| n > 0),
         _ => None,
     }
+}
+
+/// The sched handler `@explore` pins on a `test_` function (R304), when it is well formed:
+/// `None` for a bare `@explore`, which leaves the choice to the estimate, else `explore(bound)`
+/// or `pct(depth, runs)` with its positive integer arguments.
+pub(crate) fn explore(it: &j::Item) -> Option<Option<(&'static str, Vec<u64>)>> {
+    let j::ItemKind::Func(f) = &it.kind else {
+        return None;
+    };
+    let d = it.decorators.iter().find(|d| d.path == ["explore"])?;
+    if !f.name.starts_with("test_") {
+        return None;
+    }
+    let Some(args) = d.args.as_deref() else {
+        return Some(None);
+    };
+    let [
+        j::Arg {
+            name: None,
+            kind:
+                j::ArgKind::Expr(j::Expr {
+                    kind: j::ExprKind::Call(h, hargs),
+                    ..
+                }),
+            ..
+        },
+    ] = args
+    else {
+        return None;
+    };
+    let j::ExprKind::Name(h) = &h.kind else {
+        return None;
+    };
+    let (h, arity) = match h.as_str() {
+        "explore" => ("explore", 1),
+        "pct" => ("pct", 2),
+        _ => return None,
+    };
+    let ns: Option<Vec<u64>> = hargs
+        .iter()
+        .map(|a| match &a.kind {
+            j::ArgKind::Expr(j::Expr {
+                kind: j::ExprKind::Lit(j::Lit::Int(n)),
+                ..
+            }) if a.name.is_none() => n.replace('_', "").parse().ok().filter(|&n| n > 0),
+            _ => None,
+        })
+        .collect();
+    ns.filter(|ns| ns.len() == arity).map(|ns| Some((h, ns)))
 }
 
 /// The layout `@layout(args)` fixes (5.2, RFC 0083 D5), or why the arguments name none.

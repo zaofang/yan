@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R307", "R378"]
+note = "without `--count` the profile is of wall time (its figures are not checked): the program's output passes through on stdout and the report, with off-CPU time by capability operation and call site, goes to stderr"
+commands = [["profile", "s.yag"]]
+exit = 0
+milestone = "M1"
