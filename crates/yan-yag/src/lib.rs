@@ -515,6 +515,33 @@ mod syntax_selftest {
     }
 }
 
+/// 13.1's lexical safety rule: every E105 character, U+061C (ARABIC LETTER MARK) among them, is
+/// refused in a comment and outside a string, as in Yan (#2536).
+#[cfg(test)]
+mod lexical_safety {
+    #[test]
+    fn e105_characters_are_refused() {
+        for c in [
+            '\u{61C}',
+            '\u{200E}',
+            '\u{200B}',
+            '\u{202E}',
+            '\u{2067}',
+            '\u{E0041}',
+        ] {
+            for (src, col) in [
+                (format!("x: int = 1  # a{c}b\n"), 16),
+                (format!("x: int = 1 {c}\n"), 12),
+            ] {
+                let d = super::parse("t.yag", &src, true).1;
+                let e105: Vec<_> = d.iter().filter(|d| d.code == "E105").collect();
+                assert_eq!(e105.len(), 1, "U+{:04X} in {src:?}: {d:?}", u32::from(c));
+                assert_eq!((e105[0].span.line, e105[0].span.col), (1, col));
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod rename_fix {
     use super::*;

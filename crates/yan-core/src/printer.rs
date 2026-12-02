@@ -64,7 +64,7 @@ fn escape(c: char, quote: char) -> String {
         '\0' => "\\0".into(),
         '\\' => "\\\\".into(),
         c if c == quote => format!("\\{c}"),
-        c if c.is_control() => format!("\\u{{{:x}}}", c as u32),
+        c if c.is_control() || crate::escape::forbidden(c) => format!("\\u{{{:x}}}", c as u32),
         c => c.to_string(),
     }
 }

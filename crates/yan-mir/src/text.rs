@@ -41,7 +41,8 @@ impl Display for Ty {
     }
 }
 
-/// A quoted string; only `"`, `\`, `\n`, `\r`, `\t` and non-printable characters are escaped.
+/// A quoted string; only `"`, `\`, `\n`, `\r`, `\t`, control characters and the E105 characters are
+/// escaped.
 fn quoted(f: &mut Formatter, s: &str) -> fmt::Result {
     f.write_char('"')?;
     for c in s.chars() {
@@ -51,7 +52,9 @@ fn quoted(f: &mut Formatter, s: &str) -> fmt::Result {
             '\n' => f.write_str("\\n")?,
             '\r' => f.write_str("\\r")?,
             '\t' => f.write_str("\\t")?,
-            c if c.is_control() => write!(f, "\\u{{{:x}}}", c as u32)?,
+            c if c.is_control() || yan_core::escape::forbidden(c) => {
+                write!(f, "\\u{{{:x}}}", c as u32)?
+            }
             c => f.write_char(c)?,
         }
     }

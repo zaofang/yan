@@ -1,7 +1,7 @@
 //! Yan Agent tokens and the layout rules of 13.1: INDENT and DEDENT at line starts outside brackets,
 //! newlines joined inside brackets.
 
-use yan_core::escape::{BadEscape, Escaped, Surface, escape};
+use yan_core::escape::{BadEscape, Escaped, Surface, escape, forbidden};
 use yan_diag::{Severity, Span};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -71,12 +71,6 @@ pub(crate) const OPS: [&str; 49] = [
     "-=", "*=", "/=", "%=", "&=", "|=", "^=", "@@", "+", "-", "*", "/", "%", "@", "&", "|", "^",
     "~", "<", ">", "=", ".", ",", ":", "(", ")", "[", "]", "{", "}", "?", "!", ";", "\\",
 ];
-
-/// Bidirectional controls, zero-width characters and tag characters (13.1, E105).
-pub(crate) fn forbidden(c: char) -> bool {
-    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200B}'..='\u{200F}' | '\u{2060}' | '\u{FEFF}')
-        || ('\u{E0000}'..='\u{E007F}').contains(&c)
-}
 
 struct Lexer<'a> {
     src: &'a str,
