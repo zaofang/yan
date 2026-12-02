@@ -28587,6 +28587,154 @@
    }
   },
   {
+   "path": "cli/record-nested-replay-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "under yan run --record, operations that a replay(t) handler of the program serves are not logged again, so the trace file is the same bytes on both backends, on the cranelift backend (#2490)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ]
+    ],
+    "files": [
+     "t.trace"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/record-nested-replay-debug-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R306"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R306"
+    ],
+    "note": "a run that draws from the OS generator and replays its own trace with replay(t) records rand as live and only the operations the generator serves, so yan debug --trace replays the trace file, recorded on the cranelift backend (#2490)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ],
+     [
+      "debug",
+      "m.yn",
+      "--trace",
+      "t.trace",
+      "at(8, same)"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/record-nested-replay-debug-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305",
+    "R306"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305",
+     "R306"
+    ],
+    "note": "a run that draws from the OS generator and replays its own trace with replay(t) records rand as live and only the operations the generator serves, so yan debug --trace replays the trace file, recorded on the interp backend (#2490)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ],
+     [
+      "debug",
+      "m.yn",
+      "--trace",
+      "t.trace",
+      "at(8, same)"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/record-nested-replay-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "under yan run --record, operations that a replay(t) handler of the program serves are not logged again, so the trace file is the same bytes on both backends, on the interp backend (#2490)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ]
+    ],
+    "files": [
+     "t.trace"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/remove-drops-dependency",
    "kind": "cli",
    "milestone": "M1",
@@ -28617,6 +28765,64 @@
      "package.yag",
      "yan.lock"
     ]
+   }
+  },
+  {
+   "path": "cli/replay-choice-shapes-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "rand.choice of lists of tuples, records, options, lists, sums, chars, generic records, dicts, results and nested tuples, and rand.shuffle of tuples and records, record the same trace entries as the other backend and replay the same values, on the cranelift backend (#1985)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/replay-choice-shapes-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "rand.choice of lists of tuples, records, options, lists, sums, chars, generic records, dicts, results and nested tuples, and rand.shuffle of tuples and records, record the same trace entries as the other backend and replay the same values, on the interp backend (#1985)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M1"
    }
   },
   {
@@ -28740,6 +28946,64 @@
      ]
     ],
     "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/replay-shuffle-order-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "a recorded rand.shuffle of ints, texts, tuples, records, one element and none is traced as its permutation, the same bytes on both backends, and a shuffle under replay(t) reorders the list as recorded, on the cranelift backend (#2491)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/replay-shuffle-order-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R305"
+    ],
+    "note": "a recorded rand.shuffle of ints, texts, tuples, records, one element and none is traced as its permutation, the same bytes on both backends, and a shuffle under replay(t) reorders the list as recorded, on the interp backend (#2491)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "m.yn"
+     ]
+    ],
     "milestone": "M1"
    }
   },
