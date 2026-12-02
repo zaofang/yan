@@ -17,7 +17,8 @@
             "capabilities": {
               "codeActionProvider": {
                 "codeActionKinds": [
-                  "quickfix"
+                  "quickfix",
+                  "refactor.rewrite"
                 ]
               },
               "completionProvider": {},

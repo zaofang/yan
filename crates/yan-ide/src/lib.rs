@@ -6,6 +6,7 @@ mod context;
 pub mod docs;
 mod hole;
 mod hover;
+mod stub;
 mod to_yn;
 
 use std::collections::HashMap;
@@ -17,6 +18,7 @@ pub use assist::{
 pub use context::{Packed, TypeHit, pack_context, search_type};
 pub use hole::{DEFAULT_MAX_TOKENS, HoleContext};
 pub use hover::{Hover, hover};
+pub use stub::{DocStub, doc_stubs};
 
 use serde::Serialize;
 use yan_core::ast as y;

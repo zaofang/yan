@@ -358,6 +358,10 @@ enum Command {
         dry_run: bool,
         #[arg(long)]
         json: bool,
+        /// Insert a doc skeleton for each undocumented item, or for `--doc=ITEM` alone, in place
+        /// of the diagnostics' fixes (R1319).
+        #[arg(long, value_name = "ITEM", num_args = 0..=1, require_equals = true, default_missing_value = "")]
+        doc: Option<String>,
         #[arg(required = true)]
         files: Vec<PathBuf>,
     },
@@ -886,6 +890,18 @@ fn run(cli: Cli) -> ExitCode {
         Command::Fix {
             dry_run,
             json,
+            doc: Some(item),
+            files,
+        } => fix_doc(
+            &files,
+            (!item.is_empty()).then_some(item.as_str()),
+            dry_run,
+            json,
+        ),
+        Command::Fix {
+            dry_run,
+            json,
+            doc: None,
             files,
         } => fix(&files, dry_run, json),
         Command::Demangle { hash, symbols } => demangle(&symbols, hash),
@@ -1663,6 +1679,46 @@ fn fix(files: &[PathBuf], dry_run: bool, json: bool) -> ExitCode {
     } else {
         for (f, r) in report.iter().filter(|(_, r)| r.applied > 0) {
             println!("{}: {} fixes", f.display(), r.applied);
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+/// `yan fix --doc [ITEM]`: insert the doc skeletons of R1319.
+fn fix_doc(files: &[PathBuf], item: Option<&str>, dry_run: bool, json: bool) -> ExitCode {
+    let mut db = Database::new(false, false);
+    let mut rows = Vec::new();
+    for file in files {
+        let src = match std::fs::read_to_string(file) {
+            Ok(s) => s,
+            Err(e) => return tool_failure(&format!("{}: {e}", file.display())),
+        };
+        let f = db.file(file, &src);
+        let stubs = match yan_ide::doc_stubs(&db, f, item) {
+            Ok(s) => s,
+            Err(msg) => return tool_failure(&format!("{}: {msg}", file.display())),
+        };
+        if !dry_run && !stubs.is_empty() {
+            let mut lines: Vec<String> = src.lines().map(|l| format!("{l}\n")).collect();
+            for s in stubs.iter().rev() {
+                lines.insert(s.line as usize - 1, s.text.clone());
+            }
+            if let Err(e) = std::fs::write(file, lines.concat()) {
+                return tool_failure(&format!("{}: {e}", file.display()));
+            }
+        }
+        rows.push((file, stubs));
+    }
+    if json {
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|(f, s)| serde_json::json!({"file": f.display().to_string(), "docs": s}))
+            .collect();
+        println!("{}", serde_json::Value::Array(rows));
+    } else {
+        for (f, stubs) in rows.iter().filter(|(_, s)| !s.is_empty()) {
+            let names: Vec<&str> = stubs.iter().map(|s| s.item.as_str()).collect();
+            println!("{}: doc skeletons for {}", f.display(), names.join(", "));
         }
     }
     ExitCode::SUCCESS

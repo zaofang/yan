@@ -77,7 +77,7 @@ impl Server {
                 "completionProvider": {},
                 "documentFormattingProvider": true,
                 "documentSymbolProvider": true,
-                "codeActionProvider": { "codeActionKinds": ["quickfix"] },
+                "codeActionProvider": { "codeActionKinds": ["quickfix", "refactor.rewrite"] },
             },
             "serverInfo": { "name": "yan", "version": env!("CARGO_PKG_VERSION") },
         })
@@ -312,6 +312,21 @@ impl Server {
                     "edit": { "changes": { uri.clone(): edits } },
                 }));
             }
+        }
+        // A doc skeleton for an undocumented item whose name the range touches (R1319).
+        for stub in yan_ide::doc_stubs(&self.db, file, None).unwrap_or_default() {
+            let s = stub.at;
+            if !((s.line, s.col) <= (l1, c1) && (l0, c0) <= (s.end_line, s.end_col)) {
+                continue;
+            }
+            let at = pos::to_lsp(text, stub.line, 1, self.encoding);
+            out.push(json!({
+                "title": format!("Insert a doc skeleton for `{}`", stub.item),
+                "kind": "refactor.rewrite",
+                "edit": { "changes": { uri.clone(): [
+                    {"range": {"start": at, "end": at}, "newText": stub.text}
+                ] } },
+            }));
         }
         Ok(Value::Array(out))
     }
