@@ -1,0 +1,75 @@
+"""Property tests of bytes, UTF-8, hex and base64 (std.encoding, R579 to R584): round trips and models."""
+
+def test_hex_round_trip(b: bytes):
+    h = encoding.hex(b)
+    assert len(h) == 2 * b.len()
+    assert h == h.lower()
+    assert (encoding.hex_decode(h) else e -> b"x") == b
+    assert (encoding.hex_decode(h.upper()) else e -> b"x") == b
+
+def test_base64_round_trip(b: bytes, url: bool, pad: bool):
+    s = encoding.base64(b, url=url, pad=pad)
+    assert (encoding.base64_decode(s, url=url) else e -> b"x") == b
+    if pad:
+        assert len(s) == 4 * ((b.len() + 2) // 3)
+    else:
+        assert not s.contains("=")
+        assert len(s) == (4 * b.len() + 2) // 3
+
+def test_base64_rejects_other_alphabet(b: bytes):
+    s = encoding.base64(b, url=False)
+    if s.contains("+") or s.contains("/"):
+        r: bytes | None = encoding.base64_decode(s, url=True) else e -> None
+        assert r == None
+    t = encoding.base64(b, url=True)
+    assert not t.contains("+")
+    assert not t.contains("/")
+
+def test_utf8_round_trip(s: str):
+    b = s.bytes()
+    assert (b.decode_utf8() else e -> "x") == s
+    assert b.decode_utf8_lossy() == s
+
+def test_utf8_decode_arbitrary_bytes(b: bytes):
+    lossy = b.decode_utf8_lossy()
+    assert (lossy.bytes().decode_utf8() else e -> "x") == lossy
+    strict: str | None = b.decode_utf8() else e -> None
+    if strict != None:
+        assert strict.bytes() == b
+        assert lossy == strict
+    else:
+        assert lossy.contains("\u{fffd}")
+
+def test_bytes_list_round_trip(xs: list[uint8]):
+    b = bytes.from_list(xs)
+    assert b.len() == len(xs)
+    assert b.to_list() == xs
+    i = 0
+    for x in xs:
+        assert b.at(i) == Some(x)
+        assert b[i] == x
+        i += 1
+    assert b.at(len(xs)) == None
+
+def test_bytes_concat_and_slice(a: bytes, c: bytes):
+    b = a.concat(c)
+    assert b.len() == a.len() + c.len()
+    assert b.starts_with(a)
+    assert b.ends_with(c)
+    assert b.slice_exact(0, a.len()) == a
+    assert b.slice_exact(a.len(), b.len()) == c
+    assert b.to_list() == a.to_list() + c.to_list()
+
+def test_bytes_find_matches_scan(b: bytes, sub: bytes):
+    want: int | None = None
+    i = 0
+    while i + sub.len() <= b.len():
+        if b.slice_exact(i, i + sub.len()) == sub:
+            want = i
+            break
+        i += 1
+    assert b.find(sub) == want
+
+def test_bytes_order_is_lexicographic(a: list[uint8], c: list[uint8]):
+    assert (bytes.from_list(a) < bytes.from_list(c)) == (a < c)
+    assert (bytes.from_list(a) == bytes.from_list(c)) == (a == c)
