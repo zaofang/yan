@@ -1,0 +1,6 @@
+# The baseline of a `bench_` function (R307): `yan test --bench` fails when its count of
+# abstract steps rises above `steps`, and `yan test --bench --update` records a new one.
+bench = "benches.b.bench_sum"
+hash = "blake3:55e4105f9c8f92468be7528f2973f8e46c8b9436e7953840ccd2dcade9b35e72"
+counter = "interp steps 1"
+steps = 1001

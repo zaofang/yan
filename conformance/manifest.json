@@ -28205,6 +28205,113 @@
    }
   },
   {
+   "path": "cli/test-bench-baseline",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R307",
+    "R309",
+    "R449",
+    "R1079"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R307",
+     "R309",
+     "R449",
+     "R1079"
+    ],
+    "note": "plain `yan test` runs `tests/` and skips `benches/`; `--bench` also runs `bench_sum` from `benches/` and, with no baseline, records its abstract-step count (1000 loop iterations and its calls) in .yan/bench/; wall time is printed beside it and not checked",
+    "commands": [
+     [
+      "test"
+     ],
+     [
+      "test",
+      "--bench"
+     ]
+    ],
+    "exit": 0,
+    "files": [
+     ".yan/bench/benches.b.bench_sum.toml"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-bench-regressed",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R307",
+    "R309"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R307",
+     "R309"
+    ],
+    "note": "the stored baseline of `bench_sum` (same test hash, same counter) is 991 steps and the bench now takes 1001: the count rose, so the bench fails and the run exits 1, and the baseline stays as it was",
+    "commands": [
+     [
+      "test",
+      "--bench"
+     ]
+    ],
+    "exit": 1,
+    "files": [
+     ".yan/bench/benches.b.bench_sum.toml"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-bench-update",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R307",
+    "R309"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R307",
+     "R309"
+    ],
+    "note": "with the same 991-step baseline, `--bench --update` records the current count, 1001, as the baseline and passes",
+    "commands": [
+     [
+      "test",
+      "--bench",
+      "--update"
+     ]
+    ],
+    "exit": 0,
+    "files": [
+     ".yan/bench/benches.b.bench_sum.toml"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/test-coverage-counts",
    "kind": "cli",
    "milestone": "M1",
@@ -28273,6 +28380,33 @@
      ".yan/found/429e136a571393750c38411ba99b24547c1a00aae319c9f322fb6e41bcf88335-c9b3d76f2c97affb.toml",
      ".yan/examples/429e136a571393750c38411ba99b24547c1a00aae319c9f322fb6e41bcf88335"
     ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-incomplete-hole",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R309"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R309"
+    ],
+    "note": "`f`'s body is a typed hole (H701), so `test_f`, which reaches it, reports `incomplete` without running; `test_g` reaches no hole and passes",
+    "commands": [
+     [
+      "test"
+     ]
+    ],
+    "exit": 1,
     "milestone": "M1"
    }
   },
@@ -28444,6 +28578,35 @@
       "--only",
       "tests.a.test_b_sees_none",
       "--no-cache"
+     ]
+    ],
+    "exit": 0,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-json-instructions",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R309"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R309"
+    ],
+    "note": "every `--format json` test record carries its instruction count, the interpreter's abstract steps (four loop iterations and the calls)",
+    "commands": [
+     [
+      "test",
+      "--format",
+      "json"
      ]
     ],
     "exit": 0,

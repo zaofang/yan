@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R309"]
+note = "every `--format json` test record carries its instruction count, the interpreter's abstract steps (four loop iterations and the calls)"
+commands = [["test", "--format", "json"]]
+exit = 0
+milestone = "M1"

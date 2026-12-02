@@ -1,0 +1,8 @@
+def sum_to(n: int) -> int:
+    var s = 0
+    for i in range(n):
+        s = s + i
+    return s
+
+def test_sum():
+    assert sum_to(4) == 6

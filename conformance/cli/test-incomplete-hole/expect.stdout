@@ -1,0 +1,2 @@
+INCOMPLETE m.test_f (proposed) reaches the typed hole in `f` at src/m.yag:2 | repro: yan test --only m.test_f
+1 of 2 tests passed
