@@ -288,6 +288,61 @@ mod tests {
         assert!(parses(&one_line) && g.accepts(&one_line), "{one_line}");
     }
 
+    /// `blockbind` admits `var` and a type before a fallback block, and the check after parsing
+    /// refuses them: "only let and no type" (15.2, R433). `ghost` takes `bind`, which has no
+    /// block. Each is E100 at the word that breaks the rule; on one line all three are fine.
+    #[test]
+    fn a_fallback_block_takes_only_an_untyped_let() {
+        let g = grammar();
+        let head = "f() -> int fail str =\n  fail \"no\"\n\ng() -> int =\n";
+        for (stmt, col, word) in [
+            ("  var x = f() else\n    return 1\n  x\n", 3, "`var`"),
+            (
+                "  let x: int = f() else\n    return 1\n  x\n",
+                10,
+                "no type",
+            ),
+            (
+                "  let x: int = f() else e ->\n    return 1\n  x\n",
+                10,
+                "no type",
+            ),
+            (
+                "  ghost let x = f() else\n    return 1\n  0\n",
+                3,
+                "`ghost`",
+            ),
+        ] {
+            let src = format!("{head}{stmt}");
+            assert_eq!(g.accepts(&src), !stmt.contains("ghost"), "grammar:\n{src}");
+            let got: Vec<_> = crate::parse("t.yn", &src)
+                .1
+                .into_iter()
+                .map(|d| (d.code, d.span.line, d.span.col, d.message))
+                .collect();
+            assert_eq!(got.len(), 1, "{src}\n{got:?}");
+            let (code, line, c, message) = &got[0];
+            assert_eq!((code.as_str(), *line, *c), ("E100", 5, col), "{src}");
+            assert!(message.contains(word), "{message}");
+        }
+        let both = format!("{head}  var x: int = f() else\n    return 1\n  x\n");
+        let got: Vec<_> = crate::parse("t.yn", &both)
+            .1
+            .into_iter()
+            .map(|d| (d.code, d.span.line, d.span.col))
+            .collect();
+        assert_eq!(got, [("E100".into(), 5, 3), ("E100".into(), 5, 10)]);
+        for stmt in [
+            "  var x = f() else return 1\n  x\n",
+            "  let x: int = f() else return 1\n  x\n",
+            "  ghost let x = f() else return 1\n  0\n",
+            "  let x = f() else\n    return 1\n  x\n",
+        ] {
+            let src = format!("{head}{stmt}");
+            assert!(parses(&src) && g.accepts(&src), "{src}");
+        }
+    }
+
     #[test]
     fn reserved_word_after_dot_is_a_field_name() {
         let src = "main() uses env =\n  v = env.var(\"X\")\n";
