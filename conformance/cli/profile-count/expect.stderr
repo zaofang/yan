@@ -1,0 +1,8 @@
+profile of `main`: 36 steps (interp steps 1)
+self  self%  inclusive   incl%  calls  item
+  20  55.6%         20   55.6%      1  sum m.yag:4:5
+  14  38.9%         14   38.9%     15  fib m.yag:10:5
+   2   5.6%         36  100.0%      1  main m.yag:15:9
+   0   0.0%          0    0.0%     10  add m.yag:1:5
+self  inclusive  task
+  36         36  (root)

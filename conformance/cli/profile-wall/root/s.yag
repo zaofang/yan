@@ -1,0 +1,7 @@
+def nap(n: int) -> int fail Cancelled | Timeout uses time:
+    time.sleep(n * ms)?
+    return n
+
+pub def main() uses io, time:
+    io.print(nap(30) else e -> 0)
+    io.print(nap(10) else e -> 0)

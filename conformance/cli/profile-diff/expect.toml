@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R307", "R378"]
+note = "`--diff REV` reruns the program as it is at REV (here a file) and reports each item whose counts changed, self and inclusive, largest change first: the second `add` call per iteration adds 10 steps to `sum` and to `main`'s inclusive count"
+commands = [["profile", "--count", "--diff", "old.yag", "m.yag"]]
+exit = 0
+milestone = "M1"
