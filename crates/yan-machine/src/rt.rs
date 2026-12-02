@@ -64,9 +64,6 @@ impl Machine<'_> {
         let List {
             words, len, data, ..
         } = *self.list(l)?;
-        if len == 0 {
-            return Ok((words, Vec::new()));
-        }
         let bytes = self
             .mem
             .read(data, 8 * words * len)
@@ -81,9 +78,7 @@ impl Machine<'_> {
             words, len, data, ..
         } = *self.list(l)?;
         debug_assert!(lo <= hi && hi <= len);
-        if lo == hi {
-            return Ok((words, Vec::new()));
-        }
+        // An empty range still reads through the element block, so a freed list is reported (#2530).
         let bytes = self
             .mem
             .read(data + (8 * words * lo) as u64, 8 * words * (hi - lo))

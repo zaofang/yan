@@ -128,24 +128,31 @@ impl Memory {
         self.find(addr).map(|i| self.allocs[i].size)
     }
 
-    /// `n` bytes at `addr`; `None` when they are not inside one allocation.
+    /// The live allocation that holds `addr`. A freed allocation holds nothing, so every access
+    /// through it fails, an empty one included (#2530).
+    fn find_live(&self, addr: u64) -> Option<AllocId> {
+        self.find(addr).filter(|&i| self.allocs[i].live)
+    }
+
+    /// `n` bytes at `addr`; `None` when they are not inside one live allocation, even for `n == 0`.
     pub fn read(&self, addr: u64, n: usize) -> Option<Vec<Byte>> {
-        let a = &self.allocs[self.find(addr)?];
+        let a = &self.allocs[self.find_live(addr)?];
         let at = (addr - a.base) as usize;
         a.bytes.get(at..at + n).map(<[Byte]>::to_vec)
     }
 
     /// Marks `n` bytes at `addr` moved-from; `None` when they are not inside one live allocation.
     pub fn mark_moved(&mut self, addr: u64, n: usize) -> Option<()> {
-        let i = self.find(addr)?;
+        let i = self.find_live(addr)?;
         let a = &mut self.allocs[i];
         let at = (addr - a.base) as usize;
         a.bytes.get_mut(at..at + n)?.fill(Byte::Moved);
         Some(())
     }
 
+    /// Writes `bytes` at `addr`; `None` when they are not inside one live allocation.
     pub fn write(&mut self, addr: u64, bytes: &[Byte]) -> Option<()> {
-        let i = self.find(addr)?;
+        let i = self.find_live(addr)?;
         let a = &mut self.allocs[i];
         let at = (addr - a.base) as usize;
         a.bytes
@@ -166,5 +173,19 @@ mod tests {
         m.free(a);
         assert_eq!(m.live(|_| false), vec![(3, 0)]);
         assert!(m.live(|x| x == b).is_empty());
+    }
+
+    /// A freed allocation serves no access, an empty one included (#2530).
+    #[test]
+    fn a_freed_allocation_serves_no_empty_access() {
+        let mut m = Memory::new();
+        let a = m.alloc(8);
+        assert_eq!(m.read(a, 0), Some(Vec::new()));
+        assert_eq!(m.read(a + 8, 0), Some(Vec::new()));
+        m.free(a);
+        assert_eq!(m.read(a, 0), None);
+        assert_eq!(m.read(a + 8, 0), None);
+        assert_eq!(m.write(a, &[]), None);
+        assert_eq!(m.mark_moved(a, 0), None);
     }
 }
