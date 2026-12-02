@@ -2023,6 +2023,11 @@ impl<'g, 'm> FnC<'g, 'm> {
             self.emit(Op::CompileError(i));
             return;
         }
+        if let Some(v) = crate::site::value(&c.path, c.span) {
+            let src = self.konst(v);
+            self.emit(Op::Move { dst, src });
+            return;
+        }
         let typed = matches!(mode, Mode::Plain | Mode::Propagate(_) | Mode::Contract);
         let Some(site) = self.site(c, mode) else {
             return;

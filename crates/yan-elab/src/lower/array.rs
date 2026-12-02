@@ -83,8 +83,12 @@ impl Lower<'_, '_, '_> {
                         };
                         args.push(let_arg(self.atom(&e, Some(&Ty::Int))?.0));
                     }
-                    args.push(let_arg(int(x.span.line.into(), x.span)));
-                    args.push(let_arg(int(x.span.col.into(), x.span)));
+                    // The access's position is read from the span by each backend, never written
+                    // as a literal, so it stays out of the item hash (16.5, law 4).
+                    for f in ["std.array.site_line", "std.array.site_col"] {
+                        let at = Rhs::Call(call(f, vec![], vec![], x.span));
+                        args.push(let_arg(self.tmp(&Ty::Int, at, x.span)));
+                    }
                     Rhs::Propagate {
                         call: call("std.array.checked2", vec![], args, x.span),
                         via: None,

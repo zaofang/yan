@@ -934,4 +934,61 @@ mod tests {
         );
         assert_eq!(run(&launched), e285());
     }
+
+    /// The item hashes of a Yan program, by key.
+    fn hashes(src: &str) -> Vec<(String, String)> {
+        let (ast, d) = yan_yn::parse("t.yn", src);
+        assert!(d.is_empty(), "{d:?}");
+        let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+        assert!(d.is_empty(), "{d:?}");
+        let opts = Options {
+            yn: true,
+            ..Options::default()
+        };
+        let (y, _) = elaborate("t.yn", src, &h, opts).expect("supported");
+        let mut out: Vec<_> = yan_core::hash::hash_module(&y)
+            .into_iter()
+            .map(|h| (h.key, h.salted.to_string()))
+            .collect();
+        out.sort();
+        out
+    }
+
+    const PREV: &str = "@kernel(tile: 1, 3)\n@access(a: rows(0, halo: 1), out: rows(0))\n\
+        prev(at: TileOrigin, a: Array[2, 3, int]) -> Array[2, 3, int] =\n\
+        \x20 for j in range(0, 3)\n    out[at.i0, j] = a[at.i0 - 1, j]\n\n\
+        main() uses io, gpu =\n\
+        \x20 let r = gpu.launch(prev, [1 2 3; 4 5 6]) else e ->\n\
+        \x20   io.print(\"\\(e.line):\\(e.col)\")\n\
+        \x20   return\n\
+        \x20 io.print(\"\\(r[1, 0])\")\n";
+
+    /// A `KernelFault` names the access's line and column (R327), read from its span, so
+    /// moving the access changes the fault but not the item hashes (16.5, law 4; #2595).
+    #[test]
+    fn an_access_position_stays_out_of_the_item_hash() {
+        let moved = format!("-- a comment\n\n{PREV}");
+        assert_eq!(run(PREV), Ok("5:23\n".into()));
+        assert_eq!(run(&moved), Ok("7:23\n".into()));
+        assert_eq!(hashes(PREV), hashes(&moved));
+    }
+
+    /// Stage-0 constants fold in any item order, so reversing the items elaborates and keeps
+    /// every item hash (16.5, law 4; #2595).
+    #[test]
+    fn stage0_constants_fold_in_any_order() {
+        let tail = "@kernel(tile: h, w)\n@access(a: rows(0), out: rows(0))\n\
+            pick(at: TileOrigin, a: Array[2, 2, int]) -> Array[2, 2, int] =\n\
+            \x20 for j in range(0, w)\n    out[at.i0, j] = a[at.i0, last % w]\n\n\
+            main() uses io, gpu =\n\
+            \x20 let r = gpu.launch(pick, [1 2; 3 4]) else e ->\n    return\n\
+            \x20 io.print(\"\\(r[0, 0]) \\(r[1, 1])\")\n";
+        let written =
+            format!("let w: int = #(h * 2)\nlet h: int = 1\nlet last: int = #(w - h)\n\n{tail}");
+        let reversed =
+            format!("let last: int = #(w - h)\nlet h: int = 1\nlet w: int = #(h * 2)\n\n{tail}");
+        assert_eq!(run(&written), Ok("2 4\n".into()));
+        assert_eq!(run(&reversed), Ok("2 4\n".into()));
+        assert_eq!(hashes(&written), hashes(&reversed));
+    }
 }

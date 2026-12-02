@@ -62,6 +62,7 @@ mod replay;
 mod scope;
 mod simcheck;
 mod simfault;
+mod site;
 mod snap;
 pub use snap::Snap;
 #[cfg(test)]
