@@ -3247,3 +3247,13 @@ sections = "18.9"
 rows = "R1334"
 topic = "the agent view and `llms.txt`, built with the verdicts read, open with `# An ex line passed yan test unless marked fail, budget or unchecked.` when they show an `ex` line, and end each `ex` line that did not pass with `  # V` (RFC 0163 D5, #2370)"
 sections = "18.9"
+
+[[entry]]
+rows = "RXA"
+topic = "an `ex` line may end in `panics kind [\"text\"]` in Yan Agent and Yan: it passes when its expression panics with that kind and a message containing the text, and fails, naming the expected and the actual panic, when it returns or panics otherwise; `yan test` runs it in a fresh machine and reads the verdict from the panic record, never catching the panic; the kind and text are in the test hash, and the line counts as an `ex` for E601 and W813 (RFC 0128 D1, D3, #2197)"
+sections = "8.4, 13.1, 13.2, 15.2, 18.4"
+
+[[entry]]
+rows = "RXB"
+topic = "the panic kinds are one closed list in 8.3 (`overflow`, `div_zero`, `contract`, `exclusivity`, `bounds`, `shape`, `unreachable`, `assert`, `deadlock`, `diverged`, `value`, `conversion`, `alloc`, `crypto_rand`, `shutdown`, `supervisor`, `wire`), which 25.12 cites; the kind of an `ex ... panics` line outside it is E620 at the name (RFC 0128 D5, #2197)"
+sections = "8.3, 8.4, 25.8, 25.12"

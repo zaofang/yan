@@ -1,0 +1,6 @@
+spec = "8.4, 15.2"
+rows = ["RXA", "RXB"]
+note = "Yan spells `ex E panics kind` as Yan Agent does, and `yan test` runs a Yan module's `ex` lines: one passes when E panics with the kind (and a message containing the string), and one whose E returns fails"
+commands = [["test", "--no-cache"]]
+exit = 1
+milestone = "M1"

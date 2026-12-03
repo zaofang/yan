@@ -1,0 +1,4 @@
+FAIL m.at#ex1 (proposed) failed: expected panic(bounds), but `at([10, 20], 0)` did not panic | repro: yan test --only m.at#ex1
+FAIL m.at#ex2 (proposed) failed: expected panic(contract), got panic(bounds): index 9 is out of range for length 2 | repro: yan test --only m.at#ex2
+FAIL m.at#ex3 (proposed) failed: expected panic(bounds) with a message containing "length 3", got panic(bounds): index 9 is out of range for length 2 | repro: yan test --only m.at#ex3
+0 of 3 tests passed

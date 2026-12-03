@@ -198,6 +198,7 @@ E605 = { section = "8.7", status = "active", meaning = "lemma uses a capability 
 H701 = { section = "21.2", status = "active", meaning = "typed hole, with expected type" }
 E618 = { section = "8.4", status = "active", meaning = "cost bound refuted, with a witness input (R610)" }
 E619 = { section = "21.1", status = "active", meaning = "the arguments of an ex line break the function's pre (R621)" }
+E620 = { section = "8.4", status = "active", meaning = "the kind of an ex ... panics line is not a panic kind of 8.3 (RXB)" }
 E702 = { section = "21.2", status = "active", meaning = "hole in a release build" }
 E705 = { section = "9.2", status = "active", meaning = "par branch reads a binding another branch makes, or a place it writes" }
 E708 = { section = "9.1", status = "active", meaning = "par concurrent under a handler without concurrent forward progress" }

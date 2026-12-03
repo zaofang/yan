@@ -1,0 +1,10 @@
+-- spec: 8.3, 8.4, 15.2
+-- rows: RXA, RXB
+-- note: a panic kind outside the closed list of 8.3 is E620 at the kind name in Yan too; an `ex ... panics` line counts as an `ex` for W813, so the `pub` function has none
+-- expect: E620 at 8:26
+
+--- A hundred divided by x.
+pub hundredth(x: int) -> int uses none =
+  ex hundredth(0) panics divide_by_zero
+  ex hundredth(0) panics div_zero
+  100 // x

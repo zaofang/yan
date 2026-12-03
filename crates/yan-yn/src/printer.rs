@@ -398,7 +398,14 @@ impl Printer {
                     continue;
                 }
             };
-            self.line(&format!("{kw} {}", expr(&c.expr)));
+            let panics = match &c.panics {
+                Some(p) => match &p.message {
+                    Some(m) => format!(" panics {} {}", p.kind, quoted(m)),
+                    None => format!(" panics {}", p.kind),
+                },
+                None => String::new(),
+            };
+            self.line(&format!("{kw} {}{panics}", expr(&c.expr)));
         }
     }
 

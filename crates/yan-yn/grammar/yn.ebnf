@@ -19,9 +19,11 @@ sig       = NAME [tparams] "(" [params] ")" ("->" fntype
 body      = expr NEWLINE
           | NEWLINE INDENT {contract} stmt {stmt} DEDENT
           | NEWLINE INDENT {contract} arm {arm} DEDENT ;
-contract  = BOL ("pre" | "post" | "ex" | "decreases") expr NEWLINE
+contract  = BOL ("pre" | "post" | "decreases") expr NEWLINE
+          | BOL "ex" expr ["panics" panickind [STRING]] NEWLINE
           | BOL "cost" costbound {"," costbound} NEWLINE ;
 costbound = ("steps" | "alloc") "<=" expr ;
+panickind = NAME | "assert" | "unreachable" ;
 capitem   = NAME [":" TYPENAME] | TYPENAME | "none" ;
 tparams   = "[" tparam {"," tparam} "]" ;
 tparam    = TYPENAME [":" bound {"+" bound}] | NAME ":" type ;

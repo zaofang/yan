@@ -26,6 +26,7 @@ mod csvwire;
 mod decorators;
 mod derived;
 mod desugar;
+mod ex_panics;
 mod exports;
 mod ffi;
 mod genimpl;
@@ -2316,6 +2317,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
         }
         j::ItemKind::Func(f) if g.templates.contains_key(&f.name) => return Ok(None),
         j::ItemKind::Func(f) => {
+            ex_panics::check(cx, f);
             if it.vis.is_pub() && f.name != "main" {
                 let body = f.body.as_ref();
                 let documented = body
@@ -2362,7 +2364,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                 && let Some(b) = &f.body
             {
                 for c in &b.contracts {
-                    if let j::Contract::Ex { expr, with } = c
+                    if let j::Contract::Ex { expr, with, .. } = c
                         && with.is_empty()
                         && let Some(text) = source_text(cx.src, expr.span)
                     {

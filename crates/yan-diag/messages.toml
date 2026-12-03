@@ -768,6 +768,7 @@
 "E618.refuted" = "`cost {resource} <= {text}` is refuted: with {with} the body {what}"
 "E618.takes_steps" = "takes {over} steps"
 "E619" = "the arguments of `ex` line {line} break `pre` of `{func}`"
+"E620" = "`panics {kind}` names no panic kind; the kinds are `{kinds}` (8.3)"
 "E702" = "{msg} in a release build"
 "E705.bound_another_branch" = "`{n}` is bound in another branch of this `par`"
 "E705.written_one_branch" = "`{n}` is written in one branch of this `par` and accessed in another"

@@ -1086,6 +1086,7 @@ impl Lower<'_> {
                 ContractKind::Ex => h::Contract::Ex {
                     expr: e,
                     with: Vec::new(),
+                    panics: c.panics.clone(),
                 },
                 ContractKind::Decreases => h::Contract::Decreases(e),
                 ContractKind::Invariant => {

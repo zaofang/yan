@@ -1,0 +1,24 @@
+"""Examples that expect a panic."""
+
+def at(xs: list[int], i: int) -> int:
+    ex at([10, 20], 1) == 20
+    ex at([10, 20], 9) panics bounds "index 9"
+    return xs[i]
+
+def half(x: int) -> int:
+    pre x > 0
+    ex half(4) == 2
+    ex half(0) panics contract
+    return x // 2
+
+def check_one(x: int):
+    ex check_one(0) panics assert
+    assert x == 1
+
+def add(a: int, b: int) -> int:
+    ex add(9223372036854775807, 1) panics overflow
+    return a + b
+
+def pick(n: int) -> int uses rand:
+    ex pick(0) panics div_zero with rand = seeded(1)
+    return int(rand.next_u64() % 100) // n

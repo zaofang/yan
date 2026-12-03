@@ -44,6 +44,8 @@ pub struct Example {
     pub span: Span,
     /// The `ex` expression, printed; empty for a fence.
     pub text: String,
+    /// The panic an `ex ... panics` line expects (RFC 0128 D1).
+    pub panics: Option<Expect>,
     first: u32,
     last: u32,
     /// The written lines a fence's appended text was copied from.
@@ -57,6 +59,46 @@ pub struct Example {
 pub fn guide_key(stem: &str) -> String {
     format!("docs/{stem}.md")
 }
+
+/// What an `ex E panics kind "text"` line expects: a panic of `kind` whose message contains
+/// `message` (RFC 0128 D1).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Expect {
+    pub kind: String,
+    pub message: Option<String>,
+}
+
+impl Expect {
+    fn of(p: &yan_hir::ExPanics) -> Expect {
+        Expect {
+            kind: p.kind.clone(),
+            message: p.message.clone(),
+        }
+    }
+
+    /// Whether a panic of `kind` with `message` is the one expected.
+    pub fn met_by(&self, kind: &str, message: &str) -> bool {
+        kind == self.kind
+            && self
+                .message
+                .as_ref()
+                .is_none_or(|m| message.contains(m.as_str()))
+    }
+}
+
+impl std::fmt::Display for Expect {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "panic({})", self.kind)?;
+        match &self.message {
+            Some(m) => write!(f, " with a message containing {m:?}"),
+            None => Ok(()),
+        }
+    }
+}
+
+/// The name an `ex ... panics` function binds the example's value to, so a value of any type is
+/// evaluated and dropped (E312 refuses a discarded call result).
+const PANICS_VALUE: &str = "panics_value";
 
 impl Example {
     /// The test id `yan test` reports: `module.f#ex1`, `module.f#fence1` for a doc fence, or
@@ -108,6 +150,9 @@ impl Example {
 /// `src` with every `ex` line appended as a function, and the appended functions. `pre` adds
 /// the precondition checks. A module that does not parse comes back unchanged.
 pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
+    if file.ends_with(".yn") {
+        return augment_yn(file, src);
+    }
     let (Some(m), _) = yan_yag::parse(file, src, false) else {
         return (src.to_owned(), Vec::new());
     };
@@ -116,7 +161,13 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
     out.push('\n');
     let mut next = out.lines().count() as u32 + 1;
     let mut found = Vec::new();
-    let mut push = |out: &mut String, kind, f: &str, k, e: &yan_yag::ast::Expr, body: String| {
+    let mut push = |out: &mut String,
+                    kind,
+                    f: &str,
+                    k,
+                    e: &yan_yag::ast::Expr,
+                    body: String,
+                    panics: Option<Expect>| {
         let name = match kind {
             Kind::Holds => format!("ex_of_{f}_{k}"),
             Kind::Pre | Kind::Fence => format!("pre_of_{f}_{k}"),
@@ -132,6 +183,7 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
             name,
             span: e.span,
             text: yan_yag::print_expr(e, 0),
+            panics,
             first,
             last: next - 1,
             copied: Vec::new(),
@@ -152,10 +204,10 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
             })
             .collect();
         let exs = body.contracts.iter().filter_map(|c| match c {
-            Contract::Ex { expr, with } => Some((expr, with)),
+            Contract::Ex { expr, with, panics } => Some((expr, with, panics)),
             _ => None,
         });
-        for (k, (e, with)) in exs.enumerate() {
+        for (k, (e, with, panics)) in exs.enumerate() {
             let k = k + 1;
             let mut indent = "    ".to_owned();
             let mut held = String::new();
@@ -163,9 +215,21 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
                 held.push_str(&format!("{indent}with {n} = {}:\n", text(h)));
                 indent.push_str("    ");
             }
-            held.push_str(&format!("{indent}assert {}\n", text(e)));
-            push(&mut out, Kind::Holds, &f.name, k, e, held);
+            // An example that expects a panic evaluates its expression and drops the value; the
+            // verdict comes from how the run ended (RFC 0128 D1, D3).
+            if panics.is_some() {
+                // `_ = E` is E312 when `E` is a call (#2680), so the value is bound first.
+                held.push_str(&format!("{indent}{PANICS_VALUE} = {}\n", text(e)));
+                held.push_str(&format!("{indent}_ = {PANICS_VALUE}\n"));
+            } else {
+                held.push_str(&format!("{indent}assert {}\n", text(e)));
+            }
+            let expect = panics.as_ref().map(Expect::of);
+            push(&mut out, Kind::Holds, &f.name, k, e, held, expect);
+            // Its arguments break `pre` on purpose when it expects a `contract` panic, so E619
+            // does not check them.
             if pre
+                && panics.is_none()
                 && !pres.is_empty()
                 && let Some(binds) = bindings(f, e, &text)
             {
@@ -174,8 +238,58 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
                     .map(|(n, v)| format!("    {n} = {v}\n"))
                     .collect();
                 body.push_str(&format!("    assert {}\n", pres.join(" and ")));
-                push(&mut out, Kind::Pre, &f.name, k, e, body);
+                push(&mut out, Kind::Pre, &f.name, k, e, body, None);
             }
+        }
+    }
+    (out, found)
+}
+
+/// `augment` for a Yan module: each `ex E` of a function `f` becomes `ex_of_f_k() =` with
+/// `assert E`, or, for `ex E panics kind`, `let panics_value = E` (RFC 0128 D1). A module that
+/// does not parse comes back unchanged.
+fn augment_yn(file: &str, src: &str) -> (String, Vec<Example>) {
+    use yan_yn::ast::{Body, ContractKind, ItemKind as K};
+    let (m, d) = yan_yn::parse(file, src);
+    if d.iter().any(|d| d.severity == Severity::Error) {
+        return (src.to_owned(), Vec::new());
+    }
+    let mut out = src.trim_end().to_owned();
+    out.push('\n');
+    let mut next = out.lines().count() as u32 + 1;
+    let mut found = Vec::new();
+    for it in &m.items {
+        let K::Fn(f) = &it.kind else { continue };
+        let (Body::Block { contracts, .. } | Body::Clauses { contracts, .. }) = &f.body else {
+            continue;
+        };
+        let exs = contracts.iter().filter(|c| c.kind == ContractKind::Ex);
+        for (k, c) in exs.enumerate() {
+            let k = k + 1;
+            let name = format!("ex_of_{}_{k}", f.sig.name);
+            let e = yan_yn::print_expr(&c.expr);
+            let body = match &c.panics {
+                // `let _ = E` is E312 in Yan today (#2680), so the value stays bound.
+                Some(_) => format!("  let {PANICS_VALUE} = {e}\n"),
+                None => format!("  assert {e}\n"),
+            };
+            let item = format!("\n{name}() =\n{body}");
+            let first = next + 1;
+            next += item.lines().count() as u32;
+            out.push_str(&item);
+            found.push(Example {
+                kind: Kind::Holds,
+                func: f.sig.name.clone(),
+                k,
+                name,
+                span: c.expr.span,
+                text: e,
+                panics: c.panics.as_ref().map(Expect::of),
+                first,
+                last: next - 1,
+                copied: Vec::new(),
+                page: false,
+            });
         }
     }
     (out, found)
@@ -429,6 +543,7 @@ pub fn fences(
                 },
                 span: marker(at, tick),
                 text: String::new(),
+                panics: None,
                 first: next + 1,
                 last: 0,
                 copied: Vec::new(),
@@ -580,6 +695,7 @@ pub fn guide(
             name,
             span: marker(open, lines[open].find("```").unwrap_or(0)),
             text: String::new(),
+            panics: None,
             first,
             last: next - 1,
             copied: segs,

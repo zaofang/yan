@@ -112,7 +112,7 @@ impl Walk<'_> {
                         self.expr(e)?;
                     }
                 }
-                Contract::Ex { expr: e, with } => {
+                Contract::Ex { expr: e, with, .. } => {
                     self.expr(e)?;
                     with.iter_mut().try_for_each(|(_, e)| self.expr(e))?;
                 }

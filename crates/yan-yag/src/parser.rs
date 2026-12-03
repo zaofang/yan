@@ -1297,6 +1297,7 @@ impl Parser {
             "post" => Contract::Post(e),
             "decreases" => Contract::Decreases(e),
             _ => {
+                let panics = self.ex_panics()?;
                 let mut with = Vec::new();
                 if self.eat_kw("with") {
                     loop {
@@ -1316,11 +1317,47 @@ impl Parser {
                         &[],
                     ));
                 }
-                Contract::Ex { expr: e, with }
+                Contract::Ex {
+                    expr: e,
+                    with,
+                    panics,
+                }
             }
         };
         self.expect_newline()?;
         Ok(c)
+    }
+
+    /// `panics kind ["text"]` after the expression of an `ex` line (RFC 0128 D1); `panics` is a
+    /// soft keyword there, since no expression continues with a bare name.
+    fn ex_panics(&mut self) -> P<Option<ExPanics>> {
+        if !matches!(self.tok(), Tok::Name(n) if n == "panics") {
+            return Ok(None);
+        }
+        self.bump();
+        let span = self.span();
+        // `assert` and `unreachable` are reserved words and also panic kinds.
+        let kind = match self.tok() {
+            Tok::Name(n) if n == "assert" || n == "unreachable" => {
+                let n = n.clone();
+                self.bump();
+                n
+            }
+            _ => self.name()?,
+        };
+        let message = match self.tok() {
+            Tok::Str { prefix, value, .. } if prefix.is_empty() => {
+                let v = value.clone();
+                self.bump();
+                Some(v)
+            }
+            _ => None,
+        };
+        Ok(Some(ExPanics {
+            kind,
+            span,
+            message,
+        }))
     }
 
     fn cost_bound_at(&self, n: usize) -> bool {

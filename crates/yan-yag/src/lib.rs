@@ -11,7 +11,9 @@ pub mod profile;
 mod resugar;
 
 pub use grammar::grammar as agent_grammar;
-pub use printer::{expr as print_expr, print, str_lit, ty as print_type};
+pub use printer::{
+    ex_panics as print_ex_panics, expr as print_expr, print, str_lit, ty as print_type,
+};
 
 /// `print` with the comments and blank lines of `src`, the text `m` was read from (R376), taken
 /// from its syntax tree (R995). The file's leading comment lines are the header, which the

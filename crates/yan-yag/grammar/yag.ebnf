@@ -22,8 +22,9 @@ param     = ["var" | "take" | "ghost"] (NAME | "_") ":" type ["=" expr] | "/" | 
 fbody     = NEWLINE INDENT [docstring] {contract} {stmt} DEDENT ;
 contract  = BOL ("pre" | "post" | "decreases") expr NEWLINE
           | BOL "cost" costbound {"," costbound} NEWLINE
-          | BOL "ex" expr ["with" NAME "=" expr {"," NAME "=" expr}] NEWLINE ;
+          | BOL "ex" expr ["panics" panickind [STRING]] ["with" NAME "=" expr {"," NAME "=" expr}] NEWLINE ;
 costbound = ("steps" | "alloc") "<=" expr ;
+panickind = NAME | "assert" | "unreachable" ;
 lemmadef  = "lemma" NAME [tparams] "(" [params] ")" ":" fbody ;
 
 classdef  = "class" TYPENAME [tparams] ":" NEWLINE INDENT [docstring]

@@ -372,6 +372,22 @@ fn test_hash(m: &y::Module, it: &y::Item) -> String {
     )
 }
 
+/// The hash of an `ex` line's test: `test_hash`, with the panic it expects when it expects one,
+/// since the appended function does not spell the kind or the text (RFC 0128 D1).
+fn ex_test_hash(m: &y::Module, it: &y::Item, ex: Option<&examples::Example>) -> String {
+    let Some(want) = ex.and_then(|x| x.panics.as_ref()) else {
+        return test_hash(m, it);
+    };
+    let text = yan_text(m, it);
+    let message = want.message.as_deref().unwrap_or("");
+    let key = format!(
+        "yan test hash 1\0{text}\0panics\0{}\0{}\0{message}",
+        want.kind,
+        u8::from(want.message.is_some())
+    );
+    format!("blake3:{}", blake3::hash(key.as_bytes()).to_hex())
+}
+
 /// `assert failed at f.yag:7: \`x == 1\`; left is 0, right is 1`, from the panic's
 /// `line N[: values]` message.
 fn assert_failed(file: &str, src: &str, msg: &str, at: impl Fn(usize) -> usize) -> String {
@@ -1124,7 +1140,10 @@ fn run_all(
                 }
                 None => continue,
             };
-            found.insert(id.clone(), (test_hash(&m, it), shown.clone(), it.span));
+            found.insert(
+                id.clone(),
+                (ex_test_hash(&m, it, ex), shown.clone(), it.span),
+            );
             if !selected(&id, filter) {
                 continue;
             }
@@ -1542,6 +1561,19 @@ pub(crate) fn verdict_of(
     text: &str,
     id: &str,
 ) -> Result<Verdict, String> {
+    // An `ex ... panics` line passes when its run ended in the panic it names (RFC 0128 D1).
+    if let Some((x, want)) = ex.and_then(|x| Some((x, x.panics.as_ref()?))) {
+        return Ok(match r {
+            Err(Stop::Panic(p)) if want.met_by(&p.kind, &p.message) => Verdict::Pass,
+            Err(Stop::Panic(p)) => Verdict::Fail(format!(
+                "expected {want}, got panic({}): {}",
+                p.kind, p.message
+            )),
+            Ok(_) => Verdict::Fail(format!("expected {want}, but `{}` did not panic", x.text)),
+            Err(Stop::Limit(_)) => Verdict::Budget,
+            Err(Stop::Unsupported(what)) => return Err(format!("{id}: not supported yet: {what}")),
+        });
+    }
     Ok(match r {
         Ok(true) => Verdict::Pass,
         Ok(false) => match gave_up {
