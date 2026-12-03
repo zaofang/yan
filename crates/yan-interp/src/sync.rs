@@ -12,7 +12,7 @@ use super::bind::{Bind, bad_args};
 use super::supervise::{self, Child, Restart};
 use super::time::{advance_to, mono_now, wait_out, wait_until};
 use super::vm::{Clo, Vm};
-use super::{ArenaSlots, ArenaToken, Interp, R, Value, data, panic, panic_with, unsupported};
+use super::{ArenaSlots, ArenaToken, Interp, R, Value, data, panic, unsupported};
 
 /// A channel: its capacity, queued values and live `Sender`s. With none left and the queue
 /// empty it is closed (9.5); a channel nothing ever closes counts `usize::MAX`.
@@ -62,7 +62,7 @@ pub(crate) fn drop_guard(it: &mut Interp, v: &Value) {
 fn open_sender(v: &Value) -> R<usize> {
     match v {
         Value::Data { fields, .. } if matches!(fields[0].1, Value::Int(CLOSED_SENDER)) => {
-            panic_with("contract", "a `Sender` was used after `close`")
+            panic("contract.sender_closed")
         }
         _ => Ok(chan(v)),
     }
@@ -78,10 +78,7 @@ pub(crate) fn end(name: &str, chan: usize) -> Value {
 /// The dynamic net behind E414: a `Ref` used after its arena's value was dropped.
 fn live(it: &Interp, arena: usize) -> R<()> {
     if it.arenas[arena].dead.get() {
-        return panic_with(
-            "unreachable",
-            "a `Ref` was used after its arena was dropped",
-        );
+        return panic("unreachable.ref_dropped");
     }
     Ok(())
 }
@@ -378,7 +375,7 @@ pub(crate) fn spawn(
     policy: i128,
 ) -> R<Value> {
     if cap < 1 {
-        return panic("precondition `capacity >= 1` of `spawn` failed");
+        return panic("contract.spawn_capacity");
     }
     let id = it.actors.len();
     let child = supervise::adopt(it, id, restart, start);
@@ -956,7 +953,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             }
             let m = &mut it.mutexes[i];
             if m.1 {
-                return panic_with("deadlock", "a task locked a `Mutex` it already holds");
+                return panic("deadlock.mutex_relock");
             }
             m.1 = true;
             Ok(a[0].clone())

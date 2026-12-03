@@ -56,7 +56,10 @@ fn an_index_in_range_takes_its_target_and_one_out_of_range_the_otherwise_block()
     assert!(run(&program(1), false).is_ok());
     for i in [2, -1, 1 << 40] {
         assert!(
-            matches!(run(&program(i), false), Err(Stop::Panic("bounds"))),
+            matches!(
+                run(&program(i), false),
+                Err(Stop::Panic { kind: "bounds", .. })
+            ),
             "{i}"
         );
     }

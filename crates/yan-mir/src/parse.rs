@@ -13,8 +13,8 @@ use crate::{
     ScalarOp, Term, Ty, text::VERSION,
 };
 
-/// A panic kind as `&'static str`, which is what `Term::Panic` holds. Kinds are an open set
-/// (some are sentences), so each distinct one is leaked once and reused.
+/// A panic kind or site key as `&'static str`, which is what `Term::Panic` holds; each distinct
+/// one read is leaked once and reused.
 fn intern(kind: &str) -> &'static str {
     static KINDS: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
     let mut kinds = KINDS

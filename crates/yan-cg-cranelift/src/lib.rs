@@ -4,6 +4,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use yan_rt::panic_text::Arith;
 
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::{
@@ -251,7 +252,28 @@ pub fn compile(p: &Program) -> R<Compiled> {
 }
 
 /// Panics that the code generator raises itself.
-const PANIC_KINDS: [&str; 4] = ["div_zero", "exclusivity", "overflow", "unreachable"];
+/// The panic sites native code raises from its own checks, besides those MIR names.
+const PANIC_KINDS: [&str; 10] = [
+    "div_zero",
+    "div_zero.floordiv",
+    "div_zero.mod",
+    "exclusivity",
+    "overflow",
+    "overflow.add",
+    "overflow.sub",
+    "overflow.mul",
+    "overflow.floordiv",
+    "unreachable",
+];
+
+/// The `overflow` site of a checked `+`, `-` or `*`.
+fn checked_key(op: ScalarOp) -> &'static str {
+    match op {
+        ScalarOp::AddChecked => Arith::Add.key(false),
+        ScalarOp::SubChecked => Arith::Sub.key(false),
+        _ => Arith::Mul.key(false),
+    }
+}
 
 /// The source line of a machine-code region (0: none).
 fn line_of(loc: cranelift_codegen::ir::MaybeRelSourceLoc, base: SourceLoc) -> u32 {
@@ -3731,15 +3753,15 @@ impl Gen<'_, '_> {
                 _ => self.b.ins().umul_overflow(x, y),
             };
             let ok = self.b.ins().icmp_imm_s(IntCC::Equal, of, 0);
-            self.guard_ops(ok, "overflow", t, x, y);
+            self.guard_ops(ok, checked_key(op), t, x, y);
             return r;
         }
         // Narrower operands are exact in i64, or wrap to a negative value that is out of range.
         if op == MulChecked && t.bits > 32 {
             let (r, of) = self.b.ins().smul_overflow(x, y);
             let ok = self.b.ins().icmp_imm_s(IntCC::Equal, of, 0);
-            self.guard_ops(ok, "overflow", t, x, y);
-            self.in_range(r, t, x, y);
+            self.guard_ops(ok, checked_key(op), t, x, y);
+            self.in_range(r, checked_key(op), t, x, y);
             return r;
         }
         let r = match op {
@@ -3747,11 +3769,12 @@ impl Gen<'_, '_> {
             SubChecked => self.b.ins().isub(x, y),
             _ => self.b.ins().imul(x, y),
         };
-        self.in_range(r, t, x, y);
+        self.in_range(r, checked_key(op), t, x, y);
         r
     }
 
-    fn in_range(&mut self, r: Value, t: IntTy, x: Value, y: Value) {
+    /// Continue only when `r` is in the range of `t`, else panic at `key` with operands `x`, `y`.
+    fn in_range(&mut self, r: Value, key: &'static str, t: IntTy, x: Value, y: Value) {
         let (lo, hi) = t.range();
         let ge = self
             .b
@@ -3762,13 +3785,18 @@ impl Gen<'_, '_> {
             .ins()
             .icmp_imm_s(IntCC::SignedLessThanOrEqual, r, hi as i64);
         let ok = self.b.ins().band(ge, le);
-        self.guard_ops(ok, "overflow", t, x, y);
+        self.guard_ops(ok, key, t, x, y);
     }
 
     /// Division and remainder rounding toward negative infinity.
     fn floor(&mut self, op: ScalarOp, t: IntTy, x: Value, y: Value) -> Value {
         let nonzero = self.b.ins().icmp_imm_s(IntCC::NotEqual, y, 0);
-        self.guard_ops(nonzero, "div_zero", t, x, y);
+        let div_zero = if op == ScalarOp::Mod {
+            Arith::Mod.key(true)
+        } else {
+            Arith::FloorDiv.key(true)
+        };
+        self.guard_ops(nonzero, div_zero, t, x, y);
         if !t.signed {
             return if op == ScalarOp::FloorDiv {
                 self.b.ins().udiv(x, y)
@@ -3796,10 +3824,11 @@ impl Gen<'_, '_> {
         let (negx, of) = self.b.ins().ssub_overflow(zero, x);
         let bad = self.b.ins().band(minus_one, of);
         let ok = self.b.ins().icmp_imm_s(IntCC::Equal, bad, 0);
-        self.guard_ops(ok, "overflow", t, x, y);
+        let overflow = Arith::FloorDiv.key(false);
+        self.guard_ops(ok, overflow, t, x, y);
         let q = self.b.ins().select(minus_one, negx, q);
         if t.bits < 64 {
-            self.in_range(q, t, x, y);
+            self.in_range(q, overflow, t, x, y);
         }
         q
     }

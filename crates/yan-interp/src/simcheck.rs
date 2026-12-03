@@ -90,9 +90,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         STD_SIM_PCT,
         Bind::Cap(|it, a| match a {
             [Value::Int(d), Value::Int(_), Value::Int(k)] if *d >= 1 && *k >= 1 => Ok(pct(it, a)),
-            [Value::Int(_), Value::Int(_), Value::Int(_)] => {
-                panic("precondition `depth >= 1 and steps >= 1` of `pct` failed")
-            }
+            [Value::Int(_), Value::Int(_), Value::Int(_)] => panic("contract.pct_args"),
             _ => bad_args(STD_SIM_PCT),
         }),
     ),

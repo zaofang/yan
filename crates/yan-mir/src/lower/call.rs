@@ -1049,7 +1049,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let empty = self.scalar_op(ScalarOp::Le, I64, vec![r.clone(), Operand::Int(-1)]);
                 let (bad, good) = self.branch(empty);
                 self.cur = bad;
-                self.finish(Term::Panic("bounds"));
+                self.finish(Term::Panic("bounds.pop_bytearray"));
                 self.cur = good;
                 set(self, r);
             }
@@ -1139,7 +1139,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let empty = self.scalar_op(ScalarOp::Eq, I64, vec![n.clone(), Operand::Int(0)]);
                 let (bad, good) = self.branch(empty);
                 self.cur = bad;
-                self.finish(Term::Panic("bounds"));
+                self.finish(Term::Panic("bounds.pop_list"));
                 self.cur = good;
                 let last = self.scalar_op(ScalarOp::SubChecked, I64, vec![n, Operand::Int(1)]);
                 let v = self.take_at(&lp, &last, e);

@@ -1,2 +1,63 @@
 # Known backend divergences from the interpreter (DL5). Each entry needs an issue; an entry that
 # no longer mismatches fails tools/difftest.py as stale.
+
+# Panic messages native code does not yet print as the interpreter does (#2681 item 4 rest).
+[[allow]]
+program = "conformance/yag/run/contracts/assert_panics.yag"
+backend = "cranelift"
+issue = "#2721"
+
+[[allow]]
+program = "conformance/yag/run/contracts/assert_panics.yag"
+backend = "machine"
+issue = "#2721"
+
+[[allow]]
+program = "conformance/yag/run/contracts/pre_violation_panics.yag"
+backend = "cranelift"
+issue = "#2721"
+
+[[allow]]
+program = "conformance/yag/run/contracts/pre_violation_panics.yag"
+backend = "machine"
+issue = "#2721"
+
+[[allow]]
+program = "conformance/yag/run/lenient/n50_n51_slice_and_int.yag"
+backend = "cranelift"
+issue = "#2721"
+
+[[allow]]
+program = "conformance/yag/run/lenient/n50_n51_slice_and_int.yag"
+backend = "machine"
+issue = "#2721"
+
+[[allow]]
+program = "conformance/yag/run/std/regex_named_missing.yag"
+backend = "cranelift"
+issue = "#2721"
+
+[[allow]]
+program = "conformance/yag/run/std/regex_named_missing.yag"
+backend = "machine"
+issue = "#2721"
+
+[[allow]]
+program = "conformance/yir/run/assert_fails.yir"
+backend = "cranelift"
+issue = "#2721"
+
+[[allow]]
+program = "conformance/yir/run/assert_fails.yir"
+backend = "machine"
+issue = "#2721"
+
+[[allow]]
+program = "conformance/yn/run/replay_diverged_helper.yn"
+backend = "cranelift"
+issue = "#2721"
+
+[[allow]]
+program = "conformance/yn/run/replay_diverged_undeclared.yn"
+backend = "cranelift"
+issue = "#2721"

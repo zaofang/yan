@@ -127,12 +127,24 @@ pub enum Contract {
     Requires(Expr),
     Ensures(Expr),
     Decreases(Vec<Expr>),
-    Example(Expr),
+    /// `example E [panics kind ["text"]]`: with `panics`, `E` must panic with that kind and a
+    /// message containing the text (RFC 0128 D1).
+    Example(Expr, Option<ExamplePanics>),
     /// `cost steps <= a, alloc <= b` (R610); either bound may be left out.
     Cost {
         steps: Option<Expr>,
         alloc: Option<Expr>,
     },
+}
+
+/// The `panics kind ["text"]` end of an `example` (RFC 0128 D1): a kind of 8.3 and a text the
+/// panic message must contain.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExamplePanics {
+    pub kind: Name,
+    /// The kind name as written.
+    pub span: Span,
+    pub message: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

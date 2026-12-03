@@ -88,9 +88,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                 it.seq.clear();
                 Ok(sim)
             }
-            [Value::Int(_), Value::Int(_), _] => {
-                crate::panic("precondition `nodes >= 1` of `sim` failed")
-            }
+            [Value::Int(_), Value::Int(_), _] => crate::panic("contract.sim_nodes"),
             _ => bad_args(STD_SIM_SIM),
         }),
     ),
@@ -184,7 +182,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         STD_CLUSTER_WIRE_START,
         Bind::Vm(|_, _, a| match roundtrip(a, STD_CLUSTER_WIRE_START)? {
             Ok(v) => Ok(v),
-            Err(why) => crate::panic_with("wire", format!("a start argument: {why}")),
+            Err(why) => crate::panic_with("wire", yan_rt::panic_text::wire_start(why)),
         }),
     ),
     // An argument of a send through `Remote` that cannot be encoded fails the send (R408).
@@ -246,7 +244,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                 enter(&mut vm.it, me, k);
                 Ok(Value::Unit)
             }
-            None => crate::panic("`On(node)` names a node outside this cluster"),
+            None => crate::panic("contract.cluster_node"),
         }),
     ),
     (

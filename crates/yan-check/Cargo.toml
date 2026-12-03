@@ -12,6 +12,7 @@ yan-callgraph.workspace = true
 yan-core.workspace = true
 yan-diag.workspace = true
 yan-flow.workspace = true
+yan-rt.workspace = true
 
 [lints]
 workspace = true

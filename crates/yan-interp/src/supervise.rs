@@ -187,10 +187,7 @@ pub(crate) fn crash(vm: &mut Vm, id: usize, reason: Value) -> R<()> {
         for c in sup.children.clone().into_iter().rev() {
             super::cluster::stop(&mut vm.it, c, super::sync::failure("Shutdown"));
         }
-        return panic_with(
-            "supervisor",
-            format!("a supervisor exceeded its restart intensity of {n} per {p} ns"),
-        );
+        return panic_with("supervisor", yan_rt::panic_text::supervisor_intensity(n, p));
     }
     sup.restarts.push_back(now);
     let at = sup.children.iter().position(|c| *c == id).expect("a child");

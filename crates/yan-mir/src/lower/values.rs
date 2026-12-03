@@ -375,7 +375,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         let closed = self.scalar_op(ScalarOp::Eq, I64, vec![ch.clone(), Operand::Int(0)]);
         let (bad, good) = self.branch(closed);
         self.cur = bad;
-        self.finish(Term::Panic("contract"));
+        self.finish(Term::Panic("contract.sender_closed"));
         self.cur = good;
         Ok(ch)
     }
@@ -861,7 +861,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let is = self.scalar_op(ScalarOp::Eq, I64, vec![ev[0].clone(), Operand::Int(t)]);
                 let (this, next) = self.branch(is);
                 self.cur = this;
-                self.finish(Term::Panic("a failure outside the declared fail type"));
+                self.finish(Term::Panic("contract.undeclared_failure"));
                 self.cur = next;
                 continue;
             }
@@ -914,7 +914,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         );
         let (this, other) = self.branch(is);
         self.cur = other;
-        self.finish(Term::Panic("a failure outside the declared fail type"));
+        self.finish(Term::Panic("contract.undeclared_failure"));
         self.cur = this;
         Ok(ev[at..at + w].to_vec())
     }

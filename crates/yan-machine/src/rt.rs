@@ -374,7 +374,8 @@ impl Machine<'_> {
     fn element(&mut self, l: Val, i: i128) -> Result<Val, Stop> {
         let list = self.list(l)?;
         if !(0..list.len as i128).contains(&i) {
-            return Err(Stop::Panic("bounds"));
+            let n = list.len as i128;
+            return Err(Stop::panic_with("bounds", yan_rt::panic_text::index(i, n)));
         }
         Ok(Val::I(i128::from(list.data) + i * 8 * list.words as i128))
     }
@@ -572,8 +573,9 @@ impl Machine<'_> {
             }
             RtFn::BytesSet => {
                 let b = self.bytes_mut(a[0])?;
-                let at = yan_rt::bytes::index_of(a[1].int() as i64, b.len())
-                    .ok_or(Stop::Panic("bounds"))?;
+                let (i, n) = (a[1].int(), b.len() as i128);
+                let at = yan_rt::bytes::index_of(i as i64, b.len())
+                    .ok_or_else(|| Stop::panic_with("bounds", yan_rt::panic_text::index(i, n)))?;
                 b[at] = a[2].int() as u8;
                 Val::U
             }
@@ -616,8 +618,9 @@ impl Machine<'_> {
             }
             RtFn::BytesIndex => {
                 let b = self.bytes_ref(a[0])?;
-                let at = yan_rt::bytes::index_of(a[1].int() as i64, b.len())
-                    .ok_or(Stop::Panic("bounds"))?;
+                let (i, n) = (a[1].int(), b.len() as i128);
+                let at = yan_rt::bytes::index_of(i as i64, b.len())
+                    .ok_or_else(|| Stop::panic_with("bounds", yan_rt::panic_text::index(i, n)))?;
                 let c = i64::from(b[at]);
                 self.scratch_words(&[c])
             }
@@ -632,7 +635,7 @@ impl Machine<'_> {
             RtFn::BytesSlice => {
                 let b = self.bytes_ref(a[0])?;
                 let s = yan_rt::bytes::slice(b, a[1].int() as i64, a[2].int() as i64)
-                    .ok_or(Stop::Panic("bounds"))?
+                    .ok_or(Stop::panic("bounds"))?
                     .to_vec();
                 self.new_bytes(s)
             }
@@ -706,7 +709,7 @@ impl Machine<'_> {
                 let (p, n) = (self.str_of(a[2].addr())?, self.str_of(a[3].addr())?);
                 match yan_rt::path::with(a[0].int() != 0, a[1].int() != 0, &p, &n) {
                     Some(s) => Val::I(i128::from(self.new_str(&s))),
-                    None => return Err(Stop::Panic("value")),
+                    None => return Err(Stop::panic("value")),
                 }
             }
             RtFn::PathJoin => {
@@ -777,27 +780,27 @@ impl Machine<'_> {
             ))),
             RtFn::RandSeededAt => Val::I(i128::from(
                 yan_rt::rand::seeded_at(a[0].int() as u64, a[1].int() == 1, a[2].int() as i64)
-                    .ok_or(Stop::Panic("value"))?,
+                    .ok_or(Stop::panic("value"))?,
             )),
             RtFn::RandState => match yan_rt::rand::state_of(a[0].int() as i64) {
                 Some(b) => self.new_bytes(b),
                 None => Val::I(0),
             },
             RtFn::RandRestore => Val::I(i128::from(
-                yan_rt::rand::restored(self.bytes_ref(a[0])?).ok_or(Stop::Panic("value"))?,
+                yan_rt::rand::restored(self.bytes_ref(a[0])?).ok_or(Stop::panic("value"))?,
             )),
             RtFn::RandNext => Val::I(i128::from(yan_rt::rand::next(a[0].int() as i64) as i64)),
             RtFn::CryptoFill => {
                 if !yan_rt::crypto_rand::fill_bytes(self.bytes_mut(a[0])?) {
-                    return Err(Stop::Panic("crypto_rand"));
+                    return Err(Stop::panic("crypto_rand"));
                 }
                 Val::U
             }
             RtFn::CryptoBytes => {
-                let n = usize::try_from(a[0].int() as i64).map_err(|_| Stop::Panic("value"))?;
+                let n = usize::try_from(a[0].int() as i64).map_err(|_| Stop::panic("value"))?;
                 let mut buf = vec![0u8; n];
                 if !yan_rt::crypto_rand::fill_bytes(&mut buf) {
-                    return Err(Stop::Panic("crypto_rand"));
+                    return Err(Stop::panic("crypto_rand"));
                 }
                 self.new_bytes(buf)
             }
@@ -827,7 +830,7 @@ impl Machine<'_> {
                 let b = |k: usize| (a[k].int() as i64, a[k + 1].int() as i64);
                 let s = self.str_of(a[0].addr())?;
                 let out =
-                    yan_rt::slice::str_slice(&s, b(1), b(3), b(5)).ok_or(Stop::Panic("value"))?;
+                    yan_rt::slice::str_slice(&s, b(1), b(3), b(5)).ok_or(Stop::panic("value"))?;
                 Val::I(i128::from(self.new_str(&out)))
             }
             RtFn::ReadLine => match yan_rt::abi::read_line() {
@@ -848,12 +851,12 @@ impl Machine<'_> {
             },
             RtFn::IntOf => {
                 let s = self.str_of(a[0].addr())?;
-                let i = yan_rt::text::parse_int(s.trim()).ok_or(Stop::Panic("conversion"))?;
+                let i = yan_rt::text::parse_int(s.trim()).ok_or(Stop::panic("conversion"))?;
                 Val::I(i128::from(i as i64))
             }
             RtFn::FloatOf => {
                 let s = self.str_of(a[0].addr())?;
-                let f = yan_rt::text::parse_float(s.trim()).ok_or(Stop::Panic("conversion"))?;
+                let f = yan_rt::text::parse_float(s.trim()).ok_or(Stop::panic("conversion"))?;
                 Val::F(f)
             }
             RtFn::Pow => Val::F(yan_rt::math::pow(a[0].float(), a[1].float())),
@@ -888,7 +891,7 @@ impl Machine<'_> {
                     Some(floats(self, a[1])?)
                 };
                 let r = yan_rt::math::dot_exact(&xs, ys.as_deref(), a[2].int() as i64)
-                    .ok_or(Stop::Panic("value"))?;
+                    .ok_or(Stop::panic("value"))?;
                 Val::F(r)
             }
             RtFn::StrSplitLines => {
@@ -913,10 +916,10 @@ impl Machine<'_> {
             RtFn::Pown => Val::F(yan_rt::math::pown(a[0].float(), a[1].int())),
             RtFn::AbsF64 => Val::F(a[0].float().abs()),
             RtFn::TruncF64 => Val::I(i128::from(
-                yan_rt::num::trunc_i64(a[0].float()).ok_or(Stop::Panic("conversion"))?,
+                yan_rt::num::trunc_i64(a[0].float()).ok_or(Stop::panic("conversion"))?,
             )),
             RtFn::RoundF64 => Val::I(i128::from(
-                yan_rt::num::round_i64(a[0].float()).ok_or(Stop::Panic("conversion"))?,
+                yan_rt::num::round_i64(a[0].float()).ok_or(Stop::panic("conversion"))?,
             )),
             RtFn::Base64 => {
                 let s =
@@ -930,7 +933,7 @@ impl Machine<'_> {
                     self.bytes_ref(a[1])?,
                     self.bytes_ref(a[2])?,
                 )
-                .map_err(Stop::Panic)?;
+                .map_err(Stop::panic)?;
                 self.new_bytes(r)
             }
             RtFn::BigCmp => Val::B(yan_rt::bigint::cmp(
@@ -944,12 +947,12 @@ impl Machine<'_> {
                     self.bytes_ref(a[1])?,
                     a[2].int() as i64,
                 )
-                .map_err(Stop::Panic)?;
+                .map_err(Stop::panic)?;
                 self.new_bytes(r)
             }
             RtFn::BigPow => {
                 let r = yan_rt::bigint::pow(self.bytes_ref(a[0])?, a[1].int() as i64)
-                    .map_err(Stop::Panic)?;
+                    .map_err(Stop::panic)?;
                 self.new_bytes(r)
             }
             RtFn::BigNot => {
@@ -1031,7 +1034,7 @@ impl Machine<'_> {
                 let n = self.list(a[0])?.len;
                 let b = |k: usize| (a[k].int() as i64, a[k + 1].int() as i64);
                 let picks =
-                    yan_rt::slice::slice_picks(n, b(1), b(3), b(5)).ok_or(Stop::Panic("value"))?;
+                    yan_rt::slice::slice_picks(n, b(1), b(3), b(5)).ok_or(Stop::panic("value"))?;
                 let lo = picks.iter().copied().min().unwrap_or(0);
                 let hi = picks.iter().copied().max().map_or(0, |k| k + 1);
                 let (words, slots) = self.slot_range(a[0], lo, hi)?;
@@ -1053,7 +1056,7 @@ impl Machine<'_> {
             RtFn::AbsI64 => Val::I(i128::from(
                 (a[0].int() as i64)
                     .checked_abs()
-                    .ok_or(Stop::Panic("overflow"))?,
+                    .ok_or(Stop::panic("overflow"))?,
             )),
             RtFn::CsvDump => {
                 let (words, len, data) = {
@@ -1073,7 +1076,7 @@ impl Machine<'_> {
                 if let Some(e) = fault.into_inner() {
                     return Err(e);
                 }
-                let out = out.ok_or(Stop::Panic("value"))?;
+                let out = out.ok_or(Stop::panic("value"))?;
                 Val::I(i128::from(self.new_str(&out)))
             }
             RtFn::IsNan => Val::B(a[0].float().is_nan()),
@@ -1101,7 +1104,7 @@ impl Machine<'_> {
                 let c = usize::try_from(a[1].int())
                     .ok()
                     .and_then(|i| s.chars().nth(i));
-                Val::I(i128::from(u32::from(c.ok_or(Stop::Panic("bounds"))?)))
+                Val::I(i128::from(u32::from(c.ok_or(Stop::panic("bounds"))?)))
             }
             RtFn::StrCount => Val::I(
                 self.str_of(a[0].addr())?
@@ -1323,7 +1326,8 @@ impl Machine<'_> {
                 let n = self.list(a[0])?.len as i128;
                 let (i, j) = (a[1].int(), a[2].int());
                 if i < 0 || i > j || j > n {
-                    return Err(Stop::Panic("bounds"));
+                    let m = yan_rt::panic_text::slice(i, j, n);
+                    return Err(Stop::panic_with("bounds", m));
                 }
                 let (words, slots) = self.slot_range(a[0], i as usize, j as usize)?;
                 self.new_list(words, slots)
@@ -1427,7 +1431,7 @@ impl Machine<'_> {
                     Some(i) => {
                         Val::I(i128::from(m.data) + (8 * (m.kw + m.vw) * i + 8 * m.kw) as i128)
                     }
-                    None if f == RtFn::MapIndex => return Err(Stop::Panic("bounds")),
+                    None if f == RtFn::MapIndex => return Err(Stop::panic("bounds")),
                     None => Val::I(0),
                 }
             }
@@ -1498,12 +1502,12 @@ impl Machine<'_> {
             RtFn::TimeOp => {
                 let r =
                     yan_rt::timeabi::time_op(a[0].int() as i64, time(a[1], a[2]), time(a[3], a[4]))
-                        .map_err(Stop::Panic)?;
+                        .map_err(Stop::panic)?;
                 self.scratch_words(&yan_rt::timeabi::time_words(r))
             }
             RtFn::TimeF64 => Val::F(
                 yan_rt::timeabi::time_f64(a[0].int() as i64, time(a[1], a[2]), time(a[3], a[4]))
-                    .map_err(Stop::Panic)?,
+                    .map_err(Stop::panic)?,
             ),
             RtFn::TimeShow => Val::I(i128::from(self.new_str(&yan_rt::timeabi::time_show(
                 a[0].int() as i64,
@@ -1555,7 +1559,7 @@ impl Machine<'_> {
                     &cuts,
                     yan_rt::civil::mono_now(),
                 )
-                .ok_or(Stop::Panic("contract"))?;
+                .ok_or(Stop::panic("contract"))?;
                 Val::I(i128::from(yan_rt::cluster::register(sim)))
             }
             RtFn::SimBegin => Val::I(i128::from(yan_rt::cluster::yan_rt_sim_begin(
@@ -1578,7 +1582,7 @@ impl Machine<'_> {
             RtFn::ClusterPlace => {
                 let node = self.str_of(a[0].addr())?;
                 if !yan_rt::cluster::place(&node) {
-                    return Err(Stop::Panic("`On(node)` names a node outside this cluster"));
+                    return Err(Stop::panic("contract.cluster_node"));
                 }
                 Val::U
             }
@@ -1673,8 +1677,9 @@ impl Machine<'_> {
                 let sc = yan_rt::wireslots::schemas(&self.str_of(a[2].addr())?);
                 let w = self.words(a[1].addr(), yan_rt::wireslots::root_width(&sc))?;
                 let (slots, why) = yan_rt::wireslots::roundtrip_in(&MemBlocks(self), &sc, &w)?;
-                if why.is_some() && a[3].int() != 0 {
-                    return Err(Stop::Panic("wire"));
+                if let Some(why) = why.as_ref().filter(|_| a[3].int() != 0) {
+                    let m = yan_rt::panic_text::wire_start(format!("{why:?}"));
+                    return Err(Stop::panic_with("wire", m));
                 }
                 let out = self.materialize(slots)?;
                 self.write_words(a[0].addr(), &out)?;
@@ -1690,7 +1695,7 @@ impl Machine<'_> {
                 let schema = self.str_of(a[1].addr())?;
                 let w = self.words(a[0].addr(), yan_rt::jsonslots::root_width(&schema))?;
                 let Some(text) = yan_rt::jsonslots::dump_in(&MemBlocks(self), &w, &schema)? else {
-                    return Err(Stop::Panic("value"));
+                    return Err(Stop::panic("value"));
                 };
                 Val::I(i128::from(self.new_str(&text)))
             }
@@ -1711,7 +1716,7 @@ impl Machine<'_> {
                 let indent = (a[1].int() == 0).then(|| usize::try_from(a[2].int()).unwrap_or(0));
                 let Some(text) = yan_rt::jsonslots::dump_value_in(&MemBlocks(self), &w, indent)?
                 else {
-                    return Err(Stop::Panic("value"));
+                    return Err(Stop::panic("value"));
                 };
                 Val::I(i128::from(self.new_str(&text)))
             }
@@ -1831,7 +1836,7 @@ impl Machine<'_> {
                     a[4].addr(),
                     start,
                 )
-                .map_err(Stop::Panic)?;
+                .map_err(Stop::panic)?;
                 self.race.borrow_mut().actor_spawn(id as u64);
                 Val::I(i128::from(id))
             }
@@ -1897,7 +1902,7 @@ impl Machine<'_> {
             RtFn::ActorCrash => {
                 let error = self.str_of(a[1].addr())?;
                 yan_rt::actor::crashed(a[0].addr(), error)
-                    .map_err(|_| Stop::Panic("supervisor"))?;
+                    .map_err(|msg| Stop::panic_with("supervisor", msg))?;
                 Val::U
             }
             RtFn::ActorReason => {

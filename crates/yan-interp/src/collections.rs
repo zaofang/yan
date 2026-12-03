@@ -13,7 +13,7 @@ use super::bind::{Bind, bad_args};
 use super::native::opt;
 use super::prelude::cmp;
 use super::prelude::show;
-use super::{Value, panic_fields, panic_with};
+use super::{Value, panic, panic_fields};
 use Value::*;
 
 fn take(v: &mut Value) -> Value {
@@ -112,13 +112,13 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_COLLECTIONS_DEQUE_POP, |a| {
         [Deque(d, _)] => match d.pop_back() {
             Some(v) => v,
-            None => return panic_with("bounds", "pop from an empty deque"),
+            None => return panic("bounds.pop_deque"),
         },
     }),
     f!(STD_COLLECTIONS_DEQUE_POPLEFT, |a| {
         [Deque(d, _)] => match d.pop_front() {
             Some(v) => v,
-            None => return panic_with("bounds", "popleft from an empty deque"),
+            None => return panic("bounds.popleft_deque"),
         },
     }),
     f!(STD_COLLECTIONS_DEQUE_FIRST, |a| {
@@ -171,7 +171,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_COLLECTIONS_HEAP_POP, |a| {
         [Heap(h)] => match c::heap_pop(h, cmp) {
             Some(v) => v,
-            None => return panic_with("bounds", "pop from an empty heap"),
+            None => return panic("bounds.pop_heap"),
         },
     }),
     f!(STD_COLLECTIONS_HEAP_PEEK, |a| {
