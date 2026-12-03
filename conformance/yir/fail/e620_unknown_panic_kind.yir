@@ -1,5 +1,5 @@
 -- spec: 3.5, 8.3, 8.4
--- rows: RNEW, R1338
+-- rows: R1346, R1338
 -- note: the kind of a Yan Core `example ... panics` outside the closed list of 8.3 (here a misspelling of contract) is E620 at the kind name, as in Yan Agent and Yan
 -- expect: E620 at 9:32
 

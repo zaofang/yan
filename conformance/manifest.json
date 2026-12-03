@@ -22364,6 +22364,20 @@
    "expect": []
   },
   {
+   "path": "yir/pass/example_panics.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "8.4"
+   ],
+   "rows": [
+    "R1346"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yir/pass/generators_and_stage0.yir",
    "kind": "pass",
    "milestone": "M0",
@@ -23057,6 +23071,28 @@
      "code": "E602",
      "line": 6,
      "col": 4
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e620_unknown_panic_kind.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "8.3",
+    "8.4"
+   ],
+   "rows": [
+    "R1346",
+    "R1338"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E620",
+     "line": 9,
+     "col": 32
     }
    ]
   },

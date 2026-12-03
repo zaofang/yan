@@ -1,5 +1,5 @@
 -- spec: 3.5, 8.4
--- rows: RNEW
+-- rows: R1346
 -- note: a Yan Core `example` may end in `panics` and a kind of 8.3, with an optional text its message must contain; `panics` is soft after the example's expression
 
 module conf.example_panics

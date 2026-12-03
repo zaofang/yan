@@ -667,6 +667,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1343 | in Yan Core a call of a trait's function through a bound or on a `dyn` value names the declaring trait, `Same.same(let x, let y)`, and dispatches on its first argument's type; a bare name names the module's function of that name when there is one, else dispatches the same way; the surfaces print the call as `x.same(y)` (RFC 0167 D2, #2679) | 3, 17.2 |
 | R1344 | in Yan a value name that is a Yan reserved word (15.1), such as a Yan Agent name `loop`, `then`, `let`, `type` or `copy`, is written in backticks, `` `loop` ``, and is the same name as the bare word in Yan Agent and Yan Core; it is quoted at every place a name stands but after a dot, where any word is a name, and `self` and `_` are never quoted; `yan fmt` and `yan view --as yn` print it so (decision #2714, #2710) | 16.2 |
 | R1345 | a trait or impl with no members: in Yan its header line alone with no indented block (`trait Marked`, `impl Concurrent for H`), in Yan Agent `impl Concurrent for H: ...` and, for a trait with no docstring either, `trait Marked: ...`; both printers write an empty one so (decision #2718, #2691) | 13.2, 15.2, 15.3 |
+| R1346 | Yan Core spells an expected panic `example E panics kind ["text"]` (RFC 0128 D1): `panics` is soft after the example's expression, a kind outside the closed list of 8.3 is E620 at the name (R1338), and the kind and the text are part of the item's hash (#2681 item 5) | 3.5, 8.4 |
 
 <!-- /rows -->
 
