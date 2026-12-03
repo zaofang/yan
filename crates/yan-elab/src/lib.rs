@@ -2557,6 +2557,9 @@ mod ffi_selftest;
 #[cfg(test)]
 mod order_selftest;
 
+#[cfg(test)]
+mod std_closure_fail_selftest;
+
 /// The rest of the line from the start of `span`: an `ex` expression runs to the end of its line.
 fn source_text(src: &str, span: yan_diag::Span) -> Option<String> {
     let line = src.lines().nth(span.line as usize - 1)?;

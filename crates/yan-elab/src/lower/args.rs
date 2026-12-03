@@ -443,17 +443,22 @@ impl Lower<'_, '_, '_> {
         } else {
             format!("{n}_nonempty")
         };
-        let c = ex(j::ExprKind::Call(
-            Box::new(ex(j::ExprKind::Attr(Box::new(it), m, at))),
-            key.into_iter().collect(),
-        ));
-        let e = match default {
-            Some(d) => ex(j::ExprKind::Fallback(
-                Box::new(c),
-                Box::new(j::Fallback::Value(d)),
-            )),
-            None => c,
+        let f = ex(j::ExprKind::Attr(Box::new(it), m, at));
+        let key: Vec<j::Arg> = key.into_iter().collect();
+        let Some(d) = default else {
+            // This call is the iterator's, so a failing `key=` is its failure (R1173).
+            return self.call_expr_inner(&f, &key, at, want);
         };
+        let (r, t, _) = self.call_expr(&f, &key, at, None)?;
+        // `default` stands in for an empty iterable only, never for a failing `key=`'s failure.
+        self.unhandled();
+        let Atom::Name(o, _) = self.tmp(&t, r, at) else {
+            unreachable!("a call is bound to a local")
+        };
+        let e = ex(j::ExprKind::Fallback(
+            Box::new(ex(j::ExprKind::Name(o))),
+            Box::new(j::Fallback::Value(d)),
+        ));
         let (r, t) = self.rhs(&e, want)?;
         Ok((r, t, None))
     }
