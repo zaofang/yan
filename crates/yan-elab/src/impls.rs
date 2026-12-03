@@ -68,7 +68,13 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
             .map_or(STD_UNSAFE.contains(&tr.as_str()), |(t, _)| t.unsafe_);
         unsafe_marker(i.unsafe_, unsafe_trait, tr, at, cx);
         if let Some((t, _)) = traits.get(tr) {
-            conform(i, t, at, cx);
+            conform(i, t, true, at, cx);
+        } else if let [one] = i.trait_.as_slice()
+            && let Some((_, t)) = crate::stdlib::std_trait(one)
+        {
+            // A trait of the std sources is checked against its one declaration there (#2668);
+            // its spans are in that source, so nothing is labelled at them.
+            conform(i, t, false, at, cx);
         } else {
             std_conform(i, tr.clone(), at, cx);
         }
@@ -215,7 +221,8 @@ fn std_signature(f: &j::FuncDef, i: &j::Impl, from: bool, arity: usize) -> bool 
     derived::same_signature(&want, f)
 }
 
-fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
+/// `local`: `t` is declared in the module, so its signatures are labelled where they are written.
+fn conform(i: &mut j::Impl, t: &j::Trait, local: bool, at: yan_diag::Span, cx: &mut Cx) {
     let tr = &t.name;
     let mut missing = Vec::new();
     for (k, (_, f)) in i.fns.iter().enumerate() {
@@ -255,10 +262,12 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
                     &[("name", &f.name.to_string()), ("tr", &tr.to_string())],
                 ),
             );
-            cx.label(
-                sig.name_span,
-                &yan_diag::message("E298.label_declared", &[]),
-            );
+            if local {
+                cx.label(
+                    sig.name_span,
+                    &yan_diag::message("E298.label_declared", &[]),
+                );
+            }
         } else if sig.unsafe_at.is_some() != f.unsafe_at.is_some() {
             let key = if sig.unsafe_at.is_some() {
                 "E298.unsafe_method"
@@ -267,10 +276,12 @@ fn conform(i: &mut j::Impl, t: &j::Trait, at: yan_diag::Span, cx: &mut Cx) {
             };
             let msg = yan_diag::message(key, &[("name", f.name.as_str()), ("tr", tr.as_str())]);
             cx.err(CODE, f.name_span, tr, msg);
-            cx.label(
-                sig.name_span,
-                &yan_diag::message("E298.label_declared", &[]),
-            );
+            if local {
+                cx.label(
+                    sig.name_span,
+                    &yan_diag::message("E298.label_declared", &[]),
+                );
+            }
         }
     }
     for (_, s) in &t.sigs {

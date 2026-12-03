@@ -405,7 +405,7 @@ impl Lower<'_, '_, '_> {
         let list_ptr = matches!((&t, m), (Ty::List(_), "as_ptr"));
         let Some(module) = list_ptr.then_some("ptr").or(t.module()).or(std_class) else {
             let ty = self.ty_text(&t).to_string();
-            if let Some(tr) = self.g.std_bound(&t, &self.sig.tparams) {
+            if let Some(tr) = self.g.std_bound(&t, m, &self.sig.tparams) {
                 let msg = yan_diag::message(
                     "E017.std_trait_function_bound",
                     &[("m", m), ("tr", &tr), ("t", &ty)],

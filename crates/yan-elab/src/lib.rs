@@ -47,6 +47,7 @@ mod s0impls;
 mod session;
 mod spin;
 mod stage0;
+mod std_traits;
 mod stdlib;
 mod stdsrc;
 mod supers;
@@ -403,6 +404,9 @@ pub(crate) struct Globals {
     pub tested: HashSet<String>,
     /// Each trait's methods, with `Self` as a type parameter.
     pub traits: HashMap<String, Vec<(String, Sig)>>,
+    /// The methods of each std trait of the std sources the module names and does not declare,
+    /// with `Self` as a type parameter, as [`Self::traits`] has a module trait's (#2668).
+    pub std_traits: HashMap<String, Vec<(String, Sig)>>,
     /// The type parameters of each trait of the module (10.2, RFC 0126).
     pub trait_params: HashMap<String, Vec<String>>,
     /// `(trait, type)` for each `impl`, the type as written in Yan Agent, to the trait's
@@ -1796,6 +1800,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             heads.push((tr, Vec::new(), head, it.span));
         }
     }
+    std_traits::collect(g, m);
     bound_names::check(g, m, cx);
     supers::check(g, m, cx)
 }
@@ -2518,6 +2523,8 @@ mod actor_selftest;
 mod auto_traits_selftest;
 #[cfg(test)]
 mod bound_names_selftest;
+#[cfg(test)]
+mod std_traits_selftest;
 #[cfg(test)]
 mod supervisor_selftest;
 

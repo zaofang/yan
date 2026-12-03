@@ -323,7 +323,21 @@ pub(crate) fn same_signature(a: &j::FuncDef, b: &j::FuncDef) -> bool {
             })
             .collect()
     };
-    params(a) == params(b) && a.ret == b.ret && a.uses == b.uses
+    params(a) == params(b) && result(a) == result(b) && a.uses == b.uses
+}
+
+/// The result of `f`, with no result and `-> None` the same unit result: a Yan definition writes
+/// none where a Yan Agent declaration, as in the std sources, writes `-> None` (#2668).
+fn result(f: &j::FuncDef) -> Option<j::RetType> {
+    let r = f.ret.clone()?;
+    let unit = matches!(r.ty, None | Some(j::Type::None));
+    if unit && r.fail.is_empty() && r.from.is_empty() {
+        return None;
+    }
+    Some(j::RetType {
+        ty: if unit { None } else { r.ty },
+        ..r
+    })
 }
 
 const CODE: &str = "E293";
