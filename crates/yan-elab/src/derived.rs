@@ -66,15 +66,31 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) {
         }
     }
     m.items.extend(impls);
-    // A written impl reads `Self` by the same rule as a `derived` definition (RFC 0116 D1).
+    // A written impl reads `Self` by the same rule as a `derived` definition (RFC 0116 D1). An
+    // impl with parameters binds it in its stage-0 expressions only, over its parameters, which
+    // the run has in scope (#2320 item 1a); elsewhere `Self` stays the type.
     for it in &mut m.items {
         if let j::ItemKind::Impl(i) = &mut it.kind
             && let j::Type::Named { path, args } = &i.for_ty
-            && let ([name], []) = (path.as_slice(), args.as_slice())
+            && let [name] = path.as_slice()
         {
-            let this = j::ExprKind::Name(name.clone());
-            for (_, f) in &mut i.fns {
-                bind_self(f, &this);
+            if args.is_empty() {
+                let this = j::ExprKind::Name(name.clone());
+                for (_, f) in &mut i.fns {
+                    bind_self(f, &this);
+                }
+            } else if !i.tparams.is_empty()
+                && let Ok(this) = crate::attrfn::type_expr(&i.for_ty, it.span)
+            {
+                for (_, f) in &mut i.fns {
+                    tyapp::stage_exprs(f, &mut |n| {
+                        if let Node::Expr(e) = n
+                            && matches!(&e.kind, j::ExprKind::Name(n) if n == "Self")
+                        {
+                            e.kind = this.kind.clone();
+                        }
+                    });
+                }
             }
         }
     }

@@ -481,7 +481,7 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
     // it monomorphized, as every backend does.
     let written = core.clone();
     if yan_opt::has_instance_impls(&core) {
-        core = match yan_opt::monomorphize(cx.file, &core) {
+        core = match crate::s0mono::monomorphize(cx.file, &core, &fname) {
             Ok(m) => m,
             Err(yan_opt::Error::Diag(d)) => {
                 cx.err(&d.code, at, &name, d.message);

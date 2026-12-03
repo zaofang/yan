@@ -34,19 +34,35 @@ fn methods(items: &mut [j::Item]) -> impl Iterator<Item = &mut j::FuncDef> {
         .flatten()
 }
 
-/// Stubs the methods that do what stage 0 rejects (E268).
+/// Stubs the methods that do what stage 0 rejects (E268), the default bodies of trait methods
+/// among them. A capability stage 0 rejects leaves every method signature, the trait's and the
+/// impls', so a caller whose `uses` is inferred calls the stub without passing what it lacks
+/// and the run stops at the stub, not at the unbound capability (#2320 item 8).
 pub(crate) fn rejected(items: &mut [j::Item], callee: &str) -> Vec<Stub> {
-    methods(items)
-        .filter_map(|f| {
-            let what = crate::s0caps::func(f)?;
-            stub(f);
-            Some(Stub {
-                at: f.name_span,
-                code: "E268".into(),
-                message: yan_diag::message("E268", &[("what", &what), ("callee", callee)]),
-            })
-        })
-        .collect()
+    let mut out = Vec::new();
+    for f in items.iter_mut().flat_map(|it| item_methods(it)) {
+        let what = f.body.as_ref().and(crate::s0caps::func(f));
+        crate::s0caps::drop_rejected(f);
+        let Some(what) = what else {
+            continue;
+        };
+        stub(f);
+        out.push(Stub {
+            at: f.name_span,
+            code: "E268".into(),
+            message: yan_diag::message("E268", &[("what", &what), ("callee", callee)]),
+        });
+    }
+    out
+}
+
+/// The methods of an impl, or the method signatures of a trait with their default bodies.
+fn item_methods(it: &mut j::Item) -> Vec<&mut j::FuncDef> {
+    match &mut it.kind {
+        j::ItemKind::Impl(i) => i.fns.iter_mut().map(|(_, f)| f).collect(),
+        j::ItemKind::Trait(t) => t.sigs.iter_mut().map(|(_, f)| f).collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// Stubs the methods `errors` lie in, each with its first error.
