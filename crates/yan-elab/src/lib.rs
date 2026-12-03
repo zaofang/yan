@@ -32,6 +32,7 @@ mod ffi;
 mod genimpl;
 mod guard;
 mod impls;
+mod infer_fail;
 mod jsonwire;
 mod kernel;
 mod lower;
@@ -492,6 +493,8 @@ pub(crate) struct Cx<'s> {
     pub(crate) field_sites: HashSet<Span>,
     /// Elaborating a std body, whose items are written in `std`, not in the package.
     pub std: bool,
+    /// The function whose `fail` is being inferred (15.3).
+    pub(crate) inferring: Option<infer_fail::Inferring>,
 }
 
 impl<'s> Cx<'s> {
@@ -972,6 +975,7 @@ pub fn elaborate_pkg(
         derived_expects: Default::default(),
         site: None,
         std: false,
+        inferring: None,
     };
     let manifest = manifest.or_else(|| desugar::manifest(m));
     desugar::edition(m, &mut cx);
@@ -1127,6 +1131,7 @@ pub fn elaborate_pkg(
             },
         });
     }
+    infer_fail::run(&mut g, m, &mut cx);
     let mut launchable = std::collections::HashSet::new();
     let kernels: std::collections::HashSet<&str> = m
         .items
@@ -2560,6 +2565,8 @@ mod order_selftest;
 #[cfg(test)]
 mod std_closure_fail_selftest;
 
+#[cfg(test)]
+mod infer_fail_selftest;
 #[cfg(test)]
 mod lazy_closure_fail_selftest;
 

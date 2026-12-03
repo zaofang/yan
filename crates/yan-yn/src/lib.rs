@@ -499,41 +499,27 @@ f(x: int) -> int =
     }
 
     #[test]
-    fn fail_is_inferred_on_non_pub_functions() {
+    fn fail_is_left_to_the_elaborator_on_non_pub_functions() {
+        // 15.3: the elaborator infers the `fail` a non-`pub` function omits (#2699).
         let src = "type E = { msg: str }\n\n\
             parse(s: str) -> int fail E = s.parse_int() else fail E(msg: copy s)\n\n\
             mid(s: str) -> int = parse(s)?\n\n\
-            top(s: str) -> int = mid(s)?\n\n\
-            pub run(s: str) -> int = mid(s)?\n";
+            pub run(s: str) -> int fail E = mid(s)?\n";
         let (m, diags) = super::parse("t.yn", src);
         assert!(diags.is_empty());
         let (h, _) = super::lower("t.yn", src, &m).unwrap();
-        let fail = |name: &str| {
-            h.items.iter().find_map(|i| match &i.kind {
-                yan_hir::ItemKind::Func(f) if f.name == name => {
-                    Some(f.ret.as_ref().map(|r| r.fail.clone()).unwrap_or_default())
-                }
-                _ => None,
-            })
+        let def = |name: &str| {
+            h.items
+                .iter()
+                .find_map(|i| match &i.kind {
+                    yan_hir::ItemKind::Func(f) if f.name == name => Some(f.clone()),
+                    _ => None,
+                })
+                .expect("declared")
         };
-        assert_eq!(fail("mid"), Some(vec![yan_hir::Type::bare("E")]));
-        assert_eq!(fail("top"), Some(vec![yan_hir::Type::bare("E")]));
-        assert_eq!(fail("run"), Some(vec![]));
-    }
-
-    #[test]
-    fn a_cancel_scope_infers_timeout() {
-        let src =
-            "wait(d: Duration) -> int uses time =\n  with timeout(d)\n    time.sleep(d)?\n  0\n";
-        let (m, diags) = super::parse("t.yn", src);
-        assert!(diags.is_empty(), "{diags:?}");
-        let (h, _) = super::lower("t.yn", src, &m).unwrap();
-        let fail = h.items.iter().find_map(|i| match &i.kind {
-            yan_hir::ItemKind::Func(f) if f.name == "wait" => {
-                Some(f.ret.as_ref().map(|r| r.fail.clone()).unwrap_or_default())
-            }
-            _ => None,
-        });
-        assert_eq!(fail, Some(vec![yan_hir::Type::bare("Timeout")]));
+        assert!(def("mid").infer_fail);
+        assert!(def("mid").ret.is_none_or(|r| r.fail.is_empty()));
+        assert!(!def("parse").infer_fail);
+        assert!(!def("run").infer_fail);
     }
 }

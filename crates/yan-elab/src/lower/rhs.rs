@@ -558,7 +558,8 @@ impl Lower<'_, '_, '_> {
                 let (r, t, fail) = self.call_expr(f, args, x.span, None)?;
                 match (fail, r) {
                     (Some(e), Rhs::Call(c)) => {
-                        let via = self.fail_conversion(&e, at);
+                        let counts = self.infer_counts(f);
+                        let via = self.infer_skipping(!counts, |l| l.fail_conversion(&e, at));
                         if via.is_none() && c.path.first().is_some_and(|m| m == "std") {
                             self.std_failure_injects(&e, at);
                         }
@@ -573,6 +574,8 @@ impl Lower<'_, '_, '_> {
                     }
                     // The call was reported; what it fails with is unknown.
                     (Some(Ty::Err), r) => (r, t),
+                    // Inference has not found the callee's failure yet (15.3): it raises nothing.
+                    (None, r) if self.inferring() => (r, t),
                     _ => return unsupported(yan_diag::message("E017.optional_call_fail", &[])),
                 }
             }

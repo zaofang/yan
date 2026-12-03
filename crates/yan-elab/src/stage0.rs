@@ -49,6 +49,7 @@ pub(crate) fn constant(
                 span: at,
             }],
         }),
+        infer_fail: false,
     };
     let errors = |cx: &Cx| {
         cx.diags

@@ -936,6 +936,7 @@ fn func(
             contracts: Vec::new(),
             stmts,
         }),
+        infer_fail: false,
     }
 }
 

@@ -148,6 +148,8 @@ pub struct FuncDef {
     pub uses: Option<Uses>,
     /// `None` for a trait signature written `: ...`.
     pub body: Option<Body>,
+    /// A non-`pub` Yan function that omits `fail`: the elaborator infers it (15.3).
+    pub infer_fail: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

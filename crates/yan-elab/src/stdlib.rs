@@ -496,6 +496,16 @@ fn words(m: &j::Module) -> HashSet<String> {
     if w.contains("errno") || w.contains("last_error") {
         w.insert("ffi".into());
     }
+    // A cancel scope expires with `Timeout`, a shield with `ShieldTimeout` (R472), which an
+    // inferred `fail` names where the source does not (15.3, #2699).
+    for f in m.items.iter().filter_map(|it| match &it.kind {
+        j::ItemKind::Func(f) => Some(f),
+        _ => None,
+    }) {
+        if let Some(b) = &f.body {
+            scope_expiries(&b.stmts, &mut w);
+        }
+    }
     // A `DeclInfo` reaches the reflection records through `Subject` (RFC 0104 D1).
     if w.contains("DeclInfo") || w.contains("ModuleInfo") {
         w.insert("meta".into());
@@ -518,6 +528,30 @@ fn words(m: &j::Module) -> HashSet<String> {
         }
     }
     w
+}
+
+/// The failures the cancel scopes among `stmts` expire with.
+fn scope_expiries(stmts: &[j::Stmt], w: &mut HashSet<String>) {
+    for s in stmts {
+        match &s.kind {
+            j::StmtKind::With {
+                kind: j::WithKind::Deadline(_) | j::WithKind::Timeout(_),
+                ..
+            } => {
+                w.insert("Timeout".into());
+            }
+            j::StmtKind::With {
+                kind: j::WithKind::Shield(_),
+                ..
+            } => {
+                w.insert("ShieldTimeout".into());
+            }
+            _ => {}
+        }
+        for b in crate::lower::sub_blocks(s) {
+            scope_expiries(b, w);
+        }
+    }
 }
 
 /// The quoted strings of Debug text. A literal's `\"` is escaped there and a `char` shows as
@@ -1032,6 +1066,7 @@ pub(crate) fn std_cx(module: &str) -> Cx<'static> {
         derived_expects: Default::default(),
         site: None,
         std: true,
+        inferring: None,
     }
 }
 

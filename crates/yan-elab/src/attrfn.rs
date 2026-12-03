@@ -675,6 +675,7 @@ fn lister(r: &crate::package::Reflected, generated: &[(j::Vis, j::Item)], yn: bo
                     span,
                 }],
             }),
+            infer_fail: false,
         }),
         span,
         name_span: span,

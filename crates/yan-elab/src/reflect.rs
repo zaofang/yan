@@ -186,6 +186,7 @@ fn column(
                 span: at,
             }],
         }),
+        infer_fail: false,
     };
     let mut items = reachable(m, &[format!("{iter:?}")], |_| false);
     items.push(j::Item {
