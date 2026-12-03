@@ -3294,6 +3294,6 @@ topic = "in Yan Core a call of a trait's function through a bound or on a `dyn` 
 sections = "3, 17.2"
 
 [[entry]]
-rows = "R1344"
+rows = "R1345"
 topic = "a trait or impl with no members: in Yan its header line alone with no indented block (`trait Marked`, `impl Concurrent for H`), in Yan Agent `impl Concurrent for H: ...` and, for a trait with no docstring either, `trait Marked: ...`; both printers write an empty one so (decision #2718, #2691)"
 sections = "13.2, 15.2, 15.3"

@@ -1,5 +1,5 @@
 -- spec: 15.2, 15.3, 9.1
--- rows: R1344, R1003
+-- rows: R1345, R1003
 -- note: a trait or impl with no members is its header line alone: a marker trait, and the `Concurrent` marker impl of a user handler (decision #2718, #2691 item 4)
 -- stdout:
 -- a
