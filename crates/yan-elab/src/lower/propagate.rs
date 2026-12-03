@@ -107,7 +107,7 @@ impl Lower<'_, '_, '_> {
                 return Ok((Rhs::Atom(v), Ty::Err));
             }
         };
-        let via = self.fail_conversion(&err_ty, at);
+        let via = self.infer_skipping(true, |l| l.fail_conversion(&err_ty, at));
         let (out, ty) = self.join(at, |l, k| {
             let ok = l.fresh("o");
             let ok_block = l.block_with(|l| {

@@ -753,6 +753,7 @@ impl Lower<'_, '_, '_> {
                     span: e.span,
                 }],
             }),
+            infer_fail: false,
         };
         // The helper has no source of its own, so it leaves no spelling marks.
         let kept = self.cx.spelling();

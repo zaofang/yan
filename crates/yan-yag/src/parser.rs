@@ -911,6 +911,7 @@ impl Parser {
             ret,
             uses,
             body,
+            infer_fail: false,
         })
     }
 

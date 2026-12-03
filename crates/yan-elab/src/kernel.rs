@@ -490,6 +490,7 @@ pub(crate) fn prepare(m: &mut j::Module) {
                         span: at,
                     }],
                 }),
+                infer_fail: false,
             }),
             span: it.span,
             name_span: at,

@@ -171,11 +171,16 @@ impl Lower<'_, '_, '_> {
                 self.ret(a, at)?;
             }
             K::Fail(e) => {
-                let Some(want) = self.sig.fail.clone() else {
+                let want = self.sig.fail.clone();
+                if want.is_none() && !self.inferring() {
                     return unsupported(yan_diag::message("E017.fail_function_without", &[]));
-                };
-                let (a, t) = self.atom(e, Some(&want))?;
-                self.expect(&t, &want, e.span);
+                }
+                let (a, t) = self.atom(e, want.as_ref())?;
+                match &want {
+                    Some(want) => self.expect(&t, want, e.span),
+                    // The failure of a function whose `fail` is inferred (15.3).
+                    None => self.raise(&t, at),
+                }
                 self.emit(StmtKind::Fail(a), at);
             }
             K::Become(e) => {
@@ -498,7 +503,10 @@ impl Lower<'_, '_, '_> {
                     Some(Ty::Union(ms)) => ms.contains(&timeout),
                     f => f.as_ref() == Some(&timeout),
                 };
-                if !lists {
+                if !lists && self.inferring() {
+                    // The scope's expiry is a failure of a function whose `fail` is inferred.
+                    self.raise(&timeout, at);
+                } else if !lists {
                     self.err(
                         "E310",
                         at,
