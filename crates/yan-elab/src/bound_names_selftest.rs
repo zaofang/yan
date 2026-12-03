@@ -200,3 +200,142 @@ main() uses io =
                def main() uses io:\n    io.print(\"ok\")\n";
     assert_eq!(errors(&yag(src)), Vec::<String>::new());
 }
+
+#[test]
+fn a_bound_on_a_std_trait_is_checked_like_any_other() {
+    let src = "type H = { v: int }
+
+impl Drop for H
+  drop(var self) = ()
+
+type Coop = { n: int }
+
+impl Sched for Coop
+  width(self) -> int = 1
+
+impl Concurrent for Coop
+  ok(self) -> int = 1
+
+dropping[T: Drop](x: T) -> T = x
+
+sending[T: Send](x: T) -> T = x
+
+sharing[T: Sync](x: T) -> T = x
+
+handler[T: Sched](x: T) -> T = x
+
+marked[T: Concurrent](x: T) -> T = x
+
+exiting[T: Exit + Nope](x: T) -> T = x
+
+type Kept[T: Drop] = { item: T }
+
+main() uses io =
+  let h = dropping(H(v: 1))
+  let n = sending([1, 2])
+  let s = sharing(\"a\")
+  let c = handler(Coop(n: 1))
+  let q = handler(sequential())
+  let m = marked(Coop(n: 2))
+  io.print(\"\\(h.v) \\(n.len()) \\(s) \\(c.n) \\(m.n)\")
+
+unmet(r: Rc[int], k: Cell[int]) =
+  let a = dropping(3)
+  let b = sending(r)
+  let c = sharing(k)
+  let d = marked(sequential())
+  let e = marked(5)
+";
+    assert_eq!(
+        errors(&yn(src)),
+        [
+            "E200 24:1 unresolved trait `Nope`",
+            "E221 38:20 `int` does not implement `Drop`",
+            "E221 39:19 `Rc[int]` does not implement `Send`",
+            "E221 40:19 `Cell[int]` does not implement `Sync`",
+            "E221 41:18 `Sched` does not implement `Concurrent`",
+            "E221 42:18 `int` does not implement `Concurrent`",
+        ]
+    );
+}
+
+#[test]
+fn a_std_trait_bound_in_yan_agent_is_checked_like_any_other() {
+    let src = "class H:\n    v: int\n\n\
+               impl Drop for H:\n    def drop(self: Self) -> None:\n        pass\n\n\
+               def dropping[T: Drop](x: T) -> T:\n    return x\n\n\
+               def sending[T: Send + Sync](x: T) -> T:\n    return x\n\n\
+               def lost[T: Gone](x: T) -> T:\n    return x\n\n\
+               def main() uses io:\n    h = dropping(H(v=1))\n    n = sending(3)\n    \
+               io.print(str(h.v + n))\n    io.print(str(dropping(4)))\n";
+    assert_eq!(
+        errors(&yag(src)),
+        [
+            "E200 14:5 unresolved trait `Gone`",
+            "E221 21:27 `int` does not implement `Drop`",
+        ]
+    );
+}
+
+#[test]
+fn a_std_trait_bound_gives_no_functions_and_takes_its_own_arguments() {
+    // A std trait's functions have no signature in the elaborator: a call through the bound is
+    // E017, not an unresolved name.
+    let src = "type C = { n: int }
+
+impl Sched for C
+  width(self) -> int = 1
+
+wide[T: Sched](x: T) -> int = x.width()
+";
+    assert_eq!(
+        errors(&yn(src)),
+        ["E017 6:31 `width` of std trait `Sched` through a bound on `T`"]
+    );
+    // `Drop` takes no type argument and `Index` one (E343, R1245).
+    for (src, want) in [
+        (
+            "dr[T: Drop[int]](x: T) -> T = x\n",
+            "`Drop` is given 1 type arguments; it takes 0",
+        ),
+        (
+            "ix[T: Index](x: T) -> T = x\n",
+            "`Index` is given 0 type arguments; it takes 1",
+        ),
+    ] {
+        let (ast, d) = yan_yn::parse("t.yn", src);
+        assert!(d.is_empty(), "{d:?}");
+        let (h, _) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+        let opts = Options {
+            yn: true,
+            ..Options::default()
+        };
+        let e = elaborate("t.yn", src, &h, opts).expect_err("E343");
+        assert_eq!((e.code, e.what.as_str()), (Some("E343"), want));
+    }
+    let src = "ix[T: Index[int]](x: T) -> T = x\n";
+    assert_eq!(errors(&yn(src)), Vec::<String>::new());
+}
+
+#[test]
+fn a_supertrait_may_be_a_std_trait() {
+    let src = "trait Owned: Drop
+  id(self) -> int
+
+type H = { v: int }
+
+type P = { v: int }
+
+impl Drop for H
+  drop(var self) = ()
+
+impl Owned for H
+  id(self) -> int = 1
+
+impl Owned for P
+  id(self) -> int = 2
+";
+    let got = errors(&yn(src));
+    assert_eq!(got.len(), 1, "{got:#?}");
+    assert!(got[0].starts_with("E296 14:1 "), "{got:#?}");
+}
