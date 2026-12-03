@@ -268,8 +268,8 @@ pub(crate) fn non_exhaustive(name: &str) -> bool {
 }
 
 /// The declaration of std trait `name` and the module that declares it, when a std source
-/// declares one (`Sched`, `Concurrent`, `Log`); `Drop`, `Exit`, `Index`, `Send` and `Sync` have
-/// none.
+/// declares one (`Sched`, `Concurrent`, `Log`, `Exit`); `Drop`, `Index`, `Send` and `Sync`
+/// have none.
 pub(crate) fn std_trait(name: &str) -> Option<(&'static str, &'static j::Trait)> {
     STD.traits.get(name).map(|(m, t)| (*m, t))
 }

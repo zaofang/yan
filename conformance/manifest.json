@@ -20637,6 +20637,24 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/marker_header.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "15.2",
+    "15.3",
+    "9.1"
+   ],
+   "rows": [
+    "R1345",
+    "R1003"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\nb\n1\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/module_constants.yn",
    "kind": "run",
    "milestone": "M3",
@@ -28346,6 +28364,53 @@
     "rows": [
      "R282"
     ]
+   }
+  },
+  {
+   "path": "view/marker_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "13.2",
+    "15.2",
+    "16.3"
+   ],
+   "rows": [
+    "R1345",
+    "R1003"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "13.2, 15.2, 16.3",
+    "rows": [
+     "R1345",
+     "R1003"
+    ],
+    "as": "yn"
+   }
+  },
+  {
+   "path": "view/marker_yn_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "15.2",
+    "16.3"
+   ],
+   "rows": [
+    "R1345",
+    "R1003"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "15.2, 16.3",
+    "rows": [
+     "R1345",
+     "R1003"
+    ],
+    "as": "yag"
    }
   },
   {

@@ -216,6 +216,8 @@
 "E017.statement_kernel_body" = "this statement in a `@kernel` body"
 "E017.status" = "HTTP {status}"
 "E017.std_function_fail" = "`{path}`, a std function that can fail"
+"E017.std_handler_dyn" = "the std handler type `{ty}` as `dyn {tr}`: a call on it does not reach the handler's operations yet (#2691 item 1)"
+"E017.std_trait_dyn_unsigned" = "`dyn {tr}`, whose method `{m}` has a signature this toolchain does not elaborate yet"
 "E017.std_trait_function_bound" = "`{m}` of std trait `{tr}` through a bound on `{t}`"
 "E017.std_trait_function_handler" = "`{m}` of std trait `{tr}` through a bound of `{callee}`, at the std handler type `{ty}`"
 "E017.subscript_without_body" = "a subscript without a body"

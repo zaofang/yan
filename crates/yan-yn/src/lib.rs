@@ -230,6 +230,22 @@ mod selftest {
         assert_eq!(reprint(src), src);
     }
 
+    #[test]
+    fn a_trait_or_impl_with_no_members_is_its_header_alone() {
+        // No indented block: a marker trait and a marker impl (R1003, #2691 item 4), printed
+        // back the same way.
+        let src = "trait Marked\n\nimpl Concurrent for H\n\nimpl[T: Sched] Marked for Box[T]\n\n\
+                   f() -> int = 1\n";
+        assert_eq!(reprint(src), src);
+        let (m, _) = super::parse("t.yn", src);
+        let empty = m.items.iter().all(|i| match &i.kind {
+            ItemKind::Trait(t) => t.methods.is_empty(),
+            ItemKind::Impl(d) => d.items.is_empty(),
+            _ => true,
+        });
+        assert!(empty && m.items.len() == 4);
+    }
+
     /// R428 through 15: at most one `/` and one `**`, in that order.
     #[test]
     fn w865_covers_unsafe_impl_but_not_declarations() {

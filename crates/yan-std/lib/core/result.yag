@@ -1,4 +1,9 @@
-"""Result and Option (R475, R476)."""
+"""Result and Option (R475, R476), and the `Exit` status of a failing `main` (8.1, R430)."""
+
+@since("1.0")
+pub trait Exit:
+    """A failure type that chooses the exit status of a `main` it fails (8.1, R430): `code` is the status, in place of 1."""
+    def code(self: Self) -> uint8: ...
 
 @intrinsic
 @since("1.0")

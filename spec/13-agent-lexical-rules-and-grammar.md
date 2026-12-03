@@ -65,7 +65,7 @@ typedef   = "type" TYPENAME [tparams] "=" (variant {"|" variant} | base {"|" bas
 bvariant  = {decorator} "|" variant NEWLINE                 # a #: doc above it is the variant's doc (13.1)
 variant   = TYPENAME "(" [ifield {"," ifield}] ")"          # inline variant; Name() when field-less (R214, R423)
 ifield    = NAME ":" type ["=" expr]                        # no modifier: a variant field has its sum's visibility (R1151)
-traitdef  = "trait" TYPENAME [tparams] ["(" supertrait {"," supertrait} ")"] ":" NEWLINE INDENT [docstring] {assoc} {{decorator} sigdef} DEDENT   # no sigdef: a marker trait (R1003)
+traitdef  = "trait" TYPENAME [tparams] ["(" supertrait {"," supertrait} ")"] ":" ("..." NEWLINE | NEWLINE INDENT [docstring] {assoc} {{decorator} sigdef} DEDENT)   # no sigdef: a marker trait (R1003); `...`: one with no docstring either (R1345)
 supertrait = path ["[" type {"," type} "]"]                   # the class bases are the supertraits (10.2, R1336)
 assoc     = "type" TYPENAME NEWLINE
 sigdef    = "def" NAME [tparams] "(" [params] ")" ["->" rettype] [uses] ":" ("..." NEWLINE | fbody)

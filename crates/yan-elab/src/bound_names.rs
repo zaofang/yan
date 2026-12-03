@@ -30,9 +30,9 @@ impl Globals {
     }
 
     /// The first trait a bound on type parameter `t` names that std declares or knows by name
-    /// alone and that gives `m` no signature here: one with no declaration (`Drop`, `Exit`,
-    /// `Index`), or a method of a std source's trait beyond what the elaborator supports. A value
-    /// of type `t` cannot call `m` through it (E017, #2140 item 13, #2668).
+    /// alone and that gives `m` no signature here: one with no declaration (`Drop`, `Index`), or
+    /// a method of a std source's trait beyond what the elaborator supports. A value of type `t`
+    /// cannot call `m` through it (E017, #2140 item 13, #2668).
     pub(crate) fn std_bound(&self, t: &Ty, m: &str, scope: &Scope) -> Option<String> {
         let Ty::Param(p) = t else { return None };
         let (_, bs) = scope.iter().find(|(n, _)| n == p)?;
@@ -53,11 +53,10 @@ impl Globals {
 
 /// The std traits an impl implements that no std source declares, besides the `unsafe` ones
 /// (R1288) and the derivable ones, with the number of their parameters: `Index[K]` (RFC 0115
-/// D4), `Drop` (R343) and `Exit` (R430).
-const STD_IMPLS: [(&str, usize); 3] = [("Index", 1), ("Drop", 0), ("Exit", 0)];
+/// D4) and `Drop` (R343). `Exit` (R430) is declared in `std.result` (#2691 item 2).
+const STD_IMPLS: [(&str, usize); 2] = [("Index", 1), ("Drop", 0)];
 
-/// Whether `tr` is a std trait with functions and no declaration of its own: `Index`, `Drop`,
-/// `Exit`.
+/// Whether `tr` is a std trait with functions and no declaration of its own: `Index`, `Drop`.
 pub(crate) fn std_impl(tr: &str) -> bool {
     STD_IMPLS.iter().any(|(t, _)| *t == tr)
 }
