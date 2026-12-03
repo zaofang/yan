@@ -970,6 +970,7 @@
 "W817" = "a `day` or `week` duration is exact hours; add a `Period` for calendar days"
 "W818" = "this `else` discards `Cancelled`; bind the error or `fail` it"
 "W819" = "`std.{module}.{m}` hides this module's `{m}`"
+"W819.method" = "the method `{m}` of `{t}` hides this module's `{m}`, which `{m}(...)` still calls"
 "W820.bounds_check_kept" = "bounds check kept: {why}"
 "W822" = "`+` in a loop copies its left operand, which is not at its last use (R388)"
 "W823" = "`{n}` is inferred as `{t}`; remove the annotation"

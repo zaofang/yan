@@ -38,6 +38,7 @@ mod lower;
 mod main_thread;
 pub mod marks;
 mod method_attrs;
+mod own_tparams;
 mod package;
 mod profile;
 mod reflect;
@@ -2521,6 +2522,8 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
 mod actor_selftest;
 #[cfg(test)]
 mod auto_traits_selftest;
+#[cfg(test)]
+mod bound_calls_selftest;
 #[cfg(test)]
 mod bound_names_selftest;
 #[cfg(test)]

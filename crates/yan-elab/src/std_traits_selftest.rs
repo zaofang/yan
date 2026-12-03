@@ -4,7 +4,7 @@
 
 use super::*;
 
-fn yn(src: &str) -> (Option<y::Module>, Vec<Diagnostic>) {
+pub(super) fn yn(src: &str) -> (Option<y::Module>, Vec<Diagnostic>) {
     let (ast, d) = yan_yn::parse("t.yn", src);
     assert!(d.is_empty(), "{d:?}");
     let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
@@ -18,7 +18,7 @@ fn yn(src: &str) -> (Option<y::Module>, Vec<Diagnostic>) {
     (clean.then_some(m), d)
 }
 
-fn yag(src: &str) -> Vec<Diagnostic> {
+pub(super) fn yag(src: &str) -> Vec<Diagnostic> {
     let (m, d) = yan_yag::parse("t.yag", src, false);
     assert!(d.is_empty(), "{d:?}");
     elaborate("t.yag", src, &m.expect("parses"), Options::default())
@@ -27,7 +27,7 @@ fn yag(src: &str) -> Vec<Diagnostic> {
 }
 
 /// The errors as `code line:col message`.
-fn errors(d: &[Diagnostic]) -> Vec<String> {
+pub(super) fn errors(d: &[Diagnostic]) -> Vec<String> {
     d.iter()
         .filter(|d| d.code.starts_with('E'))
         .map(|d| format!("{} {}:{} {}", d.code, d.span.line, d.span.col, d.message))
@@ -35,7 +35,7 @@ fn errors(d: &[Diagnostic]) -> Vec<String> {
 }
 
 /// The Yan Core checker's errors, then the interpreter's output.
-fn run(src: &str) -> (Vec<String>, String) {
+pub(super) fn run(src: &str) -> (Vec<String>, String) {
     let (m, d) = yn(src);
     let m = m.unwrap_or_else(|| panic!("{:#?}", errors(&d)));
     let checked = errors(&yan_check::check("t.yn", src, &m));
@@ -211,5 +211,28 @@ fn a_written_impl_in_yan_agent_is_checked_against_the_std_declaration() {
             "E298 5:9 `width` does not have the signature `Sched` declares for it",
             "E298 11:1 the impl of `Fault` does not define method `maybe`",
         ]
+    );
+}
+
+#[test]
+fn an_impl_method_calls_a_std_trait_through_its_impl_bound() {
+    // The Yan Core check reads the impl's type parameters as well as the method's own, so the
+    // call is not E200 when no impl of the module defines `width` (#2691 item 5).
+    let src = "trait Wide
+  wide(self) -> int
+
+type Box[T] = { h: T }
+
+impl[T: Sched] Wide for Box[T]
+  wide(self) -> int = self.h.width() * 2
+
+main() uses io =
+  io.print(\"x\")
+";
+    let (m, d) = yn(src);
+    let m = m.unwrap_or_else(|| panic!("{:#?}", errors(&d)));
+    assert_eq!(
+        errors(&yan_check::check("t.yn", src, &m)),
+        Vec::<String>::new()
     );
 }

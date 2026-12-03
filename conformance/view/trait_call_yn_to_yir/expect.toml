@@ -1,0 +1,4 @@
+spec = "3"
+rows = ["R1343"]
+as = "yir"
+note = "a call through a bound names the trait that declares the function, a module's trait or a std one, beside a module function of the same name (RFC 0167 D2, #2679)"

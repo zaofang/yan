@@ -372,6 +372,9 @@ impl<'a> Fold<'a> {
                 _ => {}
             }
         }
+        if trait_call::through_trait(c, self.marks.fns) {
+            return Ok(trait_call::method_form(c, args));
+        }
         Ok(call(path_expr(&c.path), args))
     }
 }
