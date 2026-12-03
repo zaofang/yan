@@ -1,0 +1,32 @@
+# spec: 10.2, 25.4
+# note: an impl of a trait that nothing declares is E200 at the impl, once per impl: a trait of one name, one with arguments, and a module path that resolves to no trait; an impl of a trait the module declares is accepted (#2140 item 12)
+# expect: E200 at 15:1
+# expect: E200 at 20:1
+# expect: E200 at 25:1
+
+trait Shown:
+    def text(self: Self) -> str: ...
+
+
+class P:
+    v: int
+
+
+impl Nope for P:
+    def text(self: Self) -> str:
+        return "nope"
+
+
+impl Wants[int] for P:
+    def text(self: Self) -> str:
+        return "wants"
+
+
+impl nomod.Gone for P:
+    def text(self: Self) -> str:
+        return "gone"
+
+
+impl Shown for P:
+    def text(self: Self) -> str:
+        return "shown"

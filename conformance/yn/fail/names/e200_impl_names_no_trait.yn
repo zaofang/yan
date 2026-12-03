@@ -1,0 +1,28 @@
+-- spec: 10.2, 25.4
+-- note: an impl of a trait that nothing declares is E200 at the impl, once per impl: a trait of one name, one with arguments, a module path that resolves to no trait, and the trait of a generic impl; an impl of a trait the module declares is accepted (#2140 item 12)
+-- expect: E200 at 15:1
+-- expect: E200 at 18:1
+-- expect: E200 at 21:1
+-- expect: E200 at 24:1
+
+trait Shown
+  text(self) -> str
+
+type P = { v: int }
+
+type Box[T] = { item: T }
+
+impl Nope for P
+  text(self) -> str = "nope"
+
+impl Wants[int] for P
+  text(self) -> str = "wants"
+
+impl nomod.Gone for P
+  text(self) -> str = "gone"
+
+impl[T] Lost for Box[T]
+  text(self) -> str = "lost"
+
+impl Shown for P
+  text(self) -> str = "shown"
