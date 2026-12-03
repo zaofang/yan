@@ -48,7 +48,7 @@ reason = "`DocText` and `doc` on reflection records (R1318) are not implemented;
 case = "conformance/cli/grammar-yag-gbnf"
 executor = "interp"
 issue = "#2402"
-reason = "`yag.ebnf` gained the block layout of a sum (R1314); the expected GBNF is regenerated in a lead PR."
+reason = "`yag.ebnf` gained the block layout of a sum (R1314) and impl type parameters (R1227, #2765); the expected GBNF is regenerated in a lead PR."
 
 [[fail]]
 case = "conformance/cli/panic-backtrace-cranelift"
