@@ -656,6 +656,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1332 | a function declares `ReplayDiverged` for R1201 when its failure type is `ReplayDiverged` or a union with `ReplayDiverged` as a member; a divergence there is injected into the union as `?` injects a member (8.1) (RFC 0113 D2, #2135) | 7.6 |
 | R1333 | `yan doc --json` reads the verdict cache and runs nothing: from doc index schema 5 each module has `examples`, a map from the test id of each `ex` line and doc fence to `{"verdict": V}`, V one of `pass`, `fail` (with `panic`), `budget` and `unchecked` (no verdict for the current code) (RFC 0163 D1 to D4, #2370) | 18.9 |
 | R1334 | the agent view and `llms.txt`, built with the verdicts read, open with `# An ex line passed yan test unless marked fail, budget or unchecked.` when they show an `ex` line, and end each `ex` line that did not pass with `  # V` (RFC 0163 D5, #2370) | 18.9 |
+| R1335 | a std call that returns an `iter` runs no closure it takes before a pull, so it is not fallible with a failing closure it takes and the iterator it returns holds the closure; a call that takes an iterator holding one (a consumer, `sorted`, `set`, `dict`, any function it is passed to) is the higher-order call of R1173, a `for` loop's pull passes the failure up, and a user function's call that returns an `iter` is fallible at the call and its iterator holds the closure too (RFC 0164 D1 to D3, #2663) | 4.6 |
 
 <!-- /rows -->
 

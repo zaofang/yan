@@ -1,5 +1,5 @@
 # spec: 4.6
-# rows: RXXXX
+# rows: R1335
 # note: a lazy adapter does not run the failing closure it takes; the iterator holds it, and the call that pulls the iterator is fallible with its failure: `else` and a `Result` binding on `collect`, `sum` and `next` see it, a `for` loop passes it up (#2663)
 # stdout:
 # [1, 2, 3] 5 ok [1, 2, 3] 6 1

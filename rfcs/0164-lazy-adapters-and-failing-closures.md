@@ -3,7 +3,7 @@
 - Status: accepted
 - Research: this RFC (prior art below); the reproducer of #2663 and the probes in this RFC's PR,
   main 0d7756c, 2026-12-03; decision record #2671
-- Rows: ROWS
+- Rows: R1335
 
 ## Summary
 
@@ -68,7 +68,7 @@ Options weighed:
    syntax or diagnostic, and the handled-at-the-call rule stays one rule.
 
 - Decision: option 3, under the standing acceptance (#2437), 2026-12-03; record #2671
-- Row: ROW
+- Row: R1335
 
 ### D2: the call that pulls the iterator is the higher-order call
 
@@ -81,7 +81,7 @@ returns an optional), and a bare one passes it up, E310 in a function without `f
 pulls with a call no handler can be written on, so the failure passes up.
 
 - Decision: as proposed, 2026-12-03; record #2671
-- Row: ROW
+- Row: R1335
 
 ### D3: a user function that returns an iterator
 
@@ -90,7 +90,7 @@ returns an `iter` stays fallible at the call (R1173) and its iterator also holds
 whether or not the call was handled. Elaboration reports one E310 for the closure's one raise.
 
 - Decision: as proposed, 2026-12-03; record #2671
-- Row: ROW
+- Row: R1335
 
 ## Not decided here
 
