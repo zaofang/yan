@@ -71,6 +71,12 @@ pub(crate) fn panic_with(kind: &str, message: &str) -> ! {
     std::process::exit(code)
 }
 
+/// Set the operand fields (R796) of the panic about to be raised with [`panic_with`], for a
+/// site whose message names a value the fields leave out, such as text.
+pub(crate) fn set_panic_fields(fields: Vec<(&'static str, PanicOperand)>) {
+    *PANIC_FIELDS.lock().expect("not poisoned") = fields;
+}
+
 /// A panic operand, as in the interpreter's `Operand`: an integer or a type name.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PanicOperand {
@@ -579,7 +585,7 @@ pub unsafe extern "C" fn yan_rt_int_of(s: *const String) -> i64 {
     let s = unsafe { &*s };
     match crate::text::parse_int(s.trim()) {
         Some(i) => i as i64,
-        None => panic("conversion"),
+        None => panic_with("conversion", &crate::panic_text::int_literal(s)),
     }
 }
 
@@ -593,7 +599,7 @@ pub unsafe extern "C" fn yan_rt_float_of(s: *const String) -> f64 {
     let s = unsafe { &*s };
     match crate::text::parse_float(s.trim()) {
         Some(f) => f,
-        None => panic("conversion"),
+        None => panic_with("conversion", &crate::panic_text::float_literal(s)),
     }
 }
 

@@ -42,12 +42,15 @@ pub unsafe extern "C" fn yan_rt_str_chars(s: *const String) -> *mut List {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_char_at(s: *const String, i: i64) -> i64 {
     // SAFETY: the caller's contract.
-    match usize::try_from(i)
-        .ok()
-        .and_then(|i| unsafe { &*s }.chars().nth(i))
-    {
+    let s = unsafe { &*s };
+    match usize::try_from(i).ok().and_then(|i| s.chars().nth(i)) {
         Some(c) => i64::from(u32::from(c)),
-        None => crate::abi::panic("bounds"),
+        None => {
+            let kind = "bounds";
+            let n = s.chars().count() as i64;
+            // SAFETY: a str is valid UTF-8.
+            unsafe { crate::abi::yan_rt_panic_ops(kind.as_ptr(), kind.len(), 64, 1, i, n) }
+        }
     }
 }
 

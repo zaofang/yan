@@ -48,7 +48,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_TEXT_CHAR_AT, |a| {
         [Str(x), Int(i)] => match usize::try_from(*i).ok().and_then(|i| x.chars().nth(i)) {
             Some(c) => Char(c),
-            None => return panic("bounds"),
+            None => return crate::out_of_range(*i, x.chars().count()),
         }
     }),
     f!(STD_TEXT_SLICE_CLAMPED, |a| {
@@ -71,13 +71,13 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_TEXT_INT_OF, |a| {
         [Str(x)] => match text::parse_int(x.trim()) {
             Some(i) => Int(i),
-            None => return panic_with("conversion", format!("invalid literal for int(): {x:?}")),
+            None => return panic_with("conversion", yan_rt::panic_text::int_literal(x)),
         }
     }),
     f!(STD_TEXT_FLOAT_OF, |a| {
         [Str(x)] => match text::parse_float(x.trim()) {
             Some(f) => Float(f),
-            None => return panic_with("conversion", format!("could not convert string to float: {x:?}")),
+            None => return panic_with("conversion", yan_rt::panic_text::float_literal(x)),
         }
     }),
     f!(STD_TEXT_GRAPHEME_COUNT, |a| { [Str(x)] => Int(text::grapheme_count(x) as i128) }),

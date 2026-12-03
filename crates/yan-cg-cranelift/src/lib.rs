@@ -717,6 +717,7 @@ const RT: &[RtFn] = &[
     RtFn::RecPart,
     RtFn::ReplayNew,
     RtFn::ReplayDiv,
+    RtFn::ReplayPanic,
     RtFn::RandNextOp,
     RtFn::HookArg,
     RtFn::HookBegin,
@@ -810,6 +811,7 @@ const RT: &[RtFn] = &[
     RtFn::RegexSub,
     RtFn::RegexFind,
     RtFn::RegexFindAll,
+    RtFn::RegexNoGroup,
     RtFn::CharStr,
     RtFn::StrChars,
     RtFn::CharAt,
@@ -1179,6 +1181,12 @@ fn rt_fn(
             yan_rt::replay::yan_rt_replay_div as *const u8,
             &[I64],
             Some(I64),
+        ),
+        RtFn::ReplayPanic => (
+            "yan_rt_replay_panic",
+            yan_rt::replay::yan_rt_replay_panic as *const u8,
+            &[],
+            None,
         ),
         RtFn::HookArg => (
             "yan_rt_hook_arg",
@@ -1977,6 +1985,12 @@ fn rt_fn(
             regexabi::yan_rt_regex_find_all as *const u8,
             &[I64, I64],
             Some(I64),
+        ),
+        RtFn::RegexNoGroup => (
+            "yan_rt_regex_no_group",
+            regexabi::yan_rt_regex_no_group as *const u8,
+            &[I64],
+            None,
         ),
         RtFn::BytesSlice => (
             "yan_rt_bytes_slice",

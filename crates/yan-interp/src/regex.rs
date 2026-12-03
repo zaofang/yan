@@ -118,7 +118,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                 List(gs) => gs[*i as usize].clone(),
                 _ => unreachable!("list field"),
             },
-            _ => return panic_with("bounds", format!("the pattern has no group named `{n}`")),
+            _ => return panic_with("bounds", yan_rt::panic_text::no_group(n)),
         },
         _ => unreachable!("dict field"),
     }),

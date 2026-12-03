@@ -139,6 +139,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                     let none = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), op(0)]);
                     let (missing, present) = self.branch(none);
                     self.cur = missing;
+                    // The runtime panics with the group's name (R910); the term is not reached.
+                    self.emit(Inst::Rt {
+                        dst: None,
+                        f: RtFn::RegexNoGroup,
+                        args: vec![v[1][0].clone()],
+                    });
                     self.finish(Term::Panic("bounds"));
                     self.cur = present;
                     self.read(&At::Mem(p, 0), &Shape::Scalar(I64)).remove(0)

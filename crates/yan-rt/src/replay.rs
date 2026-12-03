@@ -571,6 +571,26 @@ pub extern "C" fn yan_rt_replay_div(part: i64) -> i64 {
     }
 }
 
+/// The last replayed operation diverged in a function that does not declare `ReplayDiverged`:
+/// a `diverged` panic naming the task, the index and both operations, with the index as its
+/// operand field (R1202).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_replay_panic() -> ! {
+    let (index, message) = {
+        let st = state();
+        let Some(d) = &st.diverged else {
+            unsupported("a `diverged` panic without a divergence");
+        };
+        let m = crate::panic_text::diverged(d.index, &d.task, &d.expected, &d.got);
+        (d.index, m)
+    };
+    crate::abi::set_panic_fields(vec![(
+        "index",
+        crate::abi::PanicOperand::Int(index as i128),
+    )]);
+    crate::abi::panic_with("diverged", &message)
+}
+
 thread_local! {
     /// The arguments pushed for the next hooked operation, and its digest while it runs live.
     static HOOK: std::cell::RefCell<Hook> = const { std::cell::RefCell::new(Hook::new()) };
