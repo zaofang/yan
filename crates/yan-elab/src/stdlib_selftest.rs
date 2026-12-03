@@ -35,6 +35,43 @@ fn methods_take_their_signature_from_std() {
     assert_eq!(run(src), "1 [1, 2, 1] 1\n");
 }
 
+/// #2749: a std function typed at its call (a closure parameter) resolves in an impl method and a
+/// trait default method as in a function, though no function of the module calls it.
+#[test]
+fn std_calls_in_method_bodies_resolve() {
+    let src = "type W = W(n: int)\n\n\
+               trait Work:\n\
+               \x20   def work(self: Self, o: Once[int]) -> int: ...\n\
+               \x20   def again(self: Self, o: Once[int]) -> int:\n\
+               \x20       return o.get_or_init(lambda: 8)\n\
+               \x20   def total(self: Self, xs: list[int]) -> int: ...\n\n\
+               impl Work for W:\n\
+               \x20   def work(self: Self, o: Once[int]) -> int:\n\
+               \x20       return o.get_or_init(lambda: 7)\n\
+               \x20   def total(self: Self, xs: list[int]) -> int:\n\
+               \x20       return xs.iter().map(lambda v: v * 2).sum()\n\n\
+               pub def main() uses io:\n\
+               \x20   w = W(n=1)\n    o = Once[int]()\n\
+               \x20   io.print(f\"{w.work(o)} {w.again(o)} {w.again(Once[int]())} {w.total([1, 2])}\")\n";
+    assert_eq!(run(src), "7 7 8 6\n");
+}
+
+/// #2749: a module function hides the prelude function of its name, not a std method of it.
+#[test]
+fn a_module_function_does_not_hide_a_std_method() {
+    let src = "def get_or_init(x: int) -> int:\n    return x\n\n\
+               pub def main() uses io:\n    o = Once[int]()\n\
+               \x20   io.print(f\"{o.get_or_init(lambda: 5) + get_or_init(1)}\")\n";
+    let (m, d) = yan_yag::parse("t.yag", src, false);
+    assert!(d.is_empty(), "{d:?}");
+    let (y, d) =
+        elaborate("t.yag", src, &m.expect("parses"), Options::default()).expect("supported");
+    assert!(d.iter().all(|d| d.code == "W819"), "{d:?}");
+    let mut out = Vec::new();
+    yan_interp::run(&y, &mut out).expect("runs");
+    assert_eq!(String::from_utf8(out).expect("utf-8"), "6\n");
+}
+
 #[test]
 fn every_intrinsic_method_instantiates() {
     let recv = |module: &str| match module {

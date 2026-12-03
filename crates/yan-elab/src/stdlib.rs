@@ -928,26 +928,37 @@ pub(crate) struct Body {
 }
 
 /// The std functions with Yan Agent bodies that `m` calls, directly or through each other, and does
-/// not define itself.
+/// not define itself. Every lowered body counts, a free function's and an impl method's alike, so
+/// a std call resolves the same wherever it is written (#2749).
 fn bodies(m: &j::Module) -> Vec<Body> {
+    // A free function of the module hides the prelude function of its name, the one a bare call
+    // would reach. It hides no std method: a method is keyed by its path, and `x.f()` reaches
+    // the std `f` of `x`'s type even where the module defines an `f` (W819).
+    let own: HashSet<&str> = m
+        .items
+        .iter()
+        .filter_map(|it| match &it.kind {
+            j::ItemKind::Func(f) => Some(f.name.as_str()),
+            _ => None,
+        })
+        .collect();
     let mut seen = HashSet::new();
     let mut names = HashSet::new();
-    for it in &m.items {
-        if let j::ItemKind::Func(f) = &it.kind {
-            seen.insert(f.name.clone());
-            if let Some(b) = &f.body {
-                crate::calls::body_callees(b, &mut names);
-                crate::kernel::array_callees(&b.stmts, &mut names);
-                if crate::kernel::takes_origin(f) {
-                    names.extend(["checked2", "site_line", "site_col"].map(String::from));
-                }
+    for f in crate::blocks::funcs(&m.items) {
+        if let Some(b) = &f.body {
+            crate::calls::body_callees(b, &mut names);
+            crate::kernel::array_callees(&b.stmts, &mut names);
+            if crate::kernel::takes_origin(f) {
+                names.extend(["checked2", "site_line", "site_col"].map(String::from));
             }
         }
     }
     let mut out = Vec::new();
     while let Some(n) = names.iter().find(|n| !seen.contains(*n)).cloned() {
         seen.insert(n.clone());
-        let prelude = decl(&format!("std.prelude.{n}")).map(|d| (n.clone(), d));
+        let prelude = decl(&format!("std.prelude.{n}"))
+            .filter(|_| !own.contains(n.as_str()))
+            .map(|d| (n.clone(), d));
         let methods = STD
             .fns
             .iter()
