@@ -1214,10 +1214,11 @@ pub enum Term {
         params: Vec<Ty>,
         ret: Vec<Ty>,
     },
-    /// A panic of this kind (8.3).
+    /// A panic raised at this site: a kind of 8.3 or a site key of `yan_rt::panic_text`, which
+    /// gives its message.
     Panic(&'static str),
-    /// A panic of this kind with named scalar operands (R796): each field is a name (a `Str`
-    /// literal) and its value.
+    /// A panic at this site, as for `Panic`, with named scalar operands (R796): each field is a
+    /// name (a `Str` literal) and its value.
     PanicFields {
         kind: &'static str,
         fields: Vec<(Operand, Operand)>,

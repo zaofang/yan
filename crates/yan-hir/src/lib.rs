@@ -239,6 +239,17 @@ pub struct ExPanics {
     pub message: Option<String>,
 }
 
+impl From<&yan_core::ast::ExamplePanics> for ExPanics {
+    /// Yan Core's `example E panics kind ["text"]` (3.5) as the end of an `ex` line.
+    fn from(p: &yan_core::ast::ExamplePanics) -> ExPanics {
+        ExPanics {
+            kind: p.kind.clone(),
+            span: p.span,
+            message: p.message.clone(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Record {
     pub name: Name,

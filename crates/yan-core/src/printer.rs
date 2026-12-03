@@ -572,7 +572,16 @@ impl Printer {
                 Contract::Requires(e) => format!("requires {}", expr(e)),
                 Contract::Ensures(e) => format!("ensures {}", expr(e)),
                 Contract::Decreases(es) => format!("decreases {}", comma(es, expr)),
-                Contract::Example(e) => format!("example {}", expr(e)),
+                Contract::Example(e, None) => format!("example {}", expr(e)),
+                Contract::Example(e, Some(p)) => {
+                    let text = p.message.as_deref().map(|m| format!(" {}", string(m)));
+                    format!(
+                        "example {} panics {}{}",
+                        expr(e),
+                        p.kind,
+                        text.unwrap_or_default()
+                    )
+                }
                 Contract::Cost { steps, alloc } => {
                     let bounds: Vec<String> = [("steps", steps), ("alloc", alloc)]
                         .into_iter()
@@ -833,6 +842,31 @@ mod tests {
             printed.contains("@access(a = rows(0, halo = 1), out = tile(4, 8))"),
             "{printed}"
         );
+    }
+
+    #[test]
+    fn an_example_that_panics_round_trips() {
+        // `example E panics kind ["text"]` (3.5, RFC 0128 D1, #2681 item 5).
+        let src = "module m\n\nfn at(let i: i64) -> i64\n    example at(let 9) panics bounds \"index 9\"\n    example at(let 0) panics contract\n{\n    ret i\n}\n";
+        let (m, d) = crate::parser::parse("t.ycore", src);
+        assert!(d.is_empty(), "{d:?}");
+        let m = m.expect("parses");
+        let crate::ast::ItemKind::Fn(f) = &m.items[0].kind else {
+            panic!("a fn");
+        };
+        let kinds: Vec<_> = f
+            .contracts
+            .iter()
+            .map(|c| match c {
+                crate::ast::Contract::Example(_, Some(p)) => (p.kind.as_str(), p.message.clone()),
+                c => panic!("{c:?}"),
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            [("bounds", Some("index 9".to_owned())), ("contract", None)]
+        );
+        assert_eq!(super::print(&m), src);
     }
 
     #[test]

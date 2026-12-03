@@ -126,8 +126,13 @@ d_contract(pl: Pools, c: Contract) -> str uses none =
     CtReq(e) -> node("requires", [d_expr(pl, e)])
     CtEns(e) -> node("ensures", [d_expr(pl, e)])
     CtDec(v) -> node("decreases", [dl(v, (x) -> d_expr(pl, x))])
-    CtEx(e) -> node("example", [d_expr(pl, e)])
+    CtEx(e, ps) -> d_example(pl, e, ps)
     CtCost(steps, alloc) -> node("cost", [dopt(steps, (e) -> d_expr(pl, e)), dopt(alloc, (e) -> d_expr(pl, e))])
+
+d_example(pl: Pools, e: Expr, ps: Option[ExPanics]) -> str uses none =
+  match ps
+    Some(x) -> node("example", [d_expr(pl, e), node("panics", [x.kind, d_span(x.span), dopt(x.msg, (m) -> q(m))])])
+    None -> node("example", [d_expr(pl, e)])
 
 d_block(pl: Pools, id: int) -> str uses none = dl(pl.blocks[id], (s) -> d_stmt(pl, s))
 

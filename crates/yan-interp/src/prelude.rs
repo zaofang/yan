@@ -135,7 +135,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_LIST_POP, |a| {
         [List(xs)] => match xs.pop() {
             Some(v) => v,
-            None => return panic_with("bounds", "pop from an empty list"),
+            None => return panic("bounds.pop_list"),
         }
     }),
     f!(STD_LIST_CONCAT, |a| {

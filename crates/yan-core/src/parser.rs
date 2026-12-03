@@ -281,6 +281,24 @@ impl Parser<'_> {
         }
     }
 
+    /// `panics kind ["text"]` after an `example` expression (RFC 0128 D1); `panics` is soft here.
+    fn example_panics(&mut self) -> PResult<Option<ExamplePanics>> {
+        if !self.eat_kw("panics") {
+            return Ok(None);
+        }
+        let span = self.span();
+        let kind = self.name()?;
+        let message = match self.peek() {
+            Tok::Str(_) => Some(self.string()?),
+            _ => None,
+        };
+        Ok(Some(ExamplePanics {
+            kind,
+            span,
+            message,
+        }))
+    }
+
     fn label(&mut self) -> PResult<Name> {
         match self.peek() {
             Tok::Label(l) => {
@@ -525,7 +543,8 @@ impl Parser<'_> {
             } else if self.eat_kw("decreases") {
                 Contract::Decreases(self.exprs()?)
             } else if self.eat_kw("example") {
-                Contract::Example(self.expr()?)
+                let e = self.expr()?;
+                Contract::Example(e, self.example_panics()?)
             } else if self.eat_kw("cost") {
                 let (mut steps, mut alloc) = (None, None);
                 loop {

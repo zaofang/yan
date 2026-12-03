@@ -2,6 +2,7 @@
 
 use crate::{Stop, Val, unsupported};
 use yan_mir::{IntTy, ScalarOp, Ty};
+use yan_rt::panic_text::{self as text, Arith};
 
 pub fn wrap(t: IntTy, v: i128) -> i128 {
     let mask = (1i128 << t.bits) - 1;
@@ -18,8 +19,17 @@ fn in_range(t: IntTy, v: i128) -> Result<i128, Stop> {
     if (lo..=hi).contains(&v) {
         Ok(v)
     } else {
-        Err(Stop::Panic("overflow"))
+        Err(Stop::panic("overflow"))
     }
+}
+
+/// `v`, the result of `op` on `a` and `b`, when it is in the range of `t`, else an `overflow`
+/// panic that names them, as native code reports it (R796).
+fn result_in_range(t: IntTy, op: Arith, a: i128, b: i128, v: i128) -> Result<i128, Stop> {
+    in_range(t, v).map_err(|_| {
+        let ty = format!("{}{}", if t.signed { 'i' } else { 'u' }, t.bits);
+        Stop::panic_with("overflow", text::overflow(op, a, b, &ty))
+    })
 }
 
 fn pattern(t: IntTy, v: i128) -> u128 {
@@ -39,7 +49,7 @@ pub fn scalar(op: ScalarOp, ty: Ty, a: &[Val]) -> Result<Val, Stop> {
                 xi == yi
             };
             if same {
-                return Err(Stop::Panic("exclusivity"));
+                return Err(Stop::panic("exclusivity"));
             }
             Val::U
         }
@@ -99,28 +109,34 @@ pub fn scalar(op: ScalarOp, ty: Ty, a: &[Val]) -> Result<Val, Stop> {
         )),
         (Div, Ty::Int(t)) if t.bits > 32 => Val::F(yan_rt::num::div_i128(xi, yi)),
         (Div, Ty::Int(_)) => Val::F(xi as f64 / yi as f64),
-        (AddChecked | SubChecked | MulChecked, Ty::Int(t)) => Val::I(in_range(
-            t,
-            match op {
-                AddChecked => xi + yi,
-                SubChecked => xi - yi,
-                _ => xi * yi,
-            },
-        )?),
+        (AddChecked | SubChecked | MulChecked, Ty::Int(t)) => {
+            let (arith, v) = match op {
+                AddChecked => (Arith::Add, xi + yi),
+                SubChecked => (Arith::Sub, xi - yi),
+                _ => (Arith::Mul, xi * yi),
+            };
+            Val::I(result_in_range(t, arith, xi, yi, v)?)
+        }
         (FloorDiv | Mod, Ty::Int(t)) => {
+            let arith = if op == FloorDiv {
+                Arith::FloorDiv
+            } else {
+                Arith::Mod
+            };
             if yi == 0 {
-                return Err(Stop::Panic("div_zero"));
+                return Err(Stop::panic_with("div_zero", text::div_zero(arith, xi)));
             }
             let (mut q, mut r) = (xi / yi, xi % yi);
             if r != 0 && (r < 0) != (yi < 0) {
                 q -= 1;
                 r += yi;
             }
-            Val::I(in_range(t, if op == FloorDiv { q } else { r })?)
+            let v = if op == FloorDiv { q } else { r };
+            Val::I(result_in_range(t, Arith::FloorDiv, xi, yi, v)?)
         }
         (Shl | Shr | WrappingShl, Ty::Int(t)) => {
             if !(0..i128::from(t.bits)).contains(&yi) {
-                return Err(Stop::Panic("overflow"));
+                return Err(Stop::panic("overflow"));
             }
             match op {
                 Shr => Val::I(xi >> yi),

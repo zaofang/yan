@@ -410,8 +410,19 @@ p_contract(pl: Pools, c: Contract) -> str uses none =
     CtReq(e) -> "requires " + p_expr(pl, e)
     CtEns(e) -> "ensures " + p_expr(pl, e)
     CtDec(v) -> "decreases " + cm(v, (x) -> p_expr(pl, x))
-    CtEx(e) -> "example " + p_expr(pl, e)
+    CtEx(e, ps) -> "example " + p_expr(pl, e) + p_ex_panics(ps)
     CtCost(steps, alloc) -> p_cost(pl, steps, alloc)
+
+--- ` panics kind "text"` after an `example` expression, or nothing.
+p_ex_panics(ps: Option[ExPanics]) -> str uses none =
+  match ps
+    Some(x) -> " panics " + x.kind + p_ex_text(x.msg)
+    None -> ""
+
+p_ex_text(m: Option[str]) -> str uses none =
+  match m
+    Some(s) -> " " + p_string(s)
+    None -> ""
 
 p_cost(pl: Pools, steps: Option[Expr], alloc: Option[Expr]) -> str uses none =
   var bounds: List[str] = []

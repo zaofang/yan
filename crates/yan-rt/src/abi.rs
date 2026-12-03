@@ -47,18 +47,27 @@ pub fn panic_exit(kind: &str) -> i32 {
     if kind == "shutdown" { 134 } else { 101 }
 }
 
-/// A panic of kind `ptr[..len]` (8.3): reported on stderr, exit status [`panic_exit`].
+/// A panic raised at site `ptr[..len]`, a kind of 8.3 or a site key of
+/// [`crate::panic_text`]: reported on stderr with the message the site and the operand fields
+/// set before the call give, exit status [`panic_exit`].
 ///
 /// # Safety
 /// `ptr` points to `len` bytes of UTF-8.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_panic(ptr: *const u8, len: usize) -> ! {
     // SAFETY: forwarded.
-    let kind = unsafe { text(ptr, len) };
+    let key = unsafe { text(ptr, len) };
+    let fields = panic_fields();
+    let (kind, message) = crate::panic_text::message(key, &fields);
+    panic_with(kind, &message)
+}
+
+/// A panic of `kind` with `message`: reported on stderr, exit status [`panic_exit`].
+pub(crate) fn panic_with(kind: &str, message: &str) -> ! {
     let code = panic_exit(kind);
-    crate::pool::arm_failed(format!("panic({kind}): {}", panic_message(kind)), code);
+    crate::pool::arm_failed(format!("panic({kind}): {message}"), code);
     let _ = std::io::stdout().flush();
-    eprintln!("panic({kind}): {}", panic_message(kind));
+    eprintln!("panic({kind}): {message}");
     std::process::exit(code)
 }
 
@@ -131,7 +140,8 @@ pub unsafe extern "C" fn yan_rt_panic_ops(
     b: i64,
 ) -> ! {
     // SAFETY: forwarded.
-    let kind = unsafe { text(ptr, len) };
+    let key = unsafe { text(ptr, len) };
+    let kind = crate::panic_text::kind_of(key).unwrap_or(key);
     let f = ops_fields(kind, bits, signed, a, b);
     *PANIC_FIELDS.lock().expect("not poisoned") = f;
     // SAFETY: forwarded.
@@ -223,28 +233,6 @@ pub unsafe extern "C" fn yan_rt_panic_fields(
     *PANIC_FIELDS.lock().expect("not poisoned") = f;
     // SAFETY: forwarded.
     unsafe { yan_rt_panic(ptr, len) }
-}
-
-/// The message a panic of `kind` prints when its site gives no specific one.
-pub fn panic_message(kind: &str) -> &'static str {
-    match kind {
-        "bounds" => "index out of range",
-        "overflow" => "integer overflow",
-        "div_zero" => "division by zero",
-        "assert" => "assertion failed",
-        "contract" => "precondition failed",
-        "match" => "no arm matched the value",
-        "pattern" => "the value did not match the pattern",
-        "unreachable" => "reached code marked unreachable",
-        "exclusivity" => "two mutable accesses to the same place",
-        "conversion" => "the value does not fit the target type",
-        "deadlock" => "every task is blocked",
-        "shutdown" => "a task outlived the cancel grace of a drained scope",
-        "wire" => "a value the Wire codec rejects",
-        "forged" => "a capability made from bytes",
-        "diverged" => "a replayed operation differs from its trace",
-        _ => "invalid value",
-    }
 }
 
 // `Str` and `List` values in native code are pointers to these blocks; `drop` (5.4) frees them.
@@ -757,10 +745,16 @@ pub unsafe extern "C" fn yan_rt_list_slice_exact(l: *const List, i: i64, j: i64)
     let w = l.words;
     let n = l.data.len().checked_div(w).unwrap_or(0);
     let (Ok(x), Ok(y)) = (usize::try_from(i), usize::try_from(j)) else {
-        panic("bounds")
+        panic_with(
+            "bounds",
+            &crate::panic_text::slice(i.into(), j.into(), n as i128),
+        )
     };
     if x > y || y > n {
-        panic("bounds");
+        panic_with(
+            "bounds",
+            &crate::panic_text::slice(i.into(), j.into(), n as i128),
+        );
     }
     leak(List {
         words: w,
@@ -1276,9 +1270,7 @@ pub unsafe extern "C" fn yan_rt_wire_roundtrip(
             0
         }
         Some(why) if start != 0 => {
-            let _ = std::io::stdout().flush();
-            eprintln!("panic(wire): a start argument: {why:?}");
-            std::process::exit(101)
+            panic_with("wire", &crate::panic_text::wire_start(format!("{why:?}")))
         }
         Some(_) => {
             // SAFETY: as above.

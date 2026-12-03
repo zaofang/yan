@@ -5,9 +5,7 @@
 //! delay sleeps, as the interpreter does without a virtual clock.
 
 use crate::abi::{List, str_block};
-use crate::actor::{
-    SCHEMA_MISMATCH, Sup, UNREACHABLE, current, home, leave, panic_with, unsupported, with,
-};
+use crate::actor::{SCHEMA_MISMATCH, Sup, UNREACHABLE, current, home, leave, unsupported, with};
 use crate::sched;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -286,10 +284,7 @@ pub unsafe extern "C" fn yan_rt_sim_new(nodes: i64, seed: i64, plan: *const u64)
         .collect();
     let plan: [u64; 7] = p[..7].try_into().expect("7 slots");
     let Some(sim) = sim_new(nodes, seed, &plan, &cuts, crate::civil::mono_now()) else {
-        panic_with(
-            "precondition `nodes >= 1` of `sim` failed",
-            crate::abi::panic_message(""),
-        );
+        crate::actor::panic_at("contract.sim_nodes");
     };
     register(sim)
 }
@@ -386,10 +381,7 @@ pub extern "C" fn yan_rt_cluster_self_node() -> *mut String {
 pub unsafe extern "C" fn yan_rt_cluster_place(node: *const String) {
     // SAFETY: the caller's contract.
     if !place(unsafe { &*node }) {
-        panic_with(
-            "`On(node)` names a node outside this cluster",
-            crate::abi::panic_message(""),
-        )
+        crate::actor::panic_at("contract.cluster_node")
     }
 }
 

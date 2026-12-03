@@ -118,7 +118,7 @@ impl<'m> Fn<'_, 'm> {
                 let pending = self.state_is(&p, 0);
                 let (go, running) = self.branch(pending);
                 self.cur = running;
-                self.finish(Term::Panic("deadlock"));
+                self.finish(Term::Panic("deadlock.lazy_reentry"));
                 self.cur = go;
                 self.set_state(&p, 1);
                 let f = self.read(&At::Mem(p.clone(), LAZY_INIT), &init_fn(&e));

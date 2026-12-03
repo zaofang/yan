@@ -427,10 +427,7 @@ pub extern "C" fn yan_rt_par_end(h: u64) {
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_sim_pct(depth: i64, seed: i64, steps: i64) {
     if depth < 1 || steps < 1 {
-        crate::actor::panic_with(
-            "precondition `depth >= 1 and steps >= 1` of `pct` failed",
-            crate::abi::panic_message(""),
-        );
+        crate::actor::panic_at("contract.pct_args");
     }
     with(|st| st.pct = Some(crate::pct::Pct::new(seed as u64, depth, steps)));
 }

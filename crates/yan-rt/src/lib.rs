@@ -62,6 +62,7 @@ pub mod math;
 pub mod metricshandler;
 pub mod num;
 pub mod panic_kind;
+pub mod panic_text;
 pub mod path;
 #[allow(unsafe_code)]
 pub mod pathabi;

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2197, from the completeness gap audit (`docs/research/2026-11-30-completeness-gap-audit.md`)
-- Rows: R1337 (D1 and D3 for `ex` lines, in Yan Agent and Yan), R1338 (D5, E620); D2, D4, D6 and the Yan Core spelling of D1 are open in gap #2681
+- Rows: R1337 (D1 and D3 for `ex` lines, in Yan Agent and Yan), R1338 (D5, E620), RNEW (the Yan Core spelling of D1); D2, D4 and D6 are open in gap #2681
 
 ## Summary
 
@@ -49,7 +49,7 @@ in Swift, because 8.3 forbids catching.
 
 - Decision: accepted as recommended, 2026-11-30, under Antonio's standing instruction of
   2026-11-30 to accept the most correct long-term option (#2197).
-- Row: R1337 (Yan Agent and Yan), E620 for an unknown kind (with R1338); cases `cli/test-ex-panics`, `cli/test-ex-panics-unmet`, `cli/test-ex-panics-yn`, `yag/fail/contracts/e620_unknown_panic_kind.yag`, `yn/fail/contracts/e620_unknown_panic_kind.yn`, `yag/pass/contracts/ex_panics_counts_for_e601.yag`, `yn/pass/contracts/ex_panics.yn`. The Yan Core spelling is gap #2681 item 5.
+- Row: R1337 (Yan Agent and Yan), E620 for an unknown kind (with R1338); cases `cli/test-ex-panics`, `cli/test-ex-panics-unmet`, `cli/test-ex-panics-yn`, `yag/fail/contracts/e620_unknown_panic_kind.yag`, `yn/fail/contracts/e620_unknown_panic_kind.yn`, `yag/pass/contracts/ex_panics_counts_for_e601.yag`, `yn/pass/contracts/ex_panics.yn`. The Yan Core spelling is RNEW; cases `yir/pass/example_panics.yir`, `yir/fail/e620_unknown_panic_kind.yir`.
 
 ### D2: `std.test.expect_panic`
 
@@ -149,7 +149,8 @@ multithreaded process until it calls `exec`, and Yan's runtime runs worker threa
 and native report the same verdict and the same message for the same program.
 
 - Decision: accepted as recommended, 2026-11-30 (same instruction).
-- Row: pending (gap #2681 items 3 and 4).
+- Row: pending (gap #2681 item 3). The same message on every backend (item 4) needs no row: each
+  message has one text, `yan_rt::panic_text`, and `tools/difftest` compares messages as well as kinds.
 
 ## Spec changes
 

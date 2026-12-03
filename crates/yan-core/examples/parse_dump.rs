@@ -225,7 +225,17 @@ fn contract(c: &Contract) -> String {
         Contract::Requires(e) => node("requires", &[expr(e)]),
         Contract::Ensures(e) => node("ensures", &[expr(e)]),
         Contract::Decreases(v) => node("decreases", &[list(v, expr)]),
-        Contract::Example(e) => node("example", &[expr(e)]),
+        Contract::Example(e, None) => node("example", &[expr(e)]),
+        Contract::Example(e, Some(p)) => node(
+            "example",
+            &[
+                expr(e),
+                node(
+                    "panics",
+                    &[p.kind.clone(), sp(&p.span), opt(&p.message, |m| q(m))],
+                ),
+            ],
+        ),
         Contract::Cost { steps, alloc } => node("cost", &[opt(steps, expr), opt(alloc, expr)]),
     }
 }
