@@ -3,6 +3,7 @@
 //! It reports only what it can prove from the module alone. A type it cannot work out, such as
 //! a std result or a generic instance, is unknown and never produces a mismatch.
 
+mod ex_panics;
 mod failing_escape;
 mod flags;
 mod flow;
@@ -196,6 +197,7 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
     // `outer` holds the type parameters of the impl a method belongs to (RFC 0114).
     let body =
         |def: &FnDef, outer: &[TParam], is_gen: bool, item: String, diags: &mut Vec<Diagnostic>| {
+            ex_panics::check(file, src, &item, def, diags);
             let mut cx = Cx::new(&g, file, src, item, def, is_gen);
             cx.outer = outer;
             if let Some(b) = &def.body {
@@ -327,7 +329,7 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
             f.contracts.iter().any(|c| {
                 matches!(
                     c,
-                    Contract::Requires(_) | Contract::Ensures(_) | Contract::Example(_)
+                    Contract::Requires(_) | Contract::Ensures(_) | Contract::Example(..)
                 )
             })
         });
@@ -2659,6 +2661,13 @@ mod selftest {
 ";
         let got: Vec<_> = codes(src).into_iter().map(|(c, l, _)| (c, l)).collect();
         assert_eq!(got, [("E333".into(), 7), ("E201".into(), 8)]);
+    }
+
+    #[test]
+    fn an_example_panic_kind_outside_the_list_is_e620() {
+        // RFC 0128 D1, D5 in Yan Core (#2681 item 5): the kind is checked against 8.3.
+        let src = "fn f(let x: i64) -> i64\n    example f(let 0) panics contract\n    example f(let 1) panics nope \"x\"\n{\n    ret x\n}\n";
+        assert_eq!(codes(src), [("E620".into(), 4, 29)]);
     }
 
     #[test]

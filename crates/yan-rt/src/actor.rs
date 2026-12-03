@@ -265,6 +265,12 @@ pub(crate) fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
     STATE.with(|s| f(&mut s.borrow_mut()))
 }
 
+/// A panic raised at site `key` of [`crate::panic_text`] with no operands.
+pub(crate) fn panic_at(key: &str) -> ! {
+    let (kind, msg) = crate::panic_text::describe(key, &[]);
+    panic_with(kind, &msg)
+}
+
 pub(crate) fn panic_with(kind: &str, msg: &str) -> ! {
     use std::io::Write;
     let _ = std::io::stdout().flush();
@@ -363,7 +369,7 @@ pub unsafe extern "C" fn yan_rt_actor_spawn(
     // SAFETY: the caller's contract.
     let v = unsafe { std::slice::from_raw_parts(state, words as usize) };
     spawn(v, cap, policy, restart, [thunk, code, env]).unwrap_or_else(|kind| {
-        panic_with(kind, crate::abi::panic_message(""));
+        panic_at(kind);
     })
 }
 
@@ -376,7 +382,7 @@ pub fn spawn(
     start: [u64; 3],
 ) -> Result<u64, &'static str> {
     if cap < 1 {
-        return Err("precondition `capacity >= 1` of `spawn` failed");
+        return Err("contract.spawn_capacity");
     }
     let (v, words) = (state.to_vec(), state.len() as u64);
     let me = sched::path();
@@ -772,9 +778,7 @@ pub fn crashed(id: u64, error: String) -> Result<(), String> {
         over
     });
     match over {
-        Some((n, p)) => Err(format!(
-            "a supervisor exceeded its restart intensity of {n} per {p} ns"
-        )),
+        Some((n, p)) => Err(crate::panic_text::supervisor_intensity(n, p)),
         None => Ok(()),
     }
 }

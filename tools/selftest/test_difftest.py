@@ -2,10 +2,17 @@ from tools import difftest
 from tools.difftest import Outcome
 
 
-def test_panic_detail_and_frames_are_ignored() -> None:
+def test_frames_are_ignored() -> None:
     a = "panic(overflow): 9 + 1 overflows i64\n  at main x.yir:1:1\n"
-    b = "panic(overflow): integer overflow\n"
+    b = "panic(overflow): 9 + 1 overflows i64\n"
     assert difftest.diagnostics(a) == difftest.diagnostics(b)
+
+
+def test_panic_message_differs() -> None:
+    # An `ex ... panics kind "text"` matches the message, so it is compared (#2681 item 4).
+    a = "panic(bounds): index 9 is out of range for length 2\n"
+    b = "panic(bounds): index out of range\n"
+    assert difftest.diagnostics(a) != difftest.diagnostics(b)
 
 
 def test_panic_kind_differs() -> None:

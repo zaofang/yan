@@ -3302,3 +3302,8 @@ sections = "16.2"
 rows = "R1345"
 topic = "a trait or impl with no members: in Yan its header line alone with no indented block (`trait Marked`, `impl Concurrent for H`), in Yan Agent `impl Concurrent for H: ...` and, for a trait with no docstring either, `trait Marked: ...`; both printers write an empty one so (decision #2718, #2691)"
 sections = "13.2, 15.2, 15.3"
+
+[[entry]]
+rows = "R1346"
+topic = "Yan Core spells an expected panic `example E panics kind [\"text\"]` (RFC 0128 D1): `panics` is soft after the example's expression, a kind outside the closed list of 8.3 is E620 at the name (R1338), and the kind and the text are part of the item's hash (#2681 item 5)"
+sections = "3.5, 8.4"

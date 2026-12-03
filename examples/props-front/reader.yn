@@ -475,7 +475,10 @@ type TParam = { is_comptime: bool, name: str, kind: str, bounds: List[Named] }
 
 type Param = ParValue(is_comptime: bool, conv: str, name: str, ty: int) | ParCap(name: str, ty: Named)
 
-type Contract = CtReq(e: Expr) | CtEns(e: Expr) | CtDec(v: List[Expr]) | CtEx(e: Expr) | CtCost(steps: Option[Expr], alloc: Option[Expr])
+type Contract = CtReq(e: Expr) | CtEns(e: Expr) | CtDec(v: List[Expr]) | CtEx(e: Expr, panics: Option[ExPanics]) | CtCost(steps: Option[Expr], alloc: Option[Expr])
+
+--- `panics NAME [STRING]` after an `example` expression (RFC 0128 D1): the kind, its span and the text.
+type ExPanics = { kind: str, span: Span, msg: Option[str] }
 
 type Field = { attrs: List[Attr], vis: str, name: str, ty: int, dflt: Option[ConstVal] }
 
@@ -904,7 +907,8 @@ fn_rest(var p: P, v: str, is_unsafe: bool, item: bool, is_gen: bool, inst: bool)
     else if eat_kw(&p, "decreases")
       contracts.append(CtDec(v: exprs(&p)?))
     else if eat_kw(&p, "example")
-      contracts.append(CtEx(e: expr(&p)?))
+      let e = expr(&p)?
+      contracts.append(CtEx(e: e, panics: ex_panics(&p)?))
     else if eat_kw(&p, "cost")
       var steps: Option[Expr] = None
       var alloc: Option[Expr] = None
@@ -927,6 +931,18 @@ fn_rest(var p: P, v: str, is_unsafe: bool, item: bool, is_gen: bool, inst: bool)
     body = Some(block(&p)?)
   p.pl.fns.append(FnDef(vis: v, is_unsafe: is_unsafe, path: pth, name_span: name_span, tparams: tps, params: ps, ret: ret, froms: froms, failty: failty, contracts: contracts, body: body))
   FnRest(def: len(p.pl.fns) - 1, targs: targs_out)
+
+--- The `panics NAME [STRING]` that may follow an `example` expression; `panics` is soft there.
+ex_panics(var p: P) -> Option[ExPanics] fail PErr =
+  if not eat_kw(&p, "panics")
+    return None
+  let sp = span_now(p)
+  let k = name(&p)?
+  var msg: Option[str] = None
+  if kind_at(p, 0) == "str"
+    msg = Some(text_at(p, 0))
+    advance(&p)
+  Some(ExPanics(kind: k, span: sp, msg: msg))
 
 from_names(var p: P) -> List[str] fail PErr =
   var out: List[str] = []
@@ -2221,8 +2237,19 @@ p_contract(pl: Pools, c: Contract) -> str uses none =
     CtReq(e) -> "requires " + p_expr(pl, e)
     CtEns(e) -> "ensures " + p_expr(pl, e)
     CtDec(v) -> "decreases " + cm(v, (x) -> p_expr(pl, x))
-    CtEx(e) -> "example " + p_expr(pl, e)
+    CtEx(e, ps) -> "example " + p_expr(pl, e) + p_ex_panics(ps)
     CtCost(steps, alloc) -> p_cost(pl, steps, alloc)
+
+--- ` panics kind "text"` after an `example` expression, or nothing.
+p_ex_panics(ps: Option[ExPanics]) -> str uses none =
+  match ps
+    Some(x) -> " panics " + x.kind + p_ex_text(x.msg)
+    None -> ""
+
+p_ex_text(m: Option[str]) -> str uses none =
+  match m
+    Some(s) -> " " + p_string(s)
+    None -> ""
 
 p_cost(pl: Pools, steps: Option[Expr], alloc: Option[Expr]) -> str uses none =
   var bounds: List[str] = []

@@ -231,19 +231,19 @@ fn int_op(op: IntOp, ty: u8, a: i128, b: i128) -> Result<Scalar, &'static str> {
 }
 
 fn int_panic<T>(kind: &str, op: IntOp, ty: u8, a: i128, b: i128) -> R<T> {
+    use yan_rt::panic_text::{self as text, Arith};
     let ty = INT_TYS[ty as usize];
-    let what = match op {
-        IntOp::Add => format!("{a} + {b}"),
-        IntOp::Sub => format!("{a} - {b}"),
-        IntOp::Mul => format!("{a} * {b}"),
-        IntOp::FloorDiv if b == 0 => format!("floor division of {a} by zero"),
-        IntOp::FloorDiv => format!("floor division of {a} by {b}"),
-        _ => format!("{a} modulo zero"),
+    let op = match op {
+        IntOp::Add => Arith::Add,
+        IntOp::Sub => Arith::Sub,
+        IntOp::Mul => Arith::Mul,
+        IntOp::FloorDiv => Arith::FloorDiv,
+        _ => Arith::Mod,
     };
     match kind {
         "overflow" => panic_fields(
             kind,
-            format!("{what} overflows {ty}"),
+            text::overflow(op, a, b, ty),
             vec![
                 ("type", Operand::Type(ty)),
                 ("left", Operand::Int(a)),
@@ -252,7 +252,7 @@ fn int_panic<T>(kind: &str, op: IntOp, ty: u8, a: i128, b: i128) -> R<T> {
         ),
         _ => panic_fields(
             kind,
-            what,
+            text::div_zero(op, a),
             vec![("dividend", Operand::Int(a)), ("divisor", Operand::Int(b))],
         ),
     }
@@ -1406,7 +1406,7 @@ impl<'o> Vm<'o> {
                         }
                         return panic_fields(
                             "contract",
-                            yan_rt::abi::panic_message("contract"),
+                            yan_rt::panic_text::generic("contract"),
                             fields,
                         );
                     }

@@ -70,7 +70,8 @@ Param    ::= ["comptime"] Conv Name ":" Type | "cap" Name ":" CapType
 Conv     ::= "let" | "inout" | "sink"                -- R446
 From     ::= "from" Name {"," Name}
 CapType  ::= Path ["[" TArg {"," TArg} "]"]
-Contract ::= "requires" Pred | "ensures" Pred | "decreases" Expr {"," Expr} | "example" Expr
+Contract ::= "requires" Pred | "ensures" Pred | "decreases" Expr {"," Expr}
+           | "example" Expr ["panics" Name [String]]      -- R1346
            | "cost" CostBound {"," CostBound}             -- R610
 CostBound ::= ("steps" | "alloc") "<=" Expr
 

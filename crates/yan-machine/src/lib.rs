@@ -29,13 +29,35 @@ use yan_mir::{
 /// Why a run stopped before `main` returned.
 #[derive(Debug)]
 pub enum Stop {
-    Panic(&'static str),
+    /// A panic of 8.3, with the message `yan_rt::panic_text` gives its site.
+    Panic {
+        kind: &'static str,
+        message: String,
+    },
     /// `main` failed: the message for stderr and the exit status.
     Fail(String, i64),
     Unsupported(String),
     Fault(String),
     /// A 6.7 item violated under `--ub`.
     Ub(u8, String),
+}
+
+impl Stop {
+    /// A panic raised at site `key` (a kind of 8.3 or a site of `yan_rt::panic_text`).
+    pub fn panic(key: &str) -> Stop {
+        Stop::panic_fields(key, &[])
+    }
+
+    /// A panic raised at site `key` with operand `fields` (R796), which its message may name.
+    pub fn panic_fields(key: &str, fields: &[(&str, yan_rt::abi::PanicOperand)]) -> Stop {
+        let (kind, message) = yan_rt::panic_text::describe(key, fields);
+        Stop::Panic { kind, message }
+    }
+
+    /// A panic of `kind` with `message`, for a site whose message carries values.
+    pub fn panic_with(kind: &'static str, message: String) -> Stop {
+        Stop::Panic { kind, message }
+    }
 }
 
 pub fn unsupported<T>(what: impl Into<String>) -> Result<T, Stop> {
@@ -606,11 +628,11 @@ impl Machine<'_> {
                             "a capability read from memory is forged".into(),
                         ));
                     }
-                    Term::Panic(kind) => return Err(Stop::Panic(kind)),
+                    Term::Panic(key) => return Err(Stop::panic(key)),
                     Term::PanicFields { kind, fields } => {
                         return Err(match self.ub && f.unsafe_fn && *kind == "contract" {
                             true => self.precondition_ub(f, fields),
-                            false => Stop::Panic(kind),
+                            false => Stop::panic(kind),
                         });
                     }
                     Term::Par { .. }

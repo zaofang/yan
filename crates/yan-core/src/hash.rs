@@ -458,7 +458,7 @@ impl Cx<'_> {
             }
             for c in &mut f.contracts {
                 match c {
-                    Contract::Requires(e) | Contract::Ensures(e) | Contract::Example(e) => {
+                    Contract::Requires(e) | Contract::Ensures(e) | Contract::Example(e, _) => {
                         cx.expr(e)
                     }
                     Contract::Decreases(es) => es.iter_mut().for_each(|e| cx.expr(e)),
@@ -848,6 +848,21 @@ fn main(cap io: Io) -> Unit {
     ret ()
 }
 ";
+
+    #[test]
+    fn an_examples_panic_kind_and_text_are_in_the_hash() {
+        // RFC 0128 D1: the kind and the text are part of the item's hash.
+        let f = |end: &str| {
+            let src = format!(
+                "module m\n\nfn f(let x: i64) -> i64\n    example f(let 0){end}\n{{\n    ret x\n}}\n"
+            );
+            hashes(&src)
+        };
+        let (plain, kind, text) = (f(""), f(" panics contract"), f(" panics contract \"x\""));
+        assert_ne!(plain, kind);
+        assert_ne!(kind, text);
+        assert_ne!(kind, f(" panics bounds"));
+    }
 
     #[test]
     fn local_names_do_not_change_hashes() {

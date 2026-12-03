@@ -105,7 +105,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let empty = self.scalar_op(ScalarOp::Eq, I64, vec![ok, Operand::Int(0)]);
                 let (bad, good) = self.branch(empty);
                 self.cur = bad;
-                self.finish(Term::Panic("bounds"));
+                self.finish(Term::Panic(if front == 1 {
+                    "bounds.popleft_deque"
+                } else {
+                    "bounds.pop_deque"
+                }));
                 self.cur = good;
                 let v = self.read(&At::Mem(out.clone(), 0), &e);
                 self.free(RtFn::EnvFree, out);
@@ -556,7 +560,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let empty = self.scalar_op(ScalarOp::Eq, I64, vec![ok, Operand::Int(0)]);
                 let (bad, good) = self.branch(empty);
                 self.cur = bad;
-                self.finish(Term::Panic("bounds"));
+                self.finish(Term::Panic("bounds.pop_heap"));
                 self.cur = good;
                 let v = self.read(&At::Mem(out.clone(), 0), &e);
                 self.free(RtFn::EnvFree, out);

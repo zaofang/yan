@@ -9,6 +9,7 @@ use std::collections::{HashMap, VecDeque};
 use std::hash::{BuildHasherDefault, Hash, Hasher};
 use std::io::Write;
 use std::rc::Rc;
+use yan_rt::panic_text::Arith;
 
 use indexmap::{IndexMap, IndexSet};
 use num_bigint::BigInt;
@@ -604,11 +605,25 @@ pub(crate) struct Interp<'o> {
     host: Option<&'o dyn Host>,
 }
 
-pub(crate) fn panic<T>(kind: &str) -> R<T> {
-    panic_with(kind, yan_rt::abi::panic_message(kind))
+/// A panic raised at site `key`: a kind of 8.3 or a site of `yan_rt::panic_text`, whose
+/// message it is.
+pub(crate) fn panic<T>(key: &str) -> R<T> {
+    let (kind, message) = yan_rt::panic_text::describe(key, &[]);
+    panic_with(kind, message)
+}
+
+/// A kind the interpreter raises: one of 8.3 or of `yan_rt::panic_text::OUTSIDE` (fail loud).
+fn raised(kind: &str) -> &str {
+    assert_eq!(
+        yan_rt::panic_text::kind_of(kind),
+        Some(kind),
+        "`{kind}` is no panic kind of 8.3"
+    );
+    kind
 }
 
 pub(crate) fn panic_with<T>(kind: &str, message: impl Into<String>) -> R<T> {
+    let kind = raised(kind);
     Err(Stop::Panic(Box::new(Panic {
         kind: kind.to_owned(),
         message: message.into(),
@@ -622,6 +637,7 @@ pub(crate) fn panic_fields<T>(
     message: impl Into<String>,
     fields: Vec<(impl Into<String>, Operand)>,
 ) -> R<T> {
+    let kind = raised(kind);
     Err(Stop::Panic(Box::new(Panic {
         kind: kind.to_owned(),
         message: message.into(),
@@ -695,7 +711,7 @@ pub(crate) fn missing_key(k: &Value) -> Vec<(&'static str, Operand)> {
 pub(crate) fn out_of_range<T>(i: i128, len: usize) -> R<T> {
     panic_fields(
         "bounds",
-        format!("index {i} is out of range for length {len}"),
+        yan_rt::panic_text::index(i, len as i128),
         vec![
             ("index", Operand::Int(i)),
             ("length", Operand::Int(len as i128)),
@@ -704,10 +720,7 @@ pub(crate) fn out_of_range<T>(i: i128, len: usize) -> R<T> {
 }
 
 pub(crate) fn slice_out_of_range<T>(i: i128, j: i128, len: usize) -> R<T> {
-    panic_with(
-        "bounds",
-        format!("slice {i}:{j} is out of range for length {len}"),
-    )
+    panic_with("bounds", yan_rt::panic_text::slice(i, j, len as i128))
 }
 
 pub(crate) fn unsupported<T>(what: impl Into<String>) -> R<T> {
@@ -1289,13 +1302,13 @@ pub(crate) fn literal(l: &Literal) -> R<Value> {
     })
 }
 
-fn checked(v: Option<i128>, ty: &str, a: i128, b: i128) -> R<Value> {
+fn checked(op: Arith, v: Option<i128>, ty: &str, a: i128, b: i128) -> R<Value> {
     let (lo, hi) = int_range(ty).expect("caller checked the type");
     match v {
         Some(v) if (lo..=hi).contains(&v) => Ok(Value::Int(v)),
         _ => panic_fields(
             "overflow",
-            yan_rt::abi::panic_message("overflow"),
+            yan_rt::panic_text::overflow(op, a, b, ty_static(ty)),
             vec![
                 ("type", Operand::Type(ty_static(ty))),
                 ("left", Operand::Int(a)),
@@ -1354,15 +1367,23 @@ pub(crate) fn intrinsic(name: &str, args: &[Value]) -> Option<R<Value>> {
         ([Value::Int(a), Value::Int(b)], Some(_)) => {
             let (a, b) = (*a, *b);
             match op {
-                "add_checked" => checked(a.checked_add(b), ty, a, b),
-                "sub_checked" => checked(a.checked_sub(b), ty, a, b),
-                "mul_checked" => checked(a.checked_mul(b), ty, a, b),
+                "add_checked" => checked(Arith::Add, a.checked_add(b), ty, a, b),
+                "sub_checked" => checked(Arith::Sub, a.checked_sub(b), ty, a, b),
+                "mul_checked" => checked(Arith::Mul, a.checked_mul(b), ty, a, b),
                 "floordiv" | "mod" if b == 0 => panic_fields(
                     "div_zero",
-                    yan_rt::abi::panic_message("div_zero"),
+                    yan_rt::panic_text::div_zero(
+                        if op == "mod" {
+                            Arith::Mod
+                        } else {
+                            Arith::FloorDiv
+                        },
+                        a,
+                    ),
                     vec![("dividend", Operand::Int(a)), ("divisor", Operand::Int(b))],
                 ),
                 "floordiv" => checked(
+                    Arith::FloorDiv,
                     Some(a.div_euclid(b) - i128::from(a.rem_euclid(b) != 0 && b < 0)),
                     ty,
                     a,
@@ -1370,7 +1391,13 @@ pub(crate) fn intrinsic(name: &str, args: &[Value]) -> Option<R<Value>> {
                 ),
                 "mod" => {
                     let r = a.rem_euclid(b);
-                    checked(Some(if r != 0 && b < 0 { r + b } else { r }), ty, a, b)
+                    checked(
+                        Arith::Mod,
+                        Some(if r != 0 && b < 0 { r + b } else { r }),
+                        ty,
+                        a,
+                        b,
+                    )
                 }
                 "div" => Ok(Value::Float(yan_rt::num::div_i128(a, b))),
                 "and" => Ok(Value::Int(a & b)),

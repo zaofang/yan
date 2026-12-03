@@ -62,7 +62,7 @@ impl<'m> Fn<'_, 'm> {
                 );
                 let (ok, held) = self.branch(free);
                 self.cur = held;
-                self.finish(Term::Panic("deadlock"));
+                self.finish(Term::Panic("deadlock.mutex_relock"));
                 self.cur = ok;
                 set(self, vec![p]);
             }

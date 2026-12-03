@@ -6,7 +6,7 @@ use yan_std::registry::{Id, id::*};
 
 use super::bind::bad_args;
 use super::vm::Vm;
-use super::{R, Value, data, panic_with};
+use super::{R, Value, data, panic};
 
 pub(crate) const IDS: &[Id] = &[
     STD_SYNC_ONCE_ONCE,
@@ -61,7 +61,7 @@ impl Vm<'_> {
             None => match self.it.onces[c].1.take() {
                 Some(f) => f,
                 None => {
-                    return panic_with("deadlock", "a `Lazy` forced inside its own initializer");
+                    return panic("deadlock.lazy_reentry");
                 }
             },
         };

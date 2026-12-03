@@ -24,7 +24,6 @@ ORACLE = "interp"
 ALLOWLIST = ROOT / "tools" / "difftest_allow.toml"
 TIMEOUT = 120
 TOOL_FAILURE = 2
-PANIC = re.compile(r"^(panic\([a-z_]+\)):.*$")
 # A construct a backend does not lower yet is E017 at the construct, exit 1 (R649, #2587).
 REFUSAL = re.compile(r"^E017 \S+ .*: not supported by this toolchain yet$")
 EXAMPLES = ("examples/tally/g5_tally.yag", "examples/tally/g5_tally.yn")
@@ -84,15 +83,17 @@ def run_one(yan: Path, backend: str, program: str, flags: list[str]) -> Outcome:
 
 
 def diagnostics(stderr: str) -> str:
-    """Stderr as the law compares it: no backtrace frames, panics reduced to their kind.
+    """Stderr as the law compares it: everything but the backtrace frames.
 
-    Panic detail text (operands, line numbers) is not part of the contract and native code
-    does not carry it; the kind in `panic(kind)` and the exit status are.
+    A panic's `panic(kind): message` line is compared whole, kind and message, since an
+    `ex ... panics kind "text"` matches the message and RFC 0128 D6 requires every backend to
+    give the same verdict (#2681 item 4). The `  at` frames are not compared: native code
+    carries no source frames.
     """
     lines = [
         ln for ln in stderr.replace(str(ROOT) + "/", "").splitlines() if not ln.startswith("  at ")
     ]
-    return "".join(PANIC.sub(r"\1", ln) + "\n" for ln in lines)
+    return "".join(ln + "\n" for ln in lines)
 
 
 def refused(o: Outcome) -> bool:

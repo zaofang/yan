@@ -1048,10 +1048,10 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
         contracts.push(match c {
             y::Contract::Requires(x) => Contract::Pre(b.pure(x)?),
             y::Contract::Ensures(x) => Contract::Post(b.pure(x)?),
-            y::Contract::Example(x) => Contract::Ex {
+            y::Contract::Example(x, p) => Contract::Ex {
                 expr: b.pure(x)?,
                 with: Vec::new(),
-                panics: None,
+                panics: p.as_ref().map(ExPanics::from),
             },
             y::Contract::Decreases(_) => return no("`decreases`"),
             y::Contract::Cost { steps, alloc } => match marks
