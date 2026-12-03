@@ -1,6 +1,7 @@
 //! Native std functions over interpreter values, bound by registry id (R474, R475, R561).
 
 use std::mem;
+use std::rc::Rc;
 
 use num_bigint::BigInt;
 use num_integer::Integer;
@@ -79,6 +80,23 @@ pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
         Bind::CapFallible(|it, a| match a {
             [h, Str(path)] => Ok(fs_list_dir(h, path, it.test)),
             _ => bad_args(STD_FS_LIST_DIR),
+        }),
+    ),
+    (
+        STD_FS_READ_DIR,
+        Bind::CapFallible(|it, a| match a {
+            [h, Str(path)] => Ok(fs_read_dir(h, path, it.test)),
+            _ => bad_args(STD_FS_READ_DIR),
+        }),
+    ),
+    (
+        STD_FS_READ_OS,
+        Bind::CapFallible(|it, a| match a {
+            [h, os] => match os_bytes(os) {
+                Some(path) => Ok(fs_op(h, &path, it.test, None, FsOp::Read)),
+                None => bad_args(STD_FS_READ_OS),
+            },
+            _ => bad_args(STD_FS_READ_OS),
         }),
     ),
     (
@@ -200,7 +218,9 @@ pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
         [Int(x), Int(y)] => List((*x..*y).map(Int).collect()),
     }),
     plain!(STD_PRELUDE_BIGINT, |a| { [Int(i)] => BigInt((*i).into()) }),
-    plain!(STD_TEST_FAKE_FS, |a| { [Dict(files)] => Dict(mem::take(files)) }),
+    plain!(STD_TEST_FAKE_FS, |a| {
+        [Dict(files), Dict(os_files)] => fake_fs(mem::take(files), mem::take(os_files))
+    }),
 ];
 
 /// `e` as an `Error`: itself when it is one, else its shown text with no context.
@@ -220,20 +240,38 @@ fn wrap(e: &Value) -> Value {
     }
 }
 
-/// `path` without `.` and with each `..` taken against the component before it; `None` when
-/// a `..` would climb above where the path starts.
-fn lexical(path: &str) -> Option<Vec<&str>> {
-    let mut out = Vec::new();
-    for c in path.split('/') {
-        match c {
-            "" | "." => {}
-            ".." => {
-                out.pop()?;
-            }
-            c => out.push(c),
+type Files = indexmap::IndexMap<Key, Value, std::hash::BuildHasherDefault<super::Fnv>>;
+
+/// The `bytes` of an `OsStr` value.
+fn os_bytes(v: &Value) -> Option<Rc<[u8]>> {
+    match v {
+        Data { name, fields } if name == "OsStr" => match &fields[..] {
+            [(_, Bytes(b))] => Some(b.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// An `OsStr` of `b`.
+fn os_str(b: Vec<u8>) -> Value {
+    data("OsStr", "bytes", Bytes(b.into()))
+}
+
+/// The `fake_fs(files, os_files)` handler: its file map, keyed by each name's platform bytes. A
+/// name in both holds its `os_files` content.
+fn fake_fs(files: Files, os_files: Files) -> Value {
+    let text = |k: Key| match k.0 {
+        Str(s) => Some(Rc::from(s.as_bytes())),
+        k => os_bytes(&k),
+    };
+    let mut map = Files::default();
+    for (k, v) in files.into_iter().chain(os_files) {
+        if let Some(name) = text(k) {
+            map.insert(Key(Bytes(name)), v);
         }
     }
-    Some(out)
+    Dict(map)
 }
 
 /// `fs.only` and `fs.sub` resolve paths beneath their grants, never above them (R674). A
@@ -242,12 +280,12 @@ fn lexical(path: &str) -> Option<Vec<&str>> {
 /// `trusted` is how many leading components of `path` are the outermost grant root. A host read
 /// under a grant opens everything after it without following symlinks.
 fn fs_read(h: &Value, path: &str, test: bool, trusted: Option<usize>) -> Result<Value, Value> {
-    fs_op(h, path, test, trusted, FsOp::Read)
+    fs_op(h, path.as_bytes(), test, trusted, FsOp::Read)
 }
 
 /// `fs.list_dir`: the entry names, sorted and joined onto `path` (R1109).
 fn fs_list_dir(h: &Value, path: &str, test: bool) -> Result<Value, Value> {
-    let List(names) = fs_op(h, path, test, None, FsOp::List)? else {
+    let List(names) = fs_op(h, path.as_bytes(), test, None, FsOp::List)? else {
         unreachable!("a listing is a list")
     };
     let names = names
@@ -261,34 +299,82 @@ fn fs_list_dir(h: &Value, path: &str, test: bool) -> Result<Value, Value> {
     Ok(List(entries.into_iter().map(|e| Path(e.into())).collect()))
 }
 
+/// `fs.read_dir`: every entry as a `DirEntry` of its name and path, sorted by name in byte order.
+fn fs_read_dir(h: &Value, path: &str, test: bool) -> Result<Value, Value> {
+    let List(names) = fs_op(h, path.as_bytes(), test, None, FsOp::Names)? else {
+        unreachable!("a listing is a list")
+    };
+    let names = names
+        .iter()
+        .map(|n| match n {
+            Bytes(n) => n.to_vec(),
+            _ => unreachable!("an entry name is bytes"),
+        })
+        .collect();
+    let entries = yan_rt::abi::dir_entries(path.as_bytes(), names);
+    Ok(List(
+        entries
+            .into_iter()
+            .map(|(n, p)| Data {
+                name: "DirEntry".into(),
+                fields: vec![("name_os".into(), os_str(n)), ("path_os".into(), os_str(p))],
+            })
+            .collect(),
+    ))
+}
+
 #[derive(Clone, Copy)]
 enum FsOp {
     Read,
+    /// `list_dir`: entry names as `str`, failing `NotUnicode` on one that is not UTF-8 (R591).
     List,
+    /// `read_dir`: entry names as `bytes`.
+    Names,
 }
 
-/// A read yields the file's text; a listing the unsorted entry names of the directory.
+/// The outcome of `op` once the host or a fake listed `names`.
+fn listed(op: FsOp, names: Vec<Vec<u8>>) -> Result<Value, String> {
+    Ok(match op {
+        FsOp::List => List(
+            yan_rt::abi::utf8_names(names)?
+                .into_iter()
+                .map(|n| Str(n.into()))
+                .collect(),
+        ),
+        _ => List(names.into_iter().map(|n| Bytes(n.into())).collect()),
+    })
+}
+
+/// A read yields the file's text; a listing the unsorted entry names of the directory. `path` is
+/// a platform string's bytes: a `str` path is its UTF-8.
 fn fs_op(
     h: &Value,
-    path: &str,
+    path: &[u8],
     test: bool,
     trusted: Option<usize>,
     op: FsOp,
 ) -> Result<Value, Value> {
+    use yan_rt::fshandler::lexical;
     let denied = || fs_error(path, "not granted");
+    let written = |p: &'_ [u8]| -> Vec<Vec<u8>> {
+        p.split(|b| *b == b'/')
+            .filter(|c| !matches!(*c, b"" | b"."))
+            .map(<[u8]>::to_vec)
+            .collect()
+    };
     match h {
         Dict(files) => match op {
             FsOp::Read => files
-                .get(&Key(Str(path.into())))
+                .get(&Key(Bytes(path.into())))
                 .cloned()
                 .ok_or_else(|| fs_error(path, "not found")),
-            FsOp::List => {
+            FsOp::List | FsOp::Names => {
                 let keys = files.keys().filter_map(|k| match &k.0 {
-                    Str(k) => Some(&**k),
+                    Bytes(k) => Some(&**k),
                     _ => None,
                 });
                 yan_rt::fshandler::fake_list(keys, path)
-                    .map(|names| List(names.into_iter().map(|n| Str(n.into())).collect()))
+                    .and_then(|names| listed(op, names))
                     .map_err(|reason| fs_error(path, &reason))
             }
         },
@@ -296,66 +382,72 @@ fn fs_op(
             let Str(dir) = &fields[1].1 else {
                 unreachable!("fs.sub takes a str")
             };
-            let rel = lexical(path).filter(|_| !path.starts_with('/'));
+            let rel = lexical(path).filter(|_| !path.starts_with(b"/"));
             let Some(rel) = rel else { return Err(denied()) };
-            let root = lexical(dir)
-                .unwrap_or_else(|| dir.split('/').filter(|c| !matches!(*c, "" | ".")).collect());
-            let lead = if dir.starts_with('/') { "/" } else { "" };
-            let joined = format!("{lead}{}", [&root[..], &rel[..]].concat().join("/"));
+            let dir = dir.as_bytes();
+            let root: Vec<Vec<u8>> = match lexical(dir) {
+                Some(r) => r.into_iter().map(<[u8]>::to_vec).collect(),
+                None => written(dir),
+            };
+            let lead: &[u8] = if dir.starts_with(b"/") { b"/" } else { b"" };
+            let parts: Vec<&[u8]> = root.iter().map(Vec::as_slice).chain(rel).collect();
+            let joined = [lead, &parts.join(&b'/')].concat();
             fs_op(&fields[0].1, &joined, test, Some(root.len()), op)
         }
         Data { name, fields } if name == "OnlyFs" => {
             let List(grants) = &fields[1].1 else {
                 unreachable!("fs.only takes a list")
             };
-            let abs = path.starts_with('/');
+            let abs = path.starts_with(b"/");
             let Some(p) = lexical(path) else {
                 return Err(denied());
             };
             let root = grants.iter().find_map(|g| match g {
-                Str(g) if g.starts_with('/') == abs => lexical(g).filter(|g| p.starts_with(g)),
+                Str(g) if g.starts_with('/') == abs => {
+                    lexical(g.as_bytes()).filter(|g| p.starts_with(g))
+                }
                 _ => None,
             });
             let Some(root) = root else {
                 return Err(denied());
             };
-            let resolved = format!("{}{}", if abs { "/" } else { "" }, p.join("/"));
+            let lead: &[u8] = if abs { b"/" } else { b"" };
+            let resolved = [lead, &p.join(&b'/')].concat();
             fs_op(&fields[0].1, &resolved, test, Some(root.len()), op)
         }
-        Cap(_) if !test => {
-            let confined = trusted.map(|trusted| {
-                let comps: Vec<&str> = path
-                    .split('/')
-                    .filter(|c| !matches!(*c, "" | "."))
-                    .collect();
-                let base = if path.starts_with('/') { "/" } else { "." };
-                (base, comps, trusted)
-            });
-            match (op, confined) {
-                (FsOp::Read, Some((base, comps, trusted))) => {
-                    yan_rt::beneath::read_confined(base, &comps, trusted).map(|s| Str(s.into()))
-                }
-                (FsOp::Read, None) => yan_rt::abi::fs_read(path).map(|s| Str(s.into())),
-                (FsOp::List, Some((base, comps, trusted))) => {
-                    yan_rt::beneath::list_confined(base, &comps, trusted).map(names_value)
-                }
-                (FsOp::List, None) => yan_rt::abi::fs_list_dir(path).map(names_value),
+        Cap(_) if !test => match (op, trusted) {
+            (FsOp::Read, Some(trusted)) => {
+                let base = if path.starts_with(b"/") { "/" } else { "." };
+                let comps = written(path);
+                let comps: Vec<&[u8]> = comps.iter().map(Vec::as_slice).collect();
+                yan_rt::beneath::read_confined(base, &comps, trusted).map(|s| Str(s.into()))
             }
-            .map_err(|reason| fs_error(path, &reason))
+            (FsOp::Read, None) => yan_rt::abi::fs_read_os(path).map(|s| Str(s.into())),
+            (FsOp::List | FsOp::Names, Some(trusted)) => {
+                let base = if path.starts_with(b"/") { "/" } else { "." };
+                let comps = written(path);
+                let comps: Vec<&[u8]> = comps.iter().map(Vec::as_slice).collect();
+                yan_rt::beneath::list_confined(base, &comps, trusted).and_then(|n| listed(op, n))
+            }
+            (FsOp::List | FsOp::Names, None) => {
+                yan_rt::abi::fs_names(path).and_then(|n| listed(op, n))
+            }
         }
+        .map_err(|reason| fs_error(path, &reason)),
         _ => Err(fs_error(path, "no host fs handler")),
     }
 }
 
-fn names_value(names: Vec<String>) -> Value {
-    List(names.into_iter().map(|n| Str(n.into())).collect())
-}
-
-fn fs_error(path: &str, reason: &str) -> Value {
+/// An `FsError` at `path`; a platform string that is not UTF-8 reads with U+FFFD in place of each
+/// bad sequence.
+fn fs_error(path: &[u8], reason: &str) -> Value {
     Value::Data {
         name: "FsError".into(),
         fields: vec![
-            ("path".into(), Value::Str(path.into())),
+            (
+                "path".into(),
+                Value::Str(String::from_utf8_lossy(path).as_ref().into()),
+            ),
             ("reason".into(), Value::Str(reason.into())),
         ],
     }

@@ -6,6 +6,7 @@ decision lands. Accepted rows are registered in [`spec/rows.toml`](../../spec/ro
 
 | Date | Study | Outcome |
 | --- | --- | --- |
+| 2026-12-03 | [Design: OsStr, the platform string, and the `fs` calls that take it](../../rfcs/0168-os-str.md) | #2266; RFC 0168: D1 to D5 accepted under standing acceptance (#2437), decision #2743, R1347 to R1350; env slice (D5) and gaps in #2744 |
 | 2026-12-03 | [Design: a failure outside the type does not escape](../../rfcs/0166-failing-closures-do-not-escape.md) | #2670; RFC 0166: D1 to D3 accepted under standing acceptance (#2437), decision #2684, R1339 and R1340 |
 | 2026-12-03 | [Design: lazy adapters and failing closures](../../rfcs/0164-lazy-adapters-and-failing-closures.md) | #2663; RFC 0164: D1 to D3 accepted under standing acceptance (#2437), decision #2671, R1335; escape of a failing closure in #2670 |
 | 2026-12-02 | [Design: example verdicts in the doc index and the agent view](../../rfcs/0163-example-verdicts-in-doc-index.md) | #2370 item 5; RFC 0163: D1 to D5 accepted under standing acceptance (#2437), R1333 and R1334; gaps in #2637 |

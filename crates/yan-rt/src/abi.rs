@@ -418,7 +418,12 @@ pub unsafe extern "C" fn yan_rt_fs_read(path: *const String) -> *mut String {
 
 /// The text of the real file at `path`, or the reason it could not be read.
 pub fn fs_read(path: &str) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(fs_reason_of)
+    fs_read_os(path.as_bytes())
+}
+
+/// The text of the real file whose path is the platform string `path` (an `OsStr`'s bytes).
+pub fn fs_read_os(path: &[u8]) -> Result<String, String> {
+    std::fs::read_to_string(host_path(path)?).map_err(fs_reason_of)
 }
 
 /// `std.fs.list_dir` on the host: the entries of the directory, as a `list[Path]` block, or null
@@ -436,14 +441,42 @@ pub unsafe extern "C" fn yan_rt_fs_list_dir(path: *const String) -> *mut List {
 /// The entry names of the real directory at `path`, or the reason it could not be listed. A name
 /// that is not UTF-8 fails with `NotUnicode` (R591).
 pub fn fs_list_dir(path: &str) -> Result<Vec<String>, String> {
-    let rd = std::fs::read_dir(path).map_err(fs_reason_of)?;
-    rd.map(|e| {
-        e.map_err(fs_reason_of)?
-            .file_name()
-            .into_string()
-            .map_err(|_| "NotUnicode".to_owned())
-    })
-    .collect()
+    utf8_names(fs_names(path.as_bytes())?)
+}
+
+/// The entry names of the real directory at the platform string `path`, each as its platform
+/// bytes, unsorted and without `.` and `..`.
+pub fn fs_names(path: &[u8]) -> Result<Vec<Vec<u8>>, String> {
+    let rd = std::fs::read_dir(host_path(path)?).map_err(fs_reason_of)?;
+    rd.map(|e| Ok(os_bytes(e.map_err(fs_reason_of)?.file_name())))
+        .collect()
+}
+
+/// Entry names as text; a name that is not UTF-8 fails with `NotUnicode` (R591).
+pub fn utf8_names(names: Vec<Vec<u8>>) -> Result<Vec<String>, String> {
+    names
+        .into_iter()
+        .map(|n| String::from_utf8(n).map_err(|_| "NotUnicode".to_owned()))
+        .collect()
+}
+
+/// The host path of a platform string: its bytes on Unix; elsewhere only UTF-8 names a file.
+#[cfg(unix)]
+fn host_path(path: &[u8]) -> Result<&std::path::Path, String> {
+    use std::os::unix::ffi::OsStrExt;
+    Ok(std::path::Path::new(std::ffi::OsStr::from_bytes(path)))
+}
+
+#[cfg(not(unix))]
+fn host_path(path: &[u8]) -> Result<&std::path::Path, String> {
+    std::str::from_utf8(path)
+        .map(std::path::Path::new)
+        .map_err(|_| "NotUnicode".to_owned())
+}
+
+/// A host name as a platform string's bytes: the raw bytes on Unix, WTF-8 elsewhere.
+fn os_bytes(name: std::ffi::OsString) -> Vec<u8> {
+    name.into_encoded_bytes()
 }
 
 fn fs_reason_of(e: std::io::Error) -> String {
@@ -456,10 +489,51 @@ fn fs_reason_of(e: std::io::Error) -> String {
 
 /// What `list_dir(dir)` returns for the entry `names`: each joined onto `dir` with `/`, sorted by
 /// name so the order does not depend on the host.
-pub fn list_entries(dir: &str, mut names: Vec<String>) -> Vec<String> {
+pub fn list_entries(dir: &str, names: Vec<String>) -> Vec<String> {
+    let names = names.into_iter().map(String::into_bytes).collect();
+    dir_entries(dir.as_bytes(), names)
+        .into_iter()
+        // Joining UTF-8 onto UTF-8 with `/` stays UTF-8.
+        .map(|(_, p)| String::from_utf8(p).expect("UTF-8 joined onto UTF-8"))
+        .collect()
+}
+
+/// What `read_dir(dir)` returns for the entry `names`: each name with its path, `dir` joined with
+/// `/` and the name (a trailing `/` on `dir` is not doubled), sorted by name in byte order
+/// (R1109).
+pub fn dir_entries(dir: &[u8], mut names: Vec<Vec<u8>>) -> Vec<(Vec<u8>, Vec<u8>)> {
     names.sort_unstable();
-    let base = dir.strip_suffix('/').unwrap_or(dir);
-    names.iter().map(|n| format!("{base}/{n}")).collect()
+    let base = dir.strip_suffix(b"/").unwrap_or(dir);
+    names
+        .into_iter()
+        .map(|n| {
+            let p = [base, b"/", &n].concat();
+            (n, p)
+        })
+        .collect()
+}
+
+/// The `list[DirEntry]` block of a `read_dir`: per entry the name's `bytes` block, then the
+/// path's; or null with the reason recorded.
+pub fn dir_entry_list(dir: &[u8], names: Result<Vec<Vec<u8>>, String>) -> *mut List {
+    match names {
+        Ok(names) => {
+            let l = yan_rt_list_new(2);
+            for (n, p) in dir_entries(dir, names) {
+                // SAFETY: `l` is a fresh list of two-word elements that nothing else borrows.
+                unsafe {
+                    let at = yan_rt_list_push(l);
+                    *at = leak(n) as u64;
+                    *at.add(1) = leak(p) as u64;
+                }
+            }
+            l
+        }
+        Err(reason) => {
+            set_fs_reason(reason);
+            std::ptr::null_mut()
+        }
+    }
 }
 
 /// The `list[Path]` block of a listing, or null with the reason recorded.

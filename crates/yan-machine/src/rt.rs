@@ -990,11 +990,17 @@ impl Machine<'_> {
                 Val::I(i128::from(self.new_str(&s)))
             }
             RtFn::FsFake => {
-                let w = self.map_words(a[0])?;
-                let files = w
-                    .chunks(2)
-                    .map(|e| Ok((self.str_of(e[0])?, self.str_of(e[1])?)))
-                    .collect::<Result<_, Stop>>()?;
+                let mut files = std::collections::HashMap::new();
+                for e in self.map_words(a[0])?.chunks(2) {
+                    files.insert(self.str_of(e[0])?.into_bytes(), self.str_of(e[1])?);
+                }
+                // An `OsStr` key is its `bytes` block; a name in both maps holds this content.
+                for e in self.map_words(a[1])?.chunks(2) {
+                    files.insert(
+                        self.bytes_ref(Val::I(i128::from(e[0])))?.to_vec(),
+                        self.str_of(e[1])?,
+                    );
+                }
                 Val::I(i128::from(yan_rt::fshandler::fake(files)))
             }
             RtFn::FsOnly => {
@@ -1024,6 +1030,34 @@ impl Machine<'_> {
                             .map(|s| self.new_str(s))
                             .collect();
                         self.new_list(1, word_bytes(&ws))
+                    }
+                    Err(reason) => {
+                        self.fs_reason = reason;
+                        Val::I(0)
+                    }
+                }
+            }
+            RtFn::FsReadOs => {
+                let path = self.bytes_ref(a[1])?.to_vec();
+                match yan_rt::fshandler::read_os(a[0].int() as u64, &path) {
+                    Ok(text) => Val::I(i128::from(self.new_str(&text))),
+                    Err(reason) => {
+                        self.fs_reason = reason;
+                        Val::I(0)
+                    }
+                }
+            }
+            RtFn::FsReadDir => {
+                let path = self.str_of(a[1].addr())?;
+                match yan_rt::fshandler::names(a[0].int() as u64, &path) {
+                    Ok(names) => {
+                        let mut ws = Vec::new();
+                        for (n, p) in yan_rt::abi::dir_entries(path.as_bytes(), names) {
+                            for b in [n, p] {
+                                ws.push(self.new_bytes(b).addr());
+                            }
+                        }
+                        self.new_list(2, word_bytes(&ws))
                     }
                     Err(reason) => {
                         self.fs_reason = reason;

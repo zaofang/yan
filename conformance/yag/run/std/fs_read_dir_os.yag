@@ -1,0 +1,53 @@
+# spec: 17.3
+# rows: R1347, R1348, R1349, R1350
+# note: fake_fs makes a name that is not UTF-8; read_dir lists it with its name and path, read_os reads it through sub and only, list_dir fails NotUnicode, and FsError.path reads it with U+FFFD
+# stdout:
+# b'a.txt' b'd/a.txt' a.txt
+# b'b\xff.txt' b'd/b\xff.txt' b�.txt
+# b'c' b'd/c' c
+# a
+# b
+# not found
+# d/x�: not found
+# NotUnicode
+# 3
+# not found
+# not a directory
+# b'./a.txt'
+# b'./b\xff.txt'
+# b'./c'
+# b
+# ../a.txt: not granted
+# z
+# d/b�.txt: not granted
+
+def odd_name() -> OsStr:
+    return OsStr(bytes=b"d/b\xff.txt")
+
+def count(p: str) -> str fail FsError uses fs:
+    xs = fs.read_dir(p)?
+    return f"{len(xs)}"
+
+def slurp(p: OsStr) -> str fail FsError uses fs:
+    return fs.read_os(p)?
+
+pub def main() uses fs, io:
+    with fs = fake_fs({"d/a.txt": "a", "d/c/z": "z"}, os_files={odd_name(): "b"}):
+        for e in fs.read_dir("d/") else []:
+            io.print(f"{e.name_os.bytes} {e.path_os.bytes} {e.name_os.bytes.decode_utf8_lossy()}")
+        for e in fs.read_dir("d") else []:
+            io.print(fs.read_os(e.path_os) else err -> err.reason)
+        io.print(slurp(OsStr(bytes=b"d/x\xfe")) else err -> f"{err.path}: {err.reason}")
+        for p in fs.list_dir("d") else err -> [Path(err.reason)]:
+            io.print(p.text())
+        io.print(count("d") else "?")
+        io.print(count("e") else err -> err.reason)
+        io.print(count("d/a.txt") else err -> err.reason)
+        with fs = fs.sub("d"):
+            for e in fs.read_dir(".") else []:
+                io.print(f"{e.path_os.bytes}")
+            io.print(fs.read_os(OsStr(bytes=b"b\xff.txt")) else "?")
+            io.print(fs.read_os(OsStr(bytes=b"../a.txt")) else err -> f"{err.path}: {err.reason}")
+        with fs = fs.only(read=["d/c"]):
+            io.print(fs.read_os(OsStr(bytes=b"d/c/z")) else "?")
+            io.print(fs.read_os(odd_name()) else err -> f"{err.path}: {err.reason}")

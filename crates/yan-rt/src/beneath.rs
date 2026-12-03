@@ -22,7 +22,7 @@ mod unix {
         }
     }
 
-    pub fn open(dir: &OwnedFd, name: &str, flags: i32) -> Result<OwnedFd, std::io::Error> {
+    pub fn open(dir: &OwnedFd, name: &[u8], flags: i32) -> Result<OwnedFd, std::io::Error> {
         let name = CString::new(name).map_err(|_| std::io::ErrorKind::InvalidInput)?;
         // SAFETY: `dir` is an open descriptor and `name` a NUL-terminated string.
         let fd = unsafe { libc::openat(dir.as_raw_fd(), name.as_ptr(), flags | libc::O_CLOEXEC) };
@@ -33,7 +33,7 @@ mod unix {
         Ok(unsafe { OwnedFd::from_raw_fd(fd) })
     }
 
-    fn is_symlink(dir: &OwnedFd, name: &str) -> bool {
+    fn is_symlink(dir: &OwnedFd, name: &[u8]) -> bool {
         let Ok(name) = CString::new(name) else {
             return false;
         };
@@ -51,7 +51,7 @@ mod unix {
     }
 
     /// `name` of `dir` opened with `flags`, with `O_NOFOLLOW` unless `follow`.
-    pub fn step(dir: &OwnedFd, name: &str, flags: i32, follow: bool) -> Result<OwnedFd, String> {
+    pub fn step(dir: &OwnedFd, name: &[u8], flags: i32, follow: bool) -> Result<OwnedFd, String> {
         let nofollow = if follow { 0 } else { libc::O_NOFOLLOW };
         open(dir, name, flags | nofollow).map_err(|e| {
             if is_symlink(dir, name) {
@@ -62,7 +62,7 @@ mod unix {
         })
     }
 
-    pub fn walk(base: &str, dirs: &[&str], trusted: usize) -> Result<OwnedFd, String> {
+    pub fn walk(base: &str, dirs: &[&[u8]], trusted: usize) -> Result<OwnedFd, String> {
         let mut dir = OwnedFd::from(std::fs::File::open(base).map_err(errno)?);
         for (i, c) in dirs.iter().enumerate() {
             dir = step(&dir, c, libc::O_RDONLY | libc::O_DIRECTORY, i < trusted)?;
@@ -73,7 +73,7 @@ mod unix {
 
 /// The text of the file at `comps` under `base`; confined as described on [`unix`].
 #[cfg(unix)]
-pub fn read_confined(base: &str, comps: &[&str], trusted: usize) -> Result<String, String> {
+pub fn read_confined(base: &str, comps: &[&[u8]], trusted: usize) -> Result<String, String> {
     use std::io::Read;
 
     let Some((file, dirs)) = comps.split_last() else {
@@ -88,11 +88,11 @@ pub fn read_confined(base: &str, comps: &[&str], trusted: usize) -> Result<Strin
     Ok(text)
 }
 
-/// The entry names of the directory at `comps` under `base`, unsorted and without `.` and `..`;
-/// a name that is not UTF-8 fails with `NotUnicode`. Confined as [`read_confined`] is.
+/// The entry names of the directory at `comps` under `base`, each as its bytes, unsorted and
+/// without `.` and `..`. Confined as [`read_confined`] is.
 #[cfg(unix)]
 #[allow(unsafe_code)]
-pub fn list_confined(base: &str, comps: &[&str], trusted: usize) -> Result<Vec<String>, String> {
+pub fn list_confined(base: &str, comps: &[&[u8]], trusted: usize) -> Result<Vec<Vec<u8>>, String> {
     use std::ffi::CStr;
     use std::os::fd::IntoRawFd;
 
@@ -106,7 +106,6 @@ pub fn list_confined(base: &str, comps: &[&str], trusted: usize) -> Result<Vec<S
         return Err(unix::errno(e));
     }
     let mut names = Vec::new();
-    let mut result = Ok(());
     loop {
         // SAFETY: `d` is an open directory stream.
         let e = unsafe { libc::readdir(d) };
@@ -118,26 +117,20 @@ pub fn list_confined(base: &str, comps: &[&str], trusted: usize) -> Result<Vec<S
         if matches!(name.to_bytes(), b"." | b"..") {
             continue;
         }
-        match name.to_str() {
-            Ok(n) => names.push(n.to_owned()),
-            Err(_) => {
-                result = Err("NotUnicode".to_owned());
-                break;
-            }
-        }
+        names.push(name.to_bytes().to_vec());
     }
     // SAFETY: `d` is open and not used again.
     unsafe { libc::closedir(d) };
-    result.map(|()| names)
+    Ok(names)
 }
 
 #[cfg(not(unix))]
-pub fn read_confined(_: &str, _: &[&str], _: usize) -> Result<String, String> {
+pub fn read_confined(_: &str, _: &[&[u8]], _: usize) -> Result<String, String> {
     Err("no host fs handler".to_owned())
 }
 
 #[cfg(not(unix))]
-pub fn list_confined(_: &str, _: &[&str], _: usize) -> Result<Vec<String>, String> {
+pub fn list_confined(_: &str, _: &[&[u8]], _: usize) -> Result<Vec<Vec<u8>>, String> {
     Err("no host fs handler".to_owned())
 }
 
@@ -163,11 +156,12 @@ mod tests {
             .filter(|c| !c.is_empty())
             .collect();
         let read = |rel: &[&str]| {
-            let comps: Vec<&str> = top
+            let comps: Vec<&[u8]> = top
                 .iter()
                 .copied()
                 .chain(["box"])
                 .chain(rel.iter().copied())
+                .map(str::as_bytes)
                 .collect();
             read_confined("/", &comps, top.len() + 1)
         };
@@ -177,11 +171,12 @@ mod tests {
         assert_eq!(read(&["inside"]), Err("not granted".to_owned()));
         assert_eq!(read(&["missing"]), Err("not found".to_owned()));
         let list = |rel: &[&str]| {
-            let comps: Vec<&str> = top
+            let comps: Vec<&[u8]> = top
                 .iter()
                 .copied()
                 .chain(["box"])
                 .chain(rel.iter().copied())
+                .map(str::as_bytes)
                 .collect();
             list_confined("/", &comps, top.len() + 1).map(|mut n| {
                 n.sort();

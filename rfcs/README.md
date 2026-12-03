@@ -181,3 +181,4 @@ conformance case in the same PR set.
 | [0165](0165-yan-agent-supertraits.md) | Supertraits in Yan Agent | accepted | R1336 |
 | [0166](0166-failing-closures-do-not-escape.md) | A failure outside the type does not escape | accepted | R1339, R1340 |
 | [0167](0167-calls-through-a-bound.md) | Calls through a bound | accepted | R1342, R1343 |
+| [0168](0168-os-str.md) | OsStr, the platform string, and the `fs` calls that take it | accepted | R1347 to R1350 |
