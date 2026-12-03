@@ -267,7 +267,7 @@ pub(crate) fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
 
 /// A panic raised at site `key` of [`crate::panic_text`] with no operands.
 pub(crate) fn panic_at(key: &str) -> ! {
-    let (kind, msg) = crate::panic_text::message(key, &[]);
+    let (kind, msg) = crate::panic_text::describe(key, &[]);
     panic_with(kind, &msg)
 }
 

@@ -6,7 +6,7 @@
 //! is the kind's [`generic`] text, or the text its operand fields give (`bounds` with `index` and
 //! `length`). `kind.site` is a site of [`SITES`] with a message of its own. The interpreter calls
 //! the functions below with the values it holds; native code passes the key and the operand
-//! fields of R796 to `yan_rt_panic*`, which call [`message`]. A key outside both lists is a
+//! fields of R796 to `yan_rt_panic*`, which call [`describe`]. A key outside both lists is a
 //! compiler bug and stops the process (fail loud).
 
 use crate::abi::PanicOperand;
@@ -252,7 +252,7 @@ fn ty<'a>(fields: &'a [(&str, PanicOperand)]) -> Option<&'a str> {
 ///
 /// # Panics
 /// When `key` names no kind or site: a compiler bug.
-pub fn message(key: &str, fields: &[(&str, PanicOperand)]) -> (&'static str, String) {
+pub fn describe(key: &str, fields: &[(&str, PanicOperand)]) -> (&'static str, String) {
     let Some(kind) = kind_of(key) else {
         panic!("`{key}` is no panic kind of 8.3 and no site of yan_rt::panic_text::SITES");
     };
@@ -320,11 +320,11 @@ mod tests {
             ("length", PanicOperand::Int(2)),
         ];
         assert_eq!(
-            message("bounds", &f),
+            describe("bounds", &f),
             ("bounds", "index 9 is out of range for length 2".to_owned())
         );
         assert_eq!(
-            message("bounds", &[]),
+            describe("bounds", &[]),
             ("bounds", "index out of range".to_owned())
         );
         let f = [
@@ -333,7 +333,7 @@ mod tests {
             ("right", PanicOperand::Int(1)),
         ];
         assert_eq!(
-            message(Arith::Add.key(false), &f).1,
+            describe(Arith::Add.key(false), &f).1,
             "9223372036854775807 + 1 overflows i64"
         );
         let f = [
@@ -341,12 +341,12 @@ mod tests {
             ("divisor", PanicOperand::Int(0)),
         ];
         assert_eq!(
-            message(Arith::FloorDiv.key(true), &f).1,
+            describe(Arith::FloorDiv.key(true), &f).1,
             "floor division of 1 by zero"
         );
-        assert_eq!(message(Arith::Mod.key(true), &f).1, "1 modulo zero");
+        assert_eq!(describe(Arith::Mod.key(true), &f).1, "1 modulo zero");
         assert_eq!(
-            message("bounds.pop_list", &[]),
+            describe("bounds.pop_list", &[]),
             ("bounds", "pop from an empty list".to_owned())
         );
     }
@@ -354,6 +354,6 @@ mod tests {
     #[test]
     #[should_panic(expected = "no panic kind")]
     fn an_unknown_key_fails_loud() {
-        message("match", &[]);
+        describe("match", &[]);
     }
 }

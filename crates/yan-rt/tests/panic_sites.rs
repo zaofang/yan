@@ -4,7 +4,7 @@
 //! RFC 0128 D5 keeps outside the list (`yan_rt::panic_text::OUTSIDE`).
 //!
 //! It reads the sources of those crates for each spelling that raises a panic with a literal
-//! kind or site key. A key computed at run time goes through `yan_rt::panic_text::message`,
+//! kind or site key. A key computed at run time goes through `yan_rt::panic_text::describe`,
 //! which stops on a key outside the lists, so a raise this scan cannot see still fails loud.
 
 use std::path::{Path, PathBuf};

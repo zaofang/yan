@@ -58,7 +58,7 @@ pub unsafe extern "C" fn yan_rt_panic(ptr: *const u8, len: usize) -> ! {
     // SAFETY: forwarded.
     let key = unsafe { text(ptr, len) };
     let fields = panic_fields();
-    let (kind, message) = crate::panic_text::message(key, &fields);
+    let (kind, message) = crate::panic_text::describe(key, &fields);
     panic_with(kind, &message)
 }
 

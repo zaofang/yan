@@ -50,7 +50,7 @@ impl Stop {
 
     /// A panic raised at site `key` with operand `fields` (R796), which its message may name.
     pub fn panic_fields(key: &str, fields: &[(&str, yan_rt::abi::PanicOperand)]) -> Stop {
-        let (kind, message) = yan_rt::panic_text::message(key, fields);
+        let (kind, message) = yan_rt::panic_text::describe(key, fields);
         Stop::Panic { kind, message }
     }
 

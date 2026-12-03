@@ -608,7 +608,7 @@ pub(crate) struct Interp<'o> {
 /// A panic raised at site `key`: a kind of 8.3 or a site of `yan_rt::panic_text`, whose
 /// message it is.
 pub(crate) fn panic<T>(key: &str) -> R<T> {
-    let (kind, message) = yan_rt::panic_text::message(key, &[]);
+    let (kind, message) = yan_rt::panic_text::describe(key, &[]);
     panic_with(kind, message)
 }
 
