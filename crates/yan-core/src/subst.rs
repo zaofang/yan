@@ -15,12 +15,14 @@ pub fn env(ps: &[TParam], args: &[TArg]) -> Env {
         .collect()
 }
 
-/// Replaces the parameters of `env` in `t`; `expr` rewrites the predicate of a refined type.
+/// Replaces the parameters of `env` in `t`; `expr` rewrites the predicate of a refined type. A
+/// path of several names bound in `env` whole, such as `Self.Item`, is an associated type and is
+/// replaced too (R1216).
 pub fn ty(t: &mut Type, env: &Env, expr: &mut dyn FnMut(&mut Expr)) {
     match t {
         Type::Named(n) => {
-            if let ([p], []) = (n.path.as_slice(), n.args.as_slice())
-                && let Some(TArg::Type(c)) = env.get(p)
+            if n.args.is_empty()
+                && let Some(TArg::Type(c)) = env.get(&n.path.join("."))
             {
                 *t = c.clone();
                 return;
@@ -120,6 +122,13 @@ pub fn matches(pat: &Type, t: &Type, ps: &[TParam], env: &mut Env) -> bool {
     }
 }
 
+/// Whether `t` names `p`: a type parameter, `Self`, or the root of an associated type `p.A`.
+pub fn names(t: &Type, p: &str) -> bool {
+    printer::ty(t)
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .any(|w| w == p)
+}
+
 /// Canonical text of the instance of the item `path` at `args`: `S[i64]`.
 pub fn instance(path: &Path, args: &[TArg]) -> String {
     printer::ty(&Type::Named(Named {
@@ -156,6 +165,20 @@ mod tests {
         ]);
         let got = apply(&t, &[param("T")], &[TArg::Type(named("i64", vec![]))]);
         assert_eq!(printer::ty(&got), "Tuple(i64, List[i64])");
+    }
+
+    #[test]
+    fn replaces_an_associated_type_and_tells_what_a_type_names() {
+        let assoc = Type::Named(Named {
+            path: vec!["Self".into(), "Item".into()],
+            args: vec![],
+        });
+        let mut t = named("List", vec![TArg::Type(assoc)]);
+        assert!(names(&t, "Self") && !names(&t, "Sel"));
+        let env: Env = [("Self.Item".to_owned(), TArg::Type(named("i64", vec![])))].into();
+        ty(&mut t, &env, &mut |_| {});
+        assert_eq!(printer::ty(&t), "List[i64]");
+        assert!(!names(&t, "Self"));
     }
 
     #[test]

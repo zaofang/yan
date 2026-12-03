@@ -8,16 +8,33 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use super::{Cx, Edge, base, type_text};
-use yan_core::ast::{Arg, Atom, Call, FnDef, Item, ItemKind, Trait, Type};
+use super::{Cx, Edge, base, type_text, value_text};
+use yan_core::ast::{Arg, Atom, Call, FnDef, Impl, Item, ItemKind, Kind, Param, TArg, TParam};
+use yan_core::ast::{Trait, Type};
+use yan_core::subst;
 
 /// The module's method bodies by key, and which bodies a method name can reach.
 #[derive(Default)]
 pub(crate) struct Methods<'m> {
     /// Each body by its graph key, in key order.
     pub defs: BTreeMap<String, &'m FnDef>,
+    /// The impl that holds each impl body, by the body's key (#2757).
+    impls: HashMap<String, &'m Impl>,
     /// A method's name to its bodies: the trait it belongs to, if any, and the body's key.
     by_name: HashMap<String, Vec<(Option<String>, String)>>,
+}
+
+/// A method call as the checks see it.
+pub(crate) struct Sig<'m> {
+    /// The callee's name in diagnostics: the body's key, or `Trait.m` for a dispatched call.
+    pub name: String,
+    /// The body whose signature the call's arguments are checked against (#2748).
+    pub body: &'m FnDef,
+    /// The call's result type, when the signature below names none of its parameters (#2757).
+    pub ret: Option<String>,
+    /// The signature the call's failure (E310, `try`) and `become` (E271) are checked against
+    /// (#2757): generic in what the call leaves unknown, and absent when its `fail` names that.
+    pub callee: Option<FnDef>,
 }
 
 /// The graph key of method `f` of an impl for `for_ty`.
@@ -34,11 +51,9 @@ impl<'m> Methods<'m> {
                 ItemKind::Impl(i) => {
                     let tr = i.trait_.path.join(".");
                     for f in &i.fns {
-                        m.add(
-                            (!tr.is_empty()).then(|| tr.clone()),
-                            impl_key(&i.for_ty, f),
-                            f,
-                        );
+                        let key = impl_key(&i.for_ty, f);
+                        m.impls.insert(key.clone(), i);
+                        m.add((!tr.is_empty()).then(|| tr.clone()), key, f);
                     }
                 }
                 ItemKind::Trait(t) => {
@@ -104,23 +119,32 @@ impl<'m> Methods<'m> {
     }
 
     /// The signature a call's arguments are checked against, with the name a diagnostic gives
-    /// the callee (#2748). A call resolved to one body is checked against that body. A
-    /// dispatched call of a method of a trait of the module is checked against the trait's
+    /// the callee (#2748), and the signature its result and failure are typed by (#2757). A call
+    /// resolved to one body is checked against that body, typed with R1216's substitutions: the
+    /// for-type for `Self`, the impl's associated types for `Self.A`, and for the impl's type
+    /// parameters the arguments the type of the call's receiver (R1343), `receiver`, gives them.
+    ///
+    /// A dispatched call of a method of a trait of the module is checked against the trait's
     /// signature, `Trait.m` by name, which carries the `cap` parameters of its `uses` as every
     /// body of it does (R1216, #2759), so a call through a bound checks with no impl in the
-    /// module. The trait is the one the call names, or else the one all its bodies belong to.
-    /// A trait declared outside the module has no signature here, so the call is checked
-    /// against one of its bodies (an impl's before the trait's default); a dispatched call whose
-    /// bodies belong to no trait, or to several, has no one signature unless it has one body.
+    /// module; its result and failure are that signature's, whose `Self` is the unknown type of
+    /// the receiver. The trait is the one the call names, or else the one all its bodies belong
+    /// to. A trait declared outside the module has no signature here, so the call's arguments
+    /// are checked against one of its bodies (an impl's before the trait's default) and its
+    /// result is not typed; a dispatched call whose bodies belong to no trait, or to several, has
+    /// no one signature unless it has one body.
     pub(crate) fn signature(
         &self,
         module: &str,
         name: &str,
         targets: &[(String, Edge)],
+        receiver: Option<&Type>,
         traits: &HashMap<String, &'m Trait>,
-    ) -> Option<(String, &'m FnDef)> {
+    ) -> Option<Sig<'m>> {
         if let [(key, Edge::Call), ..] = targets {
-            return Some((key.clone(), *self.defs.get(key)?));
+            let body = *self.defs.get(key)?;
+            let typed = self.of_impl(key, body, receiver);
+            return Some(Sig::new(key.clone(), body, typed));
         }
         let (_, qual, m) = split(module, name);
         let keys: BTreeSet<&String> = targets.iter().map(|(k, _)| k).collect();
@@ -130,18 +154,133 @@ impl<'m> Methods<'m> {
             .collect();
         let sole = (trs.len() == 1).then(|| trs.first().copied().flatten());
         let tr = qual.filter(|q| traits.contains_key(*q)).or(sole.flatten());
-        let declared = tr.and_then(|tr| traits.get(tr)?.sigs.iter().find(|f| f.path == [m]));
-        if let (Some(tr), Some(f)) = (tr, declared) {
-            return Some((format!("{tr}.{m}"), f));
+        let declared = tr.and_then(|tr| {
+            let t = traits.get(tr)?;
+            Some((t, tr, t.sigs.iter().find(|f| f.path == [m])?))
+        });
+        if let Some((t, tr, f)) = declared {
+            return Some(Sig::new(format!("{tr}.{m}"), f, Some(of_trait(t, f))));
         }
         let (first, _) = targets.first()?;
-        let name = match trs.into_iter().collect::<Vec<_>>()[..] {
-            [Some(tr)] => format!("{tr}.{m}"),
-            [None] if keys.len() == 1 => first.clone(),
+        let (name, tr) = match trs.into_iter().collect::<Vec<_>>()[..] {
+            [Some(tr)] => (format!("{tr}.{m}"), Some(tr)),
+            [None] if keys.len() == 1 => (first.clone(), None),
             _ => return None,
         };
         let key = keys.into_iter().find(|k| **k != name).unwrap_or(first);
-        Some((name, *self.defs.get(key)?))
+        let body = *self.defs.get(key)?;
+        // A trait outside the module: its signature is not here to type the call by.
+        let typed = tr
+            .is_none()
+            .then(|| self.of_impl(key, body, receiver))
+            .flatten();
+        Some(Sig::new(name, body, typed))
+    }
+
+    /// The signature of impl body `key` with R1216's substitutions, generic in the impl's type
+    /// parameters the receiver's type does not fix.
+    fn of_impl(&self, key: &str, f: &FnDef, receiver: Option<&Type>) -> Option<FnDef> {
+        let i = self.impls.get(key)?;
+        let mut env = subst::Env::new();
+        if let Some(r) = receiver
+            && !subst::matches(&i.for_ty, r, &i.tparams, &mut env)
+        {
+            env.clear();
+        }
+        let mut for_ty = i.for_ty.clone();
+        subst::ty(&mut for_ty, &env, &mut |_| {});
+        env.insert("Self".to_owned(), TArg::Type(for_ty));
+        for (a, t) in &i.assoc {
+            let mut t = t.clone();
+            subst::ty(&mut t, &env, &mut |_| {});
+            env.insert(format!("Self.{a}"), TArg::Type(t));
+        }
+        let open = i.tparams.iter().filter(|p| !env.contains_key(&p.name));
+        Some(generic(f, &env, open.cloned()))
+    }
+}
+
+/// The signature of trait `t`'s method `m`, generic in `Self` and the trait's own parameters: a
+/// dispatched call does not know which body runs.
+fn of_trait(t: &Trait, f: &FnDef) -> FnDef {
+    let this = TParam {
+        comptime: false,
+        name: "Self".to_owned(),
+        kind: Kind::Type,
+        bounds: Vec::new(),
+    };
+    let open = std::iter::once(this).chain(t.tparams.iter().cloned());
+    generic(f, &subst::Env::new(), open)
+}
+
+/// `f`'s signature with `env` substituted, generic in its own type parameters and in each of
+/// `open` it still names; without contracts or body.
+fn generic(f: &FnDef, env: &subst::Env, open: impl Iterator<Item = TParam>) -> FnDef {
+    let ty = |t: &Type| {
+        let mut t = t.clone();
+        subst::ty(&mut t, env, &mut |_| {});
+        t
+    };
+    let params: Vec<Param> = (f.params.iter())
+        .map(|p| match p {
+            Param::Value {
+                comptime,
+                conv,
+                name,
+                ty: t,
+            } => Param::Value {
+                comptime: *comptime,
+                conv: *conv,
+                name: name.clone(),
+                ty: ty(t),
+            },
+            Param::Cap { .. } => p.clone(),
+        })
+        .collect();
+    let (ret, fail) = (ty(&f.ret), f.fail.as_ref().map(ty));
+    let types: Vec<&Type> = (params.iter())
+        .filter_map(|p| match p {
+            Param::Value { ty, .. } => Some(ty),
+            Param::Cap { .. } => None,
+        })
+        .chain([&ret])
+        .chain(&fail)
+        .collect();
+    let named = |p: &TParam| types.iter().any(|t| subst::names(t, &p.name));
+    let tparams = f
+        .tparams
+        .iter()
+        .cloned()
+        .chain(open.filter(named))
+        .collect();
+    FnDef {
+        vis: f.vis,
+        is_unsafe: f.is_unsafe,
+        path: f.path.clone(),
+        name_span: f.name_span,
+        tparams,
+        params,
+        ret,
+        from: f.from.clone(),
+        fail,
+        contracts: Vec::new(),
+        body: None,
+    }
+}
+
+impl<'m> Sig<'m> {
+    fn new(name: String, body: &'m FnDef, typed: Option<FnDef>) -> Self {
+        let free = |t: &Type, f: &FnDef| !f.tparams.iter().any(|p| subst::names(t, &p.name));
+        let ret = (typed.as_ref())
+            .filter(|f| free(&f.ret, f))
+            .map(|f| value_text(&f.ret));
+        let callee = typed.filter(|f| f.fail.as_ref().is_none_or(|t| free(t, f)));
+        Sig {
+            name,
+            body,
+            ret,
+            callee,
+        }
     }
 }
 
@@ -158,20 +297,24 @@ fn split<'n>(module: &str, name: &'n str) -> (&'n str, Option<&'n str>, &'n str)
 }
 
 impl<'m> Cx<'_, 'm> {
-    /// The method bodies `c` reaches (#2739).
-    pub(crate) fn method_targets(&self, c: &Call) -> Vec<(String, Edge)> {
-        let receiver = match yan_core::trait_call::receiver(&c.args) {
+    /// The type of `c`'s receiver (R1343), when known.
+    fn receiver(&self, c: &Call) -> Option<&Type> {
+        match yan_core::trait_call::receiver(&c.args) {
             Some(Arg::Value(_, Atom::Name(n, _), _)) => self.env.get(n).and_then(|b| b.ty.as_ref()),
             _ => None,
-        };
+        }
+    }
+
+    /// The method bodies `c` reaches (#2739).
+    pub(crate) fn method_targets(&self, c: &Call) -> Vec<(String, Edge)> {
         self.g
             .methods
-            .targets(&self.g.module, &c.path.join("."), receiver)
+            .targets(&self.g.module, &c.path.join("."), self.receiver(c))
     }
 
     /// Records the edges of a call of a method body, and its task roots in a `par` branch.
-    /// Gives the signature its arguments are checked against, and the callee's name (#2748).
-    pub(crate) fn method_call(&mut self, c: &Call) -> Option<(String, &'m FnDef)> {
+    /// Gives how the call is checked: its arguments (#2748), its result and failure (#2757).
+    pub(crate) fn method_call(&mut self, c: &Call) -> Option<Sig<'m>> {
         let targets = self.method_targets(c);
         for (key, edge) in &targets {
             if self.task_depth > 0 {
@@ -184,7 +327,9 @@ impl<'m> Cx<'_, 'm> {
             };
             self.callees.insert((key.clone(), edge));
         }
-        (self.g.methods).signature(&self.g.module, &c.path.join("."), &targets, &self.g.traits)
+        let (name, receiver) = (c.path.join("."), self.receiver(c));
+        let module = &self.g.module;
+        (self.g.methods).signature(module, &name, &targets, receiver, &self.g.traits)
     }
 }
 
@@ -462,6 +607,118 @@ fn run[T: Type is Say](cap io: Io, let t: T) -> i64 {
 ";
         assert_eq!(codes(src, false, "E202"), [8]);
         assert_eq!(codes(src, false, "E301"), [13]);
+    }
+
+    /// Methods whose results and failures #2757 types: `W.get` through an associated type,
+    /// `get` of a generic impl, `W.dup` through `Self`, `W.parse` with a `fail`.
+    const TYPED: &str = "record ParseErr { code: i64 }
+record AppErr { code: i64 }
+record W { n: i64 }
+record Box[T: Type] { v: T }
+trait Get {
+    type Out
+    fn get(let self: Self) -> Self.Out
+}
+impl Get for W {
+    type Out = i64
+    fn get(let self: Self) -> Self.Out {
+        ret 1
+    }
+}
+impl[T: Type] Get for Box[T] {
+    type Out = T
+    fn get(let self: Box[T]) -> T {
+        let v: T = self.v
+        ret v
+    }
+}
+trait Dup {
+    fn dup(let self: Self) -> Self
+    fn n(let self: Self) -> i64
+}
+impl Dup for W {
+    fn dup(let self: Self) -> Self {
+        ret self
+    }
+    fn n(let self: W) -> i64 {
+        ret 1
+    }
+}
+trait Parse {
+    fn parse(let self: Self, let x: i64) -> i64 fail ParseErr
+}
+impl Parse for W {
+    fn parse(let self: W, let x: i64) -> i64 fail ParseErr {
+        ret x
+    }
+}
+";
+
+    #[test]
+    fn a_method_call_is_typed_by_its_signature() {
+        let src = format!(
+            "{TYPED}fn ok(let w: W, let b: Box[i64]) -> i64 fail ParseErr {{
+    let a: i64 = W.get(let w)
+    let c: i64 = get(let b)
+    let d: W = W.dup(let w)
+    let e: i64 = W.parse(let w, let 1)?
+    ret a
+}}
+fn bad(let w: W, let b: Box[i64]) -> i64 fail AppErr {{
+    let a: Str = W.get(let w)
+    let c: Str = get(let b)
+    let d: Str = W.dup(let w)
+    let e: i64 = W.parse(let w, let 1)?
+    ret 0
+}}
+fn open[T: Type](let b: Box[T]) -> T {{
+    let v: T = get(let b)
+    ret v
+}}
+fn bound[T: Type is Dup, U: Type is Get](let x: T, let y: U) -> Unit {{
+    let a: Str = Dup.dup(let x)
+    let b: Str = Get.get(let y)
+    let c: Str = Dup.n(let x)
+    ret ()
+}}
+fn dynamic(let x: dyn Dup) -> Unit {{
+    let c: Str = Dup.n(let x)
+    ret ()
+}}
+"
+        );
+        // `bad`: `Self.Out` is `i64` for `W`, `T` is `i64` for `Box[i64]`, `Self` is `W` (R1216).
+        // `bound` and `dynamic`: a dispatched call's result is known only where it names no
+        // `Self`, so only `Dup.n`'s is.
+        assert_eq!(codes(&src, false, "E201"), [51, 52, 53, 64, 68]);
+        assert_eq!(codes(&src, false, "E310"), [54]);
+        assert!(codes(&src, false, "E200").is_empty());
+    }
+
+    #[test]
+    fn a_method_call_takes_try_and_become_checks() {
+        let src = format!(
+            "{TYPED}fn t(let w: W) -> Unit {{
+    let r: Result[i64, ParseErr] = try W.parse(let w, let 1)
+    let s: Result[i64, AppErr] = try W.parse(let w, let 2)
+    let x: bool = std.result.is_ok[i64, ParseErr](let r)
+    let y: bool = std.result.is_ok[i64, AppErr](let s)
+    ret ()
+}}
+fn same(let w: W, let n: i64) -> i64 fail ParseErr {{
+    become W.parse(let w, let n)
+}}
+fn other(let w: W) -> i64 {{
+    become W.n(let w)
+}}
+fn differs(let w: W, let n: i64) -> i64 {{
+    become W.parse(let w, let n)
+}}
+"
+        );
+        assert_eq!(codes(&src, false, "E201"), [45]);
+        assert_eq!(codes(&src, false, "E271"), [57]);
+        assert!(codes(&src, false, "E200").is_empty());
     }
 
     #[test]

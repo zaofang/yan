@@ -3,7 +3,6 @@
 use std::collections::HashSet;
 
 use crate::ast::{Param, Trait, Type};
-use crate::type_text;
 
 /// Why `dyn` of `t` is illegal (E333), or `None` when `t` and every supertrait `get` finds are
 /// object-safe. A supertrait `get` cannot find is left to the module that declares it.
@@ -61,9 +60,7 @@ fn walk<'a>(
 }
 
 fn names_self(t: &Type) -> bool {
-    type_text(t)
-        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .any(|w| w == "Self")
+    crate::subst::names(t, "Self")
 }
 
 #[cfg(test)]

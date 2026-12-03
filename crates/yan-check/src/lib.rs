@@ -18,6 +18,7 @@ mod widen;
 pub use flags::drop_flags;
 pub use post::check_optimized;
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::mem;
 
@@ -2085,7 +2086,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 let (ret, callee) = self.call(call);
                 self.flow.may_fail();
-                let callee_fail = callee.and_then(|f| f.fail.as_ref());
+                let callee_fail = callee.as_deref().and_then(|f| f.fail.as_ref());
                 if let (None, Some(cft), Some(own)) = (via, callee_fail, self.def.fail.as_ref()) {
                     let cf = type_text(cft);
                     let member = |c: &Type| match own {
@@ -2113,7 +2114,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             Rhs::Try(c) => {
                 let (ret, callee) = self.call(c);
-                let fail = callee.and_then(|f| f.fail.as_ref());
+                let fail = callee.as_deref().and_then(|f| f.fail.as_ref());
                 // A failing closure's failure is the call's too (4.6).
                 let passed = c.args.iter().find_map(|a| match a {
                     Arg::Value(_, Atom::Name(n, _), _) => self.env.get(n)?.fails.as_ref(),
@@ -2121,7 +2122,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 });
                 let fail = match passed {
                     Some(e) => {
-                        callee?;
+                        callee.as_ref()?;
                         call_fail_type(fail, e)
                     }
                     None => fail.filter(|t| !matches!(t, Type::Union(_)))?.clone(),
@@ -2279,8 +2280,9 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     /// Check a call and its arguments. Returns the result type, when known, and the callee
-    /// when it is a function of this module.
-    fn call(&mut self, c: &Call) -> (Option<String>, Option<&'m FnDef>) {
+    /// when it is a function or a method of this module (a method's signature typed as
+    /// `Methods::signature` gives it, #2757).
+    fn call(&mut self, c: &Call) -> (Option<String>, Option<Cow<'m, FnDef>>) {
         for a in &c.args {
             match a {
                 Arg::Value(conv, Atom::Name(n, sp), _) => {
@@ -2377,7 +2379,10 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             self.callee_args(c, &f.path.join("."), f);
             let generic = !f.tparams.is_empty() || self.g.gens.contains(key);
-            return ((!generic).then(|| value_text(&f.ret)), Some(f));
+            return (
+                (!generic).then(|| value_text(&f.ret)),
+                Some(Cow::Borrowed(f)),
+            );
         }
         if let Some(s) = intrinsics::lookup(&name) {
             self.arity(c, s.arity);
@@ -2386,10 +2391,12 @@ impl<'g, 'm> Cx<'g, 'm> {
         if name.starts_with("std.") {
             return (None, None);
         }
-        // A method's arguments are checked against its signature as a function's are (#2748).
-        if let Some((path, f)) = self.method_call(c) {
-            self.callee_args(c, &path, f);
-        }
+        // A method's arguments are checked against its signature as a function's are (#2748),
+        // and its result and failure are typed by it (#2757).
+        let typed = self.method_call(c).map(|m| {
+            self.callee_args(c, &m.name, m.body);
+            (m.ret, m.callee.map(Cow::Owned))
+        });
         if let Some(fact) = self.std_bound_call(c) {
             if let Some((p, m, tr)) = fact {
                 self.bound_calls.insert((p, (m, tr)));
@@ -2401,7 +2408,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 yan_diag::message("E200.find_function_3", &[("name", &name.to_string())]),
             );
         }
-        (None, None)
+        typed.unwrap_or_default()
     }
 
     /// A call of a function of a std trait through a bound on the type of its receiver,
@@ -2574,7 +2581,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         self.edge = Edge::Become;
         let (_, callee) = self.call(c);
         self.edge = Edge::Call;
-        if let Some(f) = callee
+        if let Some(f) = callee.as_deref()
             && f.params.len() == c.args.len()
             && f.tparams.is_empty()
             && self.def.tparams.is_empty()
