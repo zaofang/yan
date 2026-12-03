@@ -5,6 +5,16 @@ impl<'a> Fold<'a> {
         self.pending.insert(n.to_owned(), x);
     }
 
+    /// The single-use fold: the value `x` of a temporary `n` read exactly once is not printed but
+    /// waits, pending, for that read. Hands `x` back when `n` is read other than once.
+    pub(super) fn fold_single_use(&mut self, n: &str, x: Expr) -> Result<(), Expr> {
+        if self.uses(n) != 1 {
+            return Err(x);
+        }
+        self.bind_pending(n, Pending::Expr(x));
+        Ok(())
+    }
+
     pub(super) fn stmts(&mut self, ss: &[y::Stmt]) -> R<Vec<Stmt>> {
         let mut out = Vec::new();
         let mut i = 0;
@@ -415,7 +425,7 @@ impl<'a> Fold<'a> {
             return Ok(None);
         }
         if marks.is_empty() {
-            for s in &ss[..p] {
+            for (j, s) in ss[..p].iter().enumerate() {
                 let K::Let {
                     pat: y::Pat::Bind(n),
                     rhs,
@@ -426,7 +436,18 @@ impl<'a> Fold<'a> {
                     unreachable!("matched above")
                 };
                 self.types.insert(n.clone(), ty.clone());
-                let value = self.rhs(rhs)?;
+                let mut value = self.rhs(rhs)?;
+                // An f-string printed into a name elaborates through one more temporary, so an
+                // operand temporary read only inside the group (by its snapshot, or by the next
+                // link of a concatenation chain) folds into that read (#2716).
+                let mut inside = HashMap::new();
+                count_stmts(&ss[j + 1..p], &mut inside);
+                if inside.contains_key(n) && matches!(value.kind, ExprKind::FStr { .. }) {
+                    match self.fold_single_use(n, value) {
+                        Ok(()) => continue,
+                        Err(x) => value = x,
+                    }
+                }
                 out.push(stmt(StmtKind::Assign {
                     target: name(n),
                     ty: None,

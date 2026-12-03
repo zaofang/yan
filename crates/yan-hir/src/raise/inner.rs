@@ -90,15 +90,13 @@ impl<'a> Fold<'a> {
                     if pure {
                         self.pure.insert(n.clone());
                     }
-                    if self.uses(n) == 1 {
+                    if self.uses(n) <= 1 {
                         let x = self.rhs(rhs)?;
-                        self.bind_pending(n, Pending::Expr(x));
-                        return Ok(1);
-                    }
-                    if self.uses(n) == 0 {
-                        // A value of another type than `Unit` is dropped on purpose only by
-                        // `_ = e`; a bare statement would be E312 (8.1, R374).
-                        let x = self.rhs(rhs)?;
+                        let Err(x) = self.fold_single_use(n, x) else {
+                            return Ok(1);
+                        };
+                        // Read nowhere: a value of another type than `Unit` is dropped on
+                        // purpose only by `_ = e`; a bare statement would be E312 (8.1, R374).
                         out.push(stmt(if discards_value(t) {
                             StmtKind::Assign {
                                 target: e(ExprKind::Wild),

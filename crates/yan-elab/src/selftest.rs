@@ -1925,6 +1925,30 @@ fn a_parallel_assignment_of_owned_values_raises_as_written() {
 }
 
 #[test]
+fn a_parallel_assignment_of_an_fstring_raises_bare_to_the_same_hash() {
+    // #2716: an f-string printed into a name elaborates through one more temporary, so the bare
+    // raise folds an operand temporary read only by its snapshot or by the next link of its
+    // concatenation chain (the single-use fold), and the item hashes match (law 1's bare
+    // companion, RFC 0034 D7); the marked raise is exact.
+    let src = "pub def main() uses io:\n    x = \"x\".upper()\n    y = \"y\".upper()\n\
+               \x20   x, y = y + \"a\", x\n    io.print(f\"{x} {y}\")\n\
+               \x20   x, y = f\"<{y}>\", x + \"!\"\n    io.print(f\"{x} {y}\")\n";
+    assert_eq!(run(src), "Ya X\n<X> Ya!\n");
+    let (text, unused) = raised_marked(src);
+    assert_eq!(text, src);
+    assert!(unused.is_empty(), "{unused:?}");
+    let bare = raised(src);
+    assert_eq!(run(&bare), "Ya X\n<X> Ya!\n");
+    let hashes = |src: &str| {
+        yan_core::hash::hash_module(&lower(src).0)
+            .into_iter()
+            .map(|h| (h.key, format!("{:?} {:?}", h.salted, h.identity)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(hashes(&bare), hashes(src), "{bare}");
+}
+
+#[test]
 fn a_named_tuple_unpacks_as_a_tuple_target() {
     // #2705: `a, b = t` of a local or a parameter raises as the tuple target, not through the
     // component temporaries, with or without marks.
