@@ -3247,3 +3247,8 @@ sections = "18.9"
 rows = "R1334"
 topic = "the agent view and `llms.txt`, built with the verdicts read, open with `# An ex line passed yan test unless marked fail, budget or unchecked.` when they show an `ex` line, and end each `ex` line that did not pass with `  # V` (RFC 0163 D5, #2370)"
 sections = "18.9"
+
+[[entry]]
+rows = "R1335"
+topic = "a Yan Agent trait lists its supertraits as Python's class bases, after its name and type parameters and separated by commas: `trait Ranked(Same, Shown):`, `trait Conv[A](Into[A]):`, each a trait at its arguments as a bound is, kept in written order; a trait with none has no parentheses, and an empty list or a trailing comma is E100; the rules of 10.2 (E200, E296, E297, E221) apply as in Yan, and `yan fmt` and `yan view --as yag` print the list (RFC 0165 D1, #2140 item 4)"
+sections = "10.2, 13.2"

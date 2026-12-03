@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: none (the evidence is in D1)
-- Rows: filled in when accepted
+- Rows: R1335
 
 ## Summary
 
@@ -40,8 +40,8 @@ Evidence:
 - One tree, one printing (16.5): the parenthesized form is printed only when the list is non-empty, and the strict reader refuses an empty or trailing-comma list, so `print(parse(print(t))) = print(t)`. The order is the written order, which `TraitInfo.supers` and E296's order follow (R1210, R1214).
 - B and C mix Yan's `+` into a Python header; B also places a bound-like `:` where Python has none, which a constrained decoder and a Python-trained reader both misread as the block colon.
 
-- Decision: option A, decided 2026-12-03 under the lead's standing acceptance (#2437); decision issue filled in with the row.
-- Row: filled in when accepted
+- Decision: option A, decided 2026-12-03 under the lead's standing acceptance (#2437); decision #2675. The `derived` block, which Yan Agent cannot spell either, is not part of this fix: #2676.
+- Row: R1335
 
 ## Spec changes
 

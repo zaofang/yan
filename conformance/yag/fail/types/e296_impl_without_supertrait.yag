@@ -1,5 +1,5 @@
 # spec: 13.2, 10.2, 25
-# rows: RNEW, R1210, R1211, R1212, R1213
+# rows: R1335, R1210, R1211, R1212, R1213
 # note: the class bases of a Yan Agent trait are its supertraits, checked as Yan's are: an impl of a trait for a type with no impl of one of its supertraits is E296 at the impl, once per missing supertrait; a supertrait that names no trait is E200; a trait that reaches itself through its supertraits is E297 at each trait of the cycle; a bound on a supertrait does not satisfy a bound on the trait that lists it, E221 (RFC 0165 D1)
 # expect: E200 at 17:1
 # expect: E297 at 20:1

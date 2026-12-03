@@ -177,3 +177,4 @@ conformance case in the same PR set.
 | [0160](0160-toolchain-aware-resolution.md) | Toolchain-aware `yan add` and `yan update` | accepted | R1295 |
 | [0161](0161-trust-root-rotation.md) | Trust root rotation and revocation | draft | none yet |
 | [0162](0162-string-escapes.md) | String literal escapes | accepted | R1329 to R1331 |
+| [0165](0165-yan-agent-supertraits.md) | Supertraits in Yan Agent | accepted | R1335 |
