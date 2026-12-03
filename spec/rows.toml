@@ -3247,3 +3247,8 @@ sections = "18.9"
 rows = "R1334"
 topic = "the agent view and `llms.txt`, built with the verdicts read, open with `# An ex line passed yan test unless marked fail, budget or unchecked.` when they show an `ex` line, and end each `ex` line that did not pass with `  # V` (RFC 0163 D5, #2370)"
 sections = "18.9"
+
+[[entry]]
+rows = "R1335"
+topic = "a std call that returns an `iter` runs no closure it takes before a pull, so it is not fallible with a failing closure it takes and the iterator it returns holds the closure; a call that takes an iterator holding one (a consumer, `sorted`, `set`, `dict`, any function it is passed to) is the higher-order call of R1173, a `for` loop's pull passes the failure up, and a user function's call that returns an `iter` is fallible at the call and its iterator holds the closure too (RFC 0164 D1 to D3, #2663)"
+sections = "4.6"

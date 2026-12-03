@@ -102,20 +102,27 @@ fn else_on_list_sort_sees_a_failing_key() {
 }
 
 #[test]
-fn else_on_next_of_a_failing_adapter_handles_none_and_the_failure_passes_up() {
-    let next = |ret: &str| {
+fn next_pulls_a_failing_adapter_so_its_else_sees_the_failure() {
+    // `next` takes the iterator that holds the closure, so it is the fallible call: its `else`
+    // handles the closure's failure, and a bare `next` passes it up.
+    let bare = |ret: &str| {
         format!(
             "def first(xs: list[int]) -> int{ret}:\n    \
-             it = xs.iter().map(lambda v: check(v)?)\n    return it.next() else 7\n\n\
+             it = xs.iter().map(lambda v: check(v)?)\n    v = it.next()\n    return v else 7\n\n\
              pub def main() uses io:\n    io.print(\"x\")\n"
         )
     };
-    let (codes, text) = yag(&next(" fail Bad"));
+    assert!(yag(&bare(" fail Bad")).0.is_empty());
+    assert_eq!(yag(&bare("")).0, ["E310"]);
+    let src = "def first(xs: list[int]) -> int:\n    \
+               it = xs.iter().map(lambda v: check(v)?)\n    \
+               v = it.next() else e -> e.code\n    return v else 7\n\n\
+               pub def main() uses io:\n    \
+               io.print(f\"{first([5])} {first([])} {first([-4, 1])}\")\n";
+    let (codes, text) = yag(src);
     assert!(codes.is_empty(), "{codes:?}");
-    assert!(!text.contains("try std.iter.next"), "{text}");
-    // `next` does not take the closure: the `else` handles `None` only, so the failure passes
-    // up, which a function without `fail` cannot do.
-    assert_eq!(yag(&next("")).0, ["E310"]);
+    assert!(text.contains("= try std.iter.ops.next["), "{text}");
+    assert_eq!(run(src), "5 7 -4\n");
 }
 
 #[test]
