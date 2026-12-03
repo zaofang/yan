@@ -6917,6 +6917,30 @@
    ]
   },
   {
+   "path": "yag/fail/syntax/e100_supertrait_list.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.2"
+   ],
+   "rows": [
+    "R1336"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 7,
+     "col": 13
+    },
+    {
+     "code": "E100",
+     "line": 10,
+     "col": 19
+    }
+   ]
+  },
+  {
    "path": "yag/fail/syntax/e100_two_slashes.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -8100,6 +8124,56 @@
      "code": "E283",
      "line": 9,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e296_impl_without_supertrait.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.2",
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1336",
+    "R1210",
+    "R1211",
+    "R1212",
+    "R1213"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 17,
+     "col": 1
+    },
+    {
+     "code": "E297",
+     "line": 20,
+     "col": 1
+    },
+    {
+     "code": "E297",
+     "line": 23,
+     "col": 1
+    },
+    {
+     "code": "E296",
+     "line": 29,
+     "col": 1
+    },
+    {
+     "code": "E296",
+     "line": 29,
+     "col": 1
+    },
+    {
+     "code": "E221",
+     "line": 34,
+     "col": 17
     }
    ]
   },
@@ -10328,6 +10402,25 @@
    "flags": [],
    "expect": [],
    "stdout": "1 5\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/items/supertraits.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "13.2",
+    "10.2"
+   ],
+   "rows": [
+    "R1336",
+    "R1211",
+    "R1212",
+    "R1262"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "p3 3 True False\np12 12 False True\nnamed:<5>\n4\n6\n42\n",
    "exit": 0
   },
   {
@@ -27593,6 +27686,25 @@
    }
   },
   {
+   "path": "fmt/yag_supertraits",
+   "kind": "fmt",
+   "milestone": "M1",
+   "spec": [
+    "13.2"
+   ],
+   "rows": [
+    "R1336"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "13.2",
+    "rows": [
+     "R1336"
+    ]
+   }
+  },
+  {
    "path": "fmt/yn_canonical_form",
    "kind": "fmt",
    "milestone": "M1",
@@ -27925,6 +28037,46 @@
    "expect": [],
    "expect_toml": {
     "spec": "16.3",
+    "as": "yag"
+   }
+  },
+  {
+   "path": "view/supertraits_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [
+    "R1336"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "rows": [
+     "R1336"
+    ],
+    "as": "yn"
+   }
+  },
+  {
+   "path": "view/supertraits_yn_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.3"
+   ],
+   "rows": [
+    "R1336"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.3",
+    "rows": [
+     "R1336"
+    ],
     "as": "yag"
    }
   },

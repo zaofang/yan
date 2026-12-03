@@ -1,0 +1,11 @@
+# spec: 13.2
+# rows: R1336
+# note: a Yan Agent trait with no supertraits has no parentheses, and a list of them names at least one trait and has no trailing comma, so each list has one spelling: `trait X():` and `trait X(Eq,):` are E100 (RFC 0165 D1)
+# expect: E100 at 7:13
+# expect: E100 at 10:19
+
+trait Empty():
+    def x(self: Self) -> int: ...
+
+trait Trailing(Eq,):
+    def y(self: Self) -> int: ...
