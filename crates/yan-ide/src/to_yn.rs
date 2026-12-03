@@ -1464,6 +1464,20 @@ mod tests {
     }
 
     #[test]
+    fn a_returned_lambda_after_statements_is_parenthesized() {
+        // #2685: a lambda is not a statement (R464), so it cannot be a block's bare last line.
+        let src =
+            "def f(n: int) -> Callable[[int], int]:\n    k = n + 1\n    return lambda v: v + k\n";
+        let out = yn(src);
+        assert_eq!(
+            out,
+            "f(n: int) -> (int) -> int =\n  let k = n + 1\n  (v -> v + k)\n"
+        );
+        let (_, d) = yan_yn::parse("t.yn", &out);
+        assert!(d.is_empty(), "{d:?}");
+    }
+
+    #[test]
     fn let_var_tail_and_len() {
         let src = "def f(xs: list[int]) -> int:\n    n = 0\n    for x in xs:\n        n += x\n    k = len(xs)\n    return n + k\n";
         assert_eq!(
