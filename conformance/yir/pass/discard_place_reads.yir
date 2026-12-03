@@ -1,0 +1,20 @@
+-- spec: 4.2
+-- rows: R1341
+-- note: in Yan Core a discarded place, `let _: T = p` or the statement `p`, reads `p` and consumes nothing, so `p` is moved after it (#2694)
+
+module conf.discard_place_reads
+
+record P { name: Str, age: i64 }
+
+fn keep(sink xs: List[i64]) -> i64 {
+    ret 0
+}
+
+fn f(sink xs: List[i64], sink p: P) -> i64 {
+    let _: List[i64] = xs
+    xs
+    let _: Str = p.name
+    let n: Str = move p.name
+    let a: i64 = keep(sink xs)
+    ret a
+}

@@ -1,0 +1,12 @@
+# spec: 4.2
+# rows: R1341
+# expect: E413 at 11:21
+# note: a discard reads its place, so a `take` of the place before the discard is not its last use (#2694)
+
+def eat(take s: str) -> int:
+    return s.char_count()
+
+pub def main() uses io:
+    s = "s".upper()
+    io.print(f"{eat(s)}")
+    _ = s
