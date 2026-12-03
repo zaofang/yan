@@ -28119,6 +28119,26 @@
    }
   },
   {
+   "path": "fmt/yn_reserved_names",
+   "kind": "fmt",
+   "milestone": "M1",
+   "spec": [
+    "16.2"
+   ],
+   "rows": [
+    "R1344"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.2",
+    "rows": [
+     "R1344"
+    ],
+    "note": "a backticked reserved-word name keeps its backticks (#2710)"
+   }
+  },
+  {
    "path": "fmt/yn_string_escapes",
    "kind": "fmt",
    "milestone": "M1",
@@ -28487,6 +28507,27 @@
    "expect_toml": {
     "spec": "16.3",
     "as": "yag"
+   }
+  },
+  {
+   "path": "view/reserved_names_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.2"
+   ],
+   "rows": [
+    "R1344"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.2",
+    "rows": [
+     "R1344"
+    ],
+    "as": "yn",
+    "note": "a Yan Agent name that Yan reserves prints in backticks, bare after a dot (#2710)"
    }
   },
   {

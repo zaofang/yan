@@ -1,0 +1,10 @@
+type Box = { `type`: int, `copy`: str }
+
+`then`(`loop`: int, b: Box) -> int =
+  let `let` = `loop` + b.type
+  `let`
+
+main() uses io =
+  let b = Box(`type`: 1, `copy`: "c")
+  match b
+    Box(`type`: `share`, `copy`: _) -> io.print("\(`then`(`share`, b)) \(b.copy)")

@@ -260,11 +260,7 @@ impl<'a> Fold<'a> {
                     self.marks.accept(m);
                     let (names, more) = destructured(&t, &ss[k..]);
                     if !names.is_empty() && self.uses(&t) == names.len() {
-                        for (i, b) in names.iter().enumerate().filter(|(_, b)| *b != "_") {
-                            if let y::StmtKind::Let { ty, .. } = &ss[k + names.len() + i].kind {
-                                self.types.insert(b.clone(), ty.clone());
-                            }
-                        }
+                        self.learn_types(&names, &ss[k + names.len()..]);
                         out.push(stmt(StmtKind::Assign {
                             target: tuple_target(&names),
                             ty: None,
@@ -285,6 +281,9 @@ impl<'a> Fold<'a> {
             } => generated(n),
             _ => false,
         } || self.marks.stmt_mark(&ss[0], &Mark::Parallel).is_some();
+        if let Some(k) = self.unpacked_local(ss, out)? {
+            return Ok(k);
+        }
         if head && let Some(k) = self.parallel(ss, out)? {
             return Ok(k);
         }
@@ -369,7 +368,8 @@ impl<'a> Fold<'a> {
             ss.get(i)
                 .and_then(|s| self.marks.stmt_mark(s, &Mark::Parallel))
         };
-        // A store of a temporary, or of a literal or a discarded name when the group is marked.
+        // A store of a temporary (`move t` for a value that is not copy, #2704), or of a literal
+        // or a discarded name when the group is marked.
         let store = |s: &y::Stmt, literals: bool| match &s.kind {
             // `_` reads its value in place rather than through a snapshot (4.2, #2694).
             K::Let {
@@ -379,15 +379,12 @@ impl<'a> Fold<'a> {
             } if literals => Some(None),
             K::Let {
                 pat: y::Pat::Bind(_),
-                rhs: y::Rhs::Atom(a),
+                rhs,
                 ..
             }
-            | K::Assign {
-                rhs: y::Rhs::Atom(a),
-                ..
-            } => match a {
-                y::Atom::Name(t, _) if temps.contains(t.as_str()) => Some(Some(t.clone())),
-                y::Atom::Lit(..) if literals => Some(None),
+            | K::Assign { rhs, .. } => match (read_whole(rhs), rhs) {
+                (Some(t), _) if temps.contains(t) => Some(Some(t.to_owned())),
+                (_, y::Rhs::Atom(y::Atom::Lit(..))) if literals => Some(None),
                 _ => None,
             },
             _ => None,

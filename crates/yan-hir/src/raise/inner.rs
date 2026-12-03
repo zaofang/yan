@@ -52,11 +52,7 @@ impl<'a> Fold<'a> {
                             }));
                             value = name(n);
                         }
-                        for (i, b) in names.iter().enumerate().filter(|(_, b)| *b != "_") {
-                            if let K::Let { ty, .. } = &ss[1 + names.len() + i].kind {
-                                self.types.insert(b.clone(), ty.clone());
-                            }
-                        }
+                        self.learn_types(&names, &ss[1 + names.len()..]);
                         out.push(stmt(StmtKind::Assign {
                             target: tuple_target(&names),
                             ty: None,

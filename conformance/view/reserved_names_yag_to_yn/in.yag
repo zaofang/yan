@@ -1,0 +1,16 @@
+class Box:
+    type: int
+    copy: str
+
+def then(loop: int, b: Box) -> int:
+    let = loop + b.type
+    return let
+
+def main() uses io:
+    b = Box(type=1, copy="c")
+    match b:
+        case Box(type=share, copy=_):
+            io.print(f"{then(share, b)} {b.copy}")
+    for var in [2, 3]:
+        f = lambda use: use + var
+        io.print(f"{f(1)}")

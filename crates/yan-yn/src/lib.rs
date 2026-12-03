@@ -219,6 +219,17 @@ mod selftest {
         super::print(&m)
     }
 
+    /// A name that is a Yan reserved word prints in backticks wherever a name stands, and bare
+    /// after a dot and for `self` (16.2, #2710), so `yan fmt` keeps a module that loads.
+    #[test]
+    fn a_reserved_word_name_prints_in_backticks() {
+        let src = "type Box = { `type`: int }\n\n\
+                   `then`(self: Box, `loop`: int) -> int =\n  let `let` = `loop` + self.type\n\
+                   \x20 let f = `copy` -> `copy` + 1\n  match Box(`type`: `let`)\n\
+                   \x20   Box(`type`: `use`) -> f(`use`)\n";
+        assert_eq!(reprint(src), src);
+    }
+
     #[test]
     fn a_trait_or_impl_with_no_members_is_its_header_alone() {
         // No indented block: a marker trait and a marker impl (R1003, #2691 item 4), printed

@@ -13,7 +13,7 @@ PascalCase is split into words at each capital letter, which is why consecutive 
 
 ### 16.2 Foreign names
 
-Names that come from outside (C symbols, SQL columns, JSON keys, Python attributes) are stored verbatim with the flag `foreign` and printed unchanged by both surfaces. They are introduced only by extern blocks, `@export(name=...)`, schema declarations and the Python bridge. Within Yan, a foreign name that is not a valid Yan name is written in backticks.
+Names that come from outside (C symbols, SQL columns, JSON keys, Python attributes) are stored verbatim with the flag `foreign` and printed unchanged by both surfaces. They are introduced only by extern blocks, `@export(name=...)`, schema declarations and the Python bridge. Within Yan, a foreign name that is not a valid Yan name is written in backticks. So is a value name that is a Yan reserved word (15.1), which another surface may allow: Yan Agent's `loop`, `then` or `let` is `` `loop` ``, `` `then` `` or `` `let` `` in Yan, the same name as the bare word, at every place a name stands but after a dot, where any word is a name (`b.type`); `self` and `_` are never quoted. `yan fmt` and `yan view --as yn` print such a name in backticks, so the projection of every Yan Agent name loads (R1344).
 
 ### 16.3 The projection table
 

@@ -1,0 +1,4 @@
+spec = "16.2"
+rows = ["R1344"]
+as = "yn"
+note = "a Yan Agent name that Yan reserves prints in backticks, bare after a dot (#2710)"

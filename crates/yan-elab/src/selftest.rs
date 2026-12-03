@@ -1910,6 +1910,36 @@ fn a_wildcard_discards_a_value_on_purpose_in_both_surfaces() {
 }
 
 #[test]
+fn a_parallel_assignment_of_owned_values_raises_as_written() {
+    // #2704: elaboration stores a value that is not copy as `move _tN`; raise takes that as a
+    // store of the snapshot, so the `Parallel` mark is used, and the bare raise keeps the
+    // snapshots: a swap, never two moves.
+    let src = "pub def main() uses io:\n    x = \"x\".upper()\n    y = \"y\".upper()\n\
+               \x20   x, y = y, x\n    io.print(f\"{x} {y}\")\n    b, c = x, y\n\
+               \x20   io.print(f\"{b} {c}\")\n";
+    assert_eq!(run(src), "Y X\nY X\n");
+    let (text, unused) = raised_marked(src);
+    assert_eq!(text, src);
+    assert!(unused.is_empty(), "{unused:?}");
+    assert_eq!(run(&raised(src)), "Y X\nY X\n");
+}
+
+#[test]
+fn a_named_tuple_unpacks_as_a_tuple_target() {
+    // #2705: `a, b = t` of a local or a parameter raises as the tuple target, not through the
+    // component temporaries, with or without marks.
+    let src = "def pair() -> tuple[int, int]:\n    return 1, 2\n\n\
+               def join(t: tuple[str, str]) -> str:\n    a, b = t\n    return a + b\n\n\
+               pub def main() uses io:\n    t = pair()\n    a, b = t\n    c, _ = t\n\
+               \x20   s = join((\"v\", \"w\"))\n    io.print(f\"{a} {b} {c} {t[1]} {s}\")\n";
+    assert_eq!(run(src), "1 2 1 2 vw\n");
+    assert_eq!(raised(src), src);
+    let (text, unused) = raised_marked(src);
+    assert_eq!(text, src);
+    assert!(unused.is_empty(), "{unused:?}");
+}
+
+#[test]
 fn a_wildcard_reads_a_place_and_moves_nothing_in_both_surfaces() {
     // #2694: `_ = place` reads an owned local, a field or an element and moves nothing (4.2), so
     // each stays usable after it, and `_ = d[k]` keeps its `_ =` through raise. #2693: a `_`
