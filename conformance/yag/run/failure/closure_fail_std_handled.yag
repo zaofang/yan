@@ -1,6 +1,6 @@
 # spec: 4.6
 # rows: R1173
-# note: a std call that takes a failing closure is fallible at that call, as a user function is: `else` and a `Result` binding on `sorted`, `list.sort` and `max` see the closure's failure; `next` on a failing adapter does not take the closure, so its `else` handles `None` and the failure passes up (#2650)
+# note: a std call that takes a failing closure is fallible at that call, as a user function is: `else` and a `Result` binding on `sorted`, `list.sort` and `max` see the closure's failure; a bare `next` on a failing adapter passes the closure's failure up and its result's `else` handles `None` (#2650, #2663)
 # stdout:
 # [1, 2, 3]
 # ok [1, 2, 3]
@@ -43,7 +43,8 @@ def biggest(xs: list[int]) -> int:
 
 def first(xs: list[int]) -> int fail Bad:
     it = xs.iter().map(lambda v: check(v)?)
-    return it.next() else 7
+    v = it.next()
+    return v else 7
 
 pub def main() uses io:
     for xs in [[3, 1, 2], [3, -2, 1]]:
