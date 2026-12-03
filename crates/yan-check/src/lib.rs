@@ -7,6 +7,7 @@ mod ex_panics;
 mod failing_escape;
 mod flags;
 mod flow;
+mod methods;
 mod once_tasks;
 pub mod own;
 mod post;
@@ -198,44 +199,50 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
     let task_roots: std::cell::RefCell<HashSet<String>> = Default::default();
     let once_pending: std::cell::RefCell<Vec<once_tasks::Pending>> = Default::default();
     // `outer` holds the type parameters of the impl a method belongs to (RFC 0114).
-    let body =
-        |def: &FnDef, outer: &[TParam], is_gen: bool, item: String, diags: &mut Vec<Diagnostic>| {
-            ex_panics::check(file, src, &item, def, diags);
-            let mut cx = Cx::new(&g, file, src, item, def, is_gen);
-            cx.outer = outer;
-            if let Some(b) = &def.body {
-                cx.block(b);
-            }
-            cx.finish();
-            cx.flow_findings();
-            has_invariant.set(has_invariant.get() || cx.has_invariant);
-            diags.append(&mut cx.diags);
-            let key = def.path.join(".");
-            let sends = mem::take(&mut cx.sent_tparams).into_iter().map(|p| (p, ()));
-            sent.borrow_mut().insert(key.clone(), sends.collect());
-            bound_calls
-                .borrow_mut()
-                .insert(key.clone(), mem::take(&mut cx.bound_calls));
-            task_roots
-                .borrow_mut()
-                .extend(mem::take(&mut cx.task_calls));
-            once_pending.borrow_mut().append(&mut cx.once_pending);
-            for (callee, targs, span) in mem::take(&mut cx.generic_calls) {
-                generic_calls.borrow_mut().push(GenericCall {
-                    caller: key.clone(),
-                    item: cx.item.clone(),
-                    callee,
-                    targs,
-                    span,
-                });
-            }
-            cx.callees
-        };
+    // `key` is the body's call-graph key: its path, or `Type.m` for a method (#2739).
+    let body = |key: String,
+                def: &FnDef,
+                outer: &[TParam],
+                is_gen: bool,
+                item: String,
+                diags: &mut Vec<Diagnostic>| {
+        ex_panics::check(file, src, &item, def, diags);
+        let mut cx = Cx::new(&g, file, src, item, def, is_gen);
+        cx.outer = outer;
+        cx.key = key.clone();
+        if let Some(b) = &def.body {
+            cx.block(b);
+        }
+        cx.finish();
+        cx.flow_findings();
+        has_invariant.set(has_invariant.get() || cx.has_invariant);
+        diags.append(&mut cx.diags);
+        let sends = mem::take(&mut cx.sent_tparams).into_iter().map(|p| (p, ()));
+        sent.borrow_mut().insert(key.clone(), sends.collect());
+        bound_calls
+            .borrow_mut()
+            .insert(key.clone(), mem::take(&mut cx.bound_calls));
+        task_roots
+            .borrow_mut()
+            .extend(mem::take(&mut cx.task_calls));
+        once_pending.borrow_mut().append(&mut cx.once_pending);
+        for (callee, targs, span) in mem::take(&mut cx.generic_calls) {
+            generic_calls.borrow_mut().push(GenericCall {
+                caller: key.clone(),
+                item: cx.item.clone(),
+                callee,
+                targs,
+                span,
+            });
+        }
+        cx.callees
+    };
     for it in &m.items {
         match &it.kind {
             ItemKind::Fn(f) | ItemKind::Gen(f) => {
                 let key = f.path.join(".");
                 let c = body(
+                    key.clone(),
                     f,
                     &[],
                     matches!(it.kind, ItemKind::Gen(_)),
@@ -251,18 +258,23 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                     if is_drop {
                         check_drop(&g, file, src, &item, f, imp, it.span, &mut diags);
                     }
-                    body(f, &imp.tparams, false, item, &mut diags);
+                    let key = methods::impl_key(&imp.for_ty, f);
+                    let c = body(key.clone(), f, &imp.tparams, false, item, &mut diags);
+                    graph.add_fn(&key, c, caps(f));
                 }
             }
             ItemKind::Trait(t) => {
                 for f in t.sigs.iter().filter(|f| f.body.is_some()) {
-                    body(
+                    let key = format!("{}.{}", t.path.join("."), f.path.join("."));
+                    let c = body(
+                        key.clone(),
                         f,
                         &[],
                         false,
                         format!("{module}.{}", f.path.join(".")),
                         &mut diags,
                     );
+                    graph.add_fn(&key, c, caps(f));
                 }
             }
             ItemKind::Test(t) => {
@@ -283,6 +295,7 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                     body: Some(t.body.clone()),
                 };
                 body(
+                    t.path.join("."),
                     &def,
                     &[],
                     false,
@@ -324,7 +337,8 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
         let users = graph.users(g.fns.contains_key("main").then_some("main"), |c| {
             c.name == "toolchain" || c.ty == "Toolchain"
         });
-        for f in users.into_iter().filter_map(|k| g.fns.get(k)) {
+        let def = |k: &str| g.fns.get(k).or_else(|| g.methods.defs.get(k)).copied();
+        for f in users.into_iter().filter_map(def) {
             diags.push(error(
                 file,
                 src,
@@ -335,8 +349,15 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
             ));
         }
     }
+    // Every body the graph has: functions, impl methods and trait default bodies (#2739).
+    let bodies = || {
+        g.fns
+            .iter()
+            .chain(&g.methods.defs)
+            .map(|(k, f)| (k.as_str(), *f))
+    };
     let contracts = has_invariant.get()
-        || g.fns.values().any(|f| {
+        || bodies().any(|(_, f)| {
             f.contracts.iter().any(|c| {
                 matches!(
                     c,
@@ -344,22 +365,20 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                 )
             })
         });
-    for (key, f) in g.fns.iter().filter(|_| contracts) {
+    for (key, f) in bodies().filter(|_| contracts) {
         let decreases = f
             .contracts
             .iter()
             .any(|c| matches!(c, Contract::Decreases(_)));
-        if !decreases && graph.recursive(key, &[]) {
+        // A dispatched call is not recursion through a function body (R901, decision #2747).
+        if !decreases && graph.recursive(key, &[Edge::Dyn]) {
             diags.push(error(
                 file,
                 src,
-                &format!("{module}.{key}"),
+                &format!("{module}.{}", f.path.join(".")),
                 "E602",
                 f.name_span,
-                yan_diag::message(
-                    "E602.recursive_function_decreases",
-                    &[("key", &key.to_string())],
-                ),
+                yan_diag::message("E602.recursive_function_decreases", &[("key", key)]),
             ));
         }
     }
@@ -503,6 +522,8 @@ struct Globals<'m> {
     decls: HashMap<String, yan_core::facts::Decl>,
     /// Records marked `@newtype`: one `value` field over the base type.
     newtypes: HashSet<String>,
+    /// Impl methods and trait default bodies, by call-graph key (#2739).
+    methods: methods::Methods<'m>,
 }
 
 impl<'m> Globals<'m> {
@@ -542,6 +563,7 @@ impl<'m> Globals<'m> {
             traits: HashMap::new(),
             decls: yan_core::facts::decls(&m.items),
             newtypes: HashSet::new(),
+            methods: methods::Methods::new(&m.items),
         };
         for it in yan_core::prelude::items().iter().chain(&m.items) {
             let linear = it.attrs.iter().any(|a| a.name == "linear");
@@ -739,6 +761,8 @@ struct Cx<'g, 'm> {
     main_thread_depth: usize,
     main_thread_pars: HashSet<usize>,
     callees: HashSet<(String, Edge)>,
+    /// This body's key in the call graph.
+    key: String,
     /// `par` branches the walk is in, closure bodies included: a call there runs in a task.
     task_depth: usize,
     /// Functions of the module called in a task: the call graph's task roots (R393).
@@ -832,6 +856,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             main_thread_depth: 0,
             main_thread_pars: HashSet::new(),
             callees: HashSet::new(),
+            key: def.path.join("."),
             task_depth: 0,
             task_calls: HashSet::new(),
             once_pending: Vec::new(),
@@ -2385,6 +2410,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         if name.starts_with("std.") {
             return (None, None);
         }
+        self.method_call(c);
         if let Some(fact) = self.std_bound_call(c) {
             if let Some((p, m, tr)) = fact {
                 self.bound_calls.insert((p, (m, tr)));

@@ -10,7 +10,7 @@ pub enum Edge {
     Call,
     /// A tail transfer: the caller's frame is replaced (6.5).
     Become,
-    /// Through a trait object or a function value.
+    /// Through a trait object, a bound or a function value: one of several possible bodies.
     Dyn,
     /// Into foreign code.
     Extern,
@@ -33,9 +33,12 @@ pub struct Graph {
 }
 
 impl Graph {
+    /// Adds function `f`: a function of the module, an impl method keyed `Type.m` or a trait's
+    /// default body keyed `Trait.m` (#2739). A key added twice, such as two impls for one type
+    /// with a method of the same name, is one node with both bodies' edges and uses.
     pub fn add_fn(&mut self, f: &str, edges: HashSet<(String, Edge)>, uses: Vec<Cap>) {
-        self.edges.insert(f.to_owned(), edges);
-        self.uses.insert(f.to_owned(), uses);
+        self.edges.entry(f.to_owned()).or_default().extend(edges);
+        self.uses.entry(f.to_owned()).or_default().extend(uses);
     }
 
     /// `f` is called in a task started by `par`, or by a closure passed to a `par` parameter.
@@ -146,6 +149,21 @@ mod tests {
             ("other", &[], &["io"]),
         ]);
         assert_eq!(g.users(["main"], |c| c.name == "io"), ["leaf", "mid"]);
+    }
+
+    #[test]
+    fn a_key_added_twice_is_one_node_with_both_bodies_edges() {
+        let mut g = graph(&[
+            ("W.m", &[("a", Edge::Call)], &[]),
+            ("W.m", &[("b", Edge::Call)], &["io"]),
+            ("a", &[], &[]),
+            ("b", &[], &[]),
+        ]);
+        g.add_task_root("W.m");
+        let mut got: Vec<_> = g.in_tasks().into_iter().collect();
+        got.sort_unstable();
+        assert_eq!(got, ["W.m", "a", "b"]);
+        assert_eq!(g.users(["W.m"], |c| c.name == "io"), ["W.m"]);
     }
 
     #[test]

@@ -17,7 +17,7 @@ pub(crate) struct Pending {
 }
 
 impl Cx<'_, '_> {
-    /// The functions of this module a closure body calls, for the task roots of a closure that
+    /// The functions and method bodies of this module a closure body calls, for the task roots of a closure that
     /// runs in a task.
     pub(crate) fn body_calls(&self, rhs: &Rhs) -> Vec<String> {
         let c = match rhs {
@@ -29,10 +29,11 @@ impl Cx<'_, '_> {
         let item = closure_item(c);
         let mut out = Vec::new();
         yan_core::path::walk(&item, &mut |_, n| {
-            if let yan_core::path::Node::Call(call) = n
-                && let Some((key, _)) = self.g.function(&call.path.join("."))
-            {
-                out.push(key.to_owned());
+            if let yan_core::path::Node::Call(call) = n {
+                match self.g.function(&call.path.join(".")) {
+                    Some((key, _)) => out.push(key.to_owned()),
+                    None => out.extend(self.method_targets(call).into_iter().map(|(k, _)| k)),
+                }
             }
         });
         out
@@ -75,7 +76,7 @@ impl Cx<'_, '_> {
             self.err("E714", sp, e714_message(&cap));
         } else {
             self.once_pending.push(Pending {
-                key: self.def.path.join("."),
+                key: self.key.clone(),
                 item: self.item.clone(),
                 span: sp,
                 cap,
