@@ -1,0 +1,25 @@
+# spec: 4.6, 6.4
+# rows: R1292
+# note: a closure passed to a par parameter of a method may run in several tasks, resolved or through a bound (#2748)
+# expect: E417 at 22:19
+# expect: E417 at 25:19
+
+trait Both:
+    def both(self: Self, f: par Callable[[int], int]) -> int: ...
+
+class W:
+    n: int
+
+impl Both for W:
+    def both(self: W, f: par Callable[[int], int]) -> int:
+        par:
+            a = f(1)
+            b = f(2)
+        return a + b
+
+def g(c: Cell[int]) -> int:
+    w = W(n=1)
+    return w.both(lambda x: x + c.get())
+
+def h[T: Both](t: T, c: Cell[int]) -> int:
+    return t.both(lambda x: x + c.get())

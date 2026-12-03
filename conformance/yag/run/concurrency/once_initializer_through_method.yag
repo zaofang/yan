@@ -1,0 +1,42 @@
+# spec: 6.3
+# rows: R393
+# note: a Once initializer reached from par branches through an impl method may use alloc; one reached only outside every task may print (#2739)
+# stdout:
+# 14
+# init
+# 1
+# 1
+
+def seven(o: Once[int]) -> int:
+    return o.get_or_init(lambda: 7)
+
+def init() -> int uses io:
+    print("init")
+    return 1
+
+def show(o: Once[int]) uses io:
+    print(o.get_or_init(lambda: init()))
+
+type W = W(n: int)
+
+trait Work:
+    def get(self: Self, o: Once[int]) -> int: ...
+    def put(self: Self, o: Once[int]) uses io: ...
+
+impl Work for W:
+    def get(self: Self, o: Once[int]) -> int:
+        return seven(o)
+
+    def put(self: Self, o: Once[int]) uses io:
+        show(o)
+
+def main() uses io:
+    w = W(n=1)
+    o = Once[int]()
+    par:
+        a = w.get(o)
+        b = w.get(o)
+    print(a + b)
+    p = Once[int]()
+    w.put(p)
+    w.put(p)

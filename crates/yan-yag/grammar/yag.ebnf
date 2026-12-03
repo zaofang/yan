@@ -39,7 +39,7 @@ traitdef  = "trait" TYPENAME [tparams] ["(" supertrait {"," supertrait} ")"] ":"
 supertrait = path ["[" type {"," type} "]"] ;
 assoc     = BOL "type" TYPENAME NEWLINE ;
 sigdef    = BOL "def" NAME [tparams] "(" [params] ")" ["->" rettype] [uses] ":" ("..." NEWLINE | fbody) ;
-impldef   = "impl" path ["[" type {"," type} "]"] "for" type ":"
+impldef   = "impl" [tparams] path ["[" type {"," type} "]"] "for" type ":"
             ("..." NEWLINE | NEWLINE INDENT
             {BOL "type" TYPENAME "=" type NEWLINE} {decorator} BOL funcdef {{decorator} BOL funcdef} DEDENT) ;
 constdef  = NAME ":" type "=" expr NEWLINE ;

@@ -1,0 +1,29 @@
+# spec: 6.3
+# rows: R393
+# note: a call through a bound reaches every body of the method the module has, so a task reaching it reaches the initializer (#2739)
+# expect: E714 at 11:25
+
+def init() -> int uses io:
+    print("init")
+    return 1
+
+def leaf(o: Once[int]) uses io:
+    print(o.get_or_init(lambda: init()))
+
+type W = W(n: int)
+
+trait Work:
+    def work(self: Self, o: Once[int]) uses io: ...
+
+impl Work for W:
+    def work(self: Self, o: Once[int]) uses io:
+        leaf(o)
+
+def run[T: Work](x: T, o: Once[int]) uses io:
+    x.work(o)
+
+def main() uses io:
+    o = Once[int]()
+    par:
+        run(W(n=1), o)
+        print(2)

@@ -1,0 +1,29 @@
+# spec: 6.3
+# rows: R393
+# note: the closure reaches the printing initializer only as the argument of a method's par parameter, which runs it in two tasks (#2748)
+# expect: E714 at 17:26
+
+trait Twice:
+    def twice(self: Self, f: par Callable[[], int]) -> int: ...
+
+class W:
+    n: int
+
+def init() -> int uses io:
+    print("init")
+    return 1
+
+def leaf(o: Once[int]) -> int uses io:
+    return o.get_or_init(lambda: init())
+
+impl Twice for W:
+    def twice(self: W, f: par Callable[[], int]) -> int:
+        par:
+            a = f()
+            b = f()
+        return a + b
+
+def main() uses io:
+    o = Once[int]()
+    w = W(n=1)
+    print(w.twice(lambda: leaf(o)))

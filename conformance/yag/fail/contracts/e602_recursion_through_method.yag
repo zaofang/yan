@@ -1,0 +1,23 @@
+# spec: 8.4
+# rows: R901
+# note: recursion through an impl method is recursion: the method and the function each need decreases (#2739)
+# expect: E602 at 13:9
+# expect: E602 at 16:5
+
+type W = W(n: int)
+
+trait Step:
+    def step(self: Self, k: int) -> int: ...
+
+impl Step for W:
+    def step(self: Self, k: int) -> int:
+        return f(k)
+
+def f(k: int) -> int:
+    pre k >= 0
+    if k == 0:
+        return 0
+    return W(n=1).step(k - 1)
+
+def main() uses io:
+    print(f(3))

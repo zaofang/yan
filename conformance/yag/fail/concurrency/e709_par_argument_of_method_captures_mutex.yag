@@ -1,0 +1,25 @@
+# spec: 4.6, 6.5
+# rows: R1292
+# note: a closure passed to a par parameter of a method shares its Mutex capture between tasks (#2748)
+# expect: E709 at 25:19
+
+trait Both:
+    def both(self: Self, f: par Callable[[int], int]) -> int: ...
+
+class W:
+    n: int
+
+impl Both for W:
+    def both(self: W, f: par Callable[[int], int]) -> int:
+        par:
+            a = f(1)
+            b = f(2)
+        return a + b
+
+def read(m: Mutex[int], x: int) -> int:
+    g = m.lock()
+    return x + g.get()
+
+def h(m: Mutex[int]) -> int:
+    w = W(n=1)
+    return w.both(lambda x: read(m, x))

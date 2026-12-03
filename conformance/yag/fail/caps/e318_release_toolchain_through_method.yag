@@ -1,0 +1,17 @@
+# spec: 21.4
+# flags: --level release
+# note: a method main calls that takes toolchain is bound in a release build too (#2739)
+# expect: E318 at 13:9
+# expect: E318 at 16:5
+
+type W = W(n: int)
+
+trait Ask:
+    def ask(self: Self) uses io, toolchain: ...
+
+impl Ask for W:
+    def ask(self: Self) uses io, toolchain:
+        io.print(toolchain.sig("m"))
+
+def main() uses io, toolchain:
+    W(n=1).ask()
