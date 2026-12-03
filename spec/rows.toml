@@ -3307,3 +3307,23 @@ sections = "13.2, 15.2, 15.3"
 rows = "R1346"
 topic = "Yan Core spells an expected panic `example E panics kind [\"text\"]` (RFC 0128 D1): `panics` is soft after the example's expression, a kind outside the closed list of 8.3 is E620 at the name (R1338), and the kind and the text are part of the item's hash (#2681 item 5)"
 sections = "3.5, 8.4"
+
+[[entry]]
+rows = "R1347"
+topic = "`OsStr` is a std class of `std.encoding` with one field `bytes: bytes`, a platform string's encoded bytes (raw on Unix, WTF-8 on Windows); built as `OsStr(bytes=b)` or `OsStr(bytes=s.bytes())`, read as text only by `bytes.decode_utf8()` or `decode_utf8_lossy()`, never converted implicitly; `Eq`, `Hash` and `Show` (`OsStr(bytes=b'...')`) as a std record (RFC 0168 D1, #2743, #2266)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1348"
+topic = "`fs.read_dir(path: str) -> list[DirEntry] fail FsError` lists a directory with the order, failures and attenuation of `list_dir` (R1109) but never fails on a name; `DirEntry` (std class of `std.fs`) has `name_os: OsStr`, the name as the host gives it, and `path_os: OsStr`, `path`'s bytes joined with `/` and the name; `list_dir` still fails `NotUnicode` (RFC 0168 D2, #2743, #2266)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1349"
+topic = "`fs.read_os(path: OsStr) -> str fail FsError` reads the file at a path given as a platform string, `/` separating its components on every host; `fs.only` and `fs.sub` resolve it by the lexical rules of R674 over its bytes; an `FsError`'s `path` is the path read as text with U+FFFD for each invalid sequence (RFC 0168 D3, #2743, #2266)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1350"
+topic = "`fake_fs(files, os_files={})` takes `os_files: dict[OsStr, str]`, files named by platform strings; a name in both maps holds its `os_files` content; every operation sees the fake's names as the host's, so `read_dir` and `read_os` reach a name that is not UTF-8 and `list_dir` over it fails `NotUnicode` (RFC 0168 D4, #2743, #2266)"
+sections = "17.3"

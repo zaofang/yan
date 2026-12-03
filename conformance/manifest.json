@@ -12850,6 +12850,24 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/fs_read_dir_os.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1347",
+    "R1348",
+    "R1349",
+    "R1350"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "b'a.txt' b'd/a.txt' a.txt\nb'b\\xff.txt' b'd/b\\xff.txt' b\ufffd.txt\nb'c' b'd/c' c\na\nb\nnot found\nd/x\ufffd: not found\nNotUnicode\n3\nnot found\nnot a directory\nb'./a.txt'\nb'./b\\xff.txt'\nb'./c'\nb\n../a.txt: not granted\nz\nd/b\ufffd.txt: not granted\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/fstring_float_types.yag",
    "kind": "run",
    "milestone": "M1",
@@ -13417,6 +13435,21 @@
    "flags": [],
    "expect": [],
    "stdout": "3 -4 1\nbb a\nNone\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/os_str.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1347"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "OsStr(bytes=b'caf\\xe9')\nTrue False\nnot UTF-8 at 3\ncaf\u00e9\ncaf\ufffd\n2 1\n",
    "exit": 0
   },
   {

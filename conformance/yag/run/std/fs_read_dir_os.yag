@@ -1,5 +1,5 @@
 # spec: 17.3
-# rows: @RA, @RB, @RC, @RD
+# rows: R1347, R1348, R1349, R1350
 # note: fake_fs makes a name that is not UTF-8; read_dir lists it with its name and path, read_os reads it through sub and only, list_dir fails NotUnicode, and FsError.path reads it with U+FFFD
 # stdout:
 # b'a.txt' b'd/a.txt' a.txt

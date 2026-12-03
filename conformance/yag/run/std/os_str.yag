@@ -1,5 +1,5 @@
 # spec: 17.3
-# rows: @RA
+# rows: R1347
 # note: an OsStr is its encoded bytes: built from bytes or text, equal and hashed by them, shown as a record, read as text only by an explicit decode
 # stdout:
 # OsStr(bytes=b'caf\xe9')

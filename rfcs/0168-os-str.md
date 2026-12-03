@@ -2,7 +2,7 @@
 
 - Status: accepted (decided by an agent under the lead's standing acceptance of 2026-11-30, #2437)
 - Research: none beyond the prior art below; the gap is #2266, split from the decision of #2198; decision #2743
-- Rows: filled in when the rows land
+- Rows: R1347 to R1350 (D1 to D4); D5 with the env slice, #2744
 
 ## Summary
 
@@ -53,7 +53,7 @@ Options weighed:
 Recommendation: accept.
 
 - Decision: accepted, 2026-12-03 (standing acceptance, #2437)
-- Row: lands with this RFC
+- Row: R1347
 
 ### D2: `fs.read_dir` gives every entry as a `DirEntry`
 
@@ -68,7 +68,7 @@ by calling `read_dir`.
 Recommendation: accept.
 
 - Decision: accepted, 2026-12-03
-- Row: lands with this RFC
+- Row: R1348
 
 ### D3: `fs.read_os` reads a file named by an `OsStr`
 
@@ -79,10 +79,10 @@ bytes (R674). The `path` of its `FsError` is the path decoded with U+FFFD in pla
 sequence: the field is text for a person, and the program still holds the `OsStr` it passed.
 
 Recommendation: accept. Listing a directory whose own path is not UTF-8 (`read_dir_os`) and the
-write calls follow when `fs` gains them (gap issue).
+write calls follow when `fs` gains them (#2744).
 
 - Decision: accepted, 2026-12-03
-- Row: lands with this RFC
+- Row: R1349
 
 ### D4: `fake_fs` takes names that are not UTF-8
 
@@ -95,7 +95,7 @@ the simulated-test handler list of R1082 as it is.
 Recommendation: accept.
 
 - Decision: accepted, 2026-12-03
-- Row: lands with this RFC
+- Row: R1350
 
 ### D5: `env` keeps every value that is not UTF-8
 
@@ -107,11 +107,11 @@ valid Unicode and `vars()` leaving such a variable out, which drop it silently. 
 as Rust's `env::var` has, was weighed and not taken: `var`'s `str | None` result is in every
 caller, and the lossless route is `var_os`. `fake_env` takes such values for tests.
 
-Recommendation: accept; the code and its rows land with the env slice (gap issue), so that a row
+Recommendation: accept; the code and its rows land with the env slice (#2744), so that a row
 lands with its case.
 
 - Decision: accepted, 2026-12-03
-- Row: with the env slice
+- Row: with the env slice (#2744)
 
 ## Spec changes
 
