@@ -1,0 +1,11 @@
+# spec: 8.3, 17.3
+# rows: R884, R1312
+# note: indexing a dict with a missing key panics bounds and the message names the key; native code has only the key hash so far (#2721 items 5 and 7, MapIndex)
+# stdout:
+# 1
+# exit: 101
+
+def main() uses io:
+    d = {"a": 1}
+    io.print(f"{d['a']}")
+    io.print(f"{d['zz']}")

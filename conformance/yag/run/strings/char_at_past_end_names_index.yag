@@ -1,0 +1,11 @@
+# spec: 8.3, 17.3
+# rows: R796, R1312
+# note: str.char_at past the end panics bounds with the index and the char count, as list indexing does (#2721 item 7)
+# stdout:
+# a
+# exit: 101
+
+def main() uses io:
+    s = "abc"
+    io.print(f"{s[0]}")
+    io.print(f"{s[5]}")

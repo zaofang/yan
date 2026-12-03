@@ -1,0 +1,27 @@
+-- spec: 15.3, 4.6
+-- rows: R1199, R1339
+-- note: a failing closure written through a `var` counts where the `var` is used; every call here is handled, so the function does not fail and a bare call of it is no E315 (#2699 item 2)
+-- stdout:
+-- 4
+-- -2
+-- -1
+
+type Bad = { code: int }
+
+check(x: int) -> int fail Bad =
+  if x < 0
+    fail Bad(code: x)
+  x
+
+pick(c: bool, x: int) -> int =
+  let k: (int) -> int = v -> v + 1
+  let g: (int) -> int = v -> check(v)?
+  var h = k
+  if c
+    h = g
+  h(x) else e -> e.code
+
+main() uses io =
+  io.print("\(pick(True, 4))")
+  io.print("\(pick(True, -2))")
+  io.print("\(pick(False, -2))")

@@ -1,0 +1,14 @@
+type Bad = { code: int }
+
+check(x: int) -> int fail Bad =
+  if x < 0
+    fail Bad(code: x)
+  x
+
+offset(n: int) -> ((int) -> int) fail Bad =
+  let k = check(n)?
+  (v -> (check(v) else e -> e.code) + k)
+
+pair(n: int) -> (int, int) -> int =
+  let k = n * 2
+  ((a, b) -> a + b + k)

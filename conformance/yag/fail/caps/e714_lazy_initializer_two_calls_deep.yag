@@ -1,0 +1,20 @@
+# spec: 6.3
+# rows: R393
+# note: the task reaches the Lazy through two calls; its initializer prints, so it is E714 (#1948)
+# expect: E714 at 11:19
+
+def make() -> int uses io:
+    print("init")
+    return 1
+
+def leaf() -> int uses io:
+    l = Lazy[int](lambda: make())
+    return l.force()
+
+def mid() -> int uses io:
+    return leaf()
+
+def main() uses io:
+    par:
+        print(mid())
+        print(2)

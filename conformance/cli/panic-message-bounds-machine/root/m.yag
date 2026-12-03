@@ -1,0 +1,6 @@
+def at(xs: list[int], i: int) -> int:
+    return xs[i]
+
+pub def main() uses io:
+    io.print("before")
+    io.print(at([1, 2], 2))

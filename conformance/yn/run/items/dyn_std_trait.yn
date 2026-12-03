@@ -1,0 +1,26 @@
+-- spec: 10.1, 10.2, 7.2
+-- rows: R1004, R1343
+-- note: `dyn Sched` names the std trait's declaration; a call on it names the trait and dispatches on the boxed value (#2691 item 6, decision #2718)
+-- stdout:
+-- 43
+
+type Coop = { n: int }
+
+impl Sched for Coop
+  width(self) -> int = self.n
+
+type Wide = { n: int }
+
+impl Sched for Wide
+  width(self) -> int = self.n * 10
+
+widths(xs: List[dyn Sched]) -> int =
+  var t = 0
+  for x in xs
+    t = t + x.width()
+  t
+
+main() uses io =
+  let a = Coop(n: 3) as dyn Sched
+  let b = Wide(n: 4) as dyn Sched
+  io.print("\(widths([a, b]))")

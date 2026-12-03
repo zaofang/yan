@@ -1,0 +1,12 @@
+# spec: 8.3, 17.3
+# rows: R796, R1312
+# note: bytes.slice_exact past the end panics bounds naming the slice and the length, as list.slice_exact does (#2721 item 7)
+# stdout:
+# 2
+# exit: 101
+
+def main() uses io:
+    b = b"abc"
+    io.print(f"{len(b.slice_exact(1, 3))}")
+    c = b.slice_exact(1, 9)
+    io.print(f"{len(c)}")

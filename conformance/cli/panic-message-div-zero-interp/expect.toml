@@ -1,0 +1,6 @@
+spec = "8.3, 18.7"
+rows = ["R796", "R1312"]
+note = "the interpreter's message for this panic is the one text of yan_rt::panic_text that every backend prints (div-zero)"
+commands = [["run", "m.yag"]]
+exit = 101
+milestone = "M1"

@@ -1,0 +1,5 @@
+type Grid = { w: int }
+
+impl Index[int] for Grid
+  sub at(self, k: int) -> int =
+    yield self.w + k

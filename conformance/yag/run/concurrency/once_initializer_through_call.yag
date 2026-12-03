@@ -1,0 +1,28 @@
+# spec: 6.3
+# rows: R393
+# note: a Once initializer reached from par branches through a call may use alloc; outside every task it may print (#1948)
+# stdout:
+# 14
+# init
+# 1
+# 1
+
+def seven(o: Once[int]) -> int:
+    return o.get_or_init(lambda: 7)
+
+def init() -> int uses io:
+    print("init")
+    return 1
+
+def worker(o: Once[int]) uses io:
+    print(o.get_or_init(lambda: init()))
+
+def main() uses io:
+    o = Once[int]()
+    par:
+        a = seven(o)
+        b = seven(o)
+    print(a + b)
+    p = Once[int]()
+    worker(p)
+    worker(p)
