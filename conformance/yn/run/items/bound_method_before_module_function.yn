@@ -1,0 +1,31 @@
+-- spec: 17.2, 10.2, 3
+-- rows: R1342, R1343, R1028
+-- note: `x.same(y)` on a parameter bounded by `Same` calls the trait's method, not the module's function `same`, which `same(a, b)` still calls; so does a concrete receiver with an impl, through a supertrait too; in Yan Core the call through the bound names the trait (RFC 0167, #2679)
+-- stdout:
+-- True False True
+-- True
+
+trait Same
+  same(self, other: Self) -> bool
+
+trait Ranked: Same
+  rank(self) -> int
+
+type P = { v: int }
+
+impl Same for P
+  same(self, other: P) -> bool = self.v == other.v
+
+impl Ranked for P
+  rank(self) -> int = self.v
+
+same(a: int, b: int) -> bool = a == b + 1
+
+eq2[T: Same](x: T, y: T) -> bool = x.same(y)
+
+top[T: Ranked](x: T, y: T) -> bool = x.same(y) and x.rank() == 3
+
+main() uses io =
+  let p = P(v: 3)
+  io.print("\(eq2(p, P(v: 3))) \(p.same(P(v: 4))) \(same(2, 1))")
+  io.print("\(top(P(v: 3), P(v: 3)))")

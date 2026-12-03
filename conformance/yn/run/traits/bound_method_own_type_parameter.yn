@@ -1,0 +1,33 @@
+-- spec: 17.2, 10.2
+-- rows: R1342
+-- note: a call through a bound finds the trait's generic method, and the method's own type parameter `T` stays apart from the caller's `T` and from an impl's own parameter (RFC 0167 D1, #2691 item 3)
+-- stdout:
+-- b a
+-- y
+-- 7
+
+trait Picker
+  choice[T](self, xs: List[T]) -> T
+
+type R = { k: int }
+
+impl Picker for R
+  choice[T](self, xs: List[T]) -> T = xs[self.k].copy()
+
+type Box[A] = { a: A, k: int }
+
+impl[A] Picker for Box[A]
+  choice[T](self, xs: List[T]) -> T = xs[self.k].copy()
+
+pick[T: Picker](r: T, xs: List[str]) -> str = r.choice(xs)
+
+pick2[U: Picker](r: U, xs: List[str]) -> str = r.choice(xs)
+
+f[T](b: Box[T], xs: List[str]) -> str = b.choice(xs)
+
+g[T: Picker](b: T, xs: List[int]) -> int = b.choice(xs)
+
+main() uses io =
+  io.print("\(pick(R(k: 1), ["a", "b"])) \(pick2(R(k: 0), ["a", "b"]))")
+  io.print(f(Box(a: 1, k: 1), ["x", "y"]))
+  io.print("\(g(Box(a: "s", k: 0), [7, 8]))")

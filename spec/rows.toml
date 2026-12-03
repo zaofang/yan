@@ -3282,3 +3282,13 @@ sections = "15.2"
 rows = "R1341"
 topic = "`_ = e` (Yan `let _ = e`) and a `_` component of a tuple target (`a, _ = e`, Yan `let (a, _) = e`) bind nothing; a discarded place (a local, field, element or map entry) is read and not moved, so it stays usable, its owner drops it, a discard of a moved place is E401 and a `take` before the discard is not a last use (E413); any other discarded value is evaluated and dropped; in Yan Core a discarded place is `let _: T = p` or the statement `p`, and neither consumes `p` (decision #2703, #2694, #2693)"
 sections = "4.2, 8.1"
+
+[[entry]]
+rows = "R1342"
+topic = "`x.f(...)` on a receiver of a type parameter looks first among the functions of the traits its bounds name and their supertraits, on `dyn Trait` among the trait's and its supertraits', and on a concrete type among its impls' methods as well as its module's functions; a function of the current module of the same name is a later step, flagged by W819 and reached only as `f(x)` (RFC 0167 D1, #2679)"
+sections = "10.2, 17.2"
+
+[[entry]]
+rows = "R1343"
+topic = "in Yan Core a call of a trait's function through a bound or on a `dyn` value names the declaring trait, `Same.same(let x, let y)`, and dispatches on its first argument's type; a bare name names the module's function of that name when there is one, else dispatches the same way; the surfaces print the call as `x.same(y)` (RFC 0167 D2, #2679)"
+sections = "3, 17.2"

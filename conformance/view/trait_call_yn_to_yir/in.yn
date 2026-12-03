@@ -1,0 +1,8 @@
+trait Same
+  same(self, other: Self) -> bool
+
+same(a: int, b: int) -> bool = a == b
+
+eq2[T: Same](x: T, y: T) -> bool = x.same(y)
+
+wide[T: Sched](x: T) -> int = x.width()

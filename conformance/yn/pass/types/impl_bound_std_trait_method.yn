@@ -1,0 +1,16 @@
+-- spec: 17.2, 10.2
+-- rows: R1342
+-- note: in an impl over `T: Sched`, `self.h.width()` calls the std trait's method through the impl's bound, as `x.width()` does through a function's bound (RFC 0167 D1, #2691 item 5)
+
+trait Wide
+  wide(self) -> int
+
+type Box[T] = { h: T }
+
+impl[T: Sched] Wide for Box[T]
+  wide(self) -> int = self.h.width() * 2
+
+wide2[T: Sched](x: T) -> int = x.width() * 2
+
+main() uses io =
+  io.print("x")
