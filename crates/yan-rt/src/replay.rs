@@ -571,24 +571,14 @@ pub extern "C" fn yan_rt_replay_div(part: i64) -> i64 {
     }
 }
 
-/// The last replayed operation diverged in a function that does not declare `ReplayDiverged`:
-/// a `diverged` panic naming the task, the index and both operations, with the index as its
-/// operand field (R1202).
-#[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_replay_panic() -> ! {
-    let (index, message) = {
-        let st = state();
-        let Some(d) = &st.diverged else {
-            unsupported("a `diverged` panic without a divergence");
-        };
-        let m = crate::panic_text::diverged(d.index, &d.task, &d.expected, &d.got);
-        (d.index, m)
-    };
-    crate::abi::set_panic_fields(vec![(
-        "index",
-        crate::abi::PanicOperand::Int(index as i128),
-    )]);
-    crate::abi::panic_with("diverged", &message)
+/// The operation index and the message of a `diverged` panic for the last replayed operation,
+/// when it diverged (R1202): native code raises the panic at the site key `diverged`, and the
+/// runtime, which holds the divergence, names the task, the index and both operations.
+pub(crate) fn divergence_text() -> Option<(usize, String)> {
+    let st = state();
+    let d = st.diverged.as_ref()?;
+    let m = crate::panic_text::diverged(d.index, &d.task, &d.expected, &d.got);
+    Some((d.index, m))
 }
 
 thread_local! {

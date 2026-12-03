@@ -335,10 +335,6 @@ pub enum RtFn {
     /// `(part) -> word`: a field of the last `ReplayDiverged` (0 task, 1 index, 2 expected,
     /// 3 got); 4 is 1 when the last replayed operation diverged.
     ReplayDiv,
-    /// `()`: the last replayed operation diverged in a function that does not declare
-    /// `ReplayDiverged`; panics `diverged` with the text of `yan_rt::panic_text::diverged` and
-    /// does not return (R1202).
-    ReplayPanic,
     /// `(handler) -> word`: `rand.next_u64`, hooked for record and replay.
     RandNextOp,
     /// `(kind, word)`: the next argument of a hooked operation (0 int, 1 `Str`).
@@ -944,7 +940,6 @@ impl RtFn {
                 | HookOutDyn
                 | HookPermute
                 | ReplayDiv
-                | ReplayPanic
                 | RandSeeded
                 | RandSeededAt
                 | RandState

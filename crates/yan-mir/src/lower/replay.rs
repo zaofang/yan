@@ -108,15 +108,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.unwind(&drops, Some((&e, &ev)));
                 self.ret(Self::variant_value(&mine, "Err", ev));
             }
-            _ => {
-                // The runtime panics naming the divergence (R1202); the term is not reached.
-                self.emit(Inst::Rt {
-                    dst: None,
-                    f: RtFn::ReplayPanic,
-                    args: Vec::new(),
-                });
-                self.finish(Term::Panic("diverged"));
-            }
+            _ => self.finish(Term::Panic("diverged")),
         }
         self.cur = good;
         Ok(())

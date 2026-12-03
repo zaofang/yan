@@ -107,7 +107,6 @@ mnemonics!(RtFn {
     RecPart = "rec_part",
     ReplayNew = "replay_new",
     ReplayDiv = "replay_div",
-    ReplayPanic = "replay_panic",
     RandNextOp = "rand_next_op",
     HookArg = "hook_arg",
     HookBegin = "hook_begin",
@@ -483,7 +482,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 310, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 309, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

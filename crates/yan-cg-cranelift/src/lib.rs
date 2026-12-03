@@ -717,7 +717,6 @@ const RT: &[RtFn] = &[
     RtFn::RecPart,
     RtFn::ReplayNew,
     RtFn::ReplayDiv,
-    RtFn::ReplayPanic,
     RtFn::RandNextOp,
     RtFn::HookArg,
     RtFn::HookBegin,
@@ -1181,12 +1180,6 @@ fn rt_fn(
             yan_rt::replay::yan_rt_replay_div as *const u8,
             &[I64],
             Some(I64),
-        ),
-        RtFn::ReplayPanic => (
-            "yan_rt_replay_panic",
-            yan_rt::replay::yan_rt_replay_panic as *const u8,
-            &[],
-            None,
         ),
         RtFn::HookArg => (
             "yan_rt_hook_arg",
