@@ -1668,9 +1668,11 @@ impl<'o> Vm<'o> {
             (Err(e), Mode::Try) => data("Err", "error", e),
             (Ok(v), _) => v,
             (Err(e), Mode::Plain) => return replay_panic_or(e),
-            (Err(e), Mode::Propagate(via)) => {
+            (Err(e), Mode::Propagate(via, own)) => {
                 let e = self.via(via, e)?;
-                return Ok(Some(Err(if s.shield { self.leave_shield(e) } else { e })));
+                let e = if s.shield { self.leave_shield(e) } else { e };
+                crate::fails::check(own.as_deref(), &e)?;
+                return Ok(Some(Err(e)));
             }
             (Err(_), Mode::Contract) => {
                 return unsupported("a failing call in a contract or assertion");
