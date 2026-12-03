@@ -6,7 +6,7 @@
 //! target: it is a `Dyn` edge to every body of that method the module has (class hierarchy
 //! analysis), which E714 and E318 follow and E602 does not (decision #2747).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::{Cx, Edge, base, type_text};
 use yan_core::ast::{Arg, Atom, Call, FnDef, Item, ItemKind, Type};
@@ -106,9 +106,37 @@ impl<'m> Methods<'m> {
             .map(|(_, k)| (k.clone(), Edge::Dyn))
             .collect()
     }
+
+    /// The signature a call's arguments are checked against, with the name a diagnostic gives
+    /// the callee (#2748). A call resolved to one body is checked against that body. A
+    /// dispatched call is checked against one of its bodies, `Trait.m` by name: every body of a
+    /// trait's method has the trait's signature after substituting the for-type for `Self`
+    /// (R1216), and a body, unlike the trait's signature in Yan Core, carries its capabilities.
+    /// An impl's body is taken before the trait's default. A dispatched call whose bodies belong
+    /// to no trait, or to several, has no one signature unless it has one body.
+    pub(crate) fn signature(&self, targets: &[(String, Edge)]) -> Option<(String, &'m FnDef)> {
+        let (first, edge) = targets.first()?;
+        let first_def = *self.defs.get(first)?;
+        if *edge == Edge::Call {
+            return Some((first.clone(), first_def));
+        }
+        let m = first_def.path.join(".");
+        let keys: BTreeSet<&String> = targets.iter().map(|(k, _)| k).collect();
+        let trs: BTreeSet<Option<&str>> = (self.by_name.get(&m).into_iter().flatten())
+            .filter(|(_, k)| keys.contains(k))
+            .map(|(t, _)| t.as_deref())
+            .collect();
+        let name = match trs.into_iter().collect::<Vec<_>>()[..] {
+            [Some(tr)] => format!("{tr}.{m}"),
+            [None] if keys.len() == 1 => first.clone(),
+            _ => return None,
+        };
+        let key = keys.into_iter().find(|k| **k != name).unwrap_or(first);
+        Some((name, *self.defs.get(key)?))
+    }
 }
 
-impl Cx<'_, '_> {
+impl<'m> Cx<'_, 'm> {
     /// The method bodies `c` reaches (#2739).
     pub(crate) fn method_targets(&self, c: &Call) -> Vec<(String, Edge)> {
         // The receiver is the first value argument; capabilities come first.
@@ -122,14 +150,21 @@ impl Cx<'_, '_> {
     }
 
     /// Records the edges of a call of a method body, and its task roots in a `par` branch.
-    pub(crate) fn method_call(&mut self, c: &Call) {
-        for (key, edge) in self.method_targets(c) {
+    /// Gives the signature its arguments are checked against, and the callee's name (#2748).
+    pub(crate) fn method_call(&mut self, c: &Call) -> Option<(String, &'m FnDef)> {
+        let targets = self.method_targets(c);
+        for (key, edge) in &targets {
             if self.task_depth > 0 {
                 self.task_calls.insert(key.clone());
             }
-            let edge = if edge == Edge::Call { self.edge } else { edge };
-            self.callees.insert((key, edge));
+            let edge = if *edge == Edge::Call {
+                self.edge
+            } else {
+                *edge
+            };
+            self.callees.insert((key.clone(), edge));
         }
+        self.g.methods.signature(&targets)
     }
 }
 
@@ -277,6 +312,113 @@ fn main(cap io: Io) -> Unit {{
 "
         );
         assert!(codes(&src, false, "E714").is_empty());
+    }
+
+    /// `Twice.twice` takes a `par` closure; `W.twice` runs it in two branches (#2748).
+    const TWICE: &str = "trait Twice {
+    fn twice(let self: Self, let f: par Fn() -> i64) -> i64
+}
+impl Twice for W {
+    fn twice(let self: W, let f: par Fn() -> i64) -> i64 {
+        par {
+            { let a: i64 = f() }
+            { let b: i64 = f() }
+        }
+        ret 0
+    }
+}
+fn run[T: Type is Twice](let x: T, let g: par Fn() -> i64) -> i64 {
+    let r: i64 = Twice.twice(let x, let g)
+    ret r
+}
+";
+
+    #[test]
+    fn a_closure_passed_to_a_par_parameter_of_a_method_runs_in_tasks() {
+        // The closure reaches `leaf`'s printing initializer only through the method's `par` parameter.
+        let src = format!(
+            "{TYPES}{TWICE}fn main(cap io: Io) -> Unit {{
+    let o: Once[i64] = std.sync.once.Once[i64]()
+    let w: W = W {{ n: 1 }}
+    let g: par Fn() -> i64 = fn [let o]() -> i64 {{
+        let r: i64 = leaf(cap io, let o)
+        ret r
+    }}
+    let x: i64 = W.twice(let w, let g)
+    ret ()
+}}
+"
+        );
+        assert_eq!(codes(&src, false, "E714"), [11]);
+        let dispatched = src.replace("W.twice(let w, let g)", "run[W](let w, let g)");
+        assert_eq!(codes(&dispatched, false, "E714"), [11]);
+    }
+
+    #[test]
+    fn a_par_argument_of_a_method_is_sync_by_its_captures() {
+        let src = format!(
+            "{TYPES}{TWICE}fn g(let c: Cell[i64]) -> i64 {{
+    let w: W = W {{ n: 1 }}
+    let h: par Fn() -> i64 = fn [let c]() -> i64 {{
+        let y: i64 = std.sync.cell.get[i64](let c)
+        ret y
+    }}
+    let a: i64 = W.twice(let w, let h)
+    let b: i64 = Twice.twice(let w, let h)
+    let r: i64 = add_checked_i64(let a, let b)
+    ret r
+}}
+"
+        );
+        // Lines 53 and 54: the resolved call and the call dispatched on `w`'s type.
+        assert_eq!(codes(&src, false, "E417"), [53, 54]);
+    }
+
+    #[test]
+    fn a_method_call_is_checked_against_its_signature() {
+        let src = "record W { n: i64 }
+trait Apply {
+    fn apply(let self: Self, let f: Fn() -> i64) -> i64
+}
+impl Apply for W {
+    fn apply(let self: W, let f: Fn() -> i64) -> i64 {
+        let r: i64 = f()
+        ret r
+    }
+}
+trait Say {
+    fn say(let self: Self, let n: i64) -> i64
+}
+impl Say for W {
+    fn say(cap io: Io, let self: W, let n: i64) -> i64 {
+        std.io.print(cap io, let \"x\")
+        ret n
+    }
+}
+fn run[T: Type is Say](cap io: Io, let t: T) -> i64 {
+    let a: i64 = Say.say(cap io, let t, let 1)
+    let b: i64 = Say.say(let t)
+    ret a
+}
+fn main(cap io: Io) -> i64 {
+    let w: W = W { n: 1 }
+    let f: Fn() -> i64 = fn [let io]() -> i64 {
+        std.io.print(cap io, let \"y\")
+        ret 1
+    }
+    let a: i64 = W.apply(let w, let f)
+    let b: i64 = W.say(cap io, let w, let 2)
+    let c: i64 = W.say(cap io, let w, let io)
+    let d: i64 = W.say(let w)
+    ret a
+}
+";
+        // The closure captures `io`, which `W.apply` does not declare.
+        assert_eq!(codes(src, false, "E301"), [32]);
+        assert_eq!(codes(src, false, "E306"), [34]);
+        // A dispatched call is checked against a body, which carries the capabilities the trait's
+        // signature does not show in Yan Core: `Say.say(cap io, ..)` takes three.
+        assert_eq!(codes(src, false, "E202"), [23, 35]);
     }
 
     #[test]

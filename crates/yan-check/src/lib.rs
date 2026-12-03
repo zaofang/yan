@@ -2236,7 +2236,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// E301: a closure argument that captures a capability the callee does not declare. The
     /// callee is checked per closure it is given (4.6), so a `uses none` function cannot run
     /// the effects of its argument (R1025).
-    fn closure_caps(&mut self, c: &Call, f: &FnDef) {
+    fn closure_caps(&mut self, c: &Call, path: &str, f: &FnDef) {
         for a in &c.args {
             let Arg::Value(_, Atom::Name(n, sp), _) = a else {
                 continue;
@@ -2255,10 +2255,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                         *sp,
                         yan_diag::message(
                             "E301.closure_captures_capability",
-                            &[
-                                ("cap", &cap.to_string()),
-                                ("path", &f.path.join(".").to_string()),
-                            ],
+                            &[("cap", &cap.to_string()), ("path", path)],
                         ),
                     );
                 }
@@ -2374,32 +2371,11 @@ impl<'g, 'm> Cx<'g, 'm> {
             if self.task_depth > 0 {
                 self.task_calls.insert(key.to_owned());
             }
-            self.closure_caps(c, f);
-            self.par_args(
-                c,
-                f.params.iter().filter_map(|p| match p {
-                    Param::Value { ty, .. } => Some(ty),
-                    Param::Cap { .. } => None,
-                }),
-            );
             if !f.tparams.is_empty() && c.targs.len() == f.tparams.len() {
                 self.generic_calls
                     .push((key.to_owned(), c.targs.clone(), c.span));
             }
-            // 7.2: a capability reaches a callee only through `uses`; as an ordinary argument it
-            // becomes data the callee can return, store or rebind.
-            for a in &c.args {
-                if let Arg::Value(_, Atom::Name(n, sp), _) = a
-                    && self.env.get(n).is_some_and(|b| b.kind == Kind::Cap)
-                {
-                    self.err(
-                        "E306",
-                        *sp,
-                        yan_diag::message("E306.capability_passed_value", &[("n", &n.to_string())]),
-                    );
-                }
-            }
-            self.arity(c, f.params.len());
+            self.callee_args(c, &f.path.join("."), f);
             let generic = !f.tparams.is_empty() || self.g.gens.contains(key);
             return ((!generic).then(|| value_text(&f.ret)), Some(f));
         }
@@ -2410,7 +2386,10 @@ impl<'g, 'm> Cx<'g, 'm> {
         if name.starts_with("std.") {
             return (None, None);
         }
-        self.method_call(c);
+        // A method's arguments are checked against its signature as a function's are (#2748).
+        if let Some((path, f)) = self.method_call(c) {
+            self.callee_args(c, &path, f);
+        }
         if let Some(fact) = self.std_bound_call(c) {
             if let Some((p, m, tr)) = fact {
                 self.bound_calls.insert((p, (m, tr)));
@@ -2470,6 +2449,34 @@ impl<'g, 'm> Cx<'g, 'm> {
             _ => return None,
         };
         Some(own.is_some().then(|| (p.clone(), m, tr)))
+    }
+
+    /// The checks of a call's arguments against the signature of the body it calls, a function
+    /// of the module or a method (#2748): E301 for a closure's captured capability, R436 for a
+    /// closure passed to a `par` parameter, E306 for a capability passed as a value, and arity.
+    fn callee_args(&mut self, c: &Call, path: &str, f: &FnDef) {
+        self.closure_caps(c, path, f);
+        self.par_args(
+            c,
+            f.params.iter().filter_map(|p| match p {
+                Param::Value { ty, .. } => Some(ty),
+                Param::Cap { .. } => None,
+            }),
+        );
+        // 7.2: a capability reaches a callee only through `uses`; as an ordinary argument it
+        // becomes data the callee can return, store or rebind.
+        for a in &c.args {
+            if let Arg::Value(_, Atom::Name(n, sp), _) = a
+                && self.env.get(n).is_some_and(|b| b.kind == Kind::Cap)
+            {
+                self.err(
+                    "E306",
+                    *sp,
+                    yan_diag::message("E306.capability_passed_value", &[("n", &n.to_string())]),
+                );
+            }
+        }
+        self.arity(c, f.params.len());
     }
 
     /// E417 (R436): a closure passed to a `par` parameter may run in several tasks at once, so it
