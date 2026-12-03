@@ -15,7 +15,7 @@ use yan_diag::Span;
 use yan_surface::{Attach, Inserted, Mark, Trivia, TriviaTable};
 
 use crate::*;
-use destructure::{destructured, tuple_target};
+use destructure::{destructured, read_whole, tuple_target};
 
 mod attrs;
 mod destructure;
