@@ -81,3 +81,37 @@ pub fn call_fail_type(callee: Option<&Type>, closure: &Type) -> Type {
         Type::Union(ms)
     }
 }
+
+fn is_iter(t: &Type) -> bool {
+    matches!(t, Type::Named(n) if matches!(n.path.as_slice(), [p] if p == "Iter"))
+}
+
+/// Whether a call of `path` that returns `ret` is a lazy std adapter (`map`, `filter`,
+/// `take_while`, `flat_map`, `zip`, `itertools.accumulate`, ...): every std function that
+/// returns an `iter` stores the closures and iterators it takes in the iterator it returns and
+/// runs none of them (R510, R936). Such a call is not fallible with a failing closure it takes;
+/// its iterator holds the closure, and a call that takes the iterator pulls it (R1173).
+pub fn lazy(path: &[Name], ret: &Type) -> bool {
+    path.first().is_some_and(|p| p == "std") && is_iter(ret)
+}
+
+/// The arguments whose failing closures a local of type `ty` bound to `rhs` holds: those of a
+/// call that returns an `iter`, which keeps them to run when it is pulled, also when the call is
+/// handled (`try`, at `Result[iter[T], E]`). A user function's call may also run them before it
+/// returns, so it is fallible at the call as well; a std one is [`lazy`] (R1173).
+pub fn held<'r>(ty: &Type, rhs: &'r Rhs) -> &'r [Arg] {
+    let ok = match ty {
+        Type::Named(n) if matches!(n.path.as_slice(), [p] if p == "Result") => {
+            match n.args.first() {
+                Some(TArg::Type(t)) => Some(t),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    match rhs {
+        Rhs::Call(c) if is_iter(ty) => &c.args,
+        Rhs::Try(c) if ok.is_some_and(is_iter) => &c.args,
+        _ => &[],
+    }
+}

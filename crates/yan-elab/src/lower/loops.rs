@@ -14,6 +14,15 @@ impl Lower<'_, '_, '_> {
         at: Span,
         body: impl FnOnce(&mut Self) -> R<()>,
     ) -> R<()> {
+        // The loop pulls `it` by `done`, a call that takes the failing closures it holds; no
+        // handler can be written on it, so their failure passes up (R1173).
+        if let Atom::Name(n, _) = &it
+            && let Some(f) = self.failing.get_mut(n)
+        {
+            f.passed = true;
+            self.passes_failing = Some(f.clone());
+            self.unhandled();
+        }
         self.loops.push((label.clone(), name.map(str::to_owned)));
         let b = self.block_with(|l| {
             let done = call(

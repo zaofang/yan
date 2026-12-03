@@ -3249,6 +3249,11 @@ topic = "the agent view and `llms.txt`, built with the verdicts read, open with 
 sections = "18.9"
 
 [[entry]]
+rows = "R1335"
+topic = "a std call that returns an `iter` runs no closure it takes before a pull, so it is not fallible with a failing closure it takes and the iterator it returns holds the closure; a call that takes an iterator holding one (a consumer, `sorted`, `set`, `dict`, any function it is passed to) is the higher-order call of R1173, a `for` loop's pull passes the failure up, and a user function's call that returns an `iter` is fallible at the call and its iterator holds the closure too (RFC 0164 D1 to D3, #2663)"
+sections = "4.6"
+
+[[entry]]
 rows = "RXA"
 topic = "an `ex` line may end in `panics kind [\"text\"]` in Yan Agent and Yan: it passes when its expression panics with that kind and a message containing the text, and fails, naming the expected and the actual panic, when it returns or panics otherwise; `yan test` runs it in a fresh machine and reads the verdict from the panic record, never catching the panic; the kind and text are in the test hash, and the line counts as an `ex` for E601 and W813 (RFC 0128 D1, D3, #2197)"
 sections = "8.4, 13.1, 13.2, 15.2, 18.4"

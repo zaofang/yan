@@ -1548,7 +1548,7 @@ impl Lower<'_, '_, '_> {
         {
             self.index_views.insert(name.to_owned(), span);
         }
-        match self.failing_bound(&rhs) {
+        match self.failing_bound(&rhs, &ty.core()) {
             Some(f) => self.failing.insert(name.to_owned(), f),
             None => self.failing.remove(name),
         };
