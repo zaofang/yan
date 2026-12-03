@@ -35,26 +35,38 @@ const COPY_SCALARS: [&str; 6] = ["bool", "char", "Unit", "f32", "f64", "dec128"]
 /// Types an integer or float literal can never have.
 const NON_NUMERIC: [&str; 6] = ["Str", "Bytes", "bool", "char", "Unit", "Never"];
 
+/// A call of a generic body of the module, a function or a method resolved to one body (#2758).
 struct GenericCall {
+    /// The calling body's key in the call graph.
     caller: String,
     item: String,
+    /// The called body's key: a function's path, or `Type.m` for a method (decision #2747).
     callee: String,
+    /// One for each of the callee's type parameters, in the order of `tparams`.
     targs: Vec<TArg>,
     span: Span,
 }
 
-/// The type parameter of `def` that `t` names, if it is one.
-fn own_tparam(def: &FnDef, t: &TArg) -> Option<Name> {
+/// The type parameters of a body: its own, then those of the impl it belongs to (`outer`, RFC
+/// 0114), in the order of a `GenericCall`'s type arguments (#2758).
+fn tparams<'a>(def: &'a FnDef, outer: &'a [TParam]) -> impl Iterator<Item = &'a TParam> {
+    def.tparams.iter().chain(outer)
+}
+
+/// The type parameter of a body, `def` of an impl with type parameters `outer`, that `t` names,
+/// if it is one.
+fn own_tparam(def: &FnDef, outer: &[TParam], t: &TArg) -> Option<Name> {
     let TArg::Type(Type::Named(n)) = t else {
         return None;
     };
     let [name] = &n.path[..] else {
         return None;
     };
-    (n.args.is_empty() && def.tparams.iter().any(|p| p.name == *name)).then(|| name.clone())
+    (n.args.is_empty() && tparams(def, outer).any(|p| p.name == *name)).then(|| name.clone())
 }
 
-/// Facts about the type parameters of each generic function, by function: `(parameter, what)`.
+/// Facts about the type parameters of each generic body, a function or a method, by its key:
+/// `(parameter, what)`.
 type Facts<W> = HashMap<String, HashSet<(Name, W)>>;
 
 /// A function of a std trait called through a bound, and the trait (#2668).
@@ -71,14 +83,16 @@ fn forwarded<W: Clone + Eq + std::hash::Hash>(
     loop {
         let mut grew = false;
         for c in calls {
-            let (Some((_, caller)), Some((_, f))) = (g.function(&c.caller), g.function(&c.callee))
+            let (Some((_, caller, caller_outer)), Some((_, f, outer))) =
+                (g.body(&c.caller), g.body(&c.callee))
             else {
                 continue;
             };
             let found: Vec<(Name, W)> = (facts.get(&c.callee).into_iter().flatten())
                 .filter_map(|(p, w)| {
-                    let i = f.tparams.iter().position(|q| q.name == *p)?;
-                    Some((own_tparam(caller, c.targs.get(i)?)?, w.clone()))
+                    let i = tparams(f, outer).position(|q| q.name == *p)?;
+                    let t = c.targs.get(i)?;
+                    Some((own_tparam(caller, caller_outer, t)?, w.clone()))
                 })
                 .collect();
             for x in found {
@@ -99,11 +113,11 @@ fn at_calls<'c, W: Clone + Ord>(
 ) -> Vec<(&'c GenericCall, &'c TArg, W)> {
     let mut out = Vec::new();
     for c in calls {
-        let Some((_, f)) = g.function(&c.callee) else {
+        let Some((_, f, outer)) = g.body(&c.callee) else {
             continue;
         };
         let mut found: Vec<(usize, W)> = (facts.get(&c.callee).into_iter().flatten())
-            .filter_map(|(p, w)| Some((f.tparams.iter().position(|q| q.name == *p)?, w.clone())))
+            .filter_map(|(p, w)| Some((tparams(f, outer).position(|q| q.name == *p)?, w.clone())))
             .filter(|(i, _)| *i < c.targs.len())
             .collect();
         found.sort();
@@ -162,8 +176,8 @@ fn generic_bound_calls(
         let ty = n.path.join(".");
         // A type parameter of the caller passes the fact on to its own callers (`forwarded`).
         let forwards = g
-            .function(&c.caller)
-            .is_some_and(|(_, f)| own_tparam(f, t).is_some());
+            .body(&c.caller)
+            .is_some_and(|(_, f, outer)| own_tparam(f, outer, t).is_some());
         if n.args.is_empty()
             && !forwards
             && g.decl(&ty).is_none()
@@ -338,7 +352,7 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
         let users = graph.users(g.fns.contains_key("main").then_some("main"), |c| {
             c.name == "toolchain" || c.ty == "Toolchain"
         });
-        let def = |k: &str| g.fns.get(k).or_else(|| g.methods.defs.get(k)).copied();
+        let def = |k: &str| g.body(k).map(|(_, f, _)| f);
         for f in users.into_iter().filter_map(def) {
             diags.push(error(
                 file,
@@ -650,6 +664,18 @@ impl<'m> Globals<'m> {
             .unwrap_or(path);
         self.fns.get_key_value(key).map(|(k, f)| (k.as_str(), *f))
     }
+
+    /// A body of the module by its call-graph key, with the type parameters of the impl it
+    /// belongs to: a function by its path, or a method body by `Type.m` or `Trait.m` (decision
+    /// #2747). The one lookup through which facts about a body's type parameters reach its
+    /// callers, for functions and methods alike (#2758).
+    fn body(&self, key: &str) -> Option<(&str, &'m FnDef, &'m [TParam])> {
+        if let Some((k, f)) = self.function(key) {
+            return Some((k, f, &[]));
+        }
+        let (k, f) = self.methods.defs.get_key_value(key)?;
+        Some((k.as_str(), *f, self.methods.outer(k)))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -772,12 +798,13 @@ struct Cx<'g, 'm> {
     once_pending: Vec<once_tasks::Pending>,
     /// The kind of edge `call` records: `become` makes it a tail transfer.
     edge: Edge,
-    /// This function's type parameters whose values it sends to another task.
+    /// This body's type parameters, its own or its impl's, whose values it sends to another task.
     sent_tparams: HashSet<Name>,
-    /// This function's type parameters through whose bound on a std trait it calls a function:
-    /// the parameter, the function and the trait (#2668).
+    /// This body's type parameters, its own or its impl's, through whose bound on a std trait it
+    /// calls a function: the parameter, the function and the trait (#2668).
     bound_calls: HashSet<(Name, BoundCall)>,
-    /// Calls to generic functions of the module: callee, type arguments and the call's span.
+    /// Calls to generic bodies of the module, functions and resolved methods (#2758): the
+    /// callee's key, its type arguments (`Methods::call_targs`) and the call's span.
     generic_calls: Vec<(String, Vec<TArg>, Span)>,
     has_invariant: bool,
     /// Each join point's parameter names, so a jump's arguments carry their captures in.
@@ -2337,7 +2364,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             "std.chan.sender.send" | "std.chan.sender.try_send"
         ) {
             for t in &c.targs {
-                if let Some(p) = own_tparam(self.def, t) {
+                if let Some(p) = own_tparam(self.def, self.outer, t) {
                     self.sent_tparams.insert(p);
                 }
             }
@@ -2416,8 +2443,9 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// hand-written Yan Core may spell it): the trait is declared in the std sources, not the
     /// module, and the elaborator typed the call against that declaration (R1246, #2668). The
     /// parameter is the function's own or its impl's (#2691 item 5). Gives the parameter, the
-    /// function and the trait when the parameter is the function's own, which its callers
-    /// instantiate (`generic_bound_calls`).
+    /// function and the trait, which the body's callers instantiate (`generic_bound_calls`), an
+    /// impl's parameter at the type of the call's receiver (#2758); nothing for a call on a
+    /// `dyn` value.
     fn std_bound_call(&self, c: &Call) -> Option<Option<(Name, String, String)>> {
         let Some(Arg::Value(_, Atom::Name(n, _), _)) = yan_core::trait_call::receiver(&c.args)
         else {
@@ -2442,8 +2470,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         let ([p], true) = (t.path.as_slice(), t.args.is_empty()) else {
             return None;
         };
-        let own = self.def.tparams.iter().find(|q| q.name == *p);
-        let q = own.or_else(|| self.outer.iter().find(|q| q.name == *p))?;
+        let q = tparams(self.def, self.outer).find(|q| q.name == *p)?;
         let (m, tr) = match c.path.as_slice() {
             [tr, m] if std(tr) && yan_core::trait_call::std_trait(tr) => (m.clone(), tr.clone()),
             [m] => {
@@ -2456,7 +2483,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             _ => return None,
         };
-        Some(own.is_some().then(|| (p.clone(), m, tr)))
+        Some(Some((p.clone(), m, tr)))
     }
 
     /// The checks of a call's arguments against the signature of the body it calls, a function

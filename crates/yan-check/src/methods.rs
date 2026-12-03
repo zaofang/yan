@@ -167,16 +167,42 @@ impl<'m> Methods<'m> {
         Some(Sig::new(name, body, typed))
     }
 
+    /// The type parameters of the impl that holds body `key` (RFC 0114); none for a trait's
+    /// default body.
+    pub(crate) fn outer(&self, key: &str) -> &'m [TParam] {
+        self.impls.get(key).map_or(&[], |i| i.tparams.as_slice())
+    }
+
+    /// The type arguments a call of body `key` instantiates it at (#2758): the call's own, one
+    /// for each of the method's type parameters, then one for each of its impl's, which the type
+    /// of the call's receiver gives (R1343, RFC 0114). None when the call gives the method's
+    /// own parameters no arguments or the receiver's type does not fix every one of the impl's.
+    pub(crate) fn call_targs(
+        &self,
+        key: &str,
+        targs: &[TArg],
+        receiver: Option<&Type>,
+    ) -> Option<Vec<TArg>> {
+        let f = self.defs.get(key)?;
+        if targs.len() != f.tparams.len() {
+            return None;
+        }
+        let outer = self.outer(key);
+        let env = self.impls.get(key).map(|i| impl_env(i, receiver));
+        let impl_args: Option<Vec<TArg>> = outer
+            .iter()
+            .map(|p| env.as_ref()?.get(&p.name).cloned())
+            .collect();
+        let mut all = targs.to_vec();
+        all.extend(impl_args?);
+        (!all.is_empty()).then_some(all)
+    }
+
     /// The signature of impl body `key` with R1216's substitutions, generic in the impl's type
     /// parameters the receiver's type does not fix.
     fn of_impl(&self, key: &str, f: &FnDef, receiver: Option<&Type>) -> Option<FnDef> {
         let i = self.impls.get(key)?;
-        let mut env = subst::Env::new();
-        if let Some(r) = receiver
-            && !subst::matches(&i.for_ty, r, &i.tparams, &mut env)
-        {
-            env.clear();
-        }
+        let mut env = impl_env(i, receiver);
         let mut for_ty = i.for_ty.clone();
         subst::ty(&mut for_ty, &env, &mut |_| {});
         env.insert("Self".to_owned(), TArg::Type(for_ty));
@@ -188,6 +214,18 @@ impl<'m> Methods<'m> {
         let open = i.tparams.iter().filter(|p| !env.contains_key(&p.name));
         Some(generic(f, &env, open.cloned()))
     }
+}
+
+/// The arguments the type of a call's receiver (R1343), `receiver`, gives the type parameters of
+/// impl `i` (RFC 0114): none unless it is an instance of the impl's for-type.
+fn impl_env(i: &Impl, receiver: Option<&Type>) -> subst::Env {
+    let mut env = subst::Env::new();
+    if let Some(r) = receiver
+        && !subst::matches(&i.for_ty, r, &i.tparams, &mut env)
+    {
+        env.clear();
+    }
+    env
 }
 
 /// The signature of trait `t`'s method `m`, generic in `Self` and the trait's own parameters: a
@@ -305,6 +343,13 @@ impl<'m> Cx<'_, 'm> {
                 *edge
             };
             self.callees.insert((key.clone(), edge));
+        }
+        // A call resolved to one body instantiates its type parameters, as a call of a function
+        // does (#2758); a dispatched call does not say which body runs.
+        if let [(key, Edge::Call)] = targets.as_slice()
+            && let Some(targs) = (self.g.methods).call_targs(key, &c.targs, self.receiver(c))
+        {
+            self.generic_calls.push((key.clone(), targs, c.span));
         }
         (self.g.methods).signature(&targets, self.receiver(c), &self.g.traits)
     }
@@ -730,5 +775,101 @@ fn main(cap toolchain: Toolchain) -> i64 {
 ";
         assert_eq!(codes(src, true, "E318"), [7, 11]);
         assert!(codes(src, false, "E318").is_empty());
+    }
+
+    /// A method's type parameters, its own and its impl's, carry what its body sends to its
+    /// callers as a function's do (#2758): `W.put` at `Rc[i64]` by the call's type argument,
+    /// `Box.put` at `Rc[i64]` by its receiver's type, and through `fwd`, which passes its own
+    /// parameter on in the receiver's type. `Box[i64]` is Send; a dispatched call does not say
+    /// which body runs.
+    #[test]
+    fn a_method_passes_on_what_it_sends() {
+        let src = "record Cancelled {}
+record W { n: i64 }
+record Box[T: Type] { v: T }
+trait Put {
+    fn put[A: Type](let self: Self, inout tx: Sender[A], let v: A) -> Unit fail Cancelled
+}
+impl Put for W {
+    fn put[A: Type](let self: W, inout tx: Sender[A], let v: A) -> Unit fail Cancelled {
+        let c: A = copy v
+        std.chan.sender.send[A](inout tx, sink c)?
+        ret ()
+    }
+}
+trait Give {
+    type Item
+    fn give(let self: Self, inout tx: Sender[Self.Item], let v: Self.Item) -> Unit fail Cancelled
+}
+impl[T: Type] Give for Box[T] {
+    type Item = T
+    fn give(let self: Box[T], inout tx: Sender[T], let v: T) -> Unit fail Cancelled {
+        let c: T = copy v
+        std.chan.sender.send[T](inout tx, sink c)?
+        ret ()
+    }
+}
+fn fwd[U: Type](inout tx: Sender[U], let b: Box[U], let v: U) -> Unit fail Cancelled {
+    give(let b, inout tx, let v)?
+    ret ()
+}
+fn via[P: Type is Put](let p: P, inout tx: Sender[Rc[i64]], let r: Rc[i64]) -> Unit fail Cancelled {
+    Put.put[Rc[i64]](let p, inout tx, let r)?
+    ret ()
+}
+fn main(inout tx: Sender[Rc[i64]], inout ti: Sender[i64], let r: Rc[i64]) -> Unit fail Cancelled {
+    let w: W = W { n: 1 }
+    W.put[Rc[i64]](let w, inout tx, let r)?
+    let b: Box[Rc[i64]] = Box[Rc[i64]] { v: r }
+    give(let b, inout tx, let r)?
+    fwd[Rc[i64]](inout tx, let b, let r)?
+    let k: Box[i64] = Box[i64] { v: 1 }
+    give(let k, inout ti, let 2)?
+    ret ()
+}
+";
+        assert_eq!(codes(src, false, "E415"), [37, 39, 40]);
+    }
+
+    /// A method's type parameters, its own and its impl's, carry a call of a std trait's
+    /// function through their bound to its callers (R1246, #2758): E017 where the call
+    /// instantiates one at a std handler type, by its type argument or its receiver's type.
+    #[test]
+    fn a_method_passes_on_a_call_through_a_std_bound() {
+        let src = "record W { n: i64 }
+record Box[T: Type] { h: T }
+trait Wide {
+    fn wide[S: Type is Sched](let self: Self, let x: S) -> i64
+    fn width2(let self: Self) -> i64
+}
+impl Wide for W {
+    fn wide[S: Type is Sched](let self: W, let x: S) -> i64 {
+        let n: i64 = Sched.width(let x)
+        ret n
+    }
+    fn width2(let self: W) -> i64 {
+        ret 2
+    }
+}
+impl[T: Type is Sched] Wide for Box[T] {
+    fn wide[S: Type is Sched](let self: Box[T], let x: S) -> i64 {
+        ret 1
+    }
+    fn width2(let self: Box[T]) -> i64 {
+        let h: T = self.h
+        let n: i64 = Sched.width(let h)
+        ret n
+    }
+}
+fn main() -> Unit {
+    let w: W = W { n: 1 }
+    let s: Sched = std.sched.pool()
+    let a: i64 = W.wide[Sched](let w, let s)
+    let b: Box[Sched] = Box[Sched] { h: s }
+    let c: i64 = width2(let b)
+    ret ()
+}
+";
+        assert_eq!(codes(src, false, "E017"), [30, 32]);
     }
 }
