@@ -1,0 +1,10 @@
+-- spec: 8.1
+-- rows: R374
+-- expect: E312 at 9:3
+
+half(x: int) -> int = x // 2
+
+f() =
+  let _ = half(0)
+  half(1)
+  assert True

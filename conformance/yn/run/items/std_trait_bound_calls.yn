@@ -1,0 +1,31 @@
+-- spec: 10.2, 7.2
+-- rows: R1246, R1215
+-- note: a value of a type parameter bounded by a trait of the std sources (`Sched`, `Fault`) calls the trait's functions, typed by the std declaration, directly and through a generic function that forwards the parameter (#2668)
+-- stdout:
+-- 3 8
+-- fail abc
+-- pass ab
+
+type Coop = { n: int }
+
+impl Sched for Coop
+  width(self) -> int = self.n
+
+type Odd = { n: int }
+
+impl Fault for Odd
+  maybe(self, name: str) -> bool = name.char_count() % 2 == self.n
+
+wide[T: Sched](x: T) -> int = x.width()
+
+twice[U: Sched](x: U) -> int = wide(x) + wide(x)
+
+fails[F: Fault](f: F, name: str) -> str =
+  if f.maybe(name)
+    return "fail \(name)"
+  "pass \(name)"
+
+main() uses io =
+  io.print("\(wide(Coop(n: 3))) \(twice(Coop(n: 4)))")
+  io.print(fails(Odd(n: 1), "abc"))
+  io.print(fails(Odd(n: 1), "ab"))

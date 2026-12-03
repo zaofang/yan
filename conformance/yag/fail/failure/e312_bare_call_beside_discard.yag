@@ -1,0 +1,10 @@
+# spec: 8.1
+# rows: R374
+# expect: E312 at 10:5
+
+def half(x: int) -> int:
+    return x // 2
+
+def f():
+    _ = half(0)
+    half(1)
