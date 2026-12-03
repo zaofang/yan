@@ -1,0 +1,6 @@
+spec = "8.3, 18.7"
+rows = ["R796", "R1312"]
+note = "native code from the machine backend prints the same panic message as the interpreter, from the one text of yan_rt::panic_text (#2681 item 4); frames are #2350 (bounds)"
+commands = [["run", "--backend", "machine", "m.yag"]]
+exit = 101
+milestone = "M1"

@@ -1,0 +1,19 @@
+-- spec: 15.3, 4.6
+-- rows: R1173, R1335
+-- note: a closure held by a lazy std adapter whose pull is handled does not make the function fail, so a bare call of it is no E315 (#2699 item 1)
+-- stdout:
+-- [2, 4]
+-- [-3]
+
+type Bad = { code: int }
+
+check(x: int) -> int fail Bad =
+  if x < 0
+    fail Bad(code: x)
+  x
+
+doubled(xs: List[int]) -> List[int] = xs.iter().map(v -> check(v)? * 2).collect() else e -> [e.code]
+
+main() uses io =
+  io.print("\(doubled([1, 2]))")
+  io.print("\(doubled([1, -3]))")

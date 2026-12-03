@@ -1,0 +1,5 @@
+def half(n: int, d: int) -> int:
+    return n // d
+
+pub def main() uses io:
+    io.print(half(7, 0))

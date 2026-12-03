@@ -1,0 +1,15 @@
+# spec: 13.2, 16.5
+# rows: R216
+# note: a tuple assignment of owned values swaps through snapshots and raises back as written, marked or bare (#2704)
+# stdout:
+# Y X
+# Y X Z
+
+pub def main() uses io:
+    x = "x".upper()
+    y = "y".upper()
+    x, y = y, x
+    io.print(f"{x} {y}")
+    z = "z".upper()
+    b, c, d = x, y, z
+    io.print(f"{b} {c} {d}")

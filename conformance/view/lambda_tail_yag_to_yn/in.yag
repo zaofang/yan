@@ -1,0 +1,15 @@
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def offset(n: int) -> Callable[[int], int] fail Bad:
+    k = check(n)?
+    return lambda v: (check(v) else e -> e.code) + k
+
+def pair(n: int) -> Callable[[int, int], int]:
+    k = n * 2
+    return lambda a, b: a + b + k

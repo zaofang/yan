@@ -1,0 +1,3 @@
+panic(div_zero): floor division of 7 by zero
+  at half m.yag:2:12
+  at main m.yag:5:14

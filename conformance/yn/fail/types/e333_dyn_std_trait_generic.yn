@@ -1,0 +1,8 @@
+-- spec: 10.2
+-- rows: R1005
+-- expect: E333 at 7:11
+-- note: object safety of a std trait is the one R1005 rule over its declaration: `Rand.choice` is generic (#2691 item 6, decision #2718)
+
+main() uses io =
+  let _ = seeded(1) as dyn Rand
+  io.print("x")

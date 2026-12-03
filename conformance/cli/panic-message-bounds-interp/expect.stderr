@@ -1,0 +1,3 @@
+panic(bounds): index 2 is out of range for length 2
+  at at m.yag:2:12
+  at main m.yag:6:14

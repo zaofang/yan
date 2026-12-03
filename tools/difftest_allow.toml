@@ -31,3 +31,14 @@ issue = "#2721"
 program = "conformance/yir/run/assert_fails.yir"
 backend = "machine"
 issue = "#2721"
+
+# A missing dict key: native code has only the key hash for the message (#2721 item 5).
+[[allow]]
+program = "conformance/yag/run/std/dict_missing_key_names_key.yag"
+backend = "cranelift"
+issue = "#2721"
+
+[[allow]]
+program = "conformance/yag/run/std/dict_missing_key_names_key.yag"
+backend = "machine"
+issue = "#2721"

@@ -1190,6 +1190,25 @@
    ]
   },
   {
+   "path": "yag/fail/caps/e714_lazy_initializer_two_calls_deep.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.3"
+   ],
+   "rows": [
+    "R393"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E714",
+     "line": 11,
+     "col": 19
+    }
+   ]
+  },
+  {
    "path": "yag/fail/caps/e714_once_initializer_capability.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -1205,6 +1224,25 @@
      "code": "E714",
      "line": 13,
      "col": 29
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/caps/e714_once_initializer_through_call.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.3"
+   ],
+   "rows": [
+    "R393"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E714",
+     "line": 11,
+     "col": 25
     }
    ]
   },
@@ -2386,6 +2424,25 @@
      "code": "E313",
      "line": 21,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/failure/e315_bare_call_of_closure_copy.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1199"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E315",
+     "line": 16,
+     "col": 9
     }
    ]
   },
@@ -8959,6 +9016,19 @@
    "exit": 0
   },
   {
+   "path": "yag/run/bindings/parallel_fstring_bare.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "Ya X\n<X> Ya!\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/bindings/r832_if_else.yag",
    "kind": "run",
    "milestone": "M1",
@@ -9496,6 +9566,21 @@
    "flags": [],
    "expect": [],
    "stdout": "1\n2\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/concurrency/once_initializer_through_call.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "6.3"
+   ],
+   "rows": [
+    "R393"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "14\ninit\n1\n1\n",
    "exit": 0
   },
   {
@@ -10242,6 +10327,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/failure/closure_fail_copy.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1199"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 -3\n4 -1004 96\nok 5 bad -5 ok 95\n-6 94\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/failure/closure_fail_handled.yag",
    "kind": "run",
    "milestone": "M1",
@@ -10269,6 +10369,21 @@
    "flags": [],
    "expect": [],
    "stdout": "[1, 2, 3] 5 ok [1, 2, 3] 6 1\n[-3] -3 bad -3 -3 1\n[3, 5] [1, 1, 2, 2]\n[-4] [-3]\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/failure/closure_fail_min_default_handled.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1173"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 0 -2\nok 3 ok -1 bad -2\n2 7 -5\n",
    "exit": 0
   },
   {
@@ -10455,6 +10570,23 @@
    "expect": [],
    "stdout": "5 -1 9 -2\n",
    "exit": 0
+  },
+  {
+   "path": "yag/run/failure/undeclared_failure_panics_contract.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.1",
+    "8.3",
+    "9.4"
+   ],
+   "rows": [
+    "R1111"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
   },
   {
    "path": "yag/run/generics/function_nat_parameter_in_types.yag",
@@ -12406,6 +12538,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/bytes_slice_exact_out_of_range.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "17.3"
+   ],
+   "rows": [
+    "R796",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 101
+  },
+  {
    "path": "yag/run/std/char_parse_int_float.yag",
    "kind": "run",
    "milestone": "M1",
@@ -12606,6 +12755,23 @@
    "expect": [],
    "stdout": "deque([2, 3, 4], maxlen=3)\ndeque([0, 2, 3], maxlen=3)\ndeque([3, 7, 8], maxlen=3) 3\ndeque([4, 5, 1, 2, 3])\ndeque([2, 3, 4, 5, 1]) -1\ndeque([4, 5], maxlen=2)\ndeque([])\n",
    "exit": 0
+  },
+  {
+   "path": "yag/run/std/dict_missing_key_names_key.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "17.3"
+   ],
+   "rows": [
+    "R884",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 101
   },
   {
    "path": "yag/run/std/encoding_base64.yag",
@@ -12818,6 +12984,23 @@
    "expect": [],
    "stdout": "a\nnot found\nnot found\n",
    "exit": 0
+  },
+  {
+   "path": "yag/run/std/float_of_bad_literal_message.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "14.4"
+   ],
+   "rows": [
+    "R935",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1.5\n",
+   "exit": 101
   },
   {
    "path": "yag/run/std/fs_derived_handlers.yag",
@@ -14397,6 +14580,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/strings/char_at_past_end_names_index.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "17.3"
+   ],
+   "rows": [
+    "R796",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\n",
+   "exit": 101
+  },
+  {
    "path": "yag/run/strings/concat.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14473,6 +14673,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/tuples/assign_owned_swap.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "13.2",
+    "16.5"
+   ],
+   "rows": [
+    "R216"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Y X\nY X Z\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/tuples/assign_return_swap.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14501,6 +14717,22 @@
    "flags": [],
    "expect": [],
    "stdout": "6\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/tuples/unpack_named_tuple.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "13.2",
+    "16.5"
+   ],
+   "rows": [
+    "R216"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 2 1 2 vw\n",
    "exit": 0
   },
   {
@@ -18474,6 +18706,25 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e268_written_impl_method_capability.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1273"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E268",
+     "line": 20,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e269_trait_without_derived_block.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -20025,6 +20276,32 @@
    ]
   },
   {
+   "path": "yn/fail/types/e298_exit_signature.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "8.1"
+   ],
+   "rows": [
+    "R1216",
+    "R430"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E298",
+     "line": 10,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 11,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e298_std_trait_impl.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -20099,6 +20376,25 @@
      "code": "E221",
      "line": 44,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e333_dyn_std_trait_generic.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1005"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E333",
+     "line": 7,
+     "col": 11
     }
    ]
   },
@@ -20484,6 +20780,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/failure/closure_fail_handled_not_inferred.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1173",
+    "R1199"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 -2 4 -6 [1, 3] [-7] 5 -8 96 -4\n1 -9\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/failure/closure_fail_stays_local.yn",
    "kind": "run",
    "milestone": "M3",
@@ -20515,6 +20827,23 @@
    "exit": 0
   },
   {
+   "path": "yn/run/failure/exit_through_bound.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "8.1",
+    "10.2"
+   ],
+   "rows": [
+    "R430",
+    "R1246"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\nstart\n",
+   "exit": 3
+  },
+  {
    "path": "yn/run/failure/fallback_block.yn",
    "kind": "run",
    "milestone": "M3",
@@ -20527,6 +20856,40 @@
    "flags": [],
    "expect": [],
    "stdout": "ok 3\nbad -2\n1 -1\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/failure/infer_lazy_adapter_pull_handled.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "15.3",
+    "4.6"
+   ],
+   "rows": [
+    "R1173",
+    "R1335"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[2, 4]\n[-3]\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/failure/infer_var_closure_calls_handled.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "15.3",
+    "4.6"
+   ],
+   "rows": [
+    "R1199",
+    "R1339"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "4\n-2\n-1\n",
    "exit": 0
   },
   {
@@ -20713,6 +21076,24 @@
    "flags": [],
    "expect": [],
    "stdout": "hi\nTrue\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/dyn_std_trait.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.1",
+    "10.2",
+    "7.2"
+   ],
+   "rows": [
+    "R1004",
+    "R1343"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "43\n",
    "exit": 0
   },
   {
@@ -21197,6 +21578,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/derived_generic_type_stage0_self.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1183"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a b 2\na b 2\nx y z 3\na b 2\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/derived_stage0_call.yn",
    "kind": "run",
    "milestone": "M3",
@@ -21528,6 +21924,37 @@
    "flags": [],
    "expect": [],
    "stdout": "Named: Into Shown | Conv: Into | Into:\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/written_generic_impl_stage0_self.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1203",
+    "R1272"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "FIRST.SECOND.THIRD.\n3 3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/written_impl_method_capability_uncalled.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1273"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "hi\nTag p\n",
    "exit": 0
   },
   {
@@ -28542,6 +28969,26 @@
    }
   },
   {
+   "path": "view/lambda_tail_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "15.2"
+   ],
+   "rows": [
+    "R464"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "15.2",
+    "rows": [
+     "R464"
+    ],
+    "as": "yn"
+   }
+  },
+  {
    "path": "view/len_form_yag_to_yn",
    "kind": "view",
    "milestone": "M1",
@@ -30590,6 +31037,394 @@
     ],
     "exit": 101,
     "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/panic-message-bounds-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "18.7"
+   ],
+   "rows": [
+    "R796",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3, 18.7",
+    "rows": [
+     "R796",
+     "R1312"
+    ],
+    "note": "native code from the cranelift backend prints the same panic message as the interpreter, from the one text of yan_rt::panic_text (#2681 item 4); frames are #2350 (bounds)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/panic-message-bounds-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "18.7"
+   ],
+   "rows": [
+    "R796",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3, 18.7",
+    "rows": [
+     "R796",
+     "R1312"
+    ],
+    "note": "the interpreter's message for this panic is the one text of yan_rt::panic_text that every backend prints (bounds)",
+    "commands": [
+     [
+      "run",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/panic-message-bounds-machine",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "18.7"
+   ],
+   "rows": [
+    "R796",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3, 18.7",
+    "rows": [
+     "R796",
+     "R1312"
+    ],
+    "note": "native code from the machine backend prints the same panic message as the interpreter, from the one text of yan_rt::panic_text (#2681 item 4); frames are #2350 (bounds)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "machine",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/panic-message-div-zero-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "18.7"
+   ],
+   "rows": [
+    "R796",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3, 18.7",
+    "rows": [
+     "R796",
+     "R1312"
+    ],
+    "note": "native code from the cranelift backend prints the same panic message as the interpreter, from the one text of yan_rt::panic_text (#2681 item 4); frames are #2350 (div-zero)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/panic-message-div-zero-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "18.7"
+   ],
+   "rows": [
+    "R796",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3, 18.7",
+    "rows": [
+     "R796",
+     "R1312"
+    ],
+    "note": "the interpreter's message for this panic is the one text of yan_rt::panic_text that every backend prints (div-zero)",
+    "commands": [
+     [
+      "run",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/panic-message-div-zero-machine",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "18.7"
+   ],
+   "rows": [
+    "R796",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3, 18.7",
+    "rows": [
+     "R796",
+     "R1312"
+    ],
+    "note": "native code from the machine backend prints the same panic message as the interpreter, from the one text of yan_rt::panic_text (#2681 item 4); frames are #2350 (div-zero)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "machine",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/panic-message-overflow-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "18.7"
+   ],
+   "rows": [
+    "R796",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3, 18.7",
+    "rows": [
+     "R796",
+     "R1312"
+    ],
+    "note": "native code from the cranelift backend prints the same panic message as the interpreter, from the one text of yan_rt::panic_text (#2681 item 4); frames are #2350 (overflow)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/panic-message-overflow-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "18.7"
+   ],
+   "rows": [
+    "R796",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3, 18.7",
+    "rows": [
+     "R796",
+     "R1312"
+    ],
+    "note": "the interpreter's message for this panic is the one text of yan_rt::panic_text that every backend prints (overflow)",
+    "commands": [
+     [
+      "run",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/panic-message-overflow-machine",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "18.7"
+   ],
+   "rows": [
+    "R796",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3, 18.7",
+    "rows": [
+     "R796",
+     "R1312"
+    ],
+    "note": "native code from the machine backend prints the same panic message as the interpreter, from the one text of yan_rt::panic_text (#2681 item 4); frames are #2350 (overflow)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "machine",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/panic-message-pop-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "18.7"
+   ],
+   "rows": [
+    "R796",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3, 18.7",
+    "rows": [
+     "R796",
+     "R1312"
+    ],
+    "note": "native code from the cranelift backend prints the same panic message as the interpreter, from the one text of yan_rt::panic_text (#2681 item 4); frames are #2350 (pop)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/panic-message-pop-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "18.7"
+   ],
+   "rows": [
+    "R796",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3, 18.7",
+    "rows": [
+     "R796",
+     "R1312"
+    ],
+    "note": "the interpreter's message for this panic is the one text of yan_rt::panic_text that every backend prints (pop)",
+    "commands": [
+     [
+      "run",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/panic-message-pop-machine",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "18.7"
+   ],
+   "rows": [
+    "R796",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3, 18.7",
+    "rows": [
+     "R796",
+     "R1312"
+    ],
+    "note": "native code from the machine backend prints the same panic message as the interpreter, from the one text of yan_rt::panic_text (#2681 item 4); frames are #2350 (pop)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "machine",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
    }
   },
   {
@@ -33054,6 +33889,87 @@
      "m.yag"
     ],
     "code": "E279",
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/view-yag-derived-block-outside",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "16.4"
+   ],
+   "rows": [
+    "R1181"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.4",
+    "rows": [
+     "R1181"
+    ],
+    "command": [
+     "view",
+     "--as",
+     "yag",
+     "m.yn"
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/view-yag-impl-sub-outside",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "16.4"
+   ],
+   "rows": [
+    "R1006"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.4",
+    "rows": [
+     "R1006"
+    ],
+    "command": [
+     "view",
+     "--as",
+     "yag",
+     "m.yn"
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/view-yag-keyword-name-outside",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "16.4"
+   ],
+   "rows": [
+    "R559"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.4",
+    "rows": [
+     "R559"
+    ],
+    "command": [
+     "view",
+     "--as",
+     "yag",
+     "m.yn"
+    ],
+    "exit": 1,
     "milestone": "M1"
    }
   },

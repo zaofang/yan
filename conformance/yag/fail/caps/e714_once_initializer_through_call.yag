@@ -1,0 +1,17 @@
+# spec: 6.3
+# rows: R393
+# note: a function called from a par branch runs in that task, so a Once initializer in it that prints is E714 (#1948)
+# expect: E714 at 11:25
+
+def init() -> int uses io:
+    print("init")
+    return 1
+
+def worker(o: Once[int]) uses io:
+    print(o.get_or_init(lambda: init()))
+
+def main() uses io:
+    o = Once[int]()
+    par:
+        worker(o)
+        worker(o)

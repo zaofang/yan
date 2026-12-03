@@ -1,0 +1,16 @@
+trait Describe
+  names(self) -> str
+  origin(self) -> str = "written"
+  derived
+    @inline
+    names(self) -> str =
+      var out = ""
+      #for f in fields(Self)
+        out = out + f.name
+      out
+    origin(self) -> str = "derived"
+
+fields(t: Type) -> List[FieldInfo] =
+  match meta.info(t)
+    Record(info:) -> info.fields
+    _ -> []
