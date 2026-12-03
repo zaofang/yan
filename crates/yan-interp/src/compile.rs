@@ -461,6 +461,8 @@ struct Globals<'m> {
     types: Rc<crate::meta::Types>,
     /// Extern functions by name, or why one cannot be called yet (practice 13: the call reports it).
     externs: crate::HashMap<String, Result<Rc<yan_mir::ffi::ExternFn>, String>>,
+    /// The traits a call through a bound names (`Same.same`, #2679).
+    traits: yan_core::trait_call::Traits,
 }
 
 fn const_value(c: &ConstVal) -> Option<Value> {
@@ -517,6 +519,7 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
             .into_iter()
             .map(|(n, e)| (n, e.map(Rc::new)))
             .collect(),
+        traits: yan_core::trait_call::Traits::of(m),
     };
     for (ix, item) in m.items.iter().enumerate() {
         let ih = g.hashes.as_ref().map(|h| *h[ix].identity.group.as_bytes());
@@ -1915,8 +1918,10 @@ impl<'g, 'm> FnC<'g, 'm> {
         }
         // A trait method dispatches on the declared type of its first argument where that names
         // an impl: a value does not carry the arguments of `Pair[i64]`, nor the sum of a variant.
-        let method = match (c.path.as_slice(), c.args.first()) {
-            ([m], Some(Arg::Value(_, Atom::Name(n, _), _))) => self
+        // A call through a bound names the trait (`Same.same`) and dispatches on `same`.
+        let through = self.g.traits.method(&c.path);
+        let method = match (self.g.traits.dispatched(&c.path), c.args.first()) {
+            (Some(m), Some(Arg::Value(_, Atom::Name(n, _), _))) => self
                 .tys
                 .get(n)
                 .and_then(|t| {
@@ -1946,7 +1951,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                 }
             }
         } else {
-            let suffix = format!(".{name}");
+            let suffix = format!(".{}", through.unwrap_or(&name));
             let methods: Vec<(Rc<str>, usize)> = self
                 .g
                 .methods

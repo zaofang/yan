@@ -253,6 +253,7 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
         walks: HashMap::new(),
         costing,
         consts,
+        traits: yan_core::trait_call::Traits::of(m),
     });
     let main = mono.borrow_mut().instance(&types, main)?;
     let main = if mono.borrow().sigs[main as usize].fails {
@@ -323,6 +324,8 @@ struct Mono<'m> {
     /// Some function has a `cost` bound, so every function counts steps and allocations.
     costing: bool,
     consts: Vec<&'m y::Const>,
+    /// The traits a call through a bound names (`Same.same`, #2679).
+    traits: yan_core::trait_call::Traits,
 }
 
 #[derive(Clone)]
@@ -814,7 +817,7 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// A trait method call dispatches on the type of its first argument, known statically here.
     fn method_def(&self, c: &y::Call) -> Option<usize> {
-        let [m] = c.path.as_slice() else { return None };
+        let m = self.mono.borrow().traits.dispatched(&c.path)?;
         let names: Vec<String> = match c.args.first()? {
             y::Arg::Value(_, y::Atom::Name(n, _), _) => match &self.names.get(n)?.shape {
                 Shape::Rec(ty, _) | Shape::Sum(ty, _) => vec![ty.clone()],

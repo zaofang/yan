@@ -193,38 +193,42 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
     let sent: std::cell::RefCell<Facts<()>> = Default::default();
     let bound_calls: std::cell::RefCell<Facts<BoundCall>> = Default::default();
     let generic_calls: std::cell::RefCell<Vec<GenericCall>> = Default::default();
-    let body = |def: &FnDef, is_gen: bool, item: String, diags: &mut Vec<Diagnostic>| {
-        let mut cx = Cx::new(&g, file, src, item, def, is_gen);
-        if let Some(b) = &def.body {
-            cx.block(b);
-        }
-        cx.finish();
-        cx.flow_findings();
-        has_invariant.set(has_invariant.get() || cx.has_invariant);
-        diags.append(&mut cx.diags);
-        let key = def.path.join(".");
-        let sends = mem::take(&mut cx.sent_tparams).into_iter().map(|p| (p, ()));
-        sent.borrow_mut().insert(key.clone(), sends.collect());
-        bound_calls
-            .borrow_mut()
-            .insert(key.clone(), mem::take(&mut cx.bound_calls));
-        for (callee, targs, span) in mem::take(&mut cx.generic_calls) {
-            generic_calls.borrow_mut().push(GenericCall {
-                caller: key.clone(),
-                item: cx.item.clone(),
-                callee,
-                targs,
-                span,
-            });
-        }
-        cx.callees
-    };
+    // `outer` holds the type parameters of the impl a method belongs to (RFC 0114).
+    let body =
+        |def: &FnDef, outer: &[TParam], is_gen: bool, item: String, diags: &mut Vec<Diagnostic>| {
+            let mut cx = Cx::new(&g, file, src, item, def, is_gen);
+            cx.outer = outer;
+            if let Some(b) = &def.body {
+                cx.block(b);
+            }
+            cx.finish();
+            cx.flow_findings();
+            has_invariant.set(has_invariant.get() || cx.has_invariant);
+            diags.append(&mut cx.diags);
+            let key = def.path.join(".");
+            let sends = mem::take(&mut cx.sent_tparams).into_iter().map(|p| (p, ()));
+            sent.borrow_mut().insert(key.clone(), sends.collect());
+            bound_calls
+                .borrow_mut()
+                .insert(key.clone(), mem::take(&mut cx.bound_calls));
+            for (callee, targs, span) in mem::take(&mut cx.generic_calls) {
+                generic_calls.borrow_mut().push(GenericCall {
+                    caller: key.clone(),
+                    item: cx.item.clone(),
+                    callee,
+                    targs,
+                    span,
+                });
+            }
+            cx.callees
+        };
     for it in &m.items {
         match &it.kind {
             ItemKind::Fn(f) | ItemKind::Gen(f) => {
                 let key = f.path.join(".");
                 let c = body(
                     f,
+                    &[],
                     matches!(it.kind, ItemKind::Gen(_)),
                     format!("{module}.{key}"),
                     &mut diags,
@@ -238,13 +242,14 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                     if is_drop {
                         check_drop(&g, file, src, &item, f, imp, it.span, &mut diags);
                     }
-                    body(f, false, item, &mut diags);
+                    body(f, &imp.tparams, false, item, &mut diags);
                 }
             }
             ItemKind::Trait(t) => {
                 for f in t.sigs.iter().filter(|f| f.body.is_some()) {
                     body(
                         f,
+                        &[],
                         false,
                         format!("{module}.{}", f.path.join(".")),
                         &mut diags,
@@ -270,6 +275,7 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                 };
                 body(
                     &def,
+                    &[],
                     false,
                     format!("{module}.{}", t.path.join(".")),
                     &mut diags,
@@ -562,7 +568,13 @@ impl<'m> Globals<'m> {
                         .insert(name, s.variants.iter().map(|v| v.name.clone()).collect());
                 }
                 ItemKind::Trait(t) => {
-                    g.other_fns.extend(t.sigs.iter().map(|f| f.path.join(".")));
+                    // A call through a bound names the trait (`Same.same`, #2679); a bare name
+                    // is how hand-written Yan Core may still spell one.
+                    let tr = t.path.join(".");
+                    g.other_fns.extend(t.sigs.iter().flat_map(|f| {
+                        let n = f.path.join(".");
+                        [format!("{tr}.{n}"), n]
+                    }));
                     g.traits.insert(t.path.join("."), t);
                 }
                 ItemKind::Impl(i) => {
@@ -687,6 +699,8 @@ struct Cx<'g, 'm> {
     src: &'g str,
     item: String,
     def: &'g FnDef,
+    /// The type parameters of the impl `def` is a method of, if any (RFC 0114).
+    outer: &'g [TParam],
     is_gen: bool,
     /// The result type `ret` checks against: the function's, or the innermost closure's.
     ret: Type,
@@ -780,6 +794,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             src,
             item,
             def,
+            outer: &[],
             is_gen,
             ret: def.ret.clone(),
             env: HashMap::new(),
@@ -2366,8 +2381,10 @@ impl<'g, 'm> Cx<'g, 'm> {
         if name.starts_with("std.") {
             return (None, None);
         }
-        if let Some((p, tr)) = self.std_bound_call(c) {
-            self.bound_calls.insert((p, (name, tr)));
+        if let Some(fact) = self.std_bound_call(c) {
+            if let Some((p, m, tr)) = fact {
+                self.bound_calls.insert((p, (m, tr)));
+            }
         } else if !self.g.other_fns.contains(&name) {
             self.err(
                 "E200",
@@ -2379,12 +2396,14 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     /// A call of a function of a std trait through a bound on the type of its first argument,
-    /// `width(let x)` with `x: T` and `T: Type is Sched`, as the type parameter and the trait: the
-    /// trait is declared in the std sources, not the module, and the elaborator typed the call
-    /// against that declaration (R1246, #2668).
-    fn std_bound_call(&self, c: &Call) -> Option<(Name, String)> {
-        let ([_], Some(Arg::Value(_, Atom::Name(n, _), _))) = (c.path.as_slice(), c.args.first())
-        else {
+    /// `Sched.width(let x)` with `x: T` and `T: Type is Sched` (or `width(let x)`, as
+    /// hand-written Yan Core may spell it): the trait is declared in the std sources, not the
+    /// module, and the elaborator typed the call against that declaration (R1246, #2668). The
+    /// parameter is the function's own or its impl's (#2691 item 5). Gives the parameter, the
+    /// function and the trait when the parameter is the function's own, which its callers
+    /// instantiate (`generic_bound_calls`).
+    fn std_bound_call(&self, c: &Call) -> Option<Option<(Name, String, String)>> {
+        let Some(Arg::Value(_, Atom::Name(n, _), _)) = c.args.first() else {
             return None;
         };
         let Some(Type::Named(t)) = self.env.get(n).and_then(|b| b.ty.as_ref()) else {
@@ -2393,13 +2412,22 @@ impl<'g, 'm> Cx<'g, 'm> {
         let ([p], true) = (t.path.as_slice(), t.args.is_empty()) else {
             return None;
         };
-        let q = self.def.tparams.iter().find(|q| q.name == *p)?;
-        let tr = q
-            .bounds
-            .iter()
-            .map(|b| b.path.join("."))
-            .find(|tr| !self.g.traits.contains_key(tr))?;
-        Some((p.clone(), tr))
+        let own = self.def.tparams.iter().find(|q| q.name == *p);
+        let q = own.or_else(|| self.outer.iter().find(|q| q.name == *p))?;
+        let std = |tr: &str| !self.g.traits.contains_key(tr);
+        let (m, tr) = match c.path.as_slice() {
+            [tr, m] if std(tr) && yan_core::trait_call::std_trait(tr) => (m.clone(), tr.clone()),
+            [m] => {
+                let tr = q
+                    .bounds
+                    .iter()
+                    .map(|b| b.path.join("."))
+                    .find(|tr| std(tr))?;
+                (m.clone(), tr)
+            }
+            _ => return None,
+        };
+        Some(own.is_some().then(|| (p.clone(), m, tr)))
     }
 
     /// E417 (R436): a closure passed to a `par` parameter may run in several tasks at once, so it

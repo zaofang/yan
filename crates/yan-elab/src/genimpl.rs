@@ -241,6 +241,7 @@ impl Globals {
         let (i, map) = self.generic_impl(t, |i| i.methods.contains_key(m))?;
         let mut s = i.methods[m].clone();
         s.tparams.drain(..i.tparams.len());
+        s.rename_own_tparams(&map, &[]);
         for (_, bounds) in &mut s.tparams {
             bounds.iter_mut().for_each(|b| *b = b.subst(&map));
         }

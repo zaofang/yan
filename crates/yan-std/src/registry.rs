@@ -63,6 +63,11 @@ pub fn is_capability(name: &str) -> bool {
     CAPABILITIES.binary_search(&name).is_ok()
 }
 
+/// Whether `name` is a trait the std sources declare (`Sched`, `Concurrent`, `AsPath`).
+pub fn is_trait(name: &str) -> bool {
+    TRAITS.binary_search(&name).is_ok()
+}
+
 #[cfg(test)]
 mod selftest {
     use super::*;
