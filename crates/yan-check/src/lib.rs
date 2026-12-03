@@ -42,7 +42,8 @@ struct GenericCall {
     item: String,
     /// The called body's key: a function's path, or `Type.m` for a method (decision #2747).
     callee: String,
-    /// One for each of the callee's type parameters, in the order of `tparams`.
+    /// One for each of the callee's type parameters in the order of `tparams`, or for its own
+    /// only when the receiver's type does not fix its impl's (`Methods::call_targs`).
     targs: Vec<TArg>,
     span: Span,
 }

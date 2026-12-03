@@ -185,8 +185,10 @@ impl<'m> Methods<'m> {
 
     /// The type arguments a call of body `key` instantiates it at (#2758): the call's own, one
     /// for each of the method's type parameters, then one for each of its impl's, which the type
-    /// of the call's receiver gives (R1343, RFC 0114). None when the call gives the method's
-    /// own parameters no arguments or the receiver's type does not fix every one of the impl's.
+    /// of the call's receiver gives (R1343, RFC 0114). The impl's are left off when the
+    /// receiver's type does not fix every one of them, and the call then instantiates only the
+    /// method's own. None when the call gives the method's own parameters no arguments, or when
+    /// it instantiates no parameter at all.
     pub(crate) fn call_targs(
         &self,
         key: &str,
@@ -204,7 +206,7 @@ impl<'m> Methods<'m> {
             .map(|p| env.as_ref()?.get(&p.name).cloned())
             .collect();
         let mut all = targs.to_vec();
-        all.extend(impl_args?);
+        all.extend(impl_args.into_iter().flatten());
         (!all.is_empty()).then_some(all)
     }
 
