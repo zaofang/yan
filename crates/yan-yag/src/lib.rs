@@ -180,6 +180,36 @@ def opt(x: int | None, f: Callable[[int], int, fail(E), uses(io)]) -> int | None
     }
 
     #[test]
+    fn supertraits_are_class_bases() {
+        let src = "trait Ranked[A](Same, m.Shown, Into[A]):\n    def rank(self: Self) -> A: ...\n";
+        let m = parse("t.yag", src, true).0.unwrap();
+        let ast::ItemKind::Trait(t) = &m.items[0].kind else {
+            panic!("a trait")
+        };
+        let names: Vec<String> = t
+            .supers
+            .iter()
+            .map(|b| match b {
+                ast::Bound::Path { path, args } => format!("{}/{}", path.join("."), args.len()),
+                ast::Bound::Nat => "Nat".into(),
+            })
+            .collect();
+        assert_eq!(names, ["Same/0", "m.Shown/0", "Into/1"]);
+        assert_eq!(roundtrip(src), src);
+        assert_eq!(
+            roundtrip("trait Plain:\n    \"\"\"Doc.\"\"\"\n"),
+            "trait Plain:\n    \"\"\"Doc.\"\"\"\n"
+        );
+        for bad in [
+            "trait X():\n    \"\"\"D.\"\"\"\n",
+            "trait X(Eq,):\n    \"\"\"D.\"\"\"\n",
+        ] {
+            let got: Vec<String> = codes(bad, true).into_iter().map(|c| c.0).collect();
+            assert_eq!(got, ["E100"], "{bad}");
+        }
+    }
+
+    #[test]
     fn every_production_round_trips() {
         let printed = roundtrip(SAMPLE);
         assert!(printed.starts_with("# header\n\n\"\"\"Module doc.\"\"\"\n"));

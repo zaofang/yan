@@ -1,0 +1,14 @@
+trait Same
+  same(self, other: Self) -> bool
+
+trait Into[A]
+  into(self) -> A
+
+trait Ranked: Same + Eq
+  rank(self) -> int
+
+trait Conv[A]: Into[A] + Same
+  twice(self) -> A
+
+main() uses io =
+  io.print("ok")

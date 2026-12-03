@@ -183,6 +183,22 @@ fn errtype(ts: &[Type]) -> String {
     ts.iter().map(ty).collect::<Vec<_>>().join(" | ")
 }
 
+fn bound(b: &Bound) -> String {
+    match b {
+        Bound::Nat => "Nat".into(),
+        Bound::Path { path: p, args } if args.is_empty() => path(p),
+        Bound::Path { path: p, args } => format!("{}[{}]", path(p), comma(args, ty)),
+    }
+}
+
+/// A trait's supertraits as Python's class bases, `(Eq, Into[str])`; none when it has none (13.2).
+fn supertraits(bs: &[Bound]) -> String {
+    if bs.is_empty() {
+        return String::new();
+    }
+    format!("({})", comma(bs, bound))
+}
+
 fn tparams(ps: &[TParam]) -> String {
     if ps.is_empty() {
         return String::new();
@@ -190,14 +206,7 @@ fn tparams(ps: &[TParam]) -> String {
     let one = |p: &TParam| match p {
         TParam::Type { name, bounds } if bounds.is_empty() => name.clone(),
         TParam::Type { name, bounds } => {
-            let bs: Vec<String> = bounds
-                .iter()
-                .map(|b| match b {
-                    Bound::Nat => "Nat".into(),
-                    Bound::Path { path: p, args } if args.is_empty() => path(p),
-                    Bound::Path { path: p, args } => format!("{}[{}]", path(p), comma(args, ty)),
-                })
-                .collect();
+            let bs: Vec<String> = bounds.iter().map(bound).collect();
             format!("{name}: {}", bs.join(" + "))
         }
         TParam::Value { name, ty: t } => format!("{name}: {}", ty(t)),
@@ -652,7 +661,12 @@ impl Printer {
             ItemKind::Trait(t) => {
                 self.line(
                     0,
-                    &format!("{pubs}trait {}{}:", t.name, tparams(&t.tparams)),
+                    &format!(
+                        "{pubs}trait {}{}{}:",
+                        t.name,
+                        tparams(&t.tparams),
+                        supertraits(&t.supers)
+                    ),
                 );
                 if let Some(d) = &t.doc {
                     self.line(1, &docstring(&d.text));

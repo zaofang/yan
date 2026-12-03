@@ -1646,6 +1646,7 @@ impl Parser {
     fn trait_rest(&mut self) -> P<Trait> {
         let name = self.name()?;
         let tparams = self.tparams()?;
+        let supers = self.supertraits()?;
         self.expect_op(":")?;
         self.expect_newline_then_indent()?;
         let doc = self.docstring();
@@ -1678,12 +1679,35 @@ impl Parser {
             unsafe_: false,
             name,
             tparams,
-            supers: Vec::new(),
+            supers,
             doc,
             assoc,
             sigs,
             derived: None,
         })
+    }
+
+    /// The supertraits of a trait, Python's class bases: `(Eq, Into[str])`, at least one, each a
+    /// trait at its arguments as a bound is (13.2, 10.2).
+    fn supertraits(&mut self) -> P<Vec<Bound>> {
+        let mut out = Vec::new();
+        if !self.eat_op("(") {
+            return Ok(out);
+        }
+        loop {
+            let path = self.path()?;
+            let args = if self.eat_op("[") {
+                self.types_until("]")?
+            } else {
+                Vec::new()
+            };
+            out.push(Bound::Path { path, args });
+            if !self.eat_op(",") {
+                break;
+            }
+        }
+        self.expect_op(")")?;
+        Ok(out)
     }
 
     fn impl_rest(&mut self) -> P<Impl> {
