@@ -48,6 +48,9 @@ pub(crate) struct Std {
     consts: HashMap<String, j::Expr>,
     /// Each module's file name and source, for diagnostics in std bodies.
     files: HashMap<&'static str, (String, &'static str)>,
+    /// Every trait the std sources declare, capability or not, by bare name, with its module
+    /// (#2668): the one declaration a bound's calls and a written impl are checked against.
+    traits: HashMap<String, (&'static str, j::Trait)>,
 }
 
 /// A std module as the driver parsed it: its path below `std.`, its file name and source (for
@@ -102,7 +105,11 @@ pub(crate) static STD: LazyLock<Std> = LazyLock::new(|| {
                     let path = format!("std.{module}.{}", def.name);
                     out.fns.insert(path, decl(def, has("intrinsic"), false));
                 }
-                j::ItemKind::Trait(t) if has("capability") => {
+                j::ItemKind::Trait(t) => {
+                    out.traits.insert(t.name.clone(), (module, t.clone()));
+                    if !has("capability") {
+                        continue;
+                    }
                     if has("output_only") {
                         out.output_only.insert(t.name.clone());
                     }
@@ -258,6 +265,13 @@ pub(crate) fn sum_module(name: &str) -> Option<&'static str> {
 /// Whether std sum `name` is `@non_exhaustive`.
 pub(crate) fn non_exhaustive(name: &str) -> bool {
     STD.open.contains(name)
+}
+
+/// The declaration of std trait `name` and the module that declares it, when a std source
+/// declares one (`Sched`, `Concurrent`, `Log`); `Drop`, `Exit`, `Index`, `Send` and `Sync` have
+/// none.
+pub(crate) fn std_trait(name: &str) -> Option<(&'static str, &'static j::Trait)> {
+    STD.traits.get(name).map(|(m, t)| (*m, t))
 }
 
 /// The std module that declares class `name`.
@@ -485,6 +499,13 @@ fn words(m: &j::Module) -> HashSet<String> {
     // A `DeclInfo` reaches the reflection records through `Subject` (RFC 0104 D1).
     if w.contains("DeclInfo") || w.contains("ModuleInfo") {
         w.insert("meta".into());
+    }
+    // A std trait names its module, whose types its signatures name (`Time` reaches `Instant`).
+    let own = own_names(m);
+    for (name, (module, _)) in &STD.traits {
+        if w.contains(name) && !own.contains(name.as_str()) {
+            w.insert((*module).to_owned());
+        }
     }
     // A std alias names its members.
     for (name, ts) in &STD.aliases {
@@ -982,7 +1003,7 @@ pub(crate) fn lower(g: &Globals, bs: &[Body]) -> R<Vec<y::Item>> {
         .collect()
 }
 
-fn std_cx(module: &str) -> Cx<'static> {
+pub(crate) fn std_cx(module: &str) -> Cx<'static> {
     let (file, src) = &STD.files[module];
     Cx {
         file,

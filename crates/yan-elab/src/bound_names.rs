@@ -24,20 +24,23 @@ impl Globals {
     /// std trait known by name alone (`Drop`, `Send`). Anything else is E200 in [`check`].
     pub(crate) fn knows_trait(&self, tr: &str) -> bool {
         self.names_trait(tr)
-            || yan_std::registry::is_trait(tr)
+            || crate::stdlib::std_trait(tr).is_some()
             || STD_IMPLS.iter().any(|(t, _)| *t == tr)
             || impls::STD_UNSAFE.contains(&tr)
     }
 
     /// The first trait a bound on type parameter `t` names that std declares or knows by name
-    /// alone: its functions have no signature here, so a value of type `t` calls none of them
-    /// (E017, #2140 item 13).
-    pub(crate) fn std_bound(&self, t: &Ty, scope: &Scope) -> Option<String> {
+    /// alone and that gives `m` no signature here: one with no declaration (`Drop`, `Exit`,
+    /// `Index`), or a method of a std source's trait beyond what the elaborator supports. A value
+    /// of type `t` cannot call `m` through it (E017, #2140 item 13, #2668).
+    pub(crate) fn std_bound(&self, t: &Ty, m: &str, scope: &Scope) -> Option<String> {
         let Ty::Param(p) = t else { return None };
         let (_, bs) = scope.iter().find(|(n, _)| n == p)?;
-        let b = bs
-            .iter()
-            .find(|b| !self.names_trait(&b.tr) && self.knows_trait(&b.tr))?;
+        let b = bs.iter().find(|b| {
+            !self.names_trait(&b.tr)
+                && self.knows_trait(&b.tr)
+                && crate::std_traits::unsigned(self, &b.tr, m)
+        })?;
         Some(b.tr.clone())
     }
 
@@ -52,6 +55,12 @@ impl Globals {
 /// (R1288) and the derivable ones, with the number of their parameters: `Index[K]` (RFC 0115
 /// D4), `Drop` (R343) and `Exit` (R430).
 const STD_IMPLS: [(&str, usize); 3] = [("Index", 1), ("Drop", 0), ("Exit", 0)];
+
+/// Whether `tr` is a std trait with functions and no declaration of its own: `Index`, `Drop`,
+/// `Exit`.
+pub(crate) fn std_impl(tr: &str) -> bool {
+    STD_IMPLS.iter().any(|(t, _)| *t == tr)
+}
 
 /// The number of parameters of `tr`, a trait std declares or knows by name alone: those of
 /// [`STD_IMPLS`], none otherwise (no trait of the std sources, nor `Send` or `Sync`, has any).

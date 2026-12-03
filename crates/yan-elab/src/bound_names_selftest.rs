@@ -249,6 +249,8 @@ unmet(r: Rc[int], k: Cell[int]) =
     assert_eq!(
         errors(&yn(src)),
         [
+            // `Concurrent` is a marker: its impl defines nothing (R1216, #2668).
+            "E298 12:3 `ok` is not a method of `Concurrent`",
             "E200 24:1 unresolved trait `Nope`",
             "E221 38:20 `int` does not implement `Drop`",
             "E221 39:19 `Rc[int]` does not implement `Send`",
@@ -278,19 +280,22 @@ fn a_std_trait_bound_in_yan_agent_is_checked_like_any_other() {
 }
 
 #[test]
-fn a_std_trait_bound_gives_no_functions_and_takes_its_own_arguments() {
-    // A std trait's functions have no signature in the elaborator: a call through the bound is
-    // E017, not an unresolved name.
+fn a_std_trait_bound_takes_its_own_arguments() {
+    // A std trait with no declaration to read a signature from (`Exit`) gives none: a call
+    // through the bound is E017, not an unresolved name. One of the std sources gives its own
+    // (#2668, `std_traits_selftest`).
     let src = "type C = { n: int }
 
 impl Sched for C
   width(self) -> int = 1
 
 wide[T: Sched](x: T) -> int = x.width()
+
+status[T: Exit](x: T) -> u8 = x.code()
 ";
     assert_eq!(
         errors(&yn(src)),
-        ["E017 6:31 `width` of std trait `Sched` through a bound on `T`"]
+        ["E017 8:31 `code` of std trait `Exit` through a bound on `T`"]
     );
     // `Drop` takes no type argument and `Index` one (E343, R1245).
     for (src, want) in [

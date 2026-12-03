@@ -506,7 +506,7 @@ impl Lower<'_, '_, '_> {
         };
         let mut bounds = bounds.iter().flat_map(|b| self.g.with_supers(b, t));
         bounds.find_map(|b| {
-            let (_, s) = self.g.traits.get(&b.tr)?.iter().find(|(n, _)| n == m)?;
+            let (_, s) = self.g.trait_sigs(&b.tr)?.iter().find(|(n, _)| n == m)?;
             let mut map = vec![("Self".to_owned(), t.clone())];
             let ps = self.g.trait_params.get(&b.tr).into_iter().flatten();
             map.extend(ps.cloned().zip(b.args.iter().cloned()));
