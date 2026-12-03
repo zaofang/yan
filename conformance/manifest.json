@@ -2337,6 +2337,25 @@
    ]
   },
   {
+   "path": "yag/fail/failure/e312_bare_call_beside_discard.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.1"
+   ],
+   "rows": [
+    "R374"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E312",
+     "line": 10,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/failure/e312_discarded_result.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -7659,6 +7678,31 @@
    ]
   },
   {
+   "path": "yag/fail/types/e017_std_handler_through_bound.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "7.2"
+   ],
+   "rows": [
+    "R1246"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E017",
+     "line": 11,
+     "col": 18
+    },
+    {
+     "code": "E017",
+     "line": 12,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e200_fstring_later_line.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -10324,6 +10368,21 @@
    "flags": [],
    "expect": [],
    "stdout": "0\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/failure/discard_wildcard.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.1"
+   ],
+   "rows": [
+    "R374"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "noisy 1\nwords 2\nnoisy 3\npassed 4\n4\n-5\n",
    "exit": 0
   },
   {
@@ -15739,6 +15798,25 @@
    ]
   },
   {
+   "path": "yn/fail/failure/e312_bare_call_beside_discard.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "8.1"
+   ],
+   "rows": [
+    "R374"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E312",
+     "line": 9,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/failure/e312_discarded_call.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -19914,6 +19992,42 @@
    ]
   },
   {
+   "path": "yn/fail/types/e298_std_trait_impl.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "9.1"
+   ],
+   "rows": [
+    "R1216",
+    "R1003"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E298",
+     "line": 14,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 19,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 20,
+     "col": 3
+    },
+    {
+     "code": "E298",
+     "line": 22,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e299_generic_impl_for_type.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -20353,6 +20467,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/failure/discard_let_wildcard.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "8.1"
+   ],
+   "rows": [
+    "R374"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "noisy 1\nwords 2\nnoisy 3\nnoisy 4\npassed 4\n4\n-5\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/failure/fallback_block.yn",
    "kind": "run",
    "milestone": "M3",
@@ -20680,6 +20809,23 @@
    "flags": [],
    "expect": [],
    "stdout": "yes yes no\n3 True False\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/std_trait_bound_calls.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "7.2"
+   ],
+   "rows": [
+    "R1246",
+    "R1215"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 8\nfail abc\npass ab\n",
    "exit": 0
   },
   {

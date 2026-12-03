@@ -1,0 +1,23 @@
+-- spec: 10.2, 9.1
+-- rows: R1216, R1003
+-- note: a written impl of a trait of the std sources has exactly its methods with its signatures: a method of the `Concurrent` marker, a different signature, a foreign method and a missing one are E298 (#2668)
+-- expect: E298 at 14:3
+-- expect: E298 at 19:3
+-- expect: E298 at 20:3
+-- expect: E298 at 22:1
+
+type C = { n: int }
+
+type W = { n: int }
+
+impl Concurrent for C
+  ok(self) -> int = 1
+
+type Late = { n: int }
+
+impl Sched for W
+  width(self) -> str = "a"
+  extra(self) -> int = 1
+
+impl Time for Late
+  now(self) -> Instant = self.now()

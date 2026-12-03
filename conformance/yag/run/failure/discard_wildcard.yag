@@ -1,0 +1,40 @@
+# spec: 8.1
+# rows: R374
+# note: `_ = e` discards a value on purpose: a call of any result type, a `?` call, a local and an operator (#2680)
+# stdout:
+# noisy 1
+# words 2
+# noisy 3
+# passed 4
+# 4
+# -5
+
+class Bad:
+    code: int
+
+def noisy(x: int) -> int uses io:
+    io.print(f"noisy {x}")
+    return x * 2
+
+def words(n: int) -> list[str] uses io:
+    io.print(f"words {n}")
+    return ["w", "w"]
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def through(x: int) -> int fail Bad uses io:
+    _ = check(x)?
+    io.print(f"passed {x}")
+    return x
+
+pub def main() uses io:
+    _ = noisy(1)
+    _ = words(2)
+    v = noisy(3)
+    _ = v
+    _ = 1 + 2
+    io.print(through(4) else e -> e.code)
+    io.print(through(-5) else e -> e.code)
