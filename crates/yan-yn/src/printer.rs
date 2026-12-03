@@ -3,6 +3,8 @@
 //!
 //! Comments and author blank lines come back from the module's syntax tree (18.5, R376, R995).
 
+use std::borrow::Cow;
+
 use yan_cst::{Comments, Lead};
 use yan_diag::wrap::wrap;
 
@@ -66,6 +68,18 @@ fn attr(a: &Attr) -> String {
 
 fn comma<T>(xs: &[T], f: impl Fn(&T) -> String) -> String {
     xs.iter().map(f).collect::<Vec<_>>().join(", ")
+}
+
+/// A value name as Yan reads it back: a word the Yan lexer reserves, written in backticks
+/// (16.2), so a name another surface allows (`let`, `loop`, `copy`) prints as itself. `self` and
+/// `_` are read where a name is expected, and after a dot every word is a name, so neither is
+/// quoted there.
+pub fn ident(n: &str) -> Cow<'_, str> {
+    if n != "self" && n != "_" && crate::lexer::RESERVED.contains(&n) {
+        Cow::Owned(format!("`{n}`"))
+    } else {
+        Cow::Borrowed(n)
+    }
 }
 
 impl Printer {
@@ -201,7 +215,7 @@ impl Printer {
             }
             ItemKind::Const(c) => self.line(&format!(
                 "{pub_}let {}: {} = {}",
-                c.name,
+                ident(&c.name),
                 type_(&c.ty),
                 expr(&c.value)
             )),
@@ -223,7 +237,7 @@ impl Printer {
                 let alias = u
                     .alias
                     .as_ref()
-                    .map(|a| format!(" as {a}"))
+                    .map(|a| format!(" as {}", ident(a)))
                     .unwrap_or_default();
                 self.line(&format!("{pub_}use {dot}{}{alias}", u.path.join(".")));
             }
@@ -245,8 +259,9 @@ impl Printer {
             } => {
                 attrs.iter().for_each(|a| self.line(&attr(a)));
                 let mut s = format!(
-                    "{} {name}({})",
+                    "{} {}({})",
                     if *safe { "safe" } else { "unsafe" },
+                    ident(name),
                     comma(params, |p| match p {
                         XParam::Variadic => "...".to_owned(),
                         XParam::Typed {
@@ -264,7 +279,7 @@ impl Printer {
                                 .as_ref()
                                 .map(|d| format!(" = {}", expr(d)))
                                 .unwrap_or_default();
-                            format!("{name}: {cb}{}{d}", type_(ty))
+                            format!("{}: {cb}{}{d}", ident(name), type_(ty))
                         }
                     })
                 );
@@ -291,7 +306,7 @@ impl Printer {
             } => {
                 attrs.iter().for_each(|a| self.line(&attr(a)));
                 let s = if *safe { "safe" } else { "unsafe" };
-                self.line(&format!("{s} static {name}: {}", type_(ty)));
+                self.line(&format!("{s} static {}: {}", ident(name), type_(ty)));
             }
             XItem::Type { name, drop, .. } => self.line(&format!("type {name} drop {drop}")),
         }
@@ -316,7 +331,7 @@ impl Printer {
         let clauses = sig_clauses(s);
         let head = format!(
             "{prefix}{}{}({})",
-            s.name,
+            ident(&s.name),
             tparams(&s.tparams),
             params(&s.params)
         );
@@ -325,7 +340,11 @@ impl Printer {
         if self.indent + head.len() + ret.len() <= WIDTH {
             lines.push(format!("{head}{ret}"));
         } else {
-            lines.push(format!("{prefix}{}{}(", s.name, tparams(&s.tparams)));
+            lines.push(format!(
+                "{prefix}{}{}(",
+                ident(&s.name),
+                tparams(&s.tparams)
+            ));
             for p in &s.params {
                 lines.push(format!("    {},", param(p)));
             }
@@ -466,7 +485,11 @@ impl Printer {
     }
 
     fn stmt(&mut self, s: &Stmt) {
-        let label = |l: &Option<Name>| l.as_ref().map(|l| format!("{l}: ")).unwrap_or_default();
+        let label = |l: &Option<Name>| {
+            l.as_ref()
+                .map(|l| format!("{}: ", ident(l)))
+                .unwrap_or_default()
+        };
         match &s.kind {
             // A lambda is not a statement (R464), so one in statement position, a block's last
             // expression included, is parenthesized.
@@ -570,7 +593,8 @@ impl Printer {
                         dynamic,
                         value,
                     } => format!(
-                        "with {name} = {}{}",
+                        "with {} = {}{}",
+                        ident(name),
                         if dynamic.is_some() { "dyn " } else { "" },
                         expr(value)
                     ),
@@ -611,7 +635,7 @@ impl Printer {
 
 fn labelled(kw: &str, l: &Option<Name>) -> String {
     match l {
-        Some(l) => format!("{kw} {l}"),
+        Some(l) => format!("{kw} {}", ident(l)),
         None => kw.to_owned(),
     }
 }
@@ -641,7 +665,7 @@ fn expr_tail(e: &Expr) -> (String, Option<&Vec<Stmt>>) {
             Fallback::Block(binder, stmts) => {
                 let b = binder
                     .as_ref()
-                    .map(|b| format!(" {b} ->"))
+                    .map(|b| format!(" {} ->", ident(b)))
                     .unwrap_or_default();
                 let force = matches!(strip(lhs).kind, ExprKind::If { .. });
                 (
@@ -683,7 +707,7 @@ fn sig_clauses(s: &Sig) -> Vec<String> {
 fn sig(s: &Sig) -> String {
     let mut out = format!(
         "{}{}({}){}",
-        s.name,
+        ident(&s.name),
         tparams(&s.tparams),
         params(&s.params),
         sig_ret(s)
@@ -705,7 +729,7 @@ fn tparams(ts: &[TParam]) -> String {
             "{name}: {}",
             bounds.iter().map(bound).collect::<Vec<_>>().join(" + ")
         ),
-        TParam::Value { name, ty } => format!("{name}: {}", type_(ty)),
+        TParam::Value { name, ty } => format!("{}: {}", ident(name), type_(ty)),
     });
     format!("[{body}]")
 }
@@ -721,7 +745,7 @@ fn bound(b: &Bound) -> String {
 fn param(p: &Param) -> String {
     match p {
         Param::PosOnly(_) => "/".to_owned(),
-        Param::Rest { name, ty, .. } => format!("**{name}: {}", type_(ty)),
+        Param::Rest { name, ty, .. } => format!("**{}: {}", ident(name), type_(ty)),
         Param::Value {
             mode,
             name,
@@ -743,7 +767,7 @@ fn param(p: &Param) -> String {
                 .as_ref()
                 .map(|d| format!(" = {}", expr(d)))
                 .unwrap_or_default();
-            format!("{m}{name}{ty}{d}")
+            format!("{m}{}{ty}{d}", ident(name))
         }
     }
 }
@@ -754,8 +778,8 @@ fn params(ps: &[Param]) -> String {
 
 fn cap(c: &CapItem) -> String {
     match c {
-        CapItem::Named { name, ty: None } => name.clone(),
-        CapItem::Named { name, ty: Some(t) } => format!("{name}: {t}"),
+        CapItem::Named { name, ty: None } => ident(name).into_owned(),
+        CapItem::Named { name, ty: Some(t) } => format!("{}: {t}", ident(name)),
         CapItem::Set(s) => s.clone(),
         CapItem::None => "none".to_owned(),
     }
@@ -768,7 +792,12 @@ fn field(f: &Field) -> String {
         .as_ref()
         .map(|d| format!(" = {}", expr(d)))
         .unwrap_or_default();
-    format!("{attrs}{}{}: {}{d}", f.vis.prefix(), f.name, type_(&f.ty))
+    format!(
+        "{attrs}{}{}: {}{d}",
+        f.vis.prefix(),
+        ident(&f.name),
+        type_(&f.ty)
+    )
 }
 
 fn record(fs: &[Field], positional: Option<usize>) -> String {
@@ -855,7 +884,7 @@ pub fn pattern(p: &Pattern) -> String {
                 expr(hi)
             )
         }
-        PatKind::Bind(n) => n.clone(),
+        PatKind::Bind(n) => ident(n).into_owned(),
         PatKind::Ctor { path, args: None } => path.join("."),
         PatKind::Ctor {
             path,
@@ -865,8 +894,8 @@ pub fn pattern(p: &Pattern) -> String {
             path.join("."),
             comma(args, |a| match a {
                 PPat::Pos(p) => pattern(p),
-                PPat::Named(n, None) => format!("{n}:"),
-                PPat::Named(n, Some(p)) => format!("{n}: {}", pattern(p)),
+                PPat::Named(n, None) => format!("{}:", ident(n)),
+                PPat::Named(n, Some(p)) => format!("{}: {}", ident(n), pattern(p)),
                 PPat::Rest => "..".to_owned(),
             })
         ),
@@ -876,11 +905,11 @@ pub fn pattern(p: &Pattern) -> String {
             comma(ps, |s| match s {
                 SPat::Pat(p) => pattern(p),
                 SPat::Rest(None) => "..".to_owned(),
-                SPat::Rest(Some(n)) => format!("..{n}"),
+                SPat::Rest(Some(n)) => format!("..{}", ident(n)),
             })
         ),
         PatKind::Or(ps) => ps.iter().map(pattern).collect::<Vec<_>>().join(" | "),
-        PatKind::As(p, n) => format!("{} as {n}", pattern(p)),
+        PatKind::As(p, n) => format!("{} as {}", pattern(p), ident(n)),
     }
 }
 
@@ -1071,8 +1100,8 @@ fn args(a: &[Arg]) -> String {
             ArgKind::Pun => String::new(),
         };
         match &a.label {
-            Some(l) if v.is_empty() => format!("{l}:"),
-            Some(l) => format!("{l}: {v}"),
+            Some(l) if v.is_empty() => format!("{}:", ident(l)),
+            Some(l) => format!("{}: {v}", ident(l)),
             None => v,
         }
     })
@@ -1114,7 +1143,7 @@ fn ixarg(a: &IxArg) -> String {
                 .map(|e| operand(e, 7, false))
                 .unwrap_or_default()
         ),
-        IxArg::Labeled(n, inner) => format!("{n}: {}", ixarg(inner)),
+        IxArg::Labeled(n, inner) => format!("{}: {}", ident(n), ixarg(inner)),
     }
 }
 
@@ -1142,7 +1171,8 @@ pub fn expr(e: &Expr) -> String {
         ExprKind::Bool(true) => "True".to_owned(),
         ExprKind::Bool(false) => "False".to_owned(),
         ExprKind::NoneLit => "None".to_owned(),
-        ExprKind::Name(n) | ExprKind::TypeName(n) => n.clone(),
+        ExprKind::Name(n) => ident(n).into_owned(),
+        ExprKind::TypeName(n) => n.clone(),
         ExprKind::Hole => "_".to_owned(),
         ExprKind::SelfValue => "self".to_owned(),
         ExprKind::Subject(n) => format!(".{n}"),
@@ -1241,15 +1271,19 @@ pub fn expr(e: &Expr) -> String {
                         || binop_of(v).is_some_and(|o| o.is_arithmetic() || o.is_bitwise());
                     operand(v, COND, force)
                 }
-                Fallback::Bind(n, v) => format!("{n} -> {}", expr(v)),
+                Fallback::Bind(n, v) => format!("{} -> {}", ident(n), expr(v)),
                 Fallback::Diverge(s) => diverge(s),
                 Fallback::Block(..) => unreachable!("blocks print through expr_tail"),
             };
             format!("{l} else {r}")
         }
         ExprKind::Lambda { params, body } => match params.as_slice() {
-            [one] => format!("{one} -> {}", expr(body)),
-            many => format!("({}) -> {}", many.join(", "), expr(body)),
+            [one] => format!("{} -> {}", ident(one), expr(body)),
+            many => format!(
+                "({}) -> {}",
+                comma(many, |p| ident(p).into_owned()),
+                expr(body)
+            ),
         },
         ExprKind::Block(_) | ExprKind::ParFor { .. } => expr_tail(e).0,
     }

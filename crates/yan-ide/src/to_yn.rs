@@ -1510,6 +1510,23 @@ mod tests {
     }
 
     #[test]
+    fn a_yan_reserved_word_name_prints_in_backticks() {
+        // #2710: a Yan Agent name that Yan reserves prints in backticks (16.2), so the projection
+        // loads; after a dot it stays bare.
+        let src = "class Box:\n    type: int\n\n\
+                   def then(loop: int, b: Box) -> int:\n    let = loop + b.type\n    return let\n";
+        let out = yn(src);
+        assert_eq!(
+            out,
+            "type Box = { `type`: int }\n\n\
+             `then`(`loop`: int, b: Box) -> int =\n  let `let` = `loop` + b.type\n  `let`\n"
+        );
+        let (m, d) = yan_yn::parse("t.yn", &out);
+        assert!(d.is_empty(), "{out}\n{d:?}");
+        assert_eq!(yan_yn::print(&m), out);
+    }
+
+    #[test]
     fn copy_and_share_are_prefix_forms() {
         let src = "def f(xs: list[int], r: Rc[int]) -> int:\n    a = xs.copy()\n    b = r.share()\n    return len(a)\n";
         let out = yn(src);
