@@ -95,9 +95,10 @@ impl Lower<'_, '_, '_> {
     }
 
     /// The failing closure a local of type `ty` bound to `rhs` holds (4.6): a closure that fails
-    /// or propagates, one carried unchanged in an `Option`, as a std function's `key=` takes it,
-    /// or those an iterator holds that a call returns (R1173). A carried closure is passed into
-    /// the value that carries it.
+    /// or propagates, or the failing closures of its sources ([`yan_core::failing::sources`]):
+    /// a copy's, one carried unchanged in an `Option`, as a std function's `key=` takes it, or
+    /// those an iterator holds that a call returns (R1173, R1199). A source is passed into the
+    /// value that carries it.
     pub(super) fn failing_bound(&mut self, rhs: &Rhs, ty: &y::Type) -> Option<FailingClosure> {
         match (rhs, self.own_fail.take(), &self.sig.fail) {
             (Rhs::Closure(c), Some((fail, raise)), _) if c.fail.is_some() => Some(FailingClosure {
@@ -114,45 +115,8 @@ impl Lower<'_, '_, '_> {
                     passed: false,
                 })
             }
-            _ => match yan_core::failing::carried(rhs) {
-                Some(n) => {
-                    let f = self.failing.get_mut(n)?;
-                    f.passed = true;
-                    Some(FailingClosure {
-                        passed: false,
-                        ..f.clone()
-                    })
-                }
-                None => self.held(yan_core::failing::held(ty, rhs)),
-            },
+            _ => self.failing_from(rhs, ty),
         }
-    }
-
-    /// The failing closures among `args` that the iterator a call returns holds, as one: the
-    /// union of their failures and the first raise (R1173).
-    fn held(&self, args: &[y::Arg]) -> Option<FailingClosure> {
-        let members = |t: &Ty| match t {
-            Ty::Union(ms) => ms.clone(),
-            t => vec![t.clone()],
-        };
-        let mut fs = args.iter().filter_map(|a| match a {
-            y::Arg::Value(_, Atom::Name(n, _), _) => self.failing.get(n),
-            _ => None,
-        });
-        let first = FailingClosure {
-            passed: false,
-            ..fs.next()?.clone()
-        };
-        Some(fs.fold(first, |mut h, f| {
-            let mut ms = yan_core::failing::call_fail(&members(&h.fail), &members(&f.fail));
-            h.fail = if ms.len() == 1 {
-                ms.remove(0)
-            } else {
-                Ty::Union(ms)
-            };
-            h.raise = h.raise.or_else(|| f.raise.clone());
-            h
-        }))
     }
 
     /// The failure `else` or `try` sees on the call just lowered, whose own failure is `fail`:

@@ -9,6 +9,8 @@ use yan_hir as h;
 
 use crate::ast::*;
 
+mod closure_fails;
+
 /// A construct the shared IR has no node for yet, at the innermost statement or expression
 /// that was being lowered (E017, R649).
 #[derive(Debug)]
@@ -2446,6 +2448,7 @@ struct Names {
     fails: HashSet<String>,
     /// Functions called under `?`.
     tried: HashSet<String>,
+    closures: closure_fails::Closures,
 }
 
 impl Names {
@@ -2516,6 +2519,7 @@ fn infer_fails(m: &Module) -> HashMap<String, Vec<String>> {
             }
         }
         body_names(&f.body, &mut names, &mut bound);
+        names.closures_settle();
         fails.insert((*name).to_owned(), names.fails);
         tried.insert(
             (*name).to_owned(),
@@ -2642,9 +2646,11 @@ fn stmt_names(s: &Stmt, names: &mut Names, bound: &mut HashSet<String>) {
             e(place, names, bound);
             e(value, names, bound);
         }
-        StmtKind::Let { pattern, value, .. } => {
+        StmtKind::Let {
+            pattern, ty, value, ..
+        } => {
             pat_binds(pattern, bound);
-            e(value, names, bound);
+            closure_fails::let_names(pattern, ty.as_ref(), value, names, bound);
         }
         StmtKind::If {
             branches,
@@ -2748,6 +2754,7 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
     match &e.kind {
         ExprKind::Name(n) => {
             names.entry(n.clone()).or_insert(e.span);
+            names.closure_use(n);
         }
         ExprKind::Str(s) => {
             for p in &s.parts {
@@ -2756,6 +2763,7 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
                 }
             }
         }
+        ExprKind::Unary(UnOp::Try, x) => closure_fails::handled_names(x, names, bound),
         ExprKind::Paren(x)
         | ExprKind::Stage(x)
         | ExprKind::Field(x, _)
@@ -2787,6 +2795,7 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
                     ArgKind::Pun => {
                         if let Some(l) = &a.label {
                             names.entry(l.clone()).or_insert(a.span);
+                            names.closure_use(l);
                         }
                     }
                 }
@@ -2824,9 +2833,9 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
             go(otherwise);
         }
         ExprKind::Fallback(lhs, fb) => {
-            go(lhs);
+            closure_fails::handled_names(lhs, names, bound);
             match fb.as_ref() {
-                Fallback::Value(v) => go(v),
+                Fallback::Value(v) => expr_names(v, names, bound),
                 Fallback::Bind(n, v) => {
                     bound.insert(n.clone());
                     expr_names(v, names, bound);
