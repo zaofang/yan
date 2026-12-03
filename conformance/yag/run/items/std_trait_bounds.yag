@@ -7,7 +7,7 @@ class H:
     v: int
 
 impl Drop for H:
-    def drop(self: Self) -> None:
+    def drop(self: Self):
         pass
 
 def dropping[T: Drop](x: T) -> T:

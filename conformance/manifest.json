@@ -20248,7 +20248,7 @@
    "rows": [],
    "flags": [],
    "expect": [],
-   "stdout": "1 2 a 3\n",
+   "stdout": "2 a 3\n",
    "exit": 0
   },
   {
