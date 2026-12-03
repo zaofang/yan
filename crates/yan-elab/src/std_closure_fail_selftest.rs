@@ -1,0 +1,145 @@
+//! A std call that takes a failing closure is fallible at that call, as a user function is
+//! (R1173, #2650): `else`, `try` and a `Result` binding see the closure's failure.
+
+use super::*;
+
+const CHECK: &str = "class Bad:\n    code: int\n\n\
+    def check(x: int) -> int fail Bad:\n    if x < 0:\n        fail Bad(code=x)\n    return x\n\n";
+
+/// The Yan Agent program `CHECK` + `src`, lowered and checked: the error codes of both passes,
+/// and the module printed.
+fn yag(src: &str) -> (Vec<String>, String) {
+    let src = format!("{CHECK}{src}");
+    let (m, d) = yan_yag::parse("t.yag", &src, false);
+    assert!(d.is_empty(), "{d:?}");
+    let (m, d) =
+        elaborate("t.yag", &src, &m.expect("parses"), Options::default()).expect("supported");
+    let checked = yan_check::check("t.yag", &src, &m);
+    let codes = d
+        .iter()
+        .chain(&checked)
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| d.code.clone())
+        .collect();
+    (codes, yan_core::print(&m))
+}
+
+/// The output of `src` on the interpreter; it must lower and check clean.
+fn run(src: &str) -> String {
+    let (codes, _) = yag(src);
+    assert!(codes.is_empty(), "{codes:?}");
+    let src = format!("{CHECK}{src}");
+    let (m, _) = yan_yag::parse("t.yag", &src, false);
+    let (m, _) =
+        elaborate("t.yag", &src, &m.expect("parses"), Options::default()).expect("supported");
+    let mut out = Vec::new();
+    yan_interp::run(&m, &mut out).expect("runs");
+    String::from_utf8(out).expect("utf-8")
+}
+
+#[test]
+fn else_on_sorted_sees_a_failing_key() {
+    let src = "def handled(xs: list[int]) -> list[int]:\n    \
+               return sorted(xs, key=lambda v: check(v)?) else e -> [e.code]\n\n\
+               pub def main() uses io:\n    io.print(f\"{handled([3, 1, 2])}\")\n";
+    let (codes, text) = yag(src);
+    assert!(codes.is_empty(), "{codes:?}");
+    assert!(text.contains("= try std.prelude.sorted["), "{text}");
+    assert_eq!(run(src), "[1, 2, 3]\n");
+}
+
+#[test]
+fn a_result_binding_of_sorted_sees_a_failing_key() {
+    let src = "def bound(xs: list[int]) -> int:\n    \
+               r: Result[list[int], Bad] = sorted(xs, key=lambda v: check(v)?)\n    \
+               match r:\n        case Ok(value=v):\n            return len(v)\n        \
+               case Err(error=e):\n            return e.code\n\n\
+               pub def main() uses io:\n    io.print(f\"{bound([3, 1, 2])}\")\n";
+    let (codes, text) = yag(src);
+    assert!(codes.is_empty(), "{codes:?}");
+    assert!(
+        text.contains("Result[List[i64], Bad] = try std.prelude.sorted["),
+        "{text}"
+    );
+    assert_eq!(run(src), "3\n");
+}
+
+#[test]
+fn try_on_sorted_sees_a_failing_key() {
+    let src = "type Bad = { code: int }\n\n\
+               check(x: int) -> int fail Bad =\n  if x < 0\n    fail Bad(code: x)\n  x\n\n\
+               tried(xs: List[int]) -> str =\n  let r = try sorted(xs, key: v -> check(v)?)\n  \
+               match r\n    Ok(v) -> \"ok \\(v)\"\n    Err(e) -> \"bad \\(e.code)\"\n\n\
+               main() uses io =\n  io.print(tried([3, 1, 2]) else \"no\")\n";
+    let (ast, d) = yan_yn::parse("t.yn", src);
+    assert!(d.is_empty(), "{d:?}");
+    let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+    assert!(d.is_empty(), "{d:?}");
+    let opts = Options {
+        yn: true,
+        ..Options::default()
+    };
+    let (m, d) = elaborate("t.yn", src, &h, opts).expect("supported");
+    assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
+    let checked = yan_check::check("t.yn", src, &m);
+    assert!(checked.is_empty(), "{checked:?}");
+    let text = yan_core::print(&m);
+    assert!(
+        text.contains("Result[List[i64], Bad] = try std.prelude.sorted["),
+        "{text}"
+    );
+}
+
+#[test]
+fn else_on_list_sort_sees_a_failing_key() {
+    let src = "def sorts(xs: list[int]) -> list[int]:\n    ys = xs\n    \
+               ys.sort(key=lambda v: check(v)?) else e -> ys.append(e.code)\n    return ys\n\n\
+               pub def main() uses io:\n    io.print(f\"{sorts([3, 1, 2])}\")\n";
+    let (codes, text) = yag(src);
+    assert!(codes.is_empty(), "{codes:?}");
+    assert!(text.contains("= try std.list.sort["), "{text}");
+    assert_eq!(run(src), "[1, 2, 3]\n");
+}
+
+#[test]
+fn else_on_next_of_a_failing_adapter_handles_none_and_the_failure_passes_up() {
+    let next = |ret: &str| {
+        format!(
+            "def first(xs: list[int]) -> int{ret}:\n    \
+             it = xs.iter().map(lambda v: check(v)?)\n    return it.next() else 7\n\n\
+             pub def main() uses io:\n    io.print(\"x\")\n"
+        )
+    };
+    let (codes, text) = yag(&next(" fail Bad"));
+    assert!(codes.is_empty(), "{codes:?}");
+    assert!(!text.contains("try std.iter.next"), "{text}");
+    // `next` does not take the closure: the `else` handles `None` only, so the failure passes
+    // up, which a function without `fail` cannot do.
+    assert_eq!(yag(&next("")).0, ["E310"]);
+}
+
+#[test]
+fn max_over_an_iterable_sees_a_failing_key_and_default_handles_only_empty() {
+    let src = "def big(xs: list[int]) -> int:\n    \
+               return max(xs, key=lambda v: check(v)?) else e -> e.code\n\n\
+               def small(xs: list[int]) -> int fail Bad:\n    \
+               return min(xs, key=lambda v: check(v)?, default=0)\n\n\
+               pub def main() uses io:\n    \
+               io.print(f\"{big([1, 3, 2])} {small([]) else e -> -1} {small([2, 1]) else e -> -1}\")\n";
+    assert_eq!(run(src), "3 0 1\n");
+    // `default` is not a handler of the key's failure.
+    let lost = "def small(xs: list[int]) -> int:\n    \
+                return min(xs, key=lambda v: check(v)?, default=0)\n";
+    assert_eq!(yag(lost).0, ["E310"]);
+}
+
+#[test]
+fn a_std_call_with_a_closure_that_cannot_fail_stays_infallible() {
+    let src = "def plain(xs: list[int]) -> list[int]:\n    \
+               return sorted(xs, key=lambda v: -v) else e -> []\n";
+    let (codes, _) = yag(src);
+    assert!(
+        !codes.is_empty() && codes.iter().all(|c| c == "E201"),
+        "{codes:?}"
+    );
+}

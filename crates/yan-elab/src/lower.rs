@@ -1548,24 +1548,7 @@ impl Lower<'_, '_, '_> {
         {
             self.index_views.insert(name.to_owned(), span);
         }
-        let failing = match (&rhs, self.own_fail.take(), &self.sig.fail) {
-            (Rhs::Closure(c), Some((fail, raise)), _) if c.fail.is_some() => Some(FailingClosure {
-                fail,
-                raise: Some(raise),
-                passed: false,
-            }),
-            (Rhs::Closure(c), _, Some(fail))
-                if c.fail.is_none() && yan_core::failing::raises(&c.body) =>
-            {
-                Some(FailingClosure {
-                    fail: fail.clone(),
-                    raise: None,
-                    passed: false,
-                })
-            }
-            _ => None,
-        };
-        match failing {
+        match self.failing_bound(&rhs) {
             Some(f) => self.failing.insert(name.to_owned(), f),
             None => self.failing.remove(name),
         };

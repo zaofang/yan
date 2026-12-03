@@ -373,9 +373,18 @@ mod tests {
     fn mutants(src: &str, seed: usize) -> Vec<String> {
         let lines: Vec<&str> = src.lines().collect();
         let mut out = Vec::new();
+        // Later lines of a token that spans lines (a triple-quoted string) are its text, not code.
+        let inside: std::collections::HashSet<usize> = lex(src)
+            .tokens
+            .iter()
+            .flat_map(|t| t.span.line as usize..t.span.end_line as usize)
+            .collect();
         let code: Vec<usize> = (0..lines.len())
             .filter(|&i| {
                 let t = lines[i].trim_start();
+                if inside.contains(&i) {
+                    return false;
+                }
                 // Interpolations are parsed by the parser, not by this grammar's single FSTRING token.
                 !t.is_empty()
                     && !t.starts_with('#')
