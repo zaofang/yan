@@ -907,6 +907,17 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// The members of a trait or an impl: an indented block, or none when the header ends its
+    /// line, as for a marker (R1003). True when a block opened.
+    fn open_members(&mut self) -> P<bool> {
+        if self.at_block() {
+            self.open_block()?;
+            return Ok(true);
+        }
+        self.newline()?;
+        Ok(false)
+    }
+
     fn trait_def(&mut self, unsafe_: bool) -> P<TraitDef> {
         self.bump();
         let (name, _) = self.type_name()?;
@@ -922,7 +933,7 @@ impl<'a> Parser<'a> {
                 supers.push(self.trait_at()?);
             }
         }
-        self.open_block()?;
+        let block = self.open_members()?;
         let mut def = TraitDef {
             unsafe_,
             name,
@@ -932,6 +943,9 @@ impl<'a> Parser<'a> {
             methods: Vec::new(),
             derived: None,
         };
+        if !block {
+            return Ok(def);
+        }
         while !matches!(self.peek(), Tok::Dedent | Tok::Eof) {
             if self.eat_kw("type") {
                 def.assoc.push(self.type_name()?.0);
@@ -985,7 +999,7 @@ impl<'a> Parser<'a> {
         };
         self.expect_kw("for")?;
         let for_type = self.ty()?;
-        self.open_block()?;
+        let block = self.open_members()?;
         let mut def = ImplDef {
             unsafe_,
             tparams,
@@ -995,6 +1009,9 @@ impl<'a> Parser<'a> {
             assoc: Vec::new(),
             items: Vec::new(),
         };
+        if !block {
+            return Ok(def);
+        }
         while !matches!(self.peek(), Tok::Dedent | Tok::Eof) {
             if self.eat_kw("type") {
                 let (n, _) = self.type_name()?;

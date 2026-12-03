@@ -96,6 +96,13 @@ mod selftest {
         once
     }
 
+    #[test]
+    fn a_marker_trait_with_no_docstring_is_three_dots() {
+        // As a marker impl is written (R1003, #2691 item 4).
+        let src = "trait Marked: ...\n\nimpl Marked for int: ...\n";
+        assert_eq!(roundtrip(src), src);
+    }
+
     const SAMPLE: &str = r#"# header
 """Module doc."""
 

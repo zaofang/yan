@@ -281,9 +281,9 @@ fn a_std_trait_bound_in_yan_agent_is_checked_like_any_other() {
 
 #[test]
 fn a_std_trait_bound_takes_its_own_arguments() {
-    // A std trait with no declaration to read a signature from (`Exit`) gives none: a call
+    // A std trait with no declaration to read a signature from (`Drop`) gives none: a call
     // through the bound is E017, not an unresolved name. One of the std sources gives its own
-    // (#2668, `std_traits_selftest`).
+    // (#2668, `std_traits_selftest`), `Exit` among them (#2691 item 2).
     let src = "type C = { n: int }
 
 impl Sched for C
@@ -292,10 +292,12 @@ impl Sched for C
 wide[T: Sched](x: T) -> int = x.width()
 
 status[T: Exit](x: T) -> u8 = x.code()
+
+gone[T: Drop](var x: T) = x.drop()
 ";
     assert_eq!(
         errors(&yn(src)),
-        ["E017 8:31 `code` of std trait `Exit` through a bound on `T`"]
+        ["E017 10:27 `drop` of std trait `Drop` through a bound on `T`"]
     );
     // `Drop` takes no type argument and `Index` one (E343, R1245).
     for (src, want) in [

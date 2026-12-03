@@ -49,12 +49,12 @@ pub(super) fn run(src: &str) -> (Vec<String>, String) {
 
 #[test]
 fn every_trait_of_the_std_sources_has_its_one_declaration() {
-    // Every capability trait and the plain ones (`Concurrent`, `AsPath`, `Cli`).
-    let plain = ["Concurrent", "AsPath", "Cli"];
+    // Every capability trait and the plain ones (`Concurrent`, `AsPath`, `Cli`, `Exit`).
+    let plain = ["Concurrent", "AsPath", "Cli", "Exit"];
     for tr in yan_std::registry::CAPABILITIES.iter().chain(&plain) {
         assert!(stdlib::std_trait(tr).is_some(), "{tr}");
     }
-    for tr in ["Drop", "Exit", "Index", "Send", "Sync", "Nope"] {
+    for tr in ["Drop", "Index", "Send", "Sync", "Nope"] {
         assert!(stdlib::std_trait(tr).is_none(), "{tr}");
     }
     let (_, sched) = stdlib::std_trait("Sched").expect("declared");
@@ -108,14 +108,20 @@ nope[T: Io](x: T) -> int = x.flush()
 few[T: Fault](x: T) -> bool = x.maybe()
 
 exiting[T: Exit](x: T) -> u8 = x.code()
+
+wrong[T: Exit](x: T) -> int = x.code()
+
+gone[T: Drop](var x: T) = x.drop()
 ";
+    // `Exit` is declared in `std.result` (#2691 item 2); `Drop` has no declaration yet.
     assert_eq!(
         errors(&yn(src).1),
         [
             "E201 5:27 expected `int`, found `str`",
             "E200 7:28 no function `flush` takes a `T` first",
             "E202 9:31 missing argument `name`",
-            "E017 11:32 `code` of std trait `Exit` through a bound on `T`",
+            "E201 13:31 expected `int`, found `u8`",
+            "E017 15:27 `drop` of std trait `Drop` through a bound on `T`",
         ]
     );
 }
@@ -235,4 +241,116 @@ main() uses io =
         errors(&yan_check::check("t.yn", src, &m)),
         Vec::<String>::new()
     );
+}
+
+#[test]
+fn exit_is_declared_in_the_std_sources() {
+    // `Exit` is read from its declaration in `std.result` (#2691 item 2): a call through
+    // `T: Exit` is typed by it and a written impl is checked against it (R430, R1216).
+    let src = "type Bad = { msg: str }
+
+impl Exit for Bad
+  code(self) -> u8 = 3
+
+status[T: Exit](x: T) -> u8 = x.code()
+
+main() uses io =
+  io.print(\"\\(status(Bad(msg: \"a\")))\")
+";
+    assert_eq!(run(src), (Vec::new(), "3\n".to_owned()));
+    let src = "type Worse = { msg: str }
+
+impl Exit for Worse
+  code(self) -> int = 4
+  name(self) -> str = self.msg
+";
+    assert_eq!(
+        errors(&yn(src).1),
+        [
+            "E298 4:3 `code` does not have the signature `Exit` declares for it",
+            "E298 5:3 `name` is not a method of `Exit`",
+        ]
+    );
+}
+
+#[test]
+fn a_dyn_of_a_std_trait_calls_its_functions() {
+    // `dyn Sched` names the std trait's declaration, as a bound on it does (#2691 item 6); the
+    // call names the trait (R1343) and dispatches on the boxed value.
+    let src = "type Coop = { n: int }
+
+impl Sched for Coop
+  width(self) -> int = self.n
+
+type Wide = { n: int }
+
+impl Sched for Wide
+  width(self) -> int = self.n * 10
+
+widths(xs: List[dyn Sched]) -> int =
+  var t = 0
+  for x in xs
+    t = t + x.width()
+  t
+
+main() uses io =
+  let a = Coop(n: 3) as dyn Sched
+  let b = Wide(n: 4) as dyn Sched
+  io.print(\"\\(widths([a, b]))\")
+";
+    assert_eq!(run(src), (Vec::new(), "43\n".to_owned()));
+}
+
+#[test]
+fn a_dyn_of_a_std_trait_is_object_safe_and_of_a_written_impl() {
+    // Object safety is the one rule of R1005 (E333); a std handler's own type cannot reach its
+    // operations through `dyn` yet (E017, #2691 item 1); a std trait with no declaration
+    // (`Drop`) names no trait a `dyn` may name (E200).
+    let src = "type C = { n: int }
+
+impl Concurrent for C
+
+held(x: dyn Drop) -> int = 1
+
+main() uses io =
+  let r = seeded(1) as dyn Rand
+  let s = sequential() as dyn Sched
+  let c = C(n: 1) as dyn Concurrent
+  io.print(\"x\")
+";
+    assert_eq!(
+        errors(&yn(src).1),
+        [
+            "E200 5:6 unresolved trait `Drop`",
+            "E333 8:11 `dyn Rand` is not object-safe: `Rand.choice` is generic",
+            "E017 9:11 the std handler type `Sched` as `dyn Sched`: a call on it does not reach \
+             the handler's operations yet (#2691 item 1)",
+        ]
+    );
+}
+
+#[test]
+fn a_marker_impl_in_yan_is_its_header_alone() {
+    // A trait or impl with no members has no indented block (R1003, #2691 item 4).
+    let src = "trait Marked
+
+type Coop = { n: int }
+
+impl Sched for Coop
+  width(self) -> int = 1
+
+impl Concurrent for Coop
+
+impl Marked for Coop
+
+marked[T: Marked](x: T) -> int = 1
+
+main() uses io =
+  with sched = Coop(n: 2)
+    par concurrent
+      io.print(\"a\")
+      io.print(\"b\")
+  io.print(\"\\(marked(Coop(n: 1)))\")
+";
+    assert_eq!(run(src), (Vec::new(), "a\nb\n1\n".to_owned()));
 }

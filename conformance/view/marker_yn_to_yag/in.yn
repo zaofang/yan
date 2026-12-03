@@ -1,0 +1,10 @@
+trait Marked
+
+type Coop = { n: int }
+
+impl Concurrent for Coop
+
+impl Marked for Coop
+
+main() uses io =
+  io.print("ok")

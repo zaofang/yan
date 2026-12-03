@@ -37,10 +37,10 @@ record    = "{" rfield {"," rfield} [","] "}" ;
 rfield    = {attr} ["pub" | "pkg"] NAME ":" type ["=" expr] | "/" ;
 field     = {attr} NAME ":" type ["=" expr] ;
 variant   = attr variant | TYPENAME "(" [field {"," field}] ")" ;
-traitdef  = ["unsafe"] "trait" TYPENAME [tparams] [":" traitat {"+" traitat}] NEWLINE INDENT {BOL "type" TYPENAME NEWLINE}
-            {{attr} BOL ["unsafe"] sig ("=" body | NEWLINE)} [BOL "derived" NEWLINE INDENT {{attr} BOL fundef} DEDENT] DEDENT ;
-impldef   = ["unsafe"] "impl" [tparams] tpath ["[" type {"," type} "]"] "for" type NEWLINE INDENT
-            {BOL "type" TYPENAME "=" type NEWLINE} {{attr} BOL (["unsafe"] fundef | gendef | subdef)} DEDENT ;
+traitdef  = ["unsafe"] "trait" TYPENAME [tparams] [":" traitat {"+" traitat}] NEWLINE [INDENT {BOL "type" TYPENAME NEWLINE}
+            {{attr} BOL ["unsafe"] sig ("=" body | NEWLINE)} [BOL "derived" NEWLINE INDENT {{attr} BOL fundef} DEDENT] DEDENT] ;
+impldef   = ["unsafe"] "impl" [tparams] tpath ["[" type {"," type} "]"] "for" type NEWLINE
+            [INDENT {BOL "type" TYPENAME "=" type NEWLINE} {{attr} BOL (["unsafe"] fundef | gendef | subdef)} DEDENT] ;
 constdef  = "let" NAME ":" type "=" expr NEWLINE ;
 externdef = "unsafe" "extern" STRING "lib" NAME ["link" STRING] NEWLINE INDENT
             {xitem} DEDENT ;

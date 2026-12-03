@@ -1,0 +1,28 @@
+-- spec: 15.2, 15.3, 9.1
+-- rows: R1345, R1003
+-- note: a trait or impl with no members is its header line alone: a marker trait, and the `Concurrent` marker impl of a user handler (decision #2718, #2691 item 4)
+-- stdout:
+-- a
+-- b
+-- 1
+
+--- Marks a type nothing else says about.
+trait Marked
+
+type Coop = { n: int }
+
+impl Sched for Coop
+  width(self) -> int = 1
+
+impl Concurrent for Coop
+
+impl Marked for Coop
+
+marked[T: Marked](x: T) -> T = x
+
+main() uses io =
+  with sched = Coop(n: 2)
+    par concurrent
+      io.print("a")
+      io.print("b")
+  io.print("\(marked(Coop(n: 1)).n)")

@@ -2408,15 +2408,27 @@ impl<'g, 'm> Cx<'g, 'm> {
         let Some(Arg::Value(_, Atom::Name(n, _), _)) = c.args.first() else {
             return None;
         };
-        let Some(Type::Named(t)) = self.env.get(n).and_then(|b| b.ty.as_ref()) else {
-            return None;
+        let std = |tr: &str| !self.g.traits.contains_key(tr);
+        let t = match self.env.get(n).and_then(|b| b.ty.as_ref()) {
+            Some(Type::Named(t)) => t,
+            // On a `dyn` value of a std trait the call names that trait, `Sched.width(let x)`
+            // with `x: dyn Sched`, and dispatches on the value (R1343, #2691 item 6).
+            Some(Type::Dyn(d)) => {
+                let tr = d.path.join(".");
+                return match c.path.as_slice() {
+                    [q, _] if *q == tr && std(&tr) && yan_core::trait_call::std_trait(&tr) => {
+                        Some(None)
+                    }
+                    _ => None,
+                };
+            }
+            _ => return None,
         };
         let ([p], true) = (t.path.as_slice(), t.args.is_empty()) else {
             return None;
         };
         let own = self.def.tparams.iter().find(|q| q.name == *p);
         let q = own.or_else(|| self.outer.iter().find(|q| q.name == *p))?;
-        let std = |tr: &str| !self.g.traits.contains_key(tr);
         let (m, tr) = match c.path.as_slice() {
             [tr, m] if std(tr) && yan_core::trait_call::std_trait(tr) => (m.clone(), tr.clone()),
             [m] => {

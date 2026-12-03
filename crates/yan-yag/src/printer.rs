@@ -662,10 +662,19 @@ impl Printer {
                 self.line(
                     0,
                     &format!(
-                        "{pubs}trait {}{}{}:",
+                        "{pubs}trait {}{}{}:{}",
                         t.name,
                         tparams(&t.tparams),
-                        supertraits(&t.supers)
+                        supertraits(&t.supers),
+                        if t.doc.is_none()
+                            && t.assoc.is_empty()
+                            && t.sigs.is_empty()
+                            && t.derived.is_none()
+                        {
+                            " ..."
+                        } else {
+                            ""
+                        }
                     ),
                 );
                 if let Some(d) = &t.doc {
