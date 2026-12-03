@@ -404,14 +404,17 @@ impl Lower<'_, '_, '_> {
         };
         let list_ptr = matches!((&t, m), (Ty::List(_), "as_ptr"));
         let Some(module) = list_ptr.then_some("ptr").or(t.module()).or(std_class) else {
-            self.err(
-                "E200",
-                at,
-                yan_diag::message(
-                    "E200.function_takes_first",
-                    &[("m", m), ("t", &self.ty_text(&t).to_string())],
-                ),
-            );
+            let ty = self.ty_text(&t).to_string();
+            if let Some(tr) = self.g.std_bound(&t, &self.sig.tparams) {
+                let msg = yan_diag::message(
+                    "E017.std_trait_function_bound",
+                    &[("m", m), ("tr", &tr), ("t", &ty)],
+                );
+                self.err("E017", at, msg);
+            } else {
+                let msg = yan_diag::message("E200.function_takes_first", &[("m", m), ("t", &ty)]);
+                self.err("E200", at, msg);
+            }
             return Ok((Rhs::Proj(p), e(), None));
         };
         if m == "strftime"
