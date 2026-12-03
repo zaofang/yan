@@ -2,7 +2,6 @@
 //! module of the same name and names its trait in Yan Core (#2679), and a method's own type
 //! parameters are not read as the caller's (#2691 item 3).
 
-use super::*;
 use crate::std_traits_selftest::{errors, run, yag, yn};
 
 const SHADOWED: &str = "trait Same
