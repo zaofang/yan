@@ -1,0 +1,20 @@
+module in
+
+trait Same {
+    fn same(let self: Self, let other: Self) -> bool
+}
+
+fn same(let a: i64, let b: i64) -> bool {
+    let _t1: bool = eq_i64(let a, let b)
+    ret _t1
+}
+
+fn eq2[T: Type is Same](let x: T, let y: T) -> bool {
+    let _t1: bool = Same.same(let x, let y)
+    ret _t1
+}
+
+fn wide[T: Type is Sched](let x: T) -> i64 {
+    let _t1: i64 = Sched.width(let x)
+    ret _t1
+}

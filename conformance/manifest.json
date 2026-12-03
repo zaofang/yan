@@ -10508,6 +10508,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/items/bound_method_before_module_function.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2",
+    "10.2"
+   ],
+   "rows": [
+    "R1342",
+    "R1028"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True False True\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/items/field_modifier.yag",
    "kind": "run",
    "milestone": "M1",
@@ -15266,6 +15283,20 @@
    ],
    "rows": [
     "R1069"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yn/pass/types/impl_bound_std_trait_method.yn",
+   "kind": "pass",
+   "milestone": "M3",
+   "spec": [
+    "17.2",
+    "10.2"
+   ],
+   "rows": [
+    "R1342"
    ],
    "flags": [],
    "expect": []
@@ -20474,6 +20505,25 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/bound_method_before_module_function.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.2",
+    "10.2",
+    "3"
+   ],
+   "rows": [
+    "R1342",
+    "R1343",
+    "R1028"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True False True\nTrue\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/builtin_type_impl.yn",
    "kind": "run",
    "milestone": "M3",
@@ -22143,6 +22193,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/traits/bound_method_own_type_parameter.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.2",
+    "10.2"
+   ],
+   "rows": [
+    "R1342"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "b a\ny\n7\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/traits/method_attributes.yn",
    "kind": "run",
    "milestone": "M3",
@@ -23019,6 +23085,21 @@
    "flags": [],
    "expect": [],
    "stdout": "",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/call_through_trait.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3"
+   ],
+   "rows": [
+    "R1343"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True False\n",
    "exit": 0
   },
   {
@@ -28381,6 +28462,27 @@
      "R1336"
     ],
     "as": "yag"
+   }
+  },
+  {
+   "path": "view/trait_call_yn_to_yir",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "3"
+   ],
+   "rows": [
+    "R1343"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3",
+    "rows": [
+     "R1343"
+    ],
+    "as": "yir",
+    "note": "a call through a bound names the trait that declares the function, a module's trait or a std one, beside a module function of the same name (RFC 0167 D2, #2679)"
    }
   },
   {

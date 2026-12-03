@@ -1,0 +1,87 @@
+//! A call through a bound (10.2, 17.2): the bound's method is found before a function of the
+//! module of the same name and names its trait in Yan Core (#2679), and a method's own type
+//! parameters are not read as the caller's (#2691 item 3).
+
+use crate::std_traits_selftest::{errors, run, yag, yn};
+
+const SHADOWED: &str = "trait Same
+  same(self, other: Self) -> bool
+
+type P = { v: int }
+
+impl Same for P
+  same(self, other: P) -> bool = self.v == other.v
+
+same(a: int, b: int) -> bool = a == b + 1
+
+eq2[T: Same](x: T, y: T) -> bool = x.same(y)
+
+main() uses io =
+  let p = P(v: 3)
+  io.print(\"\\(eq2(p, P(v: 3))) \\(p.same(P(v: 4))) \\(same(2, 1))\")
+";
+
+#[test]
+fn a_bound_method_is_found_before_a_function_of_the_module() {
+    assert_eq!(run(SHADOWED), (Vec::new(), "True False True\n".to_owned()));
+    let (_, d) = yn(SHADOWED);
+    let w: Vec<String> = d
+        .iter()
+        .filter(|d| d.code == "W819")
+        .map(|d| format!("{}:{} {}", d.span.line, d.span.col, d.message))
+        .collect();
+    assert_eq!(
+        w,
+        [
+            "11:36 the method `same` of `T` hides this module's `same`, which `same(...)` still calls",
+            "15:34 the method `same` of `P` hides this module's `same`, which `same(...)` still calls",
+        ]
+    );
+}
+
+#[test]
+fn a_call_through_a_bound_names_its_trait_in_yan_core() {
+    let (m, d) = yn(SHADOWED);
+    let m = m.unwrap_or_else(|| panic!("{:#?}", errors(&d)));
+    let text = yan_core::print(&m);
+    assert!(text.contains("= Same.same(let x, let y)"), "{text}");
+    assert!(text.contains("= P.same(let p, "), "{text}");
+}
+
+#[test]
+fn a_bound_method_is_found_before_a_function_in_yan_agent() {
+    let src = "trait Same:\n    def same(self: Self, other: Self) -> bool: ...\n\n\
+               class P:\n    v: int\n\n\
+               impl Same for P:\n    def same(self: P, other: P) -> bool:\n        \
+               return self.v == other.v\n\n\
+               def same(a: int, b: int) -> bool:\n    return a == b\n\n\
+               def eq2[T: Same](x: T, y: T) -> bool:\n    return x.same(y)\n";
+    assert_eq!(errors(&yag(src)), Vec::<String>::new());
+}
+
+#[test]
+fn a_method_type_parameter_is_not_the_callers() {
+    // `choice[T]` called from `pick[T: Picker]` with a `List[str]` returns `str`, not the
+    // caller's `T`, through a bound and through a generic impl alike.
+    let src = "trait Picker
+  choice[T](self, xs: List[T]) -> T
+
+type R = { k: int }
+
+impl Picker for R
+  choice[T](self, xs: List[T]) -> T = xs[self.k].copy()
+
+type Box[A] = { a: A, k: int }
+
+impl[A] Picker for Box[A]
+  choice[T](self, xs: List[T]) -> T = xs[self.k].copy()
+
+pick[T: Picker](r: T, xs: List[str]) -> str = r.choice(xs)
+
+boxed[T](b: Box[T], xs: List[str]) -> str = b.choice(xs)
+
+main() uses io =
+  io.print(pick(R(k: 1), [\"a\", \"b\"]))
+";
+    assert_eq!(run(src), (Vec::new(), "b\n".to_owned()));
+}

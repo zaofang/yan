@@ -12,6 +12,7 @@ pub mod path;
 pub mod prelude;
 pub mod subst;
 pub mod target;
+pub mod trait_call;
 pub use yan_std::intrinsics;
 pub mod escape;
 pub mod lexer;

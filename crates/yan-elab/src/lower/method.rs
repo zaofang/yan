@@ -175,6 +175,14 @@ impl Lower<'_, '_, '_> {
             .is_some_and(|t| self.trait_method(&t, m).is_some())
     }
 
+    /// The receiver is a local of a type parameter bounded by a std trait that declares `m` but
+    /// gives it no signature here (`Exit`'s `code`): the call is E017 (#2668), not a call of a
+    /// function of this module named `m`.
+    fn std_bound_method(&self, b: &j::Expr, m: &str) -> bool {
+        self.ty_of_local(b)
+            .is_some_and(|t| self.g.std_bound(&t, m, &self.sig.tparams).is_some())
+    }
+
     pub(super) fn method(
         &mut self,
         b: &j::Expr,
@@ -219,11 +227,10 @@ impl Lower<'_, '_, '_> {
         if let Some(r) = self.handler_call(b, m, args, at)? {
             return Ok(r);
         }
-        // A call receiver has no type until lowered; bind it so a prelude function (`set`)
-        // does not hide the receiver's own method.
+        // A call receiver has no type until lowered; bind it so a function of this module or
+        // the prelude (`set`) does not hide the receiver's own method.
         let bound;
-        let b = if self.g.std_fns.contains(m)
-            && self.g.fns.contains_key(m)
+        let b = if self.g.fns.contains_key(m)
             && matches!(b.kind, j::ExprKind::Call(..))
             && let (Atom::Name(n, _), _) = self.atom(b, None)?
         {
@@ -241,11 +248,18 @@ impl Lower<'_, '_, '_> {
             .as_ref()
             .and_then(Ty::module)
             .filter(|module| crate::stdlib::decl(&format!("std.{module}.{m}")).is_some());
-        // A std function of this name does not hide a trait method of the receiver's type.
-        let own_method = self.g.std_fns.contains(m) && self.has_trait_method(b, m);
+        // A method of the receiver's type, from an impl or from a bound of a type parameter, is
+        // found at the type's step, before a function of this module or the prelude (17.2,
+        // R1028, #2679); one a std bound cannot type is E017 below, not this module's function.
+        let own_method = self.has_trait_method(b, m) || self.std_bound_method(b, m);
         // The module that declares the receiver's type is searched before this module (17.2, R1028).
         if self.g.fns.contains_key(m) && recv_decl.is_none() && !own_method {
             return self.user_call(m, Some(b), args, at);
+        }
+        if own_method && self.g.fns.contains_key(m) && !self.g.std_fns.contains(m) {
+            let t = self.ty_of_local(b).map(|t| self.ty_text(&t).to_string());
+            let msg = yan_diag::message("W819.method", &[("m", m), ("t", &t.unwrap_or_default())]);
+            self.cx.warn("W819", at, &self.item.clone(), msg);
         }
         if let Some(module) = recv_decl
             && self.g.fns.contains_key(m)
@@ -278,9 +292,15 @@ impl Lower<'_, '_, '_> {
                 self.err("E221", at, msg);
             }
             // Qualified by the receiver's type, which a sum value does not carry at run time
-            // and a std function of the same name would otherwise hide downstream.
+            // and a std function of the same name would otherwise hide downstream; through a
+            // bound or a `dyn`, by the trait that declares it, which a function of this module
+            // of the same name would otherwise hide (#2679).
             let path = match &t {
                 Ty::Data(r) => format!("{r}.{m}"),
+                Ty::Param(_) | Ty::Dyn(..) => match self.bound_method(&t, m) {
+                    Some((tr, _)) => format!("{tr}.{m}"),
+                    None => m.to_owned(),
+                },
                 _ => m.to_owned(),
             };
             // `place` already lowered a non-place receiver into a temporary; pass that, not `b`.

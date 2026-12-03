@@ -25,6 +25,7 @@ mod marked;
 mod members;
 mod std_call;
 mod stmt;
+mod trait_call;
 mod widen;
 mod xparam;
 
@@ -96,7 +97,10 @@ pub struct Raised {
 /// `m` as HIR, reading spelling marks from `trivia` (RFC 0034). Items elaboration copied in from
 /// std are left out.
 pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
-    let fns = signatures(m);
+    let fns: HashMap<_, _> = signatures(m)
+        .into_iter()
+        .chain(trait_call::signatures(m))
+        .collect();
     let mut items = Vec::new();
     let mut consumed = Vec::new();
     let mut attrs = Vec::new();

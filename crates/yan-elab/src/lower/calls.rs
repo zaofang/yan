@@ -498,11 +498,21 @@ impl Lower<'_, '_, '_> {
         if let Some(s) = self.g.methods.get(&(t.to_string(), m.to_owned())) {
             return Some(s.clone());
         }
+        match t {
+            Ty::Param(_) | Ty::Dyn(..) => self.bound_method(t, m).map(|(_, s)| s),
+            _ => self.g.generic_method(t, m),
+        }
+    }
+
+    /// The trait that declares method `m` of type parameter or `dyn` type `t`, through a bound
+    /// or its supertraits, and the method's signature there at `t`: the call names that trait
+    /// in Yan Core, `Same.same(let x, let y)` (#2679).
+    pub(super) fn bound_method(&self, t: &Ty, m: &str) -> Option<(String, Sig)> {
         let bounds = match t {
             Ty::Param(p) => &self.sig.tparams.iter().find(|(n, _)| n == p)?.1,
             // A method of `dyn Trait` is one of the trait or its supertraits (RFC 0127 D2).
             Ty::Dyn(tr, _) => &vec![crate::tybounds::Bound::plain(tr.clone())],
-            _ => return self.g.generic_method(t, m),
+            _ => return None,
         };
         let mut bounds = bounds.iter().flat_map(|b| self.g.with_supers(b, t));
         bounds.find_map(|b| {
@@ -511,11 +521,17 @@ impl Lower<'_, '_, '_> {
             let ps = self.g.trait_params.get(&b.tr).into_iter().flatten();
             map.extend(ps.cloned().zip(b.args.iter().cloned()));
             let mut s = s.clone();
+            let scope: Vec<&str> = self.sig.tparams.iter().map(|(n, _)| n.as_str()).collect();
+            s.rename_own_tparams(&map, &scope);
+            for (_, bs) in &mut s.tparams {
+                bs.iter_mut().for_each(|x| *x = x.subst(&map));
+            }
             for q in &mut s.params {
                 q.ty = q.ty.subst(&map);
             }
             s.ret = s.ret.subst(&map);
-            Some(s)
+            s.fail = s.fail.map(|f| f.subst(&map));
+            Some((b.tr.clone(), s))
         })
     }
 

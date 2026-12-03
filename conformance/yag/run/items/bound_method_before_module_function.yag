@@ -1,0 +1,25 @@
+# spec: 17.2, 10.2
+# rows: R1342, R1028
+# note: in Yan Agent too, `x.same(y)` on a parameter bounded by `Same` calls the trait's method before the module's function `same`, which `same(a, b)` still calls (RFC 0167 D1, #2679)
+# stdout:
+# True False True
+
+trait Same:
+    def same(self: Self, other: Self) -> bool: ...
+
+class P:
+    v: int
+
+impl Same for P:
+    def same(self: P, other: P) -> bool:
+        return self.v == other.v
+
+def same(a: int, b: int) -> bool:
+    return a == b + 1
+
+def eq2[T: Same](x: T, y: T) -> bool:
+    return x.same(y)
+
+def main() uses io:
+    p = P(v=3)
+    io.print(f"{eq2(p, P(v=3))} {p.same(P(v=4))} {same(2, 1)}")

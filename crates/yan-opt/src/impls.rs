@@ -19,6 +19,8 @@ pub(crate) struct Table<'a> {
     impls: Vec<(usize, &'a Impl)>,
     /// Each impl with a generic method, by item index.
     generic_methods: Vec<(usize, &'a Impl)>,
+    /// The traits a call through a bound names (`Same.same`, #2679).
+    traits: yan_core::trait_call::Traits,
 }
 
 impl<'a> Table<'a> {
@@ -45,6 +47,7 @@ impl<'a> Table<'a> {
             m,
             impls,
             generic_methods,
+            traits: yan_core::trait_call::Traits::of(m),
         }
     }
 
@@ -55,8 +58,8 @@ impl<'a> Table<'a> {
         c: &Call,
         locals: &HashMap<Name, Type>,
     ) -> Result<Option<Found>, Error> {
-        let ([m], Some(Arg::Value(_, Atom::Name(recv, _), _))) =
-            (c.path.as_slice(), c.args.first())
+        let (Some(m), Some(Arg::Value(_, Atom::Name(recv, _), _))) =
+            (self.traits.dispatched(&c.path), c.args.first())
         else {
             return Ok(None);
         };
@@ -92,10 +95,11 @@ impl<'a> Table<'a> {
         c: &mut Call,
         locals: &HashMap<Name, Type>,
     ) -> Result<Option<Found>, Error> {
-        let (qualifier, m) = match c.path.as_slice() {
-            [m] => (None, m),
-            [q @ .., m] => (Some(q), m),
-            [] => return Ok(None),
+        // A call through a bound names the trait (`Shown.join`); it dispatches as a bare one.
+        let (qualifier, m) = match (self.traits.method(&c.path), c.path.as_slice()) {
+            (Some(m), _) | (None, [m]) => (None, m),
+            (None, [q @ .., m]) => (Some(q), m),
+            (None, []) => return Ok(None),
         };
         let method = |i: &Impl| {
             i.fns

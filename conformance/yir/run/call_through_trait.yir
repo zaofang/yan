@@ -1,0 +1,44 @@
+-- spec: 3
+-- rows: R1343
+-- note: a call through a bound names the trait that declares the function and dispatches on its first argument's type; a bare call of the same name is the module's function (RFC 0167 D2, #2679)
+-- stdout:
+-- True False
+
+module conf.call_through_trait
+
+trait Same {
+    fn same(let self: Self, let other: Self) -> bool
+}
+
+record P { v: i64 }
+
+impl Same for P {
+    fn same(let self: P, let other: P) -> bool {
+        let a: i64 = self.v
+        let b: i64 = other.v
+        let r: bool = eq_i64(let a, let b)
+        ret r
+    }
+}
+
+fn same(let a: i64, let b: i64) -> bool {
+    ret false
+}
+
+fn eq2[T: Type is Same](let x: T, let y: T) -> bool {
+    let r: bool = Same.same(let x, let y)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let p: P = P { v: 3 }
+    let q: P = P { v: 3 }
+    let s: bool = eq2[P](let p, let q)
+    let t: bool = same(let 1, let 1)
+    let u: Str = std.fmt.show[bool](let s)
+    let v: Str = std.fmt.show[bool](let t)
+    let w: Str = std.text.concat(let u, let " ")
+    let x: Str = std.text.concat(let w, let v)
+    std.io.print(cap io, let x)
+    ret ()
+}

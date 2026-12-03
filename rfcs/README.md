@@ -180,3 +180,4 @@ conformance case in the same PR set.
 | [0164](0164-lazy-adapters-and-failing-closures.md) | Lazy adapters and failing closures | accepted | R1335 |
 | [0165](0165-yan-agent-supertraits.md) | Supertraits in Yan Agent | accepted | R1336 |
 | [0166](0166-failing-closures-do-not-escape.md) | A failure outside the type does not escape | accepted | R1339, R1340 |
+| [0167](0167-calls-through-a-bound.md) | Calls through a bound | accepted | R1342, R1343 |
