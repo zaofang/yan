@@ -327,9 +327,13 @@ mod selftest {
         assert!(
             matches!(&f.body, Body::Clauses { arms, contracts } if arms.len() == 2 && contracts.len() == 1)
         );
-        // A lambda statement after the first line is not an arm.
+        // A lambda statement after the first line is not an arm; it prints parenthesized, since
+        // no statement has a top-level `->` (R464, #2685).
         let src = "f() -> (int) -> int =\n  let t = 1\n  x -> x + t\n";
-        assert_eq!(reprint(src), src);
+        assert_eq!(
+            reprint(src),
+            "f() -> (int) -> int =\n  let t = 1\n  (x -> x + t)\n"
+        );
         // The else after a let belongs to the let.
         let src =
             "f(d: Map[str, int]) -> int =\n  let Some(v) = d.get(\"a\") else\n    return 0\n  v\n";
@@ -449,6 +453,16 @@ f(x: int) -> int =
         let printed = reprint(src);
         assert_eq!(printed, want);
         assert_eq!(reprint(&printed), printed);
+    }
+
+    #[test]
+    fn a_lambda_statement_is_parenthesized() {
+        // #2685: no statement has a top-level `->` (R464), so a block's last lambda is wrapped.
+        let src = "f(k: int) -> (int) -> int =\n  let j = k + 1\n  (v -> v + j)\n";
+        assert_eq!(reprint(src), src);
+        // The parser still reads the bare form (#2709), and prints it parenthesized.
+        let bare = "f(k: int) -> (int) -> int =\n  let j = k + 1\n  v -> v + j\n";
+        assert_eq!(reprint(bare), src);
     }
 
     #[test]

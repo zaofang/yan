@@ -468,6 +468,11 @@ impl Printer {
     fn stmt(&mut self, s: &Stmt) {
         let label = |l: &Option<Name>| l.as_ref().map(|l| format!("{l}: ")).unwrap_or_default();
         match &s.kind {
+            // A lambda is not a statement (R464), so one in statement position, a block's last
+            // expression included, is parenthesized.
+            StmtKind::Expr(e) if matches!(strip(e).kind, ExprKind::Lambda { .. }) => {
+                self.line(&format!("({})", expr(strip(e))))
+            }
             StmtKind::Expr(e) => self.tail_line("", e),
             StmtKind::Assign { place, op, value } => {
                 self.tail_line(&format!("{} {op}", expr(place)), value)
