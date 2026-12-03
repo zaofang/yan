@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: none (the evidence is in D1)
-- Rows: R1335
+- Rows: R1336
 
 ## Summary
 
@@ -41,7 +41,7 @@ Evidence:
 - B and C mix Yan's `+` into a Python header; B also places a bound-like `:` where Python has none, which a constrained decoder and a Python-trained reader both misread as the block colon.
 
 - Decision: option A, decided 2026-12-03 under the lead's standing acceptance (#2437); decision #2675. The `derived` block, which Yan Agent cannot spell either, is not part of this fix: #2676.
-- Row: R1335
+- Row: R1336
 
 ## Spec changes
 
