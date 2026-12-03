@@ -780,12 +780,15 @@ impl Conv {
             };
             return Ok(Stmt { kind, span: NO });
         }
-        let names: Option<Vec<&String>> = match &target.kind {
-            h::ExprKind::Name(n) => Some(vec![n]),
+        // A tuple component `_` (`None` here) is a discard, `let (a, _) = e` (#2693): it binds
+        // nothing, so it is never declared and never makes the tuple an assignment.
+        let names: Option<Vec<Option<&String>>> = match &target.kind {
+            h::ExprKind::Name(n) => Some(vec![Some(n)]),
             h::ExprKind::Tuple(xs) => xs
                 .iter()
                 .map(|x| match &x.kind {
-                    h::ExprKind::Name(n) => Some(n),
+                    h::ExprKind::Name(n) => Some(Some(n)),
+                    h::ExprKind::Wild => Some(None),
                     _ => None,
                 })
                 .collect(),
@@ -793,18 +796,25 @@ impl Conv {
         };
         let fresh = names
             .as_ref()
-            .is_some_and(|ns| ns.iter().all(|n| !self.declared(n)));
+            .is_some_and(|ns| ns.iter().flatten().all(|n| !self.declared(n)));
         let kind = match (names, fresh) {
             (Some(ns), true) => {
-                let mutable = ns.iter().any(|n| self.mutable.contains(*n));
-                ns.iter().for_each(|n| self.declare(n));
+                let mutable = ns.iter().flatten().any(|n| self.mutable.contains(*n));
+                ns.iter().flatten().for_each(|n| self.declare(n));
+                let part = |n: &Option<&String>| match n {
+                    Some(n) => bind(n),
+                    None => Pattern {
+                        kind: PatKind::Wild,
+                        span: NO,
+                    },
+                };
                 StmtKind::Let {
                     mutable,
                     ghost: false,
                     pattern: match ns.as_slice() {
-                        [n] => bind(n),
+                        [n] => part(n),
                         many => Pattern {
-                            kind: PatKind::Tuple(many.iter().map(|n| bind(n)).collect()),
+                            kind: PatKind::Tuple(many.iter().map(part).collect()),
                             span: NO,
                         },
                     },
@@ -814,7 +824,7 @@ impl Conv {
             }
             (Some(ns), false)
                 if matches!(target.kind, h::ExprKind::Tuple(_))
-                    && ns.iter().any(|n| !self.declared(n)) =>
+                    && ns.iter().flatten().any(|n| !self.declared(n)) =>
             {
                 return outside("a tuple assignment that binds and assigns");
             }
@@ -1470,6 +1480,18 @@ mod tests {
         assert_eq!(
             out,
             "f(x: int) -> int =\n  let _ = g(x)\n  let _: int = g(x)\n  x\n"
+        );
+    }
+
+    #[test]
+    fn a_wildcard_tuple_component_is_a_wildcard_pattern() {
+        // #2693: `a, _ = e` is Yan's `let (a, _) = e`; the `_` declares nothing.
+        let src =
+            "def f(t: tuple[int, int]) -> int:\n    a, _ = t\n    _, b = t\n    return a + b\n";
+        let out = yn(src);
+        assert_eq!(
+            out,
+            "f(t: (int, int)) -> int =\n  let (a, _) = t\n  let (_, b) = t\n  a + b\n"
         );
     }
 

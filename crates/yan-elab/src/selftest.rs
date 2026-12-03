@@ -1908,3 +1908,38 @@ fn a_wildcard_discards_a_value_on_purpose_in_both_surfaces() {
         "noisy 1\nnoisy 2\nnoisy 3\n"
     );
 }
+
+#[test]
+fn a_wildcard_reads_a_place_and_moves_nothing_in_both_surfaces() {
+    // #2694: `_ = place` reads an owned local, a field or an element and moves nothing (4.2), so
+    // each stays usable after it, and `_ = d[k]` keeps its `_ =` through raise. #2693: a `_`
+    // tuple component is a discard in both surfaces and raises back as `_`, never as a
+    // temporary.
+    let yag = "class P:\n    name: str\n    age: int\n\n\
+               def pair() -> tuple[int, str]:\n    return 1, \"w\".upper()\n\n\
+               pub def main() uses io:\n    xs = [\"a\".upper()]\n    _ = xs\n    _ = xs[0]\n\
+               \x20   p = P(name=\"ann\".upper(), age=3)\n    _ = p.name\n\
+               \x20   _, b = pair()\n    c, _ = pair()\n\
+               \x20   io.print(f\"{len(xs)} {xs[0]} {p.name} {b} {c}\")\n";
+    assert_eq!(run(yag), "1 A ANN W 1\n");
+    assert_eq!(raised(yag), yag);
+    // The component `_` leaves in a local tuple is read in place, not moved out.
+    let local = "def pair() -> tuple[str, str]:\n    return \"v\".upper(), \"w\".upper()\n\n\
+                 pub def main() uses io:\n    t = pair()\n    a, _ = t\n    io.print(f\"{a} {t[1]}\")\n";
+    assert_eq!(run(local), "V W\n");
+    let keyed = "pub def main() uses io:\n    d = {\"k\": \"v\".upper()}\n    _ = d[\"k\"]\n\
+                 \x20   io.print(f\"{len(d)}\")\n";
+    assert_eq!(raised(keyed), keyed);
+    // A discard is a read, so a move before it is not a last use (E413), as for any read.
+    let moved = "def eat(take s: str) -> int:\n    return s.char_count()\n\n\
+                 pub def main() uses io:\n    s = \"s\".upper()\n    io.print(f\"{eat(s)}\")\n    _ = s\n";
+    assert_eq!(codes(moved), ["E413"]);
+
+    let yn = "type P = { name: str, age: int }\n\n\
+              pair() -> (int, str) = (1, \"w\".upper())\n\n\
+              main() uses io =\n  let xs = [\"a\".upper()]\n  let _ = xs\n\
+              \x20 let p = P(name: \"ann\".upper(), age: 3)\n  let _ = p.name\n\
+              \x20 let (a, _) = pair()\n  let (_, b) = pair()\n\
+              \x20 io.print(\"\\(len(xs)) \\(p.name) \\(a) \\(b)\")\n";
+    assert_eq!(run_yn(yn), "1 ANN 1 W\n");
+}

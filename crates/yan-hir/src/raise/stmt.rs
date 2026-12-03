@@ -260,13 +260,13 @@ impl<'a> Fold<'a> {
                     self.marks.accept(m);
                     let (names, more) = destructured(&t, &ss[k..]);
                     if !names.is_empty() && self.uses(&t) == names.len() {
-                        for (i, b) in names.iter().enumerate() {
+                        for (i, b) in names.iter().enumerate().filter(|(_, b)| *b != "_") {
                             if let y::StmtKind::Let { ty, .. } = &ss[k + names.len() + i].kind {
                                 self.types.insert(b.clone(), ty.clone());
                             }
                         }
                         out.push(stmt(StmtKind::Assign {
-                            target: e(ExprKind::Tuple(names.iter().map(|b| name(b)).collect())),
+                            target: tuple_target(&names),
                             ty: None,
                             value: x,
                         }));
@@ -369,8 +369,14 @@ impl<'a> Fold<'a> {
             ss.get(i)
                 .and_then(|s| self.marks.stmt_mark(s, &Mark::Parallel))
         };
-        // A store of a temporary, or of a literal when the group is marked.
+        // A store of a temporary, or of a literal or a discarded name when the group is marked.
         let store = |s: &y::Stmt, literals: bool| match &s.kind {
+            // `_` reads its value in place rather than through a snapshot (4.2, #2694).
+            K::Let {
+                pat: y::Pat::Wild,
+                rhs: y::Rhs::Atom(_),
+                ..
+            } if literals => Some(None),
             K::Let {
                 pat: y::Pat::Bind(_),
                 rhs: y::Rhs::Atom(a),

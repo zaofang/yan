@@ -1,0 +1,24 @@
+-- spec: 4.2, 8.1, 15.3
+-- rows: R1341
+-- note: `let _ = place` reads an owned local, a field or a tuple's component and moves nothing; `let (a, _) = e` discards a component (#2694, #2693)
+-- stdout:
+-- 1 A ANN
+-- 1 W V W
+
+type P = { name: str, age: int }
+
+pair() -> (int, str) = (1, "w".upper())
+
+both() -> (str, str) = ("v".upper(), "w".upper())
+
+main() uses io =
+  let xs = ["a".upper()]
+  let _ = xs
+  let p = P(name: "ann".upper(), age: 3)
+  let _ = p.name
+  io.print("\(len(xs)) \(xs[0]) \(p.name)")
+  let (a, _) = pair()
+  let (_, b) = pair()
+  let t = both()
+  let (c, _) = t
+  io.print("\(a) \(b) \(c) \(t[1])")

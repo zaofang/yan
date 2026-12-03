@@ -3277,3 +3277,8 @@ sections = "4.6"
 rows = "R1340"
 topic = "in Yan a result that is a function type is parenthesized before the `fail` and `uses` clauses of the signature or function type it ends, `f() -> ((int) -> int) fail Bad`, since such a clause after a function type belongs to it (RFC 0166 D3, #2670)"
 sections = "15.2"
+
+[[entry]]
+rows = "R1341"
+topic = "`_ = e` (Yan `let _ = e`) and a `_` component of a tuple target (`a, _ = e`, Yan `let (a, _) = e`) bind nothing; a discarded place (a local, field, element or map entry) is read and not moved, so it stays usable, its owner drops it, a discard of a moved place is E401 and a `take` before the discard is not a last use (E413); any other discarded value is evaluated and dropped; in Yan Core a discarded place is `let _: T = p` or the statement `p`, and neither consumes `p` (decision #2703, #2694, #2693)"
+sections = "4.2, 8.1"
