@@ -69,6 +69,14 @@ fn rhs(r: &Rhs) -> Vec<&Name> {
 /// an owned local is the caller's question.
 pub fn consumed(k: &StmtKind) -> Vec<&Name> {
     match k {
+        // A discard of a place reads it and moves nothing: `let _ = x`, or `x` as a statement
+        // (4.2, #2694). A projection already binds a view.
+        StmtKind::Let {
+            pat: Pat::Wild,
+            rhs: Rhs::Atom(_),
+            ..
+        }
+        | StmtKind::Rhs(Rhs::Atom(_)) => Vec::new(),
         StmtKind::Let { rhs: r, .. } | StmtKind::Assign { rhs: r, .. } | StmtKind::Rhs(r) => rhs(r),
         StmtKind::Ret(a) | StmtKind::Fail(a) | StmtKind::Yield(a) => name(a).into_iter().collect(),
         StmtKind::Break { value: Some(a), .. } => name(a).into_iter().collect(),

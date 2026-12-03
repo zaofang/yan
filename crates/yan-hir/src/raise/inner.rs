@@ -52,13 +52,13 @@ impl<'a> Fold<'a> {
                             }));
                             value = name(n);
                         }
-                        for (i, b) in names.iter().enumerate() {
+                        for (i, b) in names.iter().enumerate().filter(|(_, b)| *b != "_") {
                             if let K::Let { ty, .. } = &ss[1 + names.len() + i].kind {
                                 self.types.insert(b.clone(), ty.clone());
                             }
                         }
                         out.push(stmt(StmtKind::Assign {
-                            target: e(ExprKind::Tuple(names.iter().map(|b| name(b)).collect())),
+                            target: tuple_target(&names),
                             ty: None,
                             value,
                         }));
@@ -88,7 +88,7 @@ impl<'a> Fold<'a> {
                         || matches!(rhs, y::Rhs::Call(c)
                             if c.path.first().is_some_and(|p| p == "std")
                                 && c.args.iter().all(|a| matches!(a, y::Arg::Value(y::Conv::Let, ..))));
-                    if self.uses(n) == 0 && pure {
+                    if self.uses(n) == 0 && pure && !discarded(n) {
                         return Ok(1);
                     }
                     if pure {
@@ -140,10 +140,12 @@ impl<'a> Fold<'a> {
             } => {
                 let mut names = Vec::new();
                 for p in ps {
-                    let y::Pat::Bind(n) = p else {
-                        return no("a nested `let` pattern");
-                    };
-                    names.push(name(n));
+                    names.push(match p {
+                        y::Pat::Bind(n) => name(n),
+                        // A discarded component raises to the `_` target (#2693).
+                        y::Pat::Wild => e(ExprKind::Wild),
+                        _ => return no("a nested `let` pattern"),
+                    });
                 }
                 let value = self.rhs(rhs)?;
                 out.push(stmt(StmtKind::Assign {
@@ -357,7 +359,7 @@ impl<'a> Fold<'a> {
                         self.bind_pending(v, Pending::Expr(x));
                     } else {
                         out.push(stmt(StmtKind::Assign {
-                            target: e(ExprKind::Tuple(names.iter().map(|n| name(n)).collect())),
+                            target: tuple_target(&names),
                             ty: None,
                             value: x,
                         }));
@@ -430,4 +432,10 @@ impl<'a> Fold<'a> {
 /// Whether a value of type `t` left unused is a discard: anything but `Unit` and `Never`.
 fn discards_value(t: &y::Type) -> bool {
     !matches!(t, y::Type::Named(n) if n.args.is_empty() && matches!(n.path.as_slice(), [p] if p == "Unit" || p == "Never"))
+}
+
+/// yan-elab's binder for an owned value discarded with `_ = e` (`_wN`), which drop elaboration
+/// frees. It is never an unused temporary, so `_ = d[k]` raises back with its `_ =` (#2694).
+fn discarded(n: &str) -> bool {
+    generated(n) && n.starts_with("_w")
 }

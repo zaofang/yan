@@ -15,8 +15,10 @@ use yan_diag::Span;
 use yan_surface::{Attach, Inserted, Mark, Trivia, TriviaTable};
 
 use crate::*;
+use destructure::{destructured, tuple_target};
 
 mod attrs;
+mod destructure;
 mod inner;
 mod loops;
 mod marked;
@@ -1464,46 +1466,6 @@ impl<'a> Fold<'a> {
             Some(Pending::Expr(x)) => Some(x),
             _ => None,
         }
-    }
-}
-
-/// `a, b = v` as elaboration expands it: temporaries for `v._0`, `v._1`, ..., then one
-/// binding per name. Returns the names and how many statements that took.
-fn destructured(v: &str, ss: &[y::Stmt]) -> (Vec<String>, usize) {
-    let field_of = |s: &y::Stmt| match &s.kind {
-        y::StmtKind::Let {
-            pat: y::Pat::Bind(t),
-            rhs: y::Rhs::Proj(p),
-            ..
-        } if generated(t)
-            && p.root == v
-            && matches!(p.projs.as_slice(), [y::Proj::Field(f, _)] if f.starts_with('_')) =>
-        {
-            Some(t.clone())
-        }
-        _ => None,
-    };
-    let temps: Vec<String> = ss.iter().map_while(field_of).collect();
-    let n = temps.len();
-    let names: Option<Vec<String>> = temps
-        .iter()
-        .zip(ss.get(n..2 * n).unwrap_or_default())
-        .map(|(t, s)| match &s.kind {
-            y::StmtKind::Let {
-                pat: y::Pat::Bind(b),
-                rhs,
-                ..
-            } => match rhs {
-                y::Rhs::Atom(y::Atom::Name(a, _)) if a == t => Some(b.clone()),
-                y::Rhs::Move(p) if p.root == *t && p.projs.is_empty() => Some(b.clone()),
-                _ => None,
-            },
-            _ => None,
-        })
-        .collect();
-    match names {
-        Some(ns) if n > 0 && ns.len() == n => (ns, 2 * n),
-        _ => (Vec::new(), 0),
     }
 }
 

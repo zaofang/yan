@@ -1,0 +1,33 @@
+# spec: 4.2, 8.1
+# rows: R1341
+# note: `_ = place` reads an owned local, a field, an element or a map entry and moves nothing, so each is used again after it; a `_` tuple component is a discard and raises back as `_` (#2694, #2693)
+# stdout:
+# 2 A ANN T 1
+# 1 W 2
+
+class Inner:
+    tag: str
+
+class Outer:
+    name: str
+    inner: Inner
+
+def pair() -> tuple[int, str]:
+    return 1, "w".upper()
+
+pub def main() uses io:
+    xs = ["a".upper(), "b".upper()]
+    _ = xs
+    _ = xs[0]
+    o = Outer(name="ann".upper(), inner=Inner(tag="t".upper()))
+    _ = o.name
+    _ = o.inner.tag
+    _ = o.inner
+    d = {"k": "v".upper()}
+    _ = d["k"]
+    _ = d
+    io.print(f"{len(xs)} {xs[0]} {o.name} {o.inner.tag} {len(d)}")
+    a, _ = pair()
+    _, b = pair()
+    _, _ = a, b
+    io.print(f"{a} {b} {len(xs)}")

@@ -5270,6 +5270,25 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e413_take_before_discard.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1341"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 11,
+     "col": 21
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e413_tuple_scope.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -11341,6 +11360,22 @@
    "flags": [],
    "expect": [],
    "stdout": "h1\nPt(tag='z1', xs=[1.5, 2.5]) z1 [1.5, 2.5]\n('z1', 1) a1\nPt(tag=None, xs=[1.5, 2.5]) (100, 'z1') h1 a1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/discard_reads_place.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.2",
+    "8.1"
+   ],
+   "rows": [
+    "R1341"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2 A ANN T 1\n1 W 2\n",
    "exit": 0
   },
   {
@@ -21382,6 +21417,23 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ownership/discard_let_reads_place.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.2",
+    "8.1",
+    "15.3"
+   ],
+   "rows": [
+    "R1341"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 A ANN\n1 W V W\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ownership/match_copy_payload.yn",
    "kind": "run",
    "milestone": "M3",
@@ -22210,6 +22262,19 @@
    ],
    "rows": [
     "R1181"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yir/pass/discard_place_reads.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1341"
    ],
    "flags": [],
    "expect": []

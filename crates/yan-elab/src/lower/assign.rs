@@ -29,9 +29,11 @@ impl Lower<'_, '_, '_> {
                 match &value.kind {
                     j::ExprKind::Tuple(vs) if vs.len() == ts.len() => {
                         // R216: snapshot names too, so `a, b = b, a` swaps.
-                        for v in vs {
+                        for (v, tg) in vs.iter().zip(ts) {
                             let (a, t) = self.atom(v, None)?;
                             let a = match a {
+                                // A discarded name is read, not snapshotted (4.2, #2694).
+                                Atom::Name(..) if matches!(tg.kind, j::ExprKind::Wild) => a,
                                 Atom::Name(ref x, sp) => {
                                     let n = self.fresh("t");
                                     // A name this statement assigns is overwritten, so it moves.
@@ -234,6 +236,8 @@ impl Lower<'_, '_, '_> {
                 };
                 self.consume(r, &t, at)
             }
+            // `_ = place` reads the place and moves nothing (4.2, #2694).
+            j::ExprKind::Wild if is_place(&r) => r,
             _ => {
                 // A projection stored into a field, element or map entry leaves through a
                 // temporary, as a constructor field does, so the source is moved out (with a
@@ -403,19 +407,21 @@ impl Lower<'_, '_, '_> {
                     Rhs::Copy(_) => at,
                     _ => target.span,
                 };
-                // An unpacked component nothing else binds is owned here, so it is dropped.
-                if let Rhs::Atom(Atom::Name(x, xs)) = &r
-                    && x.starts_with('_')
-                    && !t.is_copy()
-                    && self.locals.contains_key(x)
-                {
-                    let mv = Rhs::Move(Place {
-                        root: x.clone(),
-                        root_span: *xs,
-                        projs: Vec::new(),
-                    });
-                    let w = self.fresh("w");
-                    self.bind(&w, false, &t, mv, sp, sp);
+                // A discarded place, a tuple component among them, is `let _ = place`: a read
+                // that moves nothing, so its owner drops it where it would have (4.2, #2694). A
+                // discarded literal takes the same form.
+                if is_place(&r) || matches!(r, Rhs::Atom(Atom::Lit(..))) {
+                    self.emit(
+                        StmtKind::Let {
+                            mutable: false,
+                            pat: y::Pat::Wild,
+                            pat_span: target.span,
+                            ty: t.core(),
+                            rhs: r,
+                            rhs_span: at,
+                        },
+                        target.span,
+                    );
                 } else if !t.is_copy() && !matches!(r, Rhs::Atom(_) | Rhs::Proj(_)) {
                     // A fresh owned value needs a name so drop elaboration frees it.
                     let w = self.fresh("w");
@@ -869,4 +875,9 @@ impl Lower<'_, '_, '_> {
             self.emit(StmtKind::Rhs(Rhs::Call(c)), at);
         }
     }
+}
+
+/// A value that names a place, a local or a projection of one, rather than computing one.
+fn is_place(r: &Rhs) -> bool {
+    matches!(r, Rhs::Atom(Atom::Name(..)) | Rhs::Proj(_))
 }
