@@ -1,0 +1,51 @@
+-- spec: 10.4
+-- rows: R1203, R1272
+-- note: in a written impl with parameters, `Self` in a stage-0 sequence names the for-type over the impl's parameters; the run reads its fields and calls a method of an impl for an instance through a bound, and the body reads each field of parameter type (#2320 item 1a)
+-- stdout:
+-- FIRST.SECOND.THIRD.
+-- 3 3
+
+trait Shown
+  text(self) -> str
+
+type Cell[T] = { item: T }
+
+impl Shown for Cell[List[int]]
+  text(self) -> str = "ints"
+
+impl Shown for Cell[List[str]]
+  text(self) -> str = "strs"
+
+say[U: Shown](x: U) -> str = x.text()
+
+fields(t: Type) -> List[FieldInfo] =
+  let e: List[str] = []
+  let keep = say(Cell(item: e)) == "strs"
+  match meta.info(t)
+    Record(info:) -> info.fields.filter(f -> keep)
+    _ -> []
+
+one[U](x: U) -> int = [x].len()
+
+trait Shape
+  shape(self) -> str
+  tally(self) -> int
+
+type Box[T] = { first: T, second: str, third: List[T] }
+
+impl[T] Shape for Box[T]
+  shape(self) -> str =
+    var out = ""
+    #for f in fields(Self)
+      out = out + f.name.upper() + "."
+    out
+  tally(self) -> int =
+    var n = 0
+    #for f in fields(Self)
+      n += one(self.(f))
+    n
+
+main() uses io =
+  let b = Box(first: 1, second: "s", third: [2])
+  io.print(b.shape())
+  io.print("\(b.tally()) \(Box(first: "x", second: "y", third: []).tally())")

@@ -1,0 +1,12 @@
+# spec: 8.3, 14.4
+# rows: R935, R1312
+# note: float(s) on text that is no float literal panics conversion; every backend prints the text of yan_rt::panic_text::float_literal (#2721 item 2)
+# stdout:
+# 1.5
+# exit: 101
+
+def main() uses io:
+    x = float(" 1.5 ")
+    io.print(f"{x}")
+    y = float("z\t")
+    io.print(f"{y}")

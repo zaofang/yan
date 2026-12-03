@@ -1,0 +1,19 @@
+# spec: 13.2, 16.5
+# rows: R216
+# note: `a, b = t` of a local or a parameter raises back as the tuple target, not through component temporaries (#2705)
+# stdout:
+# 1 2 1 2 vw
+
+def pair() -> tuple[int, int]:
+    return 1, 2
+
+def join(t: tuple[str, str]) -> str:
+    a, b = t
+    return a + b
+
+pub def main() uses io:
+    t = pair()
+    a, b = t
+    c, _ = t
+    s = join(("v", "w"))
+    io.print(f"{a} {b} {c} {t[1]} {s}")

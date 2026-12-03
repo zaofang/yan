@@ -1,0 +1,43 @@
+-- spec: 4.6
+-- rows: R1173, R1199
+-- note: a closure's failure handled at the call that takes it, or at a direct call of the closure bound by `let` or copied from one, is not inferred as a failure of the function that writes it, so its callers call it bare (#2662 item 2)
+-- stdout:
+-- 3 -2 4 -6 [1, 3] [-7] 5 -8 96 -4
+-- 1 -9
+
+type Bad = { code: int }
+
+check(x: int) -> int fail Bad =
+  if x < 0
+    fail Bad(code: x)
+  x
+
+plain(f: (int) -> int, x: int) -> int = f(x)
+
+viaplain(x: int) -> int =
+  let r = try plain(v -> check(v)?, x)
+  match r
+    Ok(value: v) -> v
+    Err(error: e) -> e.code
+
+viaelse(x: int) -> int = plain(v -> check(v)?, x) else e -> e.code
+
+viasorted(xs: List[int]) -> List[int] = sorted(xs, key: v -> check(v)?) else e -> [e.code]
+
+bound(x: int) -> int =
+  let g: (int) -> int = v -> check(v)?
+  plain(g, x) else e -> e.code
+
+picked(c: bool, x: int) -> int =
+  let k: (int) -> int = v -> v + 100
+  let g: (int) -> int = v -> check(v)?
+  let h = if c then g else k
+  h(x) else e -> e.code
+
+leaks(x: int) -> int = plain(v -> check(v)?, x)
+
+pub main() uses io =
+  io.print(
+      "\(viaplain(3)) \(viaplain(-2)) \(viaelse(4)) \(viaelse(-6)) \(viasorted([3, 1])) \(viasorted([1, -7])) \(bound(5)) \(bound(-8)) \(picked(False, -4)) \(picked(True, -4))",
+  )
+  io.print("\(leaks(1) else e -> e.code) \(leaks(-9) else e -> e.code)")

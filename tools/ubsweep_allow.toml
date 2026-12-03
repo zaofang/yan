@@ -1,2 +1,6 @@
 # Programs the abstract-byte machine reports on today (#1583). Each entry needs the issue that owns
 # the fix; an entry that no longer reports fails tools/ubsweep.py as stale, so the list only shrinks.
+
+[[allow]]
+program = "conformance/yag/run/concurrency/once_initializer_through_call.yag"
+issue = "#2752"

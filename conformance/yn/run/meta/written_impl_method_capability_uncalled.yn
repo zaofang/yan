@@ -1,0 +1,27 @@
+-- spec: 10.4
+-- rows: R1273
+-- note: a method of a written impl that uses a capability stage 0 rejects does not stop a stage-0 run that does not call it, and runs as declared at run time (RFC 0144 D2, #2320 item 8)
+-- stdout:
+-- hi
+-- Tag p
+
+trait Shown
+  show(self) -> str uses io
+
+type P = { v: int }
+
+impl Shown for P
+  show(self) -> str uses io =
+    io.print("hi")
+    "p"
+
+@attribute
+shaped(d: DeclInfo) -> List[Decl] =
+  [meta.const_item("shape", d.name)]
+
+@shaped
+type Tag = { n: int }
+
+main() uses io =
+  let s = P(v: 1).show()
+  io.print("\(shape) \(s)")

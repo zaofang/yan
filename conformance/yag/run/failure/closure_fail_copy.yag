@@ -1,0 +1,56 @@
+# spec: 4.6
+# rows: R1199
+# note: a copy of a failing closure, an `if` or `match` result and a `var` written from one fail as the original does at a direct call: `?`, `else` and a `Result` binding apply (#2686)
+# stdout:
+# 3 -3
+# 4 -1004 96
+# ok 5 bad -5 ok 95
+# -6 94
+
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def copied(x: int) -> int fail Bad:
+    g: Callable[[int], int] = lambda w: check(w)?
+    h = g
+    return h(x)?
+
+def picked(c: bool, x: int) -> int:
+    k: Callable[[int], int] = lambda w: w + 100
+    g: Callable[[int], int] = lambda w: check(w)?
+    h = g if c else k
+    return h(x) else e -> e.code - 1000
+
+def matched(n: int, x: int) -> str:
+    k: Callable[[int], int] = lambda w: w + 100
+    g: Callable[[int], int] = lambda w: check(w)?
+    h: Callable[[int], int] = lambda w: w
+    match n:
+        case 0:
+            h = g
+        case _:
+            h = k
+    r: Result[int, Bad] = h(x)
+    match r:
+        case Ok(value=v):
+            return f"ok {v}"
+        case Err(error=e):
+            return f"bad {e.code}"
+
+def assigned(c: bool, x: int) -> int fail Bad:
+    g: Callable[[int], int] = lambda w: check(w)?
+    h: Callable[[int], int] = lambda w: w + 100
+    if c:
+        h = g
+    return h(x)?
+
+pub def main() uses io:
+    io.print(f"{copied(3) else e -> 0} {copied(-3) else e -> e.code}")
+    io.print(f"{picked(True, 4)} {picked(True, -4)} {picked(False, -4)}")
+    io.print(f"{matched(0, 5)} {matched(0, -5)} {matched(1, -5)}")
+    io.print(f"{assigned(True, -6) else e -> e.code} {assigned(False, -6) else e -> 0}")

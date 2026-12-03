@@ -1,0 +1,19 @@
+-- spec: 8.1, 10.2
+-- rows: R430, R1246
+-- note: `Exit` is declared in `std.result`: a call through `T: Exit` is typed by its declaration (#2691 item 2, decision #2718)
+-- stdout:
+-- 3
+-- start
+-- exit: 3
+
+type Bad = { msg: str }
+
+impl Exit for Bad
+  code(self) -> u8 = 3
+
+status[T: Exit](x: T) -> u8 = x.code()
+
+main() fail Bad =
+  io.print("\(status(Bad(msg: "a")))")
+  io.print("start")
+  fail Bad(msg: "stop")

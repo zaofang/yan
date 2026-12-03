@@ -1,0 +1,3 @@
+slice(cs: List[char], from: int, to: int) -> int = len(cs) + to - from
+
+pass(x: int) -> int = x + 1

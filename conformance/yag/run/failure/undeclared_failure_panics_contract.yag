@@ -1,0 +1,24 @@
+# spec: 8.1, 8.3, 9.4
+# rows: R1111
+# note: a `?` whose callee fails Timeout in a function that declares only Cancelled cannot return the Timeout (8.1); every backend panics contract (decision #2726, #2721 item 6)
+# stdout:
+# exit: 101
+
+def first(var rx: Receiver[int]) -> int fail Cancelled:
+    v = rx.recv()?
+    match v:
+        case Some(x):
+            return x
+        case None:
+            return 0
+
+def probe(var rx: Receiver[int]) -> str fail Timeout uses time:
+    with time = virtual(time.now()):
+        with timeout(1 * s):
+            r = first(&rx) else e -> -1
+            return f"{r}"
+
+def main() uses io, time:
+    tx, rx = Channel[int](1)
+    r = probe(&rx) else e -> "timeout"
+    print(r)

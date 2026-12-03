@@ -1,0 +1,13 @@
+# spec: 16.5
+# note: a tuple assignment of a concatenation or an f-string raises bare to the same item hashes (#2716)
+# stdout:
+# Ya X
+# <X> Ya!
+
+pub def main() uses io:
+    x = "x".upper()
+    y = "y".upper()
+    x, y = y + "a", x
+    io.print(f"{x} {y}")
+    x, y = f"<{y}>", x + "!"
+    io.print(f"{x} {y}")

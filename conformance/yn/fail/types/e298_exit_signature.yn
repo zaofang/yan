@@ -1,0 +1,11 @@
+-- spec: 10.2, 8.1
+-- rows: R1216, R430
+-- expect: E298 at 10:3
+-- expect: E298 at 11:3
+-- note: a written impl of `Exit` is checked against its declaration in `std.result` (#2691 item 2, decision #2718)
+
+type Worse = { msg: str }
+
+impl Exit for Worse
+  code(self) -> int = 4
+  name(self) -> str = self.msg

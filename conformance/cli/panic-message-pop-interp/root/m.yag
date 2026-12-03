@@ -1,0 +1,3 @@
+pub def main() uses io:
+    var xs: list[int] = []
+    io.print(xs.pop())

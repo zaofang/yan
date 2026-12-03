@@ -1,0 +1,5 @@
+spec = "16.4"
+rows = ["R559"]
+command = ["view", "--as", "yag", "m.yn"]
+exit = 1
+milestone = "M1"
