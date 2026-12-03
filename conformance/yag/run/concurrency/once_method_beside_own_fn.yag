@@ -1,0 +1,12 @@
+# spec: 6.3, 17.2
+# rows: R393
+# note: a module function named get_or_init does not hide the std Once method a receiver call reaches (W819); the call runs the initializer (#2749)
+# stdout:
+# 6
+
+def get_or_init(x: int) -> int:
+    return x
+
+def main() uses io:
+    o = Once[int]()
+    print(o.get_or_init(lambda: 5) + get_or_init(1))

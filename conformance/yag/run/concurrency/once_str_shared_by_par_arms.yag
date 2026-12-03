@@ -1,0 +1,17 @@
+# spec: 6.3, 6.5
+# rows: R393
+# note: a Once holding a heap value shared by two par branches keeps the first value and both branches read it; the initialization happens before every observation (#2752)
+# stdout:
+# yanyan
+# yan
+
+def name(o: Once[str]) -> str:
+    return o.get_or_init(lambda: "yan")
+
+def main() uses io:
+    o = Once[str]()
+    par:
+        a = name(o)
+        b = name(o)
+    print(a + b)
+    print(o.get_or_init(lambda: "other"))

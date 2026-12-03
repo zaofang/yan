@@ -1,0 +1,24 @@
+# spec: 6.3
+# rows: R393
+# note: an initializer written in an impl method body, which par branches call, may use only alloc, so one that prints is E714 (#2749)
+# expect: E714 at 13:30
+
+type W = W(n: int)
+
+trait Work:
+    def work(self: Self, o: Once[int]) -> int uses io: ...
+
+impl Work for W:
+    def work(self: Self, o: Once[int]) -> int uses io:
+        return o.get_or_init(lambda: loud())
+
+def loud() -> int uses io:
+    print("init")
+    return 1
+
+def main() uses io:
+    o = Once[int]()
+    w = W(n=1)
+    par:
+        print(w.work(o))
+        print(w.work(o))

@@ -1,0 +1,17 @@
+# spec: 6.3, 6.5
+# rows: R393
+# note: a Lazy forced by two par branches through a call runs its initializer once and both read its value; the first force happens before every later one (#2752)
+# stdout:
+# 84
+# 42
+
+def force_it(l: Lazy[int]) -> int:
+    return l.force()
+
+def main() uses io:
+    l = Lazy[int](lambda: 42)
+    par:
+        a = force_it(l)
+        b = force_it(l)
+    print(a + b)
+    print(l.force())

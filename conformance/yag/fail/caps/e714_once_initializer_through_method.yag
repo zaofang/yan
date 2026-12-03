@@ -1,0 +1,27 @@
+# spec: 6.3
+# rows: R393
+# note: a method called from a par branch runs in that task, so a Once initializer it reaches that prints is E714 (#2739)
+# expect: E714 at 11:25
+
+def init() -> int uses io:
+    print("init")
+    return 1
+
+def leaf(o: Once[int]) uses io:
+    print(o.get_or_init(lambda: init()))
+
+type W = W(n: int)
+
+trait Work:
+    def work(self: Self, o: Once[int]) uses io: ...
+
+impl Work for W:
+    def work(self: Self, o: Once[int]) uses io:
+        leaf(o)
+
+def main() uses io:
+    o = Once[int]()
+    w = W(n=1)
+    par:
+        w.work(o)
+        print(2)

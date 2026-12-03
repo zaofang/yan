@@ -526,6 +526,18 @@
    "expect": []
   },
   {
+   "path": "yag/pass/types/dispatched_method_with_uses.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "7.2",
+    "10.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/pass/types/generics_and_traits.yag",
    "kind": "pass",
    "milestone": "M1",
@@ -928,6 +940,31 @@
    ]
   },
   {
+   "path": "yag/fail/caps/e301_closure_capability_not_declared_by_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4",
+    "7.2"
+   ],
+   "rows": [
+    "R1025"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E301",
+     "line": 19,
+     "col": 22
+    },
+    {
+     "code": "E301",
+     "line": 22,
+     "col": 20
+    }
+   ]
+  },
+  {
    "path": "yag/fail/caps/e301_closure_copy_capability_not_declared.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -1095,6 +1132,23 @@
    ]
   },
   {
+   "path": "yag/fail/caps/e306_capability_passed_to_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E306",
+     "line": 18,
+     "col": 22
+    }
+   ]
+  },
+  {
    "path": "yag/fail/caps/e306_capability_returned.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -1170,6 +1224,31 @@
    ]
   },
   {
+   "path": "yag/fail/caps/e318_release_toolchain_through_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "21.4"
+   ],
+   "rows": [],
+   "flags": [
+    "--level",
+    "release"
+   ],
+   "expect": [
+    {
+     "code": "E318",
+     "line": 13,
+     "col": 9
+    },
+    {
+     "code": "E318",
+     "line": 16,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/caps/e344_mutable_global.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -1228,6 +1307,44 @@
    ]
   },
   {
+   "path": "yag/fail/caps/e714_once_initializer_in_method_body.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.3"
+   ],
+   "rows": [
+    "R393"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E714",
+     "line": 13,
+     "col": 30
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/caps/e714_once_initializer_through_bound_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.3"
+   ],
+   "rows": [
+    "R393"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E714",
+     "line": 11,
+     "col": 25
+    }
+   ]
+  },
+  {
    "path": "yag/fail/caps/e714_once_initializer_through_call.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -1243,6 +1360,44 @@
      "code": "E714",
      "line": 11,
      "col": 25
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/caps/e714_once_initializer_through_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.3"
+   ],
+   "rows": [
+    "R393"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E714",
+     "line": 11,
+     "col": 25
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/caps/e714_once_initializer_through_method_par_argument.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.3"
+   ],
+   "rows": [
+    "R393"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E714",
+     "line": 17,
+     "col": 26
     }
    ]
   },
@@ -1384,6 +1539,31 @@
      "code": "E417",
      "line": 12,
      "col": 17
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/concurrency/e417_par_argument_of_method_captures_cell.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "6.4"
+   ],
+   "rows": [
+    "R1292"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 22,
+     "col": 19
+    },
+    {
+     "code": "E417",
+     "line": 25,
+     "col": 19
     }
    ]
   },
@@ -1535,6 +1715,26 @@
      "code": "E709",
      "line": 16,
      "col": 17
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/concurrency/e709_par_argument_of_method_captures_mutex.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "6.5"
+   ],
+   "rows": [
+    "R1292"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E709",
+     "line": 25,
+     "col": 19
     }
    ]
   },
@@ -1840,6 +2040,30 @@
     {
      "code": "E602",
      "line": 4,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/contracts/e602_recursion_through_method.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.4"
+   ],
+   "rows": [
+    "R901"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E602",
+     "line": 13,
+     "col": 9
+    },
+    {
+     "code": "E602",
+     "line": 16,
      "col": 5
     }
    ]
@@ -9418,6 +9642,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/concurrency/lazy_forced_by_par_arms.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "6.3",
+    "6.5"
+   ],
+   "rows": [
+    "R393"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "84\n42\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/concurrency/lowest_index_failure.yag",
    "kind": "run",
    "milestone": "M1",
@@ -9569,7 +9809,38 @@
    "exit": 0
   },
   {
+   "path": "yag/run/concurrency/once_in_method_body.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "6.3",
+    "10.2"
+   ],
+   "rows": [
+    "R393"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\n7\n9\n12\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/concurrency/once_initializer_through_call.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "6.3"
+   ],
+   "rows": [
+    "R393"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "14\ninit\n1\n1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/concurrency/once_initializer_through_method.yag",
    "kind": "run",
    "milestone": "M1",
    "spec": [
@@ -9597,6 +9868,38 @@
    "flags": [],
    "expect": [],
    "stdout": "None\n7\n7\n7\n42\n42\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/concurrency/once_method_beside_own_fn.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "6.3",
+    "17.2"
+   ],
+   "rows": [
+    "R393"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "6\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/concurrency/once_str_shared_by_par_arms.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "6.3",
+    "6.5"
+   ],
+   "rows": [
+    "R393"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "yanyan\nyan\n",
    "exit": 0
   },
   {
@@ -21076,6 +21379,24 @@
    "flags": [],
    "expect": [],
    "stdout": "hi\nTrue\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/dyn_capability_method.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "7.2",
+    "3"
+   ],
+   "rows": [
+    "R1343",
+    "R1004"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "w grown 5\nw grown 7\n7\nv grown 15\n15\n",
    "exit": 0
   },
   {

@@ -1,0 +1,38 @@
+-- spec: 10.2, 7.2, 3
+-- rows: R1343, R1004
+-- note: a call through a `dyn` value of a trait function with `uses` unboxes and dispatches on its receiver, after its capabilities, and a `var` receiver goes back into its box (#2762, decision #2763)
+-- stdout:
+-- w grown 5
+-- w grown 7
+-- 7
+-- v grown 15
+-- 15
+
+trait Grow
+  grow(var self, by: int) uses io
+  size(self) -> int
+
+type W = { n: int }
+
+type V = { m: int }
+
+impl Grow for W
+  grow(var self, by: int) uses io =
+    self.n = self.n + by
+    io.print("w grown \(self.n)")
+  size(self) -> int = self.n
+
+impl Grow for V
+  grow(var self, by: int) uses io =
+    self.m = self.m * by
+    io.print("v grown \(self.m)")
+  size(self) -> int = self.m
+
+main() uses io =
+  var d = W(n: 1) as dyn Grow
+  d.grow(4)
+  d.grow(2)
+  io.print("\(d.size())")
+  var e = V(m: 3) as dyn Grow
+  e.grow(5)
+  io.print("\(e.size())")
