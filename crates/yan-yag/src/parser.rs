@@ -1655,6 +1655,20 @@ impl Parser {
         let tparams = self.tparams()?;
         let supers = self.supertraits()?;
         self.expect_op(":")?;
+        // `...`: a marker trait with no docstring (R1003), as a marker impl is written.
+        if self.eat_op("...") {
+            self.expect_newline()?;
+            return Ok(Trait {
+                unsafe_: false,
+                name,
+                tparams,
+                supers,
+                doc: None,
+                assoc: Vec::new(),
+                sigs: Vec::new(),
+                derived: None,
+            });
+        }
         self.expect_newline_then_indent()?;
         let doc = self.docstring();
         let mut assoc = Vec::new();

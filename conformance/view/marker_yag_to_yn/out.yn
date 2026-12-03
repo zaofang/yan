@@ -1,0 +1,14 @@
+trait Marked
+
+--- A marker with a docstring.
+trait Noted
+
+type Coop = { n: int }
+
+impl Concurrent for Coop
+
+impl Marked for Coop
+
+impl Noted for Coop
+
+main() uses io = io.print("ok")

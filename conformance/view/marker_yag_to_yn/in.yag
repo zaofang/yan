@@ -1,0 +1,16 @@
+trait Marked: ...
+
+trait Noted:
+    """A marker with a docstring."""
+
+class Coop:
+    n: int
+
+impl Concurrent for Coop: ...
+
+impl Marked for Coop: ...
+
+impl Noted for Coop: ...
+
+def main() uses io:
+    io.print("ok")

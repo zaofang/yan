@@ -176,7 +176,7 @@ impl Lower<'_, '_, '_> {
     }
 
     /// The receiver is a local of a type parameter bounded by a std trait that declares `m` but
-    /// gives it no signature here (`Exit`'s `code`): the call is E017 (#2668), not a call of a
+    /// gives it no signature here (`Drop`'s `drop`): the call is E017 (#2668), not a call of a
     /// function of this module named `m`.
     fn std_bound_method(&self, b: &j::Expr, m: &str) -> bool {
         self.ty_of_local(b)

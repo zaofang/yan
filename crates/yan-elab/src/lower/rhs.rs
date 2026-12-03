@@ -832,6 +832,10 @@ impl Lower<'_, '_, '_> {
                     self.err("E221", x.span, msg);
                     return Ok((Rhs::Atom(a), Ty::Err));
                 }
+                if let Some((code, msg)) = crate::std_traits::dyn_target(self.g, &xt, tr) {
+                    self.err(code, at, msg);
+                    return Ok((Rhs::Atom(a), Ty::Err));
+                }
                 let a = match a {
                     Atom::Name(..) => a,
                     a => {

@@ -4,8 +4,11 @@
 //! of a type parameter bounded by one calls those methods (R1246), and a written impl of one is
 //! checked against them (R1216, in [`crate::impls`]).
 
+use yan_core::ast as y;
+use yan_diag::Span;
 use yan_hir as j;
 
+use crate::ty::Ty;
 use crate::{Globals, Sig, sig, stdlib};
 
 impl Globals {
@@ -44,7 +47,7 @@ pub(crate) fn collect(g: &mut Globals, m: &j::Module) {
 }
 
 /// Whether std trait `tr` declares a method `m` the module could not be given a signature for,
-/// or is a std trait with no declaration to read one from (`Drop`, `Exit`, `Index`): a call of
+/// or is a std trait with no declaration to read one from (`Drop`, `Index`): a call of
 /// `m` through a bound on it is then E017, not an unresolved name.
 pub(crate) fn unsigned(g: &Globals, tr: &str, m: &str) -> bool {
     match stdlib::std_trait(tr) {
@@ -56,5 +59,72 @@ pub(crate) fn unsigned(g: &Globals, tr: &str, m: &str) -> bool {
                     .is_some_and(|ms| ms.iter().any(|(n, _)| n == m))
         }
         None => crate::bound_names::std_impl(tr),
+    }
+}
+
+/// Why a value of type `xt` cannot be boxed as `dyn tr`, `tr` a trait of the std sources
+/// (#2691 item 6): E333 when the trait is not object-safe, by the one rule a module trait's
+/// `dyn` is checked by (R1005, `yan_core::object_safety`); E017 when a method of the trait has no
+/// signature here, so object safety cannot be decided, or when `xt` is a std capability's
+/// handler type, whose operations a call on the `dyn` value does not reach yet (#2691 item 1).
+pub(crate) fn dyn_target(g: &Globals, xt: &Ty, tr: &str) -> Option<(&'static str, String)> {
+    // The trait and its supertraits, each in its Yan Core form.
+    let mut core: Vec<y::Trait> = Vec::new();
+    let mut todo = vec![tr.to_owned()];
+    while let Some(n) = todo.pop() {
+        if core.iter().any(|c| c.path == [n.as_str()]) {
+            continue;
+        }
+        let Some((_, t)) = stdlib::std_trait(&n) else {
+            continue;
+        };
+        let ms = g.std_traits.get(&n).map_or(&[][..], Vec::as_slice);
+        if let Some((_, f)) = t
+            .sigs
+            .iter()
+            .find(|(_, f)| ms.iter().all(|(m, _)| *m != f.name))
+        {
+            let msg = yan_diag::message(
+                "E017.std_trait_dyn_unsigned",
+                &[("tr", tr), ("m", f.name.as_str())],
+            );
+            return Some(("E017", msg));
+        }
+        let supers: Vec<y::Named> = (t.supers.iter())
+            .filter_map(|b| match b {
+                j::Bound::Path { path, .. } => Some(y::Named {
+                    path: path.clone(),
+                    args: Vec::new(),
+                }),
+                j::Bound::Nat => None,
+            })
+            .collect();
+        todo.extend(supers.iter().map(|b| b.path.join(".")));
+        core.push(y::Trait {
+            is_unsafe: t.unsafe_,
+            vis: y::Vis::Pub,
+            path: vec![n.clone()],
+            tparams: Vec::new(),
+            supers,
+            assoc: t.assoc.clone(),
+            sigs: ms
+                .iter()
+                .map(|(m, s)| crate::lower::signature(m, s, true, Span::default()))
+                .collect(),
+            derived: None,
+        });
+    }
+    let get = |n: &str| core.iter().find(|c| c.path == [n]);
+    if let Some(why) = yan_core::object_safety::violation(get(tr)?, &get) {
+        let text = format!("dyn {tr}");
+        let msg = yan_diag::message("E333.object_safe", &[("type_text", &text), ("why", &why)]);
+        return Some(("E333", msg));
+    }
+    match xt {
+        Ty::Data(n) if yan_std::registry::is_capability(n) => Some((
+            "E017",
+            yan_diag::message("E017.std_handler_dyn", &[("ty", n), ("tr", tr)]),
+        )),
+        _ => None,
     }
 }

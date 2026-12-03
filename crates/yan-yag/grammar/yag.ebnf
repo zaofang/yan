@@ -35,7 +35,7 @@ typedef   = "type" TYPENAME [tparams] "=" (variant {"|" variant} | base {"|" bas
 bvariant  = BOL "|" variant NEWLINE ;
 variant   = TYPENAME "(" [ifield {"," ifield}] ")" ;
 ifield    = NAME ":" type ["=" expr] ;
-traitdef  = "trait" TYPENAME [tparams] ["(" supertrait {"," supertrait} ")"] ":" NEWLINE INDENT [docstring] {assoc} {{decorator} sigdef} DEDENT ;
+traitdef  = "trait" TYPENAME [tparams] ["(" supertrait {"," supertrait} ")"] ":" ("..." NEWLINE | NEWLINE INDENT [docstring] {assoc} {{decorator} sigdef} DEDENT) ;
 supertrait = path ["[" type {"," type} "]"] ;
 assoc     = BOL "type" TYPENAME NEWLINE ;
 sigdef    = BOL "def" NAME [tparams] "(" [params] ")" ["->" rettype] [uses] ":" ("..." NEWLINE | fbody) ;
