@@ -443,13 +443,18 @@ impl Lower<'_, '_, '_> {
         } else {
             format!("{n}_nonempty")
         };
-        let f = ex(j::ExprKind::Attr(Box::new(it), m, at));
+        let f = ex(j::ExprKind::Attr(Box::new(it), m.clone(), at));
         let key: Vec<j::Arg> = key.into_iter().collect();
         let Some(d) = default else {
             // This call is the iterator's, so a failing `key=` is its failure (R1173).
             return self.call_expr_inner(&f, &key, at, want);
         };
         let (r, t, _) = self.call_expr(&f, &key, at, None)?;
+        if self.passes_failing.is_some()
+            && let Rhs::Call(c) = r
+        {
+            return self.extreme_defaulted(c, t, &m, d, at);
+        }
         // `default` stands in for an empty iterable only, never for a failing `key=`'s failure.
         self.unhandled();
         let Atom::Name(o, _) = self.tmp(&t, r, at) else {
@@ -461,6 +466,60 @@ impl Lower<'_, '_, '_> {
         ));
         let (r, t) = self.rhs(&e, want)?;
         Ok((r, t, None))
+    }
+
+    /// `min(xs, key=k, default=d)` whose `key=` fails, lowered as the call `w(it, key)` of
+    /// `w = lambda i, k: i.min(k) else d`: a call that takes the failing closure, so `else`,
+    /// `try` and a `Result` binding written on it see the key's failure (R1173, #2662 item 1),
+    /// and `default` still stands in for an empty iterable only. `c` is the iterator's call
+    /// `it.<m>(key)`, already lowered, and `t` its optional type.
+    fn extreme_defaulted(
+        &mut self,
+        c: y::Call,
+        t: Ty,
+        m: &str,
+        d: j::Expr,
+        at: Span,
+    ) -> R<(Rhs, Ty, Option<Ty>)> {
+        self.passes_failing = None;
+        let Ty::Option(elem) = t else {
+            unreachable!("`{m}` returns an optional")
+        };
+        let mut ps = Vec::new();
+        for a in &c.args {
+            let Arg::Value(_, Atom::Name(n, _), _) = a else {
+                unreachable!("the receiver and `key=` are locals")
+            };
+            ps.push(self.locals[n].ty.clone());
+        }
+        let ex = |kind| j::Expr {
+            kind,
+            span: at,
+            paren: false,
+        };
+        let names: Vec<String> = ps.iter().map(|_| self.fresh("p")).collect();
+        let mut pulled = names.iter().map(|n| ex(j::ExprKind::Name(n.clone())));
+        let recv = pulled.next().expect("a receiver");
+        let args = pulled
+            .map(|e| j::Arg {
+                name: None,
+                kind: j::ArgKind::Expr(e),
+                span: at,
+            })
+            .collect();
+        let body = ex(j::ExprKind::Fallback(
+            Box::new(ex(j::ExprKind::Call(
+                Box::new(ex(j::ExprKind::Attr(Box::new(recv), m.to_owned(), at))),
+                args,
+            ))),
+            Box::new(j::Fallback::Value(d)),
+        ));
+        let want = Ty::Fn(false, ps, elem.clone());
+        let (f, ft) = self.lambda(&names, &body, Some(&want))?;
+        // A named local, not a temporary: the call takes it by name.
+        let w = self.fresh(&format!("{m}_default_"));
+        self.bind(&w, false, &ft, f, at, at);
+        Ok((Rhs::Call(call(&w, Vec::new(), c.args, at)), *elem, None))
     }
 
     pub(super) fn positional<'e>(
