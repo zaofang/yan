@@ -3257,3 +3257,13 @@ sections = "4.6"
 rows = "R1336"
 topic = "a Yan Agent trait lists its supertraits as Python's class bases, after its name and type parameters and separated by commas: `trait Ranked(Same, Shown):`, `trait Conv[A](Into[A]):`, each a trait at its arguments as a bound is, kept in written order; a trait with none has no parentheses, and an empty list or a trailing comma is E100; the rules of 10.2 (E200, E296, E297, E221) apply as in Yan, and `yan fmt` and `yan view --as yag` print the list (RFC 0165 D1, #2140 item 4)"
 sections = "10.2, 13.2"
+
+[[entry]]
+rows = "R1337"
+topic = "an `ex` line may end in `panics kind [\"text\"]` in Yan Agent and Yan: it passes when its expression panics with that kind and a message containing the text, and fails, naming the expected and the actual panic, when it returns or panics otherwise; `yan test` runs it in a fresh machine and reads the verdict from the panic record, never catching the panic; the kind and text are in the test hash, and the line counts as an `ex` for E601 and W813 (RFC 0128 D1, D3, #2197)"
+sections = "8.4, 13.1, 13.2, 15.2, 18.4"
+
+[[entry]]
+rows = "R1338"
+topic = "the panic kinds are one closed list in 8.3 (`overflow`, `div_zero`, `contract`, `exclusivity`, `bounds`, `shape`, `unreachable`, `assert`, `deadlock`, `diverged`, `value`, `conversion`, `alloc`, `crypto_rand`, `shutdown`, `supervisor`, `wire`), which 25.12 cites; the kind of an `ex ... panics` line outside it is E620 at the name (RFC 0128 D5, #2197)"
+sections = "8.3, 8.4, 25.8, 25.12"

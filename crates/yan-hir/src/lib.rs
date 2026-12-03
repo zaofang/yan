@@ -224,7 +224,19 @@ pub enum Contract {
     Ex {
         expr: Expr,
         with: Vec<(Name, Expr)>,
+        /// `ex E panics kind "text"`: the example passes when `E` panics (RFC 0128 D1).
+        panics: Option<ExPanics>,
     },
+}
+
+/// The `panics kind ["text"]` end of an `ex` line (RFC 0128 D1): the kind of 8.3 the example's
+/// expression must panic with, and a text its panic message must contain.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExPanics {
+    pub kind: Name,
+    /// The kind name as written.
+    pub span: Span,
+    pub message: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

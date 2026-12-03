@@ -1,0 +1,16 @@
+--- Examples that expect a panic, in Yan.
+
+at(xs: List[int], i: int) -> int =
+  ex at([10, 20], 1) == 20
+  ex at([10, 20], 9) panics bounds "index 9"
+  ex at([10, 20], 0) panics bounds
+  xs[i]
+
+half(x: int) -> int =
+  pre x > 0
+  ex half(0) panics contract
+  x // 2
+
+check_one(x: int) =
+  ex check_one(0) panics assert
+  assert x == 1

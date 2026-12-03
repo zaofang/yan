@@ -7,7 +7,7 @@ use yan_cst::Kind;
 use yan_diag::{Diagnostic, Span};
 
 use crate::ast::*;
-use crate::lexer::{LexPart, LexStr, Tok, Token};
+use crate::lexer::{LexPart, LexStr, StrKind, Tok, Token};
 
 type P<T> = Result<T, ()>;
 
@@ -1243,13 +1243,45 @@ impl<'a> Parser<'a> {
             };
             let start = self.bump().span;
             let expr = self.expr()?;
+            let panics = if kind == ContractKind::Ex {
+                self.ex_panics()?
+            } else {
+                None
+            };
             self.newline()?;
             out.push(Contract {
                 kind,
                 expr,
                 span: self.since(start),
+                panics,
             });
         }
+    }
+
+    /// `panics kind ["text"]` after the expression of an `ex` line (RFC 0128 D1); `panics` is a
+    /// soft keyword there, since no expression continues with a bare name.
+    fn ex_panics(&mut self) -> P<Option<yan_hir::ExPanics>> {
+        if !matches!(self.peek(), Tok::Name(w) if w == "panics") {
+            return Ok(None);
+        }
+        self.bump();
+        let span = self.span();
+        // `assert` and `unreachable` are reserved words and also panic kinds.
+        let kind = match self.peek() {
+            Tok::Name(w) => w.clone(),
+            Tok::Kw(w @ ("assert" | "unreachable")) => (*w).to_owned(),
+            _ => return self.fail(&yan_diag::message("parse.name", &[])),
+        };
+        self.bump();
+        let message = match self.peek() {
+            Tok::Str(s) if s.kind == StrKind::Plain => Some(self.string()?),
+            _ => None,
+        };
+        Ok(Some(yan_hir::ExPanics {
+            kind,
+            span,
+            message,
+        }))
     }
 
     /// `cost steps <= A, alloc <= B`: one contract per bound.
@@ -1269,6 +1301,7 @@ impl<'a> Parser<'a> {
                 kind,
                 expr,
                 span: self.since(start),
+                panics: None,
             });
             if !self.eat_p(",") {
                 break;
