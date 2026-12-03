@@ -62,8 +62,8 @@ impl<'m> Methods<'m> {
         self.defs.insert(key, f);
     }
 
-    /// The bodies a call of `name` reaches, and how; `receiver` is the type of its first
-    /// argument when known. `module` is stripped from a qualified name.
+    /// The bodies a call of `name` reaches, and how; `receiver` is the type of its receiver
+    /// (R1343: its first value argument) when known. `module` is stripped from a qualified name.
     pub(crate) fn targets(
         &self,
         module: &str,
