@@ -49,9 +49,11 @@ const RESERVED: [&str; 34] = [
 const REJECTED_E120: [&str; 4] = ["try", "except", "finally", "raise"];
 const REJECTED_E121: [&str; 6] = ["global", "nonlocal", "del", "yield", "async", "await"];
 
-/// Whether Yan Agent cannot spell `word` as a name: a reserved word, or one of E121's (13.1).
+/// Whether Yan Agent cannot spell the value name `word`: a reserved word, or one of E121's (13.1).
+/// `True`, `False` and `None` are literals, which every surface spells alike.
 pub(crate) fn reserved(word: &str) -> bool {
-    RESERVED.contains(&word) || REJECTED_E121.contains(&word)
+    word.starts_with(|c: char| c.is_ascii_lowercase())
+        && (RESERVED.contains(&word) || REJECTED_E121.contains(&word))
 }
 pub(crate) const AUGOPS: [&str; 12] = [
     "+=", "-=", "*=", "/=", "//=", "%=", "**=", "&=", "|=", "^=", "<<=", ">>=",

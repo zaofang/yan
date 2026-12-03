@@ -460,7 +460,7 @@ f(x: int) -> int =
         // #2685: no statement has a top-level `->` (R464), so a block's last lambda is wrapped.
         let src = "f(k: int) -> (int) -> int =\n  let j = k + 1\n  (v -> v + j)\n";
         assert_eq!(reprint(src), src);
-        // The parser still reads the bare form (#2715), and prints it parenthesized.
+        // The parser still reads the bare form (#2709), and prints it parenthesized.
         let bare = "f(k: int) -> (int) -> int =\n  let j = k + 1\n  v -> v + j\n";
         assert_eq!(reprint(bare), src);
     }
