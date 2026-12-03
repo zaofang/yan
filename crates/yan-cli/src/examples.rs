@@ -96,10 +96,6 @@ impl std::fmt::Display for Expect {
     }
 }
 
-/// The name an `ex ... panics` function binds the example's value to, so a value of any type is
-/// evaluated and dropped (E312 refuses a discarded call result).
-const PANICS_VALUE: &str = "panics_value";
-
 impl Example {
     /// The test id `yan test` reports: `module.f#ex1`, `module.f#fence1` for a doc fence, or
     /// `docs/page.md#fence1` for a guide page's.
@@ -218,9 +214,7 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
             // An example that expects a panic evaluates its expression and drops the value; the
             // verdict comes from how the run ended (RFC 0128 D1, D3).
             if panics.is_some() {
-                // `_ = E` is E312 when `E` is a call (#2680), so the value is bound first.
-                held.push_str(&format!("{indent}{PANICS_VALUE} = {}\n", text(e)));
-                held.push_str(&format!("{indent}_ = {PANICS_VALUE}\n"));
+                held.push_str(&format!("{indent}_ = {}\n", text(e)));
             } else {
                 held.push_str(&format!("{indent}assert {}\n", text(e)));
             }
@@ -246,7 +240,7 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
 }
 
 /// `augment` for a Yan module: each `ex E` of a function `f` becomes `ex_of_f_k() =` with
-/// `assert E`, or, for `ex E panics kind`, `let panics_value = E` (RFC 0128 D1). A module that
+/// `assert E`, or, for `ex E panics kind`, `let _ = E` (RFC 0128 D1, R374). A module that
 /// does not parse comes back unchanged.
 fn augment_yn(file: &str, src: &str) -> (String, Vec<Example>) {
     use yan_yn::ast::{Body, ContractKind, ItemKind as K};
@@ -269,8 +263,7 @@ fn augment_yn(file: &str, src: &str) -> (String, Vec<Example>) {
             let name = format!("ex_of_{}_{k}", f.sig.name);
             let e = yan_yn::print_expr(&c.expr);
             let body = match &c.panics {
-                // `let _ = E` is E312 in Yan today (#2680), so the value stays bound.
-                Some(_) => format!("  let {PANICS_VALUE} = {e}\n"),
+                Some(_) => format!("  let _ = {e}\n"),
                 None => format!("  assert {e}\n"),
             };
             let item = format!("\n{name}() =\n{body}");

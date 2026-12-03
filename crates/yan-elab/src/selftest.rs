@@ -1875,3 +1875,36 @@ fn a_view_of_a_parameter_field_returned_through_a_local_is_not_e414() {
         ["E414"]
     );
 }
+
+#[test]
+fn a_wildcard_discards_a_value_on_purpose_in_both_surfaces() {
+    // #2680: `_ = f()` and Yan's `let _ = f()` discard on purpose (8.1, R374): no E312, the
+    // call still runs, and raise prints the `_ =` back. A bare call statement stays E312.
+    let yag = "def noisy(x: int) -> int uses io:\n    io.print(f\"noisy {x}\")\n    return x * 2\n\n\
+               def words(n: int) -> list[str] uses io:\n    io.print(f\"words {n}\")\n    return [\"w\"]\n\n\
+               pub def main() uses io:\n    _ = noisy(1)\n    _ = words(2)\n    v = noisy(3)\n\
+               \x20   _ = v\n    _ = 1 + 2\n";
+    assert_eq!(run(yag), "noisy 1\nwords 2\nnoisy 3\n");
+    assert_eq!(raised(yag), yag);
+    let bare = "def half(x: int) -> int:\n    return x // 2\n\ndef f():\n    half(0)\n";
+    let codes: Vec<String> = lower(bare).1.into_iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["E312"]);
+
+    let yn = "noisy(x: int) -> int uses io =\n  io.print(\"noisy \\(x)\")\n  x * 2\n\n\
+              main() uses io =\n  let _ = noisy(1)\n  let v = noisy(2)\n  let _ = v\n\
+              \x20 let _: int = noisy(3)\n";
+    let (ast, d) = yan_yn::parse("t.yn", yn);
+    assert!(d.is_empty(), "{d:?}");
+    let (h, d) = yan_yn::lower("t.yn", yn, &ast).expect("lowers");
+    assert!(d.is_empty(), "{d:?}");
+    let (m, d) = elaborate("t.yn", yn, &h, Options::default()).expect("supported");
+    assert!(d.is_empty(), "{d:?}");
+    let checked = yan_check::check("t.yn", yn, &m);
+    assert!(checked.is_empty(), "{checked:?}\n{}", yan_core::print(&m));
+    let mut out = Vec::new();
+    yan_interp::run(&m, &mut out).expect("runs");
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "noisy 1\nnoisy 2\nnoisy 3\n"
+    );
+}

@@ -216,7 +216,7 @@ impl Lower<'_, '_, '_> {
             return self.store(&a, ann, r, t, at);
         }
         let r = match &target.kind {
-            j::ExprKind::Name(n) if n != "_" => {
+            j::ExprKind::Name(n) => {
                 // Reassigning a local from a projection moves the projection out through a
                 // temporary, as a store into a field does (#2161).
                 let r = match r {
@@ -255,21 +255,6 @@ impl Lower<'_, '_, '_> {
             }
         };
         match &target.kind {
-            j::ExprKind::Name(n) if n == "_" => {
-                if !matches!(r, Rhs::Atom(_)) {
-                    self.emit(
-                        StmtKind::Let {
-                            mutable: false,
-                            pat: y::Pat::Wild,
-                            pat_span: target.span,
-                            ty: t.core(),
-                            rhs: r,
-                            rhs_span: at,
-                        },
-                        target.span,
-                    );
-                }
-            }
             j::ExprKind::Name(n) if ann.is_none() && self.locals.contains_key(n) => {
                 self.narrow.retain(|m| m.0 != *n);
                 let want = self.locals[n].ty.clone();
@@ -413,9 +398,9 @@ impl Lower<'_, '_, '_> {
                 self.store_dict_places(stores, target.span);
             }
             j::ExprKind::Wild => {
-                // A discarded copy is reported at what it copies (E416).
+                // A discarded copy is reported at the copy expression (E416), in both surfaces.
                 let sp = match &r {
-                    Rhs::Copy(p) => p.root_span,
+                    Rhs::Copy(_) => at,
                     _ => target.span,
                 };
                 // An unpacked component nothing else binds is owned here, so it is dropped.
@@ -435,8 +420,22 @@ impl Lower<'_, '_, '_> {
                     // A fresh owned value needs a name so drop elaboration frees it.
                     let w = self.fresh("w");
                     self.bind(&w, false, &t, r, sp, sp);
-                } else {
+                } else if matches!(r, Rhs::Atom(_) | Rhs::Copy(_) | Rhs::Try(_)) || !t.is_copy() {
                     self.emit(StmtKind::Rhs(r), sp);
+                } else {
+                    // A value discarded on purpose is `let _`, never a bare statement, which
+                    // E312 refuses and raise would print without its `_ =` (8.1, R374, #2680).
+                    self.emit(
+                        StmtKind::Let {
+                            mutable: false,
+                            pat: y::Pat::Wild,
+                            pat_span: target.span,
+                            ty: t.core(),
+                            rhs: r,
+                            rhs_span: at,
+                        },
+                        target.span,
+                    );
                 }
             }
             _ => return unsupported(yan_diag::message("E017.assignment_target", &[])),
