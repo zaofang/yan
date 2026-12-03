@@ -38,6 +38,22 @@ pub fn transparent(ty: &Type, c: &Closure, around: Option<&Type>) -> Option<Type
     }
 }
 
+/// The local whose closure `rhs` holds unchanged: `Some { value: f }`, the form a std
+/// function's optional closure parameter (`key=`) receives. The value fails as `f` does, so a
+/// call that takes it takes a failing closure (R1173).
+pub fn carried(rhs: &Rhs) -> Option<&str> {
+    match rhs {
+        Rhs::Ctor(Ctor::Named { path, fields, .. })
+            if matches!(path.as_slice(), [s] if s == "Some")
+                && let [(field, Atom::Name(f, _))] = fields.as_slice()
+                && field == "value" =>
+        {
+            Some(f)
+        }
+        _ => None,
+    }
+}
+
 /// The members of the failure of a call that takes a failing closure: the callee's and the
 /// closure's. A closure that admits every member of the callee keeps its own order.
 pub fn call_fail<T: Clone + PartialEq>(callee: &[T], closure: &[T]) -> Vec<T> {

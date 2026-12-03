@@ -1398,7 +1398,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if let Pat::Bind(n) = pat {
                     let fails = match rhs {
                         Rhs::Closure(c) => transparent(ty, c, self.def.fail.as_ref()),
-                        _ => None,
+                        // A failing closure carried in an `Option` (`key=`, R1173).
+                        _ => yan_core::failing::carried(rhs)
+                            .and_then(|f| self.env.get(f)?.fails.clone()),
                     };
                     let b = self.bind(n, Some(ty.clone()), kind, *pat_span, true);
                     b.try_at = matches!(rhs, Rhs::Try(_)).then_some(*rhs_span);

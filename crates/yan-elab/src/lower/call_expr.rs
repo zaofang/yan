@@ -75,6 +75,36 @@ impl Lower<'_, '_, '_> {
         }
     }
 
+    /// The failing closure a local bound to `rhs` holds (4.6): a closure that fails or
+    /// propagates, or one carried unchanged in an `Option`, as a std function's `key=` takes it
+    /// (R1173). A carried closure is passed into the value that carries it.
+    pub(super) fn failing_bound(&mut self, rhs: &Rhs) -> Option<FailingClosure> {
+        match (rhs, self.own_fail.take(), &self.sig.fail) {
+            (Rhs::Closure(c), Some((fail, raise)), _) if c.fail.is_some() => Some(FailingClosure {
+                fail,
+                raise: Some(raise),
+                passed: false,
+            }),
+            (Rhs::Closure(c), _, Some(fail))
+                if c.fail.is_none() && yan_core::failing::raises(&c.body) =>
+            {
+                Some(FailingClosure {
+                    fail: fail.clone(),
+                    raise: None,
+                    passed: false,
+                })
+            }
+            _ => {
+                let f = self.failing.get_mut(yan_core::failing::carried(rhs)?)?;
+                f.passed = true;
+                Some(FailingClosure {
+                    passed: false,
+                    ..f.clone()
+                })
+            }
+        }
+    }
+
     /// The failure `else` or `try` sees on the call just lowered, whose own failure is `fail`:
     /// a failing closure's failure is the call's too (4.6).
     pub(super) fn handled_fail(&mut self, fail: Option<Ty>) -> Option<Ty> {
@@ -95,7 +125,7 @@ impl Lower<'_, '_, '_> {
         })
     }
 
-    fn call_expr_inner(
+    pub(super) fn call_expr_inner(
         &mut self,
         f: &j::Expr,
         args: &[j::Arg],
