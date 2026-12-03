@@ -85,11 +85,7 @@ impl<'m> Methods<'m> {
         name: &str,
         receiver: Option<&Type>,
     ) -> Vec<(String, Edge)> {
-        let name = name.strip_prefix(&format!("{module}.")).unwrap_or(name);
-        let (qual, m) = match name.rsplit_once('.') {
-            Some((q, m)) => (Some(q), m),
-            None => (None, name),
-        };
+        let (name, qual, m) = split(module, name);
         let Some(bodies) = self.by_name.get(m) else {
             return Vec::new();
         };
@@ -124,35 +120,48 @@ impl<'m> Methods<'m> {
 
     /// The signature a call's arguments are checked against, with the name a diagnostic gives
     /// the callee (#2748), and the signature its result and failure are typed by (#2757). A call
-    /// resolved to one body is checked against that body. A dispatched call is checked against
-    /// one of its bodies, `Trait.m` by name: every body of a trait's method has the trait's
-    /// signature after substituting the for-type for `Self` (R1216), and a body, unlike the
-    /// trait's signature in Yan Core, carries its capabilities. An impl's body is taken before
-    /// the trait's default. A dispatched call whose bodies belong to no trait, or to several, has
-    /// no one signature unless it has one body.
+    /// resolved to one body is checked against that body, typed with R1216's substitutions: the
+    /// for-type for `Self`, the impl's associated types for `Self.A`, and for the impl's type
+    /// parameters the arguments the type of the call's receiver (R1343), `receiver`, gives them.
     ///
-    /// A body is typed with R1216's substitutions: the for-type for `Self`, the impl's associated
-    /// types for `Self.A`, and for the impl's type parameters the arguments the type of the
-    /// call's receiver (R1343), `receiver`, gives them. A dispatched call's result and failure
-    /// are the trait's signature's (`traits`), whose `Self` is the unknown type of the receiver.
+    /// A dispatched call of a method of a trait of the module is checked against the trait's
+    /// signature, `Trait.m` by name, which carries the `cap` parameters of its `uses` as every
+    /// body of it does (R1216, #2759), so a call through a bound checks with no impl in the
+    /// module; its result and failure are that signature's, whose `Self` is the unknown type of
+    /// the receiver. The trait is the one the call names, or else the one all its bodies belong
+    /// to. A trait declared outside the module has no signature here, so the call's arguments
+    /// are checked against one of its bodies (an impl's before the trait's default) and its
+    /// result is not typed; a dispatched call whose bodies belong to no trait, or to several, has
+    /// no one signature unless it has one body.
     pub(crate) fn signature(
         &self,
+        module: &str,
+        name: &str,
         targets: &[(String, Edge)],
         receiver: Option<&Type>,
         traits: &HashMap<String, &'m Trait>,
     ) -> Option<Sig<'m>> {
-        let (first, edge) = targets.first()?;
-        let first_def = *self.defs.get(first)?;
-        if *edge == Edge::Call {
-            let typed = self.of_impl(first, first_def, receiver);
-            return Some(Sig::new(first.clone(), first_def, typed));
+        if let [(key, Edge::Call), ..] = targets {
+            let body = *self.defs.get(key)?;
+            let typed = self.of_impl(key, body, receiver);
+            return Some(Sig::new(key.clone(), body, typed));
         }
-        let m = first_def.path.join(".");
+        let (_, qual, m) = split(module, name);
         let keys: BTreeSet<&String> = targets.iter().map(|(k, _)| k).collect();
-        let trs: BTreeSet<Option<&str>> = (self.by_name.get(&m).into_iter().flatten())
+        let trs: BTreeSet<Option<&str>> = (self.by_name.get(m).into_iter().flatten())
             .filter(|(_, k)| keys.contains(k))
             .map(|(t, _)| t.as_deref())
             .collect();
+        let sole = (trs.len() == 1).then(|| trs.first().copied().flatten());
+        let tr = qual.filter(|q| traits.contains_key(*q)).or(sole.flatten());
+        let declared = tr.and_then(|tr| {
+            let t = traits.get(tr)?;
+            Some((t, tr, t.sigs.iter().find(|f| f.path == [m])?))
+        });
+        if let Some((t, tr, f)) = declared {
+            return Some(Sig::new(format!("{tr}.{m}"), f, Some(of_trait(t, f))));
+        }
+        let (first, _) = targets.first()?;
         let (name, tr) = match trs.into_iter().collect::<Vec<_>>()[..] {
             [Some(tr)] => (format!("{tr}.{m}"), Some(tr)),
             [None] if keys.len() == 1 => (first.clone(), None),
@@ -160,10 +169,11 @@ impl<'m> Methods<'m> {
         };
         let key = keys.into_iter().find(|k| **k != name).unwrap_or(first);
         let body = *self.defs.get(key)?;
-        let typed = match tr {
-            Some(tr) => traits.get(tr).and_then(|t| of_trait(t, &m)),
-            None => self.of_impl(key, body, receiver),
-        };
+        // A trait outside the module: its signature is not here to type the call by.
+        let typed = tr
+            .is_none()
+            .then(|| self.of_impl(key, body, receiver))
+            .flatten();
         Some(Sig::new(name, body, typed))
     }
 
@@ -192,8 +202,7 @@ impl<'m> Methods<'m> {
 
 /// The signature of trait `t`'s method `m`, generic in `Self` and the trait's own parameters: a
 /// dispatched call does not know which body runs.
-fn of_trait(t: &Trait, m: &str) -> Option<FnDef> {
-    let f = t.sigs.iter().find(|f| f.path.join(".") == m)?;
+fn of_trait(t: &Trait, f: &FnDef) -> FnDef {
     let this = TParam {
         comptime: false,
         name: "Self".to_owned(),
@@ -201,7 +210,7 @@ fn of_trait(t: &Trait, m: &str) -> Option<FnDef> {
         bounds: Vec::new(),
     };
     let open = std::iter::once(this).chain(t.tparams.iter().cloned());
-    Some(generic(f, &subst::Env::new(), open))
+    generic(f, &subst::Env::new(), open)
 }
 
 /// `f`'s signature with `env` substituted, generic in its own type parameters and in each of
@@ -275,6 +284,18 @@ impl<'m> Sig<'m> {
     }
 }
 
+/// A call's name without `module`, and that name as the trait or type that qualifies it, if
+/// any, and the method's name.
+fn split<'n>(module: &str, name: &'n str) -> (&'n str, Option<&'n str>, &'n str) {
+    let name = (name.strip_prefix(module))
+        .and_then(|n| n.strip_prefix('.'))
+        .unwrap_or(name);
+    match name.rsplit_once('.') {
+        Some((q, m)) => (name, Some(q), m),
+        None => (name, None, name),
+    }
+}
+
 impl<'m> Cx<'_, 'm> {
     /// The type of `c`'s receiver (R1343), when known.
     fn receiver(&self, c: &Call) -> Option<&Type> {
@@ -306,7 +327,9 @@ impl<'m> Cx<'_, 'm> {
             };
             self.callees.insert((key.clone(), edge));
         }
-        (self.g.methods).signature(&targets, self.receiver(c), &self.g.traits)
+        let (name, receiver) = (c.path.join("."), self.receiver(c));
+        let module = &self.g.module;
+        (self.g.methods).signature(module, &name, &targets, receiver, &self.g.traits)
     }
 }
 
@@ -529,7 +552,7 @@ impl Apply for W {
     }
 }
 trait Say {
-    fn say(let self: Self, let n: i64) -> i64
+    fn say(cap io: Io, let self: Self, let n: i64) -> i64
 }
 impl Say for W {
     fn say(cap io: Io, let self: W, let n: i64) -> i64 {
@@ -558,9 +581,32 @@ fn main(cap io: Io) -> i64 {
         // The closure captures `io`, which `W.apply` does not declare.
         assert_eq!(codes(src, false, "E301"), [32]);
         assert_eq!(codes(src, false, "E306"), [34]);
-        // A dispatched call is checked against a body, which carries the capabilities the trait's
-        // signature does not show in Yan Core: `Say.say(cap io, ..)` takes three.
+        // A dispatched call is checked against the trait's signature, which carries the `cap`
+        // parameters of its `uses` (#2759): `Say.say(cap io, ..)` takes three.
         assert_eq!(codes(src, false, "E202"), [23, 35]);
+    }
+
+    /// With no impl in the module, a call through a bound is checked against the trait's
+    /// signature (#2759): its capabilities and its parameters' closures.
+    #[test]
+    fn a_dispatched_call_is_checked_against_the_traits_signature() {
+        let src = "trait Say {
+    fn say(cap io: Io, let self: Self, let n: i64) -> i64
+    fn apply(let self: Self, let f: Fn() -> i64) -> i64
+}
+fn run[T: Type is Say](cap io: Io, let t: T) -> i64 {
+    let a: i64 = Say.say(cap io, let t, let 1)
+    let b: i64 = Say.say(let t, let 1)
+    let f: Fn() -> i64 = fn [let io]() -> i64 {
+        std.io.print(cap io, let \"y\")
+        ret 1
+    }
+    let c: i64 = Say.apply(let t, let f)
+    ret a
+}
+";
+        assert_eq!(codes(src, false, "E202"), [8]);
+        assert_eq!(codes(src, false, "E301"), [13]);
     }
 
     /// Methods whose results and failures #2757 types: `W.get` through an associated type,

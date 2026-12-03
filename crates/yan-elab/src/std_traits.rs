@@ -109,7 +109,7 @@ pub(crate) fn dyn_target(g: &Globals, xt: &Ty, tr: &str) -> Option<(&'static str
             assoc: t.assoc.clone(),
             sigs: ms
                 .iter()
-                .map(|(m, s)| crate::lower::signature(m, s, true, Span::default()))
+                .map(|(m, s)| crate::lower::signature::signature(m, s, true, Span::default()))
                 .collect(),
             derived: None,
         });

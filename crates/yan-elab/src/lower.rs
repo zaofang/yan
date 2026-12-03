@@ -54,6 +54,7 @@ mod replay;
 mod rhs;
 mod scalar;
 mod sched;
+pub(crate) mod signature;
 mod std_calls;
 mod stmt_form;
 pub(crate) mod subscript;
@@ -755,44 +756,6 @@ fn is_hole(s: &j::Stmt) -> bool {
     matches!(&s.kind, j::StmtKind::Expr(e) | j::StmtKind::Return(Some(e)) if matches!(e.kind, j::ExprKind::Hole))
 }
 
-/// A bodiless Yan Core signature, as a trait declares it.
-pub(crate) fn signature(name: &str, sig: &Sig, is_pub: bool, at: Span) -> y::FnDef {
-    y::FnDef {
-        vis: if is_pub { j::Vis::Pub } else { j::Vis::Private },
-        is_unsafe: false,
-        path: vec![name.to_owned()],
-        name_span: at,
-        tparams: tparams(sig),
-        params: sig
-            .params
-            .iter()
-            .map(|p| y::Param::Value {
-                comptime: false,
-                conv: p.conv,
-                name: p.name.clone(),
-                ty: p.ty.core(),
-            })
-            .collect(),
-        ret: sig.ret.core(),
-        from: Vec::new(),
-        fail: sig.fail.as_ref().map(Ty::core),
-        contracts: Vec::new(),
-        body: None,
-    }
-}
-
-fn tparams(sig: &Sig) -> Vec<y::TParam> {
-    sig.tparams
-        .iter()
-        .map(|(n, bs)| y::TParam {
-            comptime: false,
-            name: n.clone(),
-            kind: y::Kind::Type,
-            bounds: bs.iter().map(crate::tybounds::Bound::core).collect(),
-        })
-        .collect()
-}
-
 pub(crate) fn function(
     g: &Globals,
     f: &j::FuncDef,
@@ -926,17 +889,6 @@ fn function_body_with(
     };
     indexed_names(&body.stmts, &mut l.indexed);
     l.infer_decreases(f, &body.stmts);
-    let mut params: Vec<y::Param> = sig
-        .caps
-        .iter()
-        .map(|c| y::Param::Cap {
-            name: c.clone(),
-            ty: y::Named {
-                path: vec![sig.cap_trait(c)],
-                args: Vec::new(),
-            },
-        })
-        .collect();
     for p in &sig.params {
         if let Ty::Coll("Atomic", ts) = &p.ty
             && !matches!(ts[0], Ty::Param(_))
@@ -990,12 +942,6 @@ fn function_body_with(
             );
         }
         l.locals.insert(p.name.clone(), Local { ty: p.ty.clone() });
-        params.push(y::Param::Value {
-            comptime: false,
-            conv: p.conv,
-            name: p.name.clone(),
-            ty: p.ty.core(),
-        });
     }
     let mut contracts = Vec::new();
     let mut pre = Vec::new();
@@ -1170,8 +1116,8 @@ fn function_body_with(
         is_unsafe: f.unsafe_at.is_some(),
         path: vec![f.name.clone()],
         name_span: f.name_span,
-        tparams: tparams(sig),
-        params,
+        tparams: signature::tparams(sig),
+        params: signature::params(sig),
         ret: sig.ret.core(),
         from: sig.from.clone(),
         fail: sig.fail.as_ref().map(Ty::core),
