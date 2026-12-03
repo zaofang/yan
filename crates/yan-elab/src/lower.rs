@@ -31,6 +31,7 @@ mod calls;
 mod cluster;
 mod consume;
 mod conv;
+mod failing;
 mod fallback;
 mod field_vis;
 mod fmtspec;
@@ -1462,6 +1463,7 @@ impl Lower<'_, '_, '_> {
     }
 
     fn emit(&mut self, kind: StmtKind, span: Span) {
+        self.failing_emit(&kind);
         self.out.push(y::Stmt { kind, span });
     }
 
@@ -1681,6 +1683,7 @@ impl Lower<'_, '_, '_> {
         let k = self.fresh("k");
         let v = self.fresh("v");
         let (b, ty) = branch(self, &k)?;
+        self.failing_join(&b, &k, &v);
         let before = mem::take(&mut self.out);
         let jp = y::Stmt {
             kind: StmtKind::Jp {

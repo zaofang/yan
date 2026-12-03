@@ -70,7 +70,7 @@ fn try_on_sorted_sees_a_failing_key() {
                check(x: int) -> int fail Bad =\n  if x < 0\n    fail Bad(code: x)\n  x\n\n\
                tried(xs: List[int]) -> str =\n  let r = try sorted(xs, key: v -> check(v)?)\n  \
                match r\n    Ok(v) -> \"ok \\(v)\"\n    Err(e) -> \"bad \\(e.code)\"\n\n\
-               main() uses io =\n  io.print(tried([3, 1, 2]) else \"no\")\n";
+               main() uses io =\n  io.print(tried([3, 1, 2]))\n";
     let (ast, d) = yan_yn::parse("t.yn", src);
     assert!(d.is_empty(), "{d:?}");
     let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
@@ -145,6 +145,33 @@ fn a_std_call_with_a_closure_that_cannot_fail_stays_infallible() {
     let src = "def plain(xs: list[int]) -> list[int]:\n    \
                return sorted(xs, key=lambda v: -v) else e -> []\n";
     let (codes, _) = yag(src);
+    assert!(
+        !codes.is_empty() && codes.iter().all(|c| c == "E201"),
+        "{codes:?}"
+    );
+}
+
+#[test]
+fn a_handler_on_min_with_default_sees_a_failing_key() {
+    // `else`, a `Result` binding and `?` on the whole call see the key's failure; `default`
+    // stands in for an empty iterable only (#2662 item 1).
+    let src = "def small(xs: list[int]) -> int:\n    \
+               return min(xs, key=lambda v: check(v)?, default=0) else e -> e.code\n\n\
+               def big(xs: list[int]) -> str:\n    \
+               r: Result[int, Bad] = max(xs, key=lambda v: check(v)?, default=-1)\n    \
+               match r:\n        case Ok(value=v):\n            return f\"ok {v}\"\n        \
+               case Err(error=e):\n            return f\"bad {e.code}\"\n\n\
+               def passed(xs: list[int]) -> int fail Bad:\n    \
+               return min(xs, key=lambda v: check(v)?, default=7)\n\n\
+               pub def main() uses io:\n    \
+               io.print(f\"{small([3, 1])} {small([])} {small([3, -2])}\")\n    \
+               io.print(f\"{big([3, 1])} {big([])} {big([3, -2])}\")\n    \
+               io.print(f\"{passed([]) else e -> 0} {passed([-5]) else e -> e.code}\")\n";
+    assert_eq!(run(src), "1 0 -2\nok 3 ok -1 bad -2\n7 -5\n");
+    // A key that cannot fail keeps the plain lowering, and its handler is E201.
+    let plain = "def small(xs: list[int]) -> int:\n    \
+                 return min(xs, key=lambda v: -v, default=0) else e -> 1\n";
+    let (codes, _) = yag(plain);
     assert!(
         !codes.is_empty() && codes.iter().all(|c| c == "E201"),
         "{codes:?}"
