@@ -1398,9 +1398,20 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if let Pat::Bind(n) = pat {
                     let fails = match rhs {
                         Rhs::Closure(c) => transparent(ty, c, self.def.fail.as_ref()),
-                        // A failing closure carried in an `Option` (`key=`, R1173).
-                        _ => yan_core::failing::carried(rhs)
-                            .and_then(|f| self.env.get(f)?.fails.clone()),
+                        // A failing closure carried in an `Option` (`key=`), or those held by
+                        // the iterator a call returns (R1173).
+                        _ => match yan_core::failing::carried(rhs) {
+                            Some(f) => self.env.get(f).and_then(|b| b.fails.clone()),
+                            None => yan_core::failing::held(ty, rhs)
+                                .iter()
+                                .filter_map(|a| match a {
+                                    Arg::Value(_, Atom::Name(n, _), _) => {
+                                        self.env.get(n)?.fails.clone()
+                                    }
+                                    _ => None,
+                                })
+                                .reduce(|h, f| call_fail_type(Some(&h), &f)),
+                        },
                     };
                     let b = self.bind(n, Some(ty.clone()), kind, *pat_span, true);
                     b.try_at = matches!(rhs, Rhs::Try(_)).then_some(*rhs_span);
