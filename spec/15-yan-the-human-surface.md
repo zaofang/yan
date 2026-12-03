@@ -54,7 +54,7 @@ field     = {attr} [vis] NAME ":" type ["=" expr]                      -- vis on
 variant   = attr variant | TYPENAME "(" [field {"," field}] ")"       -- B() when field-less; a sum iff every alternative is a variant (R423, R371)
 traitdef  = ["unsafe"] "trait" TYPENAME [tparams] [":" traitat {"+" traitat}] NEWLINE [INDENT {"type" TYPENAME NEWLINE}   -- supertraits (R1210, R1262)
             {{attr} ["unsafe"] sig ["=" body] NEWLINE} ["derived" NEWLINE INDENT {{attr} fundef} DEDENT] DEDENT]   -- R1181; no block: a marker (R1345)
-impldef   = ["unsafe"] "impl" tpath ["[" type {"," type} "]"] "for" type NEWLINE
+impldef   = ["unsafe"] "impl" [tparams] tpath ["[" type {"," type} "]"] "for" type NEWLINE   -- impl[T: A] Tr for Pair[T] (R1227)
             [INDENT {"type" TYPENAME "=" type NEWLINE} {{attr} ["unsafe"] fundef} DEDENT]   -- no block: a marker impl (R1003, R1345)
 constdef  = "let" NAME ":" type "=" expr NEWLINE                  -- top level, stage 0 (R444), or a `Lazy` (R1324)
 externdef = "unsafe" "extern" STRING "lib" NAME ["link" STRING] NEWLINE INDENT

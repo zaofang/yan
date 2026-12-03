@@ -69,7 +69,7 @@ traitdef  = "trait" TYPENAME [tparams] ["(" supertrait {"," supertrait} ")"] ":"
 supertrait = path ["[" type {"," type} "]"]                   # the class bases are the supertraits (10.2, R1336)
 assoc     = "type" TYPENAME NEWLINE
 sigdef    = "def" NAME [tparams] "(" [params] ")" ["->" rettype] [uses] ":" ("..." NEWLINE | fbody)
-impldef   = "impl" path ["[" type {"," type} "]"] "for" type ":"
+impldef   = "impl" [tparams] path ["[" type {"," type} "]"] "for" type ":"   # impl[T: A] Tr for Pair[T] (R1227)
             ("..." NEWLINE | NEWLINE INDENT {"type" TYPENAME "=" type NEWLINE} {decorator} funcdef {{decorator} funcdef} DEDENT)   # `...`: a marker impl, for a trait with no members (R1003)
 constdef  = NAME ":" type "=" expr NEWLINE                  # package: Package = Package(...) is literal-only (19.1)
 
