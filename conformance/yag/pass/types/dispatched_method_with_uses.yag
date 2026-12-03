@@ -1,0 +1,20 @@
+# spec: 7.2, 10.2
+# note: a call through a bound passes the capabilities the method's uses declares; the check takes them from an impl's body, not the trait's signature in Yan Core (#2748, #2759)
+
+trait Say:
+    def say(self: Self, n: int) -> int uses io: ...
+
+class W:
+    n: int
+
+impl Say for W:
+    def say(self: W, n: int) -> int uses io:
+        io.print("x")
+        return n
+
+def run[T: Say](t: T) -> int uses io:
+    return t.say(1)
+
+pub def main() uses io:
+    w = W(n=1)
+    io.print(str(w.say(2) + run(w)))

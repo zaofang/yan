@@ -1,0 +1,30 @@
+# spec: 6.3, 10.2
+# rows: R393
+# note: Once.get_or_init and an iter call with a closure, written in an impl method or a trait default method, run as they do written in a function; the first initializer wins (#2749)
+# stdout:
+# 7
+# 7
+# 9
+# 12
+
+type W = W(n: int)
+
+trait Work:
+    def work(self: Self, o: Once[int]) -> int: ...
+    def again(self: Self, o: Once[int]) -> int:
+        return o.get_or_init(lambda: 8)
+    def total(self: Self, xs: list[int]) -> int: ...
+
+impl Work for W:
+    def work(self: Self, o: Once[int]) -> int:
+        return o.get_or_init(lambda: 7)
+    def total(self: Self, xs: list[int]) -> int:
+        return xs.iter().map(lambda v: v * 2).sum()
+
+def main() uses io:
+    w = W(n=1)
+    o = Once[int]()
+    print(w.work(o))
+    print(w.again(o))
+    print(w.again(Once[int]()) + 1)
+    print(w.total([1, 2, 3]))

@@ -1,0 +1,18 @@
+# spec: 7.2
+# note: a capability reaches a method only through `uses`, as it reaches a function (#2748)
+# expect: E306 at 18:22
+
+trait Later:
+    def later(self: Self, f: Fs) -> str uses none: ...
+
+class W:
+    n: int
+
+impl Later for W:
+    def later(self: W, f: Fs) -> str uses none:
+        with fs = f:
+            return fs.read("x") else "x"
+
+pub def main() uses io, fs:
+    w = W(n=1)
+    io.print(w.later(fs))

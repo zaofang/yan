@@ -1,0 +1,22 @@
+# spec: 4, 7.2
+# rows: R1025
+# note: a method is checked per closure it is given, resolved or through a bound (#2748)
+# expect: E301 at 19:22
+# expect: E301 at 22:20
+
+trait Apply:
+    def apply(self: Self, f: Callable[[], str]) -> str uses none: ...
+
+class W:
+    n: int
+
+impl Apply for W:
+    def apply(self: W, f: Callable[[], str]) -> str uses none:
+        return f()
+
+pub def main() uses io, fs:
+    w = W(n=1)
+    io.print(w.apply(lambda: fs.read("x") else "x"))
+
+def g[T: Apply](t: T) -> str uses fs:
+    return t.apply(lambda: fs.read("x") else "x")
