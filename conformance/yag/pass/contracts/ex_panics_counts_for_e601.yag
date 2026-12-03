@@ -1,5 +1,5 @@
 # spec: 8.4
-# rows: RXA
+# rows: R1337
 # flags: --level release
 # note: an `ex ... panics` line counts as an `ex` for E601: it documents the function as an example that returns does
 

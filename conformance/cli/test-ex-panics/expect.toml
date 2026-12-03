@@ -1,5 +1,5 @@
 spec = "8.4"
-rows = ["RXA", "RXB"]
+rows = ["R1337", "R1338"]
 note = "an `ex E panics kind` line passes when E panics with that kind, and with a message containing the string when one is given: a failed `pre` is `contract`, an index out of range `bounds`, a failed `assert` `assert`, overflow `overflow`, and a division by zero under the example's `with` handlers `div_zero`; the kinds are names of the closed list of 8.3, `assert` included"
 commands = [["test", "--no-cache"]]
 exit = 0

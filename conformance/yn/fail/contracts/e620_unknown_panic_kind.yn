@@ -1,5 +1,5 @@
 -- spec: 8.3, 8.4, 15.2
--- rows: RXA, RXB
+-- rows: R1337, R1338
 -- note: a panic kind outside the closed list of 8.3 is E620 at the kind name in Yan too; an `ex ... panics` line counts as an `ex` for W813, so the `pub` function has none
 -- expect: E620 at 8:26
 
