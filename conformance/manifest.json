@@ -14804,6 +14804,21 @@
    "expect": []
   },
   {
+   "path": "yn/pass/contracts/ex_panics.yn",
+   "kind": "pass",
+   "milestone": "M3",
+   "spec": [
+    "8.4",
+    "15.2"
+   ],
+   "rows": [
+    "R1337",
+    "R1338"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yn/pass/contracts/recursion_without_contracts.yn",
    "kind": "pass",
    "milestone": "M3",

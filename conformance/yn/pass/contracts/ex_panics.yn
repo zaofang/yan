@@ -1,0 +1,18 @@
+-- spec: 8.4, 15.2
+-- rows: R1337, R1338
+-- note: Yan spells an expected panic as `ex E panics kind`, with an optional string the message contains; `assert` and `unreachable` are kind names there although they are reserved words
+
+at(xs: List[int], i: int) -> int =
+  ex at([10, 20], 1) == 20
+  ex at([10, 20], 9) panics bounds "index 9"
+  xs[i]
+
+check_one(x: int) =
+  ex check_one(0) panics assert
+  assert x == 1
+
+never(x: int) -> int =
+  ex never(0) panics unreachable
+  if x > 0
+    return x
+  unreachable

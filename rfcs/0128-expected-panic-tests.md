@@ -49,7 +49,7 @@ in Swift, because 8.3 forbids catching.
 
 - Decision: accepted as recommended, 2026-11-30, under Antonio's standing instruction of
   2026-11-30 to accept the most correct long-term option (#2197).
-- Row: R1337 (Yan Agent and Yan), E620 for an unknown kind (with R1338); cases `cli/test-ex-panics`, `cli/test-ex-panics-unmet`, `cli/test-ex-panics-yn`, `yag/fail/contracts/e620_unknown_panic_kind.yag`, `yn/fail/contracts/e620_unknown_panic_kind.yn`, `yag/pass/contracts/ex_panics_counts_for_e601.yag`. The Yan Core spelling is gap #2681 item 5.
+- Row: R1337 (Yan Agent and Yan), E620 for an unknown kind (with R1338); cases `cli/test-ex-panics`, `cli/test-ex-panics-unmet`, `cli/test-ex-panics-yn`, `yag/fail/contracts/e620_unknown_panic_kind.yag`, `yn/fail/contracts/e620_unknown_panic_kind.yn`, `yag/pass/contracts/ex_panics_counts_for_e601.yag`, `yn/pass/contracts/ex_panics.yn`. The Yan Core spelling is gap #2681 item 5.
 
 ### D2: `std.test.expect_panic`
 
