@@ -1,26 +1,38 @@
 //! HIR to the Yan Agent subset (16.4): Yan's `let` and `var` become assignments, whose mutability
 //! Yan Agent infers (R421); a form Yan Agent cannot spell is reported as the first construct outside the
-//! subset. A name elaboration generated, which Yan Agent cannot spell (E110), gets a free one.
+//! subset. A name elaboration generated, which Yan Agent cannot spell (E110), gets a free one; a name
+//! the author wrote is never renamed (16.4), so one that is a Yan Agent keyword is reported.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::*;
+use crate::parser::reserved;
 
 /// `m` as Yan Agent the printer can print, or the first construct outside the Yan Agent subset.
-pub fn resugar(mut m: Module) -> Result<Module, &'static str> {
+pub fn resugar(mut m: Module) -> Result<Module, String> {
     let mut taken = HashSet::new();
     let mut made = Vec::new();
+    let clash = RefCell::new(None);
     let mut collect = |x: &mut Name| {
         if generated(x) {
             if !made.contains(x) {
                 made.push(x.clone());
             }
         } else {
+            if reserved(x) && clash.borrow().is_none() {
+                *clash.borrow_mut() = Some(x.clone());
+            }
             taken.insert(x.clone());
         }
     };
     let mut w = Walk(&mut collect);
-    m.items.iter_mut().try_for_each(|it| w.item(it))?;
+    for it in &mut m.items {
+        w.item(it)?;
+        if let Some(x) = clash.borrow_mut().take() {
+            return Err(format!("the name `{x}`, a Yan Agent keyword"));
+        }
+    }
     let mut fresh = HashMap::new();
     for g in made {
         let base = &g[1..];
@@ -56,13 +68,15 @@ fn generated(n: &str) -> bool {
 
 type R = Result<(), &'static str>;
 
-/// The walk, calling `.0` on every local name.
+/// The walk, calling `.0` on every value name the module spells: items, parameters, fields,
+/// locals, attributes and keyword arguments.
 struct Walk<'a>(&'a mut dyn FnMut(&mut Name));
 
 impl Walk<'_> {
     fn item(&mut self, it: &mut Item) -> R {
         match &mut it.kind {
-            ItemKind::Func(f) | ItemKind::Lemma(f) | ItemKind::Sub(f) => self.func(f),
+            ItemKind::Func(f) | ItemKind::Lemma(f) => self.func(f),
+            ItemKind::Sub(_) => Err("a `sub` item"),
             ItemKind::Verbatim(_) => Ok(()),
             ItemKind::Record(r) => r.fields.iter_mut().try_for_each(|f| self.field(f)),
             ItemKind::Type(t) => {
@@ -73,9 +87,17 @@ impl Walk<'_> {
                 }
                 self.opt(t.where_.as_mut())
             }
+            // Yan Agent has no `unsafe` (R1283) and no `derived` block (R1181).
+            ItemKind::Trait(t) if t.unsafe_ => Err("an `unsafe trait`"),
+            ItemKind::Trait(t) if t.derived.is_some() => Err("a `derived` block"),
             ItemKind::Trait(t) => t.sigs.iter_mut().try_for_each(|(_, f)| self.func(f)),
+            ItemKind::Impl(i) if i.unsafe_ => Err("an `unsafe impl`"),
+            ItemKind::Impl(i) if !i.subs.is_empty() => Err("a `sub` item"),
             ItemKind::Impl(i) => i.fns.iter_mut().try_for_each(|(_, f)| self.func(f)),
-            ItemKind::Const { value, .. } => self.expr(value),
+            ItemKind::Const { name, value, .. } => {
+                (self.0)(name);
+                self.expr(value)
+            }
             ItemKind::Extern(_) => Err("an extern block"),
         }
     }
@@ -85,6 +107,7 @@ impl Walk<'_> {
     }
 
     fn field(&mut self, f: &mut Field) -> R {
+        (self.0)(&mut f.name);
         self.opt(f.default.as_mut())
     }
 
@@ -93,12 +116,23 @@ impl Walk<'_> {
     }
 
     fn func(&mut self, f: &mut FuncDef) -> R {
+        if f.unsafe_at.is_some() {
+            return Err("an `unsafe` function");
+        }
+        (self.0)(&mut f.name);
+        for t in &mut f.tparams {
+            if let TParam::Value { name, .. } = t {
+                (self.0)(name);
+            }
+        }
         for p in &mut f.params {
-            if let Param::Value {
-                default: Some(e), ..
-            } = p
-            {
-                self.expr(e)?;
+            match p {
+                Param::Value { name, default, .. } => {
+                    (self.0)(name);
+                    self.opt(default.as_mut())?;
+                }
+                Param::Pack { name, .. } => (self.0)(name),
+                Param::Slash => {}
             }
         }
         let Some(b) = &mut f.body else {
@@ -114,7 +148,10 @@ impl Walk<'_> {
                 }
                 Contract::Ex { expr: e, with, .. } => {
                     self.expr(e)?;
-                    with.iter_mut().try_for_each(|(_, e)| self.expr(e))?;
+                    with.iter_mut().try_for_each(|(x, e)| {
+                        (self.0)(x);
+                        self.expr(e)
+                    })?;
                 }
             }
         }
@@ -162,7 +199,10 @@ impl Walk<'_> {
                 self.expr(target)?;
                 self.expr(value)
             }
-            StmtKind::Ghost { value, .. } => self.expr(value),
+            StmtKind::Ghost { name, value, .. } => {
+                (self.0)(name);
+                self.expr(value)
+            }
             StmtKind::Bind { .. } => unreachable!("rewritten above"),
             StmtKind::Yield(_) => Err("`yield`"),
             StmtKind::Unsafe(_) => Err("`unsafe`"),
@@ -262,7 +302,12 @@ impl Walk<'_> {
                 Ok(())
             }
             Pat::Lit(e) => self.expr(e),
-            Pat::Path { args: Some(a), .. } => a.iter_mut().try_for_each(|(_, p)| self.pat(p)),
+            Pat::Path { args: Some(a), .. } => a.iter_mut().try_for_each(|(x, p)| {
+                if let Some(x) = x {
+                    (self.0)(x);
+                }
+                self.pat(p)
+            }),
             Pat::Tuple(ps) => ps.iter_mut().try_for_each(|p| self.pat(p)),
             Pat::As(p, x) => {
                 (self.0)(x);
@@ -272,6 +317,9 @@ impl Walk<'_> {
     }
 
     fn arg(&mut self, a: &mut Arg) -> R {
+        if let Some(x) = &mut a.name {
+            (self.0)(x);
+        }
         match &mut a.kind {
             ArgKind::Expr(e) | ArgKind::Ref(e) | ArgKind::Become(e) => self.expr(e),
         }
@@ -315,9 +363,11 @@ impl Walk<'_> {
                 self.names(ps);
                 self.expr(x)
             }
-            ExprKind::Attr(x, ..) | ExprKind::Try(x) | ExprKind::Unary(_, x) | ExprKind::Not(x) => {
+            ExprKind::Attr(x, a, _) => {
+                (self.0)(a);
                 self.expr(x)
             }
+            ExprKind::Try(x) | ExprKind::Unary(_, x) | ExprKind::Not(x) => self.expr(x),
             ExprKind::Call(f, args) => {
                 self.expr(f)?;
                 args.iter_mut().try_for_each(|a| self.arg(a))

@@ -705,6 +705,46 @@ mod tests {
 
     const SRC: &str = "def f(x: int) -> int:\n    y = x + 1\n    z: int = y\n    return z\n";
 
+    fn yag_view(src: &str) -> Result<String, String> {
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("m.yn"), src);
+        view(&db, file, Surface::Yag, Marks::default()).map_err(|e| match e {
+            ViewError::Outside(what) => what,
+            other => panic!("{other:?}"),
+        })
+    }
+
+    #[test]
+    fn a_yan_name_that_is_a_yan_agent_keyword_is_outside_the_subset() {
+        // #2678: Yan Agent renames nothing (16.4) and cannot spell `pass`, so the item is reported.
+        let src = "pass(x: int) -> int = x + 1\n\nf() -> int = pass(1)\n";
+        assert_eq!(
+            yag_view(src),
+            Err("the name `pass`, a Yan Agent keyword".to_owned())
+        );
+        let param = "g(from: int, to: int) -> int = from + to\n";
+        assert_eq!(
+            yag_view(param),
+            Err("the name `from`, a Yan Agent keyword".to_owned())
+        );
+        let field = "type R = { lambda: int }\n";
+        assert!(yag_view(field).is_err());
+        assert!(yag_view("h(x: int) -> int = x + 1\n").is_ok());
+    }
+
+    #[test]
+    fn forms_yan_agent_cannot_spell_are_outside_the_subset() {
+        // #2676: a `derived` block (R1181), `unsafe trait` and `unsafe impl` (R1283) and an
+        // impl's `sub` are reported, not dropped.
+        let derived =
+            "trait Describe\n  names(self) -> str\n  derived\n    names(self) -> str = \"x\"\n";
+        assert_eq!(yag_view(derived), Err("a `derived` block".to_owned()));
+        let unsafe_trait = "unsafe trait Raw\n  peek(self) -> int\n";
+        assert_eq!(yag_view(unsafe_trait), Err("an `unsafe trait`".to_owned()));
+        let sub = "type Grid = { w: int }\n\nimpl Index[int] for Grid\n  sub at(self, k: int) -> int =\n    yield self.w + k\n";
+        assert_eq!(yag_view(sub), Err("a `sub` item".to_owned()));
+    }
+
     #[test]
     fn unused_spelling_is_e279_at_its_item() {
         let m = y::Module {
