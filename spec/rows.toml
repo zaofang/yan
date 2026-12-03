@@ -3292,3 +3292,8 @@ sections = "10.2, 17.2"
 rows = "R1343"
 topic = "in Yan Core a call of a trait's function through a bound or on a `dyn` value names the declaring trait, `Same.same(let x, let y)`, and dispatches on its first argument's type; a bare name names the module's function of that name when there is one, else dispatches the same way; the surfaces print the call as `x.same(y)` (RFC 0167 D2, #2679)"
 sections = "3, 17.2"
+
+[[entry]]
+rows = "R1344"
+topic = "a trait or impl with no members: in Yan its header line alone with no indented block (`trait Marked`, `impl Concurrent for H`), in Yan Agent `impl Concurrent for H: ...` and, for a trait with no docstring either, `trait Marked: ...`; both printers write an empty one so (decision #2718, #2691)"
+sections = "13.2, 15.2, 15.3"
