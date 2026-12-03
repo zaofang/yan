@@ -1,0 +1,12 @@
+# spec: 10.2, 7.2
+# rows: R1246
+# note: a std capability's handler type meets its trait's bound, but a call of the trait's function through the bound does not reach the handler's operation yet: E017 at the call that instantiates the parameter (#2668, #2691 item 1)
+# expect: E017 at 11:18
+# expect: E017 at 12:18
+
+def wide[T: Sched](x: T) -> int:
+    return x.width()
+
+def main() uses io:
+    io.print(str(wide(pool())))
+    io.print(str(wide(sequential())))

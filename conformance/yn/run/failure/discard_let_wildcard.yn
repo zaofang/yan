@@ -1,0 +1,38 @@
+-- spec: 8.1
+-- rows: R374
+-- note: `let _ = e` discards a value on purpose: a call of any result type, a `?` call, a local and an annotated discard (#2680)
+-- stdout:
+-- noisy 1
+-- words 2
+-- noisy 3
+-- noisy 4
+-- passed 4
+-- 4
+-- -5
+
+type Bad = { code: int }
+
+noisy(x: int) -> int uses io =
+  io.print("noisy \(x)")
+  x * 2
+
+words(n: int) -> List[str] uses io =
+  io.print("words \(n)")
+  ["w", "w"]
+
+check(x: int) -> int fail Bad =
+  if x < 0 then fail Bad(code: x) else x
+
+through(x: int) -> int fail Bad uses io =
+  let _ = check(x)?
+  io.print("passed \(x)")
+  x
+
+main() uses io =
+  let _ = noisy(1)
+  let _ = words(2)
+  let v = noisy(3)
+  let _ = v
+  let _: int = noisy(4)
+  io.print(through(4) else e -> e.code)
+  io.print(through(-5) else e -> e.code)
