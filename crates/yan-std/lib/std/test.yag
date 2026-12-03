@@ -2,7 +2,7 @@
 
 @intrinsic
 @since("1.0")
-pub def fake_fs(take files: dict[str, str]) -> std.fs.Fs: ...
+pub def fake_fs(take files: dict[str, str], take os_files: dict[OsStr, str] = {}) -> std.fs.Fs: ...
 
 @intrinsic
 @since("1.0")

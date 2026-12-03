@@ -705,6 +705,9 @@ fn declare_classes(g: &mut Globals, m: &j::Module) -> Vec<(&'static String, &'st
 /// Std classes named only by the signature of the method whose failure they are.
 const CLASS_RETURNED_BY: &[(&str, &str)] = &[
     ("Full", "try_send"),
+    // `DirEntry`, which every `fs` program declares, and `fake_fs` name `OsStr` (17.3).
+    ("OsStr", "fs"),
+    ("OsStr", "fake_fs"),
     ("Recorder", "record"),
     ("Trace", "trace"),
     ("TraceEntry", "trace"),

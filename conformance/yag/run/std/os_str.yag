@@ -1,0 +1,26 @@
+# spec: 17.3
+# rows: @RA
+# note: an OsStr is its encoded bytes: built from bytes or text, equal and hashed by them, shown as a record, read as text only by an explicit decode
+# stdout:
+# OsStr(bytes=b'caf\xe9')
+# True False
+# not UTF-8 at 3
+# café
+# caf�
+# 2 1
+
+def text(o: OsStr) -> str:
+    s = o.bytes.decode_utf8() else err -> f"not UTF-8 at {err.at}"
+    return s
+
+pub def main() uses io:
+    name = OsStr(bytes=b"caf\xe9")
+    same = OsStr(bytes=bytes.from_list([99, 97, 102, 0xe9]))
+    utf8 = OsStr(bytes="café".bytes())
+    io.print(f"{name}")
+    io.print(f"{name == same} {name == utf8}")
+    io.print(text(name))
+    io.print(text(utf8))
+    io.print(name.bytes.decode_utf8_lossy())
+    seen = {name: 1, utf8: 2}
+    io.print(f"{len(seen)} {seen[same]}")

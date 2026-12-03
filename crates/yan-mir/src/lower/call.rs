@@ -427,9 +427,14 @@ impl<'a, 'm> Fn<'a, 'm> {
                     args: vec![s],
                 });
             }
-            (id::STD_FS_READ | id::STD_FS_LIST_DIR, [(_, path)]) => {
+            (
+                id::STD_FS_READ | id::STD_FS_LIST_DIR | id::STD_FS_READ_OS | id::STD_FS_READ_DIR,
+                [(_, path)],
+            ) => {
                 let (name, f) = match id {
                     id::STD_FS_READ => ("fs.read", RtFn::FsRead),
+                    id::STD_FS_READ_OS => ("fs.read_os", RtFn::FsReadOs),
+                    id::STD_FS_READ_DIR => ("fs.read_dir", RtFn::FsReadDir),
                     _ => ("fs.list_dir", RtFn::FsListDir),
                 };
                 let Some(dst) = dst else {
@@ -441,7 +446,16 @@ impl<'a, 'm> Fn<'a, 'm> {
                 if !matches!(&efs[0].1, Shape::Rec(n, fs) if n == "FsError" && fs.len() == 2) {
                     return unsupported(format!("`{name}` with another failure type"));
                 }
-                let path = self.scalar1(path)?;
+                let path = if id == id::STD_FS_READ_OS {
+                    // An `OsStr` is its one `bytes` slot.
+                    let (v, shape) = self.atom_any(path)?;
+                    if !matches!(&shape, Shape::Rec(n, fs) if n == "OsStr" && fs.len() == 1) {
+                        return unsupported("`fs.read_os` of a value that is not an `OsStr`");
+                    }
+                    v[0].clone()
+                } else {
+                    self.scalar1(path)?
+                };
                 let h = self.fs_handler(c);
                 let p = self.rt(f, Ty::Ptr, vec![h, path.clone()]);
                 let failed = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
@@ -458,11 +472,15 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.copy_to(&dst.locals, ok);
                 self.goto(join);
             }
-            (id::STD_TEST_FAKE_FS, [(conv, files)]) => {
+            (id::STD_TEST_FAKE_FS, [(c1, files), (c2, os_files)]) => {
                 let (m, s) = self.atom_any(files)?;
-                let h = self.rt(RtFn::FsFake, I64, vec![m[0].clone()]);
-                if matches!(conv, y::Conv::Sink) {
+                let (om, os) = self.atom_any(os_files)?;
+                let h = self.rt(RtFn::FsFake, I64, vec![m[0].clone(), om[0].clone()]);
+                if matches!(c1, y::Conv::Sink) {
                     self.glue(&s, &m);
+                }
+                if matches!(c2, y::Conv::Sink) {
+                    self.glue(&os, &om);
                 }
                 set(self, h);
             }

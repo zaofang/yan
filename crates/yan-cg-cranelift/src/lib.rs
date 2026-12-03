@@ -704,6 +704,8 @@ const RT: &[RtFn] = &[
     RtFn::ReadAll,
     RtFn::FsRead,
     RtFn::FsListDir,
+    RtFn::FsReadOs,
+    RtFn::FsReadDir,
     RtFn::FsFake,
     RtFn::FsOnly,
     RtFn::FsFailedAt,
@@ -1061,6 +1063,18 @@ fn rt_fn(
             &[I64, I64],
             Some(I64),
         ),
+        RtFn::FsReadOs => (
+            "yan_rt_fs_read_os_with",
+            fshandler::yan_rt_fs_read_os_with as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::FsReadDir => (
+            "yan_rt_fs_read_dir_with",
+            fshandler::yan_rt_fs_read_dir_with as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
         RtFn::ZoneLookup => (
             "yan_rt_zone_lookup",
             envhandler::yan_rt_zone_lookup as *const u8,
@@ -1286,7 +1300,7 @@ fn rt_fn(
         RtFn::FsFake => (
             "yan_rt_fs_fake",
             fshandler::yan_rt_fs_fake as *const u8,
-            &[I64],
+            &[I64, I64],
             Some(I64),
         ),
         RtFn::FsReason => (

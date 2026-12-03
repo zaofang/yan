@@ -9,6 +9,11 @@ pub class EncodingError:
     pub at: int
     pub reason: EncodingReason
 
+@since("1.0")
+pub class OsStr:
+    """A platform string kept whole: its encoded bytes, the raw bytes on Unix and WTF-8 on Windows. An environment value, argument or directory entry that is not UTF-8 is one; `bytes.decode_utf8()` reads it as text."""
+    pub bytes: bytes
+
 @intrinsic
 @since("1.0")
 pub def from_list(xs: list[uint8]) -> bytes: ...
