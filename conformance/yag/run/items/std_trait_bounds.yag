@@ -1,0 +1,22 @@
+# spec: 10.1, 10.2, 6.4
+# note: a bound on a std trait is met by a written impl (`Drop`) and by the auto-trait computation (`Send`, `Sync`) (#2140 item 13)
+# stdout:
+# 1 5
+
+class H:
+    v: int
+
+impl Drop for H:
+    def drop(self: Self) -> None:
+        pass
+
+def dropping[T: Drop](x: T) -> T:
+    return x
+
+def sending[T: Send + Sync](x: T) -> T:
+    return x
+
+def main() uses io:
+    h = dropping(H(v=1))
+    n = sending(5)
+    io.print(str(h.v) + " " + str(n))

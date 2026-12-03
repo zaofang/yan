@@ -1,0 +1,27 @@
+-- spec: 10.1, 10.2, 6.4, 7.2
+-- note: a bound on a std trait is met by a written impl (`Drop`, `Sched`), by the auto-trait computation (`Send`, `Sync`), and a std capability's handler type meets its own trait (#2140 item 13)
+-- stdout:
+-- 1 2 a 3
+
+type H = { v: int }
+
+impl Drop for H
+  drop(var self) = ()
+
+type Coop = { n: int }
+
+impl Sched for Coop
+  width(self) -> int = 1
+
+dropping[T: Drop](x: T) -> T = x
+sending[T: Send](x: T) -> T = x
+sharing[T: Sync](x: T) -> T = x
+handler[T: Sched](x: T) -> T = x
+
+main() uses io =
+  let h = dropping(H(v: 1))
+  let n = sending([1, 2])
+  let s = sharing("a")
+  let c = handler(Coop(n: 3))
+  let q = handler(sequential())
+  io.print("\(h.v) \(n.len()) \(s) \(c.n)")
