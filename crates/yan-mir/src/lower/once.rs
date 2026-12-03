@@ -1,8 +1,16 @@
 //! `std.sync.once` and `std.sync.lazy` (6.3) in native code. A `Once[T]` is a block whose word 0
-//! is the state (0 empty, 2 set) and whose words from 1 hold `T`. A `Lazy[T]` is a block whose word
-//! 0 is the state (0 pending, 1 running, 2 set), words 1 and 2 are the initializer's code and
-//! environment, and words from 3 hold `T`. A cooperative task never runs two initializers at once,
-//! so a `Lazy` found running is forced inside its own initializer: a deadlock (R396).
+//! is the state (0 empty, 1 being written, 2 set) and whose words from 1 hold `T`. A `Lazy[T]` is a
+//! block whose word 0 is the state (0 pending, 1 running, 2 set), words 1 and 2 are the
+//! initializer's code and environment, and words from 3 hold `T`. A cooperative task never runs two
+//! initializers at once, so a `Lazy` found running is forced inside its own initializer: a deadlock
+//! (R396).
+//!
+//! The state word is the synchronisation point (6.5: initialization happens before every
+//! observation), so it is taken with atomic accesses, as a `Mutex` flag is, and the machine's race
+//! detector sees the edge through its release/acquire model: a read that finds the state set is
+//! an acquire, the store that sets it is a release, and the claim of an empty cell is a
+//! compare-exchange, so at most one initializer's value is written. Nothing runs between a claim and
+//! its release, so no task observes state 1 of a `Once`.
 
 use super::*;
 
@@ -14,6 +22,7 @@ pub(super) const ONCE_IDS: &[registry::Id] = &[
     id::STD_SYNC_LAZY_FORCE,
 ];
 
+const CLAIMED: i128 = 1;
 const SET: i128 = 2;
 const ONCE_VALUE: u32 = 1;
 const LAZY_INIT: u32 = 1;
@@ -24,11 +33,56 @@ fn init_fn(e: &Shape) -> Shape {
 }
 
 impl<'m> Fn<'_, 'm> {
+    /// Whether the state word is `state`, read with acquire, so a reader that finds it set is
+    /// ordered after the writes of the initializer that set it.
     fn state_is(&mut self, p: &Operand, state: i128) -> Operand {
-        let st = self.read(&At::Mem(p.clone(), 0), &Shape::Scalar(I64));
-        self.scalar_op(ScalarOp::Eq, I64, vec![st[0].clone(), Operand::Int(state)])
+        let st = self.local(I64);
+        self.emit(Inst::Atomic {
+            dst: Some(st),
+            op: AtomicOp::Load,
+            ty: I64,
+            order: MemOrder::Acquire,
+            failure: MemOrder::SeqCst,
+            ptr: p.clone(),
+            args: vec![],
+        });
+        self.scalar_op(
+            ScalarOp::Eq,
+            I64,
+            vec![Operand::Local(st), Operand::Int(state)],
+        )
     }
 
+    /// Claims an empty or pending cell (state 0 to 1); the state found. A failed claim acquires,
+    /// so a cell found set is read after the initializer that set it.
+    fn claim(&mut self, p: &Operand) -> Operand {
+        let old = self.local(I64);
+        self.emit(Inst::Atomic {
+            dst: Some(old),
+            op: AtomicOp::Cas,
+            ty: I64,
+            order: MemOrder::Acquire,
+            failure: MemOrder::Acquire,
+            ptr: p.clone(),
+            args: vec![Operand::Int(0), Operand::Int(CLAIMED)],
+        });
+        Operand::Local(old)
+    }
+
+    /// Sets the state with release, publishing the value written before it.
+    fn publish(&mut self, p: &Operand) {
+        self.emit(Inst::Atomic {
+            dst: None,
+            op: AtomicOp::Store,
+            ty: I64,
+            order: MemOrder::Release,
+            failure: MemOrder::SeqCst,
+            ptr: p.clone(),
+            args: vec![Operand::Int(SET)],
+        });
+    }
+
+    /// The state of a new cell, a plain store: no other task can reach it yet.
     fn set_state(&mut self, p: &Operand, state: i128) {
         self.emit(Inst::Store {
             ptr: p.clone(),
@@ -87,10 +141,12 @@ impl<'m> Fn<'_, 'm> {
                 self.goto(join);
                 self.cur = empty;
                 let r = self.call_closure(&f, &[], &e);
-                // A re-entrant call may have set the cell first; the first value stays.
-                let raced = self.state_is(&p, SET);
-                let (won, first) = self.branch(raced);
-                self.cur = won;
+                // Another initializer, re-entrant or in another task, may have set the cell
+                // first; the first value stays.
+                let old = self.claim(&p);
+                let won = self.scalar_op(ScalarOp::Eq, I64, vec![old, Operand::Int(0)]);
+                let (first, lost) = self.branch(won);
+                self.cur = lost;
                 self.glue(&e, &r);
                 let v = self.read(&At::Mem(p.clone(), ONCE_VALUE), &e);
                 let v = self.clone_value(v, &e)?;
@@ -98,7 +154,7 @@ impl<'m> Fn<'_, 'm> {
                 self.goto(join);
                 self.cur = first;
                 self.write(&At::Mem(p.clone(), ONCE_VALUE), r.clone());
-                self.set_state(&p, SET);
+                self.publish(&p);
                 let r = self.clone_value(r, &e)?;
                 set(self, r);
                 self.goto(join);
@@ -115,17 +171,26 @@ impl<'m> Fn<'_, 'm> {
                 set(self, v);
                 self.goto(join);
                 self.cur = rest;
-                let pending = self.state_is(&p, 0);
-                let (go, running) = self.branch(pending);
+                let old = self.claim(&p);
+                let pending = self.scalar_op(ScalarOp::Eq, I64, vec![old.clone(), Operand::Int(0)]);
+                let (go, taken) = self.branch(pending);
+                // Set since the first read: read the value the failed claim acquired.
+                self.cur = taken;
+                let now_set = self.scalar_op(ScalarOp::Eq, I64, vec![old, Operand::Int(SET)]);
+                let (late, running) = self.branch(now_set);
+                self.cur = late;
+                let v = self.read(&At::Mem(p.clone(), LAZY_VALUE), &e);
+                let v = self.clone_value(v, &e)?;
+                set(self, v);
+                self.goto(join);
                 self.cur = running;
                 self.finish(Term::Panic("deadlock.lazy_reentry"));
                 self.cur = go;
-                self.set_state(&p, 1);
                 let f = self.read(&At::Mem(p.clone(), LAZY_INIT), &init_fn(&e));
                 let r = self.call_closure(&f, &[], &e);
                 self.glue(&init_fn(&e), &f);
                 self.write(&At::Mem(p.clone(), LAZY_VALUE), r.clone());
-                self.set_state(&p, SET);
+                self.publish(&p);
                 let r = self.clone_value(r, &e)?;
                 set(self, r);
                 self.goto(join);
