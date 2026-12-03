@@ -1,0 +1,14 @@
+trait Same:
+    def same(self: Self, other: Self) -> bool: ...
+
+trait Into[A]:
+    def into(self: Self) -> A: ...
+
+trait Ranked(Same, Eq):
+    def rank(self: Self) -> int: ...
+
+trait Conv[A](Into[A], Same):
+    def twice(self: Self) -> A: ...
+
+def main() uses io:
+    io.print("ok")

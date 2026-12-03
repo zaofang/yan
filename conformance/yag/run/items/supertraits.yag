@@ -1,0 +1,107 @@
+# spec: 13.2, 10.2
+# rows: RNEW, R1211, R1212, R1262
+# note: a Yan Agent trait lists its supertraits as Python's class bases, `trait Ranked(Same, Shown):`, each a trait at its arguments as a bound is; an impl is accepted when the type implements each supertrait (written, derived or built in), and a parameter bounded by a trait satisfies bounds on the traits it reaches and calls their functions (RFC 0165 D1)
+# stdout:
+# p3 3 True False
+# p12 12 False True
+# named:<5>
+# 4
+# 6
+# 42
+
+trait Same:
+    def same(self: Self, other: Self) -> bool: ...
+
+trait Shown:
+    def text(self: Self) -> str: ...
+
+trait Ranked(Same, Shown):
+    def rank(self: Self) -> int: ...
+
+trait Top(Ranked):
+    def top(self: Self) -> bool: ...
+
+trait Into[A]:
+    def into(self: Self) -> A: ...
+
+trait Named(Into[str]):
+    def tag(self: Self) -> str: ...
+
+trait Keyed(Eq):
+    def key(self: Self) -> int: ...
+
+class P:
+    v: int
+
+impl Same for P:
+    def same(self: P, other: P) -> bool:
+        return self.v == other.v
+
+impl Shown for P:
+    def text(self: P) -> str:
+        return f"p{self.v}"
+
+impl Ranked for P:
+    def rank(self: P) -> int:
+        return self.v
+
+impl Top for P:
+    def top(self: P) -> bool:
+        return self.v > 9
+
+impl Into[str] for P:
+    def into(self: P) -> str:
+        return f"<{self.v}>"
+
+impl Named for P:
+    def tag(self: P) -> str:
+        return "named"
+
+@derive(Eq)
+class K:
+    v: int
+
+impl Keyed for K:
+    def key(self: K) -> int:
+        return self.v
+
+def label[T: Top](x: T, y: T) -> str:
+    return f"{x.text()} {x.rank()} {x.same(y)} {x.top()}"
+
+def tagged[T: Named](x: T) -> str:
+    return x.tag() + ":" + x.into()
+
+trait Conv[A](Into[A]):
+    def twice(self: Self) -> A: ...
+
+trait Same2(Into[Self]):
+    def mark(self: Self) -> int: ...
+
+impl Into[int] for int:
+    def into(self: int) -> int:
+        return self + 1
+
+impl Conv[int] for int:
+    def twice(self: int) -> int:
+        return self.into() * 2
+
+impl Same2 for int:
+    def mark(self: int) -> int:
+        return 7
+
+def via[A, T: Into[A]](x: T) -> A:
+    return x.into()
+
+def deep[T: Conv[int]](x: T) -> int:
+    return via(x) + x.twice()
+
+def selfish[T: Same2](x: T) -> T:
+    return x.into()
+
+def main() uses io:
+    io.print(label(P(v=3), P(v=3)))
+    io.print(label(P(v=12), P(v=3)))
+    io.print(tagged(P(v=5)))
+    io.print(f"{K(v=4).key()}")
+    io.print(f"{deep(1)}")
+    io.print(f"{selfish(41)}")
