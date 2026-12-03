@@ -11,5 +11,8 @@ publish.workspace = true
 yan-mir.workspace = true
 yan-rt.workspace = true
 
+[dev-dependencies]
+yan-core.workspace = true
+
 [lints]
 workspace = true

@@ -2772,6 +2772,7 @@ dependencies = [
 name = "yan-machine"
 version = "0.0.0"
 dependencies = [
+ "yan-core",
  "yan-mir",
  "yan-rt",
 ]
