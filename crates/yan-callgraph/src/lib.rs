@@ -1,5 +1,6 @@
-//! The call graph of a program with each function's direct capability uses, and the closures
-//! over it. One representation for every check that walks calls (E602, E318).
+//! The call graph of a program with each function's direct capability uses, the functions a
+//! task starts in, and the closures over it. One representation for every check that walks
+//! calls (E602, E318, E714).
 
 use std::collections::{HashMap, HashSet};
 
@@ -26,12 +27,26 @@ pub struct Cap {
 pub struct Graph {
     edges: HashMap<String, HashSet<(String, Edge)>>,
     uses: HashMap<String, Vec<Cap>>,
+    /// Functions a task other than the caller's runs: called in a `par` branch, or by a closure
+    /// passed to a `par` parameter (6.3, R393).
+    task_roots: HashSet<String>,
 }
 
 impl Graph {
     pub fn add_fn(&mut self, f: &str, edges: HashSet<(String, Edge)>, uses: Vec<Cap>) {
         self.edges.insert(f.to_owned(), edges);
         self.uses.insert(f.to_owned(), uses);
+    }
+
+    /// `f` is called in a task started by `par`, or by a closure passed to a `par` parameter.
+    pub fn add_task_root(&mut self, f: &str) {
+        self.task_roots.insert(f.to_owned());
+    }
+
+    /// The functions that run in a task started by `par`: the task roots and every function they
+    /// reach, transitively (R393).
+    pub fn in_tasks(&self) -> HashSet<&str> {
+        self.reachable(self.task_roots.iter().map(String::as_str))
     }
 
     /// Does a path through the graph lead from `f` back to `f`? `skip` edge kinds are not
@@ -131,5 +146,25 @@ mod tests {
             ("other", &[], &["io"]),
         ]);
         assert_eq!(g.users(["main"], |c| c.name == "io"), ["leaf", "mid"]);
+    }
+
+    #[test]
+    fn a_function_runs_in_a_task_when_a_task_root_reaches_it() {
+        let mut g = graph(&[
+            (
+                "main",
+                &[("spawned", Edge::Call), ("direct", Edge::Call)],
+                &[],
+            ),
+            ("spawned", &[("mid", Edge::Call)], &[]),
+            ("mid", &[("leaf", Edge::Dyn)], &[]),
+            ("leaf", &[], &[]),
+            ("direct", &[], &[]),
+        ]);
+        assert!(g.in_tasks().is_empty());
+        g.add_task_root("spawned");
+        let mut got: Vec<_> = g.in_tasks().into_iter().collect();
+        got.sort_unstable();
+        assert_eq!(got, ["leaf", "mid", "spawned"]);
     }
 }

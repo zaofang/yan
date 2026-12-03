@@ -7,6 +7,7 @@ mod ex_panics;
 mod failing_escape;
 mod flags;
 mod flow;
+mod once_tasks;
 pub mod own;
 mod post;
 #[cfg(test)]
@@ -194,6 +195,8 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
     let sent: std::cell::RefCell<Facts<()>> = Default::default();
     let bound_calls: std::cell::RefCell<Facts<BoundCall>> = Default::default();
     let generic_calls: std::cell::RefCell<Vec<GenericCall>> = Default::default();
+    let task_roots: std::cell::RefCell<HashSet<String>> = Default::default();
+    let once_pending: std::cell::RefCell<Vec<once_tasks::Pending>> = Default::default();
     // `outer` holds the type parameters of the impl a method belongs to (RFC 0114).
     let body =
         |def: &FnDef, outer: &[TParam], is_gen: bool, item: String, diags: &mut Vec<Diagnostic>| {
@@ -213,6 +216,10 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
             bound_calls
                 .borrow_mut()
                 .insert(key.clone(), mem::take(&mut cx.bound_calls));
+            task_roots
+                .borrow_mut()
+                .extend(mem::take(&mut cx.task_calls));
+            once_pending.borrow_mut().append(&mut cx.once_pending);
             for (callee, targs, span) in mem::take(&mut cx.generic_calls) {
                 generic_calls.borrow_mut().push(GenericCall {
                     caller: key.clone(),
@@ -297,6 +304,10 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
             _ => {}
         }
     }
+    for f in task_roots.take() {
+        graph.add_task_root(&f);
+    }
+    once_tasks::report(&graph, once_pending.take(), file, src, &mut diags);
     // 8.4: recursion needs `decreases` only in a module that uses contracts.
     let generic_calls = generic_calls.take();
     generic_sends(&g, file, src, sent.take(), &generic_calls, &mut diags);
@@ -662,6 +673,8 @@ struct Binding {
     cap_captures: Vec<(Name, Type)>,
     /// Capabilities a closure's body passes on, by name and type text (E714).
     body_caps: Vec<(Name, String)>,
+    /// The functions of the module a closure's body calls: task roots when it runs in a task.
+    body_calls: Vec<String>,
     /// The bound closure captures a value that is not Send, or names the capture that is not
     /// Sync, or not Freeze (6.4, R1041): a closure has the auto traits of what it captures.
     unsend_closure: bool,
@@ -726,6 +739,12 @@ struct Cx<'g, 'm> {
     main_thread_depth: usize,
     main_thread_pars: HashSet<usize>,
     callees: HashSet<(String, Edge)>,
+    /// `par` branches the walk is in, closure bodies included: a call there runs in a task.
+    task_depth: usize,
+    /// Functions of the module called in a task: the call graph's task roots (R393).
+    task_calls: HashSet<String>,
+    /// E714 candidates outside every `par` branch, settled by the call graph.
+    once_pending: Vec<once_tasks::Pending>,
     /// The kind of edge `call` records: `become` makes it a tail transfer.
     edge: Edge,
     /// This function's type parameters whose values it sends to another task.
@@ -813,6 +832,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             main_thread_depth: 0,
             main_thread_pars: HashSet::new(),
             callees: HashSet::new(),
+            task_depth: 0,
+            task_calls: HashSet::new(),
+            once_pending: Vec::new(),
             edge: Edge::Call,
             sent_tparams: HashSet::new(),
             bound_calls: HashSet::new(),
@@ -883,6 +905,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             bad_captures: Vec::new(),
             cap_captures: Vec::new(),
             body_caps: Vec::new(),
+            body_calls: Vec::new(),
             unsend_closure: false,
             unsync_closure: None,
             unfrozen_closure: None,
@@ -1485,6 +1508,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     Rhs::Closure(c) => self.body_caps(c),
                     _ => Vec::new(),
                 };
+                let body_calls = self.body_calls(rhs);
                 let closure_traits = self.closure_traits(rhs);
                 let widened = match rhs {
                     Rhs::Widen { place, .. } => Some(self.place_ty(place)),
@@ -1521,6 +1545,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     b.bad_captures = bad_captures;
                     b.cap_captures = cap_captures;
                     b.body_caps = body_caps;
+                    b.body_calls = body_calls;
                     (b.unsend_closure, b.unsync_closure, b.unfrozen_closure) = closure_traits;
                     let fail_edges = fail_sources.into_iter().map(|f| (f, n.clone()));
                     self.fail_edges.extend(fail_edges);
@@ -1708,11 +1733,13 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if self.main_thread_depth > 0 {
                     self.main_thread_pars.insert(id);
                 }
+                self.task_depth += 1;
                 for (i, b) in blocks.iter().enumerate() {
                     self.par.push((id, i));
                     self.block(b);
                     self.par.pop();
                 }
+                self.task_depth -= 1;
             }
             StmtKind::ComptimeFor {
                 name,
@@ -2216,14 +2243,7 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     /// The capabilities a closure body passes to calls, with their types.
     fn body_caps(&self, c: &Closure) -> Vec<(Name, String)> {
-        let item = Item {
-            attrs: Vec::new(),
-            kind: ItemKind::Test(Test {
-                path: Vec::new(),
-                body: c.body.clone(),
-            }),
-            span: Span::default(),
-        };
+        let item = once_tasks::closure_item(c);
         let mut out = Vec::new();
         yan_core::path::walk(&item, &mut |_, n| {
             if let yan_core::path::Node::Arg(Arg::Cap(name, _)) = n
@@ -2234,30 +2254,6 @@ impl<'g, 'm> Cx<'g, 'm> {
         });
         out.extend(nondet_marker(c).map(|_| ("nondet".to_owned(), "Nondet".to_owned())));
         out
-    }
-
-    /// E714 (R393): the initializer of a `Once` or `Lazy` used inside a `par` passes on a
-    /// capability other than `alloc` and does not declare `uses nondet`.
-    fn once_initializer(&mut self, c: &Call, name: &str) {
-        let init = match name {
-            "std.sync.once.get_or_init" => 1,
-            "std.sync.lazy.Lazy" => 0,
-            _ => return,
-        };
-        if self.par.is_empty() {
-            return;
-        }
-        let Some(Arg::Value(_, Atom::Name(n, sp), _)) = c.args.get(init) else {
-            return;
-        };
-        let Some(b) = self.env.get(n) else { return };
-        if b.body_caps.iter().any(|(_, t)| t == "Nondet") {
-            return;
-        }
-        if let Some((cap, _)) = b.body_caps.iter().find(|(_, t)| t != "Alloc") {
-            let msg = yan_diag::message("E714.once_lazy_initializer", &[("cap", &cap.to_string())]);
-            self.err("E714", *sp, msg);
-        }
     }
 
     /// Check a call and its arguments. Returns the result type, when known, and the callee
@@ -2335,6 +2331,9 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
         self.once_initializer(c, &name);
         if c.path.len() == 1 && self.env.contains_key(&name) {
+            if self.task_depth > 0 {
+                self.closure_in_task(&name);
+            }
             self.use_name(&name, c.span, How::Read);
             return match self.env.get(&name).and_then(|b| b.ty.clone()) {
                 Some(Type::Fn(ft)) => {
@@ -2347,6 +2346,9 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
         if let Some((key, f)) = self.g.function(&name) {
             self.callees.insert((key.to_owned(), self.edge));
+            if self.task_depth > 0 {
+                self.task_calls.insert(key.to_owned());
+            }
             self.closure_caps(c, f);
             self.par_args(
                 c,
@@ -2455,9 +2457,12 @@ impl<'g, 'm> Cx<'g, 'm> {
             let (Atom::Name(n, sp), Type::Fn(ft)) = (atom, ty) else {
                 continue;
             };
-            let Some(b) = self.env.get(n).filter(|_| ft.par) else {
+            if !ft.par || !self.env.contains_key(n) {
                 continue;
-            };
+            }
+            // The closure may run in several tasks at once (R436).
+            self.closure_in_task(n);
+            let b = &self.env[n];
             let (unsync, unfrozen) = (b.unsync_closure.clone(), b.unfrozen_closure.clone());
             if let Some(cap) = unsync {
                 self.err(
