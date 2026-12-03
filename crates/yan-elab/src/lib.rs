@@ -1864,20 +1864,7 @@ fn trait_args(
         None if args.is_empty() => 0,
         None => return unsupported(yan_diag::message(std, &[])),
     };
-    if takes != args.len() {
-        return refuse(
-            "E343",
-            yan_diag::message(
-                "E343",
-                &[
-                    ("tr", tr),
-                    ("given", &args.len().to_string()),
-                    ("takes", &takes.to_string()),
-                ],
-            ),
-        )
-        .map_err(|e| e.at(at));
-    }
+    bound_names::arity(tr, args.len(), takes, at)?;
     args.iter().map(|a| g.ty(a, cx, at)).collect()
 }
 

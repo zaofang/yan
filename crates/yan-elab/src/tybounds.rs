@@ -145,6 +145,13 @@ impl Globals {
                 .any(|(n, bs)| n == p && bs.iter().any(|x| self.implies(&x.tr, b))),
             // `dyn Trait` implements its trait and every supertrait (RFC 0127 D2).
             Ty::Dyn(tr, _) => self.implies(tr, b),
+            // The auto traits are one structural computation, the one E415 and E417 ask (6.4, R1040).
+            t if matches!(b, "Send" | "Sync") => {
+                let a = yan_core::auto_traits::auto_traits(&|n| self.decl(n), &t.core());
+                if b == "Send" { a.send } else { a.sync }
+            }
+            // A std capability's handler type is its trait's opaque type, `pool() -> Sched` (7.2).
+            Ty::Data(n) if n == b && yan_std::registry::is_capability(n) => true,
             Ty::Int | Ty::Float | Ty::BigInt | Ty::Fixed(_) if b == "Num" => true,
             Ty::Int | Ty::Float | Ty::BigInt | Ty::Fixed(_) | Ty::Str | Ty::Char | Ty::Bool
                 if matches!(b, "Eq" | "Ord" | "Hash") =>

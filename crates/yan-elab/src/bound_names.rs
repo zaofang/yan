@@ -8,7 +8,8 @@ use yan_diag::Span;
 use yan_hir as j;
 
 use crate::ty::Ty;
-use crate::{Cx, Globals, R, decorators, derived, impls, trait_args};
+use crate::tybounds::Scope;
+use crate::{Cx, Globals, R, decorators, derived, impls, refuse, trait_args};
 
 impl Globals {
     /// `tr` names a trait: one the module declares, before or after the bound (one of another
@@ -18,21 +19,64 @@ impl Globals {
         self.trait_params.contains_key(tr) || decorators::DERIVABLE.contains(&tr)
     }
 
-    /// The trait impl `i` implements is one: a trait [`Self::names_trait`] accepts, a trait the
-    /// std sources declare (`Sched`, `Concurrent`), or a std trait known by name alone. An impl
-    /// of none is E200 in [`check`] and has no methods to collect or lower.
+    /// `tr` is a trait a bound, a supertrait or an impl header may name: one
+    /// [`Self::names_trait`] accepts, one the std sources declare (`Sched`, `Concurrent`), or a
+    /// std trait known by name alone (`Drop`, `Send`). Anything else is E200 in [`check`].
+    pub(crate) fn knows_trait(&self, tr: &str) -> bool {
+        self.names_trait(tr)
+            || yan_std::registry::is_trait(tr)
+            || STD_IMPLS.iter().any(|(t, _)| *t == tr)
+            || impls::STD_UNSAFE.contains(&tr)
+    }
+
+    /// The first trait a bound on type parameter `t` names that std declares or knows by name
+    /// alone: its functions have no signature here, so a value of type `t` calls none of them
+    /// (E017, #2140 item 13).
+    pub(crate) fn std_bound(&self, t: &Ty, scope: &Scope) -> Option<String> {
+        let Ty::Param(p) = t else { return None };
+        let (_, bs) = scope.iter().find(|(n, _)| n == p)?;
+        let b = bs
+            .iter()
+            .find(|b| !self.names_trait(&b.tr) && self.knows_trait(&b.tr))?;
+        Some(b.tr.clone())
+    }
+
+    /// The trait impl `i` implements is one [`Self::knows_trait`] accepts. An impl of none is
+    /// E200 in [`check`] and has no methods to collect or lower.
     pub(crate) fn impl_names_trait(&self, i: &j::Impl) -> bool {
-        let tr = i.trait_.join(".");
-        self.names_trait(&tr)
-            || yan_std::registry::is_trait(&tr)
-            || STD_IMPLS.contains(&tr.as_str())
-            || impls::STD_UNSAFE.contains(&tr.as_str())
+        self.knows_trait(&i.trait_.join("."))
     }
 }
 
 /// The std traits an impl implements that no std source declares, besides the `unsafe` ones
-/// (R1288) and the derivable ones: `Index[K]` (RFC 0115 D4), `Drop` (R343) and `Exit` (R430).
-const STD_IMPLS: [&str; 3] = ["Index", "Drop", "Exit"];
+/// (R1288) and the derivable ones, with the number of their parameters: `Index[K]` (RFC 0115
+/// D4), `Drop` (R343) and `Exit` (R430).
+const STD_IMPLS: [(&str, usize); 3] = [("Index", 1), ("Drop", 0), ("Exit", 0)];
+
+/// The number of parameters of `tr`, a trait std declares or knows by name alone: those of
+/// [`STD_IMPLS`], none otherwise (no trait of the std sources, nor `Send` or `Sync`, has any).
+fn std_params(tr: &str) -> usize {
+    STD_IMPLS
+        .iter()
+        .find(|(t, _)| *t == tr)
+        .map_or(0, |(_, n)| *n)
+}
+
+/// E343 when a trait that takes `takes` type arguments is named with `given` (R1245).
+pub(crate) fn arity(tr: &str, given: usize, takes: usize, at: Span) -> R<()> {
+    if given == takes {
+        return Ok(());
+    }
+    let msg = yan_diag::message(
+        "E343",
+        &[
+            ("tr", tr),
+            ("given", &given.to_string()),
+            ("takes", &takes.to_string()),
+        ],
+    );
+    refuse("E343", msg).map_err(|e| e.at(at))
+}
 
 /// E200 at `at`: `name` is a trait nothing declares.
 pub(crate) fn unresolved(cx: &mut Cx, at: Span, item: &str, name: &str) {
@@ -45,8 +89,8 @@ pub(crate) fn unresolved(cx: &mut Cx, at: Span, item: &str, name: &str) {
 }
 
 /// The arguments of a bound or a supertrait on `tr`, checked against the trait's parameters
-/// (E343). A trait that is not one has no parameters to check them against: it is E200 in
-/// [`check`], and its arguments are only elaborated.
+/// (E343), a std trait's among them. A trait that is not one has no parameters to check them
+/// against: it is E200 in [`check`], and its arguments are only elaborated.
 pub(crate) fn args(
     g: &Globals,
     tr: &str,
@@ -57,6 +101,9 @@ pub(crate) fn args(
 ) -> R<Vec<Ty>> {
     if g.names_trait(tr) {
         return trait_args(g, tr, args, std, at, cx);
+    }
+    if g.knows_trait(tr) {
+        arity(tr, args.len(), std_params(tr), at)?;
     }
     args.iter().map(|a| g.ty(a, cx, at)).collect()
 }
@@ -108,7 +155,7 @@ fn bounds(g: &Globals, bs: &[j::Bound], at: Span, item: &str, cx: &mut Cx) {
     for b in bs {
         if let j::Bound::Path { path, .. } = b {
             let tr = path.join(".");
-            if !g.names_trait(&tr) {
+            if !g.knows_trait(&tr) {
                 unresolved(cx, at, item, &tr);
             }
         }
