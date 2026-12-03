@@ -226,6 +226,27 @@ pub fn wire_start(why: impl std::fmt::Display) -> String {
     format!("a start argument: {why}")
 }
 
+/// A `conversion` panic of `int(s)` on text `s` that is no integer literal (R935).
+pub fn int_literal(s: &str) -> String {
+    format!("invalid literal for int(): {s:?}")
+}
+
+/// A `conversion` panic of `float(s)` on text `s` that is no float literal (R935).
+pub fn float_literal(s: &str) -> String {
+    format!("could not convert string to float: {s:?}")
+}
+
+/// A `bounds` panic of `named(name)` on a match whose pattern has no group `name` (R910).
+pub fn no_group(name: &str) -> String {
+    format!("the pattern has no group named `{name}`")
+}
+
+/// A `diverged` panic (R1202): operation `index` of task `task` replayed as `got` where the
+/// trace holds `expected`.
+pub fn diverged(index: impl std::fmt::Display, task: &str, expected: &str, got: &str) -> String {
+    format!("operation {index} of task `{task}`: expected {expected}, got {got}")
+}
+
 /// `floor division of a by zero` or `a modulo zero`: a `div_zero` panic of `op`.
 pub fn div_zero(op: Arith, a: i128) -> String {
     match op {
@@ -348,6 +369,20 @@ mod tests {
         assert_eq!(
             describe("bounds.pop_list", &[]),
             ("bounds", "pop from an empty list".to_owned())
+        );
+    }
+
+    #[test]
+    fn value_texts_quote_what_they_name() {
+        assert_eq!(int_literal("4x"), r#"invalid literal for int(): "4x""#);
+        assert_eq!(
+            float_literal("a\"b"),
+            r#"could not convert string to float: "a\"b""#
+        );
+        assert_eq!(no_group("b"), "the pattern has no group named `b`");
+        assert_eq!(
+            diverged(0, "", "m.c(1)", "m.c(2)"),
+            "operation 0 of task ``: expected m.c(1), got m.c(2)"
         );
     }
 

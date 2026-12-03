@@ -6,6 +6,7 @@ use crate::mem::Byte;
 use crate::{Kind, Machine, Stop, Val, unsupported};
 use std::io::Write;
 use yan_mir::{MemOrder, RtFn};
+use yan_rt::abi::PanicOperand;
 use yan_rt::jsonslots::Slot;
 use yan_rt::sched;
 
@@ -634,8 +635,12 @@ impl Machine<'_> {
             ))),
             RtFn::BytesSlice => {
                 let b = self.bytes_ref(a[0])?;
-                let s = yan_rt::bytes::slice(b, a[1].int() as i64, a[2].int() as i64)
-                    .ok_or(Stop::panic("bounds"))?
+                let (i, j) = (a[1].int(), a[2].int());
+                let s = yan_rt::bytes::slice(b, i as i64, j as i64)
+                    .ok_or_else(|| {
+                        let m = yan_rt::panic_text::slice(i, j, b.len() as i128);
+                        Stop::panic_with("bounds", m)
+                    })?
                     .to_vec();
                 self.new_bytes(s)
             }
@@ -851,12 +856,16 @@ impl Machine<'_> {
             },
             RtFn::IntOf => {
                 let s = self.str_of(a[0].addr())?;
-                let i = yan_rt::text::parse_int(s.trim()).ok_or(Stop::panic("conversion"))?;
+                let i = yan_rt::text::parse_int(s.trim()).ok_or_else(|| {
+                    Stop::panic_with("conversion", yan_rt::panic_text::int_literal(&s))
+                })?;
                 Val::I(i128::from(i as i64))
             }
             RtFn::FloatOf => {
                 let s = self.str_of(a[0].addr())?;
-                let f = yan_rt::text::parse_float(s.trim()).ok_or(Stop::panic("conversion"))?;
+                let f = yan_rt::text::parse_float(s.trim()).ok_or_else(|| {
+                    Stop::panic_with("conversion", yan_rt::panic_text::float_literal(&s))
+                })?;
                 Val::F(f)
             }
             RtFn::Pow => Val::F(yan_rt::math::pow(a[0].float(), a[1].float())),
@@ -1101,10 +1110,18 @@ impl Machine<'_> {
             )),
             RtFn::CharAt => {
                 let s = self.str_of(a[0].addr())?;
-                let c = usize::try_from(a[1].int())
-                    .ok()
-                    .and_then(|i| s.chars().nth(i));
-                Val::I(i128::from(u32::from(c.ok_or(Stop::panic("bounds"))?)))
+                let i = a[1].int();
+                let c = usize::try_from(i).ok().and_then(|i| s.chars().nth(i));
+                let c = c.ok_or_else(|| {
+                    Stop::panic_fields(
+                        "bounds",
+                        &[
+                            ("index", PanicOperand::Int(i)),
+                            ("length", PanicOperand::Int(s.chars().count() as i128)),
+                        ],
+                    )
+                })?;
+                Val::I(i128::from(u32::from(c)))
             }
             RtFn::StrCount => Val::I(
                 self.str_of(a[0].addr())?
@@ -1731,6 +1748,11 @@ impl Machine<'_> {
                     Ok(_) => 0,
                     Err(reason) => i128::from(self.new_str(&reason)),
                 })
+            }
+            RtFn::RegexNoGroup => {
+                let name = self.str_of(a[0].addr())?;
+                let m = yan_rt::panic_text::no_group(&name);
+                return Err(Stop::panic_with("bounds", m));
             }
             RtFn::RegexEscape => {
                 let s = self.str_of(a[0].addr())?;

@@ -26,6 +26,15 @@ fn anchored(pattern: *const String, a: i64) -> Regex {
     anchored_text(text(pattern), a)
 }
 
+/// `named(name)` on a match whose pattern has no group `name`: a `bounds` panic (R910).
+///
+/// # Safety
+/// `name` is a `Str` block.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_regex_no_group(name: *const String) -> ! {
+    crate::abi::panic_with("bounds", &crate::panic_text::no_group(text(name)))
+}
+
 /// The rejection reason of `pattern`, or null when it compiles.
 ///
 /// # Safety

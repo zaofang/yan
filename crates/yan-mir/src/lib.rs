@@ -520,6 +520,9 @@ pub enum RtFn {
     RegexSub,
     RegexFind,
     RegexFindAll,
+    /// `(name)`: `named(name)` on a match whose pattern has no group `name`; panics `bounds`
+    /// with the text of `yan_rt::panic_text::no_group` and does not return (R910).
+    RegexNoGroup,
     CharStr,
     StrChars,
     CharAt,
@@ -1001,6 +1004,7 @@ impl RtFn {
                 | RegexSub
                 | RegexFind
                 | RegexFindAll
+                | RegexNoGroup
                 | CharStr
                 | StrChars
                 | CharAt

@@ -571,6 +571,16 @@ pub extern "C" fn yan_rt_replay_div(part: i64) -> i64 {
     }
 }
 
+/// The operation index and the message of a `diverged` panic for the last replayed operation,
+/// when it diverged (R1202): native code raises the panic at the site key `diverged`, and the
+/// runtime, which holds the divergence, names the task, the index and both operations.
+pub(crate) fn divergence_text() -> Option<(usize, String)> {
+    let st = state();
+    let d = st.diverged.as_ref()?;
+    let m = crate::panic_text::diverged(d.index, &d.task, &d.expected, &d.got);
+    Some((d.index, m))
+}
+
 thread_local! {
     /// The arguments pushed for the next hooked operation, and its digest while it runs live.
     static HOOK: std::cell::RefCell<Hook> = const { std::cell::RefCell::new(Hook::new()) };
