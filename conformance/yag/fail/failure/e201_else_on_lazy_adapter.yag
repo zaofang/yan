@@ -1,0 +1,15 @@
+# spec: 4.6
+# rows: RXXXX
+# expect: E201 at 14:10
+
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def lazy(xs: list[int]) -> list[int]:
+    it = xs.iter().map(lambda v: check(v)?) else e -> xs.iter()
+    return it.collect()
