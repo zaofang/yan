@@ -296,7 +296,9 @@ pub(crate) enum Mode {
     /// A failure leaves the function.
     Plain,
     Try,
-    Propagate(Via),
+    /// `?`: the failure goes through `Via` and leaves the function, which panics unless the
+    /// function's declared fail type admits it (`crate::fails`).
+    Propagate(Via, Option<Rc<[Name]>>),
     /// In a contract or assertion, where a failure is unsupported.
     Contract,
     Become,
@@ -463,6 +465,8 @@ struct Globals<'m> {
     externs: crate::HashMap<String, Result<Rc<yan_mir::ffi::ExternFn>, String>>,
     /// The traits a call through a bound names (`Same.same`, #2679).
     traits: yan_core::trait_call::Traits,
+    /// The module's records, sums and newtypes, built at the first `?` (`crate::fails`).
+    decls: Option<std::collections::HashMap<String, yan_core::facts::Decl>>,
 }
 
 fn const_value(c: &ConstVal) -> Option<Value> {
@@ -520,6 +524,7 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
             .map(|(n, e)| (n, e.map(Rc::new)))
             .collect(),
         traits: yan_core::trait_call::Traits::of(m),
+        decls: None,
     };
     for (ix, item) in m.items.iter().enumerate() {
         let ih = g.hashes.as_ref().map(|h| *h[ix].identity.group.as_bytes());
@@ -804,6 +809,10 @@ struct FnC<'g, 'm> {
     /// Names bound at type `Sender[_]`: dropping one may close its channel.
     senders: Vec<Name>,
     guards: Vec<Name>,
+    /// The declared fail type of the function or closure being compiled.
+    fail: Option<Type>,
+    /// The failure names `fail` admits, once a `?` asked (`crate::fails::admitted`).
+    own: Option<Option<Rc<[Name]>>>,
 }
 
 impl<'g, 'm> FnC<'g, 'm> {
@@ -822,6 +831,8 @@ impl<'g, 'm> FnC<'g, 'm> {
             task_binds: Vec::new(),
             senders: Vec::new(),
             guards: Vec::new(),
+            fail: None,
+            own: None,
         };
         for p in params {
             if let Param::Value { name, ty, .. } = p {
@@ -850,6 +861,7 @@ impl<'g, 'm> FnC<'g, 'm> {
 
     fn item(g: &'g mut Globals<'m>, name: Name, f: &FnDef, item: Option<[u8; 32]>) -> Code {
         let mut c = FnC::new(g, &f.params, f.body.as_ref(), &[]);
+        c.fail = f.fail.clone();
         c.code.name = name;
         c.code.decl = f.name_span;
         c.at = f.name_span;
@@ -917,6 +929,23 @@ impl<'g, 'm> FnC<'g, 'm> {
         c.code
     }
 
+    /// The failure names this function's declared fail type admits, for a `?` (`crate::fails`).
+    fn own_fail(&mut self) -> Option<Rc<[Name]>> {
+        if let Some(own) = &self.own {
+            return own.clone();
+        }
+        let own = self.fail.as_ref().and_then(|t| {
+            let m = self.g.module;
+            let decls = self
+                .g
+                .decls
+                .get_or_insert_with(|| crate::fails::decls(&m.items));
+            crate::fails::admitted(decls, t)
+        });
+        self.own = Some(own.clone());
+        own
+    }
+
     /// Snapshot each parameter `p` that `e` reads as `old_p` (its entry value) before the body runs.
     fn bind_olds(&mut self, e: &Expr) {
         for n in free_vars(e) {
@@ -968,6 +997,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         self.g.codes.push(None);
         let outer = self.tys.clone();
         let mut c = FnC::new(self.g, &k.params, Some(&k.body), names);
+        c.fail = k.fail.clone();
         for (n, t) in outer {
             c.tys.entry(n).or_insert(t);
         }
@@ -1766,7 +1796,8 @@ impl<'g, 'm> FnC<'g, 'm> {
                         }
                     }
                 };
-                self.call(call, Mode::Propagate(via), dst);
+                let own = self.own_fail();
+                self.call(call, Mode::Propagate(via, own), dst);
             }
             Rhs::Ctor(Ctor::Tuple(xs)) => match self.atoms(xs) {
                 Ok(xs) => {
@@ -2033,7 +2064,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             self.emit(Op::Move { dst, src });
             return;
         }
-        let typed = matches!(mode, Mode::Plain | Mode::Propagate(_) | Mode::Contract);
+        let typed = matches!(mode, Mode::Plain | Mode::Propagate(..) | Mode::Contract);
         let Some(site) = self.site(c, mode) else {
             return;
         };

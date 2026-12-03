@@ -44,6 +44,7 @@ pub mod debug;
 mod encoding;
 mod env;
 pub mod explore;
+mod fails;
 mod fault;
 mod ffi_views;
 mod fuzz;
