@@ -1,0 +1,67 @@
+# spec: 4.6
+# note: a failing closure that a std function calls (a `key=`, an iterator adapter or consumer, `Once.get_or_init`) fails that call with the closure's failure, which reaches the caller like any other; a sort that fails leaves its list as it was (#2032)
+# stdout:
+# [1, 2, 3] | Bad(code=-2)
+# 3 | Bad(code=-2)
+# [3, 1, 2] | Bad(code=-2)
+# 6 | Bad(code=-2)
+# 5 | Bad(code=-2)
+# False | Bad(code=-2)
+# [1, 2, 3] | [3, -2, 1]
+# -2 None 7
+
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def by_key(xs: list[int]) -> str fail Bad:
+    return f"{sorted(xs, key=lambda v: check(v)?)}"
+
+def largest(xs: list[int]) -> str fail Bad:
+    return f"{max(xs, key=lambda v: check(v)?)}"
+
+def mapped(xs: list[int]) -> str fail Bad:
+    return f"{xs.iter().map(lambda v: check(v)?).collect()}"
+
+def folded(xs: list[int]) -> str fail Bad:
+    return f"{xs.iter().fold(0, lambda a, v: a + check(v)?)}"
+
+def looped(xs: list[int]) -> str fail Bad:
+    t = 0
+    for y in xs.iter().filter(lambda v: check(v)? > 1):
+        t += y
+    return f"{t}"
+
+def anything(xs: list[int]) -> str fail Bad:
+    return f"{xs.iter().any(lambda v: check(v)? > 5)}"
+
+def sort_in(var ys: list[int]) -> fail Bad:
+    ys.sort(key=lambda v: check(v)?)
+
+def in_place(xs: list[int]) -> str:
+    ys = xs.copy()
+    sort_in(&ys) else e -> None
+    return f"{ys}"
+
+def init(o: Once[int], x: int) -> int fail Bad:
+    return o.get_or_init(lambda: check(x)?)
+
+pub def main() uses io:
+    good = [3, 1, 2]
+    bad = [3, -2, 1]
+    io.print(f"{by_key(good) else e -> f'{e}'} | {by_key(bad) else e -> f'{e}'}")
+    io.print(f"{largest(good) else e -> f'{e}'} | {largest(bad) else e -> f'{e}'}")
+    io.print(f"{mapped(good) else e -> f'{e}'} | {mapped(bad) else e -> f'{e}'}")
+    io.print(f"{folded(good) else e -> f'{e}'} | {folded(bad) else e -> f'{e}'}")
+    io.print(f"{looped(good) else e -> f'{e}'} | {looped(bad) else e -> f'{e}'}")
+    io.print(f"{anything(good) else e -> f'{e}'} | {anything(bad) else e -> f'{e}'}")
+    io.print(f"{in_place(good)} | {in_place(bad)}")
+    o = Once[int]()
+    a = init(o, -2) else e -> e.code
+    b = o.get()
+    c = init(o, 7) else e -> e.code
+    io.print(f"{a} {b} {c}")
