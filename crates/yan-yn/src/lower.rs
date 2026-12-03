@@ -1810,11 +1810,17 @@ impl Lower<'_> {
                 ty,
                 value: self.expr(value)?,
             },
-            PatKind::Tuple(ps) if ps.iter().all(|p| matches!(p.kind, PatKind::Bind(_))) => {
+            // `let (a, _) = e` discards a component as Yan Agent's `a, _ = e` does (#2693).
+            PatKind::Tuple(ps)
+                if ps
+                    .iter()
+                    .all(|p| matches!(p.kind, PatKind::Bind(_) | PatKind::Wild)) =>
+            {
                 let names = ps
                     .iter()
                     .map(|p| match &p.kind {
                         PatKind::Bind(n) => mk(h::ExprKind::Name(n.clone()), p.span),
+                        PatKind::Wild => mk(h::ExprKind::Wild, p.span),
                         _ => unreachable!("checked above"),
                     })
                     .collect();

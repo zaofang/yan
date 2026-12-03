@@ -2653,6 +2653,16 @@ mod selftest {
     }
 
     #[test]
+    fn a_discarded_place_is_read_not_moved() {
+        // #2694 (4.2): `let _ = xs` and the statement `xs` read `xs` and move nothing, so a later
+        // `sink` of it is no E401; reading it after a move still is.
+        let src = "fn keep(sink xs: List[i64]) -> i64 {\n    ret 0\n}\n\
+                   fn f(sink xs: List[i64]) -> i64 {\n    let _: List[i64] = xs\n    xs\n\
+                   \x20   let a: i64 = keep(sink xs)\n    let _: List[i64] = xs\n    ret a\n}\n";
+        assert_eq!(codes(src), [("E401".into(), 9, 24)]);
+    }
+
+    #[test]
     fn a_view_of_a_part_moved_since_it_was_taken_is_e401() {
         // #1758: `B(a: h.xs, b: A(xs: h.xs))` takes both views before either moves.
         let src = "record A { xs: List[i64] }\nrecord B { a: List[i64], b: A }\n\
