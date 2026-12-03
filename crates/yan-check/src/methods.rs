@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::{Cx, Edge, base, type_text};
-use yan_core::ast::{Arg, Atom, Call, FnDef, Item, ItemKind, Type};
+use yan_core::ast::{Arg, Atom, Call, FnDef, Item, ItemKind, Trait, Type};
 
 /// The module's method bodies by key, and which bodies a method name can reach.
 #[derive(Default)]
@@ -70,11 +70,7 @@ impl<'m> Methods<'m> {
         name: &str,
         receiver: Option<&Type>,
     ) -> Vec<(String, Edge)> {
-        let name = name.strip_prefix(&format!("{module}.")).unwrap_or(name);
-        let (qual, m) = match name.rsplit_once('.') {
-            Some((q, m)) => (Some(q), m),
-            None => (None, name),
-        };
+        let (name, qual, m) = split(module, name);
         let Some(bodies) = self.by_name.get(m) else {
             return Vec::new();
         };
@@ -109,23 +105,36 @@ impl<'m> Methods<'m> {
 
     /// The signature a call's arguments are checked against, with the name a diagnostic gives
     /// the callee (#2748). A call resolved to one body is checked against that body. A
-    /// dispatched call is checked against one of its bodies, `Trait.m` by name: every body of a
-    /// trait's method has the trait's signature after substituting the for-type for `Self`
-    /// (R1216), and a body, unlike the trait's signature in Yan Core, carries its capabilities.
-    /// An impl's body is taken before the trait's default. A dispatched call whose bodies belong
-    /// to no trait, or to several, has no one signature unless it has one body.
-    pub(crate) fn signature(&self, targets: &[(String, Edge)]) -> Option<(String, &'m FnDef)> {
-        let (first, edge) = targets.first()?;
-        let first_def = *self.defs.get(first)?;
-        if *edge == Edge::Call {
-            return Some((first.clone(), first_def));
+    /// dispatched call of a method of a trait of the module is checked against the trait's
+    /// signature, `Trait.m` by name, which carries the `cap` parameters of its `uses` as every
+    /// body of it does (R1216, #2759), so a call through a bound checks with no impl in the
+    /// module. The trait is the one the call names, or else the one all its bodies belong to.
+    /// A trait declared outside the module has no signature here, so the call is checked
+    /// against one of its bodies (an impl's before the trait's default); a dispatched call whose
+    /// bodies belong to no trait, or to several, has no one signature unless it has one body.
+    pub(crate) fn signature(
+        &self,
+        module: &str,
+        name: &str,
+        targets: &[(String, Edge)],
+        traits: &HashMap<String, &'m Trait>,
+    ) -> Option<(String, &'m FnDef)> {
+        if let [(key, Edge::Call), ..] = targets {
+            return Some((key.clone(), *self.defs.get(key)?));
         }
-        let m = first_def.path.join(".");
+        let (_, qual, m) = split(module, name);
         let keys: BTreeSet<&String> = targets.iter().map(|(k, _)| k).collect();
-        let trs: BTreeSet<Option<&str>> = (self.by_name.get(&m).into_iter().flatten())
+        let trs: BTreeSet<Option<&str>> = (self.by_name.get(m).into_iter().flatten())
             .filter(|(_, k)| keys.contains(k))
             .map(|(t, _)| t.as_deref())
             .collect();
+        let sole = (trs.len() == 1).then(|| trs.first().copied().flatten());
+        let tr = qual.filter(|q| traits.contains_key(*q)).or(sole.flatten());
+        let declared = tr.and_then(|tr| traits.get(tr)?.sigs.iter().find(|f| f.path == [m]));
+        if let (Some(tr), Some(f)) = (tr, declared) {
+            return Some((format!("{tr}.{m}"), f));
+        }
+        let (first, _) = targets.first()?;
         let name = match trs.into_iter().collect::<Vec<_>>()[..] {
             [Some(tr)] => format!("{tr}.{m}"),
             [None] if keys.len() == 1 => first.clone(),
@@ -133,6 +142,18 @@ impl<'m> Methods<'m> {
         };
         let key = keys.into_iter().find(|k| **k != name).unwrap_or(first);
         Some((name, *self.defs.get(key)?))
+    }
+}
+
+/// A call's name without `module`, and that name as the trait or type that qualifies it, if
+/// any, and the method's name.
+fn split<'n>(module: &str, name: &'n str) -> (&'n str, Option<&'n str>, &'n str) {
+    let name = (name.strip_prefix(module))
+        .and_then(|n| n.strip_prefix('.'))
+        .unwrap_or(name);
+    match name.rsplit_once('.') {
+        Some((q, m)) => (name, Some(q), m),
+        None => (name, None, name),
     }
 }
 
@@ -163,7 +184,7 @@ impl<'m> Cx<'_, 'm> {
             };
             self.callees.insert((key.clone(), edge));
         }
-        self.g.methods.signature(&targets)
+        (self.g.methods).signature(&self.g.module, &c.path.join("."), &targets, &self.g.traits)
     }
 }
 
@@ -386,7 +407,7 @@ impl Apply for W {
     }
 }
 trait Say {
-    fn say(let self: Self, let n: i64) -> i64
+    fn say(cap io: Io, let self: Self, let n: i64) -> i64
 }
 impl Say for W {
     fn say(cap io: Io, let self: W, let n: i64) -> i64 {
@@ -415,9 +436,32 @@ fn main(cap io: Io) -> i64 {
         // The closure captures `io`, which `W.apply` does not declare.
         assert_eq!(codes(src, false, "E301"), [32]);
         assert_eq!(codes(src, false, "E306"), [34]);
-        // A dispatched call is checked against a body, which carries the capabilities the trait's
-        // signature does not show in Yan Core: `Say.say(cap io, ..)` takes three.
+        // A dispatched call is checked against the trait's signature, which carries the `cap`
+        // parameters of its `uses` (#2759): `Say.say(cap io, ..)` takes three.
         assert_eq!(codes(src, false, "E202"), [23, 35]);
+    }
+
+    /// With no impl in the module, a call through a bound is checked against the trait's
+    /// signature (#2759): its capabilities and its parameters' closures.
+    #[test]
+    fn a_dispatched_call_is_checked_against_the_traits_signature() {
+        let src = "trait Say {
+    fn say(cap io: Io, let self: Self, let n: i64) -> i64
+    fn apply(let self: Self, let f: Fn() -> i64) -> i64
+}
+fn run[T: Type is Say](cap io: Io, let t: T) -> i64 {
+    let a: i64 = Say.say(cap io, let t, let 1)
+    let b: i64 = Say.say(let t, let 1)
+    let f: Fn() -> i64 = fn [let io]() -> i64 {
+        std.io.print(cap io, let \"y\")
+        ret 1
+    }
+    let c: i64 = Say.apply(let t, let f)
+    ret a
+}
+";
+        assert_eq!(codes(src, false, "E202"), [8]);
+        assert_eq!(codes(src, false, "E301"), [13]);
     }
 
     #[test]

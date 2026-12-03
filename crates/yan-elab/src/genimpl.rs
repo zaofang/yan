@@ -131,7 +131,8 @@ fn lower_body(g: &Globals, gi: &GenImpl, i: &j::Impl, at: Span, cx: &mut Cx) -> 
         assoc.push((n.clone(), g.ty(t, cx, at)?.core()));
     }
     Ok(y::ItemKind::Impl(y::Impl {
-        is_unsafe: false,
+        // A generic `unsafe impl` stays one in Yan Core, as any other impl does (R1288, #2759).
+        is_unsafe: i.unsafe_,
         tparams: gi
             .tparams
             .iter()

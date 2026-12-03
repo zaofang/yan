@@ -82,8 +82,8 @@ Variant  ::= Name ["{" VField {"," VField} "}"]
 VField   ::= Name ":" Type ["=" ConstVal]                 -- no Vis: its sum's (R1163)
 Newtype  ::= [Vis] "newtype" Path [TParams] "=" Type ["where" Pred]
 Trait    ::= [Vis] ["unsafe"] "trait" Path [TParams] ["is" Named {"+" Named}] "{" {"type" Name} {Sig} ["derived" "{" {Fn} "}"] "}"
-Sig      ::= "fn" Name [TParams] "(" [Param {"," Param}] ")" "->" Type [From] ["fail" Type]
-             {Contract} [Block]
+Sig      ::= ["unsafe"] "fn" Name [TParams] "(" [Param {"," Param}] ")" "->" Type [From] ["fail" Type]
+             {Contract} [Block]                               -- unsafe (R1289); cap Params are its uses (R1216)
 Impl     ::= ["unsafe"] "impl" [TParams] Path ["[" TArg {"," TArg} "]"] "for" Type
              "{" {"type" Name "=" Type} {Fn} "}"
 Const    ::= [Vis] "const" Path ":" Type "=" ConstVal
