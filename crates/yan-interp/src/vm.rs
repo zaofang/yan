@@ -1620,17 +1620,18 @@ impl<'o> Vm<'o> {
     /// A call through a `dyn` value (R1004): the type it carries picks the method, and its datum
     /// takes its place as the receiver. Gives the method and the type.
     fn unbox(&mut self, s: &Site, args: usize) -> Option<(usize, Rc<str>)> {
-        let Callee::Dyn { methods, .. } = &s.callee else {
+        let Callee::Dyn { methods, recv, .. } = &s.callee else {
             return None;
         };
-        let Some(Value::Dyn(t, _)) = self.stack.get(args) else {
+        let at = args + recv;
+        let Some(Value::Dyn(t, _)) = self.stack.get(at) else {
             return None;
         };
         let f = methods.iter().find(|(k, _)| k == t)?.1;
-        let Value::Dyn(t, v) = mem::take(&mut self.stack[args]) else {
+        let Value::Dyn(t, v) = mem::take(&mut self.stack[at]) else {
             unreachable!("checked above")
         };
-        self.stack[args] = *v;
+        self.stack[at] = *v;
         Some((f, t))
     }
 
@@ -1640,8 +1641,12 @@ impl<'o> Vm<'o> {
             Callee::Item(f) => Target::Code(*f, None),
             Callee::Native => Target::Native,
             Callee::Extern(e) => Target::Extern(e.clone()),
-            Callee::Dyn { methods, local } => {
-                if let Some(tk) = self.stack[args..].first().and_then(type_key)
+            Callee::Dyn {
+                methods,
+                local,
+                recv,
+            } => {
+                if let Some(tk) = self.stack[args..].get(*recv).and_then(type_key)
                     && let Some((_, f)) = methods.iter().find(|(t, _)| &**t == tk)
                 {
                     return Target::Code(*f, None);
@@ -1704,8 +1709,9 @@ impl<'o> Vm<'o> {
             *depth -= 1;
         }
         if let Some(t) = rebox {
-            let v = mem::take(&mut self.stack[new_base]);
-            self.stack[new_base] = Value::Dyn(t, Box::new(v));
+            let at = new_base + s.recv();
+            let v = mem::take(&mut self.stack[at]);
+            self.stack[at] = Value::Dyn(t, Box::new(v));
         }
         for (i, a) in s.args.iter().enumerate() {
             if let ArgC::Inout(r) = a {
@@ -1727,7 +1733,10 @@ impl<'o> Vm<'o> {
         let mut lent = self.push_args(code, base, s, true);
         let nargs = s.args.len();
         // Unboxing a lent `dyn` receiver would change the caller's value: it is copied.
-        if lent & 1 == 1 && matches!(self.stack.get(new_base), Some(Value::Dyn(..))) {
+        let recv = s.recv();
+        if lent.checked_shr(recv as u32).is_some_and(|l| l & 1 == 1)
+            && matches!(self.stack.get(new_base + recv), Some(Value::Dyn(..)))
+        {
             lent = self.unlend(base, s, new_base, lent, |_| false);
         }
         let unboxed = self.unbox(s, new_base);
@@ -1736,7 +1745,7 @@ impl<'o> Vm<'o> {
             None => self.target_at(s, base, new_base),
         };
         let rebox = unboxed
-            .filter(|_| matches!(s.args.first(), Some(ArgC::Inout(_))))
+            .filter(|_| matches!(s.args.get(recv), Some(ArgC::Inout(_))))
             .map(|(_, t)| t);
         // A callee keeps only the lent arguments it only reads (`crate::lend`).
         if lent != 0 {

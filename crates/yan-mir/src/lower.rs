@@ -815,10 +815,10 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.mono.borrow_mut().instance(self.types, def).map(Some)
     }
 
-    /// A trait method call dispatches on the type of its first argument, known statically here.
+    /// A trait method call dispatches on the type of its receiver (R1343), known statically here.
     fn method_def(&self, c: &y::Call) -> Option<usize> {
         let m = self.mono.borrow().traits.dispatched(&c.path)?;
-        let names: Vec<String> = match c.args.first()? {
+        let names: Vec<String> = match yan_core::trait_call::receiver(&c.args)? {
             y::Arg::Value(_, y::Atom::Name(n, _), _) => match &self.names.get(n)?.shape {
                 Shape::Rec(ty, _) | Shape::Sum(ty, _) => vec![ty.clone()],
                 other => builtin_names(other),

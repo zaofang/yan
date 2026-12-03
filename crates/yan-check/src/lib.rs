@@ -2404,7 +2404,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         (None, None)
     }
 
-    /// A call of a function of a std trait through a bound on the type of its first argument,
+    /// A call of a function of a std trait through a bound on the type of its receiver,
     /// `Sched.width(let x)` with `x: T` and `T: Type is Sched` (or `width(let x)`, as
     /// hand-written Yan Core may spell it): the trait is declared in the std sources, not the
     /// module, and the elaborator typed the call against that declaration (R1246, #2668). The
@@ -2412,7 +2412,8 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// function and the trait when the parameter is the function's own, which its callers
     /// instantiate (`generic_bound_calls`).
     fn std_bound_call(&self, c: &Call) -> Option<Option<(Name, String, String)>> {
-        let Some(Arg::Value(_, Atom::Name(n, _), _)) = c.args.first() else {
+        let Some(Arg::Value(_, Atom::Name(n, _), _)) = yan_core::trait_call::receiver(&c.args)
+        else {
             return None;
         };
         let std = |tr: &str| !self.g.traits.contains_key(tr);

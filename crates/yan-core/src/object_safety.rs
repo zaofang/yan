@@ -35,8 +35,10 @@ fn walk<'a>(
                 &[("name", &name.to_string()), ("m", m)],
             ));
         }
-        let selfish = f.params.iter().skip(1).any(|p| match p {
-            Param::Value { ty, .. } => names_self(ty),
+        // The receiver may name `Self`; it follows the `cap` parameters of the function's `uses`.
+        let recv = crate::trait_call::receiver_param_at(&f.params);
+        let selfish = f.params.iter().enumerate().any(|(i, p)| match p {
+            Param::Value { ty, .. } => Some(i) != recv && names_self(ty),
             Param::Cap { .. } => false,
         });
         if selfish {
@@ -99,5 +101,19 @@ mod tests {
         assert!(verdict(src, "Eqq").unwrap().contains("parameter"));
         assert!(verdict(src, "Mk").unwrap().contains("returns"));
         assert!(verdict(src, "Sub").unwrap().contains("Eqq.same"));
+    }
+
+    /// The receiver follows the `cap` parameters of a function's `uses` (7.2, #2762): it may
+    /// name `Self` there, and a later parameter may not.
+    #[test]
+    fn the_receiver_follows_the_capabilities() {
+        let src = "module m
+            trait Say { fn say(cap io: Io, let self: Self, let k: i64) -> i64 }
+            trait Grow { fn grow(cap io: Io, cap fs: Fs, inout self: Self) -> Unit }
+            trait Same { fn same(cap io: Io, let self: Self, let o: Self) -> bool }
+";
+        assert_eq!(verdict(src, "Say"), None);
+        assert_eq!(verdict(src, "Grow"), None);
+        assert!(verdict(src, "Same").unwrap().contains("parameter"));
     }
 }

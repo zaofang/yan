@@ -1544,6 +1544,17 @@ mod selftest {
         );
     }
 
+    /// R1343, #2762: a call through a bound or a `dyn` value dispatches on its receiver, the
+    /// first value argument, past the capabilities of the function's `uses` (7.2); an `inout`
+    /// receiver goes back into its box at its own position.
+    #[test]
+    fn a_dispatched_call_with_capabilities_picks_by_its_receiver() {
+        let (s, out) = run_src(
+            "\nrecord P { x: i64 }\n\ntrait Say {\n    fn say(cap io: Io, let self: Self, let k: i64) -> i64\n    fn grow(cap io: Io, inout self: Self) -> Unit\n}\n\nimpl Say for P {\n    fn say(cap io: Io, let self: P, let k: i64) -> i64 {\n        let x: i64 = self.x\n        let t: i64 = add_checked_i64(let x, let k)\n        let s: Str = std.fmt.show[i64](let t)\n        std.io.print(cap io, let s)\n        ret t\n    }\n    fn grow(cap io: Io, inout self: P) -> Unit {\n        let x: i64 = self.x\n        let t: i64 = add_checked_i64(let x, let 1)\n        self.x = t\n        std.io.print(cap io, let \"grown\")\n        ret ()\n    }\n}\n\nfn twice[T: Type is Say](cap io: Io, let a: T) -> i64 {\n    let u: i64 = Say.say(cap io, let a, let 1)\n    let v: i64 = Say.say(cap io, let a, let u)\n    ret v\n}\n\nfn main(cap io: Io) -> Unit {\n    let p: P = P { x: 4 }\n    let r: i64 = twice[P](cap io, let p)\n    let q: P = P { x: 7 }\n    var d: dyn Say = dyn move q\n    Say.grow(cap io, inout d)\n    let b: i64 = Say.say(cap io, let d, let 10)\n    let e: i64 = twice[dyn Say](cap io, let d)\n    let s: Str = std.fmt.show[i64](let e)\n    std.io.print(cap io, let s)\n    ret ()\n}\n",
+        );
+        assert_eq!((s, out.as_str()), (0, "5\n9\ngrown\n18\n9\n17\n17\n"));
+    }
+
     /// An `inout` receiver through `dyn` goes back into its box when its call parks the task
     /// and resumes (R1004), so the value still upcasts and dispatches as a `dyn`.
     #[test]

@@ -2,11 +2,12 @@
 //! that declares the function, `Same.same(let x, let y)`, as a call on a concrete type names the
 //! type, `P.same(let p, let q)`. The trait's path keeps the call apart from a function of the
 //! module with the same name, which a bare `same(let x, let y)` names (R1028, #2679). Every pass
-//! that resolves a call asks [`method`] which function such a path calls.
+//! that resolves a call asks [`method`] which function such a path calls, and [`receiver_at`]
+//! which argument it dispatches on.
 
 use std::collections::HashSet;
 
-use crate::ast::{ItemKind, Module, Name};
+use crate::ast::{Arg, ItemKind, Module, Name, Param};
 
 /// The traits a call may be qualified by: each trait the module declares, by its path, and
 /// each trait the std sources declare (`Sched`).
@@ -49,6 +50,26 @@ impl Traits {
     }
 }
 
+/// The position of the argument a dispatched call picks its function by (R1343): its first value
+/// argument, the receiver `x` of `x.say()`. A function's capabilities come first in Yan Core
+/// (7.2), so `Say.say(cap io, let x)` dispatches on `x`, never on `io`. `None` when the call
+/// has no value argument.
+pub fn receiver_at(args: &[Arg]) -> Option<usize> {
+    args.iter().position(|a| matches!(a, Arg::Value(..)))
+}
+
+/// The argument at [`receiver_at`].
+pub fn receiver(args: &[Arg]) -> Option<&Arg> {
+    receiver_at(args).map(|i| &args[i])
+}
+
+/// The position of the receiver among a trait function's parameters, `self`: its first value
+/// parameter, after the `cap` parameters of its `uses` (7.2). The parameter a call's
+/// [`receiver_at`] argument binds.
+pub fn receiver_param_at(params: &[Param]) -> Option<usize> {
+    params.iter().position(|p| matches!(p, Param::Value { .. }))
+}
+
 /// Whether `tr` is a trait the std sources declare (`Sched`, `Concurrent`).
 pub fn std_trait(tr: &str) -> bool {
     yan_std::registry::is_trait(tr)
@@ -76,5 +97,18 @@ mod tests {
         for p in ["same", "P.same", "std.list.len", "Nope.same"] {
             assert_eq!(name(p), None, "{p}");
         }
+    }
+
+    #[test]
+    fn a_call_dispatches_on_its_first_value_argument() {
+        use crate::ast::{Atom, Conv};
+        use yan_diag::Span;
+        let at = Span::default();
+        let val = |n: &str| Arg::Value(Conv::Let, Atom::Name(n.into(), at), at);
+        let cap = |n: &str| Arg::Cap(n.into(), at);
+        assert_eq!(receiver_at(&[val("x"), val("y")]), Some(0));
+        assert_eq!(receiver_at(&[cap("io"), cap("fs"), val("x")]), Some(2));
+        assert_eq!(receiver(&[cap("io"), val("x")]), Some(&val("x")));
+        assert_eq!(receiver_at(&[cap("io")]), None);
     }
 }

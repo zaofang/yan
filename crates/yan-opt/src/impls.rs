@@ -1,6 +1,6 @@
 //! Which instance of an impl with type parameters a method call needs (10.2, RFC 0114). A trait
-//! method dispatches on the type of its first argument, so the pass follows the declared types
-//! of locals and of what patterns bind.
+//! method dispatches on the type of its receiver, its first value argument (R1343), so the pass
+//! follows the declared types of locals and of what patterns bind.
 //!
 //! A method with type parameters of its own is instantiated apart from its impl, at the impl's
 //! receiver's type arguments followed by the call's: `inst fn Pair.join[Tag, Other]`.
@@ -58,9 +58,10 @@ impl<'a> Table<'a> {
         c: &Call,
         locals: &HashMap<Name, Type>,
     ) -> Result<Option<Found>, Error> {
-        let (Some(m), Some(Arg::Value(_, Atom::Name(recv, _), _))) =
-            (self.traits.dispatched(&c.path), c.args.first())
-        else {
+        let (Some(m), Some(Arg::Value(_, Atom::Name(recv, _), _))) = (
+            self.traits.dispatched(&c.path),
+            yan_core::trait_call::receiver(&c.args),
+        ) else {
             return Ok(None);
         };
         let mut with = self
@@ -114,7 +115,7 @@ impl<'a> Table<'a> {
         if c.targs.is_empty() || with.peek().is_none() {
             return Ok(None);
         }
-        let t = match c.args.first() {
+        let t = match yan_core::trait_call::receiver(&c.args) {
             Some(Arg::Value(_, Atom::Name(recv, _), _)) => locals.get(recv),
             _ => None,
         };
