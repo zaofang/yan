@@ -143,6 +143,22 @@
    "expect": []
   },
   {
+   "path": "yag/pass/contracts/ex_panics_counts_for_e601.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "8.4"
+   ],
+   "rows": [
+    "R1337"
+   ],
+   "flags": [
+    "--level",
+    "release"
+   ],
+   "expect": []
+  },
+  {
    "path": "yag/pass/contracts/recursion_without_contracts.yag",
    "kind": "pass",
    "milestone": "M1",
@@ -1787,6 +1803,27 @@
      "code": "E602",
      "line": 4,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/contracts/e620_unknown_panic_kind.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "8.4"
+   ],
+   "rows": [
+    "R1337",
+    "R1338"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E620",
+     "line": 8,
+     "col": 23
     }
    ]
   },
@@ -14938,6 +14975,21 @@
    "expect": []
   },
   {
+   "path": "yn/pass/contracts/ex_panics.yn",
+   "kind": "pass",
+   "milestone": "M3",
+   "spec": [
+    "8.4",
+    "15.2"
+   ],
+   "rows": [
+    "R1337",
+    "R1338"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yn/pass/contracts/recursion_without_contracts.yn",
    "kind": "pass",
    "milestone": "M3",
@@ -15506,6 +15558,28 @@
      "code": "E602",
      "line": 4,
      "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/contracts/e620_unknown_panic_kind.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "8.3",
+    "8.4",
+    "15.2"
+   ],
+   "rows": [
+    "R1337",
+    "R1338"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E620",
+     "line": 8,
+     "col": 26
     }
    ]
   },
@@ -31328,6 +31402,95 @@
     "files": [
      ".yan/coverage/lcov.info"
     ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-ex-panics",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.4"
+   ],
+   "rows": [
+    "R1337",
+    "R1338"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.4",
+    "rows": [
+     "R1337",
+     "R1338"
+    ],
+    "note": "an `ex E panics kind` line passes when E panics with that kind, and with a message containing the string when one is given: a failed `pre` is `contract`, an index out of range `bounds`, a failed `assert` `assert`, overflow `overflow`, and a division by zero under the example's `with` handlers `div_zero`; the kinds are names of the closed list of 8.3, `assert` included",
+    "commands": [
+     [
+      "test",
+      "--no-cache"
+     ]
+    ],
+    "exit": 0,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-ex-panics-unmet",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.4"
+   ],
+   "rows": [
+    "R1337"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.4",
+    "rows": [
+     "R1337"
+    ],
+    "note": "an `ex E panics kind` line fails when E returns, panics with another kind, or panics with a message that does not contain the string; the failure names the expected panic and the `panic(kind): message` that happened",
+    "commands": [
+     [
+      "test",
+      "--no-cache"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-ex-panics-yn",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.4",
+    "15.2"
+   ],
+   "rows": [
+    "R1337",
+    "R1338"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.4, 15.2",
+    "rows": [
+     "R1337",
+     "R1338"
+    ],
+    "note": "Yan spells `ex E panics kind` as Yan Agent does, and `yan test` runs a Yan module's `ex` lines: one passes when E panics with the kind (and a message containing the string), and one whose E returns fails",
+    "commands": [
+     [
+      "test",
+      "--no-cache"
+     ]
+    ],
+    "exit": 1,
     "milestone": "M1"
    }
   },

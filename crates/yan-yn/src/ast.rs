@@ -127,6 +127,8 @@ pub struct Contract {
     pub kind: ContractKind,
     pub expr: Expr,
     pub span: Span,
+    /// `ex E panics kind "text"` (RFC 0128 D1); only on an `ex` line.
+    pub panics: Option<yan_hir::ExPanics>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

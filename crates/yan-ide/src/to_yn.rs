@@ -873,13 +873,21 @@ fn contract(c: &h::Contract) -> Vec<R<yan_yn::ast::Contract>> {
             kind,
             expr,
             span: NO,
+            panics: None,
         })
     };
     match c {
         h::Contract::Pre(e) => vec![mk(ContractKind::Pre, e)],
         h::Contract::Post(e) => vec![mk(ContractKind::Post, e)],
         h::Contract::Decreases(e) => vec![mk(ContractKind::Decreases, e)],
-        h::Contract::Ex { expr: e, with } if with.is_empty() => vec![mk(ContractKind::Ex, e)],
+        h::Contract::Ex {
+            expr: e,
+            with,
+            panics,
+        } if with.is_empty() => vec![mk(ContractKind::Ex, e).map(|c| yan_yn::ast::Contract {
+            panics: panics.clone(),
+            ..c
+        })],
         h::Contract::Ex { .. } => vec![Err("an `ex` contract with inputs".to_owned())],
         h::Contract::Cost { steps, alloc } => steps
             .iter()
@@ -900,6 +908,7 @@ fn loop_contracts(cs: &[h::LoopContract]) -> R<Vec<yan_yn::ast::Contract>> {
                 kind,
                 expr: expr(e)?,
                 span: NO,
+                panics: None,
             })
         })
         .collect()

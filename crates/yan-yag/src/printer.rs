@@ -91,6 +91,17 @@ thread_local! {
 }
 
 /// `s` as a string literal.
+/// ` panics kind "text"` for an `ex` line that expects a panic (RFC 0128 D1), else nothing.
+pub fn ex_panics(p: &Option<ExPanics>) -> String {
+    let Some(p) = p else {
+        return String::new();
+    };
+    match &p.message {
+        Some(m) => format!(" panics {} {}", p.kind, str_lit(m)),
+        None => format!(" panics {}", p.kind),
+    }
+}
+
 pub fn str_lit(s: &str) -> String {
     format!("\"{}\"", escape(s, false))
 }
@@ -738,11 +749,20 @@ impl Printer {
                         .collect();
                     format!("cost {}", bounds.join(", "))
                 }
-                Contract::Ex { expr: e, with } if with.is_empty() => format!("ex {}", expr(e, 0)),
-                Contract::Ex { expr: e, with } => {
+                Contract::Ex {
+                    expr: e,
+                    with,
+                    panics,
+                } if with.is_empty() => format!("ex {}{}", expr(e, 0), ex_panics(panics)),
+                Contract::Ex {
+                    expr: e,
+                    with,
+                    panics,
+                } => {
                     format!(
-                        "ex {} with {}",
+                        "ex {}{} with {}",
                         expr(e, 0),
+                        ex_panics(panics),
                         comma(with, |(n, v)| format!("{n} = {}", expr(v, 0)))
                     )
                 }

@@ -1,0 +1,10 @@
+# spec: 8.4
+# rows: R1337
+# flags: --level release
+# note: an `ex ... panics` line counts as an `ex` for E601: it documents the function as an example that returns does
+
+pub def half(x: int) -> int:
+    """Half of a positive x."""
+    pre x > 0
+    ex half(0) panics contract
+    return x // 2
