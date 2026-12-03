@@ -1,0 +1,19 @@
+-- spec: 10.1, 10.2, 6.4, 25.4
+-- note: a bound may name a std trait (`Drop`, `Send`, `Sync`, `Concurrent`); it names a trait, so it is not E200, and it is checked as any bound is: a type without an impl of `Drop` or `Concurrent`, and one the auto-trait computation finds not Send or not Sync, is E221 at the argument; a bound that names no trait is still E200 (#2140 item 13)
+-- expect: E200 at 14:1
+-- expect: E221 at 16:29
+-- expect: E221 at 17:42
+-- expect: E221 at 18:46
+-- expect: E221 at 19:27
+
+dropping[T: Drop](x: T) -> T = x
+sending[T: Send](x: T) -> T = x
+sharing[T: Sync](x: T) -> T = x
+marked[T: Concurrent](x: T) -> T = x
+
+lost[T: Nope](x: T) -> T = x
+
+no_drop() -> int = dropping(3)
+no_send(r: Rc[int]) -> Rc[int] = sending(r)
+no_sync(k: Cell[int]) -> Cell[int] = sharing(k)
+no_mark() -> int = marked(5)

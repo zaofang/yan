@@ -1,0 +1,24 @@
+# spec: 10.1, 10.2, 6.4, 25.4
+# note: a bound may name a std trait (`Drop`, `Send`); it names a trait, so it is not E200, and it is checked as any bound is: `int` has no impl of `Drop` and an `Rc` is not Send (E221 at the argument); a bound that names no trait is still E200 (#2140 item 13)
+# expect: E200 at 15:5
+# expect: E221 at 20:21
+# expect: E221 at 24:20
+
+def dropping[T: Drop](x: T) -> T:
+    return x
+
+
+def sending[T: Send](x: T) -> T:
+    return x
+
+
+def lost[T: Gone](x: T) -> T:
+    return x
+
+
+def no_drop() -> int:
+    return dropping(3)
+
+
+def no_send(r: Rc[int]) -> Rc[int]:
+    return sending(r)
