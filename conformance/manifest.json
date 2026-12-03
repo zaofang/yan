@@ -4532,6 +4532,36 @@
    ]
   },
   {
+   "path": "yag/fail/names/e221_bound_on_std_trait.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.1",
+    "10.2",
+    "6.4",
+    "25.4"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 15,
+     "col": 5
+    },
+    {
+     "code": "E221",
+     "line": 20,
+     "col": 21
+    },
+    {
+     "code": "E221",
+     "line": 24,
+     "col": 20
+    }
+   ]
+  },
+  {
    "path": "yag/fail/names/e250_duplicate_function.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -10018,6 +10048,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/failure/closure_fail_std_handled.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1173"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[1, 2, 3]\nok [1, 2, 3]\n[1, 2, 3]\n3\n[-2]\nbad -2\n[3, -2, 1, -2]\n-2\n5\n7\n-4\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/failure/closure_fail_transparent.yag",
    "kind": "run",
    "milestone": "M1",
@@ -10268,6 +10313,21 @@
    "flags": [],
    "expect": [],
    "stdout": "ACME 7\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/items/std_trait_bounds.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.1",
+    "10.2",
+    "6.4"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 5\n",
    "exit": 0
   },
   {
@@ -17177,6 +17237,46 @@
    ]
   },
   {
+   "path": "yn/fail/names/e221_bound_on_std_trait.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.1",
+    "10.2",
+    "6.4",
+    "25.4"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 14,
+     "col": 1
+    },
+    {
+     "code": "E221",
+     "line": 16,
+     "col": 29
+    },
+    {
+     "code": "E221",
+     "line": 17,
+     "col": 42
+    },
+    {
+     "code": "E221",
+     "line": 18,
+     "col": 46
+    },
+    {
+     "code": "E221",
+     "line": 19,
+     "col": 27
+    }
+   ]
+  },
+  {
    "path": "yn/fail/names/e250_duplicate_function.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -20186,6 +20286,22 @@
    "flags": [],
    "expect": [],
    "stdout": "yes yes no\n3 True False\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/std_trait_bounds.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.1",
+    "10.2",
+    "6.4",
+    "7.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "2 a 3\n",
    "exit": 0
   },
   {
