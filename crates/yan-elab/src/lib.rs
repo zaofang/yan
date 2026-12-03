@@ -2468,7 +2468,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             assoc: t.assoc.clone(),
             sigs: g.traits[&t.name]
                 .iter()
-                .map(|(n, s)| lower::signature(n, s, false, f_span(t, n)))
+                .map(|(n, s)| lower::signature::signature(n, s, false, f_span(t, n)))
                 .collect(),
             derived: None,
         }),
