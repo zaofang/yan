@@ -2289,12 +2289,7 @@ fn replay_panic_or(e: Value) -> R<Option<Result<Value, Value>>> {
     };
     crate::panic_fields(
         "diverged",
-        format!(
-            "operation {index} of task `{}`: expected {}, got {}",
-            text("task"),
-            text("expected"),
-            text("got")
-        ),
+        yan_rt::panic_text::diverged(index, &text("task"), &text("expected"), &text("got")),
         vec![("index", Operand::Int(index))],
     )
 }

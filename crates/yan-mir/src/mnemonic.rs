@@ -200,6 +200,7 @@ mnemonics!(RtFn {
     RegexSub = "regex_sub",
     RegexFind = "regex_find",
     RegexFindAll = "regex_find_all",
+    RegexNoGroup = "regex_no_group",
     CharStr = "char_str",
     StrChars = "str_chars",
     CharAt = "char_at",
@@ -481,7 +482,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 308, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 309, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

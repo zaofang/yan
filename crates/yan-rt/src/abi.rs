@@ -49,7 +49,8 @@ pub fn panic_exit(kind: &str) -> i32 {
 
 /// A panic raised at site `ptr[..len]`, a kind of 8.3 or a site key of
 /// [`crate::panic_text`]: reported on stderr with the message the site and the operand fields
-/// set before the call give, exit status [`panic_exit`].
+/// set before the call give, exit status [`panic_exit`]. A `diverged` panic after a replayed
+/// operation diverged names that divergence (R1202), which only the runtime holds.
 ///
 /// # Safety
 /// `ptr` points to `len` bytes of UTF-8.
@@ -57,6 +58,12 @@ pub fn panic_exit(kind: &str) -> i32 {
 pub unsafe extern "C" fn yan_rt_panic(ptr: *const u8, len: usize) -> ! {
     // SAFETY: forwarded.
     let key = unsafe { text(ptr, len) };
+    if key == "diverged"
+        && let Some((index, message)) = crate::replay::divergence_text()
+    {
+        set_panic_fields(vec![("index", PanicOperand::Int(index as i128))]);
+        panic_with(key, &message)
+    }
     let fields = panic_fields();
     let (kind, message) = crate::panic_text::describe(key, &fields);
     panic_with(kind, &message)
@@ -69,6 +76,12 @@ pub(crate) fn panic_with(kind: &str, message: &str) -> ! {
     let _ = std::io::stdout().flush();
     eprintln!("panic({kind}): {message}");
     std::process::exit(code)
+}
+
+/// Set the operand fields (R796) of the panic about to be raised with [`panic_with`], for a
+/// site whose message names a value the fields leave out, such as text.
+pub(crate) fn set_panic_fields(fields: Vec<(&'static str, PanicOperand)>) {
+    *PANIC_FIELDS.lock().expect("not poisoned") = fields;
 }
 
 /// A panic operand, as in the interpreter's `Operand`: an integer or a type name.
@@ -579,7 +592,7 @@ pub unsafe extern "C" fn yan_rt_int_of(s: *const String) -> i64 {
     let s = unsafe { &*s };
     match crate::text::parse_int(s.trim()) {
         Some(i) => i as i64,
-        None => panic("conversion"),
+        None => panic_with("conversion", &crate::panic_text::int_literal(s)),
     }
 }
 
@@ -593,7 +606,7 @@ pub unsafe extern "C" fn yan_rt_float_of(s: *const String) -> f64 {
     let s = unsafe { &*s };
     match crate::text::parse_float(s.trim()) {
         Some(f) => f,
-        None => panic("conversion"),
+        None => panic_with("conversion", &crate::panic_text::float_literal(s)),
     }
 }
 

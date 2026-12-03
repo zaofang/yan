@@ -23,26 +23,6 @@ backend = "machine"
 issue = "#2721"
 
 [[allow]]
-program = "conformance/yag/run/lenient/n50_n51_slice_and_int.yag"
-backend = "cranelift"
-issue = "#2721"
-
-[[allow]]
-program = "conformance/yag/run/lenient/n50_n51_slice_and_int.yag"
-backend = "machine"
-issue = "#2721"
-
-[[allow]]
-program = "conformance/yag/run/std/regex_named_missing.yag"
-backend = "cranelift"
-issue = "#2721"
-
-[[allow]]
-program = "conformance/yag/run/std/regex_named_missing.yag"
-backend = "machine"
-issue = "#2721"
-
-[[allow]]
 program = "conformance/yir/run/assert_fails.yir"
 backend = "cranelift"
 issue = "#2721"
@@ -50,14 +30,4 @@ issue = "#2721"
 [[allow]]
 program = "conformance/yir/run/assert_fails.yir"
 backend = "machine"
-issue = "#2721"
-
-[[allow]]
-program = "conformance/yn/run/replay_diverged_helper.yn"
-backend = "cranelift"
-issue = "#2721"
-
-[[allow]]
-program = "conformance/yn/run/replay_diverged_undeclared.yn"
-backend = "cranelift"
 issue = "#2721"

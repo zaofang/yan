@@ -322,7 +322,10 @@ pub unsafe extern "C" fn yan_rt_bytes_slice(b: *const Vec<u8>, i: i64, j: i64) -
     let b = unsafe { &*b };
     match slice(b, i, j) {
         Some(s) => leak(s.to_vec()),
-        None => out_of_range(j, b.len()),
+        None => crate::abi::panic_with(
+            "bounds",
+            &crate::panic_text::slice(i.into(), j.into(), b.len() as i128),
+        ),
     }
 }
 
