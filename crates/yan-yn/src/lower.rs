@@ -1804,7 +1804,12 @@ impl Lower<'_> {
             });
         }
         Ok(match &p.kind {
-            PatKind::Wild => h::StmtKind::Expr(self.expr(value)?),
+            // `let _ = e` discards on purpose, as Yan Agent's `_ = e` does (8.1, R374).
+            PatKind::Wild => h::StmtKind::Assign {
+                target: mk(h::ExprKind::Wild, p.span),
+                ty,
+                value: self.expr(value)?,
+            },
             PatKind::Tuple(ps) if ps.iter().all(|p| matches!(p.kind, PatKind::Bind(_))) => {
                 let names = ps
                     .iter()

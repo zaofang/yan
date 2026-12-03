@@ -100,8 +100,18 @@ impl<'a> Fold<'a> {
                         return Ok(1);
                     }
                     if self.uses(n) == 0 {
+                        // A value of another type than `Unit` is dropped on purpose only by
+                        // `_ = e`; a bare statement would be E312 (8.1, R374).
                         let x = self.rhs(rhs)?;
-                        out.push(stmt(StmtKind::Expr(x)));
+                        out.push(stmt(if discards_value(t) {
+                            StmtKind::Assign {
+                                target: e(ExprKind::Wild),
+                                ty: None,
+                                value: x,
+                            }
+                        } else {
+                            StmtKind::Expr(x)
+                        }));
                         return Ok(1);
                     }
                 }
@@ -138,6 +148,19 @@ impl<'a> Fold<'a> {
                 let value = self.rhs(rhs)?;
                 out.push(stmt(StmtKind::Assign {
                     target: e(ExprKind::Tuple(names)),
+                    ty: None,
+                    value,
+                }));
+            }
+            // A value discarded on purpose raises to `_ = e` (8.1, R374).
+            K::Let {
+                pat: y::Pat::Wild,
+                rhs,
+                ..
+            } => {
+                let value = self.rhs(rhs)?;
+                out.push(stmt(StmtKind::Assign {
+                    target: e(ExprKind::Wild),
                     ty: None,
                     value,
                 }));
@@ -218,12 +241,13 @@ impl<'a> Fold<'a> {
                 }));
             }
             K::Rhs(r) => {
-                let discards =
-                    matches!(r, y::Rhs::Call(c) if self.std.returns_value(&c.path.join(".")));
+                // A local named as a statement is a discard: elaboration writes no other.
+                let discards = matches!(r, y::Rhs::Call(c) if self.std.returns_value(&c.path.join(".")))
+                    || matches!(r, y::Rhs::Atom(y::Atom::Name(n, _)) if !generated(n));
                 let x = self.rhs(r)?;
                 out.push(stmt(if discards {
                     StmtKind::Assign {
-                        target: name("_"),
+                        target: e(ExprKind::Wild),
                         ty: None,
                         value: x,
                     }
@@ -401,4 +425,9 @@ impl<'a> Fold<'a> {
         }
         Ok(1)
     }
+}
+
+/// Whether a value of type `t` left unused is a discard: anything but `Unit` and `Never`.
+fn discards_value(t: &y::Type) -> bool {
+    !matches!(t, y::Type::Named(n) if n.args.is_empty() && matches!(n.path.as_slice(), [p] if p == "Unit" || p == "Never"))
 }

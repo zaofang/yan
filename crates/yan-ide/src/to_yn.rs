@@ -766,6 +766,20 @@ impl Conv {
     }
 
     fn assign(&mut self, target: &h::Expr, t: &Option<h::Type>, value: &h::Expr) -> R<Stmt> {
+        // `_ = e` is Yan's `let _ = e`, a value discarded on purpose (8.1, R374).
+        if matches!(target.kind, h::ExprKind::Wild) {
+            let kind = StmtKind::Let {
+                mutable: false,
+                ghost: false,
+                pattern: Pattern {
+                    kind: PatKind::Wild,
+                    span: NO,
+                },
+                ty: t.as_ref().map(ty).transpose()?,
+                value: expr(value)?,
+            };
+            return Ok(Stmt { kind, span: NO });
+        }
         let names: Option<Vec<&String>> = match &target.kind {
             h::ExprKind::Name(n) => Some(vec![n]),
             h::ExprKind::Tuple(xs) => xs
@@ -779,7 +793,7 @@ impl Conv {
         };
         let fresh = names
             .as_ref()
-            .is_some_and(|ns| ns.iter().all(|n| *n != "_" && !self.declared(n)));
+            .is_some_and(|ns| ns.iter().all(|n| !self.declared(n)));
         let kind = match (names, fresh) {
             (Some(ns), true) => {
                 let mutable = ns.iter().any(|n| self.mutable.contains(*n));
@@ -1445,6 +1459,17 @@ mod tests {
         assert_eq!(
             yn(src),
             "f(xs: List[int]) -> int =\n  var n = 0\n  for x in xs\n    n += x\n  let k = len(xs)\n  n + k\n"
+        );
+    }
+
+    #[test]
+    fn a_wildcard_assignment_is_let_wildcard() {
+        // #2680: Yan Agent's `_ = e` is Yan's `let _ = e` (8.1, R374).
+        let src = "def f(x: int) -> int:\n    _ = g(x)\n    _: int = g(x)\n    return x\n";
+        let out = yn(src);
+        assert_eq!(
+            out,
+            "f(x: int) -> int =\n  let _ = g(x)\n  let _: int = g(x)\n  x\n"
         );
     }
 
