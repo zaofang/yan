@@ -314,10 +314,12 @@ pub(crate) enum Via {
 #[derive(Debug)]
 pub(crate) enum Callee {
     Item(usize),
-    /// Methods keyed by the type of the first argument, then a closure in `local`, then std.
+    /// Methods keyed by the type of the receiver, the argument at `recv` (R1343), then a closure
+    /// in `local`, then std.
     Dyn {
         methods: Vec<(Rc<str>, usize)>,
         local: Option<Reg>,
+        recv: usize,
     },
     Native,
     /// A function of a foreign library (12.1), by its name in the library.
@@ -345,6 +347,17 @@ pub(crate) struct Site {
     pub mode: Mode,
     /// Whether a `shield` is open around the call, in its frame (R812).
     pub shield: bool,
+}
+
+impl Site {
+    /// The position of the argument a dispatched call picks its method by, and unboxes when it
+    /// is a `dyn` value (R1343, R1004): its first value argument, after any capabilities.
+    pub fn recv(&self) -> usize {
+        match self.callee {
+            Callee::Dyn { recv, .. } => recv,
+            _ => 0,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -1947,11 +1960,12 @@ impl<'g, 'm> FnC<'g, 'm> {
             let k = self.konst(Value::Str(t.as_str().into()));
             args.push(ArgC::Val(k));
         }
-        // A trait method dispatches on the declared type of its first argument where that names
-        // an impl: a value does not carry the arguments of `Pair[i64]`, nor the sum of a variant.
+        // A trait method dispatches on the declared type of its receiver where that names an
+        // impl: a value does not carry the arguments of `Pair[i64]`, nor the sum of a variant.
         // A call through a bound names the trait (`Same.same`) and dispatches on `same`.
         let through = self.g.traits.method(&c.path);
-        let method = match (self.g.traits.dispatched(&c.path), c.args.first()) {
+        let recv = yan_core::trait_call::receiver_at(&c.args);
+        let method = match (self.g.traits.dispatched(&c.path), recv.map(|i| &c.args[i])) {
             (Some(m), Some(Arg::Value(_, Atom::Name(n, _), _))) => self
                 .tys
                 .get(n)
@@ -1996,7 +2010,11 @@ impl<'g, 'm> FnC<'g, 'm> {
             if methods.is_empty() && local.is_none() {
                 Callee::Native
             } else {
-                Callee::Dyn { methods, local }
+                Callee::Dyn {
+                    methods,
+                    local,
+                    recv: recv.unwrap_or(0),
+                }
             }
         };
         // A register the call reads twice, or picks its callee by, is copied, never lent; so is

@@ -62,8 +62,8 @@ impl<'m> Methods<'m> {
         self.defs.insert(key, f);
     }
 
-    /// The bodies a call of `name` reaches, and how; `receiver` is the type of its first
-    /// argument when known. `module` is stripped from a qualified name.
+    /// The bodies a call of `name` reaches, and how; `receiver` is the type of its receiver
+    /// (R1343: its first value argument) when known. `module` is stripped from a qualified name.
     pub(crate) fn targets(
         &self,
         module: &str,
@@ -139,8 +139,7 @@ impl<'m> Methods<'m> {
 impl<'m> Cx<'_, 'm> {
     /// The method bodies `c` reaches (#2739).
     pub(crate) fn method_targets(&self, c: &Call) -> Vec<(String, Edge)> {
-        // The receiver is the first value argument; capabilities come first.
-        let receiver = match c.args.iter().find(|a| matches!(a, Arg::Value(..))) {
+        let receiver = match yan_core::trait_call::receiver(&c.args) {
             Some(Arg::Value(_, Atom::Name(n, _), _)) => self.env.get(n).and_then(|b| b.ty.as_ref()),
             _ => None,
         };
