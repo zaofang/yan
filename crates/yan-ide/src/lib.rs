@@ -403,7 +403,7 @@ pub fn view(
         // Yan's HIR printed by the Yan Agent printer: the Yan Agent projection of law 3 (16.5).
         (Surface::Yag, Some(Surface::Yn)) => {
             match yan_db::front(db, file).as_ref().map_err(|m| tool(m))? {
-                Front::Hir(h, _) => yan_yag::resugar(h.clone())
+                Front::Hir(h, _) => yan_yag::resugar(with_inferred_fails(db, file, h))
                     .map(|x| yan_yag::print(&x))
                     .map_err(|what| ViewError::Outside(what.to_owned())),
                 Front::Stopped(d) => Err(ViewError::Diagnostics(d.clone())),
@@ -425,6 +425,46 @@ pub fn view(
             .map(|x| yan_yag::print(&x))
             .map_err(|what| ViewError::Outside(what.to_owned())),
     }
+}
+
+/// Yan's HIR `h` with the `fail` that elaboration inferred (15.3) written on each function that
+/// omits it, since Yan Agent writes every header in full. A module that does not elaborate keeps
+/// its HIR as written.
+fn with_inferred_fails(db: &dyn Db, file: SourceFile, h: &yan_hir::Module) -> yan_hir::Module {
+    let mut h = h.clone();
+    let infers = |i: &yan_hir::Item| matches!(&i.kind, yan_hir::ItemKind::Func(f) if f.infer_fail);
+    if !h.items.iter().any(infers) {
+        return h;
+    }
+    let Ok(raised) = raised(db, file, Marks::default()) else {
+        return h;
+    };
+    let fails: HashMap<&str, &[yan_hir::Type]> = raised
+        .items
+        .iter()
+        .filter_map(|i| match &i.kind {
+            yan_hir::ItemKind::Func(f) => Some((
+                f.name.as_str(),
+                f.ret.as_ref().map_or(&[][..], |r| r.fail.as_slice()),
+            )),
+            _ => None,
+        })
+        .collect();
+    for i in &mut h.items {
+        if let yan_hir::ItemKind::Func(f) = &mut i.kind
+            && f.infer_fail
+            && let Some(fail) = fails.get(f.name.as_str()).filter(|t| !t.is_empty())
+        {
+            f.ret
+                .get_or_insert_with(|| yan_hir::RetType {
+                    ty: None,
+                    fail: Vec::new(),
+                    from: Vec::new(),
+                })
+                .fail = fail.to_vec();
+        }
+    }
+    h
 }
 
 /// `h` as Yan text, or what it holds that Yan cannot spell.

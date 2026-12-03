@@ -1133,6 +1133,7 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
         ret: ret.transpose()?,
         uses: (!caps.is_empty()).then_some(Uses::Caps(caps)),
         body,
+        infer_fail: false,
     })
 }
 

@@ -9,8 +9,6 @@ use yan_hir as h;
 
 use crate::ast::*;
 
-mod closure_fails;
-
 /// A construct the shared IR has no node for yet, at the innermost statement or expression
 /// that was being lowered (E017, R649).
 #[derive(Debug)]
@@ -62,13 +60,11 @@ pub fn lower_in(
     pkg: Option<&PackageCtx>,
 ) -> R<(h::Module, Vec<Diagnostic>)> {
     let inferred = infer_caps(m);
-    let inferred_fail = infer_fails(m);
     let mut l = Lower {
         file,
         src,
         diags: Vec::new(),
         inferred,
-        inferred_fail,
         docs: m.docs().into_iter().map(|(l, c, t)| (l, (c, t))).collect(),
         doc: None,
         self_ty: named(&["Self"], Vec::new()),
@@ -132,7 +128,6 @@ struct Lower<'a> {
     src: &'a str,
     diags: Vec<Diagnostic>,
     inferred: HashMap<String, Vec<String>>,
-    inferred_fail: HashMap<String, Vec<String>>,
     /// `---` lines by line number, with the column their text starts at.
     docs: HashMap<u32, (u32, String)>,
     /// The doc comment above the item being lowered.
@@ -951,15 +946,7 @@ impl Lower<'_> {
                 }
             });
         }
-        let inferred_fail: Vec<h::Type> = match &s.fail {
-            None if infer => self
-                .inferred_fail
-                .get(&s.name)
-                .map(|ns| ns.iter().map(|n| h::Type::bare(n)).collect())
-                .unwrap_or_default(),
-            _ => Vec::new(),
-        };
-        let ret = if s.ret.is_some() || s.fail.is_some() || !inferred_fail.is_empty() {
+        let ret = if s.ret.is_some() || s.fail.is_some() {
             Some(h::RetType {
                 ty: match &s.ret {
                     Some(t) if !matches!(t.kind, TypeKind::Unit) => Some(self.ty(t)?),
@@ -967,7 +954,7 @@ impl Lower<'_> {
                 },
                 fail: match &s.fail {
                     Some(t) => self.fail_types(t)?,
-                    None => inferred_fail,
+                    None => Vec::new(),
                 },
                 from: s.from.clone(),
             })
@@ -1003,6 +990,9 @@ impl Lower<'_> {
             ret,
             uses,
             body,
+            // The elaborator infers the `fail` a non-`pub` function omits, from what its body
+            // raises where the failure passes up (15.3, #2699).
+            infer_fail: infer && s.fail.is_none(),
         })
     }
 
@@ -2450,11 +2440,6 @@ fn infer_caps(m: &Module) -> HashMap<String, Vec<String>> {
 #[derive(Default)]
 struct Names {
     seen: HashMap<String, Span>,
-    /// Failure types named by `fail` statements.
-    fails: HashSet<String>,
-    /// Functions called under `?`.
-    tried: HashSet<String>,
-    closures: closure_fails::Closures,
 }
 
 impl Names {
@@ -2474,92 +2459,6 @@ impl std::ops::DerefMut for Names {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.seen
     }
-}
-
-/// The type a `fail` expression constructs, when it is a constructor call.
-fn failed_type(e: &Expr) -> Option<String> {
-    match &e.kind {
-        ExprKind::Paren(x) => failed_type(x),
-        ExprKind::TypeName(n) => Some(n.clone()),
-        ExprKind::TypeField(x, _) => failed_type(x),
-        ExprKind::Call(f, _) => failed_type(f),
-        _ => None,
-    }
-}
-
-fn type_names(t: &Type) -> Vec<String> {
-    match &t.kind {
-        TypeKind::Path { path, args } if args.is_empty() && path.len() == 1 => path.clone(),
-        TypeKind::Union(ts) => ts.iter().flat_map(type_names).collect(),
-        _ => Vec::new(),
-    }
-}
-
-/// Failure types of non-`pub` functions that omit `fail`, per strongly connected component (15.3):
-/// what their `fail` statements construct plus what the local functions they call under `?` fail with.
-fn infer_fails(m: &Module) -> HashMap<String, Vec<String>> {
-    let fns: HashMap<&str, (&FnDef, bool)> = m
-        .items
-        .iter()
-        .filter_map(|i| match &i.kind {
-            ItemKind::Fn(f) => Some((f.sig.name.as_str(), (f, i.vis.is_pub()))),
-            _ => None,
-        })
-        .collect();
-    let mut fails: HashMap<String, HashSet<String>> = HashMap::new();
-    let mut tried: HashMap<String, HashSet<String>> = HashMap::new();
-    for (name, (f, public)) in &fns {
-        if let Some(t) = &f.sig.fail {
-            fails.insert((*name).to_owned(), type_names(t).into_iter().collect());
-            continue;
-        }
-        if *public {
-            fails.insert((*name).to_owned(), HashSet::new());
-            continue;
-        }
-        let mut names = Names::new();
-        let mut bound = HashSet::new();
-        for p in &f.sig.params {
-            if let Param::Value { name, .. } = p {
-                bound.insert(name.clone());
-            }
-        }
-        body_names(&f.body, &mut names, &mut bound);
-        names.closures_settle();
-        fails.insert((*name).to_owned(), names.fails);
-        tried.insert(
-            (*name).to_owned(),
-            names
-                .tried
-                .into_iter()
-                .filter(|c| fns.contains_key(c.as_str()))
-                .collect(),
-        );
-    }
-    loop {
-        let mut changed = false;
-        for (name, callees) in &tried {
-            let extra: HashSet<String> = callees
-                .iter()
-                .flat_map(|c| fails[c].iter().cloned())
-                .collect();
-            let own = fails.get_mut(name).expect("every fn has an entry");
-            for c in extra {
-                changed |= own.insert(c);
-            }
-        }
-        if !changed {
-            break;
-        }
-    }
-    fails
-        .into_iter()
-        .map(|(k, v)| {
-            let mut v: Vec<_> = v.into_iter().collect();
-            v.sort();
-            (k, v)
-        })
-        .collect()
 }
 
 fn body_names(b: &Body, names: &mut Names, bound: &mut HashSet<String>) {
@@ -2639,11 +2538,8 @@ fn stmt_names(s: &Stmt, names: &mut Names, bound: &mut HashSet<String>) {
         ss.iter().for_each(|s| stmt_names(s, names, bound))
     };
     match &s.kind {
-        StmtKind::Fail(x) => {
-            names.fails.extend(failed_type(x));
-            e(x, names, bound)
-        }
         StmtKind::Expr(x)
+        | StmtKind::Fail(x)
         | StmtKind::Yield(x)
         | StmtKind::Assert(x)
         | StmtKind::Become(x)
@@ -2652,11 +2548,9 @@ fn stmt_names(s: &Stmt, names: &mut Names, bound: &mut HashSet<String>) {
             e(place, names, bound);
             e(value, names, bound);
         }
-        StmtKind::Let {
-            pattern, ty, value, ..
-        } => {
+        StmtKind::Let { pattern, value, .. } => {
             pat_binds(pattern, bound);
-            closure_fails::let_names(pattern, ty.as_ref(), value, names, bound);
+            e(value, names, bound);
         }
         StmtKind::If {
             branches,
@@ -2709,12 +2603,10 @@ fn stmt_names(s: &Stmt, names: &mut Names, bound: &mut HashSet<String>) {
                     e(value, names, bound);
                     bound.insert(name.clone());
                 }
-                WithKind::Deadline(x) | WithKind::Timeout(x) | WithKind::Shield(x) => {
-                    // A cancel scope can expire (R472).
-                    names.fails.insert("Timeout".into());
-                    e(x, names, bound)
-                }
-                WithKind::Supervisor(x) => e(x, names, bound),
+                WithKind::Deadline(x)
+                | WithKind::Timeout(x)
+                | WithKind::Shield(x)
+                | WithKind::Supervisor(x) => e(x, names, bound),
             }
             block(body, names, bound);
         }
@@ -2760,7 +2652,6 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
     match &e.kind {
         ExprKind::Name(n) => {
             names.entry(n.clone()).or_insert(e.span);
-            names.closure_use(n);
         }
         ExprKind::Str(s) => {
             for p in &s.parts {
@@ -2769,7 +2660,6 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
                 }
             }
         }
-        ExprKind::Unary(UnOp::Try, x) => closure_fails::handled_names(x, names, bound),
         ExprKind::Paren(x)
         | ExprKind::Stage(x)
         | ExprKind::Field(x, _)
@@ -2777,14 +2667,7 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
         | ExprKind::Reflect(x, _)
         | ExprKind::Cast(x, _)
         | ExprKind::Unary(_, x) => go(x),
-        ExprKind::Question(x) => {
-            if let ExprKind::Call(f, _) = &x.kind
-                && let ExprKind::Name(n) = &f.kind
-            {
-                names.tried.insert(n.clone());
-            }
-            expr_names(x, names, bound)
-        }
+        ExprKind::Question(x) => go(x),
         ExprKind::Tuple(xs) | ExprKind::List(xs) | ExprKind::Set(xs) => xs.iter().for_each(go),
         ExprKind::Grid(rows) => rows.iter().flatten().for_each(go),
         ExprKind::Map(kvs) => kvs.iter().for_each(|(k, v)| {
@@ -2801,7 +2684,6 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
                     ArgKind::Pun => {
                         if let Some(l) = &a.label {
                             names.entry(l.clone()).or_insert(a.span);
-                            names.closure_use(l);
                         }
                     }
                 }
@@ -2839,7 +2721,7 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
             go(otherwise);
         }
         ExprKind::Fallback(lhs, fb) => {
-            closure_fails::handled_names(lhs, names, bound);
+            expr_names(lhs, names, bound);
             match fb.as_ref() {
                 Fallback::Value(v) => expr_names(v, names, bound),
                 Fallback::Bind(n, v) => {

@@ -47,7 +47,17 @@ impl Lower<'_, '_, '_> {
     /// The last call lowered took a failing closure and nothing handled it, so the closure's
     /// failure is this function's: E310 in one without `fail`, at the closure's first raise.
     pub(super) fn unhandled(&mut self) {
-        if let Some((e, at)) = self.passes_failing.take().and_then(|f| f.raise) {
+        if let Some(f) = self.passes_failing.take() {
+            self.raise_closure(f);
+        }
+    }
+
+    /// The failing closure `f`'s failure passes up: E310 at its first raise in a function
+    /// without `fail`, or, when that function's `fail` is inferred, all of its failure (R1200).
+    fn raise_closure(&mut self, f: FailingClosure) {
+        if let Some((e, at)) = f.raise
+            && !self.infer_raise(&f.fail)
+        {
             self.raise(&e, at);
         }
     }
@@ -57,6 +67,9 @@ impl Lower<'_, '_, '_> {
     pub(super) fn raise(&mut self, e: &Ty, at: Span) {
         if let Some(raised) = &mut self.raised {
             raised.push((e.clone(), at));
+            return;
+        }
+        if self.infer_raise(e) {
             return;
         }
         // A user call that returns an iterator holding the closure may run it at the call and
@@ -82,15 +95,15 @@ impl Lower<'_, '_, '_> {
     /// Reports the closures of a function without `fail` that fail and were passed to no call.
     pub(super) fn unpassed(&mut self) {
         self.unhandled();
-        let mut left: Vec<(Ty, Span)> = self
+        let mut left: Vec<FailingClosure> = self
             .failing
             .drain()
-            .filter(|(_, f)| !f.passed)
-            .filter_map(|(_, f)| f.raise)
+            .map(|(_, f)| f)
+            .filter(|f| !f.passed && f.raise.is_some())
             .collect();
-        left.sort_by_key(|(_, at)| (at.line, at.col));
-        for (e, at) in left {
-            self.raise(&e, at);
+        left.sort_by_key(|f| f.raise.as_ref().map(|(_, at)| (at.line, at.col)));
+        for f in left {
+            self.raise_closure(f);
         }
     }
 

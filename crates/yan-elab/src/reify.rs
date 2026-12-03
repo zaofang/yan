@@ -394,6 +394,7 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
                 span: at,
             }],
         }),
+        infer_fail: false,
     };
     let mut pre = j::Module {
         header: Vec::new(),

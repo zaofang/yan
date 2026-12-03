@@ -80,6 +80,64 @@ impl Lower<'_, '_, '_> {
     }
 }
 
+impl Lower<'_, '_, '_> {
+    /// Whether this function's `fail` is being inferred (15.3, [`crate::infer_fail`]).
+    pub(super) fn inferring(&self) -> bool {
+        self.cx
+            .inferring
+            .as_ref()
+            .is_some_and(|i| i.item == self.item)
+    }
+
+    /// `e` passes up out of a function whose `fail` is being inferred: it is counted, unless
+    /// inference does not count the raise being lowered. Whether inference took it, in place of
+    /// E310; a raise inside a lambda is the lambda's own failure (R1200), not taken here.
+    pub(super) fn infer_raise(&mut self, e: &Ty) -> bool {
+        if self.raised.is_some() || !self.inferring() {
+            return false;
+        }
+        if let Some(i) = &mut self.cx.inferring
+            && !i.skip
+        {
+            i.raised.push(e.clone());
+        }
+        true
+    }
+
+    /// `lower` with its raise left uncounted by inference when `skip`: a `?` on a std,
+    /// capability or method call, or on a `Result` value (#2698 D3).
+    pub(super) fn infer_skipping<T>(
+        &mut self,
+        skip: bool,
+        lower: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let outer = self
+            .cx
+            .inferring
+            .as_mut()
+            .map(|i| std::mem::replace(&mut i.skip, skip));
+        let r = lower(self);
+        if let (Some(i), Some(outer)) = (&mut self.cx.inferring, outer) {
+            i.skip = outer;
+        }
+        r
+    }
+
+    /// Whether inference counts `?` on a call of `f`: a module function or a failing closure
+    /// this function writes, called by its bare name.
+    pub(super) fn infer_counts(&self, f: &j::Expr) -> bool {
+        match &f.kind {
+            j::ExprKind::Name(n) => {
+                self.failing.contains_key(n)
+                    || (!self.value_bound(n)
+                        && self.g.fns.contains_key(n)
+                        && !self.g.std_fns.contains(n))
+            }
+            _ => false,
+        }
+    }
+}
+
 /// `h` and `f` as one failing closure: the union of their failures, `h`'s members first
 /// (R1173), and the first raise.
 fn joined(mut h: FailingClosure, f: &FailingClosure) -> FailingClosure {

@@ -294,6 +294,7 @@ fn probe(
                 span: at,
             }],
         }),
+        infer_fail: false,
     };
     let start = cx.diags.len();
     let kept = cx.spelling();
