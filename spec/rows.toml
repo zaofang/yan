@@ -3257,3 +3257,13 @@ sections = "4.6"
 rows = "R1336"
 topic = "a Yan Agent trait lists its supertraits as Python's class bases, after its name and type parameters and separated by commas: `trait Ranked(Same, Shown):`, `trait Conv[A](Into[A]):`, each a trait at its arguments as a bound is, kept in written order; a trait with none has no parentheses, and an empty list or a trailing comma is E100; the rules of 10.2 (E200, E296, E297, E221) apply as in Yan, and `yan fmt` and `yan view --as yag` print the list (RFC 0165 D1, #2140 item 4)"
 sections = "10.2, 13.2"
+
+[[entry]]
+rows = "R1339"
+topic = "a fail-transparent closure, an `Option` that carries one, an iterator that holds one and a local written from any of these may not leave the function: returned, stored, passed to a `sink` parameter or yielded, each is E426; passing the closure into an `Option` or iterator that keeps the fact is not an escape; a closure bound at a function type with `fail` is not fail-transparent and may escape (RFC 0166 D1, D2, #2670)"
+sections = "4.6"
+
+[[entry]]
+rows = "R1340"
+topic = "in Yan a result that is a function type is parenthesized before the `fail` and `uses` clauses of the signature or function type it ends, `f() -> ((int) -> int) fail Bad`, since such a clause after a function type belongs to it (RFC 0166 D3, #2670)"
+sections = "15.2"

@@ -1,0 +1,40 @@
+# spec: 4.6
+# rows: R1339
+# note: a failing closure and an iterator holding one are used where they are made, and only their results leave; a closure that handles its own failure fails with nothing and may escape (#2670)
+# stdout:
+# -4 3
+# [2, 4] [-5]
+# 3 -1
+# [1, 2, 3] [-2]
+
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def apply(f: Callable[[int], int], x: int) -> int:
+    return f(x)
+
+def safe() -> Callable[[int], int]:
+    return lambda v: check(v) else e -> e.code
+
+def doubled(xs: list[int]) -> list[int] fail Bad:
+    g: Callable[[int], int] = lambda v: check(v)? * 2
+    ys = xs.iter().map(g).collect()
+    return ys
+
+def applied(x: int) -> int fail Bad:
+    return apply(lambda v: check(v)? + 1, x)
+
+def ordered(xs: list[int]) -> list[int] fail Bad:
+    return sorted(xs, key=lambda v: check(v)?)
+
+pub def main() uses io:
+    f = safe()
+    io.print(f"{f(-4)} {f(3)}")
+    io.print(f"{doubled([1, 2]) else e -> [e.code]} {doubled([1, -5]) else e -> [e.code]}")
+    io.print(f"{applied(2) else e -> e.code} {applied(-1) else e -> e.code}")
+    io.print(f"{ordered([3, 1, 2]) else e -> [e.code]} {ordered([3, -2]) else e -> [e.code]}")

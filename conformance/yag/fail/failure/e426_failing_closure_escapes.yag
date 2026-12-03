@@ -1,0 +1,36 @@
+# spec: 4.6
+# rows: R1339
+# note: a fail-transparent closure carries its failure outside its type, so it may not leave the function that checks its calls: returned, stored in a record, passed to a `sink` parameter or copied into a local that does (#2670)
+# expect: E426 at 21:12
+# expect: E426 at 24:18
+# expect: E426 at 29:15
+# expect: E426 at 36:12
+
+class Bad:
+    code: int
+
+class Box:
+    f: Callable[[int], int]
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def returned() -> Callable[[int], int] fail Bad:
+    return lambda v: check(v)?
+
+def stored() -> Box fail Bad:
+    return Box(f=lambda v: check(v)?)
+
+def appended() -> list[Callable[[int], int]] fail Bad:
+    fs: list[Callable[[int], int]] = []
+    g: Callable[[int], int] = lambda v: check(v)?
+    fs.append(g)
+    return fs
+
+def chosen(c: bool) -> Callable[[int], int] fail Bad:
+    g: Callable[[int], int] = lambda v: check(v)?
+    k: Callable[[int], int] = lambda v: v
+    h = g if c else k
+    return h
