@@ -160,6 +160,44 @@ pub(crate) fn func(f: &mut j::FuncDef, v: V) {
     }
 }
 
+/// The expressions of `f` that run at stage 0, `#for` sequences and `#if` conditions, at any
+/// depth of its body.
+pub(crate) fn stage_exprs(f: &mut j::FuncDef, v: V) {
+    fn walk(ss: &mut [j::Stmt], v: V) {
+        for s in ss {
+            match &mut s.kind {
+                j::StmtKind::StageFor { iter, body, .. } => {
+                    expr(iter, v);
+                    walk(body, v);
+                }
+                j::StmtKind::StageIf { cond, then, els } => {
+                    expr(cond, v);
+                    walk(then, v);
+                    els.iter_mut().for_each(|e| walk(e, v));
+                }
+                j::StmtKind::Unsafe(b)
+                | j::StmtKind::For { body: b, .. }
+                | j::StmtKind::While { body: b, .. } => walk(b, v),
+                j::StmtKind::If { arms, els } => {
+                    arms.iter_mut().for_each(|(_, b)| walk(&mut b.stmts, v));
+                    els.iter_mut().for_each(|b| walk(&mut b.stmts, v));
+                }
+                j::StmtKind::Match { cases, .. } => {
+                    cases.iter_mut().for_each(|c| walk(&mut c.body.stmts, v));
+                }
+                j::StmtKind::With { body, .. } => walk(&mut body.stmts, v),
+                j::StmtKind::Par { body, .. } => match body {
+                    j::ParBody::Block(b) | j::ParBody::For { body: b, .. } => walk(b, v),
+                },
+                _ => {}
+            }
+        }
+    }
+    if let Some(b) = &mut f.body {
+        walk(&mut b.stmts, v);
+    }
+}
+
 fn stmts(ss: &mut [j::Stmt], v: V) {
     for s in ss {
         match &mut s.kind {

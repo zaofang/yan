@@ -14,11 +14,23 @@ pub(crate) fn violation(items: &[j::Item]) -> Option<String> {
     })
 }
 
+fn allowed(c: &j::CapRef) -> bool {
+    matches!(c.path.as_slice(), [n] if ALLOWED.contains(&n.as_str()))
+}
+
+/// Removes from `f`'s `uses` the capabilities stage 0 rejects.
+pub(crate) fn drop_rejected(f: &mut j::FuncDef) {
+    if let Some(j::Uses::Caps(caps)) = &mut f.uses {
+        caps.retain(allowed);
+        if caps.is_empty() {
+            f.uses = None;
+        }
+    }
+}
+
 pub(crate) fn func(f: &j::FuncDef) -> Option<String> {
     if let Some(j::Uses::Caps(caps)) = &f.uses
-        && let Some(c) = caps
-            .iter()
-            .find(|c| !matches!(c.path.as_slice(), [n] if ALLOWED.contains(&n.as_str())))
+        && let Some(c) = caps.iter().find(|c| !allowed(c))
     {
         return Some(format!("`{}` uses `{}`", f.name, c.path.join(".")));
     }

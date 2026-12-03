@@ -204,7 +204,7 @@ fn column(
         items,
         callee: yan_diag::message("reflect.sequence", &[]),
         call_errors: true,
-        tparams: Vec::new(),
+        tparams: impl_tparams(it),
     };
     let before = cx.diags.len();
     let ran = eval(m, run, cx)?;
@@ -231,6 +231,15 @@ fn column(
         );
     }
     Ok(Vec::new())
+}
+
+/// The type parameters a stage-0 run in `it` has in scope: those of an impl with parameters,
+/// whose `Self` names them (#2320 item 1a).
+fn impl_tparams(it: &j::Item) -> Vec<j::TParam> {
+    match &it.kind {
+        j::ItemKind::Impl(i) => i.tparams.clone(),
+        _ => Vec::new(),
+    }
 }
 
 /// The span of a rewritten `x.(f)`, which is the field span of the place it became.
@@ -282,7 +291,7 @@ fn sequence(
         items,
         callee: yan_diag::message("reflect.sequence", &[]),
         call_errors: false,
-        tparams: Vec::new(),
+        tparams: impl_tparams(it),
     };
     let before = cx.diags.len();
     let ran = eval(m, run, cx)?;
