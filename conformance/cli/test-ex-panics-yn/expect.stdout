@@ -1,0 +1,2 @@
+FAIL m.at#ex3 (proposed) failed: expected panic(bounds), but `at([10, 20], 0)` did not panic | repro: yan test --only m.at#ex3
+4 of 5 tests passed

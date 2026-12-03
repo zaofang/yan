@@ -30,7 +30,7 @@ pub(crate) fn body_callees(b: &j::Body, out: &mut HashSet<String>) {
                     expr_callees(e, out);
                 }
             }
-            j::Contract::Ex { expr, with } => {
+            j::Contract::Ex { expr, with, .. } => {
                 expr_callees(expr, out);
                 for (_, e) in with {
                     expr_callees(e, out);

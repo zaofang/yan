@@ -1097,7 +1097,7 @@ impl<'a> Linker<'a> {
                             self.expr(e);
                         }
                     }
-                    j::Contract::Ex { expr, with } => {
+                    j::Contract::Ex { expr, with, .. } => {
                         self.expr(expr);
                         for (_, e) in with {
                             self.expr(e);

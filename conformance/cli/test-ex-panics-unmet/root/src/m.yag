@@ -1,0 +1,7 @@
+"""Examples whose expected panic does not happen."""
+
+def at(xs: list[int], i: int) -> int:
+    ex at([10, 20], 0) panics bounds
+    ex at([10, 20], 9) panics contract
+    ex at([10, 20], 9) panics bounds "length 3"
+    return xs[i]

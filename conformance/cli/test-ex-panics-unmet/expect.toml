@@ -1,0 +1,6 @@
+spec = "8.4"
+rows = ["R1337"]
+note = "an `ex E panics kind` line fails when E returns, panics with another kind, or panics with a message that does not contain the string; the failure names the expected panic and the `panic(kind): message` that happened"
+commands = [["test", "--no-cache"]]
+exit = 1
+milestone = "M1"

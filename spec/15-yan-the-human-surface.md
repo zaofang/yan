@@ -34,8 +34,10 @@ sig       = NAME [tparams] "(" [params] ")" ("->" fntype                 -- clau
 body      = expr NEWLINE
           | NEWLINE INDENT {contract} stmt {stmt} DEDENT
           | NEWLINE INDENT {contract} arm {arm} DEDENT                    -- clause form (R266, R370)
-contract  = ("pre" | "post" | "ex" | "decreases") expr NEWLINE
+contract  = ("pre" | "post" | "decreases") expr NEWLINE
+          | "ex" expr ["panics" panickind [STRING]] NEWLINE   -- an expected panic (R1337); panics is a soft keyword here
           | "cost" bound {"," bound} NEWLINE            (R610; cost, steps and alloc are soft keywords here)
+panickind = NAME | "assert" | "unreachable"                          -- a kind of 8.3 (R1338)
 bound     = ("steps" | "alloc") "<=" expr
 capitem   = NAME [":" TYPENAME] | TYPENAME | "none"                  -- TYPENAME: a capability set (R431)
 tparams   = "[" tparam {"," tparam} "]"

@@ -1,0 +1,14 @@
+# spec: 8.3, 8.4
+# rows: R1337, R1338
+# note: a panic kind outside the closed list of 8.3 (here a misspelling of contract) is E620 at the kind name; a kind that is a name of the list, `assert` included, is accepted
+# expect: E620 at 8:23
+
+def half(x: int) -> int:
+    pre x > 0
+    ex half(0) panics contracts
+    ex half(0) panics contract
+    return x // 2
+
+def check_one(x: int):
+    ex check_one(0) panics assert "left is 0"
+    assert x == 1

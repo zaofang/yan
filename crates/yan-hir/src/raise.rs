@@ -1034,6 +1034,7 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
         contracts.push(Contract::Ex {
             expr: name(&text),
             with: Vec::new(),
+            panics: None,
         });
     }
     for c in &f.contracts {
@@ -1044,6 +1045,7 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
             y::Contract::Example(x) => Contract::Ex {
                 expr: b.pure(x)?,
                 with: Vec::new(),
+                panics: None,
             },
             y::Contract::Decreases(_) => return no("`decreases`"),
             y::Contract::Cost { steps, alloc } => match marks

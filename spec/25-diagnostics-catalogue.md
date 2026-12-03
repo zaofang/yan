@@ -249,6 +249,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E605 | lemma uses a capability (R458) new | 8.7 |
 | E618 | `cost` bound refuted, with a witness input (R610) new | 8.4 |
 | E619 | the arguments of an `ex` line break the function's `pre` (R621) new | 21.1 |
+| E620 | the kind of an `ex ... panics` line is not a panic kind of 8.3 (R1338) new | 8.4 |
 | V402 | proof certificate rejected by the toolchain's checker (R608) new | 8.7 |
 
 ### 25.9 Holes and concurrency
@@ -386,4 +387,4 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | I106 | a MIR `Par`, `Suspend`, `TaskEnd` or `Unwind` terminator in the backend form (R1120) |
 | I107 | a MIR `AddrOf` of a local no pinned group holds, or a local in two pinned groups (R1121) |
 
-Panic kinds, reported as `panic(kind): message` with exit status 101: `overflow`, `div_zero`, `contract`, `exclusivity`, `bounds`, `shape`, `unreachable`, `assert`, `deadlock`. Undefined-behavior reports from `--ub` name the item number of 6.7.
+Panic kinds, reported as `panic(kind): message` with exit status 101 (134 for `shutdown`), are the closed list of 8.3 (R1338). Undefined-behavior reports from `--ub` name the item number of 6.7.
