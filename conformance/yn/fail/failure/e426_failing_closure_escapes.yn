@@ -1,0 +1,23 @@
+-- spec: 4.6
+-- rows: R1339, R1340
+-- note: in Yan a function whose result is a function type writes the result in parentheses before its own `fail`; the closure it returns still fails outside its type, as does an iterator holding it (#2670)
+-- expect: E426 at 17:41
+-- expect: E426 at 19:35
+-- expect: E426 at 23:3
+
+type Bad = { code: int }
+
+type Box = { f: (int) -> int }
+
+check(x: int) -> int fail Bad =
+  if x < 0
+    fail Bad(code: x)
+  x
+
+returned() -> ((int) -> int) fail Bad = v -> check(v)?
+
+stored() -> Box fail Bad = Box(f: v -> check(v)?)
+
+chain(xs: List[int]) -> Iter[int] fail Bad =
+  let it = xs.iter().map(v -> check(v)?)
+  it

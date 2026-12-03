@@ -115,3 +115,24 @@ pub fn held<'r>(ty: &Type, rhs: &'r Rhs) -> &'r [Arg] {
         _ => &[],
     }
 }
+
+/// The locals whose failing closure a local of type `ty` bound to `rhs` takes on: a copy's or
+/// move's source, the closure an `Option` carries ([`carried`]) and the closures held by the
+/// iterator a call returns ([`held`]). Such a use passes the closure into the new local; it is
+/// not an escape (4.6).
+pub fn sources<'r>(ty: &Type, rhs: &'r Rhs) -> Vec<&'r str> {
+    match rhs {
+        Rhs::Atom(Atom::Name(n, _)) => vec![n],
+        Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => vec![&p.root],
+        _ => match carried(rhs) {
+            Some(f) => vec![f],
+            None => held(ty, rhs)
+                .iter()
+                .filter_map(|a| match a {
+                    Arg::Value(_, Atom::Name(n, _), _) => Some(n.as_str()),
+                    _ => None,
+                })
+                .collect(),
+        },
+    }
+}

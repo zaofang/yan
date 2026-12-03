@@ -210,6 +210,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E423 | subscript body fails under the let or inout mode it is used in (R457) new | 4.4 |
 | E424 | branch, index, division or early exit depends on a secret-derived value in a `@constant_time` function (R611) new | 17.4 |
 | E425 | `MutexGuard.get` of a non-`Copy` type (R1030) new | 6.3 |
+| E426 | a fail-transparent closure, or a value that carries or holds one, is returned, stored, passed to a `sink` parameter or yielded (R1339) new | 4.6 |
 
 ### 25.7 Exhaustiveness, bounds, shapes, units and literals
 

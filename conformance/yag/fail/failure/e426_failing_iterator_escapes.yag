@@ -1,0 +1,28 @@
+# spec: 4.6
+# rows: R1339
+# note: an iterator that holds a failing closure carries its failure outside its type (R1335), so it may not leave the function either: an adapter chain, an owning source and a user function's iterator, returned (#2670)
+# expect: E426 at 20:12
+# expect: E426 at 24:12
+# expect: E426 at 28:12
+
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def mine(xs: list[int], f: Callable[[int], int]) -> iter[int]:
+    return xs.iter().map(f)
+
+def chain(xs: list[int]) -> iter[int] fail Bad:
+    return xs.iter().map(lambda v: check(v)?)
+
+def counted(n: int) -> iter[int] fail Bad:
+    it = iter.count().take(n).filter(lambda v: check(v - 1)? > 0)
+    return it
+
+def user(xs: list[int]) -> iter[int] fail Bad:
+    it = mine(xs, lambda v: check(v)?)
+    return it

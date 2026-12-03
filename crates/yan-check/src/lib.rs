@@ -3,6 +3,7 @@
 //! It reports only what it can prove from the module alone. A type it cannot work out, such as
 //! a std result or a generic instance, is unknown and never produces a mismatch.
 
+mod failing_escape;
 mod flags;
 mod flow;
 pub mod own;
@@ -20,7 +21,7 @@ use std::mem;
 use yan_callgraph::{Cap, Edge, Graph};
 use yan_core::ast::*;
 use yan_core::auto_traits::{auto_traits, holds_mutex};
-use yan_core::failing::{call_fail_type, transparent};
+use yan_core::failing::call_fail_type;
 use yan_core::{intrinsics, subst, type_text};
 use yan_diag::{Diagnostic, Span};
 
@@ -643,6 +644,14 @@ struct Cx<'g, 'm> {
     jps: HashMap<Name, Vec<Name>>,
     /// Names bound by projections and `match` patterns, to the owned local part they view.
     views: own::Views,
+    /// The locals whose failure the `let` being checked passes into the value it binds (4.6).
+    passing: Vec<Name>,
+    /// Escaping uses of locals that carry no failure yet: a join point's parameter is given its
+    /// value by jumps checked after its body (4.6).
+    pending_escapes: Vec<failing_escape::Escape>,
+    /// Source and target of each write of a local into another, so a failure a source takes on
+    /// later reaches the target (4.6).
+    fail_edges: Vec<(Name, Name)>,
     diags: Vec<Diagnostic>,
 }
 
@@ -713,6 +722,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             has_invariant: false,
             jps: HashMap::new(),
             views: own::Views::new(),
+            passing: Vec::new(),
+            pending_escapes: Vec::new(),
+            fail_edges: Vec::new(),
             diags: Vec::new(),
         };
         for p in &def.params {
@@ -1059,6 +1071,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             self.diags.push(d.with_label(b.span, "bound"));
         }
         self.par_conflict(n, span, how);
+        if how.escapes() {
+            self.failing_escape(n, span, Some(how));
+        }
         self.uses.entry(n.clone()).or_default().push(how);
     }
 
@@ -1377,7 +1392,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                     Rhs::Widen { place, .. } => Some(self.place_ty(place)),
                     _ => None,
                 };
+                // A failing closure carried in an `Option` (`key=`), or held by the iterator a
+                // call returns, passes its failure into this local (R1173, R1335).
+                let fail_sources = Self::failing_sources(ty, rhs);
+                self.passing.clone_from(&fail_sources);
                 let got = self.rhs(rhs, *rhs_span);
+                self.passing.clear();
                 self.compatible(ty, got, *rhs_span);
                 if matches!(rhs, Rhs::Dyn { .. }) {
                     self.dyn_target(ty, *rhs_span);
@@ -1396,23 +1416,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 let kind = if *mutable { Kind::Var } else { Kind::Let };
                 if let Pat::Bind(n) = pat {
-                    let fails = match rhs {
-                        Rhs::Closure(c) => transparent(ty, c, self.def.fail.as_ref()),
-                        // A failing closure carried in an `Option` (`key=`), or those held by
-                        // the iterator a call returns (R1173).
-                        _ => match yan_core::failing::carried(rhs) {
-                            Some(f) => self.env.get(f).and_then(|b| b.fails.clone()),
-                            None => yan_core::failing::held(ty, rhs)
-                                .iter()
-                                .filter_map(|a| match a {
-                                    Arg::Value(_, Atom::Name(n, _), _) => {
-                                        self.env.get(n)?.fails.clone()
-                                    }
-                                    _ => None,
-                                })
-                                .reduce(|h, f| call_fail_type(Some(&h), &f)),
-                        },
-                    };
+                    let fails = self.failing_of(ty, rhs);
                     let b = self.bind(n, Some(ty.clone()), kind, *pat_span, true);
                     b.try_at = matches!(rhs, Rhs::Try(_)).then_some(*rhs_span);
                     b.fails = fails;
@@ -1420,6 +1424,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                     b.cap_captures = cap_captures;
                     b.body_caps = body_caps;
                     (b.unsend_closure, b.unsync_closure, b.unfrozen_closure) = closure_traits;
+                    let fail_edges = fail_sources.into_iter().map(|f| (f, n.clone()));
+                    self.fail_edges.extend(fail_edges);
                 } else {
                     self.bind_pat(pat, *pat_span);
                 }
@@ -1436,6 +1442,11 @@ impl<'g, 'm> Cx<'g, 'm> {
                     && let Some(b) = self.env.get_mut(&place.root)
                 {
                     b.bad_captures.extend(carried);
+                }
+                // So does a failure carried outside the type (4.6); one written into a field
+                // is stored.
+                if let Rhs::Atom(Atom::Name(n, sp)) = rhs {
+                    self.failing_assign(&place.root, !place.projs.is_empty(), n, *sp);
                 }
                 let got = self.rhs(rhs, *rhs_span);
                 if let Some(Kind::Let | Kind::Cap | Kind::Param(Conv::Let | Conv::Sink)) =
@@ -1530,6 +1541,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                     if let Some(b) = self.env.get_mut(p) {
                         b.bad_captures.extend(carried);
                     }
+                    if let Atom::Name(n, sp) = a {
+                        self.failing_assign(p, false, n, *sp);
+                    }
                 }
                 for a in args {
                     self.atom(a, How::Read);
@@ -1557,6 +1571,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                         s.span,
                         yan_diag::message("E141.yield_outside_generator", &[]),
                     );
+                }
+                if let Atom::Name(n, sp) = a {
+                    self.failing_escape(n, *sp, None);
                 }
                 self.atom(a, How::Read);
                 self.consume(&s.kind, s.span);
@@ -2052,11 +2069,13 @@ impl<'g, 'm> Cx<'g, 'm> {
                     mem::replace(&mut self.ret, c.ret.clone()),
                 );
                 let body = self.flow.enter_body();
+                let failing = self.failing_enter_body();
                 for p in &c.params {
                     self.bind_param(p, at);
                 }
                 self.is_gen = false;
                 self.block(&c.body);
+                self.failing_leave_body(failing);
                 self.flow.leave_body(body);
                 (self.env, self.par, self.is_gen, self.ret) = saved;
                 None

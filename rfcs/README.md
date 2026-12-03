@@ -177,8 +177,6 @@ conformance case in the same PR set.
 | [0160](0160-toolchain-aware-resolution.md) | Toolchain-aware `yan add` and `yan update` | accepted | R1295 |
 | [0161](0161-trust-root-rotation.md) | Trust root rotation and revocation | draft | none yet |
 | [0162](0162-string-escapes.md) | String literal escapes | accepted | R1329 to R1331 |
-<<<<<<< HEAD
-| [0165](0165-yan-agent-supertraits.md) | Supertraits in Yan Agent | accepted | R1335 |
-=======
 | [0164](0164-lazy-adapters-and-failing-closures.md) | Lazy adapters and failing closures | accepted | R1335 |
->>>>>>> origin/main
+| [0165](0165-yan-agent-supertraits.md) | Supertraits in Yan Agent | accepted | R1336 |
+| [0166](0166-failing-closures-do-not-escape.md) | A failure outside the type does not escape | accepted | R1339, R1340 |

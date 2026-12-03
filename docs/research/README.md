@@ -6,6 +6,7 @@ decision lands. Accepted rows are registered in [`spec/rows.toml`](../../spec/ro
 
 | Date | Study | Outcome |
 | --- | --- | --- |
+| 2026-12-03 | [Design: a failure outside the type does not escape](../../rfcs/0166-failing-closures-do-not-escape.md) | #2670; RFC 0166: D1 to D3 accepted under standing acceptance (#2437), decision #2684, R1339 and R1340 |
 | 2026-12-03 | [Design: lazy adapters and failing closures](../../rfcs/0164-lazy-adapters-and-failing-closures.md) | #2663; RFC 0164: D1 to D3 accepted under standing acceptance (#2437), decision #2671, R1335; escape of a failing closure in #2670 |
 | 2026-12-02 | [Design: example verdicts in the doc index and the agent view](../../rfcs/0163-example-verdicts-in-doc-index.md) | #2370 item 5; RFC 0163: D1 to D5 accepted under standing acceptance (#2437), R1333 and R1334; gaps in #2637 |
 | 2026-12-01 | [Stored borrows: should yan let records and closures hold views?](2026-12-01-stored-borrows.md) | S5 (#2439); study at `17d8a766`; four programs vs Rust stored borrows (`bench/s5`): the rule's cost is view copies (Rust-shaped yan 1.26x to 4.6x the index workarounds) because `View` is a `List` alias; survey of Rust, Mojo, Hylo, Swift, Vale, Perceus, Carbon P8118; keeps views second-class, rejects lifetimes and Carbon's shared mutable pointers; decided as recommended under DL17: enforce (#2444), real views (#2446), narrow form by RFC (#2445); follow-ups #2447 to #2450; no rows |

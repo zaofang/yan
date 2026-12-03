@@ -2428,6 +2428,69 @@
    ]
   },
   {
+   "path": "yag/fail/failure/e426_failing_closure_escapes.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1339"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E426",
+     "line": 21,
+     "col": 12
+    },
+    {
+     "code": "E426",
+     "line": 24,
+     "col": 18
+    },
+    {
+     "code": "E426",
+     "line": 29,
+     "col": 15
+    },
+    {
+     "code": "E426",
+     "line": 36,
+     "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/failure/e426_failing_iterator_escapes.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1339"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E426",
+     "line": 20,
+     "col": 12
+    },
+    {
+     "code": "E426",
+     "line": 24,
+     "col": 12
+    },
+    {
+     "code": "E426",
+     "line": 28,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/failure/propagate_non_result.yag",
    "kind": "fail",
    "milestone": "M1b",
@@ -10146,6 +10209,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/failure/closure_fail_stays_local.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1339"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "-4 3\n[2, 4] [-5]\n3 -1\n[1, 2, 3] [-2]\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/failure/closure_fail_std.yag",
    "kind": "run",
    "milestone": "M1",
@@ -15633,6 +15711,36 @@
    ]
   },
   {
+   "path": "yn/fail/failure/e426_failing_closure_escapes.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1339",
+    "R1340"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E426",
+     "line": 17,
+     "col": 41
+    },
+    {
+     "code": "E426",
+     "line": 19,
+     "col": 35
+    },
+    {
+     "code": "E426",
+     "line": 23,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e205_dangling_needs_type.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -20160,6 +20268,22 @@
    "flags": [],
    "expect": [],
    "stdout": "3 -1 0 5 3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/failure/closure_fail_stays_local.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1339",
+    "R1340"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "11 7 0\n[2, 4] [-5]\n",
    "exit": 0
   },
   {
@@ -27974,6 +28098,46 @@
     "spec": "16.3",
     "rows": [
      "R1152"
+    ],
+    "as": "yag"
+   }
+  },
+  {
+   "path": "view/fn_result_fail_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "15.2"
+   ],
+   "rows": [
+    "R1340"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "15.2",
+    "rows": [
+     "R1340"
+    ],
+    "as": "yn"
+   }
+  },
+  {
+   "path": "view/fn_result_fail_yn_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "15.2"
+   ],
+   "rows": [
+    "R1340"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "15.2",
+    "rows": [
+     "R1340"
     ],
     "as": "yag"
    }

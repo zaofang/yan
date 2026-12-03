@@ -1,0 +1,28 @@
+-- spec: 4.6
+-- rows: R1339, R1340
+-- note: a function whose result is a function type writes it in parentheses before its own `fail`; the closure it returns handles its failure, so it may escape, and an iterator holding a failing closure is pulled where it is made (#2670)
+-- stdout:
+-- 11 7 0
+-- [2, 4] [-5]
+
+type Bad = { code: int }
+
+check(x: int) -> int fail Bad =
+  if x < 0
+    fail Bad(code: x)
+  x
+
+zero() -> (int) -> int = v -> 0
+
+offset(n: int) -> ((int) -> int) fail Bad =
+  let k = check(n)?
+  let f: (int) -> int = v -> (check(v) else e -> e.code) + k
+  f
+
+doubled(xs: List[int]) -> List[int] fail Bad = xs.iter().map(v -> check(v)? * 2).collect()
+
+pub main() uses io =
+  let f = offset(10) else e -> zero()
+  let g = offset(-1) else e -> zero()
+  io.print("\(f(1)) \(f(-3)) \(g(5))")
+  io.print("\(doubled([1, 2]) else e -> [e.code]) \(doubled([1, -5]) else e -> [e.code])")
