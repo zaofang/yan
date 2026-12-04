@@ -108,3 +108,88 @@ impl Fold<'_> {
         }
     }
 }
+
+impl Fold<'_> {
+    /// The pattern of an arm of a `match` on `scrutinee` and the statements of the arm's body
+    /// left to raise. A pattern carrying `Captured` was written `P as n` (#2853): elaboration
+    /// binds `n` to the scrutinee at the head of the arm (`let n = s`, or `let n = copy s` for a
+    /// value that is not `Copy`), and that binding prints as the `as`, not as a statement. Raise
+    /// refuses the mark where the arm does not start with that binding.
+    pub(super) fn arm_pat<'s>(
+        &mut self,
+        scrutinee: &y::Atom,
+        p: &y::Pat,
+        body: &'s [y::Stmt],
+    ) -> R<(Pat, &'s [y::Stmt])> {
+        let pat = self.pat(p)?;
+        let Some(at) = self.marks.pat_mark(p, &Mark::Captured) else {
+            return Ok((pat, body));
+        };
+        match body.split_first() {
+            Some((
+                y::Stmt {
+                    kind:
+                        y::StmtKind::Let {
+                            pat: y::Pat::Bind(n),
+                            ty,
+                            rhs,
+                            mutable: false,
+                            ..
+                        },
+                    ..
+                },
+                rest,
+            )) if reads_whole(rhs, scrutinee) => {
+                self.marks.accept(at);
+                self.types.insert(n.clone(), ty.clone());
+                Ok((Pat::As(Box::new(pat), n.clone()), rest))
+            }
+            _ => {
+                self.marks.refuse(at);
+                Ok((pat, body))
+            }
+        }
+    }
+}
+
+impl Fold<'_> {
+    /// How many arms of `next`, when it is a `match` on temporary `n`, start with the binding
+    /// of a capture `as` (see [`Fold::arm_pat`]): reads of `n` that print as no read, so `n`
+    /// folds into the `match` when the `match` is its only other read.
+    pub(super) fn capture_reads(&self, n: &str, next: Option<&y::Stmt>) -> usize {
+        let Some(y::Stmt {
+            kind:
+                y::StmtKind::Match {
+                    scrutinee: a @ y::Atom::Name(s, _),
+                    arms,
+                },
+            ..
+        }) = next
+        else {
+            return 0;
+        };
+        if s != n {
+            return 0;
+        }
+        arms.iter()
+            .filter(|(p, b)| {
+                self.marks.pat_mark(p, &Mark::Captured).is_some()
+                    && matches!(b.stmts.first(), Some(y::Stmt {
+                        kind: y::StmtKind::Let { rhs, mutable: false, pat: y::Pat::Bind(_), .. },
+                        ..
+                    }) if reads_whole(rhs, a))
+            })
+            .count()
+    }
+}
+
+/// Whether `rhs` is the whole of `a`, or a copy of it.
+pub(super) fn reads_whole(rhs: &y::Rhs, a: &y::Atom) -> bool {
+    match (rhs, a) {
+        (y::Rhs::Atom(y::Atom::Name(x, _)), y::Atom::Name(s, _)) => x == s,
+        (y::Rhs::Atom(y::Atom::Lit(x, _)), y::Atom::Lit(s, _)) => x == s,
+        (y::Rhs::Copy(from), y::Atom::Name(s, _)) => from.root == *s && from.projs.is_empty(),
+        (y::Rhs::Proj(p), y::Atom::Name(s, _)) => p.root == *s && p.projs.is_empty(),
+        _ => false,
+    }
+}

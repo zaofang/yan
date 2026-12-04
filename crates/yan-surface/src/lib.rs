@@ -96,6 +96,9 @@ pub enum Mark {
     Interpolated,
     /// An assignment written `x = x op e`, not `x op= e` (R1357).
     Expanded,
+    /// A `match` case written `case P as n`: on the arm's pattern, whose arm starts with the
+    /// binding of `n` to the scrutinee that elaboration inserts (#2853).
+    Captured,
     /// A `json` or `csv` `parse` or `dump` call written in its typed form, as `json.parse[T](s)`,
     /// which elaboration lowers to a call with a schema literal: whether `[T]` was written (a
     /// `dump` may infer it) and whether a csv delimiter was written.

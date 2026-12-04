@@ -27,6 +27,7 @@ mod loops;
 mod marked;
 mod members;
 mod patterns;
+mod short_circuit;
 mod spelled;
 mod std_call;
 mod stmt;

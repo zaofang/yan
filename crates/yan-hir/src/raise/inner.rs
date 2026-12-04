@@ -90,6 +90,12 @@ impl<'a> Fold<'a> {
                     if pure {
                         self.pure.insert(n.clone());
                     }
+                    let captured = self.capture_reads(n, ss.get(1));
+                    if captured > 0 && self.uses(n) == 1 + captured {
+                        let x = self.rhs(rhs)?;
+                        self.bind_pending(n, Pending::Expr(x));
+                        return Ok(1);
+                    }
                     if self.uses(n) <= 1 {
                         let x = self.rhs(rhs)?;
                         let Err(x) = self.fold_single_use(n, x) else {
@@ -311,6 +317,17 @@ impl<'a> Fold<'a> {
             {
                 return Ok(k);
             }
+            K::Loop { label, body, .. }
+                if let Some((cond, rest)) = self.loop_test(label, &body.stmts)? =>
+            {
+                let b = self.loop_body(label, rest)?;
+                out.push(stmt(StmtKind::While {
+                    label: None,
+                    cond,
+                    contracts: Vec::new(),
+                    body: b,
+                }));
+            }
             K::Loop { label, body, .. } => {
                 let ss = &body.stmts;
                 // `while c` is a loop whose first statement after `c`'s temporaries is
@@ -362,7 +379,10 @@ impl<'a> Fold<'a> {
                 body,
             } => {
                 if let Some(next) = ss.get(1)
-                    && let Some(x) = self.fallback(k, &next.kind)?
+                    && let Some(x) = match self.short_circuit(k, params, &next.kind)? {
+                        Some(x) => Some(x),
+                        None => self.fallback(k, &next.kind)?,
+                    }
                 {
                     let [y::Param::Value { name: v, ty: t, .. }] = params.as_slice() else {
                         return no("a join point with other than one parameter");
@@ -383,15 +403,19 @@ impl<'a> Fold<'a> {
                 }
                 return no("join points");
             }
-            K::Match { scrutinee, arms } => {
-                let scrutinee = self.atom(scrutinee)?;
+            K::Match { scrutinee: a, arms } => {
+                let scrutinee = self.atom(a)?;
                 let mut cases = Vec::new();
                 for (p, b) in arms {
+                    let (pat, rest) = self.arm_pat(a, p, &b.stmts)?;
                     cases.push(Case {
-                        pat: self.pat(p)?,
+                        pat,
                         span: AT,
                         guard: None,
-                        body: self.block(b)?,
+                        body: Block {
+                            inline: false,
+                            stmts: self.stmts(rest)?,
+                        },
                     });
                 }
                 out.push(stmt(StmtKind::Match { scrutinee, cases }));
