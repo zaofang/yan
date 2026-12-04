@@ -3,12 +3,12 @@
 //! derive that leaves no impl in Yan Core.
 
 /// The std traits with a `derived` body (10.4); `From` derives on sums (R432).
-pub const DERIVABLE: [&str; 9] = [
-    "Eq", "Ord", "Hash", "Show", "Default", "Wire", "Num", "From", "Cli",
+pub const DERIVABLE: [&str; 10] = [
+    "Eq", "Ord", "TotalOrd", "Hash", "Show", "Default", "Wire", "Num", "From", "Cli",
 ];
 
 /// The derives whose fields must implement the trait too (E282).
-pub const FIELD_TRAITS: [&str; 5] = ["Eq", "Ord", "Hash", "Show", "Wire"];
+pub const FIELD_TRAITS: [&str; 6] = ["Eq", "Ord", "TotalOrd", "Hash", "Show", "Wire"];
 
 /// The supertraits of the std traits, which have no declaration (R1217).
 pub const STD_SUPERS: [(&str, &[&str]); 1] = [("Ord", &["Eq"])];

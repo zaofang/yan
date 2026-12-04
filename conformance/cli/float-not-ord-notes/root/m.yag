@@ -1,0 +1,9 @@
+@derive(Eq, Ord)
+class Price:
+    amount: float
+
+def lowest[T: Ord](a: T, b: T) -> T:
+    return a if a < b else b
+
+pub def main() uses io:
+    io.print(f"{lowest(1.0, 2.0)} {(1.0, 2) < (2.0, 1)}")

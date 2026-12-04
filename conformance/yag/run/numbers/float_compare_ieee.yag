@@ -1,0 +1,14 @@
+# spec: 7.7, 10.3
+# rows: R1375
+# note: `<`, `<=`, `>` and `>=` on floats are the IEEE 754 5.11 predicates: false with a NaN operand, -0.0 not below 0.0 (RFC 0169 D1)
+# stdout:
+# False False False False False False False False
+# False True True True
+# True False True False
+
+pub def main() uses io:
+    nan = 0.0 / 0.0
+    one = 1.0
+    io.print(f"{one < nan} {nan < one} {one <= nan} {nan <= nan} {nan > one} {one > nan} {nan >= nan} {nan < nan}")
+    io.print(f"{-0.0 < 0.0} {-0.0 <= 0.0} {0.0 >= -0.0} {-0.0 == 0.0}")
+    io.print(f"{-1.0 < 2.5} {2.5 < -1.0} {one >= one} {one > one}")

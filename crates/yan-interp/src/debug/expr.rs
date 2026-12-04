@@ -415,8 +415,13 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value, String> {
         ("<" | "<=" | ">" | ">=", Int(x), Int(y)) => ord(x.cmp(y)),
         ("<" | "<=" | ">" | ">=", Str(x), Str(y)) => ord(x.cmp(y)),
         ("<" | "<=" | ">" | ">=", ..) => match float(&a).zip(float(&b)) {
-            // The order `Ord` gives floats (7.7, #2881), so a NaN compares.
-            Some((x, y)) => ord(yan_rt::num::float_cmp(x, y)),
+            // The IEEE 754 5.11 predicates (7.7, RFC 0169 D1): any comparison with NaN is false.
+            Some((x, y)) => Bool(match op {
+                "<" => x < y,
+                "<=" => x <= y,
+                ">" => x > y,
+                _ => x >= y,
+            }),
             None => return Err(format!("cannot compare {} and {}", kind(&a), kind(&b))),
         },
         ("+", Str(x), Str(y)) => Str(Rc::from(format!("{x}{y}"))),

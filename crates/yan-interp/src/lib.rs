@@ -1421,12 +1421,12 @@ pub(crate) fn intrinsic(name: &str, args: &[Value]) -> Option<R<Value>> {
                 "sub" => Value::Float(a - b),
                 "mul" => Value::Float(a * b),
                 "div" => Value::Float(a / b),
-                "eq" => Value::Bool(vm::float_cmp(compile::Cmp::Eq, a, b)),
-                "ne" => Value::Bool(vm::float_cmp(compile::Cmp::Ne, a, b)),
-                "lt" => Value::Bool(vm::float_cmp(compile::Cmp::Lt, a, b)),
-                "le" => Value::Bool(vm::float_cmp(compile::Cmp::Le, a, b)),
-                "gt" => Value::Bool(vm::float_cmp(compile::Cmp::Gt, a, b)),
-                "ge" => Value::Bool(vm::float_cmp(compile::Cmp::Ge, a, b)),
+                "eq" => Value::Bool(a == b),
+                "ne" => Value::Bool(a != b),
+                "lt" => Value::Bool(a < b),
+                "le" => Value::Bool(a <= b),
+                "gt" => Value::Bool(a > b),
+                "ge" => Value::Bool(a >= b),
                 _ => return None,
             })
         }

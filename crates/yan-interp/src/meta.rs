@@ -85,7 +85,9 @@ impl Types {
         let mut seen = vec![have.to_vec()];
         let mut k = 0;
         while k < seen.len() {
-            if seen[k] == want {
+            // Every std `Ord` type is `TotalOrd` (7.7, RFC 0169 D3).
+            let std_ord = seen[k] == ["Ord"] && !self.decls.contains_key("Ord");
+            if seen[k] == want || (std_ord && want == ["TotalOrd"]) {
                 return true;
             }
             // The std `Ord` has no declaration; its supertrait is `Eq` (R1217).
@@ -113,9 +115,11 @@ impl Types {
         let (attrs, _) = self.decls.get(&n.path.join("."))?;
         let derived = attrs.iter().any(|a| {
             a.name == "derive"
-                && a.args.iter().flatten().any(
-                    |x| matches!(&x.value, ConstVal::Path { path, fields: None } if path == tr),
-                )
+                && a.args.iter().flatten().any(|x| {
+                    // `@derive(Ord)` gives `TotalOrd` too (RFC 0169 D3).
+                    matches!(&x.value, ConstVal::Path { path, fields: None }
+                        if path == tr || (*path == ["Ord"] && tr == ["TotalOrd"]))
+                })
         });
         if derived {
             return Some(true);
@@ -397,7 +401,11 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                         ],
                     ));
                 }
-                None if matches!(name.as_str(), "Eq" | "Ord" | "Hash" | "Show" | "Default") => {
+                None if matches!(
+                    name.as_str(),
+                    "Eq" | "Ord" | "TotalOrd" | "Hash" | "Show" | "Default"
+                ) =>
+                {
                     // A std trait is not a declared item, so it lists no methods (R1271).
                     let supers: Vec<Type> = if name == "Ord" {
                         vec![Type::Named(Named {

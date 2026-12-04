@@ -1,0 +1,8 @@
+# spec: 9.3
+# rows: R1379
+# note: the lattice Max joins by Ord, not TotalOrd, so Max of a float is E221 (RFC 0169 D8)
+# expect: E221 at 7:9
+
+pub def main() uses io:
+    m = Max(1.0)
+    io.print(f"{m.value}")

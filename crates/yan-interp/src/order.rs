@@ -84,8 +84,9 @@ impl Drop for Installed {
     }
 }
 
-/// The order of `a` and `b`, two values of one type, total as `Ord` is (a float by the order of
-/// 7.7, `yan_rt::num::float_cmp`); `Err` when the interpreter cannot tell it.
+/// The order of `a` and `b`, two values of one type: the total order of `TotalOrd`, which is the
+/// `Ord` order of an `Ord` type and, for a float, `total_cmp` (7.7, RFC 0169 D3, D4,
+/// `yan_rt::num::float_cmp`); `Err` when the interpreter cannot tell it.
 pub(crate) fn order(a: &Value, b: &Value) -> Result<Ordering, String> {
     use Value::*;
     let seq = |xs: &[Value], ys: &[Value]| -> Result<Ordering, String> {
@@ -143,6 +144,14 @@ pub(crate) fn order(a: &Value, b: &Value) -> Result<Ordering, String> {
 }
 
 /// `order` for `std.cmp`: an order the interpreter cannot tell stops the run.
+/// `total_cmp(a, b)` (RFC 0169 D3): -1, 0 or 1.
+pub(crate) fn total_cmp(a: &Value, b: &Value) -> R<Value> {
+    match order(a, b) {
+        Ok(o) => Ok(Value::Int((o as i8).into())),
+        Err(m) => unsupported(m),
+    }
+}
+
 pub(crate) fn relate(a: &Value, b: &Value, holds: fn(Ordering) -> bool) -> R<Value> {
     match order(a, b) {
         Ok(o) => Ok(Value::Bool(holds(o))),
@@ -150,7 +159,7 @@ pub(crate) fn relate(a: &Value, b: &Value, holds: fn(Ordering) -> bool) -> R<Val
     }
 }
 
-/// The order for sorting; the checker admits only `Ord` element types. An order the interpreter
+/// The order for sorting; the checker admits only `TotalOrd` element types. An order the interpreter
 /// cannot tell ties and is recorded, for [`check`].
 pub(crate) fn cmp(a: &Value, b: &Value) -> Ordering {
     match order(a, b) {
