@@ -1,0 +1,4 @@
+spec = "3.5"
+rows = ["R1355", "R1351"]
+as = "yir"
+note = "a module that names `Time` names the types its signatures fail with, `Cancelled` and `Timeout` of `std.error`, so its Yan Core declares `Time`, marked `@std`, and the Yan Core checker types a call through a bound on it (#2782 item 3)"

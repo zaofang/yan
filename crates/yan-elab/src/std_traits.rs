@@ -7,7 +7,7 @@
 //! module trait (#2779, decision #2780).
 
 use yan_core::ast as y;
-use yan_diag::Span;
+use yan_diag::{Diagnostic, Span};
 use yan_hir as j;
 
 use crate::ty::Ty;
@@ -48,18 +48,15 @@ pub(crate) fn collect(g: &mut Globals, m: &j::Module) {
     }
 }
 
-/// Whether std trait `tr` declares a method `m` the module could not be given a signature for,
-/// or is a std trait with no declaration to read one from (`Drop`, `Index`): a call of
-/// `m` through a bound on it is then E017, not an unresolved name.
+/// Whether std trait `tr` declares a method `m` and the module cannot declare `tr`, because a
+/// method of it has no signature here (R1351), or `tr` is a std trait with no declaration to
+/// read one from (`Drop`, `Index`): a call of `m` through a bound on it is then E017, not an
+/// unresolved name. A call of a method that has a signature is E017 as well when another has
+/// none: the module's Yan Core cannot declare the trait the call is checked against (#2782
+/// item 4).
 pub(crate) fn unsigned(g: &Globals, tr: &str, m: &str) -> bool {
     match stdlib::std_trait(tr) {
-        Some((_, t)) => {
-            t.sigs.iter().any(|(_, f)| f.name == m)
-                && !g
-                    .std_traits
-                    .get(tr)
-                    .is_some_and(|ms| ms.iter().any(|(n, _)| n == m))
-        }
+        Some((_, t)) => t.sigs.iter().any(|(_, f)| f.name == m) && unsigned_method(g, tr).is_some(),
         None => crate::bound_names::std_impl(tr),
     }
 }
@@ -133,6 +130,81 @@ pub(crate) fn declarations(g: &Globals) -> Vec<y::Item> {
             },
         })
         .collect()
+}
+
+/// The `@std` declaration of std trait `tr` that a module naming `tr` and nothing else gets
+/// ([`declarations`]): what R1351 says a `@std` declaration of `tr` is. None when `tr` is no
+/// std trait, or one the module cannot declare.
+fn std_declaration(tr: &str) -> Option<y::Item> {
+    stdlib::std_trait(tr)?;
+    let src = format!("def f[T: {tr}](t: T) -> int:\n    return 0\n");
+    let (h, _) = yan_yag::parse("std.yag", &src, false);
+    let (m, _) = crate::elaborate("std.yag", &src, &h?, crate::Options::default()).ok()?;
+    (m.items.into_iter()).find(|it| {
+        matches!(&it.kind, y::ItemKind::Trait(t) if t.path == [tr])
+            && yan_core::trait_call::is_std_declaration(it)
+    })
+}
+
+/// E146 for each `@std` declaration of `m`, a module of hand-written Yan Core, that is not the
+/// std sources' declaration of its trait (R1351, #2782 item 2): the first line of it, as Yan
+/// Core prints it, that differs from that declaration's. The elaborator writes the declarations
+/// of a module it elaborates ([`declarations`]); `yan_check` checks the mark's name and place.
+pub fn check_declarations(file: &str, m: &y::Module) -> Vec<Diagnostic> {
+    let text = |it: &y::Item| -> Vec<String> {
+        let one = y::Module {
+            header: Vec::new(),
+            path: vec!["m".into()],
+            items: vec![it.clone()],
+        };
+        (yan_core::print(&one).lines())
+            .skip(1)
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && *l != "}")
+            .map(str::to_owned)
+            .collect()
+    };
+    let mut out = Vec::new();
+    for it in &m.items {
+        let y::ItemKind::Trait(t) = &it.kind else {
+            continue;
+        };
+        if !yan_core::trait_call::is_std_declaration(it) {
+            continue;
+        }
+        let tr = t.path.join(".");
+        let msg = match std_declaration(&tr) {
+            None => yan_diag::message("E146.std_undeclarable", &[("tr", &tr)]),
+            Some(want) => {
+                let (got, want) = (text(it), text(&want));
+                let Some(k) = (0..got.len().max(want.len())).find(|&k| got.get(k) != want.get(k))
+                else {
+                    continue;
+                };
+                match (got.get(k), want.get(k)) {
+                    (Some(g), Some(w)) => yan_diag::message(
+                        "E146.std_differs",
+                        &[("tr", &tr), ("got", g), ("want", w)],
+                    ),
+                    (None, Some(w)) => {
+                        yan_diag::message("E146.std_lacks", &[("tr", &tr), ("want", w)])
+                    }
+                    (Some(g), None) => {
+                        yan_diag::message("E146.std_adds", &[("tr", &tr), ("got", g)])
+                    }
+                    (None, None) => continue,
+                }
+            }
+        };
+        let at = Span {
+            end_line: it.span.line,
+            end_col: it.span.col,
+            ..it.span
+        };
+        let item = format!("{}.{tr}", m.path.join("."));
+        out.push(Diagnostic::error(yan_core::attrs::CODE, file, at, "", msg).with_item(&item));
+    }
+    out
 }
 
 /// Why a value of type `xt` cannot be boxed as `dyn tr`, `tr` a trait of the std sources

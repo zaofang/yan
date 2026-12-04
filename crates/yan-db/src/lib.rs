@@ -348,7 +348,10 @@ fn load_ordered(db: &dyn Db, file: SourceFile, reverse: bool) -> Result<Loaded, 
             if reverse {
                 m.items.reverse();
             }
-            Loaded::Ready(m, TriviaTable::default(), Vec::new())
+            // Hand-written Yan Core: a `@std` declaration is the std sources' (R1351).
+            let name = file.path(db).display().to_string();
+            let d = yan_elab::check_std_declarations(&name, &m);
+            Loaded::Ready(m, TriviaTable::default(), d)
         }
         Front::Hir(mut h, diags) => {
             if reverse {
