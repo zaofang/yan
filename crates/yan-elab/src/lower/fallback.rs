@@ -69,8 +69,7 @@ impl Lower<'_, '_, '_> {
                         projs: Vec::new(),
                     };
                     // Elaboration's copy, not the author's: raise removes it (R565).
-                    l.cx.origins
-                        .push((body.span, yan_surface::Inserted::Copy));
+                    l.cx.origins.push((body.span, yan_surface::Inserted::Copy));
                     l.tmp(&t, Rhs::Copy(place), body.span)
                 }
                 _ => a,

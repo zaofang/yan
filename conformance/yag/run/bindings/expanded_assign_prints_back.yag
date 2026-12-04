@@ -1,0 +1,20 @@
+# spec: 16.5
+# rows: R1357
+# note: x = x op e and x op= e compute the same update; each prints back as written (#2798)
+# stdout:
+# 20 6 4
+
+class Counter:
+    n: int
+
+def main() uses io:
+    total = 0
+    for i in range(5):
+        total = total + i
+    total += 10
+    scale = 3
+    scale = scale * 2
+    c = Counter(n=1)
+    c.n = c.n + 4
+    c.n -= 1
+    io.print(f"{total} {scale} {c.n}")

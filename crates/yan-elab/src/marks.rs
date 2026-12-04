@@ -67,9 +67,8 @@ pub fn place(
                 if let yan_core::ast::StmtKind::Let { rhs, .. }
                 | yan_core::ast::StmtKind::Assign { rhs, .. } = &s.kind
                     && matches!(rhs, yan_core::ast::Rhs::Copy(_))
-                    && let Some(i) = (0..origins.len()).find(|&i| {
-                        !origin_claimed[i] && origins[i] == (s.span, Inserted::Copy)
-                    })
+                    && let Some(i) = (0..origins.len())
+                        .find(|&i| !origin_claimed[i] && origins[i] == (s.span, Inserted::Copy))
                 {
                     origin_claimed[i] = true;
                     table.add(key, path.to_vec(), Trivia::Origin(Inserted::Copy));

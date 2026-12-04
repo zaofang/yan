@@ -25,10 +25,7 @@ pub(crate) fn items(items: &mut [Item]) -> Vec<Vec<Span>> {
         let mut copies = Vec::new();
         match &mut it.kind {
             ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => body(f, &ctors, &mut copies),
-            ItemKind::Impl(i) => i
-                .fns
-                .iter_mut()
-                .for_each(|f| body(f, &ctors, &mut copies)),
+            ItemKind::Impl(i) => i.fns.iter_mut().for_each(|f| body(f, &ctors, &mut copies)),
             _ => {}
         }
         out.push(copies);

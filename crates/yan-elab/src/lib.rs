@@ -1348,7 +1348,10 @@ pub fn elaborate_pkg(
         }
         // The copies `copy_out` inserted are elaboration's too (R565), and belong to this item.
         let copied = copies.get(n).map_or(&[][..], Vec::as_slice);
-        if !cx.marks.is_empty() || !cx.lits.is_empty() || !cx.origins.is_empty() || !copied.is_empty()
+        if !cx.marks.is_empty()
+            || !cx.lits.is_empty()
+            || !cx.origins.is_empty()
+            || !copied.is_empty()
         {
             let mut origins = cx.origins.clone();
             origins.extend(copied.iter().map(|s| (*s, yan_surface::Inserted::Copy)));
