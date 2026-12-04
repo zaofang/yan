@@ -306,6 +306,10 @@ impl<'a> Fold<'a> {
                 let x = self.atom(a)?;
                 out.push(stmt(StmtKind::Fail(x)));
             }
+            K::Loop { .. } if let Some(m) = guarded::shape(&s.kind) => {
+                let m = self.guarded_match(m)?;
+                out.push(m);
+            }
             K::Loop { label, body, .. }
                 if let Some(k) = self.iter_loop(label, &body.stmts, out)? =>
             {

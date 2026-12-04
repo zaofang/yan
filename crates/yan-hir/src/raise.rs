@@ -21,6 +21,7 @@ mod attrs;
 mod closure_let;
 mod defaults;
 mod destructure;
+mod guarded;
 mod inner;
 pub mod lenient;
 mod loops;
@@ -2077,6 +2078,7 @@ fn count_stmts(ss: &[y::Stmt], uses: &mut HashMap<String, usize>) {
                     .chain(decreases)
                     .for_each(|x| count_expr(x, uses));
                 count_stmts(&body.stmts, uses);
+                guarded::count_once(&s.kind, uses);
             }
             K::Break { value: Some(a), .. } | K::Ret(a) | K::Fail(a) | K::Yield(a) => {
                 count_atom(a, uses)

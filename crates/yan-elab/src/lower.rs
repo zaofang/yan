@@ -395,7 +395,10 @@ pub(crate) fn stmt_exprs(s: &j::Stmt) -> Vec<&j::Expr> {
         K::While { cond, .. } | K::StageIf { cond, .. } => vec![cond],
         K::StageFor { iter, .. } => vec![iter],
         K::For { iter, .. } => vec![iter],
-        K::Match { scrutinee, .. } => vec![scrutinee],
+        // A case's guard is read where the statement is, before the case's body (#2844).
+        K::Match { scrutinee, cases } => std::iter::once(scrutinee)
+            .chain(cases.iter().filter_map(|c| c.guard.as_ref()))
+            .collect(),
         K::With { kind, .. } => match kind {
             j::WithKind::Bind(_, e)
             | j::WithKind::Deadline(e)

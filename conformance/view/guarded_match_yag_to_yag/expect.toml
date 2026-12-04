@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1368"]
+as = "yag"
+note = "a match with guards prints back as one match whose cases keep their guards, with a bare payload-less variant, keyword fields, a copied scrutinee and a pass body (#2843)"
