@@ -7,7 +7,18 @@
 
 use std::collections::HashSet;
 
-use crate::ast::{Arg, ItemKind, Module, Name, Param};
+use crate::ast::{Arg, Item, ItemKind, Module, Name, Param};
+
+/// The attribute that marks a trait item as the declaration of a std trait the elaborator wrote
+/// into the module (#2770 item 4): its signatures are the std sources', so a call through a
+/// bound on it is typed by them, and it is not a trait of the module's own.
+pub const STD_MARK: &str = "std";
+
+/// Whether `it` declares a std trait: a trait item the std sources declare, marked [`STD_MARK`].
+pub fn is_std_declaration(it: &Item) -> bool {
+    matches!(&it.kind, ItemKind::Trait(t) if std_trait(&t.path.join(".")))
+        && it.attrs.iter().any(|a| a.name == STD_MARK)
+}
 
 /// The traits a call may be qualified by: each trait the module declares, by its path, and
 /// each trait the std sources declare (`Sched`).

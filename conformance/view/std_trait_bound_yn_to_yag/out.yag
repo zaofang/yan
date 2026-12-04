@@ -1,0 +1,5 @@
+def wide[T: Sched](x: T) -> int:
+    return x.width()
+
+def status[T: Exit](e: T) -> uint8:
+    return e.code()

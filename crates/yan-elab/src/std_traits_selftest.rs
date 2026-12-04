@@ -354,3 +354,43 @@ main() uses io =
 ";
     assert_eq!(run(src), (Vec::new(), "a\nb\n1\n".to_owned()));
 }
+
+#[test]
+fn the_module_declares_each_std_trait_it_names_for_the_checker() {
+    // #2770 item 4: the module's Yan Core carries `Exit` and `Fs` as the std sources declare
+    // them, marked `@std`, so yan-check types a call through a bound on either; raise leaves
+    // the declarations out.
+    let src = "status[T: Exit](e: T) -> u8 = e.code()\n\nreads[T: Fs](f: T, p: str) -> str fail FsError = f.read(p)?\n";
+    let (m, d) = yn(src);
+    let m = m.unwrap_or_else(|| panic!("{:#?}", errors(&d)));
+    let text = yan_core::print(&m);
+    assert!(
+        text.contains("@std\npub trait Exit {\n    fn code(let self: Self) -> u8\n}"),
+        "{text}"
+    );
+    assert!(
+        text.contains("    fn read(let self: Self, let path: Str) -> Str fail FsError\n"),
+        "{text}"
+    );
+    assert!(errors(&yan_check::check("t.yn", src, &m)).is_empty());
+    // The checker reads the signatures: a wrong binding of `Exit.code` is E201 (R1216).
+    let bad = text.replace("let _t1: u8 = Exit.code", "let _t1: Str = Exit.code");
+    let (b, pd) = yan_core::parse("t.yir", &bad);
+    assert!(pd.is_empty(), "{pd:?}");
+    let codes: Vec<String> = yan_check::check("t.yir", &bad, &b.expect("parses"))
+        .into_iter()
+        .map(|d| d.code)
+        .collect();
+    assert!(codes.contains(&"E201".to_owned()), "{codes:?}\n{bad}");
+    let raised =
+        yan_hir::raise::raise(&m, &yan_surface::TriviaTable::default(), &StdInfo).expect("raises");
+    assert!(
+        !raised
+            .module
+            .items
+            .iter()
+            .any(|it| matches!(&it.kind, j::ItemKind::Trait(_))),
+        "{:?}",
+        raised.module.items
+    );
+}
