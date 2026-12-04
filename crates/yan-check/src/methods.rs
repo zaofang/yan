@@ -40,8 +40,13 @@ pub(crate) struct Sig<'m> {
 
 /// The graph key of method `f` of an impl for `for_ty`.
 pub(crate) fn impl_key(for_ty: &Type, f: &FnDef) -> String {
-    let ty = base(for_ty).map_or_else(|| type_text(for_ty), str::to_owned);
-    format!("{ty}.{}", f.path.join("."))
+    key_of(for_ty, &f.path.join("."))
+}
+
+/// The graph key of method `m` of an impl for `ty`: `Box.get` for an impl for `Box[T]`.
+fn key_of(ty: &Type, m: &str) -> String {
+    let ty = base(ty).map_or_else(|| type_text(ty), str::to_owned);
+    format!("{ty}.{m}")
 }
 
 impl<'m> Methods<'m> {
@@ -67,6 +72,11 @@ impl<'m> Methods<'m> {
             }
         }
         m
+    }
+
+    /// Whether an impl of the module for `ty` has method `m` (#2770 item 3).
+    pub(crate) fn has(&self, ty: &Type, m: &str) -> bool {
+        self.impls.contains_key(&key_of(ty, m))
     }
 
     fn add(&mut self, tr: Option<String>, key: String, f: &'m FnDef) {
@@ -128,15 +138,15 @@ impl<'m> Methods<'m> {
     /// A dispatched call of a method of a trait the module declares is checked against the
     /// trait's signature, `Trait.m` by name, which carries the `cap` parameters of its `uses` as
     /// every body of it does (R1216, #2759), so a call through a bound checks with no impl in the
-    /// module; its result and failure are that signature's, whose `Self` is the unknown type of
-    /// the receiver. The trait is the one the call names, or else the one all its bodies belong
-    /// to. The module declares its own traits, a sibling module's it names (the package linker
-    /// copies them in, R1225) and a std trait's it names (the elaborator writes them in, marked
-    /// `@std`, #2770 item 4). A trait it does not declare, which only hand-written Yan Core
-    /// names, has no signature here: the call's arguments are checked against one of its bodies
-    /// (an impl's before the trait's default) and its result is not typed; a dispatched call
-    /// whose bodies belong to no trait, or to several, has no one signature unless it has one
-    /// body.
+    /// module; its result and failure are that signature's, whose `Self` is the type of the
+    /// receiver, unknown only for a `dyn` value (#2770 item 1). The trait is the one the call
+    /// names, or else the one all its bodies belong to. The module declares its own traits, a
+    /// sibling module's it names (the package linker copies them in, R1225) and a std trait's it
+    /// names (the elaborator writes them in, marked `@std`, #2770 item 4). A trait it does not
+    /// declare, which only hand-written Yan Core names, has no signature here: the call's
+    /// arguments are checked against one of its bodies (an impl's before the trait's default)
+    /// and its result is not typed; a dispatched call whose bodies belong to no trait, or to
+    /// several, has no one signature unless it has one body.
     pub(crate) fn signature(
         &self,
         module: &str,
@@ -163,7 +173,8 @@ impl<'m> Methods<'m> {
             Some((t, tr, t.sigs.iter().find(|f| f.path == [m])?))
         });
         if let Some((t, tr, f)) = declared {
-            return Some(Sig::new(format!("{tr}.{m}"), f, Some(of_trait(t, f))));
+            let typed = of_trait(t, f, receiver);
+            return Some(Sig::new(format!("{tr}.{m}"), f, Some(typed)));
         }
         let (first, _) = targets.first()?;
         let (name, tr) = match trs.into_iter().collect::<Vec<_>>()[..] {
@@ -307,17 +318,29 @@ fn impl_env(i: &Impl, receiver: Option<&Type>) -> subst::Env {
     env
 }
 
-/// The signature of trait `t`'s method `m`, generic in `Self` and the trait's own parameters: a
-/// dispatched call does not know which body runs.
-fn of_trait(t: &Trait, f: &FnDef) -> FnDef {
+/// The signature of trait `t`'s method `f` for a call whose receiver (R1343) has type
+/// `receiver`, generic in the trait's own parameters: a dispatched call does not know which body
+/// runs. The call dispatches on its receiver's type, so `Self` is that type where the receiver's
+/// parameter names `Self`, as `Dup.dup(let x)` with `x: T` is a `T` (#2770 item 1); it stays
+/// unknown for a `dyn` value, whose type is not the type of the body that runs, and for an
+/// associated type `Self.A`, which the call does not say.
+fn of_trait(t: &Trait, f: &FnDef, receiver: Option<&Type>) -> FnDef {
     let this = TParam {
         comptime: false,
         name: "Self".to_owned(),
         kind: Kind::Type,
         bounds: Vec::new(),
     };
+    let mut env = subst::Env::new();
+    let param = yan_core::trait_call::receiver_param_at(&f.params).map(|i| &f.params[i]);
+    if let (Some(Param::Value { ty, .. }), Some(r)) = (param, receiver)
+        && !matches!(r, Type::Dyn(_))
+        && !subst::matches(ty, r, std::slice::from_ref(&this), &mut env)
+    {
+        env.clear();
+    }
     let open = std::iter::once(this).chain(t.tparams.iter().cloned());
-    generic(f, &subst::Env::new(), open)
+    generic(f, &env, open)
 }
 
 /// `f`'s signature with `env` substituted, generic in its own type parameters and in each of
@@ -412,6 +435,22 @@ impl<'m> Cx<'_, 'm> {
         }
     }
 
+    /// Whether `c` calls a trait's function on a `dyn` value (R1343): `Get.get(let x)`, or a
+    /// bare `get(let x)` that names no function of the module, with `x: dyn Get`. Which body
+    /// runs is chosen by the value at run time, so `become` may not make the call (R260, E273,
+    /// #2770 item 2).
+    pub(crate) fn dyn_call(&self, c: &Call) -> bool {
+        let through = match c.path.as_slice() {
+            [m] => self.g.function(m).is_none() && yan_core::intrinsics::lookup(m).is_none(),
+            [tr @ .., _] => {
+                let tr = tr.join(".");
+                self.g.traits.contains_key(&tr) || yan_core::trait_call::std_trait(&tr)
+            }
+            [] => false,
+        };
+        through && matches!(self.receiver(c), Some(Type::Dyn(_)))
+    }
+
     /// The method bodies `c` reaches (#2739).
     pub(crate) fn method_targets(&self, c: &Call) -> Vec<(String, Edge)> {
         self.g
@@ -420,8 +459,9 @@ impl<'m> Cx<'_, 'm> {
     }
 
     /// Records the edges of a call of a method body, and its task roots in a `par` branch.
-    /// Gives how the call is checked: its arguments (#2748), its result and failure (#2757).
-    pub(crate) fn method_call(&mut self, c: &Call) -> Option<Sig<'m>> {
+    /// Gives the bodies it reaches, none when it names no method of the module (E200, #2770 item
+    /// 3), and how it is checked: its arguments (#2748), its result and failure (#2757).
+    pub(crate) fn method_call(&mut self, c: &Call) -> (Vec<(String, Edge)>, Option<Sig<'m>>) {
         let targets = self.method_targets(c);
         for (key, edge) in &targets {
             if self.task_depth > 0 {
@@ -444,7 +484,8 @@ impl<'m> Cx<'_, 'm> {
         }
         let (name, receiver) = (c.path.join("."), self.receiver(c));
         let module = &self.g.module;
-        (self.g.methods).signature(module, &name, &targets, receiver, &self.g.traits)
+        let sig = (self.g.methods).signature(module, &name, &targets, receiver, &self.g.traits);
+        (targets, sig)
     }
 }
 
@@ -803,9 +844,10 @@ fn dynamic(let x: dyn Dup) -> Unit {{
 "
         );
         // `bad`: `Self.Out` is `i64` for `W`, `T` is `i64` for `Box[i64]`, `Self` is `W` (R1216).
-        // `bound` and `dynamic`: a dispatched call's result is known only where it names no
-        // `Self`, so only `Dup.n`'s is.
-        assert_eq!(codes(&src, false, "E201"), [51, 52, 53, 64, 68]);
+        // `bound`: a call through a bound dispatches on its receiver, so `Self` is `T` there
+        // (R1343, #2770 item 1), while `Self.Out` is not known. `dynamic`: a `dyn` value's
+        // `Self` is not known, so only `Dup.n`'s result is.
+        assert_eq!(codes(&src, false, "E201"), [51, 52, 53, 62, 64, 68]);
         assert_eq!(codes(&src, false, "E310"), [54]);
         assert!(codes(&src, false, "E200").is_empty());
     }
@@ -834,6 +876,70 @@ fn differs(let w: W, let n: i64) -> i64 {{
         assert_eq!(codes(&src, false, "E201"), [45]);
         assert_eq!(codes(&src, false, "E271"), [57]);
         assert!(codes(&src, false, "E200").is_empty());
+    }
+
+    /// #2770 item 1: a call through a bound on `T` gives `Self` the receiver's type, `T`, in
+    /// its result; a `dyn` receiver leaves it unknown.
+    #[test]
+    fn a_call_through_a_bound_has_its_receivers_type_for_self() {
+        let src = format!(
+            "{TYPED}fn bound[T: Type is Dup](let x: T, let w: W) -> T {{
+    let a: T = Dup.dup(let x)
+    let b: W = Dup.dup(let x)
+    let c: T = dup(let x)
+    ret a
+}}
+fn dynamic(let x: dyn Dup) -> Unit {{
+    let a: Str = Dup.dup(let x)
+    ret ()
+}}
+"
+        );
+        assert_eq!(codes(&src, false, "E201"), [45]);
+    }
+
+    /// #2770 item 2: `become` of a call on a `dyn` value is E273 (R260), whether it names the
+    /// trait or is a bare name; through a bound on a type parameter it is a direct call once
+    /// monomorphised.
+    #[test]
+    fn become_of_a_call_on_a_dyn_value_is_e273() {
+        let src = format!(
+            "{TYPED}fn named(let x: dyn Dup) -> i64 {{
+    become Dup.n(let x)
+}}
+fn bare(let x: dyn Dup) -> i64 {{
+    become n(let x)
+}}
+fn bound[T: Type is Dup](let x: T) -> i64 {{
+    become Dup.n(let x)
+}}
+fn n2(let x: dyn Dup) -> i64 {{
+    ret 2
+}}
+fn direct(let x: dyn Dup) -> i64 {{
+    become n2(let x)
+}}
+"
+        );
+        assert_eq!(codes(&src, false, "E273"), [44, 47]);
+    }
+
+    /// #2770 item 3: `Box.get(let b)` names the body of the generic impl for `Box[T]`, which
+    /// `Methods` keys `Box.get`: it is no E200, and it is typed by that body. A method no impl
+    /// has is still E200.
+    #[test]
+    fn a_method_of_a_generic_impl_is_named_by_its_type() {
+        let src = format!(
+            "{TYPED}fn f(let b: Box[i64]) -> Unit {{
+    let a: i64 = Box.get(let b)
+    let c: Str = Box.get(let b)
+    let d: i64 = Box.put(let b)
+    ret ()
+}}
+"
+        );
+        assert_eq!(codes(&src, false, "E200"), [46]);
+        assert_eq!(codes(&src, false, "E201"), [45]);
     }
 
     #[test]

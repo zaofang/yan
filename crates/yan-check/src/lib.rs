@@ -54,7 +54,7 @@ fn generic_bound_calls(
     diags: &mut Vec<Diagnostic>,
 ) {
     for (c, t, (m, tr)) in at_calls(g, through, calls) {
-        let TArg::Type(Type::Named(n)) = t else {
+        let TArg::Type(ty_arg @ Type::Named(n)) = t else {
             continue;
         };
         let ty = n.path.join(".");
@@ -65,7 +65,7 @@ fn generic_bound_calls(
         if n.args.is_empty()
             && !forwards
             && g.decl(&ty).is_none()
-            && !g.other_fns.contains(&format!("{ty}.{m}"))
+            && !g.methods.has(ty_arg, m.as_str())
         {
             let msg = yan_diag::message(
                 "E017.std_trait_function_handler",
@@ -425,7 +425,8 @@ struct Globals<'m> {
     /// Types whose drop is observable, and what the module's constructors say about patterns.
     obs: own::Observable,
     ctors: own::Ctors,
-    /// Trait methods and extern functions: callable, but their types are not tracked yet.
+    /// Trait functions, extern functions and lazy statics: callable, but not bodies of the
+    /// module. An impl's methods are not here: `methods` holds them (#2770 item 3).
     other_fns: HashSet<String>,
     /// The traits the module declares, by name: its own, a sibling module's it names (R1225),
     /// and a std trait's the elaborator wrote in, marked `@std` (#2770 item 4). The one lookup
@@ -533,13 +534,8 @@ impl<'m> Globals<'m> {
                     }
                     g.traits.insert(tr, t);
                 }
-                ItemKind::Impl(i) => {
-                    let ty = type_text(&i.for_ty);
-                    g.other_fns.extend(i.fns.iter().flat_map(|f| {
-                        let n = f.path.join(".");
-                        [format!("{ty}.{n}"), n]
-                    }));
-                }
+                // An impl's methods are `methods`' bodies, by the key a call resolves to (#2770
+                // item 3): one record of which methods the module has.
                 ItemKind::Extern(x) => {
                     for xi in &x.items {
                         if let XItem::Fn { name, .. } = xi {
@@ -2339,7 +2335,8 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
         // A method's arguments are checked against its signature as a function's are (#2748),
         // and its result and failure are typed by it (#2757).
-        let typed = self.method_call(c).map(|m| {
+        let (targets, sig) = self.method_call(c);
+        let typed = sig.map(|m| {
             self.callee_args(c, &m.name, m.body);
             (m.ret, m.callee.map(Cow::Owned))
         });
@@ -2347,7 +2344,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             if let Some((p, m, tr)) = fact {
                 self.bound_calls.insert((p, (m, tr)));
             }
-        } else if !self.g.other_fns.contains(&name) {
+        } else if targets.is_empty() && !self.g.other_fns.contains(&name) {
             self.err(
                 "E200",
                 c.span,
@@ -2521,6 +2518,14 @@ impl<'g, 'm> Cx<'g, 'm> {
                 "E273",
                 c.span,
                 yan_diag::message("E273.become_through_closure", &[]),
+            );
+            return;
+        }
+        if self.dyn_call(c) {
+            self.err(
+                "E273",
+                c.span,
+                yan_diag::message("E273.become_through_dyn", &[("name", &name.to_string())]),
             );
             return;
         }

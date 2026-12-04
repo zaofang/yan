@@ -567,6 +567,7 @@
 "E271.become_target_different" = "`become` target `{name}` has a different signature"
 "E273.become_inside_par" = "`become` inside `par`, `with` or a generator"
 "E273.become_through_closure" = "`become` through a closure"
+"E273.become_through_dyn" = "`become` of `{name}` on a `dyn` value, whose body is chosen at run time"
 "E274" = "loop over `{var}` has bounds that are not affine literals: {why}"
 "E274.axis_may_fall" = "{verb} of `{name}` on axis {axis} may fall {side} region `{region_text}`: cannot prove {show} <= {show2}"
 "E274.index_axis_affine" = "index on axis {axis} of `{name}` is not affine: {why}; there is no run-time check"
