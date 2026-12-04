@@ -254,10 +254,11 @@ impl Lower<'_, '_, '_> {
                 {
                     self.cx.lits.push((at, s.clone()));
                 }
+                // A raw or C string keeps its prefix as literal spelling (R855).
                 if let j::Lit::Str { prefix, value } = l
-                    && prefix == "r"
+                    && (prefix == "r" || prefix == "c")
                 {
-                    self.cx.lits.push((at, format!("r{value}")));
+                    self.cx.lits.push((at, format!("{prefix}{value}")));
                 }
                 if let j::Lit::Str { value, .. } = l
                     && !unicode_normalization::is_nfc(value)

@@ -82,6 +82,11 @@ pub enum Mark {
     Parenthesized,
     /// A `std.encoding.from_list` call written as the byte string literal `b"..."` (R1353).
     ByteString,
+    /// A `str` value written as an f-string of that one value, `f"{s}"`, which elaboration
+    /// lowers to the value itself (R0001).
+    Interpolated,
+    /// An assignment written `x = x op e`, not `x op= e` (R0002).
+    Expanded,
     /// An `ex` line of a Yan Agent function, as written (R867).
     Example(String),
     /// The `steps` and `alloc` bounds of a Yan Agent `cost` line, as written (R610).

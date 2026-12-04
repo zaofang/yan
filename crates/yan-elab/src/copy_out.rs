@@ -6,6 +6,9 @@
 //! What consumes is `yan_check::own::consumed`, the one definition drop elaboration also uses.
 //! The copy goes at the view's own definition (`let x: T = copy p.f`, or a copied scrutinee), or,
 //! for the parameter itself, in a fresh local just before the consuming statement.
+//!
+//! Each copy is elaboration's, not the author's: [`items`] returns the span of every statement
+//! it made a copy, so the copy carries an origin mark and raise removes it (R565).
 
 use std::collections::{HashMap, HashSet};
 
@@ -13,15 +16,24 @@ use yan_check::own;
 use yan_core::ast::*;
 use yan_diag::Span;
 
-pub(crate) fn items(items: &mut [Item]) {
+/// Inserts the copies, and returns for each item the spans of the statements whose right side
+/// became, or which are, an inserted `copy`.
+pub(crate) fn items(items: &mut [Item]) -> Vec<Vec<Span>> {
     let ctors = own::ctors(items);
+    let mut out = Vec::with_capacity(items.len());
     for it in items {
+        let mut copies = Vec::new();
         match &mut it.kind {
-            ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => body(f, &ctors),
-            ItemKind::Impl(i) => i.fns.iter_mut().for_each(|f| body(f, &ctors)),
+            ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => body(f, &ctors, &mut copies),
+            ItemKind::Impl(i) => i
+                .fns
+                .iter_mut()
+                .for_each(|f| body(f, &ctors, &mut copies)),
             _ => {}
         }
+        out.push(copies);
     }
+    out
 }
 
 /// How a borrowed name came to view its parameter.
@@ -55,13 +67,13 @@ struct Scan<'a> {
     n: usize,
 }
 
-fn body(f: &mut FnDef, ctors: &own::Ctors) {
+fn body(f: &mut FnDef, ctors: &own::Ctors, copies: &mut Vec<Span>) {
     let returns_view = !f.from.is_empty();
     let params = f.params.clone();
     if let Some(b) = &mut f.body {
-        owned_exits(&params, returns_view, 0, b, ctors);
+        owned_exits(&params, returns_view, 0, b, ctors, copies);
         let mut types = param_types(&params);
-        closures(b, 0, ctors, &mut types);
+        closures(b, 0, ctors, &mut types, copies);
     }
 }
 
@@ -76,7 +88,13 @@ fn param_types(ps: &[Param]) -> HashMap<Name, Type> {
 
 /// Closure bodies get the same treatment: their parameters are borrowed too, and so are their
 /// `let` and `inout` captures, which view the enclosing body's locals (`types`).
-fn closures(b: &mut Block, depth: usize, ctors: &own::Ctors, types: &mut HashMap<Name, Type>) {
+fn closures(
+    b: &mut Block,
+    depth: usize,
+    ctors: &own::Ctors,
+    types: &mut HashMap<Name, Type>,
+    copies: &mut Vec<Span>,
+) {
     for s in &mut b.stmts {
         if let StmtKind::Let {
             pat: Pat::Bind(n),
@@ -103,18 +121,25 @@ fn closures(b: &mut Block, depth: usize, ctors: &own::Ctors, types: &mut HashMap
                 })
             }));
             // Fresh names start apart from the enclosing body's, whose copies a closure may capture.
-            owned_exits(&ps, false, 1000 * (depth + 1), &mut c.body, ctors);
+            owned_exits(&ps, false, 1000 * (depth + 1), &mut c.body, ctors, copies);
             let mut inner = types.clone();
             inner.extend(param_types(&c.params));
-            closures(&mut c.body, depth + 1, ctors, &mut inner);
+            closures(&mut c.body, depth + 1, ctors, &mut inner, copies);
         }
         for b in blocks_mut(&mut s.kind) {
-            closures(b, depth, ctors, types);
+            closures(b, depth, ctors, types, copies);
         }
     }
 }
 
-fn owned_exits(ps: &[Param], returns_view: bool, fresh: usize, b: &mut Block, ctors: &own::Ctors) {
+fn owned_exits(
+    ps: &[Param],
+    returns_view: bool,
+    fresh: usize,
+    b: &mut Block,
+    ctors: &own::Ctors,
+    copies: &mut Vec<Span>,
+) {
     let params: HashMap<Name, Type> = ps
         .iter()
         .filter_map(|p| match p {
@@ -141,6 +166,7 @@ fn owned_exits(ps: &[Param], returns_view: bool, fresh: usize, b: &mut Block, ct
         plan: s.plan,
         n: 0,
         fresh,
+        copies,
     };
     r.block(b);
 }
@@ -267,10 +293,12 @@ impl Scan<'_> {
     }
 }
 
-struct Rewrite {
+struct Rewrite<'c> {
     plan: Plan,
     n: usize,
     fresh: usize,
+    /// The span of each statement this rewrite made a copy.
+    copies: &'c mut Vec<Span>,
 }
 
 fn copy_of(name: &Name, at: Span) -> Rhs {
@@ -281,7 +309,7 @@ fn copy_of(name: &Name, at: Span) -> Rhs {
     })
 }
 
-impl Rewrite {
+impl Rewrite<'_> {
     fn fresh(&mut self) -> Name {
         self.fresh += 1;
         format!("_cp{}", self.fresh)
@@ -289,6 +317,7 @@ impl Rewrite {
 
     fn copy_stmt(&mut self, from: &Name, ty: &Type, at: Span) -> (Name, Stmt) {
         let n = self.fresh();
+        self.copies.push(at);
         let s = Stmt {
             kind: StmtKind::Let {
                 mutable: false,
@@ -313,6 +342,7 @@ impl Rewrite {
                 && let Rhs::Proj(p) = rhs
             {
                 *rhs = Rhs::Copy(p.clone());
+                self.copies.push(s.span);
             }
             if let Some(t) = self.plan.copy_scrutinee.remove(&at)
                 && let StmtKind::Match { scrutinee, .. } = &mut s.kind
@@ -340,10 +370,12 @@ impl Rewrite {
             match rhs {
                 Rhs::Atom(Atom::Name(x, sp)) if x == p => {
                     *rhs = copy_of(p, *sp);
+                    self.copies.push(at);
                     return;
                 }
                 Rhs::Move(pl) if pl.root == *p => {
                     *rhs = Rhs::Copy(pl.clone());
+                    self.copies.push(at);
                     return;
                 }
                 _ => {}
