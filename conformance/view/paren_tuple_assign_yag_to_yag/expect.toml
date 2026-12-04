@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R868"]
+as = "yag"
+note = "a tuple written in parentheses prints back in them on a binding, an annotated binding, an assignment and a discard; one written without them stays bare (#2812)"

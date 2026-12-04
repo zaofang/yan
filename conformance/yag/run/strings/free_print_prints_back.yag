@@ -1,0 +1,13 @@
+# spec: 14.1, 17.1
+# rows: R420, R655
+# note: free print and str calls print back free, and a written io.print stays qualified (#2798)
+# stdout:
+# a
+# 4
+# 4
+
+def main() uses io:
+    print("a")
+    n = 4
+    print(str(n))
+    io.print(n)

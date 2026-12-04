@@ -4565,6 +4565,25 @@
    ]
   },
   {
+   "path": "yag/fail/lints/w812_read_in_match_guard.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R214"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 8,
+     "col": 32
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lints/w812_unused_binding.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -11053,6 +11072,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/failure/closure_let_type_prints_bare.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "16.5"
+   ],
+   "rows": [
+    "R842",
+    "R1199"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "4\n-2\n4\n-3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/failure/closure_own_fail_handled.yag",
    "kind": "run",
    "milestone": "M1",
@@ -12603,6 +12639,22 @@
    "flags": [],
    "expect": [],
    "stdout": "[1, 2, 3, 4]\n[9]\n[[1], [2, 5]]\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/inserted_copy_prints_back.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R565",
+    "R769"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "b a\nx\n",
    "exit": 0
   },
   {
@@ -15314,6 +15366,23 @@
    "flags": [],
    "expect": [],
    "stdout": "6 5 2 1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/free_print_prints_back.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "17.1"
+   ],
+   "rows": [
+    "R420",
+    "R655"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\n4\n4\n",
    "exit": 0
   },
   {
@@ -30306,6 +30375,50 @@
    }
   },
   {
+   "path": "view/c_string_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "18.5"
+   ],
+   "rows": [
+    "R855",
+    "R1329"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.5",
+    "rows": [
+     "R855",
+     "R1329"
+    ],
+    "as": "yag",
+    "note": "a c\"...\" literal prints back with its prefix, escapes kept as written (#2796)"
+   }
+  },
+  {
+   "path": "view/caps_variant_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R559"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R559"
+    ],
+    "as": "yag",
+    "note": "a nullary variant whose name has no lowercase letter prints as a variant, A() and case A():, not as a bare name (#2834)"
+   }
+  },
+  {
    "path": "view/captured_case_yag_to_yag",
    "kind": "view",
    "milestone": "M1",
@@ -30823,6 +30936,51 @@
      "R1113"
     ],
     "as": "mir"
+   }
+  },
+  {
+   "path": "view/paren_tuple_assign_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R868"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R868"
+    ],
+    "as": "yag",
+    "note": "a tuple written in parentheses prints back in them on a binding, an annotated binding, an assignment and a discard; one written without them stays bare (#2812)"
+   }
+  },
+  {
+   "path": "view/positional_shared_type_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "14.4",
+    "16.5"
+   ],
+   "rows": [
+    "R932",
+    "R839"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "14.4, 16.5",
+    "rows": [
+     "R932",
+     "R839"
+    ],
+    "as": "yag",
+    "note": "arguments N49 reads as keywords keep the Positional marks of how they were written, so a call and a constructor print back by position (#2812)"
    }
   },
   {

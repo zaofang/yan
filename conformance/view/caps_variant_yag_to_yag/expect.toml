@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R559"]
+as = "yag"
+note = "a nullary variant whose name has no lowercase letter prints as a variant, A() and case A():, not as a bare name (#2834)"

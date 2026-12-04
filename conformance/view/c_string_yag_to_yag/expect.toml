@@ -1,0 +1,4 @@
+spec = "18.5"
+rows = ["R855", "R1329"]
+as = "yag"
+note = "a c\"...\" literal prints back with its prefix, escapes kept as written (#2796)"

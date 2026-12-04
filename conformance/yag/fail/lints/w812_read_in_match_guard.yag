@@ -1,0 +1,15 @@
+# spec: 14.1
+# rows: R214
+# note: a parameter read only in a match guard is read, so only the unread one is W812 (#2844)
+# expect: W812 at 8:32
+
+type Light = Red() | Amber()
+
+def wait(l: Light, slow: bool, unused: int) -> int:
+    match l:
+        case Red() if slow:
+            return 60
+        case Red():
+            return 30
+        case Amber():
+            return 5

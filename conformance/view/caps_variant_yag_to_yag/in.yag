@@ -1,0 +1,13 @@
+type S = A() | B() | Cc(n: int)
+
+def f(s: S) -> int:
+    match s:
+        case A():
+            return 1
+        case B():
+            return 2
+        case Cc(n):
+            return n
+
+pub def main() uses io:
+    io.print(f"{f(A())} {f(B())} {f(Cc(n=3))}")
