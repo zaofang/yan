@@ -2927,6 +2927,25 @@
    ]
   },
   {
+   "path": "yag/fail/generics/e201_trait_default_body_no_impl.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1358"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 8,
+     "col": 16
+    }
+   ]
+  },
+  {
    "path": "yag/fail/generics/unfixed_constructor.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -29771,6 +29790,29 @@
    "expect_toml": {
     "spec": "16.3",
     "as": "yag"
+   }
+  },
+  {
+   "path": "view/default_body_self_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1359",
+    "R1360"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1359",
+     "R1360"
+    ],
+    "as": "yag",
+    "note": "a trait's default body prints once, in the trait, though the impl that leaves it out has it specialized; a parameter written `Self` in an impl method prints as `Self` and one written as the for-type prints as written (#2808)"
    }
   },
   {
