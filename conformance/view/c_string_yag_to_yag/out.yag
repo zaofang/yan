@@ -1,0 +1,4 @@
+def main() uses io:
+    s = c"abc"
+    t = c"a\tb"
+    io.print("ok")

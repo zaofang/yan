@@ -1,0 +1,13 @@
+class Box:
+    w: int
+    h: int
+    d: int
+
+def area(w: int, h: int, d: int) -> int:
+    return w * h * d
+
+pub def main() uses io:
+    a = 3
+    b = 4
+    box = Box(2, a, b)
+    io.print(f"{area(2, a, b)} {area(2, h=a, d=b)} {box.d}")

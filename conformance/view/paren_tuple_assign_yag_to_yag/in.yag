@@ -1,0 +1,8 @@
+def main() uses io:
+    a = (1, 2)
+    b: tuple[int, int] = (3, 4)
+    c = ("t".upper(), 5)
+    c = ("u".upper(), 6)
+    _ = ("v".upper(), 7)
+    d = 8, 9
+    io.print(f"{a[0]} {b[1]} {c[0]} {c[1]} {d[0]}")

@@ -1,0 +1,30 @@
+# spec: 4.6, 16.5
+# rows: R842, R1199
+# note: raise without marks keeps the written type of a let-bound closure that fails on its own, so the bare companion loads (#2842)
+# stdout:
+# 4
+# -2
+# 4
+# -3
+
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def handled(x: int) -> int:
+    f: Callable[[int], int] = lambda v: check(v)?
+    return f(x) else b -> b.code
+
+def through(x: int) -> int fail Bad:
+    f: Callable[[int], int] = lambda v: check(v)?
+    return f(x)? + 3
+
+pub def main() uses io:
+    io.print(handled(4))
+    io.print(handled(-2))
+    io.print(through(1) else b -> b.code)
+    io.print(through(-3) else b -> b.code)

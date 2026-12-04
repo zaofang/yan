@@ -1,0 +1,28 @@
+# spec: 10.4
+# rows: R1186
+# note: a type with @derive(Eq, Ord) compares on every backend: a record by its fields in declaration order, a sum by its variants in declaration order and then their fields, through <, <=, >, >=, a bound T: Ord and sorted (#2868)
+# stdout:
+# True False True False True
+# True True True False True
+# True False
+# [P(b=1, a=1), P(b=1, a=2), P(b=2, a=0)]
+# [Low(), Mid(n=2), Mid(n=4), High()]
+
+@derive(Eq, Ord, Show)
+class P:
+    b: int
+    a: int
+
+@derive(Eq, Ord, Show)
+type Level = Low() | Mid(n: int) | High()
+
+def lt[T: Ord](x: T, y: T) -> bool:
+    return x < y
+
+pub def main() uses io:
+    low = Level.Low()
+    print(f"{P(b=1, a=9) < P(b=2, a=0)} {P(a=1, b=5) < P(a=0, b=5)} {P(a=0, b=5) <= P(b=5, a=0)} {P(b=1, a=1) >= P(b=1, a=2)} {P(b=2, a=0) > P(b=1, a=9)}")
+    print(f"{low < Level.Mid(n=0)} {Level.High() > Level.Mid(n=9)} {Level.Mid(n=1) < Level.Mid(n=2)} {Level.Mid(n=2) <= Level.Mid(n=1)} {low >= Level.Low()}")
+    print(f"{lt(low, Level.High())} {lt(P(b=0, a=2), P(b=0, a=1))}")
+    print(str(sorted([P(b=2, a=0), P(b=1, a=2), P(b=1, a=1)])))
+    print(str(sorted([Level.High(), Level.Mid(n=4), low, Level.Mid(n=2)])))
