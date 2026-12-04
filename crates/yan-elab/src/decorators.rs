@@ -12,12 +12,7 @@ use crate::ty::Ty;
 use crate::{Cx, Globals, R, ffi, lower, unsupported};
 use yan_core::facts::{Base, Class, Repr, facts};
 
-/// std traits with a `derived` body (10.4); `From` derives on sums (R432).
-pub(crate) const DERIVABLE: [&str; 9] = [
-    "Eq", "Ord", "Hash", "Show", "Default", "Wire", "Num", "From", "Cli",
-];
-/// Derives whose fields must implement the trait too (E282).
-pub(crate) const FIELD_TRAITS: [&str; 5] = ["Eq", "Ord", "Hash", "Show", "Wire"];
+pub(crate) use yan_core::derive::{DERIVABLE, FIELD_TRAITS};
 /// The compiler derives these itself (6.2).
 const AUTO: [&str; 3] = ["Send", "Sync", "Freeze"];
 

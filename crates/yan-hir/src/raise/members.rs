@@ -83,6 +83,9 @@ mod tests {
         fn returns_value(&self, _: &str) -> bool {
             false
         }
+        fn bounds(&self, _: &str) -> Vec<Vec<String>> {
+            Vec::new()
+        }
     }
 
     #[test]

@@ -190,6 +190,26 @@ impl yan_hir::raise::Std for StdInfo {
         })
     }
 
+    fn bounds(&self, path: &str) -> Vec<Vec<String>> {
+        let tparams = STD
+            .fns
+            .get(path)
+            .map_or(&[][..], |d| d.def.tparams.as_slice());
+        tparams
+            .iter()
+            .map(|p| match p {
+                j::TParam::Type { bounds, .. } => bounds
+                    .iter()
+                    .filter_map(|b| match b {
+                        j::Bound::Path { path, .. } => Some(path.join(".")),
+                        j::Bound::Nat => None,
+                    })
+                    .collect(),
+                j::TParam::Value { .. } => Vec::new(),
+            })
+            .collect()
+    }
+
     fn params(&self, path: &str) -> Option<Vec<yan_hir::raise::StdParam>> {
         let d = STD.fns.get(path)?;
         let slash = d

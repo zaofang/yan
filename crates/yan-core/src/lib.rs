@@ -4,6 +4,7 @@ pub mod ast;
 pub mod attrs;
 pub mod auto_traits;
 pub mod bindings;
+pub mod derive;
 pub mod facts;
 pub mod failing;
 pub mod hash;

@@ -20,6 +20,7 @@ use destructure::{destructured, read_whole, tuple_target};
 mod attrs;
 mod closure_let;
 mod defaults;
+mod derives;
 mod destructure;
 mod guarded;
 mod inner;
@@ -83,6 +84,8 @@ pub trait Std {
     fn params(&self, path: &str) -> Option<Vec<StdParam>>;
     /// Whether a std function returns a value, so calling it as a statement discards one (E312).
     fn returns_value(&self, path: &str) -> bool;
+    /// The traits that bound each type parameter of a std function, by path, in order.
+    fn bounds(&self, path: &str) -> Vec<Vec<String>>;
 }
 
 pub struct StdParam {
@@ -112,6 +115,7 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
         .collect();
     let bodies = defaults::bodies(m);
     variants::declare(m);
+    derives::declare(m, std);
     let shapes = patterns::shapes(m);
     let mut items = Vec::new();
     let mut consumed = Vec::new();
@@ -151,6 +155,7 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
         }
         consumed.extend(marks.finish());
     }
+    derives::check(m, &items)?;
     Ok(Raised {
         module: Module {
             header: Vec::new(),
@@ -754,25 +759,7 @@ fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
         y::ItemKind::Extern(x) => (Vis::Private, ItemKind::Extern(extern_block(x)?)),
         y::ItemKind::Inst(_) => return no("instances, which only optimized Yan Core has"),
     };
-    let traits = marks.root(|m| match m {
-        Mark::Derived(t) => Some(t.clone()),
-        _ => None,
-    });
-    let derive = (!traits.is_empty()).then(|| Decorator {
-        span: AT,
-        path: vec!["derive".into()],
-        args: Some(
-            traits
-                .iter()
-                .map(|t| Arg {
-                    name: None,
-                    kind: ArgKind::Expr(name(t)),
-                    span: AT,
-                })
-                .collect(),
-        ),
-    });
-    let decorators = derive
+    let decorators = derives::decorator(it, marks)
         .into_iter()
         .chain(wire::decorators(marks, &kind))
         .map(Ok)
