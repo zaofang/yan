@@ -560,7 +560,9 @@ mod tests {
                    pub def main() uses io:\n    rep = Report(error=\"regex\")\n\
                    \x20   io.print(rep.error)\n";
         let n = names(src);
-        for w in ["Result", "Ok", "Err", "v", "time", "io", "print", "rep", "Report"] {
+        for w in [
+            "Result", "Ok", "Err", "v", "time", "io", "print", "rep", "Report",
+        ] {
             assert!(n.contains(w), "{w} missing from {n:?}");
         }
         for w in ["fs", "Duration", "regex", "label", "check"] {
