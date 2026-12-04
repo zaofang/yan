@@ -1349,8 +1349,12 @@ pub fn elaborate_pkg(
             marks::place(&key, it, &cx.marks, &cx.lits, &cx.origins, &mut table);
         }
     }
-    // A diagnostic about a copied item was reported by its own module's check.
+    // A diagnostic about a copied item was reported by its own module's check, and a label at a
+    // copied item has no position in this file: the message names the item by its path.
     cx.diags.retain(|d| d.span.line < package::PULLED);
+    for d in &mut cx.diags {
+        d.labels.retain(|l| !l.span.is_pulled());
+    }
     Ok((module, table, cx.diags))
 }
 

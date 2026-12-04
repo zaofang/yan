@@ -152,3 +152,100 @@ fn an_extern_declaration_has_its_blocks_visibility() {
     let err = elab_with_ffi(main).expect_err("refused");
     assert_eq!(err.code, Some("E287"), "{}", err.what);
 }
+
+const TRAITS: &str = "--- A trait, one built on it, a type, and impls.\n\
+pkg trait Size\n  size(self) -> int\n\n\
+pkg trait Big: Size\n  big(self) -> bool\n\n\
+pkg type Q = { v: int }\n\n\
+pkg type Unused = { u: int }\n\n\
+impl Size for Q\n  size(self) -> int = self.v\n\n\
+impl Big for Q\n  big(self) -> bool = self.v > 3\n\n\
+impl Size for Unused\n  size(self) -> int = self.u\n\n\
+pkg mk(v: int) -> Q = Q(v: v)\n";
+
+/// `main` linked beside the module `traits`, in Yan.
+fn link_traits(main: &str) -> j::Module {
+    let load = |n: &str| (n == "traits").then(|| parse_yn(TRAITS));
+    let env = PackageEnv {
+        this: "main".into(),
+        modules: ["main", "traits"].map(String::from).to_vec(),
+        ffi: Vec::new(),
+        deps: Vec::new(),
+        load: &load,
+    };
+    let mut m = parse_yn(main);
+    package::link(&mut m, &env)
+        .map_err(|e| e.what)
+        .expect("links");
+    m
+}
+
+fn impl_heads(m: &j::Module) -> Vec<String> {
+    m.items
+        .iter()
+        .filter_map(|it| match &it.kind {
+            j::ItemKind::Impl(i) => match &i.for_ty {
+                j::Type::Named { path, .. } => {
+                    Some(format!("{} for {}", i.trait_.join("."), path.join(".")))
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_impls_of_a_linked_type_come_with_it() {
+    // Main names no trait: the impls of `traits.Q` come with the type, and bring their traits;
+    // the impl for `Unused`, a type main does not reach, stays out.
+    let main = "pub main() uses io =\n  io.print(str(traits.mk(5).size()))\n";
+    let m = link_traits(main);
+    let mut heads = impl_heads(&m);
+    heads.sort();
+    assert_eq!(
+        heads,
+        ["traits.Big for traits.Q", "traits.Size for traits.Q"]
+    );
+    let traits: Vec<&str> = m
+        .items
+        .iter()
+        .filter(|it| matches!(it.kind, j::ItemKind::Trait(_)))
+        .map(|it| it.kind.name())
+        .collect();
+    assert!(
+        traits.contains(&"traits.Size") && traits.contains(&"traits.Big"),
+        "{traits:?}"
+    );
+}
+
+#[test]
+fn a_bare_supertrait_of_a_copied_trait_is_its_modules() {
+    let main = "large[T: traits.Big](x: T) -> bool = x.big() and x.size() > 0\n\n\
+pub main() uses io =\n  io.print(str(large(traits.mk(5))))\n";
+    let m = link_traits(main);
+    let supers: Vec<String> = m
+        .items
+        .iter()
+        .filter_map(|it| match &it.kind {
+            j::ItemKind::Trait(t) if t.name == "traits.Big" => Some(
+                t.supers
+                    .iter()
+                    .filter_map(|b| match b {
+                        j::Bound::Path { path, .. } => Some(path.join(".")),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert_eq!(supers, ["traits.Size"]);
+    let mut heads = impl_heads(&m);
+    heads.sort();
+    assert_eq!(
+        heads,
+        ["traits.Big for traits.Q", "traits.Size for traits.Q"]
+    );
+}
