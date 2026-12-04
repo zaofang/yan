@@ -555,8 +555,14 @@ impl Lower<'_, '_, '_> {
         let Some(vals) = self.args(ps, None, args, at)? else {
             return Ok(Rhs::Atom(Atom::Lit(Literal::Unit, at)));
         };
-        // A constructor has no argument nodes: the marks go on its fields, joined by atom span.
-        self.cx.marks.truncate(before);
+        // A constructor has no argument nodes: the marks of its own arguments go on its fields,
+        // joined by atom span. Marks inside an argument, as on a call or a byte string, stay.
+        let inner = self.cx.marks.split_off(before);
+        self.cx.marks.extend(
+            inner
+                .into_iter()
+                .filter(|m| m.kind != crate::marks::Kind::Arg || m.call != Some(at)),
+        );
         let mut next = 0;
         for a in args {
             let k = match &a.name {

@@ -221,7 +221,8 @@ impl Lower<'_, '_, '_> {
                 Some(t @ Ty::Option(_)) => (Rhs::Atom(Atom::Name("None".into(), at)), t.clone()),
                 _ => (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Unit),
             },
-            // `b"ab"` is `bytes.from_list([97, 98])`; each char of `value` is one byte.
+            // `b"ab"` is `bytes.from_list([97, 98])`; each char of `value` is one byte. The
+            // `ByteString` mark lets raise print the literal again (R1353).
             K::Lit(j::Lit::Str { prefix, value }) if prefix == "b" => {
                 let ex = |kind| j::Expr {
                     kind,
@@ -244,6 +245,7 @@ impl Lower<'_, '_, '_> {
                     span: e.span,
                 };
                 let call = ex(j::ExprKind::Call(Box::new(from_list), vec![arg]));
+                self.mark_call(e.span, yan_surface::Mark::ByteString);
                 return self.rhs_inner(&call, want);
             }
             K::Lit(l) => {

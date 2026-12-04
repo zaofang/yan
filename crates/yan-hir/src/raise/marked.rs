@@ -231,7 +231,38 @@ impl<'a> Fold<'a> {
         Ok(Some(call(attr(name("re"), f), args)))
     }
 
+    /// A `std.encoding.from_list` call carrying `ByteString`: the `b"..."` literal it was
+    /// written as, while its argument is still a list of byte literals; otherwise the mark is
+    /// refused and the call prints (R1353).
+    pub(super) fn marked_bytes(&mut self, c: &y::Call) -> R<Option<Expr>> {
+        let Some(m) = self.marks.call_mark(c, &Mark::ByteString) else {
+            return Ok(None);
+        };
+        let byte = |x: &Expr| match &x.kind {
+            ExprKind::Lit(Lit::Int(s)) if s.bytes().all(|d| d.is_ascii_digit()) => {
+                s.parse::<u8>().ok().map(char::from)
+            }
+            _ => None,
+        };
+        let vals = self.values(c);
+        if let ("std.encoding.from_list", [xs]) = (c.path.join(".").as_str(), vals.as_slice())
+            && let y::Atom::Name(t, _) = xs
+            && let Some(Pending::List(items)) = self.pending.get(t)
+            && let Some(value) = items.iter().map(byte).collect::<Option<String>>()
+        {
+            self.marks.accept(m);
+            self.atom(xs)?;
+            let prefix = "b".to_owned();
+            return Ok(Some(e(ExprKind::Lit(Lit::Str { prefix, value }))));
+        }
+        self.marks.refuse(m);
+        Ok(None)
+    }
+
     pub(super) fn call_marked(&mut self, c: &y::Call) -> R<Expr> {
+        if let Some(x) = self.marked_bytes(c)? {
+            return Ok(x);
+        }
         if let Some(m) = self.marks.call_mark(c, &Mark::Prelude) {
             let vals = self.values(c);
             if let ("int_pow" | "bigint_pow" | "std.math.pow" | "std.math.pown", [a, b, ..]) =
@@ -245,6 +276,12 @@ impl<'a> Fold<'a> {
         }
         if let ("std.prelude.float" | "std.prelude.bigint", [x]) =
             (c.path.join(".").as_str(), self.values(c).as_slice())
+            && self.marks.call_origin(c) == Some(Inserted::Conversion)
+        {
+            return self.atom(x);
+        }
+        // The `show` of a value `print` takes (R655).
+        if let ("std.fmt.show", [x]) = (c.path.join(".").as_str(), self.values(c).as_slice())
             && self.marks.call_origin(c) == Some(Inserted::Conversion)
         {
             return self.atom(x);

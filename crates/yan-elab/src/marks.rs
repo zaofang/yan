@@ -79,9 +79,13 @@ pub fn place(
             Node::Call(c) => {
                 call = Some(c.span);
                 callee = c.path.join(".");
-                if let Some(i) =
-                    (0..origins.len()).find(|&i| !origin_claimed[i] && origins[i].0 == c.span)
-                {
+                // A conversion joins only a conversion call: the call that computes its operand
+                // can share its span, as `count(b)` does in `io.print(count(b))`.
+                if let Some(i) = (0..origins.len()).find(|&i| {
+                    !origin_claimed[i]
+                        && origins[i].0 == c.span
+                        && (origins[i].1 != Inserted::Conversion || is_conversion(&c.path))
+                }) {
                     origin_claimed[i] = true;
                     table.add(key, path.to_vec(), Trivia::Origin(origins[i].1));
                 }
@@ -117,6 +121,10 @@ pub fn place(
                     && (p.mark != Mark::Lenient("N37".into())
                         || kind != Kind::Call
                         || callee == "std.iter.ops.collect")
+                    // A byte string's list is built by calls that share the literal's span.
+                    && (p.mark != Mark::ByteString
+                        || kind != Kind::Call
+                        || callee == "std.encoding.from_list")
                     // The lifted `regex.compile` shares its span with the method call it feeds.
                     && (!(p.mark == Mark::Lenient("N35".into())
                         || matches!(p.mark, Mark::FlagsKeyword | Mark::FlagsPositional))
@@ -136,6 +144,15 @@ pub fn place(
         .filter(|(_, c)| !c)
         .map(|(p, _)| p.clone())
         .collect()
+}
+
+/// A callee that elaboration inserts as a conversion: `float(n)` and `bigint(n)` of an `int`, the
+/// `.iter()` of a collection passed as an `iter` argument, and the `show` of a value `print` takes.
+fn is_conversion(path: &[String]) -> bool {
+    matches!(
+        path.join(".").as_str(),
+        "std.prelude.float" | "std.prelude.bigint" | "std.fmt.show"
+    ) || path.last().is_some_and(|f| f == "iter")
 }
 
 /// A callee that `**` or a `str` `+` lowers to.

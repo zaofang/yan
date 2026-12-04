@@ -615,6 +615,11 @@ pub(crate) fn raw_words(m: &j::Module) -> HashSet<String> {
     if crate::lower::MATH_FREE.iter().any(|f| w.contains(*f)) {
         w.insert("math".into());
     }
+    // A byte string literal is a `bytes` (R1275), so it names `std.encoding` as the type's name
+    // does (R475): `b"\xff".decode_utf8()` fails with an `EncodingError`.
+    if text.contains("prefix: \"b\"") {
+        w.insert("bytes".into());
+    }
     // `chr` fails with a `std.encoding` error (R801).
     if w.contains("chr") {
         w.insert("encoding".into());
