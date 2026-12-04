@@ -89,6 +89,8 @@ pub enum ScalarOp {
     Or,
     Xor,
     Not,
+    /// IEEE `negate` on a float: the sign bit reversed, every other bit kept (RFC 0170 D1).
+    Neg,
     /// Float arithmetic, which never panics.
     Add,
     Sub,

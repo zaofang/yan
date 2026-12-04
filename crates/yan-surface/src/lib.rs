@@ -52,7 +52,7 @@ pub enum Mark {
     Prove,
     /// An inlined std constant written by name (R850).
     Const,
-    /// A float unary minus lowered to `-1.0 * x` (R851).
+    /// An integer unary minus lowered to `0 - x` (R851); a float one is `neg_*` (RFC 0170 D1).
     Negated,
     /// A std variant written module-qualified (R852).
     Qualified,

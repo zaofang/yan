@@ -64,7 +64,7 @@ pub fn parse_float(s: &str) -> Option<f64> {
     {
         return None;
     }
-    s.parse().ok()
+    s.parse().ok().map(crate::nan::canon_signed)
 }
 
 #[cfg(test)]

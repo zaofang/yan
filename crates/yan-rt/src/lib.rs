@@ -60,6 +60,7 @@ pub mod map;
 pub mod math;
 #[allow(unsafe_code)]
 pub mod metricshandler;
+pub mod nan;
 pub mod num;
 pub mod panic_kind;
 pub mod panic_text;

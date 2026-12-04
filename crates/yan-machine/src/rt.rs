@@ -767,15 +767,15 @@ impl Machine<'_> {
                 self.str_of(a[0].addr())?
                     .ends_with(&self.str_of(a[1].addr())?),
             ),
-            RtFn::NextUp => Val::F(a[0].float().next_up()),
-            RtFn::NextDown => Val::F(a[0].float().next_down()),
+            RtFn::NextUp => Val::F(yan_rt::nan::next_up(a[0].float())),
+            RtFn::NextDown => Val::F(yan_rt::nan::next_down(a[0].float())),
             RtFn::Ldexp => Val::F(yan_rt::math::ldexp(
                 a[0].float(),
                 i128::from(a[1].int() as i64),
             )),
             RtFn::FrexpM => Val::F(yan_rt::math::frexp(a[0].float()).0),
             RtFn::FrexpE => Val::I(i128::from(yan_rt::math::frexp(a[0].float()).1)),
-            RtFn::Fmod => Val::F(a[0].float() % a[1].float()),
+            RtFn::Fmod => Val::F(yan_rt::nan::fmod(a[0].float(), a[1].float())),
             RtFn::FaultSim => Val::I(i128::from(yan_rt::fault::handler(Some(
                 a[0].int() as i64 as u64
             )))),
@@ -1133,8 +1133,8 @@ impl Machine<'_> {
             RtFn::IsNan => Val::B(a[0].float().is_nan()),
             RtFn::IsInf => Val::B(a[0].float().is_infinite()),
             RtFn::IsFinite => Val::B(a[0].float().is_finite()),
-            RtFn::Floor => Val::F(a[0].float().floor()),
-            RtFn::Ceil => Val::F(a[0].float().ceil()),
+            RtFn::Floor => Val::F(yan_rt::nan::floor(a[0].float())),
+            RtFn::Ceil => Val::F(yan_rt::nan::ceil(a[0].float())),
             RtFn::Copysign => Val::F(a[0].float().copysign(a[1].float())),
             RtFn::Rounded => Val::F(yan_rt::math::rounded(
                 a[0].int() as i64,
@@ -1267,7 +1267,7 @@ impl Machine<'_> {
                 self.free_block(a[0].addr())?;
                 Val::U
             }
-            RtFn::TruncF => Val::F(a[0].float().trunc()),
+            RtFn::TruncF => Val::F(yan_rt::nan::trunc(a[0].float())),
             RtFn::CharPred => Val::B(yan_rt::chars::char_pred(
                 a[0].int() as i64,
                 a[1].int() as i64,

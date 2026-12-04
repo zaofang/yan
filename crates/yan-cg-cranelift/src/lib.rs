@@ -22,6 +22,7 @@ use cranelift_module::{
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
 mod debug;
+mod nan;
 use yan_mir::{
     AtomicOp, Func, Inst, IntTy, Operand, Program, RtFn, ScalarOp, Term, Ty, returns_by_area,
 };
@@ -3475,10 +3476,8 @@ impl Gen<'_, '_> {
             (And, _) => self.b.ins().band(a[0], a[1]),
             (Or, _) => self.b.ins().bor(a[0], a[1]),
             (Xor, _) => self.b.ins().bxor(a[0], a[1]),
-            (Add, Ty::F64) => self.b.ins().fadd(a[0], a[1]),
-            (Sub, Ty::F64) => self.b.ins().fsub(a[0], a[1]),
-            (Mul, Ty::F64) => self.b.ins().fmul(a[0], a[1]),
-            (Div, Ty::F64) => self.b.ins().fdiv(a[0], a[1]),
+            (Add | Sub | Mul | Div, Ty::F64) => nan::arith(self.b, op, a[0], a[1]),
+            (Neg, Ty::F64) => self.b.ins().fneg(a[0]),
             (Eq | Ne | Lt | Le | Gt | Ge, Ty::F64) => {
                 let cc = match op {
                     Eq => FloatCC::Equal,
@@ -3536,7 +3535,7 @@ impl Gen<'_, '_> {
                         self.b.ins().fcvt_from_uint(types::F64, a[1]),
                     )
                 };
-                self.b.ins().fdiv(x, y)
+                nan::arith(self.b, Div, x, y)
             }
             (Shl | Shr | WrappingShl | RotateLeft | RotateRight, Ty::Int(t)) => {
                 self.shift(op, t, a[0], a[1])

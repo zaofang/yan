@@ -1,6 +1,6 @@
 //! Float rules lowering applies where a value is built: a `dict` key or `set` element never
 //! holds a float (7.7, R344, [`crate::float_keys`]), and an `f32` literal reaches Yan Core in a
-//! `let` of type `f32` (#2892 item 2).
+//! `let` of type `f32` (#2892 item 2), and `-x` on a float is IEEE `negate` (RFC 0170 D1).
 
 use super::*;
 
@@ -23,5 +23,12 @@ impl Lower<'_, '_, '_> {
         let n = self.fresh("t");
         self.bind(&n, false, t, r.clone(), at, at);
         Some(Atom::Name(n, at))
+    }
+
+    /// `-a` on a float of type `ty` (`f64` or `f32`): `neg_<ty>`, IEEE 754 `negate`, which
+    /// reverses the sign bit and keeps every other bit, NaNs included (RFC 0170 D1). It carries no
+    /// spelling mark: raising prints `neg_*` as `-a`.
+    pub(super) fn float_negate(ty: &str, a: Atom, at: Span) -> y::Call {
+        call(&format!("neg_{ty}"), vec![], vec![let_arg(a)], at)
     }
 }

@@ -106,15 +106,15 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         nearest_only(STD_MATH_POWN, r)?;
         Float(m::pown(*x, *n))
     }),
-    f!(STD_MATH_FLOOR, |a| [Float(x)] => Float(x.floor())),
-    f!(STD_MATH_CEIL, |a| [Float(x)] => Float(x.ceil())),
-    f!(STD_MATH_TRUNC, |a| [Float(x)] => Float(x.trunc())),
-    f!(STD_MATH_FMOD, |a| [Float(x), Float(y)] => Float(x % y)),
+    f!(STD_MATH_FLOOR, |a| [Float(x)] => Float(yan_rt::nan::floor(*x))),
+    f!(STD_MATH_CEIL, |a| [Float(x)] => Float(yan_rt::nan::ceil(*x))),
+    f!(STD_MATH_TRUNC, |a| [Float(x)] => Float(yan_rt::nan::trunc(*x))),
+    f!(STD_MATH_FMOD, |a| [Float(x), Float(y)] => Float(yan_rt::nan::fmod(*x, *y))),
     f!(STD_MATH_REMAINDER, |a| [Float(x), Float(y)] => Float(m::remainder(*x, *y))),
     f!(STD_MATH_COPYSIGN, |a| [Float(x), Float(y)] => Float(x.copysign(*y))),
     f!(STD_MATH_LDEXP, |a| [Float(x), Int(n)] => Float(m::ldexp(*x, *n))),
-    f!(STD_MATH_NEXT_UP, |a| [Float(x)] => Float(x.next_up())),
-    f!(STD_MATH_NEXT_DOWN, |a| [Float(x)] => Float(x.next_down())),
+    f!(STD_MATH_NEXT_UP, |a| [Float(x)] => Float(yan_rt::nan::next_up(*x))),
+    f!(STD_MATH_NEXT_DOWN, |a| [Float(x)] => Float(yan_rt::nan::next_down(*x))),
     f!(STD_MATH_FREXP, |a| [Float(x)] => {
         let (mant, e) = m::frexp(*x);
         Tuple(vec![Float(mant), Int(e.into())])

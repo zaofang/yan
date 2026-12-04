@@ -6,6 +6,7 @@ decision lands. Accepted rows are registered in [`spec/rows.toml`](../../spec/ro
 
 | Date | Study | Outcome |
 | --- | --- | --- |
+| 2026-12-04 | [IEEE 754 sign-bit operations, NaN determinism and the conformance statement](https://claude.ai/artifact/At6wxc262V3VZnQM3JuDvV) | #2892 items 3, 4 and 11; RFC 0170: D1 to D7 decided as recommended under the lead's standing instruction of 2026-11-30 and his "stick to everything ieee as possible" of 2026-12-04; decision #2899, R1386 to R1390 |
 | 2026-12-04 | [Float comparison: IEEE operators, a named total order, and what sorts](https://claude.ai/artifact/VdvQ8ap5LEwkauV8LRkiqw) | #2883 items 1 to 3, supersedes #2881; RFC 0169: D1 to D8 decided as recommended under the lead's standing instruction of 2026-11-30; Antonio's "Do the RFC" 2026-12-04; decision #2885, R1375 to R1379; follow-ups #2886 (IEEE `minimum`/`maximum`), gaps in #2887 |
 | 2026-12-03 | [Design: OsStr, the platform string, and the `fs` calls that take it](../../rfcs/0168-os-str.md) | #2266; RFC 0168: D1 to D5 accepted under standing acceptance (#2437), decision #2743, R1347 to R1350; env slice (D5) and gaps in #2744 |
 | 2026-12-03 | [Design: a failure outside the type does not escape](../../rfcs/0166-failing-closures-do-not-escape.md) | #2670; RFC 0166: D1 to D3 accepted under standing acceptance (#2437), decision #2684, R1339 and R1340 |

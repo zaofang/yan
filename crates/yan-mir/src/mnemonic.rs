@@ -36,6 +36,7 @@ mnemonics!(ScalarOp {
     Or = "or",
     Xor = "xor",
     Not = "not",
+    Neg = "neg",
     Add = "add",
     Sub = "sub",
     Mul = "mul",
@@ -438,7 +439,7 @@ mod tests {
     fn scalar_ops() {
         check(
             ScalarOp::MNEMONICS,
-            36,
+            37,
             ScalarOp::mnemonic,
             ScalarOp::from_mnemonic,
         );

@@ -22,14 +22,6 @@ impl<'a> Fold<'a> {
             self.marks.refuse(m);
         }
         if let Some(m) = self.marks.call_mark(c, &Mark::Negated) {
-            if let ("mul_f64", [y::Atom::Lit(y::Literal::Float(n), _), x]) =
-                (p.as_str(), vals.as_slice())
-                && n == "-1.0"
-            {
-                self.marks.accept(m);
-                let x = self.atom(x)?;
-                return Ok(Some(e(ExprKind::Unary("-", Box::new(x)))));
-            }
             if let ("sub_checked_i64", [y::Atom::Lit(y::Literal::Int(z), _), x]) =
                 (p.as_str(), vals.as_slice())
                 && z == "0"

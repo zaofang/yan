@@ -1,0 +1,3 @@
+W852 m.yag:2:12 kept: `return (x * 1.0 + 1.0e16) - 1.0e16` float expression loses 29.1 bits on average over 256 sampled inputs; `x * 1.0 + 0.0` loses 0.0 | maybe: (x * 1.0 + 1.0e16) - 1.0e16 -> x * 1.0 + 0.0
+W852 m.yag:6:12 bounded: `return (x * 1.0 + 1.0e16) - 1.0e16` float expression loses 60.6 bits on average over 256 sampled inputs; `x + 0.0` loses 0.0 | maybe: (x * 1.0 + 1.0e16) - 1.0e16 -> x + 0.0
+W852 m.yag:10:12 under: `x - (x + y)` float expression loses 40.3 bits on average over 256 sampled inputs; `-y` loses 0.0

@@ -673,7 +673,7 @@ impl Gen<'_, '_> {
             "Unit" => Value::Unit,
             "bool" => Value::Bool(self.src.draw(1) == 1),
             "f64" => Value::Float(self.float()),
-            "f32" => Value::F32(self.float() as f32),
+            "f32" => Value::F32(yan_rt::nan::canon32(self.float() as f32)),
             "char" => Value::Char(self.char()),
             "Str" => Value::Str(
                 self.elems(depth, |g, _| Ok(g.char()))?
@@ -845,7 +845,7 @@ impl Gen<'_, '_> {
         let k = self.src.draw(52);
         let frac = self.src.draw_biased((1 << k) - 1) as f64 / (1u64 << k) as f64;
         let x = match kind {
-            31 => f64::NAN,
+            31 => yan_rt::nan::F64,
             30 => f64::INFINITY,
             29 => f64::MAX,
             28 => f64::MIN_POSITIVE,

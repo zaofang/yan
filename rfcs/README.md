@@ -183,3 +183,4 @@ conformance case in the same PR set.
 | [0167](0167-calls-through-a-bound.md) | Calls through a bound | accepted | R1342, R1343 |
 | [0168](0168-os-str.md) | OsStr, the platform string, and the `fs` calls that take it | accepted | R1347 to R1350 |
 | [0169](0169-float-comparison-and-total-order.md) | Float comparison and the total order | accepted | R1375 to R1379 |
+| [0170](0170-ieee-sign-bit-and-canonical-nan.md) | IEEE 754 sign-bit operations, canonical NaN results and the conformance statement | accepted | R1386 to R1390 |

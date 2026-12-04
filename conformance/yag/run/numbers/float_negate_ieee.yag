@@ -1,0 +1,19 @@
+# spec: 11.1, 16.5
+# rows: R1386
+# note: unary minus on a float is IEEE 754 negate (5.5.1): it reverses the sign bit of a NaN and of zero and keeps everything else; abs and copysign set the sign bit only; a NaN prints nan whatever its sign (RFC 0170 D1)
+# stdout:
+# 1.0 -1.0 1.0 -1.0
+# -0.0 -0.0 -1.0 0.0 -inf
+# 1.0 -1.0 1.0
+# nan +nan +nan True
+
+def sign(x: float) -> float:
+    return math.copysign(1.0, x)
+
+pub def main() uses io:
+    nan = math.nan
+    m = -nan
+    io.print(f"{sign(nan)} {sign(m)} {sign(-m)} {sign(-(-m))}")
+    io.print(f"{-0.0} {-(0.0)} {sign(-(0.0))} {-(-(0.0))} {-math.inf}")
+    io.print(f"{sign(abs(m))} {sign(math.copysign(nan, -1.0))} {sign(math.copysign(m, 1.0))}")
+    io.print(f"{m} {m:+} {nan:+} {math.isnan(m)}")
