@@ -193,11 +193,16 @@ impl Lower<'_, '_, '_> {
 
         let out = self.fresh("launch");
         let total: i64 = dims.iter().product();
+        // An `f32` zero is bound as `f32` so the interpreter holds a binary32 value (#2892).
+        let zero = Atom::Lit(zero, at);
+        let zero = self
+            .f32_literal(&Rhs::Atom(zero.clone()), &et, at)
+            .unwrap_or(zero);
         let filled = call(
             "std.array.filled",
             vec![et.targ()],
             vec![
-                let_arg(Atom::Lit(zero, at)),
+                let_arg(zero),
                 let_arg(Atom::Lit(Literal::Int(total.to_string()), at)),
             ],
             at,

@@ -70,25 +70,34 @@ fn in_i64(t: f64) -> Option<i64> {
 /// The sum of `xs` in the reduction order of 9.3 (R382): 64 lanes per 4096-element block, then a
 /// fixed tree, so the result does not depend on the target.
 pub fn sum_f64(xs: &[f64]) -> f64 {
-    let blocks: Vec<f64> = xs
+    sum_in(xs, -0.0)
+}
+
+/// The `f32` sum in the order of [`sum_f64`], each addition rounded to binary32 (#2892 item 2).
+pub fn sum_f32(xs: &[f32]) -> f32 {
+    sum_in(xs, -0.0)
+}
+
+fn sum_in<F: Copy + std::ops::Add<Output = F> + std::ops::AddAssign>(xs: &[F], zero: F) -> F {
+    let blocks: Vec<F> = xs
         .chunks(4096)
         .map(|b| {
-            let mut lanes = [-0.0f64; 64];
+            let mut lanes = [zero; 64];
             for (i, x) in b.iter().enumerate() {
-                lanes[i % 64] += x;
+                lanes[i % 64] += *x;
             }
             tree(&lanes)
         })
         .collect();
     if blocks.is_empty() {
-        -0.0
+        zero
     } else {
         tree(&blocks)
     }
 }
 
 /// The fixed tree: split at the largest power of two below the length.
-fn tree(xs: &[f64]) -> f64 {
+fn tree<F: Copy + std::ops::Add<Output = F>>(xs: &[F]) -> F {
     match xs.len() {
         1 => xs[0],
         n => {
@@ -98,9 +107,21 @@ fn tree(xs: &[f64]) -> f64 {
     }
 }
 
+/// `a op b` on two `f32` operands, rounded once to binary32 (IEEE 754 clause 5.4.1): Rust's `f32`
+/// arithmetic is the correctly rounded binary32 operation. `None` for an op that is not one.
+pub fn f32_arith(op: &str, a: f32, b: f32) -> Option<f32> {
+    Some(match op {
+        "add" => a + b,
+        "sub" => a - b,
+        "mul" => a * b,
+        "div" => a / b,
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{div_i128, float_cmp};
+    use super::{div_i128, f32_arith, float_cmp, sum_f32};
     use std::cmp::Ordering::{Equal, Greater, Less};
 
     #[test]
@@ -174,5 +195,48 @@ mod tests {
         );
         assert_eq!(div_i128(7, 2), 3.5);
         assert_eq!(div_i128(1, 0), f64::INFINITY);
+    }
+
+    /// binary32 arithmetic is the binary64 result rounded once: exact for `+ - * /`, since
+    /// binary64 has more than 2 * 24 + 2 bits (Figueroa 1995), so the interpreter's `f32` ops
+    /// agree with any IEEE target (#2892 item 2).
+    #[test]
+    fn f32_arith_rounds_once_to_binary32() {
+        assert_eq!(f32_arith("add", 0.1, 0.2), Some(0.3));
+        assert_eq!(
+            f64::from(f32_arith("add", 0.1, 0.2).unwrap()),
+            0.30000001192092896
+        );
+        assert_eq!(f32_arith("add", 16777216.0, 1.0), Some(16777216.0));
+        assert_eq!(f32_arith("mul", 3.4e38, 3.4e38), Some(f32::INFINITY));
+        assert_eq!(f32_arith("pow", 1.0, 1.0), None);
+        let mut x = 0x9e37_79b9_u32;
+        for _ in 0..20000 {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            let a = f32::from_bits(x & 0x7fff_ffff);
+            let b = f32::from_bits(x.rotate_left(11));
+            if a.is_nan() || b.is_nan() {
+                continue;
+            }
+            let (wa, wb) = (f64::from(a), f64::from(b));
+            for (op, w) in [
+                ("add", wa + wb),
+                ("sub", wa - wb),
+                ("mul", wa * wb),
+                ("div", wa / wb),
+            ] {
+                let got = f32_arith(op, a, b).unwrap();
+                assert!(
+                    got.to_bits() == (w as f32).to_bits() || got.is_nan(),
+                    "{op} {a:e} {b:e}"
+                );
+            }
+        }
+        assert_eq!(sum_f32(&[]).to_bits(), (-0.0f32).to_bits());
+        assert_eq!(sum_f32(&[0.1, 0.2]), 0.3);
+        assert_eq!(sum_f32(&[16777216.0, 1.0, 1.0]), 16777216.0);
+        assert_eq!(sum_f32(&[1.0, 1.0, 16777216.0]), 16777218.0);
     }
 }

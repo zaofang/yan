@@ -34,6 +34,7 @@ mod conv;
 mod failing;
 mod fallback;
 mod field_vis;
+mod floats;
 mod fmtspec;
 mod generic_sum;
 mod last_use;

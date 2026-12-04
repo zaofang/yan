@@ -102,6 +102,9 @@ pub(crate) enum Value {
     Bool(bool),
     Int(i128),
     Float(f64),
+    /// An `f32`, IEEE 754 binary32 (3.2): every operation rounds to it, and it prints the
+    /// shortest digits that read back as it (#2892 item 2).
+    F32(f32),
     Char(char),
     Str(Rc<str>),
     Tuple(Vec<Value>),
@@ -413,6 +416,7 @@ fn materialize(v: &Value) -> Stage0 {
             | Value::Bool(_)
             | Value::Int(_)
             | Value::Float(_)
+            | Value::F32(_)
             | Value::Char(_)
             | Value::Str(_) => Ok(()),
             Value::List(xs) | Value::Tuple(xs) => xs.iter().try_for_each(crosses),
@@ -457,6 +461,7 @@ impl Operand {
         match v {
             Value::Int(n) => Operand::Int(*n),
             Value::Float(x) => Operand::Float(*x),
+            Value::F32(x) => Operand::Float(f64::from(*x)),
             Value::Bool(b) => Operand::Bool(*b),
             Value::Duration(n) | Value::Instant(n) | Value::Mono(n) => Operand::Nanos(*n),
             Value::Unit => Operand::Type("Unit"),
@@ -1414,7 +1419,30 @@ pub(crate) fn intrinsic(name: &str, args: &[Value]) -> Option<R<Value>> {
                 _ => return None,
             }
         }
-        ([Value::Float(a), Value::Float(b)], None) if ty.starts_with('f') => {
+        // binary32: each result is rounded once to `f32` (IEEE 754 clause 5.4.1, #2892 item 2).
+        ([Value::F32(a), Value::F32(b)], None) if ty == "f32" => {
+            let (a, b) = (*a, *b);
+            if let Some(r) = yan_rt::num::f32_arith(op, a, b) {
+                return Some(Ok(Value::F32(r)));
+            }
+            Ok(Value::Bool(match op {
+                "eq" => a == b,
+                "ne" => a != b,
+                "lt" => a < b,
+                "le" => a <= b,
+                "gt" => a > b,
+                "ge" => a >= b,
+                _ => return None,
+            }))
+        }
+        // An `f32` operation reached with an operand that is not binary32 would compute in
+        // binary64 and never round: refuse it rather than print a wrong value (DL7).
+        (_, None) if ty == "f32" => {
+            return Some(unsupported(format!(
+                "`{name}` on an operand that is not an `f32` value"
+            )));
+        }
+        ([Value::Float(a), Value::Float(b)], None) if ty == "f64" => {
             let (a, b) = (*a, *b);
             Ok(match op {
                 "add" => Value::Float(a + b),
@@ -1526,6 +1554,26 @@ mod selftest {
             Err(Stop::Limit(w)) => panic!("limit: {w}"),
         };
         (status, String::from_utf8(out).unwrap())
+    }
+
+    /// `f32` is binary32 (#2892 item 2): a literal at a typed `let` rounds once from its decimal
+    /// value, each operation rounds to binary32 (`0.1 + 0.2` is binary32 `0.3`, `16777217`
+    /// rounds to `16777216`), `show` prints binary32's shortest digits, and an `f32` operation
+    /// on a value that is not binary32 is refused rather than computed in binary64.
+    #[test]
+    fn f32_rounds_to_binary32() {
+        let src = "\nfn main(cap io: Io) -> Unit {\n    let a: f32 = 0.1\n    let b: f32 = 0.2\n    let c: f32 = add_f32(let a, let b)\n    let d: f32 = mul_f32(let a, let b)\n    let e: f32 = 16777217.0\n    let one: f32 = 1\n    let f: f32 = add_f32(let e, let one)\n    let g: bool = eq_f32(let c, let b)\n    let h: bool = lt_f32(let a, let b)\n    let t: Tuple(f32, f32, f32, f32, bool, bool) = (c, d, e, f, g, h)\n    let s: Str = std.fmt.show[Tuple(f32, f32, f32, f32, bool, bool)](let t)\n    std.io.print(cap io, let s)\n    ret ()\n}\n";
+        assert_eq!(
+            run_src(src),
+            (
+                0,
+                "(0.3, 0.020000001, 16777216.0, 16777216.0, False, True)\n".into()
+            )
+        );
+        assert_eq!(
+            intrinsic("add_f32", &[Value::Float(0.1), Value::F32(0.2)]).map(|r| r.is_err()),
+            Some(true)
+        );
     }
 
     /// R1004: a call through a `dyn` value runs its type's method, an `inout` receiver goes back

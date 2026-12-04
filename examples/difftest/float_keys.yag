@@ -1,0 +1,23 @@
+# A float is never a `dict` key or `set` element (7.7, #2892 item 1): those programs are E221. The
+# containers that do take floats are `sorted_dict` and `sorted_set`, ordered by `total_cmp`, so
+# NaN keys are found and counted the same on every backend; a float as a `dict` value is fine.
+
+pub def main() uses io:
+    nan = float("nan")
+    d: sorted_dict[float, str] = sorted_dict()
+    d[1.5] = "a"
+    d[nan] = "n"
+    d[-0.0] = "z"
+    d[nan] = "m"
+    d[0.0] = "p"
+    print(f"{len(d)} {d.get(nan)} {d.get(0.0)} {d.get(-0.0)} {str(d)}")
+    s: sorted_set[float] = sorted_set()
+    s.add(nan)
+    s.add(2.0)
+    s.add(nan)
+    s.add(-1.0)
+    print(f"{len(s)} {nan in s} {str(s)}")
+    v = {"a": 1.0, "b": nan}
+    print(f"{v.get('a')} {v.get('b')} {len(v)} {sorted(v.values())}")
+    k = {(1, 2): 0.5, (3, 4): -0.0}
+    print(f"{k.get((3, 4))} {k.get((5, 6))}")

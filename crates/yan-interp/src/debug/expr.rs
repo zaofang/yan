@@ -313,6 +313,7 @@ pub(crate) fn eval(e: &Expr, var: &dyn Fn(&str) -> Option<Value>) -> Result<Valu
         Expr::Neg(a) => match eval(a, var)? {
             Value::Int(n) => Value::Int(n.checked_neg().ok_or("overflow")?),
             Value::Float(x) => Value::Float(-x),
+            Value::F32(x) => Value::F32(-x),
             v => return Err(format!("cannot negate {}", kind(&v))),
         },
         Expr::Not(a) => match eval(a, var)? {
@@ -349,6 +350,7 @@ fn kind(v: &Value) -> &'static str {
     match v {
         Value::Int(_) => "an int",
         Value::Float(_) => "a float",
+        Value::F32(_) => "a float32",
         Value::Bool(_) => "a bool",
         Value::Str(_) => "a str",
         Value::List(_) => "a list",
@@ -399,6 +401,7 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value, String> {
     let float = |v: &Value| match v {
         Int(n) => Some(*n as f64),
         Float(x) => Some(*x),
+        F32(x) => Some(f64::from(*x)),
         _ => None,
     };
     let ord = |o: std::cmp::Ordering| -> Value {
@@ -442,6 +445,8 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value, String> {
             };
             Int(r.ok_or("overflow")?)
         }
+        // Two `f32` values stay binary32, each result rounded once (#2892 item 2).
+        (_, F32(x), F32(y)) if let Some(r) = yan_rt::num::f32_arith(op_name(op), *x, *y) => F32(r),
         _ => match float(&a).zip(float(&b)) {
             Some((x, y)) => Float(match op {
                 "+" => x + y,
@@ -454,6 +459,17 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value, String> {
             None => return Err(format!("`{op}` of {} and {}", kind(&a), kind(&b))),
         },
     })
+}
+
+/// The intrinsic name of arithmetic operator `op`, as [`yan_rt::num::f32_arith`] takes it.
+fn op_name(op: &str) -> &str {
+    match op {
+        "+" => "add",
+        "-" => "sub",
+        "*" => "mul",
+        "/" => "div",
+        _ => op,
+    }
 }
 
 #[cfg(test)]

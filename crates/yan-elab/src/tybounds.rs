@@ -224,8 +224,10 @@ impl Globals {
     }
 }
 
-/// E221 at `at` for each instance inside `t` that breaks a bound.
+/// E221 at `at` for each instance inside `t` that breaks a bound, and for each `dict` key or
+/// `set` element type in it that holds a float (7.7, [`crate::float_keys`]).
 pub(crate) fn check(g: &Globals, t: &Ty, scope: &Scope, at: Span, item: &str, cx: &mut Cx) {
+    crate::float_keys::check(g, t, at, item, cx);
     if g.type_bounds.is_empty() {
         return;
     }
@@ -248,9 +250,6 @@ pub(crate) fn check(g: &Globals, t: &Ty, scope: &Scope, at: Span, item: &str, cx
 
 /// E221 for each instance in the signature of `f` that breaks a bound.
 pub(crate) fn signature(g: &Globals, s: &crate::Sig, f: &j::FuncDef, cx: &mut Cx) {
-    if g.type_bounds.is_empty() {
-        return;
-    }
     for p in &s.params {
         check(g, &p.ty, &s.tparams, p.span, &f.name, cx);
     }
@@ -259,11 +258,9 @@ pub(crate) fn signature(g: &Globals, s: &crate::Sig, f: &j::FuncDef, cx: &mut Cx
     }
 }
 
-/// E221 for each field of `m` that names an instance against its bounds.
+/// E221 for each field of `m` that names an instance against its bounds or keys a `dict` or
+/// `set` by a float.
 pub(crate) fn declared(g: &Globals, m: &j::Module, cx: &mut Cx) {
-    if g.type_bounds.is_empty() {
-        return;
-    }
     for it in &m.items {
         match &it.kind {
             j::ItemKind::Record(c) => {

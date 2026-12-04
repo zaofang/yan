@@ -434,12 +434,14 @@ impl Lower<'_, '_, '_> {
                 }
             }
         }
+        let mut unmet = false;
         for (n, bounds) in &sig.tparams {
             let Some((_, t)) = map.iter().find(|(m, _)| m == n) else {
                 continue;
             };
             for b in bounds.iter().map(|b| b.subst(&map)) {
                 if !self.g.holds(t, &b, &self.sig.tparams) {
+                    unmet = true;
                     // A float meets `TotalOrd`, not `Ord` (RFC 0169 D2).
                     let total =
                         b.tr == "Ord" && self.g.implements(t, "TotalOrd", &self.sig.tparams);
@@ -461,6 +463,14 @@ impl Lower<'_, '_, '_> {
                     }
                 }
             }
+        }
+        // A type argument can bring a float into a `dict` key or `set` element the signature
+        // names through a parameter (7.7, R344); a broken `Hash` bound already said so.
+        if !unmet
+            && !sig.tparams.is_empty()
+            && crate::float_keys::offenders(self.g, &sig.ret).is_empty()
+        {
+            self.float_keys(&sig.ret.subst(&map), at);
         }
         let targs = sig
             .tparams

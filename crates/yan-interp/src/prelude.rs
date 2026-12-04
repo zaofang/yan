@@ -262,6 +262,7 @@ pub(super) fn show(v: &Value, nested: bool) -> String {
         Bool(b) => if *b { "True" } else { "False" }.into(),
         Int(i) => i.to_string(),
         Float(f) => fmt::float_repr(*f),
+        F32(f) => fmt::float32_repr(*f),
         Char(c) if nested => fmt::repr(&c.to_string()),
         Char(c) => c.to_string(),
         Str(s) if nested => fmt::repr(s),

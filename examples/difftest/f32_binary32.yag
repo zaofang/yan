@@ -1,0 +1,43 @@
+# `float32` is IEEE 754 binary32 (3.2, #2892 item 2): a literal is rounded once from its decimal
+# value to the nearest binary32 (clause 5.12.2), each `+`, `-`, `*` is the exact result rounded
+# once to binary32 (clause 5.4.1), `sum` adds in binary32 in the fixed order of R382, and a
+# value prints as the shortest digits that read back to the same binary32 (clause 5.12.2).
+
+def add32(a: float32, b: float32) -> float32:
+    return a + b
+
+def half() -> float32:
+    return 0.5
+
+pub def main() uses io:
+    a: float32 = 0.1
+    b: float32 = 0.2
+    print(add32(a, b))
+    print(a * b)
+    print(a)
+    c: float32 = 16777217.0
+    print(c)
+    print(a - b)
+    print(c + a)
+    print(f"{a} {b}")
+    print(f"{a == b} {a < b} {a == 0.1} {add32(a, b) == 0.3}")
+    e: float32 = 3.4e38
+    print(e * e)
+    print(a * 0.1)
+    print(sum([a, b, a]))
+    xs: list[float32] = [0.1, 0.2, 16777217.0]
+    print(xs)
+    ys: list[float32] = [1.0, 1.0, c]
+    print(sum(ys))
+    t: tuple[float32, int] = (0.1, 1)
+    print(t)
+    print(f"{min(a, 0.2)} {max(a, 0.2)} {sorted([b, a])}")
+    print(total_cmp(a, b))
+    v: float32 = 1.0
+    v = 0.1
+    print(v)
+    x: float32 = 3
+    print(f"{x} {half()}")
+    tiny: float32 = 1e-45
+    print(f"{tiny} {tiny * 0.5} {e}")
+    print(str(a))
