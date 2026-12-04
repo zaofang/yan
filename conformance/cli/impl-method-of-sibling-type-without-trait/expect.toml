@@ -1,0 +1,5 @@
+spec = "10.2, 17.2"
+rows = ["R1342"]
+note = "a method a concrete type's impl gives it is found from another module that names the type but not the trait: the impls of a type of the package come with the type (#2781)"
+commands = [["run", "src/main.yn"]]
+milestone = "M1"

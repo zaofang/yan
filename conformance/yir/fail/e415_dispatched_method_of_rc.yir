@@ -1,0 +1,43 @@
+-- spec: 6.4, 3, 10.1
+-- rows: R1040, R1343
+-- note: a call through a bound is a call of the body the bound's parameter selects once it is instantiated, so the facts of that body pass on: `thru[W]` reaches `W.put`, which sends its `A`, here an `Rc[i64]`; `thru[Q]` reaches `Q.put`, which sends nothing (#2775 item 1)
+-- expect: E415 at 40:5
+
+module conf.e415_dispatched_method_of_rc
+
+record Cancelled {}
+
+record W { n: i64 }
+
+record Q { n: i64 }
+
+trait Put {
+    fn put[A: Type](let self: Self, inout tx: Sender[A], let v: A) -> Unit fail Cancelled
+}
+
+impl Put for W {
+    fn put[A: Type](let self: W, inout tx: Sender[A], let v: A) -> Unit fail Cancelled {
+        let c: A = copy v
+        std.chan.sender.send[A](inout tx, sink c)?
+        ret ()
+    }
+}
+
+impl Put for Q {
+    fn put[A: Type](let self: Q, inout tx: Sender[A], let v: A) -> Unit fail Cancelled {
+        ret ()
+    }
+}
+
+fn thru[P: Type is Put](let p: P, inout tx: Sender[Rc[i64]], let r: Rc[i64]) -> Unit fail Cancelled {
+    Put.put[Rc[i64]](let p, inout tx, let r)?
+    ret ()
+}
+
+fn main(inout tx: Sender[Rc[i64]], let r: Rc[i64]) -> Unit fail Cancelled {
+    let w: W = W { n: 1 }
+    let q: Q = Q { n: 2 }
+    thru[W](let w, inout tx, let r)?
+    thru[Q](let q, inout tx, let r)?
+    ret ()
+}

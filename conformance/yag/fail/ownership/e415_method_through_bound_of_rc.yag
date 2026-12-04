@@ -1,0 +1,22 @@
+# spec: 6.4, 10.1
+# rows: R1040, R1343
+# note: a call through a bound reaches the body the bound's parameter selects once instantiated: `through(w, ...)` instantiates `P` at `W`, whose `put` sends its `T`, here an `Rc[int]` (#2775 item 1)
+# expect: W863 at 15:9
+# expect: E415 at 22:5
+
+trait Put:
+    def put[T](self: Self, var tx: Sender[T], v: T) -> None fail Cancelled: ...
+
+class W:
+    n: int
+
+impl Put for W:
+    def put[T](self: W, var tx: Sender[T], v: T) -> None fail Cancelled:
+        tx.send(v)?
+
+def through[P: Put](p: P, var tx: Sender[Rc[int]], r: Rc[int]) -> None fail Cancelled:
+    p.put(&tx, r)?
+
+def send_rc(var tx: Sender[Rc[int]], r: Rc[int]) -> None fail Cancelled:
+    w = W(n=1)
+    through(w, &tx, r)?

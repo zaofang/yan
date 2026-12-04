@@ -1,0 +1,14 @@
+class W:
+    n: int
+
+trait Get:
+    def get(self: Self, k: int) -> int fail Cancelled: ...
+
+impl Get for W:
+    def get(self: W, k: int) -> int fail Cancelled:
+        return self.n + k
+
+def main() -> int fail Cancelled:
+    w = W(n=1)
+    a = w.get(2)
+    return a

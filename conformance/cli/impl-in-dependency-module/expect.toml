@@ -1,0 +1,5 @@
+spec = "10.2, 17.2, 19.1"
+rows = ["R1230", "R1342"]
+note = "an impl that a dependency's module writes for its own trait and type is seen from the package that names them (#2781)"
+commands = [["run", "src/main.yn"]]
+milestone = "M1"

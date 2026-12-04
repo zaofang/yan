@@ -1,0 +1,15 @@
+# spec: 6.4
+# rows: R1040
+# note: a generic function that sends a `Box[T]` is checked at each instantiation after `T` is substituted: at `Rc[int]` the box is not Send, at `int` it is (#2775 item 2)
+# expect: W863 at 11:5
+# expect: E415 at 14:5
+
+class Box[T]:
+    v: T
+
+def fwd[T](var tx: Sender[Box[T]], v: Box[T]) -> None fail Cancelled:
+    tx.send(v)?
+
+def send_box(var tx: Sender[Box[Rc[int]]], b: Box[Rc[int]], var tk: Sender[Box[int]], k: Box[int]) -> None fail Cancelled:
+    fwd(&tx, b)?
+    fwd(&tk, k)?

@@ -1,0 +1,13 @@
+type P = { v: int }
+
+impl traits.Size for P
+  size(self) -> int = self.v
+
+impl traits.Big for P
+  big(self) -> bool = self.v > 3
+
+large[T: traits.Big](x: T) -> str = "\(x.big()) \(x.size())"
+
+pub main() uses io =
+  io.print(large(P(v: 5)))
+  io.print(large(P(v: 2)))

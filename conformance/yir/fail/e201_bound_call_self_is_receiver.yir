@@ -1,0 +1,32 @@
+-- spec: 10.1, 10.2
+-- rows: R1216, R1343
+-- note: a call through a bound dispatches on its receiver, so the `Self` of its result is the receiver's type: `Dup.dup(let x)` and a bare `dup(let x)` with `x: T` are a `T`, never a `W`; on a `dyn` value `Self` is not known and the result is not checked (#2770 item 1)
+-- expect: E201 at 23:16
+-- expect: E201 at 25:16
+
+module conf.e201_bound_call_self_is_receiver
+
+record W { n: i64 }
+
+trait Dup {
+    fn dup(let self: Self) -> Self
+}
+
+impl Dup for W {
+    fn dup(let self: W) -> W {
+        ret self
+    }
+}
+
+fn bound[T: Type is Dup](let x: T) -> T {
+    let a: T = Dup.dup(let x)
+    let b: W = Dup.dup(let x)
+    let c: T = dup(let x)
+    let d: W = dup(let x)
+    ret a
+}
+
+fn boxed(let x: dyn Dup) -> Unit {
+    let a: W = Dup.dup(let x)
+    ret ()
+}

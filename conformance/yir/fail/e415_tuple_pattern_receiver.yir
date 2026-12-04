@@ -1,0 +1,33 @@
+-- spec: 6.4, 3
+-- rows: R1040, R1227, R1228
+-- note: the binder of a tuple pattern has the element's type, so a call of a generic impl's method on it fixes the impl's parameter from it and the send of `Rc[i64]` is E415, where it was E017 (#2793 item 3)
+-- expect: E415 at 29:13
+
+module conf.e415_tuple_pattern_receiver
+
+record Cancelled {}
+
+record S[T: Type] { tx: Sender[T], v: T }
+
+trait Push {
+    fn push(let self: Self) -> Unit fail Cancelled
+}
+
+impl[T: Type] Push for S[T] {
+    fn push(let self: S[T]) -> Unit fail Cancelled {
+        var tx: Sender[T] = copy self.tx
+        let v: T = copy self.v
+        std.chan.sender.send[T](inout tx, sink v)?
+        ret ()
+    }
+}
+
+fn main(let p: Tuple(S[Rc[i64]], i64)) -> Unit fail Cancelled {
+    jp k() { ret () }
+    match p {
+        (s, n) => {
+            S.push(let s)?
+            jump k()
+        }
+    }
+}

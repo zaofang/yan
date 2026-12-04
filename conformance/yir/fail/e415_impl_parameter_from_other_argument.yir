@@ -1,0 +1,42 @@
+-- spec: 6.4, 10.2, 18.2
+-- rows: R1040, R1228, R649
+-- note: a call of a method of a generic impl instantiates the impl's parameters from the types of its arguments, the receiver's or another argument's (#2775 item 4); the binder of a tuple pattern has the element's type (#2793 item 3), so both sends of `Rc[i64]` are E415
+-- expect: E415 at 37:13
+-- expect: E415 at 38:13
+
+module conf.e415_impl_parameter_from_other_argument
+
+record Cancelled {}
+
+record S[T: Type] { tx: Sender[T], v: T }
+
+trait Push {
+    fn push(let self: Self) -> Unit fail Cancelled
+    fn put(let self: Self, let w: Self) -> Unit fail Cancelled
+}
+
+impl[T: Type] Push for S[T] {
+    fn push(let self: S[T]) -> Unit fail Cancelled {
+        var tx: Sender[T] = copy self.tx
+        let v: T = copy self.v
+        std.chan.sender.send[T](inout tx, sink v)?
+        ret ()
+    }
+    fn put(let self: S[T], let w: S[T]) -> Unit fail Cancelled {
+        var tx: Sender[T] = copy self.tx
+        let v: T = copy w.v
+        std.chan.sender.send[T](inout tx, sink v)?
+        ret ()
+    }
+}
+
+fn main(let p: Tuple(S[Rc[i64]], i64), let q: S[Rc[i64]]) -> Unit fail Cancelled {
+    jp k() { ret () }
+    match p {
+        (s, n) => {
+            S.put(let s, let q)?
+            S.push(let s)?
+            jump k()
+        }
+    }
+}

@@ -1,0 +1,1 @@
+package: Package = Package(name="@conf/generic_impl_in_trait_module", version="1.0.0", yan="1.x", platform="cli", edition="next", capabilities=["io"])

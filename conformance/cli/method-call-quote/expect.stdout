@@ -1,0 +1,1 @@
+E315 m.yag:13:9 main: `w.get` the failure of this call is not handled; add `?` or `else` | fix: w.get(2) -> w.get(2)? | note: Python raises a callee's error implicitly; Yan Agent does not. Write `f(x)?` to pass the failure on (this function must declare the same `fail E`), or `f(x) else v` or `f(x) else err -> v` to handle it

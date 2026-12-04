@@ -1,0 +1,44 @@
+-- spec: 6.4, 10.2
+-- rows: R1040, R1215, R1343
+-- note: a call on a type whose impl takes the trait's default body is a call of that body, directly or through a bound: the default body's type parameter `A` is `Rc[i64]` at both calls, and its `Self` is the receiver's type, `H`, which holds an `Rc`; `W` is Send (#2793 items 1 and 2)
+-- expect: E415 at 39:5
+-- expect: E415 at 40:5
+-- expect: E415 at 42:5
+
+module conf.e415_default_body_call
+
+record Cancelled {}
+
+record W { n: i64 }
+
+record H { r: Rc[i64] }
+
+trait Put {
+    fn put[A: Type](let self: Self, inout tx: Sender[A], let v: A) -> Unit fail Cancelled {
+        let c: A = copy v
+        std.chan.sender.send[A](inout tx, sink c)?
+        ret ()
+    }
+    fn me(let self: Self, inout tx: Sender[Self]) -> Unit fail Cancelled {
+        let c: Self = copy self
+        std.chan.sender.send[Self](inout tx, sink c)?
+        ret ()
+    }
+}
+
+impl Put for W {}
+
+impl Put for H {}
+
+fn thru[P: Type is Put](let p: P, inout tx: Sender[Rc[i64]], let r: Rc[i64]) -> Unit fail Cancelled {
+    Put.put[Rc[i64]](let p, inout tx, let r)?
+    ret ()
+}
+
+fn main(let w: W, let h: H, inout tx: Sender[Rc[i64]], let r: Rc[i64], inout tw: Sender[W], inout th: Sender[H]) -> Unit fail Cancelled {
+    Put.put[Rc[i64]](let w, inout tx, let r)?
+    thru[W](let w, inout tx, let r)?
+    Put.me(let w, inout tw)?
+    Put.me(let h, inout th)?
+    ret ()
+}

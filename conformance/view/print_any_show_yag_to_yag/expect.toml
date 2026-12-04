@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R655", "R565"]
+as = "yag"
+note = "print of a non-str value prints back without the show elaboration inserts; a written f-string stays (#2745)"

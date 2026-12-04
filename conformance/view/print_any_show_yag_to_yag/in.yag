@@ -1,0 +1,9 @@
+def count(bs: bytes) -> int:
+    return bs.len()
+
+def main() uses io:
+    n = 4
+    io.print(n)
+    io.print(count(b"abc"))
+    io.print(f"{n}")
+    io.eprint(n + 1)

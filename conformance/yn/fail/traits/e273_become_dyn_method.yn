@@ -1,0 +1,21 @@
+-- spec: 3.5
+-- rows: R260
+-- note: `x.get()` on a `dyn Get` value dispatches at run time, so `become` of it is E273; through a bound it is a direct call once monomorphised (#2770 item 2)
+-- expect: E273 at 15:10
+
+trait Get
+  get(self) -> int
+
+type W = { n: int }
+
+impl Get for W
+  get(self) -> int = self.n
+
+run(x: dyn Get) -> int =
+  become x.get()
+
+bound[T: Get](x: T) -> int =
+  become x.get()
+
+main() uses io =
+  io.print("x")

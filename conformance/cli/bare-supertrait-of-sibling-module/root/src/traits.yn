@@ -1,0 +1,6 @@
+--- A trait and one that builds on it, named bare in its own module.
+pkg trait Size
+  size(self) -> int
+
+pkg trait Big: Size
+  big(self) -> bool

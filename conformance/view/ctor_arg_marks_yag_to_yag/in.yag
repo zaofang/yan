@@ -1,0 +1,9 @@
+class Box:
+    n: int
+    m: int
+
+def main() uses io:
+    xs = [1, 2, 3]
+    a = Box(n=xs.len(), m=len(xs))
+    b = Box(xs.len(), 2)
+    io.print(f"{a.n + a.m + b.n}")
