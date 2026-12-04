@@ -12,3 +12,5 @@ interpreter's output to the spec, the program here keeps every backend agreeing 
 | Program | What it compares | Issue |
 |---|---|---|
 | `derived_ord.yag` | `@derive(Ord)` on records, sums and newtypes: `<`, `<=`, `>`, `>=`, a bound `T: Ord`, tuples and lists of them, `sorted`, `sorted_set`, `heap`, `sorted_dict` | #2868 |
+| `float_order.yag` | the order `Ord` gives floats (7.7): `<`, `<=`, `>`, `>=` on a bare float and in a generic body, NaN and signed zeros, a derived `Ord` with a float field, tuples, lists, `sorted`, `min`, `max`, `sorted_set`, `heap`; `==` IEEE | #2876 |
+| `nullary_compare.yag` | comparisons of two bare nullary variants; `min` and `max` of two values of any `Ord` type and over an iterator with a non-`int` key | #2875, #2880 |

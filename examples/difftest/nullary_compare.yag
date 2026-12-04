@@ -1,0 +1,24 @@
+# Comparisons whose two operands are both nullary variants of a user sum, which Yan Core passes
+# as bare atoms (`std.cmp.lt[Level](let Low, let High)`): `==`, `!=`, `<`, `<=`, `>`, `>=`, and
+# `min` and `max` of two values of any `Ord` type (#2875, #2880).
+
+@derive(Eq, Ord, Show)
+type Level = Low() | High() | Mid(n: int)
+
+@derive(Eq, Ord, Show)
+class P:
+    name: str
+    n: int
+
+pub def main() uses io:
+    a = Level.Low()
+    print(f"{a >= Level.Low()} {Level.Low() < Level.Mid(n=1)} {Level.High() > Level.Low()}")
+    print(f"{Level.Low() == Level.Low()} {Level.Low() != Level.High()} {Level.High() <= Level.Low()}")
+    print(f"{max(Level.Low(), Level.High())} {min(Level.High(), Level.Low())} {max(a, Level.Mid(n=0))}")
+    print(f"{(Level.Low(), 1) < (Level.High(), 0)} {[Level.Low()] < [Level.High()]}")
+    print(f"{max('pear', 'apple')} {min('pear', 'apple')} {max([1, 2], [1, 3])}")
+    p = P(name="x", n=2)
+    q = P(name="x", n=1)
+    print(f"{max(p, q)} {min(p, q)} {max(p, q, key=lambda r: r.name)} {min('ab', 'c', key=lambda s: len(s))}")
+    zs = ["b", "c", "a"]
+    print(f"{zs.iter().max(key=lambda s: s)} {zs.iter().min(key=lambda s: s)} {max(zs)} {min(zs)}")

@@ -650,6 +650,8 @@ pub enum RtFn {
     SumF64,
     /// `(f64, f64) -> f64`
     Copysign,
+    /// `(f64, f64) -> i64`: -1, 0 or 1 in the order `Ord` gives floats (7.7, #2881).
+    FloatCmp,
     /// `(f64) -> bool`
     IsNan,
     /// `(f64) -> bool`
@@ -1065,6 +1067,7 @@ impl RtFn {
                 | DotExact
                 | SumF64
                 | Copysign
+                | FloatCmp
                 | IsNan
                 | IsInf
                 | IsFinite

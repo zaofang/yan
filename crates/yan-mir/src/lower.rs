@@ -1229,24 +1229,6 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
     }
 
-    /// Two operands of one type, either of which may be a fieldless variant of a sum.
-    fn atom_pair(
-        &mut self,
-        a: &y::Atom,
-        b: &y::Atom,
-    ) -> R<(Vec<Operand>, Shape, Vec<Operand>, Shape)> {
-        let unbound =
-            |me: &Self, x: &y::Atom| matches!(x, y::Atom::Name(n, _) if !me.names.contains_key(n));
-        if unbound(self, a) && !unbound(self, b) {
-            let (y, sy) = self.atom_any(b)?;
-            let x = self.atom(a, &sy)?;
-            return Ok((x, sy.clone(), y, sy));
-        }
-        let (x, sx) = self.atom_any(a)?;
-        let y = self.atom(b, &sx)?;
-        Ok((x, sx.clone(), y, sx))
-    }
-
     /// An atom of type `want`: also a fieldless variant of a sum.
     fn atom(&mut self, a: &y::Atom, want: &Shape) -> R<Vec<Operand>> {
         if let y::Atom::Name(n, _) = a

@@ -709,6 +709,12 @@ pub extern "C" fn yan_rt_abs_f64(x: f64) -> f64 {
     x.abs()
 }
 
+/// -1, 0 or 1 as `a` is before, equal to or after `b` in the order `Ord` gives floats (7.7).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_float_cmp(a: f64, b: f64) -> i64 {
+    crate::num::float_cmp(a, b) as i64
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_is_nan(x: f64) -> u8 {
     u8::from(x.is_nan())

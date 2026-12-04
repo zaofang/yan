@@ -881,6 +881,7 @@ const RT: &[RtFn] = &[
     RtFn::DotExact,
     RtFn::SumF64,
     RtFn::Copysign,
+    RtFn::FloatCmp,
     RtFn::IsNan,
     RtFn::IsInf,
     RtFn::IsFinite,
@@ -2124,6 +2125,12 @@ fn rt_fn(
             abi::yan_rt_copysign as *const u8,
             &[F64, F64],
             Some(F64),
+        ),
+        RtFn::FloatCmp => (
+            "yan_rt_float_cmp",
+            abi::yan_rt_float_cmp as *const u8,
+            &[F64, F64],
+            Some(I64),
         ),
         RtFn::IsNan => (
             "yan_rt_is_nan",

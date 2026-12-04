@@ -1122,6 +1122,7 @@ impl Machine<'_> {
                 let out = out.ok_or(Stop::panic("value"))?;
                 Val::I(i128::from(self.new_str(&out)))
             }
+            RtFn::FloatCmp => Val::I(yan_rt::num::float_cmp(a[0].float(), a[1].float()) as i128),
             RtFn::IsNan => Val::B(a[0].float().is_nan()),
             RtFn::IsInf => Val::B(a[0].float().is_infinite()),
             RtFn::IsFinite => Val::B(a[0].float().is_finite()),

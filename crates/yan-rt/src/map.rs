@@ -146,9 +146,7 @@ impl Key {
                 };
                 n(x).cmp(&n(y))
             }
-            Key::Float => f64::from_bits(x)
-                .partial_cmp(&f64::from_bits(y))
-                .unwrap_or(Equal),
+            Key::Float => crate::num::float_cmp(f64::from_bits(x), f64::from_bits(y)),
             Key::Bool => (x as u8 != 0).cmp(&(y as u8 != 0)),
             Key::Unit => Equal,
             Key::Str => blk.text(x)?.cmp(&blk.text(y)?),

@@ -1,0 +1,36 @@
+# The order `Ord` gives floats (7.7, R344): totalOrder with -0.0 and 0.0 identified and every NaN
+# after every number and equal to every other NaN, for `<`, `<=`, `>`, `>=` on a bare float and
+# in a generic body (#2881, #2882), a derived `Ord` with a float field, tuples, lists, `sorted`,
+# `min`, `max` (two values, a list, an iterator, with a key) and the sorted containers; `==` is
+# IEEE (#2876).
+
+@derive(Eq, Ord, Show)
+class F:
+    x: float
+    y: int
+
+def lt[T: Ord](a: T, b: T) -> bool:
+    return a < b
+
+def le[T: Ord](a: T, b: T) -> bool:
+    return a <= b
+
+pub def main() uses io:
+    nan = float("nan")
+    inf = float("inf")
+    print(f"{1.0 < nan} {nan < 1.0} {nan > inf} {nan >= nan} {nan <= nan} {nan < nan}")
+    print(f"{nan == nan} {nan != nan} {-0.0 < 0.0} {-0.0 <= 0.0} {0.0 >= -0.0} {-0.0 == 0.0}")
+    print(f"{lt(1.0, nan)} {lt(nan, 1.0)} {le(nan, nan)} {lt(-0.0, 0.0)} {lt(-1.0, -0.5)}")
+    print(f"{F(x=nan, y=1) < F(x=nan, y=2)} {F(x=nan, y=1) <= F(x=nan, y=1)} {F(x=1.0, y=0) < F(x=nan, y=0)}")
+    print(f"{F(x=-0.0, y=1) < F(x=0.0, y=2)} {F(x=nan, y=0) > F(x=inf, y=9)}")
+    print(f"{(1.0, 0) < (nan, 0)} {[nan] > [1.0]} {[nan, 1.0] < [nan, 2.0]}")
+    print(str(sorted([3.0, nan, 1.0, -inf, 2.0, -0.0, nan, 0.0])))
+    print(str(sorted([F(x=nan, y=2), F(x=1.0, y=5), F(x=nan, y=1), F(x=-inf, y=0)])))
+    print(f"{max(1.0, nan)} {max(nan, 1.0)} {min(nan, 1.0)} {min(1.0, nan)} {max(-0.0, 0.0)}")
+    xs = [2.0, nan, -1.0]
+    print(f"{max(xs)} {min(xs)} {xs.iter().max()} {xs.iter().min()}")
+    print(f"{max(xs, key=lambda x: -x)} {min([1, 2, 3], key=lambda i: float(i) - 2.0)}")
+    s = sorted_set([2.0, nan, 1.0, nan])
+    print(str(s))
+    h = heap([2.0, nan, 1.0])
+    print(str(h))

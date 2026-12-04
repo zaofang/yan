@@ -84,35 +84,33 @@ impl Drop for Installed {
     }
 }
 
-/// The order of `a` and `b`, two values of one type: `None` when they are unordered (a NaN),
-/// `Err` when the interpreter cannot tell it.
-pub(crate) fn order(a: &Value, b: &Value) -> Result<Option<Ordering>, String> {
+/// The order of `a` and `b`, two values of one type, total as `Ord` is (a float by the order of
+/// 7.7, `yan_rt::num::float_cmp`); `Err` when the interpreter cannot tell it.
+pub(crate) fn order(a: &Value, b: &Value) -> Result<Ordering, String> {
     use Value::*;
-    let seq = |xs: &[Value], ys: &[Value]| -> Result<Option<Ordering>, String> {
+    let seq = |xs: &[Value], ys: &[Value]| -> Result<Ordering, String> {
         for (x, y) in xs.iter().zip(ys) {
             match order(x, y)? {
-                Some(Ordering::Equal) => {}
+                Ordering::Equal => {}
                 o => return Ok(o),
             }
         }
-        Ok(Some(xs.len().cmp(&ys.len())))
+        Ok(xs.len().cmp(&ys.len()))
     };
     Ok(match (a, b) {
-        (Unit, Unit) => Some(Ordering::Equal),
-        (Int(x), Int(y)) => Some(x.cmp(y)),
-        (BigInt(x), BigInt(y)) => Some(x.cmp(y)),
-        (Float(x), Float(y)) => x.partial_cmp(y),
-        (Bool(x), Bool(y)) => Some(x.cmp(y)),
-        (Char(x), Char(y)) => Some(x.cmp(y)),
-        (Str(x), Str(y)) => Some(x.cmp(y)),
-        (Bytes(x), Bytes(y)) => Some(x.cmp(y)),
-        (Path(_), Path(_)) | (WindowsPath(_), WindowsPath(_)) => Some(super::path::order(a, b)),
-        (Duration(x), Duration(y)) | (Instant(x), Instant(y)) | (Mono(x), Mono(y)) => {
-            Some(x.cmp(y))
-        }
-        (PlainDate(x), PlainDate(y)) => Some(x.cmp(y)),
-        (PlainTime(x), PlainTime(y)) => Some(x.cmp(y)),
-        (PlainDateTime(x), PlainDateTime(y)) => Some(x.cmp(y)),
+        (Unit, Unit) => Ordering::Equal,
+        (Int(x), Int(y)) => x.cmp(y),
+        (BigInt(x), BigInt(y)) => x.cmp(y),
+        (Float(x), Float(y)) => yan_rt::num::float_cmp(*x, *y),
+        (Bool(x), Bool(y)) => x.cmp(y),
+        (Char(x), Char(y)) => x.cmp(y),
+        (Str(x), Str(y)) => x.cmp(y),
+        (Bytes(x), Bytes(y)) => x.cmp(y),
+        (Path(_), Path(_)) | (WindowsPath(_), WindowsPath(_)) => super::path::order(a, b),
+        (Duration(x), Duration(y)) | (Instant(x), Instant(y)) | (Mono(x), Mono(y)) => x.cmp(y),
+        (PlainDate(x), PlainDate(y)) => x.cmp(y),
+        (PlainTime(x), PlainTime(y)) => x.cmp(y),
+        (PlainDateTime(x), PlainDateTime(y)) => x.cmp(y),
         (Tuple(xs), Tuple(ys)) | (List(xs), List(ys)) => return seq(xs, ys),
         // One record, or one variant: its fields in declaration order (Yan Core builds them so).
         (
@@ -127,15 +125,13 @@ pub(crate) fn order(a: &Value, b: &Value) -> Result<Option<Ordering>, String> {
         ) if n == m => {
             for ((_, x), (_, y)) in fs.iter().zip(gs) {
                 match order(x, y)? {
-                    Some(Ordering::Equal) => {}
+                    Ordering::Equal => {}
                     o => return Ok(o),
                 }
             }
-            Some(fs.len().cmp(&gs.len()))
+            fs.len().cmp(&gs.len())
         }
-        (Data { name: n, .. }, Data { name: m, .. }) => {
-            Some(RANKS.with_borrow(|r| r.variants(n, m))?)
-        }
+        (Data { name: n, .. }, Data { name: m, .. }) => RANKS.with_borrow(|r| r.variants(n, m))?,
         _ => {
             return Err(format!(
                 "the order of {} and {}",
@@ -149,16 +145,16 @@ pub(crate) fn order(a: &Value, b: &Value) -> Result<Option<Ordering>, String> {
 /// `order` for `std.cmp`: an order the interpreter cannot tell stops the run.
 pub(crate) fn relate(a: &Value, b: &Value, holds: fn(Ordering) -> bool) -> R<Value> {
     match order(a, b) {
-        Ok(o) => Ok(Value::Bool(o.is_some_and(holds))),
+        Ok(o) => Ok(Value::Bool(holds(o))),
         Err(m) => unsupported(m),
     }
 }
 
-/// A total order for sorting; the checker admits only `Ord` element types. An unordered pair (a
-/// NaN) ties; an order the interpreter cannot tell ties too and is recorded, for [`check`].
+/// The order for sorting; the checker admits only `Ord` element types. An order the interpreter
+/// cannot tell ties and is recorded, for [`check`].
 pub(crate) fn cmp(a: &Value, b: &Value) -> Ordering {
     match order(a, b) {
-        Ok(o) => o.unwrap_or(Ordering::Equal),
+        Ok(o) => o,
         Err(m) => {
             FAULT.with_borrow_mut(|f| {
                 f.get_or_insert(m);
@@ -203,6 +199,24 @@ mod tests {
         format!(
             "    let _a: {ty} = {a}\n    let _b: {ty} = {b}\n    let _c: bool = std.cmp.{op}[{ty}](let _a, let _b)\n    let _s: Str = std.fmt.show[bool](let _c)\n    std.io.print(cap io, let _s)\n"
         )
+    }
+
+    #[test]
+    fn floats_order_as_ord_does_so_a_nan_field_ties_and_the_next_decides() {
+        use crate::Value::{Data, Float, Int, Tuple};
+        use std::cmp::Ordering::{Equal, Greater, Less};
+        let rec = |x: f64, y: i128| Data {
+            name: "F".into(),
+            fields: vec![("x".into(), Float(x)), ("y".into(), Int(y))],
+        };
+        let nan = f64::NAN;
+        let o = |a, b| super::order(&a, &b).unwrap();
+        assert_eq!(o(Float(1.0), Float(nan)), Less);
+        assert_eq!(o(Float(nan), Float(-nan)), Equal);
+        assert_eq!(o(Float(-0.0), Float(0.0)), Equal);
+        assert_eq!(o(rec(nan, 1), rec(nan, 2)), Less);
+        assert_eq!(o(rec(nan, 0), rec(1.0, 9)), Greater);
+        assert_eq!(o(Tuple(vec![Float(nan)]), Tuple(vec![Float(nan)])), Equal);
     }
 
     #[test]

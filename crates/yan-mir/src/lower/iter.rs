@@ -376,95 +376,41 @@ impl<'a, 'm> Fn<'a, 'm> {
                 advance(self);
                 set(self, vec![Operand::Local(acc)]);
             }
-            id::STD_ITER_OPS_MIN | id::STD_ITER_OPS_MAX => {
+            id::STD_ITER_OPS_MIN
+            | id::STD_ITER_OPS_MAX
+            | id::STD_ITER_OPS_MIN_NONEMPTY
+            | id::STD_ITER_OPS_MAX_NONEMPTY => {
                 let Some(d) = &dst else {
                     return Ok(());
                 };
-                if !matches!(args.get(1), Some((_, y::Atom::Name(n, _))) if n == "None") {
-                    let f = self.key_closure(args[1].1)?;
-                    let ds = d.shape.clone();
-                    let best = self.var(e.clone());
-                    let (best_key, have) = (self.local(I64), self.local(I64));
-                    self.zero_locals(&best.locals);
-                    self.zero_locals(&[best_key]);
-                    self.emit(Inst::Copy {
-                        dst: have,
-                        src: Operand::Int(0),
-                    });
-                    let max = id == id::STD_ITER_OPS_MAX;
-                    self.each(rem, |me, i| {
-                        let x = item(me, i)?;
-                        let k = me.call_closure(&f, &[(&e, &x)], &Shape::Scalar(I64))[0].clone();
-                        let first = me.scalar_op(
-                            ScalarOp::Eq,
-                            I64,
-                            vec![Operand::Local(have), Operand::Int(0)],
-                        );
-                        let (init, rest) = me.branch(first);
-                        let next = me.block_new();
-                        me.cur = init;
-                        me.copy_to(&best.locals.clone(), x.clone());
-                        me.emit(Inst::Copy {
-                            dst: best_key,
-                            src: k.clone(),
-                        });
-                        me.emit(Inst::Copy {
-                            dst: have,
-                            src: Operand::Int(1),
-                        });
-                        me.goto(next);
-                        me.cur = rest;
-                        // The first of equal keys wins.
-                        let cmp = if max { ScalarOp::Le } else { ScalarOp::Ge };
-                        let keep =
-                            me.scalar_op(cmp, I64, vec![k.clone(), Operand::Local(best_key)]);
-                        let (skip, take) = me.branch(keep);
-                        me.cur = take;
-                        let old = Self::ops(&best);
-                        me.glue(&e, &old);
-                        me.copy_to(&best.locals.clone(), x.clone());
-                        me.emit(Inst::Copy {
-                            dst: best_key,
-                            src: k,
-                        });
-                        me.goto(next);
-                        me.cur = skip;
-                        me.glue(&e, &x);
-                        me.goto(next);
-                        me.cur = next;
-                        Ok(())
-                    })?;
-                    advance(self);
-                    let some = self.scalar_op(
-                        ScalarOp::Eq,
-                        I64,
-                        vec![Operand::Local(have), Operand::Int(1)],
-                    );
-                    let (yes, no) = self.branch(some);
-                    let join = self.block_new();
-                    self.cur = yes;
-                    set(self, Self::variant_value(&ds, "Some", Self::ops(&best)));
-                    self.goto(join);
-                    self.cur = no;
-                    set(self, Self::variant_value(&ds, "None", vec![]));
-                    self.goto(join);
-                    self.cur = join;
-                    return Ok(());
-                }
-                if !matches!(&e, Shape::Scalar(t) if *t == I64) {
-                    return unsupported(format!("call of `{name}` on this type"));
-                }
                 let ds = d.shape.clone();
-                let best = self.local(I64);
+                let max = [id::STD_ITER_OPS_MAX, id::STD_ITER_OPS_MAX_NONEMPTY].contains(&id);
+                let nonempty =
+                    [id::STD_ITER_OPS_MIN_NONEMPTY, id::STD_ITER_OPS_MAX_NONEMPTY].contains(&id);
+                let key = match args.get(1) {
+                    Some((_, y::Atom::Name(n, _))) if n == "None" => None,
+                    Some((_, k)) => Some(self.key_fn(k)?),
+                    None => None,
+                };
+                // The best item so far, its key when there is a key function, and whether any.
+                let best = self.var(e.clone());
+                let ks = key.as_ref().map_or(e.clone(), |(_, s)| s.clone());
+                let best_key = key.as_ref().map(|_| self.var(ks.clone()));
                 let have = self.local(I64);
-                self.zero_locals(&[best]);
+                self.zero_locals(&best.locals);
+                if let Some(bk) = &best_key {
+                    self.zero_locals(&bk.locals);
+                }
                 self.emit(Inst::Copy {
                     dst: have,
                     src: Operand::Int(0),
                 });
-                let max = id == id::STD_ITER_OPS_MAX;
                 self.each(rem, |me, i| {
                     let x = item(me, i)?;
+                    let k = match &key {
+                        Some((f, ks)) => me.call_closure(f, &[(&e, &x)], ks),
+                        None => x.clone(),
+                    };
                     let first = me.scalar_op(
                         ScalarOp::Eq,
                         I64,
@@ -473,31 +419,45 @@ impl<'a, 'm> Fn<'a, 'm> {
                     let (init, rest) = me.branch(first);
                     let next = me.block_new();
                     me.cur = init;
-                    me.emit(Inst::Copy {
-                        dst: best,
-                        src: x[0].clone(),
-                    });
+                    me.copy_to(&best.locals.clone(), x.clone());
+                    if let Some(bk) = &best_key {
+                        me.copy_to(&bk.locals.clone(), k.clone());
+                    }
                     me.emit(Inst::Copy {
                         dst: have,
                         src: Operand::Int(1),
                     });
                     me.goto(next);
                     me.cur = rest;
-                    // Replace when `x` is strictly better.
-                    let keep = if max {
-                        me.scalar_op(ScalarOp::Le, I64, vec![x[0].clone(), Operand::Local(best)])
+                    // The first of equal extremes wins, as Python's: replace only when `x` is
+                    // strictly better, by the order `Ord` gives the keys (7.7 for floats).
+                    let held = Self::ops(best_key.as_ref().unwrap_or(&best));
+                    let o = if ks == Shape::Scalar(I64) {
+                        me.cmp_ints(k[0].clone(), held[0].clone())
                     } else {
-                        me.scalar_op(ScalarOp::Ge, I64, vec![x[0].clone(), Operand::Local(best)])
+                        me.cmp_value(&ks, &k, &held)?
+                    };
+                    let keep = if max {
+                        me.scalar_op(ScalarOp::Le, I64, vec![o, Operand::Int(0)])
+                    } else {
+                        me.scalar_op(ScalarOp::Ge, I64, vec![o, Operand::Int(0)])
                     };
                     let (skip, take) = me.branch(keep);
                     me.cur = take;
-                    me.emit(Inst::Copy {
-                        dst: best,
-                        src: x[0].clone(),
-                    });
+                    me.glue(&e, &Self::ops(&best));
+                    me.copy_to(&best.locals.clone(), x.clone());
+                    if let Some(bk) = &best_key {
+                        me.glue(&ks, &Self::ops(bk));
+                        me.copy_to(&bk.locals.clone(), k.clone());
+                    }
                     me.goto(next);
                     me.cur = skip;
+                    me.glue(&e, &x);
+                    if key.is_some() {
+                        me.glue(&ks, &k);
+                    }
                     me.goto(next);
+                    me.cur = next;
                     Ok(())
                 })?;
                 advance(self);
@@ -509,14 +469,24 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let (yes, no) = self.branch(some);
                 let join = self.block_new();
                 self.cur = yes;
-                set(
-                    self,
-                    Self::variant_value(&ds, "Some", vec![Operand::Local(best)]),
-                );
+                if let Some(bk) = &best_key {
+                    self.glue(&ks, &Self::ops(bk));
+                }
+                if nonempty {
+                    set(self, Self::ops(&best));
+                } else {
+                    set(self, Self::variant_value(&ds, "Some", Self::ops(&best)));
+                }
                 self.goto(join);
                 self.cur = no;
-                set(self, Self::variant_value(&ds, "None", vec![]));
-                self.goto(join);
+                if nonempty {
+                    // R658: an empty iterable with no `default` panics with `value`.
+                    self.finish(Term::Panic("value"));
+                } else {
+                    set(self, Self::variant_value(&ds, "None", vec![]));
+                    self.goto(join);
+                }
+                self.cur = join;
             }
             id::STD_ITER_OPS_MAP => {
                 let Some(d) = &dst else {
@@ -738,9 +708,8 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
     }
 
-    /// `f(args)` for the closure value `f` (code, environment); the arguments stay the caller's.
-    /// `min(a, b)` and `max(a, b)`, with an optional `key` returning an `int`; `b` wins only when
-    /// strictly better.
+    /// `min(a, b)` and `max(a, b)`, with an optional `key`; `b` wins only when strictly better,
+    /// by the order `Ord` gives the values or their keys (`cmp_value`, 7.7 for floats).
     pub(super) fn prelude_extreme(
         &mut self,
         id: registry::Id,
@@ -749,52 +718,65 @@ impl<'a, 'm> Fn<'a, 'm> {
     ) -> R<()> {
         let name = c.path.join(".");
         let args = Self::value_args(c)?;
-        let (Some(dst), [(_, a), (_, b), (_, key)]) = (dst, args.as_slice()) else {
+        let (Some(dst), [(ca, a), (cb, b), (_, key)]) = (dst, args.as_slice()) else {
             return unsupported(format!("call of `{name}`"));
         };
+        let (ca, cb) = (*ca, *cb);
         let s = dst.shape.clone();
-        if !matches!(s, Shape::Scalar(_)) {
-            return unsupported(format!("call of `{name}` on this type"));
-        }
         let (xa, xb) = (self.atom(a, &s)?, self.atom(b, &s)?);
-        let (ka, kb) = if matches!(key, y::Atom::Name(n, _) if n == "None") {
-            if !matches!(&s, Shape::Scalar(t) if *t == I64) {
-                return unsupported(format!("call of `{name}` on this type"));
-            }
-            (xa[0].clone(), xb[0].clone())
+        let keyed = !matches!(key, y::Atom::Name(n, _) if n == "None");
+        let (ka, kb, ks) = if !keyed {
+            (xa.clone(), xb.clone(), s.clone())
         } else {
-            let f = self.key_closure(key)?;
-            let i = Shape::Scalar(I64);
+            let (f, ks) = self.key_fn(key)?;
             (
-                self.call_closure(&f, &[(&s, &xa)], &i)[0].clone(),
-                self.call_closure(&f, &[(&s, &xb)], &i)[0].clone(),
+                self.call_closure(&f, &[(&s, &xa)], &ks),
+                self.call_closure(&f, &[(&s, &xb)], &ks),
+                ks,
             )
         };
-        let cmp = if id == id::STD_PRELUDE_MIN {
-            ScalarOp::Ge
+        let o = if ks == Shape::Scalar(I64) {
+            self.cmp_ints(kb[0].clone(), ka[0].clone())
         } else {
-            ScalarOp::Le
+            self.cmp_value(&ks, &kb, &ka)?
         };
-        let keep_a = self.scalar_op(cmp, I64, vec![kb, ka]);
+        // The keys the closure returned are the call's own.
+        if keyed {
+            self.glue(&ks, &ka);
+            self.glue(&ks, &kb);
+        }
+        // `o` orders `b` against `a`: `a` stays unless `b` is strictly better.
+        let keep_a = if id == id::STD_PRELUDE_MIN {
+            self.scalar_op(ScalarOp::Ge, I64, vec![o, Operand::Int(0)])
+        } else {
+            self.scalar_op(ScalarOp::Le, I64, vec![o, Operand::Int(0)])
+        };
         let (a_wins, b_wins) = self.branch(keep_a);
         let join = self.block_new();
         let locals = dst.locals.clone();
-        self.cur = a_wins;
-        self.copy_to(&locals, xa);
-        self.goto(join);
-        self.cur = b_wins;
-        self.copy_to(&locals, xb);
-        self.goto(join);
+        // The winner is moved when the call owns it and copied when it borrows it; an owned loser
+        // is dropped.
+        for (blk, (win, cw), (lose, cl)) in [
+            (a_wins, (&xa, ca), (&xb, cb)),
+            (b_wins, (&xb, cb), (&xa, ca)),
+        ] {
+            self.cur = blk;
+            let v = match cw {
+                y::Conv::Sink => win.clone(),
+                _ => self.clone_value(win.clone(), &s)?,
+            };
+            if matches!(cl, y::Conv::Sink) {
+                self.glue(&s, lose);
+            }
+            self.copy_to(&locals, v);
+            self.goto(join);
+        }
         self.cur = join;
         Ok(())
     }
 
-    /// The closure inside a `key: Callable | None` argument; a run-time `None` panics `value`.
-    fn key_closure(&mut self, key: &y::Atom) -> R<Vec<Operand>> {
-        Ok(self.key_fn(key)?.0)
-    }
-
-    /// As `key_closure`, with the shape of the keys it returns.
+    /// The closure inside a `key: Callable | None` argument, with the shape of the keys it
+    /// returns; a run-time `None` panics `value`.
     pub(super) fn key_fn(&mut self, key: &y::Atom) -> R<(Vec<Operand>, Shape)> {
         let (v, shape) = self.atom_any(key)?;
         let Some((tag, at, fs)) = shape.variant("Some") else {
@@ -812,6 +794,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok((v[at..at + 2].to_vec(), ret))
     }
 
+    /// `f(args)` for the closure value `f` (code, environment); the arguments stay the caller's.
     pub(super) fn call_closure(
         &mut self,
         f: &[Operand],
