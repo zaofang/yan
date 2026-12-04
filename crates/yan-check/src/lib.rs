@@ -533,8 +533,12 @@ struct Globals<'m> {
     ctors: own::Ctors,
     /// Trait methods and extern functions: callable, but their types are not tracked yet.
     other_fns: HashSet<String>,
-    /// The module's traits, by name.
+    /// The traits the module declares, by name: its own, a sibling module's it names (R1225),
+    /// and a std trait's the elaborator wrote in, marked `@std` (#2770 item 4). The one lookup
+    /// for a trait's signatures, whichever module declares it.
     traits: HashMap<String, &'m Trait>,
+    /// Which of `traits` declare std traits (`yan_core::trait_call::is_std_declaration`).
+    std_traits: HashSet<String>,
     decls: HashMap<String, yan_core::facts::Decl>,
     /// Records marked `@newtype`: one `value` field over the base type.
     newtypes: HashSet<String>,
@@ -577,6 +581,7 @@ impl<'m> Globals<'m> {
             ctors: own::ctors(&m.items),
             other_fns: HashSet::new(),
             traits: HashMap::new(),
+            std_traits: HashSet::new(),
             decls: yan_core::facts::decls(&m.items),
             newtypes: HashSet::new(),
             methods: methods::Methods::new(&m.items),
@@ -620,13 +625,19 @@ impl<'m> Globals<'m> {
                 }
                 ItemKind::Trait(t) => {
                     // A call through a bound names the trait (`Same.same`, #2679); a bare name
-                    // is how hand-written Yan Core may still spell one.
+                    // is how hand-written Yan Core may still spell one. A std trait's functions
+                    // are no functions of the module: `std_bound_call` admits a call of one, and
+                    // a handler type that has none is E017 (`generic_bound_calls`).
                     let tr = t.path.join(".");
-                    g.other_fns.extend(t.sigs.iter().flat_map(|f| {
-                        let n = f.path.join(".");
-                        [format!("{tr}.{n}"), n]
-                    }));
-                    g.traits.insert(t.path.join("."), t);
+                    if yan_core::trait_call::is_std_declaration(it) {
+                        g.std_traits.insert(tr.clone());
+                    } else {
+                        g.other_fns.extend(t.sigs.iter().flat_map(|f| {
+                            let n = f.path.join(".");
+                            [format!("{tr}.{n}"), n]
+                        }));
+                    }
+                    g.traits.insert(tr, t);
                 }
                 ItemKind::Impl(i) => {
                     let ty = type_text(&i.for_ty);
@@ -657,6 +668,13 @@ impl<'m> Globals<'m> {
             }
         }
         g
+    }
+
+    /// Whether `tr` names a std trait: one the module does not declare as its own, or whose
+    /// declaration is the std one the elaborator wrote in (#2770 item 4).
+    fn is_std_trait(&self, tr: &str) -> bool {
+        yan_core::trait_call::std_trait(tr)
+            && (!self.traits.contains_key(tr) || self.std_traits.contains(tr))
     }
 
     fn function(&self, path: &str) -> Option<(&str, &'m FnDef)> {
@@ -2452,7 +2470,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         else {
             return None;
         };
-        let std = |tr: &str| !self.g.traits.contains_key(tr);
+        let std = |tr: &str| self.g.is_std_trait(tr);
         let t = match self.env.get(n).and_then(|b| b.ty.as_ref()) {
             Some(Type::Named(t)) => t,
             // On a `dyn` value of a std trait the call names that trait, `Sched.width(let x)`

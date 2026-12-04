@@ -1,0 +1,3 @@
+wide[T: Sched](x: T) -> int = x.width()
+
+status[T: Exit](e: T) -> u8 = e.code()

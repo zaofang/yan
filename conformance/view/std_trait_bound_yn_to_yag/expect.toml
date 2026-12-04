@@ -1,0 +1,4 @@
+spec = "3.5, 16.3"
+rows = ["R1352", "R1343"]
+as = "yag"
+note = "a module that calls std traits through bounds raises without their declarations: the `@std` declarations elaborated Yan Core carries for the checker are the std sources' and are left out of the surfaces (#2779, decision #2780)"

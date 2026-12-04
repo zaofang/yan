@@ -1,0 +1,3 @@
+status[T: Exit](e: T) -> u8 = e.code()
+
+reads[T: Fs](f: T, p: str) -> str fail FsError = f.read(p)?

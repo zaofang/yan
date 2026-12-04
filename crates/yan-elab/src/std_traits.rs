@@ -2,7 +2,9 @@
 //! the rest are declared once, in the std sources, and a module that names one gets the
 //! signatures of its methods from that declaration, elaborated as a module trait's are. A value
 //! of a type parameter bounded by one calls those methods (R1246), and a written impl of one is
-//! checked against them (R1216, in [`crate::impls`]).
+//! checked against them (R1216, in [`crate::impls`]). The module's Yan Core declares each,
+//! marked `@std` ([`declarations`]), so yan-check types such a call as it types one through a
+//! module trait (#2779, decision #2780).
 
 use yan_core::ast as y;
 use yan_diag::Span;
@@ -62,6 +64,77 @@ pub(crate) fn unsigned(g: &Globals, tr: &str, m: &str) -> bool {
     }
 }
 
+/// The Yan Core declaration of std trait `tr` as module `g` sees it (R1216, R1246): its methods
+/// with the signatures [`collect`] gave them, lowered as a module trait's are, its supertraits and
+/// associated types, marked `@std` (#2770 item 4, #2773 item 1). The one form of a std trait's
+/// signatures outside the elaborator: the module declares it (`declarations`), so the Yan Core
+/// checker types a call through a bound on it, and `dyn_target` decides object safety on it.
+/// None when `tr` is no std trait, or declares a method the module has no signature for.
+pub(crate) fn declaration(g: &Globals, tr: &str) -> Option<y::Trait> {
+    let (_, t) = stdlib::std_trait(tr)?;
+    if unsigned_method(g, tr).is_some() {
+        return None;
+    }
+    let ms = g.std_traits.get(tr).map_or(&[][..], Vec::as_slice);
+    let supers = (t.supers.iter())
+        .filter_map(|b| match b {
+            j::Bound::Path { path, .. } => Some(y::Named {
+                path: path.clone(),
+                args: Vec::new(),
+            }),
+            j::Bound::Nat => None,
+        })
+        .collect();
+    Some(y::Trait {
+        is_unsafe: t.unsafe_,
+        vis: y::Vis::Pub,
+        path: vec![tr.to_owned()],
+        tparams: Vec::new(),
+        supers,
+        assoc: t.assoc.clone(),
+        sigs: (ms.iter())
+            .map(|(m, s)| crate::lower::signature::signature(m, s, false, Span::default()))
+            .collect(),
+        derived: None,
+    })
+}
+
+/// The first method std trait `tr` declares that the module has no signature for.
+fn unsigned_method(g: &Globals, tr: &str) -> Option<&'static str> {
+    let (_, t) = stdlib::std_trait(tr)?;
+    let ms = g.std_traits.get(tr).map_or(&[][..], Vec::as_slice);
+    (t.sigs.iter())
+        .map(|(_, f)| f.name.as_str())
+        .find(|f| ms.iter().all(|(m, _)| m != f))
+}
+
+/// The items declaring each std trait the module names (`collect`), in name order, each marked
+/// `@std` (the mark yan-check's `std_bound_call` reads): the module's Yan Core carries the
+/// signatures its calls through a bound on a std trait are checked against, as it carries a
+/// sibling module's trait (R1225) and a std record it names. A trait with a method the module
+/// has no signature for is left out: a call of that method is E017 already (`unsigned`).
+pub(crate) fn declarations(g: &Globals) -> Vec<y::Item> {
+    let mut names: Vec<&String> = g.std_traits.keys().collect();
+    names.sort_unstable();
+    names
+        .into_iter()
+        .filter_map(|n| declaration(g, n))
+        .map(|t| y::Item {
+            attrs: vec![y::Attr {
+                name: yan_core::trait_call::STD_MARK.to_owned(),
+                args: None,
+            }],
+            kind: y::ItemKind::Trait(t),
+            span: Span {
+                line: 1,
+                col: 1,
+                end_line: 1,
+                end_col: 1,
+            },
+        })
+        .collect()
+}
+
 /// Why a value of type `xt` cannot be boxed as `dyn tr`, `tr` a trait of the std sources
 /// (#2691 item 6): E333 when the trait is not object-safe, by the one rule a module trait's
 /// `dyn` is checked by (R1005, `yan_core::object_safety`); E017 when a method of the trait has no
@@ -72,47 +145,16 @@ pub(crate) fn dyn_target(g: &Globals, xt: &Ty, tr: &str) -> Option<(&'static str
     let mut core: Vec<y::Trait> = Vec::new();
     let mut todo = vec![tr.to_owned()];
     while let Some(n) = todo.pop() {
-        if core.iter().any(|c| c.path == [n.as_str()]) {
+        if core.iter().any(|c| c.path == [n.as_str()]) || stdlib::std_trait(&n).is_none() {
             continue;
         }
-        let Some((_, t)) = stdlib::std_trait(&n) else {
-            continue;
-        };
-        let ms = g.std_traits.get(&n).map_or(&[][..], Vec::as_slice);
-        if let Some((_, f)) = t
-            .sigs
-            .iter()
-            .find(|(_, f)| ms.iter().all(|(m, _)| *m != f.name))
-        {
-            let msg = yan_diag::message(
-                "E017.std_trait_dyn_unsigned",
-                &[("tr", tr), ("m", f.name.as_str())],
-            );
+        let Some(t) = declaration(g, &n) else {
+            let m = unsigned_method(g, &n).unwrap_or_default();
+            let msg = yan_diag::message("E017.std_trait_dyn_unsigned", &[("tr", tr), ("m", m)]);
             return Some(("E017", msg));
-        }
-        let supers: Vec<y::Named> = (t.supers.iter())
-            .filter_map(|b| match b {
-                j::Bound::Path { path, .. } => Some(y::Named {
-                    path: path.clone(),
-                    args: Vec::new(),
-                }),
-                j::Bound::Nat => None,
-            })
-            .collect();
-        todo.extend(supers.iter().map(|b| b.path.join(".")));
-        core.push(y::Trait {
-            is_unsafe: t.unsafe_,
-            vis: y::Vis::Pub,
-            path: vec![n.clone()],
-            tparams: Vec::new(),
-            supers,
-            assoc: t.assoc.clone(),
-            sigs: ms
-                .iter()
-                .map(|(m, s)| crate::lower::signature::signature(m, s, true, Span::default()))
-                .collect(),
-            derived: None,
-        });
+        };
+        todo.extend(t.supers.iter().map(|b| b.path.join(".")));
+        core.push(t);
     }
     let get = |n: &str| core.iter().find(|c| c.path == [n]);
     if let Some(why) = yan_core::object_safety::violation(get(tr)?, &get) {

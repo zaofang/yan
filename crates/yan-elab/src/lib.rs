@@ -1109,6 +1109,8 @@ pub fn elaborate_pkg(
             },
         });
     }
+    // The std traits the module names, for the checker to type calls through a bound by.
+    items.extend(std_traits::declarations(&g));
     let mut proved = false;
     let mut lemmas: Vec<String> = Vec::new();
     // Docstrings are trivia (16.5): an item's own, by index into `items`, and the module's, which

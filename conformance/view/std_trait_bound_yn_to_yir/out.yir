@@ -1,0 +1,32 @@
+module in
+
+pub record DirEntry { pub name_os: OsStr, pub path_os: OsStr }
+
+pub record FsError { pub path: Str, pub reason: Str }
+
+pub record OsStr { pub bytes: Bytes }
+
+@std
+pub trait Exit {
+    fn code(let self: Self) -> u8
+}
+
+@std
+pub trait Fs {
+    fn read(let self: Self, let path: Str) -> Str fail FsError
+    fn list_dir(let self: Self, let path: Str) -> List[Path] fail FsError
+    fn read_dir(let self: Self, let path: Str) -> List[DirEntry] fail FsError
+    fn read_os(let self: Self, let path: OsStr) -> Str fail FsError
+    fn only(let self: Self, let read: List[Str], let write: List[Str]) -> Fs
+    fn sub(let self: Self, let dir: Str) -> Fs
+}
+
+fn status[T: Type is Exit](let e: T) -> u8 {
+    let _t1: u8 = Exit.code(let e)
+    ret _t1
+}
+
+fn reads[T: Type is Fs](let f: T, let p: Str) -> Str fail FsError {
+    let _t1: Str = Fs.read(let f, let p)?
+    ret _t1
+}
