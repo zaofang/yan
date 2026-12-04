@@ -2,6 +2,7 @@
 
 - Status: accepted (decided by an agent under the lead's standing acceptance of 2026-11-30, #2437; the lead asked for this RFC on 2026-12-04: "Do the RFC")
 - Research: "Float comparison: IEEE operators, a named total order, and what sorts" (Claude Doc, 2026-12-04; link in `docs/research/README.md`)
+- Decision issue: #2885
 - Rows: R1375 (D1, D2), R1376 (D3, D4), R1377 (D2, D6), R1378 (D5), R1379 (D8); D7 is a gap item
 
 ## Summary
@@ -87,7 +88,7 @@ Evidence:
 - B needs `min[T, K: TotalOrd]` to act differently at `float`, which needs specialization, and has no meaning with `key=`, whose result is an element. A is Python's definition, Java `Collections.min`/`max`, and every keyed min.
 - Every program that compiles today still compiles (`Ord` implies `TotalOrd`), and no output changes on inputs without NaN.
 
-- Decision: A. IEEE `minimum`, `maximum`, `minimum_number` and `maximum_number` in `std.math` are a follow-up.
+- Decision: A. IEEE `minimum`, `maximum`, `minimum_number` and `maximum_number` in `std.math` are a follow-up (#2886).
 - Row: R1378
 
 ### D6: deriving an order on a type with a float field
@@ -119,7 +120,7 @@ Evidence:
 - B is a third ordering trait, a derive, a prelude name and a lexicographic NaN rule for one use, `<` on composites holding floats. A fails loud (DL7), and B can be added later without breaking a program.
 
 - Decision: A
-- Row: none; gap item
+- Row: none; gap #2887 item 1
 
 ### D8: lattices keep `Ord`
 
