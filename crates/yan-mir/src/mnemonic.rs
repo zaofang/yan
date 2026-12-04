@@ -36,6 +36,7 @@ mnemonics!(ScalarOp {
     Or = "or",
     Xor = "xor",
     Not = "not",
+    Neg = "neg",
     Add = "add",
     Sub = "sub",
     Mul = "mul",

@@ -706,7 +706,7 @@ pub extern "C" fn yan_rt_abs_i64(i: i64) -> i64 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_abs_f64(x: f64) -> f64 {
-    x.abs()
+    crate::nan::abs(x)
 }
 
 /// -1, 0 or 1 as `a` is before, equal to or after `b` in the order `Ord` gives floats (7.7).
@@ -732,32 +732,32 @@ pub extern "C" fn yan_rt_is_finite(x: f64) -> u8 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_floor(x: f64) -> f64 {
-    x.floor()
+    crate::nan::floor(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_ceil(x: f64) -> f64 {
-    x.ceil()
+    crate::nan::ceil(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_trunc(x: f64) -> f64 {
-    x.trunc()
+    crate::nan::trunc(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_next_up(x: f64) -> f64 {
-    x.next_up()
+    crate::nan::next_up(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_next_down(x: f64) -> f64 {
-    x.next_down()
+    crate::nan::next_down(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_fmod(x: f64, y: f64) -> f64 {
-    x % y
+    crate::nan::fmod(x, y)
 }
 
 #[unsafe(no_mangle)]
@@ -958,7 +958,7 @@ pub extern "C" fn yan_rt_pown(x: f64, n: i64) -> f64 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_copysign(x: f64, y: f64) -> f64 {
-    x.copysign(y)
+    crate::nan::copysign(x, y)
 }
 
 /// `s` repeated `n` times, empty for `n <= 0` (`std.text.repeat`).

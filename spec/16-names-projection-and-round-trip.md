@@ -95,7 +95,7 @@ The marks are a closed set, and adding one is a row (R838). Each records a fact,
 | `DocAbove` | parameter `Doc` node | the doc was written above the parameter, not in an `Args:` entry (RFC 0035, R846) |
 | `DocInSection` | variant `Doc` node | the doc was written in a `Variants:` entry, not above the variant in the block layout of its sum (RFC 0120, R1314) |
 | `Const` | statement or atom | an inlined std constant (`math.pi`, `math.e`, `math.inf`, `math.nan`) was written by name (RFC 0036, R850) |
-| `Negated` | float multiplication or int subtraction | written as unary `-x`, lowered to `-1.0 * x` on a float or `0 - x` on an int (R851) |
+| `Negated` | int subtraction | written as unary `-x`, lowered to `0 - x` on an int (R851); a float `-x` is `neg_f64` or `neg_f32` and needs no mark (R1386) |
 | `Qualified` | constructor call | a std variant was written module-qualified, as `math.Up()` (R852) |
 | `Lenient(code)` | call, atom, or first statement of a rewrite | a lenient reader's rewrite, named by its N-code, produced the node or the statements up to the binding the alias uses (R853, R858); N12 (`s[i]`), N34, N50 (`s[a:b]`), N51 (`int(s)`, `float(s)`), N53 (`s.len()`), N54, N56 (`input()`) and N57 (`fs.read_text`) put it on the call they produce, and raise undoes the rewrite on the call's default printing (R1363) |
 | `Alias(name)` | call | the name a lenient rewrite read where it reads several names as the node: the `re` function or `Regex` method N35 and N34 read as `find_all` (`findall`, `finditer`), or the module N54 drops (`collections`, `std`) (R1364) |

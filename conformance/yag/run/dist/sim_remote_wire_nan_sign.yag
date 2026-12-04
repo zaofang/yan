@@ -1,0 +1,31 @@
+# spec: 9.6, 7.7
+# rows: R1388, R402
+# note: a NaN keeps its sign through Remote's Wire round trip, a negative NaN as well as the positive one (RFC 0170 D3)
+# stdout:
+# -1.0 1.0 Pair(a=nan, b=nan)
+
+@derive(Wire)
+class Pair:
+    a: float
+    b: float
+
+class Box:
+    n: int
+
+def sign(x: float) -> float:
+    return math.copysign(1.0, x)
+
+def echo(var self: Box, p: Pair, xs: list[float]) -> Pair:
+    self.n += 1
+    return Pair(a=p.b, b=xs[0])
+
+@remote
+def make(start: int) -> Box:
+    return Box(n=start)
+
+pub def main() -> None fail RemoteError uses io, cluster:
+    with cluster = sim(2, 3):
+        a = cluster.spawn(ChildSpec(make, (0,)), placement=On(cluster.nodes()[1]))
+        nan = math.nan
+        r = a.echo(Pair(a=1.0, b=-nan), [nan])?
+        io.print(f"{sign(r.a)} {sign(r.b)} {r}")

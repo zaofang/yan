@@ -76,10 +76,12 @@ pub fn scalar(op: ScalarOp, ty: Ty, a: &[Val]) -> Result<Val, Stop> {
         (And, _) => Val::I(xi & yi),
         (Or, _) => Val::I(xi | yi),
         (Xor, _) => Val::I(xi ^ yi),
-        (Add, Ty::F64) => Val::F(x.float() + y.float()),
-        (Sub, Ty::F64) => Val::F(x.float() - y.float()),
-        (Mul, Ty::F64) => Val::F(x.float() * y.float()),
-        (Div, Ty::F64) => Val::F(x.float() / y.float()),
+        // IEEE `negate`: the sign bit only, NaNs included (RFC 0170 D1).
+        (Neg, Ty::F64) => Val::F(yan_rt::nan::neg(x.float())),
+        (Add, Ty::F64) => Val::F(yan_rt::nan::add(x.float(), y.float())),
+        (Sub, Ty::F64) => Val::F(yan_rt::nan::sub(x.float(), y.float())),
+        (Mul, Ty::F64) => Val::F(yan_rt::nan::mul(x.float(), y.float())),
+        (Div, Ty::F64) => Val::F(yan_rt::nan::div(x.float(), y.float())),
         (Eq | Ne | Lt | Le | Gt | Ge, Ty::F64) => {
             let (p, q) = (x.float(), y.float());
             Val::B(match op {
@@ -108,7 +110,7 @@ pub fn scalar(op: ScalarOp, ty: Ty, a: &[Val]) -> Result<Val, Stop> {
             },
         )),
         (Div, Ty::Int(t)) if t.bits > 32 => Val::F(yan_rt::num::div_i128(xi, yi)),
-        (Div, Ty::Int(_)) => Val::F(xi as f64 / yi as f64),
+        (Div, Ty::Int(_)) => Val::F(yan_rt::nan::div(xi as f64, yi as f64)),
         (AddChecked | SubChecked | MulChecked, Ty::Int(t)) => {
             let (arith, v) = match op {
                 AddChecked => (Arith::Add, xi + yi),

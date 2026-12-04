@@ -9,12 +9,41 @@ use num_traits::{One, ToPrimitive, Zero};
 
 mod pown;
 
-pub use core_math::{
-    acos, acosh, acospi, asin, asinh, asinpi, atan, atan2, atan2pi, atanh, atanpi, cbrt, cos, cosh,
-    cospi, erf, erfc, exp, exp2, exp2m1, exp10, exp10m1, expm1, hypot, lgamma, log, log1p, log2,
-    log2p1, log10, log10p1, pow, rsqrt, sin, sinh, sinpi, tan, tanh, tanpi, tgamma,
-};
-pub use libm::{frexp, remainder};
+use crate::nan::canon;
+
+/// CORE-MATH kernels whose NaN results are the canonical NaN (RFC 0170 D2).
+macro_rules! canonical {
+    ($($f:ident),* ; $($g:ident),*) => {
+        $(
+            pub fn $f(x: f64) -> f64 {
+                canon(core_math::$f(x))
+            }
+        )*
+        $(
+            pub fn $g(x: f64, y: f64) -> f64 {
+                canon(core_math::$g(x, y))
+            }
+        )*
+    };
+}
+
+canonical!(
+    acos, acosh, acospi, asin, asinh, asinpi, atan, atanh, atanpi, cbrt, cos, cosh, cospi, erf,
+    erfc, exp, exp2, exp2m1, exp10, exp10m1, expm1, lgamma, log, log1p, log2, log2p1, log10,
+    log10p1, rsqrt, sin, sinh, sinpi, tan, tanh, tanpi, tgamma;
+    atan2, atan2pi, hypot, pow
+);
+
+/// `x` as a mantissa in `[0.5, 1)` and an exponent; a NaN mantissa is canonical.
+pub fn frexp(x: f64) -> (f64, i32) {
+    let (m, e) = libm::frexp(x);
+    (canon(m), e)
+}
+
+/// IEEE `remainder`; a NaN result is canonical.
+pub fn remainder(x: f64, y: f64) -> f64 {
+    canon(libm::remainder(x, y))
+}
 
 /// A rounding direction (R500).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -124,7 +153,7 @@ pub fn dot(terms: impl Iterator<Item = (f64, f64)>, mode: Mode) -> f64 {
         }
     }
     if nan {
-        return f64::NAN;
+        return crate::nan::F64;
     }
     if inf != 0.0 {
         return inf;
@@ -146,7 +175,7 @@ pub fn dot(terms: impl Iterator<Item = (f64, f64)>, mode: Mode) -> f64 {
 
 pub fn div(a: f64, b: f64, mode: Mode) -> f64 {
     if mode == Mode::Nearest || a == 0.0 || b == 0.0 || !a.is_finite() || !b.is_finite() {
-        a / b
+        canon(a / b)
     } else {
         div_slow(a, b, mode)
     }
@@ -164,7 +193,7 @@ fn div_slow(a: f64, b: f64, mode: Mode) -> f64 {
 
 pub fn sqrt(x: f64, mode: Mode) -> f64 {
     if mode == Mode::Nearest || x <= 0.0 || !x.is_finite() {
-        x.sqrt()
+        canon(x.sqrt())
     } else {
         sqrt_slow(x, mode)
     }
@@ -188,7 +217,7 @@ fn sqrt_slow(x: f64, mode: Mode) -> f64 {
 /// `hw` is the hardware result, correct for nearest and for any non-finite input.
 pub fn exact(hw: f64, ins: &[f64], terms: &[(f64, f64)], mode: Mode) -> f64 {
     if mode == Mode::Nearest || ins.iter().any(|x| !x.is_finite()) {
-        hw
+        canon(hw)
     } else {
         dot(terms.iter().copied(), mode)
     }
@@ -228,11 +257,11 @@ pub fn pown(x: f64, n: i128) -> f64 {
     } else {
         core_math::pow(a, n as f64)
     };
-    if x.is_sign_negative() && n % 2 != 0 {
+    canon(if x.is_sign_negative() && n % 2 != 0 {
         -r
     } else {
         r
-    }
+    })
 }
 
 pub fn powr(x: f64, y: f64) -> f64 {
@@ -242,14 +271,14 @@ pub fn powr(x: f64, y: f64) -> f64 {
         || (y == 0.0 && (x == 0.0 || x.is_infinite()))
         || (x == 1.0 && y.is_infinite());
     if undefined {
-        f64::NAN
+        crate::nan::F64
     } else {
-        core_math::pow(x.abs(), y)
+        canon(core_math::pow(x.abs(), y))
     }
 }
 
 pub fn ldexp(x: f64, n: i128) -> f64 {
-    libm::scalbn(x, n.clamp(-10_000, 10_000) as i32)
+    canon(libm::scalbn(x, n.clamp(-10_000, 10_000) as i32))
 }
 
 /// Nearest-rounded unary kernels native code calls by index, in the order of `yan_mir`'s `MATH1`.
@@ -294,7 +323,8 @@ pub static MATH1: &[fn(f64) -> f64] = &[
 ];
 
 /// Nearest-rounded binary kernels native code calls by index, in the order of `yan_mir`'s `MATH2`.
-pub static MATH2: &[fn(f64, f64) -> f64] = &[powr, hypot, atan2, atan2pi, remainder, |x, y| x / y];
+pub static MATH2: &[fn(f64, f64) -> f64] =
+    &[powr, hypot, atan2, atan2pi, remainder, crate::nan::div];
 
 #[cfg(test)]
 mod tests {

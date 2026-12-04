@@ -1,0 +1,30 @@
+# NaN signs (RFC 0170, #2892 items 3 and 4): `-x` is IEEE negate on every backend, and every
+# operation that returns a NaN returns the canonical positive NaN, from inline arithmetic, a
+# `int / int`, a runtime call, `sum` and `std.math`, so x86's negative NaN never shows.
+
+def sign(x: float) -> float:
+    return math.copysign(1.0, x)
+
+def wide(a: int, b: int) -> float:
+    return a / b
+
+def signs(xs: list[float]) -> str:
+    out = ""
+    for x in xs:
+        out = out + ("-" if sign(x) < 0.0 else "+")
+    return out
+
+pub def main() uses io:
+    n = math.nan
+    m = -n
+    inf = math.inf
+    io.print(signs([n, m, -m, -(-m), abs(m), math.copysign(n, -1.0), -(0.0), -(-(0.0))]))
+    io.print(signs([0.0 / 0.0, inf - inf, inf * 0.0, inf / inf, wide(0, 0)]))
+    io.print(signs([m + m, m - n, m * m, m / 1.0, m ** 3, math.pown(m, 3), math.pow(m, 1.0)]))
+    io.print(signs([math.sqrt(m), math.exp(m), math.atan2(m, 1.0), math.hypot(m, 1.0), math.fmod(m, 1.0)]))
+    io.print(signs([math.floor(m), math.ceil(m), math.trunc(m), math.next_up(m), math.remainder(m, 1.0)]))
+    io.print(signs([sum([m, 1.0]), math.sum_exact([m, 1.0]), math.fma(m, 2.0, 1.0), math.ldexp(m, 2)]))
+    total = 0.0
+    for i in range(4):
+        total = -(total + (m if i == 2 else float(i)))
+    io.print(f"{signs([total])} {m} {m:+} {m:.2f} {-0.0:+}")

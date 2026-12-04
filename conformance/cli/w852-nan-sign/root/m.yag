@@ -1,0 +1,10 @@
+def kept(x: float) -> float:
+    return (x * 1.0 + 1.0e16) - 1.0e16
+
+def bounded(x: float) -> float:
+    pre x > -1.0 and x < 1.0
+    return (x * 1.0 + 1.0e16) - 1.0e16
+
+def under(x: float, y: float) -> float:
+    pre x > 1.0 and x < 1.0e15 and y > 1.0e-10 and y < 1.0
+    return x - (x + y)

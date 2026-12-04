@@ -620,18 +620,8 @@ impl Lower<'_, '_, '_> {
                                 at,
                             )
                         }
-                        Ty::Float => {
-                            self.mark_call(at, yan_surface::Mark::Negated);
-                            call(
-                                "mul_f64",
-                                vec![],
-                                vec![
-                                    let_arg(Atom::Lit(Literal::Float("-1.0".into()), at)),
-                                    let_arg(a),
-                                ],
-                                at,
-                            )
-                        }
+                        Ty::Float => Self::float_negate("f64", a, at),
+                        Ty::Fixed("f32") => Self::float_negate("f32", a, at),
                         Ty::BigInt => {
                             let z = self.bigint_lit("0", at);
                             let z = self.tmp(&Ty::BigInt, z, at);

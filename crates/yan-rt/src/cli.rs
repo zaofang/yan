@@ -144,7 +144,9 @@ fn value(f: &J, text: &str) -> Result<V, String> {
         "str" => V::Str(text.into()),
         "Path" => V::Path(text.into()),
         "int" => V::Int(text.parse::<i64>().map_err(|_| bad())?),
-        "float" => V::Float(text.parse::<f64>().map_err(|_| bad())?),
+        "float" => V::Float(crate::nan::canon_signed(
+            text.parse::<f64>().map_err(|_| bad())?,
+        )),
         "choice" => {
             let v = list(f, "choices")
                 .iter()

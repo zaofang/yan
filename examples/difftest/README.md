@@ -19,3 +19,4 @@ interpreter's output to the spec, the program here keeps every backend agreeing 
 | `float_to_int_nan.yag` | `round`, `int` and `==` of NaN and signed zeros; `round(nan)` panics with kind `overflow` (R1123, IEEE 754 clause 5.8) | #2892 item 8 |
 | `float_to_int_range.yag` | `int`, `round` and `trunc_as` at the ends of their target ranges; `int(9223372036854775808.0)` (2^63) panics with kind `overflow` | #2892 item 8 |
 | `pown_wide.yag` | `math.pown` and `x ** n` for exponents above 2^53, correctly rounded (R657): bases next to 1, negative bases and exponents, the overflow threshold, subnormal results and underflow to zero | #2892 item 6 |
+| `nan_sign.yag` | NaN signs: `-x` as IEEE negate on NaNs and zeros, `abs`, `copysign`; the canonical positive NaN from inline `+ - * /`, `int / int`, `**`, `pown`, `sum`, `sum_exact`, `fma`, `ldexp` and `std.math`, from a negative NaN operand too; printing of a negative NaN | #2892 items 3, 4 |

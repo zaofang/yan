@@ -274,10 +274,10 @@ fn cmp<T: PartialOrd>(c: Cmp, a: &T, b: &T) -> bool {
 
 fn float_op(op: FloatOp, a: f64, b: f64) -> Scalar {
     match op {
-        FloatOp::Add => Scalar::F(a + b),
-        FloatOp::Sub => Scalar::F(a - b),
-        FloatOp::Mul => Scalar::F(a * b),
-        FloatOp::Div => Scalar::F(a / b),
+        FloatOp::Add => Scalar::F(yan_rt::nan::add(a, b)),
+        FloatOp::Sub => Scalar::F(yan_rt::nan::sub(a, b)),
+        FloatOp::Mul => Scalar::F(yan_rt::nan::mul(a, b)),
+        FloatOp::Div => Scalar::F(yan_rt::nan::div(a, b)),
         // The IEEE 754 5.11 predicates (7.7, RFC 0169 D1).
         FloatOp::Cmp(c) => Scalar::B(cmp(c, &a, &b)),
     }

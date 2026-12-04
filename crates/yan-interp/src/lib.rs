@@ -1435,6 +1435,13 @@ pub(crate) fn intrinsic(name: &str, args: &[Value]) -> Option<R<Value>> {
                 _ => return None,
             }))
         }
+        // IEEE `negate` flips the sign bit only, NaNs included (RFC 0170 D1).
+        ([Value::F32(a)], None) if ty == "f32" && op == "neg" => {
+            Ok(Value::F32(yan_rt::nan::neg32(*a)))
+        }
+        ([Value::Float(a)], None) if ty == "f64" && op == "neg" => {
+            Ok(Value::Float(yan_rt::nan::neg(*a)))
+        }
         // An `f32` operation reached with an operand that is not binary32 would compute in
         // binary64 and never round: refuse it rather than print a wrong value (DL7).
         (_, None) if ty == "f32" => {
@@ -1444,11 +1451,10 @@ pub(crate) fn intrinsic(name: &str, args: &[Value]) -> Option<R<Value>> {
         }
         ([Value::Float(a), Value::Float(b)], None) if ty == "f64" => {
             let (a, b) = (*a, *b);
+            if let Some(r) = yan_rt::nan::arith(op, a, b) {
+                return Some(Ok(Value::Float(r)));
+            }
             Ok(match op {
-                "add" => Value::Float(a + b),
-                "sub" => Value::Float(a - b),
-                "mul" => Value::Float(a * b),
-                "div" => Value::Float(a / b),
                 "eq" => Value::Bool(a == b),
                 "ne" => Value::Bool(a != b),
                 "lt" => Value::Bool(a < b),
@@ -1573,6 +1579,32 @@ mod selftest {
         assert_eq!(
             intrinsic("add_f32", &[Value::Float(0.1), Value::F32(0.2)]).map(|r| r.is_err()),
             Some(true)
+        );
+    }
+
+    /// IEEE `negate` (RFC 0170 D1): `neg_f64` and `neg_f32` reverse the sign bit and keep every
+    /// other bit, a NaN's included; `add_f64` of NaNs gives the canonical NaN.
+    #[test]
+    fn negate_is_the_sign_bit_and_nan_results_are_canonical() {
+        let bits = |r: Option<R<Value>>| match r {
+            Some(Ok(Value::Float(x))) => x.to_bits(),
+            Some(Ok(Value::F32(x))) => u64::from(x.to_bits()),
+            r => panic!("{r:?}"),
+        };
+        let payload = f64::from_bits(0x7FF0_0000_0000_0001);
+        assert_eq!(
+            bits(intrinsic("neg_f64", &[Value::Float(payload)])),
+            0xFFF0_0000_0000_0001
+        );
+        assert_eq!(bits(intrinsic("neg_f64", &[Value::Float(0.0)])), 1 << 63);
+        assert_eq!(
+            bits(intrinsic("neg_f32", &[Value::F32(yan_rt::nan::F32)])),
+            0xFFC0_0000
+        );
+        let neg_nan = Value::Float(-yan_rt::nan::F64);
+        assert_eq!(
+            bits(intrinsic("add_f64", &[neg_nan, Value::Float(payload)])),
+            yan_rt::nan::F64_BITS
         );
     }
 

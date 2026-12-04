@@ -1,0 +1,27 @@
+# spec: 11.1, 7.7
+# rows: R1387
+# note: every operation that returns a NaN returns the canonical positive NaN, the same on every target (x86 makes a negative one), even from a negative NaN operand; parse_float and float() keep the sign of -nan; snan is not a float (RFC 0170 D2, D3)
+# stdout:
+# 1.0 1.0 1.0 1.0
+# 1.0 1.0 1.0 1.0
+# 1.0 1.0 1.0 1.0 1.0
+# 1.0 1.0 1.0 1.0
+# -1.0 1.0 -1.0 nan 1.5
+
+def sign(x: float) -> float:
+    return math.copysign(1.0, x)
+
+def zero() -> int:
+    return 0
+
+pub def main() uses io:
+    m = -math.nan
+    inf = math.inf
+    io.print(f"{sign(0.0 / 0.0)} {sign(inf - inf)} {sign(0.0 * inf)} {sign(zero() / zero())}")
+    io.print(f"{sign(math.sqrt(-1.0))} {sign(math.log(-1.0))} {sign(math.fmod(1.0, 0.0))} {sign(math.nan)}")
+    io.print(f"{sign(m + 1.0)} {sign(1.0 - m)} {sign(m * 2.0)} {sign(m / 2.0)} {sign(m ** 2)}")
+    io.print(f"{sign(math.floor(m))} {sign(math.sin(m))} {sign(math.fma(m, 1.0, 1.0))} {sign(sum([1.0, m]))}")
+    p = "-nan".parse_float() else 0.0
+    q = "NaN".parse_float() else 0.0
+    s = "snan".parse_float() else 1.5
+    io.print(f"{sign(p)} {sign(q)} {sign(float('-nan'))} {p} {s}")

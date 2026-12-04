@@ -1,0 +1,6 @@
+spec = "11.1"
+rows = ["R1389", "R1385", "R613"]
+note = "W852's exact evaluator tells +NaN from -NaN (RFC 0170 D6): `x * 1.0` becomes `x` only where `pre` rules out a NaN, since `-nan * 1.0` is the canonical +NaN; with `pre` bounds the fix drops the `* 1.0`, without them it keeps it; a bounded `y` gives `x - (x + y)` the fix `-y`"
+command = ["check", "--format", "line", "m.yag"]
+exit = 0
+milestone = "M2b"

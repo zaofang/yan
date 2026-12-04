@@ -88,7 +88,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         if self.extern_call(c, dst.clone())? {
             return Ok(());
         }
-        if let Some((op, ty)) = scalar(&name) {
+        if let Some((op, ty)) = scalar(&name).or_else(|| float_negate(&name)) {
             let args = Self::value_args(c)?;
             let dst1 = dst.as_ref().and_then(|v| v.locals.first().copied());
             let args = args
@@ -1343,4 +1343,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
         Ok(())
     }
+}
+
+/// `neg_f64`, IEEE `negate` (RFC 0170 D1): kept out of `scalar`, whose module takes no new code.
+fn float_negate(name: &str) -> Option<(ScalarOp, Option<Ty>)> {
+    (name == "neg_f64").then_some((ScalarOp::Neg, Some(Ty::F64)))
 }

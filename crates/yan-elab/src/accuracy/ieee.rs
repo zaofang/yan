@@ -3,8 +3,9 @@
 //! Every rule is an identity of IEEE 754 arithmetic computed exactly: with each operation
 //! evaluated on the extended reals and never rounded, under the standard's rules for signed
 //! zeros (clause 6.3), infinities (6.1) and invalid operations (7.2), both sides give the same
-//! value, the sign of zero included, on every operand. A NaN equals a NaN here, since 6.3 leaves
-//! the sign of a NaN result unspecified. A rewrite built from these rules therefore differs from
+//! value, the sign of zero and the sign of a NaN included, on every operand. Yan fixes what 6.3
+//! leaves open (11.1): an arithmetic operation's NaN result is the canonical +NaN, and `neg`
+//! reverses a NaN's sign, so `-(a * b)` and `-a * b` differ when the product is a NaN. A rewrite built from these rules therefore differs from
 //! the original only in rounding, overflow and underflow included, which is the error W852
 //! measures; it never trades `inf - inf` for `0.0` or `-0.0 + 0.0` for `-0.0`.
 //!
@@ -428,8 +429,21 @@ pub(super) fn table() -> Vec<Rule> {
             None,
         ),
         rule("sub-as-add", "(- ?a ?b)", "(+ ?a (neg ?b))", true, None),
-        rule("neg-mul", "(neg (* ?a ?b))", "(* (neg ?a) ?b)", true, None),
-        rule("neg-div", "(neg (/ ?a ?b))", "(/ (neg ?a) ?b)", true, None),
+        // A NaN product or quotient is the canonical +NaN, and `neg` makes it -NaN (11.1).
+        rule(
+            "neg-mul",
+            "(neg (* ?a ?b))",
+            "(* (neg ?a) ?b)",
+            true,
+            Some(|f| !f("a").mul(&f("b")).nan),
+        ),
+        rule(
+            "neg-div",
+            "(neg (/ ?a ?b))",
+            "(/ (neg ?a) ?b)",
+            true,
+            Some(|f| !f("a").div(&f("b")).nan),
+        ),
         rule(
             "mul-div",
             "(* ?a (/ ?b ?c))",
@@ -452,37 +466,37 @@ pub(super) fn table() -> Vec<Rule> {
             false,
             Some(|f| f("a").finite()),
         ),
-        // (a + -0.0) - a is +0.0.
+        // (a + -0.0) - a is +0.0; (a + -NaN) - a is +NaN.
         rule(
             "cancel-left",
             "(- (+ ?a ?b) ?a)",
             "?b",
             false,
-            Some(|f| f("a").finite() && !f("b").nzero),
+            Some(|f| f("a").finite() && !f("b").nzero && !f("b").nan),
         ),
         rule(
             "cancel-right",
             "(- (+ ?a ?b) ?b)",
             "?a",
             false,
-            Some(|f| f("b").finite() && !f("a").nzero),
+            Some(|f| f("b").finite() && !f("a").nzero && !f("a").nan),
         ),
-        // (a - 0.0) - a is +0.0, -(0.0) is -0.0.
+        // (a - 0.0) - a is +0.0, -(0.0) is -0.0; (a - NaN) - a is +NaN, -NaN is -NaN.
         rule(
             "cancel-sub",
             "(- (- ?a ?b) ?a)",
             "(neg ?b)",
             false,
-            Some(|f| f("a").finite() && !f("b").has_zero()),
+            Some(|f| f("a").finite() && !f("b").has_zero() && !f("b").nan),
         ),
         rule(
             "cancel-under",
             "(- ?a (+ ?a ?b))",
             "(neg ?b)",
             false,
-            Some(|f| f("a").finite() && !f("b").has_zero()),
+            Some(|f| f("a").finite() && !f("b").has_zero() && !f("b").nan),
         ),
-        // sqrt(-1)^2 is NaN, sqrt(-0.0)^2 is +0.0.
+        // sqrt(-1)^2 is NaN, sqrt(-0.0)^2 is +0.0, sqrt(-NaN)^2 is +NaN.
         rule(
             "sqrt-square",
             "(* (sqrt ?a) (sqrt ?a))",
@@ -490,7 +504,7 @@ pub(super) fn table() -> Vec<Rule> {
             false,
             Some(|f| {
                 let a = f("a");
-                !a.ninf && !a.nzero && a.real.is_none_or(|(lo, _)| lo >= 0.0)
+                !a.nan && !a.ninf && !a.nzero && a.real.is_none_or(|(lo, _)| lo >= 0.0)
             }),
         ),
         // sqrt(0) - sqrt(0) is 0, the conjugate 0 / 0.
@@ -514,13 +528,16 @@ pub(super) fn table() -> Vec<Rule> {
                 b.finite() && b.positive() && d.finite() && d.positive()
             }),
         ),
-        // -(1 + -1) is -0.0, -1 + 1 is +0.0.
+        // -(1 + -1) is -0.0, -1 + 1 is +0.0; -(NaN + 1) is -NaN, -NaN + -1 is +NaN.
         rule(
             "neg-add",
             "(neg (+ ?a ?b))",
             "(+ (neg ?a) (neg ?b))",
             true,
-            Some(|f| f("a").add(&f("b")).nonzero()),
+            Some(|f| {
+                let s = f("a").add(&f("b"));
+                s.nonzero() && !s.nan
+            }),
         ),
         // -1 * (1 + -1) is -0.0, -1 * 1 + -1 * -1 is +0.0.
         rule(
@@ -558,27 +575,28 @@ pub(super) fn table() -> Vec<Rule> {
     ];
     // Literals keep their spelling, so each spelling of zero and one gets its identities.
     for (zero, one) in [("0", "1"), ("0.0", "1.0")] {
+        // -NaN * 1 is the canonical +NaN (11.1).
         rs.push(rule(
             &format!("mul-one-{one}"),
             &format!("(* ?a {one})"),
             "?a",
             false,
-            None,
+            Some(|f| !f("a").nan),
         ));
         rs.push(rule(
             &format!("div-one-{one}"),
             &format!("(/ ?a {one})"),
             "?a",
             false,
-            None,
+            Some(|f| !f("a").nan),
         ));
-        // -0.0 + 0.0 is +0.0.
+        // -0.0 + 0.0 is +0.0, -NaN + 0.0 is +NaN.
         rs.push(rule(
             &format!("add-zero-{one}"),
             &format!("(+ ?a {zero})"),
             "?a",
             false,
-            Some(|f| !f("a").nzero),
+            Some(|f| !f("a").nzero && !f("a").nan),
         ));
     }
     rs
@@ -634,7 +652,8 @@ mod tests {
     /// rational `n / d` with `d > 0`.
     #[derive(Clone, Debug)]
     enum Ev {
-        Nan,
+        /// A NaN and its sign bit; every other bit is the canonical NaN's (11.1).
+        Nan(bool),
         Inf(bool),
         Zero(bool),
         Fin(BigInt, BigInt),
@@ -642,7 +661,7 @@ mod tests {
 
     fn of(x: f64) -> Ev {
         if x.is_nan() {
-            Ev::Nan
+            Ev::Nan(x.is_sign_negative())
         } else if x.is_infinite() {
             Ev::Inf(x < 0.0)
         } else if x == 0.0 {
@@ -681,7 +700,7 @@ mod tests {
 
     fn neg_of(a: &Ev) -> bool {
         match a {
-            Ev::Nan => false,
+            Ev::Nan(_) => false,
             Ev::Inf(s) | Ev::Zero(s) => *s,
             Ev::Fin(n, _) => n.is_negative(),
         }
@@ -689,7 +708,7 @@ mod tests {
 
     fn eneg(a: Ev) -> Ev {
         match a {
-            Ev::Nan => Ev::Nan,
+            Ev::Nan(s) => Ev::Nan(!s),
             Ev::Inf(s) => Ev::Inf(!s),
             Ev::Zero(s) => Ev::Zero(!s),
             Ev::Fin(n, d) => Ev::Fin(-n, d),
@@ -699,12 +718,12 @@ mod tests {
     fn eadd(a: Ev, b: Ev) -> Ev {
         use Ev::*;
         match (a, b) {
-            (Nan, _) | (_, Nan) => Nan,
+            (Nan(_), _) | (_, Nan(_)) => Nan(false),
             (Inf(s), Inf(t)) => {
                 if s == t {
                     Inf(s)
                 } else {
-                    Nan
+                    Nan(false)
                 }
             }
             (Inf(s), _) | (_, Inf(s)) => Inf(s),
@@ -718,8 +737,8 @@ mod tests {
         use Ev::*;
         let s = neg_of(&a) != neg_of(&b);
         match (a, b) {
-            (Nan, _) | (_, Nan) => Nan,
-            (Inf(_), Zero(_)) | (Zero(_), Inf(_)) => Nan,
+            (Nan(_), _) | (_, Nan(_)) => Nan(false),
+            (Inf(_), Zero(_)) | (Zero(_), Inf(_)) => Nan(false),
             (Inf(_), _) | (_, Inf(_)) => Inf(s),
             (Zero(_), _) | (_, Zero(_)) => Zero(s),
             (Fin(n, d), Fin(m, e)) => Fin(n * m, d * e),
@@ -730,7 +749,7 @@ mod tests {
         use Ev::*;
         let s = neg_of(&a) != neg_of(&b);
         match (a, b) {
-            (Nan, _) | (_, Nan) | (Inf(_), Inf(_)) | (Zero(_), Zero(_)) => Nan,
+            (Nan(_), _) | (_, Nan(_)) | (Inf(_), Inf(_)) | (Zero(_), Zero(_)) => Nan(false),
             (Inf(_), _) => Inf(s),
             (_, Inf(_)) => Zero(s),
             (Zero(_), _) => Zero(s),
@@ -750,10 +769,10 @@ mod tests {
     fn esqrt(a: Ev) -> Option<Ev> {
         use Ev::*;
         Some(match a {
-            Nan | Inf(true) => Nan,
+            Nan(_) | Inf(true) => Nan(false),
             Inf(false) => Inf(false),
             Zero(s) => Zero(s),
-            Fin(n, _) if n.is_negative() => Nan,
+            Fin(n, _) if n.is_negative() => Nan(false),
             Fin(n, d) => {
                 let p = &n * &d;
                 let r = p.sqrt();
@@ -767,7 +786,7 @@ mod tests {
 
     fn same(a: &Ev, b: &Ev) -> bool {
         match (a, b) {
-            (Ev::Nan, Ev::Nan) => true,
+            (Ev::Nan(s), Ev::Nan(t)) => s == t,
             (Ev::Inf(s), Ev::Inf(t)) | (Ev::Zero(s), Ev::Zero(t)) => s == t,
             (Ev::Fin(n, d), Ev::Fin(m, e)) => n * e == m * d,
             _ => false,
@@ -782,7 +801,7 @@ mod tests {
     /// The fact allows the value.
     fn allows(f: &Fact, v: &Ev) -> bool {
         match v {
-            Ev::Nan => f.nan,
+            Ev::Nan(_) => f.nan,
             Ev::Inf(false) => f.pinf,
             Ev::Inf(true) => f.ninf,
             Ev::Zero(true) => f.nzero,
@@ -822,8 +841,9 @@ mod tests {
 
     /// Signed zeros, infinities, NaN, values whose roots are rational and values whose sums and
     /// differences cancel.
-    const VALUES: [f64; 10] = [
-        f64::NAN,
+    const VALUES: [f64; 11] = [
+        yan_rt::nan::F64,
+        -yan_rt::nan::F64,
         f64::INFINITY,
         f64::NEG_INFINITY,
         0.0,
@@ -884,15 +904,14 @@ mod tests {
 
     #[test]
     fn every_rule_is_an_exact_ieee_identity_where_its_guard_holds() {
-        for r in table() {
-            let bad = counterexamples(&r.lhs, &r.rhs, r.guard);
-            assert!(
-                bad.is_empty(),
-                "{}: {}",
-                r.name,
-                bad[..bad.len().min(3)].join("; ")
-            );
-        }
+        let bad: Vec<String> = table()
+            .into_iter()
+            .filter_map(|r| {
+                let bad = counterexamples(&r.lhs, &r.rhs, r.guard);
+                (!bad.is_empty()).then(|| format!("{}: {}", r.name, bad[0]))
+            })
+            .collect();
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 
     #[test]

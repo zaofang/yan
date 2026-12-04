@@ -106,9 +106,10 @@ fn unzigzag(n: u64) -> i64 {
     (n >> 1) as i64 ^ -((n & 1) as i64)
 }
 
-/// NaN has one encoding, so equal values give equal bytes (7).
+/// A NaN is written as the canonical NaN with its sign, and read back the same way, so a NaN has
+/// two encodings, one per sign, and no payload crosses a boundary (7.7, RFC 0170 D3).
 fn canonical(x: f64) -> f64 {
-    if x.is_nan() { f64::NAN } else { x }
+    crate::nan::canon_signed(x)
 }
 
 pub fn encode(s: &Schemas, v: &Val) -> Result<Vec<u8>, WireError> {
@@ -261,7 +262,7 @@ fn dec(
         Schema::Int => Val::Int(unzigzag(r.varint()?)),
         Schema::Float => {
             let b: [u8; 8] = r.take(8)?.try_into().expect("8 bytes");
-            Val::Float(f64::from_bits(u64::from_le_bytes(b)))
+            Val::Float(canonical(f64::from_bits(u64::from_le_bytes(b))))
         }
         Schema::Char => {
             let n = r.varint()?;
@@ -423,9 +424,19 @@ mod tests {
             root: "P".into(),
             defs: BTreeMap::from([("P".into(), Def::Record(vec![("f".into(), Schema::Float)]))]),
         };
-        let a = encode(&s, &Val::Record(vec![Val::Float(f64::NAN)])).unwrap();
-        let b = encode(&s, &Val::Record(vec![Val::Float(-f64::NAN)])).unwrap();
-        assert_eq!(a, b);
+        let bits = |b: u64| Val::Record(vec![Val::Float(f64::from_bits(b))]);
+        let enc = |b: u64| encode(&s, &bits(b)).unwrap();
+        assert_eq!(enc(0x7FF0_0000_0000_0001), enc(crate::nan::F64_BITS));
+        assert_eq!(enc(0xFFF4_0000_0000_00AB), enc(0xFFF8_0000_0000_0000));
+        assert_ne!(enc(crate::nan::F64_BITS), enc(0xFFF8_0000_0000_0000));
+        let mut raw = enc(0x7FF8_0000_0000_0000);
+        let n = raw.len();
+        raw[n - 8..].copy_from_slice(&0xFFF0_0000_0000_0123u64.to_le_bytes());
+        let Val::Record(f) = decode(&s, &raw, Limits::default()).unwrap() else {
+            panic!()
+        };
+        let Val::Float(x) = f[0] else { panic!() };
+        assert_eq!(x.to_bits(), 0xFFF8_0000_0000_0000);
     }
 
     #[test]

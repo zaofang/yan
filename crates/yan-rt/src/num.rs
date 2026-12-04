@@ -21,7 +21,7 @@ pub fn div_i128(a: i128, b: i128) -> f64 {
     const EXACT: u128 = 1 << 53;
     let (n, d) = (a.unsigned_abs(), b.unsigned_abs());
     if b == 0 || (n <= EXACT && d <= EXACT) {
-        return a as f64 / b as f64;
+        return crate::nan::canon(a as f64 / b as f64);
     }
     // 66 significant bits of n / d, the last one sticky, so the conversion below rounds once.
     let (mut m, mut r) = (n / d, n % d);
@@ -70,12 +70,12 @@ fn in_i64(t: f64) -> Option<i64> {
 /// The sum of `xs` in the reduction order of 9.3 (R382): 64 lanes per 4096-element block, then a
 /// fixed tree, so the result does not depend on the target.
 pub fn sum_f64(xs: &[f64]) -> f64 {
-    sum_in(xs, -0.0)
+    crate::nan::canon(sum_in(xs, -0.0))
 }
 
 /// The `f32` sum in the order of [`sum_f64`], each addition rounded to binary32 (#2892 item 2).
 pub fn sum_f32(xs: &[f32]) -> f32 {
-    sum_in(xs, -0.0)
+    crate::nan::canon32(sum_in(xs, -0.0))
 }
 
 fn sum_in<F: Copy + std::ops::Add<Output = F> + std::ops::AddAssign>(xs: &[F], zero: F) -> F {
@@ -108,15 +108,16 @@ fn tree<F: Copy + std::ops::Add<Output = F>>(xs: &[F]) -> F {
 }
 
 /// `a op b` on two `f32` operands, rounded once to binary32 (IEEE 754 clause 5.4.1): Rust's `f32`
-/// arithmetic is the correctly rounded binary32 operation. `None` for an op that is not one.
+/// arithmetic is the correctly rounded binary32 operation; a NaN result is the canonical binary32
+/// NaN (RFC 0170 D2). `None` for an op that is not one.
 pub fn f32_arith(op: &str, a: f32, b: f32) -> Option<f32> {
-    Some(match op {
+    Some(crate::nan::canon32(match op {
         "add" => a + b,
         "sub" => a - b,
         "mul" => a * b,
         "div" => a / b,
         _ => return None,
-    })
+    }))
 }
 
 #[cfg(test)]

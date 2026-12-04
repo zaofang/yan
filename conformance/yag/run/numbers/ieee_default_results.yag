@@ -1,0 +1,22 @@
+# spec: 11.1
+# rows: R1390
+# note: IEEE 754 exceptions give their default results with no flag and no trap: division by zero, invalid, overflow, underflow and inexact all continue; there are no signaling NaNs; a rounding direction other than nearest-even is an explicit round= argument (RFC 0170 D7)
+# stdout:
+# inf -inf nan inf 0.0 0.30000000000000004
+# 1.0 nan -inf
+# 2.5
+# 0.3333333333333333 0.33333333333333337 0.3333333333333333
+
+def sign(x: float) -> float:
+    return math.copysign(1.0, x)
+
+pub def main() uses io:
+    big = 1.0e308
+    tiny = 5.0e-324
+    io.print(f"{1.0 / 0.0} {-1.0 / 0.0} {0.0 / 0.0} {big * 10.0} {tiny / 2.0} {0.1 + 0.2}")
+    io.print(f"{sign(math.inf - math.inf)} {math.sqrt(-1.0)} {math.log(0.0)}")
+    s = "snan".parse_float() else 2.5
+    io.print(f"{s}")
+    a = 1.0
+    b = 3.0
+    io.print(f"{math.div(a, b)} {math.div(a, b, round=math.Up())} {math.div(a, b, round=math.Down())}")

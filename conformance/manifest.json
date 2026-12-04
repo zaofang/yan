@@ -11044,6 +11044,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/dist/sim_remote_wire_nan_sign.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.6",
+    "7.7"
+   ],
+   "rows": [
+    "R1388",
+    "R402"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "-1.0 1.0 Pair(a=nan, b=nan)\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/dist/sim_remote_wire_roundtrip.yag",
    "kind": "run",
    "milestone": "M1",
@@ -12320,6 +12337,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/numbers/float_negate_ieee.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1",
+    "16.5"
+   ],
+   "rows": [
+    "R1386"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1.0 -1.0 1.0 -1.0\n-0.0 -0.0 -1.0 0.0 -inf\n1.0 -1.0 1.0\nnan +nan +nan True\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/numbers/float_str_power_of_two.yag",
    "kind": "run",
    "milestone": "M1",
@@ -12347,6 +12380,21 @@
    "flags": [],
    "expect": [],
    "stdout": "3 -4 -4 3\n1 2 -2 -1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/numbers/ieee_default_results.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1"
+   ],
+   "rows": [
+    "R1390"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "inf -inf nan inf 0.0 0.30000000000000004\n1.0 nan -inf\n2.5\n0.3333333333333333 0.33333333333333337 0.3333333333333333\n",
    "exit": 0
   },
   {
@@ -12391,6 +12439,22 @@
    "flags": [],
    "expect": [],
    "stdout": "0 1 1 1 2 2 9 10\n0\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/numbers/nan_canonical.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1",
+    "7.7"
+   ],
+   "rows": [
+    "R1387"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1.0 1.0 1.0 1.0\n1.0 1.0 1.0 1.0\n1.0 1.0 1.0 1.0 1.0\n1.0 1.0 1.0 1.0\n-1.0 1.0 -1.0 nan 1.5\n",
    "exit": 0
   },
   {
@@ -36822,6 +36886,38 @@
      "R613"
     ],
     "note": "W852's fix is an exact IEEE 754 identity at every input `pre` admits: the conjugate of `sqrt(x + 1.0) - sqrt(x)` is offered only when `pre` bounds `x` above, since at x = inf the original is NaN and the conjugate 0.0; `(x + y) - x` becomes `y + (x - x)`, which keeps the NaN at an infinite `x` and the +0.0 at `y = -0.0`, not `y` (#2892 item 13)",
+    "command": [
+     "check",
+     "--format",
+     "line",
+     "m.yag"
+    ],
+    "exit": 0,
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/w852-nan-sign",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "11.1"
+   ],
+   "rows": [
+    "R1389",
+    "R1385",
+    "R613"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "11.1",
+    "rows": [
+     "R1389",
+     "R1385",
+     "R613"
+    ],
+    "note": "W852's exact evaluator tells +NaN from -NaN (RFC 0170 D6): `x * 1.0` becomes `x` only where `pre` rules out a NaN, since `-nan * 1.0` is the canonical +NaN; with `pre` bounds the fix drops the `* 1.0`, without them it keeps it; a bounded `y` gives `x - (x + y)` the fix `-y`",
     "command": [
      "check",
      "--format",

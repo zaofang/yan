@@ -85,8 +85,8 @@ fn add(a: Value, b: Value) -> R<Value> {
             Some(n) if (i64::MIN as i128..=i64::MAX as i128).contains(&n) => Ok(Value::Int(n)),
             _ => panic("overflow"),
         },
-        (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a + b)),
-        (Value::F32(a), Value::F32(b)) => Ok(Value::F32(a + b)),
+        (Value::Float(a), Value::Float(b)) => Ok(Value::Float(yan_rt::nan::add(a, b))),
+        (Value::F32(a), Value::F32(b)) => Ok(Value::F32(yan_rt::nan::canon32(a + b))),
         _ => panic("value"),
     }
 }
