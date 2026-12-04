@@ -7,6 +7,7 @@ mod ex_panics;
 mod failing_escape;
 mod flags;
 mod flow;
+mod inst;
 mod methods;
 mod once_tasks;
 pub mod own;
@@ -29,133 +30,16 @@ use yan_core::failing::call_fail_type;
 use yan_core::{intrinsics, subst, type_text};
 use yan_diag::{Diagnostic, Span};
 
+use inst::{Facts, GenericCall, at_calls, own_tparam, tparams};
+
 /// Types whose `copy` is E416: they implement `Share` (4.2).
 const SHARE: [&str; 5] = ["Rc", "Arc", "Weak", "Sender", "Receiver"];
 const COPY_SCALARS: [&str; 6] = ["bool", "char", "Unit", "f32", "f64", "dec128"];
 /// Types an integer or float literal can never have.
 const NON_NUMERIC: [&str; 6] = ["Str", "Bytes", "bool", "char", "Unit", "Never"];
 
-/// A call of a generic body of the module, a function or a method resolved to one body (#2758).
-struct GenericCall {
-    /// The calling body's key in the call graph.
-    caller: String,
-    item: String,
-    /// The called body's key: a function's path, or `Type.m` for a method (decision #2747).
-    callee: String,
-    /// One for each of the callee's type parameters in the order of `tparams`, or for its own
-    /// only when the receiver's type does not fix its impl's (`Methods::call_targs`).
-    targs: Vec<TArg>,
-    span: Span,
-}
-
-/// The type parameters of a body: its own, then those of the impl it belongs to (`outer`, RFC
-/// 0114), in the order of a `GenericCall`'s type arguments (#2758).
-fn tparams<'a>(def: &'a FnDef, outer: &'a [TParam]) -> impl Iterator<Item = &'a TParam> {
-    def.tparams.iter().chain(outer)
-}
-
-/// The type parameter of a body, `def` of an impl with type parameters `outer`, that `t` names,
-/// if it is one.
-fn own_tparam(def: &FnDef, outer: &[TParam], t: &TArg) -> Option<Name> {
-    let TArg::Type(Type::Named(n)) = t else {
-        return None;
-    };
-    let [name] = &n.path[..] else {
-        return None;
-    };
-    (n.args.is_empty() && tparams(def, outer).any(|p| p.name == *name)).then(|| name.clone())
-}
-
-/// Facts about the type parameters of each generic body, a function or a method, by its key:
-/// `(parameter, what)`.
-type Facts<W> = HashMap<String, HashSet<(Name, W)>>;
-
 /// A function of a std trait called through a bound, and the trait (#2668).
 type BoundCall = (String, String);
-
-/// Facts about the type parameters of each generic function, `(parameter, what)`, carried to
-/// each caller's own type parameter that it passes there, directly or through another generic
-/// function, until none grows.
-fn forwarded<W: Clone + Eq + std::hash::Hash>(
-    g: &Globals,
-    mut facts: Facts<W>,
-    calls: &[GenericCall],
-) -> Facts<W> {
-    loop {
-        let mut grew = false;
-        for c in calls {
-            let (Some((_, caller, caller_outer)), Some((_, f, outer))) =
-                (g.body(&c.caller), g.body(&c.callee))
-            else {
-                continue;
-            };
-            let found: Vec<(Name, W)> = (facts.get(&c.callee).into_iter().flatten())
-                .filter_map(|(p, w)| {
-                    let i = tparams(f, outer).position(|q| q.name == *p)?;
-                    let t = c.targs.get(i)?;
-                    Some((own_tparam(caller, caller_outer, t)?, w.clone()))
-                })
-                .collect();
-            for x in found {
-                grew |= facts.entry(c.caller.clone()).or_default().insert(x);
-            }
-        }
-        if !grew {
-            return facts;
-        }
-    }
-}
-
-/// The type argument of each call that a fact of `facts` holds of, with the fact.
-fn at_calls<'c, W: Clone + Ord>(
-    g: &Globals,
-    facts: &Facts<W>,
-    calls: &'c [GenericCall],
-) -> Vec<(&'c GenericCall, &'c TArg, W)> {
-    let mut out = Vec::new();
-    for c in calls {
-        let Some((_, f, outer)) = g.body(&c.callee) else {
-            continue;
-        };
-        let mut found: Vec<(usize, W)> = (facts.get(&c.callee).into_iter().flatten())
-            .filter_map(|(p, w)| Some((tparams(f, outer).position(|q| q.name == *p)?, w.clone())))
-            .filter(|(i, _)| *i < c.targs.len())
-            .collect();
-        found.sort();
-        out.extend(found.into_iter().map(|(i, w)| (c, &c.targs[i], w)));
-    }
-    out
-}
-
-/// E415 for a generic function instantiated with a type that is not Send where the function, or
-/// a generic function it forwards to, sends a value of that type parameter to another task (6.4).
-fn generic_sends(
-    g: &Globals,
-    file: &str,
-    src: &str,
-    sent: Facts<()>,
-    calls: &[GenericCall],
-    diags: &mut Vec<Diagnostic>,
-) {
-    let sent = forwarded(g, sent, calls);
-    for (c, t, ()) in at_calls(g, &sent, calls) {
-        if let TArg::Type(t) = t
-            && !auto_traits(&|n| g.decl(n), t).send
-        {
-            diags.push(error(
-                file,
-                src,
-                &c.item,
-                "E415",
-                c.span,
-                yan_diag::message(
-                    "E415.sends_value_type",
-                    &[("callee", &c.callee.to_string())],
-                ),
-            ));
-        }
-    }
-}
 
 /// E017 for a generic function instantiated with a type the module defines no function of where
 /// the function, or a generic function it forwards to, calls that function through a bound on a
@@ -165,12 +49,11 @@ fn generic_bound_calls(
     g: &Globals,
     file: &str,
     src: &str,
-    calls_through: Facts<BoundCall>,
+    through: &Facts<BoundCall>,
     calls: &[GenericCall],
     diags: &mut Vec<Diagnostic>,
 ) {
-    let through = forwarded(g, calls_through, calls);
-    for (c, t, (m, tr)) in at_calls(g, &through, calls) {
+    for (c, t, (m, tr)) in at_calls(g, through, calls) {
         let TArg::Type(ty_arg @ Type::Named(n)) = t else {
             continue;
         };
@@ -211,6 +94,7 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
     let has_invariant = std::cell::Cell::new(false);
     let sent: std::cell::RefCell<Facts<()>> = Default::default();
     let bound_calls: std::cell::RefCell<Facts<BoundCall>> = Default::default();
+    let dispatches: std::cell::RefCell<inst::Dispatches> = Default::default();
     let generic_calls: std::cell::RefCell<Vec<GenericCall>> = Default::default();
     let task_roots: std::cell::RefCell<HashSet<String>> = Default::default();
     let once_pending: std::cell::RefCell<Vec<once_tasks::Pending>> = Default::default();
@@ -233,11 +117,16 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
         cx.flow_findings();
         has_invariant.set(has_invariant.get() || cx.has_invariant);
         diags.append(&mut cx.diags);
-        let sends = mem::take(&mut cx.sent_tparams).into_iter().map(|p| (p, ()));
-        sent.borrow_mut().insert(key.clone(), sends.collect());
-        bound_calls
-            .borrow_mut()
-            .insert(key.clone(), mem::take(&mut cx.bound_calls));
+        // Bodies of impls whose for-types share a head share a key (RFC 0114 D4): their facts
+        // are the union of the bodies'.
+        let sends = mem::take(&mut cx.sent)
+            .into_iter()
+            .map(|t| ((type_text(&t), ()), t));
+        (sent.borrow_mut().entry(key.clone()).or_default()).extend(sends);
+        (bound_calls.borrow_mut().entry(key.clone()).or_default())
+            .extend(inst::bound_facts(mem::take(&mut cx.bound_calls)));
+        let ds = mem::take(&mut cx.dispatches).into_iter();
+        (dispatches.borrow_mut().entry(key.clone()).or_default()).extend(ds.map(|d| (d.text(), d)));
         task_roots
             .borrow_mut()
             .extend(mem::take(&mut cx.task_calls));
@@ -338,16 +227,21 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
     }
     once_tasks::report(&graph, once_pending.take(), file, src, &mut diags);
     // 8.4: recursion needs `decreases` only in a module that uses contracts.
-    let generic_calls = generic_calls.take();
-    generic_sends(&g, file, src, sent.take(), &generic_calls, &mut diags);
-    generic_bound_calls(
-        &g,
-        file,
-        src,
-        bound_calls.take(),
-        &generic_calls,
-        &mut diags,
-    );
+    // Facts about type parameters are decided where the type arguments are known (#2775).
+    let (generic_calls, dispatches, deep) =
+        inst::resolved(&g, dispatches.take(), generic_calls.take());
+    let sent = inst::forwarded(&g, sent.take(), &generic_calls, |t, ()| {
+        inst::not_send(&g, t)
+    });
+    let through = inst::forwarded(&g, bound_calls.take(), &generic_calls, |_, _| false);
+    let facts: Vec<(&String, &Type)> = (sent.iter())
+        .flat_map(|(k, f)| f.values().map(move |t| (k, t)))
+        .chain((through.iter()).flat_map(|(k, f)| f.values().map(move |t| (k, t))))
+        .chain((dispatches.iter()).flat_map(|(k, d)| d.values().map(move |d| (k, d.receiver()))))
+        .collect();
+    inst::undecided(&g, file, src, &generic_calls, &facts, deep, &mut diags);
+    inst::generic_sends(&g, file, src, &sent, &generic_calls, &mut diags);
+    generic_bound_calls(&g, file, src, &through, &generic_calls, &mut diags);
     if release {
         // The platform binds a default handler for each capability `main` reaches (7.3).
         let users = graph.users(g.fns.contains_key("main").then_some("main"), |c| {
@@ -813,14 +707,18 @@ struct Cx<'g, 'm> {
     once_pending: Vec<once_tasks::Pending>,
     /// The kind of edge `call` records: `become` makes it a tail transfer.
     edge: Edge,
-    /// This body's type parameters, its own or its impl's, whose values it sends to another task.
-    sent_tparams: HashSet<Name>,
+    /// The types of the values this body sends to another task that name its type parameters,
+    /// its own or its impl's (#2775 item 2).
+    sent: Vec<Type>,
     /// This body's type parameters, its own or its impl's, through whose bound on a std trait it
     /// calls a function: the parameter, the function and the trait (#2668).
     bound_calls: HashSet<(Name, BoundCall)>,
     /// Calls to generic bodies of the module, functions and resolved methods (#2758): the
     /// callee's key, its type arguments (`Methods::call_targs`) and the call's span.
-    generic_calls: Vec<(String, Vec<TArg>, Span)>,
+    generic_calls: Vec<(String, Vec<Option<TArg>>, Span)>,
+    /// Calls through a bound on a receiver whose type names this body's type parameters, and
+    /// coercions of such a value to `dyn`: its instantiations resolve them (#2775 item 1).
+    dispatches: Vec<inst::Dispatch>,
     has_invariant: bool,
     /// Each join point's parameter names, so a jump's arguments carry their captures in.
     jps: HashMap<Name, Vec<Name>>,
@@ -904,9 +802,10 @@ impl<'g, 'm> Cx<'g, 'm> {
             task_calls: HashSet::new(),
             once_pending: Vec::new(),
             edge: Edge::Call,
-            sent_tparams: HashSet::new(),
+            sent: Vec::new(),
             bound_calls: HashSet::new(),
             generic_calls: Vec::new(),
+            dispatches: Vec::new(),
             has_invariant: false,
             jps: HashMap::new(),
             views: own::Views::new(),
@@ -1589,8 +1488,11 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let got = self.rhs(rhs, *rhs_span);
                 self.passing.clear();
                 self.compatible(ty, got, *rhs_span);
-                if matches!(rhs, Rhs::Dyn { .. }) {
+                if let Rhs::Dyn { place, .. } = rhs {
                     self.dyn_target(ty, *rhs_span);
+                    if let (Type::Dyn(to), Some(from)) = (ty, self.place_ty(place)) {
+                        self.coerces(&from, to, *rhs_span);
+                    }
                 }
                 if let Some(Some(src)) = widened {
                     self.widen_target(&src, ty, *rhs_span);
@@ -2379,9 +2281,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             "std.chan.sender.send" | "std.chan.sender.try_send"
         ) {
             for t in &c.targs {
-                if let Some(p) = own_tparam(self.def, self.outer, t) {
-                    self.sent_tparams.insert(p);
-                }
+                self.sends(t);
             }
             for a in &c.args {
                 if let Arg::Value(_, Atom::Name(n, sp), _) = a
@@ -2416,8 +2316,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.task_calls.insert(key.to_owned());
             }
             if !f.tparams.is_empty() && c.targs.len() == f.tparams.len() {
-                self.generic_calls
-                    .push((key.to_owned(), c.targs.clone(), c.span));
+                let targs = c.targs.iter().cloned().map(Some).collect();
+                self.generic_calls.push((key.to_owned(), targs, c.span));
             }
             self.callee_args(c, &f.path.join("."), f);
             let generic = !f.tparams.is_empty() || self.g.gens.contains(key);

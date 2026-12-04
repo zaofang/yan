@@ -2235,7 +2235,7 @@ impl Parser {
     }
 
     fn simple(&mut self) -> P<Stmt> {
-        let span = self.span();
+        let mut span = self.span();
         let word = match self.tok() {
             Tok::Name(n) => n.clone(),
             _ => String::new(),
@@ -2329,6 +2329,12 @@ impl Parser {
                         value: self.expr()?,
                     }
                 } else {
+                    // A call's statement has the call's span, its callee (#2775 item 3).
+                    if let ExprKind::Call(..) | ExprKind::Try(..) = &target.kind
+                        && (target.span.line, target.span.col) == (span.line, span.col)
+                    {
+                        span = target.span;
+                    }
                     StmtKind::Expr(target)
                 }
             }
@@ -2765,6 +2771,16 @@ impl Parser {
                 };
             } else if self.is_op("(") {
                 let args = self.args()?;
+                // A method call's span is its callee, as a function call's is: the receiver
+                // through the method's name, `w.put` (#2775 item 3).
+                let span = match &e.kind {
+                    ExprKind::Attr(_, _, at) if at.line == span.line => Span {
+                        end_line: at.end_line,
+                        end_col: at.end_col,
+                        ..span
+                    },
+                    _ => span,
+                };
                 e = self.lenient_call(e, args, span);
             } else if self.is_op("[") {
                 self.bump();
