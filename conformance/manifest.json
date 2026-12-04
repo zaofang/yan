@@ -37,8 +37,8 @@
     "7.1"
    ],
    "rows": [
-    "R1369",
-    "R1370"
+    "R1371",
+    "R1372"
    ],
    "flags": [],
    "expect": []
@@ -30125,16 +30125,16 @@
     "16.5"
    ],
    "rows": [
-    "R1369",
-    "R1370"
+    "R1371",
+    "R1372"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "16.5",
     "rows": [
-     "R1369",
-     "R1370"
+     "R1371",
+     "R1372"
     ],
     "as": "yag",
     "note": "item decorators Yan Core does not keep print back at their written place, @help before @derive(Cli) included; uses Store as db, uses store and capability operations print as written (#2806)"
