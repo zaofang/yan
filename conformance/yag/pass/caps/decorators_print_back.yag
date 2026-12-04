@@ -1,0 +1,28 @@
+# spec: 16.5, 7.1
+# rows: RDECOR, RCAPS
+# note: @capability, @messages, @deny and @export print back at their written place, an unused capability trait included; uses Store as db and a capability operation db.get(k) print as written
+
+@capability
+trait Store:
+    def get(self: Self, k: str) -> str | None: ...
+
+@capability
+trait Audit:
+    def note(self: Self, s: str): ...
+
+@messages(source="en")
+class Inbox:
+    hello: str = "Hello, {$name}"
+
+@deny(W812)
+def lookup(k: str) -> str uses Store as db:
+    return db.get(k) else ""
+
+def lookup_default(k: str) -> str uses store:
+    return store.get(k) else lookup(k)
+
+@export(name="c_add")
+@deny(W812)
+pub def add(a: int, b: int) -> int:
+    """Adds."""
+    return a + b

@@ -103,6 +103,11 @@ pub enum Mark {
     /// An item-level `@wire(...)` on a record or sum, which elaboration folds into the schema
     /// literals of the codec calls: its arguments in written order.
     Wire(Vec<WireArg>),
+    /// An item decorator that elaboration reads and Yan Core does not keep (`@capability`,
+    /// `@export`, `@messages`, `@deny`, `@help`): its position among the item's written
+    /// decorators, its name, and its arguments in written order, `None` when written without
+    /// parentheses.
+    Decorator(usize, String, Option<Vec<DecoratorArg>>),
     /// An `ex` line of a Yan Agent function, as written (R867).
     Example(String),
     /// The `steps` and `alloc` bounds of a Yan Agent `cost` line, as written (R610).
@@ -125,6 +130,20 @@ pub enum WireArg {
     Names(Vec<(String, String, bool)>),
     Tag(String),
     Unknown(bool),
+}
+
+/// One argument of a [`Mark::Decorator`]: its keyword, if written, and its value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecoratorArg {
+    pub name: Option<String>,
+    pub value: DecoratorValue,
+}
+
+/// The value of a decorator argument: a string literal's value or a bare name, as `W812`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DecoratorValue {
+    Str(String),
+    Name(String),
 }
 
 /// One trivia entry at a node. Local names, the sixth kind, are kept per item by binding order
