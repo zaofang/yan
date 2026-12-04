@@ -102,6 +102,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     _ => I64,
                 },
             };
+            let (op, ty, args) = self.float_order(op, ty, args);
             self.emit(Inst::Scalar {
                 dst: dst1,
                 op,

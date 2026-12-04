@@ -271,6 +271,7 @@ mnemonics!(RtFn {
     DotExact = "dot_exact",
     SumF64 = "sum_f64",
     Copysign = "copysign",
+    FloatCmp = "float_cmp",
     IsNan = "is_nan",
     IsInf = "is_inf",
     IsFinite = "is_finite",

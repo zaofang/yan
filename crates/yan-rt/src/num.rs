@@ -47,6 +47,17 @@ pub fn div_i128(a: i128, b: i128) -> f64 {
     if (a < 0) != (b < 0) { -q } else { q }
 }
 
+/// The order `Ord` gives floats (7.7, R344), the one definition every backend uses: IEEE
+/// totalOrder with `-0.0` and `0.0` identified and every NaN, whatever its sign and payload, after
+/// every number and equal to every other NaN (#2882). `<`, `<=`, `>` and `>=` on floats are this
+/// order wherever they are written (#2881); `==` stays IEEE.
+pub fn float_cmp(a: f64, b: f64) -> std::cmp::Ordering {
+    match (a.is_nan(), b.is_nan()) {
+        (false, false) => a.partial_cmp(&b).expect("two numbers are ordered"),
+        (x, y) => x.cmp(&y),
+    }
+}
+
 fn in_i64(t: f64) -> Option<i64> {
     (!t.is_nan() && t >= i64::MIN as f64 && t < i64::MAX as f64).then_some(t as i64)
 }
@@ -84,7 +95,33 @@ fn tree(xs: &[f64]) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::div_i128;
+    use super::{div_i128, float_cmp};
+    use std::cmp::Ordering::{Equal, Greater, Less};
+
+    #[test]
+    fn float_order_is_total_with_one_nan_class() {
+        let neg_nan = f64::from_bits(0xFFF8_0000_0000_0000);
+        let payload = f64::from_bits(0x7FF0_0000_0000_0001);
+        let nans = [f64::NAN, neg_nan, payload];
+        let numbers = [f64::NEG_INFINITY, -1.5, -0.0, 0.0, 1e-300, 2.5, f64::INFINITY];
+        for n in nans {
+            for x in numbers {
+                assert_eq!(float_cmp(x, n), Less, "{x} before NaN");
+                assert_eq!(float_cmp(n, x), Greater, "NaN after {x}");
+            }
+            for m in nans {
+                assert_eq!(float_cmp(n, m), Equal, "NaNs are one class");
+            }
+        }
+        assert_eq!(float_cmp(-0.0, 0.0), Equal, "zeros identified");
+        for (i, x) in numbers.iter().enumerate() {
+            for y in &numbers[i + 1..] {
+                if !(*x == 0.0 && *y == 0.0) {
+                    assert_eq!(float_cmp(*x, *y), Less, "{x} < {y}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn int_division_rounds_once() {

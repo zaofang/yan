@@ -28,6 +28,22 @@ impl Fn<'_, '_> {
         Ok((x, sx.clone(), y, sx))
     }
 
+    /// An order test on floats as the order `Ord` gives them (7.7, #2881): `a < b` becomes
+    /// `float_cmp(a, b) < 0`. Any other scalar operation is returned as it is.
+    pub(super) fn float_order(
+        &mut self,
+        op: ScalarOp,
+        ty: Ty,
+        args: Vec<Operand>,
+    ) -> (ScalarOp, Ty, Vec<Operand>) {
+        use ScalarOp::{Ge, Gt, Le, Lt};
+        if ty != Ty::F64 || !matches!(op, Lt | Le | Gt | Ge) {
+            return (op, ty, args);
+        }
+        let o = self.rt(RtFn::FloatCmp, I64, args);
+        (op, I64, vec![o, Operand::Int(0)])
+    }
+
     /// `a == b`, both of shape `s`, borrowed.
     pub(super) fn eq_value(&mut self, s: &Shape, a: &[Operand], b: &[Operand]) -> R<Operand> {
         if Self::key_schema(s, &mut String::new()).is_ok() {
