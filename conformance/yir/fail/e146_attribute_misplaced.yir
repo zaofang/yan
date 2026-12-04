@@ -1,0 +1,16 @@
+-- spec: 3.5
+-- rows: R1354
+-- note: `@linear` applies to a record or sum; on a function, and written twice on a record, it is E146 at the attribute (#2782 item 2)
+-- expect: E146 at 9:1
+-- expect: E146 at 15:1
+
+module conf.e146_attribute_misplaced
+
+@linear
+fn f() -> Unit {
+    ret ()
+}
+
+@linear
+@linear
+record Handle { fd: i64 }

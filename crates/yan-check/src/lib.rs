@@ -3,6 +3,7 @@
 //! It reports only what it can prove from the module alone. A type it cannot work out, such as
 //! a std result or a generic instance, is unknown and never produces a mismatch.
 
+mod attrs;
 mod ex_panics;
 mod failing_escape;
 mod flags;
@@ -89,6 +90,7 @@ pub fn check(file: &str, src: &str, m: &Module) -> Vec<Diagnostic> {
 pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnostic> {
     let g = Globals::new(m);
     let mut diags = Vec::new();
+    attrs::check(file, src, m, &mut diags);
     let mut graph = Graph::default();
     let module = m.path.join(".");
     let has_invariant = std::cell::Cell::new(false);
@@ -560,11 +562,15 @@ impl<'m> Globals<'m> {
         g
     }
 
-    /// Whether `tr` names a std trait: one the module does not declare as its own, or whose
-    /// declaration is the std one the elaborator wrote in (#2770 item 4).
+    /// Whether `tr` names a std trait the module declares, marked `@std` (R1351).
     fn is_std_trait(&self, tr: &str) -> bool {
-        yan_core::trait_call::std_trait(tr)
-            && (!self.traits.contains_key(tr) || self.std_traits.contains(tr))
+        self.std_traits.contains(tr)
+    }
+
+    /// Whether `tr` names a std trait the module does not declare: a call through a bound on
+    /// it has no signature to be checked against, so it is E200 (R1351, #2782 item 4).
+    fn is_undeclared_std_trait(&self, tr: &str) -> bool {
+        yan_core::trait_call::std_trait(tr) && !self.traits.contains_key(tr)
     }
 
     fn function(&self, path: &str) -> Option<(&str, &'m FnDef)> {
@@ -2344,6 +2350,16 @@ impl<'g, 'm> Cx<'g, 'm> {
             if let Some((p, m, tr)) = fact {
                 self.bound_calls.insert((p, (m, tr)));
             }
+        } else if let Some((_, _, tr)) =
+            self.through_bound(c, &|tr| self.g.is_undeclared_std_trait(tr))
+            // A bare call names a function of the trait only when nothing else answers it.
+            && (c.path.len() > 1 || targets.is_empty() && !self.g.other_fns.contains(&name))
+        {
+            let msg = yan_diag::message(
+                "E200.std_trait_undeclared",
+                &[("call", &name.to_string()), ("tr", &tr)],
+            );
+            self.err("E200", c.span, msg);
         } else if targets.is_empty() && !self.g.other_fns.contains(&name) {
             self.err(
                 "E200",
@@ -2356,18 +2372,31 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     /// A call of a function of a std trait through a bound on the type of its receiver,
     /// `Sched.width(let x)` with `x: T` and `T: Type is Sched` (or `width(let x)`, as
-    /// hand-written Yan Core may spell it): the trait is declared in the std sources, not the
-    /// module, and the elaborator typed the call against that declaration (R1246, #2668). The
+    /// hand-written Yan Core may spell it): the trait is declared in the std sources, and the
+    /// module declares it, marked `@std` (R1351, R1352), so its functions are no functions of
+    /// the module and the call is checked against that declaration (R1246, #2668). The
     /// parameter is the function's own or its impl's (#2691 item 5). Gives the parameter, the
     /// function and the trait, which the body's callers instantiate (`generic_bound_calls`), an
     /// impl's parameter at the type of the call's receiver (#2758); nothing for a call on a
     /// `dyn` value.
     fn std_bound_call(&self, c: &Call) -> Option<Option<(Name, String, String)>> {
+        let (p, m, tr) = self.through_bound(c, &|tr| self.g.is_std_trait(tr))?;
+        Some(p.map(|p| (p, m, tr)))
+    }
+
+    /// A call through a bound on, or on a `dyn` value of, a trait `keep` accepts (R1343): the
+    /// type parameter of the receiver's type (none on a `dyn` value), the function and the
+    /// trait. A qualified call names the trait, `Sched.width(let x)`; a bare one,
+    /// `width(let x)`, is through the first bound on the parameter `keep` accepts.
+    fn through_bound(
+        &self,
+        c: &Call,
+        keep: &dyn Fn(&str) -> bool,
+    ) -> Option<(Option<Name>, String, String)> {
         let Some(Arg::Value(_, Atom::Name(n, _), _)) = yan_core::trait_call::receiver(&c.args)
         else {
             return None;
         };
-        let std = |tr: &str| self.g.is_std_trait(tr);
         let t = match self.env.get(n).and_then(|b| b.ty.as_ref()) {
             Some(Type::Named(t)) => t,
             // On a `dyn` value of a std trait the call names that trait, `Sched.width(let x)`
@@ -2375,9 +2404,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             Some(Type::Dyn(d)) => {
                 let tr = d.path.join(".");
                 return match c.path.as_slice() {
-                    [q, _] if *q == tr && std(&tr) && yan_core::trait_call::std_trait(&tr) => {
-                        Some(None)
-                    }
+                    [q, m] if *q == tr && keep(&tr) => Some((None, m.clone(), tr)),
                     _ => None,
                 };
             }
@@ -2388,18 +2415,18 @@ impl<'g, 'm> Cx<'g, 'm> {
         };
         let q = tparams(self.def, self.outer).find(|q| q.name == *p)?;
         let (m, tr) = match c.path.as_slice() {
-            [tr, m] if std(tr) && yan_core::trait_call::std_trait(tr) => (m.clone(), tr.clone()),
+            [tr, m] if keep(tr) => (m.clone(), tr.clone()),
             [m] => {
                 let tr = q
                     .bounds
                     .iter()
                     .map(|b| b.path.join("."))
-                    .find(|tr| std(tr))?;
+                    .find(|tr| keep(tr))?;
                 (m.clone(), tr)
             }
             _ => return None,
         };
-        Some(Some((p.clone(), m, tr)))
+        Some((Some(p.clone()), m, tr))
     }
 
     /// The checks of a call's arguments against the signature of the body it calls, a function

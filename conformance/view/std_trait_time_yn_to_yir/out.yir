@@ -1,0 +1,28 @@
+module in
+
+pub record Cancelled {}
+
+pub record TimeError { pub at: i64, pub reason: TimeReason }
+
+pub record Timeout {}
+
+pub record ZonedDateTime { pub instant: Instant, pub plain: PlainDateTime, pub zone: TimeZone }
+
+pub sum Disambiguation { Compatible, Earlier, Later }
+
+pub sum StopReason { Normal, Shutdown, Crashed { error: Str }, NodeDown }
+
+pub sum TimeReason { Syntax, Range, Zone, Offset }
+
+@std
+pub trait Time {
+    fn now(let self: Self) -> Instant
+    fn monotonic(let self: Self) -> MonoInstant
+    fn sleep(let self: Self, let d: Duration) -> Unit fail Cancelled | Timeout
+    fn sleep_until(let self: Self, let m: MonoInstant) -> Unit fail Cancelled | Timeout
+}
+
+fn stamp[T: Type is Time](let t: T) -> Instant {
+    let _t1: Instant = Time.now(let t)
+    ret _t1
+}

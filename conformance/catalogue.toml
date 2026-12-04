@@ -53,6 +53,7 @@ E141 = { section = "10.5", status = "active", meaning = "yield outside a generat
 E143 = { section = "3.5", status = "active", meaning = "become inside a constructor not in last-evaluated argument position (R456)" }
 E144 = { section = "17.3", status = "active", meaning = "data file outside the data profile: an item other than a literal constant, or an operator, call or name in a value (R827)" }
 E145 = { section = "13.1", status = "active", meaning = "a declaration documented both by a `#:` run and by a docstring, at the docstring (R1313)" }
+E146 = { section = "3.5", status = "active", meaning = "a Yan Core item attribute Yan Core does not define where it is written: unknown, misplaced, with other arguments, repeated, `@std` on a trait the std sources do not declare, or a `@std` declaration other than the std sources' (R1354)" }
 E200 = { section = "20.3", status = "active", meaning = "unresolved name, including std items newer than the package's yan version" }
 E201 = { section = "10.1, 14.1", status = "active", meaning = "type mismatch, with the differing parts of the two types marked" }
 E202 = { section = "14.1, 15.3", status = "active", meaning = "wrong number of arguments, or unknown keyword or label argument" }

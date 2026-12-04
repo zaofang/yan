@@ -1058,7 +1058,12 @@ fn main(inout tx: Sender[Rc[i64]], inout ti: Sender[i64], let r: Rc[i64]) -> Uni
     /// instantiates one at a std handler type, by its type argument or its receiver's type.
     #[test]
     fn a_method_passes_on_a_call_through_a_std_bound() {
-        let src = "record W { n: i64 }
+        // The module declares the std trait it calls through (R1351, #2782 item 4).
+        let src = "@std
+pub trait Sched {
+    fn width(let self: Self) -> i64
+}
+record W { n: i64 }
 record Box[T: Type] { h: T }
 trait Wide {
     fn wide[S: Type is Sched](let self: Self, let x: S) -> i64
@@ -1092,7 +1097,7 @@ fn main() -> Unit {
     ret ()
 }
 ";
-        assert_eq!(codes(src, false, "E017"), [30, 32]);
+        assert_eq!(codes(src, false, "E017"), [34, 36]);
     }
 
     #[test]

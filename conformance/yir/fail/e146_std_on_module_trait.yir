@@ -1,0 +1,11 @@
+-- spec: 3.5
+-- rows: R1354, R1351
+-- note: `@std` marks the declaration of a std trait; on `Wide`, a trait the std sources do not declare, it is E146 (#2782 item 2)
+-- expect: E146 at 8:1
+
+module conf.e146_std_on_module_trait
+
+@std
+pub trait Wide {
+    fn width(let self: Self) -> i64
+}

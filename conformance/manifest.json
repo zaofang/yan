@@ -23577,6 +23577,20 @@
    "expect": []
   },
   {
+   "path": "yir/pass/std_declaration_is_the_std_sources.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1354",
+    "R1351"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yir/pass/supertrait_with_arguments.yir",
    "kind": "pass",
    "milestone": "M0",
@@ -23719,6 +23733,111 @@
      "code": "E141",
      "line": 7,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e146_attribute_misplaced.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1354"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E146",
+     "line": 9,
+     "col": 1
+    },
+    {
+     "code": "E146",
+     "line": 15,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e146_std_declaration_differs.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1354",
+    "R1351"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E146",
+     "line": 8,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e146_std_on_module_trait.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1354",
+    "R1351"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E146",
+     "line": 8,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e146_unknown_item_attribute.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1354"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E146",
+     "line": 8,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e200_undeclared_std_trait_call.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "10.2"
+   ],
+   "rows": [
+    "R1355",
+    "R1351",
+    "R1343"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 9,
+     "col": 18
     }
    ]
   },
@@ -30013,6 +30132,29 @@
     ],
     "as": "yir",
     "note": "elaborated Yan Core declares each std trait the module names, marked `@std`, with the std sources' signatures, so the Yan Core checker types a call through a bound on it (#2779, decision #2780)"
+   }
+  },
+  {
+   "path": "view/std_trait_time_yn_to_yir",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1355",
+    "R1351"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": [
+     "R1355",
+     "R1351"
+    ],
+    "as": "yir",
+    "note": "a module that names `Time` names the types its signatures fail with, `Cancelled` and `Timeout` of `std.error`, so its Yan Core declares `Time`, marked `@std`, and the Yan Core checker types a call through a bound on it (#2782 item 3)"
    }
   },
   {
