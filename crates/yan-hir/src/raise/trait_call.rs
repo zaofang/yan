@@ -39,6 +39,25 @@ pub(super) fn through_trait(c: &y::Call, fns: &HashMap<String, Vec<String>>) -> 
     }
 }
 
+/// Whether `c` calls a trait's function on a type with no path of its own (`int`, a `list`):
+/// Yan Core names the function alone, `into(let x)`, which no function of the module and no
+/// local `locals` binds, so it can only be a method written `x.into()`.
+pub(super) fn unqualified(
+    c: &y::Call,
+    fns: &HashMap<String, Vec<String>>,
+    locals: &HashMap<String, y::Type>,
+) -> bool {
+    let [m] = c.path.as_slice() else {
+        return false;
+    };
+    !fns.contains_key(m)
+        && !locals.contains_key(m)
+        && fns.iter().any(|(k, ps)| {
+            k.rsplit_once('.').is_some_and(|(_, f)| f == m)
+                && ps.first().is_some_and(|p| p == "self")
+        })
+}
+
 /// `x.m(rest)` for the raised arguments of a call through a trait; the path form when there is
 /// no receiver to put first.
 pub(super) fn method_form(c: &y::Call, mut args: Vec<Arg>) -> Expr {
@@ -68,6 +87,9 @@ mod tests {
         }
         fn returns_value(&self, _: &str) -> bool {
             false
+        }
+        fn bounds(&self, _: &str) -> Vec<Vec<String>> {
+            Vec::new()
         }
     }
 
