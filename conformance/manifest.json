@@ -11349,6 +11349,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/items/derived_ord_compares.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1186"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True False True False True\nTrue True True False True\nTrue False\n[P(b=1, a=1), P(b=1, a=2), P(b=2, a=0)]\n[Low(), Mid(n=2), Mid(n=4), High()]\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/items/field_modifier.yag",
    "kind": "run",
    "milestone": "M1",
