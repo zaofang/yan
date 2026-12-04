@@ -319,6 +319,8 @@ impl Lower<'_, '_, '_> {
             } else {
                 b
             };
+            // Written `x.m(..)`, which raise prints as written rather than as `T.m(x, ..)` (R420).
+            self.mark_call(at, yan_surface::Mark::Method);
             return self.call_sig(&path, &sig, Some(recv), args, at);
         }
         let e = || Ty::Err;

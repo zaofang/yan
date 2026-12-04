@@ -25,6 +25,8 @@ pub enum Kind {
     Field(usize),
     /// A literal, joined by its span.
     Lit,
+    /// The value of a call argument or a constructor field, joined by the span of its atom.
+    Value,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -52,17 +54,32 @@ pub fn place(
     let mut origin_claimed = vec![false; origins.len()];
     let mut call = None;
     let mut callee = String::new();
+    let mut assign = false;
     walk(item, &mut |path, node| {
         let mut cands = Vec::new();
         match node {
             Node::Stmt(s) if matches!(s.kind, yan_core::ast::StmtKind::Assert(_)) => {
                 cands.push((Kind::Assert, s.span))
             }
-            Node::Stmt(s) => cands.push((Kind::Stmt, s.span)),
+            Node::Stmt(s) => {
+                assign = matches!(s.kind, yan_core::ast::StmtKind::Assign { .. });
+                // A copy `copy_out` inserted joins the statement whose right side it is.
+                if let yan_core::ast::StmtKind::Let { rhs, .. }
+                | yan_core::ast::StmtKind::Assign { rhs, .. } = &s.kind
+                    && matches!(rhs, yan_core::ast::Rhs::Copy(_))
+                    && let Some(i) = (0..origins.len())
+                        .find(|&i| !origin_claimed[i] && origins[i] == (s.span, Inserted::Copy))
+                {
+                    origin_claimed[i] = true;
+                    table.add(key, path.to_vec(), Trivia::Origin(Inserted::Copy));
+                }
+                cands.push((Kind::Stmt, s.span))
+            }
             Node::Param(_) => cands.push((Kind::Param(path[1] as usize), item.span)),
             Node::Field(Ctor::Named { fields, .. }, k) => {
                 let (Atom::Name(_, sp) | Atom::Lit(_, sp)) = &fields[k].1;
                 cands.push((Kind::Field(k), *sp));
+                cands.push((Kind::Value, *sp));
                 if matches!(fields[k].1, Atom::Name(..)) {
                     cands.push((Kind::Out, *sp));
                 }
@@ -84,6 +101,7 @@ pub fn place(
                 if let Some(i) = (0..origins.len()).find(|&i| {
                     !origin_claimed[i]
                         && origins[i].0 == c.span
+                        && origins[i].1 != Inserted::Copy
                         && (origins[i].1 != Inserted::Conversion || is_conversion(&c.path))
                 }) {
                     origin_claimed[i] = true;
@@ -94,6 +112,9 @@ pub fn place(
             Node::Arg(a) => {
                 let (Arg::Value(_, _, s) | Arg::Cap(_, s)) = a;
                 cands.push((Kind::Arg, *s));
+                if let Arg::Value(_, x, _) = a {
+                    cands.push((Kind::Value, x.span()));
+                }
                 if let Arg::Value(_, Atom::Name(_, sp), _) = a {
                     cands.push((Kind::Out, *sp));
                 }
@@ -121,6 +142,9 @@ pub fn place(
                     && (p.mark != Mark::Lenient("N37".into())
                         || kind != Kind::Call
                         || callee == "std.iter.ops.collect")
+                    // An expanded assignment's mark is for the assignment, not a statement
+                    // before it that computes part of its right side.
+                    && (p.mark != Mark::Expanded || kind != Kind::Stmt || assign)
                     // A byte string's list is built by calls that share the literal's span.
                     && (p.mark != Mark::ByteString
                         || kind != Kind::Call

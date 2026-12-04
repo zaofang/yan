@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1356"]
+as = "yag"
+note = "a str value written as f\"{s}\" in a call argument and a constructor field prints back as the f-string; a non-str f-string stays a format call (#2798)"

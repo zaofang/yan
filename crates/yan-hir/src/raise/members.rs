@@ -1,32 +1,15 @@
-//! Traits and impls of Yan Core (10.4): their methods are raised one at a time, without marks,
-//! because a method has no name-table entry of its own.
-
-use std::collections::HashMap;
+//! Traits and impls of Yan Core (10.4): their methods are raised one at a time, with the marks
+//! of the trait or impl item, under which function `f` is walked at the prefix `[3, f]` (16.5).
 
 use yan_core::ast as y;
-use yan_surface::TriviaTable;
 
 use super::{Marks, R, Std, bound, func, last, no, tparams, ty};
 use crate::{Impl, ItemKind, Trait, Vis};
 
-fn method(f: &y::FnDef, std: &dyn Std, fns: &HashMap<String, Vec<String>>) -> R<crate::FuncDef> {
-    let trivia = TriviaTable::default();
-    let it = y::Item {
-        attrs: Vec::new(),
-        kind: y::ItemKind::Fn(f.clone()),
-        span: f.name_span,
-    };
-    func(f, std, &Marks::new(&trivia, String::new(), &it, fns))
-}
-
-pub(super) fn raise(
-    kind: &y::ItemKind,
-    std: &dyn Std,
-    fns: &HashMap<String, Vec<String>>,
-) -> R<(Vis, ItemKind)> {
+pub(super) fn raise(kind: &y::ItemKind, std: &dyn Std, marks: &Marks) -> R<(Vis, ItemKind)> {
     let all = |xs: &[y::FnDef]| {
         xs.iter()
-            .map(|f| Ok((Vec::new(), method(f, std, fns)?)))
+            .map(|f| Ok((Vec::new(), func(f, std, marks)?)))
             .collect::<R<Vec<_>>>()
     };
     Ok(match kind {
@@ -78,6 +61,7 @@ pub(super) fn raise(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use yan_surface::TriviaTable;
 
     struct NoStd;
     impl Std for NoStd {

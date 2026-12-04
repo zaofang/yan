@@ -186,12 +186,26 @@ impl<'a> Fold<'a> {
                         .into_iter()
                         .for_each(|m| self.marks.accept(m));
                     let value = self.atom(b)?;
-                    out.push(stmt(StmtKind::AugAssign {
-                        target,
-                        op: aug(op),
-                        value,
-                    }));
+                    // Written `x = x op e`, which elaborates as `x op= e` does.
+                    if let Some(m) = self.marks.stmt_mark(s, &Mark::Expanded) {
+                        self.marks.accept(m);
+                        let x = Box::new(target.clone());
+                        out.push(stmt(StmtKind::Assign {
+                            target,
+                            ty: None,
+                            value: e(ExprKind::Binary(op, x, Box::new(value))),
+                        }));
+                    } else {
+                        out.push(stmt(StmtKind::AugAssign {
+                            target,
+                            op: aug(op),
+                            value,
+                        }));
+                    }
                 } else {
+                    if let Some(m) = self.marks.stmt_mark(s, &Mark::Expanded) {
+                        self.marks.refuse(m);
+                    }
                     let value = self.rhs(rhs)?;
                     out.push(stmt(StmtKind::Assign {
                         target,

@@ -3352,3 +3352,13 @@ sections = "3.5"
 rows = "R1355"
 topic = "a call through a bound on, or on a `dyn` value of, a std trait the module does not declare is E200 (R1351); naming a std trait names the types its signatures fail with, so `Time` is declared; a call through a bound on a std trait the elaborator cannot declare is E017 (#2782 items 3 and 4)"
 sections = "3.5"
+
+[[entry]]
+rows = "R1356"
+topic = "the `Interpolated` spelling mark: elaboration puts it on a call argument or constructor field whose `str` value was written as the f-string `f\"{s}\"`, which it lowers to the value itself; raise prints the f-string while the value is a `str`, else refuses the mark (decision #2804, #2798)"
+sections = "16.5"
+
+[[entry]]
+rows = "R1357"
+topic = "the `Expanded` spelling mark: elaboration puts it on an assignment written `x = x op e` for an arithmetic `op`, which has the tree of `x op= e`; raise prints the expanded form while the assignment has that shape, else refuses the mark (decision #2804, #2798)"
+sections = "16.5"

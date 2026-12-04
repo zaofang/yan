@@ -206,6 +206,10 @@ impl Lower<'_, '_, '_> {
                 Ty::Set(e) => {
                     let e = (**e).clone();
                     let get = call("std.set.iter", vec![e.targ()], vec![let_arg(xs)], at);
+                    // The `.iter()` is elaboration's, so raise prints `for x in s` (R565).
+                    self.cx
+                        .origins
+                        .push((at, yan_surface::Inserted::Conversion));
                     let it = self.tmp(&Ty::Coll("iter", vec![e.clone()]), Rhs::Call(get), at);
                     return self.for_iter(label, name, target, it, e, iter.span, at, body);
                 }

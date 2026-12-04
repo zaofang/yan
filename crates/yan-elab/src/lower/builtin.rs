@@ -84,7 +84,13 @@ impl Lower<'_, '_, '_> {
                     ("float", Ty::Int) => ("std.prelude.float", vec![], Ty::Float),
                     ("round", Ty::Float) => ("std.prelude.round", vec![], Ty::Int),
                     ("abs", Ty::Int | Ty::Float) => ("std.prelude.abs", vec![t.targ()], t.clone()),
-                    ("str", _) => return Ok((Rhs::Atom(self.show(a, &t, at)), Ty::Str)),
+                    ("str", _) => {
+                        // Written as a call, not as the f-string that lowers to the same `show`.
+                        if !matches!(t, Ty::Str) {
+                            self.mark_call(at, yan_surface::Mark::Function);
+                        }
+                        return Ok((Rhs::Atom(self.show(a, &t, at)), Ty::Str));
+                    }
                     _ => {
                         self.err(
                             "E201",
@@ -154,12 +160,10 @@ impl Lower<'_, '_, '_> {
                 });
                 self.rhs(&ex(j::ExprKind::Tuple(vec![op("//"), op("%")])), want)
             }
-            "print" => {
-                let (r, t, _) = self.cap_call("io", "print", args, at)?;
-                Ok((r, t))
-            }
-            "eprint" => {
-                let (r, t, _) = self.cap_call("io", "eprint", args, at)?;
+            // The free form of `io.print` and `io.eprint` (R655), which prints as written (R420).
+            "print" | "eprint" => {
+                let (r, t, _) = self.cap_call("io", n, args, at)?;
+                self.mark_call(at, yan_surface::Mark::Function);
                 Ok((r, t))
             }
             "evolve" => {

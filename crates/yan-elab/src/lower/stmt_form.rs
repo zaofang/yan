@@ -86,6 +86,18 @@ impl Lower<'_, '_, '_> {
                 }
             }
             K::Assign { target, ty, value } => {
+                // `x = x + e` and `x += e` elaborate alike; the mark keeps the written form.
+                if let j::ExprKind::Binary(op, lhs, _) = &value.kind
+                    && ["+", "-", "*", "/", "//", "%"].contains(op)
+                    && same_place(lhs, target)
+                {
+                    self.cx.marks.push(crate::marks::Pending {
+                        span: at,
+                        kind: crate::marks::Kind::Stmt,
+                        call: None,
+                        mark: yan_surface::Mark::Expanded,
+                    });
+                }
                 let borrowed = self.borrowed_by(value, ty.as_ref());
                 self.guard_escape_expr(value);
                 self.try_lock_named(value);
@@ -934,6 +946,19 @@ fn select_op(e: &j::Expr) -> bool {
             _ => false,
         },
         j::ExprKind::Name(n) => matches!(n.as_str(), "after" | "deadline") && args.len() == 1,
+        _ => false,
+    }
+}
+
+/// Whether two place expressions name the same place: names, fields and indexes by a name or a
+/// literal, as `x`, `p.f` or `xs[i]`.
+fn same_place(a: &j::Expr, b: &j::Expr) -> bool {
+    use j::ExprKind as K;
+    match (&a.kind, &b.kind) {
+        (K::Name(x), K::Name(y)) => x == y,
+        (K::Attr(x, f, _), K::Attr(y, g, _)) => f == g && same_place(x, y),
+        (K::Index(x, i), K::Index(y, k)) => same_place(x, y) && same_place(i, k),
+        (K::Lit(x), K::Lit(y)) => x == y,
         _ => false,
     }
 }

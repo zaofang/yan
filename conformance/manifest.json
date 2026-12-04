@@ -9394,6 +9394,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/bindings/expanded_assign_prints_back.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1357"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "20 6 4\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/bindings/parallel_fstring_bare.yag",
    "kind": "run",
    "milestone": "M1",
@@ -15145,6 +15160,21 @@
    "flags": [],
    "expect": [],
    "stdout": "101\na  101b(1, 1)\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/interpolated_str_prints_back.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1356"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "LOVELACE\n3\nada\n",
    "exit": 0
   },
   {
@@ -30037,6 +30067,27 @@
    }
   },
   {
+   "path": "view/expanded_assign_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1357"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1357"
+    ],
+    "as": "yag",
+    "note": "an update written x = x op e, on a name and on a field, prints back expanded; one written x op= e stays augmented (#2798)"
+   }
+  },
+  {
    "path": "view/field_defaults_yn_to_yag",
    "kind": "view",
    "milestone": "M1",
@@ -30154,6 +30205,27 @@
      "R1340"
     ],
     "as": "yag"
+   }
+  },
+  {
+   "path": "view/interpolated_str_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1356"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1356"
+    ],
+    "as": "yag",
+    "note": "a str value written as f\"{s}\" in a call argument and a constructor field prints back as the f-string; a non-str f-string stays a format call (#2798)"
    }
   },
   {

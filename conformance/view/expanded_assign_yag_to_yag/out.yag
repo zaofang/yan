@@ -1,0 +1,14 @@
+class Counter:
+    n: int
+
+def main() uses io:
+    total = 0
+    for i in range(5):
+        total = total + i
+    total += 10
+    scale = 3
+    scale = scale * 2
+    c = Counter(n=1)
+    c.n = c.n + 4
+    c.n -= 1
+    io.print(f"{total} {scale} {c.n}")
