@@ -74,6 +74,12 @@ pub enum Mark {
     Hoisted,
     /// A view type written in a signature (R864).
     View,
+    /// A parameter of an impl's method whose type was written `Self`, the impl's for-type
+    /// (R1216).
+    SelfType,
+    /// A method of an impl that elaboration completed from its trait's default body (RFC 0115
+    /// D1), by name; the trait keeps the body.
+    DefaultBody(String),
     /// `cli.parse_args[T]` or `cli.parse[T]()` written; the type's name (R865).
     Schema(String),
     /// A comprehension lowered to an empty collection and an appending loop (R866).

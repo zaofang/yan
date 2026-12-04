@@ -7,9 +7,9 @@ use super::{Marks, R, Std, bound, func, last, no, tparams, ty};
 use crate::{Impl, ItemKind, Trait, Vis};
 
 pub(super) fn raise(kind: &y::ItemKind, std: &dyn Std, marks: &Marks) -> R<(Vis, ItemKind)> {
-    let all = |xs: &[y::FnDef]| {
-        xs.iter()
-            .map(|f| Ok((Vec::new(), func(f, std, marks)?)))
+    // Each method raises from its own node: the marks are found by node (16.5).
+    let all = |xs: &mut dyn Iterator<Item = &y::FnDef>| {
+        xs.map(|f| Ok((Vec::new(), func(f, std, marks)?)))
             .collect::<R<Vec<_>>>()
     };
     Ok(match kind {
@@ -22,8 +22,10 @@ pub(super) fn raise(kind: &y::ItemKind, std: &dyn Std, marks: &Marks) -> R<(Vis,
                 supers: t.supers.iter().map(bound).collect::<R<_>>()?,
                 doc: None,
                 assoc: t.assoc.clone(),
-                sigs: all(&t.sigs)?,
-                derived: t.derived.as_deref().map(all).transpose()?,
+                sigs: all(&mut t.sigs.iter())?,
+                derived: (t.derived.as_deref())
+                    .map(|d| all(&mut d.iter()))
+                    .transpose()?,
             }),
         ),
         y::ItemKind::Impl(i) => {
@@ -49,7 +51,11 @@ pub(super) fn raise(kind: &y::ItemKind, std: &dyn Std, marks: &Marks) -> R<(Vis,
                         .iter()
                         .map(|(n, t)| Ok((n.clone(), ty(t)?)))
                         .collect::<R<_>>()?,
-                    fns: all(&i.fns)?,
+                    fns: {
+                        // A default body prints once, in its trait (#2808).
+                        let completed = marks.completed(i);
+                        all(&mut (i.fns.iter()).filter(|f| !completed.contains(&f.path.join("."))))?
+                    },
                     subs: Vec::new(),
                 }),
             )

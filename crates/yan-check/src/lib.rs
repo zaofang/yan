@@ -119,8 +119,6 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
         cx.flow_findings();
         has_invariant.set(has_invariant.get() || cx.has_invariant);
         diags.append(&mut cx.diags);
-        // Bodies of impls whose for-types share a head share a key (RFC 0114 D4): their facts
-        // are the union of the bodies'.
         let sends = mem::take(&mut cx.sent)
             .into_iter()
             .map(|t| ((type_text(&t), ()), t));
@@ -165,7 +163,10 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                     if is_drop {
                         check_drop(&g, file, src, &item, f, imp, it.span, &mut diags);
                     }
-                    let key = methods::impl_key(&imp.for_ty, f);
+                    let name = f.path.join(".");
+                    let key = (g.methods.impl_body(imp, &name))
+                        .expect("every impl body has a key")
+                        .to_owned();
                     let c = body(key.clone(), f, &imp.tparams, false, item, &mut diags);
                     graph.add_fn(&key, c, caps(f));
                 }
@@ -173,10 +174,12 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
             ItemKind::Trait(t) => {
                 for f in t.sigs.iter().filter(|f| f.body.is_some()) {
                     let key = format!("{}.{}", t.path.join("."), f.path.join("."));
+                    // A default body's `Self` and the trait's parameters are its own (#2793
+                    // item 2).
                     let c = body(
                         key.clone(),
                         f,
-                        &[],
+                        g.methods.outer(&key),
                         false,
                         format!("{module}.{}", f.path.join(".")),
                         &mut diags,
@@ -584,7 +587,7 @@ impl<'m> Globals<'m> {
     /// belongs to: a function by its path, or a method body by `Type.m` or `Trait.m` (decision
     /// #2747). The one lookup through which facts about a body's type parameters reach its
     /// callers, for functions and methods alike (#2758).
-    fn body(&self, key: &str) -> Option<(&str, &'m FnDef, &'m [TParam])> {
+    fn body(&self, key: &str) -> Option<(&str, &'m FnDef, &[TParam])> {
         if let Some((k, f)) = self.function(key) {
             return Some((k, f, &[]));
         }
@@ -1777,8 +1780,10 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
-    /// Like [`Cx::bind_pat`], giving each binder of a constructor's field the field's type, so a
-    /// `@linear` value taken out of a sum or record must still be consumed (E412).
+    /// Like [`Cx::bind_pat`], giving each binder of a constructor's field the field's type and
+    /// each binder of a tuple's element the element's type, so a `@linear` value taken out of a
+    /// sum, record or tuple must still be consumed (E412) and a call on the binder is typed by
+    /// it (#2793 item 3).
     fn bind_pat_typed(&mut self, p: &Pat, scrutinee: Option<&Type>, span: Span) {
         let mut typed = HashMap::new();
         self.field_binders(p, scrutinee, &mut typed);
@@ -1790,7 +1795,22 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
+    /// The types of the binders of pattern `p` over a scrutinee of type `ty`: a constructor's
+    /// fields', and a tuple's elements' when `ty` is a tuple of as many elements (#2793 item 3).
     fn field_binders(&self, p: &Pat, ty: Option<&Type>, out: &mut HashMap<Name, Type>) {
+        if let (Pat::Tuple(ps), Some(Type::Tuple(ts))) = (p, ty)
+            && ps.len() == ts.len()
+        {
+            for (sub, t) in ps.iter().zip(ts) {
+                match sub {
+                    Pat::Bind(n) if !self.g.variant_of.contains_key(n) => {
+                        out.insert(n.clone(), t.clone());
+                    }
+                    _ => self.field_binders(sub, Some(t), out),
+                }
+            }
+            return;
+        }
         let Pat::Ctor {
             path,
             fields: Some((ps, _)),

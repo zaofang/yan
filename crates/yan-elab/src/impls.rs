@@ -58,7 +58,7 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
         if derived::site(it, cx).is_some() {
             continue;
         }
-        let at = it.name_span;
+        let (at, span) = (it.name_span, it.span);
         let j::ItemKind::Impl(i) = &mut it.kind else {
             continue;
         };
@@ -68,7 +68,23 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
             .map_or(STD_UNSAFE.contains(&tr.as_str()), |(t, _)| t.unsafe_);
         unsafe_marker(i.unsafe_, unsafe_trait, tr, at, cx);
         if let Some((t, _)) = traits.get(tr) {
+            let written = i.fns.len();
             conform(i, t, true, at, cx);
+            // The trait keeps each default body in Yan Core (RFC 0115 D1); its specializations
+            // here are named so that `raise` prints the body once, in the trait (#2808).
+            let kept = |m: &str| {
+                t.sigs
+                    .iter()
+                    .any(|(_, f)| f.name == m && crate::defaults::kept(f))
+            };
+            for (_, f) in i.fns[written..].iter().filter(|(_, f)| kept(&f.name)) {
+                cx.marks.push(crate::marks::Pending {
+                    span,
+                    kind: crate::marks::Kind::Item,
+                    call: None,
+                    mark: yan_surface::Mark::DefaultBody(f.name.clone()),
+                });
+            }
         } else if let [one] = i.trait_.as_slice()
             && let Some((_, t)) = crate::stdlib::std_trait(one)
         {
