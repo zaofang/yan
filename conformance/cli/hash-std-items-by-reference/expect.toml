@@ -1,0 +1,5 @@
+spec = "16.5"
+rows = ["R1367"]
+note = "the std items a module declares come from the names it refers to: a keyword pattern field (`Err(error=e)`), a keyword argument, a parameter and a record field named `error`, and the text of a string literal (`\"fs Duration\"`) declare no std item, so the item list is the module's own (#2846, #2831)"
+commands = [["hash", "m.yag"]]
+milestone = "M1"
