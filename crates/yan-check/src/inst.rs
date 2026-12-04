@@ -614,7 +614,9 @@ fn main(let w: W, inout tx: Sender[Rc[i64]], let r: Rc[i64], let s: S[Rc[i64]], 
     }
 
     /// #2775 item 4: an impl parameter the receiver's type does not fix is fixed by another
-    /// argument's type, and is E017 at a call where no argument's type fixes it.
+    /// argument's type, and is E017 at a call where no argument's type fixes it. The binder of a
+    /// tuple pattern has the element's type (#2793 item 3), so a call on it is decided; the
+    /// binder of a slice pattern has none here.
     #[test]
     fn an_impl_parameter_is_fixed_by_any_argument_or_is_e017() {
         let src = "record S[T: Type] { tx: Sender[T], v: T }
@@ -646,9 +648,22 @@ fn main(let p: Tuple(S[Rc[i64]], i64), let q: S[Rc[i64]]) -> Unit fail Cancelled
         }
     }
 }
+fn other(let q: S[Rc[i64]], let xs: List[S[Rc[i64]]]) -> Unit fail Cancelled {
+    jp k() { ret () }
+    match xs {
+        [s, ..] => {
+            S.put(let s, let q)?
+            S.push(let s)?
+            jump k()
+        }
+        _ => {
+            jump k()
+        }
+    }
+}
 ";
-        assert_eq!(codes(src, "E415"), [27]);
-        assert_eq!(codes(src, "E017"), [28]);
+        assert_eq!(codes(src, "E415"), [27, 28, 37]);
+        assert_eq!(codes(src, "E017"), [38]);
     }
 
     /// Impls whose for-types share a head share a body key (RFC 0114 D4): the receiver's type
@@ -680,6 +695,89 @@ fn main(let k: K[Tag, Rc[i64]], let j: K[Tag, i64]) -> Unit fail Cancelled {
 }
 ";
         assert_eq!(codes(src, "E415"), [23]);
+        assert!(codes(src, "E017").is_empty());
+    }
+
+    /// #2793 items 1 and 2: a call on a type whose impl takes the trait's default body is a call
+    /// of that body, `Trait.m`, directly or through a bound; the body's `Self` is the receiver's
+    /// type and the trait's parameters are the impl's arguments.
+    #[test]
+    fn a_call_that_reaches_a_default_body_passes_on_its_facts() {
+        let src = "record W { n: i64 }
+record H { r: Rc[i64] }
+trait Put {
+    fn put[A: Type](let self: Self, inout tx: Sender[A], let v: A) -> Unit fail Cancelled {
+        let c: A = copy v
+        std.chan.sender.send[A](inout tx, sink c)?
+        ret ()
+    }
+    fn me(let self: Self, inout tx: Sender[Self]) -> Unit fail Cancelled {
+        let c: Self = copy self
+        std.chan.sender.send[Self](inout tx, sink c)?
+        ret ()
+    }
+}
+impl Put for W {}
+impl Put for H {}
+trait Give[A: Type] {
+    fn give(let self: Self, inout tx: Sender[A], let v: A) -> Unit fail Cancelled {
+        let c: A = copy v
+        std.chan.sender.send[A](inout tx, sink c)?
+        ret ()
+    }
+}
+impl Give[Rc[i64]] for W {}
+impl Give[i64] for H {}
+fn thru[P: Type is Put](let p: P, inout tx: Sender[Rc[i64]], let r: Rc[i64]) -> Unit fail Cancelled {
+    Put.put[Rc[i64]](let p, inout tx, let r)?
+    ret ()
+}
+fn main(let w: W, let h: H, inout tx: Sender[Rc[i64]], let r: Rc[i64], inout tw: Sender[W], inout th: Sender[H], inout ti: Sender[i64]) -> Unit fail Cancelled {
+    Put.put[Rc[i64]](let w, inout tx, let r)?
+    thru[W](let w, inout tx, let r)?
+    Put.me(let w, inout tw)?
+    Put.me(let h, inout th)?
+    Give.give(let w, inout tx, let r)?
+    Give.give(let h, inout ti, let 1)?
+    ret ()
+}
+";
+        assert_eq!(codes(src, "E415"), [34, 35, 37, 38]);
+        assert!(codes(src, "E017").is_empty());
+    }
+
+    /// #2793 item 4: impls whose for-types share a head key each body by its own for-type, so a
+    /// fact of one body is not checked at a call of the other, and a parameter named otherwise
+    /// in each impl is fixed by the receiver's type.
+    #[test]
+    fn impls_that_share_a_head_keep_their_own_facts() {
+        let src = "record Tag {}
+record K[A: Type, V: Type] { a: A, tx: Sender[V], v: V }
+trait Push {
+    fn push(let self: Self) -> Unit fail Cancelled
+}
+impl[V: Type] Push for K[Tag, V] {
+    fn push(let self: K[Tag, V]) -> Unit fail Cancelled {
+        ret ()
+    }
+}
+impl[U: Type] Push for K[i64, U] {
+    fn push(let self: K[i64, U]) -> Unit fail Cancelled {
+        var tx: Sender[U] = copy self.tx
+        let v: U = copy self.v
+        std.chan.sender.send[U](inout tx, sink v)?
+        ret ()
+    }
+}
+fn main(let k: K[Tag, Rc[i64]], let j: K[i64, Rc[i64]]) -> Unit fail Cancelled {
+    K.push(let k)?
+    K.push(let j)?
+    Push.push(let k)?
+    Push.push(let j)?
+    ret ()
+}
+";
+        assert_eq!(codes(src, "E415"), [24, 26]);
         assert!(codes(src, "E017").is_empty());
     }
 
