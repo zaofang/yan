@@ -6,7 +6,10 @@
 //! `0`, argument k of a call is the call's path plus `k`. A literal atom is the path of its
 //! parent (an argument, or the statement for a right-hand side) plus `0`. For an `impl`, function
 //! f is walked under the prefix `[3, f]`. Field k of a named constructor is its statement's path
-//! plus `0, k`. A closure's statement s is its statement's path plus `0, s`.
+//! plus `0, k`. A closure's statement s is its statement's path plus `0, s`. The pattern of arm i
+//! of a `match` with n arms is the statement's path plus `n + i` ([`arm_pattern`]), and child k of
+//! a pattern (field k of a constructor pattern, element k of a tuple, or-pattern or slice) is the
+//! pattern's path plus `k`.
 
 use crate::ast::*;
 use yan_diag::Span;
@@ -23,6 +26,14 @@ pub enum Node<'a> {
     Literal(&'a Literal, Span),
     /// Field `k` of a named constructor.
     Field(&'a Ctor, usize),
+    /// A pattern of a `match` arm, or a pattern inside one.
+    Pat(&'a Pat),
+}
+
+/// The child index, under its `match` statement, of the pattern of arm `i` of `n`: after the
+/// arms' blocks, which are the statement's children `0` to `n - 1`.
+pub fn arm_pattern(n: usize, i: usize) -> u32 {
+    (n + i) as u32
 }
 
 /// Calls `f` with the path and node of every markable node of `item`, parents first.
@@ -115,6 +126,11 @@ impl<'a, F: FnMut(&[u32], Node<'a>)> Walker<'_, F> {
                 }
             }
             StmtKind::Match { arms, .. } => {
+                for (i, (p, _)) in arms.iter().enumerate() {
+                    self.path.push(arm_pattern(arms.len(), i));
+                    self.pat(p);
+                    self.path.pop();
+                }
                 for (i, (_, b)) in arms.iter().enumerate() {
                     self.nested(i, b);
                 }
@@ -132,6 +148,22 @@ impl<'a, F: FnMut(&[u32], Node<'a>)> Walker<'_, F> {
             }
             StmtKind::Become(c) => self.call(c),
             _ => {}
+        }
+    }
+
+    /// Pattern `p` at the current path, then its children.
+    fn pat(&mut self, p: &'a Pat) {
+        self.visit(Node::Pat(p));
+        let kids: Vec<&Pat> = match p {
+            Pat::Ctor {
+                fields: Some((fs, _)),
+                ..
+            } => fs.iter().map(|(_, q)| q).collect(),
+            Pat::Tuple(ps) | Pat::Or(ps) | Pat::Slice { elems: ps, .. } => ps.iter().collect(),
+            _ => Vec::new(),
+        };
+        for (k, q) in kids.into_iter().enumerate() {
+            self.child(k, |w| w.pat(q));
         }
     }
 
@@ -197,6 +229,7 @@ fn f(let a: i64, let b: i64) -> i64
                 Node::Arg(_) => "arg",
                 Node::Literal(..) => "lit",
                 Node::Field(..) => "field",
+                Node::Pat(_) => "pat",
             };
             out.push((p.to_vec(), k));
         });
@@ -219,6 +252,50 @@ fn f(let a: i64, let b: i64) -> i64
         assert!(has(&[2, 2, 0, 0], "stmt"));
         assert!(has(&[2, 2, 0, 0, 0], "call"));
         assert!(has(&[2, 2, 1, 0], "stmt"));
+    }
+
+    const MATCH: &str = r#"module m
+
+fn f(let p: P, let q: P) -> i64 {
+    match p {
+        P { y: a, x: b } => {
+            match q {
+                P { x: c, y: _ } => { ret c }
+            }
+        }
+    }
+}
+
+record P { x: i64, y: i64 }
+"#;
+
+    #[test]
+    fn match_patterns_follow_the_arms() {
+        let got = paths(MATCH);
+        let item = got.iter().filter(|(p, _)| p.len() <= 1).count();
+        let at = |k: &str| -> Vec<Vec<u32>> {
+            got.iter()
+                .filter(|(_, j)| *j == k)
+                .map(|(p, _)| p.clone())
+                .collect()
+        };
+        assert_eq!(item, 1);
+        // One arm: its block is child 0 and its pattern child `1 + 0`; fields below the pattern.
+        assert_eq!(
+            at("pat"),
+            vec![
+                vec![2, 0, 1],
+                vec![2, 0, 1, 0],
+                vec![2, 0, 1, 1],
+                vec![2, 0, 0, 0, 1],
+                vec![2, 0, 0, 0, 1, 0],
+                vec![2, 0, 0, 0, 1, 1],
+            ]
+        );
+        assert!(at("stmt").contains(&vec![2, 0, 0, 0]));
+        assert!(at("stmt").contains(&vec![2, 0, 0, 0, 0, 0]));
+        let mut seen = std::collections::HashSet::new();
+        assert!(got.iter().all(|e| seen.insert(e.0.clone())));
     }
 
     #[test]

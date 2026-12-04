@@ -1,0 +1,24 @@
+class Pt:
+    x: int
+    name: str
+
+type Light = Red() | Amber()
+
+def label(p: Pt) -> str:
+    match p:
+        case Pt(name=n, x=_):
+            return n
+
+def light(l: Light) -> int:
+    match l:
+        case Red:
+            return 1
+        case Amber():
+            return 2
+
+def first(r: Result[Pt, str]) -> int:
+    match r:
+        case Ok(value=Pt(x, name=_)):
+            return x
+        case Err(e):
+            return len(e)
