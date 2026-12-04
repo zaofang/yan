@@ -70,70 +70,57 @@ impl Fold<'_> {
 
     /// `while x and y` (or `or`): a loop body whose test is a short-circuit join, as
     /// elaboration expands it: the left operand's temporaries, the join point, whose body is
-    /// `if v {} else { break }` followed by the loop's body, and the `if` that jumps to it.
-    /// Returns the condition and the loop's body.
+    /// `if v {} else { break }` followed by the loop's body, and the `if` that jumps to it. A
+    /// left operand that is itself a short-circuit nests the outer join in the inner join
+    /// point's body. Returns the condition and the loop's body.
     pub(super) fn loop_test<'s>(
         &mut self,
         label: &str,
         ss: &'s [y::Stmt],
     ) -> R<Option<(Expr, &'s [y::Stmt])>> {
-        use y::StmtKind as K;
-        let Some(j) = ss
-            .iter()
-            .position(|s| !matches!(&s.kind, K::Let { pat: y::Pat::Bind(n), .. } if generated(n)))
-        else {
-            return Ok(None);
-        };
-        let [
-            y::Stmt {
-                kind:
-                    K::Jp {
-                        name: k,
-                        params,
-                        body,
-                    },
-                ..
-            },
-            next,
-        ] = &ss[j..]
-        else {
-            return Ok(None);
-        };
-        let [y::Param::Value { name: v, .. }] = params.as_slice() else {
-            return Ok(None);
-        };
-        let Some((
-            y::Stmt {
-                kind:
-                    K::If {
-                        cond: y::Atom::Name(c, _),
-                        then,
-                        els: Some(b),
-                    },
-                ..
-            },
-            rest,
-        )) = body.stmts.split_first()
-        else {
-            return Ok(None);
-        };
-        if c != v
-            || !then.stmts.is_empty()
-            || !matches!(b.stmts.as_slice(),
-                [y::Stmt { kind: K::Break { label: l, value: None }, .. }] if l == label)
+        let j = lets(ss);
+        if !matches!(ss.get(j).map(|s| &s.kind), Some(y::StmtKind::Jp { .. }))
+            || !loop_shape(label, ss)
         {
             return Ok(None);
         }
-        if shape(k, &next.kind).is_none() {
-            return Ok(None);
-        }
+        self.loop_cond(ss).map(Some)
+    }
+
+    /// The test and body of a loop body of [`loop_shape`].
+    fn loop_cond<'s>(&mut self, ss: &'s [y::Stmt]) -> R<(Expr, &'s [y::Stmt])> {
+        use y::StmtKind as K;
+        let j = lets(ss);
         if !self.stmts(&ss[..j])?.is_empty() {
             return no("a loop condition with statements");
         }
-        let Some(x) = self.short_circuit(k, params, &next.kind)? else {
-            unreachable!("shape checked")
-        };
-        Ok(Some((x, rest)))
+        match &ss[j..] {
+            [
+                y::Stmt {
+                    kind: K::If { cond, .. },
+                    ..
+                },
+                rest @ ..,
+            ] => Ok((self.atom(cond)?, rest)),
+            [
+                y::Stmt {
+                    kind: K::Jp { name, params, body },
+                    ..
+                },
+                next,
+            ] => {
+                let Some(x) = self.short_circuit(name, params, &next.kind)? else {
+                    unreachable!("shape checked")
+                };
+                let [y::Param::Value { name: v, ty: t, .. }] = params.as_slice() else {
+                    unreachable!("shape checked")
+                };
+                self.types.insert(v.clone(), t.clone());
+                self.bind_pending(v, Pending::Expr(x));
+                self.loop_cond(&body.stmts)
+            }
+            _ => unreachable!("shape checked"),
+        }
     }
 
     /// The value statements `ss` pass to join point `k`: the argument of the jump they end in,
@@ -189,6 +176,49 @@ impl Fold<'_> {
             }
             _ => no("an `and` or `or` operand with statements"),
         }
+    }
+}
+
+/// How many generated temporaries `ss` starts with.
+fn lets(ss: &[y::Stmt]) -> usize {
+    ss.iter()
+        .take_while(
+            |s| matches!(&s.kind, y::StmtKind::Let { pat: y::Pat::Bind(n), .. } if generated(n)),
+        )
+        .count()
+}
+
+/// Whether loop body `ss` of loop `label` is a `while` test of short-circuit joins: after
+/// temporaries, either `if c {} else { break }` or a join point of one parameter followed by
+/// its `if` (see [`shape`]), whose body is again of this shape.
+fn loop_shape(label: &str, ss: &[y::Stmt]) -> bool {
+    use y::StmtKind as K;
+    match &ss[lets(ss)..] {
+        [
+            y::Stmt {
+                kind: K::If {
+                    then, els: Some(b), ..
+                },
+                ..
+            },
+            ..,
+        ] => {
+            then.stmts.is_empty()
+                && matches!(b.stmts.as_slice(),
+                    [y::Stmt { kind: K::Break { label: l, value: None }, .. }] if l == label)
+        }
+        [
+            y::Stmt {
+                kind: K::Jp { name, params, body },
+                ..
+            },
+            next,
+        ] => {
+            matches!(params.as_slice(), [y::Param::Value { .. }])
+                && shape(name, &next.kind).is_some()
+                && loop_shape(label, &body.stmts)
+        }
+        _ => false,
     }
 }
 

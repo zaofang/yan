@@ -21,3 +21,9 @@ def band(n: int) -> str:
             return "mid"
         case _:
             return "other"
+
+def spin(n: int) -> int:
+    i = 0
+    while (i < n and i < 10) or i == 0:
+        i += 1
+    return i
