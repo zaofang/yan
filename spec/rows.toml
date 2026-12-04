@@ -3449,11 +3449,11 @@ topic = "a trait's function called on a value whose type has no path of its own 
 sections = "16.5"
 
 [[entry]]
-rows = "R1375"
+rows = "R1380"
 topic = "`yan test --ub` runs every selected `test_` function, `ex` line and doc fence once, none from the cache, on the checked interpreter `yan run --ub` uses, with seed 0, the test taking the entry's place in a copy of its module; a UB fails the test as `ub(N): message` with the repro `yan test --ub --only <id>`, and each allocation still live when the test returns is a W862 warning on that test, not a failure (decision #2889, #2627)"
 sections = "6.9, 18.4"
 
 [[entry]]
-rows = "R1376"
+rows = "R1381"
 topic = "`yan test --ub` does not run a property test, nor a test whose `uses` names a capability other than `io`, `fault`, `nondet` and `shield` (its test handler of 7.3 is not the checked interpreter's), nor one with a construct the checked interpreter cannot run: each is an E017 at the test and the other tests run; `--backend` other than the interpreter, `--sim`, `--cases`, `--bench` and `--update` with `--ub` are refused (decision #2889, #2627)"
 sections = "18.4"

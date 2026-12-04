@@ -948,8 +948,8 @@ pub fn run_ub(root: &Path, filter: Option<&str>, gate: bool) -> Result<Report, S
 
 /// One test `id` (function `fname` of `m`, written in `shown` as `text`, at `at`) under `--ub`:
 /// its record without its hash and reach, and a W862 leak report for each allocation still live
-/// when it returned (6.9, R1375). A test the checked interpreter cannot run has no record and an
-/// E017 record at the test instead (R1376); a machine fault is a tool failure.
+/// when it returned (6.9, R1380). A test the checked interpreter cannot run has no record and an
+/// E017 record at the test instead (R1381); a machine fault is a tool failure.
 fn ub_record(
     m: &y::Module,
     (fname, id): (&str, &str),

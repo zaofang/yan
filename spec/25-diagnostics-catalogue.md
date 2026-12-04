@@ -333,7 +333,7 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | W859 | `with fast_math:` nested in a relaxed scope (R822) *new* | 7.7 |
 | W860 | an `Args:`, `Attributes:` or `Variants:` entry names no parameter, field or variant (R848); a `Returns:` on a unit function, a `Yields:` on a non-generator, or an `Args:` entry naming no value or type parameter (R1315) *new* | 18.9 |
 | W861 | off by default, on in `yan.toml`: a public parameter, field or variant without a doc (R848) *new* | 18.9 |
-| W862 | `yan run --ub`: an allocation still live when `main` returns (R1098); `yan test --ub`: when a test returns (R1375) *new* | 6.9, 18.4 |
+| W862 | `yan run --ub`: an allocation still live when `main` returns (R1098); `yan test --ub`: when a test returns (R1380) *new* | 6.9, 18.4 |
 | W866 | a doc run (`#:` or ` ---  `) that attaches to no declaration; fix: a plain comment (R1317) *new* | 13.1, 15, 18.9 |
 | W863 | `?` on a std blocking call whose failure `Cancelled \| Timeout` is not covered by the function's fail type (R1111) *new* | 9.4 |
 | W864 | a plain `par` runs its arms inline, not on the native pool, because an arm is not pool-safe; names the first reason (R1304) *new* | 6.7 |
