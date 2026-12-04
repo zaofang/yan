@@ -2927,6 +2927,25 @@
    ]
   },
   {
+   "path": "yag/fail/generics/e201_trait_default_body_no_impl.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1358"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 8,
+     "col": 16
+    }
+   ]
+  },
+  {
    "path": "yag/fail/generics/unfixed_constructor.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -23779,34 +23798,6 @@
    ]
   },
   {
-   "path": "yir/fail/e017_unfixed_impl_parameter.yir",
-   "kind": "fail",
-   "milestone": "M0",
-   "spec": [
-    "6.4",
-    "10.2",
-    "18.2"
-   ],
-   "rows": [
-    "R1040",
-    "R1228",
-    "R649"
-   ],
-   "flags": [],
-   "expect": [
-    {
-     "code": "E415",
-     "line": 37,
-     "col": 13
-    },
-    {
-     "code": "E017",
-     "line": 38,
-     "col": 13
-    }
-   ]
-  },
-  {
    "path": "yir/fail/e100_missing_type.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -24644,6 +24635,60 @@
    ]
   },
   {
+   "path": "yir/fail/e415_default_body_call.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.4",
+    "10.2"
+   ],
+   "rows": [
+    "R1040",
+    "R1215",
+    "R1343"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 39,
+     "col": 5
+    },
+    {
+     "code": "E415",
+     "line": 40,
+     "col": 5
+    },
+    {
+     "code": "E415",
+     "line": 42,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e415_default_body_trait_parameter.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.4",
+    "10.2"
+   ],
+   "rows": [
+    "R1040",
+    "R1215",
+    "R1245"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 27,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e415_dispatched_method_of_rc.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -24718,6 +24763,61 @@
    ]
   },
   {
+   "path": "yir/fail/e415_impl_parameter_from_other_argument.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.4",
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1040",
+    "R1228",
+    "R649"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 37,
+     "col": 13
+    },
+    {
+     "code": "E415",
+     "line": 38,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e415_impls_share_a_head.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.4",
+    "10.2"
+   ],
+   "rows": [
+    "R1040",
+    "R1228",
+    "R1231"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 36,
+     "col": 5
+    },
+    {
+     "code": "E415",
+     "line": 38,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e415_sent_type_of_parameter.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -24743,6 +24843,28 @@
      "code": "E415",
      "line": 47,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e415_tuple_pattern_receiver.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.4",
+    "3"
+   ],
+   "rows": [
+    "R1040",
+    "R1227",
+    "R1228"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 29,
+     "col": 13
     }
    ]
   },
@@ -30064,6 +30186,29 @@
     ],
     "as": "yag",
     "note": "a spelling mark inside a constructor argument is kept: a method call stays a method call (#2745)"
+   }
+  },
+  {
+   "path": "view/default_body_self_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1359",
+    "R1360"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1359",
+     "R1360"
+    ],
+    "as": "yag",
+    "note": "a trait's default body prints once, in the trait, though the impl that leaves it out has it specialized; a parameter written `Self` in an impl method prints as `Self` and one written as the for-type prints as written (#2808)"
    }
   },
   {

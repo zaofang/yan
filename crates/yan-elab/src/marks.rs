@@ -3,7 +3,7 @@
 //! [`place`] moves each one, once the item is built, to the first node in walk order with that
 //! span and kind. The span is only this join key inside one elaboration; it is never stored.
 
-use yan_core::ast::{Arg, Atom, Ctor, Item};
+use yan_core::ast::{Arg, Atom, Ctor, Item, ItemKind};
 use yan_core::path::{Node, walk};
 use yan_diag::Span;
 use yan_surface::{Inserted, Mark, Trivia, TriviaTable};
@@ -13,7 +13,7 @@ pub enum Kind {
     /// The item itself, joined by its span.
     Item,
     Stmt,
-    /// Parameter `k` of the item.
+    /// Parameter `k` of the item, or of a method, joined by the method's name span (#2808).
     Param(usize),
     /// An `assert` statement.
     Assert,
@@ -75,7 +75,14 @@ pub fn place(
                 }
                 cands.push((Kind::Stmt, s.span))
             }
-            Node::Param(_) => cands.push((Kind::Param(path[1] as usize), item.span)),
+            // A method's parameter, at `[3, f, 0, k]`, is joined by the method's name.
+            Node::Param(_) => cands.push(match (&item.kind, path) {
+                (ItemKind::Impl(yan_core::ast::Impl { fns, .. }), [3, f, 0, k])
+                | (ItemKind::Trait(yan_core::ast::Trait { sigs: fns, .. }), [3, f, 0, k]) => {
+                    (Kind::Param(*k as usize), fns[*f as usize].name_span)
+                }
+                _ => (Kind::Param(path[1] as usize), item.span),
+            }),
             Node::Field(Ctor::Named { fields, .. }, k) => {
                 let (Atom::Name(_, sp) | Atom::Lit(_, sp)) = &fields[k].1;
                 cands.push((Kind::Field(k), *sp));

@@ -1,0 +1,30 @@
+-- spec: 6.4, 10.2
+-- rows: R1040, R1215, R1245
+-- note: a trait's default body that sends a value of the trait's parameter `A` is checked at each call at the argument the receiver's impl gives `A`: `Rc[i64]` for `W` is not Send, `i64` for `H` is (#2793 item 2)
+-- expect: E415 at 27:5
+
+module conf.e415_default_body_trait_parameter
+
+record Cancelled {}
+
+record W { n: i64 }
+
+record H { n: i64 }
+
+trait Give[A: Type] {
+    fn give(let self: Self, inout tx: Sender[A], let v: A) -> Unit fail Cancelled {
+        let c: A = copy v
+        std.chan.sender.send[A](inout tx, sink c)?
+        ret ()
+    }
+}
+
+impl Give[Rc[i64]] for W {}
+
+impl Give[i64] for H {}
+
+fn main(let w: W, let h: H, inout tx: Sender[Rc[i64]], let r: Rc[i64], inout ti: Sender[i64]) -> Unit fail Cancelled {
+    Give.give(let w, inout tx, let r)?
+    Give.give(let h, inout ti, let 1)?
+    ret ()
+}

@@ -18,6 +18,7 @@ use crate::*;
 use destructure::{destructured, read_whole, tuple_target};
 
 mod attrs;
+mod defaults;
 mod destructure;
 mod inner;
 mod loops;
@@ -102,12 +103,13 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
         .into_iter()
         .chain(trait_call::signatures(m))
         .collect();
+    let bodies = defaults::bodies(m);
     let mut items = Vec::new();
     let mut consumed = Vec::new();
     let mut attrs = Vec::new();
     let mut doc = None;
     for (it, h) in m.items.iter().zip(yan_core::hash::hash_module(m)) {
-        let marks = Marks::new(trivia, h.identity.to_string(), it, &fns);
+        let marks = Marks::new(trivia, h.identity.to_string(), it, &fns, &bodies);
         let lemmas = marks.root(|m| match m {
             Mark::Lemma(t) => Some(t.clone()),
             _ => None,
@@ -194,6 +196,11 @@ struct Marks<'a> {
     atoms: HashMap<*const y::Atom, Vec<u32>>,
     /// The right sides that are a `copy` elaboration inserted (R565, R769).
     copied: HashSet<*const y::Rhs>,
+    /// The path of each parameter, and the for-type of an impl (#2808).
+    params: HashMap<*const y::Param, Vec<u32>>,
+    for_ty: Option<y::Type>,
+    /// The module's traits' default bodies, as `Trait.m` (#2808).
+    defaults: &'a HashSet<String>,
     fns: &'a HashMap<String, Vec<String>>,
     seen: RefCell<HashSet<Vec<u32>>>,
     rejected: RefCell<HashSet<Vec<u32>>>,
@@ -205,6 +212,7 @@ impl<'a> Marks<'a> {
         key: String,
         it: &y::Item,
         fns: &'a HashMap<String, Vec<String>>,
+        defaults: &'a HashSet<String>,
     ) -> Marks<'a> {
         let mut paths = HashMap::new();
         let mut fields = HashMap::new();
@@ -249,6 +257,9 @@ impl<'a> Marks<'a> {
         Marks {
             sourced: trivia.has_names(&key),
             copied: spelled::copied(trivia, &key, it),
+            params: defaults::params(it),
+            for_ty: defaults::for_ty(it),
+            defaults,
             trivia,
             key,
             paths,
@@ -942,7 +953,7 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
     let mut params = Vec::new();
     let mut caps = Vec::new();
     let mut locals = HashMap::new();
-    for (k, p) in f.params.iter().enumerate() {
+    for p in &f.params {
         match p {
             y::Param::Value {
                 comptime: false,
@@ -959,7 +970,7 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
                     },
                     name: name.clone(),
                     span: AT,
-                    ty: marks.view(&[0, k as u32], t, ty(t)?),
+                    ty: marks.param_type(p, t, ty(t)?),
                     default: None,
                 })
             }

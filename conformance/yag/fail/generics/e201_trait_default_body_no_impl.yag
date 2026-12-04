@@ -1,0 +1,8 @@
+# spec: 10.2
+# rows: R1358
+# note: a trait's default body is lowered and checked once, at the trait, so a type error in it is reported though no impl takes the default (#2808)
+# expect: E201 at 8:16
+
+trait Total:
+    def total(self: Self, acc: int) -> int:
+        return f"{acc}"
