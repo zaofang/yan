@@ -47,6 +47,11 @@ pub const SITES: &[Site] = &[
     site("overflow.sub", "overflow", "integer overflow"),
     site("overflow.mul", "overflow", "integer overflow"),
     site("overflow.floordiv", "overflow", "integer overflow"),
+    site(
+        "overflow.float_to_int",
+        "overflow",
+        "float to integer conversion of NaN or of a value outside the integer type",
+    ),
     site("div_zero.floordiv", "div_zero", "division by zero"),
     site("div_zero.mod", "div_zero", "division by zero"),
     site("bounds.pop_list", "bounds", "pop from an empty list"),

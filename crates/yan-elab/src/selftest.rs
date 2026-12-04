@@ -1496,11 +1496,12 @@ fn accuracy_diags(src: &str) -> Vec<Diagnostic> {
 
 #[test]
 fn cancelling_square_roots_are_w852_with_the_conjugate_fix() {
+    // An upper bound rules out x = inf, where the conjugate gives 0.0 and the original NaN.
     let src = "\
 import math
 
 def gap(x: float) -> float:
-    pre x > 1.0
+    pre x > 1.0 and x < 1.0e150
     return math.sqrt(x + 1.0) - math.sqrt(x)
 ";
     let d = accuracy_diags(src);
@@ -1516,11 +1517,35 @@ def gap(x: float) -> float:
     );
 }
 
+/// #2892 item 13: a fix must give the same value as the original on signed zeros, infinities
+/// and NaN. With only `x > 1.0`, `x` may be inf, where `sqrt(x + 1.0) - sqrt(x)` is NaN and
+/// every cancelled form is finite, so W852 reports the loss and offers no fix.
+#[test]
+fn w852_offers_no_fix_that_changes_an_infinite_input() {
+    let src = "\
+import math
+
+def gap(x: float) -> float:
+    pre x > 1.0
+    return math.sqrt(x + 1.0) - math.sqrt(x)
+
+def d(x: float) -> float:
+    pre x > 1.0
+    return (x + 1.0) * (x + 1.0) - x * x
+";
+    let d = accuracy_diags(src);
+    assert_eq!(d.len(), 2, "{d:?}");
+    for d in &d {
+        assert!(d.fixes.is_empty(), "{d:?}");
+        assert!(!d.message.contains('`'), "{}", d.message);
+    }
+}
+
 #[test]
 fn a_difference_of_squares_is_w852() {
     let src = "\
 def d(x: float) -> float:
-    pre x > 1.0
+    pre x > 1.0 and x < 1.0e150
     return (x + 1.0) * (x + 1.0) - x * x
 ";
     let d = accuracy_diags(src);

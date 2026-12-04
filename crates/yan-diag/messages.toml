@@ -1000,7 +1000,7 @@
 "W834" = "`{name}` is public in a library and fails with `Error`; name the failure types"
 "W840" = "this string is not in NFC; normalize it (R338)"
 "W851" = "`cost {resource} <= {text}` is neither proven nor refuted; it compiles to a counter that panics with kind `contract` when exceeded"
-"W852.fix_use_more_accurate" = "use the more accurate rewrite"
+"W852.fix_use_more_accurate" = "use the more accurate rewrite; it differs only in rounding, and gives the same value on signed zeros, infinities and NaN wherever `pre` holds"
 "W852.float_expression_loses" = "float expression loses {orig} bits on average over {inputs} sampled inputs"
 "W852.loses" = "; `{print}` loses {err}"
 "W853" = "this arm can match no value left by the arms before it; remove it"

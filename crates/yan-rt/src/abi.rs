@@ -686,12 +686,12 @@ pub unsafe extern "C" fn yan_rt_float_of(s: *const String) -> f64 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_trunc_f64(x: f64) -> i64 {
-    crate::num::trunc_i64(x).unwrap_or_else(|| panic("conversion"))
+    crate::num::trunc_i64(x).unwrap_or_else(|| panic(crate::num::FLOAT_TO_INT))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_round_f64(x: f64) -> i64 {
-    crate::num::round_i64(x).unwrap_or_else(|| panic("conversion"))
+    crate::num::round_i64(x).unwrap_or_else(|| panic(crate::num::FLOAT_TO_INT))
 }
 
 #[unsafe(no_mangle)]

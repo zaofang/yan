@@ -1,0 +1,8 @@
+# `round` of NaN (#2892 item 8): IEEE 754 clause 5.8 makes NaN an invalid operation for every
+# float-to-integer conversion; `int`, `round` and `trunc_as` panic with one kind, `overflow`
+# (R1123), on every backend.
+
+pub def main() uses io:
+    nan = float("nan")
+    io.print(f"{round(0.49999999999999994)} {int(-0.0)} {nan == nan}")
+    io.print(f"{round(nan)}")

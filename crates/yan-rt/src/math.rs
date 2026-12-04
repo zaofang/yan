@@ -7,6 +7,8 @@ use std::cmp::Ordering;
 use num_bigint::BigUint;
 use num_traits::{One, ToPrimitive, Zero};
 
+mod pown;
+
 pub use core_math::{
     acos, acosh, acospi, asin, asinh, asinpi, atan, atan2, atan2pi, atanh, atanpi, cbrt, cos, cosh,
     cospi, erf, erfc, exp, exp2, exp2m1, exp10, exp10m1, expm1, hypot, lgamma, log, log1p, log2,
@@ -216,8 +218,16 @@ pub fn rounded(op: i64, mode: i64, x: f64, y: f64, z: f64) -> f64 {
     }
 }
 
+/// `x^n` for an integer `n`, correctly rounded to nearest (C23 `pown`, R657). `n` converts to
+/// binary64 exactly up to 2^53 in magnitude; past that only a finite `x` other than 0 and ±1
+/// can give a result `pow` of the rounded `n` gets wrong, and [`pown::magnitude`] computes it.
 pub fn pown(x: f64, n: i128) -> f64 {
-    let r = core_math::pow(x.abs(), n as f64);
+    let a = x.abs();
+    let r = if n.unsigned_abs() > 1 << 53 && a.is_finite() && a != 0.0 && a != 1.0 {
+        pown::magnitude(a, n)
+    } else {
+        core_math::pow(a, n as f64)
+    };
     if x.is_sign_negative() && n % 2 != 0 {
         -r
     } else {
