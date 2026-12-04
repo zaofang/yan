@@ -139,10 +139,18 @@ mod tests {
             let f: Vec<&str> = line.split(' ').collect();
             let (a, n, want) = (hex(f[0]), f[1].parse::<i128>().unwrap(), hex(f[2]));
             let got = super::super::pown(a, n);
-            assert_eq!(got.to_bits(), want.to_bits(), "pown({a:e}, {n}) = {got:e}, not {want:e}");
+            assert_eq!(
+                got.to_bits(),
+                want.to_bits(),
+                "pown({a:e}, {n}) = {got:e}, not {want:e}"
+            );
             let neg = super::super::pown(-a, n);
             let odd = n % 2 != 0;
-            assert_eq!(neg.to_bits(), if odd { -want } else { want }.to_bits(), "pown(-{a:e}, {n})");
+            assert_eq!(
+                neg.to_bits(),
+                if odd { -want } else { want }.to_bits(),
+                "pown(-{a:e}, {n})"
+            );
             n_cases += 1;
         }
         assert!(n_cases > 200);

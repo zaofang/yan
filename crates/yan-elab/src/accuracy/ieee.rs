@@ -14,9 +14,7 @@
 //! a guard that holds for a class's fact holds for every value the class takes. The tests below
 //! check every rule against an exact evaluator on signed zeros, infinities, NaN and finite values.
 
-use egg::{
-    Analysis, ConditionalApplier, DidMerge, EGraph, Id, Pattern, Rewrite, Subst, Var,
-};
+use egg::{Analysis, ConditionalApplier, DidMerge, EGraph, Id, Pattern, Rewrite, Subst, Var};
 
 use super::Fp;
 
@@ -111,7 +109,10 @@ impl Fact {
         } else if v == f64::NEG_INFINITY {
             Fact { ninf: true, ..none }
         } else if v == 0.0 && v.is_sign_negative() {
-            Fact { nzero: true, ..none }
+            Fact {
+                nzero: true,
+                ..none
+            }
         } else {
             Fact {
                 real: Some((v, v)),
@@ -253,7 +254,12 @@ impl Fact {
         let a = self;
         let mut parts = Vec::new();
         if let (Some((p, q)), Some((r, s))) = (a.real, o.real) {
-            let ends = [mul_ends(p, r), mul_ends(p, s), mul_ends(q, r), mul_ends(q, s)];
+            let ends = [
+                mul_ends(p, r),
+                mul_ends(p, s),
+                mul_ends(q, r),
+                mul_ends(q, s),
+            ];
             parts.push((
                 ends.iter().map(|e| e.0).fold(f64::INFINITY, f64::min),
                 ends.iter().map(|e| e.1).fold(f64::NEG_INFINITY, f64::max),
@@ -268,8 +274,14 @@ impl Fact {
         Fact {
             real: hull(parts),
             nan: a.nan || o.nan || (a.inf_any() && o.zero_any()) || (o.inf_any() && a.zero_any()),
-            pinf: (a.pinf && pos(o)) || (a.ninf && neg(o)) || (o.pinf && pos(a)) || (o.ninf && neg(a)),
-            ninf: (a.pinf && neg(o)) || (a.ninf && pos(o)) || (o.pinf && neg(a)) || (o.ninf && pos(a)),
+            pinf: (a.pinf && pos(o))
+                || (a.ninf && neg(o))
+                || (o.pinf && pos(a))
+                || (o.ninf && neg(a)),
+            ninf: (a.pinf && neg(o))
+                || (a.ninf && pos(o))
+                || (o.pinf && neg(a))
+                || (o.ninf && pos(a)),
             nzero: (a.nzero && o.pos_finite())
                 || (a.has_zero() && o.neg_finite())
                 || (o.nzero && a.pos_finite())
@@ -287,7 +299,12 @@ impl Fact {
             if !bounded || (r <= 0.0 && s >= 0.0) {
                 parts.push((f64::NEG_INFINITY, f64::INFINITY));
             } else {
-                let ends = [div_ends(p, r), div_ends(p, s), div_ends(q, r), div_ends(q, s)];
+                let ends = [
+                    div_ends(p, r),
+                    div_ends(p, s),
+                    div_ends(q, r),
+                    div_ends(q, s),
+                ];
                 parts.push((
                     ends.iter().map(|e| e.0).fold(f64::INFINITY, f64::min),
                     ends.iter().map(|e| e.1).fold(f64::NEG_INFINITY, f64::max),
@@ -301,7 +318,8 @@ impl Fact {
             parts.push((0.0, 0.0));
         }
         // An infinite quotient: an infinity over a finite value, or a nonzero over a zero.
-        let inf = (a.inf_any() && o.finite_any()) || ((a.nonzero_finite() || a.inf_any()) && o.zero_any());
+        let inf = (a.inf_any() && o.finite_any())
+            || ((a.nonzero_finite() || a.inf_any()) && o.zero_any());
         Fact {
             real: hull(parts),
             nan: a.nan || o.nan || (a.zero_any() && o.zero_any()) || (a.inf_any() && o.inf_any()),
@@ -395,59 +413,173 @@ pub(super) fn table() -> Vec<Rule> {
         rule("comm-add", "(+ ?a ?b)", "(+ ?b ?a)", false, None),
         rule("comm-mul", "(* ?a ?b)", "(* ?b ?a)", false, None),
         rule("neg-neg", "(neg (neg ?a))", "?a", false, None),
-        rule("assoc-add", "(+ ?a (+ ?b ?c))", "(+ (+ ?a ?b) ?c)", true, None),
-        rule("assoc-mul", "(* ?a (* ?b ?c))", "(* (* ?a ?b) ?c)", true, None),
+        rule(
+            "assoc-add",
+            "(+ ?a (+ ?b ?c))",
+            "(+ (+ ?a ?b) ?c)",
+            true,
+            None,
+        ),
+        rule(
+            "assoc-mul",
+            "(* ?a (* ?b ?c))",
+            "(* (* ?a ?b) ?c)",
+            true,
+            None,
+        ),
         rule("sub-as-add", "(- ?a ?b)", "(+ ?a (neg ?b))", true, None),
         rule("neg-mul", "(neg (* ?a ?b))", "(* (neg ?a) ?b)", true, None),
         rule("neg-div", "(neg (/ ?a ?b))", "(/ (neg ?a) ?b)", true, None),
-        rule("mul-div", "(* ?a (/ ?b ?c))", "(/ (* ?a ?b) ?c)", true, None),
+        rule(
+            "mul-div",
+            "(* ?a (/ ?b ?c))",
+            "(/ (* ?a ?b) ?c)",
+            true,
+            None,
+        ),
         // inf - inf and NaN - NaN are NaN.
-        rule("sub-self", "(- ?a ?a)", "0.0", false, Some(|f| f("a").finite())),
-        rule("add-inverse", "(+ ?a (neg ?a))", "0.0", false, Some(|f| f("a").finite())),
+        rule(
+            "sub-self",
+            "(- ?a ?a)",
+            "0.0",
+            false,
+            Some(|f| f("a").finite()),
+        ),
+        rule(
+            "add-inverse",
+            "(+ ?a (neg ?a))",
+            "0.0",
+            false,
+            Some(|f| f("a").finite()),
+        ),
         // (a + -0.0) - a is +0.0.
-        rule("cancel-left", "(- (+ ?a ?b) ?a)", "?b", false, Some(|f| f("a").finite() && !f("b").nzero)),
-        rule("cancel-right", "(- (+ ?a ?b) ?b)", "?a", false, Some(|f| f("b").finite() && !f("a").nzero)),
+        rule(
+            "cancel-left",
+            "(- (+ ?a ?b) ?a)",
+            "?b",
+            false,
+            Some(|f| f("a").finite() && !f("b").nzero),
+        ),
+        rule(
+            "cancel-right",
+            "(- (+ ?a ?b) ?b)",
+            "?a",
+            false,
+            Some(|f| f("b").finite() && !f("a").nzero),
+        ),
         // (a - 0.0) - a is +0.0, -(0.0) is -0.0.
-        rule("cancel-sub", "(- (- ?a ?b) ?a)", "(neg ?b)", false, Some(|f| f("a").finite() && !f("b").has_zero())),
-        rule("cancel-under", "(- ?a (+ ?a ?b))", "(neg ?b)", false, Some(|f| f("a").finite() && !f("b").has_zero())),
+        rule(
+            "cancel-sub",
+            "(- (- ?a ?b) ?a)",
+            "(neg ?b)",
+            false,
+            Some(|f| f("a").finite() && !f("b").has_zero()),
+        ),
+        rule(
+            "cancel-under",
+            "(- ?a (+ ?a ?b))",
+            "(neg ?b)",
+            false,
+            Some(|f| f("a").finite() && !f("b").has_zero()),
+        ),
         // sqrt(-1)^2 is NaN, sqrt(-0.0)^2 is +0.0.
-        rule("sqrt-square", "(* (sqrt ?a) (sqrt ?a))", "?a", false, Some(|f| {
-            let a = f("a");
-            !a.ninf && !a.nzero && a.real.is_none_or(|(lo, _)| lo >= 0.0)
-        })),
+        rule(
+            "sqrt-square",
+            "(* (sqrt ?a) (sqrt ?a))",
+            "?a",
+            false,
+            Some(|f| {
+                let a = f("a");
+                !a.ninf && !a.nzero && a.real.is_none_or(|(lo, _)| lo >= 0.0)
+            }),
+        ),
         // sqrt(0) - sqrt(0) is 0, the conjugate 0 / 0.
-        rule("sqrt-conjugate", "(- (sqrt ?a) (sqrt ?b))", "(/ (- ?a ?b) (+ (sqrt ?a) (sqrt ?b)))", false, Some(|f| {
-            let (a, b) = (f("a"), f("b"));
-            a.finite() && b.finite() && (a.positive() || b.positive())
-        })),
-        rule("sub-fractions", "(- (/ ?a ?b) (/ ?c ?d))", "(/ (- (* ?a ?d) (* ?b ?c)) (* ?b ?d))", false, Some(|f| {
-            let (b, d) = (f("b"), f("d"));
-            b.finite() && b.positive() && d.finite() && d.positive()
-        })),
+        rule(
+            "sqrt-conjugate",
+            "(- (sqrt ?a) (sqrt ?b))",
+            "(/ (- ?a ?b) (+ (sqrt ?a) (sqrt ?b)))",
+            false,
+            Some(|f| {
+                let (a, b) = (f("a"), f("b"));
+                a.finite() && b.finite() && (a.positive() || b.positive())
+            }),
+        ),
+        rule(
+            "sub-fractions",
+            "(- (/ ?a ?b) (/ ?c ?d))",
+            "(/ (- (* ?a ?d) (* ?b ?c)) (* ?b ?d))",
+            false,
+            Some(|f| {
+                let (b, d) = (f("b"), f("d"));
+                b.finite() && b.positive() && d.finite() && d.positive()
+            }),
+        ),
         // -(1 + -1) is -0.0, -1 + 1 is +0.0.
-        rule("neg-add", "(neg (+ ?a ?b))", "(+ (neg ?a) (neg ?b))", true, Some(|f| f("a").add(&f("b")).nonzero())),
+        rule(
+            "neg-add",
+            "(neg (+ ?a ?b))",
+            "(+ (neg ?a) (neg ?b))",
+            true,
+            Some(|f| f("a").add(&f("b")).nonzero()),
+        ),
         // -1 * (1 + -1) is -0.0, -1 * 1 + -1 * -1 is +0.0.
-        rule("distribute", "(* ?a (+ ?b ?c))", "(+ (* ?a ?b) (* ?a ?c))", true, Some(|f| {
-            let a = f("a");
-            a.finite() && a.positive()
-        })),
+        rule(
+            "distribute",
+            "(* ?a (+ ?b ?c))",
+            "(+ (* ?a ?b) (* ?a ?c))",
+            true,
+            Some(|f| {
+                let a = f("a");
+                a.finite() && a.positive()
+            }),
+        ),
         // (-1)^2 - 1^2 is +0.0, (-1 + 1) * (-1 - 1) is -0.0.
-        rule("squares", "(- (* ?a ?a) (* ?b ?b))", "(* (+ ?a ?b) (- ?a ?b))", true, Some(|f| {
-            let (a, b) = (f("a"), f("b"));
-            a.finite() && b.finite() && a.add(&b).positive() && a.add(&b).nonzero()
-        })),
+        rule(
+            "squares",
+            "(- (* ?a ?a) (* ?b ?b))",
+            "(* (+ ?a ?b) (- ?a ?b))",
+            true,
+            Some(|f| {
+                let (a, b) = (f("a"), f("b"));
+                a.finite() && b.finite() && a.add(&b).positive() && a.add(&b).nonzero()
+            }),
+        ),
         // 1/-1 + -1/-1 is +0.0, (1 + -1)/-1 is -0.0; 0/inf + -1/inf is +0.0, -1/inf is -0.0.
-        rule("add-fractions", "(+ (/ ?a ?c) (/ ?b ?c))", "(/ (+ ?a ?b) ?c)", true, Some(|f| {
-            let c = f("c");
-            c.finite() && c.positive()
-        })),
+        rule(
+            "add-fractions",
+            "(+ (/ ?a ?c) (/ ?b ?c))",
+            "(/ (+ ?a ?b) ?c)",
+            true,
+            Some(|f| {
+                let c = f("c");
+                c.finite() && c.positive()
+            }),
+        ),
     ];
     // Literals keep their spelling, so each spelling of zero and one gets its identities.
     for (zero, one) in [("0", "1"), ("0.0", "1.0")] {
-        rs.push(rule(&format!("mul-one-{one}"), &format!("(* ?a {one})"), "?a", false, None));
-        rs.push(rule(&format!("div-one-{one}"), &format!("(/ ?a {one})"), "?a", false, None));
+        rs.push(rule(
+            &format!("mul-one-{one}"),
+            &format!("(* ?a {one})"),
+            "?a",
+            false,
+            None,
+        ));
+        rs.push(rule(
+            &format!("div-one-{one}"),
+            &format!("(/ ?a {one})"),
+            "?a",
+            false,
+            None,
+        ));
         // -0.0 + 0.0 is +0.0.
-        rs.push(rule(&format!("add-zero-{one}"), &format!("(+ ?a {zero})"), "?a", false, Some(|f| !f("a").nzero)));
+        rs.push(rule(
+            &format!("add-zero-{one}"),
+            &format!("(+ ?a {zero})"),
+            "?a",
+            false,
+            Some(|f| !f("a").nzero),
+        ));
     }
     rs
 }
@@ -472,7 +604,14 @@ pub(super) fn rewrites() -> Vec<Rewrite<Fp, Facts>> {
                             eg[s[var]].data
                         })
                     };
-                    Rewrite::new(name, lhs, ConditionalApplier { condition, applier: rhs })
+                    Rewrite::new(
+                        name,
+                        lhs,
+                        ConditionalApplier {
+                            condition,
+                            applier: rhs,
+                        },
+                    )
                 }
             };
             out.push(rw.expect("a well-formed rule"));
@@ -519,7 +658,11 @@ mod tests {
         let b = x.to_bits();
         let exp = ((b >> 52) & 0x7ff) as i64;
         let frac = (b & ((1 << 52) - 1)) as i64;
-        let (m, e) = if exp == 0 { (frac, -1074) } else { (frac | 1 << 52, exp - 1075) };
+        let (m, e) = if exp == 0 {
+            (frac, -1074)
+        } else {
+            (frac | 1 << 52, exp - 1075)
+        };
         let m = BigInt::from(if x < 0.0 { -m } else { m });
         if e >= 0 {
             (m << e as usize, BigInt::from(1))
@@ -529,7 +672,11 @@ mod tests {
     }
 
     fn fin(n: BigInt, d: BigInt) -> Ev {
-        if n.is_zero() { Ev::Zero(false) } else { Ev::Fin(n, d) }
+        if n.is_zero() {
+            Ev::Zero(false)
+        } else {
+            Ev::Fin(n, d)
+        }
     }
 
     fn neg_of(a: &Ev) -> bool {
@@ -553,7 +700,13 @@ mod tests {
         use Ev::*;
         match (a, b) {
             (Nan, _) | (_, Nan) => Nan,
-            (Inf(s), Inf(t)) => if s == t { Inf(s) } else { Nan },
+            (Inf(s), Inf(t)) => {
+                if s == t {
+                    Inf(s)
+                } else {
+                    Nan
+                }
+            }
             (Inf(s), _) | (_, Inf(s)) => Inf(s),
             (Zero(s), Zero(t)) => Zero(s && t),
             (Zero(_), x) | (x, Zero(_)) => x,
@@ -584,7 +737,11 @@ mod tests {
             (Fin(..), Zero(_)) => Inf(s),
             (Fin(n, d), Fin(m, e)) => {
                 let (n, d) = (n * &e, d * m);
-                if d.is_negative() { Fin(-n, -d) } else { Fin(n, d) }
+                if d.is_negative() {
+                    Fin(-n, -d)
+                } else {
+                    Fin(n, d)
+                }
             }
         }
     }
@@ -639,6 +796,9 @@ mod tests {
 
     type Env<'e> = &'e dyn Fn(&str) -> Ev;
 
+    /// An operation's name, transfer function and exact evaluator.
+    type Op = (&'static str, fn(&Fact, &Fact) -> Fact, fn(Ev, Ev) -> Ev);
+
     fn eval(p: &RecExpr<ENodeOrVar<Fp>>, env: Env) -> Option<Ev> {
         let mut v: Vec<Ev> = Vec::new();
         for n in p.as_ref() {
@@ -662,10 +822,24 @@ mod tests {
 
     /// Signed zeros, infinities, NaN, values whose roots are rational and values whose sums and
     /// differences cancel.
-    const VALUES: [f64; 10] = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 0.0, -0.0, 1.0, -1.0, 2.0, 4.0, 0.25];
+    const VALUES: [f64; 10] = [
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        0.0,
+        -0.0,
+        1.0,
+        -1.0,
+        2.0,
+        4.0,
+        0.25,
+    ];
 
     fn vars(p: &Pattern<Fp>) -> Vec<String> {
-        p.vars().iter().map(|v| v.to_string()[1..].to_owned()).collect()
+        p.vars()
+            .iter()
+            .map(|v| v.to_string()[1..].to_owned())
+            .collect()
     }
 
     /// Every assignment of `VALUES` to `names`.
@@ -712,14 +886,23 @@ mod tests {
     fn every_rule_is_an_exact_ieee_identity_where_its_guard_holds() {
         for r in table() {
             let bad = counterexamples(&r.lhs, &r.rhs, r.guard);
-            assert!(bad.is_empty(), "{}: {}", r.name, bad[..bad.len().min(3)].join("; "));
+            assert!(
+                bad.is_empty(),
+                "{}: {}",
+                r.name,
+                bad[..bad.len().min(3)].join("; ")
+            );
         }
     }
 
     #[test]
     fn every_guard_is_needed() {
         for r in table().into_iter().filter(|r| r.guard.is_some()) {
-            assert!(!counterexamples(&r.lhs, &r.rhs, None).is_empty(), "{} needs no guard", r.name);
+            assert!(
+                !counterexamples(&r.lhs, &r.rhs, None).is_empty(),
+                "{} needs no guard",
+                r.name
+            );
         }
     }
 
@@ -751,12 +934,13 @@ mod tests {
             Fact::param(-f64::MAX, -1.0, false, true),
             Fact::param(-f64::MAX, f64::MAX, false, false),
         ];
-        let mut facts: Vec<(Fact, Vec<f64>)> = xs.iter().map(|&x| (Fact::point(x), vec![x])).collect();
+        let mut facts: Vec<(Fact, Vec<f64>)> =
+            xs.iter().map(|&x| (Fact::point(x), vec![x])).collect();
         for f in ranges {
             let members: Vec<f64> = xs.iter().copied().filter(|x| allows(&f, &of(*x))).collect();
             facts.push((f, members));
         }
-        let ops: [(&str, fn(&Fact, &Fact) -> Fact, fn(Ev, Ev) -> Ev); 4] = [
+        let ops: [Op; 4] = [
             ("+", Fact::add, eadd),
             ("*", Fact::mul, emul),
             ("/", Fact::div, ediv),
@@ -791,6 +975,12 @@ mod tests {
         let f = Fact::param(-f64::MAX, f64::MAX, false, false);
         assert!(f.nan && f.pinf && f.ninf);
         let rules = rewrites();
-        assert_eq!(rules.len(), table().iter().map(|r| 1 + usize::from(r.both)).sum::<usize>());
+        assert_eq!(
+            rules.len(),
+            table()
+                .iter()
+                .map(|r| 1 + usize::from(r.both))
+                .sum::<usize>()
+        );
     }
 }

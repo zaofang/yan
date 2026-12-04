@@ -1,0 +1,10 @@
+def gap(x: float) -> float:
+    pre x > 1.0 and x < 1.0e150
+    return math.sqrt(x + 1.0) - math.sqrt(x)
+
+def open_gap(x: float) -> float:
+    pre x > 1.0
+    return math.sqrt(x + 1.0) - math.sqrt(x)
+
+def same(x: float, y: float) -> float:
+    return (x + y) - x

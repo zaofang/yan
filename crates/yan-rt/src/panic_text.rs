@@ -378,6 +378,16 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_float_to_int_conversion_is_overflow() {
+        let (kind, text) = describe(crate::num::FLOAT_TO_INT, &[]);
+        assert_eq!(kind, "overflow");
+        assert!(text.contains("NaN"), "{text}");
+        assert_eq!(crate::num::trunc_i64(f64::NAN), None);
+        assert_eq!(crate::num::round_i64(2f64.powi(63)), None);
+        assert_eq!(crate::num::trunc_i64(-(2f64.powi(63))), Some(i64::MIN));
+    }
+
+    #[test]
     fn value_texts_quote_what_they_name() {
         assert_eq!(int_literal("4x"), r#"invalid literal for int(): "4x""#);
         assert_eq!(

@@ -103,7 +103,17 @@ pub(crate) fn check(m: &j::Module, hashes: &[Hashed], cx: &mut Cx) {
             let facts = ieee::Facts {
                 params: facts.clone(),
             };
-            lint(&f.name, e, expr, &params, &inputs, &found.sqrt, &rules, facts, cx);
+            lint(
+                &f.name,
+                e,
+                expr,
+                &params,
+                &inputs,
+                &found.sqrt,
+                &rules,
+                facts,
+                cx,
+            );
         }
     }
 }
@@ -129,8 +139,8 @@ fn lint(
         return;
     }
     let precs: Vec<Option<u64>> = exact.iter().map(|r| r.1).collect();
-    let best =
-        search(expr, params, inputs, &precs, rules, facts).filter(|(err, _)| *err + MIN_GAIN_BITS < orig);
+    let best = search(expr, params, inputs, &precs, rules, facts)
+        .filter(|(err, _)| *err + MIN_GAIN_BITS < orig);
     let mut message = yan_diag::message(
         "W852.float_expression_loses",
         &[

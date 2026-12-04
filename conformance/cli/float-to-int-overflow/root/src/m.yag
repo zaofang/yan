@@ -1,0 +1,25 @@
+"""Failed float-to-integer conversions: one kind, `overflow`."""
+
+def to_int(x: float) -> int:
+    ex to_int(-0.9) == 0
+    ex to_int(9223372036854774784.0) == 9223372036854774784
+    ex to_int(float("nan")) panics overflow
+    ex to_int(float("inf")) panics overflow
+    ex to_int(float("-inf")) panics overflow
+    ex to_int(9223372036854775808.0) panics overflow
+    ex to_int(-1.0e300) panics overflow
+    return int(x)
+
+def to_nearest(x: float) -> int:
+    ex to_nearest(2.5) == 2
+    ex to_nearest(float("nan")) panics overflow
+    ex to_nearest(float("-inf")) panics overflow
+    ex to_nearest(1.0e19) panics overflow
+    return round(x)
+
+def to_int8(x: float) -> int8:
+    ex to_int8(-128.9) == -128
+    ex to_int8(float("nan")) panics overflow
+    ex to_int8(float("inf")) panics overflow
+    ex to_int8(200.5) panics overflow
+    return trunc_as[int8](x)
