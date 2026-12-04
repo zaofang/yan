@@ -608,6 +608,9 @@ pub(crate) fn raw_words(m: &j::Module) -> HashSet<String> {
     let text = format!("{m:?}");
     let mut w: HashSet<String> = quoted(&text)
         .into_iter()
+        // A codec call's schema literal written out (`json.parse[T](s, "{\"defs\":..}")`, what
+        // raise prints with no marks) names no std item: its keys, as `"fs"`, are not names.
+        .filter(|s| !s.starts_with("{\\\"def"))
         .flat_map(|s| s.split(|c: char| !c.is_alphanumeric() && c != '_'))
         .map(str::to_owned)
         .collect();

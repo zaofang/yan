@@ -8912,6 +8912,46 @@
    ]
   },
   {
+   "path": "yag/fail/wire/e201_schema_literal_other_type.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "17.3",
+    "25.5"
+   ],
+   "rows": [
+    "R1361"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 10,
+     "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/wire/e201_schema_literal_wire_name_twice.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "17.4",
+    "25.5"
+   ],
+   "rows": [
+    "R1361"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 11,
+     "col": 14
+    }
+   ]
+  },
+  {
    "path": "yag/fail/wire/e330_item_tag_clashes_with_variant_field.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -15783,6 +15823,23 @@
    "flags": [],
    "expect": [],
    "stdout": "1 syntax\n1 syntax\n1 syntax\n1 syntax\n1 syntax\n1 syntax\n1 syntax\n1 syntax\n1 syntax\nok\n1 syntax\n3 syntax\n1 syntax\n1 syntax\nok\n1 duplicate a\n1 depth\nok\n1 range\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/wire/schema_literal_written.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "16.5",
+    "17.3",
+    "17.4"
+   ],
+   "rows": [
+    "R1361"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "{\"user-id\":1,\"name\":\"ada\"}\n7 ada\nuser-id;name\n3;bo\n",
    "exit": 0
   },
   {
@@ -30372,6 +30429,29 @@
     ],
     "as": "yir",
     "note": "a trait's signature in Yan Core takes the cap parameters of its uses, as each impl's definition does, so a call through a bound has the trait signature's arity (#2759)"
+   }
+  },
+  {
+   "path": "view/wire_calls_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1361",
+    "R1362"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1361",
+     "R1362"
+    ],
+    "as": "yag",
+    "note": "typed json and csv calls print back as written: [T] written or inferred on a dump, a csv delimiter written or left out; an item-level @wire prints back with its arguments in written order (#2805)"
    }
   },
   {

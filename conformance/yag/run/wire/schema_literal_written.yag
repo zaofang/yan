@@ -1,0 +1,18 @@
+# spec: 16.5, 17.3, 17.4
+# rows: R1361
+# note: a codec call may carry its schema literal written out, as raise prints it with no marks; a literal that describes the type up to wire names and item options is read as written, and the type need not derive Wire
+# stdout:
+# {"user-id":1,"name":"ada"}
+# 7 ada
+# user-id;name
+# 3;bo
+
+class R:
+    id: int
+    name: str
+
+pub def main() uses io:
+    io.print(json.dump[R](R(id=1, name="ada"), "{\"defs\":{\"R\":{\"rec\":[{\"n\":\"id\",\"t\":\"int\",\"w\":\"user-id\"},{\"n\":\"name\",\"t\":\"str\"}]}},\"root\":{\"named\":\"R\"}}"))
+    r = json.parse[R]("{\"user-id\":7,\"name\":\"ada\"}", "{\"defs\":{\"R\":{\"rec\":[{\"n\":\"id\",\"t\":\"int\",\"w\":\"user-id\"},{\"n\":\"name\",\"t\":\"str\"}]}},\"root\":{\"named\":\"R\"}}") else err -> R(id=0, name="")
+    io.print(f"{r.id} {r.name}")
+    io.print(csv.dump[R]([R(id=3, name="bo")], ";", "{\"def\":{\"rec\":[{\"n\":\"id\",\"t\":\"int\",\"w\":\"user-id\"},{\"n\":\"name\",\"t\":\"str\"}]},\"root\":\"R\"}").strip())

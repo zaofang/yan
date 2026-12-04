@@ -3379,6 +3379,16 @@ topic = "the `DefaultBody(m)` spelling mark: elaboration puts it on an impl for 
 sections = "16.5"
 
 [[entry]]
+rows = "R1361"
+topic = "the `WireCall` spelling mark: elaboration puts it on a `json` or `csv` `parse` or `dump` call written in typed form, recording whether `[T]` and a csv delimiter were written; raise prints that form while the schema literal's root is the type argument, the argument has a Yan Agent spelling and an unwritten delimiter is `\",\"`, else refuses the mark; without it the call prints with its schema literal written out, `json.parse[T](s, schema)` or `csv.parse[T](s, delimiter, schema)`, which elaboration reads when the literal describes `T` up to wire names and item options with distinct wire names (else E201), `T` need not derive `Wire` there, and the std word scan skips such a literal (decision #2829, #2805)"
+sections = "16.5, 17.3, 17.4"
+
+[[entry]]
+rows = "R1362"
+topic = "the `Wire` spelling mark: elaboration puts each item-level `@wire(...)` of a record or sum on the item, its `names`, `tag` and `unknown` arguments in written order; raise prints the decorator after `@derive` while each `names` key names a field of the record or a variant or variant field of the sum and `tag` is on a sum, else drops it (decision #2829, #2805)"
+sections = "16.5"
+
+[[entry]]
 rows = "@D1@"
 topic = "N12 (`s[i]`), N34, N50 (`s[a:b]`), N51 (`int(s)`, `float(s)`), N53 (`s.len()`), N54, N56 (`input()`) and N57 (`fs.read_text`) put `Lenient(code)` on the call they produce (R853); raise prints the call's default spelling and undoes the rewrite on it only when it has the shape the rewrite produces, else refuses the mark; N56 is undone on `io.read_line() else \"\"` as a whole; in an item without marks, `int_of` or `float_of` of a literal prints as N51's `int(s)` or `float(s)` (decision @I1@, #2812)"
 sections = "16.5, 14.4"

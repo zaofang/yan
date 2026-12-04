@@ -83,6 +83,50 @@ fn str_lit(e: &j::Expr) -> Option<&str> {
     }
 }
 
+/// The `Wire` marks of the item-level `@wire(...)` decorators of `it`, in written order: what
+/// raise prints them back from, since elaboration keeps them only in schema literals. A
+/// malformed one (E331) has none.
+pub(crate) fn wire_marks(it: &j::Item) -> Vec<yan_surface::Mark> {
+    use yan_surface::WireArg;
+    let arg = |a: &j::Arg| -> Option<WireArg> {
+        let j::ArgKind::Expr(e) = &a.kind else {
+            return None;
+        };
+        Some(match (a.name.as_deref()?, &e.kind) {
+            ("names", j::ExprKind::Dict(entries)) => WireArg::Names(
+                entries
+                    .iter()
+                    .map(|(k, v)| {
+                        let (key, named) = match &k.kind {
+                            j::ExprKind::Name(n) => (n.as_str(), true),
+                            _ => (str_lit(k)?, false),
+                        };
+                        Some((key.to_owned(), str_lit(v)?.to_owned(), named))
+                    })
+                    .collect::<Option<_>>()?,
+            ),
+            ("tag", _) => WireArg::Tag(str_lit(e)?.to_owned()),
+            ("unknown", _) => WireArg::Unknown(match str_lit(e)? {
+                "ignore" => true,
+                "reject" => false,
+                _ => return None,
+            }),
+            _ => return None,
+        })
+    };
+    if !matches!(it.kind, j::ItemKind::Record(_) | j::ItemKind::Type(_)) {
+        return Vec::new();
+    }
+    it.decorators
+        .iter()
+        .filter(|d| d.path == ["wire"])
+        .filter_map(|d| {
+            let args = d.args.as_deref()?.iter().map(arg).collect::<Option<_>>()?;
+            Some(yan_surface::Mark::Wire(args))
+        })
+        .collect()
+}
+
 /// Reads the item-level `@wire(names: {...}, tag: "...", unknown: "ignore")` of record or sum
 /// `it` (R886); E331 for a malformed one.
 pub(crate) fn item_wire(it: &j::Item, item: &str, cx: &mut Cx) -> ItemWire {

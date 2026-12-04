@@ -1,0 +1,21 @@
+@derive(Wire, Show, Eq)
+@wire(names={"a": "A"}, unknown="reject")
+class Row:
+    a: int
+    b: str
+
+@derive(Wire, Show, Eq)
+@wire(tag="kind", names={"Circle": "circle", "r": "radius"})
+type Shape = Circle(r: float) | Dot()
+
+pub def main() uses io:
+    rs = [Row(a=1, b="x"), Row(a=2, b="y,z")]
+    io.print(csv.dump(rs))
+    io.print(csv.dump(rs, ";"))
+    io.print(csv.dump[Row](rs, ","))
+    back = csv.parse[Row](csv.dump[Row](rs)) else err -> []
+    io.print(json.dump(back[0]))
+    xs = json.parse[list[Shape]]("[{\"kind\":\"circle\",\"radius\":2},{\"kind\":\"Dot\"}]") else err -> []
+    io.print(json.dump[list[Shape]](xs))
+    o = json.parse[Option[int]]("null") else err -> 3
+    io.print(f"{o}")

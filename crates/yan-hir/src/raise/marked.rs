@@ -324,6 +324,9 @@ impl<'a> Fold<'a> {
         if let Some(x) = self.marked_schema(c)? {
             return Ok(x);
         }
+        if let Some(x) = self.marked_wire(c)? {
+            return Ok(x);
+        }
         let p = c.path.join(".");
         let vals = self.values(c);
         // `int_pow` and `bigint_pow` have no call form in Yan Agent; `math.pow` does, so it needs

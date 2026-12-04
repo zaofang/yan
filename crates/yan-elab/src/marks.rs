@@ -145,6 +145,13 @@ pub fn place(
                     && (!matches!(p.mark, Mark::Schema(_))
                         || kind != Kind::Call
                         || callee == "std.cli.parse_args")
+                    // A codec call's mark is for the codec call, not one computing its operand.
+                    && (!matches!(p.mark, Mark::WireCall { .. })
+                        || kind != Kind::Call
+                        || matches!(
+                            callee.as_str(),
+                            "std.json.parse" | "std.json.dump" | "std.csv.parse" | "std.csv.dump"
+                        ))
                     // The collect call shares its span with the iterator expression it wraps.
                     && (p.mark != Mark::Lenient("N37".into())
                         || kind != Kind::Call
