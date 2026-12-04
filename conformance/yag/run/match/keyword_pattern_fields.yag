@@ -1,0 +1,44 @@
+# spec: 16.5
+# rows: DPAT1, DPAT2
+# note: constructor pattern fields written by keyword print back by keyword, at any depth, beside positional ones; a keyword field out of its declared place keeps its keyword (#2807)
+# stdout:
+# p at 3
+# 5 7
+# 4 -1
+# 3
+
+class Pt:
+    x: int
+    name: str
+
+type Shape = Dot(at: Pt) | Seg(a: int, b: int)
+
+def describe(p: Pt) -> str:
+    match p:
+        case Pt(name=n, x=x):
+            return f"{n} at {x}"
+
+def width(s: Shape) -> int:
+    match s:
+        case Dot(at=Pt(x=x, name=_)):
+            return x
+        case Seg(a, b=b):
+            return b - a
+
+def first(r: Result[int, str]) -> int:
+    match r:
+        case Ok(value=v):
+            return v
+        case Err(error=_):
+            return -1
+
+def pair(t: tuple[int, Pt]) -> int:
+    match t:
+        case (k, Pt(x, name=_)):
+            return k + x
+
+def main() uses io:
+    io.print(describe(Pt(x=3, name="p")))
+    io.print(f"{width(Dot(Pt(5, 'd')))} {width(Seg(2, 9))}")
+    io.print(f"{first(Ok(4))} {first(Err('no'))}")
+    io.print(f"{pair((1, Pt(2, 'q')))}")

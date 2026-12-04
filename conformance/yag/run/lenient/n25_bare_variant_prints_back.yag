@@ -1,0 +1,19 @@
+# spec: 14.4, 16.5
+# rows: DPAT2
+# note: a payload-less variant written case Red: (N25) prints back without parentheses; one written case Amber(): keeps them (#2839)
+# stdout:
+# 30 5 0
+
+type Light = Red() | Amber() | Green()
+
+def wait(l: Light) -> int:
+    match l:
+        case Red:
+            return 30
+        case Amber():
+            return 5
+        case Green:
+            return 0
+
+pub def main() uses io:
+    io.print(f"{wait(Red())} {wait(Amber())} {wait(Green())}")

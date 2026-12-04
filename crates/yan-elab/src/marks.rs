@@ -8,7 +8,7 @@ use yan_core::path::{Node, walk};
 use yan_diag::Span;
 use yan_surface::{Inserted, Mark, Trivia, TriviaTable};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
     /// The item itself, joined by its span.
     Item,
@@ -27,6 +27,9 @@ pub enum Kind {
     Lit,
     /// The value of a call argument or a constructor field, joined by the span of its atom.
     Value,
+    /// A pattern of a `match`, joined by the span of the `match` statement. It holds the
+    /// pattern's path below the statement, from [`yan_core::path::arm_pattern`] on (#2807).
+    Pat(Vec<u32>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -55,6 +58,8 @@ pub fn place(
     let mut call = None;
     let mut callee = String::new();
     let mut assign = false;
+    // The span and path of the `match` statement whose patterns the walk is in.
+    let mut matched: Option<(Span, usize)> = None;
     walk(item, &mut |path, node| {
         let mut cands = Vec::new();
         match node {
@@ -63,6 +68,9 @@ pub fn place(
             }
             Node::Stmt(s) => {
                 assign = matches!(s.kind, yan_core::ast::StmtKind::Assign { .. });
+                if matches!(s.kind, yan_core::ast::StmtKind::Match { .. }) {
+                    matched = Some((s.span, path.len()));
+                }
                 // A copy `copy_out` inserted joins the statement whose right side it is.
                 if let yan_core::ast::StmtKind::Let { rhs, .. }
                 | yan_core::ast::StmtKind::Assign { rhs, .. } = &s.kind
@@ -99,6 +107,13 @@ pub fn place(
                 cands.push((Kind::Lit, span));
             }
             Node::Field(..) => return,
+            // A match's patterns are walked right after the statement, before its arms.
+            Node::Pat(_) => match matched {
+                Some((span, depth)) if path.len() > depth => {
+                    cands.push((Kind::Pat(path[depth..].to_vec()), span))
+                }
+                _ => return,
+            },
             Node::Item(i) => cands.push((Kind::Item, i.span)),
             Node::Call(c) => {
                 call = Some(c.span);

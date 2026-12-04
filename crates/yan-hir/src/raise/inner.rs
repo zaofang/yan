@@ -119,6 +119,12 @@ impl<'a> Fold<'a> {
                         }
                     },
                     Some(false) => None,
+                    // A closure bound with a written type fails on its own (RFC 0109).
+                    None if matches!(rhs, y::Rhs::Closure(c)
+                        if closure_let::typed(n, c, &ss[1..], self.uses(n))) =>
+                    {
+                        Some(ty(t)?)
+                    }
                     None => annotation(&value, t)?,
                 };
                 out.push(stmt(StmtKind::Assign {
@@ -382,7 +388,7 @@ impl<'a> Fold<'a> {
                 let mut cases = Vec::new();
                 for (p, b) in arms {
                     cases.push(Case {
-                        pat: pat(p)?,
+                        pat: self.pat(p)?,
                         span: AT,
                         guard: None,
                         body: self.block(b)?,

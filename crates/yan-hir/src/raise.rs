@@ -18,12 +18,14 @@ use crate::*;
 use destructure::{destructured, read_whole, tuple_target};
 
 mod attrs;
+mod closure_let;
 mod defaults;
 mod destructure;
 mod inner;
 mod loops;
 mod marked;
 mod members;
+mod patterns;
 mod spelled;
 mod std_call;
 mod stmt;
@@ -105,12 +107,13 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
         .chain(trait_call::signatures(m))
         .collect();
     let bodies = defaults::bodies(m);
+    let shapes = patterns::shapes(m);
     let mut items = Vec::new();
     let mut consumed = Vec::new();
     let mut attrs = Vec::new();
     let mut doc = None;
     for (it, h) in m.items.iter().zip(yan_core::hash::hash_module(m)) {
-        let marks = Marks::new(trivia, h.identity.to_string(), it, &fns, &bodies);
+        let marks = Marks::new(trivia, h.identity.to_string(), it, &fns, &bodies, &shapes);
         let lemmas = marks.root(|m| match m {
             Mark::Lemma(t) => Some(t.clone()),
             _ => None,
@@ -195,6 +198,9 @@ struct Marks<'a> {
     stmts: HashMap<*const y::Stmt, Vec<u32>>,
     lits: HashMap<*const y::Literal, Vec<u32>>,
     atoms: HashMap<*const y::Atom, Vec<u32>>,
+    /// The path of each `match` pattern, and the declared fields by constructor (#2807).
+    pats: HashMap<*const y::Pat, Vec<u32>>,
+    shapes: &'a HashMap<String, Vec<String>>,
     /// The right sides that are a `copy` elaboration inserted (R565, R769).
     copied: HashSet<*const y::Rhs>,
     /// The path of each parameter, and the for-type of an impl (#2808).
@@ -214,13 +220,18 @@ impl<'a> Marks<'a> {
         it: &y::Item,
         fns: &'a HashMap<String, Vec<String>>,
         defaults: &'a HashSet<String>,
+        shapes: &'a HashMap<String, Vec<String>>,
     ) -> Marks<'a> {
         let mut paths = HashMap::new();
         let mut fields = HashMap::new();
         let mut stmts = HashMap::new();
         let mut lits = HashMap::new();
         let mut atoms = HashMap::new();
+        let mut pats = HashMap::new();
         yan_core::path::walk(it, &mut |p, n| match n {
+            yan_core::path::Node::Pat(q) => {
+                pats.insert(q as *const y::Pat, p.to_vec());
+            }
             yan_core::path::Node::Stmt(s) => {
                 stmts.insert(s as *const y::Stmt, p.to_vec());
             }
@@ -268,6 +279,8 @@ impl<'a> Marks<'a> {
             stmts,
             lits,
             atoms,
+            pats,
+            shapes,
             fns,
             seen: RefCell::default(),
             rejected: RefCell::default(),
@@ -552,6 +565,19 @@ impl<'a> Marks<'a> {
             .get(&(c as *const y::Call))
             .filter(|_| self.sourced)?;
         self.trivia.origin(&self.key, p)
+    }
+
+    /// The path of pattern `p` when it carries mark `want`.
+    fn pat_mark(&self, p: &y::Pat, want: &Mark) -> Option<Vec<u32>> {
+        let at = self
+            .pats
+            .get(&(p as *const y::Pat))
+            .filter(|_| self.sourced)?;
+        self.trivia
+            .at(&self.key, at)
+            .iter()
+            .any(|t| matches!(t, Trivia::Mark(m) if m == want))
+            .then(|| at.clone())
     }
 
     /// The path of literal `l` when it carries mark `want`.
@@ -1854,35 +1880,6 @@ fn type_module(t: &y::Type) -> Option<&'static str> {
             _ => return None,
         },
         _ => return None,
-    })
-}
-
-fn pat(p: &y::Pat) -> R<Pat> {
-    Ok(match p {
-        y::Pat::Wild => Pat::Wild,
-        // A nullary variant is a class pattern, so it does not read as a capture.
-        y::Pat::Bind(n) => Pat::Path {
-            path: vec![n.clone()],
-            args: variant(n).then(Vec::new),
-        },
-        y::Pat::Ctor { path, fields: None } => Pat::Path {
-            path: path.clone(),
-            args: path.last().is_some_and(|n| variant(n)).then(Vec::new),
-        },
-        y::Pat::Ctor {
-            path,
-            fields: Some((fs, false)),
-        } => Pat::Path {
-            path: path.clone(),
-            // Yan Agent's canonical class patterns are positional.
-            args: Some(
-                fs.iter()
-                    .map(|(_, p)| Ok((None, pat(p)?)))
-                    .collect::<R<_>>()?,
-            ),
-        },
-        y::Pat::Tuple(ps) => Pat::Tuple(ps.iter().map(pat).collect::<R<_>>()?),
-        _ => return no("this pattern"),
     })
 }
 

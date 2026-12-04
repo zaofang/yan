@@ -100,10 +100,8 @@ impl Lower<'_, '_, '_> {
                     c.span.line,
                 );
             }
-            if !self.cx.yn
-                && let j::Pat::Path { path, args: None } = &c.pat
-                && path.len() == 1
-                && self.g.variant_of.contains_key(&path[0])
+            if self.n25(&c.pat)
+                && let j::Pat::Path { path, .. } = &c.pat
             {
                 self.lenient(
                     "N25",
@@ -127,11 +125,13 @@ impl Lower<'_, '_, '_> {
         // A binder of a pattern on a list element is a view of the element, so moving it is E413.
         let view = matches!(&a, Atom::Name(n, _) if self.index_views.contains_key(n));
         let mut arms = Vec::new();
-        for c in cases {
+        for (i, c) in cases.iter().enumerate() {
             let mut pat = y::Pat::Wild;
             let b = self.block_with(|l| {
                 let (inner, alias) = split_as(&c.pat);
                 let (p, binds) = l.pat(inner, &t, at)?;
+                let n25 = l.n25(inner);
+                crate::pat_marks::arm(at, cases.len(), i, inner, &p, n25, &mut l.cx.marks);
                 pat = p;
                 for (n, ty) in binds {
                     if view && !ty.is_copy() {
@@ -167,6 +167,9 @@ impl Lower<'_, '_, '_> {
                 let arm = l.block_with(|l| {
                     let (inner, alias) = split_as(&c.pat);
                     let (p, binds) = l.pat(inner, t, at)?;
+                    // Each case is a match of its own, with the wildcard arm after it.
+                    let n25 = l.n25(inner);
+                    crate::pat_marks::arm(c.span, 2, 0, inner, &p, n25, &mut l.cx.marks);
                     pat = p;
                     for (n, ty) in binds {
                         l.declare(&n, ty);
@@ -220,6 +223,14 @@ impl Lower<'_, '_, '_> {
             at,
         );
         Ok(())
+    }
+
+    /// Whether `p` is a payload-less variant written without parentheses, `case A:`, which
+    /// the lenient reader takes as `case A():` (N25).
+    fn n25(&self, p: &j::Pat) -> bool {
+        !self.cx.yn
+            && matches!(p, j::Pat::Path { path, args: None }
+                if path.len() == 1 && self.g.variant_of.contains_key(&path[0]))
     }
 
     pub(super) fn pat(&mut self, p: &j::Pat, ty: &Ty, at: Span) -> R<(y::Pat, Vec<(String, Ty)>)> {
