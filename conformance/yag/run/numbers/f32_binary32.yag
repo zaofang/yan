@@ -1,0 +1,22 @@
+# spec: 11.1, 17
+# rows: R1383
+# note: `float32` is binary32: a literal rounds once from its decimal value (16777217.0 is 16777216.0), `+`, `-`, `*` and `sum` round each result to binary32, and a value prints as its shortest binary32 digits (#2892 item 2)
+# stdout:
+# 0.1 0.3 0.020000001 -0.1 16777216.0 16777216.0
+# True True inf 1e-45 0.0
+# 16777218.0 16777216.0 0.4 [1.0, 1.0, 16777216.0]
+
+def add32(a: float32, b: float32) -> float32:
+    return a + b
+
+pub def main() uses io:
+    a: float32 = 0.1
+    b: float32 = 0.2
+    c: float32 = 16777217.0
+    e: float32 = 3.4e38
+    tiny: float32 = 1e-45
+    io.print(f"{a} {add32(a, b)} {a * b} {a - b} {c} {c + a}")
+    io.print(f"{a == 0.1} {add32(a, b) == 0.3} {e * e} {tiny} {tiny * 0.5}")
+    xs: list[float32] = [1.0, 1.0, c]
+    ys: list[float32] = [c, 1.0, 1.0]
+    io.print(f"{sum(xs)} {sum(ys)} {sum([a, b, a])} {xs}")

@@ -31,6 +31,7 @@ mod desugar;
 mod ex_panics;
 mod exports;
 mod ffi;
+mod float_keys;
 mod genimpl;
 mod guard;
 mod impls;
@@ -2607,6 +2608,9 @@ mod lazy_closure_fail_selftest;
 
 #[cfg(test)]
 mod copy_closure_fail_selftest;
+
+#[cfg(test)]
+mod float_keys_selftest;
 
 /// The rest of the line from the start of `span`: an `ex` expression runs to the end of its line.
 fn source_text(src: &str, span: yan_diag::Span) -> Option<String> {

@@ -86,6 +86,7 @@ fn add(a: Value, b: Value) -> R<Value> {
             _ => panic("overflow"),
         },
         (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a + b)),
+        (Value::F32(a), Value::F32(b)) => Ok(Value::F32(a + b)),
         _ => panic("value"),
     }
 }
@@ -531,6 +532,17 @@ impl Vm<'_> {
 /// `sum` in the reduction order of 9.3 (R382). Integers are summed exactly and then range
 /// checked, so whether it overflows does not depend on the order.
 fn sum(xs: Vec<Value>) -> R<Value> {
+    // An `f32` sum folds in binary32 (#2892 item 2); an empty one cannot tell its type here.
+    if !xs.is_empty() && xs.iter().all(|x| matches!(x, Value::F32(_))) {
+        let fs: Vec<f32> = xs
+            .iter()
+            .map(|x| match x {
+                Value::F32(f) => *f,
+                _ => 0.0,
+            })
+            .collect();
+        return Ok(Value::F32(yan_rt::num::sum_f32(&fs)));
+    }
     if xs.iter().all(|x| matches!(x, Value::Int(_))) {
         let t: i128 = xs
             .iter()

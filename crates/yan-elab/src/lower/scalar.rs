@@ -27,6 +27,9 @@ impl Lower<'_, '_, '_> {
         let (r, t) = self.rhs(e, want)?;
         let (r, t) = self.widen(r, t, want, e.span)?;
         let (r, t) = self.inject(r, t, want, e.span);
+        if let Some(a) = self.f32_literal(&r, &t, e.span) {
+            return Ok((a, t));
+        }
         Ok((self.tmp(&t, r, e.span), t))
     }
 

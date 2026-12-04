@@ -447,6 +447,7 @@ impl Lower<'_, '_, '_> {
                 Ty::Dict(Box::new(k), Box::new(v.unwrap_or(Ty::Err)))
             }
         };
+        self.float_keys(&ty, at);
         let targs = match &ty {
             Ty::List(x) | Ty::Set(x) => vec![x.targ()],
             Ty::Dict(k, v) => vec![k.targ(), v.targ()],

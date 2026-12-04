@@ -8554,6 +8554,101 @@
    ]
   },
   {
+   "path": "yag/fail/types/e221_float_key_type.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "7.7",
+    "10.2"
+   ],
+   "rows": [
+    "R1382"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E221",
+     "line": 12,
+     "col": 8
+    },
+    {
+     "code": "E221",
+     "line": 14,
+     "col": 10
+    },
+    {
+     "code": "E221",
+     "line": 17,
+     "col": 5
+    },
+    {
+     "code": "E221",
+     "line": 21,
+     "col": 5
+    },
+    {
+     "code": "E221",
+     "line": 22,
+     "col": 5
+    },
+    {
+     "code": "E221",
+     "line": 23,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e221_float_key_value.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "7.7",
+    "10.2"
+   ],
+   "rows": [
+    "R1382"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E221",
+     "line": 19,
+     "col": 9
+    },
+    {
+     "code": "E221",
+     "line": 20,
+     "col": 9
+    },
+    {
+     "code": "E221",
+     "line": 21,
+     "col": 9
+    },
+    {
+     "code": "E221",
+     "line": 22,
+     "col": 9
+    },
+    {
+     "code": "E221",
+     "line": 23,
+     "col": 9
+    },
+    {
+     "code": "E221",
+     "line": 24,
+     "col": 9
+    },
+    {
+     "code": "E221",
+     "line": 25,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e221_float_not_ord.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -12163,6 +12258,22 @@
    "expect": [],
    "stdout": "",
    "exit": 101
+  },
+  {
+   "path": "yag/run/numbers/f32_binary32.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1",
+    "17"
+   ],
+   "rows": [
+    "R1383"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0.1 0.3 0.020000001 -0.1 16777216.0 16777216.0\nTrue True inf 1e-45 0.0\n16777218.0 16777216.0 0.4 [1.0, 1.0, 16777216.0]\n",
+   "exit": 0
   },
   {
    "path": "yag/run/numbers/float_compare_ieee.yag",

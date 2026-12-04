@@ -673,7 +673,7 @@ impl Gen<'_, '_> {
             "Unit" => Value::Unit,
             "bool" => Value::Bool(self.src.draw(1) == 1),
             "f64" => Value::Float(self.float()),
-            "f32" => Value::Float(f64::from(self.float() as f32)),
+            "f32" => Value::F32(self.float() as f32),
             "char" => Value::Char(self.char()),
             "Str" => Value::Str(
                 self.elems(depth, |g, _| Ok(g.char()))?

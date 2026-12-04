@@ -1,0 +1,28 @@
+# spec: 7.7, 10.2
+# rows: R1382
+# note: a `dict` key or `set` element that holds a float is E221 where the container is built: a `dict` literal, a tuple key, a set and a dict comprehension, a record with a float field, an `Option` key, the result of a generic call at `float`; int keys and `mk(1)` are fine (#2892 item 1)
+# expect: E221 at 19:9
+# expect: E221 at 20:9
+# expect: E221 at 21:9
+# expect: E221 at 22:9
+# expect: E221 at 23:9
+# expect: E221 at 24:9
+# expect: E221 at 25:9
+
+class P:
+    x: float
+
+def mk[K](k: K) -> dict[K, int]:
+    return {k: 1}
+
+pub def main() uses io:
+    a = {1.0: 2}
+    b = {(1, 2.5): 3}
+    d = {v for v in [1.0, 2.0]}
+    e = {v: 1 for v in [1.0]}
+    f = {P(x=1.0): 1}
+    g = mk(1.5)
+    o = {Some(0.5): 1}
+    ok = {1: 1.0}
+    fine = mk(1)
+    io.print(f"{a} {b} {d} {e} {f} {g} {o} {ok} {fine}")

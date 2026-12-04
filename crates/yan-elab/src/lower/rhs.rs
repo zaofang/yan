@@ -387,6 +387,7 @@ impl Lower<'_, '_, '_> {
                     return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err));
                 };
                 let dt = Ty::Dict(Box::new(kt.clone()), Box::new(vt.clone()));
+                self.float_keys(&dt, at);
                 let d = self.fresh("t");
                 let targs = vec![kt.targ(), vt.targ()];
                 let new = call("std.dict.new", targs.clone(), vec![], at);
