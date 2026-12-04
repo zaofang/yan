@@ -1,5 +1,5 @@
 # spec: 17.4, 25.5
-# rows: RXWC
+# rows: R1361
 # note: a written schema literal may rename fields, but two columns of one row with one wire name are E201, as two with one name under @wire are E331
 # expect: E201 at 11:14
 

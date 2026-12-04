@@ -3379,11 +3379,11 @@ topic = "the `DefaultBody(m)` spelling mark: elaboration puts it on an impl for 
 sections = "16.5"
 
 [[entry]]
-rows = "RXWC"
-topic = "the `WireCall` spelling mark: elaboration puts it on a `json` or `csv` `parse` or `dump` call written in typed form, recording whether `[T]` and a csv delimiter were written; raise prints that form while the schema literal's root is the type argument, the argument has a Yan Agent spelling and an unwritten delimiter is `\",\"`, else refuses the mark; without it the call prints with its schema literal written out, `json.parse[T](s, schema)` or `csv.parse[T](s, delimiter, schema)`, which elaboration reads when the literal describes `T` up to wire names and item options with distinct wire names (else E201), `T` need not derive `Wire` there, and the std word scan skips such a literal (decision #DECN, #2805)"
+rows = "R1361"
+topic = "the `WireCall` spelling mark: elaboration puts it on a `json` or `csv` `parse` or `dump` call written in typed form, recording whether `[T]` and a csv delimiter were written; raise prints that form while the schema literal's root is the type argument, the argument has a Yan Agent spelling and an unwritten delimiter is `\",\"`, else refuses the mark; without it the call prints with its schema literal written out, `json.parse[T](s, schema)` or `csv.parse[T](s, delimiter, schema)`, which elaboration reads when the literal describes `T` up to wire names and item options with distinct wire names (else E201), `T` need not derive `Wire` there, and the std word scan skips such a literal (decision #2829, #2805)"
 sections = "16.5, 17.3, 17.4"
 
 [[entry]]
-rows = "RXWI"
-topic = "the `Wire` spelling mark: elaboration puts each item-level `@wire(...)` of a record or sum on the item, its `names`, `tag` and `unknown` arguments in written order; raise prints the decorator after `@derive` while each `names` key names a field of the record or a variant or variant field of the sum and `tag` is on a sum, else drops it (decision #DECN, #2805)"
+rows = "R1362"
+topic = "the `Wire` spelling mark: elaboration puts each item-level `@wire(...)` of a record or sum on the item, its `names`, `tag` and `unknown` arguments in written order; raise prints the decorator after `@derive` while each `names` key names a field of the record or a variant or variant field of the sum and `tag` is on a sum, else drops it (decision #2829, #2805)"
 sections = "16.5"

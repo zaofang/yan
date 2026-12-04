@@ -1,5 +1,5 @@
 # spec: 16.5, 17.3, 17.4
-# rows: RXWC
+# rows: R1361
 # note: a codec call may carry its schema literal written out, as raise prints it with no marks; a literal that describes the type up to wire names and item options is read as written, and the type need not derive Wire
 # stdout:
 # {"user-id":1,"name":"ada"}

@@ -105,8 +105,8 @@ The marks are a closed set, and adding one is a row (R838). Each records a fact,
 | `Hoisted` | declaring `let` | elaboration declared the name before an `if` or `with` that binds it on every path (RFC 0038, R863) |
 | `View` | parameter or result type | a view type was written, as `View[int]` (R864) |
 | `Schema(type)` | call | `cli.parse_args[T]` or `cli.parse[T]()` was written, lowered to a schema literal (R865) |
-| `WireCall(typed, delimiter)` | `std.json` or `std.csv` `parse` or `dump` call | the call was written in typed form, as `json.parse[T](s)`, lowered to a call carrying `T`'s schema literal; whether `[T]` was written (a `dump` may infer it) and whether a csv delimiter was written (RXWC) |
-| `Wire(args)` | record or sum | an item-level `@wire(...)` (R886), which elaboration keeps only in schema literals: its `names`, `tag` and `unknown` arguments in written order, each `names` key with whether it was a bare name (RXWI) |
+| `WireCall(typed, delimiter)` | `std.json` or `std.csv` `parse` or `dump` call | the call was written in typed form, as `json.parse[T](s)`, lowered to a call carrying `T`'s schema literal; whether `[T]` was written (a `dump` may infer it) and whether a csv delimiter was written (R1361) |
+| `Wire(args)` | record or sum | an item-level `@wire(...)` (R886), which elaboration keeps only in schema literals: its `names`, `tag` and `unknown` arguments in written order, each `names` key with whether it was a bare name (R1362) |
 | `Comprehension` | binding statement | a comprehension was lowered to an empty collection and an appending loop (R866) |
 | `Parenthesized` | binding statement of a tuple | the tuple was written in parentheses (R868) |
 | `ByteString` | `std.encoding.from_list` call | the call was written as a byte string literal `b"..."` (R1275), which raise prints in its canonical spelling; a written `bytes.from_list([..])` has no mark and prints as written (R1353) |

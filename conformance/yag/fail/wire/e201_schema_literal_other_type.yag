@@ -1,5 +1,5 @@
 # spec: 17.3, 25.5
-# rows: RXWC
+# rows: R1361
 # note: a written schema literal must describe the call's type up to wire names and item options; one that gives a field another type is E201
 # expect: E201 at 10:14
 
