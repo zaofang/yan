@@ -303,9 +303,21 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkEr
     }
     l.items(&mut m.items);
     let mut pulled = Vec::new();
-    while let Some((module, name)) = l.queue.pop() {
-        if let Some(it) = l.pull(&module, &name)? {
-            pulled.push(it);
+    // An impl has no name to pull it by: it comes in with its type, or with its trait when its
+    // type is not the package's (10.2, 17.2), and what it names may bring in more items and
+    // impls, so the two alternate until neither adds one.
+    loop {
+        while let Some((module, name)) = l.queue.pop() {
+            if let Some(it) = l.pull(&module, &name)? {
+                pulled.push(it);
+            }
+        }
+        let due = l.impls_due();
+        if due.is_empty() {
+            break;
+        }
+        for (module, it) in due {
+            pulled.push(l.pull_impl(&module, it));
         }
     }
     if let Some(e) = l.error {
@@ -368,6 +380,10 @@ struct Linker<'a> {
     used: std::collections::BTreeSet<String>,
     queue: Vec<(String, String)>,
     done: HashSet<(String, String)>,
+    /// The modules items were copied from, whose impls may be due (10.2 coherence).
+    pulled_from: std::collections::BTreeSet<String>,
+    /// The impls copied in, by module and position among its items.
+    impls_done: HashSet<(String, usize)>,
     /// The module whose item is being rewritten; its bare names are its own.
     at: Option<String>,
     own: HashSet<String>,
@@ -404,6 +420,8 @@ impl<'a> Linker<'a> {
             used: Default::default(),
             queue: Vec::new(),
             done: HashSet::new(),
+            pulled_from: Default::default(),
+            impls_done: HashSet::new(),
             at: None,
             own: HashSet::new(),
             own_types: HashSet::new(),
@@ -551,6 +569,29 @@ impl<'a> Linker<'a> {
     /// The module and item that `pub use` in `module` makes of `item` (RFC 0084 D5), in the
     /// namespace of the package being elaborated. A re-export is an alias: the target is the item.
     fn reexported(&mut self, module: &str, name: &str, at: Span) -> Option<(String, String)> {
+        match self.follow_reexport(module, name)? {
+            Ok(t) => Some(t),
+            Err(shown) => {
+                self.error.get_or_insert(LinkError {
+                    what: yan_diag::message(
+                        "package.pub_use_names",
+                        &[("shown", &shown), ("module", module)],
+                    ),
+                    code: Some("E337"),
+                    at: Some(at),
+                });
+                None
+            }
+        }
+    }
+
+    /// One hop of `pub use`: `None` when `module` re-exports no `name`, the target when it does,
+    /// and the path as written when that names no item (E337 where it is used).
+    fn follow_reexport(
+        &mut self,
+        module: &str,
+        name: &str,
+    ) -> Option<Result<(String, String), String>> {
         let path = self
             .module(module)?
             .reexports
@@ -572,18 +613,11 @@ impl<'a> Linker<'a> {
             };
             items.is_some_and(|i| item_vis(i, item).is_some())
         });
-        if found.is_none() {
-            let shown = path.join(".");
-            self.error.get_or_insert(LinkError {
-                what: yan_diag::message(
-                    "package.pub_use_names",
-                    &[("shown", &shown.to_string()), ("module", module)],
-                ),
-                code: Some("E337"),
-                at: Some(at),
-            });
-        }
-        Some((found?, item.clone()))
+        Some(
+            found
+                .map(|t| (t, item.clone()))
+                .ok_or_else(|| path.join(".")),
+        )
     }
 
     /// The expression for `item` of `module`: a bare variant, or the qualified name.
@@ -727,8 +761,6 @@ impl<'a> Linker<'a> {
             }
             return Ok(None);
         };
-        let m = self.module(module).expect("loaded above");
-        let (own, own_types) = modinfo::own_names(&m.items);
         let mut it = found;
         self.homes.insert(
             format!("{module}.{item}"),
@@ -738,18 +770,7 @@ impl<'a> Linker<'a> {
                 newtype: matches!(&it.kind, j::ItemKind::Type(t) if matches!(t.rhs, j::TypeRhs::Newtype(_))),
             },
         );
-        self.at = Some(module.to_owned());
-        self.own = own;
-        self.own_types = own_types;
-        self.shift = true;
-        let outer = self.enter(module);
-        self.items(std::slice::from_mut(&mut it));
-        if let Some((names, heads)) = outer {
-            self.names = names;
-            self.heads = heads;
-        }
-        self.shift = false;
-        self.at = None;
+        self.rewrite_in(module, &mut it);
         let q = format!("{module}.{item}");
         match &mut it.kind {
             j::ItemKind::Func(f) => {
@@ -781,6 +802,127 @@ impl<'a> Linker<'a> {
         }
         it.vis = j::Vis::Private;
         Ok(Some(it))
+    }
+
+    /// Rewrite `it`, an item of `module`, to the names it has in the linked module.
+    fn rewrite_in(&mut self, module: &str, it: &mut j::Item) {
+        self.pulled_from.insert(module.to_owned());
+        let m = self
+            .module(module)
+            .expect("a module an item is copied from is loaded");
+        let (own, own_types) = modinfo::own_names(&m.items);
+        self.at = Some(module.to_owned());
+        self.own = own;
+        self.own_types = own_types;
+        self.shift = true;
+        let outer = self.enter(module);
+        self.items(std::slice::from_mut(it));
+        if let Some((names, heads)) = outer {
+            self.names = names;
+            self.heads = heads;
+        }
+        self.shift = false;
+        self.at = None;
+    }
+
+    /// The impls of the modules items were copied from that the linked module now needs, by
+    /// module and position: each one whose type of the package is linked, and each one for a std
+    /// or built-in type whose trait is. Coherence puts an impl in the module of its trait or of
+    /// its type (10.2).
+    fn impls_due(&mut self) -> Vec<(String, usize)> {
+        let mut due = Vec::new();
+        for module in self.pulled_from.clone() {
+            let Some(m) = self.module(&module) else {
+                continue;
+            };
+            let impls: Vec<(usize, j::Path, j::Type)> = m
+                .items
+                .iter()
+                .enumerate()
+                .filter_map(|(k, it)| match &it.kind {
+                    j::ItemKind::Impl(i) => Some((k, i.trait_.clone(), i.for_ty.clone())),
+                    _ => None,
+                })
+                .collect();
+            for (k, tr, for_ty) in impls {
+                if self.impls_done.contains(&(module.clone(), k)) {
+                    continue;
+                }
+                let for_path = match &for_ty {
+                    j::Type::Named { path, .. } => path.clone(),
+                    _ => Vec::new(),
+                };
+                // The impls of a type of the package come with the type (17.2); one for a std
+                // or built-in type comes with its trait.
+                let needed = match self.package_name(&module, &for_path) {
+                    Some(ty) => self.homes.contains_key(&ty),
+                    None => self
+                        .package_name(&module, &tr)
+                        .is_none_or(|t| self.homes.contains_key(&t)),
+                };
+                if needed {
+                    self.impls_done.insert((module.clone(), k));
+                    due.push((module.clone(), k));
+                }
+            }
+        }
+        due
+    }
+
+    /// The name in the linked module of the trait or type `path` as `module` writes it, when it
+    /// is an item of the package or a dependency, the key of `homes` once it is linked; `None`
+    /// for std's and built-in ones.
+    fn package_name(&mut self, module: &str, path: &[String]) -> Option<String> {
+        match path {
+            [] => None,
+            [n] => {
+                let m = self
+                    .module(module)
+                    .expect("a module an item is copied from is loaded");
+                let (own, own_types) = modinfo::own_names(&m.items);
+                (own.contains(n) || own_types.contains(n)).then(|| format!("{module}.{n}"))
+            }
+            _ => {
+                let outer = self.enter(module);
+                let (locals, tparams) = (
+                    std::mem::take(&mut self.locals),
+                    std::mem::take(&mut self.tparams),
+                );
+                let found = self
+                    .split(path)
+                    .and_then(|(m, rest)| Some((m, rest.first()?.clone())));
+                (self.locals, self.tparams) = (locals, tparams);
+                if let Some((names, heads)) = outer {
+                    self.names = names;
+                    self.heads = heads;
+                }
+                found.map(|(mut m, mut item)| {
+                    for _ in 0..16 {
+                        match self.follow_reexport(&m, &item) {
+                            Some(Ok(t)) => (m, item) = t,
+                            _ => break,
+                        }
+                    }
+                    if m == self.env.this {
+                        item
+                    } else {
+                        format!("{m}.{item}")
+                    }
+                })
+            }
+        }
+    }
+
+    /// The copy of the impl at position `k` among the items of `module`.
+    fn pull_impl(&mut self, module: &str, k: usize) -> j::Item {
+        let mut it = self
+            .module(module)
+            .expect("a module an item is copied from is loaded")
+            .items[k]
+            .clone();
+        self.rewrite_in(module, &mut it);
+        it.vis = j::Vis::Private;
+        it
     }
 
     // ---- the walk -------------------------------------------------------------------------
@@ -871,12 +1013,17 @@ impl<'a> Linker<'a> {
                     let owner = public
                         .then(|| format!("{} for {}", i.trait_.join("."), ty_name(&i.for_ty)));
                     self.ty(&mut i.for_ty);
-                    // `impl m.Tr for T` names a trait of module `m`, copied in as a derive's is.
+                    i.args.iter_mut().for_each(|t| self.ty(t));
+                    i.assoc.iter_mut().for_each(|(_, t)| self.ty(t));
+                    // `impl m.Tr for T` names a trait of module `m`, copied in as a derive's is;
+                    // a copied impl's bare `Tr` is one of its own module's.
                     let path = i.trait_.clone();
                     if let Some((module, [tr])) = self.split(&path) {
                         i.trait_ = vec![self.resolve(&module, tr, self.site)];
+                    } else {
+                        self.own_ref(&mut i.trait_);
                     }
-                    for (_, f) in &mut i.fns {
+                    for (_, f) in i.fns.iter_mut().chain(&mut i.subs) {
                         self.exported = owner.clone();
                         self.locals.clear();
                         self.func(f);
