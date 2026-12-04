@@ -12963,6 +12963,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/bytes_literal_prints_back.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1353"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "b'caf\\xe9' True 4 2\n3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/bytes_slice_exact_out_of_range.yag",
    "kind": "run",
    "milestone": "M1",
@@ -29556,6 +29571,27 @@
     "rows": [
      "R1210"
     ]
+   }
+  },
+  {
+   "path": "view/byte_literal_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1353"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1353"
+    ],
+    "as": "yag",
+    "note": "a byte string literal prints back as written, in a constructor field and a list too, and a written bytes.from_list call stays a call (#2745)"
    }
   },
   {

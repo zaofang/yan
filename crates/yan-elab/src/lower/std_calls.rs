@@ -282,6 +282,12 @@ impl Lower<'_, '_, '_> {
             if t == Ty::Err {
                 return Ok((Rhs::Atom(a), Ty::Err, None));
             }
+            // The `show` is a conversion elaboration inserts, so raise prints the value alone.
+            if t != Ty::Str {
+                self.cx
+                    .origins
+                    .push((e.span, yan_surface::Inserted::Conversion));
+            }
             let s = self.show(a, &t, e.span);
             let c = call(
                 &path,

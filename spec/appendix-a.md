@@ -674,6 +674,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1350 | `fake_fs(files, os_files={})` takes `os_files: dict[OsStr, str]`, files named by platform strings; a name in both maps holds its `os_files` content; every operation sees the fake's names as the host's, so `read_dir` and `read_os` reach a name that is not UTF-8 and `list_dir` over it fails `NotUnicode` (RFC 0168 D4, #2743, #2266) | 17.3 |
 | R1351 | elaborated Yan Core declares each std trait a module names and does not declare, marked `@std`, with the std sources' signatures lowered as a module trait's (R1216); a call through a bound on it is checked against them: result (E201), failure (E310), arguments (E202); a std trait with a method that has no Yan Core signature yet is not declared (decision #2780, #2779) | 3.5 |
 | R1352 | a `@std` trait declaration is the std trait, not one of the module: its functions are not functions of the module, so a bound on it instantiated at a std handler type is still E017 (R1246), and raise leaves the declaration out of Yan Agent and Yan (decision #2780, #2779) | 3.5 |
+| R1353 | the `ByteString` spelling mark: elaboration puts it on the `std.encoding.from_list` call it builds from a byte string literal `b"..."` (R1275), and raise prints the literal in its canonical spelling while the call's argument is a list of integer literals from 0 to 255, else drops it; a written `bytes.from_list([..])` has no mark and prints as written, so law 1 holds for both (decision #2795, #2745) | 16.5 |
 
 <!-- /rows -->
 

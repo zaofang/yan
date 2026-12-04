@@ -80,6 +80,8 @@ pub enum Mark {
     Comprehension,
     /// A tuple written in parentheses (R868).
     Parenthesized,
+    /// A `std.encoding.from_list` call written as the byte string literal `b"..."` (R1353).
+    ByteString,
     /// An `ex` line of a Yan Agent function, as written (R867).
     Example(String),
     /// The `steps` and `alloc` bounds of a Yan Agent `cost` line, as written (R610).

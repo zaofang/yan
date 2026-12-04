@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1353"]
+as = "yag"
+note = "a byte string literal prints back as written, in a constructor field and a list too, and a written bytes.from_list call stays a call (#2745)"
