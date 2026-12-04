@@ -461,8 +461,8 @@ impl Decl {
     }
 }
 
-/// The words of every name, path and literal in `m`. Comments and docstrings are trivia (16.5),
-/// so they never decide which std types a module sees (law 4).
+/// The words that decide which std types `m` sees: [`raw_words`], and the names each implies.
+/// Comments and docstrings are trivia (16.5), so they never decide it (law 4).
 fn words(m: &j::Module) -> HashSet<String> {
     let mut w = raw_words(m);
     // A built-in type names its declaring module (R475): `bytes` methods fail with
@@ -582,40 +582,15 @@ fn quoted(text: &str) -> Vec<&str> {
     out
 }
 
+/// The words that decide which std items `m` sees: the names it refers to ([`crate::refs`]),
+/// and the std modules some forms name with no word. Binders, keyword field and argument names
+/// and literal text are not references, so two spellings of one tree see the same std items
+/// (#2846, #2831).
 pub(crate) fn raw_words(m: &j::Module) -> HashSet<String> {
-    fn undoc(f: &mut j::FuncDef) {
-        if let Some(b) = &mut f.body {
-            b.doc = None;
-        }
-    }
-    let mut m = m.clone();
-    m.header.clear();
-    m.doc = None;
-    for it in &mut m.items {
-        match &mut it.kind {
-            j::ItemKind::Func(f) | j::ItemKind::Lemma(f) | j::ItemKind::Sub(f) => undoc(f),
-            j::ItemKind::Verbatim(_) => {}
-            j::ItemKind::Record(c) => c.doc = None,
-            j::ItemKind::Trait(t) => {
-                t.doc = None;
-                t.sigs.iter_mut().for_each(|(_, f)| undoc(f));
-            }
-            j::ItemKind::Impl(i) => i.fns.iter_mut().for_each(|(_, f)| undoc(f)),
-            j::ItemKind::Type(_) | j::ItemKind::Const { .. } | j::ItemKind::Extern(_) => {}
-        }
-    }
-    // HIR's Debug text quotes every name, path segment, operator and literal, and nothing else.
-    let text = format!("{m:?}");
-    let mut w: HashSet<String> = quoted(&text)
-        .into_iter()
-        // A codec call's schema literal written out (`json.parse[T](s, "{\"defs\":..}")`, what
-        // raise prints with no marks) names no std item: its keys, as `"fs"`, are not names.
-        .filter(|s| !s.starts_with("{\\\"def"))
-        .flat_map(|s| s.split(|c: char| !c.is_alphanumeric() && c != '_'))
-        .map(str::to_owned)
-        .collect();
+    let refs = crate::refs::of(m);
+    let mut w = refs.names;
     // `x ** n` on floats is `std.math.pown`, whose rounding default is a `std.math` sum (R657).
-    if text.contains("\"**\"") || w.contains("pow") {
+    if refs.pow || w.contains("pow") {
         w.insert("math".into());
     }
     // N52 reads a bare `sqrt` as `math.sqrt`.
@@ -624,7 +599,7 @@ pub(crate) fn raw_words(m: &j::Module) -> HashSet<String> {
     }
     // A byte string literal is a `bytes` (R1275), so it names `std.encoding` as the type's name
     // does (R475): `b"\xff".decode_utf8()` fails with an `EncodingError`.
-    if text.contains("prefix: \"b\"") {
+    if refs.bytes {
         w.insert("bytes".into());
     }
     // `chr` fails with a `std.encoding` error (R801).
