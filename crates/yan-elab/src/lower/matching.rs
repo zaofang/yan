@@ -141,6 +141,7 @@ impl Lower<'_, '_, '_> {
                 }
                 if let Some(n) = alias {
                     l.bind(n, false, &t, Rhs::Atom(a.clone()), c.span, at);
+                    crate::pat_marks::captured(at, cases.len(), i, &mut l.cx.marks);
                 }
                 l.stmts(&c.body.stmts)
             })?;
@@ -176,6 +177,7 @@ impl Lower<'_, '_, '_> {
                     }
                     if let Some(n) = alias {
                         l.bind(n, false, t, Rhs::Atom(a.clone()), c.span, at);
+                        crate::pat_marks::captured(c.span, 2, 0, &mut l.cx.marks);
                     }
                     let body = l.block_with(|l| {
                         l.stmts(&c.body.stmts)?;

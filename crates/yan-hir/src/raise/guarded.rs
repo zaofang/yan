@@ -13,6 +13,7 @@ use super::*;
 /// A loop of the shape a guarded `match` lowers to: the scrutinee every case matches and the
 /// cases in order.
 pub(super) struct Shape<'s> {
+    label: &'s str,
     scrutinee: Scrutinee<'s>,
     cases: Vec<GuardedCase<'s>>,
 }
@@ -43,10 +44,35 @@ impl Scrutinee<'_> {
 
 struct GuardedCase<'s> {
     pat: &'s y::Pat,
-    /// The guard's temporaries and the atom tested.
-    guard: Option<(&'s [y::Stmt], &'s y::Atom)>,
+    /// The atom the case's own `match` reads: the scrutinee or the copy inserted for the case.
+    matched: &'s y::Atom,
+    guard: Option<Guard<'s>>,
     /// The case's body without the `break` that leaves the loop.
     body: &'s [y::Stmt],
+}
+
+/// A case's guard as elaboration computes it.
+enum Guard<'s> {
+    /// The guard's temporaries and the atom tested.
+    Atom(&'s [y::Stmt], &'s y::Atom),
+    /// A short-circuit `and` or `or` (#2855 item 2): the left operand's temporaries, the join
+    /// point `k` with `params`, whose body is the `if` on its parameter, and the `if` that jumps
+    /// to it (R1369).
+    Joined {
+        pre: &'s [y::Stmt],
+        k: &'s str,
+        params: &'s [y::Param],
+        next: &'s y::StmtKind,
+    },
+}
+
+impl<'s> Guard<'s> {
+    /// The statements before the guard's test, where a `case P as n` binds `n` first.
+    fn pre(&self) -> &'s [y::Stmt] {
+        match self {
+            Guard::Atom(pre, _) | Guard::Joined { pre, .. } => pre,
+        }
+    }
 }
 
 /// The guarded `match` that statement `s` is, when it is a loop of the shape above.
@@ -110,7 +136,11 @@ pub(super) fn shape(s: &y::StmtKind) -> Option<Shape<'_>> {
             }
             _ => return None,
         };
-        let K::Match { arms, .. } = &t.kind else {
+        let K::Match {
+            arms,
+            scrutinee: matched,
+        } = &t.kind
+        else {
             return None;
         };
         let [(pat, arm), (y::Pat::Wild, rest)] = arms.as_slice() else {
@@ -126,9 +156,23 @@ pub(super) fn shape(s: &y::StmtKind) -> Option<Shape<'_>> {
         let case = match arm.stmts.split_last()? {
             (l, _) if leaves(l) => GuardedCase {
                 pat,
+                matched,
                 guard: None,
                 body: without_leave(&arm.stmts, label),
             },
+            (next, [pre @ .., jp]) if let Some((k, params, then)) = joined_guard(jp, next) => {
+                GuardedCase {
+                    pat,
+                    matched,
+                    guard: Some(Guard::Joined {
+                        pre,
+                        k,
+                        params,
+                        next: &next.kind,
+                    }),
+                    body: without_leave(&then.stmts, label),
+                }
+            }
             (
                 y::Stmt {
                     kind:
@@ -142,12 +186,14 @@ pub(super) fn shape(s: &y::StmtKind) -> Option<Shape<'_>> {
                 pre,
             ) => GuardedCase {
                 pat,
-                guard: Some((pre, cond)),
+                matched,
+                guard: Some(Guard::Atom(pre, cond)),
                 body: without_leave(&then.stmts, label),
             },
             // A body that ends in `return`, `fail` or `become` has no `break` after it.
             _ => GuardedCase {
                 pat,
+                matched,
                 guard: None,
                 body: &arm.stmts,
             },
@@ -155,6 +201,7 @@ pub(super) fn shape(s: &y::StmtKind) -> Option<Shape<'_>> {
         cases.push(case);
     }
     Some(Shape {
+        label,
         scrutinee: scrutinee?,
         cases,
     })
@@ -175,6 +222,40 @@ pub(super) fn count_once(s: &y::StmtKind, uses: &mut HashMap<String, usize>) {
     if let Some(k) = uses.get_mut(n) {
         *k = k.saturating_sub(s.cases.len() - 1);
     }
+}
+
+/// The join point of a guard that is a short-circuit `and` or `or` (R1369), when `jp` and `next`
+/// end a case's arm: its name, its parameters and the guard's `if` on its parameter, the join
+/// point's whole body.
+fn joined_guard<'s>(
+    jp: &'s y::Stmt,
+    next: &'s y::Stmt,
+) -> Option<(&'s str, &'s [y::Param], &'s y::Block)> {
+    let y::StmtKind::Jp { name, params, body } = &jp.kind else {
+        return None;
+    };
+    let [y::Param::Value { name: v, .. }] = params.as_slice() else {
+        return None;
+    };
+    let [
+        y::Stmt {
+            kind:
+                y::StmtKind::If {
+                    cond: y::Atom::Name(c, _),
+                    then,
+                    els: None,
+                },
+            ..
+        },
+    ] = body.stmts.as_slice()
+    else {
+        return None;
+    };
+    (c == v && short_circuit::shape(name, &next.kind).is_some()).then_some((
+        name.as_str(),
+        params.as_slice(),
+        then,
+    ))
 }
 
 /// `ss` without the `break` out of loop `label` it ends with, if any.
@@ -203,16 +284,54 @@ impl Fold<'_> {
             Scrutinee::Atom(a) => self.atom(a)?,
             Scrutinee::Copied(p) => self.place(p)?,
         };
+        self.leaving.push(s.label.to_owned());
+        let cases = self.guarded_cases(s.cases);
+        self.leaving.pop();
+        Ok(stmt(StmtKind::Match {
+            scrutinee,
+            cases: cases?,
+        }))
+    }
+
+    /// How many cases of guarded `match` `s` on temporary `n` start with the binding of a
+    /// capture `as` (see [`Fold::capture_reads`]).
+    pub(super) fn guarded_capture_reads(&self, n: &str, s: &Shape<'_>) -> usize {
+        if !matches!(s.scrutinee, Scrutinee::Atom(y::Atom::Name(x, _)) if x == n) {
+            return 0;
+        }
+        s.cases
+            .iter()
+            .filter(|c| {
+                let head = c.guard.as_ref().map_or(c.body, Guard::pre);
+                self.captures(c.pat, c.matched, head, c.guard.is_some())
+            })
+            .count()
+    }
+
+    fn guarded_cases(&mut self, cs: Vec<GuardedCase<'_>>) -> R<Vec<Case>> {
         let mut cases = Vec::new();
-        for c in s.cases {
-            let pat = self.pat(c.pat)?;
+        for c in cs {
+            // A `case P as n` binds `n` first, before the guard's temporaries (R1370).
+            let head = c.guard.as_ref().map_or(c.body, Guard::pre);
+            let (pat, rest) = self.arm_pat(c.matched, c.pat, head, c.guard.is_some())?;
+            let body = if c.guard.is_some() { c.body } else { rest };
             let guard = match c.guard {
                 None => None,
-                Some((pre, cond)) => {
-                    if !self.stmts(pre)?.is_empty() {
+                Some(g) => {
+                    if !self.stmts(rest)?.is_empty() {
                         return no("a match guard with statements");
                     }
-                    Some(self.atom(cond)?)
+                    Some(match g {
+                        Guard::Atom(_, cond) => self.atom(cond)?,
+                        Guard::Joined {
+                            k, params, next, ..
+                        } => {
+                            let Some(x) = self.short_circuit(k, params, next)? else {
+                                unreachable!("shape checked")
+                            };
+                            x
+                        }
+                    })
                 }
             };
             cases.push(Case {
@@ -221,10 +340,10 @@ impl Fold<'_> {
                 guard,
                 body: Block {
                     inline: false,
-                    stmts: self.stmts(c.body)?,
+                    stmts: self.stmts(body)?,
                 },
             });
         }
-        Ok(stmt(StmtKind::Match { scrutinee, cases }))
+        Ok(cases)
     }
 }

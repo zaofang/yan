@@ -34,6 +34,17 @@ pub(crate) fn arm(
     fields(at, &root, written, core, out);
 }
 
+/// `Captured` on the pattern of arm `arm` of a `match` of `arms` arms at span `at`, whose case
+/// was written `case P as n`: the arm starts with the binding of `n` to the scrutinee.
+pub(crate) fn captured(at: Span, arms: usize, arm: usize, out: &mut Vec<Pending>) {
+    out.push(Pending {
+        span: at,
+        kind: Kind::Pat(vec![yan_core::path::arm_pattern(arms, arm)]),
+        call: None,
+        mark: Mark::Captured,
+    });
+}
+
 /// The `Keyword` marks of `written`'s fields at `path`, walking `core` beside it. Where the two
 /// do not line up (lowering reported an error), nothing is marked.
 fn fields(at: Span, path: &[u32], written: &j::Pat, core: &y::Pat, out: &mut Vec<Pending>) {

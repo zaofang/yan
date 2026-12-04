@@ -30,6 +30,7 @@ mod loops;
 mod marked;
 mod members;
 mod patterns;
+mod short_circuit;
 mod spelled;
 mod std_call;
 mod stmt;
@@ -1221,6 +1222,8 @@ struct Fold<'a> {
     pure: std::collections::HashSet<String>,
     /// Labels of the enclosing loops, innermost last.
     loops: Vec<String>,
+    /// Labels of the enclosing guarded `match` loops, whose `break` ends a case (R1368, R1369).
+    leaving: Vec<String>,
     /// Leading `assert`s elaborated from `pre`, moved back to the contract list.
     pre: Vec<Expr>,
     /// The `post`s of the `assert`s elaborated from them, once each.
@@ -1249,6 +1252,7 @@ impl<'a> Fold<'a> {
             pending: BTreeMap::new(),
             pure: Default::default(),
             loops: Vec::new(),
+            leaving: Vec::new(),
             pre: Vec::new(),
             post: Vec::new(),
             input: None,

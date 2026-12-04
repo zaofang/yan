@@ -1,0 +1,78 @@
+# spec: 16.5
+# rows: R1370, R1368
+# note: a case written case P as n prints back with its as, on a sum, an int and a scrutinee that is a call, unused or used, with and without a guard; a binding the source wrote as the case's first statement stays a statement (#2853, #2855)
+# stdout:
+# 2.0
+# Circle(r=1.5) 1.5
+# Rect(w=1.0, h=2.0)
+# Circle(r=3.0) 3.0
+# 5
+# 6
+# big Circle(r=1.5) small Circle(r=0.5) flat Rect(w=0.0, h=0.0) 6 3
+
+type Shape = Circle(r: float) | Rect(w: float, h: float)
+
+def area(s: Shape) -> float:
+    match s:
+        case Circle(r) as c:
+            return r
+        case Rect(w, h):
+            return w * h
+
+def show(s: Shape) -> str:
+    match s:
+        case Circle(r) as c:
+            return f"{c} {r}"
+        case Rect(_, _) as x:
+            return f"{x}"
+
+def make(r: float) -> Shape:
+    return Circle(r)
+
+def made(r: float) -> str:
+    match make(r):
+        case Circle(q) as c:
+            return f"{c} {q}"
+        case Rect(_, _):
+            return "rect"
+
+def next(n: int) -> int:
+    match n:
+        case _ as m:
+            return m + 1
+
+def written(n: int) -> int:
+    match n:
+        case _:
+            m = n
+            return m + 2
+
+def size(s: Shape) -> str:
+    match s:
+        case Circle(r) as c if r > 1.0:
+            return f"big {c}"
+        case Circle(_) as c:
+            return f"small {c}"
+        case Rect(w, h) if w > 0.0:
+            return "rect"
+        case Rect(_, _) as x:
+            return f"flat {x}"
+
+def twice(n: int) -> int:
+    return n * 2
+
+def pick(n: int) -> int:
+    match twice(n):
+        case _ as m if m > 4:
+            return m
+        case _ as k:
+            return k + 1
+
+def main() uses io:
+    io.print(area(Circle(2.0)))
+    io.print(show(Circle(1.5)))
+    io.print(show(Rect(1.0, 2.0)))
+    io.print(made(3.0))
+    io.print(next(4))
+    io.print(written(4))
+    io.print(f"{size(Circle(1.5))} {size(Circle(0.5))} {size(Rect(0.0, 0.0))} {pick(3)} {pick(1)}")
