@@ -1,5 +1,5 @@
 -- spec: 3.5, 8.1, 10.2
--- rows: RXA, R1216, R1343
+-- rows: R1351, R1216, R1343
 -- note: a call through a bound on a std trait, declared in the module as the elaborator writes it (`@std`), fails with the trait's `fail` type: `Fs.read` fails with `FsError`, which `?` cannot convert to the function's `Other` (#2770 item 4)
 -- expect: E310 at 18:18
 

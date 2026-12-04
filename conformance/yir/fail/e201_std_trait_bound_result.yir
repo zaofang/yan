@@ -1,5 +1,5 @@
 -- spec: 3.5, 10.2
--- rows: RXA, R1216, R1343
+-- rows: R1351, R1216, R1343
 -- note: a call through a bound on a std trait, declared in the module as the elaborator writes it (`@std`), is typed by the trait's signature: `Exit.code` gives `u8`, so binding it at `Str` is E201 (#2770 item 4)
 -- expect: E201 at 14:18
 
