@@ -57,7 +57,7 @@ enum Guard<'s> {
     Atom(&'s [y::Stmt], &'s y::Atom),
     /// A short-circuit `and` or `or` (#2855 item 2): the left operand's temporaries, the join
     /// point `k` with `params`, whose body is the `if` on its parameter, and the `if` that jumps
-    /// to it (RSC).
+    /// to it (R1369).
     Joined {
         pre: &'s [y::Stmt],
         k: &'s str,
@@ -224,7 +224,7 @@ pub(super) fn count_once(s: &y::StmtKind, uses: &mut HashMap<String, usize>) {
     }
 }
 
-/// The join point of a guard that is a short-circuit `and` or `or` (RSC), when `jp` and `next`
+/// The join point of a guard that is a short-circuit `and` or `or` (R1369), when `jp` and `next`
 /// end a case's arm: its name, its parameters and the guard's `if` on its parameter, the join
 /// point's whole body.
 fn joined_guard<'s>(
@@ -311,7 +311,7 @@ impl Fold<'_> {
     fn guarded_cases(&mut self, cs: Vec<GuardedCase<'_>>) -> R<Vec<Case>> {
         let mut cases = Vec::new();
         for c in cs {
-            // A `case P as n` binds `n` first, before the guard's temporaries (RCAP).
+            // A `case P as n` binds `n` first, before the guard's temporaries (R1370).
             let head = c.guard.as_ref().map_or(c.body, Guard::pre);
             let (pat, rest) = self.arm_pat(c.matched, c.pat, head)?;
             let body = if c.guard.is_some() { c.body } else { rest };

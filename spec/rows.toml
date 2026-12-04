@@ -3417,3 +3417,13 @@ sections = "16.5"
 rows = "R1368"
 topic = "a guarded `match` prints back: raise reads the loop elaboration lowers it to (per case, a one-case `match` on the scrutinee or an inserted copy of it with an empty wildcard arm, the guard as an `if` around the body, a `break` out) as one `match` whose cases keep their guards, with or without marks; a guard whose temporaries do not fold stops raise, and a block raised with no statements prints `pass` (decision #2852, #2843)"
 sections = "16.5"
+
+[[entry]]
+rows = "R1369"
+topic = "a short-circuit `and` or `or` prints back: raise reads the join point elaboration lowers it to (a join point of one `bool` parameter whose body is the rest of the block, then an `if` on the left operand with one arm jumping with `false` for `and` or `true` for `or` and the other computing the right operand) as the operator, with or without marks, nested, as a `while` test and as a `match` guard; a join point of that shape whose parameter is read other than once stops raise, and a conditional expression `y if x else False` or `True if x else y` prints as the operator (decision #2857, #2854)"
+sections = "16.5"
+
+[[entry]]
+rows = "R1370"
+topic = "the `Captured` spelling mark: elaboration puts it on the pattern of a case written `case P as n`, whose arm starts with the binding of `n` to the scrutinee; raise prints `P as n` and leaves the binding out while the arm starts with it, in a guarded `match` too, else refuses the mark; without the mark the binding prints as the case's first statement (decision #2857, #2853)"
+sections = "16.5"

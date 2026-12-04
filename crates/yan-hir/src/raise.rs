@@ -1220,7 +1220,7 @@ struct Fold<'a> {
     pure: std::collections::HashSet<String>,
     /// Labels of the enclosing loops, innermost last.
     loops: Vec<String>,
-    /// Labels of the enclosing guarded `match` loops, whose `break` ends a case (R1368, RSC).
+    /// Labels of the enclosing guarded `match` loops, whose `break` ends a case (R1368, R1369).
     leaving: Vec<String>,
     /// Leading `assert`s elaborated from `pre`, moved back to the contract list.
     pre: Vec<Expr>,

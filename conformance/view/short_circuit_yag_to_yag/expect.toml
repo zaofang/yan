@@ -1,4 +1,4 @@
 spec = "16.5"
-rows = ["RSC"]
+rows = ["R1369"]
 as = "yag"
 note = "a short-circuit and or or prints back as the operator: in a return, an if test, nested under not, in a while test, nested in a while test and in a match guard (#2854, #2855)"

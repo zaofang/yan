@@ -9446,6 +9446,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/bindings/short_circuit_prints_back.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1369",
+    "R1368"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 0 0\nTrue False\nTrue True False\nFalse True\n10 3\nmid far low 2\nleft\nright\nFalse\nleft\nTrue\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/bounds/capability_method_through_bound.yag",
    "kind": "run",
    "milestone": "M1",
@@ -11719,6 +11735,22 @@
    "flags": [],
    "expect": [],
    "stdout": "0 0 0 0\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/match/captured_case_prints_back.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1370",
+    "R1368"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2.0\nCircle(r=1.5) 1.5\nRect(w=1.0, h=2.0)\nCircle(r=3.0) 3.0\n5\n6\nbig Circle(r=1.5) small Circle(r=0.5) flat Rect(w=0.0, h=0.0) 6 3\n",
    "exit": 0
   },
   {
@@ -29867,6 +29899,27 @@
    }
   },
   {
+   "path": "view/captured_case_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1370"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1370"
+    ],
+    "as": "yag",
+    "note": "a case written case P as n prints back with its as, the binding elaboration inserts at the head of the arm left out, with and without a guard (#2853, #2855)"
+   }
+  },
+  {
    "path": "view/copy_share_yag_to_yn",
    "kind": "view",
    "milestone": "M1",
@@ -30370,6 +30423,27 @@
     ],
     "as": "yn",
     "note": "a Yan Agent name that Yan reserves prints in backticks, bare after a dot (#2710)"
+   }
+  },
+  {
+   "path": "view/short_circuit_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1369"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1369"
+    ],
+    "as": "yag",
+    "note": "a short-circuit and or or prints back as the operator: in a return, an if test, nested under not, in a while test, nested in a while test and in a match guard (#2854, #2855)"
    }
   },
   {

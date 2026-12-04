@@ -1,5 +1,5 @@
 # spec: 16.5
-# rows: RCAP, R1368
+# rows: R1370, R1368
 # note: a case written case P as n prints back with its as, on a sum, an int and a scrutinee that is a call, unused or used, with and without a guard; a binding the source wrote as the case's first statement stays a statement (#2853, #2855)
 # stdout:
 # 2.0

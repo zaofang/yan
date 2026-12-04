@@ -375,7 +375,7 @@ impl<'a> Fold<'a> {
                 out.push(stmt(StmtKind::Continue))
             }
             // The `break` that ends a guarded `match` case, left at the end of a join point's
-            // body when the case's body ends in a join (RSC).
+            // body when the case's body ends in a join (R1369).
             K::Break { label, value: None } if self.leaving.last() == Some(label) => {}
             K::Break { .. } | K::Continue { .. } => {
                 return no("a `break` or `continue` to an outer loop");
