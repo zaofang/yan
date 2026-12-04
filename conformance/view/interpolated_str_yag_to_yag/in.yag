@@ -1,0 +1,15 @@
+class Label:
+    text: str
+    width: int
+
+def shout(s: str) -> str:
+    return s.upper()
+
+def main() uses io:
+    name = "ada"
+    word = "lovelace"
+    n = 3
+    l = Label(text=f"{name}", width=n)
+    io.print(shout(f"{word}"))
+    io.print(f"{n}")
+    io.print(l.text)

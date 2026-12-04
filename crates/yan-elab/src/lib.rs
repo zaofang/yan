@@ -1317,7 +1317,7 @@ pub fn elaborate_pkg(
             });
         }
     }
-    copy_out::items(&mut items);
+    let copies = copy_out::items(&mut items);
     guard::check(&items, &mut cx);
     cost::check(&g, m, &items, &mut cx);
     if opts.tools {
@@ -1346,8 +1346,16 @@ pub fn elaborate_pkg(
             };
             table.add(&key, Vec::new(), t);
         }
-        if !cx.marks.is_empty() || !cx.lits.is_empty() || !cx.origins.is_empty() {
-            marks::place(&key, it, &cx.marks, &cx.lits, &cx.origins, &mut table);
+        // The copies `copy_out` inserted are elaboration's too (R565), and belong to this item.
+        let copied = copies.get(n).map_or(&[][..], Vec::as_slice);
+        if !cx.marks.is_empty()
+            || !cx.lits.is_empty()
+            || !cx.origins.is_empty()
+            || !copied.is_empty()
+        {
+            let mut origins = cx.origins.clone();
+            origins.extend(copied.iter().map(|s| (*s, yan_surface::Inserted::Copy)));
+            marks::place(&key, it, &cx.marks, &cx.lits, &origins, &mut table);
         }
     }
     // A diagnostic about a copied item was reported by its own module's check, and a label at a
