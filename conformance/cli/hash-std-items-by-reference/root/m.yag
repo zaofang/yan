@@ -1,0 +1,17 @@
+class Report:
+    error: str
+    count: int
+
+def check(r: Result[int, str]) -> int:
+    match r:
+        case Ok(v):
+            return v
+        case Err(error=e):
+            return e.char_count()
+
+def label(error: int) -> str:
+    return "error: fs Duration"
+
+pub def main() -> None uses io:
+    rep = Report(error="bad", count=check(Err("bad")))
+    io.print(f"{rep.count} {label(2)}")
