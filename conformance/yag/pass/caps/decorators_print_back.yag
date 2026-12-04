@@ -1,5 +1,5 @@
 # spec: 16.5, 7.1
-# rows: RDECOR, RCAPS
+# rows: R1369, R1370
 # note: @capability, @messages, @deny and @export print back at their written place, an unused capability trait included; uses Store as db and a capability operation db.get(k) print as written
 
 @capability

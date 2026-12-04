@@ -3417,3 +3417,13 @@ sections = "16.5"
 rows = "R1368"
 topic = "a guarded `match` prints back: raise reads the loop elaboration lowers it to (per case, a one-case `match` on the scrutinee or an inserted copy of it with an empty wildcard arm, the guard as an `if` around the body, a `break` out) as one `match` whose cases keep their guards, with or without marks; a guard whose temporaries do not fold stops raise, and a block raised with no statements prints `pass` (decision #2852, #2843)"
 sections = "16.5"
+
+[[entry]]
+rows = "R1369"
+topic = "the `Decorator(k, name, args)` spelling mark: elaboration puts each written item decorator it reads and Yan Core does not keep (`@capability`, `@export`, `@messages`, `@deny`, `@help`) on the item, with its position among the written decorators and its string or bare-name arguments in written order; raise prints it at that position while it fits the item (`@capability` on a trait, `@export` on a function with at most `name=`, `@messages` on a class with `source=`, `@deny` with codes, `@help` on a class deriving `Cli` with keyword strings), else drops it (decision #2865, #2806)"
+sections = "16.5"
+
+[[entry]]
+rows = "R1370"
+topic = "capabilities raise from Yan Core: a `cap b: T` parameter prints `uses b` when `b` is `T`'s value-class name and `uses T as b` otherwise; a call to an operation a trait of the module declares with `self` first, whose first argument is a `cap` parameter of that trait, prints as `b.op(..)`; a trait of the module that a function, impl method or trait signature takes as a `cap` prints `@capability` without a mark, so a raise without marks loads (decision #2865, #2806)"
+sections = "16.5, 7.1"

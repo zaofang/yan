@@ -29,6 +29,21 @@
    "expect": []
   },
   {
+   "path": "yag/pass/caps/decorators_print_back.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "16.5",
+    "7.1"
+   ],
+   "rows": [
+    "R1369",
+    "R1370"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/pass/caps/renamed_user_capability.yag",
    "kind": "pass",
    "milestone": "M1",
@@ -30100,6 +30115,29 @@
     ],
     "as": "yag",
     "note": "a str value written as f\"{s}\" in a call argument and a constructor field prints back as the f-string; a non-str f-string stays a format call (#2798)"
+   }
+  },
+  {
+   "path": "view/item_decorators_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1369",
+    "R1370"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1369",
+     "R1370"
+    ],
+    "as": "yag",
+    "note": "item decorators Yan Core does not keep print back at their written place, @help before @derive(Cli) included; uses Store as db, uses store and capability operations print as written (#2806)"
    }
   },
   {
