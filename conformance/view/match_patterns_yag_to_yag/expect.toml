@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1365", "R1366"]
+as = "yag"
+note = "keyword pattern fields, nested and out of declared order, and a bare payload-less variant print back as written (#2807, #2839)"

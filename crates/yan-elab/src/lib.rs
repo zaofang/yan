@@ -42,6 +42,7 @@ pub mod marks;
 mod method_attrs;
 mod own_tparams;
 mod package;
+mod pat_marks;
 mod profile;
 mod reflect;
 mod reify;
