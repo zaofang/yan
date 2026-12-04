@@ -103,7 +103,15 @@ mod tests {
         let neg_nan = f64::from_bits(0xFFF8_0000_0000_0000);
         let payload = f64::from_bits(0x7FF0_0000_0000_0001);
         let nans = [f64::NAN, neg_nan, payload];
-        let numbers = [f64::NEG_INFINITY, -1.5, -0.0, 0.0, 1e-300, 2.5, f64::INFINITY];
+        let numbers = [
+            f64::NEG_INFINITY,
+            -1.5,
+            -0.0,
+            0.0,
+            1e-300,
+            2.5,
+            f64::INFINITY,
+        ];
         for n in nans {
             for x in numbers {
                 assert_eq!(float_cmp(x, n), Less, "{x} before NaN");
