@@ -307,6 +307,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             id::STD_ITER_OPS_SUM_FLOAT,
             id::STD_ITER_OPS_MIN,
             id::STD_ITER_OPS_MAX,
+            id::STD_ITER_OPS_MIN_NONEMPTY,
+            id::STD_ITER_OPS_MAX_NONEMPTY,
             id::STD_ITER_OPS_MAP,
             id::STD_ITER_OPS_FILTER,
             id::STD_ITER_OPS_TAKE_WHILE,
@@ -1264,7 +1266,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 set(self, done);
             }
             (id::STD_CMP_EQ | id::STD_CMP_NE, [(_, a), (_, b)]) => {
-                let (x, sx, y, sy) = self.atom_pair(a, b)?;
+                let (x, sx, y, sy) = self.atom_pair(a, b, self.targ(c)?)?;
                 // A `Node` is its id (R403).
                 let node = cluster::std_type("Node");
                 let text =
@@ -1292,7 +1294,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 id::STD_CMP_LT | id::STD_CMP_LE | id::STD_CMP_GT | id::STD_CMP_GE,
                 [(_, a), (_, b)],
             ) => {
-                let (x, sx, y, sy) = self.atom_pair(a, b)?;
+                let (x, sx, y, sy) = self.atom_pair(a, b, self.targ(c)?)?;
                 if sx != sy {
                     return unsupported(format!("call of `{name}` on this type"));
                 }

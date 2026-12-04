@@ -4,6 +4,30 @@
 use super::*;
 
 impl Fn<'_, '_> {
+    /// Two operands of one type, either of which may be a fieldless variant of a sum. `want` is
+    /// the type the call names (`std.cmp.lt[T]`), which resolves two bare variants.
+    pub(super) fn atom_pair(
+        &mut self,
+        a: &y::Atom,
+        b: &y::Atom,
+        want: Option<Shape>,
+    ) -> R<(Vec<Operand>, Shape, Vec<Operand>, Shape)> {
+        let unbound =
+            |me: &Self, x: &y::Atom| matches!(x, y::Atom::Name(n, _) if !me.names.contains_key(n));
+        if let Some(s) = want.filter(|_| unbound(self, a) && unbound(self, b)) {
+            let (x, y) = (self.atom(a, &s)?, self.atom(b, &s)?);
+            return Ok((x, s.clone(), y, s));
+        }
+        if unbound(self, a) && !unbound(self, b) {
+            let (y, sy) = self.atom_any(b)?;
+            let x = self.atom(a, &sy)?;
+            return Ok((x, sy.clone(), y, sy));
+        }
+        let (x, sx) = self.atom_any(a)?;
+        let y = self.atom(b, &sx)?;
+        Ok((x, sx.clone(), y, sx))
+    }
+
     /// `a == b`, both of shape `s`, borrowed.
     pub(super) fn eq_value(&mut self, s: &Shape, a: &[Operand], b: &[Operand]) -> R<Operand> {
         if Self::key_schema(s, &mut String::new()).is_ok() {
@@ -231,7 +255,7 @@ impl Fn<'_, '_> {
     }
 
     /// -1, 0 or 1 as the `I64` `a` is below, equal to or above `b`.
-    fn cmp_ints(&mut self, a: Operand, b: Operand) -> Operand {
+    pub(super) fn cmp_ints(&mut self, a: Operand, b: Operand) -> Operand {
         let o = self.local(I64);
         let lt = self.scalar_op(ScalarOp::Lt, I64, vec![a.clone(), b.clone()]);
         let gt = self.scalar_op(ScalarOp::Gt, I64, vec![a, b]);
