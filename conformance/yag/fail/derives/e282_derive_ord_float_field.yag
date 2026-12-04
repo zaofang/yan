@@ -1,0 +1,21 @@
+# spec: 10.4, 25
+# rows: R1377
+# note: @derive(Ord) with a float field is E282 at the field's type annotation; @derive(TotalOrd) with the same field is accepted, and @derive(TotalOrd) with a set field is E282 (RFC 0169 D6)
+# expect: E282 at 9:13
+# expect: E282 at 18:12
+
+@derive(Eq, Ord)
+class Price:
+    amount: float
+    id: int
+
+@derive(Eq, TotalOrd)
+class Quote:
+    amount: float
+
+@derive(Eq, TotalOrd)
+class Bag:
+    items: set[int]
+
+pub def main() uses io:
+    io.print("unreached")

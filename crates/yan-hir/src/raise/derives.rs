@@ -295,6 +295,10 @@ fn needed(m: &y::Module, std: &dyn Std) -> HashMap<String, Vec<&'static str>> {
     }
     for ds in out.values_mut() {
         ds.sort_by_key(|d| DERIVABLE.iter().position(|x| x == d));
+        // `Ord` gives `TotalOrd` by the same order (RFC 0169 D3), so it is not derived twice.
+        if ds.contains(&"Ord") {
+            ds.retain(|d| *d != "TotalOrd");
+        }
     }
     out
 }

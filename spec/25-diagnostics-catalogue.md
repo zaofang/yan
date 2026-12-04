@@ -123,7 +123,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E279 | `yan view --strict`: a spelling mark that raise did not use, or dropped as invalid (RFC 0034, R841) *new* | 16.5 |
 | E280 | one parameter documented both in an `Args:` section and above the parameter (R846) *new* | 18.9 |
 | E281 | a type written in a parameter doc disagrees with the signature (R849) *new* | 14.4 |
-| E282 | a derived trait (`Eq`, `Ord`, `Hash`, `Show`, `Wire`) has a field whose type does not implement it; one diagnostic per field, at the field's type annotation (RFC 0040, R872, R873) *new* | 10.4, 17.4 |
+| E282 | a derived trait (`Eq`, `Ord`, `TotalOrd`, `Hash`, `Show`, `Wire`) has a field whose type does not implement it; one diagnostic per field, at the field's type annotation; a float field under `@derive(Ord)` carries a note naming `@derive(TotalOrd)` (RFC 0040, R872, R873, R1377) *new* | 10.4, 17.4 |
 | E283 | a Yan Agent function returns `Type` or is marked `@attribute`: Yan Agent applies type functions and attribute functions but does not define them (RFC 0051 D6, R941; RFC 0104 D6, R1156) *new* | 10.4, 14 |
 | E284 | malformed `@access` claim: an operand missing, repeated, unknown or a non-array parameter, an axis not below the operand's rank, or a non-positive tile size (RFC 0052 D1, R952) *new* | 11.2 |
 | E285 | malformed `@kernel` declaration: a decorator other than `@kernel(tile: M, N)` with positive constants, not exactly one `TileOrigin` parameter, or no `@access` claim (RFC 0061 D2, R983) *new* | 11.2 |

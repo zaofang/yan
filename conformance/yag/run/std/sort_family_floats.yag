@@ -1,0 +1,42 @@
+# spec: 17.2
+# rows: R1378
+# note: sorted, sort, sort_unstable, the bisects, insort, min, max, iter.min, iter.max, a float key, heap, sorted_dict and sorted_set ask for TotalOrd and order floats by total_cmp; sorting is stable, so -0.0 and 0.0 keep their order; min and max return the first minimal or maximal element, so max keeps a NaN and min passes it by (RFC 0169 D5)
+# stdout:
+# [-inf, -1.0, 0.0, -0.0, 2.5, nan, nan]
+# [0.0, -0.0, 1.0, nan] [1.0, 3.0, nan]
+# 1 1 4 [0.5, 1.0, 1.0, 2.0, nan]
+# nan 1.0 nan -1.0 nan -1.0 -0.0 0.0
+# ['b', 'a', 'c']
+# 0.5 1.0 2.0 nan
+# sorted_dict({-0.0: 'z', 2.0: 't', nan: 'n'}) sorted_set({1.0, 3.0, nan})
+
+pub def main() uses io:
+    nan = 0.0 / 0.0
+    inf = 1.0 / 0.0
+    io.print(f"{sorted([2.5, nan, -1.0, 0.0, -inf, -0.0, nan])}")
+    xs = [nan, 0.0, 1.0, -0.0]
+    xs.sort()
+    ys = [3.0, nan, 1.0]
+    ys.sort_unstable()
+    io.print(f"{xs} {ys}")
+    zs = [0.5, 1.0, 2.0, nan]
+    left = zs.bisect_left(1.0)
+    right = zs.bisect_right(0.5)
+    at_nan = zs.bisect_right(nan)
+    zs.insort(1.0)
+    io.print(f"{left} {right} {at_nan} {zs}")
+    ws = [2.0, nan, -1.0]
+    io.print(f"{max(1.0, nan)} {min(1.0, nan)} {max(ws)} {min(ws)} {ws.iter().max()} {ws.iter().min()} {max(-0.0, 0.0)} {min(0.0, -0.0)}")
+    io.print(f"{sorted(['a', 'b', 'c'], key=lambda s: 1.0 if s == 'a' else (nan if s == 'c' else 0.5))}")
+    h = heap([2.0, nan, 1.0, 0.5])
+    io.print(f"{h.pop()} {h.pop()} {h.pop()} {h.pop()}")
+    d: sorted_dict[float, str] = sorted_dict()
+    d[nan] = "n"
+    d[2.0] = "t"
+    d[-0.0] = "z"
+    s: sorted_set[float] = sorted_set()
+    s.add(3.0)
+    s.add(nan)
+    s.add(1.0)
+    s.add(nan)
+    io.print(f"{d} {s}")

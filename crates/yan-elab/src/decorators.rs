@@ -1051,6 +1051,13 @@ fn fields(g: &Globals, it: &j::Item, item: &str, tr: &str, cx: &mut Cx) {
                 d.notes
                     .push(yan_diag::message("E282.note_capabilities_never_wire", &[]));
             }
+            // A float is not `Ord` but has the total order `TotalOrd` (RFC 0169 D6).
+            if tr == "Ord"
+                && offender(g, &f.ty, "TotalOrd").is_none()
+                && let Some(d) = cx.diags.last_mut()
+            {
+                d.notes.push(yan_diag::message("E282.note_total_ord", &[]));
+            }
         }
     }
 }
@@ -1131,8 +1138,9 @@ fn offender<'a>(g: &Globals, t: &'a Ty, tr: &str) -> Option<&'a Ty> {
         Ty::Data(n) => (!g.derived.contains(&(tr.to_owned(), n.clone()))
             && !g.impls.contains_key(&(tr.to_owned(), n.clone())))
         .then_some(t),
-        Ty::Float | Ty::Fixed("f32" | "f64") if tr == "Hash" => Some(t),
-        Ty::Set(_) | Ty::Dict(..) if matches!(tr, "Ord" | "Hash") => Some(t),
+        // Floats are neither `Hash` (R344) nor `Ord` (RFC 0169 D2); they are `TotalOrd`.
+        t if t.is_float() && matches!(tr, "Hash" | "Ord") => Some(t),
+        Ty::Set(_) | Ty::Dict(..) if matches!(tr, "Ord" | "Hash" | "TotalOrd") => Some(t),
         Ty::List(e) | Ty::Set(e) | Ty::Option(e) => offender(g, e, tr),
         Ty::Dict(k, v) => offender(g, k, tr).or_else(|| offender(g, v, tr)),
         Ty::Tuple(ts) => all(ts),

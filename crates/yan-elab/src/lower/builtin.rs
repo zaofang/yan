@@ -125,6 +125,33 @@ impl Lower<'_, '_, '_> {
                     t,
                 ))
             }
+            // The total order of `TotalOrd` (7.7, RFC 0169 D3): -1, 0 or 1.
+            "total_cmp" => {
+                let Some(xs) = self.positional(args, 2, n, at)? else {
+                    return Ok(err);
+                };
+                let (a, t) = self.atom(xs[0], None)?;
+                let (b, u) = self.atom(xs[1], Some(&t))?;
+                self.expect(&u, &t, xs[1].span);
+                if !self.implements(&t, "TotalOrd") {
+                    self.err(
+                        "E221",
+                        at,
+                        yan_diag::message(
+                            "E221",
+                            &[("t", &self.ty_text(&t).to_string()), ("b", "TotalOrd")],
+                        ),
+                    );
+                    return Ok(err);
+                }
+                let c = call(
+                    "std.prelude.total_cmp",
+                    vec![t.targ()],
+                    vec![let_arg(a), let_arg(b)],
+                    at,
+                );
+                Ok((Rhs::Call(c), Ty::Int))
+            }
             "pow" => {
                 let Some(xs) = self.positional(args, 2, n, at)? else {
                     return Ok(err);
@@ -320,6 +347,18 @@ impl Lower<'_, '_, '_> {
                     return Ok(err);
                 };
                 let (a, t) = self.atom(xs[0], None)?;
+                // `Max[T]` joins by `Ord` (9.3); a float has only `TotalOrd` (RFC 0169 D8).
+                if !self.implements(&t, "Ord") {
+                    self.err(
+                        "E221",
+                        at,
+                        yan_diag::message(
+                            "E221",
+                            &[("t", &self.ty_text(&t).to_string()), ("b", "Ord")],
+                        ),
+                    );
+                    return Ok(err);
+                }
                 let c = call("std.lattice.max_of", vec![t.targ()], vec![sink_arg(a)], at);
                 Ok((Rhs::Call(c), Ty::Coll("Max", vec![t])))
             }

@@ -440,6 +440,9 @@ impl Lower<'_, '_, '_> {
             };
             for b in bounds.iter().map(|b| b.subst(&map)) {
                 if !self.g.holds(t, &b, &self.sig.tparams) {
+                    // A float meets `TotalOrd`, not `Ord` (RFC 0169 D2).
+                    let total =
+                        b.tr == "Ord" && self.g.implements(t, "TotalOrd", &self.sig.tparams);
                     let b = b.text(self.cx.yn);
                     let sp = got
                         .iter()
@@ -453,6 +456,9 @@ impl Lower<'_, '_, '_> {
                             &[("t", &self.ty_text(t).to_string()), ("b", &b)],
                         ),
                     );
+                    if total && let Some(d) = self.cx.diags.last_mut() {
+                        d.notes.push(yan_diag::message("E221.note_total_cmp", &[]));
+                    }
                 }
             }
         }

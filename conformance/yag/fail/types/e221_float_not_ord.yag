@@ -1,0 +1,20 @@
+# spec: 10.2, 7.7
+# rows: R1377
+# note: floats are not Ord: a float at an Ord bound, and `<` on a tuple, a list or a derived-TotalOrd record that holds a float, are E221 (RFC 0169 D2)
+# expect: E221 at 17:24
+# expect: E221 at 18:17
+# expect: E221 at 19:17
+# expect: E221 at 20:17
+
+@derive(Eq, TotalOrd)
+class Reading:
+    value: float
+
+def lowest[T: Ord](a: T, b: T) -> T:
+    return a if a < b else b
+
+pub def main() uses io:
+    io.print(f"{lowest(1.0, 2.0)}")
+    io.print(f"{(1.0, 2) < (2.0, 1)}")
+    io.print(f"{[1.0] < [2.0]}")
+    io.print(f"{Reading(value=1.0) < Reading(value=2.0)}")

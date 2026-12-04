@@ -1469,6 +1469,25 @@
    ]
   },
   {
+   "path": "yag/fail/concurrency/e221_max_of_float.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "9.3"
+   ],
+   "rows": [
+    "R1379"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E221",
+     "line": 7,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/concurrency/e323_guard_across_wait.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -2167,6 +2186,31 @@
      "code": "E269",
      "line": 7,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/derives/e282_derive_ord_float_field.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.4",
+    "25"
+   ],
+   "rows": [
+    "R1377"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E282",
+     "line": 9,
+     "col": 13
+    },
+    {
+     "code": "E282",
+     "line": 18,
+     "col": 12
     }
    ]
   },
@@ -8510,6 +8554,41 @@
    ]
   },
   {
+   "path": "yag/fail/types/e221_float_not_ord.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "7.7"
+   ],
+   "rows": [
+    "R1377"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E221",
+     "line": 17,
+     "col": 24
+    },
+    {
+     "code": "E221",
+     "line": 18,
+     "col": 17
+    },
+    {
+     "code": "E221",
+     "line": 19,
+     "col": 17
+    },
+    {
+     "code": "E221",
+     "line": 20,
+     "col": 17
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e221_missing_trait.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -12086,6 +12165,22 @@
    "exit": 101
   },
   {
+   "path": "yag/run/numbers/float_compare_ieee.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "7.7",
+    "10.3"
+   ],
+   "rows": [
+    "R1375"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "False False False False False False False False\nFalse True True True\nTrue False True False\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/numbers/float_div_zero.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14941,6 +15036,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/sort_family_floats.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1378"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[-inf, -1.0, 0.0, -0.0, 2.5, nan, nan]\n[0.0, -0.0, 1.0, nan] [1.0, 3.0, nan]\n1 1 4 [0.5, 1.0, 1.0, 2.0, nan]\nnan 1.0 nan -1.0 nan -1.0 -0.0 0.0\n['b', 'a', 'c']\n0.5 1.0 2.0 nan\nsorted_dict({-0.0: 'z', 2.0: 't', nan: 'n'}) sorted_set({1.0, 3.0, nan})\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/sorted_dict_basic.yag",
    "kind": "run",
    "milestone": "M1",
@@ -15319,6 +15429,22 @@
    "flags": [],
    "expect": [],
    "stdout": "2024-03-10T03:00:00-04:00[America/New_York]\n2024-03-10T03:00:00-04:00[America/New_York]\ntime zone offset mismatch at 19\nunknown time zone at 25\ninvalid time at 25\nunknown time zone at 0\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/total_cmp_order.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "7.7"
+   ],
+   "rows": [
+    "R1376"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0 0 1 -1 0 -1\n-1 1 0\n-1 1 0\n1 -1 -1\n",
    "exit": 0
   },
   {
@@ -22546,6 +22672,21 @@
    "flags": [],
    "expect": [],
    "stdout": "T 1 yes yes yes yes | U 1 yes no no no | V 2 yes yes yes no\nRanked: Same Shown | Top: Ranked | Same:\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/implements_total_ord.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1376"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "yes no\n1\n",
    "exit": 0
   },
   {
@@ -32786,6 +32927,34 @@
     "files": [
      "m.yag"
     ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/float-not-ord-notes",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1377"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1377"
+    ],
+    "note": "a float at an `Ord` bound and `<` on a tuple holding a float are E221 with a note naming `total_cmp`, and `@derive(Ord)` with a float field is E282 with a note naming `@derive(TotalOrd)` (RFC 0169 D2, D6)",
+    "commands": [
+     [
+      "run",
+      "m.yag"
+     ]
+    ],
+    "exit": 1,
     "milestone": "M1"
    }
   },

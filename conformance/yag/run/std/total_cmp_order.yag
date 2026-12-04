@@ -1,0 +1,31 @@
+# spec: 10.2, 7.7
+# rows: R1376
+# note: total_cmp is -1, 0 or 1 in the TotalOrd order: -0.0 equals 0.0 and every NaN sorts after every number and equals every other NaN; tuples and lists compare elementwise; @derive(TotalOrd) orders by fields in declaration order; an Ord type, a derived one too, is TotalOrd and T: Ord meets T: TotalOrd (RFC 0169 D3, D4)
+# stdout:
+# 0 0 1 -1 0 -1
+# -1 1 0
+# -1 1 0
+# 1 -1 -1
+
+@derive(Eq, TotalOrd, Show)
+class Reading:
+    value: float
+    tag: int
+
+@derive(Eq, Ord, Show)
+class Rank:
+    n: int
+
+def cmp_any[T: TotalOrd](a: T, b: T) -> int:
+    return total_cmp(a, b)
+
+def cmp_ord[T: Ord](a: T, b: T) -> int:
+    return cmp_any(a, b)
+
+pub def main() uses io:
+    nan = 0.0 / 0.0
+    inf = 1.0 / 0.0
+    io.print(f"{total_cmp(-0.0, 0.0)} {total_cmp(nan, nan)} {total_cmp(nan, inf)} {total_cmp(-inf, -1.0)} {total_cmp(nan, -nan)} {total_cmp(1.0, nan)}")
+    io.print(f"{total_cmp((1.0, 2), (1.0, 3))} {total_cmp([nan], [1.0, 2.0])} {total_cmp([-0.0, 1.0], [0.0, 1.0])}")
+    io.print(f"{cmp_any(Reading(value=1.0, tag=9), Reading(value=nan, tag=0))} {cmp_any(Reading(value=nan, tag=2), Reading(value=nan, tag=1))} {cmp_any(Reading(value=-0.0, tag=1), Reading(value=0.0, tag=1))}")
+    io.print(f"{cmp_ord(Rank(n=3), Rank(n=2))} {cmp_ord('a', 'b')} {total_cmp(2, 10)}")

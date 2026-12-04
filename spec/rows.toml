@@ -1273,7 +1273,7 @@ sections = "17.3"
 [[entry]]
 rows = "R911"
 topic = "std.collections: one submodule per type, sorted iteration, constructors take list or dict, `op=` inserts `Default` (RFC 0046)"
-sections = "17.2, 17.3"
+sections = "17.2"
 
 [[entry]]
 rows = "R912"
@@ -3447,6 +3447,31 @@ sections = "16.5"
 rows = "R1374"
 topic = "a trait's function called on a value whose type has no path of its own is the function's name alone in Yan Core (`twice(let n)`); where no module function and no local has that name and a module trait declares it taking `self` first, raise prints it on its first argument, `n.twice()`, with or without a `Method` mark (decision #2870, #2817)"
 sections = "16.5"
+
+[[entry]]
+rows = "R1375"
+topic = "float comparison is IEEE 754: `<`, `<=`, `>` and `>=` on a float are the predicates of clause 5.11 on every backend, false when either operand is NaN, with `-0.0 < 0.0` false and `-0.0 <= 0.0` true; floats implement `Eq` and `TotalOrd` but neither `Ord` nor `Hash` (RFC 0169 D1, D2; reverses decision #2881)"
+sections = "7.7, 10.3"
+
+[[entry]]
+rows = "R1376"
+topic = "the std trait `TotalOrd` and the prelude function `total_cmp(a, b) -> int` (-1, 0 or 1): every `Ord` type is `TotalOrd` by its `Ord` order without a supertrait (`T: Ord` satisfies `TotalOrd`, `@derive(Ord)` gives it, `implements` follows); floats by the order of 7.7 (`-0.0` and `0.0` equal, every NaN after every number and equal to every other NaN, decision #2882, not IEEE totalOrder); tuples and lists lexicographically; records and sums by `@derive(TotalOrd)` in declaration order (RFC 0169 D3, D4)"
+sections = "7.7, 10.2, 10.4, 17.2"
+
+[[entry]]
+rows = "R1377"
+topic = "floats are not `Ord`: a float type, or a type holding one, at an `Ord` bound is E221, as is `<`, `<=`, `>` or `>=` on a tuple, list or record holding a float, each with a note naming `total_cmp` when the type is `TotalOrd`; `@derive(Ord)` with a float field is E282 with a note naming `@derive(TotalOrd)`, which E282 also covers (RFC 0169 D2, D6)"
+sections = "10.2, 10.4, 25"
+
+[[entry]]
+rows = "R1378"
+topic = "the sort family orders by `total_cmp` and asks for `TotalOrd`: `sorted`, `list.sort`, `sort_unstable`, `bisect_left`, `bisect_right`, `insort`, `min`, `max`, `iter.min`, `iter.max`, their `key` results, `heap`, `sorted_dict` keys and `sorted_set`; `min` and `max` return the first minimal or maximal element in that order, so `max(1.0, nan)` is NaN and `min(1.0, nan)` is `1.0` (RFC 0169 D5)"
+sections = "17.2"
+
+[[entry]]
+rows = "R1379"
+topic = "the lattices `Max`, `Min`, union over `sorted_set` and `MapLub` keep their `Ord` bound, not `TotalOrd`: `Max(x)` at a float is E221 (RFC 0169 D8)"
+sections = "9.3"
 
 [[entry]]
 rows = "R1380"

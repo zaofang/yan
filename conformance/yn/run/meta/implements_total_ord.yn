@@ -1,0 +1,29 @@
+-- spec: 10.2
+-- rows: R1376
+-- note: every Ord type is TotalOrd without a supertrait: implements(p, TotalOrd) is true of a parameter bounded by Ord and false of one bounded by Eq, and total_cmp orders a type deriving Ord (RFC 0169 D3)
+-- stdout:
+-- yes no
+-- 1
+
+@attribute
+params(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("params_" + d.name.lower(), of_params(ty))]
+    _ -> []
+
+of_params(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) -> "\(has(info.params[0], TotalOrd)) \(has(info.params[1], TotalOrd))"
+    _ -> "other"
+
+has(p: Type, tr: Type) -> str = if meta.implements(p, tr) then "yes" else "no"
+
+@params
+type Duo[T: Ord, U: Eq] = { a: T, b: U }
+
+@derive(Eq, Ord)
+type K = { v: int }
+
+main() uses io =
+  io.print("\(params_duo)")
+  io.print("\(total_cmp(K(v: 2), K(v: 1)))")
