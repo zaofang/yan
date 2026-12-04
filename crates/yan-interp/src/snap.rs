@@ -111,6 +111,15 @@ fn float(f: f64) -> String {
     yan_rt::fmt::float_repr(f)
 }
 
+/// An `f32` as a Yan Core literal: its shortest binary32 digits, which read back at `f32` as the
+/// same value, as [`float`] writes a `float`.
+fn float32(f: f32) -> String {
+    if f.is_infinite() {
+        return if f > 0.0 { "1e999" } else { "-1e999" }.into();
+    }
+    yan_rt::fmt::float32_repr(f)
+}
+
 /// A call of the Yan Core name of built-in type `yag` (16.3) over `args`.
 fn call(yag: &str, args: Vec<C>) -> C {
     let name = type_name(yag, Surface::Yag, Surface::Yir).expect("a built-in type");
@@ -144,6 +153,7 @@ pub(crate) fn literal(v: &Value) -> Result<C, &'static str> {
         Value::Int(n) => int(n),
         Value::BigInt(n) => int(n),
         Value::Float(f) => C::Lit(L::Float(float(*f))),
+        Value::F32(f) => C::Lit(L::Float(float32(*f))),
         Value::Char(c) => C::Lit(L::Char(*c)),
         Value::Str(s) => text(s),
         Value::List(xs) => C::List(all(&mut xs.iter())?),

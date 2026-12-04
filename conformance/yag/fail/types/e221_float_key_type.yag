@@ -1,0 +1,25 @@
+# spec: 7.7, 10.2
+# rows: R1382
+# note: a `dict` key or `set` element type that holds a float is E221 where the type is written: a field, a parameter, a result, a local annotation, including `tuple[int, float]`, `float32` and `float | None` inside `list`; a float `dict` value is fine (#2892 item 1)
+# expect: E221 at 12:8
+# expect: E221 at 14:10
+# expect: E221 at 17:5
+# expect: E221 at 21:5
+# expect: E221 at 22:5
+# expect: E221 at 23:5
+
+class Q:
+    k: dict[tuple[int, float], int]
+
+def take(d: dict[float32, int]) -> int:
+    return len(d)
+
+def keys() -> set[float]:
+    return set()
+
+pub def main() uses io:
+    c: dict[float, int] = {}
+    h: list[set[float | None]] = []
+    s: set[float] = set()
+    ok: dict[str, float] = {}
+    io.print(f"{c} {h} {s} {ok} {len(keys())}")

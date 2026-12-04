@@ -3482,3 +3482,13 @@ sections = "6.9, 18.4"
 rows = "R1381"
 topic = "`yan test --ub` does not run a property test, nor a test whose `uses` names a capability other than `io`, `fault`, `nondet` and `shield` (its test handler of 7.3 is not the checked interpreter's), nor one with a construct the checked interpreter cannot run: each is an E017 at the test and the other tests run; `--backend` other than the interpreter, `--sim`, `--cases`, `--bench` and `--update` with `--ub` are refused (decision #2889, #2627)"
 sections = "18.4"
+
+[[entry]]
+rows = "R1382"
+topic = "a `dict` key or `set` element type that holds a float (the scalar, a tuple, option, list or array element, a record or sum field, a stored type argument) is E221 wherever the type is formed: an annotation, a signature, a field, a `dict` or `set` literal, a comprehension and the type a generic call returns, with a note naming `sorted_dict` and `sorted_set` (decision #2893, #2892)"
+sections = "7.7, 10.2"
+
+[[entry]]
+rows = "R1383"
+topic = "an `f32` value is IEEE 754 binary32: a literal of type `f32` is its decimal value rounded once to binary32 (clause 5.12.2), never by way of `f64`; `+`, `-`, `*` and `sum` (in the order of R382) round each result to binary32 (clause 5.4.1); `str` and `show` print the shortest digits that read back to the same binary32, in the layout of `float` (decision #2893, #2892)"
+sections = "11.1, 17"

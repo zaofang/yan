@@ -60,6 +60,7 @@ pub(crate) fn class(v: &Value) -> u32 {
             (3, sign << 8 | size(bytes as usize))
         }
         Value::Float(f) => (4, float(*f)),
+        Value::F32(f) => (4, float(f64::from(*f))),
         Value::Char(c) => (5, char(*c)),
         Value::Str(s) => (6, text(s)),
         Value::Path(s) => (7, text(s)),

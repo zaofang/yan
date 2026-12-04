@@ -30,25 +30,50 @@ pub fn repr(s: &str) -> String {
 
 /// CPython float `repr`: shortest round-trip digits, exponent form outside [1e-4, 1e16).
 pub fn float_repr(f: f64) -> String {
-    if f.is_nan() {
+    repr_of(f)
+}
+
+/// An `f32` (IEEE 754 binary32) in the layout of [`float_repr`], with the shortest digits that
+/// read back as the same binary32 value, not those of its binary64 widening (#2892 item 2):
+/// `0.1` prints `0.1`, not `0.10000000149011612`.
+pub fn float32_repr(f: f32) -> String {
+    repr_of(f)
+}
+
+/// A binary float format [`repr_of`] prints: `f64` or `f32`.
+trait Binary: Copy + PartialEq + std::fmt::Display + std::fmt::LowerExp + std::str::FromStr {
+    fn wide(self) -> f64;
+}
+
+impl Binary for f64 {
+    fn wide(self) -> f64 {
+        self
+    }
+}
+
+impl Binary for f32 {
+    fn wide(self) -> f64 {
+        f64::from(self)
+    }
+}
+
+fn repr_of<F: Binary>(f: F) -> String {
+    let w = f.wide();
+    if w.is_nan() {
         return "nan".into();
     }
-    if f.is_infinite() {
-        return if f > 0.0 { "inf" } else { "-inf" }.into();
+    if w.is_infinite() {
+        return if w > 0.0 { "inf" } else { "-inf" }.into();
     }
-    let a = f.abs();
-    if a != 0.0 && !(1e-4..1e16).contains(&a) {
-        let e = shortest_exp(f);
-        let (m, x) = e.split_once('e').expect("exponent form");
-        let (sign, digits) = match x.strip_prefix('-') {
-            Some(d) => ('-', d),
-            None => ('+', x),
-        };
-        return format!("{m}e{sign}{digits:0>2}");
-    }
+    // The decimal exponent of the shortest digits picks the form, as CPython's `repr` does; for
+    // `f64` it is the value range [1e-4, 1e16).
     let e = shortest_exp(f);
     let (m, x) = e.split_once('e').expect("exponent form");
     let x: i32 = x.parse().expect("exponent");
+    if w != 0.0 && !(-4..16).contains(&x) {
+        let sign = if x < 0 { '-' } else { '+' };
+        return format!("{m}e{sign}{:02}", x.unsigned_abs());
+    }
     let digits = m.replace(['-', '.'], "").len() as i32;
     let s = format!("{f:.*}", (digits - 1 - x).max(0) as usize);
     if s.contains('.') { s } else { format!("{s}.0") }
@@ -58,11 +83,11 @@ pub fn float_repr(f: f64) -> String {
 /// even one as CPython's `repr` does (Rust picks the upper): the correctly rounded string of
 /// that many digits when it reads back as `f`, else Rust's shortest digits, which always do. The
 /// rounded string can miss where the rounding interval is lopsided, at a power of two (#2468).
-fn shortest_exp(f: f64) -> String {
+fn shortest_exp<F: Binary>(f: F) -> String {
     let e = format!("{f:e}");
     let (m, _) = e.split_once('e').expect("exponent form");
     let rounded = format!("{f:.*e}", m.replace(['-', '.'], "").len() - 1);
-    if rounded.parse::<f64>() == Ok(f) {
+    if rounded.parse::<F>().is_ok_and(|r| r == f) {
         rounded
     } else {
         e
@@ -234,5 +259,37 @@ mod tests {
         }
         assert_eq!(float_repr(2f64.powi(-24)), "5.960464477539063e-08");
         assert_eq!(float_repr(-577486135484599.2), "-577486135484599.2");
+    }
+
+    /// `f32` prints its own shortest digits in the layout of `float`, and every value, the
+    /// subnormals and the extremes among them, reads back as the same binary32 (#2892 item 2).
+    /// Expected digits are Rust's and NumPy's `float32` shortest repr.
+    #[test]
+    fn float32_repr_is_shortest_binary32() {
+        let cases: &[(f32, &str)] = &[
+            (0.1, "0.1"),
+            (0.1 + 0.2, "0.3"),
+            (0.1 * 0.2, "0.020000001"),
+            (16777216.0, "16777216.0"),
+            (f32::MAX, "3.4028235e+38"),
+            (f32::MIN_POSITIVE, "1.1754944e-38"),
+            (f32::from_bits(1), "1e-45"),
+            (-0.0, "-0.0"),
+            (1e16, "1e+16"),
+            (1e-4, "0.0001"),
+            (f32::INFINITY, "inf"),
+            (f32::NAN, "nan"),
+        ];
+        for &(x, want) in cases {
+            assert_eq!(float32_repr(x), want, "{x:e}");
+        }
+        for bits in (0u32..0x7f80_0000)
+            .step_by(4093)
+            .chain([0x7f7f_ffff, 1, 0x0080_0000])
+        {
+            let x = f32::from_bits(bits);
+            assert_eq!(float32_repr(x).parse::<f32>(), Ok(x), "{bits:#x}");
+            assert_eq!(float32_repr(-x).parse::<f32>(), Ok(-x), "-{bits:#x}");
+        }
     }
 }
