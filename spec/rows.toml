@@ -3389,11 +3389,11 @@ topic = "the `Wire` spelling mark: elaboration puts each item-level `@wire(...)`
 sections = "16.5"
 
 [[entry]]
-rows = "@D1@"
-topic = "N12 (`s[i]`), N34, N50 (`s[a:b]`), N51 (`int(s)`, `float(s)`), N53 (`s.len()`), N54, N56 (`input()`) and N57 (`fs.read_text`) put `Lenient(code)` on the call they produce (R853); raise prints the call's default spelling and undoes the rewrite on it only when it has the shape the rewrite produces, else refuses the mark; N56 is undone on `io.read_line() else \"\"` as a whole; in an item without marks, `int_of` or `float_of` of a literal prints as N51's `int(s)` or `float(s)` (decision @I1@, #2812)"
+rows = "R1363"
+topic = "N12 (`s[i]`), N34, N50 (`s[a:b]`), N51 (`int(s)`, `float(s)`), N53 (`s.len()`), N54, N56 (`input()`) and N57 (`fs.read_text`) put `Lenient(code)` on the call they produce (R853); raise prints the call's default spelling and undoes the rewrite on it only when it has the shape the rewrite produces, else refuses the mark; N56 is undone on `io.read_line() else \"\"` as a whole; in an item without marks, `int_of` or `float_of` of a literal prints as N51's `int(s)` or `float(s)` (decision #2837, #2812)"
 sections = "16.5, 14.4"
 
 [[entry]]
-rows = "@D2@"
-topic = "the `Alias(name)` spelling mark: elaboration puts it beside `Lenient(code)` on a call where the rewrite reads several names as the node, the `re` function or `Regex` method that N35 and N34 read as `find_all` (`findall`, `finditer`) and the module N54 drops (`collections`, `std`); raise prints `name` while that rewrite reads it as the call's callee, else refuses the mark (decision @I2@, #2812)"
+rows = "R1364"
+topic = "the `Alias(name)` spelling mark: elaboration puts it beside `Lenient(code)` on a call where the rewrite reads several names as the node, the `re` function or `Regex` method that N35 and N34 read as `find_all` (`findall`, `finditer`) and the module N54 drops (`collections`, `std`); raise prints `name` while that rewrite reads it as the call's callee, else refuses the mark (decision #2837, #2812)"
 sections = "16.5"
