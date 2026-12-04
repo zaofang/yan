@@ -1,0 +1,82 @@
+# spec: 10.2, 7.2, 3
+# rows: R1343, R1342
+# note: a call of a trait function with `uses` through a bound dispatches on its receiver, the first value argument after its capabilities: on a record, an instance of a generic impl, a sum, int, from a trait default and with a `var` receiver (#2762, decision #2763)
+# stdout:
+# w 1 10
+# 11
+# w 2 10
+# w 3 10
+# 25
+# line 4 10
+# 10
+# int 7 10
+# 70
+# w 8 1
+# w 8 2
+# 19
+# grown 14
+# 14
+
+trait Say:
+    def say(self: Self, k: int) -> int uses io: ...
+    def twice(self: Self) -> int uses io:
+        return self.say(1) + self.say(2)
+
+trait Grow:
+    def grow(var self: Self, by: int) uses io: ...
+
+class W:
+    n: int
+
+class Pair[T]:
+    a: T
+    b: T
+
+type Shape = Dot() | Line(len: int)
+
+impl Say for W:
+    def say(self: W, k: int) -> int uses io:
+        io.print(f"w {self.n} {k}")
+        return self.n + k
+
+impl[T: Say] Say for Pair[T]:
+    def say(self: Pair[T], k: int) -> int uses io:
+        return self.a.say(k) + self.b.say(k)
+
+impl Say for Shape:
+    def say(self: Shape, k: int) -> int uses io:
+        match self:
+            case Dot():
+                io.print(f"dot {k}")
+            case Line(n):
+                io.print(f"line {n} {k}")
+        return k
+
+impl Say for int:
+    def say(self: int, k: int) -> int uses io:
+        io.print(f"int {self} {k}")
+        return self * k
+
+impl Grow for W:
+    def grow(var self: W, by: int) uses io:
+        self.n = self.n + by
+        io.print(f"grown {self.n}")
+
+def greet[T: Say](x: T) -> int uses io:
+    return x.say(10)
+
+def again[T: Say](x: T) -> int uses io:
+    return x.twice()
+
+def bump[T: Grow](var x: T) uses io:
+    x.grow(5)
+
+def main() uses io:
+    io.print(f"{greet(W(n=1))}")
+    io.print(f"{greet(Pair(a=W(n=2), b=W(n=3)))}")
+    io.print(f"{greet(Line(len=4))}")
+    io.print(f"{greet(7)}")
+    io.print(f"{again(W(n=8))}")
+    w = W(n=9)
+    bump(&w)
+    io.print(f"{w.n}")

@@ -1,0 +1,25 @@
+-- spec: 8.1, 10.2
+-- rows: R1216
+-- note: `?` on a call of an impl's method injects that body's failure, as for a function (#2757)
+-- expect: E310 at 23:18
+
+module conf.e310_method
+
+record ParseErr { code: i64 }
+record AppErr { code: i64 }
+record W { n: i64 }
+
+trait Parse {
+    fn parse(let self: Self, let x: i64) -> i64 fail ParseErr
+}
+
+impl Parse for W {
+    fn parse(let self: W, let x: i64) -> i64 fail ParseErr {
+        ret x
+    }
+}
+
+fn run(let w: W, let x: i64) -> i64 fail AppErr {
+    let y: i64 = W.parse(let w, let x)?
+    ret y
+}

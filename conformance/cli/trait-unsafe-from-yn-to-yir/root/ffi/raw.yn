@@ -1,0 +1,3 @@
+trait Raw
+  unsafe peek(self) -> int
+  first(self, xs: View[int]) -> View[int] from xs

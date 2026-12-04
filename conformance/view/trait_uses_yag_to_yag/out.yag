@@ -1,0 +1,13 @@
+trait Say:
+    def say(self: Self, n: int) -> int uses io: ...
+
+class W:
+    n: int
+
+impl Say for W:
+    def say(self: W, n: int) -> int uses io:
+        io.print("x")
+        return n
+
+def run[T: Say](t: T) -> int uses io:
+    return t.say(1)

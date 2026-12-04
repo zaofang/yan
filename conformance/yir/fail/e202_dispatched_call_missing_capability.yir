@@ -1,0 +1,17 @@
+-- spec: 3.5, 7.2, 10.2
+-- rows: R1216
+-- note: with no impl in the module, a call through a bound is checked against the trait's
+-- note: signature, whose uses is a cap parameter: a call without the capability is E202 (#2759)
+-- expect: E202 at 14:18
+
+module conf.e202_dispatched
+
+trait Say {
+    fn say(cap io: Io, let self: Self, let n: i64) -> i64
+}
+
+fn run[T: Type is Say](cap io: Io, let t: T) -> i64 {
+    let a: i64 = Say.say(let t, let 1)
+    let b: i64 = Say.say(cap io, let t, let 2)
+    ret b
+}

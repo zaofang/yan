@@ -1,0 +1,22 @@
+-- spec: 3.5, 10.2
+-- rows: R260, R1216
+-- note: `become` of a call of an impl's method compares that body's signature with the caller's, as for a function (#2757)
+-- expect: E271 at 21:12
+
+module conf.e271_become_method
+
+record W { n: i64 }
+
+trait Total {
+    fn total(let self: Self, let acc: i64) -> i64
+}
+
+impl Total for W {
+    fn total(let self: W, let acc: i64) -> i64 {
+        ret acc
+    }
+}
+
+fn f(let w: W) -> i64 {
+    become W.total(let w, let 0)
+}

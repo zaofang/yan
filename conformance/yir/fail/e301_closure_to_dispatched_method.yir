@@ -1,0 +1,20 @@
+-- spec: 7.2, 10.2
+-- rows: R1025, R1216
+-- note: with no impl in the module, a closure passed through a bound is checked against the
+-- note: trait's signature: it captures io, which the signature does not declare in uses (#2759)
+-- expect: E301 at 18:41
+
+module conf.e301_dispatched
+
+trait Apply {
+    fn apply(let self: Self, let f: Fn() -> i64) -> i64
+}
+
+fn run[T: Type is Apply](cap io: Io, let t: T) -> i64 {
+    let f: Fn() -> i64 = fn [let io]() -> i64 {
+        std.io.print(cap io, let "y")
+        ret 1
+    }
+    let r: i64 = Apply.apply(let t, let f)
+    ret r
+}

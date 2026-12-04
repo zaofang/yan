@@ -1,0 +1,63 @@
+-- spec: 3.5, 10.2
+-- rows: R1216, R1227
+-- note: a call resolved to an impl's body has that body's result type, with the for-type for `Self`, the impl's associated types for `Self.A` and the type arguments of the receiver's type for the impl's parameters (#2757); a `try` of it is a `Result` of that type and its failure
+-- expect: E201 at 57:18
+-- expect: E201 at 58:18
+-- expect: E201 at 59:18
+-- expect: E201 at 60:34
+
+module conf.e201_method_result
+
+record ParseErr { code: i64 }
+record AppErr { code: i64 }
+record W { n: i64 }
+record Box[T: Type] { v: T }
+
+trait Get {
+    type Out
+    fn get(let self: Self) -> Self.Out
+}
+
+impl Get for W {
+    type Out = i64
+    fn get(let self: Self) -> Self.Out {
+        ret 1
+    }
+}
+
+impl[T: Type] Get for Box[T] {
+    type Out = T
+    fn get(let self: Box[T]) -> T {
+        let v: T = self.v
+        ret v
+    }
+}
+
+trait Dup {
+    fn dup(let self: Self) -> Self
+}
+
+impl Dup for W {
+    fn dup(let self: Self) -> Self {
+        ret self
+    }
+}
+
+trait Parse {
+    fn parse(let self: Self, let x: i64) -> i64 fail ParseErr
+}
+
+impl Parse for W {
+    fn parse(let self: W, let x: i64) -> i64 fail ParseErr {
+        ret x
+    }
+}
+
+fn bad(let w: W, let b: Box[i64]) -> bool {
+    let a: Str = W.get(let w)
+    let c: Str = get(let b)
+    let d: Str = W.dup(let w)
+    let r: Result[i64, AppErr] = try W.parse(let w, let 1)
+    let k: bool = std.result.is_ok[i64, AppErr](let r)
+    ret k
+}
