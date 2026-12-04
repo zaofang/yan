@@ -1,6 +1,7 @@
 //! Yan IR: data types, the `.yir` text parser and the canonical printer.
 
 pub mod ast;
+pub mod attrs;
 pub mod auto_traits;
 pub mod bindings;
 pub mod facts;

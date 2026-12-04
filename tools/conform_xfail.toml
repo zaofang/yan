@@ -97,3 +97,9 @@ case = "conformance/yir/fail/e201_dispatched_method_result.yir"
 executor = "interp"
 issue = "#2770"
 reason = "#2770 item 1: a call through a bound gives `Self` the receiver's type, so `Dup.dup(let x)` with `x: T` is a `T` and line 27 is E201 too; expected output regenerated in a lead cases PR."
+
+[[fail]]
+case = "conformance/yir/fail/e310_std_trait_bound_failure.yir"
+executor = "interp"
+issue = "#2782"
+reason = "a `@std` declaration is now the std sources' declaration of its trait, line for line (#2782 item 2, E146); the case declares `Fs` with `read` alone, so it also reports E146. Expected output regenerated in a lead cases PR (the case declares the whole of `Fs`)."

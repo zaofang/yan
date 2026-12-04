@@ -1,0 +1,16 @@
+-- spec: 3.5
+-- rows: R1354, R1351
+-- note: a `@std` declaration is the std sources' declaration of its trait; one that gives `Exit.code` a `Str` result where the std sources give `u8` is E146 at the declaration, so the checker never trusts a wrong signature (#2782 item 2)
+-- expect: E146 at 8:1
+
+module conf.e146_std_declaration_differs
+
+@std
+pub trait Exit {
+    fn code(let self: Self) -> Str
+}
+
+fn status[T: Type is Exit](let e: T) -> Str {
+    let s: Str = Exit.code(let e)
+    ret s
+}

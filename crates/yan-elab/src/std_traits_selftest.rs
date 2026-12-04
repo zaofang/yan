@@ -394,3 +394,77 @@ fn the_module_declares_each_std_trait_it_names_for_the_checker() {
         raised.module.items
     );
 }
+
+#[test]
+fn a_module_that_names_any_std_trait_declares_it() {
+    // #2782 item 3: every trait of the std sources can be declared, `Time` with the failures of
+    // `std.error` its signatures name, so a call through a bound on any of them is typed by
+    // yan-check. A trait that could not be declared would leave such calls E017 (R1351).
+    for tr in yan_std::registry::TRAITS {
+        let src = format!("def f[T: {tr}](t: T) -> int:\n    return 0\n");
+        let (m, d) = yan_yag::parse("t.yag", &src, false);
+        assert!(d.is_empty(), "{d:?}");
+        let (m, d) =
+            elaborate("t.yag", &src, &m.expect("parses"), Options::default()).expect("supported");
+        assert!(errors(&d).is_empty(), "{tr}: {:?}", errors(&d));
+        let declared = m.items.iter().any(|it| {
+            matches!(&it.kind, y::ItemKind::Trait(t) if t.path == [tr])
+                && yan_core::trait_call::is_std_declaration(it)
+        });
+        assert!(declared, "{tr}\n{}", yan_core::print(&m));
+        assert!(
+            std_traits::check_declarations("t.yir", &m).is_empty(),
+            "{tr}"
+        );
+    }
+}
+
+#[test]
+fn a_call_through_a_bound_on_time_is_typed_by_the_checker() {
+    // #2782 item 3: `Time` is declared, so binding `Time.now` at the wrong type is E201.
+    let src = "stamp[T: Time](t: T) -> Instant = t.now()\n";
+    let (m, d) = yn(src);
+    let m = m.unwrap_or_else(|| panic!("{:#?}", errors(&d)));
+    let text = yan_core::print(&m);
+    assert!(text.contains("@std\npub trait Time {\n"), "{text}");
+    assert!(text.contains("pub record Timeout {}"), "{text}");
+    let bad = text.replace("let _t1: Instant = Time.now", "let _t1: Str = Time.now");
+    let (b, pd) = yan_core::parse("t.yir", &bad);
+    assert!(pd.is_empty(), "{pd:?}");
+    let codes: Vec<String> = yan_check::check("t.yir", &bad, &b.expect("parses"))
+        .into_iter()
+        .map(|d| d.code)
+        .collect();
+    // At the binding, and at the `ret` of a `Str` where `Instant` is returned.
+    assert_eq!(codes, ["E201", "E201"], "{bad}");
+}
+
+#[test]
+fn a_hand_written_std_declaration_is_the_std_sources() {
+    // #2782 item 2: a `@std` declaration other than the std sources' is E146, at the item.
+    let check = |body: &str| -> Vec<String> {
+        let src = format!("module t\n\n{body}");
+        let (m, d) = yan_core::parse("t.yir", &src);
+        assert!(d.is_empty(), "{d:?}");
+        std_traits::check_declarations("t.yir", &m.expect("parses"))
+            .into_iter()
+            .map(|d| format!("{} {}:{} {}", d.code, d.span.line, d.span.col, d.message))
+            .collect()
+    };
+    let exit = "@std\npub trait Exit {\n    fn code(let self: Self) -> u8\n}\n";
+    assert!(check(exit).is_empty(), "{:?}", check(exit));
+    let wrong = check(&exit.replace("-> u8", "-> Str"));
+    assert_eq!(wrong.len(), 1, "{wrong:?}");
+    assert!(wrong[0].starts_with("E146 3:1 "), "{wrong:?}");
+    assert!(
+        wrong[0].contains("`fn code(let self: Self) -> u8`"),
+        "{wrong:?}"
+    );
+    let short = check("@std\npub trait Sched {\n}\n");
+    assert!(
+        short[0].contains("lacks `fn width(let self: Self) -> i64`"),
+        "{short:?}"
+    );
+    // A trait of the module's own is not compared.
+    assert!(check("pub trait Exit {\n    fn code(let self: Self) -> Str\n}\n").is_empty());
+}

@@ -1,0 +1,32 @@
+-- spec: 3.5
+-- rows: R1354, R1351
+-- note: a `@std` declaration that is the std sources' declaration of its trait, line for line, checks clean, with the attributes the elaborator writes on their items (#2782 item 2)
+
+module conf.std_declaration_is_the_std_sources
+
+pub record Cancelled {}
+
+pub record Timeout {}
+
+@linear
+@layout(c)
+record Handle { fd: i64 }
+
+@std
+pub trait Time {
+    fn now(let self: Self) -> Instant
+    fn monotonic(let self: Self) -> MonoInstant
+    fn sleep(let self: Self, let d: Duration) -> Unit fail Cancelled | Timeout
+    fn sleep_until(let self: Self, let m: MonoInstant) -> Unit fail Cancelled | Timeout
+}
+
+@inline
+fn stamp[T: Type is Time](let t: T) -> Instant {
+    let i: Instant = Time.now(let t)
+    ret i
+}
+
+@cases(10)
+fn test_close() -> Unit {
+    ret ()
+}

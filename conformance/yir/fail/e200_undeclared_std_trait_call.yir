@@ -1,0 +1,11 @@
+-- spec: 3.5, 10.2
+-- rows: R1355, R1351, R1343
+-- note: a call through a bound on a std trait the module does not declare has no signature to be checked against, so it is E200, not admitted untyped: Yan Core declares each std trait it calls through, marked `@std` (#2782 item 4)
+-- expect: E200 at 9:18
+
+module conf.e200_undeclared_std_trait_call
+
+fn wide[T: Type is Sched](let x: T) -> Str {
+    let n: Str = Sched.width(let x, let 1)
+    ret n
+}

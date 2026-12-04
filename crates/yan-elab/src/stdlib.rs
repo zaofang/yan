@@ -510,11 +510,15 @@ fn words(m: &j::Module) -> HashSet<String> {
     if w.contains("DeclInfo") || w.contains("ModuleInfo") {
         w.insert("meta".into());
     }
-    // A std trait names its module, whose types its signatures name (`Time` reaches `Instant`).
+    // A std trait names its module, whose types its signatures name (`Time` reaches `Instant`),
+    // and the types its signatures fail with, which may be another module's: `Time` fails with
+    // `std.error`'s `Cancelled` and `Timeout`. The module declares the trait with those
+    // signatures (R1351, #2782 item 3).
     let own = own_names(m);
-    for (name, (module, _)) in &STD.traits {
+    for (name, (module, t)) in &STD.traits {
         if w.contains(name) && !own.contains(name.as_str()) {
             w.insert((*module).to_owned());
+            w.extend(failure_types(t));
         }
     }
     // A std alias names its members.
@@ -625,6 +629,21 @@ pub(crate) fn raw_words(m: &j::Module) -> HashSet<String> {
         w.insert("encoding".into());
     }
     w
+}
+
+/// The names of the types the signatures of std trait `t` fail with (HIR's Debug text of a type
+/// quotes each name and nothing else).
+fn failure_types(t: &j::Trait) -> Vec<String> {
+    let mut text = String::new();
+    for r in t.sigs.iter().filter_map(|(_, f)| f.ret.as_ref()) {
+        text.push_str(&format!("{:?}", r.fail));
+    }
+    quoted(&text)
+        .into_iter()
+        .flat_map(|s| s.split(|c: char| !c.is_alphanumeric() && c != '_'))
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The names `m` declares, items and sum variants, which shadow std types of the same name.

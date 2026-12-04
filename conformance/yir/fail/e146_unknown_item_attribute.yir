@@ -1,0 +1,11 @@
+-- spec: 3.5
+-- rows: R1354
+-- note: Yan Core's item attributes are a closed set; `@bogus` is none of them, so it is E146 at the attribute, not dropped silently (#2782 item 2)
+-- expect: E146 at 8:1
+
+module conf.e146_unknown_item_attribute
+
+@bogus
+pub trait Foo {
+    fn f(let self: Self) -> i64
+}
