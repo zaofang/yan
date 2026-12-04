@@ -808,6 +808,10 @@ impl Printer {
         } else {
             self.line(d, &head);
             self.stmts(&b.stmts, d + 1);
+            // A suite is never empty: a raised block with no statements prints `pass`.
+            if b.stmts.is_empty() {
+                self.line(d + 1, "pass");
+            }
         }
     }
 
@@ -824,6 +828,9 @@ impl Printer {
             }
         }
         self.stmts(body, d + 1);
+        if body.is_empty() && cs.is_empty() {
+            self.line(d + 1, "pass");
+        }
     }
 
     fn stmt(&mut self, s: &Stmt, d: usize) {
