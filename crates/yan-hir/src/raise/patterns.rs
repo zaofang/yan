@@ -157,6 +157,11 @@ impl Fold<'_> {
     /// of a capture `as` (see [`Fold::arm_pat`]): reads of `n` that print as no read, so `n`
     /// folds into the `match` when the `match` is its only other read.
     pub(super) fn capture_reads(&self, n: &str, next: Option<&y::Stmt>) -> usize {
+        if let Some(s) = next
+            && let Some(m) = guarded::shape(&s.kind)
+        {
+            return self.guarded_capture_reads(n, &m);
+        }
         let Some(y::Stmt {
             kind:
                 y::StmtKind::Match {
@@ -172,14 +177,18 @@ impl Fold<'_> {
             return 0;
         }
         arms.iter()
-            .filter(|(p, b)| {
-                self.marks.pat_mark(p, &Mark::Captured).is_some()
-                    && matches!(b.stmts.first(), Some(y::Stmt {
-                        kind: y::StmtKind::Let { rhs, mutable: false, pat: y::Pat::Bind(_), .. },
-                        ..
-                    }) if reads_whole(rhs, a))
-            })
+            .filter(|(p, b)| self.captures(p, a, &b.stmts))
             .count()
+    }
+
+    /// Whether pattern `p`, matched against `a`, carries `Captured` and its arm, `ss`, starts
+    /// with the binding of the capture.
+    pub(super) fn captures(&self, p: &y::Pat, a: &y::Atom, ss: &[y::Stmt]) -> bool {
+        self.marks.pat_mark(p, &Mark::Captured).is_some()
+            && matches!(ss.first(), Some(y::Stmt {
+                kind: y::StmtKind::Let { rhs, mutable: false, pat: y::Pat::Bind(_), .. },
+                ..
+            }) if reads_whole(rhs, a))
     }
 }
 

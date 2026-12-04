@@ -312,6 +312,10 @@ impl<'a> Fold<'a> {
                 let x = self.atom(a)?;
                 out.push(stmt(StmtKind::Fail(x)));
             }
+            K::Loop { .. } if let Some(m) = guarded::shape(&s.kind) => {
+                let m = self.guarded_match(m)?;
+                out.push(m);
+            }
             K::Loop { label, body, .. }
                 if let Some(k) = self.iter_loop(label, &body.stmts, out)? =>
             {
@@ -370,6 +374,9 @@ impl<'a> Fold<'a> {
             K::Continue { label } if self.loops.last() == Some(label) => {
                 out.push(stmt(StmtKind::Continue))
             }
+            // The `break` that ends a guarded `match` case, left at the end of a join point's
+            // body when the case's body ends in a join (RSC).
+            K::Break { label, value: None } if self.leaving.last() == Some(label) => {}
             K::Break { .. } | K::Continue { .. } => {
                 return no("a `break` or `continue` to an outer loop");
             }

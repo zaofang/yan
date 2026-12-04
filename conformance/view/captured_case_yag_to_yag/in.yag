@@ -11,3 +11,12 @@ def next(n: int) -> int:
     match n:
         case _ as m:
             return m + 1
+
+def size(s: Shape) -> str:
+    match s:
+        case Circle(r) as c if r > 1.0:
+            return f"big {c}"
+        case Circle(_) as c:
+            return f"small {c}"
+        case Rect(_, _):
+            return "rect"

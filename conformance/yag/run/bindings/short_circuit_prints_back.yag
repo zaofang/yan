@@ -1,12 +1,13 @@
 # spec: 16.5
-# rows: RSC
-# note: a short-circuit and or or prints back as the operator, nested, mixed, negated, bound, in a while test and in an assert, and the right operand runs only when the left one does not decide (#2854)
+# rows: RSC, R1368
+# note: a short-circuit and or or prints back as the operator, nested, mixed, negated, bound, in a while test, an assert, a match guard and at the end of a guarded case, and the right operand runs only when the left one does not decide (#2854, #2855)
 # stdout:
 # 1 0 0
 # True False
 # True True False
 # False True
 # 10 3
+# mid far low 2
 # left
 # right
 # False
@@ -44,6 +45,25 @@ def checked(a: int) -> int:
     assert a > 0 and a < 100
     return a
 
+def band(n: int) -> str:
+    match n:
+        case _ if n > 2 and n < 10:
+            return "mid"
+        case _ if n < 0 or n > 100:
+            return "far"
+        case _:
+            return "low"
+
+def tail(n: int) -> int:
+    t = 0
+    match n:
+        case _ if n > 5:
+            t = 1
+        case _:
+            if n > 1 and n < 4:
+                t = 2
+    return t
+
 def left(v: bool) -> bool uses io:
     io.print("left")
     return v
@@ -58,5 +78,6 @@ def main() uses io:
     io.print(f"{all3(True, True, True)} {grouped(False, True, True)} {first(True, False, False)}")
     io.print(f"{neither(1, 0)} {neither(0, 0)}")
     io.print(f"{count(20)} {checked(3)}")
+    io.print(f"{band(5)} {band(-1)} {band(1)} {tail(2)}")
     io.print(f"{left(True) and right(False)}")
     io.print(f"{left(True) or right(False)}")

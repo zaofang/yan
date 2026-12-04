@@ -21,6 +21,7 @@ mod attrs;
 mod closure_let;
 mod defaults;
 mod destructure;
+mod guarded;
 mod inner;
 pub mod lenient;
 mod loops;
@@ -1219,6 +1220,8 @@ struct Fold<'a> {
     pure: std::collections::HashSet<String>,
     /// Labels of the enclosing loops, innermost last.
     loops: Vec<String>,
+    /// Labels of the enclosing guarded `match` loops, whose `break` ends a case (R1368, RSC).
+    leaving: Vec<String>,
     /// Leading `assert`s elaborated from `pre`, moved back to the contract list.
     pre: Vec<Expr>,
     /// The `post`s of the `assert`s elaborated from them, once each.
@@ -1247,6 +1250,7 @@ impl<'a> Fold<'a> {
             pending: BTreeMap::new(),
             pure: Default::default(),
             loops: Vec::new(),
+            leaving: Vec::new(),
             pre: Vec::new(),
             post: Vec::new(),
             input: None,
@@ -2078,6 +2082,7 @@ fn count_stmts(ss: &[y::Stmt], uses: &mut HashMap<String, usize>) {
                     .chain(decreases)
                     .for_each(|x| count_expr(x, uses));
                 count_stmts(&body.stmts, uses);
+                guarded::count_once(&s.kind, uses);
             }
             K::Break { value: Some(a), .. } | K::Ret(a) | K::Fail(a) | K::Yield(a) => {
                 count_atom(a, uses)

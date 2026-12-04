@@ -1,0 +1,26 @@
+type Light = Red() | Amber() | Green()
+
+class Pt:
+    x: int
+    name: str
+
+def wait(l: Light, slow: bool) -> int:
+    match l:
+        case Red if slow:
+            return 60
+        case Red:
+            return 30
+        case Amber() if slow:
+            pass
+        case Amber():
+            return 5
+        case Green():
+            return 0
+    return 1
+
+def label(p: Pt, short: bool) -> str:
+    match p:
+        case Pt(name=n, x=x) if short:
+            return n
+        case Pt(x, name=n):
+            return f"{n} at {x}"

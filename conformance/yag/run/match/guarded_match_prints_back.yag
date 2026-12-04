@@ -1,0 +1,97 @@
+# spec: 16.5
+# rows: R1368
+# note: a match with guards prints back as one match whose cases keep their guards: in a for loop with break and continue, nested, on a call's result, on a copied scrutinee, with keyword fields and a pass body (#2843)
+# stdout:
+# big circle circle 0.5 square rect
+# -1 1 0
+# 1 2 4
+# 211
+# p q at 4
+
+type Shape = Circle(r: float) | Rect(w: float, h: float)
+
+class Pt:
+    x: int
+    name: str
+
+def make(n: int) -> Shape:
+    if n > 0:
+        return Circle(float(n))
+    return Rect(1.0, 2.0)
+
+def size(s: Shape, big: float) -> str:
+    match s:
+        case Circle(r) if r > big:
+            return "big circle"
+        case Circle(r):
+            return f"circle {r}"
+        case Rect(w=w, h=h) if w == h:
+            return "square"
+        case Rect(w, h):
+            return "rect"
+
+def sign(n: int) -> int:
+    match n:
+        case x if x < 0:
+            return -1
+        case x if x > 0:
+            return 1
+        case _:
+            return 0
+
+def nested(a: Shape, b: Shape) -> int:
+    match make(3):
+        case Circle(r) if r > 100.0:
+            return 0
+        case Circle(r):
+            pass
+        case Rect(w, h):
+            pass
+    match a:
+        case Circle(r) if r > 1.0:
+            match b:
+                case Circle(s) if s > r:
+                    return 1
+                case Circle(s):
+                    return 2
+                case Rect(w, h):
+                    return 3
+        case Circle(r):
+            return 4
+        case Rect(w, h):
+            return 5
+
+def walk(xs: list[Shape], stop: float) -> int:
+    n = 0
+    for s in xs:
+        match s:
+            case Circle(r) if r < stop:
+                break
+            case Circle(r) if r == 0.0:
+                continue
+            case Circle(r):
+                n += 1
+            case Rect(w, h):
+                n += 10
+        n += 100
+    return n
+
+def label(p: Pt, short: bool) -> str:
+    match p:
+        case Pt(name=n, x=x) if short:
+            return n
+        case Pt(x, name=n):
+            return f"{n} at {x}"
+
+pub def main() uses io:
+    io.print(
+        f"{size(Circle(2.0), 1.0)} {size(Circle(0.5), 1.0)} {size(Rect(1.0, 1.0), 1.0)} {size(Rect(1.0, 2.0), 1.0)}",
+    )
+    io.print(f"{sign(-4)} {sign(9)} {sign(0)}")
+    io.print(
+        f"{nested(Circle(2.0), Circle(3.0))} {nested(Circle(2.0), Circle(1.0))} {nested(Circle(0.5), Rect(1.0, 1.0))}",
+    )
+    io.print(walk([Circle(1.0), Circle(0.0), Rect(1.0, 1.0), Circle(-1.0), Circle(5.0)], -0.5))
+    p = Pt(3, "p")
+    q = Pt(4, "q")
+    io.print(f"{label(p, True)} {label(q, False)}")

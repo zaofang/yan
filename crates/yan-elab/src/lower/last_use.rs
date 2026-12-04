@@ -262,6 +262,22 @@ impl<'a> Build<'a> {
                 self.arms(from, &[then, els.as_deref().unwrap_or(empty)], join);
                 self.cur = join;
             }
+            K::Match { scrutinee, cases } if cases.iter().any(|c| c.guard.is_some()) => {
+                // Cases are tried in turn, as for `if`/`elif`: a guard is read once its
+                // pattern matches, and a case whose guard fails goes on to the next (#2844).
+                self.expr(scrutinee);
+                let join = self.cfg.node();
+                for c in cases {
+                    if let Some(g) = &c.guard {
+                        self.expr(g);
+                    }
+                    let from = self.cur;
+                    self.arms(from, &[&c.body.stmts], join);
+                    self.cur = self.branch(from);
+                }
+                self.cfg.edge(self.cur, join);
+                self.cur = join;
+            }
             K::Match { scrutinee, cases } => {
                 self.expr(scrutinee);
                 let (from, join) = (self.cur, self.cfg.node());
@@ -347,5 +363,25 @@ impl<'a> Build<'a> {
             }
             _ => self.read_all(reads(s)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Options, elaborate};
+
+    fn diags(src: &str) -> Vec<(String, u32)> {
+        let (m, d) = yan_yag::parse("t.yag", src, false);
+        assert!(d.is_empty(), "{d:?}");
+        let (_, d) =
+            elaborate("t.yag", src, &m.expect("parses"), Options::default()).expect("elaborates");
+        d.into_iter().map(|d| (d.code, d.span.line)).collect()
+    }
+
+    /// A parameter read only in a `match` guard is read (#2844); an unread one is still W812.
+    #[test]
+    fn a_read_in_a_match_guard_counts() {
+        let src = "type Light = Red() | Amber()\n\ndef wait(l: Light, slow: bool, unused: int) -> int:\n    match l:\n        case Red() if slow:\n            return 60\n        case Red():\n            return 30\n        case Amber():\n            return 5\n";
+        assert_eq!(diags(src), [("W812".to_owned(), 3)]);
     }
 }

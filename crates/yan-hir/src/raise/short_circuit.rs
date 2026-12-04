@@ -9,7 +9,10 @@ use super::*;
 
 /// The operator, the left operand and the arm computing the right operand, when `next`, after
 /// join point `k`, is the `if` of a short-circuit `and` or `or`.
-fn shape<'s>(k: &str, next: &'s y::StmtKind) -> Option<(&'static str, &'s y::Atom, &'s y::Block)> {
+pub(super) fn shape<'s>(
+    k: &str,
+    next: &'s y::StmtKind,
+) -> Option<(&'static str, &'s y::Atom, &'s y::Block)> {
     let y::StmtKind::If {
         cond,
         then,
