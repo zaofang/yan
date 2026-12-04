@@ -163,6 +163,10 @@ pub fn place(
                     && (p.mark != Mark::ByteString
                         || kind != Kind::Call
                         || callee == "std.encoding.from_list")
+                    // An alias names the method call, not the lifted `regex.compile` beside it.
+                    && (!matches!(p.mark, Mark::Alias(_))
+                        || kind != Kind::Call
+                        || callee != "std.regex.compile")
                     // The lifted `regex.compile` shares its span with the method call it feeds.
                     && (!(p.mark == Mark::Lenient("N35".into())
                         || matches!(p.mark, Mark::FlagsKeyword | Mark::FlagsPositional))

@@ -156,7 +156,7 @@ impl<'a> Fold<'a> {
         let flags = [(Mark::FlagsKeyword, true), (Mark::FlagsPositional, false)]
             .into_iter()
             .find_map(|(k, kw)| self.marks.call_mark(c, &k).map(|p| (p, kw)));
-        let f = if f == "find_all" { "findall" } else { f };
+        let f = &self.re_function(c, f);
         let Some(recv) = vals.first() else {
             self.marks.refuse(m);
             return Ok(None);

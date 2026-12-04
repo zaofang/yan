@@ -2,7 +2,7 @@
 
 use super::*;
 
-const COLLECTIONS: [&str; 4] = ["deque", "heap", "sorted_dict", "sorted_set"];
+use yan_hir::raise::lenient::COLLECTIONS;
 
 pub(crate) const MATH_FREE: [&str; 6] = ["sqrt", "sin", "cos", "tan", "exp", "log"];
 
@@ -103,6 +103,8 @@ impl Lower<'_, '_, '_> {
                 at,
                 &yan_diag::message("N54", &[("module", module), ("m", m)]),
             );
+            self.mark_call(at, yan_surface::Mark::Lenient("N54".into()));
+            self.mark_call(at, yan_surface::Mark::Alias(module.to_owned()));
             let f = j::Expr {
                 kind: j::ExprKind::Name(m.to_owned()),
                 span: name_at,

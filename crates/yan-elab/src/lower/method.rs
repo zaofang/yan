@@ -1,4 +1,5 @@
 use super::*;
+use yan_hir::raise::lenient::FIND_ALL;
 
 impl Lower<'_, '_, '_> {
     /// `module.v` names variant `v` of a std sum type declared in `module`, as `math.Up`.
@@ -340,7 +341,7 @@ impl Lower<'_, '_, '_> {
             (Ty::Str, "is_upper") => "isupper",
             (Ty::Str, "is_lower") => "islower",
             (Ty::Str, "is_space") => "isspace",
-            (Ty::Data(n), "findall" | "finditer") if n == "Regex" => "find_all",
+            (Ty::Data(n), m) if n == "Regex" && FIND_ALL[..2].contains(&m) => "find_all",
             (Ty::List(_), "pop") if args.len() == 1 => "remove_at",
             (Ty::Dict(..), "pop") if args.len() == 1 => "remove",
             _ => m,
@@ -361,6 +362,11 @@ impl Lower<'_, '_, '_> {
                 ),
             );
         }
+        if canon == "find_all" && canon != m && !self.cx.strict {
+            // The written name is one of two N34 reads as `find_all` (R853).
+            self.mark_call(at, yan_surface::Mark::Lenient("N34".into()));
+            self.mark_call(at, yan_surface::Mark::Alias(m.to_owned()));
+        }
         let m = if self.cx.strict { m } else { canon };
         let m = if t == Ty::Str && m == "len" {
             if self.cx.strict {
@@ -373,6 +379,7 @@ impl Lower<'_, '_, '_> {
                 return Ok((Rhs::Proj(p), e(), None));
             }
             self.lenient("N53", at, &yan_diag::message("N53", &[]));
+            self.mark_call(at, yan_surface::Mark::Lenient("N53".into()));
             "char_count"
         } else {
             m

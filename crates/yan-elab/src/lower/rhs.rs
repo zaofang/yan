@@ -488,6 +488,7 @@ impl Lower<'_, '_, '_> {
                         let item = self.item.clone();
                         self.cx
                             .note("N12", at, &item, yan_diag::message("N12", &[]));
+                        self.mark_call(at, yan_surface::Mark::Lenient("N12".into()));
                         let s = self.tmp(&t, Rhs::Proj(p), b.span);
                         let (ia, ity) = self.atom(k, Some(&Ty::Int))?;
                         self.expect(&ity, &Ty::Int, k.span);
@@ -773,6 +774,7 @@ impl Lower<'_, '_, '_> {
                     }
                     Ty::Str => {
                         self.lenient("N50", at, &yan_diag::message("N50", &[]));
+                        self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
                         Ty::Str
                     }
                     t => {

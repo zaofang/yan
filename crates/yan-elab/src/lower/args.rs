@@ -89,7 +89,6 @@ impl Lower<'_, '_, '_> {
                 unkeyed.push(k);
             }
         }
-        self.keyworded_from = None;
         if let Some(&first) = unkeyed.first() {
             let sp = match &slots[first] {
                 Some(Given::Expr(_, _, sp, _)) => *sp,
@@ -108,17 +107,9 @@ impl Lower<'_, '_, '_> {
                     ),
                 );
             } else {
+                // The arguments keep the `Positional` marks of how they were written, so
+                // raise prints them back by position (R839).
                 self.lenient("N49", sp, &yan_diag::message("N49", &[]));
-                // A positional argument cannot follow a keyword one, so every later one is
-                // named too.
-                for (k, slot) in slots.iter_mut().enumerate().skip(first) {
-                    if let Some(Given::Expr(.., keyword)) = slot
-                        && !ps[k].positional
-                    {
-                        *keyword = true;
-                    }
-                }
-                self.keyworded_from = Some(first);
             }
         }
         let mut elems: Vec<(String, Atom)> = Vec::new();

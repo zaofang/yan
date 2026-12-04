@@ -232,6 +232,7 @@ impl Lower<'_, '_, '_> {
     ) -> R<(Rhs, Ty, Option<Ty>)> {
         if cap == "fs" && op == "read_text" && !self.cx.strict {
             self.lenient("N57", at, &yan_diag::message("N57", &[]));
+            self.mark_call(at, yan_surface::Mark::Lenient("N57".into()));
             return self.cap_call(cap, "read", args, at);
         }
         let path = format!("std.{cap}.{op}");
