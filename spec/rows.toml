@@ -3492,3 +3492,13 @@ sections = "7.7, 10.2"
 rows = "R1383"
 topic = "an `f32` value is IEEE 754 binary32: a literal of type `f32` is its decimal value rounded once to binary32 (clause 5.12.2), never by way of `f64`; `+`, `-`, `*` and `sum` (in the order of R382) round each result to binary32 (clause 5.4.1); `str` and `show` print the shortest digits that read back to the same binary32, in the layout of `float` (decision #2893, #2892)"
 sections = "11.1, 17"
+
+[[entry]]
+rows = "R1384"
+topic = "`int(x)` and `round(x)` on a `float` panic with kind `overflow` when `x` is NaN or the result is outside `int`, the kind `trunc_as` has (R1123): IEEE 754 clause 5.8 makes each such conversion one invalid operation, so every failed float-to-integer conversion has one kind, never `conversion`, on every backend (decision #2896, #2892 item 8)"
+sections = "14.1"
+
+[[entry]]
+rows = "R1385"
+topic = "every rewrite rule of W852's e-graph search is an identity of IEEE 754 arithmetic computed exactly (signed zeros, infinities and NaN by clauses 6.1, 6.3 and 7.2, a NaN equal to any NaN); a rule that holds only for some operands (`x - x` to `0.0`, cancellation, `sqrt(a)^2`, the conjugate, distribution, adding `0.0`) applies only where the facts the `pre` bounds give prove them, so a fix changes only rounding and never a result on `-0.0`, an infinity or a NaN at an input `pre` admits (decision #2896, #2892 item 13)"
+sections = "11.1"

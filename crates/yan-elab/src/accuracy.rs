@@ -6,10 +6,12 @@
 
 use std::time::Duration;
 
+mod ieee;
+
 use num_bigint::BigInt;
 use num_traits::{Signed, ToPrimitive, Zero};
 
-use egg::{Id, Language, RecExpr, Rewrite, Runner, Symbol, define_language, rewrite as rw};
+use egg::{Id, Language, RecExpr, Rewrite, Runner, Symbol, define_language};
 use yan_core::hash::Hashed;
 use yan_diag::{Applicability, Span};
 use yan_hir as j;
@@ -47,7 +49,7 @@ define_language! {
 }
 
 pub(crate) fn check(m: &j::Module, hashes: &[Hashed], cx: &mut Cx) {
-    let rules = rules();
+    let rules = ieee::rewrites();
     for it in &m.items {
         let j::ItemKind::Func(f) = &it.kind else {
             continue;
@@ -72,14 +74,20 @@ pub(crate) fn check(m: &j::Module, hashes: &[Hashed], cx: &mut Cx) {
         };
         let seed = u64::from_le_bytes(h.identity.group.as_bytes()[..8].try_into().unwrap());
         let mut ranges = vec![(-f64::MAX, f64::MAX); params.len()];
+        let mut set = vec![(false, false); params.len()];
         for c in &body.contracts {
             if let j::Contract::Pre(e) = c {
-                narrow(e, &params, &mut ranges);
+                narrow(e, &params, &mut ranges, &mut set);
             }
         }
         if ranges.iter().any(|(lo, hi)| lo > hi) {
             continue;
         }
+        let facts: Vec<(String, ieee::Fact)> = params
+            .iter()
+            .zip(ranges.iter().zip(&set))
+            .map(|(p, (&(lo, hi), &(l, u)))| ((*p).to_owned(), ieee::Fact::param(lo, hi, l, u)))
+            .collect();
         let mut found = Found {
             params: &params,
             sqrt: "math.sqrt".to_owned(),
@@ -92,7 +100,20 @@ pub(crate) fn check(m: &j::Module, hashes: &[Hashed], cx: &mut Cx) {
         }
         let inputs = sample(seed, &ranges);
         for (e, expr) in &found.exprs {
-            lint(&f.name, e, expr, &params, &inputs, &found.sqrt, &rules, cx);
+            let facts = ieee::Facts {
+                params: facts.clone(),
+            };
+            lint(
+                &f.name,
+                e,
+                expr,
+                &params,
+                &inputs,
+                &found.sqrt,
+                &rules,
+                facts,
+                cx,
+            );
         }
     }
 }
@@ -105,7 +126,8 @@ fn lint(
     params: &[&str],
     inputs: &[Vec<f64>],
     sqrt: &str,
-    rules: &[Rewrite<Fp, ()>],
+    rules: &[Rewrite<Fp, ieee::Facts>],
+    facts: ieee::Facts,
     cx: &mut Cx,
 ) {
     let exact = reference(expr, params, inputs);
@@ -117,8 +139,8 @@ fn lint(
         return;
     }
     let precs: Vec<Option<u64>> = exact.iter().map(|r| r.1).collect();
-    let best =
-        search(expr, params, inputs, &precs, rules).filter(|(err, _)| *err + MIN_GAIN_BITS < orig);
+    let best = search(expr, params, inputs, &precs, rules, facts)
+        .filter(|(err, _)| *err + MIN_GAIN_BITS < orig);
     let mut message = yan_diag::message(
         "W852.float_expression_loses",
         &[
@@ -386,13 +408,15 @@ fn is_sqrt(callee: &j::Expr) -> bool {
     }
 }
 
-/// Narrows `ranges` by the comparisons of a parameter with a literal in `pre`, joined by `and`.
-fn narrow(e: &j::Expr, params: &[&str], ranges: &mut [(f64, f64)]) {
+/// Narrows `ranges` by the comparisons of a parameter with a literal in `pre`, joined by `and`,
+/// and marks in `set` which sides a comparison bounds (so that side's infinity, and NaN, are
+/// ruled out).
+fn narrow(e: &j::Expr, params: &[&str], ranges: &mut [(f64, f64)], set: &mut [(bool, bool)]) {
     use j::ExprKind as E;
     match &e.kind {
         E::Binary("and", a, b) => {
-            narrow(a, params, ranges);
-            narrow(b, params, ranges);
+            narrow(a, params, ranges, set);
+            narrow(b, params, ranges, set);
         }
         E::Compare(op, a, b) => {
             let (name, value, op) = match (name(a), number(b), name(b), number(a)) {
@@ -404,12 +428,13 @@ fn narrow(e: &j::Expr, params: &[&str], ranges: &mut [(f64, f64)]) {
                 return;
             };
             let (lo, hi) = &mut ranges[i];
+            let (lower, upper) = &mut set[i];
             match op {
-                ">" => *lo = lo.max(step(value, 1)),
-                ">=" => *lo = lo.max(value),
-                "<" => *hi = hi.min(step(value, -1)),
-                "<=" => *hi = hi.min(value),
-                "==" => (*lo, *hi) = (lo.max(value), hi.min(value)),
+                ">" => (*lo, *lower) = (lo.max(step(value, 1)), true),
+                ">=" => (*lo, *lower) = (lo.max(value), true),
+                "<" => (*hi, *upper) = (hi.min(step(value, -1)), true),
+                "<=" => (*hi, *upper) = (hi.min(value), true),
+                "==" => (*lo, *hi, *lower, *upper) = (lo.max(value), hi.min(value), true, true),
                 _ => {}
             }
         }
@@ -692,53 +717,6 @@ impl Big {
     }
 }
 
-fn rules() -> Vec<Rewrite<Fp, ()>> {
-    let mut rs = vec![
-        rw!("comm-add"; "(+ ?a ?b)" => "(+ ?b ?a)"),
-        rw!("comm-mul"; "(* ?a ?b)" => "(* ?b ?a)"),
-        rw!("neg-neg"; "(neg (neg ?a))" => "?a"),
-        rw!("add-inverse"; "(+ ?a (neg ?a))" => "0.0"),
-        rw!("sub-self"; "(- ?a ?a)" => "0.0"),
-        rw!("cancel-left"; "(- (+ ?a ?b) ?a)" => "?b"),
-        rw!("cancel-right"; "(- (+ ?a ?b) ?b)" => "?a"),
-        rw!("cancel-sub"; "(- (- ?a ?b) ?a)" => "(neg ?b)"),
-        rw!("cancel-under"; "(- ?a (+ ?a ?b))" => "(neg ?b)"),
-        rw!("sqrt-square"; "(* (sqrt ?a) (sqrt ?a))" => "?a"),
-        rw!("sqrt-conjugate"; "(- (sqrt ?a) (sqrt ?b))"
-            => "(/ (- ?a ?b) (+ (sqrt ?a) (sqrt ?b)))"),
-        rw!("sub-fractions"; "(- (/ ?a ?b) (/ ?c ?d))"
-            => "(/ (- (* ?a ?d) (* ?b ?c)) (* ?b ?d))"),
-    ];
-    // Literals keep their spelling, so each spelling of zero and one gets its identities.
-    for (zero, one) in [("0", "1"), ("0.0", "1.0")] {
-        let id = |name: &str, lhs: String| {
-            let lhs: egg::Pattern<Fp> = lhs.parse().unwrap();
-            let rhs: egg::Pattern<Fp> = "?a".parse().unwrap();
-            Rewrite::new(format!("{name}-{one}"), lhs, rhs).unwrap()
-        };
-        rs.push(id("add-zero", format!("(+ ?a {zero})")));
-        rs.push(id("mul-one", format!("(* ?a {one})")));
-        rs.push(id("div-one", format!("(/ ?a {one})")));
-    }
-    rs.extend(
-        [
-            rw!("assoc-add"; "(+ ?a (+ ?b ?c))" <=> "(+ (+ ?a ?b) ?c)"),
-            rw!("assoc-mul"; "(* ?a (* ?b ?c))" <=> "(* (* ?a ?b) ?c)"),
-            rw!("sub-as-add"; "(- ?a ?b)" <=> "(+ ?a (neg ?b))"),
-            rw!("neg-add"; "(neg (+ ?a ?b))" <=> "(+ (neg ?a) (neg ?b))"),
-            rw!("neg-mul"; "(neg (* ?a ?b))" <=> "(* (neg ?a) ?b)"),
-            rw!("neg-div"; "(neg (/ ?a ?b))" <=> "(/ (neg ?a) ?b)"),
-            rw!("distribute"; "(* ?a (+ ?b ?c))" <=> "(+ (* ?a ?b) (* ?a ?c))"),
-            rw!("squares"; "(- (* ?a ?a) (* ?b ?b))" <=> "(* (+ ?a ?b) (- ?a ?b))"),
-            rw!("add-fractions"; "(+ (/ ?a ?c) (/ ?b ?c))" <=> "(/ (+ ?a ?b) ?c)"),
-            rw!("mul-div"; "(* ?a (/ ?b ?c))" <=> "(/ (* ?a ?b) ?c)"),
-        ]
-        .into_iter()
-        .flatten(),
-    );
-    rs
-}
-
 /// A term of one e-class with its float values and its error against the class's reference.
 struct Cand {
     err: f64,
@@ -755,9 +733,10 @@ fn search(
     params: &[&str],
     inputs: &[Vec<f64>],
     precs: &[Option<u64>],
-    rules: &[Rewrite<Fp, ()>],
+    rules: &[Rewrite<Fp, ieee::Facts>],
+    facts: ieee::Facts,
 ) -> Option<(f64, RecExpr<Fp>)> {
-    let runner = Runner::default()
+    let runner = Runner::<Fp, ieee::Facts, ()>::new(facts)
         .with_expr(expr)
         .with_iter_limit(ITER_LIMIT)
         .with_node_limit(NODE_LIMIT)

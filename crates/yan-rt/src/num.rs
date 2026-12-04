@@ -1,5 +1,10 @@
 //! Scalar conversions.
 
+/// The panic site of a float-to-integer conversion (`int(x)`, `round(x)`, `trunc_as[T](x)`) whose
+/// operand is NaN or whose result is outside the integer type: kind `overflow` on every backend
+/// (R1123; IEEE 754 clause 5.8 makes it one invalid operation, so it has one kind).
+pub const FLOAT_TO_INT: &str = "overflow.float_to_int";
+
 /// `f` truncated toward zero, if that is an i64.
 pub fn trunc_i64(f: f64) -> Option<i64> {
     in_i64(f.trunc())

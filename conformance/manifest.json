@@ -33070,6 +33070,38 @@
    }
   },
   {
+   "path": "cli/float-to-int-overflow",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1384",
+    "R1123",
+    "R1337"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "14.1",
+    "rows": [
+     "R1384",
+     "R1123",
+     "R1337"
+    ],
+    "note": "`int(x)` and `round(x)` of a NaN, an infinity or a float outside `int` panic with kind `overflow`, the kind `trunc_as` has; IEEE 754 clause 5.8 makes every failed float-to-integer conversion one invalid operation, so it has one kind (#2892 item 8)",
+    "commands": [
+     [
+      "test",
+      "--no-cache"
+     ]
+    ],
+    "exit": 0,
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/generic-impl-bound-of-sibling-module",
    "kind": "cli",
    "milestone": "M1",
@@ -36768,6 +36800,36 @@
     ],
     "exit": 1,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/w852-ieee-exact-fix",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "11.1"
+   ],
+   "rows": [
+    "R1385",
+    "R613"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "11.1",
+    "rows": [
+     "R1385",
+     "R613"
+    ],
+    "note": "W852's fix is an exact IEEE 754 identity at every input `pre` admits: the conjugate of `sqrt(x + 1.0) - sqrt(x)` is offered only when `pre` bounds `x` above, since at x = inf the original is NaN and the conjugate 0.0; `(x + y) - x` becomes `y + (x - x)`, which keeps the NaN at an infinite `x` and the +0.0 at `y = -0.0`, not `y` (#2892 item 13)",
+    "command": [
+     "check",
+     "--format",
+     "line",
+     "m.yag"
+    ],
+    "exit": 0,
+    "milestone": "M2b"
    }
   },
   {

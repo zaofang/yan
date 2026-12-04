@@ -1,0 +1,6 @@
+spec = "11.1"
+rows = ["R1385", "R613"]
+note = "W852's fix is an exact IEEE 754 identity at every input `pre` admits: the conjugate of `sqrt(x + 1.0) - sqrt(x)` is offered only when `pre` bounds `x` above, since at x = inf the original is NaN and the conjugate 0.0; `(x + y) - x` becomes `y + (x - x)`, which keeps the NaN at an infinite `x` and the +0.0 at `y = -0.0`, not `y` (#2892 item 13)"
+command = ["check", "--format", "line", "m.yag"]
+exit = 0
+milestone = "M2b"

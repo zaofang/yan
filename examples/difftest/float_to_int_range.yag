@@ -1,0 +1,10 @@
+# Float-to-integer conversions (R1123, #2892 item 8): `int`, `round` and `trunc_as` at the edges
+# of their ranges, then `int` of 2^63, which is outside `int` and panics with kind `overflow`,
+# the kind of every failed float-to-integer conversion, on every backend.
+
+pub def main() uses io:
+    big = 9223372036854774784.0
+    io.print(f"{int(-0.9)} {int(big)} {int(-9223372036854775808.0)} {round(-0.5)} {round(2.5)}")
+    io.print(f"{trunc_as[int8](127.9)} {trunc_as[int8](-128.9)} {trunc_as[uint8](-0.9)} {round(-big)}")
+    io.print(f"{trunc_as[int32](-0.0)} {trunc_as[uint32](4294967295.5)} {trunc_as[int16](-32768.99)}")
+    io.print(f"{int(9223372036854775808.0)}")

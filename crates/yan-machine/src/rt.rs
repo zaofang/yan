@@ -930,10 +930,12 @@ impl Machine<'_> {
             RtFn::Pown => Val::F(yan_rt::math::pown(a[0].float(), a[1].int())),
             RtFn::AbsF64 => Val::F(a[0].float().abs()),
             RtFn::TruncF64 => Val::I(i128::from(
-                yan_rt::num::trunc_i64(a[0].float()).ok_or(Stop::panic("conversion"))?,
+                yan_rt::num::trunc_i64(a[0].float())
+                    .ok_or(Stop::panic(yan_rt::num::FLOAT_TO_INT))?,
             )),
             RtFn::RoundF64 => Val::I(i128::from(
-                yan_rt::num::round_i64(a[0].float()).ok_or(Stop::panic("conversion"))?,
+                yan_rt::num::round_i64(a[0].float())
+                    .ok_or(Stop::panic(yan_rt::num::FLOAT_TO_INT))?,
             )),
             RtFn::Base64 => {
                 let s =

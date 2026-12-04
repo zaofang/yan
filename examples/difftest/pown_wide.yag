@@ -1,0 +1,20 @@
+# `math.pown(x, n)` and `x ** n` with |n| above 2^53 (R657, #2892 item 6): the exponent is not
+# rounded to binary64 first, so the result is the correctly rounded x^n. Near 1 the power stays
+# finite; the cases cross the overflow threshold, the subnormal range and the underflow to zero,
+# with negative bases (odd and even n) and negative exponents. Every backend calls
+# `yan_rt::math::pown`.
+
+import math
+
+pub def main() uses io:
+    up = math.next_up(1.0)
+    down = math.next_down(1.0)
+    n = 9007199254740993
+    io.print(f"{math.pown(up, n)} {up ** n} {math.pown(up, n - 1)} {math.pown(up, -n)}")
+    io.print(f"{math.pown(-up, n)} {math.pown(-up, n + 1)} {(-down) ** n} {down ** (n + 1)}")
+    io.print(f"{math.pown(down, 9223372036854775807)} {math.pown(up, -9223372036854775807)}")
+    w = math.next_up(math.next_up(up))
+    io.print(f"{math.pown(w, 1000000000000000000)} {math.pown(w, 1065515314908941440)} {math.pown(w, 1065536125958168576)}")
+    io.print(f"{math.pown(down, 1555000000000000000)} {math.pown(down, 6617913654255281152)} {math.pown(down, 6707817386916862976)}")
+    io.print(f"{math.pown(1.0 + 1.0e-13, 7000000000000000)} {math.pown(1.0 + 1.0e-13, 70000000000000000)}")
+    io.print(f"{math.pown(2.0, n)} {math.pown(-0.5, n)} {math.pown(-1.0, n)} {math.pown(0.0, -n)}")

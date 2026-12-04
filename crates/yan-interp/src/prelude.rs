@@ -190,7 +190,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_PRELUDE_INT, |a| {
         [Float(x)] => match num::trunc_i64(*x) {
             Some(i) => Int(i.into()),
-            None => return panic("conversion"),
+            None => return panic(num::FLOAT_TO_INT),
         }
     }),
     f!(STD_PRELUDE_ORD, |a| { [Char(c)] => Int(u32::from(*c).into()) }),
@@ -198,7 +198,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_PRELUDE_ROUND, |a| {
         [Float(x)] => match num::round_i64(*x) {
             Some(i) => Int(i.into()),
-            None => return panic("conversion"),
+            None => return panic(num::FLOAT_TO_INT),
         }
     }),
     f!(STD_PRELUDE_ABS, |a| {

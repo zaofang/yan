@@ -47,6 +47,11 @@ pub const SITES: &[Site] = &[
     site("overflow.sub", "overflow", "integer overflow"),
     site("overflow.mul", "overflow", "integer overflow"),
     site("overflow.floordiv", "overflow", "integer overflow"),
+    site(
+        "overflow.float_to_int",
+        "overflow",
+        "float to integer conversion of NaN or of a value outside the integer type",
+    ),
     site("div_zero.floordiv", "div_zero", "division by zero"),
     site("div_zero.mod", "div_zero", "division by zero"),
     site("bounds.pop_list", "bounds", "pop from an empty list"),
@@ -370,6 +375,16 @@ mod tests {
             describe("bounds.pop_list", &[]),
             ("bounds", "pop from an empty list".to_owned())
         );
+    }
+
+    #[test]
+    fn a_failed_float_to_int_conversion_is_overflow() {
+        let (kind, text) = describe(crate::num::FLOAT_TO_INT, &[]);
+        assert_eq!(kind, "overflow");
+        assert!(text.contains("NaN"), "{text}");
+        assert_eq!(crate::num::trunc_i64(f64::NAN), None);
+        assert_eq!(crate::num::round_i64(2f64.powi(63)), None);
+        assert_eq!(crate::num::trunc_i64(-(2f64.powi(63))), Some(i64::MIN));
     }
 
     #[test]
