@@ -1,0 +1,1 @@
+stamp[T: Time](t: T) -> Instant = t.now()

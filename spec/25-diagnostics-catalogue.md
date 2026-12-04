@@ -79,6 +79,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E141 | `yield` outside a generator body *new* | 10.5 |
 | E143 | become inside a constructor not in last-evaluated argument position (R456) new | 3.5 |
 | E145 | a declaration documented both by a `#:` run and by a docstring, at the docstring (R1313) *new* | 13.1 |
+| E146 | a Yan Core item attribute Yan Core does not define where it is written: an unknown one, one on an item it does not apply to or with arguments it does not take, one written twice, `@std` on a trait the std sources do not declare, or a `@std` declaration other than the std sources' (R1354) *new* | 3.5 |
 | E144 | data file outside the data profile: an item other than a literal constant, or an operator, call or name in a value (R827) *new* | 17.3, 19.1 |
 
 ### 25.4 Names, types, generics and stage 0

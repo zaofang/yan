@@ -3342,3 +3342,13 @@ sections = "3.5"
 rows = "R1353"
 topic = "the `ByteString` spelling mark: elaboration puts it on the `std.encoding.from_list` call it builds from a byte string literal `b\"...\"` (R1275), and raise prints the literal in its canonical spelling while the call's argument is a list of integer literals from 0 to 255, else drops it; a written `bytes.from_list([..])` has no mark and prints as written, so law 1 holds for both (decision #2795, #2745)"
 sections = "16.5"
+
+[[entry]]
+rows = "R1354"
+topic = "Yan Core's item attributes are a closed set, each on the items it applies to with the arguments the elaborator writes (`@linear`, `@newtype`, `@layout`, `@thread_affine`, `@cases`, `@explore`, `@tool`, `@inline`, `@cold`, `@std`); any other, a misplaced or repeated one, `@std` on a trait the std sources do not declare, or a `@std` declaration other than R1351's is E146 (#2782 item 2)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1355"
+topic = "a call through a bound on, or on a `dyn` value of, a std trait the module does not declare is E200 (R1351); naming a std trait names the types its signatures fail with, so `Time` is declared; a call through a bound on a std trait the elaborator cannot declare is E017 (#2782 items 3 and 4)"
+sections = "3.5"
