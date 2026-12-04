@@ -694,6 +694,7 @@ fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
         y::ItemKind::Fn(f) => (f.vis, ItemKind::Func(func(f, std, marks)?)),
         y::ItemKind::Record(r) if std.inserted(&last(&r.path)) => return Ok(None),
         y::ItemKind::Sum(s) if std.inserted(&last(&s.path)) => return Ok(None),
+        y::ItemKind::Trait(_) if yan_core::trait_call::is_std_declaration(it) => return Ok(None),
         y::ItemKind::Record(r) => (
             r.vis,
             ItemKind::Record(Record {

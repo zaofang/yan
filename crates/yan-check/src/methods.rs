@@ -124,15 +124,18 @@ impl<'m> Methods<'m> {
     /// for-type for `Self`, the impl's associated types for `Self.A`, and for the impl's type
     /// parameters the arguments the type of the call's receiver (R1343), `receiver`, gives them.
     ///
-    /// A dispatched call of a method of a trait of the module is checked against the trait's
-    /// signature, `Trait.m` by name, which carries the `cap` parameters of its `uses` as every
-    /// body of it does (R1216, #2759), so a call through a bound checks with no impl in the
+    /// A dispatched call of a method of a trait the module declares is checked against the
+    /// trait's signature, `Trait.m` by name, which carries the `cap` parameters of its `uses` as
+    /// every body of it does (R1216, #2759), so a call through a bound checks with no impl in the
     /// module; its result and failure are that signature's, whose `Self` is the unknown type of
     /// the receiver. The trait is the one the call names, or else the one all its bodies belong
-    /// to. A trait declared outside the module has no signature here, so the call's arguments
-    /// are checked against one of its bodies (an impl's before the trait's default) and its
-    /// result is not typed; a dispatched call whose bodies belong to no trait, or to several, has
-    /// no one signature unless it has one body.
+    /// to. The module declares its own traits, a sibling module's it names (the package linker
+    /// copies them in, R1225) and a std trait's it names (the elaborator writes them in, marked
+    /// `@std`, #2770 item 4). A trait it does not declare, which only hand-written Yan Core
+    /// names, has no signature here: the call's arguments are checked against one of its bodies
+    /// (an impl's before the trait's default) and its result is not typed; a dispatched call
+    /// whose bodies belong to no trait, or to several, has no one signature unless it has one
+    /// body.
     pub(crate) fn signature(
         &self,
         module: &str,
@@ -169,7 +172,7 @@ impl<'m> Methods<'m> {
         };
         let key = keys.into_iter().find(|k| **k != name).unwrap_or(first);
         let body = *self.defs.get(key)?;
-        // A trait outside the module: its signature is not here to type the call by.
+        // A trait the module does not declare: no signature here to type the call by.
         let typed = tr
             .is_none()
             .then(|| self.of_impl(key, body, receiver))
@@ -919,5 +922,46 @@ fn main() -> Unit {
 }
 ";
         assert_eq!(codes(src, false, "E017"), [30, 32]);
+    }
+
+    #[test]
+    fn a_call_through_a_bound_on_a_declared_std_trait_is_typed_and_stays_std() {
+        // #2770 item 4: the elaborator declares a std trait the module names, marked `@std`.
+        // A call through a bound on it is typed by that signature, and it is still a std
+        // trait: at its handler type `Sched` the call is E017 (#2668).
+        let src = "record FsError { path: Str }
+record Other { code: i64 }
+@std
+pub trait Sched {
+    fn width(let self: Self) -> i64
+}
+@std
+pub trait Fs {
+    fn read(let self: Self, let path: Str) -> Str fail FsError
+}
+fn wide[T: Type is Sched](let x: T) -> Str {
+    let n: Str = Sched.width(let x)
+    let m: i64 = Sched.width(let x, let 2)
+    ret n
+}
+fn reads[T: Type is Fs](let f: T) -> Str fail Other {
+    let s: Str = Fs.read(let f, let \"p\")?
+    ret s
+}
+fn count[T: Type is Sched](let x: T) -> i64 {
+    let n: i64 = Sched.width(let x)
+    ret n
+}
+fn main() -> Unit {
+    let h: Sched = std.sched.pool()
+    let n: i64 = count[Sched](let h)
+    ret ()
+}
+";
+        assert_eq!(codes(src, false, "E201"), [13]);
+        assert_eq!(codes(src, false, "E202"), [14]);
+        assert_eq!(codes(src, false, "E310"), [18]);
+        assert_eq!(codes(src, false, "E017"), [27]);
+        assert!(codes(src, false, "E200").is_empty());
     }
 }
