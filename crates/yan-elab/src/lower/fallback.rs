@@ -68,6 +68,8 @@ impl Lower<'_, '_, '_> {
                         root_span: *sp,
                         projs: Vec::new(),
                     };
+                    // Elaboration's copy, not the author's: raise removes it (R565).
+                    l.cx.origins.push((body.span, yan_surface::Inserted::Copy));
                     l.tmp(&t, Rhs::Copy(place), body.span)
                 }
                 _ => a,
@@ -127,6 +129,8 @@ impl Lower<'_, '_, '_> {
     pub(super) fn fstr(&mut self, pieces: &[j::FPiece], at: Span) -> R<(Rhs, Ty)> {
         // Each piece joins the accumulator as it is shown, the order of the `+` chain it equals.
         let mut acc: Option<Atom> = None;
+        // The atom of a `str` value shown as it is, which `show` leaves unchanged.
+        let mut shown_str = None;
         for p in pieces {
             let part = match p {
                 j::FPiece::Lit(s) if s.is_empty() => continue,
@@ -138,6 +142,9 @@ impl Lower<'_, '_, '_> {
                 }
                 j::FPiece::Expr(e, None) => {
                     let (a, t) = self.atom(e, None)?;
+                    if matches!(t, Ty::Str) {
+                        shown_str = Some(a.span());
+                    }
                     self.show(a, &t, e.span)
                 }
             };
@@ -152,6 +159,15 @@ impl Lower<'_, '_, '_> {
                     );
                     self.tmp(&Ty::Str, Rhs::Call(c), at)
                 }
+            });
+        }
+        // `f"{s}"` of one `str` value lowers to the value itself; the mark keeps the f-string.
+        if let ([j::FPiece::Expr(_, None)], Some(span)) = (pieces, shown_str) {
+            self.cx.marks.push(crate::marks::Pending {
+                span,
+                kind: crate::marks::Kind::Value,
+                call: None,
+                mark: yan_surface::Mark::Interpolated,
             });
         }
         let acc = acc.unwrap_or(Atom::Lit(Literal::Str(String::new()), at));

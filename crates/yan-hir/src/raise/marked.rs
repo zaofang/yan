@@ -259,8 +259,31 @@ impl<'a> Fold<'a> {
         Ok(None)
     }
 
+    /// A call carrying `Function` that the free form spells without a receiver: the prelude
+    /// `print` and `eprint`, which are `io.print` and `io.eprint` (R655), and `str(x)`, which
+    /// lowers to the `show` an f-string also lowers to. Without the mark the dot form and the
+    /// f-string print (R420). Any other call is left to the other spellings.
+    pub(super) fn marked_free(&mut self, c: &y::Call) -> R<Option<Expr>> {
+        let Some(m) = self.marks.call_mark(c, &Mark::Function) else {
+            return Ok(None);
+        };
+        let vals = self.values(c);
+        let f = match (c.path.join(".").as_str(), vals.as_slice()) {
+            ("std.io.print", [_]) => "print",
+            ("std.io.eprint", [_]) => "eprint",
+            ("std.fmt.show", [_]) => "str",
+            _ => return Ok(None),
+        };
+        self.marks.accept(m);
+        let x = self.atom(vals[0])?;
+        Ok(Some(call(name(f), vec![arg(x)])))
+    }
+
     pub(super) fn call_marked(&mut self, c: &y::Call) -> R<Expr> {
         if let Some(x) = self.marked_bytes(c)? {
+            return Ok(x);
+        }
+        if let Some(x) = self.marked_free(c)? {
             return Ok(x);
         }
         if let Some(m) = self.marks.call_mark(c, &Mark::Prelude) {
@@ -409,7 +432,22 @@ impl<'a> Fold<'a> {
                 _ => {}
             }
         }
-        if trait_call::through_trait(c, self.marks.fns) {
+        // A method of the receiver's type, `T.m(x, ..)` or `m(x, ..)` in Yan Core, written
+        // `x.m(..)`, prints as written while it has a receiver (R420); a call through a bound
+        // has no other form.
+        let method = self.marks.call_mark(c, &Mark::Method);
+        // `T.m(x, ..)` has no call form in Yan Agent: a method of a type prints on its receiver.
+        let through = trait_call::through_trait(c, self.marks.fns)
+            || (matches!(c.path.as_slice(), [t, _] if t.starts_with(|c: char| c.is_ascii_uppercase()))
+                && !args.is_empty());
+        if let Some(m) = method {
+            if through || !args.is_empty() {
+                self.marks.accept(m);
+                return Ok(trait_call::method_form(c, args));
+            }
+            self.marks.refuse(m);
+        }
+        if through {
             return Ok(trait_call::method_form(c, args));
         }
         Ok(call(path_expr(&c.path), args))

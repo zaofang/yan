@@ -23,6 +23,7 @@ mod inner;
 mod loops;
 mod marked;
 mod members;
+mod spelled;
 mod std_call;
 mod stmt;
 mod trait_call;
@@ -191,6 +192,8 @@ struct Marks<'a> {
     stmts: HashMap<*const y::Stmt, Vec<u32>>,
     lits: HashMap<*const y::Literal, Vec<u32>>,
     atoms: HashMap<*const y::Atom, Vec<u32>>,
+    /// The right sides that are a `copy` elaboration inserted (R565, R769).
+    copied: HashSet<*const y::Rhs>,
     fns: &'a HashMap<String, Vec<String>>,
     seen: RefCell<HashSet<Vec<u32>>>,
     rejected: RefCell<HashSet<Vec<u32>>>,
@@ -245,6 +248,7 @@ impl<'a> Marks<'a> {
         });
         Marks {
             sourced: trivia.has_names(&key),
+            copied: spelled::copied(trivia, &key, it),
             trivia,
             key,
             paths,
@@ -440,33 +444,6 @@ impl<'a> Marks<'a> {
             self.rejected.borrow_mut().insert(p.clone());
             None
         }
-    }
-
-    /// Whether string literal `l` was written raw, consumed when the note matches its value.
-    fn raw(&self, l: &y::Literal, value: &str) -> bool {
-        let Some(p) = self
-            .lits
-            .get(&(l as *const y::Literal))
-            .filter(|_| self.sourced)
-        else {
-            return false;
-        };
-        let raw = self
-            .trivia
-            .at(&self.key, p)
-            .iter()
-            .any(|t| matches!(t, Trivia::Literal(s) if s.strip_prefix('r') == Some(value)));
-        if raw {
-            self.seen.borrow_mut().insert(p.clone());
-        } else if self
-            .trivia
-            .at(&self.key, p)
-            .iter()
-            .any(|t| matches!(t, Trivia::Literal(_)))
-        {
-            self.rejected.borrow_mut().insert(p.clone());
-        }
-        raw
     }
 
     /// The path of statement `s` when it carries mark `want`.
@@ -727,7 +704,7 @@ fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
         ),
         y::ItemKind::Gen(_) => return no("generators"),
         y::ItemKind::Newtype(_) => return no("newtypes"),
-        y::ItemKind::Trait(_) | y::ItemKind::Impl(_) => members::raise(&it.kind, std, marks.fns)?,
+        y::ItemKind::Trait(_) | y::ItemKind::Impl(_) => members::raise(&it.kind, std, marks)?,
         y::ItemKind::Const(_) => return no("constants"),
         y::ItemKind::Lazy(_) => return no("top-level `Lazy` items (#2326)"),
         y::ItemKind::Test(_) => return no("tests"),
@@ -1233,10 +1210,8 @@ impl<'a> Fold<'a> {
         self.uses.get(n).copied().unwrap_or(0)
     }
 
-    fn atom(&mut self, a: &y::Atom) -> R<Expr> {
-        if self.marks.is_out(a) {
-            return Ok(name("out"));
-        }
+    /// Atom `a` as its node prints, before the marks on the argument or field it is.
+    fn atom_value(&mut self, a: &y::Atom) -> R<Expr> {
         Ok(match a {
             y::Atom::Name(n, _) => match self.pending.remove(n) {
                 Some(Pending::Expr(x)) => x,
@@ -1286,7 +1261,7 @@ impl<'a> Fold<'a> {
                 }
                 y::Literal::Float(s) => Lit::Float(s.clone()),
                 y::Literal::Str(s) => Lit::Str {
-                    prefix: if self.marks.raw(l, s) { "r" } else { "" }.into(),
+                    prefix: self.marks.str_prefix(l, s).into(),
                     value: s.clone(),
                 },
                 y::Literal::Char(c) => Lit::Char(*c),
@@ -1354,6 +1329,8 @@ impl<'a> Fold<'a> {
             y::Rhs::Rest { .. } => no("`rest` (optimized Yan Core)"),
             y::Rhs::Dyn { .. } => no("`dyn` values on the native backends (#1244)"),
             y::Rhs::Widen { copy, place } => Ok(widen::widen(*copy, self.place(place)?)),
+            // A copy elaboration inserted is removed (R565); the author's own prints.
+            y::Rhs::Copy(p) if self.marks.copied.contains(&(r as *const y::Rhs)) => self.place(p),
             y::Rhs::Copy(p) => {
                 let x = self.place(p)?;
                 Ok(call(attr(x, "copy"), Vec::new()))
