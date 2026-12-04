@@ -1,0 +1,20 @@
+# spec: 10.2, 7.2
+# rows: R1246
+# note: a call of a std trait's function through a bound on a method's own type parameter is checked at the call that instantiates it, as through a function's: E017 at the std handler type (#2668, #2758)
+# expect: E017 at 19:18
+# expect: E017 at 20:18
+
+trait Wide:
+    def wide[T: Sched](self: Self, x: T) -> int: ...
+
+class W:
+    n: int
+
+impl Wide for W:
+    def wide[T: Sched](self: W, x: T) -> int:
+        return x.width()
+
+def main() uses io:
+    w = W(n=1)
+    io.print(str(w.wide(pool())))
+    io.print(str(w.wide(sequential())))

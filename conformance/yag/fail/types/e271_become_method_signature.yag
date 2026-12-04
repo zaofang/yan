@@ -1,0 +1,18 @@
+# spec: 3.5, 10.2
+# rows: R260, R1216
+# note: a `become` of a method compares the signature of the body it reaches with the caller's, as for a function: `W.total` takes an `acc` that `f` does not (#2757)
+# expect: E271 at 18:12
+
+class W:
+    n: int
+
+trait Total:
+    def total(self: Self, acc: int) -> int:
+        ...
+
+impl Total for W:
+    def total(self: Self, acc: int) -> int:
+        return acc
+
+def f(w: W) -> int:
+    become w.total(0)

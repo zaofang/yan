@@ -1,0 +1,22 @@
+# spec: 6.4, 10.2
+# rows: R1040
+# note: a generic method checked at each instantiation reports nothing where the type it sends is Send, or where it sends nothing of its type parameter (#2758)
+
+trait Put:
+    def put[T](self: Self, var tx: Sender[T], v: T) -> None fail Cancelled | Timeout: ...
+    def keep[T](self: Self, v: T) -> T: ...
+
+class W:
+    n: int
+
+impl Put for W:
+    def put[T](self: W, var tx: Sender[T], v: T) -> None fail Cancelled | Timeout:
+        tx.send(v)?
+    def keep[T](self: W, v: T) -> T:
+        return v
+
+def send_ok(var ti: Sender[int], var ts: Sender[str], r: Rc[int]) -> None fail Cancelled | Timeout:
+    w = W(n=1)
+    w.put(&ti, 2)?
+    w.put(&ts, "a")?
+    _ = w.keep(r.share())

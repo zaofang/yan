@@ -361,6 +361,20 @@
    "expect": []
   },
   {
+   "path": "yag/pass/ownership/method_generic_facts_send.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "6.4",
+    "10.2"
+   ],
+   "rows": [
+    "R1040"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/pass/ownership/move_in_loop_then_return.yag",
    "kind": "pass",
    "milestone": "M1",
@@ -2578,6 +2592,26 @@
      "code": "E310",
      "line": 14,
      "col": 34
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/failure/e310_method_fail_not_injected.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.1",
+    "10.2"
+   ],
+   "rows": [
+    "R1216"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E310",
+     "line": 24,
+     "col": 12
     }
    ]
   },
@@ -5817,6 +5851,30 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e415_generic_method_of_rc.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.4"
+   ],
+   "rows": [
+    "R1040"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W863",
+     "line": 15,
+     "col": 9
+    },
+    {
+     "code": "E415",
+     "line": 19,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e415_mutex_of_rc.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -7984,6 +8042,31 @@
    ]
   },
   {
+   "path": "yag/fail/types/e017_std_handler_through_method_bound.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "7.2"
+   ],
+   "rows": [
+    "R1246"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E017",
+     "line": 19,
+     "col": 18
+    },
+    {
+     "code": "E017",
+     "line": 20,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e200_fstring_later_line.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -8453,6 +8536,27 @@
      "code": "E251",
      "line": 6,
      "col": 6
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e271_become_method_signature.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "3.5",
+    "10.2"
+   ],
+   "rows": [
+    "R260",
+    "R1216"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E271",
+     "line": 18,
+     "col": 12
     }
    ]
   },
@@ -9265,6 +9369,24 @@
    "flags": [],
    "expect": [],
    "stdout": "neg pos\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/bounds/capability_method_through_bound.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "7.2",
+    "3"
+   ],
+   "rows": [
+    "R1343",
+    "R1342"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "w 1 10\n11\nw 2 10\nw 3 10\n25\nline 4 10\n10\nint 7 10\n70\nw 8 1\nw 8 2\n19\ngrown 14\n14\n",
    "exit": 0
   },
   {
@@ -20184,6 +20306,26 @@
    ]
   },
   {
+   "path": "yn/fail/types/e017_std_handler_through_impl_bound.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.2",
+    "10.2"
+   ],
+   "rows": [
+    "R1246"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E017",
+     "line": 16,
+     "col": 15
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e200_unresolved.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -23375,6 +23517,23 @@
    "expect": []
   },
   {
+   "path": "yir/pass/method_result_typed.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "8.1",
+    "10.2"
+   ],
+   "rows": [
+    "R260",
+    "R1216",
+    "R1227"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yir/pass/par_fn_type.yir",
    "kind": "pass",
    "milestone": "M0",
@@ -23544,6 +23703,68 @@
    ]
   },
   {
+   "path": "yir/fail/e201_dispatched_method_result.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.1",
+    "10.2"
+   ],
+   "rows": [
+    "R1216",
+    "R1343"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 26,
+     "col": 18
+    },
+    {
+     "code": "E201",
+     "line": 32,
+     "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_method_result.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "10.2"
+   ],
+   "rows": [
+    "R1216",
+    "R1227"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 57,
+     "col": 18
+    },
+    {
+     "code": "E201",
+     "line": 58,
+     "col": 18
+    },
+    {
+     "code": "E201",
+     "line": 59,
+     "col": 18
+    },
+    {
+     "code": "E201",
+     "line": 60,
+     "col": 34
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e201_mismatch.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -23599,6 +23820,27 @@
    ]
   },
   {
+   "path": "yir/fail/e202_dispatched_call_missing_capability.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "7.2",
+    "10.2"
+   ],
+   "rows": [
+    "R1216"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E202",
+     "line": 14,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e203_no_such_field.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -23612,6 +23854,27 @@
      "code": "E203",
      "line": 9,
      "col": 20
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e271_become_method.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "10.2"
+   ],
+   "rows": [
+    "R260",
+    "R1216"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E271",
+     "line": 21,
+     "col": 12
     }
    ]
   },
@@ -23671,6 +23934,27 @@
    ]
   },
   {
+   "path": "yir/fail/e301_closure_to_dispatched_method.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "7.2",
+    "10.2"
+   ],
+   "rows": [
+    "R1025",
+    "R1216"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E301",
+     "line": 18,
+     "col": 41
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e306_capability_returned.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -23684,6 +23968,26 @@
      "code": "E306",
      "line": 7,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e310_method.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.1",
+    "10.2"
+   ],
+   "rows": [
+    "R1216"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E310",
+     "line": 23,
+     "col": 18
     }
    ]
   },
@@ -23888,6 +24192,32 @@
      "code": "E412",
      "line": 11,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e415_generic_impl_method.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.4",
+    "3"
+   ],
+   "rows": [
+    "R1040",
+    "R1227"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 34,
+     "col": 5
+    },
+    {
+     "code": "E415",
+     "line": 35,
+     "col": 5
     }
    ]
   },
@@ -29575,6 +29905,48 @@
    }
   },
   {
+   "path": "view/trait_uses_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1216"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1216"
+    ],
+    "as": "yag",
+    "note": "the Yan Agent projection of a trait keeps its signatures' uses, which Yan Core carries as cap parameters (#2759)"
+   }
+  },
+  {
+   "path": "view/trait_uses_yag_to_yir",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1216"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1216"
+    ],
+    "as": "yir",
+    "note": "a trait's signature in Yan Core takes the cap parameters of its uses, as each impl's definition does, so a call through a bound has the trait signature's arity (#2759)"
+   }
+  },
+  {
    "path": "view/with_hoisted_names_yn_to_yir",
    "kind": "view",
    "milestone": "M1",
@@ -31069,6 +31441,32 @@
       "run",
       "src/main.yn"
      ]
+    ]
+   }
+  },
+  {
+   "path": "cli/generic-unsafe-impl-yn-to-yir",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1288"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1288"
+    ],
+    "note": "a generic unsafe impl stays unsafe in Yan Core, as a non-generic one does (#2759)",
+    "command": [
+     "view",
+     "--as",
+     "yir",
+     "ffi/sealed.yn"
     ]
    }
   },
@@ -34089,6 +34487,34 @@
      "t.trace"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/trait-unsafe-from-yn-to-yir",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1216",
+    "R1289"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1216",
+     "R1289"
+    ],
+    "note": "a trait's signature in Yan Core keeps unsafe and from, as each impl's definition has them (#2759)",
+    "command": [
+     "view",
+     "--as",
+     "yir",
+     "ffi/raw.yn"
+    ]
    }
   },
   {

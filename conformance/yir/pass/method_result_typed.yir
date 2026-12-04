@@ -1,0 +1,68 @@
+-- spec: 3.5, 8.1, 10.2
+-- rows: R260, R1216, R1227
+-- note: a method call's result, `?`, `try` and `become` are checked against the signature of the body it reaches with R1216's substitutions (#2757): `Self.Out` is `i64` for `W`, `T` is `i64` for `Box[i64]` and stays `T` for `Box[T]`, `Self` is `W`, and `W.parse` has `same`'s signature
+
+module conf.method_result_typed
+
+record ParseErr { code: i64 }
+record W { n: i64 }
+record Box[T: Type] { v: T }
+
+trait Get {
+    type Out
+    fn get(let self: Self) -> Self.Out
+}
+
+impl Get for W {
+    type Out = i64
+    fn get(let self: Self) -> Self.Out {
+        ret 1
+    }
+}
+
+impl[T: Type] Get for Box[T] {
+    type Out = T
+    fn get(let self: Box[T]) -> T {
+        let v: T = self.v
+        ret v
+    }
+}
+
+trait Dup {
+    fn dup(let self: Self) -> Self
+}
+
+impl Dup for W {
+    fn dup(let self: Self) -> Self {
+        ret self
+    }
+}
+
+trait Parse {
+    fn parse(let self: Self, let x: i64) -> i64 fail ParseErr
+}
+
+impl Parse for W {
+    fn parse(let self: W, let x: i64) -> i64 fail ParseErr {
+        ret x
+    }
+}
+
+fn ok(let w: W, let b: Box[i64]) -> i64 fail ParseErr {
+    let a: i64 = W.get(let w)
+    let c: i64 = get(let b)
+    let d: W = W.dup(let w)
+    let e: i64 = W.parse(let w, let a)?
+    let r: Result[i64, ParseErr] = try W.parse(let w, let c)
+    let k: bool = std.result.is_ok[i64, ParseErr](let r)
+    ret e
+}
+
+fn open[T: Type](let b: Box[T]) -> T {
+    let v: T = get(let b)
+    ret v
+}
+
+fn same(let w: W, let n: i64) -> i64 fail ParseErr {
+    become W.parse(let w, let n)
+}
