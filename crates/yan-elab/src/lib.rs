@@ -61,6 +61,7 @@ mod tybounds;
 mod typefn;
 mod views;
 mod wire;
+mod wire_schema;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -1216,7 +1217,7 @@ pub fn elaborate_pkg(
             let prove =
                 (!proved && m.attrs.iter().any(|d| d.path == ["prove"])).then_some(Mark::Prove);
             proved |= prove.is_some();
-            for mark in derived.chain(prove) {
+            for mark in derived.chain(decorators::wire_marks(it)).chain(prove) {
                 cx.marks.push(marks::Pending {
                     span: it.span,
                     kind: marks::Kind::Item,

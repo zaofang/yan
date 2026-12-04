@@ -6,20 +6,21 @@ use serde_json::{Value as J, json};
 use crate::{Field, Globals, cli, ty::Ty};
 
 /// The cell type of `t`, or why it is not a csv scalar (R879).
-fn cell(g: &Globals, t: &Ty) -> Result<J, String> {
+/// In `plain` mode no wire name or item option is written (see `jsonwire::plain`).
+fn cell(g: &Globals, t: &Ty, plain: bool) -> Result<J, String> {
     Ok(match t {
         Ty::Bool => json!("bool"),
         Ty::Int => json!("int"),
         Ty::Float => json!("float"),
         Ty::Str => json!("str"),
-        Ty::Option(e) if !matches!(**e, Ty::Option(_)) => json!({"opt": cell(g, e)?}),
+        Ty::Option(e) if !matches!(**e, Ty::Option(_)) => json!({"opt": cell(g, e, plain)?}),
         Ty::Data(n)
             if g.sums
                 .get(n)
                 .is_some_and(|vs| vs.iter().all(|(_, fs)| fs.is_empty())) =>
         {
             let vs = &g.sums[n];
-            json!({"enum": vs.iter().map(|(v, _)| match g.variant_wire.get(v) {
+            json!({"enum": vs.iter().map(|(v, _)| match g.variant_wire.get(v).filter(|_| !plain) {
                 Some(w) => json!({"n": v, "w": w}),
                 None => json!({"n": v}),
             }).collect::<Vec<_>>()})
@@ -33,10 +34,10 @@ fn cell(g: &Globals, t: &Ty) -> Result<J, String> {
     })
 }
 
-fn field(g: &Globals, owner: &str, f: &Field) -> Result<J, String> {
-    let t = cell(g, &f.ty).map_err(|m| format!("`{owner}.{}`: {m}", f.name))?;
+fn field(g: &Globals, owner: &str, f: &Field, plain: bool) -> Result<J, String> {
+    let t = cell(g, &f.ty, plain).map_err(|m| format!("`{owner}.{}`: {m}", f.name))?;
     let mut out = json!({"n": f.name, "t": t});
-    if let Some(w) = &f.wire {
+    if let Some(w) = f.wire.as_ref().filter(|_| !plain) {
         out["w"] = json!(w);
     }
     // A default that is not a literal makes the field required on input.
@@ -48,6 +49,15 @@ fn field(g: &Globals, owner: &str, f: &Field) -> Result<J, String> {
 
 /// The schema of row type `root`, or the first reason it has no csv form.
 pub(crate) fn schema(g: &Globals, root: &Ty) -> Result<String, String> {
+    Ok(build(g, root, false)?.to_string())
+}
+
+/// The schema of row type `root` with no wire names or item options.
+pub(crate) fn plain(g: &Globals, root: &Ty) -> Result<J, String> {
+    build(g, root, true)
+}
+
+fn build(g: &Globals, root: &Ty, plain: bool) -> Result<J, String> {
     let Ty::Data(n) = root else {
         return Err(yan_diag::message(
             "csvwire.row_type_record",
@@ -56,7 +66,7 @@ pub(crate) fn schema(g: &Globals, root: &Ty) -> Result<String, String> {
     };
     let fields = |owner: &str, fs: &[Field]| {
         fs.iter()
-            .map(|f| field(g, owner, f))
+            .map(|f| field(g, owner, f, plain))
             .collect::<Result<Vec<_>, _>>()
     };
     let def = if let Some(fs) = g.records.get(n) {
@@ -78,7 +88,7 @@ pub(crate) fn schema(g: &Globals, root: &Ty) -> Result<String, String> {
                 }
             }
             let mut out_v = json!({"n": v, "fs": fields(v, fs)?});
-            if let Some(w) = g.variant_wire.get(v) {
+            if let Some(w) = g.variant_wire.get(v).filter(|_| !plain) {
                 out_v["w"] = json!(w);
             }
             out.push(out_v);
@@ -90,5 +100,6 @@ pub(crate) fn schema(g: &Globals, root: &Ty) -> Result<String, String> {
             &[("n", &n.to_string())],
         ));
     };
-    Ok(json!({"root": n, "def": g.with_wire_opts(n, def)}).to_string())
+    let def = if plain { def } else { g.with_wire_opts(n, def) };
+    Ok(json!({"root": n, "def": def}))
 }

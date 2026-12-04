@@ -459,6 +459,11 @@ impl Lower<'_, '_, '_> {
         args: &[j::Arg],
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
+        // The schema written out, `json.parse[T](s, "{..}")`, is what raise prints unmarked.
+        let (args, written) = match crate::wire_schema::split(args, 1).filter(|_| t.is_some()) {
+            Some((rest, w)) => (rest, Some(w)),
+            None => (args, None),
+        };
         let Some(xs) = self.positional(args, 1, op, at)? else {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         };
@@ -480,7 +485,12 @@ impl Lower<'_, '_, '_> {
         } else {
             self.expect(&ta, &rt, xs[0].span);
         }
-        if let Ty::Data(n) = &rt
+        if let Some(w) = written {
+            if let Err(m) = crate::wire_schema::check_json(self.g, &rt, w) {
+                self.err("E201", at, m);
+                return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+            }
+        } else if let Ty::Data(n) = &rt
             && !self.g.wires.contains(n)
         {
             self.err(
@@ -490,12 +500,21 @@ impl Lower<'_, '_, '_> {
             );
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         }
-        let Some(schema) = crate::jsonwire::schema(self.g, &rt) else {
-            return unsupported(yan_diag::message(
-                "E017.json",
-                &[("op", op), ("rt", &rt.to_string())],
-            ));
+        let schema = match written {
+            Some(w) => w.to_owned(),
+            None => match crate::jsonwire::schema(self.g, &rt) {
+                Some(s) => s,
+                None => {
+                    return unsupported(yan_diag::message(
+                        "E017.json",
+                        &[("op", op), ("rt", &rt.to_string())],
+                    ));
+                }
+            },
         };
+        if written.is_none() {
+            self.wire_call_mark(t.is_some(), false, at);
+        }
         let c = call(
             &format!("std.json.{op}"),
             vec![rt.targ()],
@@ -519,6 +538,11 @@ impl Lower<'_, '_, '_> {
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
         let unit = (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None);
+        // `csv.parse[T](s, ",", "{..}")`: the schema written out, as raise prints it unmarked.
+        let (args, written) = match crate::wire_schema::split(args, 2).filter(|_| t.is_some()) {
+            Some((rest, w)) => (rest, Some(w)),
+            None => (args, None),
+        };
         let n = if args.len() == 2 { 2 } else { 1 };
         let Some(xs) = self.positional(args, n, op, at)? else {
             return Ok(unit);
@@ -546,7 +570,12 @@ impl Lower<'_, '_, '_> {
         } else {
             self.expect(&ta, &Ty::List(Box::new(rt.clone())), xs[0].span);
         }
-        if let Ty::Data(n) = &rt
+        if let Some(w) = written {
+            if let Err(m) = crate::wire_schema::check_csv(self.g, &rt, w) {
+                self.err("E201", at, m);
+                return Ok(unit);
+            }
+        } else if let Ty::Data(n) = &rt
             && !self.g.wires.contains(n)
         {
             self.err(
@@ -556,7 +585,14 @@ impl Lower<'_, '_, '_> {
             );
             return Ok(unit);
         }
-        let schema = match crate::csvwire::schema(self.g, &rt) {
+        if written.is_none() {
+            self.wire_call_mark(t.is_some(), xs.len() == 2, at);
+        }
+        let schema = match written {
+            Some(w) => Ok(w.to_owned()),
+            None => crate::csvwire::schema(self.g, &rt),
+        };
+        let schema = match schema {
             Ok(s) => s,
             Err(m) => {
                 self.err("E330", at, m);
@@ -582,6 +618,16 @@ impl Lower<'_, '_, '_> {
         } else {
             Ok((Rhs::Call(c), Ty::Str, None))
         }
+    }
+
+    /// The `WireCall` mark of a codec call written in its typed form.
+    fn wire_call_mark(&mut self, typed: bool, delimiter: bool, at: Span) {
+        self.cx.marks.push(crate::marks::Pending {
+            span: at,
+            kind: crate::marks::Kind::Call,
+            call: None,
+            mark: yan_surface::Mark::WireCall { typed, delimiter },
+        });
     }
 
     /// `cli.parse_args[T](args)` with `T`'s schema, and `cli.parse[T]()` over `env.args()`.

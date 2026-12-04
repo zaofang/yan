@@ -87,6 +87,13 @@ pub enum Mark {
     Interpolated,
     /// An assignment written `x = x op e`, not `x op= e` (R1357).
     Expanded,
+    /// A `json` or `csv` `parse` or `dump` call written in its typed form, as `json.parse[T](s)`,
+    /// which elaboration lowers to a call with a schema literal: whether `[T]` was written (a
+    /// `dump` may infer it) and whether a csv delimiter was written.
+    WireCall { typed: bool, delimiter: bool },
+    /// An item-level `@wire(...)` on a record or sum, which elaboration folds into the schema
+    /// literals of the codec calls: its arguments in written order.
+    Wire(Vec<WireArg>),
     /// An `ex` line of a Yan Agent function, as written (R867).
     Example(String),
     /// The `steps` and `alloc` bounds of a Yan Agent `cost` line, as written (R610).
@@ -100,6 +107,15 @@ pub enum Mark {
     /// A `pre` or `post` over ghost values, as written, with its position among the contracts
     /// other than `ex` lines (R870).
     GhostContract(usize, String),
+}
+
+/// One argument of an item-level `@wire(...)`: `names={k: "w", ..}` (each key with whether it
+/// was written as a bare name), `tag="kind"` or `unknown="ignore"` (true) or `"reject"`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WireArg {
+    Names(Vec<(String, String, bool)>),
+    Tag(String),
+    Unknown(bool),
 }
 
 /// One trivia entry at a node. Local names, the sixth kind, are kept per item by binding order
