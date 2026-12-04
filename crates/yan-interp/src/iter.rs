@@ -7,7 +7,7 @@ use std::fmt;
 use std::rc::Rc;
 
 use super::native::opt;
-use super::prelude::cmp;
+use super::order::cmp;
 use super::vm::{Clo, Vm};
 use indexmap::IndexMap;
 

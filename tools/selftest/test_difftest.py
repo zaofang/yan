@@ -47,3 +47,9 @@ def test_fields_compared() -> None:
     oracle = Outcome("1\n", 0, "")
     got = Outcome("2\n", 1, "")
     assert [m.field for m in difftest.compare("p", "b", oracle, got)] == ["stdout", "exit"]
+
+
+def test_differential_programs_are_run() -> None:
+    # A divergence no conformance case prints is caught by a program of examples/difftest (#2868).
+    progs = dict(difftest.programs())
+    assert progs["examples/difftest/derived_ord.yag"] == []

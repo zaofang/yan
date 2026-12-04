@@ -63,6 +63,7 @@ mod native;
 mod net;
 mod once;
 mod opcov;
+mod order;
 mod path;
 mod prelude;
 mod proc;

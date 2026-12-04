@@ -3,7 +3,7 @@
 
 use std::cmp::Ordering;
 
-use super::prelude::cmp;
+use super::order::cmp;
 use super::vm::Vm;
 use yan_std::registry::{Id, id::*};
 

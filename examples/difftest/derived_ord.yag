@@ -1,0 +1,45 @@
+# The order `@derive(Ord)` gives a record and a sum (10.4, R1186): fields in declaration order,
+# then a sum's variants in declaration order and their fields, through `<`, `<=`, `>`, `>=`, a
+# bound `T: Ord`, tuples, lists, `sorted` and the sorted containers (#2868).
+
+@derive(Eq, Ord, Show)
+class P:
+    b: int
+    a: int
+
+@derive(Eq, Ord, Show)
+type Level = Low() | Mid(n: int) | High(n: int, m: int)
+
+@derive(Eq, Ord, Show)
+class W:
+    lv: Level
+    p: P
+
+@newtype
+@derive(Eq, Ord, Show)
+class Meters:
+    value: int
+
+def lt[T: Ord](x: T, y: T) -> bool:
+    return x < y
+
+def le[T: Ord](x: T, y: T) -> bool:
+    return x <= y
+
+pub def main() uses io:
+    low = Level.Low()
+    print(f"{P(b=1, a=9) < P(b=2, a=0)} {P(a=1, b=5) < P(a=0, b=5)} {P(a=0, b=5) <= P(b=5, a=0)} {P(b=1, a=1) >= P(b=1, a=2)} {P(b=2, a=0) > P(b=1, a=9)}")
+    print(f"{Level.Low() < Level.Mid(n=0)} {Level.High(n=0, m=0) > Level.Mid(n=9)} {Level.Mid(n=1) < Level.Mid(n=2)} {Level.High(n=1, m=2) < Level.High(n=1, m=1)} {low >= Level.Low()}")
+    print(f"{W(lv=Level.Low(), p=P(b=9, a=9)) < W(lv=Level.Mid(n=0), p=P(b=0, a=0))} {W(lv=Level.Mid(n=0), p=P(b=0, a=1)) > W(lv=Level.Mid(n=0), p=P(b=0, a=0))}")
+    print(f"{lt(Level.Low(), Level.High(n=0, m=0))} {lt(P(b=0, a=2), P(b=0, a=1))} {le(Meters(value=3), Meters(value=3))} {Meters(value=5) > Meters(value=4)}")
+    print(f"{(1, P(b=1, a=0)) < (1, P(b=2, a=0))} {[P(b=1, a=0)] < [P(b=0, a=5)]} {[Level.Low()] < [Level.Low(), Level.Low()]}")
+    xs = [P(b=3, a=0), P(b=1, a=2), P(b=1, a=1), P(b=2, a=0)]
+    print(str(sorted(xs)))
+    ls = [Level.High(n=1, m=1), Level.Low(), Level.Mid(n=4), Level.Mid(n=2), Level.High(n=0, m=7)]
+    print(str(sorted(ls)))
+    s = sorted_set([W(lv=Level.Mid(n=1), p=P(b=0, a=0)), W(lv=Level.Low(), p=P(b=2, a=0)), W(lv=Level.Low(), p=P(b=1, a=3))])
+    print(str(s))
+    h = heap([Level.High(n=0, m=0), Level.Low(), Level.Mid(n=3)])
+    print(str(h.pop()))
+    d = sorted_dict({P(b=2, a=0): "two", P(b=1, a=5): "one"})
+    print(str(d))
