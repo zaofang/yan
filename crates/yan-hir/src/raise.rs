@@ -29,6 +29,7 @@ mod std_call;
 mod stmt;
 mod trait_call;
 mod widen;
+mod wire;
 mod xparam;
 
 pub(crate) const AT: Span = Span {
@@ -742,6 +743,7 @@ fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
     });
     let decorators = derive
         .into_iter()
+        .chain(wire::decorators(marks, &kind))
         .map(Ok)
         .chain(
             it.attrs

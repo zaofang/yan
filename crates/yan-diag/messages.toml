@@ -456,6 +456,8 @@
 "E201.crypto_rand_fill" = "`crypto_rand.fill_bytes` takes a bytearray, not `{t}`"
 "E201.does_derive_cli" = "`{n}` does not derive `Cli`"
 "E201.does_derive_wire" = "`{n}` does not derive `Wire`"
+"E201.schema_describes" = "the schema literal does not describe `{t}`"
+"E201.schema_wire_names" = "the schema literal for `{t}` uses the wire name `{n}` twice"
 "E201.does_fit" = "`{text}` does not fit in `{t}`{hint}"
 "E201.does_take" = "`{n}` does not take a `{t}`"
 "E201.dyn_boxes_value" = "`dyn` boxes a value as a `dyn` type, not as `{d}`"
