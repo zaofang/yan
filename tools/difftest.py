@@ -1,5 +1,9 @@
-"""Differential harness (DL5): run every conformance run case, bench program and example on each
-backend and compare stdout, exit status and stderr diagnostics against the interpreter, the oracle.
+"""Differential harness (DL5): run every conformance run case, bench program, example and
+differential program on each backend and compare stdout, exit status and stderr diagnostics
+against the interpreter, the oracle.
+
+Differential programs (`examples/difftest/`) cover what no conformance case prints yet; agents
+add one with each interpreter/native divergence they fix, since the cases are the lead's (DL4).
 
 Backends are the values of `yan run --backend`; `vm` joins automatically once the CLI lists it.
 A mismatch is unexplained unless tools/difftest_allow.toml lists the program and backend with an
@@ -27,6 +31,7 @@ TOOL_FAILURE = 2
 # A construct a backend does not lower yet is E017 at the construct, exit 1 (R649, #2587).
 REFUSAL = re.compile(r"^E017 \S+ .*: not supported by this toolchain yet$")
 EXAMPLES = ("examples/tally/g5_tally.yag", "examples/tally/g5_tally.yn")
+DIFFERENTIAL = ROOT / "examples" / "difftest"
 
 
 @dataclass(frozen=True)
@@ -64,6 +69,8 @@ def programs() -> list[tuple[str, list[str]]]:
         found[p.relative_to(ROOT).as_posix()] = []
     for e in EXAMPLES:
         found[e] = []
+    for p in sorted([*DIFFERENTIAL.glob("*.yag"), *DIFFERENTIAL.glob("*.yn")]):
+        found[p.relative_to(ROOT).as_posix()] = []
     return sorted(found.items())
 
 

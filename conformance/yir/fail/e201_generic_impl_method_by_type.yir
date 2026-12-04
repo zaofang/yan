@@ -1,0 +1,26 @@
+-- spec: 10.1, 10.2
+-- rows: R1216, R1343
+-- note: `Box.get(let b)` names the method of the impl for `Box[T]` by its type, as `W.get(let w)` names the impl for `W`: it is no E200, and its result is that body's with `T` the receiver's argument, `i64`; a method no impl for `Box` has is still E200 (#2770 item 3)
+-- expect: E201 at 23:18
+-- expect: E200 at 24:18
+
+module conf.e201_generic_impl_method_by_type
+
+record Box[T: Type] { v: T }
+
+trait Get {
+    fn get(let self: Self) -> i64
+}
+
+impl[T: Type] Get for Box[T] {
+    fn get(let self: Box[T]) -> i64 {
+        ret 1
+    }
+}
+
+fn f(let b: Box[i64]) -> Unit {
+    let a: i64 = Box.get(let b)
+    let c: Str = Box.get(let b)
+    let d: i64 = Box.put(let b)
+    ret ()
+}

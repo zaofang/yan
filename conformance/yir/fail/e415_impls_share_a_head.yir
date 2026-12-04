@@ -1,0 +1,40 @@
+-- spec: 6.4, 10.2
+-- rows: R1040, R1228, R1231
+-- note: impls whose for-types share a head each keep their own body: the send in the impl for `K[i64, U]` is checked at its calls only, not at a call on `K[Tag, Rc[i64]]`, and each impl's parameter, named `V` in one and `U` in the other, is fixed by the receiver's type (#2793 item 4)
+-- expect: E415 at 36:5
+-- expect: E415 at 38:5
+
+module conf.e415_impls_share_a_head
+
+record Cancelled {}
+
+record Tag {}
+
+record K[A: Type, V: Type] { a: A, tx: Sender[V], v: V }
+
+trait Push {
+    fn push(let self: Self) -> Unit fail Cancelled
+}
+
+impl[V: Type] Push for K[Tag, V] {
+    fn push(let self: K[Tag, V]) -> Unit fail Cancelled {
+        ret ()
+    }
+}
+
+impl[U: Type] Push for K[i64, U] {
+    fn push(let self: K[i64, U]) -> Unit fail Cancelled {
+        var tx: Sender[U] = copy self.tx
+        let v: U = copy self.v
+        std.chan.sender.send[U](inout tx, sink v)?
+        ret ()
+    }
+}
+
+fn main(let k: K[Tag, Rc[i64]], let j: K[i64, Rc[i64]]) -> Unit fail Cancelled {
+    K.push(let k)?
+    K.push(let j)?
+    Push.push(let k)?
+    Push.push(let j)?
+    ret ()
+}

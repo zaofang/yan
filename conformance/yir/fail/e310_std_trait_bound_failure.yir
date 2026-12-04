@@ -1,17 +1,26 @@
 -- spec: 3.5, 8.1, 10.2
 -- rows: R1351, R1216, R1343
--- note: a call through a bound on a std trait, declared in the module as the elaborator writes it (`@std`), fails with the trait's `fail` type: `Fs.read` fails with `FsError`, which `?` cannot convert to the function's `Other` (#2770 item 4)
--- expect: E310 at 18:18
+-- note: a call through a bound on a std trait, declared in the module as the elaborator writes it (`@std`), fails with the trait's `fail` type: `Fs.read` fails with `FsError`, which `?` cannot convert to the function's `Other` (#2770 item 4). The declaration is the std sources' whole (#2782 item 2)
+-- expect: E310 at 27:18
 
 module conf.e310_std_trait_bound_failure
 
+pub record DirEntry { pub name_os: OsStr, pub path_os: OsStr }
+
 pub record FsError { pub path: Str, pub reason: Str }
+
+pub record OsStr { pub bytes: Bytes }
 
 record Other { code: i64 }
 
 @std
 pub trait Fs {
     fn read(let self: Self, let path: Str) -> Str fail FsError
+    fn list_dir(let self: Self, let path: Str) -> List[Path] fail FsError
+    fn read_dir(let self: Self, let path: Str) -> List[DirEntry] fail FsError
+    fn read_os(let self: Self, let path: OsStr) -> Str fail FsError
+    fn only(let self: Self, let read: List[Str], let write: List[Str]) -> Fs
+    fn sub(let self: Self, let dir: Str) -> Fs
 }
 
 fn reads[T: Type is Fs](let f: T, let p: Str) -> Str fail Other {

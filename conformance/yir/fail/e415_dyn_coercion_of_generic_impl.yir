@@ -1,0 +1,37 @@
+-- spec: 6.4, 10.1
+-- rows: R1040, R1004
+-- note: a coercion to `dyn` builds the vtable of the value's type, so it calls each body of the trait for that type: `S[Rc[i64]]` reaches `S.push`, which sends its `T`; directly, and at the instantiation of a generic body that coerces a value of its parameter's type; `S[i64]` is Send (#2775 item 1)
+-- expect: E415 at 32:23
+-- expect: E415 at 34:5
+
+module conf.e415_dyn_coercion_of_generic_impl
+
+record Cancelled {}
+
+record S[T: Type] { tx: Sender[T], v: T }
+
+trait Push {
+    fn push(let self: Self) -> Unit fail Cancelled
+}
+
+impl[T: Type] Push for S[T] {
+    fn push(let self: S[T]) -> Unit fail Cancelled {
+        var tx: Sender[T] = copy self.tx
+        let v: T = copy self.v
+        std.chan.sender.send[T](inout tx, sink v)?
+        ret ()
+    }
+}
+
+fn boxed[U: Type](let s: S[U]) -> Unit {
+    let d: dyn Push = dyn copy s
+    ret ()
+}
+
+fn main(let s: S[Rc[i64]], let k: S[i64]) -> Unit {
+    let d: dyn Push = dyn copy s
+    let e: dyn Push = dyn copy k
+    boxed[Rc[i64]](let s)
+    boxed[i64](let k)
+    ret ()
+}

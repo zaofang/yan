@@ -5863,6 +5863,30 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e415_generic_box_of_rc.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.4"
+   ],
+   "rows": [
+    "R1040"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W863",
+     "line": 11,
+     "col": 5
+    },
+    {
+     "code": "E415",
+     "line": 14,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e415_generic_forwarder_of_rc.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5904,6 +5928,32 @@
     {
      "code": "E415",
      "line": 19,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e415_method_through_bound_of_rc.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.4",
+    "10.1"
+   ],
+   "rows": [
+    "R1040",
+    "R1343"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W863",
+     "line": 15,
+     "col": 9
+    },
+    {
+     "code": "E415",
+     "line": 22,
      "col": 5
     }
    ]
@@ -13148,6 +13198,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/bytes_literal_names_encoding.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R475",
+    "R1275"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "bad at 0\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/bytes_literal_prints_back.yag",
    "kind": "run",
    "milestone": "M1",
@@ -20221,6 +20287,25 @@
    ]
   },
   {
+   "path": "yn/fail/traits/e273_become_dyn_method.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R260"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E273",
+     "line": 15,
+     "col": 10
+    }
+   ]
+  },
+  {
    "path": "yn/fail/traits/e295_attribute_on_sub.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -24076,6 +24161,32 @@
    ]
   },
   {
+   "path": "yir/fail/e201_bound_call_self_is_receiver.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.1",
+    "10.2"
+   ],
+   "rows": [
+    "R1216",
+    "R1343"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 23,
+     "col": 16
+    },
+    {
+     "code": "E201",
+     "line": 25,
+     "col": 16
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e201_dispatched_method_result.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -24091,12 +24202,43 @@
    "expect": [
     {
      "code": "E201",
-     "line": 26,
+     "line": 27,
      "col": 18
     },
     {
      "code": "E201",
-     "line": 32,
+     "line": 28,
+     "col": 18
+    },
+    {
+     "code": "E201",
+     "line": 33,
+     "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_generic_impl_method_by_type.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.1",
+    "10.2"
+   ],
+   "rows": [
+    "R1216",
+    "R1343"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 23,
+     "col": 18
+    },
+    {
+     "code": "E200",
+     "line": 24,
      "col": 18
     }
    ]
@@ -24315,6 +24457,31 @@
    ]
   },
   {
+   "path": "yir/fail/e273_become_dyn_method.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R260",
+    "R1343"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E273",
+     "line": 22,
+     "col": 12
+    },
+    {
+     "code": "E273",
+     "line": 26,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e273_become_in_par.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -24443,7 +24610,7 @@
    "expect": [
     {
      "code": "E310",
-     "line": 18,
+     "line": 27,
      "col": 18
     }
    ]
@@ -24636,6 +24803,108 @@
    ]
   },
   {
+   "path": "yir/fail/e415_default_body_call.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.4",
+    "10.2"
+   ],
+   "rows": [
+    "R1040",
+    "R1215",
+    "R1343"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 39,
+     "col": 5
+    },
+    {
+     "code": "E415",
+     "line": 40,
+     "col": 5
+    },
+    {
+     "code": "E415",
+     "line": 42,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e415_default_body_trait_parameter.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.4",
+    "10.2"
+   ],
+   "rows": [
+    "R1040",
+    "R1215",
+    "R1245"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 27,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e415_dispatched_method_of_rc.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.4",
+    "3",
+    "10.1"
+   ],
+   "rows": [
+    "R1040",
+    "R1343"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 40,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e415_dyn_coercion_of_generic_impl.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.4",
+    "10.1"
+   ],
+   "rows": [
+    "R1040",
+    "R1004"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 32,
+     "col": 23
+    },
+    {
+     "code": "E415",
+     "line": 34,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e415_generic_impl_method.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -24658,6 +24927,112 @@
      "code": "E415",
      "line": 35,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e415_impl_parameter_from_other_argument.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.4",
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1040",
+    "R1228",
+    "R649"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 37,
+     "col": 13
+    },
+    {
+     "code": "E415",
+     "line": 38,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e415_impls_share_a_head.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.4",
+    "10.2"
+   ],
+   "rows": [
+    "R1040",
+    "R1228",
+    "R1231"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 36,
+     "col": 5
+    },
+    {
+     "code": "E415",
+     "line": 38,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e415_sent_type_of_parameter.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.4"
+   ],
+   "rows": [
+    "R1040"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 44,
+     "col": 5
+    },
+    {
+     "code": "E415",
+     "line": 46,
+     "col": 5
+    },
+    {
+     "code": "E415",
+     "line": 47,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e415_tuple_pattern_receiver.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.4",
+    "3"
+   ],
+   "rows": [
+    "R1040",
+    "R1227",
+    "R1228"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E415",
+     "line": 29,
+     "col": 13
     }
    ]
   },
@@ -29982,6 +30357,27 @@
    }
   },
   {
+   "path": "view/ctor_arg_marks_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R838"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R838"
+    ],
+    "as": "yag",
+    "note": "a spelling mark inside a constructor argument is kept: a method call stays a method call (#2745)"
+   }
+  },
+  {
    "path": "view/default_body_self_yag_to_yag",
    "kind": "view",
    "milestone": "M1",
@@ -30427,6 +30823,29 @@
      "R1113"
     ],
     "as": "mir"
+   }
+  },
+  {
+   "path": "view/print_any_show_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R655",
+    "R565"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R655",
+     "R565"
+    ],
+    "as": "yag",
+    "note": "print of a non-str value prints back without the show elaboration inserts; a written f-string stays (#2745)"
    }
   },
   {
@@ -31410,6 +31829,34 @@
    }
   },
   {
+   "path": "cli/bare-supertrait-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "17.2"
+   ],
+   "rows": [
+    "R1342"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2, 17.2",
+    "rows": [
+     "R1342"
+    ],
+    "note": "a supertrait that a sibling module's trait names bare (`trait Big: Size`) is that module's trait: a value of `T: traits.Big` calls `size` through it (#2781, practice 4)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/build-emit-mir",
    "kind": "cli",
    "milestone": "M1b",
@@ -32196,6 +32643,38 @@
    }
   },
   {
+   "path": "cli/generic-impl-in-trait-module-of-sibling",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "3.5"
+   ],
+   "rows": [
+    "R1162",
+    "R1230",
+    "R1231"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2, 3.5",
+    "rows": [
+     "R1162",
+     "R1230",
+     "R1231"
+    ],
+    "note": "an impl with parameters written in the trait's own module is seen from another module, matched through its bound and nested; the impl reads the private field of its own module's type, since access is by the module an impl is written in (#2781)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/generic-unsafe-impl-yn-to-yir",
    "kind": "cli",
    "milestone": "M1",
@@ -32329,6 +32808,284 @@
      ]
     ],
     "exit": 70,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/impl-for-builtin-in-trait-module-of-sibling",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1225",
+    "R1230"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1225",
+     "R1230"
+    ],
+    "note": "an impl that the trait's own module writes for a built-in type comes with the trait into another module that names it, so `int` meets the bound `traits.Size` (#2781)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/impl-in-dependency-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "17.2",
+    "19.1"
+   ],
+   "rows": [
+    "R1230",
+    "R1342"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2, 17.2, 19.1",
+    "rows": [
+     "R1230",
+     "R1342"
+    ],
+    "note": "an impl that a dependency's module writes for its own trait and type is seen from the package that names them (#2781)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/impl-in-trait-module-of-sibling",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "17.2"
+   ],
+   "rows": [
+    "R1225",
+    "R1230",
+    "R1342"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2, 17.2",
+    "rows": [
+     "R1225",
+     "R1230",
+     "R1342"
+    ],
+    "note": "an impl that the trait's own module writes for its own type is seen from another module of the package: `traits.Q` meets the bound `traits.Size` and `traits.Q(v: 5).size()` finds the method (#2781)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/impl-in-trait-module-of-sibling-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "17.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1225",
+    "R1230",
+    "R1342"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2, 17.2, 18.2",
+    "rows": [
+     "R1225",
+     "R1230",
+     "R1342"
+    ],
+    "note": "native code from the cranelift backend sees an impl written in the trait's own module from another module of the package, as the interpreter does (#2781)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/impl-in-trait-module-of-sibling-machine",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "17.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1225",
+    "R1230",
+    "R1342"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2, 17.2, 18.2",
+    "rows": [
+     "R1225",
+     "R1230",
+     "R1342"
+    ],
+    "note": "native code from the machine backend sees an impl written in the trait's own module from another module of the package, as the interpreter does (#2781)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "machine",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/impl-in-type-module-of-sibling",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "17.2"
+   ],
+   "rows": [
+    "R1225",
+    "R1230",
+    "R1342"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2, 17.2",
+    "rows": [
+     "R1225",
+     "R1230",
+     "R1342"
+    ],
+    "note": "impls written in the type's own module, of a trait of a third module and of the std trait `Eq`, are seen from another module that names the type: the bound holds, the method is found and `==` uses the impl (#2781)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/impl-method-of-sibling-type-without-trait",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "17.2"
+   ],
+   "rows": [
+    "R1342"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2, 17.2",
+    "rows": [
+     "R1342"
+    ],
+    "note": "a method a concrete type's impl gives it is found from another module that names the type but not the trait: the impls of a type of the package come with the type (#2781)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/impl-overlaps-sibling-module-impl",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1229"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1229"
+    ],
+    "note": "an impl of `traits.Size` for `traits.Q` in a third module overlaps the one the trait's module writes, so it is E220 at that impl; the first is in another file, so the diagnostic carries no position label for it (#2781)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/method-call-quote",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.2"
+   ],
+   "rows": [
+    "R293"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.2",
+    "rows": [
+     "R293"
+    ],
+    "note": "a diagnostic at a method call quotes its callee, the receiver through the method's name, as one at a function call quotes the function's name (#2775 item 3)",
+    "command": [
+     "check",
+     "--format",
+     "line",
+     "m.yag"
+    ],
+    "exit": 1,
     "milestone": "M1"
    }
   },

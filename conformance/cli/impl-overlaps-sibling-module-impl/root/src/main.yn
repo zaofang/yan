@@ -1,0 +1,5 @@
+impl traits.Size for traits.Q
+  size(self) -> int = 7
+
+pub main() uses io =
+  io.print(str(traits.Q(v: 5).size()))

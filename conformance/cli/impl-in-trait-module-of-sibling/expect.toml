@@ -1,0 +1,5 @@
+spec = "10.2, 17.2"
+rows = ["R1225", "R1230", "R1342"]
+note = "an impl that the trait's own module writes for its own type is seen from another module of the package: `traits.Q` meets the bound `traits.Size` and `traits.Q(v: 5).size()` finds the method (#2781)"
+commands = [["run", "src/main.yn"]]
+milestone = "M1"

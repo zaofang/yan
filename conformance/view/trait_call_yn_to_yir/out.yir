@@ -1,5 +1,10 @@
 module in
 
+@std
+pub trait Sched {
+    fn width(let self: Self) -> i64
+}
+
 trait Same {
     fn same(let self: Self, let other: Self) -> bool
 }

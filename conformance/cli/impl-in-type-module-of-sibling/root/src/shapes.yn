@@ -1,0 +1,8 @@
+--- A type that implements a trait of another module, and a std trait.
+pkg type R = { pkg w: int }
+
+impl traits.Size for R
+  size(self) -> int = self.w * 2
+
+impl Eq for R
+  eq(self, other: R) -> bool = self.w == other.w

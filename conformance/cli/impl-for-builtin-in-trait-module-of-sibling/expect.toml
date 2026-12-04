@@ -1,0 +1,5 @@
+spec = "10.2"
+rows = ["R1225", "R1230"]
+note = "an impl that the trait's own module writes for a built-in type comes with the trait into another module that names it, so `int` meets the bound `traits.Size` (#2781)"
+commands = [["run", "src/main.yn"]]
+milestone = "M1"

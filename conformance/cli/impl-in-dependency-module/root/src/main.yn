@@ -1,0 +1,5 @@
+total[T: sz.Size](x: T) -> int = x.size() + 1
+
+pub main() uses io =
+  io.print(str(total(sz.Q(v: 2))))
+  io.print(str(sz.Q(v: 5).size()))

@@ -1,0 +1,6 @@
+--- A trait, and its impl for a built-in type.
+pkg trait Size
+  size(self) -> int
+
+impl Size for int
+  size(self) -> int = self * 3

@@ -1,0 +1,39 @@
+-- spec: 3.5
+-- rows: R260, R1343
+-- note: `become` of a call on a `dyn` value is E273, whether the call names the trait or is a bare name that names no function of the module; through a bound on a type parameter, or to a function that takes the `dyn` value, it is a direct call (#2770 item 2)
+-- expect: E273 at 22:12
+-- expect: E273 at 26:12
+
+module conf.e273_become_dyn_method
+
+record W { n: i64 }
+
+trait Get {
+    fn get(let self: Self) -> i64
+}
+
+impl Get for W {
+    fn get(let self: W) -> i64 {
+        ret 1
+    }
+}
+
+fn named(let x: dyn Get) -> i64 {
+    become Get.get(let x)
+}
+
+fn bare(let x: dyn Get) -> i64 {
+    become get(let x)
+}
+
+fn bound[T: Type is Get](let x: T) -> i64 {
+    become Get.get(let x)
+}
+
+fn one(let x: dyn Get) -> i64 {
+    ret 1
+}
+
+fn direct(let x: dyn Get) -> i64 {
+    become one(let x)
+}

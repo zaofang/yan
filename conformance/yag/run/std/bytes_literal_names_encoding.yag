@@ -1,0 +1,9 @@
+# spec: 17.3
+# rows: R475, R1275
+# note: a byte string literal alone names std.encoding, so its decode failure is an EncodingError with fields (#2745)
+# stdout:
+# bad at 0
+
+def main() uses io:
+    s = b"\xff".decode_utf8() else err -> f"bad at {err.at}"
+    io.print(s)

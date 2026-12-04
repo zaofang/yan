@@ -707,7 +707,7 @@ impl Gen<'_, '_> {
             "Heap" => {
                 let t = arg(0)?;
                 let xs = self.elems(depth, |g, d| g.value(t, d))?;
-                Value::Heap(yan_rt::collections::heapify(xs, prelude::cmp))
+                Value::Heap(yan_rt::collections::heapify(xs, crate::order::cmp))
             }
             "SortedSet" => {
                 let t = arg(0)?;
@@ -718,8 +718,8 @@ impl Gen<'_, '_> {
             "SortedMap" => {
                 let (k, v) = (arg(0)?, arg(1)?);
                 let mut kvs = self.elems(depth, |g, d| Ok((g.value(k, d)?, g.value(v, d)?)))?;
-                kvs.sort_by(|a, b| prelude::cmp(&a.0, &b.0));
-                kvs.dedup_by(|a, b| prelude::cmp(&a.0, &b.0).is_eq());
+                kvs.sort_by(|a, b| crate::order::cmp(&a.0, &b.0));
+                kvs.dedup_by(|a, b| crate::order::cmp(&a.0, &b.0).is_eq());
                 Value::SortedMap(kvs)
             }
             "Result" => {
