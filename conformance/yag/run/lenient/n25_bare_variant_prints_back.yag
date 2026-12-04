@@ -1,5 +1,5 @@
 # spec: 14.4, 16.5
-# rows: DPAT2
+# rows: R1366
 # note: a payload-less variant written case Red: (N25) prints back without parentheses; one written case Amber(): keeps them (#2839)
 # stdout:
 # 30 5 0

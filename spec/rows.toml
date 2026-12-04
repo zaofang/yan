@@ -3397,3 +3397,13 @@ sections = "16.5, 14.4"
 rows = "R1364"
 topic = "the `Alias(name)` spelling mark: elaboration puts it beside `Lenient(code)` on a call where the rewrite reads several names as the node, the `re` function or `Regex` method that N35 and N34 read as `find_all` (`findall`, `finditer`) and the module N54 drops (`collections`, `std`); raise prints `name` while that rewrite reads it as the call's callee, else refuses the mark (decision #2837, #2812)"
 sections = "16.5"
+
+[[entry]]
+rows = "R1365"
+topic = "`match` patterns are nodes of the one walker (R837): the pattern of arm i of a `match` with n arms is the statement's path plus `n + i`, after the arms' blocks, and child k of a pattern (constructor field, tuple, or-pattern or slice element) is its path plus `k`; a pattern has no span, so elaboration joins a pattern's mark by the span of its `match` statement and the pattern's path below it (decision #2845, #2807)"
+sections = "16.5"
+
+[[entry]]
+rows = "R1366"
+topic = "spelling marks on `match` patterns: a constructor pattern field written `f=p` carries `Keyword`, and raise prints a field by position only where that position is its declared place and no keyword field precedes it, so a raised pattern never binds another field; a payload-less variant written `case A:` (N25) carries `Lenient(\"N25\")` on the arm's pattern, which raise prints while the node is a payload-less variant, else refuses the mark (decision #2845, #2807, #2839)"
+sections = "16.5, 14.4"

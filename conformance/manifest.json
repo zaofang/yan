@@ -11367,6 +11367,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/lenient/n25_bare_variant_prints_back.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4",
+    "16.5"
+   ],
+   "rows": [
+    "R1366"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "30 5 0\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/lenient/n29_clause_form.yag",
    "kind": "run",
    "milestone": "M1",
@@ -11703,6 +11719,22 @@
    "flags": [],
    "expect": [],
    "stdout": "0 0 0 0\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/match/keyword_pattern_fields.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1365",
+    "R1366"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "p at 3\n5 7\n4 -1\n3\n",
    "exit": 0
   },
   {
@@ -30162,6 +30194,29 @@
      "R1003"
     ],
     "as": "yag"
+   }
+  },
+  {
+   "path": "view/match_patterns_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1365",
+    "R1366"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1365",
+     "R1366"
+    ],
+    "as": "yag",
+    "note": "keyword pattern fields, nested and out of declared order, and a bare payload-less variant print back as written (#2807, #2839)"
    }
   },
   {

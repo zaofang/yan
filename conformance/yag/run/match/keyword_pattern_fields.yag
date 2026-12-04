@@ -1,5 +1,5 @@
 # spec: 16.5
-# rows: DPAT1, DPAT2
+# rows: R1365, R1366
 # note: constructor pattern fields written by keyword print back by keyword, at any depth, beside positional ones; a keyword field out of its declared place keeps its keyword (#2807)
 # stdout:
 # p at 3
@@ -29,7 +29,7 @@ def first(r: Result[int, str]) -> int:
     match r:
         case Ok(value=v):
             return v
-        case Err(error=_):
+        case Err(_):
             return -1
 
 def pair(t: tuple[int, Pt]) -> int:
