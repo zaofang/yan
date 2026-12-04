@@ -18,8 +18,9 @@ use yan_core::subst;
 pub(crate) struct Methods<'m> {
     /// Each body by its graph key, in key order.
     pub defs: BTreeMap<String, &'m FnDef>,
-    /// The impl that holds each impl body, by the body's key (#2757).
-    impls: HashMap<String, &'m Impl>,
+    /// The impls that hold each impl body, by the body's key (#2757), in item order: more than
+    /// one when impls whose for-types share a head define the same method (RFC 0114 D4).
+    impls: HashMap<String, Vec<&'m Impl>>,
     /// A method's name to its bodies: the trait it belongs to, if any, and the body's key.
     by_name: HashMap<String, Vec<(Option<String>, String)>>,
 }
@@ -52,7 +53,7 @@ impl<'m> Methods<'m> {
                     let tr = i.trait_.path.join(".");
                     for f in &i.fns {
                         let key = impl_key(&i.for_ty, f);
-                        m.impls.insert(key.clone(), i);
+                        m.impls.entry(key.clone()).or_default().push(i);
                         m.add((!tr.is_empty()).then(|| tr.clone()), key, f);
                     }
                 }
@@ -180,54 +181,117 @@ impl<'m> Methods<'m> {
         Some(Sig::new(name, body, typed))
     }
 
+    /// The last impl that holds body `key`, whose signature `defs` keeps.
+    fn last(&self, key: &str) -> Option<&'m Impl> {
+        self.impls.get(key)?.last().copied()
+    }
+
+    /// The impl that holds body `key` whose for-type the receiver's type `receiver` is an
+    /// instance of, of the impls whose for-types share a head (RFC 0114 D4); else the last.
+    fn impl_for(&self, key: &str, receiver: Option<&Type>) -> Option<&'m Impl> {
+        let all = self.impls.get(key)?;
+        (receiver.and_then(|r| {
+            (all.iter()).find(|i| subst::matches(&i.for_ty, r, &i.tparams, &mut subst::Env::new()))
+        }))
+        .or(all.last())
+        .copied()
+    }
+
     /// The type parameters of the impl that holds body `key` (RFC 0114); none for a trait's
     /// default body.
     pub(crate) fn outer(&self, key: &str) -> &'m [TParam] {
-        self.impls.get(key).map_or(&[], |i| i.tparams.as_slice())
+        self.last(key).map_or(&[], |i| i.tparams.as_slice())
     }
 
     /// The type arguments a call of body `key` instantiates it at (#2758): the call's own, one
-    /// for each of the method's type parameters, then one for each of its impl's, which the type
-    /// of the call's receiver gives (R1343, RFC 0114). The impl's are left off when the
-    /// receiver's type does not fix every one of them, and the call then instantiates only the
-    /// method's own. None when the call gives the method's own parameters no arguments, or when
-    /// it instantiates no parameter at all.
+    /// for each of the method's type parameters, then one for each of its impl's (RFC 0114).
+    /// The type of the call's receiver (R1343) gives the impl's, as every one of them appears in
+    /// the for-type (R1228); the types of its other arguments give those the receiver's type does
+    /// not, when it is not known (#2775 item 4). `args` holds the type of each value argument
+    /// that is known, in order. An impl parameter no argument's type fixes is `None`: a fact
+    /// about it cannot be decided at the call (`inst`). None when the call gives the method's
+    /// own parameters no arguments, or when it instantiates no parameter at all.
     pub(crate) fn call_targs(
         &self,
         key: &str,
         targs: &[TArg],
-        receiver: Option<&Type>,
-    ) -> Option<Vec<TArg>> {
+        args: &[Option<&Type>],
+    ) -> Option<Vec<Option<TArg>>> {
         let f = self.defs.get(key)?;
         if targs.len() != f.tparams.len() {
             return None;
         }
-        let outer = self.outer(key);
-        let env = self.impls.get(key).map(|i| impl_env(i, receiver));
-        let impl_args: Option<Vec<TArg>> = outer
-            .iter()
-            .map(|p| env.as_ref()?.get(&p.name).cloned())
-            .collect();
-        let mut all = targs.to_vec();
-        all.extend(impl_args.into_iter().flatten());
+        let mut all: Vec<Option<TArg>> = targs.iter().cloned().map(Some).collect();
+        let receiver = args.first().copied().flatten();
+        if let Some(i) = self.impl_for(key, receiver) {
+            let mut env = impl_env(i, receiver);
+            let own = subst::env(&f.tparams, targs);
+            let params = f.params.iter().filter_map(|p| match p {
+                Param::Value { ty, .. } => Some(ty),
+                Param::Cap { .. } => None,
+            });
+            for (p, a) in params.zip(args) {
+                let Some(a) = a else { continue };
+                let mut p = p.clone();
+                subst::ty(&mut p, &own, &mut |_| {});
+                let mut tried = env.clone();
+                if subst::matches(&p, a, &i.tparams, &mut tried) {
+                    env = tried;
+                }
+            }
+            all.extend(self.outer(key).iter().map(|p| env.get(&p.name).cloned()));
+        }
         (!all.is_empty()).then_some(all)
+    }
+
+    /// The one body a call of `name` on a receiver of type `receiver` reaches, when the type
+    /// says which (`targets`): how a call through a bound resolves once the bound's parameter is
+    /// instantiated (#2775 item 1).
+    pub(crate) fn resolve(&self, module: &str, name: &str, receiver: &Type) -> Option<String> {
+        match self.targets(module, name, Some(receiver)).as_slice() {
+            [(key, Edge::Call)] => Some(key.clone()),
+            _ => None,
+        }
+    }
+
+    /// The names of the methods of trait `tr` with a body in the module: the functions a `dyn`
+    /// value of the trait calls through its vtable (R1004).
+    pub(crate) fn of_trait_named(&self, tr: &str) -> BTreeSet<&str> {
+        (self.by_name.iter())
+            .filter(|(_, bodies)| bodies.iter().any(|(t, _)| t.as_deref() == Some(tr)))
+            .map(|(m, _)| m.as_str())
+            .collect()
     }
 
     /// The signature of impl body `key` with R1216's substitutions, generic in the impl's type
     /// parameters the receiver's type does not fix.
     fn of_impl(&self, key: &str, f: &FnDef, receiver: Option<&Type>) -> Option<FnDef> {
-        let i = self.impls.get(key)?;
+        let i = self.last(key)?;
         let mut env = impl_env(i, receiver);
-        let mut for_ty = i.for_ty.clone();
-        subst::ty(&mut for_ty, &env, &mut |_| {});
-        env.insert("Self".to_owned(), TArg::Type(for_ty));
+        for (n, mut t) in self.self_env(key) {
+            if let TArg::Type(t) = &mut t {
+                subst::ty(t, &env, &mut |_| {});
+            }
+            env.insert(n, t);
+        }
+        let open = i.tparams.iter().filter(|p| !env.contains_key(&p.name));
+        Some(generic(f, &env, open.cloned()))
+    }
+
+    /// What `Self` stands for in impl body `key` (R1216): the for-type, and the impl's
+    /// associated types for `Self.A`, over the impl's type parameters. Empty for any other body.
+    pub(crate) fn self_env(&self, key: &str) -> subst::Env {
+        let Some(i) = self.last(key) else {
+            return subst::Env::new();
+        };
+        let mut env = subst::Env::new();
+        env.insert("Self".to_owned(), TArg::Type(i.for_ty.clone()));
         for (a, t) in &i.assoc {
             let mut t = t.clone();
             subst::ty(&mut t, &env, &mut |_| {});
             env.insert(format!("Self.{a}"), TArg::Type(t));
         }
-        let open = i.tparams.iter().filter(|p| !env.contains_key(&p.name));
-        Some(generic(f, &env, open.cloned()))
+        env
     }
 }
 
@@ -341,7 +405,7 @@ fn split<'n>(module: &str, name: &'n str) -> (&'n str, Option<&'n str>, &'n str)
 
 impl<'m> Cx<'_, 'm> {
     /// The type of `c`'s receiver (R1343), when known.
-    fn receiver(&self, c: &Call) -> Option<&Type> {
+    pub(crate) fn receiver(&self, c: &Call) -> Option<&Type> {
         match yan_core::trait_call::receiver(&c.args) {
             Some(Arg::Value(_, Atom::Name(n, _), _)) => self.env.get(n).and_then(|b| b.ty.as_ref()),
             _ => None,
@@ -371,11 +435,12 @@ impl<'m> Cx<'_, 'm> {
             self.callees.insert((key.clone(), edge));
         }
         // A call resolved to one body instantiates its type parameters, as a call of a function
-        // does (#2758); a dispatched call does not say which body runs.
-        if let [(key, Edge::Call)] = targets.as_slice()
-            && let Some(targs) = (self.g.methods).call_targs(key, &c.targs, self.receiver(c))
-        {
-            self.generic_calls.push((key.clone(), targs, c.span));
+        // does (#2758); a dispatched call does not say which body runs until the type of its
+        // receiver is known, at the body's instantiation (#2775 item 1).
+        if let [(key, Edge::Call)] = targets.as_slice() {
+            self.instantiates(key, c);
+        } else {
+            self.dispatches(c);
         }
         let (name, receiver) = (c.path.join("."), self.receiver(c));
         let module = &self.g.module;

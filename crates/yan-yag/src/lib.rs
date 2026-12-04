@@ -96,6 +96,26 @@ mod selftest {
         once
     }
 
+    /// A method call's span is its callee, `w.put`, as a function call's is its name, and a
+    /// call's statement has the call's span (#2775 item 3).
+    #[test]
+    fn a_method_call_spans_its_callee() {
+        let src = "def f(w: W) -> None:\n    w.put(1)\n    g(2)\n    w.a.put(3)?\n";
+        let (m, _) = parse("t.yag", src, false);
+        let m = m.expect("parses");
+        let ast::ItemKind::Func(f) = &m.items[0].kind else {
+            panic!("a function")
+        };
+        let spans: Vec<(u32, u32, u32)> = (f.body.as_ref().expect("a body").stmts.iter())
+            .map(|s| (s.span.line, s.span.col, s.span.end_col))
+            .collect();
+        assert_eq!(spans, [(2, 5, 10), (3, 5, 6), (4, 5, 12)]);
+        let ast::StmtKind::Expr(e) = &f.body.as_ref().expect("a body").stmts[0].kind else {
+            panic!("an expression")
+        };
+        assert_eq!((e.span.col, e.span.end_col), (5, 10));
+    }
+
     #[test]
     fn a_marker_trait_with_no_docstring_is_three_dots() {
         // As a marker impl is written (R1003, #2691 item 4).
