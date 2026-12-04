@@ -3337,3 +3337,8 @@ sections = "3.5"
 rows = "R1352"
 topic = "a `@std` trait declaration is the std trait, not one of the module: its functions are not functions of the module, so a bound on it instantiated at a std handler type is still E017 (R1246), and raise leaves the declaration out of Yan Agent and Yan (decision #2780, #2779)"
 sections = "3.5"
+
+[[entry]]
+rows = "R1353"
+topic = "the `ByteString` spelling mark: elaboration puts it on the `std.encoding.from_list` call it builds from a byte string literal `b\"...\"` (R1275), and raise prints the literal in its canonical spelling while the call's argument is a list of integer literals from 0 to 255, else drops it; a written `bytes.from_list([..])` has no mark and prints as written, so law 1 holds for both (decision #2795, #2745)"
+sections = "16.5"

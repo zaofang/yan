@@ -1,0 +1,21 @@
+# spec: 16.5
+# rows: R1353
+# note: a byte string literal and a written bytes.from_list call build the same bytes; each prints back as written (#2745)
+# stdout:
+# b'caf\xe9' True 4 2
+# 3
+
+class Packet:
+    tag: bytes
+    body: bytes
+
+def size(p: Packet) -> int:
+    return p.tag.len() + p.body.len()
+
+def main() uses io:
+    lit = b"caf\xe9"
+    call = bytes.from_list([99, 97, 102, 0xe9])
+    p = Packet(tag=b"\x00\"\\\n", body=b"")
+    parts = [b"ab", bytes.from_list([97, 98])]
+    io.print(f"{lit} {lit == call} {size(p)} {parts.len()}")
+    io.print(size(Packet(b"x", b"yz")))
