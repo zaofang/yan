@@ -7,6 +7,7 @@ use yan_rt::{fmt, list, num, text};
 use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
+use super::order::relate;
 use super::{R, Value, panic, panic_with, slice_out_of_range};
 use Value::*;
 
@@ -210,45 +211,35 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_PRELUDE_SUM_FLOAT, |a| { [List(xs)] => super::iter::sum_float(xs.clone()) }),
     f!(STD_CMP_EQ, |a| { [x, y] => Bool(x == y) }),
     f!(STD_CMP_NE, |a| { [x, y] => Bool(x != y) }),
-    f!(STD_CMP_LT, |a| { [x, y] => Bool(order(x, y) == Some(Ordering::Less)) }),
-    f!(STD_CMP_LE, |a| {
-        [x, y] => Bool(matches!(order(x, y), Some(Ordering::Less | Ordering::Equal)))
-    }),
-    f!(STD_CMP_GT, |a| { [x, y] => Bool(order(x, y) == Some(Ordering::Greater)) }),
-    f!(STD_CMP_GE, |a| {
-        [x, y] => Bool(matches!(order(x, y), Some(Ordering::Greater | Ordering::Equal)))
-    }),
+    (
+        STD_CMP_LT,
+        Bind::Plain(|a| match a {
+            [x, y] => relate(x, y, Ordering::is_lt),
+            _ => bad_args(STD_CMP_LT),
+        }),
+    ),
+    (
+        STD_CMP_LE,
+        Bind::Plain(|a| match a {
+            [x, y] => relate(x, y, Ordering::is_le),
+            _ => bad_args(STD_CMP_LE),
+        }),
+    ),
+    (
+        STD_CMP_GT,
+        Bind::Plain(|a| match a {
+            [x, y] => relate(x, y, Ordering::is_gt),
+            _ => bad_args(STD_CMP_GT),
+        }),
+    ),
+    (
+        STD_CMP_GE,
+        Bind::Plain(|a| match a {
+            [x, y] => relate(x, y, Ordering::is_ge),
+            _ => bad_args(STD_CMP_GE),
+        }),
+    ),
 ];
-
-fn order(a: &Value, b: &Value) -> Option<Ordering> {
-    use Value::*;
-    match (a, b) {
-        (Int(x), Int(y)) => Some(x.cmp(y)),
-        (BigInt(x), BigInt(y)) => Some(x.cmp(y)),
-        (Float(x), Float(y)) => x.partial_cmp(y),
-        (Bool(x), Bool(y)) => Some(x.cmp(y)),
-        (Char(x), Char(y)) => Some(x.cmp(y)),
-        (Str(x), Str(y)) => Some(x.cmp(y)),
-        (Bytes(x), Bytes(y)) => Some(x.cmp(y)),
-        (Path(_), Path(_)) | (WindowsPath(_), WindowsPath(_)) => Some(super::path::order(a, b)),
-        (Duration(x), Duration(y)) | (Instant(x), Instant(y)) | (Mono(x), Mono(y)) => {
-            Some(x.cmp(y))
-        }
-        (PlainDate(x), PlainDate(y)) => Some(x.cmp(y)),
-        (PlainTime(x), PlainTime(y)) => Some(x.cmp(y)),
-        (PlainDateTime(x), PlainDateTime(y)) => Some(x.cmp(y)),
-        (Tuple(xs), Tuple(ys)) | (List(xs), List(ys)) => {
-            for (x, y) in xs.iter().zip(ys) {
-                match order(x, y)? {
-                    Ordering::Equal => {}
-                    o => return Some(o),
-                }
-            }
-            Some(xs.len().cmp(&ys.len()))
-        }
-        _ => None,
-    }
-}
 
 /// CPython's `str` of a value at the top level and `repr` inside containers (SQ20).
 pub(super) fn show(v: &Value, nested: bool) -> String {
@@ -342,9 +333,4 @@ pub(super) fn show(v: &Value, nested: bool) -> String {
         Arena(_) => "Arena".into(),
         Dyn(_, v) => show(v, nested),
     }
-}
-
-/// A total order for sorting; the checker admits only `Ord` element types.
-pub(super) fn cmp(a: &Value, b: &Value) -> Ordering {
-    order(a, b).unwrap_or(Ordering::Equal)
 }

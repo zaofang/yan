@@ -49,6 +49,8 @@ pub(crate) struct Vm<'o> {
     cost_next: [u64; 2],
     /// The coverage sink set on this thread when the VM was made (R303).
     cov: crate::cov::Mode,
+    /// The program's variant order, installed on this thread while the VM lives.
+    _ranks: crate::order::Installed,
 }
 
 /// The resources a `cost` bound limits, by their index in [`Vm::counts`].
@@ -395,6 +397,7 @@ impl<'o> Vm<'o> {
             costs: Vec::new(),
             cost_next: [u64::MAX; 2],
             cov,
+            _ranks: crate::order::install(p.ranks),
         }
     }
 
@@ -1832,6 +1835,7 @@ impl<'o> Vm<'o> {
                     }
                     Bind::VmFallible(f) => self.native_vm(new_base, |vm, a| f(vm, id, a))?,
                 };
+                crate::order::check()?;
                 if let (Some(args), Some(h), false) = (digest.flatten(), &handler, served) {
                     let logged = crate::crypto_rand::filled(id, &self.stack[new_base..], &r);
                     // The debugger's replay of a trace file stands in for the handler the run

@@ -1,0 +1,251 @@
+//! The order of values on the interpreter: built-in types by their own order, a record or sum of
+//! a derived `Ord` structurally (10.4, R1186), as `yan_rt::map` orders keys in compiled code:
+//! fields in declaration order, then a sum's variants in declaration order, then their fields.
+//!
+//! A sum value carries its variant's name only, and two sums may share variant names (R799), so
+//! the declaration order of variants comes from the program's sums, installed per run. An
+//! order the interpreter cannot tell is an error, never a silent tie (DL7): `std.cmp` fails at
+//! once, and a sort records the first such fault for the VM to raise after the call.
+
+use std::cell::RefCell;
+use std::cmp::Ordering;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use yan_core::ast::{ItemKind, Module};
+
+use super::{R, Value, unsupported};
+
+/// The variants of each sum of the program, by variant name: the sum's
+/// index among them and the variant's declaration index.
+#[derive(Debug, Default)]
+pub(crate) struct Ranks {
+    by_variant: HashMap<String, Vec<(usize, usize)>>,
+}
+
+impl Ranks {
+    /// The sums of `m`. Yan Core from Yan Agent carries no `@derive` (decorators are spelling
+    /// marks), so every sum is listed; the checker admits only `Ord` operands (E221).
+    pub(crate) fn of(m: &Module) -> Self {
+        let mut by_variant: HashMap<String, Vec<(usize, usize)>> = HashMap::new();
+        let sums = m.items.iter().filter_map(|i| match &i.kind {
+            ItemKind::Sum(s) => Some(s),
+            _ => None,
+        });
+        for (k, s) in sums.enumerate() {
+            for (ix, v) in s.variants.iter().enumerate() {
+                by_variant.entry(v.name.clone()).or_default().push((k, ix));
+            }
+        }
+        Ranks { by_variant }
+    }
+
+    /// The order of two variants of one sum, by declaration; an error when no sum declares
+    /// both, or when two that do order them differently.
+    fn variants(&self, a: &str, b: &str) -> Result<Ordering, String> {
+        let empty = Vec::new();
+        let bs = self.by_variant.get(b).unwrap_or(&empty);
+        let mut found: Option<Ordering> = None;
+        for (sum, ia) in self.by_variant.get(a).unwrap_or(&empty) {
+            let Some((_, ib)) = bs.iter().find(|(s, _)| s == sum) else {
+                continue;
+            };
+            let o = ia.cmp(ib);
+            if found.is_some_and(|f| f != o) {
+                return Err(format!(
+                    "the order of variants `{a}` and `{b}`: two sums declare both, in \
+                     different orders, and the value does not say which sum it is (#2877 item 2)"
+                ));
+            }
+            found = Some(o);
+        }
+        found.ok_or_else(|| {
+            format!("the order of variants `{a}` and `{b}`: no sum of the program declares both")
+        })
+    }
+}
+
+thread_local! {
+    static RANKS: RefCell<Rc<Ranks>> = RefCell::new(Rc::new(Ranks::default()));
+    static FAULT: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// The ranks of a running program, installed while the guard lives; the previous ones return
+/// when it drops, so a nested run (stage 0) leaves its caller's in place.
+pub(crate) struct Installed(Rc<Ranks>);
+
+pub(crate) fn install(r: Rc<Ranks>) -> Installed {
+    Installed(RANKS.replace(r))
+}
+
+impl Drop for Installed {
+    fn drop(&mut self) {
+        RANKS.set(self.0.clone());
+    }
+}
+
+/// The order of `a` and `b`, two values of one type: `None` when they are unordered (a NaN),
+/// `Err` when the interpreter cannot tell it.
+pub(crate) fn order(a: &Value, b: &Value) -> Result<Option<Ordering>, String> {
+    use Value::*;
+    let seq = |xs: &[Value], ys: &[Value]| -> Result<Option<Ordering>, String> {
+        for (x, y) in xs.iter().zip(ys) {
+            match order(x, y)? {
+                Some(Ordering::Equal) => {}
+                o => return Ok(o),
+            }
+        }
+        Ok(Some(xs.len().cmp(&ys.len())))
+    };
+    Ok(match (a, b) {
+        (Unit, Unit) => Some(Ordering::Equal),
+        (Int(x), Int(y)) => Some(x.cmp(y)),
+        (BigInt(x), BigInt(y)) => Some(x.cmp(y)),
+        (Float(x), Float(y)) => x.partial_cmp(y),
+        (Bool(x), Bool(y)) => Some(x.cmp(y)),
+        (Char(x), Char(y)) => Some(x.cmp(y)),
+        (Str(x), Str(y)) => Some(x.cmp(y)),
+        (Bytes(x), Bytes(y)) => Some(x.cmp(y)),
+        (Path(_), Path(_)) | (WindowsPath(_), WindowsPath(_)) => Some(super::path::order(a, b)),
+        (Duration(x), Duration(y)) | (Instant(x), Instant(y)) | (Mono(x), Mono(y)) => {
+            Some(x.cmp(y))
+        }
+        (PlainDate(x), PlainDate(y)) => Some(x.cmp(y)),
+        (PlainTime(x), PlainTime(y)) => Some(x.cmp(y)),
+        (PlainDateTime(x), PlainDateTime(y)) => Some(x.cmp(y)),
+        (Tuple(xs), Tuple(ys)) | (List(xs), List(ys)) => return seq(xs, ys),
+        // One record, or one variant: its fields in declaration order (Yan Core builds them so).
+        (
+            Data {
+                name: n,
+                fields: fs,
+            },
+            Data {
+                name: m,
+                fields: gs,
+            },
+        ) if n == m => {
+            for ((_, x), (_, y)) in fs.iter().zip(gs) {
+                match order(x, y)? {
+                    Some(Ordering::Equal) => {}
+                    o => return Ok(o),
+                }
+            }
+            Some(fs.len().cmp(&gs.len()))
+        }
+        (Data { name: n, .. }, Data { name: m, .. }) => {
+            Some(RANKS.with_borrow(|r| r.variants(n, m))?)
+        }
+        _ => {
+            return Err(format!(
+                "the order of {} and {}",
+                super::prelude::show(a, true),
+                super::prelude::show(b, true)
+            ));
+        }
+    })
+}
+
+/// `order` for `std.cmp`: an order the interpreter cannot tell stops the run.
+pub(crate) fn relate(a: &Value, b: &Value, holds: fn(Ordering) -> bool) -> R<Value> {
+    match order(a, b) {
+        Ok(o) => Ok(Value::Bool(o.is_some_and(holds))),
+        Err(m) => unsupported(m),
+    }
+}
+
+/// A total order for sorting; the checker admits only `Ord` element types. An unordered pair (a
+/// NaN) ties; an order the interpreter cannot tell ties too and is recorded, for [`check`].
+pub(crate) fn cmp(a: &Value, b: &Value) -> Ordering {
+    match order(a, b) {
+        Ok(o) => o.unwrap_or(Ordering::Equal),
+        Err(m) => {
+            FAULT.with_borrow_mut(|f| {
+                f.get_or_insert(m);
+            });
+            Ordering::Equal
+        }
+    }
+}
+
+/// Raise the first order a sort could not tell since the last check (DL7).
+pub(crate) fn check() -> R<()> {
+    match FAULT.take() {
+        Some(m) => unsupported(m),
+        None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Stop, run};
+
+    /// The output of `main` over `items`, or the reason the run stopped.
+    fn out(items: &str, body: &str) -> Result<String, String> {
+        let src = format!(
+            "module t\n{items}\npub fn main(cap io: Io) -> Unit {{\n{body}    ret ()\n}}\n"
+        );
+        let (m, d) = yan_core::parse("t.yir", &src);
+        assert!(d.is_empty(), "{d:?}");
+        let mut out = Vec::new();
+        match run(&m.unwrap(), &mut out) {
+            Ok(0) => Ok(String::from_utf8(out).unwrap()),
+            Ok(s) => Err(format!("exit {s}")),
+            Err(Stop::Unsupported(w)) => Err(w),
+            Err(_) => Err("stopped".into()),
+        }
+    }
+
+    const SUMS: &str =
+        "sum A { X, Y { n: i64 } }\nsum B { Y { n: i64 }, X }\nrecord P { b: i64, a: i64 }";
+
+    fn show(op: &str, ty: &str, a: &str, b: &str) -> String {
+        format!(
+            "    let _a: {ty} = {a}\n    let _b: {ty} = {b}\n    let _c: bool = std.cmp.{op}[{ty}](let _a, let _b)\n    let _s: Str = std.fmt.show[bool](let _c)\n    std.io.print(cap io, let _s)\n"
+        )
+    }
+
+    #[test]
+    fn a_record_orders_by_its_fields_in_declaration_order() {
+        let body = [
+            show("lt", "P", "P { b: 1, a: 9 }", "P { b: 2, a: 0 }"),
+            show("lt", "P", "P { b: 5, a: 1 }", "P { b: 5, a: 0 }"),
+            show("le", "P", "P { b: 5, a: 0 }", "P { b: 5, a: 0 }"),
+            show("ge", "P", "P { b: 1, a: 1 }", "P { b: 1, a: 2 }"),
+        ]
+        .concat();
+        assert_eq!(out(SUMS, &body).unwrap(), "True\nFalse\nTrue\nFalse\n");
+    }
+
+    #[test]
+    fn variants_order_by_declaration_then_fields() {
+        // `A` alone declares `X` before `Y`: no other sum shares both names here.
+        let one = "sum A { X, Y { n: i64 } }";
+        let body = [
+            show("lt", "A", "A.X {}", "A.Y { n: 0 }"),
+            show("gt", "A", "A.Y { n: 2 }", "A.Y { n: 1 }"),
+            show("le", "A", "A.Y { n: 0 }", "A.X {}"),
+        ]
+        .concat();
+        assert_eq!(out(one, &body).unwrap(), "True\nTrue\nFalse\n");
+    }
+
+    #[test]
+    fn two_sums_that_order_shared_variants_differently_fail_loud() {
+        let body = show("lt", "A", "A.X {}", "A.Y { n: 0 }");
+        let err = out(SUMS, &body).unwrap_err();
+        assert!(err.contains("variants `X` and `Y`"), "{err}");
+    }
+
+    #[test]
+    fn a_sort_that_cannot_tell_an_order_fails_loud() {
+        let body = "    let _a: A = A.Y { n: 2 }\n    let _b: A = A.X {}\n    var _l: List[A] = std.list.new[A]()\n    std.list.append[A](inout _l, sink _a)\n    std.list.append[A](inout _l, sink _b)\n    let _i: Iter[A] = std.list.iter[A](let _l)\n    let _s: List[A] = std.prelude.sorted[A, A](let _i, let None, let false)\n    let _t: Str = std.fmt.show[List[A]](let _s)\n    std.io.print(cap io, let _t)\n";
+        let err = out(SUMS, body).unwrap_err();
+        assert!(
+            err.contains("variants `Y` and `X`") || err.contains("variants `X` and `Y`"),
+            "{err}"
+        );
+        let one = "sum A { X, Y { n: i64 } }";
+        assert_eq!(out(one, body).unwrap(), "[X(), Y(n=2)]\n");
+    }
+}

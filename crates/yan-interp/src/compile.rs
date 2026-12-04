@@ -460,6 +460,8 @@ pub(crate) struct Program {
     pub codes: Vec<Rc<Code>>,
     pub fns: Map<Name, usize>,
     pub methods: Map<Name, usize>,
+    /// The variant order of the program's sums (`crate::order`).
+    pub ranks: Rc<crate::order::Ranks>,
 }
 
 struct Globals<'m> {
@@ -629,6 +631,7 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
             .collect(),
         fns: g.fns,
         methods: g.methods,
+        ranks: Rc::new(crate::order::Ranks::of(m)),
     }
 }
 
