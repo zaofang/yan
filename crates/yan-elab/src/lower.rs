@@ -752,7 +752,7 @@ fn breaks(stmts: &[j::Stmt]) -> bool {
 }
 
 /// `...` or `return ...` as a statement.
-fn is_hole(s: &j::Stmt) -> bool {
+pub(crate) fn is_hole(s: &j::Stmt) -> bool {
     matches!(&s.kind, j::StmtKind::Expr(e) | j::StmtKind::Return(Some(e)) if matches!(e.kind, j::ExprKind::Hole))
 }
 

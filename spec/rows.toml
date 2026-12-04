@@ -3362,3 +3362,18 @@ sections = "16.5"
 rows = "R1357"
 topic = "the `Expanded` spelling mark: elaboration puts it on an assignment written `x = x op e` for an arithmetic `op`, which has the tree of `x op= e`; raise prints the expanded form while the assignment has that shape, else refuses the mark (decision #2804, #2798)"
 sections = "16.5"
+
+[[entry]]
+rows = "R1358"
+topic = "Yan Core keeps a trait's default body in the trait's signature of the method: elaboration lowers it once, generically over `Self` bounded by the trait and over the trait's parameters, and checks it there, so a default no impl takes is still checked; each impl that leaves the method out still has it specialized (R1215); a whole-body hole `...` stays a signature, lowered only in the impls that take it; a default body's diagnostics are reported once (RFC 0115 D1, #2808)"
+sections = "10.2"
+
+[[entry]]
+rows = "R1359"
+topic = "the `SelfType` spelling mark: elaboration puts it on a method parameter of an impl or trait whose type was written `Self`; raise prints `Self` while the parameter's type is the impl's for-type, else refuses the mark; a parameter written as the for-type has no mark and prints as written (#2808)"
+sections = "16.5"
+
+[[entry]]
+rows = "R1360"
+topic = "the `DefaultBody(m)` spelling mark: elaboration puts it on an impl for each method `m` that the impl leaves out and the trait's default completes; raise prints the impl without `m` while the module's trait keeps `m`'s default body (R1358), else refuses the mark, so the body prints once, in the trait (#2808)"
+sections = "16.5"

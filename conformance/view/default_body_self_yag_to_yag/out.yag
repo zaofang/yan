@@ -1,0 +1,23 @@
+class Cup:
+    n: int
+
+class Jug:
+    n: int
+
+trait Sized:
+    def size(self: Self) -> int: ...
+    def twice(self: Self) -> int:
+        return self.size() * 2
+
+impl Sized for Cup:
+    def size(self: Self) -> int:
+        return self.n
+
+impl Sized for Jug:
+    def size(self: Jug) -> int:
+        return self.n + 1
+    def twice(self: Self) -> int:
+        return self.size() * 3
+
+pub def main() uses io:
+    print(f"{Cup(n=2).twice()} {Jug(n=2).twice()}")
