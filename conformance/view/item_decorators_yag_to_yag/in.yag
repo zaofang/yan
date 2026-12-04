@@ -1,0 +1,30 @@
+@capability
+trait Store:
+    def get(self: Self, k: str) -> str | None: ...
+
+@capability
+trait Unused:
+    def ping(self: Self) -> int: ...
+
+type Cmd = Add(name: str) | Remove(names: list[str])
+
+@help(about="Manage items.", Add="add one item")
+@derive(Cli)
+class Tool:
+    cmd: Cmd
+
+@messages(source="en")
+class Inbox:
+    hello: str = "Hello, {$name}"
+
+@deny(W812)
+def lookup(k: str) -> str uses Store as db:
+    return db.get(k) else ""
+
+def lookup_default(k: str) -> str uses store:
+    return store.get(k) else lookup(k)
+
+@export(name="c_add")
+pub def add(a: int, b: int) -> int:
+    """Adds."""
+    return a + b

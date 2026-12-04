@@ -450,7 +450,7 @@ impl<'a> Fold<'a> {
             }
             self.marks.refuse(m);
         }
-        if through {
+        if through || caps::operation(c, self.marks.fns) {
             return Ok(trait_call::method_form(c, args));
         }
         Ok(call(path_expr(&c.path), args))
