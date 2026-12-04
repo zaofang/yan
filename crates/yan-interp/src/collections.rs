@@ -11,7 +11,7 @@ use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
 use super::native::opt;
-use super::prelude::cmp;
+use super::order::cmp;
 use super::prelude::show;
 use super::{Value, panic, panic_fields};
 use Value::*;

@@ -1,0 +1,14 @@
+# Differential programs
+
+Programs `tools.difftest` runs on every backend beside the conformance run cases, the bench
+programs and the examples, comparing each backend's stdout, exit status and diagnostics with the
+interpreter's (DL5). Each one exercises a construct no conformance case prints a result of yet,
+so a divergence there would pass the differential run unseen.
+
+An agent that fixes an interpreter/native divergence adds a program here in the same PR, and
+files the reproducing conformance case for the lead (DL4, practice 2): the case pins the
+interpreter's output to the spec, the program here keeps every backend agreeing with it.
+
+| Program | What it compares | Issue |
+|---|---|---|
+| `derived_ord.yag` | `@derive(Ord)` on records, sums and newtypes: `<`, `<=`, `>`, `>=`, a bound `T: Ord`, tuples and lists of them, `sorted`, `sorted_set`, `heap`, `sorted_dict` | #2868 |
