@@ -439,7 +439,7 @@ mod tests {
     fn scalar_ops() {
         check(
             ScalarOp::MNEMONICS,
-            36,
+            37,
             ScalarOp::mnemonic,
             ScalarOp::from_mnemonic,
         );
