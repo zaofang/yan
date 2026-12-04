@@ -23,6 +23,7 @@ pub use cost_proof::inferred as inferred_cost;
 mod config;
 mod coverage;
 mod csvwire;
+mod decor_marks;
 mod decorators;
 mod defaults;
 mod derived;
@@ -1221,7 +1222,11 @@ pub fn elaborate_pkg(
             let prove =
                 (!proved && m.attrs.iter().any(|d| d.path == ["prove"])).then_some(Mark::Prove);
             proved |= prove.is_some();
-            for mark in derived.chain(decorators::wire_marks(it)).chain(prove) {
+            for mark in derived
+                .chain(decorators::wire_marks(it))
+                .chain(decor_marks::marks(it))
+                .chain(prove)
+            {
                 cx.marks.push(marks::Pending {
                     span: it.span,
                     kind: marks::Kind::Item,

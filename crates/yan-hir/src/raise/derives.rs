@@ -25,25 +25,30 @@ pub(super) fn declare(m: &y::Module, std: &dyn Std) {
     NEEDED.with(|n| *n.borrow_mut() = needed);
 }
 
-/// The `@derive(..)` of item `it`: its `Derived` marks, or with none to go by, the std derives
+/// The traits item `it` derives: its `Derived` marks, or with none to go by, the std derives
 /// its type needs.
-pub(super) fn decorator(it: &y::Item, marks: &Marks) -> Option<Decorator> {
-    let mut traits = marks.root(|m| match m {
+pub(super) fn traits(it: &y::Item, marks: &Marks) -> Vec<String> {
+    let marked = marks.root(|m| match m {
         Mark::Derived(t) => Some(t.clone()),
         _ => None,
     });
-    if !marks.sourced {
-        let ty = match &it.kind {
-            y::ItemKind::Record(r) => last(&r.path),
-            y::ItemKind::Sum(s) => last(&s.path),
-            _ => String::new(),
-        };
-        traits = NEEDED.with(|n| {
-            let n = n.borrow();
-            let got = n.get(&ty).map(Vec::as_slice).unwrap_or_default();
-            got.iter().map(|t| (*t).to_owned()).collect()
-        });
+    if marks.sourced {
+        return marked;
     }
+    let ty = match &it.kind {
+        y::ItemKind::Record(r) => last(&r.path),
+        y::ItemKind::Sum(s) => last(&s.path),
+        _ => return Vec::new(),
+    };
+    NEEDED.with(|n| {
+        let n = n.borrow();
+        let got = n.get(&ty).map(Vec::as_slice).unwrap_or_default();
+        got.iter().map(|t| (*t).to_owned()).collect()
+    })
+}
+
+/// `@derive(..)` of `traits`, none when there are none.
+pub(super) fn decorator(traits: &[String]) -> Option<Decorator> {
     (!traits.is_empty()).then(|| Decorator {
         span: AT,
         path: vec!["derive".into()],

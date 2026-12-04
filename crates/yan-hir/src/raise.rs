@@ -18,7 +18,9 @@ use crate::*;
 use destructure::{destructured, read_whole, tuple_target};
 
 mod attrs;
+mod caps;
 mod closure_let;
+mod decorated;
 mod defaults;
 mod derives;
 mod destructure;
@@ -116,6 +118,7 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
     let bodies = defaults::bodies(m);
     variants::declare(m);
     derives::declare(m, std);
+    decorated::declare(m);
     let shapes = patterns::shapes(m);
     let mut items = Vec::new();
     let mut consumed = Vec::new();
@@ -759,7 +762,8 @@ fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
         y::ItemKind::Extern(x) => (Vis::Private, ItemKind::Extern(extern_block(x)?)),
         y::ItemKind::Inst(_) => return no("instances, which only optimized Yan Core has"),
     };
-    let decorators = derives::decorator(it, marks)
+    let traits = derives::traits(it, marks);
+    let mut decorators = derives::decorator(&traits)
         .into_iter()
         .chain(wire::decorators(marks, &kind))
         .map(Ok)
@@ -770,6 +774,7 @@ fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
                 .map(attrs::decorator),
         )
         .collect::<R<_>>()?;
+    decorated::insert(marks, &kind, &traits, &mut decorators);
     Ok(Some(Item {
         decorators,
         vis,
@@ -970,6 +975,7 @@ fn fail_types(t: &y::Type) -> R<Vec<Type>> {
 }
 
 fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
+    caps::enter(f);
     let mut params = Vec::new();
     let mut caps = Vec::new();
     let mut locals = HashMap::new();
@@ -995,10 +1001,7 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
                 })
             }
             y::Param::Value { .. } => return no("comptime parameters"),
-            y::Param::Cap { name, .. } => caps.push(CapRef {
-                path: vec![name.clone()],
-                alias: None,
-            }),
+            y::Param::Cap { name, ty } => caps.push(caps::cap_ref(name, ty)),
         }
     }
     // Ghost parameters were erased (R870).
