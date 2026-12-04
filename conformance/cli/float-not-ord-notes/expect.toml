@@ -1,0 +1,6 @@
+spec = "10.2"
+rows = ["R1377"]
+note = "a float at an `Ord` bound and `<` on a tuple holding a float are E221 with a note naming `total_cmp`, and `@derive(Ord)` with a float field is E282 with a note naming `@derive(TotalOrd)` (RFC 0169 D2, D6)"
+commands = [["run", "m.yag"]]
+exit = 1
+milestone = "M1"

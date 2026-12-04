@@ -1402,6 +1402,11 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
         for t in decorators::FIELD_TRAITS {
             if decorators::derives(it, t) {
                 g.derived.insert((t.to_owned(), it.kind.name().to_owned()));
+                // `Ord` gives `TotalOrd` by the same order (RFC 0169 D3).
+                if t == "Ord" {
+                    g.derived
+                        .insert(("TotalOrd".to_owned(), it.kind.name().to_owned()));
+                }
             }
         }
         match &it.kind {

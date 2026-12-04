@@ -350,7 +350,12 @@ impl Lower<'_, '_, '_> {
             );
             return Ok((Rhs::Atom(x), Ty::Bool));
         }
-        if matches!(name, "lt" | "le" | "gt" | "ge") && !self.implements(&tx, "Ord") {
+        // `<` on a float is the IEEE 754 5.11 predicate `lt_f64` (RFC 0169 D1); floats are not
+        // `Ord` (D2), so a float inside a tuple, a list or a record has no `<`.
+        if matches!(name, "lt" | "le" | "gt" | "ge")
+            && !tx.is_float()
+            && !self.implements(&tx, "Ord")
+        {
             self.err(
                 "E221",
                 at,
@@ -359,6 +364,11 @@ impl Lower<'_, '_, '_> {
                     &[("tx", &self.ty_text(&tx).to_string())],
                 ),
             );
+            if self.implements(&tx, "TotalOrd")
+                && let Some(d) = self.cx.diags.last_mut()
+            {
+                d.notes.push(yan_diag::message("E221.note_total_cmp", &[]));
+            }
             return Ok((Rhs::Atom(Atom::Lit(Literal::Bool(false), at)), Ty::Bool));
         }
         let args = vec![let_arg(x), let_arg(y_)];

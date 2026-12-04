@@ -1,0 +1,3 @@
+E282 m.yag:3:13 Price: `float` `Price.amount` has type `float`, which does not implement `Ord` | floats are not `Ord`; `@derive(TotalOrd)` gives the total order that `sorted`, `min`, `max` and the sorted containers use (7.7)
+E221 m.yag:9:24 main: `1.0` `float` does not implement `Ord` | floats are not `Ord`; `total_cmp(a, b)` compares in the total order of `TotalOrd` (7.7)
+E221 m.yag:9:36 main: `(` `tuple[float, int]` does not implement `Ord` | floats are not `Ord`; `total_cmp(a, b)` compares in the total order of `TotalOrd` (7.7)

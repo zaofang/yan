@@ -138,6 +138,17 @@ impl Globals {
     /// `t` implements the trait `b`, one without parameters: an `impl`, or a type parameter of
     /// `scope` bounded by it.
     pub(crate) fn implements(&self, t: &Ty, b: &str, scope: &Scope) -> bool {
+        // The std `TotalOrd` is the order sorting uses (RFC 0169 D3): every `Ord` type has it by
+        // its `Ord` order, a float by `total_cmp` (D4), a tuple or list by its elements.
+        if b == "TotalOrd" && !self.traits.contains_key("TotalOrd") {
+            match t {
+                t if t.is_float() => return true,
+                Ty::Tuple(ts) => return ts.iter().all(|t| self.implements(t, b, scope)),
+                Ty::List(e) => return self.implements(e, b, scope),
+                t if self.implements(t, "Ord", scope) => return true,
+                _ => {}
+            }
+        }
         match t {
             Ty::Err => true,
             Ty::Param(p) => scope
@@ -153,10 +164,11 @@ impl Globals {
             // A std capability's handler type is its trait's opaque type, `pool() -> Sched` (7.2).
             Ty::Data(n) if n == b && yan_std::registry::is_capability(n) => true,
             Ty::Int | Ty::Float | Ty::BigInt | Ty::Fixed(_) if b == "Num" => true,
+            // Floats are `Eq` (IEEE `==`) but neither `Hash` (R344) nor `Ord` (RFC 0169 D2).
             Ty::Int | Ty::Float | Ty::BigInt | Ty::Fixed(_) | Ty::Str | Ty::Char | Ty::Bool
                 if matches!(b, "Eq" | "Ord" | "Hash") =>
             {
-                !(b == "Hash" && matches!(t, Ty::Float | Ty::Fixed("f32" | "f64")))
+                b == "Eq" || !t.is_float()
             }
             Ty::Tuple(ts) if matches!(b, "Eq" | "Ord" | "Hash") => {
                 ts.iter().all(|t| self.implements(t, b, scope))

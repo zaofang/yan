@@ -57,7 +57,10 @@ impl Globals {
         let mut seen = vec![have.to_owned()];
         let mut k = 0;
         while k < seen.len() {
-            if seen[k] == want {
+            // Every `Ord` type is `TotalOrd` by its `Ord` order (RFC 0169 D3): a bound on `Ord`
+            // satisfies `TotalOrd`, though `TotalOrd` is not a supertrait an impl must name.
+            let std_ord = seen[k] == "Ord" && !self.traits.contains_key("Ord");
+            if seen[k] == want || (std_ord && want == "TotalOrd") {
                 return true;
             }
             for s in self.supers_of(&seen[k]) {

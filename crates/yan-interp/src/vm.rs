@@ -271,26 +271,14 @@ fn cmp<T: PartialOrd>(c: Cmp, a: &T, b: &T) -> bool {
     }
 }
 
-/// `==` and `!=` on floats are IEEE; the order tests are the order `Ord` gives floats (7.7, #2881).
-pub(super) fn float_cmp(c: Cmp, a: f64, b: f64) -> bool {
-    let o = yan_rt::num::float_cmp(a, b);
-    match c {
-        Cmp::Eq => a == b,
-        Cmp::Ne => a != b,
-        Cmp::Lt => o.is_lt(),
-        Cmp::Le => o.is_le(),
-        Cmp::Gt => o.is_gt(),
-        Cmp::Ge => o.is_ge(),
-    }
-}
-
 fn float_op(op: FloatOp, a: f64, b: f64) -> Scalar {
     match op {
         FloatOp::Add => Scalar::F(a + b),
         FloatOp::Sub => Scalar::F(a - b),
         FloatOp::Mul => Scalar::F(a * b),
         FloatOp::Div => Scalar::F(a / b),
-        FloatOp::Cmp(c) => Scalar::B(float_cmp(c, a, b)),
+        // The IEEE 754 5.11 predicates (7.7, RFC 0169 D1).
+        FloatOp::Cmp(c) => Scalar::B(cmp(c, &a, &b)),
     }
 }
 

@@ -209,6 +209,13 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         [Float(x)] => Float(x.abs()),
     }),
     f!(STD_PRELUDE_SUM_FLOAT, |a| { [List(xs)] => super::iter::sum_float(xs.clone()) }),
+    (
+        STD_PRELUDE_TOTAL_CMP,
+        Bind::Plain(|a| match a {
+            [x, y] => super::order::total_cmp(x, y),
+            _ => bad_args(STD_PRELUDE_TOTAL_CMP),
+        }),
+    ),
     f!(STD_CMP_EQ, |a| { [x, y] => Bool(x == y) }),
     f!(STD_CMP_NE, |a| { [x, y] => Bool(x != y) }),
     (

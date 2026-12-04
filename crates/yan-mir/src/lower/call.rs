@@ -102,7 +102,6 @@ impl<'a, 'm> Fn<'a, 'm> {
                     _ => I64,
                 },
             };
-            let (op, ty, args) = self.float_order(op, ty, args);
             self.emit(Inst::Scalar {
                 dst: dst1,
                 op,
@@ -1307,6 +1306,15 @@ impl<'a, 'm> Fn<'a, 'm> {
                     _ => self.scalar_op(ScalarOp::Ge, I64, vec![o, Operand::Int(0)]),
                 };
                 set(self, r);
+            }
+            // The total order of `TotalOrd` (7.7, RFC 0169 D3): -1, 0 or 1.
+            (id::STD_PRELUDE_TOTAL_CMP, [(_, a), (_, b)]) => {
+                let (x, sx, y, sy) = self.atom_pair(a, b, self.targ(c)?)?;
+                if sx != sy {
+                    return unsupported(format!("call of `{name}` on this type"));
+                }
+                let o = self.cmp_value(&sx, &x, &y)?;
+                set(self, o);
             }
             (id::STD_ITER_OPS_CURRENT, [(_, a)]) => {
                 let (v, s) = self.atom_any(a)?;
