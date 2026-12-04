@@ -1,0 +1,79 @@
+# spec: 16.5, 10.4
+# rows: R1373, R1374
+# note: a derive of a std trait leaves no impl in Yan Core; raised without marks, each type gets the std derives Yan Core obliges it to implement: a bound a call or a generic type instantiates at it, a supertrait of a trait it implements, the field trait of a type that holds it, and `Cli` for the type `cli.parse_args` reads; a trait function called on `int` prints on its receiver
+# stdout:
+# True False
+# True
+# True
+# 7
+# t
+# 14
+# in.txt 3
+
+@derive(Eq, Ord)
+type Tier = Low() | High()
+
+@derive(Eq)
+class Inner:
+    v: int
+
+@derive(Eq)
+class Outer:
+    inner: Inner
+    name: str
+
+@derive(Eq)
+class Tag:
+    name: str
+
+class Box[T: Eq]:
+    item: T
+
+trait Keyed(Eq):
+    def key(self: Self) -> int: ...
+
+@derive(Eq)
+class K:
+    v: int
+
+impl Keyed for K:
+    def key(self: K) -> int:
+        return self.v
+
+trait Twice:
+    def twice(self: Self) -> int: ...
+
+impl Twice for int:
+    def twice(self: int) -> int:
+        return self * 2
+
+@derive(Cli)
+class Args:
+    path: str
+    n: int = 1
+
+def same[T: Eq](a: T, b: T) -> bool:
+    return a == b
+
+def both[T: Ord](a: T, b: T) -> bool:
+    return a == b
+
+def keys[T: Keyed](a: T, b: T) -> int:
+    return a.key() + b.key()
+
+def run(xs: list[str]) -> str fail CliError:
+    a = cli.parse_args[Args](xs)?
+    return f"{a.path} {a.n}"
+
+def main() uses io:
+    io.print(f"{both(Low(), Low())} {both(High(), Low())}")
+    o = Outer(inner=Inner(v=1), name="a")
+    p = Outer(inner=Inner(v=1), name="a")
+    io.print(f"{same(o, p)}")
+    io.print(f"{same(K(v=3), K(v=3))}")
+    io.print(f"{keys(K(v=3), K(v=4))}")
+    b = Box(item=Tag(name="t"))
+    io.print(b.item.name)
+    n = 7
+    io.print(f"{n.twice()}")
+    io.print(run(["in.txt", "--n", "3"]) else e -> f"{e}")

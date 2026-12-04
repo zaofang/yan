@@ -10,8 +10,7 @@ use crate::ty::Ty;
 use crate::tybounds::Bound;
 use crate::{Cx, Globals, R, bound_names, impl_trait};
 
-/// The supertraits of the std traits, which have no declaration (R1217).
-const STD: [(&str, &[&str]); 1] = [("Ord", &["Eq"])];
+use yan_core::derive::STD_SUPERS as STD;
 
 impl Globals {
     /// The supertraits `tr` lists, as written: in terms of `Self` and the parameters of `tr`.

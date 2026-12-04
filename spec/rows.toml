@@ -3437,3 +3437,13 @@ sections = "16.5"
 rows = "R1372"
 topic = "capabilities raise from Yan Core: a `cap b: T` parameter prints `uses b` when `b` is `T`'s value-class name and `uses T as b` otherwise; a call to an operation a trait of the module declares with `self` first, whose first argument is a `cap` parameter of that trait, prints as `b.op(..)`; a trait of the module that a function, impl method or trait signature takes as a `cap` prints `@capability` without a mark, so a raise without marks loads (decision #2865, #2806)"
 sections = "16.5, 7.1"
+
+[[entry]]
+rows = "R1373"
+topic = "std derives without marks: a `@derive` of a std trait leaves no impl in Yan Core; an item without a name-table entry prints `@derive` with each std trait, in 10.4's order, that Yan Core obliges its record or sum to implement and no impl gives: supertraits of its impls, bounds a module or std function call or a generic module type instantiates at it, the obliged traits' supertraits and the E282 field rule; `std.cmp.eq`, `std.cmp.ne` and `std.fmt.show` oblige nothing; `Cli` only while the module declares it; a declared derivable std trait nothing raised names stops raise (decision #2870, #2817)"
+sections = "16.5"
+
+[[entry]]
+rows = "R1374"
+topic = "a trait's function called on a value whose type has no path of its own is the function's name alone in Yan Core (`twice(let n)`); where no module function and no local has that name and a module trait declares it taking `self` first, raise prints it on its first argument, `n.twice()`, with or without a `Method` mark (decision #2870, #2817)"
+sections = "16.5"

@@ -441,6 +441,7 @@ impl<'a> Fold<'a> {
         let method = self.marks.call_mark(c, &Mark::Method);
         // `T.m(x, ..)` has no call form in Yan Agent: a method of a type prints on its receiver.
         let through = trait_call::through_trait(c, self.marks.fns)
+            || trait_call::unqualified(c, self.marks.fns, &self.types)
             || (matches!(c.path.as_slice(), [t, _] if t.starts_with(|c: char| c.is_ascii_uppercase()))
                 && !args.is_empty());
         if let Some(m) = method {
