@@ -1,0 +1,16 @@
+-- spec: 3.5, 10.2
+-- rows: RXA, R1216, R1343
+-- note: a call through a bound on a std trait, declared in the module as the elaborator writes it (`@std`), takes the trait's parameters: `Sched.width` takes its receiver only (#2770 item 4)
+-- expect: E202 at 14:18
+
+module conf.e202_std_trait_bound_arity
+
+@std
+pub trait Sched {
+    fn width(let self: Self) -> i64
+}
+
+fn wide[T: Type is Sched](let s: T) -> i64 {
+    let n: i64 = Sched.width(let s, let 3)
+    ret n
+}

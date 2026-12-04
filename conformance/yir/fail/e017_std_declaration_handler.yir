@@ -1,0 +1,22 @@
+-- spec: 3.5, 10.2, 7.2
+-- rows: RXB, R1246
+-- note: a std trait declared in the module as the elaborator writes it (`@std`) is still a std trait: a call of its function through a bound does not reach a std handler type's operation, so instantiating the bound at the handler `Sched` is E017, as with no declaration (#2668, #2770 item 4)
+-- expect: E017 at 20:18
+
+module conf.e017_std_declaration_handler
+
+@std
+pub trait Sched {
+    fn width(let self: Self) -> i64
+}
+
+fn wide[T: Type is Sched](let x: T) -> i64 {
+    let n: i64 = Sched.width(let x)
+    ret n
+}
+
+fn main() -> Unit {
+    let h: Sched = std.sched.pool()
+    let n: i64 = wide[Sched](let h)
+    ret ()
+}

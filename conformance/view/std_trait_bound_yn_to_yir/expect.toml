@@ -1,0 +1,4 @@
+spec = "3.5"
+rows = ["RXA", "R1343"]
+as = "yir"
+note = "elaborated Yan Core declares each std trait the module names, marked `@std`, with the std sources' signatures, so the Yan Core checker types a call through a bound on it (#2779, decision #2780)"

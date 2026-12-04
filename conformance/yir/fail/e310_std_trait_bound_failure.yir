@@ -1,0 +1,20 @@
+-- spec: 3.5, 8.1, 10.2
+-- rows: RXA, R1216, R1343
+-- note: a call through a bound on a std trait, declared in the module as the elaborator writes it (`@std`), fails with the trait's `fail` type: `Fs.read` fails with `FsError`, which `?` cannot convert to the function's `Other` (#2770 item 4)
+-- expect: E310 at 18:18
+
+module conf.e310_std_trait_bound_failure
+
+pub record FsError { pub path: Str, pub reason: Str }
+
+record Other { code: i64 }
+
+@std
+pub trait Fs {
+    fn read(let self: Self, let path: Str) -> Str fail FsError
+}
+
+fn reads[T: Type is Fs](let f: T, let p: Str) -> Str fail Other {
+    let s: Str = Fs.read(let f, let p)?
+    ret s
+}
