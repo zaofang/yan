@@ -1,0 +1,4 @@
+spec = "10.2"
+rows = ["R1216", "R1289"]
+note = "a trait's signature in Yan Core keeps unsafe and from, as each impl's definition has them (#2759)"
+command = ["view", "--as", "yir", "ffi/raw.yn"]

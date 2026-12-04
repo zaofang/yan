@@ -1,0 +1,24 @@
+# spec: 8.1, 10.2
+# rows: R1216
+# note: `?` on a method call injects the failure of the body it reaches, as on a function call: `W.parse` fails `ParseErr`, which `run`'s `AppErr` does not contain and no `via` converts (#2757)
+# expect: E310 at 24:12
+
+class ParseErr:
+    msg: str
+
+class AppErr:
+    msg: str
+
+class W:
+    n: int
+
+trait Parse:
+    def parse(self: Self, s: str) -> int fail ParseErr:
+        ...
+
+impl Parse for W:
+    def parse(self: Self, s: str) -> int fail ParseErr:
+        return s.parse_int() else fail ParseErr(msg=s.copy())
+
+def run(w: W, s: str) -> int fail AppErr:
+    return w.parse(s)?

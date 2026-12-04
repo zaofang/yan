@@ -1,0 +1,16 @@
+-- spec: 17.2, 10.2
+-- rows: R1246
+-- note: in an impl over `T: Sched`, `self.h.width()` calls the std trait's function through the impl's bound; a call of the method on a `Box[Sched]` instantiates `T` from the receiver's type at the std handler type: E017 (#2668, #2691 item 5, #2758)
+-- expect: E017 at 16:15
+
+trait Wide
+  wide(self) -> int
+
+type Box[T] = { h: T }
+
+impl[T: Sched] Wide for Box[T]
+  wide(self) -> int = self.h.width() * 2
+
+main() uses io =
+  b = Box(h: pool())
+  io.print("\(b.wide())")

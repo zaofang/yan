@@ -1,0 +1,6 @@
+module raw
+
+trait Raw {
+    unsafe fn peek(let self: Self) -> i64
+    fn first(let self: Self, let xs: View[i64]) -> View[i64] from xs
+}

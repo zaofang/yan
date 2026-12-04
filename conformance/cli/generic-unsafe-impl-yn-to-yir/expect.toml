@@ -1,0 +1,4 @@
+spec = "10.2"
+rows = ["R1288"]
+note = "a generic unsafe impl stays unsafe in Yan Core, as a non-generic one does (#2759)"
+command = ["view", "--as", "yir", "ffi/sealed.yn"]
