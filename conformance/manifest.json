@@ -11722,6 +11722,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/match/guarded_match_prints_back.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1368"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "big circle circle 0.5 square rect\n-1 1 0\n1 2 4\n211\np q at 4\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/match/keyword_pattern_fields.yag",
    "kind": "run",
    "milestone": "M1",
@@ -30043,6 +30058,27 @@
      "R1340"
     ],
     "as": "yag"
+   }
+  },
+  {
+   "path": "view/guarded_match_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1368"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1368"
+    ],
+    "as": "yag",
+    "note": "a match with guards prints back as one match whose cases keep their guards, with a bare payload-less variant, keyword fields, a copied scrutinee and a pass body (#2843)"
    }
   },
   {
