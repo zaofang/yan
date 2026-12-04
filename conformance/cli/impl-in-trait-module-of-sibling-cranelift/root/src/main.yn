@@ -1,0 +1,5 @@
+total[T: traits.Size](x: T) -> int = x.size() + 1
+
+pub main() uses io =
+  io.print(str(total(traits.Q(v: 2))))
+  io.print(str(traits.Q(v: 5).size()))

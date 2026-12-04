@@ -1,0 +1,50 @@
+-- spec: 6.4
+-- rows: R1040
+-- note: a fact holds of the type a generic body sends, built from its type parameters (`Box[T]`, a tuple holding `T`, an impl body's `Self`), and Send is decided by the one computation after the call's type arguments are substituted, also through a generic caller that passes its own parameter inside a type; at `i64` each is Send (#2775 item 2)
+-- expect: E415 at 44:5
+-- expect: E415 at 46:5
+-- expect: E415 at 47:5
+
+module conf.e415_sent_type_of_parameter
+
+record Cancelled {}
+
+record Box[T: Type] { v: T }
+
+fn fwd[T: Type](inout tx: Sender[Box[T]], let v: Box[T]) -> Unit fail Cancelled {
+    let c: Box[T] = copy v
+    std.chan.sender.send[Box[T]](inout tx, sink c)?
+    ret ()
+}
+
+fn pair[T: Type](inout tx: Sender[Tuple(T, i64)], let v: T) -> Unit fail Cancelled {
+    let c: Tuple(T, i64) = (v, 1)
+    std.chan.sender.send[Tuple(T, i64)](inout tx, sink c)?
+    ret ()
+}
+
+fn outer[U: Type](inout tx: Sender[Tuple(Box[U], i64)], let b: Box[U]) -> Unit fail Cancelled {
+    pair[Box[U]](inout tx, let b)?
+    ret ()
+}
+
+trait Give {
+    fn give(let self: Self, inout tx: Sender[Self]) -> Unit fail Cancelled
+}
+
+impl[T: Type] Give for Box[T] {
+    fn give(let self: Box[T], inout tx: Sender[Box[T]]) -> Unit fail Cancelled {
+        let c: Box[T] = copy self
+        std.chan.sender.send[Self](inout tx, sink c)?
+        ret ()
+    }
+}
+
+fn main(inout tb: Sender[Box[Rc[i64]]], let b: Box[Rc[i64]], inout tp: Sender[Tuple(Box[Rc[i64]], i64)], inout tk: Sender[Box[i64]], let k: Box[i64]) -> Unit fail Cancelled {
+    fwd[Rc[i64]](inout tb, let b)?
+    fwd[i64](inout tk, let k)?
+    outer[Rc[i64]](inout tp, let b)?
+    give(let b, inout tb)?
+    give(let k, inout tk)?
+    ret ()
+}

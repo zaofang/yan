@@ -1,8 +1,9 @@
 -- spec: 10.1, 10.2
 -- rows: R1216, R1343
--- note: a call through a bound or on a `dyn` value has the result of the trait's signature when that names no `Self`, which is the receiver's type and not known here (#2757); `Dup.dup`'s result is not checked
--- expect: E201 at 26:18
--- expect: E201 at 32:18
+-- note: a call through a bound or on a `dyn` value has the result of the trait's signature (#2757); a call through a bound dispatches on its receiver, so its `Self` is the receiver's type, `T` (#2770 item 1), while a `dyn` value's is not known, so `boxed` checks only `Dup.size`
+-- expect: E201 at 27:18
+-- expect: E201 at 28:18
+-- expect: E201 at 33:18
 
 module conf.e201_dispatched_method_result
 

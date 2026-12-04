@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R838"]
+as = "yag"
+note = "a spelling mark inside a constructor argument is kept: a method call stays a method call (#2745)"

@@ -1,0 +1,1 @@
+E220 src/main.yn:1:1 traits.Size: `impl traits.Size for traits.Q` `traits.Q` already implements `traits.Size`

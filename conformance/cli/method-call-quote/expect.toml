@@ -1,0 +1,6 @@
+spec = "18.2"
+rows = ["R293"]
+note = "a diagnostic at a method call quotes its callee, the receiver through the method's name, as one at a function call quotes the function's name (#2775 item 3)"
+command = ["check", "--format", "line", "m.yag"]
+exit = 1
+milestone = "M1"

@@ -1,0 +1,5 @@
+spec = "10.2, 3.5"
+rows = ["R1162", "R1230", "R1231"]
+note = "an impl with parameters written in the trait's own module is seen from another module, matched through its bound and nested; the impl reads the private field of its own module's type, since access is by the module an impl is written in (#2781)"
+commands = [["run", "src/main.yn"]]
+milestone = "M1"

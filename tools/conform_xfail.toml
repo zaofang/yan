@@ -51,12 +51,6 @@ issue = "#2402"
 reason = "`yag.ebnf` gained the block layout of a sum (R1314) and impl type parameters (R1227, #2765); the expected GBNF is regenerated in a lead PR."
 
 [[fail]]
-case = "conformance/view/trait_call_yn_to_yir"
-executor = "interp"
-issue = "#2779"
-reason = "elaborated Yan Core now declares the std trait `Sched` the module names, marked `@std` (decision #2780), so the call `Sched.width` through a bound is typed by yan-check (R1343, R1246); expected output regenerated in a lead cases PR."
-
-[[fail]]
 case = "conformance/cli/panic-backtrace-cranelift"
 executor = "interp"
 issue = "#2350"
@@ -91,9 +85,3 @@ case = "conformance/yir/pass/top_level_lazy.yir"
 executor = "interp"
 issue = "#2326"
 reason = "The Yan Core `lazy` item (R1325) parses and prints but is not checked or run yet; fails loud (E017)."
-
-[[fail]]
-case = "conformance/yir/fail/e201_dispatched_method_result.yir"
-executor = "interp"
-issue = "#2770"
-reason = "#2770 item 1: a call through a bound gives `Self` the receiver's type, so `Dup.dup(let x)` with `x: T` is a `T` and line 27 is E201 too; expected output regenerated in a lead cases PR."

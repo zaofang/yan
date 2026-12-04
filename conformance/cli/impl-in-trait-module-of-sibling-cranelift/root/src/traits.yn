@@ -1,0 +1,8 @@
+--- A trait, and a type of this module that implements it.
+pkg trait Size
+  size(self) -> int
+
+pkg type Q = { pkg v: int }
+
+impl Size for Q
+  size(self) -> int = self.v

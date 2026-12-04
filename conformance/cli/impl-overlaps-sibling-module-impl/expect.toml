@@ -1,0 +1,6 @@
+spec = "10.2"
+rows = ["R1229"]
+note = "an impl of `traits.Size` for `traits.Q` in a third module overlaps the one the trait's module writes, so it is E220 at that impl; the first is in another file, so the diagnostic carries no position label for it (#2781)"
+commands = [["run", "src/main.yn"]]
+exit = 1
+milestone = "M1"

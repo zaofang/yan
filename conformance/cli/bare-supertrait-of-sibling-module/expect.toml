@@ -1,0 +1,5 @@
+spec = "10.2, 17.2"
+rows = ["R1342"]
+note = "a supertrait that a sibling module's trait names bare (`trait Big: Size`) is that module's trait: a value of `T: traits.Big` calls `size` through it (#2781, practice 4)"
+commands = [["run", "src/main.yn"]]
+milestone = "M1"

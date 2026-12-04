@@ -1,0 +1,15 @@
+--- A trait, a type with a private field, a generic type, and their impls.
+pkg trait Size
+  size(self) -> int
+
+pkg type Q = { v: int }
+
+pkg mk(v: int) -> Q = Q(v: v)
+
+pkg type Box[T] = { pkg item: T }
+
+impl Size for Q
+  size(self) -> int = self.v
+
+impl[T: Size] Size for Box[T]
+  size(self) -> int = self.item.size() * 10
