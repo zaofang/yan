@@ -9510,6 +9510,23 @@
    "exit": 101
   },
   {
+   "path": "yag/run/bounds/std_derives_without_marks.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "16.5",
+    "10.4"
+   ],
+   "rows": [
+    "R1373",
+    "R1374"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True False\nTrue\nTrue\n7\nt\n14\nin.txt 3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/collections/dict_field_store.yag",
    "kind": "run",
    "milestone": "M1",
