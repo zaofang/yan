@@ -572,7 +572,7 @@ impl Lower<'_, '_, '_> {
                 }
                 Some(n) => ps.iter().position(|p| p.name == *n).unwrap_or(0),
             };
-            let keyword = a.name.is_some() || self.keyworded_from.is_some_and(|f| k >= f);
+            let keyword = a.name.is_some();
             if let Some(Arg::Value(_, Atom::Name(_, sp) | Atom::Lit(_, sp), _)) = vals.get(k)
                 && (keyword || !ps[k].positional)
             {

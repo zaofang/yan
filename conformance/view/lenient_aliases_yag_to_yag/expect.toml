@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["@D1@", "@D2@"]
+as = "yag"
+note = "lenient rewrites print back as written: s[i], s[a:b], int(s), float(s), s.len(), collections. and std. calls, fs.read_text, input(), and finditer or findall on a Regex and from re (#2812)"

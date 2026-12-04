@@ -21,6 +21,7 @@ mod attrs;
 mod defaults;
 mod destructure;
 mod inner;
+pub mod lenient;
 mod loops;
 mod marked;
 mod members;
@@ -28,6 +29,7 @@ mod spelled;
 mod std_call;
 mod stmt;
 mod trait_call;
+mod variants;
 mod widen;
 mod xparam;
 
@@ -104,6 +106,7 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
         .chain(trait_call::signatures(m))
         .collect();
     let bodies = defaults::bodies(m);
+    variants::declare(m);
     let mut items = Vec::new();
     let mut consumed = Vec::new();
     let mut attrs = Vec::new();
@@ -1150,9 +1153,10 @@ fn std_sum_variant(module: &str, v: &str) -> bool {
 }
 
 fn variant(n: &str) -> bool {
-    n != "None"
-        && n.starts_with(|c: char| c.is_ascii_uppercase())
-        && n.contains(|c: char| c.is_ascii_lowercase())
+    variants::declared(n)
+        || (n != "None"
+            && n.starts_with(|c: char| c.is_ascii_uppercase())
+            && n.contains(|c: char| c.is_ascii_lowercase()))
 }
 
 /// A name elaboration generates: `_`, a letter or two, digits.
@@ -1190,6 +1194,8 @@ struct Fold<'a> {
     pre: Vec<Expr>,
     /// The `post`s of the `assert`s elaborated from them, once each.
     post: Vec<Expr>,
+    /// The path of an `io.read_line()` marked N56, until its fallback is raised.
+    input: Option<Vec<u32>>,
 }
 
 const BUILDERS: [&str; 3] = ["std.list.append", "std.set.add", "std.dict.insert"];
@@ -1214,6 +1220,7 @@ impl<'a> Fold<'a> {
             loops: Vec::new(),
             pre: Vec::new(),
             post: Vec::new(),
+            input: None,
         }
     }
 
@@ -1445,6 +1452,7 @@ impl<'a> Fold<'a> {
 
     fn call(&mut self, c: &y::Call) -> R<Expr> {
         let x = self.call_marked(c).map_err(|e| e.at(c.span))?;
+        let x = self.relenient(c, x);
         self.marks.consume(&self.marks.args(c));
         Ok(x)
     }

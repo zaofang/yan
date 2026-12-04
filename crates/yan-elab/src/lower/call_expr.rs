@@ -1,5 +1,6 @@
 use super::*;
 use yan_core::auto_traits::auto_traits;
+use yan_hir::raise::lenient::FIND_ALL;
 
 impl Lower<'_, '_, '_> {
     /// Lower a call. Returns the right-hand side, its success type and its failure type.
@@ -654,7 +655,7 @@ impl Lower<'_, '_, '_> {
                     && !self.cx.strict
                     && let Some(meth) = match m.as_str() {
                         "match" | "search" | "fullmatch" | "split" | "sub" => Some(m.as_str()),
-                        "findall" | "finditer" | "find_all" => Some("find_all"),
+                        f if FIND_ALL.contains(&f) => Some("find_all"),
                         _ => None,
                     }
                     && let [pat, rest @ ..] = args
@@ -671,6 +672,9 @@ impl Lower<'_, '_, '_> {
                             &yan_diag::message("N40", &[("m", &m.to_string()), ("meth", meth)]),
                         );
                         self.mark_call(at, yan_surface::Mark::Lenient("N40".into()));
+                        if meth == "find_all" {
+                            self.mark_call(at, yan_surface::Mark::Alias(m.clone()));
+                        }
                         return self.method(p, meth, *name_at, rest, at);
                     }
                     let item = self.item.clone();
@@ -700,6 +704,9 @@ impl Lower<'_, '_, '_> {
                         paren: false,
                     };
                     self.mark_call(at, yan_surface::Mark::Lenient("N35".into()));
+                    if meth == "find_all" {
+                        self.mark_call(at, yan_surface::Mark::Alias(m.clone()));
+                    }
                     if let Some(m) = flag_mark {
                         self.mark_call(at, m);
                     }

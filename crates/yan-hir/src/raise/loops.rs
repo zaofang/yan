@@ -402,10 +402,7 @@ impl<'a> Fold<'a> {
         {
             let x = self.atom(&y::Atom::Name(s.clone(), AT))?;
             let v = self.arm_value(pre, &v)?;
-            return Ok(Some(e(ExprKind::Fallback(
-                Box::new(x),
-                Box::new(Fallback::Bind(n.clone(), v)),
-            ))));
+            return Ok(Some(self.lenient_input(x, Fallback::Bind(n.clone(), v))));
         }
         let x = self.atom(&y::Atom::Name(s.clone(), AT))?;
         let fb = match jump(k, b) {
@@ -424,6 +421,6 @@ impl<'a> Fold<'a> {
                 }
             }
         };
-        Ok(Some(e(ExprKind::Fallback(Box::new(x), Box::new(fb)))))
+        Ok(Some(self.lenient_input(x, fb)))
     }
 }

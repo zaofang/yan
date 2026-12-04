@@ -16,7 +16,7 @@ impl Lower<'_, '_, '_> {
         let target = aliased.as_ref().unwrap_or(target);
         if value.paren && matches!(&value.kind, j::ExprKind::Tuple(vs) if vs.len() > 1) {
             self.cx.marks.push(crate::marks::Pending {
-                span: value.span,
+                span: at,
                 kind: crate::marks::Kind::Stmt,
                 call: None,
                 mark: yan_surface::Mark::Parenthesized,

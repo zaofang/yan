@@ -278,6 +278,7 @@ impl Lower<'_, '_, '_> {
                 at,
             );
             self.lenient("N56", at, &yan_diag::message("N56", &[]));
+            self.mark_call(at, yan_surface::Mark::Lenient("N56".into()));
             return self.rhs(&e, want).map(Some);
         }
         let key = match (n, args.len()) {
