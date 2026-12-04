@@ -54,7 +54,13 @@ impl Fold<'_> {
             }
         };
         if let Some((m, typed, delimiter)) = self.marks.call_wire(c) {
-            let root = t.and_then(|t| if module == "json" { json_root(t) } else { csv_root(t) });
+            let root = t.and_then(|t| {
+                if module == "json" {
+                    json_root(t)
+                } else {
+                    csv_root(t)
+                }
+            });
             let default_delim =
                 |a: &y::Atom| matches!(a, y::Atom::Lit(y::Literal::Str(d), _) if d == ",");
             let ok = written.is_some()
@@ -138,7 +144,10 @@ fn wire_arg(a: &WireArg) -> Arg {
             )),
         ),
         WireArg::Tag(t) => ("tag", str_lit(t)),
-        WireArg::Unknown(ignore) => ("unknown", str_lit(if *ignore { "ignore" } else { "reject" })),
+        WireArg::Unknown(ignore) => (
+            "unknown",
+            str_lit(if *ignore { "ignore" } else { "reject" }),
+        ),
     };
     Arg {
         name: Some(n.into()),

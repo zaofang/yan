@@ -1,0 +1,10 @@
+# spec: 17.3, 25.5
+# rows: RXWC
+# note: a written schema literal must describe the call's type up to wire names and item options; one that gives a field another type is E201
+# expect: E201 at 10:14
+
+class R:
+    a: int
+
+pub def main() uses io:
+    io.print(json.dump[R](R(a=1), "{\"defs\":{\"R\":{\"rec\":[{\"n\":\"a\",\"t\":\"str\"}]}},\"root\":{\"named\":\"R\"}}"))

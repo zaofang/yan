@@ -1,0 +1,11 @@
+# spec: 17.4, 25.5
+# rows: RXWC
+# note: a written schema literal may rename fields, but two columns of one row with one wire name are E201, as two with one name under @wire are E331
+# expect: E201 at 11:14
+
+class R:
+    a: int
+    b: int
+
+pub def main() uses io:
+    io.print(csv.dump[R]([R(a=1, b=2)], ",", "{\"def\":{\"rec\":[{\"n\":\"a\",\"t\":\"int\",\"w\":\"b\"},{\"n\":\"b\",\"t\":\"int\"}]},\"root\":\"R\"}"))

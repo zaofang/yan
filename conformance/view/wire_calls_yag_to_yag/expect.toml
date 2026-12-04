@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["RXWC", "RXWI"]
+as = "yag"
+note = "typed json and csv calls print back as written: [T] written or inferred on a dump, a csv delimiter written or left out; an item-level @wire prints back with its arguments in written order (#2805)"

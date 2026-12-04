@@ -66,7 +66,10 @@ pub(crate) fn tool(g: &Globals, params: &[Field], ret: &Ty) -> Result<J, String>
     let mut todo = Vec::new();
     let mut fs = Vec::new();
     for p in params {
-        fs.push(field(g, p, &mut todo, false).ok_or_else(|| format!("parameter `{}: {}`", p.name, p.ty))?);
+        fs.push(
+            field(g, p, &mut todo, false)
+                .ok_or_else(|| format!("parameter `{}: {}`", p.name, p.ty))?,
+        );
     }
     let ret = match ret {
         Ty::Unit => json!("unit"),
@@ -101,7 +104,11 @@ fn defs(g: &Globals, mut todo: Vec<String>, plain: bool) -> Option<serde_json::M
             }
             json!({"sum": out})
         };
-        let def = if plain { def } else { g.with_wire_opts(&n, def) };
+        let def = if plain {
+            def
+        } else {
+            g.with_wire_opts(&n, def)
+        };
         defs.insert(n.clone(), def);
     }
     Some(defs)

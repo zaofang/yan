@@ -44,7 +44,10 @@ fn describes(t: &Ty) -> String {
 fn check(want: J, written: &str, t: &Ty) -> Result<(), String> {
     let mut got: J = serde_json::from_str(written).map_err(|_| describes(t))?;
     distinct(&got).map_err(|n| {
-        yan_diag::message("E201.schema_wire_names", &[("t", &t.to_string()), ("n", &n)])
+        yan_diag::message(
+            "E201.schema_wire_names",
+            &[("t", &t.to_string()), ("n", &n)],
+        )
     })?;
     strip(&mut got, false);
     if got == want {
@@ -138,10 +141,9 @@ mod selftest {
         )
         .unwrap();
         assert_eq!(distinct(&v), Err("x".into()));
-        let tag: J = serde_json::from_str(
-            r#"{"sum":[{"n":"A","fs":[{"n":"k","t":"int"}]}],"tag":"k"}"#,
-        )
-        .unwrap();
+        let tag: J =
+            serde_json::from_str(r#"{"sum":[{"n":"A","fs":[{"n":"k","t":"int"}]}],"tag":"k"}"#)
+                .unwrap();
         assert_eq!(distinct(&tag), Err("k".into()));
     }
 }
