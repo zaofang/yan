@@ -966,7 +966,14 @@ fn run(cli: Cli) -> ExitCode {
                 return fuzz_tests(format, (locked, offline), &opts);
             }
             if ub {
-                if let Some(why) = ub_refused(cli.backend, sim.is_some(), bench, update) {
+                let with = UbWith {
+                    native: cli.backend != Backend::Interp,
+                    sim: sim.is_some(),
+                    cases: cases.is_some(),
+                    bench,
+                    update,
+                };
+                if let Some(why) = ub_refused(with) {
                     return tool_failure(&why);
                 }
                 return ub_tests(format, gate, only.as_deref(), (locked, offline));
@@ -1423,23 +1430,32 @@ fn explore_tests(
     test_report(format, report, gate)
 }
 
-/// Why `yan test --ub` refuses the other flags given with it, if it does: the checked
-/// interpreter is one backend, and simulated runs, benches and snapshot updates run on the
-/// interpreter (6.7, R1104).
-fn ub_refused(backend: Backend, sim: bool, bench: bool, update: bool) -> Option<String> {
-    let with = if backend != Backend::Interp {
-        "--backend"
-    } else if sim {
-        "--sim"
-    } else if bench {
-        "--bench"
-    } else if update {
-        "--update"
-    } else {
-        return None;
-    };
+/// The flags given with `yan test --ub` that it refuses.
+#[derive(Clone, Copy, Default)]
+struct UbWith {
+    /// `--backend` other than the interpreter.
+    native: bool,
+    sim: bool,
+    cases: bool,
+    bench: bool,
+    update: bool,
+}
+
+/// Why `yan test --ub` refuses the other flags given with it, if it does: `--ub` runs each test
+/// once, on the checked interpreter's own engine and seed, and property tests, simulated runs,
+/// benches and snapshot updates run on the interpreter (6.7, R1104).
+fn ub_refused(with: UbWith) -> Option<String> {
+    let flag = [
+        (with.native, "--backend"),
+        (with.sim, "--sim"),
+        (with.cases, "--cases"),
+        (with.bench, "--bench"),
+        (with.update, "--update"),
+    ]
+    .into_iter()
+    .find_map(|(given, flag)| given.then_some(flag))?;
     Some(format!(
-        "not supported yet: `yan test --ub {with}`: `--ub` runs each test once in the checked \
+        "not supported yet: `yan test --ub {flag}`: `--ub` runs each test once in the checked \
          interpreter (6.7)"
     ))
 }
@@ -2362,5 +2378,54 @@ mod tests {
     fn the_skill_is_the_primer_and_its_examples() {
         assert!(SKILL.starts_with("You write Yan Agent"));
         assert_eq!(SKILL.matches("```yag").count(), 5);
+    }
+
+    #[test]
+    fn test_ub_refuses_each_flag_it_cannot_honour_and_names_it() {
+        assert_eq!(ub_refused(UbWith::default()), None);
+        let cases = [
+            (
+                UbWith {
+                    native: true,
+                    ..UbWith::default()
+                },
+                "--backend",
+            ),
+            (
+                UbWith {
+                    sim: true,
+                    ..UbWith::default()
+                },
+                "--sim",
+            ),
+            (
+                UbWith {
+                    cases: true,
+                    ..UbWith::default()
+                },
+                "--cases",
+            ),
+            (
+                UbWith {
+                    bench: true,
+                    ..UbWith::default()
+                },
+                "--bench",
+            ),
+            (
+                UbWith {
+                    update: true,
+                    ..UbWith::default()
+                },
+                "--update",
+            ),
+        ];
+        for (with, flag) in cases {
+            let why = ub_refused(with).expect("refused");
+            assert!(
+                why.starts_with(&format!("not supported yet: `yan test --ub {flag}`")),
+                "{why}"
+            );
+        }
     }
 }

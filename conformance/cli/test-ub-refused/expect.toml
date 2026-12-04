@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1376", "R377"]
+note = "under `yan test --ub` a property test and a test that uses `rand`, whose test handler (7.3) the checked interpreter does not have, are not run: each is an E017 at the test, the run fails, and the other test still runs and passes"
+commands = [["test", "--ub"]]
+exit = 1
+milestone = "M1"

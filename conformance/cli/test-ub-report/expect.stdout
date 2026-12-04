@@ -1,0 +1,3 @@
+W862 ub/u.yn:17:1 ub.u.test_leak: `test_leak` leak: 3 bytes allocated in `test_leak` live when the test returned
+FAIL ub.u.test_dead_read (proposed) failed: ub(2): read of 8 bytes at 0x10030 through a freed allocation | repro: yan test --ub --only ub.u.test_dead_read
+2 of 3 tests passed

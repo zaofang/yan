@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1375", "R1098", "R378"]
+note = "`yan test --ub` runs each test once on the checked interpreter `yan run --ub` uses: a read through a freed allocation fails its test as `ub(2)` with a `--ub` repro, an allocation still live when a test returns is a W862 warning on that test and does not fail it, and the clean test passes"
+commands = [["test", "--ub"]]
+exit = 1
+milestone = "M1"

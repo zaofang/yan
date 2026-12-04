@@ -64,7 +64,7 @@ pub struct Sim {
     pub seed: Option<i128>,
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Verdict {
     Pass,
     /// The test returned a failure or panicked with this kind.
@@ -946,29 +946,27 @@ pub fn run_ub(root: &Path, filter: Option<&str>, gate: bool) -> Result<Report, S
     )
 }
 
-/// One test `id` (function `fname` of `m`, written in `shown` as `text`) under `--ub`: its record
-/// without its hash and reach, and a W862 leak report at `at` for each allocation still live when
-/// it returned (6.9, R1098).
+/// One test `id` (function `fname` of `m`, written in `shown` as `text`, at `at`) under `--ub`:
+/// its record without its hash and reach, and a W862 leak report for each allocation still live
+/// when it returned (6.9, R1375). A test the checked interpreter cannot run has no record and an
+/// E017 record at the test instead (R1376); a machine fault is a tool failure.
 fn ub_record(
     m: &y::Module,
-    fname: &str,
-    id: &str,
+    (fname, id): (&str, &str),
     (shown, text): (&str, &str),
     ex: Option<&examples::Example>,
     exs: &[examples::Example],
     at: Span,
-) -> Result<(Record, Vec<Diagnostic>), String> {
-    let prop = m.items.iter().any(|i| {
-        matches!(&i.kind, ItemKind::Fn(d) if d.path.join(".") == fname
-            && d.params.iter().any(|p| matches!(p, y::Param::Value { .. })))
-    });
-    if prop {
-        return Err(format!(
-            "{id}: not supported yet: a property test under `--ub`: its generators run on the \
-             interpreter, not the checked interpreter (6.7); select the other tests with `--only`"
-        ));
-    }
-    let ran = crate::ubtest::run(m, fname, shown, 0).map_err(|e| format!("{id}: {e}"))?;
+) -> Result<(Option<Record>, Vec<Diagnostic>), String> {
+    let ran = match crate::ubtest::run(m, fname, shown, 0) {
+        Ok(ran) => ran,
+        Err(crate::ubtest::Refused::Unsupported(what)) => {
+            let d = yan_db::unsupported_record(shown, text, &what, Some(at)).with_item(id);
+            return Ok((None, examples::remap(vec![d], exs)));
+        }
+        Err(crate::ubtest::Refused::Diag(d)) => return Ok((None, examples::remap(vec![*d], exs))),
+        Err(crate::ubtest::Refused::Fault(why)) => return Err(format!("{id}: {why}")),
+    };
     let verdict = match ran.ub {
         Some((item, what)) => Verdict::Fail(format!("ub({item}): {what}")),
         None => verdict_of(ran.result, None, ex, shown, text, id)?,
@@ -1003,7 +1001,7 @@ fn ub_record(
         snapshots: Vec::new(),
         repro: Some(format!("yan test --ub --only {id}")),
     };
-    Ok((record, examples::remap(leaks, exs)))
+    Ok((Some(record), examples::remap(leaks, exs)))
 }
 
 /// The tests of the package at `root` whose current code has a verdict in the cache, with that
@@ -1263,13 +1261,14 @@ fn run_all(
                 continue;
             }
             if ub {
-                let r = ub_record(&m, &fname, &id, (&shown, &text), ex, &exs, it.span)?;
-                diags.extend(r.1);
-                tests.push(Record {
+                let (record, ds) =
+                    ub_record(&m, (&fname, &id), (&shown, &text), ex, &exs, it.span)?;
+                diags.extend(ds.into_iter().map(&named));
+                tests.extend(record.map(|r| Record {
                     reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
                     hash,
-                    ..r.0
-                });
+                    ..r
+                }));
                 continue;
             }
             if let (Some(opts), true) = (bench, ex.is_none() && fname.starts_with("bench_")) {
