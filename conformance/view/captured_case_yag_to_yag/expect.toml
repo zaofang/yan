@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["RCAP"]
+as = "yag"
+note = "a case written case P as n prints back with its as, the binding elaboration inserts at the head of the arm left out (#2853)"

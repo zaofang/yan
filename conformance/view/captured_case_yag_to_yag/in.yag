@@ -1,0 +1,13 @@
+type Shape = Circle(r: float) | Rect(w: float, h: float)
+
+def show(s: Shape) -> str:
+    match s:
+        case Circle(r) as c:
+            return f"{c} {r}"
+        case Rect(_, _) as x:
+            return f"{x}"
+
+def next(n: int) -> int:
+    match n:
+        case _ as m:
+            return m + 1
