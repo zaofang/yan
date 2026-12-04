@@ -126,7 +126,8 @@ impl<'a> Fold<'a> {
             // mark fails if the statement does not bind one.
             if matches!(
                 &ss[0].kind,
-                y::StmtKind::Let { rhs: y::Rhs::Ctor(y::Ctor::Tuple(xs)), .. } if xs.len() > 1
+                y::StmtKind::Let { rhs: y::Rhs::Ctor(y::Ctor::Tuple(xs)), .. }
+                | y::StmtKind::Assign { rhs: y::Rhs::Ctor(y::Ctor::Tuple(xs)), .. } if xs.len() > 1
             ) {
                 self.marks.accept(m);
                 self.paren_tuple = true;

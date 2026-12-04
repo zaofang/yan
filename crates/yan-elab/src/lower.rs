@@ -110,8 +110,6 @@ struct Lower<'a, 'c, 's> {
     n: usize,
     /// Lowering a `become` call, whose arguments are exempt from E210 (SPEC_QUESTIONS).
     in_become: bool,
-    /// The first parameter index whose argument N49 turned into a keyword one.
-    keyworded_from: Option<usize>,
     /// Dict elements that `place` copied out; a mutating caller stores them back.
     dict_places: Vec<DictPlace>,
     /// Last use of each local, for E413 and `move` versus `copy`.
@@ -841,7 +839,6 @@ fn function_body_with(
         in_become: false,
         in_launch: false,
         sent_through: None,
-        keyworded_from: None,
         dict_places: Vec::new(),
         last_use: last_use::LastUse::new(&body.stmts),
         indexed: HashSet::new(),

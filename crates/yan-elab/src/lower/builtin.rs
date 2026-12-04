@@ -75,10 +75,12 @@ impl Lower<'_, '_, '_> {
                     ("int", Ty::Float) => ("std.prelude.int", vec![], Ty::Int),
                     ("int", Ty::Str) if !self.cx.strict => {
                         self.lenient("N51", at, &yan_diag::message("N51", &[]));
+                        self.mark_call(at, yan_surface::Mark::Lenient("N51".into()));
                         ("std.text.int_of", vec![], Ty::Int)
                     }
                     ("float", Ty::Str) if !self.cx.strict => {
                         self.lenient("N51", at, &yan_diag::message("N51.float_s_normalized", &[]));
+                        self.mark_call(at, yan_surface::Mark::Lenient("N51".into()));
                         ("std.text.float_of", vec![], Ty::Float)
                     }
                     ("float", Ty::Int) => ("std.prelude.float", vec![], Ty::Float),

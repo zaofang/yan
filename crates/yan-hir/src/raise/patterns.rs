@@ -46,12 +46,10 @@ impl Fold<'_> {
                 path: vec![n.clone()],
                 args: None,
             },
-            // A nullary variant is a class pattern, so it does not read as a capture; a variant
-            // the module declares is one whatever its spelling.
+            // A nullary variant is a class pattern, so it does not read as a capture.
             y::Pat::Bind(n) => Pat::Path {
                 path: vec![n.clone()],
-                args: (variant(n) || self.marks.shapes.get(n).is_some_and(Vec::is_empty))
-                    .then(Vec::new),
+                args: variant(n).then(Vec::new),
             },
             y::Pat::Ctor { path, fields: None } => Pat::Path {
                 path: path.clone(),
