@@ -108,3 +108,105 @@ impl Fold<'_> {
         }
     }
 }
+
+impl Fold<'_> {
+    /// The pattern of an arm of a `match` on `scrutinee` and the statements of the arm's body
+    /// left to raise. A pattern carrying `Captured` was written `P as n` (#2853): elaboration
+    /// binds `n` to the scrutinee at the head of the arm (`let n = s`, or `let n = copy s` for a
+    /// value that is not `Copy`), and that binding prints as the `as`, not as a statement. Raise
+    /// refuses the mark where the arm does not start with that binding. With `guarded`, the arm's
+    /// head comes before a case's guard, where no written statement can stand, so the binding
+    /// reads as the capture with or without the mark; so does any such binding in an item without
+    /// marks (hand-written `.yir`, `--bare`), whose tree the capture reproduces.
+    pub(super) fn arm_pat<'s>(
+        &mut self,
+        scrutinee: &y::Atom,
+        p: &y::Pat,
+        body: &'s [y::Stmt],
+        guarded: bool,
+    ) -> R<(Pat, &'s [y::Stmt])> {
+        let pat = self.pat(p)?;
+        let mark = self.marks.pat_mark(p, &Mark::Captured);
+        let Some((n, ty, rest)) =
+            capture(scrutinee, body).filter(|_| mark.is_some() || guarded || !self.marks.sourced)
+        else {
+            if let Some(at) = mark {
+                self.marks.refuse(at);
+            }
+            return Ok((pat, body));
+        };
+        if let Some(at) = mark {
+            self.marks.accept(at);
+        }
+        self.types.insert(n.to_owned(), ty.clone());
+        Ok((Pat::As(Box::new(pat), n.to_owned()), rest))
+    }
+
+    /// How many arms of `next`, when it is a `match` on temporary `n`, start with the binding
+    /// of a capture `as` (see [`Fold::arm_pat`]): reads of `n` that print as no read, so `n`
+    /// folds into the `match` when the `match` is its only other read.
+    pub(super) fn capture_reads(&self, n: &str, next: Option<&y::Stmt>) -> usize {
+        if let Some(s) = next
+            && let Some(m) = guarded::shape(&s.kind)
+        {
+            return self.guarded_capture_reads(n, &m);
+        }
+        let Some(y::Stmt {
+            kind:
+                y::StmtKind::Match {
+                    scrutinee: a @ y::Atom::Name(s, _),
+                    arms,
+                },
+            ..
+        }) = next
+        else {
+            return 0;
+        };
+        if s != n {
+            return 0;
+        }
+        arms.iter()
+            .filter(|(p, b)| self.captures(p, a, &b.stmts, false))
+            .count()
+    }
+
+    /// Whether arm `ss` of pattern `p`, matched against `a`, starts with the binding of a
+    /// capture that prints as `as` (see [`Fold::arm_pat`]).
+    pub(super) fn captures(&self, p: &y::Pat, a: &y::Atom, ss: &[y::Stmt], guarded: bool) -> bool {
+        (guarded || !self.marks.sourced || self.marks.pat_mark(p, &Mark::Captured).is_some())
+            && capture(a, ss).is_some()
+    }
+}
+
+/// The name, type and remaining statements when `ss` starts with the binding of a written name
+/// to the whole of `a`, or a copy of it: the binding of a capture `as`.
+fn capture<'s>(a: &y::Atom, ss: &'s [y::Stmt]) -> Option<(&'s str, &'s y::Type, &'s [y::Stmt])> {
+    match ss.split_first()? {
+        (
+            y::Stmt {
+                kind:
+                    y::StmtKind::Let {
+                        pat: y::Pat::Bind(n),
+                        ty,
+                        rhs,
+                        mutable: false,
+                        ..
+                    },
+                ..
+            },
+            rest,
+        ) if !generated(n) && reads_whole(rhs, a) => Some((n, ty, rest)),
+        _ => None,
+    }
+}
+
+/// Whether `rhs` is the whole of `a`, or a copy of it.
+fn reads_whole(rhs: &y::Rhs, a: &y::Atom) -> bool {
+    match (rhs, a) {
+        (y::Rhs::Atom(y::Atom::Name(x, _)), y::Atom::Name(s, _)) => x == s,
+        (y::Rhs::Atom(y::Atom::Lit(x, _)), y::Atom::Lit(s, _)) => x == s,
+        (y::Rhs::Copy(from), y::Atom::Name(s, _)) => from.root == *s && from.projs.is_empty(),
+        (y::Rhs::Proj(p), y::Atom::Name(s, _)) => p.root == *s && p.projs.is_empty(),
+        _ => false,
+    }
+}

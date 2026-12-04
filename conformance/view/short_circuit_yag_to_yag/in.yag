@@ -1,0 +1,29 @@
+def both(a: int, b: int) -> bool:
+    return a > 0 and b > 0
+
+def guard(a: int, b: int) -> int:
+    if a > 0 or b > 0:
+        return 1
+    return 0
+
+def mixed(a: bool, b: bool, c: bool) -> bool:
+    return not (a or (b and c))
+
+def count(n: int) -> int:
+    i = 0
+    while i < n and i < 10:
+        i += 1
+    return i
+
+def band(n: int) -> str:
+    match n:
+        case _ if n > 2 and n < 10:
+            return "mid"
+        case _:
+            return "other"
+
+def spin(n: int) -> int:
+    i = 0
+    while (i < n and i < 10) or i == 0:
+        i += 1
+    return i
