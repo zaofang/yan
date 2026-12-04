@@ -36041,6 +36041,68 @@
    }
   },
   {
+   "path": "cli/test-ub-refused",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1381",
+    "R377"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1381",
+     "R377"
+    ],
+    "note": "under `yan test --ub` a property test and a test that uses `rand`, whose test handler (7.3) the checked interpreter does not have, are not run: each is an E017 at the test, the run fails, and the other test still runs and passes",
+    "commands": [
+     [
+      "test",
+      "--ub"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-ub-report",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1380",
+    "R1098",
+    "R378"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1380",
+     "R1098",
+     "R378"
+    ],
+    "note": "`yan test --ub` runs each test once on the checked interpreter `yan run --ub` uses: a read through a freed allocation fails its test as `ub(2)` with a `--ub` repro, an allocation still live when a test returns is a W862 warning on that test and does not fail it, and the clean test passes",
+    "commands": [
+     [
+      "test",
+      "--ub"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/trace-header-edition-roots-cranelift",
    "kind": "cli",
    "milestone": "M1",

@@ -524,6 +524,11 @@ impl Machine<'_> {
         Ok(match f {
             RtFn::Print => {
                 let s = self.str_of(a[0].addr())?;
+                if let Some(buf) = self.out.as_mut() {
+                    buf.extend_from_slice(s.as_bytes());
+                    buf.push(b'\n');
+                    return Ok(Val::U);
+                }
                 let mut out = std::io::stdout().lock();
                 writeln!(out, "{s}")
                     .and_then(|()| out.flush())

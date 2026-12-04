@@ -64,7 +64,7 @@ pub struct Sim {
     pub seed: Option<i128>,
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Verdict {
     Pass,
     /// The test returned a failure or panicked with this kind.
@@ -785,6 +785,7 @@ pub fn run_sim(
         Snapshots::Propose,
         None,
         None,
+        false,
     )
 }
 
@@ -811,6 +812,7 @@ pub fn run_update(
         Snapshots::Update,
         None,
         None,
+        false,
     )
 }
 
@@ -844,6 +846,7 @@ pub fn run_bench(
         },
         Some(opts),
         None,
+        false,
     )
 }
 
@@ -870,6 +873,7 @@ pub fn run_coverage(
         Snapshots::Propose,
         None,
         None,
+        false,
     )
 }
 
@@ -897,6 +901,7 @@ pub fn run_explore(
         Snapshots::Propose,
         None,
         Some(opts),
+        false,
     )
 }
 
@@ -916,7 +921,87 @@ pub fn run_fuzz(root: &Path, opts: &crate::fuzz::Opts) -> Result<Report, String>
         Snapshots::Propose,
         None,
         None,
+        false,
     )
+}
+
+/// `yan test --ub` (6.7): run every selected test in the checked interpreter, none from the
+/// cache, and report a UB as the test's failure.
+pub fn run_ub(root: &Path, filter: Option<&str>, gate: bool) -> Result<Report, String> {
+    run_all(
+        root,
+        filter,
+        gate,
+        None,
+        None,
+        None,
+        None,
+        false,
+        None,
+        false,
+        Snapshots::Propose,
+        None,
+        None,
+        true,
+    )
+}
+
+/// One test `id` (function `fname` of `m`, written in `shown` as `text`, at `at`) under `--ub`:
+/// its record without its hash and reach, and a W862 leak report for each allocation still live
+/// when it returned (6.9, R1380). A test the checked interpreter cannot run has no record and an
+/// E017 record at the test instead (R1381); a machine fault is a tool failure.
+fn ub_record(
+    m: &y::Module,
+    (fname, id): (&str, &str),
+    (shown, text): (&str, &str),
+    ex: Option<&examples::Example>,
+    exs: &[examples::Example],
+    at: Span,
+) -> Result<(Option<Record>, Vec<Diagnostic>), String> {
+    let ran = match crate::ubtest::run(m, fname, shown, 0) {
+        Ok(ran) => ran,
+        Err(crate::ubtest::Refused::Unsupported(what)) => {
+            let d = yan_db::unsupported_record(shown, text, &what, Some(at)).with_item(id);
+            return Ok((None, examples::remap(vec![d], exs)));
+        }
+        Err(crate::ubtest::Refused::Diag(d)) => return Ok((None, examples::remap(vec![*d], exs))),
+        Err(crate::ubtest::Refused::Fault(why)) => return Err(format!("{id}: {why}")),
+    };
+    let verdict = match ran.ub {
+        Some((item, what)) => Verdict::Fail(format!("ub({item}): {what}")),
+        None => verdict_of(ran.result, None, ex, shown, text, id)?,
+    };
+    let leaks = ran
+        .leaks
+        .iter()
+        .map(|(size, site)| {
+            let mut d = Diagnostic::error(
+                "W862",
+                shown,
+                at,
+                fname,
+                format!("leak: {size} bytes allocated in `{site}` live when the test returned"),
+            )
+            .with_item(id);
+            d.severity = Severity::Warning;
+            d
+        })
+        .collect();
+    let record = Record {
+        id: id.to_owned(),
+        hash: String::new(),
+        approved: false,
+        verdict,
+        output: ran.output,
+        cached: false,
+        reach: Vec::new(),
+        sim: None,
+        counterexample: None,
+        instructions: None,
+        snapshots: Vec::new(),
+        repro: Some(format!("yan test --ub --only {id}")),
+    };
+    Ok((Some(record), examples::remap(leaks, exs)))
 }
 
 /// The tests of the package at `root` whose current code has a verdict in the cache, with that
@@ -941,6 +1026,7 @@ pub fn cached(root: &Path) -> Result<BTreeMap<String, (Verdict, String)>, String
         Snapshots::Compare,
         None,
         None,
+        false,
     )?;
     Ok(r.tests
         .into_iter()
@@ -952,7 +1038,8 @@ pub fn cached(root: &Path) -> Result<BTreeMap<String, (Verdict, String)>, String
 /// any, or with `fuzz` the property tests `filter` selects, fuzzed (R303). With `coverage`
 /// every test runs under the exact coverage sink and the reports are written (R303). `snapshots`
 /// says what becomes of snapshots that differ from their files (R302). With `bench` the `bench_`
-/// functions run too (R307).
+/// functions run too (R307). With `ub` every test runs in the checked interpreter (6.7), none
+/// from the cache.
 #[allow(clippy::too_many_arguments)]
 fn run_all(
     root: &Path,
@@ -968,6 +1055,7 @@ fn run_all(
     snapshots: Snapshots,
     bench: Option<crate::bench::Opts>,
     explore: Option<&crate::explore::Opts>,
+    ub: bool,
 ) -> Result<Report, String> {
     let mut targets = Vec::new();
     let mut explored = Vec::new();
@@ -1170,6 +1258,17 @@ fn run_all(
                     snapshots: Vec::new(),
                     repro: None,
                 });
+                continue;
+            }
+            if ub {
+                let (record, ds) =
+                    ub_record(&m, (&fname, &id), (&shown, &text), ex, &exs, it.span)?;
+                diags.extend(ds.into_iter().map(&named));
+                tests.extend(record.map(|r| Record {
+                    reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                    hash,
+                    ..r
+                }));
                 continue;
             }
             if let (Some(opts), true) = (bench, ex.is_none() && fname.starts_with("bench_")) {
