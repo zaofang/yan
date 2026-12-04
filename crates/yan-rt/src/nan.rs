@@ -19,27 +19,43 @@ pub const F32: f32 = f32::from_bits(F32_BITS);
 const SIGN64: u64 = 1 << 63;
 const SIGN32: u32 = 1 << 31;
 
-/// `x`, or the canonical NaN when `x` is a NaN. Selects on the bits, so no float operation can
-/// change the constant on its way out.
+/// Whether the bits are a binary64 NaN: an all-ones exponent and a nonzero significand.
+///
+/// Tested on the integer, never with `is_nan` or a float compare: an optimizer treats every NaN
+/// as interchangeable, so `if x.is_nan() { NAN } else { x }` may compile to `x` and keep the
+/// hardware's NaN (a release build did, on x86). An integer test and select cannot be dropped.
 #[inline]
-pub fn canon(x: f64) -> f64 {
-    f64::from_bits(if x.is_nan() { F64_BITS } else { x.to_bits() })
+const fn nan_bits(b: u64) -> bool {
+    b & !SIGN64 > 0x7FF0_0000_0000_0000
 }
 
-/// `x`, or the canonical binary32 NaN when `x` is a NaN.
+/// `x`, or the canonical NaN when `x` is a NaN, decided and built on the bits.
+#[inline]
+pub fn canon(x: f64) -> f64 {
+    let b = x.to_bits();
+    f64::from_bits(if nan_bits(b) { F64_BITS } else { b })
+}
+
+/// `x`, or the canonical binary32 NaN when `x` is a NaN, decided and built on the bits.
 #[inline]
 pub fn canon32(x: f32) -> f32 {
-    f32::from_bits(if x.is_nan() { F32_BITS } else { x.to_bits() })
+    let b = x.to_bits();
+    f32::from_bits(if b & !SIGN32 > 0x7F80_0000 {
+        F32_BITS
+    } else {
+        b
+    })
 }
 
 /// `x`, or the canonical NaN carrying `x`'s sign when `x` is a NaN: what a conversion from text
 /// (`-nan`) and a `Wire` boundary keep (RFC 0170 D3).
 #[inline]
 pub fn canon_signed(x: f64) -> f64 {
-    f64::from_bits(if x.is_nan() {
-        F64_BITS | (x.to_bits() & SIGN64)
+    let b = x.to_bits();
+    f64::from_bits(if nan_bits(b) {
+        F64_BITS | (b & SIGN64)
     } else {
-        x.to_bits()
+        b
     })
 }
 
@@ -177,6 +193,26 @@ mod tests {
             }
         }
         assert_eq!(canon32(f32::from_bits(0xFFC0_0000)).to_bits(), F32_BITS);
+    }
+
+    /// The check reads the bits, so an optimizer that treats every NaN alike cannot drop it: a
+    /// release build once folded `canon(x.sqrt())` to the hardware's negative NaN on x86.
+    #[test]
+    fn canonical_after_hardware_nans() {
+        use std::hint::black_box;
+        let m = black_box(-1.0f64);
+        let z = black_box(0.0f64);
+        for x in [
+            m.sqrt(),
+            z / z,
+            f64::INFINITY * z,
+            crate::math::sqrt(m, crate::math::Mode::Nearest),
+        ] {
+            assert_eq!(canon(x).to_bits(), F64_BITS);
+            assert_eq!(canon_signed(x).to_bits() & !SIGN64, F64_BITS);
+        }
+        let m32 = black_box(-1.0f32);
+        assert_eq!(canon32(m32.sqrt()).to_bits(), F32_BITS);
     }
 
     #[test]
