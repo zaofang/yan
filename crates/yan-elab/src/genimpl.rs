@@ -119,6 +119,7 @@ fn lower_body(g: &Globals, gi: &GenImpl, i: &j::Impl, at: Span, cx: &mut Cx) -> 
     for (_, f) in &i.fns {
         let s = &gi.methods[&f.name];
         let at = cx.diags.len();
+        crate::self_param::mark(f, s, cx);
         tybounds::signature(g, s, f, cx);
         // The impl's parameters belong to the impl; a method keeps its own.
         let mut def = lower::function(g, f, s, false, cx)?;

@@ -36,13 +36,9 @@ pub fn walk<'a>(item: &'a Item, f: &mut impl FnMut(&[u32], Node<'a>)) {
         ItemKind::Fn(d) | ItemKind::Gen(d) => w.func(d),
         ItemKind::Inst(i) => w.func(&i.def),
         ItemKind::Test(t) => w.block(2, &t.body),
-        ItemKind::Impl(i) => {
-            for (k, d) in i.fns.iter().enumerate() {
-                w.path.extend([3, k as u32]);
-                w.func(d);
-                w.path.truncate(w.path.len() - 2);
-            }
-        }
+        ItemKind::Impl(i) => w.methods(&i.fns),
+        // A trait's methods with their default bodies (RFC 0115 D1), as an impl's.
+        ItemKind::Trait(t) => w.methods(&t.sigs),
         _ => {}
     }
 }
@@ -61,6 +57,15 @@ impl<'a, F: FnMut(&[u32], Node<'a>)> Walker<'_, F> {
         self.path.push(k as u32);
         g(self);
         self.path.pop();
+    }
+
+    /// Method `k` of an impl or a trait at `[3, k]`.
+    fn methods(&mut self, fns: &'a [FnDef]) {
+        for (k, d) in fns.iter().enumerate() {
+            self.path.extend([3, k as u32]);
+            self.func(d);
+            self.path.truncate(self.path.len() - 2);
+        }
     }
 
     fn func(&mut self, d: &'a FnDef) {

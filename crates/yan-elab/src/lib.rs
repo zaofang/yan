@@ -24,6 +24,7 @@ mod config;
 mod coverage;
 mod csvwire;
 mod decorators;
+mod defaults;
 mod derived;
 mod desugar;
 mod ex_panics;
@@ -47,6 +48,7 @@ mod reify;
 mod s0caps;
 mod s0impls;
 mod s0mono;
+mod self_param;
 mod session;
 mod spin;
 mod stage0;
@@ -2483,8 +2485,8 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             assoc: t.assoc.clone(),
             sigs: g.traits[&t.name]
                 .iter()
-                .map(|(n, s)| lower::signature::signature(n, s, false, f_span(t, n)))
-                .collect(),
+                .map(|(n, s)| defaults::method(g, t, n, s, f_span(t, n), cx))
+                .collect::<R<_>>()?,
             derived: None,
         }),
         j::ItemKind::Impl(i) if !g.impl_names_trait(i) => return Ok(None),
@@ -2513,10 +2515,14 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             for (decs, f) in &i.fns {
                 let s = &g.methods[&(key.clone(), f.name.clone())];
                 let at = cx.diags.len();
+                let spelled = defaults::Spelled::of(cx);
+                self_param::mark(f, s, cx);
                 tybounds::signature(g, s, f, cx);
                 fns.push(with_prove(decs, cx, |cx| {
                     lower::function(g, f, s, false, cx)
                 }));
+                defaults::once(cx, at);
+                spelled.specialized(cx, it.span, &f.name);
                 cx.method_ranges.push(at..cx.diags.len());
             }
             let mut assoc = Vec::new();
