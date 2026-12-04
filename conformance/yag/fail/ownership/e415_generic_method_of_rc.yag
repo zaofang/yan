@@ -1,0 +1,20 @@
+# spec: 6.4
+# rows: R1040
+# note: a generic method that sends a value of its type parameter is checked at each instantiation, as a generic function is: `W.put` at `Rc[int]` sends a value that is not Send (#2758)
+# expect: W863 at 15:9
+# expect: E415 at 19:5
+
+trait Put:
+    def put[T](self: Self, var tx: Sender[T], v: T) -> None fail Cancelled: ...
+
+class W:
+    n: int
+
+impl Put for W:
+    def put[T](self: W, var tx: Sender[T], v: T) -> None fail Cancelled:
+        tx.send(v)?
+
+def send_rc(var tx: Sender[Rc[int]], var ti: Sender[int], r: Rc[int]) -> None fail Cancelled:
+    w = W(n=1)
+    w.put(&tx, r)?
+    w.put(&ti, 2)?

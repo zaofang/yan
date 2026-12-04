@@ -1,0 +1,4 @@
+spec = "10.2"
+rows = ["R1216"]
+as = "yir"
+note = "a trait's signature in Yan Core takes the cap parameters of its uses, as each impl's definition does, so a call through a bound has the trait signature's arity (#2759)"

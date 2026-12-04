@@ -1,0 +1,34 @@
+-- spec: 10.1, 10.2
+-- rows: R1216, R1343
+-- note: a call through a bound or on a `dyn` value has the result of the trait's signature when that names no `Self`, which is the receiver's type and not known here (#2757); `Dup.dup`'s result is not checked
+-- expect: E201 at 26:18
+-- expect: E201 at 32:18
+
+module conf.e201_dispatched_method_result
+
+record W { n: i64 }
+
+trait Dup {
+    fn dup(let self: Self) -> Self
+    fn size(let self: Self) -> i64
+}
+
+impl Dup for W {
+    fn dup(let self: W) -> W {
+        ret self
+    }
+    fn size(let self: W) -> i64 {
+        ret 1
+    }
+}
+
+fn bound[T: Type is Dup](let x: T) -> Unit {
+    let a: Str = Dup.size(let x)
+    let b: Str = Dup.dup(let x)
+    ret ()
+}
+
+fn boxed(let x: dyn Dup) -> Unit {
+    let a: Str = Dup.size(let x)
+    ret ()
+}

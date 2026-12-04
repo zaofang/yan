@@ -1,0 +1,7 @@
+type Box[T] = { v: T }
+
+unsafe trait Sealed
+  tag(self) -> int
+
+unsafe impl[T] Sealed for Box[T]  -- safety: tag returns a constant
+  tag(self) -> int = 1

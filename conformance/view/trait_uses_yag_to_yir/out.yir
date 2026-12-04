@@ -1,0 +1,19 @@
+module in
+
+trait Say {
+    fn say(cap io: Io, let self: Self, let n: i64) -> i64
+}
+
+record W { n: i64 }
+
+impl Say for W {
+    fn say(cap io: Io, let self: W, let n: i64) -> i64 {
+        std.io.print(cap io, let "x")
+        ret n
+    }
+}
+
+fn run[T: Type is Say](cap io: Io, let t: T) -> i64 {
+    let _t1: i64 = Say.say(cap io, let t, let 1)
+    ret _t1
+}

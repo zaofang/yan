@@ -1,0 +1,4 @@
+spec = "10.2"
+rows = ["R1216"]
+as = "yag"
+note = "the Yan Agent projection of a trait keeps its signatures' uses, which Yan Core carries as cap parameters (#2759)"

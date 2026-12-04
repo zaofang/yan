@@ -1,0 +1,13 @@
+module sealed
+
+record Box[T: Type] { v: T }
+
+unsafe trait Sealed {
+    fn tag(let self: Self) -> i64
+}
+
+unsafe impl[T: Type] Sealed for Box[T] {
+    fn tag(let self: Box[T]) -> i64 {
+        ret 1
+    }
+}
