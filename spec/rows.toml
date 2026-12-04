@@ -3425,5 +3425,5 @@ sections = "16.5"
 
 [[entry]]
 rows = "R1370"
-topic = "the `Captured` spelling mark: elaboration puts it on the pattern of a case written `case P as n`, whose arm starts with the binding of `n` to the scrutinee; raise prints `P as n` and leaves the binding out while the arm starts with it, in a guarded `match` too, else refuses the mark; without the mark the binding prints as the case's first statement (decision #2857, #2853)"
+topic = "the `Captured` spelling mark: elaboration puts it on the pattern of a case written `case P as n`, whose arm starts with the binding of `n` to the scrutinee; raise prints `P as n` and leaves the binding out while the arm starts with it, in a guarded `match` too, else refuses the mark; an arm without the mark prints the binding as the case's first statement, except before a guard's temporaries and in an item without a name-table entry, where it prints as the capture (decision #2857, #2853)"
 sections = "16.5"

@@ -414,7 +414,7 @@ impl<'a> Fold<'a> {
                 let scrutinee = self.atom(a)?;
                 let mut cases = Vec::new();
                 for (p, b) in arms {
-                    let (pat, rest) = self.arm_pat(a, p, &b.stmts)?;
+                    let (pat, rest) = self.arm_pat(a, p, &b.stmts, false)?;
                     cases.push(Case {
                         pat,
                         span: AT,

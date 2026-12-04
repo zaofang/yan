@@ -303,7 +303,7 @@ impl Fold<'_> {
             .iter()
             .filter(|c| {
                 let head = c.guard.as_ref().map_or(c.body, Guard::pre);
-                self.captures(c.pat, c.matched, head)
+                self.captures(c.pat, c.matched, head, c.guard.is_some())
             })
             .count()
     }
@@ -313,7 +313,7 @@ impl Fold<'_> {
         for c in cs {
             // A `case P as n` binds `n` first, before the guard's temporaries (R1370).
             let head = c.guard.as_ref().map_or(c.body, Guard::pre);
-            let (pat, rest) = self.arm_pat(c.matched, c.pat, head)?;
+            let (pat, rest) = self.arm_pat(c.matched, c.pat, head, c.guard.is_some())?;
             let body = if c.guard.is_some() { c.body } else { rest };
             let guard = match c.guard {
                 None => None,
