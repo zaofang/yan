@@ -45,6 +45,7 @@ mod package;
 mod pat_marks;
 mod profile;
 mod reflect;
+mod refs;
 mod reify;
 mod s0caps;
 mod s0impls;
