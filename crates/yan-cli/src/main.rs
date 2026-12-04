@@ -44,6 +44,7 @@ mod test;
 mod toolchain;
 mod tracebuild;
 mod trust;
+mod ubtest;
 mod vendor;
 mod w806;
 mod why;
@@ -484,7 +485,9 @@ enum Command {
         /// With `--locked`, fail with E020 when a pinned archive is in neither `.yan/store` nor `vendor` (R896).
         #[arg(long, requires = "locked")]
         offline: bool,
-        /// Run with the 6.7 undefined-behavior checks (not supported yet).
+        /// Run every selected test, none from the cache, in the checked interpreter with the 6.7
+        /// undefined-behavior checks, as `yan run --ub` runs `main`: a UB fails the test as
+        /// `ub(N)`, and an allocation still live when a test returns is reported (W862)
         #[arg(long)]
         ub: bool,
         /// Run each simulated test under N seeds derived from its hash (default 1; RFC 0070 D3).
@@ -963,9 +966,10 @@ fn run(cli: Cli) -> ExitCode {
                 return fuzz_tests(format, (locked, offline), &opts);
             }
             if ub {
-                return tool_failure(
-                    "not supported yet: `yan test --ub` (tests run on the interpreter)",
-                );
+                if let Some(why) = ub_refused(cli.backend, sim.is_some(), bench, update) {
+                    return tool_failure(&why);
+                }
+                return ub_tests(format, gate, only.as_deref(), (locked, offline));
             }
             if let Some(budget) = explore {
                 let opts = explore::Opts {
@@ -1417,6 +1421,35 @@ fn explore_tests(
     let cache = (!no_cache).then(|| test::cache_file(root));
     let report = test::run_explore(root, only, gate, cache.as_deref(), cases, opts);
     test_report(format, report, gate)
+}
+
+/// Why `yan test --ub` refuses the other flags given with it, if it does: the checked
+/// interpreter is one backend, and simulated runs, benches and snapshot updates run on the
+/// interpreter (6.7, R1104).
+fn ub_refused(backend: Backend, sim: bool, bench: bool, update: bool) -> Option<String> {
+    let with = if backend != Backend::Interp {
+        "--backend"
+    } else if sim {
+        "--sim"
+    } else if bench {
+        "--bench"
+    } else if update {
+        "--update"
+    } else {
+        return None;
+    };
+    Some(format!(
+        "not supported yet: `yan test --ub {with}`: `--ub` runs each test once in the checked \
+         interpreter (6.7)"
+    ))
+}
+
+/// `yan test --ub` (6.7): run the tests in the checked interpreter and report as `yan test` does.
+fn ub_tests(format: Format, gate: bool, only: Option<&str>, locked: (bool, bool)) -> ExitCode {
+    if let Err(code) = lock_gate(locked, Some(format)) {
+        return code;
+    }
+    test_report(format, test::run_ub(Path::new("."), only, gate), gate)
 }
 
 /// `yan test --fuzz` (R303): fuzz property tests and report as `yan test` does, with each fuzzed

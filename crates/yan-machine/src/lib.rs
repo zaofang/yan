@@ -139,6 +139,9 @@ pub struct Machine<'p> {
     gc_at: usize,
     /// The words an atomic instruction accessed (under `--ub`), for `ub(15)`.
     atomic_words: std::collections::HashSet<u64>,
+    /// What `print` wrote, when the run's standard output is captured (a test under
+    /// `yan test --ub`); otherwise `print` writes to the process's standard output.
+    pub(crate) out: Option<Vec<u8>>,
 }
 
 /// An allocation still live when `main` returned (the leak report of 6.9; leaks are not UB).
@@ -156,6 +159,22 @@ pub fn run(prog: &Program, ub: bool) -> Result<Vec<Leak>, Stop> {
 
 /// [`run`] with the seed of the run's nondeterministic choices (R1104).
 pub fn run_seeded(prog: &Program, ub: bool, seed: u64) -> Result<Vec<Leak>, Stop> {
+    run_with(prog, ub, seed, None).0
+}
+
+/// [`run_seeded`] with `print` writing to a buffer instead of standard output, which comes back
+/// with the result: the run of one test under `yan test --ub` (6.7).
+pub fn run_captured(prog: &Program, ub: bool, seed: u64) -> (Result<Vec<Leak>, Stop>, Vec<u8>) {
+    let (r, out) = run_with(prog, ub, seed, Some(Vec::new()));
+    (r, out.unwrap_or_default())
+}
+
+fn run_with(
+    prog: &Program,
+    ub: bool,
+    seed: u64,
+    out: Option<Vec<u8>>,
+) -> (Result<Vec<Leak>, Stop>, Option<Vec<u8>>) {
     let mut m = Machine {
         prog,
         ub,
@@ -176,21 +195,30 @@ pub fn run_seeded(prog: &Program, ub: bool, seed: u64) -> Result<Vec<Leak>, Stop
         held: Vec::new(),
         gc_at: 256,
         atomic_words: std::collections::HashSet::new(),
+        out,
     };
-    yan_rt::actor::defer_disposal();
-    yan_rt::actor::defer_stopped_text();
-    m.call(prog.main, vec![])?;
-    yan_rt::actor::end_root();
-    m.deliver_stopped();
-    m.dispose()?;
-    Ok(m.mem
-        .live(|a| m.strs.contains(&Some(a)) || m.scratch == Some(a))
-        .into_iter()
-        .map(|(size, site)| Leak {
-            size,
-            site: prog.funcs[site as usize].name.clone(),
-        })
-        .collect())
+    let r = m.run_main();
+    (r, m.out.take())
+}
+
+impl Machine<'_> {
+    fn run_main(&mut self) -> Result<Vec<Leak>, Stop> {
+        yan_rt::actor::defer_disposal();
+        yan_rt::actor::defer_stopped_text();
+        self.call(self.prog.main, vec![])?;
+        yan_rt::actor::end_root();
+        self.deliver_stopped();
+        self.dispose()?;
+        Ok(self
+            .mem
+            .live(|a| self.strs.contains(&Some(a)) || self.scratch == Some(a))
+            .into_iter()
+            .map(|(size, site)| Leak {
+                size,
+                site: self.prog.funcs[site as usize].name.clone(),
+            })
+            .collect())
+    }
 }
 
 fn encode(v: Val) -> u64 {
