@@ -31,7 +31,7 @@ pub(super) fn wide_literal(a: &y::Atom, want: &Shape) -> R<Option<Vec<Operand>>>
     let (y::Atom::Lit(y::Literal::Int(s), _), Shape::Rec(name, _)) = (a, want) else {
         return Ok(None);
     };
-    if name != "i128" {
+    if !matches!(name.as_str(), "i128" | "u128") {
         return Ok(None);
     }
     let n = parse_int(s)?;

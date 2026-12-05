@@ -242,6 +242,7 @@
 "E017.unary" = "unary `{op}`"
 "E017.union_type_arguments" = "union type arguments"
 "E017.union_types_outside" = "union types outside `fail` and aliases"
+"E017.uint128_above_i128" = "a `uint128` literal above 2**127 - 1"
 "E017.unsupported" = "{what}: not supported by this toolchain yet"
 "E017.use_path_std" = "`use` of a path that is not `std.<module>`"
 "E017.use_path_std_2" = "`use` of a path that is not `std.<module>` or a module of this package"
