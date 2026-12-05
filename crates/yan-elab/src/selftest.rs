@@ -2095,3 +2095,25 @@ fn an_integer_literal_pattern_takes_a_sized_scrutinee_type() {
     assert_eq!(out("-1"), ["E201"]);
     assert!(out("0").is_empty());
 }
+
+#[test]
+fn a_std_sum_named_through_its_module_is_the_sum_in_types_and_patterns() {
+    // `math.FpClass` and `math.Round` as types, `case math.PositiveZero():` as a pattern, as the
+    // bare names and as `math.NearestEven()` in an expression already are (R852, #2913).
+    let src = concat!(
+        "def name(c: math.FpClass) -> str:\n    match c:\n",
+        "        case math.PositiveZero():\n            return \"pz\"\n",
+        "        case NegativeZero():\n            return \"nz\"\n",
+        "        case SignalingNan():\n            return \"other\"\n        case math.QuietNan():\n            return \"other\"\n        case NegativeInfinity():\n            return \"other\"\n        case math.NegativeNormal():\n            return \"other\"\n        case NegativeSubnormal():\n            return \"other\"\n        case math.PositiveSubnormal():\n            return \"other\"\n        case PositiveNormal():\n            return \"other\"\n        case math.PositiveInfinity():\n            return \"other\"\n",
+        "\ndef mode(r: math.Round) -> int:\n    match r:\n",
+        "        case math.NearestEven():\n            return 1\n",
+        "        case Up():\n            return 2\n        case math.Down():\n            return 3\n",
+        "        case TowardZero():\n            return 4\n\n",
+        "pub def main() uses io:\n    k: math.FpClass = math.fp_class(-0.0)\n    io.print(f\"{name(math.fp_class(0.0))} {name(k)} {name(math.fp_class(1.0))} {mode(math.NearestEven())}\")\n",
+    );
+    let (m, d) = lower(src);
+    assert!(d.is_empty(), "{d:?}");
+    let mut out = Vec::new();
+    yan_interp::run(&m, &mut out).expect("runs");
+    assert_eq!(String::from_utf8(out).unwrap(), "pz nz other 1\n");
+}

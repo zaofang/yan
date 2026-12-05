@@ -277,9 +277,13 @@ impl Lower<'_, '_, '_> {
             j::Pat::Path { path, args }
                 if path.len() == 1
                     || (path.len() == 2
-                        && self.g.qualified_variant(&path[0], &path[1]).is_some()) =>
+                        && (self.g.qualified_variant(&path[0], &path[1]).is_some()
+                            || self.module_variant(&path[0], &path[1]))) =>
             {
-                let qualified = (path.len() == 2).then(|| path[0].clone());
+                // A std variant named through its module, as `math.PositiveZero`, is the bare
+                // variant, as it is in an expression (R852, #2913).
+                let qualified = (path.len() == 2 && !self.module_variant(&path[0], &path[1]))
+                    .then(|| path[0].clone());
                 let path = &path[path.len() - 1..];
                 // A choice's result sum names its variants by label (R634).
                 let labelled = match ty {

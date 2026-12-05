@@ -10,8 +10,13 @@ impl Lower<'_, '_, '_> {
             k => k,
         };
         matches!(callee, j::ExprKind::Attr(b, m, _)
-            if matches!(&b.kind, j::ExprKind::Name(module)
-                if !self.value_bound(module) && self.std_variant(module, m)))
+            if matches!(&b.kind, j::ExprKind::Name(module) if self.module_variant(module, m)))
+    }
+
+    /// Whether `module.v` names std variant `v` through the module that declares its sum, with
+    /// no local or const hiding the module (R852).
+    pub(super) fn module_variant(&self, module: &str, v: &str) -> bool {
+        !self.value_bound(module) && self.std_variant(module, v)
     }
 
     /// Whether `n` names a local or a module-level const, either of which hides a std module.
