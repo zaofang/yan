@@ -730,6 +730,11 @@ impl Lower<'_, '_, '_> {
                 if let (j::ExprKind::Call(f, fargs), "context") = (&b.kind, m.as_str()) {
                     return self.context(f, fargs, b.span, args, at);
                 }
+                if let j::ExprKind::Name(module) = &b.kind
+                    && let Some(r) = self.missing_std_member(module, m, args, at, *name_at)?
+                {
+                    return Ok(r);
+                }
                 let r = self.method(b, m, *name_at, args, at)?;
                 if let (Rhs::Call(c), _, _) = &r
                     && NONDET_OPS.contains(&c.path.join(".").as_str())
