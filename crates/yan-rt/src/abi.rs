@@ -88,6 +88,9 @@ pub(crate) fn set_panic_fields(fields: Vec<(&'static str, PanicOperand)>) {
 #[derive(Debug, Clone, PartialEq)]
 pub enum PanicOperand {
     Int(i128),
+    /// A `uint128` operand, whose values above `2**127 - 1` an [`PanicOperand::Int`] cannot hold
+    /// (#2935).
+    Uint(u128),
     Float(f64),
     Bool(bool),
     /// An item identity hash (R882).

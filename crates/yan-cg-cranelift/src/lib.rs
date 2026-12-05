@@ -851,6 +851,7 @@ const RT: &[RtFn] = &[
     RtFn::BytesLossy,
     RtFn::BytesRepr,
     RtFn::TimeOp,
+    RtFn::WideOp,
     RtFn::TimeF64,
     RtFn::TimeShow,
     RtFn::BigFromInt,
@@ -1841,6 +1842,12 @@ fn rt_fn(
         RtFn::TimeOp => (
             "yan_rt_time",
             timeabi::yan_rt_time as *const u8,
+            &[I64, I64, I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::WideOp => (
+            "yan_rt_wide",
+            yan_rt::wide::yan_rt_wide as *const u8,
             &[I64, I64, I64, I64, I64],
             Some(I64),
         ),

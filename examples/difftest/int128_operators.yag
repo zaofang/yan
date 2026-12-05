@@ -1,0 +1,60 @@
+# Every int128 and uint128 operator native code runs, at operands across the whole range:
+# arithmetic, floored division, bit operations, shifts, rotations, counts and comparisons.
+# Native code refused each with E017 (#2935 item 3).
+
+pub def main() uses io:
+    a: int128 = -170141183460469231731687303715884105727
+    b: int128 = 98765432109876543210987654321
+    c: int128 = -7
+    d: int128 = 2
+    io.print(a + b)
+    io.print(b - c)
+    io.print(b * c)
+    io.print(a // b)
+    io.print(a % b)
+    io.print(c // d)
+    io.print(c % d)
+    io.print(a & b)
+    io.print(a | b)
+    io.print(a ^ b)
+    io.print(~b)
+    io.print(b << 3)
+    io.print(a >> 100)
+    io.print(bits.wrapping_shl(b, 60))
+    io.print(bits.rotate_left(a, 1))
+    io.print(bits.rotate_right(b, -5))
+    io.print(bits.swap_bytes(b))
+    io.print(bits.reverse_bits(b))
+    io.print(bits.count_ones(a))
+    io.print(bits.count_zeros(b))
+    io.print(bits.leading_zeros(b))
+    io.print(bits.trailing_zeros(a))
+    io.print(bits.bit_width(c))
+    io.print(bits.is_power_of_two(d))
+    io.print(a < b)
+    io.print(a <= a)
+    io.print(a > b)
+    io.print(b >= c)
+    io.print(a == a)
+    io.print(a != b)
+    u: uint128 = 340282366920938463463374607431768211455
+    v: uint128 = 170141183460469231731687303715884105728
+    w: uint128 = 12345678901234567890
+    io.print(v + (v - 1))
+    io.print(u - w)
+    io.print(w * w)
+    io.print(u // v)
+    io.print(u % w)
+    io.print(u & w)
+    io.print(v | w)
+    io.print(u ^ w)
+    io.print(~w)
+    io.print(w << 60)
+    io.print(u >> 127)
+    io.print(bits.rotate_left(v, 1))
+    io.print(bits.count_ones(u))
+    io.print(bits.leading_zeros(w))
+    io.print(bits.bit_width(u))
+    io.print(bits.is_power_of_two(v))
+    io.print(u > v)
+    io.print(w < v)
