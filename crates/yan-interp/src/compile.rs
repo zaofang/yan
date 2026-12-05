@@ -1978,13 +1978,17 @@ impl<'g, 'm> FnC<'g, 'm> {
             let k = self.konst(Value::Str(t.as_str().into()));
             args.push(ArgC::Val(k));
         }
-        // An `f32` sum takes its zero, `+0.0` in binary32 (R1406), which an empty input cannot
-        // show (#2918).
+        // A float sum takes its zero, `+0.0` (R1406), which an empty input cannot show: an
+        // `f32` one (#2918), and an `f64` one in a monomorphized instance (#2925).
         if name == "std.iter.ops.sum"
             && let [TArg::Type(Type::Named(n))] = c.targs.as_slice()
-            && n.path.last().is_some_and(|t| t == "f32")
+            && let Some(zero) = match n.path.last().map(String::as_str) {
+                Some("f32") => Some(Value::F32(yan_rt::num::sum_f32(&[]))),
+                Some("f64") => Some(Value::Float(yan_rt::num::sum_f64(&[]))),
+                _ => None,
+            }
         {
-            let k = self.konst(Value::F32(yan_rt::num::sum_f32(&[])));
+            let k = self.konst(zero);
             args.push(ArgC::Val(k));
         }
         // A trait method dispatches on the declared type of its receiver where that names an
