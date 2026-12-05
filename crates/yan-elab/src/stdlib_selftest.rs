@@ -263,11 +263,12 @@ fn has_callable(t: &j::Type) -> bool {
     }
 }
 
+/// RFC 0172 D11: an empty float sum is `+0.0`, an empty int sum `0`.
 #[test]
-fn empty_float_sum_is_negative_zero() {
+fn empty_float_sum_is_positive_zero() {
     let src = "pub def main() uses io:\n    xs: list[float] = []\n    ys: list[int] = []\n\
                \x20   io.print(f\"{sum(xs)} {xs.iter().sum()} {sum(ys)} {ys.iter().sum()}\")\n";
-    assert_eq!(run(src), "-0.0 -0.0 0 0\n");
+    assert_eq!(run(src), "0.0 0.0 0 0\n");
 }
 
 #[test]

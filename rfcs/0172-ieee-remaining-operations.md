@@ -119,7 +119,7 @@ Options: A (chosen) `+0.0` for n = 0; B `-0.0` everywhere (today's `sum`, Rust s
 The lead-owned case `conformance/yag/run/std/iter_sum_float_order.yag` pins `-0.0` for an empty `iter().sum()` on its last stdout line; A needs the lead to change that line to `0.0` before it can land.
 
 - Decision: A; its PR waits for the lead's edit of the case named above
-- Row: (implementing PR)
+- Row: R1406
 
 ### D12: the conformance statement
 

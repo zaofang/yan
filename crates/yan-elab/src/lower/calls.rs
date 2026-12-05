@@ -488,7 +488,7 @@ impl Lower<'_, '_, '_> {
             targs
         };
         // The interpreter cannot see element types, so a float `sum` is its own function: an
-        // empty one is `-0.0` (R382), not an int `0`.
+        // empty one is `+0.0` (RFC 0172 D11), not an int `0`.
         let float_sum = (path == "std.iter.ops.sum"
             || path == "sum" && self.g.std_fns.contains(path))
             && matches!(map.first(), Some((_, Ty::Float)));

@@ -97,17 +97,24 @@ fn in_i64(t: f64) -> Option<i64> {
 }
 
 /// The sum of `xs` in the reduction order of 9.3 (R382): 64 lanes per 4096-element block, then a
-/// fixed tree, so the result does not depend on the target.
+/// fixed tree, so the result does not depend on the target. The lanes fold from the identity
+/// `-0.0`, so `sum_f64(&[-0.0])` is `-0.0`; an empty sum is `+0.0`, as IEEE 754's `sum` (clause 9.4
+/// through ISO/IEC TS 18661-4) and `math.sum_exact` give (RFC 0172 D11).
 pub fn sum_f64(xs: &[f64]) -> f64 {
-    crate::nan::canon(sum_in(xs, -0.0))
+    crate::nan::canon(sum_in(xs, -0.0).unwrap_or(0.0))
 }
 
-/// The `f32` sum in the order of [`sum_f64`], each addition rounded to binary32 (#2892 item 2).
+/// The `f32` sum in the order of [`sum_f64`], each addition rounded to binary32 (#2892 item 2);
+/// an empty sum is `+0.0`.
 pub fn sum_f32(xs: &[f32]) -> f32 {
-    crate::nan::canon32(sum_in(xs, -0.0))
+    crate::nan::canon32(sum_in(xs, -0.0).unwrap_or(0.0))
 }
 
-fn sum_in<F: Copy + std::ops::Add<Output = F> + std::ops::AddAssign>(xs: &[F], zero: F) -> F {
+/// The R382 fold of `xs` from the identity `zero`, `None` when `xs` is empty.
+fn sum_in<F: Copy + std::ops::Add<Output = F> + std::ops::AddAssign>(
+    xs: &[F],
+    zero: F,
+) -> Option<F> {
     let blocks: Vec<F> = xs
         .chunks(4096)
         .map(|b| {
@@ -118,11 +125,7 @@ fn sum_in<F: Copy + std::ops::Add<Output = F> + std::ops::AddAssign>(xs: &[F], z
             tree(&lanes)
         })
         .collect();
-    if blocks.is_empty() {
-        zero
-    } else {
-        tree(&blocks)
-    }
+    (!blocks.is_empty()).then(|| tree(&blocks))
 }
 
 /// The fixed tree: split at the largest power of two below the length.
@@ -151,7 +154,7 @@ pub fn f32_arith(op: &str, a: f32, b: f32) -> Option<f32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{div_i128, f32_arith, f64_of_int, float_cmp, sum_f32, trunc_in};
+    use super::{div_i128, f32_arith, f64_of_int, float_cmp, sum_f32, sum_f64, trunc_in};
     use std::cmp::Ordering::{Equal, Greater, Less};
 
     #[test]
@@ -264,10 +267,33 @@ mod tests {
                 );
             }
         }
-        assert_eq!(sum_f32(&[]).to_bits(), (-0.0f32).to_bits());
+        assert_eq!(
+            sum_f32(&[]).to_bits(),
+            0.0f32.to_bits(),
+            "empty sum is +0.0"
+        );
+        assert_eq!(sum_f32(&[-0.0]).to_bits(), (-0.0f32).to_bits());
         assert_eq!(sum_f32(&[0.1, 0.2]), 0.3);
         assert_eq!(sum_f32(&[16777216.0, 1.0, 1.0]), 16777216.0);
         assert_eq!(sum_f32(&[1.0, 1.0, 16777216.0]), 16777218.0);
+    }
+
+    /// The zero signs of a float sum (RFC 0172 D11): no operands give `+0.0`, as IEEE 754's `sum`
+    /// and `math.sum_exact` do; operands that are all `-0.0` keep R382's `-0.0`, at any length.
+    #[test]
+    fn empty_sum_is_positive_zero() {
+        let bits = |xs: &[f64]| sum_f64(xs).to_bits();
+        assert_eq!(bits(&[]), 0.0f64.to_bits());
+        assert_eq!(bits(&[0.0]), 0.0f64.to_bits());
+        assert_eq!(bits(&[-0.0]), (-0.0f64).to_bits());
+        assert_eq!(bits(&[-0.0, 0.0]), 0.0f64.to_bits());
+        assert_eq!(bits(&[-0.0; 4097]), (-0.0f64).to_bits());
+        assert_eq!(bits(&[1.0, -1.0]), 0.0f64.to_bits());
+        assert_eq!(
+            bits(&[]),
+            crate::math::dot_exact(&[], None, 0).unwrap().to_bits(),
+            "agrees with sum_exact"
+        );
     }
 
     /// CPython's `float(n)`, which rounds once to nearest, ties to even (RFC 0172 D1).

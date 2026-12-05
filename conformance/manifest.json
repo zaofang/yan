@@ -14533,7 +14533,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "0.0 0.0 0.0\n-0.0\n",
+   "stdout": "0.0 0.0 0.0\n0.0\n",
    "exit": 0
   },
   {
@@ -15683,6 +15683,22 @@
    "flags": [],
    "expect": [],
    "stdout": "3 a b c\n3 a  b\n0\n2\n2 x y\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/sum_empty_float.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.3",
+    "11.1"
+   ],
+   "rows": [
+    "R1406"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0.0 0.0 0.0 0.0 0.0\n0.0 0.0\n-0.0 -0.0 -0.0 -0.0\n-0.0 0.0 0.0\n",
    "exit": 0
   },
   {

@@ -3602,3 +3602,8 @@ sections = "17.2"
 rows = "R1405"
 topic = "`x.hex() -> str` (`std.num`) prints a float in CPython's `float.hex` form, IEEE 754 convertToHexCharacter (5.12.3): `[-]0x1.` 13 hex digits `p±d`, a subnormal `[-]0x0.` 13 digits `p-1022`, `[-]0x0.0p+0`, `inf`, `-inf`, `nan`; `s.parse_hex_float() -> float | None` (`std.text`) reads `[+|-](0x|0X)H[.H][(p|P)[+|-]D]` with at least one hex digit, or `parse_float`'s specials, no space or `_`, rounded once ties to even, overflow to an infinity; `parse_float` stays decimal and there is no hex float literal (RFC 0172 D10, decision #2909, #2892 item 10)"
 sections = "17.2, 17.3"
+
+[[entry]]
+rows = "R1406"
+topic = "a float sum of no elements (`sum`, `sum_float`, `iter.sum`, `iter.sum_float`, `dot`, `ColExpr` reductions, query aggregates) is `+0.0`, the empty sum of IEEE 754 9.4 (ISO/IEC TS 18661-4 6.1) and of `sum_exact`; a non-empty sum keeps R382's fold from the identity `-0.0`, so a sum of `-0.0` alone stays `-0.0` (RFC 0172 D11, decision #2909, #2892 item 12)"
+sections = "9.3, 11.1"
