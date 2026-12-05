@@ -951,17 +951,20 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let r = self.rt(f, Ty::Bool, vec![x]);
                 set(self, r);
             }
-            (id::STD_TEXT_PARSE_INT | id::STD_TEXT_PARSE_FLOAT, [(_, a)]) => {
+            (
+                id::STD_TEXT_PARSE_INT | id::STD_TEXT_PARSE_FLOAT | id::STD_TEXT_PARSE_HEX_FLOAT,
+                [(_, a)],
+            ) => {
                 let Some(d) = &dst else {
                     return Ok(());
                 };
                 let ds = d.shape.clone();
                 let locals = d.locals.clone();
                 let s = self.scalar1(a)?;
-                let (f, ty) = if id == id::STD_TEXT_PARSE_INT {
-                    (RtFn::ParseInt, I64)
-                } else {
-                    (RtFn::ParseFloat, Ty::F64)
+                let (f, ty) = match id {
+                    id::STD_TEXT_PARSE_INT => (RtFn::ParseInt, I64),
+                    id::STD_TEXT_PARSE_FLOAT => (RtFn::ParseFloat, Ty::F64),
+                    _ => (RtFn::ParseHexFloat, Ty::F64),
                 };
                 let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(1)]);
                 let ok = self.rt(f, Ty::Bool, vec![s, buf.clone()]);

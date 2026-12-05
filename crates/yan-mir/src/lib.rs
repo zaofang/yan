@@ -677,6 +677,10 @@ pub enum RtFn {
     Logb,
     /// `(f64) -> u64`, the encoding unchanged (`math.to_bits`, RFC 0172 D9).
     F64ToBits,
+    /// `(f64) -> Str`, CPython's `float.hex` (`x.hex()`, RFC 0172 D10).
+    FloatHex,
+    /// `(str, buf) -> bool`: `s.parse_hex_float()` into `buf[0]`, true when it parsed (D10).
+    ParseHexFloat,
     /// `(u64) -> f64`, the float with that encoding (`math.from_bits`, RFC 0172 D9).
     F64FromBits,
     /// `(words) -> List` with elements of `words` slots.
@@ -1099,6 +1103,8 @@ impl RtFn {
                 | RoundAway
                 | Logb
                 | F64ToBits
+                | FloatHex
+                | ParseHexFloat
                 | F64FromBits
                 | ListNew
                 | ListPush
@@ -1174,6 +1180,7 @@ impl RtFn {
                 | RtFn::ShowI64
                 | RtFn::ShowU64
                 | RtFn::ShowF64
+                | RtFn::FloatHex
                 | RtFn::ShowFixed
                 | RtFn::ShowFloat
                 | RtFn::ShowBool

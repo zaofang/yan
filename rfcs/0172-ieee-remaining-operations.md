@@ -108,7 +108,7 @@ Options: A (chosen) bit-exact both ways; B `from_bits` canonicalizes NaNs. Evide
 Options: output A (chosen) CPython's fixed form, B C `%a` (the leading digit of a subnormal is unspecified in C), C Java's `0x1.8p1`; input A (chosen) a separate function with a required `0x`, B extend `parse_float` (C `strtod`, Go, Java), C CPython's grammar with optional `0x` (`fromhex("1e5")` is `485.0`); literal A (chosen) none now, B add one (C, Java, Swift, Go, Julia, Zig). Evidence: IEEE 5.12.3 and 5.4.3 require exact conversions both ways, not a literal; every binary64 already has an exact decimal literal (5.12.2), so a literal can come later without changing any program; keeping `parse_float` decimal keeps JSON and CSV exact; overflow to ±∞ is IEEE's (Go `ParseFloat`, C `strtod`), CPython's `OverflowError` is the outlier.
 
 - Decision: output A, input A, literal A
-- Row: (implementing PR)
+- Row: R1405
 
 ### D11: the empty float sum is `+0.0`
 
@@ -126,7 +126,7 @@ The lead-owned case `conformance/yag/run/std/iter_sum_float_order.yag` pins `-0.
 R1390's item 8 becomes: 5.7.1 conformance predicates not provided (Yan omits status flags, a "shall", so the predicates have no honest `True`; R1390 is the statement); 9.4 `sumSquare`, `sumAbs`, `scaledProd`, `scaledProdSum`, `scaledProdDiff`, 9.5 augmented arithmetic and 9.2 `compound` and `rootn` (R501) not provided, a later RFC; the `f32` forms of the new functions until `f32` has std functions (R1383); `int128` and `uint128` in native code until native 128-bit integers work (see #2905); until then a native build refuses `float(x)` and `trunc_as` on them with E017 rather than print a wrong value. Each implementing PR updates R1390 for what it fills.
 
 - Decision: as stated
-- Row: (implementing PR)
+- Row: R1390 (amended)
 
 ## Spec changes
 

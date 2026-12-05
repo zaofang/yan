@@ -284,6 +284,8 @@ mnemonics!(RtFn {
     RoundAway = "round_away",
     Logb = "logb",
     F64ToBits = "f64_to_bits",
+    FloatHex = "float_hex",
+    ParseHexFloat = "parse_hex_float",
     F64FromBits = "f64_from_bits",
     ListNew = "list_new",
     ListPush = "list_push",
@@ -499,7 +501,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 320, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 322, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

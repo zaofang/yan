@@ -212,6 +212,10 @@ pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
     }),
     plain!(STD_TEXT_PARSE_INT, |a| { [Str(s)] => opt(text::parse_int(s).map(Int)) }),
     plain!(STD_TEXT_PARSE_FLOAT, |a| { [Str(s)] => opt(text::parse_float(s).map(Float)) }),
+    plain!(STD_TEXT_PARSE_HEX_FLOAT, |a| {
+        [Str(s)] => opt(text::parse_hex_float(s).map(Float))
+    }),
+    plain!(STD_NUM_HEX, |a| { [Float(x)] => Str(yan_rt::fmt::float_hex(*x).into()) }),
     plain!(STD_PRELUDE_LIST, |a| { [List(xs)] => List(mem::take(xs)) }),
     plain!(STD_PRELUDE_RANGE, |a| {
         [Int(n)] => List((0..*n).map(Int).collect()),

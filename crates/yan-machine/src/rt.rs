@@ -856,6 +856,18 @@ impl Machine<'_> {
                 Ok(s) => Val::I(i128::from(self.new_str(&s))),
                 Err(e) => return unsupported(yan_rt::abi::stdin_reason(&e)),
             },
+            RtFn::ParseHexFloat => {
+                match yan_rt::text::parse_hex_float(&self.str_of(a[0].addr())?) {
+                    Some(v) => {
+                        self.write_words(a[1].addr(), &[v.to_bits()])?;
+                        Val::B(true)
+                    }
+                    None => Val::B(false),
+                }
+            }
+            RtFn::FloatHex => Val::I(i128::from(
+                self.new_str(&yan_rt::fmt::float_hex(a[0].float())),
+            )),
             RtFn::ParseFloat => match yan_rt::text::parse_float(&self.str_of(a[0].addr())?) {
                 Some(v) => {
                     self.write_words(a[1].addr(), &[v.to_bits()])?;

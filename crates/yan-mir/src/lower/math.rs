@@ -81,8 +81,8 @@ pub(super) fn round_tag(a: &y::Atom) -> Option<Operand> {
 impl super::Fn<'_, '_> {
     /// `math.floor_divmod` as the two `yan_rt::math::rounded` calls of `floor_div` and
     /// `floor_mod`, `math.remquo` as `remainder` and its quotient (RFC 0171), `math.roundeven`,
-    /// `math.round` and `math.logb` (RFC 0172 D3, D4), and `math.to_bits` and `math.from_bits` as
-    /// the runtime's bit-exact conversions (RFC 0172 D9). Returns whether
+    /// `math.round` and `math.logb` (RFC 0172 D3, D4), `math.to_bits` and `math.from_bits` as
+    /// the runtime's bit-exact conversions (RFC 0172 D9), and `x.hex()` on a float (D10). Returns whether
     /// `id` was one of them.
     pub(super) fn floored_call(
         &mut self,
@@ -135,6 +135,10 @@ impl super::Fn<'_, '_> {
                     _ => RtFn::Logb,
                 };
                 vec![self.rt(f, Ty::F64, vec![x])]
+            }
+            (STD_NUM_HEX, [(_, x)]) => {
+                let x = self.scalar1(x)?;
+                vec![self.rt(RtFn::FloatHex, Ty::Ptr, vec![x])]
             }
             (STD_MATH_TO_BITS, [(_, x)]) => {
                 let x = self.scalar1(x)?;
