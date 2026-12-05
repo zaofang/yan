@@ -1396,12 +1396,16 @@ fn str_format_percent_and_input_are_n55_n56() {
     let (m, d) = lower(src);
     let codes: Vec<_> = d.iter().map(|d| d.code.as_str()).collect();
     assert_eq!(codes, ["N55", "N55", "N55", "N56"], "{d:?}");
+    // The run reads given input, not the test process's stdin, which may never end (#2915).
     let mut out = Vec::new();
-    yan_interp::run(&m, &mut out).expect("runs");
+    yan_interp::run_with_input(&m, &mut out, b"").expect("runs");
     assert_eq!(
         String::from_utf8(out).unwrap(),
         "3 and 1.50\n3 items,  1.50|\n7-x\n[]\n"
     );
+    let mut out = Vec::new();
+    yan_interp::run_with_input(&m, &mut out, b"typed\r\nmore").expect("runs");
+    assert!(String::from_utf8(out).unwrap().ends_with("[typed]\n"));
 }
 
 #[test]

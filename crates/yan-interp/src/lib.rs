@@ -84,6 +84,7 @@ pub use snap::Snap;
 mod std_parity;
 #[cfg(test)]
 mod std_selftest;
+mod stdin;
 mod supervise;
 mod sync;
 mod time;
@@ -747,6 +748,13 @@ pub use toolchain::Host;
 
 pub fn run(m: &Module, out: &mut dyn Write) -> R<i32> {
     run_with(m, out, Vec::new())
+}
+
+/// [`run`] with `input` in place of the process's stdin, for `io.read_line`, `io.read_all` and
+/// `input()`: a program run inside another process, such as a test, then reads only what its
+/// caller gives it (#2915).
+pub fn run_with_input(m: &Module, out: &mut dyn Write, input: &[u8]) -> R<i32> {
+    stdin::with(input, || run(m, out))
 }
 
 /// [`run`] with the program arguments `env.args()` returns.
@@ -1488,14 +1496,14 @@ static BUILTINS: &[(yan_std::registry::Id, bind::Bind)] = {
         ),
         (
             STD_IO_READ_LINE,
-            Bind::Cap(|_, _| match yan_rt::abi::read_line() {
+            Bind::Cap(|_, _| match stdin::read_line() {
                 Ok(l) => Ok(native::opt(l.map(|l| Value::Str(l.into())))),
                 Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
             }),
         ),
         (
             STD_IO_READ_ALL,
-            Bind::Cap(|_, _| match yan_rt::abi::read_all() {
+            Bind::Cap(|_, _| match stdin::read_all() {
                 Ok(s) => Ok(Value::Str(s.into())),
                 Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
             }),

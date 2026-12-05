@@ -367,9 +367,13 @@ pub extern "C" fn yan_rt_read_line() -> *mut String {
 /// The next stdin line without its terminator, `None` at end of input, or the read error (stdin that
 /// is not UTF-8, for one).
 pub fn read_line() -> std::io::Result<Option<String>> {
-    use std::io::BufRead;
+    read_line_from(&mut std::io::stdin().lock())
+}
+
+/// [`read_line`] from `r`, which stands for stdin.
+pub fn read_line_from(r: &mut dyn std::io::BufRead) -> std::io::Result<Option<String>> {
     let mut line = String::new();
-    if std::io::stdin().lock().read_line(&mut line)? == 0 {
+    if r.read_line(&mut line)? == 0 {
         return Ok(None);
     }
     let line = line.strip_suffix('\n').unwrap_or(&line);
@@ -393,9 +397,13 @@ pub extern "C" fn yan_rt_read_all() -> *mut String {
 
 /// The rest of stdin, or the read error (stdin that is not UTF-8, for one).
 pub fn read_all() -> std::io::Result<String> {
-    use std::io::Read;
+    read_all_from(&mut std::io::stdin().lock())
+}
+
+/// [`read_all`] from `r`, which stands for stdin.
+pub fn read_all_from(r: &mut dyn std::io::Read) -> std::io::Result<String> {
     let mut s = String::new();
-    std::io::stdin().lock().read_to_string(&mut s)?;
+    r.read_to_string(&mut s)?;
     Ok(s)
 }
 
