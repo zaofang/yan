@@ -272,6 +272,16 @@ pub(crate) fn members(module: &str) -> Vec<&'static str> {
         .collect()
 }
 
+/// The bare names of the constants std module `module` declares, for near-name fixes.
+pub(crate) fn const_members(module: &str) -> Vec<&'static str> {
+    let prefix = format!("std.{module}.");
+    STD.consts
+        .keys()
+        .filter_map(|k| k.strip_prefix(&prefix))
+        .filter(|n| !n.contains('.'))
+        .collect()
+}
+
 /// The value of std constant `path`, an expression with no free names.
 pub(crate) fn konst(path: &str) -> Option<&'static j::Expr> {
     STD.consts.get(path)
