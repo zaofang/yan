@@ -434,12 +434,8 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value, String> {
                 "+" => x.checked_add(*y),
                 "-" => x.checked_sub(*y),
                 "*" => x.checked_mul(*y),
-                "//" if *y != 0 => {
-                    Some(x.div_euclid(*y) - i128::from(x.rem_euclid(*y) != 0 && *y < 0))
-                }
-                "%" if *y != 0 => {
-                    Some(x - y * (x.div_euclid(*y) - i128::from(x.rem_euclid(*y) != 0 && *y < 0)))
-                }
+                "//" if *y != 0 => yan_rt::num::floor_div(*x, *y),
+                "%" if *y != 0 => Some(yan_rt::num::floor_mod(*x, *y)),
                 "/" if *y != 0 => return Ok(Float(*x as f64 / *y as f64)),
                 _ => return Err("division by zero".into()),
             };

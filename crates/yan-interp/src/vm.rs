@@ -215,16 +215,8 @@ fn int_op(op: IntOp, ty: u8, a: i128, b: i128) -> Result<Scalar, &'static str> {
             };
             return checked(Some(v), ty);
         }
-        IntOp::FloorDiv => {
-            return checked(
-                Some(a.div_euclid(b) - i128::from(a.rem_euclid(b) != 0 && b < 0)),
-                ty,
-            );
-        }
-        IntOp::Mod => {
-            let r = a.rem_euclid(b);
-            return checked(Some(if r != 0 && b < 0 { r + b } else { r }), ty);
-        }
+        IntOp::FloorDiv => return checked(yan_rt::num::floor_div(a, b), ty),
+        IntOp::Mod => return checked(Some(yan_rt::num::floor_mod(a, b)), ty),
         IntOp::Div => Scalar::F(yan_rt::num::div_i128(a, b)),
         IntOp::And => Scalar::I(a & b),
         IntOp::Or => Scalar::I(a | b),
