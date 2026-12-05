@@ -185,3 +185,4 @@ conformance case in the same PR set.
 | [0169](0169-float-comparison-and-total-order.md) | Float comparison and the total order | accepted | R1375 to R1379 |
 | [0170](0170-ieee-sign-bit-and-canonical-nan.md) | IEEE 754 sign-bit operations, canonical NaN results and the conformance statement | accepted | R1386 to R1390 |
 | [0171](0171-float-remainder-and-floor-division.md) | Float remainder and floor division, and integer division by zero | accepted | R1391 to R1395 |
+| [0172](0172-ieee-remaining-operations.md) | The remaining IEEE 754 operations: integer conversions, classification, total order, minimum and maximum, bits, hexadecimal conversions, and the empty sum | accepted | rows land with the implementing PRs |
