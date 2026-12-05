@@ -100,6 +100,10 @@ impl Lower<'_, '_, '_> {
                     ("abs", Ty::Fixed(f)) if f.starts_with('i') => {
                         return self.abs_fixed(a, &t, at);
                     }
+                    // An unsigned value is its own absolute value: `abs[T: Num]` admits every
+                    // unsigned type (17.2), and `abs(x)` of one is `x`, as in Julia, Haskell's
+                    // `Word` and NumPy (#2946).
+                    ("abs", Ty::Fixed(f)) if f.starts_with('u') => return Ok((Rhs::Atom(a), t)),
                     ("str", _) => {
                         // Written as a call, not as the f-string that lowers to the same `show`.
                         if !matches!(t, Ty::Str) {

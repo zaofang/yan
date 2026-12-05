@@ -944,6 +944,15 @@ mod tests {
         check("g4_word_count");
     }
 
+    /// The IEEE 754 members of `std.math`, `math.FpClass` and the hex conversions: the export
+    /// prints what the program's header says the interpreter prints (#2913).
+    #[test]
+    fn ieee_math_members() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/difftest/ieee_classification.yag");
+        check_path("ieee_classification", &path, false);
+    }
+
     /// The integer and float conversions, as the shim's range-taking functions and `float`
     /// (#2911).
     #[test]

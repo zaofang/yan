@@ -1396,12 +1396,16 @@ fn str_format_percent_and_input_are_n55_n56() {
     let (m, d) = lower(src);
     let codes: Vec<_> = d.iter().map(|d| d.code.as_str()).collect();
     assert_eq!(codes, ["N55", "N55", "N55", "N56"], "{d:?}");
+    // The run reads given input, not the test process's stdin, which may never end (#2915).
     let mut out = Vec::new();
-    yan_interp::run(&m, &mut out).expect("runs");
+    yan_interp::run_with_input(&m, &mut out, b"").expect("runs");
     assert_eq!(
         String::from_utf8(out).unwrap(),
         "3 and 1.50\n3 items,  1.50|\n7-x\n[]\n"
     );
+    let mut out = Vec::new();
+    yan_interp::run_with_input(&m, &mut out, b"typed\r\nmore").expect("runs");
+    assert!(String::from_utf8(out).unwrap().ends_with("[typed]\n"));
 }
 
 #[test]
@@ -2051,8 +2055,21 @@ pub def main() uses io:
     let (text, unused) = raised_marked(neg);
     assert_eq!(text, neg);
     assert!(unused.is_empty(), "{unused:?}");
+    // `-u` has no value in an unsigned type; `abs(v)` is `v` (#2946).
     let unsigned = "def f(u: uint8) -> uint8:\n    return -u\n\ndef g(v: uint32) -> uint32:\n    return abs(v)\n";
-    assert_eq!(codes(unsigned), ["E201", "E201"]);
+    assert_eq!(codes(unsigned), ["E201"]);
+}
+
+#[test]
+fn abs_of_an_unsigned_integer_is_the_value() {
+    // #2946: `abs[T: Num]` admits every unsigned type, and `abs(x)` of one is `x`.
+    let src = "pub def main() uses io:\n    a: uint8 = 255\n    c: uint64 = 18446744073709551615\n\
+               \x20   d: uint128 = 340282366920938463463374607431768211455\n\
+               \x20   io.print(f\"{abs(a)} {abs(c)} {abs(d)}\")\n";
+    assert_eq!(
+        run(src),
+        "255 18446744073709551615 340282366920938463463374607431768211455\n"
+    );
 }
 
 #[test]
@@ -2077,4 +2094,26 @@ fn an_integer_literal_pattern_takes_a_sized_scrutinee_type() {
     assert_eq!(out("256"), ["E201"]);
     assert_eq!(out("-1"), ["E201"]);
     assert!(out("0").is_empty());
+}
+
+#[test]
+fn a_std_sum_named_through_its_module_is_the_sum_in_types_and_patterns() {
+    // `math.FpClass` and `math.Round` as types, `case math.PositiveZero():` as a pattern, as the
+    // bare names and as `math.NearestEven()` in an expression already are (R852, #2913).
+    let src = concat!(
+        "def name(c: math.FpClass) -> str:\n    match c:\n",
+        "        case math.PositiveZero():\n            return \"pz\"\n",
+        "        case NegativeZero():\n            return \"nz\"\n",
+        "        case SignalingNan():\n            return \"other\"\n        case math.QuietNan():\n            return \"other\"\n        case NegativeInfinity():\n            return \"other\"\n        case math.NegativeNormal():\n            return \"other\"\n        case NegativeSubnormal():\n            return \"other\"\n        case math.PositiveSubnormal():\n            return \"other\"\n        case PositiveNormal():\n            return \"other\"\n        case math.PositiveInfinity():\n            return \"other\"\n",
+        "\ndef mode(r: math.Round) -> int:\n    match r:\n",
+        "        case math.NearestEven():\n            return 1\n",
+        "        case Up():\n            return 2\n        case math.Down():\n            return 3\n",
+        "        case TowardZero():\n            return 4\n\n",
+        "pub def main() uses io:\n    k: math.FpClass = math.fp_class(-0.0)\n    io.print(f\"{name(math.fp_class(0.0))} {name(k)} {name(math.fp_class(1.0))} {mode(math.NearestEven())}\")\n",
+    );
+    let (m, d) = lower(src);
+    assert!(d.is_empty(), "{d:?}");
+    let mut out = Vec::new();
+    yan_interp::run(&m, &mut out).expect("runs");
+    assert_eq!(String::from_utf8(out).unwrap(), "pz nz other 1\n");
 }

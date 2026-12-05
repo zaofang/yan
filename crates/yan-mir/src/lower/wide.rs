@@ -6,6 +6,12 @@
 use super::*;
 use yan_rt::wide::Out;
 
+/// `int`'s machine type, which needs no narrowing.
+const I64_TY: IntTy = IntTy {
+    bits: 64,
+    signed: true,
+};
+
 impl<'a, 'm> Fn<'a, 'm> {
     /// Operand `a` of a 128-bit operation as its words `hi`, `lo`: a 128-bit value or literal
     /// as it is, and an integer of another type, such as a shift amount, extended by its sign.
@@ -67,9 +73,50 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(true)
     }
 
+    /// `wrap_as`, `sat_as` and `checked_as` to or from an `int128` or `uint128` (#2940 item 1):
+    /// the source as its 128-bit words, converted by `yan_rt::wide::conv`, and the result read
+    /// back at the target type; false for any other call.
+    fn wide_conv(&mut self, name: &str, c: &y::Call, dst: Option<Var>) -> R<bool> {
+        let Some(code) = yan_rt::wide::conv_of(name) else {
+            return Ok(false);
+        };
+        let [(_, a)] = Self::value_args(c)?[..] else {
+            return unsupported(format!("call of `{name}` with these arguments"));
+        };
+        let to = name.rsplit_once('_').map_or("", |(_, t)| t);
+        let ops = self.wide_words(a, &time::wide("i128"))?;
+        let mut args = vec![Operand::Int(code.into())];
+        args.extend(ops);
+        let p = self.rt(RtFn::WideConv, Ty::Ptr, args);
+        let Some(d) = dst else {
+            return Ok(true);
+        };
+        let value = if matches!(to, "i128" | "u128") {
+            self.read(&At::Mem(p, 0), &time::wide(to))
+        } else {
+            // The low word holds the result, which fits the target: narrowing it is exact.
+            let lo = self.read(&At::Mem(p, 1), &Shape::Scalar(I64)).remove(0);
+            match d.shape {
+                Shape::Scalar(Ty::Int(t)) if t != I64_TY => {
+                    let n = self.local(Ty::Int(t));
+                    self.emit(Inst::Scalar {
+                        dst: Some(n),
+                        op: ScalarOp::WrapAs(t),
+                        ty: I64,
+                        args: vec![lo],
+                    });
+                    vec![Operand::Local(n)]
+                }
+                _ => vec![lo],
+            }
+        };
+        self.copy_to(&d.locals, value);
+        Ok(true)
+    }
+
     /// Lowers `<op>_i128` and `<op>_u128`; false for any other call.
     pub(super) fn wide_call(&mut self, name: &str, c: &y::Call, dst: Option<Var>) -> R<bool> {
-        if self.wide_float(name, c, dst.clone())? {
+        if self.wide_float(name, c, dst.clone())? || self.wide_conv(name, c, dst.clone())? {
             return Ok(true);
         }
         let Some((code, out)) = yan_rt::wide::op_of(name) else {

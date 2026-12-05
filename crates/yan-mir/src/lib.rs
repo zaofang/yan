@@ -622,6 +622,9 @@ pub enum RtFn {
     /// `(unsigned, f64) -> *[hi, lo]`: `trunc_as[int128]` or `trunc_as[uint128]`, valid until the
     /// next call; panics `overflow` (`yan_rt::wide`).
     WideTruncF64,
+    /// `(code, hi, lo) -> *[hi, lo]`: `wrap_as`, `sat_as` or `checked_as` to or from an `int128`
+    /// or `uint128`, valid until the next call; panics `overflow` (`yan_rt::wide`, #2940).
+    WideConv,
     /// `(op, hi, lo, hi, lo) -> f64`
     TimeF64,
     /// `(instant, hi, lo) -> str`

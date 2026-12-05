@@ -788,6 +788,14 @@ impl Globals {
                 {
                     name = last.clone();
                 }
+                // A std sum or class named through the module that declares it, as
+                // `math.FpClass` (#2913).
+                if let [m, last] = path.as_slice()
+                    && (stdlib::sum_module(last) == Some(m.as_str())
+                        || stdlib::class_module(last) == Some(m.as_str()))
+                {
+                    name = last.clone();
+                }
                 // A type the module declares hides a std type of the same name (17.2).
                 let declared = self.type_params.contains_key(&name)
                     || self.records.contains_key(&name)

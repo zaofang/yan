@@ -135,6 +135,10 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
   id per entry. The interpreter (`yan-interp/bind.rs`) and native code (`yan-rt`) bind by id, never by
   name, so both back ends share one list. A selftest checks the scan against the real parser.
 - **Generic std bodies** are lowered at their instance (#30).
+- **Calls between std functions** go by module path, even inside the same module: a body in
+  `std.math` calls `math.to_bits(x)`, and a bare `to_bits(x)` there is E200, because a std body
+  resolves other std functions by path rather than through its own module's scope. Prelude names
+  (`abs`, `len`, `min`) are in scope bare, as in every module (17.2; #2913 item 4).
 - `yan-rt` holds plain-Rust kernels: text, list, sort (SIMD `sort_unstable` for primitive ints), math
   on CORE-MATH (correctly rounded, exact rounding modes), regex, RNGs.
 

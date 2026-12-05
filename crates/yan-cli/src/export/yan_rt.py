@@ -1,5 +1,7 @@
 # yan runtime shim (17.8): what Python lacks for exported Yan Agent programs.
 import math as _m
+import re as _re
+import struct as _struct
 import sys
 from bisect import bisect_left, bisect_right, insort  # noqa: F401  (named by std_map.rs)
 from collections.abc import Callable, Iterable, Iterator
@@ -215,6 +217,185 @@ def _powr(x: float, y: float) -> float:
     return _total(_m.pow)(x, y)
 
 
+def _to_bits(x: float) -> int:
+    return _struct.unpack("<Q", _struct.pack("<d", x))[0]
+
+
+def _from_bits(b: int) -> float:
+    return _struct.unpack("<d", _struct.pack("<Q", b))[0]
+
+
+# IEEE 754 class (5.7.2), the variants of `math.FpClass` (R1400).
+class FpClass:
+    pass
+
+
+@dataclass(frozen=True)
+class SignalingNan(FpClass):
+    pass
+
+
+@dataclass(frozen=True)
+class QuietNan(FpClass):
+    pass
+
+
+@dataclass(frozen=True)
+class NegativeInfinity(FpClass):
+    pass
+
+
+@dataclass(frozen=True)
+class NegativeNormal(FpClass):
+    pass
+
+
+@dataclass(frozen=True)
+class NegativeSubnormal(FpClass):
+    pass
+
+
+@dataclass(frozen=True)
+class NegativeZero(FpClass):
+    pass
+
+
+@dataclass(frozen=True)
+class PositiveZero(FpClass):
+    pass
+
+
+@dataclass(frozen=True)
+class PositiveSubnormal(FpClass):
+    pass
+
+
+@dataclass(frozen=True)
+class PositiveNormal(FpClass):
+    pass
+
+
+@dataclass(frozen=True)
+class PositiveInfinity(FpClass):
+    pass
+
+
+def _fp_class(x: float) -> FpClass:
+    b = _to_bits(x)
+    m = b & 0x7FFFFFFFFFFFFFFF
+    neg = b != m
+    if m > 0x7FF0000000000000:
+        return QuietNan() if m >= 0x7FF8000000000000 else SignalingNan()
+    if m == 0x7FF0000000000000:
+        return NegativeInfinity() if neg else PositiveInfinity()
+    if m >= 0x0010000000000000:
+        return NegativeNormal() if neg else PositiveNormal()
+    if m != 0:
+        return NegativeSubnormal() if neg else PositiveSubnormal()
+    return NegativeZero() if neg else PositiveZero()
+
+
+def _is_normal(x: float) -> bool:
+    e = _to_bits(x) & 0x7FF0000000000000
+    return e not in (0, 0x7FF0000000000000)
+
+
+def _is_subnormal(x: float) -> bool:
+    return 0 < _to_bits(x) & 0x7FFFFFFFFFFFFFFF < 0x0010000000000000
+
+
+def _is_signaling(x: float) -> bool:
+    return 0x7FF0000000000000 < _to_bits(x) & 0x7FFFFFFFFFFFFFFF < 0x7FF8000000000000
+
+
+def _totalorder(x: float, y: float) -> bool:
+    a, b = _to_bits(x), _to_bits(y)
+    if a >> 63:
+        return not b >> 63 or a >= b
+    return not b >> 63 and a <= b
+
+
+def _totalordermag(x: float, y: float) -> bool:
+    return _to_bits(x) & 0x7FFFFFFFFFFFFFFF <= _to_bits(y) & 0x7FFFFFFFFFFFFFFF
+
+
+def _roundeven(x: float) -> float:
+    if not _m.isfinite(x):
+        return _m.nan if _m.isnan(x) else x
+    return _m.copysign(float(round(x)), x)
+
+
+def _round_away(x: float) -> float:
+    if not _m.isfinite(x):
+        return _m.nan if _m.isnan(x) else x
+    t = _m.trunc(x)
+    if abs(x - t) >= 0.5:
+        t += _m.copysign(1.0, x)
+    return _m.copysign(t, x)
+
+
+def _logb(x: float) -> float:
+    if _m.isnan(x):
+        return _m.nan
+    if _m.isinf(x):
+        return _m.inf
+    if x == 0:
+        return -_m.inf
+    return float(_m.frexp(x)[1] - 1)
+
+
+def _signbit(x: float) -> bool:
+    return bool(_to_bits(x) >> 63)
+
+
+# The IEEE 754 clause 9.6 operations (R1404), as std.math's own bodies.
+def _minimum(x: float, y: float) -> float:
+    if _m.isnan(x) or _m.isnan(y):
+        return _m.nan
+    if x < y:
+        return x
+    if y < x:
+        return y
+    return x if _signbit(x) else y
+
+
+def _maximum(x: float, y: float) -> float:
+    if _m.isnan(x) or _m.isnan(y):
+        return _m.nan
+    if x > y:
+        return x
+    if y > x:
+        return y
+    return y if _signbit(x) else x
+
+
+def _number(f: Callable[[float, float], float]) -> Callable[[float, float], float]:
+    def g(x: float, y: float) -> float:
+        if _m.isnan(x):
+            return _m.nan if _m.isnan(y) else y
+        if _m.isnan(y):
+            return x
+        return f(x, y)
+
+    return g
+
+
+def _minimum_magnitude(x: float, y: float) -> float:
+    if abs(x) < abs(y):
+        return x
+    if abs(y) < abs(x):
+        return y
+    return _minimum(x, y)
+
+
+def _maximum_magnitude(x: float, y: float) -> float:
+    if abs(x) > abs(y):
+        return x
+    if abs(y) > abs(x):
+        return y
+    return _maximum(x, y)
+
+
 math = SimpleNamespace(
     pi=_m.pi,
     e=_m.e,
@@ -248,6 +429,63 @@ math = SimpleNamespace(
     ldexp=_m.ldexp,
     next_up=lambda x: _m.nextafter(x, _m.inf),
     next_down=lambda x: _m.nextafter(x, -_m.inf),
+    signbit=_signbit,
+    is_normal=_is_normal,
+    is_subnormal=_is_subnormal,
+    is_zero=lambda x: x == 0,
+    is_signaling=_is_signaling,
+    is_canonical=lambda x: True,
+    radix=lambda x: 2,
+    fp_class=_fp_class,
+    totalorder=_totalorder,
+    totalordermag=_totalordermag,
+    to_bits=_to_bits,
+    from_bits=_from_bits,
+    roundeven=_roundeven,
+    round=_round_away,
+    logb=_logb,
+    minimum=_minimum,
+    maximum=_maximum,
+    minimum_number=_number(_minimum),
+    maximum_number=_number(_maximum),
+    minimum_magnitude=_minimum_magnitude,
+    maximum_magnitude=_maximum_magnitude,
+    minimum_magnitude_number=_number(_minimum_magnitude),
+    maximum_magnitude_number=_number(_maximum_magnitude),
+    FpClass=FpClass,
+    SignalingNan=SignalingNan,
+    QuietNan=QuietNan,
+    NegativeInfinity=NegativeInfinity,
+    NegativeNormal=NegativeNormal,
+    NegativeSubnormal=NegativeSubnormal,
+    NegativeZero=NegativeZero,
+    PositiveZero=PositiveZero,
+    PositiveSubnormal=PositiveSubnormal,
+    PositiveNormal=PositiveNormal,
+    PositiveInfinity=PositiveInfinity,
+)
+
+_HEX_FLOAT = _re.compile(
+    r"[+-]?0[xX](?=\.?[0-9a-fA-F])[0-9a-fA-F]*(\.[0-9a-fA-F]*)?([pP][+-]?[0-9]+)?"
+)
+
+
+def parse_hex_float(s: str) -> float | None:
+    # convertFromHexCharacter (R1405): `0x` required, no space or `_`; overflow is an infinity.
+    if s.lstrip("+-").lower() in ("inf", "infinity", "nan") and len(s) - len(s.lstrip("+-")) <= 1:
+        return float(s)
+    if not _HEX_FLOAT.fullmatch(s):
+        return None
+    try:
+        return float.fromhex(s)
+    except OverflowError:
+        return -_m.inf if s.startswith("-") else _m.inf
+
+
+# `std.num`, the methods of the number types (R475).
+num = SimpleNamespace(
+    hex=float.hex,
+    bit_length=int.bit_length,
 )
 
 

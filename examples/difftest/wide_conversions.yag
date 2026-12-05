@@ -1,0 +1,35 @@
+# Integer conversions to and from int128 and uint128 (wrap_as, sat_as, checked_as, try_as and
+# int) at the ends of both ranges, through arguments so that native code converts at run time;
+# native code refused each with E017 (#2940 item 1). The last line panics with kind overflow.
+
+def from_i128(a: int128) uses io:
+    io.print(f"{wrap_as[int](a)} {wrap_as[uint8](a)} {wrap_as[int32](a)} {wrap_as[uint64](a)}")
+    io.print(f"{sat_as[int](a)} {sat_as[uint8](a)} {sat_as[int16](a)} {sat_as[uint64](a)}")
+    io.print(f"{wrap_as[uint128](a)} {sat_as[uint128](a)}")
+    io.print(f"{try_as[uint8](a)} {try_as[int32](a)} {try_as[uint128](a)}")
+
+def from_u128(b: uint128) uses io:
+    io.print(f"{wrap_as[int](b)} {wrap_as[uint8](b)} {wrap_as[int32](b)} {wrap_as[uint64](b)}")
+    io.print(f"{sat_as[int](b)} {sat_as[uint8](b)} {sat_as[int16](b)} {sat_as[uint64](b)}")
+    io.print(f"{wrap_as[int128](b)} {sat_as[int128](b)}")
+    io.print(f"{try_as[int8](b)} {try_as[uint64](b)} {try_as[int128](b)}")
+
+def to_wide(d: int, e: uint64, f: int8) uses io:
+    io.print(f"{wrap_as[uint128](d)} {sat_as[uint128](d)} {wrap_as[int128](d)}")
+    io.print(f"{checked_as[int128](e)} {checked_as[uint128](e)} {wrap_as[int128](f)} {sat_as[uint128](f)}")
+
+def checked(c: int128, n: int128) -> int8 uses io:
+    io.print(f"{checked_as[int16](c)} {int(c)} {checked_as[uint128](c)}")
+    return checked_as[int8](c + n)
+
+pub def main() uses io:
+    xs: list[int128] = [-170141183460469231731687303715884105728, -1, 0, 300, 170141183460469231731687303715884105727]
+    for a in xs:
+        from_i128(a)
+    ys: list[uint128] = [0, 255, 18446744073709551616, 340282366920938463463374607431768211455]
+    for b in ys:
+        from_u128(b)
+    to_wide(-5, 18446744073709551615, -128)
+    to_wide(9223372036854775807, 0, 127)
+    io.print(checked(100, 27))
+    io.print(checked(100, 28))

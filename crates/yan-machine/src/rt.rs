@@ -1609,6 +1609,14 @@ impl Machine<'_> {
                     .ok_or(Stop::panic(yan_rt::num::FLOAT_TO_INT))?;
                 self.scratch_words(&yan_rt::wide::words(r))
             }
+            RtFn::WideConv => {
+                let r = yan_rt::wide::conv(
+                    a[0].int() as i64,
+                    yan_rt::timeabi::join_u128(a[1].int() as i64, a[2].int() as i64),
+                )
+                .map_err(|f| Stop::panic_with(f.kind, f.message))?;
+                self.scratch_words(&yan_rt::wide::words(r))
+            }
             RtFn::TimeF64 => Val::F(
                 yan_rt::timeabi::time_f64(a[0].int() as i64, time(a[1], a[2]), time(a[3], a[4]))
                     .map_err(Stop::panic)?,
