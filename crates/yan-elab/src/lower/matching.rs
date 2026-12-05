@@ -260,7 +260,18 @@ impl Lower<'_, '_, '_> {
                     },
                     _ => return unsupported(yan_diag::message("E017.literal_pattern", &[])),
                 };
-                self.expect(&lt, ty, e.span);
+                // An integer literal pattern takes a fixed-width scrutinee's type, as an integer
+                // literal does wherever that type is expected: out of the type's range it is the
+                // literal's E201 (3.4, #2937).
+                let lt = match (&l, ty) {
+                    (Literal::Int(text), Ty::Fixed(n)) if !n.starts_with('f') => {
+                        self.int_lit_ty(text, Some(ty), e.span)
+                    }
+                    _ => lt,
+                };
+                if lt != Ty::Err {
+                    self.expect(&lt, ty, e.span);
+                }
                 (y::Pat::Lit(l), Vec::new())
             }
             j::Pat::Path { path, args }

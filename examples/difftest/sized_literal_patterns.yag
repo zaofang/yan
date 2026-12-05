@@ -1,0 +1,97 @@
+# Integer literal patterns on every sized integer scrutinee, int8 to uint128, compared at the
+# scrutinee's type: a uint64 and a uint128 past int's range, int128's minimum, a literal inside a
+# tuple pattern and one beside a guard. Every backend rejected them with E201, and native code
+# refused 128-bit literal patterns with E017 (#2937).
+
+def name8(x: uint8) -> str:
+    match x:
+        case 5:
+            return "five"
+        case 255:
+            return "max"
+        case _:
+            return "other"
+
+def name32(x: int32) -> str:
+    match x:
+        case -7:
+            return "minus seven"
+        case 2147483647:
+            return "max"
+        case _:
+            return "other"
+
+def name64(x: uint64) -> str:
+    match x:
+        case 18446744073709551615:
+            return "max"
+        case 0:
+            return "zero"
+        case _:
+            return "other"
+
+def name128(x: int128) -> str:
+    match x:
+        case -170141183460469231731687303715884105728:
+            return "min"
+        case 5:
+            return "five"
+        case _:
+            return "other"
+
+def nameu(x: uint128) -> str:
+    match x:
+        case 340282366920938463463374607431768211455:
+            return "max"
+        case 5:
+            return "five"
+        case _:
+            return "other"
+
+def name16(x: uint16) -> str:
+    match x:
+        case 2:
+            return "small"
+        case 65535:
+            return "max"
+        case n if n > 100:
+            return "big"
+        case _:
+            return "other"
+
+def pair(p: tuple[int8, uint64]) -> str:
+    match p:
+        case (-128, 18446744073709551615):
+            return "corner"
+        case (0, _):
+            return "zero"
+        case _:
+            return "other"
+
+pub def main() uses io:
+    a: uint8 = 5
+    b: uint8 = 255
+    c: uint8 = 6
+    io.print(f"{name8(a)} {name8(b)} {name8(c)}")
+    d: int32 = -7
+    e: int32 = 2147483647
+    io.print(f"{name32(d)} {name32(e)}")
+    f: uint64 = 18446744073709551615
+    g: uint64 = 0
+    io.print(f"{name64(f)} {name64(g)}")
+    h: int128 = -170141183460469231731687303715884105728
+    i: int128 = 5
+    io.print(f"{name128(h)} {name128(i)}")
+    j: uint128 = 340282366920938463463374607431768211455
+    k: uint128 = 5
+    l: uint128 = 6
+    io.print(f"{nameu(j)} {nameu(k)} {nameu(l)}")
+    m: uint16 = 2
+    n: uint16 = 65535
+    o: uint16 = 101
+    p: uint16 = 7
+    io.print(f"{name16(m)} {name16(n)} {name16(o)} {name16(p)}")
+    q: tuple[int8, uint64] = (-128, 18446744073709551615)
+    r: tuple[int8, uint64] = (0, 3)
+    s: tuple[int8, uint64] = (1, 3)
+    io.print(f"{pair(q)} {pair(r)} {pair(s)}")

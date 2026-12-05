@@ -291,6 +291,8 @@ fn matches(p: &CPat, v: &Value) -> bool {
     match (p, v) {
         (CPat::Wild | CPat::Bind(_), _) => true,
         (CPat::Nullary(n), Value::Data { name, fields }) => name == n && fields.is_empty(),
+        // An integer literal against a `uint128` compares as that type (#2937).
+        (CPat::Lit(Some(Value::Int(n))), Value::U128(u)) => u128::try_from(*n) == Ok(*u),
         (CPat::Lit(l), v) => l.as_ref() == Some(v),
         (CPat::Range(Some((lo, hi))), Value::Int(x)) => (lo..=hi).contains(&x),
         (CPat::Or(ps), v) => ps.iter().any(|p| matches(p, v)),

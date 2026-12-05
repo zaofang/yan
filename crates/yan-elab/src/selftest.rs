@@ -2054,3 +2054,27 @@ pub def main() uses io:
     let unsigned = "def f(u: uint8) -> uint8:\n    return -u\n\ndef g(v: uint32) -> uint32:\n    return abs(v)\n";
     assert_eq!(codes(unsigned), ["E201", "E201"]);
 }
+
+#[test]
+fn an_integer_literal_pattern_takes_a_sized_scrutinee_type() {
+    // #2937: the literal is checked against the scrutinee's range and compared at its type.
+    let src = "def f(x: uint8) -> str:\n    match x:\n        case 5:\n            return \"five\"\n\
+               \x20       case 255:\n            return \"max\"\n        case _:\n            return \"other\"\n\n\
+               def g(x: uint128) -> str:\n    match x:\n\
+               \x20       case 340282366920938463463374607431768211455:\n            return \"max\"\n\
+               \x20       case _:\n            return \"other\"\n\n\
+               pub def main() uses io:\n    a: uint8 = 5\n    b: uint8 = 255\n\
+               \x20   c: uint128 = 340282366920938463463374607431768211455\n    d: uint128 = 1\n\
+               \x20   io.print(f\"{f(a)} {f(b)} {g(c)} {g(d)}\")\n";
+    assert_eq!(run(src), "five max max other\n");
+    let out = |lit: &str| {
+        let src = format!(
+            "pub def main() uses io:\n    x: uint8 = 5\n    match x:\n        case {lit}:\n\
+             \x20           io.print(\"a\")\n        case _:\n            io.print(\"b\")\n"
+        );
+        codes(&src)
+    };
+    assert_eq!(out("256"), ["E201"]);
+    assert_eq!(out("-1"), ["E201"]);
+    assert!(out("0").is_empty());
+}

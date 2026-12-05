@@ -3,7 +3,7 @@
 
 use super::*;
 
-const U64: Ty = Ty::Int(IntTy {
+pub(super) const U64: Ty = Ty::Int(IntTy {
     bits: 64,
     signed: false,
 });
@@ -28,7 +28,15 @@ pub(super) fn wide(name: &str) -> Shape {
 /// signed, then `lo` the lower 64 bits, unsigned, as `yan_rt::timeabi` joins them. `None` for
 /// any other atom or shape.
 pub(super) fn wide_literal(a: &y::Atom, want: &Shape) -> R<Option<Vec<Operand>>> {
-    let (y::Atom::Lit(y::Literal::Int(s), _), Shape::Rec(name, _)) = (a, want) else {
+    let y::Atom::Lit(l, _) = a else {
+        return Ok(None);
+    };
+    wide_lit(l, want)
+}
+
+/// [`wide_literal`] of a literal itself, as a literal pattern holds one (#2937).
+pub(super) fn wide_lit(l: &y::Literal, want: &Shape) -> R<Option<Vec<Operand>>> {
+    let (y::Literal::Int(s), Shape::Rec(name, _)) = (l, want) else {
         return Ok(None);
     };
     // The two's-complement pattern; a `uint128` reads its whole range (#2923).

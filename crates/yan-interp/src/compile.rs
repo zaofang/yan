@@ -1920,7 +1920,11 @@ impl<'g, 'm> FnC<'g, 'm> {
     fn cpat(&mut self, p: &Pat) -> CPat {
         match p {
             Pat::Wild => CPat::Wild,
-            Pat::Lit(l) => CPat::Lit(literal(l).ok()),
+            // A literal pattern carries no type: past `i128` it can only be a `uint128` (#2937).
+            Pat::Lit(l) => CPat::Lit(literal(l).ok().or_else(|| match l {
+                Literal::Int(s) => uint128_value(s).map(Value::U128),
+                _ => None,
+            })),
             Pat::Bind(n) if self.g.nullary.contains(n) => CPat::Nullary(n.clone()),
             Pat::Bind(n) => CPat::Bind(self.reg_of(n)),
             Pat::Ctor { path, fields } => CPat::Ctor {
