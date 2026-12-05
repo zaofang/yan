@@ -1,0 +1,23 @@
+# spec: 3.2, 8.6
+# note: int128's minimum, -2**127, is a literal on every backend: the bounds solver states its facts without overflow and each backend reads the literal's magnitude unsigned (#2921)
+# stdout:
+# -170141183460469231731687303715884105728
+# [-170141183460469231731687303715884105728]
+# -170141183460469231731687303715884105728
+# -170141183460469231731687303715884105728
+
+class Box:
+    v: int128
+
+def show(x: int128) -> str:
+    return f"[{x}]"
+
+pub def main() uses io:
+    m: int128 = -170141183460469231731687303715884105728
+    io.print(m)
+    io.print(show(-170141183460469231731687303715884105728))
+    box = Box(v=-170141183460469231731687303715884105728)
+    io.print(box.v)
+    xs: list[int128] = [-170141183460469231731687303715884105728]
+    for x in xs:
+        io.print(x)

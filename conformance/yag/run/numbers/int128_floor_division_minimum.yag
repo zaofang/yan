@@ -1,0 +1,13 @@
+# spec: 3.4, 8.3
+# note: int128's minimum modulo -1 is 0, and its floor division by -1, 2**127, overflows int128 and panics with kind overflow; the interpreter crashed on both (#2934)
+# stdout:
+# 0
+# 170141183460469231731687303715884105727
+# exit: 101
+
+pub def main() uses io:
+    a: int128 = -170141183460469231731687303715884105728
+    b: int128 = -1
+    io.print(a % b)
+    io.print((a + 1) // b)
+    io.print(a // b)
