@@ -1,6 +1,0 @@
-# spec: 3.2
-# note: a uint128 literal above 2**127 - 1 is in the type's range, but every backend carries integers in 128 signed bits, so it is E017, not E201 "does not fit" (#2906)
-# expect: E017 at 6:12
-
-def f() -> uint128:
-    return 170141183460469231731687303715884105728

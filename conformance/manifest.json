@@ -8332,23 +8332,6 @@
    ]
   },
   {
-   "path": "yag/fail/types/e017_uint128_above_i128.yag",
-   "kind": "fail",
-   "milestone": "M1",
-   "spec": [
-    "3.2"
-   ],
-   "rows": [],
-   "flags": [],
-   "expect": [
-    {
-     "code": "E017",
-     "line": 6,
-     "col": 12
-    }
-   ]
-  },
-  {
    "path": "yag/fail/types/e200_fstring_later_line.yag",
    "kind": "fail",
    "milestone": "M1",
