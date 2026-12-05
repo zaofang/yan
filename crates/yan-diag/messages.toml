@@ -97,7 +97,6 @@
 "E017.field_variant_wire" = "a field or variant `@wire` other than `@wire(name: \"...\")`"
 "E017.fixed_width_type" = "`as` to a fixed-width type"
 "E017.float" = "`{op}` on `float`"
-"E017.float_int128" = "a conversion between `float` and `{t}`"
 "E017.forbid_other_than" = "`@forbid` other than `alloc` and `rc`"
 "E017.format_specification" = "format specification `{spec}`"
 "E017.functions_without_bodies" = "functions without bodies"

@@ -4,19 +4,10 @@
 
 use super::*;
 
-/// The 128-bit integer types, whose conversions wait for native 128-bit integers (see #2905).
-fn wide_128(t: &Ty) -> bool {
-    matches!(t, Ty::Fixed("i128" | "u128"))
-}
-
 impl Lower<'_, '_, '_> {
     /// `float(x)` of an integer `x` that is not an `int`: rounded once to `float`, ties to even;
     /// a `bigint` past binary64 gives an infinity (IEEE 754 clause 5.4.1).
     pub(super) fn float_of_int(&mut self, a: Atom, t: &Ty, at: Span) -> R<(Rhs, Ty)> {
-        if wide_128(t) {
-            let t = self.ty_text(t);
-            return unsupported(yan_diag::message("E017.float_int128", &[("t", &t)]));
-        }
         let ty = t.scalar().expect("an integer");
         let c = call(&format!("to_f64_{ty}"), vec![], vec![let_arg(a)], at);
         Ok((Rhs::Call(c), Ty::Float))
@@ -52,10 +43,6 @@ impl Lower<'_, '_, '_> {
                 yan_diag::message("E201.trunc_converts_float", &[("from", &from.to_string())]),
             );
             return Ok(err);
-        }
-        if wide_128(&target) {
-            let t = self.ty_text(&target);
-            return unsupported(yan_diag::message("E017.float_int128", &[("t", &t)]));
         }
         let ty = target.scalar().expect("an integer");
         let c = call(&format!("trunc_f64_{ty}"), vec![], vec![let_arg(a)], at);

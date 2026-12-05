@@ -1,6 +1,7 @@
 //! `int128` and `uint128` operators in native code (#2935 item 3): a 128-bit value is the two
 //! words `hi`, `lo` ([`time::wide`]), and each `<op>_i128` or `<op>_u128` intrinsic is one call
-//! of `yan_rt::wide`, which holds the operation table and panics as the interpreter does.
+//! of `yan_rt::wide`, which holds the operation table and panics as the interpreter does;
+//! `float(x)` and `trunc_as[T](x)` on them are its two conversion calls (#2911).
 
 use super::*;
 use yan_rt::wide::Out;
@@ -39,8 +40,38 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(vec![sign, x])
     }
 
+    /// `to_f64_<128>` and `trunc_f64_<128>`, `float(x)` and `trunc_as[T](x)` between `float` and
+    /// a 128-bit integer type (R1396, R1397); false for any other call.
+    fn wide_float(&mut self, name: &str, c: &y::Call, dst: Option<Var>) -> R<bool> {
+        let (op, ty) = match name.rsplit_once('_') {
+            Some((op @ ("to_f64" | "trunc_f64"), ty @ ("i128" | "u128"))) => (op, ty),
+            _ => return Ok(false),
+        };
+        let unsigned = Operand::Int(i128::from(ty == "u128"));
+        let shape = time::wide(ty);
+        let [(_, a)] = Self::value_args(c)?[..] else {
+            return unsupported(format!("call of `{name}` with these arguments"));
+        };
+        let value = if op == "to_f64" {
+            let mut ops = vec![unsigned];
+            ops.extend(self.wide_words(a, &shape)?);
+            vec![self.rt(RtFn::WideToF64, Ty::F64, ops)]
+        } else {
+            let f = self.scalar1(a)?;
+            let p = self.rt(RtFn::WideTruncF64, Ty::Ptr, vec![unsigned, f]);
+            self.read(&At::Mem(p, 0), &shape)
+        };
+        if let Some(d) = dst {
+            self.copy_to(&d.locals, value);
+        }
+        Ok(true)
+    }
+
     /// Lowers `<op>_i128` and `<op>_u128`; false for any other call.
     pub(super) fn wide_call(&mut self, name: &str, c: &y::Call, dst: Option<Var>) -> R<bool> {
+        if self.wide_float(name, c, dst.clone())? {
+            return Ok(true);
+        }
         let Some((code, out)) = yan_rt::wide::op_of(name) else {
             return Ok(false);
         };
