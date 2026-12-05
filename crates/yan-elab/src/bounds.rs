@@ -45,56 +45,69 @@ impl Lin {
         }
     }
 
-    pub(crate) fn scale(&self, c: i128) -> Lin {
+    /// `c * self`, or `None` when a coefficient or the constant overflows `i128`: the solver
+    /// never reasons with a wrapped constant (#2921).
+    pub(crate) fn scale(&self, c: i128) -> Option<Lin> {
         let mut terms = BTreeMap::new();
         if c != 0 {
             for (t, a) in &self.terms {
-                terms.insert(t.clone(), a * c);
+                terms.insert(t.clone(), a.checked_mul(c)?);
             }
         }
-        Lin {
+        Some(Lin {
             terms,
-            k: self.k * c,
-        }
+            k: self.k.checked_mul(c)?,
+        })
     }
 
-    pub(crate) fn add(&self, o: &Lin) -> Lin {
+    /// `self + o`, or `None` on overflow.
+    pub(crate) fn add(&self, o: &Lin) -> Option<Lin> {
+        self.combine(o, i128::checked_add)
+    }
+
+    /// `self - o`, or `None` on overflow. Computed directly, not as `self + (-1) * o`, so it
+    /// is exact whenever the result fits.
+    pub(crate) fn sub(&self, o: &Lin) -> Option<Lin> {
+        self.combine(o, i128::checked_sub)
+    }
+
+    fn combine(&self, o: &Lin, op: fn(i128, i128) -> Option<i128>) -> Option<Lin> {
         let mut r = self.clone();
         for (t, a) in &o.terms {
             let e = r.terms.entry(t.clone()).or_insert(0);
-            *e += a;
+            *e = op(*e, *a)?;
             if *e == 0 {
                 r.terms.remove(t);
             }
         }
-        r.k += o.k;
-        r
-    }
-
-    pub(crate) fn sub(&self, o: &Lin) -> Lin {
-        self.add(&o.scale(-1))
+        r.k = op(r.k, o.k)?;
+        Some(r)
     }
 
     fn mentions(&self, t: &str) -> bool {
         self.terms.contains_key(t)
     }
 
-    /// Replaces `t` with `by`.
-    fn subst(&self, t: &str, by: &Lin) -> Lin {
+    /// Replaces `t` with `by`, or `None` on overflow.
+    fn subst(&self, t: &str, by: &Lin) -> Option<Lin> {
         match self.terms.get(t) {
-            None => self.clone(),
+            None => Some(self.clone()),
             Some(&a) => {
                 let mut r = self.clone();
                 r.terms.remove(t);
-                r.add(&by.scale(a))
+                r.add(&by.scale(a)?)
             }
         }
     }
 
     /// Divides by the gcd of the coefficients, rounding the constant down: sound over integers.
+    /// A gcd of `2**127` (every coefficient `i128::MIN`) does not fit and is left untightened,
+    /// which is weaker but still sound.
     fn tighten(mut self) -> Lin {
-        let g = self.terms.values().fold(0, |g, a| gcd(g, a.abs()));
-        if g > 1 {
+        let g = self.terms.values().fold(0, |g, a| gcd(g, a.unsigned_abs()));
+        if let Ok(g) = i128::try_from(g)
+            && g > 1
+        {
             for a in self.terms.values_mut() {
                 *a /= g;
             }
@@ -104,7 +117,7 @@ impl Lin {
     }
 }
 
-fn gcd(a: i128, b: i128) -> i128 {
+fn gcd(a: u128, b: u128) -> u128 {
     if b == 0 { a } else { gcd(b, a % b) }
 }
 
@@ -126,7 +139,9 @@ pub(crate) fn unsat(cs: &[Lin]) -> bool {
         for c in cs {
             match c.terms.get(&t).copied() {
                 Some(a) if a > 0 => pos.push((a, c)),
-                Some(a) => neg.push((-a, c)),
+                // A coefficient of `i128::MIN` has no positive counterpart: dropping the
+                // constraint only weakens the system.
+                Some(a) => neg.extend(a.checked_neg().map(|a| (a, c))),
                 None => rest.push(c),
             }
         }
@@ -135,11 +150,18 @@ pub(crate) fn unsat(cs: &[Lin]) -> bool {
         }
         for (a, p) in &pos {
             for (b, n) in &neg {
-                rest.push(p.scale(*b).add(&n.scale(*a)).tighten());
+                // A combination that overflows is dropped: fewer constraints can only make
+                // `unsat` answer false, which every caller reads as "not proven".
+                rest.extend(combine(p, *b, n, *a));
             }
         }
         cs = rest;
     }
+}
+
+/// `b * p + a * n`, tightened: one Fourier-Motzkin combination, or `None` on overflow.
+fn combine(p: &Lin, b: i128, n: &Lin, a: i128) -> Option<Lin> {
+    Some(p.scale(b)?.add(&n.scale(a)?)?.tighten())
 }
 
 #[derive(Clone, Default)]
@@ -187,7 +209,7 @@ impl Facts {
     fn implies(&self, c: &Lin) -> bool {
         self.cases().iter().all(|case| {
             let mut all = with_lens(case, c);
-            all.push(c.scale(-1).add(&Lin::konst(-1)));
+            all.extend(Lin::konst(-1).sub(c));
             unsat(&all)
         })
     }
@@ -199,11 +221,14 @@ impl Facts {
         }
     }
 
+    /// Replaces `t` with `by` in every fact. A fact whose substitution overflows is dropped;
+    /// inside a disjunction only that conjunct goes, never the alternative, so what is left
+    /// is weaker, not stronger.
     fn subst(&mut self, t: &str, by: &Lin) {
-        self.lin = self.lin.iter().map(|c| c.subst(t, by)).collect();
+        self.lin = self.lin.iter().filter_map(|c| c.subst(t, by)).collect();
         for d in &mut self.ors {
             for alt in d.iter_mut() {
-                *alt = alt.iter().map(|c| c.subst(t, by)).collect();
+                *alt = alt.iter().filter_map(|c| c.subst(t, by)).collect();
             }
         }
     }
@@ -243,7 +268,12 @@ fn project(cs: Vec<Lin>, t: &str) -> Vec<Lin> {
     }
     for p in &pos {
         for n in &neg {
-            let c = p.scale(-n.terms[t]).add(&n.scale(p.terms[t])).tighten();
+            let Some(c) = n.terms[t]
+                .checked_neg()
+                .and_then(|b| combine(p, b, n, p.terms[t]))
+            else {
+                continue;
+            };
             if !(c.terms.is_empty() && c.k >= 0) && !out.contains(&c) {
                 out.push(c);
             }
@@ -283,13 +313,20 @@ fn len_operand<'a>(f: &'a j::Expr, args: &'a [j::Arg]) -> Option<&'a j::Expr> {
     }
 }
 
-/// `a >= b`, `a == b` as constraints.
-fn ge(a: &Lin, b: &Lin) -> Lin {
+/// `a >= b` as a constraint; `None` when it overflows, and a fact that cannot be stated is
+/// dropped, which only weakens what is known (#2921).
+fn ge(a: &Lin, b: &Lin) -> Option<Lin> {
     a.sub(b)
 }
 
-fn eq(a: &Lin, b: &Lin) -> [Lin; 2] {
-    [a.sub(b), b.sub(a)]
+/// `a > b` as `a - b - 1 >= 0`.
+fn gt(a: &Lin, b: &Lin) -> Option<Lin> {
+    ge(a, b)?.sub(&Lin::konst(1))
+}
+
+/// `a == b` as the constraints of it that can be stated.
+fn eq(a: &Lin, b: &Lin) -> Vec<Lin> {
+    ge(a, b).into_iter().chain(ge(b, a)).collect()
 }
 
 mod prove;
@@ -365,15 +402,15 @@ impl Solver<'_> {
         Some(match &e.kind {
             K::Lit(j::Lit::Int(s)) => Lin::konst(s.replace('_', "").parse().ok()?),
             K::Name(n) => Lin::term(var(n)),
-            K::Unary("-", x) => self.lin(x, side)?.scale(-1),
+            K::Unary("-", x) => Lin::default().sub(&self.lin(x, side)?)?,
             K::Unary("+", x) => self.lin(x, side)?,
-            K::Binary("+", a, b) => self.lin(a, side)?.add(&self.lin(b, side)?),
-            K::Binary("-", a, b) => self.lin(a, side)?.sub(&self.lin(b, side)?),
+            K::Binary("+", a, b) => self.lin(a, side)?.add(&self.lin(b, side)?)?,
+            K::Binary("-", a, b) => self.lin(a, side)?.sub(&self.lin(b, side)?)?,
             K::Binary("*", a, b) => {
                 let (x, y) = (self.lin(a, side)?, self.lin(b, side)?);
                 match (x.terms.is_empty(), y.terms.is_empty()) {
-                    (true, _) => y.scale(x.k),
-                    (_, true) => x.scale(y.k),
+                    (true, _) => y.scale(x.k)?,
+                    (_, true) => x.scale(y.k)?,
                     _ => return None,
                 }
             }
@@ -387,17 +424,17 @@ impl Solver<'_> {
                 match *op {
                     "&" if c >= 0 => {
                         side.push(t.clone());
-                        side.push(Lin::konst(c).sub(&t));
+                        side.extend(Lin::konst(c).sub(&t));
                     }
                     "%" if c > 0 => {
                         side.push(t.clone());
-                        side.push(Lin::konst(c - 1).sub(&t));
+                        side.extend(Lin::konst(c - 1).sub(&t));
                     }
                     "//" if c > 0 => {
                         let x = self.lin(a, side)?;
-                        let ct = t.scale(c);
-                        side.push(ge(&x, &ct));
-                        side.push(ge(&ct.add(&Lin::konst(c - 1)), &x));
+                        let ct = t.scale(c)?;
+                        side.extend(ge(&x, &ct));
+                        side.extend(ct.add(&Lin::konst(c - 1)).and_then(|hi| ge(&hi, &x)));
                     }
                     _ => return None,
                 }
@@ -446,10 +483,10 @@ impl Solver<'_> {
             // A list as a condition (N15) is `len(xs) > 0`.
             K::Name(n) if self.sites.get(&e.span) == Some(&Site::List) => {
                 let l = Lin::term(len(n));
-                into.lin.push(if pos {
+                into.lin.extend(if pos {
                     l.sub(&Lin::konst(1))
                 } else {
-                    l.scale(-1)
+                    Lin::default().sub(&l)
                 });
             }
             K::Compare(op @ ("in" | "not in"), k, d) => {
@@ -464,7 +501,6 @@ impl Solver<'_> {
                 let (Some(x), Some(y)) = (self.lin(a, &mut side), self.lin(b, &mut side)) else {
                     return;
                 };
-                let one = Lin::konst(1);
                 let op = if pos {
                     *op
                 } else {
@@ -478,17 +514,21 @@ impl Solver<'_> {
                         _ => return,
                     }
                 };
+                // A constraint that overflows is left out.
                 if op == "!=" {
                     into.lin.extend(side);
-                    into.disjoin(vec![vec![ge(&x, &y.add(&one))], vec![ge(&y, &x.add(&one))]]);
+                    into.disjoin(vec![
+                        gt(&x, &y).into_iter().collect(),
+                        gt(&y, &x).into_iter().collect(),
+                    ]);
                     return;
                 }
                 let cs: Vec<Lin> = match op {
-                    "<" => vec![ge(&y, &x.add(&one))],
-                    "<=" => vec![ge(&y, &x)],
-                    ">" => vec![ge(&x, &y.add(&one))],
-                    ">=" => vec![ge(&x, &y)],
-                    "==" => eq(&x, &y).into(),
+                    "<" => gt(&y, &x).into_iter().collect(),
+                    "<=" => ge(&y, &x).into_iter().collect(),
+                    ">" => gt(&x, &y).into_iter().collect(),
+                    ">=" => ge(&x, &y).into_iter().collect(),
+                    "==" => eq(&x, &y),
                     _ => return,
                 };
                 into.lin.extend(side);
@@ -793,12 +833,12 @@ impl Solver<'_> {
                 };
                 if let Some((lo, side)) = lo {
                     f.lin.extend(side);
-                    f.lin.push(ge(&i, &lo));
+                    f.lin.extend(ge(&i, &lo));
                 }
                 let mut side = Vec::new();
                 if let Some(hi) = self.lin(b, &mut side).filter(stable) {
                     f.lin.extend(side);
-                    f.lin.push(ge(&hi, &i.add(&Lin::konst(1))));
+                    f.lin.extend(gt(&hi, &i));
                 }
             }
             ("enumerate", [x], 2) => {
@@ -806,7 +846,7 @@ impl Solver<'_> {
                     && !changed.contains(n)
                 {
                     f.lin.push(i.clone());
-                    f.lin.push(ge(&Lin::term(len(n)), &i.add(&Lin::konst(1))));
+                    f.lin.extend(gt(&Lin::term(len(n)), &i));
                 }
             }
             _ => {}
@@ -836,9 +876,11 @@ impl Solver<'_> {
         if let Some(v) = &val
             && v.terms.get(&x) == Some(&1)
             && side.iter().all(|c| !c.mentions(&x))
+            && let Some(old) = v
+                .sub(&Lin::term(x.clone()))
+                .and_then(|d| Lin::term(x.clone()).sub(&d))
         {
-            let d = v.sub(&Lin::term(x.clone()));
-            f.subst(&x, &Lin::term(x.clone()).sub(&d));
+            f.subst(&x, &old);
             f.lin.extend(side);
             let k = format!("n:{n}");
             f.keys.retain(|(_, key)| *key != k);
@@ -946,7 +988,11 @@ impl Solver<'_> {
                     && let K::Name(n) = &b.kind
                 {
                     let l = len(n);
-                    let by = |d: i128| Lin::term(l.clone()).add(&Lin::konst(d));
+                    // The old length in terms of the new one; `len + d` cannot overflow.
+                    let by = |d: i128| Lin {
+                        terms: BTreeMap::from([(l.clone(), 1)]),
+                        k: d,
+                    };
                     match m.as_str() {
                         "append" | "push" => f.subst(&l, &by(-1)),
                         "pop" => f.subst(&l, &by(1)),
@@ -1009,7 +1055,7 @@ impl Solver<'_> {
         let negative = matches!(&k.kind, K::Lit(j::Lit::Int(s)) if s.starts_with('-'));
         let Some(i) = self
             .lin(k, &mut side)
-            .map(|i| if negative { n.add(&i) } else { i })
+            .and_then(|i| if negative { n.add(&i) } else { Some(i) })
         else {
             self.unknown(at, &yan_diag::message("bounds.index_outside_linear", &[]));
             return;
@@ -1038,9 +1084,18 @@ impl Solver<'_> {
                 unsat(&cs)
             };
             live += 1;
-            if with(vec![i.clone(), ge(&last, &i)]) {
+            // A constraint that overflows is left out of its query: `unsat` of fewer
+            // constraints still proves what it proves, and proves less.
+            if with(
+                [Some(i.clone()), last.as_ref().and_then(|l| ge(l, &i))]
+                    .into_iter()
+                    .flatten()
+                    .collect(),
+            ) {
                 refuted += 1;
-            } else if with(vec![ge(&Lin::konst(-1), &i)]) && with(vec![ge(&i, &n)]) {
+            } else if with(ge(&Lin::konst(-1), &i).into_iter().collect())
+                && with(ge(&i, &n).into_iter().collect())
+            {
                 proven += 1;
             }
         }
@@ -1078,7 +1133,7 @@ impl Solver<'_> {
                 continue;
             }
             live += 1;
-            case.push(ge(&n, &Lin::konst(k)));
+            case.extend(ge(&n, &Lin::konst(k)));
             if unsat(&case) {
                 past += 1;
             }
@@ -1325,4 +1380,58 @@ fn assigned(stmts: &[j::Stmt], sites: &HashMap<Span, Site>) -> HashSet<String> {
     }
     go(stmts, sites, &mut out);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn t(n: &str) -> Lin {
+        Lin::term(n.to_owned())
+    }
+
+    #[test]
+    fn arithmetic_is_checked() {
+        // #2921: `-(-2**127)` and friends are `None`, never a panic or a wrapped constant.
+        assert_eq!(Lin::konst(i128::MIN).scale(-1), None);
+        assert_eq!(Lin::konst(i128::MAX).add(&Lin::konst(1)), None);
+        assert_eq!(t("x").scale(i128::MIN).and_then(|l| l.scale(2)), None);
+        // `sub` is exact whenever the difference fits, though `-o` alone would not.
+        let d = Lin::konst(-1).sub(&Lin::konst(i128::MIN)).unwrap();
+        assert_eq!(d, Lin::konst(i128::MAX));
+        let e = Lin::konst(i128::MIN).sub(&t("m")).unwrap();
+        assert_eq!((e.terms["m"], e.k), (-1, i128::MIN));
+    }
+
+    #[test]
+    fn minimum_coefficient_does_not_panic() {
+        let mut x = t("x").scale(i128::MIN).unwrap();
+        x.k = 0;
+        // gcd 2**127 is left untightened.
+        assert_eq!(x.clone().tighten(), x);
+        // `x * MIN >= 0` and `x - 1 >= 0` contradict, but eliminating would overflow: not proven.
+        assert!(!unsat(&[x.clone(), t("x").sub(&Lin::konst(1)).unwrap()]));
+        assert_eq!(project(vec![x, t("x")], "x"), Vec::<Lin>::new());
+    }
+
+    #[test]
+    fn overflowing_combination_is_dropped_not_wrapped() {
+        let x = t("x");
+        // `x >= 2**127` (`x + MIN >= 0`) and `x <= MAX` (`MAX - x >= 0`): the sum `-1 >= 0`
+        // fits and refutes.
+        let above = x
+            .sub(&Lin::konst(i128::MAX))
+            .unwrap()
+            .sub(&Lin::konst(1))
+            .unwrap();
+        assert_eq!(above.k, i128::MIN);
+        assert!(unsat(&[
+            above.clone(),
+            Lin::konst(i128::MAX).sub(&x).unwrap()
+        ]));
+        // `x >= 2**127` and `x <= -2**127` (`-x + MIN >= 0`): the sum `MIN + MIN` overflows,
+        // so the combination is dropped and nothing is proven.
+        let below = Lin::konst(i128::MIN).sub(&x).unwrap();
+        assert!(!unsat(&[above, below]));
+    }
 }

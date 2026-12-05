@@ -40,10 +40,17 @@ fn subset(a: &Set, b: &Set) -> bool {
         .all(|&(x, y)| b.iter().any(|&(u, v)| u <= x && y <= v))
 }
 
+/// A literal's value, clamped to one past either end of `int`'s range: a value outside the
+/// range compares with every `int` as the nearest such bound does, and the set arithmetic
+/// (`k - 1`, `k + 1`) cannot overflow (#2921).
 fn int(e: &j::Expr) -> Option<i128> {
+    lit(e).map(|k| k.clamp(LO - 1, HI + 1))
+}
+
+fn lit(e: &j::Expr) -> Option<i128> {
     match &e.kind {
         j::ExprKind::Lit(j::Lit::Int(s)) => s.replace('_', "").parse().ok(),
-        j::ExprKind::Unary("-", x) => int(x).map(|n| -n),
+        j::ExprKind::Unary("-", x) => lit(x)?.checked_neg(),
         _ => None,
     }
 }

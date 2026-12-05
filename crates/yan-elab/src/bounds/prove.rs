@@ -74,9 +74,11 @@ pub(super) struct Measure {
     bounded: bool,
 }
 
-fn one(c: Lin) -> Facts {
+/// The negated goal `c`; a goal that overflows says nothing, so it is unproven unless the
+/// facts themselves are contradictory.
+fn one(c: Option<Lin>) -> Facts {
     Facts {
-        lin: vec![c],
+        lin: c.into_iter().collect(),
         ..Facts::default()
     }
 }
@@ -150,7 +152,7 @@ impl Solver<'_> {
         };
         let mut g = f.clone();
         g.lin.extend(side);
-        self.holds(&g, one(l.scale(-1).add(&Lin::konst(-1))))
+        self.holds(&g, one(Lin::konst(-1).sub(&l)))
     }
 
     /// At a call of the function itself, each single-term `decreases` is smaller than on entry.
@@ -170,11 +172,12 @@ impl Solver<'_> {
             let Some(l) = self.lin(e, &mut side) else {
                 continue;
             };
-            let mut before = l.clone();
-            let mut after = l;
+            let mut before = Some(l.clone());
+            let mut after = Some(l);
             for p in &params {
-                before = before.subst(&var(p), &Lin::term(var(&format!("old_{p}"))));
-                after = after.subst(&var(p), &Lin::term(format!("p:{p}")));
+                before =
+                    before.and_then(|b| b.subst(&var(p), &Lin::term(var(&format!("old_{p}")))));
+                after = after.and_then(|a| a.subst(&var(p), &Lin::term(format!("p:{p}"))));
             }
             let mut g = f.clone();
             for (i, p) in params.iter().enumerate() {
@@ -188,10 +191,11 @@ impl Solver<'_> {
                 let mut side = Vec::new();
                 if let Some(lx) = self.lin(x, &mut side) {
                     g.lin.extend(side);
-                    after = after.subst(&format!("p:{p}"), &lx);
+                    after = after.and_then(|a| a.subst(&format!("p:{p}"), &lx));
                 }
             }
-            if !self.holds(&g, one(ge(&after, &before))) {
+            let neg = after.zip(before).and_then(|(a, b)| ge(&a, &b));
+            if !self.holds(&g, one(neg)) {
                 self.unproven(at, "`decreases`");
             }
         }

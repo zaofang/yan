@@ -108,6 +108,11 @@ fn fail(code: &'static str, span: Span, message: String) -> Finding {
     }
 }
 
+/// Why an index whose arithmetic leaves `i128` cannot be proven (#2921).
+fn overflow() -> String {
+    yan_diag::message("affine.overflow", &[])
+}
+
 fn is_const(l: &Lin) -> Option<i128> {
     l.terms.is_empty().then_some(l.k)
 }
@@ -199,15 +204,23 @@ impl Prover<'_> {
             }
             Err(why) => Err(why),
         });
-        let term = match bounds {
+        let range = match bounds {
             [Ok(lo), Ok(hi)] => {
+                let t = Lin::term(format!("loop{}:{var}", self.loops + 1));
+                let lo = t.sub(&Lin::konst(lo));
+                let hi = hi.checked_sub(1).and_then(|h| Lin::konst(h).sub(&t));
+                lo.zip(hi).map(|f| (t, f)).ok_or_else(overflow)
+            }
+            [Err(why), _] | [_, Err(why)] => Err(why),
+        };
+        let term = match range {
+            Ok((t, (lo, hi))) => {
                 self.loops += 1;
-                let t = Lin::term(format!("loop{}:{var}", self.loops));
-                self.facts.push(t.sub(&Lin::konst(lo)));
-                self.facts.push(Lin::konst(hi - 1).sub(&t));
+                self.facts.push(lo);
+                self.facts.push(hi);
                 Ok(t)
             }
-            [Err(why), _] | [_, Err(why)] => {
+            Err(why) => {
                 self.out.push(fail(
                     "E274",
                     span,
@@ -246,8 +259,14 @@ impl Prover<'_> {
                     ));
                 }
             },
-            Idx::Add(a, b) => self.eval(a, env)?.add(&self.eval(b, env)?),
-            Idx::Sub(a, b) => self.eval(a, env)?.sub(&self.eval(b, env)?),
+            Idx::Add(a, b) => self
+                .eval(a, env)?
+                .add(&self.eval(b, env)?)
+                .ok_or_else(overflow)?,
+            Idx::Sub(a, b) => self
+                .eval(a, env)?
+                .sub(&self.eval(b, env)?)
+                .ok_or_else(overflow)?,
             Idx::Mul(a, b) => {
                 let (a, b) = (self.eval(a, env)?, self.eval(b, env)?);
                 match (is_const(&a), is_const(&b)) {
@@ -255,6 +274,7 @@ impl Prover<'_> {
                     (_, Some(c)) => a.scale(c),
                     _ => return Err(yan_diag::message("affine.product_two_variables", &[])),
                 }
+                .ok_or_else(overflow)?
             }
             Idx::Div(a, c) | Idx::Mod(a, c) => {
                 let (x, c_l) = (self.eval(a, env)?, self.eval(c, env)?);
@@ -264,12 +284,12 @@ impl Prover<'_> {
                 };
                 let q = match is_const(&x) {
                     Some(k) => Lin::konst(k.div_euclid(c)),
-                    None => self.quotient(&x, c),
+                    None => self.quotient(&x, c)?,
                 };
                 if matches!(e, Idx::Div(..)) {
                     q
                 } else {
-                    x.sub(&q.scale(c))
+                    q.scale(c).and_then(|cq| x.sub(&cq)).ok_or_else(overflow)?
                 }
             }
             Idx::Opaque(why) => return Err(why.clone()),
@@ -277,15 +297,19 @@ impl Prover<'_> {
     }
 
     /// The term for `floor(x / c)`, defined by `c*q <= x <= c*q + c - 1`.
-    fn quotient(&mut self, x: &Lin, c: i128) -> Lin {
+    fn quotient(&mut self, x: &Lin, c: i128) -> Result<Lin, String> {
         if let Some(q) = self.divs.get(&(x.clone(), c)) {
-            return q.clone();
+            return Ok(q.clone());
         }
         let q = Lin::term(format!("div{}", self.divs.len()));
-        self.facts.push(x.sub(&q.scale(c)));
-        self.facts.push(q.scale(c).add(&Lin::konst(c - 1)).sub(x));
+        let cq = q.scale(c).ok_or_else(overflow)?;
+        let below = x.sub(&cq);
+        let above = cq.add(&Lin::konst(c - 1)).and_then(|h| h.sub(x));
+        let (below, above) = below.zip(above).ok_or_else(overflow)?;
+        self.facts.push(below);
+        self.facts.push(above);
         self.divs.insert((x.clone(), c), q.clone());
-        q
+        Ok(q)
     }
 
     fn access(&mut self, span: Span, operand: usize, write: bool, index: &[Idx], env: &Env) {
@@ -332,13 +356,35 @@ impl Prover<'_> {
                 }
             }
         }
-        for (axis, lo, hi) in self.bounds(&o.region, xs.len()) {
+        let bounds = match self.bounds(&o.region, xs.len()) {
+            Ok(b) => b,
+            Err(why) => {
+                self.out.push(fail(
+                    "E274",
+                    span,
+                    yan_diag::message(
+                        "E274.message",
+                        &[("verb", verb), ("name", &o.name.to_string()), ("why", &why)],
+                    ),
+                ));
+                return;
+            }
+        };
+        for (axis, lo, hi) in bounds {
             let x = &xs[axis];
             for (side, g, a, b) in [("below", x.sub(&lo), &lo, x), ("above", hi.sub(x), x, &hi)] {
-                // The access escapes the region when `g <= -1` is satisfiable under the facts.
+                // The access escapes the region when `g <= -1` is satisfiable under the facts;
+                // a distance that overflows is not proven.
                 let mut all = self.facts.clone();
-                all.push(g.scale(-1).add(&Lin::konst(-1)));
-                if !unsat(&all) {
+                let neg = g.and_then(|g| Lin::konst(-1).sub(&g));
+                let escapes = match neg {
+                    Some(neg) => {
+                        all.push(neg);
+                        !unsat(&all)
+                    }
+                    None => true,
+                };
+                if escapes {
                     self.out.push(fail(
                         "E274",
                         span,
@@ -362,35 +408,44 @@ impl Prover<'_> {
     }
 
     /// Inclusive `(axis, lo, hi)` bounds the region puts on an access of `rank` axes.
-    fn bounds(&mut self, r: &Region, rank: usize) -> Vec<(usize, Lin, Lin)> {
+    /// `Err` with the reason when a bound's arithmetic leaves `i128`.
+    fn bounds(&mut self, r: &Region, rank: usize) -> Result<Vec<(usize, Lin, Lin)>, String> {
         let tile = self.k.tile.clone();
         let origin = |a: usize| Lin::term(format!("at.i{a}"));
+        // `base + d`, or `None` when `d` or the sum overflows.
+        let plus = |base: &Lin, d: Option<i128>| d.and_then(|d| base.add(&Lin::konst(d)));
+        let last = |size: i128| size.checked_sub(1);
         match r {
-            Region::Whole => vec![],
+            Region::Whole => Ok(vec![]),
             Region::Elementwise => (0..rank)
-                .map(|a| (a, origin(a), origin(a).add(&Lin::konst(tile[a] - 1))))
+                .map(|a| {
+                    let hi = plus(&origin(a), last(tile[a])).ok_or_else(overflow)?;
+                    Ok((a, origin(a), hi))
+                })
                 .collect(),
             Region::Rows { axis, halo } | Region::Cols { axis, halo } => {
-                let h = *halo as i128;
-                let (lo, hi) = (
-                    origin(*axis),
-                    origin(*axis).add(&Lin::konst(tile[*axis] - 1)),
+                let h = i128::from(*halo);
+                let lo = plus(&origin(*axis), h.checked_neg());
+                let hi = plus(
+                    &origin(*axis),
+                    last(tile[*axis]).and_then(|l| l.checked_add(h)),
                 );
-                vec![(*axis, lo.sub(&Lin::konst(h)), hi.add(&Lin::konst(h)))]
+                let (lo, hi) = lo.zip(hi).ok_or_else(overflow)?;
+                Ok(vec![(*axis, lo, hi)])
             }
             Region::Tile { m, n, halo } => {
-                let h = *halo as i128;
-                [(0, *m), (1, *n)]
-                    .into_iter()
-                    .map(|(a, size)| {
-                        let base = self.quotient(&origin(a), size).scale(size);
-                        (
-                            a,
-                            base.sub(&Lin::konst(h)),
-                            base.add(&Lin::konst(size - 1 + h)),
-                        )
-                    })
-                    .collect()
+                let h = i128::from(*halo);
+                let mut out = Vec::new();
+                for (a, size) in [(0, *m), (1, *n)] {
+                    let base = self.quotient(&origin(a), size)?.scale(size);
+                    let lo = base.as_ref().and_then(|b| plus(b, h.checked_neg()));
+                    let hi = base
+                        .as_ref()
+                        .and_then(|b| plus(b, last(size).and_then(|l| l.checked_add(h))));
+                    let (lo, hi) = lo.zip(hi).ok_or_else(overflow)?;
+                    out.push((a, lo, hi));
+                }
+                Ok(out)
             }
         }
     }
@@ -518,6 +573,24 @@ mod tests {
     }
     fn codes(k: &Kernel) -> Vec<&'static str> {
         check(k).iter().map(|f| f.code).collect()
+    }
+
+    #[test]
+    fn overflowing_index_is_e274_not_a_panic() {
+        // `at.i0 + i + i128::MAX` overflows when the region's distance is formed (#2921).
+        let k = kernel(Region::Elementwise, nest(vec![rd(0, ij(i128::MAX, 0))]));
+        assert_eq!(codes(&k), ["E274"]);
+        let k = kernel(
+            Region::Elementwise,
+            nest(vec![rd(0, vec![*add(c(i128::MAX), c(1)), *c(0)])]),
+        );
+        let f = check(&k);
+        assert_eq!(f.len(), 1);
+        assert!(
+            f[0].message.contains("overflows 128 bits"),
+            "{}",
+            f[0].message
+        );
     }
 
     #[test]

@@ -538,19 +538,7 @@ fn scalar(path: &str) -> Option<(ScalarOp, Option<Ty>)> {
 }
 
 pub(crate) fn parse_int(s: &str) -> R<i128> {
-    let t = s.replace('_', "");
-    let (neg, t) = match t.strip_prefix('-') {
-        Some(r) => (true, r),
-        None => (false, t.as_str()),
-    };
-    let (radix, digits) = match t.get(..2) {
-        Some("0x") => (16, &t[2..]),
-        Some("0o") => (8, &t[2..]),
-        Some("0b") => (2, &t[2..]),
-        _ => (10, t),
-    };
-    let v = i128::from_str_radix(digits, radix).map_err(|_| format!("integer literal `{s}`"))?;
-    Ok(if neg { -v } else { v })
+    y::int_value(s).ok_or_else(|| format!("integer literal `{s}`"))
 }
 
 /// A part of a match's scrutinee: its first slot and its shape.

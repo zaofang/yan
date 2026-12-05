@@ -1042,6 +1042,7 @@
 "affine.loop_variable_constant" = "`{n}` is not a loop variable or a constant"
 "affine.loop_variable_data" = "loop variable `{var}` has data-dependent bounds"
 "affine.output" = "is not the output"
+"affine.overflow" = "arithmetic that overflows 128 bits"
 "affine.output_which_write" = "is the output, which is write-only"
 "affine.product_two_variables" = "a product of two variables"
 "affine.rank_but_tile" = "`{name}` has rank {rank} but the tile has rank {tile}; `elementwise` needs equal ranks"

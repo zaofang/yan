@@ -592,6 +592,30 @@ pub enum Literal {
     Unit,
 }
 
+/// The value of an integer literal's text: an optional `-`, then decimal, `0x`, `0o` or `0b`
+/// digits with underscores; `None` outside `i128`. The magnitude is read unsigned and negated
+/// with a check, so `-2**127` (`int128`'s minimum) is in range (#2921). Every backend reads
+/// literals through this one function.
+pub fn int_value(s: &str) -> Option<i128> {
+    let t = s.replace('_', "");
+    let (neg, t) = match t.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, t.as_str()),
+    };
+    let (radix, digits) = match t.get(..2) {
+        Some("0x" | "0X") => (16, &t[2..]),
+        Some("0o" | "0O") => (8, &t[2..]),
+        Some("0b" | "0B") => (2, &t[2..]),
+        _ => (10, t),
+    };
+    let v = u128::from_str_radix(digits, radix).ok()?;
+    if neg {
+        0i128.checked_sub_unsigned(v)
+    } else {
+        i128::try_from(v).ok()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConstVal {
     Lit(Literal),
@@ -629,4 +653,32 @@ pub enum AsmOperand {
     },
     ClobberAbi(String),
     Options(Vec<Name>),
+}
+
+#[cfg(test)]
+mod int_value_tests {
+    use super::int_value;
+
+    #[test]
+    fn reads_int128_extremes() {
+        assert_eq!(
+            int_value("-170141183460469231731687303715884105728"),
+            Some(i128::MIN)
+        );
+        assert_eq!(
+            int_value("170141183460469231731687303715884105727"),
+            Some(i128::MAX)
+        );
+        assert_eq!(int_value("170141183460469231731687303715884105728"), None);
+        assert_eq!(int_value("-170141183460469231731687303715884105729"), None);
+        assert_eq!(
+            int_value("-0x8000_0000_0000_0000_0000_0000_0000_0000"),
+            Some(i128::MIN)
+        );
+        assert_eq!(int_value("0b101"), Some(5));
+        assert_eq!(int_value("-0o17"), Some(-15));
+        assert_eq!(int_value("1_000"), Some(1000));
+        assert_eq!(int_value("-"), None);
+        assert_eq!(int_value("--1"), None);
+    }
 }

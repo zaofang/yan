@@ -68,8 +68,11 @@ pub fn inferred(items: &[y::Item], f: &y::FnDef) -> Option<String> {
 }
 
 /// Whether `c <= b` wherever `facts` hold: `facts, c >= b + 1` has no integer solution.
+/// A goal whose arithmetic overflows is not proven (#2921).
 fn below(facts: &[Lin], c: &Lin, b: &Lin) -> bool {
-    let over = c.sub(b).add(&Lin::konst(-1));
+    let Some(over) = c.sub(b).and_then(|d| d.sub(&Lin::konst(1))) else {
+        return false;
+    };
     let cs = with_lens(&[facts.to_vec(), vec![over.clone()]].concat(), &over);
     unsat(&cs)
 }
@@ -391,14 +394,14 @@ impl An<'_, '_> {
         let mut inner = env.clone();
         let per = self.block(rest, &mut inner)?;
         let back_edge = i128::from(self.resource == Resource::Steps);
-        let trips = n.sub(&i0);
+        let trips = n.sub(&i0)?;
         let mut out = vec![Lin::konst(0)];
         for b in per {
-            let b = b.add(&Lin::konst(back_edge));
+            let b = b.add(&Lin::konst(back_edge))?;
             let form = if trips.terms.is_empty() {
-                b.scale(trips.k.max(0))
+                b.scale(trips.k.max(0))?
             } else if b.terms.is_empty() {
-                trips.scale(b.k)
+                trips.scale(b.k)?
             } else {
                 // A trip count times a varying body cost is not linear.
                 return None;
@@ -436,7 +439,7 @@ impl An<'_, '_> {
         if let Some(&d) = self.prog.fns.get(&name) {
             let callee = self.callee(d, c, env)?;
             let step = i128::from(self.resource == Resource::Steps);
-            return Some(callee.iter().map(|f| f.add(&Lin::konst(step))).collect());
+            return callee.iter().map(|f| f.add(&Lin::konst(step))).collect();
         }
         let suffix = format!(".{name}");
         if self
@@ -468,7 +471,7 @@ impl An<'_, '_> {
                 _ => false,
             })
             .count() as i128;
-        Some(vec![Lin::konst(i128::from(fresh) + grown)])
+        Some(vec![Lin::konst(i128::from(fresh).checked_add(grown)?)])
     }
 
     /// A module function's cost for this call: its `cost` clause as the specification, else its
@@ -531,7 +534,7 @@ fn seq(a: &[Lin], b: &[Lin]) -> Option<Vec<Lin>> {
     let mut out: Vec<Lin> = Vec::new();
     for x in a {
         for y in b {
-            let s = x.add(y);
+            let s = x.add(y)?;
             if !out.contains(&s) {
                 out.push(s);
             }
@@ -648,13 +651,13 @@ fn value_call(prog: &Prog, env: &Env, c: &y::Call) -> Option<Lin> {
         .collect();
     let path: Vec<&str> = c.path.iter().map(String::as_str).collect();
     match (path.as_slice(), vals.as_slice()) {
-        (["add_checked_i64"], [a, b]) => Some(value_atom(env, a)?.add(&value_atom(env, b)?)),
-        (["sub_checked_i64"], [a, b]) => Some(value_atom(env, a)?.sub(&value_atom(env, b)?)),
+        (["add_checked_i64"], [a, b]) => value_atom(env, a)?.add(&value_atom(env, b)?),
+        (["sub_checked_i64"], [a, b]) => value_atom(env, a)?.sub(&value_atom(env, b)?),
         (["mul_checked_i64"], [a, b]) => {
             let (a, b) = (value_atom(env, a)?, value_atom(env, b)?);
             match (a.terms.is_empty(), b.terms.is_empty()) {
-                (true, _) => Some(b.scale(a.k)),
-                (_, true) => Some(a.scale(b.k)),
+                (true, _) => b.scale(a.k),
+                (_, true) => a.scale(b.k),
                 _ => None,
             }
         }
@@ -714,7 +717,8 @@ fn list_alias(env: &Env, r: &Rhs) -> Option<String> {
     }
 }
 
-/// A `requires` comparison of two linear atoms, as constraints `>= 0`.
+/// A `requires` comparison of two linear atoms, as constraints `>= 0`; a constraint that
+/// overflows is left out, which only weakens what is known.
 fn fact(env: &Env, e: &y::Expr) -> Option<Vec<Lin>> {
     let y::Expr::Call(c) = e else { return None };
     let [Arg::Value(_, a, _), Arg::Value(_, b, _)] = c.args.as_slice() else {
@@ -722,14 +726,15 @@ fn fact(env: &Env, e: &y::Expr) -> Option<Vec<Lin>> {
     };
     let (a, b) = (value_atom(env, a)?, value_atom(env, b)?);
     let one = Lin::konst(1);
-    Some(match c.path.join(".").as_str() {
+    let cs = match c.path.join(".").as_str() {
         "ge_i64" => vec![a.sub(&b)],
-        "gt_i64" => vec![a.sub(&b).sub(&one)],
+        "gt_i64" => vec![a.sub(&b).and_then(|d| d.sub(&one))],
         "le_i64" => vec![b.sub(&a)],
-        "lt_i64" => vec![b.sub(&a).sub(&one)],
+        "lt_i64" => vec![b.sub(&a).and_then(|d| d.sub(&one))],
         "eq_i64" => vec![a.sub(&b), b.sub(&a)],
         _ => return None,
-    })
+    };
+    Some(cs.into_iter().flatten().collect())
 }
 
 fn named(ty: &y::Type) -> Option<&y::Named> {
