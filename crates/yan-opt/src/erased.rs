@@ -1,5 +1,5 @@
 //! Where the interpreter's erased types change a result, so that a module must run
-//! monomorphized there too (#2925).
+//! monomorphized there too (#2925, #2939).
 
 use std::collections::HashSet;
 
@@ -7,10 +7,11 @@ use yan_core::ast::*;
 use yan_core::path::{Node, walk};
 
 /// Whether `m` sums a type parameter's values in a generic function that some call instantiates
-/// at `f64` or `f32`. The interpreter erases types, so inside the generic function an empty sum
-/// cannot tell a float input from an integer one; the float's empty sum is `+0.0` (R1406). In
-/// the monomorphized module that sum's type argument is concrete.
-pub fn has_float_generic_sums(m: &Module) -> bool {
+/// at a type whose sum the interpreter's erased values cannot tell from an `int` one: `f64` or
+/// `f32`, whose empty sum is `+0.0` (R1406), or a fixed-width integer other than `int`, whose
+/// sum is checked against its own range (3.4, #2939). In the monomorphized module that sum's
+/// type argument is concrete. `std.itertools.accumulate`, whose default step adds, sums too.
+pub fn has_typed_generic_sums(m: &Module) -> bool {
     let fns: Vec<(String, &FnDef)> = m
         .items
         .iter()
@@ -36,8 +37,8 @@ pub fn has_float_generic_sums(m: &Module) -> bool {
         }
         out
     };
-    // A generic function sums when it calls `std.iter.ops.sum` at one of its own parameters, or
-    // a summing function with a type argument that names one.
+    // A generic function sums when it calls `std.iter.ops.sum` or `std.itertools.accumulate` at
+    // one of its own parameters, or a summing function with a type argument that names one.
     let mut summing: HashSet<String> = HashSet::new();
     loop {
         let before = summing.len();
@@ -48,7 +49,7 @@ pub fn has_float_generic_sums(m: &Module) -> bool {
             let own = |t: &TArg| names_param(t, &d.tparams);
             if calls_of(name).iter().any(|c| {
                 let callee = c.path.join(".");
-                (callee == "std.iter.ops.sum" || summing.contains(&callee))
+                (SUMS.contains(&callee.as_str()) || summing.contains(&callee))
                     && c.targs.iter().any(own)
             }) {
                 summing.insert(name.clone());
@@ -66,7 +67,7 @@ pub fn has_float_generic_sums(m: &Module) -> bool {
         walk(it, &mut |_, n| {
             if let Node::Call(c) = n
                 && summing.contains(&c.path.join("."))
-                && c.targs.iter().any(is_float)
+                && c.targs.iter().any(sums_apart)
             {
                 found = true;
             }
@@ -80,9 +81,32 @@ fn names_param(t: &TArg, ps: &[TParam]) -> bool {
         if n.args.is_empty() && n.path.len() == 1 && ps.iter().any(|p| p.name == n.path[0]))
 }
 
-fn is_float(t: &TArg) -> bool {
-    matches!(t, TArg::Type(Type::Named(n))
-        if n.args.is_empty() && matches!(n.path.last().map(String::as_str), Some("f64" | "f32")))
+/// The intrinsics that sum their type argument's values.
+const SUMS: &[&str] = &["std.iter.ops.sum", "std.itertools.accumulate"];
+
+/// Whether a sum at `t` differs from an `int` sum on the interpreter: a float, or a fixed-width
+/// integer other than `i64` (`i8` to `i128`, `u8` to `u128`, and the wide `iN` and `uN`).
+fn sums_apart(t: &TArg) -> bool {
+    let TArg::Type(Type::Named(n)) = t else {
+        return false;
+    };
+    let Some(name) = n
+        .path
+        .last()
+        .filter(|_| n.args.is_empty() && n.path.len() == 1)
+    else {
+        return false;
+    };
+    match name.as_str() {
+        "f64" | "f32" => true,
+        "i64" => false,
+        s => s.split_at_checked(1).is_some_and(|(sign, bits)| {
+            matches!(sign, "i" | "u")
+                && !bits.is_empty()
+                && !bits.starts_with('0')
+                && bits.bytes().all(|b| b.is_ascii_digit())
+        }),
+    }
 }
 
 #[cfg(test)]
@@ -99,7 +123,7 @@ mod tests {
         );
         let (m, d) = yan_core::parse("t.yir", &src);
         assert!(d.is_empty(), "{d:?}");
-        has_float_generic_sums(&m.expect("parses"))
+        has_typed_generic_sums(&m.expect("parses"))
     }
 
     #[test]
@@ -108,5 +132,22 @@ mod tests {
         assert!(sums(" let a: f64 = sum[f64](let xs)\n"));
         assert!(!sums(" let a: i64 = total[i64](let ns)\n"));
         assert!(!sums(""));
+    }
+
+    #[test]
+    fn a_sized_integer_instance_of_a_generic_sum_needs_its_type() {
+        // #2939: the sum of a `u64` or `i8` list is checked against its own range.
+        let typed = |t: &str| {
+            let src = format!(
+                "module t\n{SUM}fn main(let xs: List[{t}]) -> Unit {{\n let a: {t} = total[{t}](let xs)\n ret ()\n}}\n"
+            );
+            let (m, d) = yan_core::parse("t.yir", &src);
+            assert!(d.is_empty(), "{d:?}");
+            has_typed_generic_sums(&m.expect("parses"))
+        };
+        for t in ["u64", "i8", "i128", "u128", "u7"] {
+            assert!(typed(t), "{t}");
+        }
+        assert!(!typed("i64"));
     }
 }
