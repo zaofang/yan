@@ -1,0 +1,10 @@
+# spec: 8.6
+# note: facts with int128's extremes do not crash the bounds solver; an overflowing fact is dropped, never wrapped (#2921)
+
+def f(xs: list[int], m: int128, i: int) -> int:
+    lo: int128 = -170141183460469231731687303715884105728
+    if m > 170141183460469231731687303715884105727 or m < lo or m != lo:
+        return 0
+    if i < 0 or i >= len(xs):
+        return 0
+    return xs[i]

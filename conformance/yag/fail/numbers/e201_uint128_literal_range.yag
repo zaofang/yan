@@ -1,0 +1,10 @@
+# spec: 3.4
+# note: a uint128 literal outside 0 to 2**128 - 1 is E201; 2**128 - 1 itself is in range (#2923)
+# expect: E201 at 7:18
+# expect: E201 at 8:18
+
+pub def main() uses io:
+    a: uint128 = 340282366920938463463374607431768211456
+    b: uint128 = -1
+    c: uint128 = 340282366920938463463374607431768211455
+    io.print(f"{a} {b} {c}")

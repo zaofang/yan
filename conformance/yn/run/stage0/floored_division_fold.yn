@@ -1,0 +1,14 @@
+-- spec: 3.4, 10.4
+-- note: `//` and `%` folded at stage 0 are floored, as at run time: 7 // -2 is -4 and 7 % -2 is -1; stage 0 used Euclidean division and gave -3 and 1 (#2934)
+-- stdout:
+-- -4 -1 -4 1
+-- floored
+
+main() uses io =
+  let q: int = #(7 // -2)
+  let r: int = #(7 % -2)
+  io.print("\(q) \(r) \(#(-7 // 2)) \(#(-7 % 2))")
+  #if 7 // -2 == -4
+    io.print("floored")
+  else
+    io.print("euclidean")

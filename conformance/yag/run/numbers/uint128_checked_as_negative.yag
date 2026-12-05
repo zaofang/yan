@@ -1,0 +1,10 @@
+# spec: 3.4, 14.1
+# note: checked_as of a negative int into uint128 panics with kind overflow (#2923)
+# stdout:
+# before
+# exit: 101
+
+pub def main() uses io:
+    io.print("before")
+    y = -1
+    io.print(f"{checked_as[uint128](y)}")
