@@ -24,6 +24,23 @@ pub(super) fn wide(name: &str) -> Shape {
     )
 }
 
+/// An integer literal of the 128-bit shape `want` as its two words: `hi` the upper 64 bits,
+/// signed, then `lo` the lower 64 bits, unsigned, as `yan_rt::timeabi` joins them. `None` for
+/// any other atom or shape.
+pub(super) fn wide_literal(a: &y::Atom, want: &Shape) -> R<Option<Vec<Operand>>> {
+    let (y::Atom::Lit(y::Literal::Int(s), _), Shape::Rec(name, _)) = (a, want) else {
+        return Ok(None);
+    };
+    if name != "i128" {
+        return Ok(None);
+    }
+    let n = parse_int(s)?;
+    Ok(Some(vec![
+        Operand::Int(i128::from((n >> 64) as i64)),
+        Operand::Int(i128::from(n as u64)),
+    ]))
+}
+
 /// What a time operation returns.
 #[derive(Clone, Copy, PartialEq)]
 enum Out {

@@ -1242,6 +1242,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         if let (y::Atom::Lit(y::Literal::Int(s), _), Shape::Scalar(Ty::F64)) = (a, want) {
             return Ok(vec![Operand::F64(parse_int(s)? as f64)]);
         }
+        if let Some(v) = time::wide_literal(a, want)? {
+            return Ok(v);
+        }
         Ok(self.atom_any(a)?.0)
     }
 
