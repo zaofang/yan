@@ -88,6 +88,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         if self.extern_call(c, dst.clone())? {
             return Ok(());
         }
+        if self.wide_call(&name, c, dst.clone())? {
+            return Ok(());
+        }
         if let Some((op, ty)) = scalar(&name)
             .or_else(|| float_negate(&name))
             .or_else(|| int_float(&name))

@@ -251,6 +251,7 @@ mnemonics!(RtFn {
     BigBits = "big_bits",
     BigStr = "big_str",
     TimeOp = "time_op",
+    WideOp = "wide_op",
     TimeF64 = "time_f64",
     TimeShow = "time_show",
     BytesIndex = "bytes_index",
@@ -501,7 +502,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 322, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 323, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

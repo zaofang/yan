@@ -1590,6 +1590,16 @@ impl Machine<'_> {
                         .map_err(Stop::panic)?;
                 self.scratch_words(&yan_rt::timeabi::time_words(r))
             }
+            RtFn::WideOp => {
+                let word = |v: Val| v.int() as i64;
+                let r = yan_rt::wide::op(
+                    a[0].int() as i64,
+                    yan_rt::timeabi::join_u128(word(a[1]), word(a[2])),
+                    yan_rt::timeabi::join_u128(word(a[3]), word(a[4])),
+                )
+                .map_err(|f| Stop::panic_with(f.kind, f.message))?;
+                self.scratch_words(&yan_rt::wide::words(r))
+            }
             RtFn::TimeF64 => Val::F(
                 yan_rt::timeabi::time_f64(a[0].int() as i64, time(a[1], a[2]), time(a[3], a[4]))
                     .map_err(Stop::panic)?,

@@ -614,6 +614,9 @@ pub enum RtFn {
     /// `(op, hi, lo, hi, lo) -> *[hi, lo, ok]` on `Duration` and `Instant` words, valid until the
     /// next call (`yan_rt::timeabi`).
     TimeOp,
+    /// `(op, hi, lo, hi, lo) -> *[hi, lo]` on `int128` and `uint128` words, valid until the next
+    /// call; panics `overflow` or `div_zero` (`yan_rt::wide`, #2935).
+    WideOp,
     /// `(op, hi, lo, hi, lo) -> f64`
     TimeF64,
     /// `(instant, hi, lo) -> str`

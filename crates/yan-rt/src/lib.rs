@@ -94,6 +94,8 @@ pub mod time;
 #[allow(unsafe_code)]
 pub mod timeabi;
 pub mod tracewire;
+#[allow(unsafe_code)]
+pub mod wide;
 pub mod wire;
 #[allow(unsafe_code)]
 pub mod wireslots;
