@@ -2288,7 +2288,7 @@ sections = "3.4, 14.1"
 
 [[entry]]
 rows = "R1123"
-topic = "`trunc_as[T](f)` converts a `float` to the integer type `T`, truncating toward zero as `int(f)` does, and panics with kind `overflow` when the result is NaN or outside `T`; an integer operand is E201, and `u64`, `u128` and `i128` targets are not yet supported (RFC 0098 D2, #1770)"
+topic = "`trunc_as[T](f)` converts a `float` to the integer type `T`, truncating toward zero as `int(f)` does, and panics with kind `overflow` when the result is NaN or outside `T`; an integer operand is E201 (RFC 0098 D2, #1770); R1397 makes every integer type a target"
 sections = "3.4, 14.1"
 
 [[entry]]
@@ -3552,3 +3552,13 @@ sections = "17.2"
 rows = "R1395"
 topic = "`int / int` with a zero divisor is IEEE division of the converted operands, +inf, -inf or NaN, never a panic; only `//` and `%` on integers panic with `div_zero` (RFC 0171 D9, decision #2902, #2892 item 14)"
 sections = "3.4"
+
+[[entry]]
+rows = "R1396"
+topic = "`float(x)` takes every integer type (the fixed widths, the arbitrary widths, `int` and `bigint`) and is IEEE 754 convertFromInt: the value rounded once to binary64, ties to even; a `bigint` of magnitude 2^1024 - 2^970 or more gives an infinity of its sign; `int128` and `uint128` are E017 until native 128-bit integers are correct (RFC 0172 D1, decision #2909, #2892 item 7)"
+sections = "3.4, 11.1, 14.1"
+
+[[entry]]
+rows = "R1397"
+topic = "`trunc_as[T](x)` takes every integer type as `T`, `bigint` included, and is IEEE 754 convertToIntegerTowardZero converted directly, not through `int(x)`: a NaN or a result outside `T` (for `bigint`, a NaN or an infinity) panics with kind `overflow` (R1384); the other directions are `trunc_as` of `math.floor` or `math.ceil`; `bigint(x)` of a `float` is E201 naming `trunc_as[bigint]`; `int128` and `uint128` are E017 until native 128-bit integers are correct (RFC 0172 D2, decision #2909, #1815)"
+sections = "3.4, 11.1, 14.1"

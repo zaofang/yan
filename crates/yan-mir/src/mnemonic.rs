@@ -63,7 +63,8 @@ mnemonics!(ScalarOp {
     SwapBytes = "swap_bytes",
     ReverseBits = "reverse_bits",
     IsPowerOfTwo = "is_power_of_two",
-}; ScalarOp::WrapAs(_) => "wrap_as", ScalarOp::SatAs(_) => "sat_as", ScalarOp::CheckedAs(_) => "checked_as");
+    ToF64 = "to_f64",
+}; ScalarOp::WrapAs(_) => "wrap_as", ScalarOp::SatAs(_) => "sat_as", ScalarOp::CheckedAs(_) => "checked_as", ScalarOp::TruncF64(_) => "trunc_f64");
 
 mnemonics!(AtomicOp {
     Load = "load",
@@ -245,6 +246,8 @@ mnemonics!(RtFn {
     BigShift = "big_shift",
     BigPow = "big_pow",
     BigNot = "big_not",
+    BigToF64 = "big_to_f64",
+    BigTruncF64 = "big_trunc_f64",
     BigBits = "big_bits",
     BigStr = "big_str",
     TimeOp = "time_op",
@@ -440,7 +443,7 @@ mod tests {
     fn scalar_ops() {
         check(
             ScalarOp::MNEMONICS,
-            37,
+            38,
             ScalarOp::mnemonic,
             ScalarOp::from_mnemonic,
         );
@@ -457,12 +460,16 @@ mod tests {
                 bits: 8,
                 signed: false,
             }),
+            ScalarOp::TruncF64(IntTy {
+                bits: 8,
+                signed: false,
+            }),
         ];
         for op in typed {
             assert!(ScalarOp::MNEMONICS.iter().all(|&(n, _)| n != op.mnemonic()));
         }
         let names: HashSet<_> = typed.map(ScalarOp::mnemonic).into();
-        assert_eq!(names.len(), 3);
+        assert_eq!(names.len(), 4);
     }
 
     #[test]
@@ -487,7 +494,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 313, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 315, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

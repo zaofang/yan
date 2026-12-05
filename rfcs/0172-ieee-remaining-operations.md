@@ -26,7 +26,7 @@ Evidence:
 - The runtime rounds the top 54 bits with a sticky bit once; converting the top 64 bits and scaling would round twice.
 
 - Decision: A
-- Row: (implementing PR)
+- Row: R1396
 
 ### D2: `trunc_as` into every integer type
 
@@ -40,7 +40,7 @@ Options:
 Evidence: RFC 0098 D2 (one float-to-integer rounding rule), R1384 (one panic kind, IEEE 5.8's one invalid exception), gap #1815 (`int(x)` is `i64`, so `u64` above 2^63 can never pass the current lowering).
 
 - Decision: A
-- Row: (implementing PR)
+- Row: R1397
 
 ### D3: `math.roundeven` and `math.round`
 

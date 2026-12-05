@@ -9,7 +9,10 @@ impl Lower<'_, '_, '_> {
         args: &[j::Arg],
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
-        if f == "trunc_as" || f == "try_as" {
+        if f == "trunc_as" {
+            return self.trunc_as(to, args, at);
+        }
+        if f == "try_as" {
             return self.conv_composed(f, to, args, at);
         }
         let Some(xs) = self.positional(args, 1, f, at)? else {
@@ -21,9 +24,8 @@ impl Lower<'_, '_, '_> {
         self.int_conv(f, to, xs[0], at)
     }
 
-    /// `trunc_as[T](f)` is `checked_as[T](int(f))` and `try_as[T](x)` is `Some(checked_as[T](x))`
-    /// when `x` fits `T` and `None` otherwise, both built from the checked conversion so
-    /// there is one range rule (RFC 0098).
+    /// `try_as[T](x)` is `Some(checked_as[T](x))` when `x` fits `T` and `None` otherwise, built
+    /// from the checked conversion so there is one range rule (RFC 0098).
     fn conv_composed(
         &mut self,
         f: &str,
@@ -69,26 +71,6 @@ impl Lower<'_, '_, '_> {
             };
             ex(j::ExprKind::Call(Box::new(name(f)), vec![arg]))
         };
-        if f == "trunc_as" {
-            let (_, from) = self.atom(xs[0], None)?;
-            if from == Ty::Err {
-                return Ok(err);
-            }
-            if from != Ty::Float {
-                self.err(
-                    "E201",
-                    xs[0].span,
-                    yan_diag::message("E201.trunc_converts_float", &[("from", &from.to_string())]),
-                );
-                return Ok(err);
-            }
-            if tn == "u64" || tn == "u128" || tn == "i128" {
-                return unsupported(yan_diag::message("E017.trunc", &[("tn", tn)]));
-            }
-            let e = checked(call_of("int", xs[0].clone()));
-            let (r, t) = self.rhs(&e, None)?;
-            return Ok((r, t, None));
-        }
         let x = self.reusable(xs[0])?;
         let (_, from) = self.atom(&x, None)?;
         if from == Ty::Err {

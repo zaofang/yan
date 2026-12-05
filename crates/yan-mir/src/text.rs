@@ -128,7 +128,10 @@ impl Display for ScalarOp {
     fn fmt(&self, f: &mut Formatter) -> fmt::Result {
         f.write_str(self.mnemonic())?;
         match self {
-            ScalarOp::WrapAs(t) | ScalarOp::SatAs(t) | ScalarOp::CheckedAs(t) => write!(f, ".{t}"),
+            ScalarOp::WrapAs(t)
+            | ScalarOp::SatAs(t)
+            | ScalarOp::CheckedAs(t)
+            | ScalarOp::TruncF64(t) => write!(f, ".{t}"),
             _ => Ok(()),
         }
     }

@@ -117,6 +117,33 @@ pub(crate) fn conversion(name: &str, args: &[Value]) -> Option<R<Value>> {
     })
 }
 
+/// `to_f64_<type>` and `trunc_f64_<type>`: `float(x)` and `trunc_as[T](x)` between `float` and an
+/// integer type, `bigint` included (RFC 0172 D1, D2), with yan-rt's rounding and range check.
+pub(crate) fn int_float(name: &str, args: &[Value]) -> Option<R<Value>> {
+    let (op, ty) = name.rsplit_once('_')?;
+    Some(match (op, args) {
+        ("to_f64", [Value::BigInt(a)]) => Ok(Value::Float(yan_rt::bigint::to_f64_of(a))),
+        ("to_f64", [Value::Int(a)]) => {
+            int_range(ty)?;
+            Ok(Value::Float(yan_rt::num::f64_of_int(*a)))
+        }
+        ("trunc_f64", [Value::Float(f)]) if ty == "bigint" => {
+            match yan_rt::bigint::of_f64_trunc(*f) {
+                Some(b) => Ok(Value::BigInt(b)),
+                None => panic(yan_rt::num::FLOAT_TO_INT),
+            }
+        }
+        ("trunc_f64", [Value::Float(f)]) => {
+            let (lo, hi) = int_range(ty)?;
+            match yan_rt::num::trunc_in(*f, lo, hi) {
+                Some(i) => Ok(Value::Int(i)),
+                None => panic(yan_rt::num::FLOAT_TO_INT),
+            }
+        }
+        _ => return None,
+    })
+}
+
 /// `op` on `bigint`, as Python's infinite two's complement.
 pub(crate) fn bigint(op: &str, args: &[Value]) -> Option<R<Value>> {
     let shift = |n: &i128| match usize::try_from(*n) {

@@ -63,6 +63,35 @@ pub fn float_cmp(a: f64, b: f64) -> std::cmp::Ordering {
     }
 }
 
+/// `float(x)` of a fixed-width integer (IEEE 754 convertFromInt, clause 5.4.1; RFC 0172 D1): `x`
+/// rounded once to binary64, ties to even, which Rust's `as` does for every integer width.
+pub fn f64_of_int(x: i128) -> f64 {
+    x as f64
+}
+
+/// The bounds of [`trunc_in`] as floats: `lo` and `hi + 1`, exact for every fixed-width integer
+/// type (each is zero or a power of two in magnitude). Native code compares the truncated
+/// operand with them: `min <= t < end`, both false on NaN.
+pub fn trunc_bounds(lo: i128, hi: i128) -> (f64, f64) {
+    let end = hi.checked_add(1).map_or(2f64.powi(127), |e| e as f64);
+    let (min, end) = (lo as f64, end);
+    debug_assert!(min as i128 == lo, "{lo} is not exact as a float");
+    debug_assert!(
+        end >= 2f64.powi(127) || end as i128 == hi + 1,
+        "{hi} + 1 is not exact"
+    );
+    (min, end)
+}
+
+/// `trunc_as[T](f)` for the integer type `T` with range `lo..=hi` (IEEE 754
+/// convertToIntegerTowardZero, clause 5.8; RFC 0172 D2): `f` truncated toward zero, or `None`
+/// when `f` is NaN or the result is outside the range, which panics [`FLOAT_TO_INT`].
+pub fn trunc_in(f: f64, lo: i128, hi: i128) -> Option<i128> {
+    let (min, end) = trunc_bounds(lo, hi);
+    let t = f.trunc();
+    (t >= min && t < end).then_some(t as i128)
+}
+
 fn in_i64(t: f64) -> Option<i64> {
     (!t.is_nan() && t >= i64::MIN as f64 && t < i64::MAX as f64).then_some(t as i64)
 }
@@ -122,7 +151,7 @@ pub fn f32_arith(op: &str, a: f32, b: f32) -> Option<f32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{div_i128, f32_arith, float_cmp, sum_f32};
+    use super::{div_i128, f32_arith, f64_of_int, float_cmp, sum_f32, trunc_in};
     use std::cmp::Ordering::{Equal, Greater, Less};
 
     #[test]
@@ -239,5 +268,54 @@ mod tests {
         assert_eq!(sum_f32(&[0.1, 0.2]), 0.3);
         assert_eq!(sum_f32(&[16777216.0, 1.0, 1.0]), 16777216.0);
         assert_eq!(sum_f32(&[1.0, 1.0, 16777216.0]), 16777218.0);
+    }
+
+    /// CPython's `float(n)`, which rounds once to nearest, ties to even (RFC 0172 D1).
+    #[test]
+    fn integers_round_once_to_floats() {
+        for (n, want) in [
+            (2i128.pow(53) + 1, 9007199254740992.0),
+            (2i128.pow(53) + 3, 9007199254740996.0),
+            (u64::MAX.into(), 1.8446744073709552e19),
+            (2i128.pow(63) + 1024, 9.223372036854776e18),
+            (2i128.pow(63) + 1025, 9.223372036854778e18),
+            (2i128.pow(64) - 1025, 1.844674407370955e19),
+            (i64::MIN.into(), -9.223372036854776e18),
+        ] {
+            assert_eq!(f64_of_int(n).to_bits(), f64::to_bits(want), "{n}");
+        }
+    }
+
+    /// `trunc_as` keeps exactly the floats whose truncation is in the range (RFC 0172 D2).
+    #[test]
+    fn floats_truncate_into_each_range() {
+        let u8r = (0, 255);
+        let i8r = (-128, 127);
+        let u64r = (0, i128::from(u64::MAX));
+        let i64r = (i128::from(i64::MIN), i128::from(i64::MAX));
+        let i7r = (-64, 63);
+        let below_2_64 = 2f64.powi(64) - 2048.0;
+        for ((lo, hi), f, want) in [
+            (u8r, 255.9, Some(255)),
+            (u8r, 256.0, None),
+            (u8r, -0.9, Some(0)),
+            (u8r, -1.0, None),
+            (u8r, f64::NAN, None),
+            (u8r, f64::INFINITY, None),
+            (i8r, -128.9, Some(-128)),
+            (i8r, -129.0, None),
+            (i8r, 127.99, Some(127)),
+            (u64r, below_2_64, Some(18446744073709549568)),
+            (u64r, 2f64.powi(64), None),
+            (u64r, 2f64.powi(63), Some(1 << 63)),
+            (i64r, -(2f64.powi(63)), Some(i128::from(i64::MIN))),
+            (i64r, 2f64.powi(63), None),
+            (i64r, f64::NEG_INFINITY, None),
+            (i7r, -64.5, Some(-64)),
+            (i7r, 63.9, Some(63)),
+            (i7r, 64.0, None),
+        ] {
+            assert_eq!(trunc_in(f, lo, hi), want, "{f} into {lo}..={hi}");
+        }
     }
 }

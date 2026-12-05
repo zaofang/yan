@@ -1,0 +1,7 @@
+# spec: 11.1
+# rows: R1397
+# note: bigint(x) of a float is E201, whose message names trunc_as[bigint] (RFC 0172 D2)
+# expect: E201 at 7:19
+
+def f(x: float) -> bigint:
+    return bigint(x)

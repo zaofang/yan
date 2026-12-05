@@ -38,6 +38,7 @@ mod floats;
 mod floored;
 mod fmtspec;
 mod generic_sum;
+mod int_float;
 mod last_use;
 mod lenient_chan;
 mod lenient_names;

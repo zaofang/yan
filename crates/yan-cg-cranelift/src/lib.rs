@@ -254,7 +254,7 @@ pub fn compile(p: &Program) -> R<Compiled> {
 
 /// Panics that the code generator raises itself.
 /// The panic sites native code raises from its own checks, besides those MIR names.
-const PANIC_KINDS: [&str; 10] = [
+const PANIC_KINDS: [&str; 11] = [
     "div_zero",
     "div_zero.floordiv",
     "div_zero.mod",
@@ -264,6 +264,7 @@ const PANIC_KINDS: [&str; 10] = [
     "overflow.sub",
     "overflow.mul",
     "overflow.floordiv",
+    "overflow.float_to_int",
     "unreachable",
 ];
 
@@ -860,6 +861,8 @@ const RT: &[RtFn] = &[
     RtFn::BigNot,
     RtFn::BigBits,
     RtFn::BigStr,
+    RtFn::BigToF64,
+    RtFn::BigTruncF64,
     RtFn::BytesIndex,
     RtFn::BytesAt,
     RtFn::BytesFind,
@@ -1814,6 +1817,18 @@ fn rt_fn(
             "yan_rt_big_str",
             bigint::yan_rt_big_str as *const u8,
             &[I64],
+            Some(I64),
+        ),
+        RtFn::BigToF64 => (
+            "yan_rt_big_to_f64",
+            bigint::yan_rt_big_to_f64 as *const u8,
+            &[I64],
+            Some(F64),
+        ),
+        RtFn::BigTruncF64 => (
+            "yan_rt_big_trunc_f64",
+            bigint::yan_rt_big_trunc_f64 as *const u8,
+            &[F64],
             Some(I64),
         ),
         RtFn::TimeOp => (
@@ -3479,6 +3494,25 @@ impl Gen<'_, '_> {
                 }
                 self.guard(ok, "overflow");
                 a[0]
+            }
+            // Held sign- or zero-extended in 64 bits, so the 64-bit conversion rounds once.
+            (ToF64, Ty::Int(t)) if t.signed => self.b.ins().fcvt_from_sint(types::F64, a[0]),
+            (ToF64, Ty::Int(_)) => self.b.ins().fcvt_from_uint(types::F64, a[0]),
+            (TruncF64(to), Ty::F64) => {
+                let (lo, hi) = to.range();
+                let (min, end) = yan_rt::num::trunc_bounds(lo, hi);
+                let t = self.b.ins().trunc(a[0]);
+                let min = self.b.ins().f64const(min);
+                let end = self.b.ins().f64const(end);
+                let above = self.b.ins().fcmp(FloatCC::GreaterThanOrEqual, t, min);
+                let below = self.b.ins().fcmp(FloatCC::LessThan, t, end);
+                let ok = self.b.ins().band(above, below);
+                self.guard(ok, yan_rt::num::FLOAT_TO_INT);
+                if to.signed {
+                    self.b.ins().fcvt_to_sint(types::I64, t)
+                } else {
+                    self.b.ins().fcvt_to_uint(types::I64, t)
+                }
             }
             (And, _) => self.b.ins().band(a[0], a[1]),
             (Or, _) => self.b.ins().bor(a[0], a[1]),
