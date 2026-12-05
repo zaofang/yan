@@ -48,6 +48,40 @@ pub fn remainder(x: f64, y: f64) -> f64 {
     canon(libm::remainder(x, y))
 }
 
+/// `math.roundeven`: IEEE 754 roundToIntegralTiesToEven (clause 5.3.1), exact; a zero keeps the
+/// operand's sign and a NaN result is canonical (RFC 0172 D3).
+pub fn roundeven(x: f64) -> f64 {
+    canon(x.round_ties_even())
+}
+
+/// `math.round`: IEEE 754 roundToIntegralTiesToAway (clause 5.3.1), exact; a zero keeps the
+/// operand's sign and a NaN result is canonical (RFC 0172 D3).
+pub fn round_away(x: f64) -> f64 {
+    canon(x.round())
+}
+
+/// `math.logb`: IEEE 754 logB with a floating-point result (clause 5.3.3), the exponent of `x`
+/// as if normalized, read from the encoding: -inf at zero, +inf at an infinity, the canonical NaN
+/// at a NaN (RFC 0172 D4).
+pub fn logb(x: f64) -> f64 {
+    let b = x.to_bits() & 0x7FFF_FFFF_FFFF_FFFF;
+    let e = (b >> 52) as i32;
+    if b == 0x7FF0_0000_0000_0000 {
+        return f64::INFINITY;
+    }
+    if e == 0x7FF {
+        return canon(x);
+    }
+    if b == 0 {
+        return f64::NEG_INFINITY;
+    }
+    if e == 0 {
+        // A subnormal is m * 2^-1074; its top set bit gives the exponent.
+        return f64::from(63 - b.leading_zeros() as i32 - 1074);
+    }
+    f64::from(e - 1023)
+}
+
 /// A rounding direction (R500).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mode {
@@ -334,6 +368,58 @@ pub static MATH2: &[fn(f64, f64) -> f64] =
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rounds_to_integers_and_reads_exponents() {
+        let bits = |x: f64| x.to_bits();
+        let canon_nan = crate::nan::canon(f64::NAN).to_bits();
+        for (x, even, away) in [
+            (0.5, 0.0, 1.0),
+            (1.5, 2.0, 2.0),
+            (2.5, 2.0, 3.0),
+            (-2.5, -2.0, -3.0),
+            (-0.5, -0.0, -1.0),
+            (-0.4, -0.0, -0.0),
+            (0.49999999999999994, 0.0, 0.0),
+            (4503599627370495.5, 4503599627370496.0, 4503599627370496.0),
+            (4503599627370497.0, 4503599627370497.0, 4503599627370497.0),
+            (-0.0, -0.0, -0.0),
+            (f64::INFINITY, f64::INFINITY, f64::INFINITY),
+            (f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY),
+        ] {
+            assert_eq!(bits(roundeven(x)), bits(even), "roundeven({x})");
+            assert_eq!(bits(round_away(x)), bits(away), "round({x})");
+        }
+        let snan = f64::from_bits(0xFFF0_0000_0000_0001);
+        for f in [roundeven, round_away, logb] {
+            assert_eq!(bits(f(snan)), canon_nan);
+            assert_eq!(bits(f(-f64::NAN)), canon_nan);
+        }
+        for (x, e) in [
+            (1.0, 0.0),
+            (-1.0, 0.0),
+            (5.0, 2.0),
+            (0.1, -4.0),
+            (f64::MAX, 1023.0),
+            (f64::MIN_POSITIVE, -1022.0),
+            (2.225073858507201e-308, -1023.0),
+            (5e-324, -1074.0),
+            (-1e-323, -1073.0),
+            (0.0, f64::NEG_INFINITY),
+            (-0.0, f64::NEG_INFINITY),
+            (f64::INFINITY, f64::INFINITY),
+            (f64::NEG_INFINITY, f64::INFINITY),
+        ] {
+            assert_eq!(bits(logb(x)), bits(e), "logb({x})");
+        }
+        // logb agrees with frexp's exponent minus one on every finite nonzero value.
+        for x in floats(4000)
+            .into_iter()
+            .filter(|x| x.is_finite() && *x != 0.0)
+        {
+            assert_eq!(logb(x), f64::from(frexp(x).1 - 1), "logb({x:e})");
+        }
+    }
 
     /// Floats from raw bits, so subnormals, extremes and ties all turn up.
     fn floats(n: usize) -> Vec<f64> {

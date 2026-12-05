@@ -3582,3 +3582,18 @@ sections = "17.2"
 rows = "R1401"
 topic = "`math.to_bits(x: float) -> uint64` is the encoding of `x`, unchanged, and `math.from_bits(b: uint64) -> float` the float with encoding `b`, payload and signaling NaNs included; such a float is a foreign float under R1387: copying and the sign-bit operations keep its bits, other operations that return a NaN return the canonical NaN, and `Wire` carries it as the canonical NaN with its sign (R1388) (RFC 0172 D9, decision #2909, #2900 item 5)"
 sections = "11.1, 17.2"
+
+[[entry]]
+rows = "R1402"
+topic = "`math.roundeven(x)` is IEEE 754 roundToIntegralTiesToEven and `math.round(x)` roundToIntegralTiesToAway (5.3.1; C23 names), `float -> float`, exact, a zero result keeping the operand's sign, an infinity unchanged, a NaN giving the canonical NaN; prelude `round` stays half-even to `int`; `rint` and `nearbyint` are not provided (RFC 0172 D3, decision #2909, #2892 item 9)"
+sections = "17.2"
+
+[[entry]]
+rows = "R1403"
+topic = "`math.logb(x)` is IEEE 754 logB with a `float` result (5.3.3; C23 `logb`), the exponent as if normalized (`math.logb(5e-324)` is `-1074.0`), -inf for a zero, +inf for an infinity, the canonical NaN for a NaN; there is no `ilogb`, and `int(math.logb(x))` panics `overflow` at 0, inf and NaN (R1384) (RFC 0172 D4, decision #2909, #2892 item 9)"
+sections = "17.2"
+
+[[entry]]
+rows = "R1404"
+topic = "`math.minimum`, `maximum`, `minimum_number`, `maximum_number`, `minimum_magnitude`, `maximum_magnitude`, `minimum_magnitude_number`, `maximum_magnitude_number` are the IEEE 754 9.6 operations, `(float, float) -> float`: `minimum` gives the canonical NaN when an operand is a NaN, else the lesser with -0 below +0; the `_number` forms give the other operand when exactly one is a NaN, quiet or signaling, and the canonical NaN when both are; the magnitude forms compare `abs` and break ties as `minimum`; the `maximum` forms mirror them; prelude `min` and `max` are unchanged (RFC 0172 D8, decision #2909, #2886)"
+sections = "17.2"

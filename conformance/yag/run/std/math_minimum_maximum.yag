@@ -1,0 +1,29 @@
+# spec: 17.2
+# rows: R1404
+# note: the IEEE 754 9.6 minimum and maximum operations: `minimum` and `maximum` give the canonical NaN on a NaN operand and order -0.0 below 0.0, the `_number` forms return the other operand when exactly one is a NaN, quiet or signaling, the magnitude forms compare `abs`; prelude `min` and `max` keep `total_cmp`, which ties -0.0 and 0.0 and returns the first (RFC 0172 D8, #2886)
+# stdout:
+# 1.0 2.0: 1.0 2.0 1.0 2.0 1.0 2.0 1.0 2.0
+# 2.0 -3.0: -3.0 2.0 -3.0 2.0 2.0 -3.0 2.0 -3.0
+# -0.0 0.0: -0.0 0.0 -0.0 0.0 -0.0 0.0 -0.0 0.0
+# 0.0 -0.0: -0.0 0.0 -0.0 0.0 -0.0 0.0 -0.0 0.0
+# -0.0 -0.0: -0.0 -0.0 -0.0 -0.0 -0.0 -0.0 -0.0 -0.0
+# 1.0 nan: nan nan 1.0 1.0 nan nan 1.0 1.0
+# nan 1.0: nan nan 1.0 1.0 nan nan 1.0 1.0
+# nan 1.0: nan nan 1.0 1.0 nan nan 1.0 1.0
+# 1.0 nan: nan nan 1.0 1.0 nan nan 1.0 1.0
+# nan nan: nan nan nan nan nan nan nan nan
+# nan nan: nan nan nan nan nan nan nan nan
+# inf -inf: -inf inf -inf inf -inf inf -inf inf
+# -3.0 2.0: -3.0 2.0 -3.0 2.0 2.0 -3.0 2.0 -3.0
+# 3.0 -3.0: -3.0 3.0 -3.0 3.0 -3.0 3.0 -3.0 3.0
+# -3.0 3.0: -3.0 3.0 -3.0 3.0 -3.0 3.0 -3.0 3.0
+# 9221120237041090560 9221120237041090560 9221120237041090560 4607182418800017408
+# 0.0 -0.0 -0.0 0.0
+
+pub def main() uses io:
+    snan = math.from_bits(0x7ff0000000000001)
+    pairs = [(1.0, 2.0), (2.0, -3.0), (-0.0, 0.0), (0.0, -0.0), (-0.0, -0.0), (1.0, math.nan), (math.nan, 1.0), (snan, 1.0), (1.0, snan), (math.nan, snan), (-math.nan, -math.nan), (math.inf, -math.inf), (-3.0, 2.0), (3.0, -3.0), (-3.0, 3.0)]
+    for x, y in pairs:
+        print(f"{x} {y}: {math.minimum(x, y)} {math.maximum(x, y)} {math.minimum_number(x, y)} {math.maximum_number(x, y)} {math.minimum_magnitude(x, y)} {math.maximum_magnitude(x, y)} {math.minimum_magnitude_number(x, y)} {math.maximum_magnitude_number(x, y)}")
+    print(f"{math.to_bits(math.minimum(-math.nan, 1.0))} {math.to_bits(math.minimum_number(snan, snan))} {math.to_bits(math.maximum_magnitude(1.0, snan))} {math.to_bits(math.minimum_number(-math.nan, 1.0))}")
+    print(f"{min(0.0, -0.0)} {max(-0.0, 0.0)} {math.minimum(0.0, -0.0)} {math.maximum(-0.0, 0.0)}")
