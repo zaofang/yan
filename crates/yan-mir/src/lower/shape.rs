@@ -357,6 +357,9 @@ impl Types<'_> {
                 let name = n.path[0].as_str();
                 match (name, n.args.as_slice()) {
                     ("Str", []) => return Ok(Shape::Str),
+                    // A `CStr` local holds the text of its `c"..."` literal; an extern call
+                    // passes a NUL-terminated copy of it (12.1, 12.3, #2823).
+                    ("CStr", []) if !self.declares(name) => return Ok(Shape::Str),
                     ("Bytes", []) => return Ok(Shape::Bytes),
                     ("ByteArray", []) => return Ok(Shape::ByteArray),
                     ("bigint", []) => return Ok(Shape::BigInt),
