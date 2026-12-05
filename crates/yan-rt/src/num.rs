@@ -15,6 +15,31 @@ pub fn round_i64(f: f64) -> Option<i64> {
     in_i64(f.round_ties_even())
 }
 
+/// `a // b`, floored division (3.4): the quotient rounded toward negative infinity, for `b != 0`.
+/// `None` when it lies outside `i128`, which is `i128::MIN // -1` alone (#2934). Every
+/// interpreter path and the elaborator's folding call this one function.
+pub fn floor_div(a: i128, b: i128) -> Option<i128> {
+    let q = a.checked_div(b)?;
+    // Truncation rounded up when the exact quotient is negative and not whole; `q - 1` is then
+    // above `i128::MIN`, since `|q| < |a|`.
+    Some(if a % b != 0 && (a < 0) != (b < 0) {
+        q - 1
+    } else {
+        q
+    })
+}
+
+/// `a % b` paired with [`floor_div`], for `b != 0`: the remainder with `b`'s sign, so that
+/// `a == (a // b) * b + a % b`. Always in range: `i128::MIN % -1` is `0`.
+pub fn floor_mod(a: i128, b: i128) -> i128 {
+    let r = a.checked_rem(b).unwrap_or(0);
+    if r != 0 && (r < 0) != (b < 0) {
+        r + b
+    } else {
+        r
+    }
+}
+
 /// `a / b` correctly rounded to f64 (3.4, SQ21). Converting both operands first rounds twice
 /// once either exceeds 2^53.
 pub fn div_i128(a: i128, b: i128) -> f64 {
@@ -154,8 +179,39 @@ pub fn f32_arith(op: &str, a: f32, b: f32) -> Option<f32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{div_i128, f32_arith, f64_of_int, float_cmp, sum_f32, sum_f64, trunc_in};
+    use super::{
+        div_i128, f32_arith, f64_of_int, float_cmp, floor_div, floor_mod, sum_f32, sum_f64,
+        trunc_in,
+    };
     use std::cmp::Ordering::{Equal, Greater, Less};
+
+    /// Floored division matches Python's `//` and `%` and never overflows except at
+    /// `i128::MIN // -1` (#2934).
+    #[test]
+    fn floor_div_and_mod_are_floored_and_checked() {
+        let cases = [
+            (7, 2, 3, 1),
+            (-7, 2, -4, 1),
+            (7, -2, -4, -1),
+            (-7, -2, 3, -1),
+            (6, -3, -2, 0),
+        ];
+        for (a, b, q, r) in cases {
+            assert_eq!(
+                (floor_div(a, b), floor_mod(a, b)),
+                (Some(q), r),
+                "{a} // {b}"
+            );
+        }
+        assert_eq!(floor_div(i128::MIN, -1), None);
+        assert_eq!(floor_mod(i128::MIN, -1), 0);
+        assert_eq!(floor_div(i128::MIN, 1), Some(i128::MIN));
+        assert_eq!(floor_div(i128::MIN, 2), Some(i128::MIN / 2));
+        assert_eq!(floor_mod(i128::MIN, i128::MAX), i128::MAX - 1);
+        assert_eq!(floor_div(i128::MAX, -1), Some(-i128::MAX));
+        assert_eq!(floor_div(i128::MIN + 1, i128::MIN), Some(0));
+        assert_eq!(floor_mod(i128::MIN + 1, i128::MIN), i128::MIN + 1);
+    }
 
     #[test]
     fn float_order_is_total_with_one_nan_class() {

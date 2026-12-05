@@ -1372,23 +1372,8 @@ pub(crate) fn intrinsic(name: &str, args: &[Value]) -> Option<R<Value>> {
                     ),
                     vec![("dividend", Operand::Int(a)), ("divisor", Operand::Int(b))],
                 ),
-                "floordiv" => checked(
-                    Arith::FloorDiv,
-                    Some(a.div_euclid(b) - i128::from(a.rem_euclid(b) != 0 && b < 0)),
-                    ty,
-                    a,
-                    b,
-                ),
-                "mod" => {
-                    let r = a.rem_euclid(b);
-                    checked(
-                        Arith::Mod,
-                        Some(if r != 0 && b < 0 { r + b } else { r }),
-                        ty,
-                        a,
-                        b,
-                    )
-                }
+                "floordiv" => checked(Arith::FloorDiv, yan_rt::num::floor_div(a, b), ty, a, b),
+                "mod" => checked(Arith::Mod, Some(yan_rt::num::floor_mod(a, b)), ty, a, b),
                 "div" => Ok(Value::Float(yan_rt::num::div_i128(a, b))),
                 "and" => Ok(Value::Int(a & b)),
                 "or" => Ok(Value::Int(a | b)),

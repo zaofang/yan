@@ -231,8 +231,8 @@ pub(crate) fn fold(e: &j::Expr, env: &[(String, Sv)]) -> Option<Sv> {
                 "+" => x.checked_add(y)?,
                 "-" => x.checked_sub(y)?,
                 "*" => x.checked_mul(y)?,
-                "//" if y != 0 => x.div_euclid(y),
-                "%" if y != 0 => x.rem_euclid(y),
+                "//" if y != 0 => yan_rt::num::floor_div(x, y)?,
+                "%" if y != 0 => yan_rt::num::floor_mod(x, y),
                 _ => return None,
             })
         }
