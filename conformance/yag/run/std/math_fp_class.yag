@@ -1,0 +1,46 @@
+# spec: 17.2
+# rows: R1399
+# note: `math.fp_class` is IEEE 754 `class` with its ten results, `FpClass` variants in the standard order, signaling and quiet NaNs told apart by the quiet bit whatever the sign; a match names each variant (RFC 0172 D6)
+# stdout:
+# SignalingNan() snan
+# QuietNan() qnan
+# NegativeInfinity() -inf
+# NegativeNormal() -normal
+# NegativeSubnormal() -subnormal
+# NegativeZero() -zero
+# PositiveZero() +zero
+# PositiveSubnormal() +subnormal
+# PositiveNormal() +normal
+# PositiveInfinity() +inf
+# SignalingNan() snan
+# QuietNan() qnan
+# True
+
+def short(c: FpClass) -> str:
+    match c:
+        case SignalingNan():
+            return "snan"
+        case QuietNan():
+            return "qnan"
+        case NegativeInfinity():
+            return "-inf"
+        case NegativeNormal():
+            return "-normal"
+        case NegativeSubnormal():
+            return "-subnormal"
+        case NegativeZero():
+            return "-zero"
+        case PositiveZero():
+            return "+zero"
+        case PositiveSubnormal():
+            return "+subnormal"
+        case PositiveNormal():
+            return "+normal"
+        case PositiveInfinity():
+            return "+inf"
+
+pub def main() uses io:
+    xs = [math.from_bits(0xfff0000000000001), -math.nan, -math.inf, -1.5, -5e-324, -0.0, 0.0, 5e-324, 2.2250738585072014e-308, math.inf, math.from_bits(0x7ff4000000000000), math.nan]
+    for x in xs:
+        print(f"{math.fp_class(x)} {short(math.fp_class(x))}")
+    print(math.fp_class(1.0) == math.PositiveNormal())

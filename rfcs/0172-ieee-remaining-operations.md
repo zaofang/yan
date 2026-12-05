@@ -65,7 +65,7 @@ Options: A (chosen) `logb` only; B `ilogb` with sentinels (C23's `FP_ILOGB0` and
 `math.signbit(x)`, `math.is_normal(x)`, `math.is_subnormal(x)`, `math.is_zero(x)`, `math.is_signaling(x)`, `math.is_canonical(x)` (`float -> bool`; C23 `signbit`, `isnormal`, `issubnormal`, `iszero`, `issignaling`, `iscanonical`, snake_case per R502) and `math.radix(x) -> int` (2). They read the encoding and never canonicalize, so `math.signbit(-math.nan)` is `True` on every target. `is_canonical` has IEEE's meaning, true for every binary64 encoding (glibc: "for IEEE interchange binary formats, all encodings are canonical"); R1387's "canonical NaN" is a different, Yan-specific term, and both rows say so. `is_signaling` uses the 754-2008 quiet-bit convention every Yan target uses.
 
 - Decision: as stated
-- Row: (implementing PR)
+- Row: R1398
 
 ### D6: `math.fp_class` and `math.FpClass`
 
@@ -74,14 +74,14 @@ Options: A (chosen) `logb` only; B `ilogb` with sentinels (C23's `FP_ILOGB0` and
 Options: A (chosen) IEEE `class` as a ten-variant sum; B C23 `fpclassify` (five unsigned classes, `int` macros, not IEEE `class`); C both. Name: `class` is a keyword; `fp_class` follows Fortran `ieee_class` and Swift `floatingPointClass` and avoids Rust's five-class `classify`. Evidence: IEEE 5.7.2, Swift `FloatingPointClassification`, Fortran `IEEE_CLASS`, LLVM `llvm.is.fpclass` (the same ten classes in the same order).
 
 - Decision: A, named `fp_class`
-- Row: (implementing PR)
+- Row: R1399
 
 ### D7: `math.totalorder` and `math.totalordermag`
 
 `math.totalorder(x, y) -> bool` is IEEE 5.10 totalOrder: true when `x` precedes or equals `y` in the order −qNaN (larger payload first), −sNaN, −∞, negative numbers, −0, +0, positive numbers, +∞, +sNaN, +qNaN (larger payload last), the order of the encodings read as sign-magnitude integers. `math.totalordermag(x, y)` is `totalorder(abs(x), abs(y))`. C23 names and meaning (R502). `total_cmp` keeps RFC 0169 D4's order for sorting. Evidence: glibc `totalorder` and Rust `f64::total_cmp` document this sequence; RFC 0170 made the sign of every NaN Yan computes deterministic, which RFC 0169 D4 named as the obstacle.
 
 - Decision: as stated
-- Row: (implementing PR)
+- Row: R1400
 
 ### D8: the IEEE 9.6 minimum and maximum operations (#2886)
 
@@ -99,7 +99,7 @@ Options for names: A (chosen) IEEE names in snake_case (#2886; R502's `next_up`,
 Options: A (chosen) bit-exact both ways; B `from_bits` canonicalizes NaNs. Evidence: #2900 item 5 and RFC 0170 D3/D4 state A, and B would disagree with values read through a `Ptr` or an Arrow buffer; Rust `f64::from_bits` "favors preserving the exact bits", as Go `Float64frombits` and C `memcpy` do. A changes three sentences: R1387 "Yan code makes exactly two NaNs per format" becomes "Yan arithmetic makes"; R1388's round-trip claim covers floats Yan arithmetic makes; R1390 "no operation makes" a signaling NaN becomes "no arithmetic makes one; `math.from_bits` and foreign code can, and arithmetic quiets it without a signal".
 
 - Decision: A
-- Row: (implementing PR)
+- Row: R1401
 
 ### D10: hexadecimal-significand conversions
 

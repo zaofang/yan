@@ -280,6 +280,8 @@ mnemonics!(RtFn {
     IsNan = "is_nan",
     IsInf = "is_inf",
     IsFinite = "is_finite",
+    F64ToBits = "f64_to_bits",
+    F64FromBits = "f64_from_bits",
     ListNew = "list_new",
     ListPush = "list_push",
     ListLen = "list_len",
@@ -494,7 +496,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 315, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 317, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

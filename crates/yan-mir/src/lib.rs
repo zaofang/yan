@@ -671,6 +671,10 @@ pub enum RtFn {
     IsInf,
     /// `(f64) -> bool`
     IsFinite,
+    /// `(f64) -> u64`, the encoding unchanged (`math.to_bits`, RFC 0172 D9).
+    F64ToBits,
+    /// `(u64) -> f64`, the float with that encoding (`math.from_bits`, RFC 0172 D9).
+    F64FromBits,
     /// `(words) -> List` with elements of `words` slots.
     ListNew,
     /// `(List) -> Ptr` to a new last element's slots.
@@ -1087,6 +1091,8 @@ impl RtFn {
                 | IsNan
                 | IsInf
                 | IsFinite
+                | F64ToBits
+                | F64FromBits
                 | ListNew
                 | ListPush
                 | ListLen

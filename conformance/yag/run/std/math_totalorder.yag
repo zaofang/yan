@@ -1,0 +1,26 @@
+# spec: 17.2
+# rows: R1400
+# note: `math.totalorder` is IEEE 754 totalOrder over a list in its order, from -qNaN with a larger payload through -sNaN, -0, +0 to +qNaN with a larger payload; `totalordermag` compares magnitudes; `<` and `total_cmp` keep their own orders (RFC 0172 D7)
+# stdout:
+# True
+# True False True True True
+# False True True True False True
+# False 0 0
+
+pub def main() uses io:
+    nqp = math.from_bits(0xfff8000000000005)
+    nsn = math.from_bits(0xfff0000000000001)
+    psn = math.from_bits(0x7ff0000000000001)
+    pqp = math.from_bits(0x7ff8000000000005)
+    xs = [nqp, -math.nan, nsn, -math.inf, -1.0, -5e-324, -0.0, 0.0, 5e-324, 1.0, math.inf, psn, math.nan, pqp]
+    n = len(xs)
+    ok = True
+    for i in range(n):
+        for j in range(n):
+            if math.totalorder(xs[i], xs[j]) != (i <= j):
+                ok = False
+                print(f"totalorder {i} {j}")
+    print(ok)
+    print(f"{math.totalorder(-0.0, 0.0)} {math.totalorder(0.0, -0.0)} {math.totalorder(1.0, 1.0)} {math.totalorder(math.nan, math.nan)} {math.totalorder(-math.nan, -math.inf)}")
+    print(f"{math.totalordermag(-2.0, 1.0)} {math.totalordermag(-1.0, 1.0)} {math.totalordermag(1.0, -1.0)} {math.totalordermag(-0.0, 0.0)} {math.totalordermag(-math.nan, math.inf)} {math.totalordermag(math.inf, -math.nan)}")
+    print(f"{-0.0 < 0.0} {total_cmp(-0.0, 0.0)} {total_cmp(math.nan, -math.nan)}")

@@ -1142,6 +1142,8 @@ impl Machine<'_> {
             RtFn::IsNan => Val::B(a[0].float().is_nan()),
             RtFn::IsInf => Val::B(a[0].float().is_infinite()),
             RtFn::IsFinite => Val::B(a[0].float().is_finite()),
+            RtFn::F64ToBits => Val::I(i128::from(yan_rt::abi::yan_rt_f64_to_bits(a[0].float()))),
+            RtFn::F64FromBits => Val::F(yan_rt::abi::yan_rt_f64_from_bits(a[0].int() as u64)),
             RtFn::Floor => Val::F(yan_rt::nan::floor(a[0].float())),
             RtFn::Ceil => Val::F(yan_rt::nan::ceil(a[0].float())),
             RtFn::Copysign => Val::F(a[0].float().copysign(a[1].float())),

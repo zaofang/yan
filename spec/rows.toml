@@ -3510,12 +3510,12 @@ sections = "11.1, 16.5"
 
 [[entry]]
 rows = "R1387"
-topic = "every float operation that returns a NaN returns the canonical quiet NaN, positive (binary64 `0x7FF8000000000000`, binary32 `0x7FC00000`), on every backend and target, except copying, the sign-bit operations of R1386 and operations that return an operand; `parse_float`, `float(s)` and a `float` CLI argument read `nan` as it and `-nan` as its negation; a NaN prints `nan`; a foreign float keeps its bits until an operation returns a NaN from it; inside `fast_math` (R821) a NaN result's sign and payload are unspecified (RFC 0170 D2, D3, D4, D5, decision #2899, #2892 item 4)"
+topic = "every float operation that returns a NaN returns the canonical quiet NaN, positive (binary64 `0x7FF8000000000000`, binary32 `0x7FC00000`), on every backend and target, except copying, the sign-bit operations of R1386 and operations that return an operand; `parse_float`, `float(s)` and a `float` CLI argument read `nan` as it and `-nan` as its negation; a NaN prints `nan`; a foreign float, or one from `math.from_bits` (R1401), keeps its bits until an operation returns a NaN from it; IEEE's isCanonical (`math.is_canonical`, R1398) is a different term; inside `fast_math` (R821) a NaN result's sign and payload are unspecified (RFC 0170 D2, D3, D4, D5, decision #2899, #2892 item 4)"
 sections = "7.7, 11.1"
 
 [[entry]]
 rows = "R1388"
-topic = "`Wire` encodes a NaN as the canonical NaN with the value's sign and decodes any NaN bit pattern as the canonical NaN with that pattern's sign, so `decode(encode(x))` is bitwise `x` for every float Yan code makes and a local `Remote` delivery keeps a NaN's sign (R402) (RFC 0170 D3, decision #2899)"
+topic = "`Wire` encodes a NaN as the canonical NaN with the value's sign and decodes any NaN bit pattern as the canonical NaN with that pattern's sign, so `decode(encode(x))` is bitwise `x` for every float Yan arithmetic makes and a local `Remote` delivery keeps a NaN's sign (R402) (RFC 0170 D3, decision #2899)"
 sections = "7.7, 9.6"
 
 [[entry]]
@@ -3525,7 +3525,7 @@ sections = "11.1"
 
 [[entry]]
 rows = "R1390"
-topic = "IEEE 754 conformance statement: no status flags and no alternate exception handling (a failed float-to-integer conversion panics `overflow`, R1384), no signaling NaNs, no payload propagation and a fixed NaN sign (R1387), no rounding-direction attributes (explicit `round=`, R504), value-changing optimizations only under `fast_math` (R821), formats binary64 everywhere, binary32 per R1383, `dec128`, others refused; missing required operations are tracked gaps (RFC 0170 D7, decision #2899, #2892 item 11)"
+topic = "IEEE 754 conformance statement: no status flags and no alternate exception handling (a failed float-to-integer conversion panics `overflow`, R1384), no arithmetic makes a signaling NaN (`math.from_bits`, R1401, and foreign code can, and arithmetic quiets it), no payload propagation and a fixed NaN sign (R1387), no rounding-direction attributes (explicit `round=`, R504), value-changing optimizations only under `fast_math` (R821), formats binary64 everywhere, binary32 per R1383, `dec128`, others refused; missing required operations are tracked gaps (RFC 0170 D7, decision #2899, #2892 item 11)"
 sections = "11.1"
 
 [[entry]]
@@ -3562,3 +3562,23 @@ sections = "3.4, 11.1, 14.1"
 rows = "R1397"
 topic = "`trunc_as[T](x)` takes every integer type as `T`, `bigint` included, and is IEEE 754 convertToIntegerTowardZero converted directly, not through `int(x)`: a NaN or a result outside `T` (for `bigint`, a NaN or an infinity) panics with kind `overflow` (R1384); the other directions are `trunc_as` of `math.floor` or `math.ceil`; `bigint(x)` of a `float` is E201 naming `trunc_as[bigint]`; `int128` and `uint128` are E017 until native 128-bit integers are correct (RFC 0172 D2, decision #2909, #1815)"
 sections = "3.4, 11.1, 14.1"
+
+[[entry]]
+rows = "R1398"
+topic = "`math.signbit`, `is_normal`, `is_subnormal`, `is_zero`, `is_signaling`, `is_canonical` (`float -> bool`) and `math.radix(x) -> int` are IEEE 754 clause 5.7.2 isSignMinus, isNormal, isSubnormal, isZero, isSignaling, isCanonical and radix: they read the encoding and never canonicalize, so `math.signbit(-math.nan)` is `True`; `is_signaling` tests the quiet bit; `is_canonical` is true for every binary64 encoding, unlike R1387's Yan-specific canonical NaN; `radix` is 2 (RFC 0172 D5, decision #2909, #2892 item 9)"
+sections = "11.1, 17.2"
+
+[[entry]]
+rows = "R1399"
+topic = "`math.fp_class(x) -> FpClass` is IEEE 754 `class` (5.7.2), with `type FpClass = SignalingNan() | QuietNan() | NegativeInfinity() | NegativeNormal() | NegativeSubnormal() | NegativeZero() | PositiveZero() | PositiveSubnormal() | PositiveNormal() | PositiveInfinity()` declared in `std.math` in the standard's order (RFC 0172 D6, decision #2909, #2892 item 9)"
+sections = "17.2"
+
+[[entry]]
+rows = "R1400"
+topic = "`math.totalorder(x, y) -> bool` is IEEE 754 totalOrder (5.10), the order of the encodings read as sign-magnitude integers: -qNaN, -sNaN, -inf, negative numbers, -0, +0, positive numbers, +inf, +sNaN, +qNaN, a larger NaN payload farther from zero; `math.totalordermag(x, y)` is `totalorder` of the magnitudes; `total_cmp` keeps R1376's order (RFC 0172 D7, decision #2909, #2892 item 9)"
+sections = "17.2"
+
+[[entry]]
+rows = "R1401"
+topic = "`math.to_bits(x: float) -> uint64` is the encoding of `x`, unchanged, and `math.from_bits(b: uint64) -> float` the float with encoding `b`, payload and signaling NaNs included; such a float is a foreign float under R1387: copying and the sign-bit operations keep its bits, other operations that return a NaN return the canonical NaN, and `Wire` carries it as the canonical NaN with its sign (R1388) (RFC 0172 D9, decision #2909, #2900 item 5)"
+sections = "11.1, 17.2"
