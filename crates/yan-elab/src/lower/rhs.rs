@@ -445,6 +445,13 @@ impl Lower<'_, '_, '_> {
                 let (r, t, _) = self.variant_call(m, &s, &[], at, want)?;
                 (r, t)
             }
+            K::Attr(b, m, fsp)
+                if let K::Name(module) = &b.kind
+                    && !self.locals.contains_key(module)
+                    && let Some(r) = self.missing_std_attr(module, m, e.span, *fsp) =>
+            {
+                r
+            }
             // A lattice value's `.value` is its read (A8).
             K::Attr(b, f, _)
                 if f == "value" && matches!(self.ty_of_local(b), Some(Ty::Coll("Max", _))) =>

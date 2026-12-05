@@ -134,6 +134,81 @@ impl Lower<'_, '_, '_> {
         Ok((Rhs::Call(call(&p, vec![], out, at)), rt, None))
     }
 
+    /// `module.f(...)` where `module` names a std module, not a value, and the module has no
+    /// `f`: E200 naming the member, with the module's close names (#2908). `None` otherwise.
+    pub(super) fn missing_std_member(
+        &mut self,
+        module: &str,
+        f: &str,
+        args: &[j::Arg],
+        at: Span,
+        name_at: Span,
+    ) -> R<Option<(Rhs, Ty, Option<Ty>)>> {
+        if crate::stdlib::decl(&format!("std.{module}.{f}")).is_some() {
+            return Ok(None);
+        }
+        let Some(names) = self.std_module_names(module) else {
+            return Ok(None);
+        };
+        self.err_std_member(module, f, at, name_at, names);
+        for a in args {
+            if let j::ArgKind::Expr(e) | j::ArgKind::Ref(e) = &a.kind {
+                self.atom(e, None)?;
+            }
+        }
+        Ok(Some((
+            Rhs::Atom(Atom::Lit(Literal::Unit, at)),
+            Ty::Err,
+            None,
+        )))
+    }
+
+    /// E200 at `at`, the start of `module.m`, with a fix replacing the member at `name_at` by
+    /// each close name of the module.
+    fn err_std_member(&mut self, module: &str, m: &str, at: Span, name_at: Span, names: Vec<&str>) {
+        self.err(
+            "E200",
+            at,
+            yan_diag::message("E200.std", &[("module", module), ("m", m)]),
+        );
+        for n in yan_diag::near(m, names) {
+            self.cx.fix(
+                Applicability::Choice,
+                &yan_diag::message("E200.fix_use", &[("n", n)]),
+                name_at,
+                n,
+            );
+        }
+    }
+
+    /// The functions and constants of std module `module`, when `module` names one and is not
+    /// a value here.
+    pub(super) fn std_module_names(&self, module: &str) -> Option<Vec<&'static str>> {
+        if self.value_bound(module) {
+            return None;
+        }
+        let mut names = crate::stdlib::members(module);
+        names.extend(crate::stdlib::const_members(module));
+        (!names.is_empty()).then_some(names)
+    }
+
+    /// `module.c` where `module` names a std module, not a value, and the module has no
+    /// function, constant or variant `c`: E200 naming the member (#2908). `None` otherwise.
+    pub(super) fn missing_std_attr(
+        &mut self,
+        module: &str,
+        c: &str,
+        at: Span,
+        name_at: Span,
+    ) -> Option<(Rhs, Ty)> {
+        if crate::stdlib::decl(&format!("std.{module}.{c}")).is_some() {
+            return None;
+        }
+        let names = self.std_module_names(module)?;
+        self.err_std_member(module, c, at, name_at, names);
+        Some((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err))
+    }
+
     /// `module.f(...)`, a free std function called by its module's name, as `math.sqrt(x)`.
     pub(super) fn module_call(
         &mut self,
