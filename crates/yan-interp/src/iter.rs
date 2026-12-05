@@ -513,6 +513,15 @@ impl Vm<'_> {
                         }
                     }
                     (STD_ITER_OPS_SUM, []) => sum(passed!(self.drain(&i)))?,
+                    // The typed zero of an `f32` sum, for an empty input.
+                    (STD_ITER_OPS_SUM, [zero]) => {
+                        let xs = passed!(self.drain(&i));
+                        if xs.is_empty() {
+                            zero.clone()
+                        } else {
+                            sum(xs)?
+                        }
+                    }
                     (STD_ITER_OPS_SUM_FLOAT, []) => sum_float(passed!(self.drain(&i))),
                     (STD_ITER_OPS_DONE, []) => {
                         let x = passed!(self.pull(&i));

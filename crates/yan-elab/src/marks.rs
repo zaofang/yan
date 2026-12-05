@@ -155,7 +155,8 @@ pub fn place(
                     && !here.contains(&&p.mark)
                     && (!matches!(p.mark, Mark::Operator | Mark::Prelude)
                         || kind != Kind::Call
-                        || is_pow(&callee))
+                        || is_pow(&callee)
+                        || callee == "std.iter.ops.sum")
                     // The schema mark is for the call that takes the schema, not the `env.args()` before it.
                     && (!matches!(p.mark, Mark::Schema(_))
                         || kind != Kind::Call

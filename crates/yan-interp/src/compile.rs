@@ -1978,6 +1978,15 @@ impl<'g, 'm> FnC<'g, 'm> {
             let k = self.konst(Value::Str(t.as_str().into()));
             args.push(ArgC::Val(k));
         }
+        // An `f32` sum takes its zero, `+0.0` in binary32 (R1406), which an empty input cannot
+        // show (#2918).
+        if name == "std.iter.ops.sum"
+            && let [TArg::Type(Type::Named(n))] = c.targs.as_slice()
+            && n.path.last().is_some_and(|t| t == "f32")
+        {
+            let k = self.konst(Value::F32(yan_rt::num::sum_f32(&[])));
+            args.push(ArgC::Val(k));
+        }
         // A trait method dispatches on the declared type of its receiver where that names an
         // impl: a value does not carry the arguments of `Pair[i64]`, nor the sum of a variant.
         // A call through a bound names the trait (`Same.same`) and dispatches on `same`.
