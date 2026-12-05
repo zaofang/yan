@@ -1,5 +1,5 @@
 # spec: 11.1, 17.2
-# rows: RNNNN, R630
+# rows: R1407, R630
 # note: `math.fsum` is `sum_exact`, zero signs included: `fsum([-0.0])` is `-0.0`, where CPython gives `0.0` (#2907)
 # stdout:
 # 0.0 False

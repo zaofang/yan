@@ -14900,6 +14900,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/math_fsum.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1",
+    "17.2"
+   ],
+   "rows": [
+    "R1407",
+    "R630"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0.0 False\n-0.0 True\n-0.0 True\n0.0 False\n0.6 0.6000000000000001\n1.0\n1.0000000000000002 1.0\nTrue\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/math_functions.yag",
    "kind": "run",
    "milestone": "M1",
