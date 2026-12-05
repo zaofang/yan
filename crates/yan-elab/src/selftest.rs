@@ -2022,3 +2022,35 @@ fn a_wildcard_reads_a_place_and_moves_nothing_in_both_surfaces() {
               \x20 io.print(\"\\(len(xs)) \\(p.name) \\(a) \\(b)\")\n";
     assert_eq!(run_yn(yn), "1 ANN 1 W\n");
 }
+
+/// `-x` and `abs(x)` take every signed integer width, and `-x` raises back as written; on an
+/// unsigned type both stay E201 (#2935).
+#[test]
+fn negation_and_abs_take_every_signed_width() {
+    let ok = "\
+pub def main() uses io:
+    a: int8 = 5
+    b: int16 = -6
+    c: int32 = 7
+    d: int128 = -8
+    io.print(-a)
+    io.print(-d)
+    io.print(abs(a))
+    io.print(abs(b))
+    io.print(abs(c))
+    io.print(abs(d))
+";
+    assert!(codes(ok).is_empty(), "{:?}", codes(ok));
+    let neg = "\
+pub def main() uses io:
+    a: int8 = 5
+    d: int128 = 7
+    io.print(-a)
+    io.print(-d)
+";
+    let (text, unused) = raised_marked(neg);
+    assert_eq!(text, neg);
+    assert!(unused.is_empty(), "{unused:?}");
+    let unsigned = "def f(u: uint8) -> uint8:\n    return -u\n\ndef g(v: uint32) -> uint32:\n    return abs(v)\n";
+    assert_eq!(codes(unsigned), ["E201", "E201"]);
+}

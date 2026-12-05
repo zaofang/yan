@@ -618,10 +618,13 @@ impl Lower<'_, '_, '_> {
                 ("-", _) => {
                     let (a, t) = self.atom(x, want)?;
                     let c = match t {
-                        Ty::Int => {
+                        // `0 - x`, checked: the minimum of a signed type has no negation and
+                        // panics with kind `overflow` (3.4, #2935).
+                        Ty::Int | Ty::Fixed(_) if is_signed_int(&t) => {
                             self.mark_call(at, yan_surface::Mark::Negated);
+                            let ty = t.scalar().expect("an integer type");
                             call(
-                                "sub_checked_i64",
+                                &format!("sub_checked_{ty}"),
                                 vec![],
                                 vec![let_arg(Atom::Lit(Literal::Int("0".into()), at)), let_arg(a)],
                                 at,
@@ -900,5 +903,14 @@ impl Lower<'_, '_, '_> {
             K::Set(_) => return unsupported(yan_diag::message("E017.set_literals", &[])),
             K::Wild => return unsupported(yan_diag::message("E017.value", &[])),
         })
+    }
+}
+
+/// Whether `t` is a signed integer type of fixed width, `int` included.
+fn is_signed_int(t: &Ty) -> bool {
+    match t {
+        Ty::Int => true,
+        Ty::Fixed(n) => n.starts_with('i'),
+        _ => false,
     }
 }

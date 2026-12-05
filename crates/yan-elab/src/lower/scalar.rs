@@ -107,6 +107,33 @@ impl Lower<'_, '_, '_> {
         Some(Atom::Name(n, at))
     }
 
+    /// `abs(x)` of a signed fixed-width integer `a` of type `t`: `-x if x < 0 else x`, so the
+    /// type's minimum, which has no absolute value in the type, panics with kind `overflow` as
+    /// `-x` does (3.4, #2935).
+    pub(super) fn abs_fixed(&mut self, a: Atom, t: &Ty, at: Span) -> R<(Rhs, Ty)> {
+        let n = match a {
+            Atom::Name(n, _) => n,
+            a => {
+                let n = self.fresh("t");
+                self.bind(&n, false, t, Rhs::Atom(a), at, at);
+                n
+            }
+        };
+        let ex = |kind| j::Expr {
+            kind,
+            span: at,
+            paren: false,
+        };
+        let x = || ex(j::ExprKind::Name(n.clone()));
+        let zero = ex(j::ExprKind::Lit(j::Lit::Int("0".into())));
+        let e = ex(j::ExprKind::Cond {
+            then: Box::new(ex(j::ExprKind::Unary("-", Box::new(x())))),
+            cond: Box::new(ex(j::ExprKind::Compare("<", Box::new(x()), Box::new(zero)))),
+            els: Box::new(x()),
+        });
+        self.rhs(&e, Some(t))
+    }
+
     /// The type of the integer literal `text`: the expected integer type when its range holds
     /// the value (3.4), else `int`. A value outside the expected type's range is E201.
     pub(super) fn int_lit_ty(&mut self, text: &str, want: Option<&Ty>, at: Span) -> Ty {
