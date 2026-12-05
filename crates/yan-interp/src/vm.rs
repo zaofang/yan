@@ -2118,7 +2118,10 @@ mod tests {
 
     #[test]
     fn int_ops_agree_with_intrinsics() {
+        // `i128::MIN // -1` overflows `i128` itself (#2934).
         let edge = [
+            i128::MIN,
+            i128::MIN + 1,
             i64::MIN as i128,
             i64::MIN as i128 + 1,
             -7,
@@ -2130,6 +2133,7 @@ mod tests {
             3,
             7,
             i64::MAX as i128,
+            i128::MAX,
         ];
         let ops = [
             (IntOp::FloorDiv, "floordiv"),
