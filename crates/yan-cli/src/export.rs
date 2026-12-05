@@ -913,6 +913,15 @@ mod tests {
         check("g4_word_count");
     }
 
+    /// The IEEE 754 members of `std.math`, `math.FpClass` and the hex conversions: the export
+    /// prints what the program's header says the interpreter prints (#2913).
+    #[test]
+    fn ieee_math_members() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/difftest/ieee_classification.yag");
+        check_path("ieee_classification", &path, false);
+    }
+
     /// Sampled `conformance/yag/run` cases covering the std mapping: text, list, math, iter.
     #[test]
     fn sampled_run_cases() {

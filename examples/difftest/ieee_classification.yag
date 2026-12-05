@@ -1,0 +1,132 @@
+# IEEE 754 classification, total order, encodings, rounding to integers, logB, the clause 9.6
+# minimum and maximum operations and the hexadecimal-significand conversions (R1398 to R1405),
+# with math.FpClass and its variants named through their module in a type and in patterns. The
+# Python export runs it to the same output (#2913).
+#
+# stdout:
+# 0.0 False False False True False True 2
+#   PositiveZero() +0 0 0.0
+#   0.0 0.0 -inf 0x0.0p+0
+# -0.0 True False False True False True 2
+#   NegativeZero() -0 9223372036854775808 -0.0
+#   -0.0 -0.0 -inf -0x0.0p+0
+# 1.5 False True False False False True 2
+#   PositiveNormal() +n 4609434218613702656 1.5
+#   2.0 2.0 0.0 0x1.8000000000000p+0
+# -2.5 True True False False False True 2
+#   NegativeNormal() -n 13836183955189006336 -2.5
+#   -2.0 -3.0 1.0 -0x1.4000000000000p+1
+# 0.5 False True False False False True 2
+#   PositiveNormal() +n 4602678819172646912 0.5
+#   0.0 1.0 -1.0 0x1.0000000000000p-1
+# 5e-324 False False True False False True 2
+#   PositiveSubnormal() +sub 1 5e-324
+#   0.0 0.0 -1074.0 0x0.0000000000001p-1022
+# -5e-324 True False True False False True 2
+#   NegativeSubnormal() -sub 9223372036854775809 -5e-324
+#   -0.0 -0.0 -1074.0 -0x0.0000000000001p-1022
+# 2.2250738585072014e-308 False True False False False True 2
+#   PositiveNormal() +n 4503599627370496 2.2250738585072014e-308
+#   0.0 0.0 -1022.0 0x1.0000000000000p-1022
+# inf False False False False False True 2
+#   PositiveInfinity() +inf 9218868437227405312 inf
+#   inf inf inf inf
+# -inf True False False False False True 2
+#   NegativeInfinity() -inf 18442240474082181120 -inf
+#   -inf -inf inf -inf
+# nan False False False False False True 2
+#   QuietNan() qnan 9221120237041090560 nan
+#   nan nan nan nan
+# 1e+308 False True False False False True 2
+#   PositiveNormal() +n 9214871658872686752 1e+308
+#   1e+308 1e+308 1023.0 0x1.1ccf385ebc8a0p+1023
+# 0.49999999999999994 False True False False False True 2
+#   PositiveNormal() +n 4602678819172646911 0.49999999999999994
+#   0.0 0.0 -2.0 0x1.fffffffffffffp-2
+# -0.0 0.0 -0.0 0.0
+#   -0.0 0.0 -0.0 0.0
+#   False True
+# -0.0 0.0 -0.0 0.0
+#   -0.0 0.0 -0.0 0.0
+#   True True
+# 1.0 2.0 1.0 2.0
+#   1.0 2.0 1.0 2.0
+#   True True
+# -3.0 3.0 -3.0 3.0
+#   -3.0 3.0 -3.0 3.0
+#   True True
+# nan nan 1.0 1.0
+#   nan nan 1.0 1.0
+#   False False
+# nan nan 1.0 1.0
+#   nan nan 1.0 1.0
+#   True True
+# nan nan nan nan
+#   nan nan nan nan
+#   True True
+# -1.0 -1.0 -1.0 -1.0
+#   -1.0 -1.0 -1.0 -1.0
+#   True True
+# True SignalingNan() True
+# 0x1.8p1 -> 3.0
+# -0x1p-1075 -> -0.0
+# 0x1p1024 -> inf
+# -0x1p1024 -> -inf
+# 0x.8 -> 0.5
+# 0x -> None
+# 0x.p1 -> None
+# 1.8p1 -> None
+#  0x1p0 -> None
+# inf -> inf
+# -Infinity -> -inf
+# -nan -> nan
+# +-inf -> None
+# 0X1P+3 -> 8.0
+# 0x1_0p0 -> None
+# 0x1.fffffffffffff8p1023 -> inf
+# 0
+# 1
+# 9
+# 9
+# 63
+
+def describe(c: math.FpClass) -> str:
+    match c:
+        case math.PositiveZero():
+            return "+0"
+        case math.NegativeZero():
+            return "-0"
+        case PositiveNormal():
+            return "+n"
+        case math.NegativeNormal():
+            return "-n"
+        case PositiveSubnormal():
+            return "+sub"
+        case NegativeSubnormal():
+            return "-sub"
+        case math.PositiveInfinity():
+            return "+inf"
+        case NegativeInfinity():
+            return "-inf"
+        case QuietNan():
+            return "qnan"
+        case math.SignalingNan():
+            return "snan"
+
+pub def main() uses io:
+    xs = [0.0, -0.0, 1.5, -2.5, 0.5, 5e-324, -5e-324, 2.2250738585072014e-308, math.inf, -math.inf, math.nan, 1e308, 0.49999999999999994]
+    for x in xs:
+        io.print(f"{x} {math.signbit(x)} {math.is_normal(x)} {math.is_subnormal(x)} {math.is_zero(x)} {math.is_signaling(x)} {math.is_canonical(x)} {math.radix(x)}")
+        io.print(f"  {math.fp_class(x)} {describe(math.fp_class(x))} {math.to_bits(x)} {math.from_bits(math.to_bits(x))}")
+        io.print(f"  {math.roundeven(x)} {math.round(x)} {math.logb(x)} {x.hex()}")
+    for a, b in [(0.0, -0.0), (-0.0, 0.0), (1.0, 2.0), (-3.0, 3.0), (math.nan, 1.0), (1.0, math.nan), (math.nan, math.nan), (-1.0, -1.0)]:
+        io.print(f"{math.minimum(a, b)} {math.maximum(a, b)} {math.minimum_number(a, b)} {math.maximum_number(a, b)}")
+        io.print(f"  {math.minimum_magnitude(a, b)} {math.maximum_magnitude(a, b)} {math.minimum_magnitude_number(a, b)} {math.maximum_magnitude_number(a, b)}")
+        io.print(f"  {math.totalorder(a, b)} {math.totalordermag(a, b)}")
+    s = math.from_bits(0x7ff4000000000000)
+    io.print(f"{math.is_signaling(s)} {math.fp_class(s)} {math.totalorder(s, math.nan)}")
+    for t in ["0x1.8p1", "-0x1p-1075", "0x1p1024", "-0x1p1024", "0x.8", "0x", "0x.p1", "1.8p1", " 0x1p0", "inf", "-Infinity", "-nan", "+-inf", "0X1P+3", "0x1_0p0", "0x1.fffffffffffff8p1023"]:
+        v = t.parse_hex_float()
+        io.print(f"{t} -> {v}")
+    for n in [0, 1, 300, -300, 9223372036854775807]:
+        io.print(n.bit_length())
