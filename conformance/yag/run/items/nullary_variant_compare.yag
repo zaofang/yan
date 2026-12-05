@@ -1,0 +1,14 @@
+# spec: 10.3, 10.4
+# rows: R1186
+# note: a comparison whose two operands are both nullary variants of a derived Ord sum compares by declaration on every backend; native refused it as E017 unbound name (#2875)
+# stdout:
+# True True True True False
+# High() Low()
+
+@derive(Eq, Ord, Show)
+type Level = Low() | High() | Mid(n: int)
+
+pub def main() uses io:
+    a = Level.Low()
+    io.print(f"{a >= Level.Low()} {Level.Low() < Level.High()} {Level.Low() == Level.Low()} {Level.Mid(n=1) > Level.High()} {Level.Low() != Level.Low()}")
+    io.print(f"{max(Level.Low(), Level.High())} {min(Level.High(), Level.Low())}")

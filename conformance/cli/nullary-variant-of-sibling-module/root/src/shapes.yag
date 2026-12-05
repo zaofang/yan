@@ -1,0 +1,2 @@
+@derive(Eq, Ord, Show)
+pub type Level = Low() | High() | Mid(n: int)

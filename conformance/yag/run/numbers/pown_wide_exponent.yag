@@ -1,0 +1,16 @@
+# spec: 11.1
+# rows: R657
+# note: x ** n and math.pown with |n| above 2^53 are correctly rounded: the exponent is not rounded to binary64 first (exact (1 + 2^-52)^(2^53 + 1) = 7.38905609893065022723..., #2892 item 6); results checked against CPython decimal at 140 digits
+# stdout:
+# 7.38905609893065 7.38905609893065 7.389056098930649 0.1353352832366127
+# -7.38905609893065 0.3678794411714422 1.7852755613305115e+308 inf
+# 8.095e-320 5e-324 -0.0
+
+def main() uses io:
+    up = math.next_up(1.0)
+    down = math.next_down(1.0)
+    w = math.next_up(math.next_up(up))
+    n = 9007199254740993
+    io.print(f"{math.pown(up, n)} {up ** n} {math.pown(up, n - 1)} {math.pown(up, -n)}")
+    io.print(f"{math.pown(-up, n)} {down ** (n + 1)} {math.pown(w, 1065515314908941440)} {math.pown(w, 1065536125958168576)}")
+    io.print(f"{math.pown(down, 6617913654255281152)} {math.pown(down, 6707817386916862976)} {math.pown(-0.5, n)}")
