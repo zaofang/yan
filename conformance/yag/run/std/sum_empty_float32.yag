@@ -1,0 +1,15 @@
+# spec: 11.1
+# rows: R1383 R1406
+# note: an empty float32 sum is +0.0 in binary32, through sum(xs), iter().sum() and an adapter that drops every item; it was the int 0 on the interpreter (#2918). A non-empty sum keeps R382's identity -0.0.
+# stdout:
+# 0.0 0.0 0.0 0.0
+# -0.0 -0.0 0.6
+# 0.0
+
+pub def main() uses io:
+    e: list[float32] = []
+    z: list[float32] = [-0.0]
+    xs: list[float32] = [0.1, 0.2, 0.3]
+    io.print(f"{sum(e)} {e.iter().sum()} {xs.iter().filter(lambda x: x > 1.0).sum()} {xs.iter().take(0).sum()}")
+    io.print(f"{sum(z)} {z.iter().sum()} {sum(xs)}")
+    io.print(sum(e) + sum(e))

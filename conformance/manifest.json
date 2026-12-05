@@ -5098,6 +5098,42 @@
    ]
   },
   {
+   "path": "yag/fail/names/e200_std_member_misspelled_call.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "20.3",
+    "25.4"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 6,
+     "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/names/e200_std_member_misspelled_constant.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "20.3",
+    "25.4"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 6,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/names/e221_bound_on_std_trait.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -8296,6 +8332,23 @@
    ]
   },
   {
+   "path": "yag/fail/types/e017_uint128_above_i128.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "3.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E017",
+     "line": 6,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e200_fstring_later_line.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -8476,6 +8529,23 @@
    "rows": [
     "R298"
    ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 6,
+     "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e201_uint128_negative_literal.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [],
    "flags": [],
    "expect": [
     {
@@ -15804,6 +15874,51 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/sum_empty_float32.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1"
+   ],
+   "rows": [
+    "R1383 R1406"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0.0 0.0 0.0 0.0\n-0.0 -0.0 0.6\n0.0\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/sum_empty_float32_generic.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1"
+   ],
+   "rows": [
+    "R1383 R1406"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0.0 0.0 -0.0\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/sum_empty_float_generic.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1"
+   ],
+   "rows": [
+    "R1406"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0.0 0.0 0.0 -0.0 0.30000000000000004\n0 0 0 3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/text_and_list_additions.yag",
    "kind": "run",
    "milestone": "M1",
@@ -16349,6 +16464,19 @@
    "exit": 0
   },
   {
+   "path": "yag/run/types/int128_literal_words.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "5 18446744073709551616 -3\n170141183460469231731687303715884105727\n-170141183460469231731687303715884105727\n18446744073709551615\n[-18446744073709551616]\n-1\n36893488147419103232\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/types/layout_size_of.yag",
    "kind": "run",
    "milestone": "M1",
@@ -16494,6 +16622,19 @@
    "flags": [],
    "expect": [],
    "stdout": "make\nt1\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/types/uint128_literal_range.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "18446744073709551616 170141183460469231731687303715884105727 0\n18446744073709551616\n[36893488147419103232]\n18446744073709551615\n5\n340282366920938463463374607431768211\n",
    "exit": 0
   },
   {
@@ -19493,6 +19634,24 @@
      "code": "E200",
      "line": 24,
      "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/names/e200_std_member_misspelled_call.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "20.3",
+    "25.4"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 6,
+     "col": 12
     }
    ]
   },
@@ -35921,6 +36080,28 @@
     "command": [
      "skill"
     ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/std-member-near-names",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "20.3",
+    "25.4"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.3, 25.4",
+    "note": "a member a std module lacks, called or read, is E200 naming `std.<module>` and the member, with the module's close names as fixes, not the module as an unbound name (#2908)",
+    "command": [
+     "check",
+     "m.yag"
+    ],
+    "exit": 1,
     "milestone": "M1"
    }
   },

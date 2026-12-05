@@ -1,0 +1,2 @@
+E200 m.yag:2:14 main: `math.sqrtt` `std.math` has no `sqrtt` | maybe: sqrtt -> sqrt | maybe: sqrtt -> rsqrt
+E200 m.yag:3:14 main: `(math.pii)` `std.math` has no `pii` | maybe: pii -> pi

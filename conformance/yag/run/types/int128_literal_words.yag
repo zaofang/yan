@@ -1,0 +1,36 @@
+# spec: 3.2
+# note: an int128 literal fills both 64-bit words natively and prints its value on every backend; the halves were misplaced (#2905)
+# stdout:
+# 5 18446744073709551616 -3
+# 170141183460469231731687303715884105727
+# -170141183460469231731687303715884105727
+# 18446744073709551615
+# [-18446744073709551616]
+# -1
+# 36893488147419103232
+
+class Box:
+    v: int128
+
+def big() -> int128:
+    return 18446744073709551615
+
+def show(x: int128) -> str:
+    return f"[{x}]"
+
+pub def main() uses io:
+    a: int128 = 5
+    b: int128 = 18446744073709551616
+    c: int128 = -3
+    io.print(f"{a} {b} {c}")
+    hi: int128 = 170141183460469231731687303715884105727
+    io.print(hi)
+    lo: int128 = -170141183460469231731687303715884105727
+    io.print(lo)
+    io.print(big())
+    io.print(show(-18446744073709551616))
+    box = Box(v=-1)
+    io.print(box.v)
+    xs: list[int128] = [36893488147419103232]
+    for x in xs:
+        io.print(x)

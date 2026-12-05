@@ -1,0 +1,16 @@
+# spec: 11.1
+# rows: R1383 R1406
+# note: an empty float32 sum inside a generic function is +0.0 (#2925); native backends refuse float32 lists (E017)
+# stdout:
+# 0.0 0.0 -0.0
+
+def total[T: Num](xs: list[T]) -> T:
+    return sum(xs)
+
+def itsum[T: Num](xs: list[T]) -> T:
+    return xs.iter().sum()
+
+pub def main() uses io:
+    e: list[float32] = []
+    z: list[float32] = [-0.0]
+    io.print(f"{total(e)} {itsum(e)} {total(z)}")

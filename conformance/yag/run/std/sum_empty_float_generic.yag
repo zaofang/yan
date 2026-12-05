@@ -1,0 +1,23 @@
+# spec: 11.1
+# rows: R1406
+# note: an empty float sum inside a generic function is +0.0 on every backend; the interpreter erased the element type and gave the int 0 (#2925)
+# stdout:
+# 0.0 0.0 0.0 -0.0 0.30000000000000004
+# 0 0 0 3
+
+def total[T: Num](xs: list[T]) -> T:
+    return sum(xs)
+
+def through[T: Num](xs: list[T]) -> T:
+    return total(xs)
+
+def itsum[T: Num](xs: list[T]) -> T:
+    return xs.iter().sum()
+
+pub def main() uses io:
+    f: list[float] = []
+    g: list[float] = [-0.0]
+    h: list[float] = [0.1, 0.2]
+    n: list[int] = []
+    io.print(f"{total(f)} {through(f)} {itsum(f)} {total(g)} {total(h)}")
+    io.print(f"{total(n)} {through(n)} {itsum(n)} {total([1, 2])}")

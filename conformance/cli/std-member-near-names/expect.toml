@@ -1,0 +1,5 @@
+spec = "20.3, 25.4"
+note = "a member a std module lacks, called or read, is E200 naming `std.<module>` and the member, with the module's close names as fixes, not the module as an unbound name (#2908)"
+command = ["check", "m.yag"]
+exit = 1
+milestone = "M1"
