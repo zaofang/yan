@@ -207,6 +207,89 @@ pub fn trunc_f64(unsigned: bool, f: f64) -> Option<u128> {
     }
 }
 
+/// The code of a `wrap_as`, `sat_as` or `checked_as` conversion with a 128-bit source or target
+/// (#2940 item 1): `kind` (`0` wrap, `1` sat, `2` checked) in bits 0 and 1, bit 2 set when the
+/// source is a `uint128`, bit 3 set when the target is signed, and the target's width in bits 8
+/// and up. `None` for any other name.
+pub fn conv_of(name: &str) -> Option<i64> {
+    let (kind, from, to) = conversion_parts(name)?;
+    if !matches!(from, "i128" | "u128") && !matches!(to, "i128" | "u128") {
+        return None;
+    }
+    let kind = match kind {
+        "wrap_as" => 0,
+        "sat_as" => 1,
+        _ => 2,
+    };
+    let (signed, bits) = int_width(to)?;
+    let from_u128 = i64::from(from == "u128");
+    Some(kind | from_u128 << 2 | i64::from(signed) << 3 | i64::from(bits) << 8)
+}
+
+/// A conversion's kind, source and target type names, from `<kind>_<from>_<to>`.
+fn conversion_parts(name: &str) -> Option<(&str, &str, &str)> {
+    let kind = ["wrap_as", "sat_as", "checked_as"]
+        .into_iter()
+        .find(|k| name.starts_with(k) && name.as_bytes().get(k.len()) == Some(&b'_'))?;
+    let (from, to) = name[kind.len() + 1..].split_once('_')?;
+    int_width(from)?;
+    Some((kind, from, to))
+}
+
+/// Whether integer type `ty` is signed, and its width in bits.
+fn int_width(ty: &str) -> Option<(bool, u32)> {
+    let (sign, bits) = ty.split_at_checked(1)?;
+    let signed = match sign {
+        "i" => true,
+        "u" => false,
+        _ => return None,
+    };
+    let bits: u32 = bits.parse().ok()?;
+    (1..=128).contains(&bits).then_some((signed, bits))
+}
+
+/// Conversion `code` ([`conv_of`]) of the value whose 128-bit pattern is `a`, read unsigned when
+/// the source is a `uint128` and signed otherwise: the result's pattern, sign-extended from the
+/// target's width, as the interpreter computes it (`bits.rs` `conversion`). A checked conversion
+/// of a value outside the target panics with kind `overflow`.
+pub fn conv(code: i64, a: u128) -> Result<u128, Fail> {
+    let kind = code & 3;
+    let from_u128 = code & 4 != 0;
+    let signed = code & 8 != 0;
+    let bits = (code >> 8) as u32;
+    // Only a signed source can be negative.
+    let neg = !from_u128 && (a as i128) < 0;
+    // The target's range as patterns: `lo` signed, `hi` unsigned.
+    let (lo, hi): (i128, u128) = if signed {
+        let m = 1u128 << (bits - 1);
+        ((m as i128).wrapping_neg(), m - 1)
+    } else if bits == 128 {
+        (0, u128::MAX)
+    } else {
+        (0, (1u128 << bits) - 1)
+    };
+    let below = neg && (a as i128) < lo;
+    let above = !neg && a > hi;
+    match kind {
+        0 => {
+            let shift = 128 - bits;
+            Ok(if signed {
+                (((a << shift) as i128) >> shift) as u128
+            } else {
+                (a << shift) >> shift
+            })
+        }
+        1 if below => Ok(lo as u128),
+        1 if above => Ok(hi),
+        _ if below || above => Err(Fail {
+            kind: "overflow",
+            message: generic("overflow").to_owned(),
+            fields: Vec::new(),
+        }),
+        _ => Ok(a),
+    }
+}
+
 thread_local! {
     static OUT: Cell<[i64; 2]> = const { Cell::new([0; 2]) };
 }
@@ -229,6 +312,24 @@ pub unsafe extern "C" fn yan_rt_wide(
     blo: i64,
 ) -> *const i64 {
     match op(code, join_u128(ahi, alo), join_u128(bhi, blo)) {
+        Ok(r) => OUT.with(|c| {
+            c.set(words(r));
+            c.as_ptr().cast::<i64>().cast_const()
+        }),
+        Err(f) => {
+            set_panic_fields(f.fields);
+            panic_with(f.kind, &f.message)
+        }
+    }
+}
+
+/// [`conv`] on the words of `a`; returns `[hi, lo]`, valid until the next call, or panics.
+///
+/// # Safety
+/// Safe to call with any arguments; `unsafe` only for the C ABI.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_wide_conv(code: i64, hi: i64, lo: i64) -> *const i64 {
+    match conv(code, join_u128(hi, lo)) {
         Ok(r) => OUT.with(|c| {
             c.set(words(r));
             c.as_ptr().cast::<i64>().cast_const()
@@ -355,5 +456,39 @@ mod tests {
         assert_eq!(op_of("ge_u128").map(|(_, o)| o), Some(Out::Bool));
         assert_eq!(op_of("add_checked_i64"), None);
         assert_eq!(op_of("div_i128"), None);
+    }
+
+    fn conv_named(name: &str, a: u128) -> Result<u128, Fail> {
+        conv(conv_of(name).expect("a 128-bit conversion"), a)
+    }
+
+    #[test]
+    fn conversions_follow_the_interpreter() {
+        // #2940 item 1: the values `bits.rs` `conversion` gives.
+        let min = i(i128::MIN);
+        assert_eq!(conv_named("wrap_as_i128_i64", min), Ok(0));
+        assert_eq!(conv_named("wrap_as_u128_u8", u128::MAX), Ok(255));
+        assert_eq!(conv_named("sat_as_i128_i64", min), Ok(i(i64::MIN.into())));
+        assert_eq!(
+            conv_named("sat_as_u128_u64", u128::MAX),
+            Ok(u64::MAX.into())
+        );
+        assert_eq!(conv_named("checked_as_i128_i16", 300), Ok(300));
+        assert_eq!(conv_named("wrap_as_i128_u128", min), Ok(1 << 127));
+        assert_eq!(conv_named("wrap_as_u128_i128", u128::MAX), Ok(i(-1)));
+        assert_eq!(conv_named("sat_as_i128_u128", min), Ok(0));
+        assert_eq!(conv_named("sat_as_u128_i128", u128::MAX), Ok(i(i128::MAX)));
+        assert_eq!(conv_named("wrap_as_i64_u128", i(-5)), Ok(u128::MAX - 4));
+        assert_eq!(conv_named("sat_as_i64_u128", i(-5)), Ok(0));
+        assert_eq!(
+            conv_named("checked_as_u64_i128", u64::MAX.into()),
+            Ok(u64::MAX.into())
+        );
+        assert_eq!(conv_named("wrap_as_u128_i8", 200), Ok(i(-56)));
+        assert!(conv_named("checked_as_i128_i8", 300).is_err());
+        assert!(conv_named("checked_as_i128_u128", i(-1)).is_err());
+        assert!(conv_named("checked_as_u128_i128", 1 << 127).is_err());
+        assert_eq!(conv_of("wrap_as_i64_u8"), None);
+        assert_eq!(conv_of("add_checked_i128"), None);
     }
 }
