@@ -132,6 +132,8 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_MATH_IS_NAN, |a| [Float(x)] => Bool(x.is_nan())),
     f!(STD_MATH_IS_INF, |a| [Float(x)] => Bool(x.is_infinite())),
     f!(STD_MATH_IS_FINITE, |a| [Float(x)] => Bool(x.is_finite())),
+    f!(STD_MATH_TO_BITS, |a| [Float(x)] => Int(yan_rt::abi::yan_rt_f64_to_bits(*x).into())),
+    f!(STD_MATH_FROM_BITS, |a| [Int(b)] => Float(yan_rt::abi::yan_rt_f64_from_bits(*b as u64))),
     un!(STD_MATH_EXP, m::exp),
     un!(STD_MATH_EXP2, m::exp2),
     un!(STD_MATH_EXP10, m::exp10),

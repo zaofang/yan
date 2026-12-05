@@ -890,6 +890,8 @@ const RT: &[RtFn] = &[
     RtFn::IsNan,
     RtFn::IsInf,
     RtFn::IsFinite,
+    RtFn::F64ToBits,
+    RtFn::F64FromBits,
     RtFn::ListNew,
     RtFn::ListPush,
     RtFn::ListLen,
@@ -2172,6 +2174,18 @@ fn rt_fn(
             abi::yan_rt_is_finite as *const u8,
             &[F64],
             Some(I8),
+        ),
+        RtFn::F64ToBits => (
+            "yan_rt_f64_to_bits",
+            abi::yan_rt_f64_to_bits as *const u8,
+            &[F64],
+            Some(I64),
+        ),
+        RtFn::F64FromBits => (
+            "yan_rt_f64_from_bits",
+            abi::yan_rt_f64_from_bits as *const u8,
+            &[I64],
+            Some(F64),
         ),
         RtFn::ListNew => (
             "yan_rt_list_new",

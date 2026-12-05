@@ -14674,6 +14674,38 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/math_bits.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1",
+    "17.2"
+   ],
+   "rows": [
+    "R1401"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "4607182418800017408 9223372036854775808 9221120237041090560 18444492273895866368 9218868437227405312 1\n1.0 -0.0 inf 5e-324 0.1\nnan 9218868437227405313 18442240474082181121 9218868437227405313 18442240474082181121 9221120237041090560 9221120237041090560 9221120237041090560\nnan 18444492273895910349 9221120237041134541 9221120237041134541 18444492273895910349 9221120237041090560 9221120237041090560 9221120237041090560\nnan 18446744073709551615 9223372036854775807 9223372036854775807 18446744073709551615 9221120237041090560 9221120237041090560 9221120237041090560\n18446744073709551615 True\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/math_classify.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1",
+    "17.2"
+   ],
+   "rows": [
+    "R1398"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True False False False False True 2\nTrue False False False False True 2\nTrue True False False False True 2\nTrue False True False False True 2\nTrue False False True False True 2\nFalse False False True False True 2\nFalse False True False False True 2\nFalse True False False False True 2\nFalse False True False False True 2\nFalse True False False False True 2\nFalse False False False False True 2\nFalse False False False True True 2\nFalse False False False False True 2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/math_constants.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14752,6 +14784,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/math_fp_class.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1399"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "SignalingNan() snan\nQuietNan() qnan\nNegativeInfinity() -inf\nNegativeNormal() -normal\nNegativeSubnormal() -subnormal\nNegativeZero() -zero\nPositiveZero() +zero\nPositiveSubnormal() +subnormal\nPositiveNormal() +normal\nPositiveInfinity() +inf\nSignalingNan() snan\nQuietNan() qnan\nTrue\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/math_functions.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14827,6 +14874,21 @@
    "flags": [],
    "expect": [],
    "stdout": "1.0 0.9999999999999999\n1.0 1e+308\n2.0000000000000004 2.0\nnan inf -0.0\n2.0 nan\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/math_totalorder.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1400"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\nTrue False True True True\nFalse True True True False True\nFalse 0 0\n",
    "exit": 0
   },
   {

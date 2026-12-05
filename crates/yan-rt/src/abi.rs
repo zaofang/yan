@@ -730,6 +730,18 @@ pub extern "C" fn yan_rt_is_finite(x: f64) -> u8 {
     u8::from(x.is_finite())
 }
 
+/// `math.to_bits`: the encoding of `x`, unchanged (RFC 0172 D9).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_f64_to_bits(x: f64) -> u64 {
+    x.to_bits()
+}
+
+/// `math.from_bits`: the float with encoding `b`, a signaling or payload NaN included (RFC 0172 D9).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_f64_from_bits(b: u64) -> f64 {
+    f64::from_bits(b)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_floor(x: f64) -> f64 {
     crate::nan::floor(x)

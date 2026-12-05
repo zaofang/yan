@@ -285,6 +285,86 @@ pub def is_inf(x: float) -> bool: ...
 pub def is_finite(x: float) -> bool: ...
 
 @since("1.0")
+pub type FpClass = SignalingNan() | QuietNan() | NegativeInfinity() | NegativeNormal() | NegativeSubnormal() | NegativeZero() | PositiveZero() | PositiveSubnormal() | PositiveNormal() | PositiveInfinity()
+
+@intrinsic
+@since("1.0")
+pub def to_bits(x: float) -> uint64: ...
+
+@intrinsic
+@since("1.0")
+pub def from_bits(b: uint64) -> float: ...
+
+@since("1.0")
+pub def signbit(x: float) -> bool:
+    """Whether the sign bit of `x` is set, a NaN's included (IEEE 754 isSignMinus, 5.7.2)."""
+    return math.to_bits(x) >= 0x8000000000000000
+
+@since("1.0")
+pub def is_normal(x: float) -> bool:
+    """Whether `x` is normal: neither zero, subnormal, infinite nor NaN (IEEE 754 5.7.2)."""
+    e = math.to_bits(x) & 0x7ff0000000000000
+    return e != 0 and e != 0x7ff0000000000000
+
+@since("1.0")
+pub def is_subnormal(x: float) -> bool:
+    """Whether `x` is subnormal (IEEE 754 5.7.2)."""
+    b = math.to_bits(x) & 0x7fffffffffffffff
+    return b != 0 and b < 0x0010000000000000
+
+@since("1.0")
+pub def is_zero(x: float) -> bool:
+    """Whether `x` is `0.0` or `-0.0` (IEEE 754 5.7.2)."""
+    return (math.to_bits(x) & 0x7fffffffffffffff) == 0
+
+@since("1.0")
+pub def is_signaling(x: float) -> bool:
+    """Whether `x` is a signaling NaN: a NaN with the quiet bit clear (IEEE 754 5.7.2, 6.2.1)."""
+    b = math.to_bits(x) & 0x7fffffffffffffff
+    return b > 0x7ff0000000000000 and b < 0x7ff8000000000000
+
+@since("1.0")
+pub def is_canonical(x: float) -> bool:
+    """IEEE 754 isCanonical (5.7.2): every binary64 encoding is canonical, so always `True`."""
+    return True
+
+@since("1.0")
+pub def radix(x: float) -> int:
+    """IEEE 754 radix (5.7.2): 2 for `float`."""
+    return 2
+
+@since("1.0")
+pub def fp_class(x: float) -> FpClass:
+    """IEEE 754 class (5.7.2): which of the ten classes `x` is in."""
+    b = math.to_bits(x)
+    m = b & 0x7fffffffffffffff
+    neg = b != m
+    if m > 0x7ff0000000000000:
+        return QuietNan() if m >= 0x7ff8000000000000 else SignalingNan()
+    if m == 0x7ff0000000000000:
+        return NegativeInfinity() if neg else PositiveInfinity()
+    if m >= 0x0010000000000000:
+        return NegativeNormal() if neg else PositiveNormal()
+    if m != 0:
+        return NegativeSubnormal() if neg else PositiveSubnormal()
+    return NegativeZero() if neg else PositiveZero()
+
+@since("1.0")
+pub def totalorder(x: float, y: float) -> bool:
+    """IEEE 754 totalOrder (5.10): whether `x` precedes or equals `y` in -NaN, -inf, negative
+    numbers, -0.0, 0.0, positive numbers, inf, NaN, the NaNs ordered by payload and the quiet bit."""
+    a = math.to_bits(x)
+    b = math.to_bits(y)
+    if a >= 0x8000000000000000:
+        return b < 0x8000000000000000 or a >= b
+    return b < 0x8000000000000000 and a <= b
+
+@since("1.0")
+pub def totalordermag(x: float, y: float) -> bool:
+    """IEEE 754 totalOrderMag (5.10): `totalorder` of the magnitudes of `x` and `y`."""
+    return (math.to_bits(x) & 0x7fffffffffffffff) <= (math.to_bits(y) & 0x7fffffffffffffff)
+
+@since("1.0")
 pub def gcd(a: int, b: int) -> int:
     """The greatest common divisor of `a` and `b`, never negative; `gcd(0, 0)` is 0."""
     x = a if a >= 0 else -a

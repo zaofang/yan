@@ -1,0 +1,23 @@
+# spec: 11.1, 17.2
+# rows: R1398
+# note: the IEEE 754 5.7.2 predicates read the encoding and never canonicalize: `math.signbit(-math.nan)` is True, a NaN with its quiet bit clear is signaling, the largest subnormal is not normal, `is_canonical` is true for every binary64 encoding and `radix` is 2 (RFC 0172 D5)
+# stdout:
+# True False False False False True 2
+# True False False False False True 2
+# True True False False False True 2
+# True False True False False True 2
+# True False False True False True 2
+# False False False True False True 2
+# False False True False False True 2
+# False True False False False True 2
+# False False True False False True 2
+# False True False False False True 2
+# False False False False False True 2
+# False False False False True True 2
+# False False False False False True 2
+
+pub def main() uses io:
+    snan = math.from_bits(0x7ff0000000000001)
+    xs = [-math.nan, -math.inf, -1.5, -5e-324, -0.0, 0.0, 5e-324, 2.2250738585072014e-308, 2.225073858507201e-308, 1.0, math.inf, snan, math.nan]
+    for x in xs:
+        print(f"{math.signbit(x)} {math.is_normal(x)} {math.is_subnormal(x)} {math.is_zero(x)} {math.is_signaling(x)} {math.is_canonical(x)} {math.radix(x)}")

@@ -1,0 +1,21 @@
+# spec: 11.1, 17.2
+# rows: R1401
+# note: `math.to_bits` and `math.from_bits` keep every bit both ways, a signaling or payload NaN included; copying, `-x`, `abs` and `math.copysign` keep its bits and arithmetic returns the canonical NaN (R1387) (RFC 0172 D9)
+# stdout:
+# 4607182418800017408 9223372036854775808 9221120237041090560 18444492273895866368 9218868437227405312 1
+# 1.0 -0.0 inf 5e-324 0.1
+# nan 9218868437227405313 18442240474082181121 9218868437227405313 18442240474082181121 9221120237041090560 9221120237041090560 9221120237041090560
+# nan 18444492273895910349 9221120237041134541 9221120237041134541 18444492273895910349 9221120237041090560 9221120237041090560 9221120237041090560
+# nan 18446744073709551615 9223372036854775807 9223372036854775807 18446744073709551615 9221120237041090560 9221120237041090560 9221120237041090560
+# 18446744073709551615 True
+
+pub def main() uses io:
+    print(f"{math.to_bits(1.0)} {math.to_bits(-0.0)} {math.to_bits(math.nan)} {math.to_bits(-math.nan)} {math.to_bits(math.inf)} {math.to_bits(5e-324)}")
+    print(f"{math.from_bits(4607182418800017408)} {math.from_bits(0x8000000000000000)} {math.from_bits(0x7ff0000000000000)} {math.from_bits(0x0000000000000001)} {math.from_bits(0x3fb999999999999a)}")
+    snan = math.from_bits(0x7ff0000000000001)
+    pay = math.from_bits(0xfff800000000abcd)
+    xs = [snan, pay, math.from_bits(0xffffffffffffffff)]
+    for x in xs:
+        y = x
+        print(f"{x} {math.to_bits(y)} {math.to_bits(-x)} {math.to_bits(abs(x))} {math.to_bits(math.copysign(x, -1.0))} {math.to_bits(x + 1.0)} {math.to_bits(x * 0.0)} {math.to_bits(math.sqrt(x))}")
+    print(f"{math.to_bits(math.from_bits(18446744073709551615))} {math.from_bits(math.to_bits(0.1)) == 0.1}")
