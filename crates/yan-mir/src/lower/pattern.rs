@@ -23,6 +23,13 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.copy_to(&var.locals.clone(), v.to_vec());
                 self.names.insert(n.clone(), var);
             }
+            // An integer literal against an `int128` or `uint128` compares both words (#2937).
+            (y::Pat::Lit(l), Shape::Rec(..)) if let Some(ws) = time::wide_lit(l, s)? => {
+                for (i, (w, t)) in ws.into_iter().zip([I64, time::U64]).enumerate() {
+                    let ok = self.scalar_op(ScalarOp::Eq, t, vec![v[i].clone(), w]);
+                    test(self, ok);
+                }
+            }
             (y::Pat::Lit(l), _) => {
                 let (o, _) = self.literal(l)?;
                 let ok = match s {
@@ -140,6 +147,11 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         let occ = cols[col].clone();
         match &occ.shape {
+            // An `int128` or `uint128` is two words but one value: its literal patterns test
+            // both words at once below (#2937).
+            Shape::Rec(n, _) if matches!(n.as_str(), "i128" | "u128") => {
+                self.test_column(v, &occ, col, cols, rows, leaves)
+            }
             Shape::Tuple(_) | Shape::Rec(..) => {
                 let fs = occ.shape.fields().expect("a record or tuple");
                 let names: Vec<&str> = fs.iter().map(|(n, ..)| n.as_str()).collect();
@@ -226,35 +238,49 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
                 Ok(())
             }
-            s => {
-                let h = first.pats[col];
-                let w = s.width();
-                let no = self.block_new();
-                self.pat(h, &v[occ.at..occ.at + w], s, no)?;
-                let is_bool = matches!(s, Shape::Scalar(Ty::Bool));
-                let (mut yes_rows, mut no_rows) = (Vec::new(), Vec::new());
-                for r in &rows {
-                    let same = same_test(h, r.pats[col]);
-                    if same != Some(false) {
-                        let mut r = r.clone();
-                        if same == Some(true) {
-                            r.pats[col] = &WILD;
-                        }
-                        yes_rows.push(r);
-                    }
-                    if same != Some(true) {
-                        let mut r = r.clone();
-                        if is_bool && same == Some(false) {
-                            r.pats[col] = &WILD;
-                        }
-                        no_rows.push(r);
-                    }
+            _ => self.test_column(v, &occ, col, cols, rows, leaves),
+        }
+    }
+
+    /// Branch on the head pattern of the first row in column `col`, a scalar or a 128-bit
+    /// integer: rows whose head is the same test go on in the yes branch with it cleared, rows
+    /// whose head is a different test only in the no branch.
+    fn test_column(
+        &mut self,
+        v: &[Operand],
+        occ: &Occ,
+        col: usize,
+        cols: Vec<Occ>,
+        rows: Vec<Row<'m>>,
+        leaves: &mut [Vec<Leaf>],
+    ) -> R<()> {
+        let s = &occ.shape;
+        let h = rows[0].pats[col];
+        let w = s.width();
+        let no = self.block_new();
+        self.pat(h, &v[occ.at..occ.at + w], s, no)?;
+        let is_bool = matches!(s, Shape::Scalar(Ty::Bool));
+        let (mut yes_rows, mut no_rows) = (Vec::new(), Vec::new());
+        for r in &rows {
+            let same = same_test(h, r.pats[col]);
+            if same != Some(false) {
+                let mut r = r.clone();
+                if same == Some(true) {
+                    r.pats[col] = &WILD;
                 }
-                self.tree(v, cols.clone(), yes_rows, leaves)?;
-                self.cur = no;
-                self.tree(v, cols, no_rows, leaves)
+                yes_rows.push(r);
+            }
+            if same != Some(true) {
+                let mut r = r.clone();
+                if is_bool && same == Some(false) {
+                    r.pats[col] = &WILD;
+                }
+                no_rows.push(r);
             }
         }
+        self.tree(v, cols.clone(), yes_rows, leaves)?;
+        self.cur = no;
+        self.tree(v, cols, no_rows, leaves)
     }
 
     /// `v` and `cols` with each boxed column's value loaded into new slots after `v`, in the

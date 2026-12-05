@@ -624,7 +624,8 @@ fn same_test(h: &y::Pat, p: &y::Pat) -> Option<bool> {
     use y::Literal as L;
     match (h, p) {
         (y::Pat::Lit(a), y::Pat::Lit(b)) => match (a, b) {
-            (L::Int(x), L::Int(y)) => Some(parse_int(x).ok()? == parse_int(y).ok()?),
+            // By value as sign and magnitude, so a `uint128` past `i128` compares too (#2937).
+            (L::Int(x), L::Int(y)) => Some(y::int_parts(x)? == y::int_parts(y)?),
             (L::Str(x), L::Str(y)) => Some(x == y),
             (L::Bool(x), L::Bool(y)) => Some(x == y),
             _ => None,
