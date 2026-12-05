@@ -1,0 +1,25 @@
+# spec: 11.1, 17.2
+# rows: R1407, R630
+# note: `math.fsum` is `sum_exact`, zero signs included: `fsum([-0.0])` is `-0.0`, where CPython gives `0.0` (#2907)
+# stdout:
+# 0.0 False
+# -0.0 True
+# -0.0 True
+# 0.0 False
+# 0.6 0.6000000000000001
+# 1.0
+# 1.0000000000000002 1.0
+# True
+
+def show(x: float) -> str:
+    return f"{x} {math.signbit(x)}"
+
+pub def main() uses io:
+    io.print(show(math.fsum([])))
+    io.print(show(math.fsum([-0.0])))
+    io.print(show(math.fsum([-0.0, -0.0])))
+    io.print(show(math.fsum([-0.0, 0.0])))
+    io.print(f"{math.fsum([0.1, 0.2, 0.3])} {0.1 + 0.2 + 0.3}")
+    io.print(math.fsum([1e100, 1.0, -1e100]))
+    io.print(f"{math.fsum([1.0, 1e-30], round=math.Up())} {math.fsum([1.0, 1e-30], round=math.Down())}")
+    io.print(math.fsum([0.1, 0.1, 0.1]) == math.sum_exact([0.1, 0.1, 0.1]))

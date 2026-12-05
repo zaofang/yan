@@ -46,6 +46,13 @@ pub def sum_exact(xs: list[float], round: Round = NearestEven()) -> float: ...
 
 @intrinsic
 @since("1.0")
+pub def fsum(xs: list[float], round: Round = NearestEven()) -> float:
+    """The Python name of `sum_exact` (R630): the correctly rounded sum of `xs`, `+0.0` for no
+    terms, and `-0.0` when every term is `-0.0`, where CPython's `math.fsum` gives `0.0`."""
+    ...
+
+@intrinsic
+@since("1.0")
 pub def dot_exact(xs: list[float], ys: list[float], round: Round = NearestEven()) -> float: ...
 
 @intrinsic
