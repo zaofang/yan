@@ -108,7 +108,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Ty::Ptr,
                 vec![Operand::Int(3), v[0].clone(), Operand::Int(0)],
             ),
-            Shape::Rec(name, _) if matches!(name.as_str(), "Duration" | "Instant" | "i128") => {
+            Shape::Rec(name, _)
+                if matches!(name.as_str(), "Duration" | "Instant" | "i128" | "u128") =>
+            {
                 let instant = Operand::Int(match name.as_str() {
                     "Duration" => 0,
                     "Instant" => 1,

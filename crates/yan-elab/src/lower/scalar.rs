@@ -94,8 +94,20 @@ impl Lower<'_, '_, '_> {
             Some(w @ Ty::Fixed(n)) if !n.starts_with('f') => w.clone(),
             _ => Ty::Int,
         };
+        let scalar = t.scalar().expect("an integer type");
+        // Every backend carries an integer in 128 signed bits, so a `uint128` above
+        // 2**127 - 1 is in the type's range but not yet representable (#2906).
+        if scalar == "u128"
+            && text
+                .parse::<u128>()
+                .is_ok_and(|v| v > i128::MAX.unsigned_abs())
+        {
+            let what = yan_diag::message("E017.uint128_above_i128", &[]);
+            self.err("E017", at, crate::unsupported_message(&what));
+            return Ty::Err;
+        }
         let fits = text.parse::<i128>().ok().is_some_and(|v| {
-            let (lo, hi) = int_range(t.scalar().expect("an integer type"));
+            let (lo, hi) = int_range(scalar);
             lo <= v && v <= hi
         });
         if !fits {

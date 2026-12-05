@@ -521,8 +521,8 @@ impl Types<'_> {
                             Shape::Rec(name.to_owned(), Vec::new())
                         } else if name == "Duration" {
                             actor::duration()
-                        } else if name == "i128" {
-                            time::wide("i128")
+                        } else if matches!(name, "i128" | "u128") {
+                            time::wide(name)
                         } else if let Some(s) = proc::std_type(name) {
                             s
                         } else if let Some(s) = civil::std_type(name) {
