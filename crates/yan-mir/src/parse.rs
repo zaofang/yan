@@ -311,6 +311,7 @@ fn scalar_op(c: &mut Cur, word: &str) -> Res<(Ty, ScalarOp)> {
         ("wrap_as", Some(t)) => ScalarOp::WrapAs(c.int_ty(t)?),
         ("sat_as", Some(t)) => ScalarOp::SatAs(c.int_ty(t)?),
         ("checked_as", Some(t)) => ScalarOp::CheckedAs(c.int_ty(t)?),
+        ("trunc_f64", Some(t)) => ScalarOp::TruncF64(c.int_ty(t)?),
         (n, None) => {
             ScalarOp::from_mnemonic(n).ok_or_else(|| format!("unknown operation `{n}`"))?
         }

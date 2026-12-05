@@ -125,6 +125,11 @@ pub enum ScalarOp {
     WrapAs(IntTy),
     SatAs(IntTy),
     CheckedAs(IntTy),
+    /// `float(x)` of a fixed-width integer: rounded once to `f64`, ties to even (RFC 0172 D1).
+    ToF64,
+    /// `trunc_as[T](x)` of an `f64`: truncated toward zero, panicking `overflow` on NaN or a result
+    /// outside `T` (RFC 0172 D2).
+    TruncF64(IntTy),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -602,6 +607,10 @@ pub enum RtFn {
     BigBits,
     /// `(bigint) -> str`
     BigStr,
+    /// `(bigint) -> float`: rounded once, ties to even (RFC 0172 D1).
+    BigToF64,
+    /// `(float) -> bigint`: truncated toward zero; panics `overflow` on NaN and the infinities.
+    BigTruncF64,
     /// `(op, hi, lo, hi, lo) -> *[hi, lo, ok]` on `Duration` and `Instant` words, valid until the
     /// next call (`yan_rt::timeabi`).
     TimeOp,
@@ -1049,6 +1058,8 @@ impl RtFn {
                 | BigNot
                 | BigBits
                 | BigStr
+                | BigToF64
+                | BigTruncF64
                 | BytesIndex
                 | BytesAt
                 | BytesFind
@@ -1190,6 +1201,7 @@ impl RtFn {
                 | RtFn::BigPow
                 | RtFn::BigNot
                 | RtFn::BigStr
+                | RtFn::BigTruncF64
                 | RtFn::TimeShow
                 | RtFn::ListNew
                 | RtFn::ListPush

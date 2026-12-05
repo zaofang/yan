@@ -60,6 +60,14 @@ impl Lower<'_, '_, '_> {
                     }
                     ("bigint", Ty::Int) => ("std.prelude.bigint", vec![], Ty::BigInt),
                     ("bigint", Ty::BigInt) => return Ok((Rhs::Atom(a), t)),
+                    ("bigint", Ty::Float) => {
+                        self.err(
+                            "E201",
+                            xs[0].span,
+                            yan_diag::message("E201.bigint_of_float", &[]),
+                        );
+                        return Ok(err);
+                    }
                     ("int", Ty::Int) | ("float", Ty::Float) => return Ok((Rhs::Atom(a), t)),
                     ("int", Ty::Fixed(f)) if is_integer(&t) && *f != "i128" && *f != "u128" => {
                         return Ok((
@@ -84,6 +92,9 @@ impl Lower<'_, '_, '_> {
                         ("std.text.float_of", vec![], Ty::Float)
                     }
                     ("float", Ty::Int) => ("std.prelude.float", vec![], Ty::Float),
+                    ("float", Ty::Fixed(_) | Ty::BigInt) if is_integer(&t) => {
+                        return self.float_of_int(a, &t, at);
+                    }
                     ("round", Ty::Float) => ("std.prelude.round", vec![], Ty::Int),
                     ("abs", Ty::Int | Ty::Float) => ("std.prelude.abs", vec![t.targ()], t.clone()),
                     ("str", _) => {

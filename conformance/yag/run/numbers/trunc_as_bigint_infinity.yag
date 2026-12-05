@@ -1,0 +1,11 @@
+# spec: 3.4, 11.1
+# rows: R1397
+# note: a bigint holds every finite float exactly, so trunc_as[bigint] fails only on NaN and the infinities, with kind overflow (RFC 0172 D2, R1384)
+# stdout:
+# before
+# exit: 101
+
+def main() uses io:
+    io.print("before")
+    z = 1e308
+    io.print(f"{trunc_as[bigint](z * 10.0)}")

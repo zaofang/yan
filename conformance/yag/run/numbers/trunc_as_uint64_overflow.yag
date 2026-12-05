@@ -1,0 +1,11 @@
+# spec: 3.4, 11.1
+# rows: R1397
+# note: 2^64 is outside uint64, so trunc_as panics with kind overflow (RFC 0172 D2, R1384)
+# stdout:
+# before
+# exit: 101
+
+def main() uses io:
+    io.print("before")
+    z = 9223372036854775808.0
+    io.print(f"{trunc_as[uint64](z * 2.0)}")

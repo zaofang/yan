@@ -88,7 +88,10 @@ impl<'a, 'm> Fn<'a, 'm> {
         if self.extern_call(c, dst.clone())? {
             return Ok(());
         }
-        if let Some((op, ty)) = scalar(&name).or_else(|| float_negate(&name)) {
+        if let Some((op, ty)) = scalar(&name)
+            .or_else(|| float_negate(&name))
+            .or_else(|| int_float(&name))
+        {
             let args = Self::value_args(c)?;
             let dst1 = dst.as_ref().and_then(|v| v.locals.first().copied());
             let args = args
@@ -1351,4 +1354,18 @@ impl<'a, 'm> Fn<'a, 'm> {
 /// `neg_f64`, IEEE `negate` (RFC 0170 D1): kept out of `scalar`, whose module takes no new code.
 fn float_negate(name: &str) -> Option<(ScalarOp, Option<Ty>)> {
     (name == "neg_f64").then_some((ScalarOp::Neg, Some(Ty::F64)))
+}
+
+/// `to_f64_<int>` and `trunc_f64_<int>`, the conversions between `f64` and a fixed-width integer
+/// type of at most 64 bits (RFC 0172 D1, D2), with their operand type. `bigint` goes through
+/// `big_call`, and a wider type is refused.
+fn int_float(name: &str) -> Option<(ScalarOp, Option<Ty>)> {
+    if let Some(to) = name.strip_prefix("trunc_f64_") {
+        let Ty::Int(to) = scalar_ty(to)? else {
+            return None;
+        };
+        return Some((ScalarOp::TruncF64(to), Some(Ty::F64)));
+    }
+    let from = scalar_ty(name.strip_prefix("to_f64_")?)?;
+    matches!(from, Ty::Int(_)).then_some((ScalarOp::ToF64, Some(from)))
 }

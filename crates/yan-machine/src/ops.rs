@@ -73,6 +73,14 @@ pub fn scalar(op: ScalarOp, ty: Ty, a: &[Val]) -> Result<Val, Stop> {
             Val::I(xi.clamp(lo, hi))
         }
         (CheckedAs(to), Ty::Int(_)) => Val::I(in_range(to, xi)?),
+        (ToF64, Ty::Int(_)) => Val::F(yan_rt::num::f64_of_int(xi)),
+        (TruncF64(to), Ty::F64) => {
+            let (lo, hi) = to.range();
+            Val::I(
+                yan_rt::num::trunc_in(x.float(), lo, hi)
+                    .ok_or(Stop::panic(yan_rt::num::FLOAT_TO_INT))?,
+            )
+        }
         (And, _) => Val::I(xi & yi),
         (Or, _) => Val::I(xi | yi),
         (Xor, _) => Val::I(xi ^ yi),

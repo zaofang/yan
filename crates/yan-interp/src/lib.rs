@@ -1356,7 +1356,7 @@ pub(crate) fn intrinsic(name: &str, args: &[Value]) -> Option<R<Value>> {
             _ => Ok(Value::Unit),
         });
     }
-    if let Some(r) = bits::conversion(name, args) {
+    if let Some(r) = bits::conversion(name, args).or_else(|| bits::int_float(name, args)) {
         return Some(r);
     }
     let (op, ty) = name.rsplit_once('_')?;
