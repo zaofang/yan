@@ -906,9 +906,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let r = self.rt(RtFn::Rounded, Ty::F64, ops);
                 set(self, r);
             }
-            (id::STD_MATH_SUM_EXACT | id::STD_MATH_DOT_EXACT, [lists @ .., (_, round)])
-                if lists.len() == if id == id::STD_MATH_SUM_EXACT { 1 } else { 2 }
-                    && math::round_tag(round).is_some() =>
+            // `math.fsum` is the Python name of `sum_exact` (R630).
+            (
+                id::STD_MATH_SUM_EXACT | id::STD_MATH_FSUM | id::STD_MATH_DOT_EXACT,
+                [lists @ .., (_, round)],
+            ) if lists.len() == if id == id::STD_MATH_DOT_EXACT { 2 } else { 1 }
+                && math::round_tag(round).is_some() =>
             {
                 let mode = math::round_tag(round).unwrap_or(Operand::Int(0));
                 let mut ops = Vec::new();

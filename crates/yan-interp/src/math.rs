@@ -95,6 +95,10 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         Some(xs) => Float(m::dot(xs.into_iter().map(|x| (x, 1.0)), mode(r))),
         None => return bad_args(STD_MATH_SUM_EXACT),
     }),
+    f!(STD_MATH_FSUM, |a| [xs, r] => match floats(xs) {
+        Some(xs) => Float(m::dot(xs.into_iter().map(|x| (x, 1.0)), mode(r))),
+        None => return bad_args(STD_MATH_FSUM),
+    }),
     f!(STD_MATH_DOT_EXACT, |a| [xs, ys, r] => match (floats(xs), floats(ys)) {
         (Some(xs), Some(ys)) if xs.len() == ys.len() => {
             Float(m::dot(xs.into_iter().zip(ys), mode(r)))

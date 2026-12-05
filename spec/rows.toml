@@ -3607,3 +3607,8 @@ sections = "17.2, 17.3"
 rows = "R1406"
 topic = "a float sum of no elements (`sum`, `sum_float`, `iter.sum`, `iter.sum_float`, `dot`, `ColExpr` reductions, query aggregates) is `+0.0`, the empty sum of IEEE 754 9.4 (ISO/IEC TS 18661-4 6.1) and of `sum_exact`; a non-empty sum keeps R382's fold from the identity `-0.0`, so a sum of `-0.0` alone stays `-0.0` (RFC 0172 D11, decision #2909, #2892 item 12)"
 sections = "9.3, 11.1"
+
+[[entry]]
+rows = "RNNNN"
+topic = "`math.fsum(xs, round = NearestEven())` is `math.sum_exact(xs, round)` on every backend (R630): correctly rounded, `+0.0` for no terms, and a sum of `-0.0` terms alone is `-0.0`, following `sum_exact` and IEEE 754 addition rather than CPython's `math.fsum`, which gives `0.0` (decision #2931, #2907)"
+sections = "11.1, 17.2"
