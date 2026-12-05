@@ -492,6 +492,20 @@ impl Lower<'_, '_, '_> {
         let float_sum = (path == "std.iter.ops.sum"
             || path == "sum" && self.g.std_fns.contains(path))
             && matches!(map.first(), Some((_, Ty::Float)));
+        // The interpreter gives an `f32` `std.iter.ops.sum` a typed zero (#2918); `sum(xs)`
+        // of `f32` is that sum of `xs.iter()`, as `sum`'s own body is.
+        if path == "sum"
+            && self.g.std_fns.contains(path)
+            && let Some((_, f @ Ty::Fixed("f32"))) = map.first()
+        {
+            let f = f.clone();
+            let ret = sig.ret.subst(&map);
+            let it = Rhs::Call(call("std.list.iter", vec![f.targ()], out, at));
+            let it = self.tmp(&Ty::Coll("iter", vec![f.clone()]), it, at);
+            let c = call("std.iter.ops.sum", vec![f.targ()], vec![let_arg(it)], at);
+            self.mark_call(at, yan_surface::Mark::Prelude);
+            return Ok((Rhs::Call(c), ret, None));
+        }
         let (path, targs) = if float_sum {
             let float = if path == "sum" {
                 "std.prelude.sum_float".to_owned()

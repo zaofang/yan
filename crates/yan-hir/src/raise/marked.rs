@@ -287,6 +287,20 @@ impl<'a> Fold<'a> {
                 let args = vec![arg(self.atom(a)?), arg(self.atom(b)?)];
                 return Ok(call(name("pow"), args));
             }
+            // `sum(xs)` of `f32`, expanded to `xs.iter().sum()` (#2918).
+            if let ("std.iter.ops.sum", [a]) = (c.path.join(".").as_str(), vals.as_slice()) {
+                let it = self.atom(a)?;
+                if let ExprKind::Call(f, xs) = &it.kind
+                    && xs.is_empty()
+                    && let ExprKind::Attr(x, meth, _) = &f.kind
+                    && meth == "iter"
+                {
+                    self.marks.accept(m);
+                    return Ok(call(name("sum"), vec![arg((**x).clone())]));
+                }
+                self.marks.refuse(m);
+                return Ok(call(attr(it, "sum"), Vec::new()));
+            }
             self.marks.refuse(m);
         }
         if let ("std.prelude.float" | "std.prelude.bigint", [x]) =

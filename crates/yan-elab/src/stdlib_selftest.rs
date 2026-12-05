@@ -272,6 +272,15 @@ fn empty_float_sum_is_positive_zero() {
 }
 
 #[test]
+fn empty_float32_sum_is_positive_zero() {
+    // #2918: the interpreter cannot see an empty list's element type; `f32` sums take a typed
+    // zero, and `sum(xs)` raises back as written.
+    let src = "pub def main() uses io:\n    xs: list[float32] = []\n    zs: list[float32] = [-0.0]\n\
+               \x20   io.print(f\"{sum(xs)} {xs.iter().sum()} {sum(zs)} {zs.iter().sum()}\")\n";
+    assert_eq!(run(src), "0.0 0.0 -0.0 -0.0\n");
+}
+
+#[test]
 fn a_rand_state_restores_the_stream_and_at_seeks_into_it() {
     // R823: `seeded(state)` resumes where `rand.state()` was taken, its split counter too (R685),
     // and `seeded(seed, at=n)` starts `n` bytes in, 8 per `next_u64`.
