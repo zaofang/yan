@@ -4944,6 +4944,39 @@
    ]
   },
   {
+   "path": "yag/fail/match/e201_guard_literal_beyond_int128.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "14.1"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W853",
+     "line": 10,
+     "col": 14
+    },
+    {
+     "code": "E201",
+     "line": 10,
+     "col": 23
+    },
+    {
+     "code": "W853",
+     "line": 12,
+     "col": 14
+    },
+    {
+     "code": "E201",
+     "line": 12,
+     "col": 23
+    }
+   ]
+  },
+  {
    "path": "yag/fail/match/e502_wildcard_on_sum.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5177,6 +5210,28 @@
      "code": "E250",
      "line": 8,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/numbers/e201_uint128_literal_range.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 7,
+     "col": 18
+    },
+    {
+     "code": "E201",
+     "line": 8,
+     "col": 18
     }
    ]
   },
@@ -12498,6 +12553,20 @@
    "exit": 0
   },
   {
+   "path": "yag/run/numbers/fixed_width_negation_and_abs.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "17.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "-5 7 -2147483647\n5 7 2147483647\n127\n",
+   "exit": 101
+  },
+  {
    "path": "yag/run/numbers/float_compare_ieee.yag",
    "kind": "run",
    "milestone": "M1",
@@ -12636,6 +12705,34 @@
    "expect": [],
    "stdout": "inf -inf nan inf 0.0 0.30000000000000004\n1.0 nan -inf\n2.5\n0.3333333333333333 0.33333333333333337 0.3333333333333333\n",
    "exit": 0
+  },
+  {
+   "path": "yag/run/numbers/int128_floor_division_minimum.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "8.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "0\n170141183460469231731687303715884105727\n",
+   "exit": 101
+  },
+  {
+   "path": "yag/run/numbers/int128_negation_and_abs.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "17.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "-170141183460469231731687303715884105727\n170141183460469231731687303715884105727\n170141183460469231731687303715884105727\n8\n",
+   "exit": 101
   },
   {
    "path": "yag/run/numbers/int_division_by_zero_ieee.yag",
@@ -12868,6 +12965,76 @@
    "expect": [],
    "stdout": "200 none none\n7 -5 9\n1\n",
    "exit": 0
+  },
+  {
+   "path": "yag/run/numbers/uint128_checked_as_negative.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "14.1"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "before\n",
+   "exit": 101
+  },
+  {
+   "path": "yag/run/numbers/uint128_conversions.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "14.1"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "340282366920938463463374607431768211449 0 127 -1 -1\n9223372036854775808 144115188075855872\n9 9 5\n170141183460469231731687303715884105727 340282366920938463463374607431768211455\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/numbers/uint128_full_range.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.2",
+    "3.4"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "340282366920938463463374607431768211455\n[170141183460469231731687303715884105728]\n340282366920938463463374607431768211454\n340282366920938463463374607431768211455\n0\n170141183460469231731687303715884105727\n170141183460469231731687303715884105728\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/numbers/uint128_operators.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "17.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "340282366920938463463374607431768211455\n170141183460469231731687303715884105727\n340282366920938463463374607431768211454\n113427455640312821154458202477256070485\n455\nTrue False True\n18446744073709551615 340282366920938463463374607431768211455\n255 170141183460469231731687303715884105727 170141183460469231731687303715884105727\n1 170141183460469231731687303715884105728\n128 3 128 True\n[1, 170141183460469231731687303715884105728, 340282366920938463463374607431768211455]\nmax 340282366920938463463374607431768211455\nffffffffffffffffffffffffffffffff\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/numbers/uint128_overflow_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "8.3"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "before\n",
+   "exit": 101
   },
   {
    "path": "yag/run/ownership/borrowed_param_leaves_by_copy.yag",
@@ -16457,6 +16624,20 @@
    "flags": [],
    "expect": [],
    "stdout": "5 18446744073709551616 -3\n170141183460469231731687303715884105727\n-170141183460469231731687303715884105727\n18446744073709551615\n[-18446744073709551616]\n-1\n36893488147419103232\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/types/int128_minimum_literal.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.2",
+    "8.6"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "-170141183460469231731687303715884105728\n[-170141183460469231731687303715884105728]\n-170141183460469231731687303715884105728\n-170141183460469231731687303715884105728\n",
    "exit": 0
   },
   {
@@ -24570,6 +24751,20 @@
    "exit": 0
   },
   {
+   "path": "yn/run/stage0/floored_division_fold.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "3.4",
+    "10.4"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "-4 -1 -4 1\nfloored\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/stage0/folded_constant.yn",
    "kind": "run",
    "milestone": "M3",
@@ -26832,6 +27027,17 @@
      "col": 12
     }
    ]
+  },
+  {
+   "path": "solver/int128_extreme_facts.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.6"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": []
   },
   {
    "path": "solver/invariant_trusted_in_check.yag",

@@ -1,0 +1,15 @@
+# spec: 3.4, 14.1
+# note: a guard comparing an `int` with a literal past int128's ends is E201, and match coverage reads the literal at the edge of `int` without overflow (#2921)
+# expect: W853 at 10:14
+# expect: E201 at 10:23
+# expect: W853 at 12:14
+# expect: E201 at 12:23
+
+pub def main(m: int) uses io:
+    match m:
+        case x if x > 170141183460469231731687303715884105727:
+            io.print(1)
+        case x if x < -170141183460469231731687303715884105728:
+            io.print(2)
+        case _:
+            io.print(0)

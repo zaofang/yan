@@ -1,0 +1,12 @@
+# spec: 3.4, 8.3
+# note: uint128 addition past 2**128 - 1 panics with kind overflow (#2923)
+# stdout:
+# before
+# exit: 101
+
+def add(a: uint128, b: uint128) -> uint128:
+    return a + b
+
+pub def main() uses io:
+    io.print("before")
+    io.print(f"{add(340282366920938463463374607431768211455, 1)}")

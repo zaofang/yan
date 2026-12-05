@@ -1,0 +1,17 @@
+# spec: 3.4, 14.1
+# note: wrap_as, sat_as, checked_as, try_as and int(x) to and from uint128 and int128, read through the source's sign; native code refuses 128-bit conversions with E017 (#2923)
+# stdout:
+# 340282366920938463463374607431768211449 0 127 -1 -1
+# 9223372036854775808 144115188075855872
+# 9 9 5
+# 170141183460469231731687303715884105727 340282366920938463463374607431768211455
+
+pub def main() uses io:
+    x: uint128 = 340282366920938463463374607431768211455
+    h: uint128 = 170141183460469231731687303715884105728
+    y = -7
+    io.print(f"{wrap_as[uint128](y)} {sat_as[uint128](y)} {sat_as[int8](x)} {wrap_as[int8](x)} {wrap_as[int128](x)}")
+    io.print(f"{checked_as[uint64](h >> 64)} {int(h >> 70)}")
+    io.print(f"{try_as[uint8](x) else 9} {try_as[uint128](y) else 9} {try_as[uint128](5) else 9}")
+    m: int128 = 170141183460469231731687303715884105727
+    io.print(f"{checked_as[uint128](m)} {wrap_as[uint128](-1)}")
