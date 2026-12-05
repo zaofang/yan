@@ -151,6 +151,7 @@ pub(crate) fn literal(v: &Value) -> Result<C, &'static str> {
         Value::Unit => C::Lit(L::Unit),
         Value::Bool(b) => C::Lit(L::Bool(*b)),
         Value::Int(n) => int(n),
+        Value::U128(n) => int(n),
         Value::BigInt(n) => int(n),
         Value::Float(f) => C::Lit(L::Float(float(*f))),
         Value::F32(f) => C::Lit(L::Float(float32(*f))),

@@ -46,6 +46,10 @@ fn int(x: i128) -> u32 {
     sign << 8 | bytes
 }
 
+fn uint(x: u128) -> u32 {
+    u32::from(x > 0) << 8 | (128 - x.leading_zeros()).div_ceil(8)
+}
+
 /// The class of `v`: a kind tag in the high bits, the part of the value its paths depend on in
 /// the low bits.
 pub(crate) fn class(v: &Value) -> u32 {
@@ -53,6 +57,7 @@ pub(crate) fn class(v: &Value) -> u32 {
         Value::Unit => (0, 0),
         Value::Bool(b) => (1, u32::from(*b)),
         Value::Int(x) => (2, int(*x)),
+        Value::U128(x) => (2, uint(*x)),
         Value::BigInt(x) => {
             let sign = u32::from(x.sign() == num_bigint::Sign::Plus)
                 + 2 * u32::from(x.sign() == num_bigint::Sign::Minus);

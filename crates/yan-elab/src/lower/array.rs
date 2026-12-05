@@ -196,7 +196,7 @@ impl Lower<'_, '_, '_> {
         // An `f32` zero is bound as `f32` so the interpreter holds a binary32 value (#2892).
         let zero = Atom::Lit(zero, at);
         let zero = self
-            .f32_literal(&Rhs::Atom(zero.clone()), &et, at)
+            .typed_literal(&Rhs::Atom(zero.clone()), &et, at)
             .unwrap_or(zero);
         let filled = call(
             "std.array.filled",

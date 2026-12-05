@@ -27,7 +27,7 @@ impl Lower<'_, '_, '_> {
         let (r, t) = self.rhs(e, want)?;
         let (r, t) = self.widen(r, t, want, e.span)?;
         let (r, t) = self.inject(r, t, want, e.span);
-        if let Some(a) = self.f32_literal(&r, &t, e.span) {
+        if let Some(a) = self.typed_literal(&r, &t, e.span) {
             return Ok((a, t));
         }
         Ok((self.tmp(&t, r, e.span), t))
@@ -87,6 +87,26 @@ impl Lower<'_, '_, '_> {
         })
     }
 
+    /// A literal in argument position whose value its text alone does not give, bound to a
+    /// temporary of its type: Yan Core literals carry no type, so the interpreter reads one where
+    /// a `let` or an assignment gives its type. A float literal of type `f32` is rounded there
+    /// once from its decimal value to binary32 (IEEE 754 clause 5.12.2), so `0.1` is the binary32
+    /// nearest 0.1 and not the binary64 one (#2892 item 2). An integer literal of type `uint128`
+    /// becomes a `uint128` value there, `2**127` and above included (#2923).
+    pub(super) fn typed_literal(&mut self, r: &Rhs, t: &Ty, at: Span) -> Option<Atom> {
+        let typed = match t {
+            Ty::Fixed("f32") => matches!(r, Rhs::Atom(Atom::Lit(Literal::Float(_), _))),
+            Ty::Fixed("u128") => matches!(r, Rhs::Atom(Atom::Lit(Literal::Int(_), _))),
+            _ => false,
+        };
+        if !typed {
+            return None;
+        }
+        let n = self.fresh("t");
+        self.bind(&n, false, t, r.clone(), at, at);
+        Some(Atom::Name(n, at))
+    }
+
     /// The type of the integer literal `text`: the expected integer type when its range holds
     /// the value (3.4), else `int`. A value outside the expected type's range is E201.
     pub(super) fn int_lit_ty(&mut self, text: &str, want: Option<&Ty>, at: Span) -> Ty {
@@ -95,21 +115,7 @@ impl Lower<'_, '_, '_> {
             _ => Ty::Int,
         };
         let scalar = t.scalar().expect("an integer type");
-        // Every backend carries an integer in 128 signed bits, so a `uint128` above
-        // 2**127 - 1 is in the type's range but not yet representable (#2906).
-        if scalar == "u128"
-            && text
-                .parse::<u128>()
-                .is_ok_and(|v| v > i128::MAX.unsigned_abs())
-        {
-            let what = yan_diag::message("E017.uint128_above_i128", &[]);
-            self.err("E017", at, crate::unsupported_message(&what));
-            return Ty::Err;
-        }
-        let fits = text.parse::<i128>().ok().is_some_and(|v| {
-            let (lo, hi) = int_range(scalar);
-            lo <= v && v <= hi
-        });
+        let fits = in_range(text, int_range(scalar));
         if !fits {
             let hint = if t == Ty::Int { "; use `bigint`" } else { "" };
             self.err(
@@ -478,5 +484,14 @@ impl Lower<'_, '_, '_> {
         };
         let (r, t, _) = self.method(&recv, m, at, &[], at)?;
         Ok((r, t))
+    }
+}
+
+/// Whether the integer literal `text` lies in `lo..=hi`.
+fn in_range(text: &str, (lo, hi): (i128, u128)) -> bool {
+    match yan_core::ast::int_parts(text) {
+        Some((false, v)) => v <= hi,
+        Some((true, v)) => v == 0 || 0i128.checked_sub_unsigned(v).is_some_and(|v| v >= lo),
+        None => false,
     }
 }

@@ -78,6 +78,7 @@ mod simcheck;
 mod simfault;
 mod site;
 mod snap;
+mod uint128;
 pub use snap::Snap;
 #[cfg(test)]
 mod std_parity;
@@ -104,6 +105,8 @@ pub(crate) enum Value {
     /// An `f32`, IEEE 754 binary32 (3.2): every operation rounds to it, and it prints the
     /// shortest digits that read back as it (#2892 item 2).
     F32(f32),
+    /// A `uint128`, `0` to `2**128 - 1`; every `uint128` value is this, small ones too (#2923).
+    U128(u128),
     Char(char),
     Str(Rc<str>),
     Tuple(Vec<Value>),
@@ -208,6 +211,7 @@ impl Hash for Key {
             match v {
                 Value::Bool(b) => b.hash(h),
                 Value::Int(i) => i.hash(h),
+                Value::U128(u) => u.hash(h),
                 Value::Float(f) => (if *f == 0.0 { 0.0f64 } else { *f }).to_bits().hash(h),
                 Value::Char(c) => c.hash(h),
                 Value::Str(s) => s.hash(h),
@@ -416,6 +420,7 @@ fn materialize(v: &Value) -> Stage0 {
             | Value::Int(_)
             | Value::Float(_)
             | Value::F32(_)
+            | Value::U128(_)
             | Value::Char(_)
             | Value::Str(_) => Ok(()),
             Value::List(xs) | Value::Tuple(xs) => xs.iter().try_for_each(crosses),
@@ -446,6 +451,8 @@ pub struct Panic {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Operand {
     Int(i128),
+    /// A `uint128` operand.
+    Uint(u128),
     Float(f64),
     Bool(bool),
     /// Nanoseconds of a duration, instant or monotonic reading.
@@ -459,6 +466,7 @@ impl Operand {
     pub(crate) fn of(v: &Value) -> Operand {
         match v {
             Value::Int(n) => Operand::Int(*n),
+            Value::U128(n) => Operand::Uint(*n),
             Value::Float(x) => Operand::Float(*x),
             Value::F32(x) => Operand::Float(f64::from(*x)),
             Value::Bool(b) => Operand::Bool(*b),
@@ -1345,6 +1353,8 @@ pub(crate) fn intrinsic(name: &str, args: &[Value]) -> Option<R<Value>> {
     let (op, ty) = name.rsplit_once('_')?;
     if let Some(r) = if ty == "bigint" {
         bits::bigint(op, args)
+    } else if ty == "u128" {
+        uint128::op(op, args)
     } else {
         bits::int(op, ty, args)
     } {

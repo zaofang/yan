@@ -69,7 +69,7 @@ impl Lower<'_, '_, '_> {
                         return Ok(err);
                     }
                     ("int", Ty::Int) | ("float", Ty::Float) => return Ok((Rhs::Atom(a), t)),
-                    ("int", Ty::Fixed(f)) if is_integer(&t) && *f != "i128" && *f != "u128" => {
+                    ("int", Ty::Fixed(f)) if is_integer(&t) => {
                         return Ok((
                             Rhs::Call(call(
                                 &format!("checked_as_{f}_i64"),

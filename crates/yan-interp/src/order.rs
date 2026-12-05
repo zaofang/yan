@@ -101,6 +101,7 @@ pub(crate) fn order(a: &Value, b: &Value) -> Result<Ordering, String> {
     Ok(match (a, b) {
         (Unit, Unit) => Ordering::Equal,
         (Int(x), Int(y)) => x.cmp(y),
+        (U128(x), U128(y)) => x.cmp(y),
         (BigInt(x), BigInt(y)) => x.cmp(y),
         (Float(x), Float(y)) => yan_rt::num::float_cmp(*x, *y),
         (F32(x), F32(y)) => yan_rt::num::float_cmp(f64::from(*x), f64::from(*y)),

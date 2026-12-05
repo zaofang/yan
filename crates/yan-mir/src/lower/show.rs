@@ -111,9 +111,11 @@ impl<'a, 'm> Fn<'a, 'm> {
             Shape::Rec(name, _)
                 if matches!(name.as_str(), "Duration" | "Instant" | "i128" | "u128") =>
             {
+                // `yan_rt::timeabi::time_show` kinds; a `uint128` joins its words unsigned.
                 let instant = Operand::Int(match name.as_str() {
                     "Duration" => 0,
                     "Instant" => 1,
+                    "u128" => 4,
                     _ => 2,
                 });
                 self.rt(

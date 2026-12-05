@@ -128,6 +128,7 @@ fn type_key(v: &Value) -> Option<&str> {
         Value::Int(_) => "i64",
         Value::Float(_) => "f64",
         Value::F32(_) => "f32",
+        Value::U128(_) => "u128",
         Value::Bool(_) => "bool",
         Value::Str(_) => "Str",
         Value::Char(_) => "char",

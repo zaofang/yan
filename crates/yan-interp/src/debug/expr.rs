@@ -351,6 +351,7 @@ fn kind(v: &Value) -> &'static str {
         Value::Int(_) => "an int",
         Value::Float(_) => "a float",
         Value::F32(_) => "a float32",
+        Value::U128(_) => "a uint128",
         Value::Bool(_) => "a bool",
         Value::Str(_) => "a str",
         Value::List(_) => "a list",

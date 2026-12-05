@@ -12,7 +12,7 @@ fn width(ty: &str) -> Option<u32> {
         "i16" | "u16" => 16,
         "i32" | "u32" => 32,
         "i64" | "u64" | "Addr" => 64,
-        "i128" => 128,
+        "i128" | "u128" => 128,
         _ => return yan_std::intrinsics::wide(ty).map(|(_, w)| w.into()),
     })
 }
@@ -95,24 +95,42 @@ pub(crate) fn wrap_to(ty: &str, v: i128) -> i128 {
     }
 }
 
-/// `wrap_as`, `sat_as` and `checked_as` between fixed-width integer types.
+/// `wrap_as`, `sat_as` and `checked_as` between fixed-width integer types, `uint128` (a
+/// [`Value::U128`]) included (#2923).
 pub(crate) fn conversion(name: &str, args: &[Value]) -> Option<R<Value>> {
-    let (kind, _, to) = yan_std::intrinsics::conversion(name)?;
-    let [Value::Int(a)] = args else {
-        return None;
+    let (kind, from, to) = yan_std::intrinsics::conversion(name)?;
+    // The source as its two's-complement pattern, and whether it is negative.
+    let (p, neg) = match args {
+        [Value::U128(a)] if from == "u128" => (*a, false),
+        [Value::Int(a)] if from != "u128" => (*a as u128, *a < 0),
+        _ => {
+            return Some(crate::unsupported(format!(
+                "`{name}` on an operand that is not a `{from}` value"
+            )));
+        }
     };
-    let (lo, hi) = int_range(to)?;
+    let (lo, hi) = match to {
+        "u128" => (0, u128::MAX),
+        _ => int_range(to).map(|(lo, hi)| (lo, hi as u128))?,
+    };
+    // `p` read at `to`, for a source value inside `to`'s range.
+    let at = |p: u128| match to {
+        "u128" => Value::U128(p),
+        _ => Value::Int(p as i128),
+    };
     Some(match kind {
         "wrap_as" => {
             let w = width(to)?;
-            Ok(Value::Int(from_pattern(
-                pattern(*a, w),
-                w,
-                to.starts_with('i'),
-            )))
+            let p = pattern(p as i128, w);
+            Ok(match to {
+                "u128" => Value::U128(p),
+                _ => Value::Int(from_pattern(p, w, to.starts_with('i'))),
+            })
         }
-        "sat_as" => Ok(Value::Int((*a).clamp(lo, hi))),
-        _ if (lo..=hi).contains(a) => Ok(Value::Int(*a)),
+        "sat_as" if neg && (p as i128) < lo => Ok(at(lo as u128)),
+        "sat_as" if !neg && p > hi => Ok(at(hi)),
+        "sat_as" => Ok(at(p)),
+        _ if (neg && p as i128 >= lo) || (!neg && p <= hi) => Ok(at(p)),
         _ => panic("overflow"),
     })
 }

@@ -674,6 +674,7 @@ impl Gen<'_, '_> {
             "bool" => Value::Bool(self.src.draw(1) == 1),
             "f64" => Value::Float(self.float()),
             "f32" => Value::F32(yan_rt::nan::canon32(self.float() as f32)),
+            "u128" => Value::U128(self.magnitude(u128::MAX)),
             "char" => Value::Char(self.char()),
             "Str" => Value::Str(
                 self.elems(depth, |g, _| Ok(g.char()))?
@@ -819,8 +820,17 @@ impl Gen<'_, '_> {
         let origin = 0i128.clamp(lo, hi);
         let (up, down) = (origin.abs_diff(hi), origin.abs_diff(lo));
         let neg = self.src.draw(u64::from(up > 0 && down > 0)) == 1 || up == 0;
-        let room = if neg { down } else { up };
-        let mag = match u64::try_from(room) {
+        let mag = self.magnitude(if neg { down } else { up });
+        if neg {
+            origin.saturating_sub_unsigned(mag)
+        } else {
+            origin.saturating_add_unsigned(mag)
+        }
+    }
+
+    /// A distance from zero in `0..=room`, small ones first.
+    fn magnitude(&mut self, room: u128) -> u128 {
+        match u64::try_from(room) {
             Ok(r) => u128::from(self.src.draw_biased(r)),
             Err(_) => {
                 let top = (room >> 64) as u64;
@@ -828,11 +838,6 @@ impl Gen<'_, '_> {
                 let low = self.src.draw_biased(u64::MAX);
                 ((u128::from(high) << 64) | u128::from(low)).min(room)
             }
-        };
-        if neg {
-            origin.saturating_sub_unsigned(mag)
-        } else {
-            origin.saturating_add_unsigned(mag)
         }
     }
 

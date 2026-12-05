@@ -577,7 +577,7 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
             }
             ItemKind::Const(c) => {
                 if let ConstVal::Lit(l) = &c.value
-                    && let Some(v) = f32_of(l, &c.ty)
+                    && let Some(v) = typed_of(l, &c.ty)
                 {
                     g.consts.insert(c.path.join("."), v);
                 } else if let Some(mut v) = const_value(&c.value) {
@@ -1250,7 +1250,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     let dst = self.reg_of(n);
                     match rhs {
                         Rhs::Widen { place, .. } => self.widen(place, ty, dst),
-                        _ if let Some(v) = f32_literal(rhs, ty) => {
+                        _ if let Some(v) = typed_literal(rhs, ty) => {
                             let src = self.konst(v);
                             self.emit(Op::Move { dst, src });
                         }
@@ -1278,7 +1278,10 @@ impl<'g, 'm> FnC<'g, 'm> {
             StmtKind::Assign { place, rhs, .. } => {
                 if place.projs.is_empty() {
                     let dst = self.reg_of(&place.root);
-                    let lit = self.tys.get(&place.root).and_then(|t| f32_literal(rhs, t));
+                    let lit = self
+                        .tys
+                        .get(&place.root)
+                        .and_then(|t| typed_literal(rhs, t));
                     match lit {
                         Some(v) => {
                             let src = self.konst(v);
@@ -1985,6 +1988,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             && let Some(zero) = match n.path.last().map(String::as_str) {
                 Some("f32") => Some(Value::F32(yan_rt::num::sum_f32(&[]))),
                 Some("f64") => Some(Value::Float(yan_rt::num::sum_f64(&[]))),
+                Some("u128") => Some(Value::U128(0)),
                 _ => None,
             }
         {
@@ -2223,23 +2227,26 @@ fn intrinsic_op(name: &str, args: &[ArgC], dst: Reg, site: u32) -> Option<Op> {
     None
 }
 
-/// A numeric literal bound or assigned at type `f32`: its decimal value rounded once to binary32
-/// (IEEE 754 clause 5.12.2), never through binary64, which could round twice (#2892 item 2).
-/// Elaboration binds every `f32` literal so, a temporary where it is an argument.
-fn f32_literal(rhs: &Rhs, ty: &Type) -> Option<Value> {
+/// A literal bound or assigned at a type whose values the literal's text alone does not give.
+/// At `f32`, its decimal value rounded once to binary32 (IEEE 754 clause 5.12.2), never through
+/// binary64, which could round twice (#2892 item 2). At `u128`, a [`Value::U128`], `2**127` and
+/// above included (#2923). Elaboration binds every such literal so, a temporary where it is an
+/// argument.
+fn typed_literal(rhs: &Rhs, ty: &Type) -> Option<Value> {
     match rhs {
-        Rhs::Atom(Atom::Lit(l, _)) => f32_of(l, ty),
+        Rhs::Atom(Atom::Lit(l, _)) => typed_of(l, ty),
         _ => None,
     }
 }
 
-/// Literal `l` at type `ty`, when that is `f32` and `l` a number: see [`f32_literal`].
-fn f32_of(l: &Literal, ty: &Type) -> Option<Value> {
+/// Literal `l` at type `ty`: see [`typed_literal`].
+fn typed_of(l: &Literal, ty: &Type) -> Option<Value> {
     let Type::Named(n) = ty else { return None };
     match l {
         Literal::Float(s) | Literal::Int(s) if n.path == ["f32"] => {
             s.replace('_', "").parse::<f32>().ok().map(Value::F32)
         }
+        Literal::Int(s) if n.path == ["u128"] => uint128_value(s).map(Value::U128),
         _ => None,
     }
 }
