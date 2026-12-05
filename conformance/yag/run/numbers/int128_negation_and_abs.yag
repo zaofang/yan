@@ -1,0 +1,17 @@
+# spec: 3.4, 17.2
+# note: -x and abs(x) on int128 are checked like every integer operator: int128's minimum has no negation or absolute value in the type and panics with kind overflow; both were E201 (#2935)
+# stdout:
+# -170141183460469231731687303715884105727
+# 170141183460469231731687303715884105727
+# 170141183460469231731687303715884105727
+# 8
+# exit: 101
+
+pub def main() uses io:
+    a: int128 = 170141183460469231731687303715884105727
+    m: int128 = -170141183460469231731687303715884105728
+    io.print(-a)
+    io.print(abs(-a))
+    io.print(abs(m + 1))
+    io.print(abs(-8))
+    io.print(-m)

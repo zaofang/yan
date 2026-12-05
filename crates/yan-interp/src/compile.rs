@@ -1999,6 +1999,18 @@ impl<'g, 'm> FnC<'g, 'm> {
             let k = self.konst(zero);
             args.push(ArgC::Val(k));
         }
+        // An integer `sum` or `accumulate` is checked against its element type's range, which
+        // the interpreter's `Int` value does not carry (#2939).
+        if matches!(
+            name.as_str(),
+            "std.iter.ops.sum" | "std.itertools.accumulate"
+        ) && let [TArg::Type(Type::Named(n))] = c.targs.as_slice()
+            && let Some(t) = n.path.last()
+            && int_range(t).is_some()
+        {
+            let k = self.konst(Value::Str(t.as_str().into()));
+            args.push(ArgC::Val(k));
+        }
         // A trait method dispatches on the declared type of its receiver where that names an
         // impl: a value does not carry the arguments of `Pair[i64]`, nor the sum of a variant.
         // A call through a bound names the trait (`Same.same`) and dispatches on `same`.

@@ -13,7 +13,7 @@ use yan_core::ast::Module;
 use yan_diag::Diagnostic;
 
 pub use drops::elaborate as elaborate_drops;
-pub use erased::has_float_generic_sums;
+pub use erased::has_typed_generic_sums;
 pub use mono::{DEPTH, monomorphize};
 
 #[derive(Debug)]

@@ -1,0 +1,17 @@
+# spec: 3.4, 17.2
+# note: -x and abs(x) take every signed fixed-width integer type, checked: int8's minimum has no absolute value in int8 and panics with kind overflow; both were E201 (#2935)
+# stdout:
+# -5 7 -2147483647
+# 5 7 2147483647
+# 127
+# exit: 101
+
+pub def main() uses io:
+    a: int8 = 5
+    b: int16 = -7
+    c: int32 = 2147483647
+    io.print(f"{-a} {-b} {-c}")
+    io.print(f"{abs(a)} {abs(b)} {abs(-c)}")
+    m: int8 = -128
+    io.print(abs(m + 1))
+    io.print(abs(m))

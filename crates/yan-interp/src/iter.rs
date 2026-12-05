@@ -57,8 +57,9 @@ enum Pipe {
     Chain(It, It),
     Windows(It, usize, VecDeque<Value>),
     Chunks(It, usize),
-    /// Source, step (`None` adds), the running value, and whether to emit it first.
-    Accumulate(It, Option<F>, Option<Value>, bool),
+    /// Source, step (`None` adds), the running value, whether to emit it first, and the
+    /// range of the element type when it is a fixed-width integer (#2939).
+    Accumulate(It, Option<F>, Option<Value>, bool, Range),
 }
 
 fn it(p: Pipe) -> Value {
@@ -78,11 +79,30 @@ fn unwrap_opt(v: &Value) -> Option<&Value> {
     }
 }
 
-/// Python's `accumulate` default, `+` on ints and floats.
-fn add(a: Value, b: Value) -> R<Value> {
+/// The range of an integer element type, `(lo, hi)`; `int`'s where the call names none.
+type Range = (i128, i128);
+
+const INT: Range = (i64::MIN as i128, i64::MAX as i128);
+
+/// The range of the integer type a call of `sum` or `accumulate` names after its arguments
+/// (#2939): the interpreter's `Int` holds every width up to `int128`, so the value cannot say.
+fn range_of(ty: &[Value]) -> R<Range> {
+    match ty {
+        [] => Ok(INT),
+        [Value::Str(t)] => match super::int_range(t) {
+            Some(r) => Ok(r),
+            None => unsupported(format!("`{t}` is not an integer type")),
+        },
+        _ => unsupported("the element type of an integer reduction".to_owned()),
+    }
+}
+
+/// Python's `accumulate` default, `+` on ints and floats; an integer sum is checked against
+/// the element type's range `r` (3.4).
+fn add(a: Value, b: Value, r: Range) -> R<Value> {
     match (a, b) {
         (Value::Int(a), Value::Int(b)) => match a.checked_add(b) {
-            Some(n) if (i64::MIN as i128..=i64::MAX as i128).contains(&n) => Ok(Value::Int(n)),
+            Some(n) if (r.0..=r.1).contains(&n) => Ok(Value::Int(n)),
             _ => panic("overflow"),
         },
         (Value::Float(a), Value::Float(b)) => Ok(Value::Float(yan_rt::nan::add(a, b))),
@@ -180,18 +200,18 @@ impl Vm<'_> {
                 }
                 Some(x.clone())
             }
-            Pipe::Accumulate(_, _, acc, first @ true) => {
+            Pipe::Accumulate(_, _, acc, first @ true, _) => {
                 *first = false;
                 acc.clone()
             }
-            Pipe::Accumulate(src, f, acc, _) => match passed!(self.pull(src)) {
+            Pipe::Accumulate(src, f, acc, _, r) => match passed!(self.pull(src)) {
                 Some(x) => {
                     // A failing step keeps the running value, so a caller that handles the
                     // failure pulls on from it.
                     let next = match (acc.as_ref(), &*f) {
                         (None, _) => x,
                         (Some(a), Some(f)) => passed!(self.apply(f, vec![a.clone(), x])),
-                        (Some(_), None) => add(acc.take().expect("matched"), x)?,
+                        (Some(_), None) => add(acc.take().expect("matched"), x, *r)?,
                     };
                     *acc = Some(next.clone());
                     Some(next)
@@ -379,7 +399,8 @@ impl Vm<'_> {
                     .flat_map(|x| b.iter().map(move |y| Tuple(vec![x.clone(), y.clone()]))),
             ),
             (STD_ITERTOOLS_PAIRWISE, [List(xs)]) => items(xs.windows(2).map(|w| Tuple(w.to_vec()))),
-            (STD_ITERTOOLS_ACCUMULATE, [List(xs), f, init]) => {
+            (STD_ITERTOOLS_ACCUMULATE, [List(xs), f, init, ty @ ..]) => {
+                let r = range_of(ty)?;
                 let f = match unwrap_opt(f) {
                     Some(Closure(f)) => Some(f.clone()),
                     _ => None,
@@ -394,6 +415,7 @@ impl Vm<'_> {
                     f,
                     init,
                     first,
+                    r,
                 ))
             }
             (_, [Iter(i), rest @ ..]) => {
@@ -515,14 +537,19 @@ impl Vm<'_> {
                             b => opt(b.map(|(_, x)| x)),
                         }
                     }
-                    (STD_ITER_OPS_SUM, []) => sum(passed!(self.drain(&i)))?,
+                    (STD_ITER_OPS_SUM, []) => sum(passed!(self.drain(&i)), INT)?,
+                    // An integer sum checked against its element type's range (#2939).
+                    (STD_ITER_OPS_SUM, ty @ [Str(_)]) => {
+                        let r = range_of(ty)?;
+                        sum(passed!(self.drain(&i)), r)?
+                    }
                     // The typed zero of an `f32` sum, for an empty input.
                     (STD_ITER_OPS_SUM, [zero]) => {
                         let xs = passed!(self.drain(&i));
                         if xs.is_empty() {
                             zero.clone()
                         } else {
-                            sum(xs)?
+                            sum(xs, INT)?
                         }
                     }
                     (STD_ITER_OPS_SUM_FLOAT, []) => sum_float(passed!(self.drain(&i))),
@@ -541,9 +568,10 @@ impl Vm<'_> {
     }
 }
 
-/// `sum` in the reduction order of 9.3 (R382). Integers are summed exactly and then range
-/// checked, so whether it overflows does not depend on the order.
-fn sum(xs: Vec<Value>) -> R<Value> {
+/// `sum` in the reduction order of 9.3 (R382). Integers are summed exactly and then checked
+/// against the element type's range `r` (3.4), so whether it overflows does not depend on the
+/// order.
+fn sum(xs: Vec<Value>, r: Range) -> R<Value> {
     // An `f32` sum folds in binary32 (#2892 item 2); an empty one cannot tell its type here.
     if !xs.is_empty() && xs.iter().all(|x| matches!(x, Value::F32(_))) {
         let fs: Vec<f32> = xs
@@ -556,20 +584,22 @@ fn sum(xs: Vec<Value>) -> R<Value> {
         return Ok(Value::F32(yan_rt::num::sum_f32(&fs)));
     }
     if !xs.is_empty() && xs.iter().all(|x| matches!(x, Value::U128(_))) {
-        return xs.into_iter().try_fold(Value::U128(0), add);
+        return xs
+            .into_iter()
+            .try_fold(Value::U128(0), |a, b| add(a, b, INT));
     }
     if xs.iter().all(|x| matches!(x, Value::Int(_))) {
-        let t: i128 = xs
-            .iter()
-            .map(|x| match x {
-                Value::Int(n) => *n,
-                _ => 0,
-            })
-            .sum();
-        return if (i64::MIN as i128..=i64::MAX as i128).contains(&t) {
-            Ok(Value::Int(t))
-        } else {
-            panic("overflow")
+        let ns = xs.iter().map(|x| match x {
+            Value::Int(n) => *n,
+            _ => 0,
+        });
+        // An `int128` total can pass `i128` midway and come back; the exact sum is a bigint.
+        let t = ns.clone().try_fold(0i128, i128::checked_add).or_else(|| {
+            i128::try_from(ns.map(num_bigint::BigInt::from).sum::<num_bigint::BigInt>()).ok()
+        });
+        return match t {
+            Some(t) if (r.0..=r.1).contains(&t) => Ok(Value::Int(t)),
+            _ => panic("overflow"),
         };
     }
     Ok(sum_float(xs))
@@ -639,3 +669,46 @@ pub(crate) const IDS: &[Id] = &[
     STD_TEXT_CHARS,
     STD_TEXT_ITER,
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ints(ns: &[i128]) -> Vec<Value> {
+        ns.iter().map(|n| Value::Int(*n)).collect()
+    }
+
+    #[test]
+    fn an_integer_sum_is_checked_against_its_element_type() {
+        // #2939: a `uint64` total past `int` is a `uint64`; an `int8` total past `int8` is not.
+        let u64r = range_of(&[Value::Str("u64".into())]).expect("an integer type");
+        let total = u64::MAX as i128 - 1;
+        assert_eq!(
+            sum(ints(&[total - 1, 1]), u64r).ok(),
+            Some(Value::Int(total))
+        );
+        let i8r = range_of(&[Value::Str("i8".into())]).expect("an integer type");
+        assert_eq!(sum(ints(&[100, 27]), i8r).ok(), Some(Value::Int(127)));
+        assert!(sum(ints(&[100, 28]), i8r).is_err());
+        // An `int128` total that passes `i128` midway is exact.
+        let i128r = range_of(&[Value::Str("i128".into())]).expect("an integer type");
+        assert_eq!(
+            sum(ints(&[i128::MAX, 1, -1]), i128r).ok(),
+            Some(Value::Int(i128::MAX))
+        );
+        assert!(sum(ints(&[i128::MAX, 1]), i128r).is_err());
+        assert_eq!(range_of(&[]).ok(), Some(INT));
+    }
+
+    #[test]
+    fn accumulate_adds_in_the_element_type() {
+        let i8r = range_of(&[Value::Str("i8".into())]).expect("an integer type");
+        assert_eq!(
+            add(Value::Int(100), Value::Int(27), i8r).ok(),
+            Some(Value::Int(127))
+        );
+        assert!(add(Value::Int(100), Value::Int(28), i8r).is_err());
+        let u64r = range_of(&[Value::Str("u64".into())]).expect("an integer type");
+        assert!(add(Value::Int(i64::MAX as i128), Value::Int(1), u64r).is_ok());
+    }
+}

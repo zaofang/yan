@@ -1,0 +1,35 @@
+# spec: 3.4, 17.2
+# note: uint128 operators over the whole range: checked + - *, unsigned // and %, comparisons, the bit operators and std.bits on all 128 bits, sorting, dict keys and sum; native code refuses 128-bit operators with E017 (#2923, #2935)
+# stdout:
+# 340282366920938463463374607431768211455
+# 170141183460469231731687303715884105727
+# 340282366920938463463374607431768211454
+# 113427455640312821154458202477256070485
+# 455
+# True False True
+# 18446744073709551615 340282366920938463463374607431768211455
+# 255 170141183460469231731687303715884105727 170141183460469231731687303715884105727
+# 1 170141183460469231731687303715884105728
+# 128 3 128 True
+# [1, 170141183460469231731687303715884105728, 340282366920938463463374607431768211455]
+# max 340282366920938463463374607431768211455
+# ffffffffffffffffffffffffffffffff
+
+pub def main() uses io:
+    x: uint128 = 340282366920938463463374607431768211455
+    h: uint128 = 170141183460469231731687303715884105728
+    io.print(h + (h - 1))
+    io.print(x - h)
+    io.print((h - 1) * 2)
+    io.print(x // 3)
+    io.print(x % 1000)
+    io.print(f"{h < x} {x == h} {x == 340282366920938463463374607431768211455}")
+    io.print(f"{x >> 64} {(h >> 1) << 1 | (h - 1)}")
+    io.print(f"{x & 255} {x ^ h} {~h}")
+    io.print(f"{bits.rotate_left(h, 1)} {bits.rotate_right(x - (x - 1), 1)}")
+    io.print(f"{bits.count_ones(x)} {bits.leading_zeros(h >> 3)} {bits.bit_width(x)} {bits.is_power_of_two(h)}")
+    xs: list[uint128] = [x, 1, h]
+    io.print(sorted(xs))
+    d: dict[uint128, str] = {x: "max", 1: "one"}
+    io.print(f"{d[x]} {sum([h - 1, h])}")
+    io.print(f"{x:x}")
