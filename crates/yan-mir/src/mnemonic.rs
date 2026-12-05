@@ -185,6 +185,7 @@ mnemonics!(RtFn {
     Ldexp = "ldexp",
     FrexpM = "frexp_m",
     FrexpE = "frexp_e",
+    RemquoQ = "remquo_q",
     StrSplit = "str_split",
     StrSplitLines = "str_split_lines",
     StrUpper = "str_upper",

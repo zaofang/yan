@@ -1,0 +1,16 @@
+# spec: 3.4, 14.4
+# rows: R1393
+# note: each float `%`, `//`, `%=` and `divmod` is one N61 note at the start of its form; `int` operators get none
+# expect: N61 at 11:9
+# expect: N61 at 12:9
+# expect: N61 at 14:5
+# expect: N61 at 15:12
+
+def f(x: float, y: float, n: int) -> float:
+    t = x
+    a = x % y
+    b = x // y
+    c = n // 2 + n % 3
+    t %= y
+    q, r = divmod(x, y)
+    return a + b + q + r + t + float(c)

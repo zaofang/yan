@@ -7,7 +7,10 @@ use std::cmp::Ordering;
 use num_bigint::BigUint;
 use num_traits::{One, ToPrimitive, Zero};
 
+mod floored;
 mod pown;
+
+pub use floored::{floor_div, floor_mod, remquo_q};
 
 use crate::nan::canon;
 
@@ -233,8 +236,8 @@ pub fn mode_of(tag: i64) -> Mode {
     }
 }
 
-/// The correctly rounded `add`, `sub`, `mul`, `div`, `fma` or `sqrt` (op 0 to 5) in the `math.Round`
-/// variant with tag `mode`.
+/// The correctly rounded `add`, `sub`, `mul`, `div`, `fma`, `sqrt`, `floor_div` or `floor_mod`
+/// (op 0 to 7) in the `math.Round` variant with tag `mode`.
 pub fn rounded(op: i64, mode: i64, x: f64, y: f64, z: f64) -> f64 {
     let mode = mode_of(mode);
     match op {
@@ -243,6 +246,8 @@ pub fn rounded(op: i64, mode: i64, x: f64, y: f64, z: f64) -> f64 {
         2 => exact(x * y, &[x, y], &[(x, y)], mode),
         3 => div(x, y, mode),
         4 => exact(x.mul_add(y, z), &[x, y, z], &[(x, y), (z, 1.0)], mode),
+        6 => floor_div(x, y, mode),
+        7 => floor_mod(x, y, mode),
         _ => sqrt(x, mode),
     }
 }

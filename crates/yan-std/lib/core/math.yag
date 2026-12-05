@@ -246,6 +246,22 @@ pub def remainder(x: float, y: float) -> float: ...
 
 @intrinsic
 @since("1.0")
+pub def floor_div(x: float, y: float, round: Round = NearestEven()) -> float: ...
+
+@intrinsic
+@since("1.0")
+pub def floor_mod(x: float, y: float, round: Round = NearestEven()) -> float: ...
+
+@intrinsic
+@since("1.0")
+pub def floor_divmod(x: float, y: float, round: Round = NearestEven()) -> tuple[float, float]: ...
+
+@intrinsic
+@since("1.0")
+pub def remquo(x: float, y: float) -> tuple[float, int]: ...
+
+@intrinsic
+@since("1.0")
 pub def copysign(x: float, y: float) -> float: ...
 
 @intrinsic

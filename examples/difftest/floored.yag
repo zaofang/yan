@@ -1,0 +1,31 @@
+# `math.floor_div`, `math.floor_mod`, `math.floor_divmod` and `math.remquo` (RFC 0171, #2892
+# items 5 and 14): the exact floored quotient and remainder rounded once in each of the four modes,
+# their special values and zero signs, the lenient reader's float `%`, `//`, `%=`, `//=` and
+# `divmod`, and `int / int` by zero. Every backend calls `yan_rt::math::floor_div`, `floor_mod`
+# and `remquo_q`; `floor_divmod` lowers to two calls.
+
+import math
+
+def row(x: float, y: float) -> str:
+    q = math.floor_div(x, y)
+    r = math.floor_mod(x, y)
+    up = math.floor_divmod(x, y, round=math.Up())
+    down = math.floor_divmod(x, y, round=math.Down())
+    zero = math.floor_divmod(x, y, round=math.TowardZero())
+    return f"{q} {r} {up} {down} {zero} {math.remquo(x, y)}"
+
+pub def main() uses io:
+    inf = math.inf
+    xs = [5.5, -5.5, 23.8, -0.1, -1e-300, 1e300, 6.0, 11.0, -8.132489113199344e-11, 5e-324, 0.0, -0.0, inf, -inf, math.nan, 1.0]
+    ys = [2.0, -2.0, -0.7, 1.0, 1.1, 0.1, 5.261119392326845e-27, 3.0, 1e-308, 0.0, -0.0, inf, -inf, math.nan]
+    for x in xs:
+        for y in ys:
+            io.print(row(x, y))
+    a = 7.25
+    b = -1.5
+    a %= b
+    c = 23.8
+    c //= -0.7
+    io.print(f"{7.25 % -1.5} {7.25 // -1.5} {divmod(7.25, -1.5)} {a} {c} {divmod(-9, 4)} {-9 % 4}")
+    z = 0
+    io.print(f"{1 / z} {-1 / z} {0 / z} {math.copysign(1.0, 0 / z)}")

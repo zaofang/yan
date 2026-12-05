@@ -355,6 +355,9 @@ impl Lower<'_, '_, '_> {
         if let Some(r) = self.quantity_op(op, &x, &tx, &y_, &ty, at) {
             return r;
         }
+        if let Some(r) = self.floored_op(op, &x, &tx, &y_, &ty, (a, b), at) {
+            return r;
+        }
         if op == "+" && matches!(tx, Ty::Str | Ty::List(_)) && self.not_last_use(a, at) {
             let item = self.item.clone();
             self.cx

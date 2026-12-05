@@ -111,6 +111,16 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_MATH_TRUNC, |a| [Float(x)] => Float(yan_rt::nan::trunc(*x))),
     f!(STD_MATH_FMOD, |a| [Float(x), Float(y)] => Float(yan_rt::nan::fmod(*x, *y))),
     f!(STD_MATH_REMAINDER, |a| [Float(x), Float(y)] => Float(m::remainder(*x, *y))),
+    f!(STD_MATH_FLOOR_DIV, |a| [Float(x), Float(y), r] => Float(m::floor_div(*x, *y, mode(r)))),
+    f!(STD_MATH_FLOOR_MOD, |a| [Float(x), Float(y), r] => Float(m::floor_mod(*x, *y, mode(r)))),
+    f!(STD_MATH_FLOOR_DIVMOD, |a| [Float(x), Float(y), r] => Tuple(vec![
+        Float(m::floor_div(*x, *y, mode(r))),
+        Float(m::floor_mod(*x, *y, mode(r))),
+    ])),
+    f!(STD_MATH_REMQUO, |a| [Float(x), Float(y)] => Tuple(vec![
+        Float(m::remainder(*x, *y)),
+        Int(m::remquo_q(*x, *y).into()),
+    ])),
     f!(STD_MATH_COPYSIGN, |a| [Float(x), Float(y)] => Float(x.copysign(*y))),
     f!(STD_MATH_LDEXP, |a| [Float(x), Int(n)] => Float(m::ldexp(*x, *n))),
     f!(STD_MATH_NEXT_UP, |a| [Float(x)] => Float(yan_rt::nan::next_up(*x))),

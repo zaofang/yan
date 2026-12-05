@@ -498,6 +498,8 @@ pub enum RtFn {
     FrexpM,
     /// `(f64) -> i64`, the exponent of `frexp`.
     FrexpE,
+    /// `(f64, f64) -> i64`, the quotient of `remquo` (RFC 0171).
+    RemquoQ,
     /// `(str, tag, str) -> List`; the separator is used when `tag` is 0, else whitespace splits.
     StrSplit,
     /// `(str) -> List`
@@ -996,6 +998,7 @@ impl RtFn {
                 | Ldexp
                 | FrexpM
                 | FrexpE
+                | RemquoQ
                 | StrSplit
                 | StrSplitLines
                 | StrUpper

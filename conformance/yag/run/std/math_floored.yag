@@ -1,0 +1,32 @@
+# spec: 17.2, 11.1
+# rows: R1392
+# note: `math.floor_div` and `math.floor_mod` are the floor of the exact quotient and the exact floored remainder, rounded once in `round` (RFC 0171 D2 to D4); values checked against Python `fractions`
+# stdout:
+# -1.0 0.9 (-35.0, -0.6999999999999977) -34.0
+# 1.0 0.9999999999999999 1.0 (-3.0, -0.5)
+# 9.0 1.0999999999999992 -1.5457716327556242e+16 2.4746687541897065e-27
+# inf -inf nan nan nan
+# -inf nan nan
+# 0.0 -0.0 -0.0 0.0 0.0 -0.0
+# 0.0 5.0 -1.0 inf -1.0 -inf
+# 0.0 -0.0 -2.0 0.0 1.0
+# 3.0 1.0 -4.0 1.0 -4.0 -1.0 3.0 -1.0
+
+pub def main() uses io:
+    a = -0.1
+    b = 1.0
+    x = 23.8
+    y = -0.7
+    io.print(f"{math.floor_div(a, b)} {math.floor_mod(a, b)} {math.floor_divmod(x, y)} {math.floor(x / y)}")
+    tiny = -1e-300
+    io.print(f"{math.floor_mod(tiny, b)} {math.floor_mod(tiny, b, round=math.TowardZero())} {math.floor_mod(tiny, b, round=math.Up())} {math.floor_divmod(5.5, -2.0, round=math.Down())}")
+    q, r = math.floor_divmod(-8.132489113199344e-11, 5.261119392326845e-27)
+    io.print(f"{math.floor_div(11.0, 1.1)} {math.floor_mod(11.0, 1.1)} {q} {r}")
+    zero = 0.0
+    inf = math.inf
+    io.print(f"{math.floor_div(1.0, zero)} {math.floor_div(-1.0, zero)} {math.floor_mod(1.0, zero)} {math.floor_div(zero, zero)} {math.floor_div(math.nan, b)}")
+    io.print(f"{math.floor_div(-inf, 2.0)} {math.floor_mod(inf, 2.0)} {math.floor_div(inf, inf)}")
+    io.print(f"{math.floor_div(zero, 3.0)} {math.floor_div(-zero, 3.0)} {math.floor_div(zero, -3.0)} {math.floor_mod(-zero, 3.0)} {math.floor_mod(zero, inf)} {math.floor_mod(zero, -inf)}")
+    io.print(f"{math.floor_div(5.0, inf)} {math.floor_mod(5.0, inf)} {math.floor_div(-5.0, inf)} {math.floor_mod(-5.0, inf)} {math.floor_div(5.0, -inf)} {math.floor_mod(5.0, -inf)}")
+    io.print(f"{math.floor_mod(4.0, 2.0)} {math.floor_mod(4.0, -2.0)} {math.floor_div(4.0, -2.0)} {math.copysign(1.0, math.floor_mod(-4.0, 2.0)) - 1.0} {math.copysign(1.0, math.floor_div(zero, zero))}")
+    io.print(f"{math.floor_div(7.0, 2.0)} {math.floor_mod(7.0, 2.0)} {math.floor_div(-7.0, 2.0)} {math.floor_mod(-7.0, 2.0)} {float(-7 // 2)} {float(7 % -2)} {float(7 // 2)} {float(-7 % 2) - 2.0}")

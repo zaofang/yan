@@ -181,6 +181,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         if self.big_call(id, c, dst.clone())? {
             return Ok(());
         }
+        if self.floored_call(id, c, dst.clone())? {
+            return Ok(());
+        }
         let set = |me: &mut Self, v: Operand| {
             if let Some(d) = dst1 {
                 me.emit(Inst::Copy { dst: d, src: v });

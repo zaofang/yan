@@ -4000,6 +4000,41 @@
    ]
   },
   {
+   "path": "yag/fail/lenient/n61_float_floored_notes.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "14.4"
+   ],
+   "rows": [
+    "R1393"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "N61",
+     "line": 11,
+     "col": 9
+    },
+    {
+     "code": "N61",
+     "line": 12,
+     "col": 9
+    },
+    {
+     "code": "N61",
+     "line": 14,
+     "col": 5
+    },
+    {
+     "code": "N61",
+     "line": 15,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lex/e100_bytes_literal.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5123,6 +5158,53 @@
      "code": "E530",
      "line": 8,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/numbers/float_floored_refused.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "17.2"
+   ],
+   "rows": [
+    "R1391"
+   ],
+   "flags": [
+    "--strict"
+   ],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 13,
+     "col": 9
+    },
+    {
+     "code": "E201",
+     "line": 14,
+     "col": 9
+    },
+    {
+     "code": "E201",
+     "line": 15,
+     "col": 9
+    },
+    {
+     "code": "E201",
+     "line": 17,
+     "col": 5
+    },
+    {
+     "code": "E201",
+     "line": 18,
+     "col": 9
+    },
+    {
+     "code": "E201",
+     "line": 22,
+     "col": 12
     }
    ]
   },
@@ -12032,6 +12114,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/lenient/n61_float_floored.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "14.4"
+   ],
+   "rows": [
+    "R1393"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "-0.5 -3.0 (-3.0, -0.5) (-4.0, 1.0) 0.5\n-35.0 0.9 0.09999999999999967 59.0\n1.0 -0.0 0.0\n(3, 1) (-4, 1)\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/lenient/py_real_functions.yag",
    "kind": "run",
    "milestone": "M1",
@@ -12395,6 +12493,21 @@
    "flags": [],
    "expect": [],
    "stdout": "inf -inf nan inf 0.0 0.30000000000000004\n1.0 nan -inf\n2.5\n0.3333333333333333 0.33333333333333337 0.3333333333333333\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/numbers/int_division_by_zero_ieee.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [
+    "R1395"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "inf -inf nan 1.0\ninf -inf\n",
    "exit": 0
   },
   {
@@ -14540,6 +14653,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/math_floored.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2",
+    "11.1"
+   ],
+   "rows": [
+    "R1392"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "-1.0 0.9 (-35.0, -0.6999999999999977) -34.0\n1.0 0.9999999999999999 1.0 (-3.0, -0.5)\n9.0 1.0999999999999992 -1.5457716327556242e+16 2.4746687541897065e-27\ninf -inf nan nan nan\n-inf nan nan\n0.0 -0.0 -0.0 0.0 0.0 -0.0\n0.0 5.0 -1.0 inf -1.0 -inf\n0.0 -0.0 -2.0 0.0 1.0\n3.0 1.0 -4.0 1.0 -4.0 -1.0 3.0 -1.0\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/math_functions.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14570,6 +14699,21 @@
    "flags": [],
    "expect": [],
    "stdout": "0.7338601008640645\n1.8559676262001739\n34.737994747766855\n0.19350237337635803\n1.2336100807049262\n0.883694409607053\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/math_remainders.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1394"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "-0.0 -0.0 0.0 5.0 -5.0 -1.0 -1.0\nnan nan nan nan 1.0 1.0\n(-1.0, 4) (0.375, -12) (1.0, 5663217222769005909) (1.0, -4)\n(nan, 0) (nan, 0) (5.0, 0) (-0.0, 0) (0.4, 0)\n",
    "exit": 0
   },
   {
@@ -19104,6 +19248,30 @@
    ]
   },
   {
+   "path": "yn/fail/numbers/float_floored_refused.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [
+    "R1391"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 8,
+     "col": 3
+    },
+    {
+     "code": "E201",
+     "line": 11,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ownership/e402_for_var_touches_list.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -23253,6 +23421,21 @@
    "flags": [],
    "expect": [],
    "stdout": "3 -4 1 2 3.5\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/numbers/int_division_by_zero_ieee.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [
+    "R1395"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "inf -inf nan\n",
    "exit": 0
   },
   {
@@ -33102,6 +33285,35 @@
     "files": [
      "m.yag"
     ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/float-floored-fix",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [
+    "R1391"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.4",
+    "rows": [
+     "R1391"
+    ],
+    "note": "under `--strict` a float `%`, `//=` or `divmod` is E201 with an `auto` fix to `math.floor_mod`, `math.floor_div` or `math.floor_divmod`, and a note naming `math.fmod` and `math.remainder` (RFC 0171 D1)",
+    "commands": [
+     [
+      "check",
+      "--strict",
+      "m.yag"
+     ]
+    ],
+    "exit": 1,
     "milestone": "M1"
    }
   },
