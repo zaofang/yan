@@ -25,6 +25,9 @@ pub(crate) struct Refs {
     pub names: HashSet<String>,
     /// `**` or `**=`, which on floats is `std.math.pown` (R657).
     pub pow: bool,
+    /// `%`, `//`, `%=` or `//=`, which on `float` the lenient reader reads as a `std.math` call
+    /// (RFC 0171 D5).
+    pub floored: bool,
     /// A byte string literal, which is a `bytes` (R1275).
     pub bytes: bool,
 }
@@ -297,6 +300,7 @@ fn stmt(s: &j::Stmt, r: &mut Refs) {
         // `x op= e` reads `x` as `x = x op e` does (R1357), so its target is a reference.
         K::AugAssign { target, op, value } => {
             r.pow |= *op == "**=";
+            r.floored |= matches!(*op, "%=" | "//=");
             expr(target, r);
             expr(value, r);
         }
@@ -509,6 +513,7 @@ fn expr(e: &j::Expr, r: &mut Refs) {
         K::Unary(_, e) => expr(e, r),
         K::Binary(op, a, b) => {
             r.pow |= *op == "**";
+            r.floored |= matches!(*op, "%" | "//");
             expr(a, r);
             expr(b, r);
         }

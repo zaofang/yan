@@ -1,0 +1,11 @@
+-- spec: 3.4
+-- rows: R1391
+-- note: Yan has no lenient reader, so `%` and `//` on `float` stay E201 (RFC 0171 D1, D5)
+-- expect: E201 at 8:3
+-- expect: E201 at 11:3
+
+rem(x: float, y: float) -> float =
+  x % y
+
+quot(x: float, y: float) -> float =
+  x // y

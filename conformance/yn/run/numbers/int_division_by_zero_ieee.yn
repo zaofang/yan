@@ -1,0 +1,11 @@
+-- spec: 3.4
+-- rows: R1395
+-- stdout:
+-- inf -inf nan
+
+ratio(a: int, b: int) -> float =
+  a / b
+
+main() uses io =
+  let z = 0
+  io.print("\(ratio(3, z)) \(ratio(-3, z)) \(ratio(0, z))")

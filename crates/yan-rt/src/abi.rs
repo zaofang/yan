@@ -903,6 +903,12 @@ pub extern "C" fn yan_rt_frexp_e(x: f64) -> i64 {
     crate::math::frexp(x).1.into()
 }
 
+/// The quotient of `math.remquo`: the sign of x/y and the nearest quotient mod 2^63 (RFC 0171).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_remquo_q(x: f64, y: f64) -> i64 {
+    crate::math::remquo_q(x, y)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_math1(op: i64, x: f64) -> f64 {
     crate::math::MATH1[op as usize](x)

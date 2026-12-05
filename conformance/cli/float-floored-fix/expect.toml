@@ -1,0 +1,6 @@
+spec = "3.4"
+rows = ["R1391"]
+note = "under `--strict` a float `%`, `//=` or `divmod` is E201 with an `auto` fix to `math.floor_mod`, `math.floor_div` or `math.floor_divmod`, and a note naming `math.fmod` and `math.remainder` (RFC 0171 D1)"
+commands = [["check", "--strict", "m.yag"]]
+exit = 1
+milestone = "M1"

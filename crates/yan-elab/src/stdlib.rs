@@ -613,6 +613,10 @@ pub(crate) fn raw_words(m: &j::Module) -> HashSet<String> {
     if refs.pow || w.contains("pow") {
         w.insert("math".into());
     }
+    // `%`, `//` and `divmod` on `float` are `std.math` calls in Yan Agent (RFC 0171 D5).
+    if refs.floored || w.contains("divmod") {
+        w.insert("math".into());
+    }
     // N52 reads a bare `sqrt` as `math.sqrt`.
     if crate::lower::MATH_FREE.iter().any(|f| w.contains(*f)) {
         w.insert("math".into());

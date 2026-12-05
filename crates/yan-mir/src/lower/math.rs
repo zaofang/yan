@@ -63,6 +63,8 @@ pub(super) fn rounded_op(id: Id) -> Option<(i128, usize)> {
         STD_MATH_DIV => (3, 2),
         STD_MATH_FMA => (4, 3),
         STD_MATH_SQRT => (5, 1),
+        STD_MATH_FLOOR_DIV => (6, 2),
+        STD_MATH_FLOOR_MOD => (7, 2),
         _ => return None,
     })
 }
@@ -74,4 +76,60 @@ pub(super) fn round_tag(a: &y::Atom) -> Option<Operand> {
         .iter()
         .position(|v| v == n)?;
     Some(Operand::Int(tag as i128))
+}
+
+impl super::Fn<'_, '_> {
+    /// `math.floor_divmod` as the two `yan_rt::math::rounded` calls of `floor_div` and
+    /// `floor_mod`, and `math.remquo` as `remainder` and its quotient (RFC 0171). Returns whether
+    /// `id` was one of them.
+    pub(super) fn floored_call(
+        &mut self,
+        id: Id,
+        c: &y::Call,
+        dst: Option<super::Var>,
+    ) -> super::R<bool> {
+        use crate::{RtFn, Ty};
+        let args = Self::value_args(c)?;
+        let ops = match (id, args.as_slice()) {
+            (STD_MATH_FLOOR_DIVMOD, [(_, x), (_, y), (_, round)]) => {
+                let Some(mode) = round_tag(round) else {
+                    return super::unsupported(
+                        "`math.floor_divmod` with a rounding that is not a literal",
+                    );
+                };
+                let (x, y) = (self.scalar1(x)?, self.scalar1(y)?);
+                let mut out = Vec::new();
+                for op in [6, 7] {
+                    let args = vec![
+                        Operand::Int(op),
+                        mode.clone(),
+                        x.clone(),
+                        y.clone(),
+                        Operand::F64(0.0),
+                    ];
+                    out.push(self.rt(RtFn::Rounded, Ty::F64, args));
+                }
+                out
+            }
+            (STD_MATH_REMQUO, [(_, x), (_, y)]) => {
+                let (x, y) = (self.scalar1(x)?, self.scalar1(y)?);
+                let op = MATH2
+                    .iter()
+                    .position(|&i| i == STD_MATH_REMAINDER)
+                    .unwrap_or(0) as i128;
+                let r = self.rt(
+                    RtFn::Math2,
+                    Ty::F64,
+                    vec![Operand::Int(op), x.clone(), y.clone()],
+                );
+                let q = self.rt(RtFn::RemquoQ, super::I64, vec![x, y]);
+                vec![r, q]
+            }
+            _ => return Ok(false),
+        };
+        if let Some(d) = &dst {
+            self.copy_to(&d.locals.clone(), ops);
+        }
+        Ok(true)
+    }
 }

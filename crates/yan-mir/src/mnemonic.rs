@@ -185,6 +185,7 @@ mnemonics!(RtFn {
     Ldexp = "ldexp",
     FrexpM = "frexp_m",
     FrexpE = "frexp_e",
+    RemquoQ = "remquo_q",
     StrSplit = "str_split",
     StrSplitLines = "str_split_lines",
     StrUpper = "str_upper",
@@ -486,7 +487,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 312, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 313, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

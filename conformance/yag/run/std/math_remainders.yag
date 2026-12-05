@@ -1,0 +1,16 @@
+# spec: 17.2
+# rows: R1394
+# note: `math.fmod` and `math.remainder` are exact with C23 Annex F special values, and `math.remquo` returns `remainder` and the nearest quotient's sign with its magnitude mod 2^63 (RFC 0171 D6, D7); a NaN result is the canonical positive NaN (R1387)
+# stdout:
+# -0.0 -0.0 0.0 5.0 -5.0 -1.0 -1.0
+# nan nan nan nan 1.0 1.0
+# (-1.0, 4) (0.375, -12) (1.0, 5663217222769005909) (1.0, -4)
+# (nan, 0) (nan, 0) (5.0, 0) (-0.0, 0) (0.4, 0)
+
+pub def main() uses io:
+    inf = math.inf
+    zero = 0.0
+    io.print(f"{math.fmod(-zero, 3.0)} {math.remainder(-4.0, 2.0)} {math.remainder(4.0, -2.0)} {math.fmod(5.0, inf)} {math.remainder(-5.0, inf)} {math.fmod(-7.0, 3.0)} {math.remainder(7.0, 2.0)}")
+    io.print(f"{math.fmod(1.0, zero)} {math.remainder(inf, 2.0)} {math.fmod(-inf, 2.0)} {math.remainder(1.0, -zero)} {math.copysign(1.0, math.fmod(-1.0, zero))} {math.copysign(1.0, math.remainder(-inf, 1.0))}")
+    io.print(f"{math.remquo(7.0, 2.0)} {math.remquo(-8.625, 0.75)} {math.remquo(1e20, 3.0)} {math.remquo(-7.0, 2.0)}")
+    io.print(f"{math.remquo(1.0, zero)} {math.remquo(inf, 1.0)} {math.remquo(5.0, inf)} {math.remquo(-zero, 3.0)} {math.remquo(0.4, -1.0)}")

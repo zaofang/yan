@@ -169,6 +169,9 @@ impl Lower<'_, '_, '_> {
                 };
                 let a = self.reusable(xs[0])?;
                 let b = self.reusable(xs[1])?;
+                if let Some(r) = self.floored_divmod(&a, &b, at)? {
+                    return Ok(r);
+                }
                 let ex = |kind| j::Expr {
                     kind,
                     span: at,

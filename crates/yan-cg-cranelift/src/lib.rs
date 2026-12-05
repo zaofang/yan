@@ -795,6 +795,7 @@ const RT: &[RtFn] = &[
     RtFn::Ldexp,
     RtFn::FrexpM,
     RtFn::FrexpE,
+    RtFn::RemquoQ,
     RtFn::StrSplit,
     RtFn::StrSplitLines,
     RtFn::StrUpper,
@@ -1597,6 +1598,12 @@ fn rt_fn(
             "yan_rt_frexp_e",
             abi::yan_rt_frexp_e as *const u8,
             &[F64],
+            Some(I64),
+        ),
+        RtFn::RemquoQ => (
+            "yan_rt_remquo_q",
+            abi::yan_rt_remquo_q as *const u8,
+            &[F64, F64],
             Some(I64),
         ),
         RtFn::StrSplit => (

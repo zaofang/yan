@@ -1,0 +1,7 @@
+def step(x: float, y: float) -> tuple[float, float]:
+    t = x
+    t //= -0.5
+    return (x % y, t)
+
+def both(x: float) -> tuple[float, float]:
+    return divmod(x, 3)

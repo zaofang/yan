@@ -775,6 +775,10 @@ impl Machine<'_> {
             )),
             RtFn::FrexpM => Val::F(yan_rt::math::frexp(a[0].float()).0),
             RtFn::FrexpE => Val::I(i128::from(yan_rt::math::frexp(a[0].float()).1)),
+            RtFn::RemquoQ => Val::I(i128::from(yan_rt::math::remquo_q(
+                a[0].float(),
+                a[1].float(),
+            ))),
             RtFn::Fmod => Val::F(yan_rt::nan::fmod(a[0].float(), a[1].float())),
             RtFn::FaultSim => Val::I(i128::from(yan_rt::fault::handler(Some(
                 a[0].int() as i64 as u64

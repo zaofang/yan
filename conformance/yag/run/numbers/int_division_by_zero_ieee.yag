@@ -1,0 +1,15 @@
+# spec: 3.4
+# rows: R1395
+# note: `int / int` with a zero divisor is IEEE division of the converted operands: +inf, -inf or the canonical NaN, never a panic (RFC 0171 D9); `//` and `%` by zero still panic, as `prelude_divmod_zero` shows
+# stdout:
+# inf -inf nan 1.0
+# inf -inf
+
+def ratio(a: int, b: int) -> float:
+    return a / b
+
+pub def main() uses io:
+    z = 0
+    io.print(f"{ratio(1, z)} {ratio(-7, z)} {ratio(0, z)} {math.copysign(1.0, ratio(0, z))}")
+    big = 9223372036854775807
+    io.print(f"{big / z} {-big / z}")

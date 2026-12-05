@@ -1,0 +1,22 @@
+# spec: 3.4, 17.2
+# rows: R1391
+# flags: --strict
+# note: `%`, `//`, `%=`, `//=` and `divmod` on a binary float type are E201 (RFC 0171 D1), an integer literal typed `float` by the other operand included
+# expect: E201 at 13:9
+# expect: E201 at 14:9
+# expect: E201 at 15:9
+# expect: E201 at 17:5
+# expect: E201 at 18:9
+# expect: E201 at 22:12
+
+def floats(x: float, y: float) -> float:
+    a = x % y
+    b = x // y
+    c = x % 3
+    z = x
+    z //= y
+    d = divmod(x, y)
+    return a + b + c + z + d[0]
+
+def narrow(x: float32, y: float32) -> float32:
+    return x % y
