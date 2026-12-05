@@ -1,0 +1,13 @@
+# abs of every unsigned width is the value itself, 0 and each type's maximum included, and its
+# result keeps the operand's type. Every backend rejected it with E201 (#2946).
+
+pub def main() uses io:
+    a: uint8 = 255
+    b: uint16 = 0
+    c: uint32 = 4294967295
+    d: uint64 = 18446744073709551615
+    e: uint128 = 340282366920938463463374607431768211455
+    io.print(f"{abs(a)} {abs(b)} {abs(c)} {abs(d)} {abs(e)}")
+    f: uint64 = abs(d) - 1
+    g: uint8 = abs(a) // 2
+    io.print(f"{f} {g}")

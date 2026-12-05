@@ -2051,8 +2051,21 @@ pub def main() uses io:
     let (text, unused) = raised_marked(neg);
     assert_eq!(text, neg);
     assert!(unused.is_empty(), "{unused:?}");
+    // `-u` has no value in an unsigned type; `abs(v)` is `v` (#2946).
     let unsigned = "def f(u: uint8) -> uint8:\n    return -u\n\ndef g(v: uint32) -> uint32:\n    return abs(v)\n";
-    assert_eq!(codes(unsigned), ["E201", "E201"]);
+    assert_eq!(codes(unsigned), ["E201"]);
+}
+
+#[test]
+fn abs_of_an_unsigned_integer_is_the_value() {
+    // #2946: `abs[T: Num]` admits every unsigned type, and `abs(x)` of one is `x`.
+    let src = "pub def main() uses io:\n    a: uint8 = 255\n    c: uint64 = 18446744073709551615\n\
+               \x20   d: uint128 = 340282366920938463463374607431768211455\n\
+               \x20   io.print(f\"{abs(a)} {abs(c)} {abs(d)}\")\n";
+    assert_eq!(
+        run(src),
+        "255 18446744073709551615 340282366920938463463374607431768211455\n"
+    );
 }
 
 #[test]
