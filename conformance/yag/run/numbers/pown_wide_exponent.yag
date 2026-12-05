@@ -6,8 +6,6 @@
 # -7.38905609893065 0.3678794411714422 1.7852755613305115e+308 inf
 # 8.095e-320 5e-324 -0.0
 
-import math
-
 def main() uses io:
     up = math.next_up(1.0)
     down = math.next_down(1.0)
