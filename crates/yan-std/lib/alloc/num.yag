@@ -13,3 +13,7 @@ pub def bit_length(self: int) -> int:
         n //= 2
         k += 1
     return k
+
+@intrinsic
+@since("1.0")
+pub def hex(self: float) -> str: ...

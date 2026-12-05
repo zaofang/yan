@@ -33,6 +33,23 @@ pub fn float_repr(f: f64) -> String {
     repr_of(f)
 }
 
+/// `x.hex()`, CPython's `float.hex` (RFC 0172 D10): `[-]0x1.` and 13 hex digits and `p±d` for a
+/// normal number, `[-]0x0.` 13 digits `p-1022` for a subnormal, `[-]0x0.0p+0` for a zero, `inf`,
+/// `-inf`, and `nan` for any NaN (R1297). Exact: the digits are the encoding's significand.
+pub fn float_hex(x: f64) -> String {
+    let b = x.to_bits();
+    let sign = if b >> 63 == 1 { "-" } else { "" };
+    let e = ((b >> 52) & 0x7FF) as i32;
+    let m = b & 0x000F_FFFF_FFFF_FFFF;
+    match (e, m) {
+        (0x7FF, 0) => format!("{sign}inf"),
+        (0x7FF, _) => "nan".into(),
+        (0, 0) => format!("{sign}0x0.0p+0"),
+        (0, _) => format!("{sign}0x0.{m:013x}p-1022"),
+        _ => format!("{sign}0x1.{m:013x}p{:+}", e - 1023),
+    }
+}
+
 /// An `f32` (IEEE 754 binary32) in the layout of [`float_repr`], with the shortest digits that
 /// read back as the same binary32 value, not those of its binary64 widening (#2892 item 2):
 /// `0.1` prints `0.1`, not `0.10000000149011612`.

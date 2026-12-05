@@ -748,6 +748,28 @@ pub extern "C" fn yan_rt_logb(x: f64) -> f64 {
     crate::math::logb(x)
 }
 
+/// `x.hex()`: CPython's `float.hex` (RFC 0172 D10).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_float_hex(x: f64) -> *mut String {
+    leak(crate::fmt::float_hex(x))
+}
+
+/// Parse `s` as a hexadecimal-significand float into `out[0]`; 1 when it parsed (RFC 0172 D10).
+///
+/// # Safety
+/// `s` is a `Str` block; `out` has one word.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_parse_hex_float(s: *const String, out: *mut f64) -> u8 {
+    // SAFETY: the caller's contract.
+    match crate::text::parse_hex_float(unsafe { &*s }) {
+        Some(v) => {
+            unsafe { *out = v };
+            1
+        }
+        None => 0,
+    }
+}
+
 /// `math.to_bits`: the encoding of `x`, unchanged (RFC 0172 D9).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_f64_to_bits(x: f64) -> u64 {

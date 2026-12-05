@@ -93,6 +93,10 @@ pub def parse_float(self: str) -> float | None: ...
 
 @intrinsic
 @since("1.0")
+pub def parse_hex_float(self: str) -> float | None: ...
+
+@intrinsic
+@since("1.0")
 pub def iter(self: str) -> iter[char]: ...
 
 @intrinsic

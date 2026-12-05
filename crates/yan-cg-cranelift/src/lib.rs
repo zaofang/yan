@@ -895,6 +895,8 @@ const RT: &[RtFn] = &[
     RtFn::Logb,
     RtFn::F64ToBits,
     RtFn::F64FromBits,
+    RtFn::FloatHex,
+    RtFn::ParseHexFloat,
     RtFn::ListNew,
     RtFn::ListPush,
     RtFn::ListLen,
@@ -2195,6 +2197,18 @@ fn rt_fn(
             abi::yan_rt_logb as *const u8,
             &[F64],
             Some(F64),
+        ),
+        RtFn::FloatHex => (
+            "yan_rt_float_hex",
+            abi::yan_rt_float_hex as *const u8,
+            &[F64],
+            Some(I64),
+        ),
+        RtFn::ParseHexFloat => (
+            "yan_rt_parse_hex_float",
+            abi::yan_rt_parse_hex_float as *const u8,
+            &[I64, I64],
+            Some(I8),
         ),
         RtFn::F64ToBits => (
             "yan_rt_f64_to_bits",

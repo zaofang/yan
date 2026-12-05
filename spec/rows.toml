@@ -3525,7 +3525,7 @@ sections = "11.1"
 
 [[entry]]
 rows = "R1390"
-topic = "IEEE 754 conformance statement: no status flags and no alternate exception handling (a failed float-to-integer conversion panics `overflow`, R1384), no arithmetic makes a signaling NaN (`math.from_bits`, R1401, and foreign code can, and arithmetic quiets it), no payload propagation and a fixed NaN sign (R1387), no rounding-direction attributes (explicit `round=`, R504), value-changing optimizations only under `fast_math` (R821), formats binary64 everywhere, binary32 per R1383, `dec128`, others refused; missing required operations are tracked gaps (RFC 0170 D7, decision #2899, #2892 item 11)"
+topic = "IEEE 754 conformance statement: no status flags and no alternate exception handling (a failed float-to-integer conversion panics `overflow`, R1384), no arithmetic makes a signaling NaN (`math.from_bits`, R1401, and foreign code can, and arithmetic quiets it), no payload propagation and a fixed NaN sign (R1387), no rounding-direction attributes (explicit `round=`, R504), value-changing optimizations only under `fast_math` (R821), formats binary64 everywhere, binary32 per R1383, `dec128`, others refused; not provided: the 5.7.1 conformance predicates, the 9.4 reductions other than sums and dot products, 9.5 augmented arithmetic, `compound` and `rootn`, the `f32` forms of `std.math`, and `float(x)`/`trunc_as` on `int128` and `uint128` (E017 until native 128-bit integers are correct) (RFC 0170 D7, decision #2899, #2892 item 11; RFC 0172 D12, decision #2909)"
 sections = "11.1"
 
 [[entry]]
@@ -3597,3 +3597,8 @@ sections = "17.2"
 rows = "R1404"
 topic = "`math.minimum`, `maximum`, `minimum_number`, `maximum_number`, `minimum_magnitude`, `maximum_magnitude`, `minimum_magnitude_number`, `maximum_magnitude_number` are the IEEE 754 9.6 operations, `(float, float) -> float`: `minimum` gives the canonical NaN when an operand is a NaN, else the lesser with -0 below +0; the `_number` forms give the other operand when exactly one is a NaN, quiet or signaling, and the canonical NaN when both are; the magnitude forms compare `abs` and break ties as `minimum`; the `maximum` forms mirror them; prelude `min` and `max` are unchanged (RFC 0172 D8, decision #2909, #2886)"
 sections = "17.2"
+
+[[entry]]
+rows = "R1405"
+topic = "`x.hex() -> str` (`std.num`) prints a float in CPython's `float.hex` form, IEEE 754 convertToHexCharacter (5.12.3): `[-]0x1.` 13 hex digits `p±d`, a subnormal `[-]0x0.` 13 digits `p-1022`, `[-]0x0.0p+0`, `inf`, `-inf`, `nan`; `s.parse_hex_float() -> float | None` (`std.text`) reads `[+|-](0x|0X)H[.H][(p|P)[+|-]D]` with at least one hex digit, or `parse_float`'s specials, no space or `_`, rounded once ties to even, overflow to an infinity; `parse_float` stays decimal and there is no hex float literal (RFC 0172 D10, decision #2909, #2892 item 10)"
+sections = "17.2, 17.3"
