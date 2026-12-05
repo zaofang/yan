@@ -1,0 +1,2 @@
+pub def main() uses io:
+    io.print(f"{shapes.Level.Low() < shapes.Level.High()} {shapes.Level.Low() == shapes.Level.Low()} {shapes.Level.Mid(n=1) > shapes.Level.Low()}")

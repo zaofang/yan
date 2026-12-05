@@ -1,0 +1,5 @@
+spec = "10.3"
+rows = ["R1186"]
+note = "two bare nullary variants of a sibling module's derived Ord sum compare by declaration in native code (Cranelift); native refused them as E017 unbound name (#2875)"
+commands = [["run", "--backend", "cranelift", "src/main.yag"]]
+milestone = "M1"

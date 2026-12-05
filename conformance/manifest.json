@@ -8805,6 +8805,25 @@
    ]
   },
   {
+   "path": "yag/fail/types/e221_nan_dict_key.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "7.7"
+   ],
+   "rows": [
+    "R344"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E221",
+     "line": 8,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e230_out_parameter.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -11672,6 +11691,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/items/nullary_variant_compare.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.3",
+    "10.4"
+   ],
+   "rows": [
+    "R1186"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True True True True False\nHigh() Low()\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/items/std_trait_bounds.yag",
    "kind": "run",
    "milestone": "M1",
@@ -12486,6 +12521,25 @@
    "exit": 0
   },
   {
+   "path": "yag/run/numbers/float_order.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "7.7",
+    "10.3"
+   ],
+   "rows": [
+    "R344",
+    "R1375",
+    "R1376",
+    "R1378"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "False False False False False False\nFalse True False True True\n-1 1 0 0\n-1 0 -1\n[-inf, -0.0, 0.0, 1.0, 2.0, 3.0, nan, nan]\nnan 1.0 nan -1.0\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/numbers/float_str_power_of_two.yag",
    "kind": "run",
    "milestone": "M1",
@@ -12623,6 +12677,21 @@
    "exit": 101
   },
   {
+   "path": "yag/run/numbers/pown_wide_exponent.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1"
+   ],
+   "rows": [
+    "R657"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7.38905609893065 7.38905609893065 7.389056098930649 0.1353352832366127\n-7.38905609893065 0.3678794411714422 1.7852755613305115e+308 inf\n8.095e-320 5e-324 -0.0\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/numbers/round_half_even.yag",
    "kind": "run",
    "milestone": "M1",
@@ -12682,6 +12751,22 @@
    "expect": [],
    "stdout": "3 -3 3990\n",
    "exit": 0
+  },
+  {
+   "path": "yag/run/numbers/trunc_as_nan_overflow.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "14.1"
+   ],
+   "rows": [
+    "R1123"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "127 -128\n",
+   "exit": 101
   },
   {
    "path": "yag/run/numbers/trunc_as_overflow.yag",
@@ -34125,6 +34210,35 @@
      "m.yag"
     ],
     "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/nullary-variant-of-sibling-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.3"
+   ],
+   "rows": [
+    "R1186"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.3",
+    "rows": [
+     "R1186"
+    ],
+    "note": "two bare nullary variants of a sibling module's derived Ord sum compare by declaration in native code (Cranelift); native refused them as E017 unbound name (#2875)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yag"
+     ]
+    ],
     "milestone": "M1"
    }
   },

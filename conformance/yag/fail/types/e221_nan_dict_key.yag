@@ -1,0 +1,9 @@
+# spec: 7.7
+# rows: R344
+# note: the #2892 item 1 reproducer: a dict keyed by NaN, whose length the interpreter and native code disagreed on, is refused because a float is not `Hash`
+# expect: E221 at 8:9
+
+pub def main() uses io:
+    nan = 0.0 / 0.0
+    d = {nan: 1, nan: 2}
+    io.print(f"{len(d)}")

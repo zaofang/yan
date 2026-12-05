@@ -1,0 +1,29 @@
+# spec: 7.7, 10.3
+# rows: R344, R1375, R1376, R1378
+# note: replaces the queued #2876 case after RFC 0169: <, <=, >, >= on floats are IEEE 754 5.11 (False with a NaN, -0.0 not below 0.0); == stays IEEE; total_cmp, a derived TotalOrd with a float field, sorted, min and max use the order of 7.7, with -0.0 and 0.0 identified and every NaN after every number and equal to every other NaN (#2876, decision #2882; #2881 superseded)
+# stdout:
+# False False False False False False
+# False True False True True
+# -1 1 0 0
+# -1 0 -1
+# [-inf, -0.0, 0.0, 1.0, 2.0, 3.0, nan, nan]
+# nan 1.0 nan -1.0
+
+@derive(Eq, TotalOrd, Show)
+class F:
+    x: float
+    y: int
+
+def cmp[T: TotalOrd](a: T, b: T) -> int:
+    return total_cmp(a, b)
+
+pub def main() uses io:
+    nan = float("nan")
+    inf = float("inf")
+    io.print(f"{1.0 < nan} {nan < 1.0} {nan > inf} {nan >= nan} {nan <= nan} {nan < nan}")
+    io.print(f"{nan == nan} {nan != nan} {-0.0 < 0.0} {-0.0 <= 0.0} {-0.0 == 0.0}")
+    io.print(f"{cmp(1.0, nan)} {cmp(nan, 1.0)} {cmp(inf, inf)} {cmp(-0.0, 0.0)}")
+    io.print(f"{cmp(F(x=nan, y=1), F(x=nan, y=2))} {cmp(F(x=nan, y=1), F(x=nan, y=1))} {cmp(F(x=1.0, y=0), F(x=nan, y=0))}")
+    io.print(str(sorted([3.0, nan, 1.0, -inf, 2.0, -0.0, nan, 0.0])))
+    xs = [2.0, nan, -1.0]
+    io.print(f"{max(1.0, nan)} {min(nan, 1.0)} {max(xs)} {min(xs)}")

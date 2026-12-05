@@ -1,0 +1,13 @@
+# spec: 3.4, 14.1
+# rows: R1123
+# note: trunc_as of a NaN panics with kind overflow, as of a value outside the target type, on every backend; it was conversion before (#2892 item 8)
+# stdout:
+# 127 -128
+# exit: 101
+
+def main() uses io:
+    a: float = 127.9
+    b: float = -128.9
+    io.print(f"{trunc_as[int8](a)} {trunc_as[int8](b)}")
+    z = float("nan")
+    io.print(f"{trunc_as[int8](z)}")
