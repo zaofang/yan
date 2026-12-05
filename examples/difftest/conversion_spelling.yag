@@ -1,0 +1,39 @@
+# The integer and float conversions: float(x) of sized integers, int(x), wrap_as, sat_as,
+# checked_as and trunc_as into narrow, wide and arbitrary-precision targets. The view prints each
+# as written, not as its intrinsic, and the Python export runs it to the same output (#2911).
+#
+# stdout:
+# -300.0 1.8446744073709552e+19 -5.0 200.0
+# -300 200 -5
+# 212 -1 -5 200
+# 0 127 -5 200
+# -300 200
+# 7.0 9007199254740992.0 9.223372036854776e+18 0.0
+# 7 0 9223372036854775807
+# 7 1 9223372036854775807 0
+# 7 127 9223372036854775807 0
+# 7 0
+# 100 100 100 100
+# 0 0 0 0
+# True
+# -1.7014118346046923e+38
+
+
+def conv(a: int32, b: uint64, c: int128, d: uint8) uses io:
+    io.print(f"{float(a)} {float(b)} {float(c)} {float(d)}")
+    io.print(f"{int(a)} {int(d)} {int(c)}")
+    io.print(f"{wrap_as[uint8](a)} {wrap_as[int8](b)} {wrap_as[int](c)} {wrap_as[int16](d)}")
+    io.print(f"{sat_as[uint8](a)} {sat_as[int8](b)} {sat_as[int](c)} {sat_as[int16](d)}")
+    io.print(f"{checked_as[int](a)} {checked_as[uint128](d)}")
+
+def trunc(x: float) uses io:
+    io.print(f"{trunc_as[int8](x)} {trunc_as[uint64](x)} {trunc_as[int](x)} {trunc_as[bigint](x)}")
+
+pub def main() uses io:
+    conv(-300, 18446744073709551615, -5, 200)
+    conv(7, 9007199254740993, 9223372036854775807, 0)
+    trunc(100.9)
+    trunc(0.5)
+    io.print(trunc_as[bigint](1e300) > 0)
+    m: int128 = -170141183460469231731687303715884105728
+    io.print(float(m))

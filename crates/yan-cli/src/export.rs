@@ -257,6 +257,9 @@ fn call(f: &Expr, a: &[Arg]) -> R<String> {
             None => format!("{r}.{}({rest})", ident(name)),
         });
     }
+    if let Some(c) = conversion(f, a)? {
+        return Ok(c);
+    }
     if let ExprKind::Name(n) = &f.kind {
         match (n.as_str(), a) {
             ("Some", [one]) => {
@@ -273,6 +276,34 @@ fn call(f: &Expr, a: &[Arg]) -> R<String> {
         }
     }
     Ok(format!("{}({})", expr(f)?, args(a)?))
+}
+
+/// `wrap_as[T](x)`, `sat_as[T](x)`, `checked_as[T](x)`, `try_as[T](x)` and `trunc_as[T](x)` as
+/// calls of the shim's functions of those names, which take `T` as its width and signedness
+/// (`None` for `bigint`), since Python has one `int` (#2911).
+fn conversion(f: &Expr, a: &[Arg]) -> R<Option<String>> {
+    let ExprKind::Index(g, t) = &f.kind else {
+        return Ok(None);
+    };
+    let (ExprKind::Name(g), ExprKind::Name(t)) = (&g.kind, &t.kind) else {
+        return Ok(None);
+    };
+    let (g, t) = (g.as_str(), t.as_str());
+    if !matches!(
+        g,
+        "wrap_as" | "sat_as" | "checked_as" | "try_as" | "trunc_as"
+    ) {
+        return Ok(None);
+    }
+    let bits = |b: &str| b.parse::<u32>().ok().filter(|b| *b > 0);
+    let width = match (t, t.strip_prefix("uint"), t.strip_prefix("int")) {
+        ("int", ..) => "64, True".to_owned(),
+        ("bigint", ..) if g == "trunc_as" => "None, True".to_owned(),
+        (_, Some(b), _) if bits(b).is_some() => format!("{b}, False"),
+        (_, _, Some(b)) if bits(b).is_some() => format!("{b}, True"),
+        _ => return no(&format!("{g}[{t}]")),
+    };
+    Ok(Some(format!("{g}({}, {width})", args(a)?)))
 }
 
 fn expr(x: &Expr) -> R<String> {
@@ -911,6 +942,15 @@ mod tests {
     #[test]
     fn g4_word_count() {
         check("g4_word_count");
+    }
+
+    /// The integer and float conversions, as the shim's range-taking functions and `float`
+    /// (#2911).
+    #[test]
+    fn conversions() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/difftest/conversion_spelling.yag");
+        check_path("conversion_spelling", &path, false);
     }
 
     /// Sampled `conformance/yag/run` cases covering the std mapping: text, list, math, iter.

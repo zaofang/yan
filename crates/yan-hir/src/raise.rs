@@ -20,6 +20,7 @@ use destructure::{destructured, read_whole, tuple_target};
 mod attrs;
 mod caps;
 mod closure_let;
+mod conversions;
 mod decorated;
 mod defaults;
 mod derives;

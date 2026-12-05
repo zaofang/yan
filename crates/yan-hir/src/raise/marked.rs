@@ -325,6 +325,9 @@ impl<'a> Fold<'a> {
         if let Some(x) = self.marked_math(c)? {
             return Ok(x);
         }
+        if let Some(x) = self.conversion(c)? {
+            return Ok(x);
+        }
         if let Some(x) = self.marked_re(c)? {
             return Ok(x);
         }

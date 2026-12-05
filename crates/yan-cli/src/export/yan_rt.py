@@ -251,6 +251,42 @@ math = SimpleNamespace(
 )
 
 
+def _bounds(bits: int, signed: bool) -> tuple[int, int]:
+    return (-(1 << (bits - 1)), (1 << (bits - 1)) - 1) if signed else (0, (1 << bits) - 1)
+
+
+# The integer conversions (R1112, R1122, R1397), given the target's width and signedness: Python
+# has one `int`, so the range is an argument. A failed checked conversion is Yan's `overflow`
+# panic.
+def wrap_as(x: int, bits: int, signed: bool) -> int:
+    x &= (1 << bits) - 1
+    return x - (1 << bits) if signed and x >> (bits - 1) else x
+
+
+def sat_as(x: int, bits: int, signed: bool) -> int:
+    lo, hi = _bounds(bits, signed)
+    return min(max(x, lo), hi)
+
+
+def checked_as(x: int, bits: int, signed: bool) -> int:
+    lo, hi = _bounds(bits, signed)
+    if not lo <= x <= hi:
+        raise OverflowError("integer overflow")
+    return x
+
+
+def try_as(x: int, bits: int, signed: bool) -> int | None:
+    lo, hi = _bounds(bits, signed)
+    return x if lo <= x <= hi else None
+
+
+def trunc_as(x: float, bits: int | None, signed: bool) -> int:
+    if not _m.isfinite(x):
+        raise OverflowError("float to integer conversion")
+    t = _m.trunc(x)
+    return t if bits is None else checked_as(t, bits, signed)
+
+
 def raise_(e: BaseException) -> NoReturn:
     raise e
 
