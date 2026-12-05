@@ -1,0 +1,17 @@
+# spec: 3.4, 11.1
+# rows: R1408
+# note: float(x) of an int128 or uint128 is IEEE 754 convertFromInt as for every integer type: one rounding to nearest, ties to even, over the whole range; 2^128 - 1 rounds to 2^128, 2^64 + 2^11 ties to 2^64, and 2^100 + 2^47 + 1 rounds once, not twice (#2911)
+# stdout:
+# 1.7014118346046923e+38 -1.7014118346046923e+38 -1.2676506002282297e+30
+# 3.402823669209385e+38 1.8446744073709552e+19 1.844674407370956e+19 1.2676506002282297e+30
+
+def main() uses io:
+    a: int128 = 170141183460469231731687303715884105727
+    b: int128 = -170141183460469231731687303715884105728
+    c: int128 = -1267650600228229542234191560705
+    io.print(f"{float(a)} {float(b)} {float(c)}")
+    u: uint128 = 340282366920938463463374607431768211455
+    v: uint128 = 18446744073709553664
+    w: uint128 = 18446744073709557760
+    x: uint128 = 1267650600228229542234191560705
+    io.print(f"{float(u)} {float(v)} {float(w)} {float(x)}")

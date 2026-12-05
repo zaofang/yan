@@ -130,6 +130,19 @@ pub fn trunc_in(f: f64, lo: i128, hi: i128) -> Option<i128> {
     (t >= min && t < end).then_some(t as i128)
 }
 
+/// `float(x)` of a `uint128`: [`f64_of_int`] for the values above `2**127 - 1` that an `i128`
+/// cannot hold (#2911).
+pub fn f64_of_u128(x: u128) -> f64 {
+    x as f64
+}
+
+/// `trunc_as[uint128](f)`: [`trunc_in`] for the range `0..2**128`, which an `i128` cannot bound
+/// (#2911). A result of `-0.0` is `0`.
+pub fn trunc_u128(f: f64) -> Option<u128> {
+    let t = f.trunc();
+    (t >= 0.0 && t < 2f64.powi(128)).then_some(t as u128)
+}
+
 fn in_i64(t: f64) -> Option<i64> {
     (!t.is_nan() && t >= i64::MIN as f64 && t < i64::MAX as f64).then_some(t as i64)
 }

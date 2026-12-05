@@ -12574,6 +12574,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/numbers/float_of_int128.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "11.1"
+   ],
+   "rows": [
+    "R1408"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1.7014118346046923e+38 -1.7014118346046923e+38 -1.2676506002282297e+30\n3.402823669209385e+38 1.8446744073709552e+19 1.844674407370956e+19 1.2676506002282297e+30\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/numbers/float_order.yag",
    "kind": "run",
    "milestone": "M1",
@@ -12806,6 +12822,38 @@
    "exit": 0
   },
   {
+   "path": "yag/run/numbers/trunc_as_int128.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "11.1"
+   ],
+   "rows": [
+    "R1408"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "-170141183460469231731687303715884105728 -2 99999999999999997748809823456034029568\n170141183460469231731687303715884105728 0 255211775190703847597530955573826158592\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/numbers/trunc_as_int128_overflow.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "11.1"
+   ],
+   "rows": [
+    "R1408"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "170141183460469231731687303715884105728\n",
+   "exit": 101
+  },
+  {
    "path": "yag/run/numbers/trunc_as_nan_overflow.yag",
    "kind": "run",
    "milestone": "M1",
@@ -12831,6 +12879,22 @@
    ],
    "rows": [
     "R1123"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "before\n",
+   "exit": 101
+  },
+  {
+   "path": "yag/run/numbers/trunc_as_uint128_overflow.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "11.1"
+   ],
+   "rows": [
+    "R1408"
    ],
    "flags": [],
    "expect": [],
