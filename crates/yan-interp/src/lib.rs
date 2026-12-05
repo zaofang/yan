@@ -3,7 +3,6 @@
 //! `par` runs its branches in order, which M0 allows. Contracts run at the `check` level for
 //! `requires` and, at every `ret`, `ensures` with `out`; `decreases` and `example` are not evaluated yet.
 
-use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
 use std::hash::{BuildHasherDefault, Hash, Hasher};
@@ -1272,25 +1271,9 @@ pub(crate) fn int_range(ty: &str) -> Option<(i128, i128)> {
 }
 
 fn parse_int(s: &str) -> R<i128> {
-    let t: Cow<str> = if s.contains('_') {
-        Cow::Owned(s.replace('_', ""))
-    } else {
-        Cow::Borrowed(s)
-    };
-    let (neg, t) = match t.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, t.as_ref()),
-    };
-    let (radix, digits) = match t.get(..2) {
-        Some("0x") => (16, &t[2..]),
-        Some("0o") => (8, &t[2..]),
-        Some("0b") => (2, &t[2..]),
-        _ => (10, t),
-    };
-    match i128::from_str_radix(digits, radix) {
-        Ok(v) if neg => Ok(-v),
-        Ok(v) => Ok(v),
-        Err(_) => unsupported(format!("integer literal `{s}` beyond i128")),
+    match int_value(s) {
+        Some(v) => Ok(v),
+        None => unsupported(format!("integer literal `{s}` beyond i128")),
     }
 }
 
