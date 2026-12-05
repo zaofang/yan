@@ -671,6 +671,10 @@ pub enum RtFn {
     IsInf,
     /// `(f64) -> bool`
     IsFinite,
+    /// `(f64) -> f64`: `math.roundeven`, `math.round` (ties away) and `math.logb` (RFC 0172 D3, D4).
+    RoundEven,
+    RoundAway,
+    Logb,
     /// `(f64) -> u64`, the encoding unchanged (`math.to_bits`, RFC 0172 D9).
     F64ToBits,
     /// `(u64) -> f64`, the float with that encoding (`math.from_bits`, RFC 0172 D9).
@@ -1091,6 +1095,9 @@ impl RtFn {
                 | IsNan
                 | IsInf
                 | IsFinite
+                | RoundEven
+                | RoundAway
+                | Logb
                 | F64ToBits
                 | F64FromBits
                 | ListNew

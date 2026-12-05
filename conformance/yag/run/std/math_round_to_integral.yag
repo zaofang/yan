@@ -1,0 +1,23 @@
+# spec: 17.2
+# rows: R1402
+# note: `math.roundeven` and `math.round` are IEEE 754 roundToIntegralTiesToEven and roundToIntegralTiesToAway: exact, a zero keeps the operand sign, 0.49999999999999994 rounds to 0.0 both ways, an infinity is unchanged and a NaN gives the canonical NaN; prelude `round` stays half-even to `int` (RFC 0172 D3)
+# stdout:
+# 0.5 0.0 1.0 False
+# 1.5 2.0 2.0 True
+# 2.5 2.0 3.0 False
+# -2.5 -2.0 -3.0 False
+# -0.5 -0.0 -1.0 False
+# -0.4 -0.0 -0.0 True
+# 0.49999999999999994 0.0 0.0 True
+# 4503599627370495.5 4503599627370496.0 4503599627370496.0 True
+# 4503599627370497.0 4503599627370497.0 4503599627370497.0 True
+# -0.0 -0.0 -0.0 True
+# inf inf inf True
+# -inf -inf -inf True
+# 9221120237041090560 9221120237041090560 2 4
+
+pub def main() uses io:
+    for x in [0.5, 1.5, 2.5, -2.5, -0.5, -0.4, 0.49999999999999994, 4503599627370495.5, 4503599627370497.0, -0.0, math.inf, -math.inf]:
+        print(f"{x} {math.roundeven(x)} {math.round(x)} {math.to_bits(math.round(x)) == math.to_bits(math.roundeven(x))}")
+    snan = math.from_bits(0x7ff0000000000001)
+    print(f"{math.to_bits(math.roundeven(snan))} {math.to_bits(math.round(-math.nan))} {round(2.5)} {round(3.5)}")

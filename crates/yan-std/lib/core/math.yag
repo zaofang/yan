@@ -230,6 +230,18 @@ pub def trunc(x: float) -> float: ...
 
 @intrinsic
 @since("1.0")
+pub def roundeven(x: float) -> float: ...
+
+@intrinsic
+@since("1.0")
+pub def round(x: float) -> float: ...
+
+@intrinsic
+@since("1.0")
+pub def logb(x: float) -> float: ...
+
+@intrinsic
+@since("1.0")
 pub def next_up(x: float) -> float: ...
 
 @intrinsic
@@ -363,6 +375,90 @@ pub def totalorder(x: float, y: float) -> bool:
 pub def totalordermag(x: float, y: float) -> bool:
     """IEEE 754 totalOrderMag (5.10): `totalorder` of the magnitudes of `x` and `y`."""
     return (math.to_bits(x) & 0x7fffffffffffffff) <= (math.to_bits(y) & 0x7fffffffffffffff)
+
+@since("1.0")
+pub def minimum(x: float, y: float) -> float:
+    """IEEE 754 minimum (9.6): the canonical NaN when either operand is a NaN, else the lesser,
+    with -0.0 below 0.0."""
+    if math.is_nan(x) or math.is_nan(y):
+        return math.nan
+    if x < y:
+        return x
+    if y < x:
+        return y
+    return x if math.signbit(x) else y
+
+@since("1.0")
+pub def maximum(x: float, y: float) -> float:
+    """IEEE 754 maximum (9.6): the canonical NaN when either operand is a NaN, else the greater,
+    with 0.0 above -0.0."""
+    if math.is_nan(x) or math.is_nan(y):
+        return math.nan
+    if x > y:
+        return x
+    if y > x:
+        return y
+    return y if math.signbit(x) else x
+
+@since("1.0")
+pub def minimum_number(x: float, y: float) -> float:
+    """IEEE 754 minimumNumber (9.6): the other operand when exactly one is a NaN, quiet or
+    signaling, the canonical NaN when both are, else `minimum`."""
+    if math.is_nan(x):
+        return math.nan if math.is_nan(y) else y
+    if math.is_nan(y):
+        return x
+    return math.minimum(x, y)
+
+@since("1.0")
+pub def maximum_number(x: float, y: float) -> float:
+    """IEEE 754 maximumNumber (9.6): the other operand when exactly one is a NaN, quiet or
+    signaling, the canonical NaN when both are, else `maximum`."""
+    if math.is_nan(x):
+        return math.nan if math.is_nan(y) else y
+    if math.is_nan(y):
+        return x
+    return math.maximum(x, y)
+
+@since("1.0")
+pub def minimum_magnitude(x: float, y: float) -> float:
+    """IEEE 754 minimumMagnitude (9.6): the operand of lesser magnitude, `minimum` on a tie or a
+    NaN."""
+    if abs(x) < abs(y):
+        return x
+    if abs(y) < abs(x):
+        return y
+    return math.minimum(x, y)
+
+@since("1.0")
+pub def maximum_magnitude(x: float, y: float) -> float:
+    """IEEE 754 maximumMagnitude (9.6): the operand of greater magnitude, `maximum` on a tie or a
+    NaN."""
+    if abs(x) > abs(y):
+        return x
+    if abs(y) > abs(x):
+        return y
+    return math.maximum(x, y)
+
+@since("1.0")
+pub def minimum_magnitude_number(x: float, y: float) -> float:
+    """IEEE 754 minimumMagnitudeNumber (9.6): the other operand when exactly one is a NaN, the
+    canonical NaN when both are, else `minimum_magnitude`."""
+    if math.is_nan(x):
+        return math.nan if math.is_nan(y) else y
+    if math.is_nan(y):
+        return x
+    return math.minimum_magnitude(x, y)
+
+@since("1.0")
+pub def maximum_magnitude_number(x: float, y: float) -> float:
+    """IEEE 754 maximumMagnitudeNumber (9.6): the other operand when exactly one is a NaN, the
+    canonical NaN when both are, else `maximum_magnitude`."""
+    if math.is_nan(x):
+        return math.nan if math.is_nan(y) else y
+    if math.is_nan(y):
+        return x
+    return math.maximum_magnitude(x, y)
 
 @since("1.0")
 pub def gcd(a: int, b: int) -> int:

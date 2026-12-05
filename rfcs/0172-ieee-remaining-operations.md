@@ -49,7 +49,7 @@ Evidence: RFC 0098 D2 (one float-to-integer rounding rule), R1384 (one panic kin
 Options for ties away: A (chosen) `math.round` (C23, Rust `f64::round`, Go `math.Round`, LLVM `llvm.round`); B a Yan-only name. Evidence: R502; prelude `round` returns `int` and `math.round` a `float`, so a mix-up is a type error except in printing, and Python has no `math.round` for N39 to read. `math.floor(x + 0.5)` is not ties-away (`0.49999999999999994` gives `1.0`).
 
 - Decision: A (`math.round`)
-- Row: (implementing PR)
+- Row: R1402
 
 ### D4: `math.logb`; no `ilogb`
 
@@ -58,7 +58,7 @@ Options for ties away: A (chosen) `math.round` (C23, Rust `f64::round`, Go `math
 Options: A (chosen) `logb` only; B `ilogb` with sentinels (C23's `FP_ILOGB0` and `FP_ILOGBNAN` are each one of two implementation-defined values; Go picks others); C `ilogb` that panics (A under a second name). Evidence: 5.3.3 is met by the float format; with an integer format IEEE asks for "language-defined values" and an invalid signal, which Yan maps to a panic everywhere else.
 
 - Decision: A
-- Row: (implementing PR)
+- Row: R1403
 
 ### D5: the 5.7.2 predicates
 
@@ -90,7 +90,7 @@ Options: A (chosen) IEEE `class` as a ten-variant sum; B C23 `fpclassify` (five 
 Options for names: A (chosen) IEEE names in snake_case (#2886; R502's `next_up`, `next_down`); B C23 `fminimum`, `fminimum_num`, `fminimum_mag`, `fminimum_mag_num` and the `fmaximum` forms. Options for a NaN result: A (chosen) the canonical NaN; B propagate an operand. Evidence: LLVM `llvm.minimumnum` ("If one operand is NaN (including sNaN) and another operand is a number, return the number"; "-0.0 is considered to be less than +0.0"; "the semantics of minimumNumber specified in IEEE 754-2019"); Rust `f64::maximum` ("This follows the IEEE 754-2019 semantics for `maximum`"); Go's `min` and `max` builtins propagate a NaN and order −0 below +0, IEEE `minimum` and `maximum`; Swift `Double.minimum` is 754-2008 minNum, which 754-2019 removed. A NaN result is not an operand, so R1387's exception for operand-returning operations does not apply, and 9.6 never returns a signaling NaN.
 
 - Decision: A for names, A for a NaN result
-- Row: (implementing PR)
+- Row: R1404
 
 ### D9: `math.to_bits` and `math.from_bits`
 

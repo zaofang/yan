@@ -730,6 +730,24 @@ pub extern "C" fn yan_rt_is_finite(x: f64) -> u8 {
     u8::from(x.is_finite())
 }
 
+/// `math.roundeven` (RFC 0172 D3).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_roundeven(x: f64) -> f64 {
+    crate::math::roundeven(x)
+}
+
+/// `math.round`, ties away from zero (RFC 0172 D3).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_round_away(x: f64) -> f64 {
+    crate::math::round_away(x)
+}
+
+/// `math.logb` (RFC 0172 D4).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_logb(x: f64) -> f64 {
+    crate::math::logb(x)
+}
+
 /// `math.to_bits`: the encoding of `x`, unchanged (RFC 0172 D9).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_f64_to_bits(x: f64) -> u64 {
