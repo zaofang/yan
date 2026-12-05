@@ -1,0 +1,12 @@
+# spec: 3.4, 11.1
+# rows: R1408
+# note: trunc_as[int128] and trunc_as[uint128] are IEEE 754 convertToIntegerTowardZero over the whole range of the type: -2^127 and 2^127 are exact, -0.9 truncates to 0 in uint128 (#2911)
+# stdout:
+# -170141183460469231731687303715884105728 -2 99999999999999997748809823456034029568
+# 170141183460469231731687303715884105728 0 255211775190703847597530955573826158592
+
+def main() uses io:
+    a = -170141183460469231731687303715884105728.0
+    io.print(f"{trunc_as[int128](a)} {trunc_as[int128](-2.9)} {trunc_as[int128](1.0e38)}")
+    b = 170141183460469231731687303715884105728.0
+    io.print(f"{trunc_as[uint128](b)} {trunc_as[uint128](-0.9)} {trunc_as[uint128](b * 1.5)}")
