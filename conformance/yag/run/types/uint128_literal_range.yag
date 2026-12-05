@@ -1,0 +1,31 @@
+# spec: 3.2
+# note: a uint128 literal above 2**64 is accepted and prints its value on every backend; it was refused above the int range (#2906)
+# stdout:
+# 18446744073709551616 170141183460469231731687303715884105727 0
+# 18446744073709551616
+# [36893488147419103232]
+# 18446744073709551615
+# 5
+# 340282366920938463463374607431768211
+
+class Box:
+    v: uint128
+
+def big() -> uint128:
+    return 18446744073709551616
+
+def show(x: uint128) -> str:
+    return f"[{x}]"
+
+pub def main() uses io:
+    a: uint128 = 18446744073709551616
+    b: uint128 = 170141183460469231731687303715884105727
+    c: uint128 = 0
+    io.print(f"{a} {b} {c}")
+    io.print(big())
+    io.print(show(36893488147419103232))
+    box = Box(v=18446744073709551615)
+    io.print(box.v)
+    xs: list[uint128] = [5, 340282366920938463463374607431768211]
+    for x in xs:
+        io.print(x)

@@ -1,0 +1,6 @@
+# spec: 20.3, 25.4
+# note: a call to a function a std module lacks names the module and the member, with close names, not the module as an unbound name (#2908)
+# expect: E200 at 6:14
+
+def main() uses io:
+    io.print(math.sqrtt(2.0))

@@ -1,0 +1,6 @@
+# spec: 3.4
+# note: a negative literal does not fit in uint128; it was accepted and printed -1 (#2906)
+# expect: E201 at 6:12
+
+def f() -> uint128:
+    return -1
