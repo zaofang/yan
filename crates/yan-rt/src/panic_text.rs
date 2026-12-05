@@ -9,6 +9,8 @@
 //! fields of R796 to `yan_rt_panic*`, which call [`describe`]. A key outside both lists is a
 //! compiler bug and stops the process (fail loud).
 
+use std::fmt::Display;
+
 use crate::abi::PanicOperand;
 
 /// Kinds raised outside the closed list of 8.3, each for the reason RFC 0128 D5 gives:
@@ -207,7 +209,7 @@ pub fn slice(i: i128, j: i128, len: i128) -> String {
 }
 
 /// `a + b overflows ty` and the like: an `overflow` panic of `op` on operands of type `ty`.
-pub fn overflow(op: Arith, a: i128, b: i128, ty: &str) -> String {
+pub fn overflow(op: Arith, a: impl Display, b: impl Display, ty: &str) -> String {
     let what = match op {
         Arith::Add => format!("{a} + {b}"),
         Arith::Sub => format!("{a} - {b}"),
@@ -253,7 +255,7 @@ pub fn diverged(index: impl std::fmt::Display, task: &str, expected: &str, got: 
 }
 
 /// `floor division of a by zero` or `a modulo zero`: a `div_zero` panic of `op`.
-pub fn div_zero(op: Arith, a: i128) -> String {
+pub fn div_zero(op: Arith, a: impl Display) -> String {
     match op {
         Arith::Mod => format!("{a} modulo zero"),
         _ => format!("floor division of {a} by zero"),

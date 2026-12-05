@@ -85,14 +85,11 @@ impl Lower<'_, '_, '_> {
             return Ok(err);
         }
         let fname = from.scalar().expect("an integer");
-        if fname == "i128" || tn == "i128" {
-            return unsupported(yan_diag::message("E017.conversion_from_i", &[]));
-        }
         let (flo, fhi) = int_range(fname);
         let (tlo, thi) = int_range(tn);
-        let bound = |op: &'static str, v: i128| {
-            let lit = ex(j::ExprKind::Lit(j::Lit::Int(v.unsigned_abs().to_string())));
-            let lit = if v < 0 {
+        let bound = |op: &'static str, neg: bool, v: u128| {
+            let lit = ex(j::ExprKind::Lit(j::Lit::Int(v.to_string())));
+            let lit = if neg {
                 ex(j::ExprKind::Unary("-", Box::new(lit)))
             } else {
                 lit
@@ -101,10 +98,10 @@ impl Lower<'_, '_, '_> {
         };
         let mut conds = Vec::new();
         if tlo > flo {
-            conds.push(bound(">=", tlo));
+            conds.push(bound(">=", tlo < 0, tlo.unsigned_abs()));
         }
         if thi < fhi {
-            conds.push(bound("<=", thi));
+            conds.push(bound("<=", false, thi));
         }
         let some = call_of("Some", checked(x.clone()));
         let want = Ty::Option(Box::new(target));
@@ -161,9 +158,6 @@ impl Lower<'_, '_, '_> {
             from.scalar().expect("an integer"),
             target.scalar().expect("an integer"),
         );
-        if f == "i128" || t == "i128" {
-            return unsupported(yan_diag::message("E017.conversion_from_i", &[]));
-        }
         let p = format!("{kind}_{f}_{t}");
         Ok((
             Rhs::Call(call(&p, vec![], vec![let_arg(a)], at)),

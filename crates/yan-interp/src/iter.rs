@@ -87,6 +87,9 @@ fn add(a: Value, b: Value) -> R<Value> {
         },
         (Value::Float(a), Value::Float(b)) => Ok(Value::Float(yan_rt::nan::add(a, b))),
         (Value::F32(a), Value::F32(b)) => Ok(Value::F32(yan_rt::nan::canon32(a + b))),
+        (a @ Value::U128(_), b @ Value::U128(_)) => {
+            crate::uint128::op("add_checked", &[a, b]).expect("a uint128 operation")
+        }
         _ => panic("value"),
     }
 }
@@ -551,6 +554,9 @@ fn sum(xs: Vec<Value>) -> R<Value> {
             })
             .collect();
         return Ok(Value::F32(yan_rt::num::sum_f32(&fs)));
+    }
+    if !xs.is_empty() && xs.iter().all(|x| matches!(x, Value::U128(_))) {
+        return xs.into_iter().try_fold(Value::U128(0), add);
     }
     if xs.iter().all(|x| matches!(x, Value::Int(_))) {
         let t: i128 = xs

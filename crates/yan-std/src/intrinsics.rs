@@ -50,14 +50,13 @@ fn sig(arity: usize, ret: &str) -> Option<Sig> {
 }
 
 /// `wrap_as_<from>_<to>`, `sat_as_<from>_<to>` and `checked_as_<from>_<to>` between integer
-/// types of at most 64 bits, as `(kind, from, to)`.
+/// types, as `(kind, from, to)`.
 pub fn conversion(name: &str) -> Option<(&str, &str, &str)> {
     let (kind, rest) = CONVERSIONS
         .iter()
         .find_map(|k| Some((*k, name.strip_prefix(k)?.strip_prefix('_')?)))?;
     let (from, to) = rest.split_once('_')?;
-    let ok = |t: &str| is_int(t) && t != "i128";
-    (ok(from) && ok(to)).then_some((kind, from, to))
+    (is_int(from) && is_int(to)).then_some((kind, from, to))
 }
 
 pub fn lookup(name: &str) -> Option<Sig> {

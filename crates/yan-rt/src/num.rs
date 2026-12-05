@@ -43,11 +43,27 @@ pub fn floor_mod(a: i128, b: i128) -> i128 {
 /// `a / b` correctly rounded to f64 (3.4, SQ21). Converting both operands first rounds twice
 /// once either exceeds 2^53.
 pub fn div_i128(a: i128, b: i128) -> f64 {
-    const EXACT: u128 = 1 << 53;
     let (n, d) = (a.unsigned_abs(), b.unsigned_abs());
     if b == 0 || (n <= EXACT && d <= EXACT) {
         return crate::nan::canon(a as f64 / b as f64);
     }
+    let q = quotient(n, d);
+    if (a < 0) != (b < 0) { -q } else { q }
+}
+
+/// `a / b` of two `uint128` values as a float, rounded once like [`div_i128`] (#2923).
+pub fn div_u128(a: u128, b: u128) -> f64 {
+    if b == 0 || (a <= EXACT && b <= EXACT) {
+        return crate::nan::canon(a as f64 / b as f64);
+    }
+    quotient(a, b)
+}
+
+/// Integers up to this magnitude are exact as `f64`.
+const EXACT: u128 = 1 << 53;
+
+/// `n / d` rounded once to the nearest `f64`, ties to even, for `d > 0`.
+fn quotient(n: u128, d: u128) -> f64 {
     // 66 significant bits of n / d, the last one sticky, so the conversion below rounds once.
     let (mut m, mut r) = (n / d, n % d);
     let mut e = 0i32;
@@ -61,11 +77,9 @@ pub fn div_i128(a: i128, b: i128) -> f64 {
         }
     } else {
         while m < 1 << 65 {
-            r <<= 1;
-            let bit = r >= d;
-            if bit {
-                r -= d;
-            }
+            // `2r >= d` without forming `2r`, which overflows once `d` passes 2^127.
+            let bit = r >= d - r;
+            r = if bit { r - (d - r) } else { r << 1 };
             m = (m << 1) | u128::from(bit);
             e -= 1;
         }
@@ -73,8 +87,7 @@ pub fn div_i128(a: i128, b: i128) -> f64 {
             m |= 1;
         }
     }
-    let q = m as f64 * 2f64.powi(e);
-    if (a < 0) != (b < 0) { -q } else { q }
+    m as f64 * 2f64.powi(e)
 }
 
 /// The order `Ord` gives floats (7.7, R344), the one definition every backend uses: IEEE
@@ -284,6 +297,37 @@ mod tests {
         );
         assert_eq!(div_i128(7, 2), 3.5);
         assert_eq!(div_i128(1, 0), f64::INFINITY);
+    }
+
+    /// `uint128` division rounds once over the whole range; the remainder never doubles past
+    /// 2^128 (#2923). Expected values are Python's correctly rounded `int / int`.
+    #[test]
+    fn div_u128_is_correctly_rounded() {
+        let m = u128::MAX;
+        let cases: [(u128, u128, f64); 9] = [
+            (m, 3, 1.1342745564031281e+38),
+            (m, m - 1, 1.0),
+            (
+                170141183460469231731687303715884105729,
+                18446744073709551617,
+                9.223372036854776e+18,
+            ),
+            (1, m, 2.938735877055719e-39),
+            (m, 1, 3.402823669209385e+38),
+            (
+                12345678901234567890123456789,
+                98765432109876543210,
+                124999998.8609375,
+            ),
+            (m - 12345, (1 << 127) + 7, 2.0),
+            (9007199254740993, 1, 9007199254740992.0),
+            (1 << 127, (1 << 127) + 1, 1.0),
+        ];
+        for (a, b, want) in cases {
+            assert_eq!(super::div_u128(a, b), want, "{a} / {b}");
+        }
+        assert_eq!(super::div_u128(1, 0), f64::INFINITY);
+        assert!(super::div_u128(0, 0).is_nan());
     }
 
     /// binary32 arithmetic is the binary64 result rounded once: exact for `+ - * /`, since

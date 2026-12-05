@@ -592,11 +592,9 @@ pub enum Literal {
     Unit,
 }
 
-/// The value of an integer literal's text: an optional `-`, then decimal, `0x`, `0o` or `0b`
-/// digits with underscores; `None` outside `i128`. The magnitude is read unsigned and negated
-/// with a check, so `-2**127` (`int128`'s minimum) is in range (#2921). Every backend reads
-/// literals through this one function.
-pub fn int_value(s: &str) -> Option<i128> {
+/// An integer literal's text as its sign and magnitude: an optional `-`, then decimal, `0x`,
+/// `0o` or `0b` digits with underscores; `None` when the magnitude does not fit 128 bits.
+pub fn int_parts(s: &str) -> Option<(bool, u128)> {
     let t = s.replace('_', "");
     let (neg, t) = match t.strip_prefix('-') {
         Some(rest) => (true, rest),
@@ -608,11 +606,25 @@ pub fn int_value(s: &str) -> Option<i128> {
         Some("0b" | "0B") => (2, &t[2..]),
         _ => (10, t),
     };
-    let v = u128::from_str_radix(digits, radix).ok()?;
-    if neg {
-        0i128.checked_sub_unsigned(v)
-    } else {
-        i128::try_from(v).ok()
+    Some((neg, u128::from_str_radix(digits, radix).ok()?))
+}
+
+/// The value of an integer literal's text, or `None` outside `i128`. The magnitude is read
+/// unsigned and negated with a check, so `-2**127` (`int128`'s minimum) is in range (#2921).
+/// Every backend reads literals through this one function, or [`uint128_value`] at `uint128`.
+pub fn int_value(s: &str) -> Option<i128> {
+    match int_parts(s)? {
+        (true, v) => 0i128.checked_sub_unsigned(v),
+        (false, v) => i128::try_from(v).ok(),
+    }
+}
+
+/// The value of a `uint128` literal's text, `0` to `2**128 - 1`; `None` for a negative literal
+/// other than `-0` or a larger one (#2923).
+pub fn uint128_value(s: &str) -> Option<u128> {
+    match int_parts(s)? {
+        (false, v) | (true, v @ 0) => Some(v),
+        (true, _) => None,
     }
 }
 
@@ -680,5 +692,23 @@ mod int_value_tests {
         assert_eq!(int_value("1_000"), Some(1000));
         assert_eq!(int_value("-"), None);
         assert_eq!(int_value("--1"), None);
+    }
+
+    #[test]
+    fn reads_uint128_range() {
+        use super::uint128_value;
+        let max = "340282366920938463463374607431768211455";
+        assert_eq!(uint128_value(max), Some(u128::MAX));
+        assert_eq!(
+            uint128_value("340282366920938463463374607431768211456"),
+            None
+        );
+        assert_eq!(
+            uint128_value("0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff"),
+            Some(u128::MAX)
+        );
+        assert_eq!(uint128_value("-1"), None);
+        assert_eq!(uint128_value("-0"), Some(0));
+        assert_eq!(super::int_value(max), None);
     }
 }

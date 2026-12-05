@@ -1802,20 +1802,21 @@ impl Lower<'_, '_, '_> {
     }
 }
 
-/// The range of the Yan integer type `n`.
-fn int_range(n: &str) -> (i128, i128) {
+/// The range of the Yan integer type `n`: its least value and its greatest, which for `uint128`
+/// passes `i128` (#2923).
+fn int_range(n: &str) -> (i128, u128) {
     match n {
-        "i8" => (i8::MIN.into(), i8::MAX.into()),
-        "i16" => (i16::MIN.into(), i16::MAX.into()),
-        "i32" => (i32::MIN.into(), i32::MAX.into()),
-        "i128" => (i128::MIN, i128::MAX),
-        "u128" => (0, i128::MAX),
+        "i8" => (i8::MIN.into(), i8::MAX as u128),
+        "i16" => (i16::MIN.into(), i16::MAX as u128),
+        "i32" => (i32::MIN.into(), i32::MAX as u128),
+        "i128" => (i128::MIN, i128::MAX as u128),
+        "u128" => (0, u128::MAX),
         "u8" => (0, u8::MAX.into()),
         "u16" => (0, u16::MAX.into()),
         "u32" => (0, u32::MAX.into()),
         "u64" | "Addr" => (0, u64::MAX.into()),
-        _ if let Some(r) = yan_std::intrinsics::wide_range(n) => r,
-        _ => (i64::MIN.into(), i64::MAX.into()),
+        _ if let Some((lo, hi)) = yan_std::intrinsics::wide_range(n) => (lo, hi as u128),
+        _ => (i64::MIN.into(), i64::MAX as u128),
     }
 }
 

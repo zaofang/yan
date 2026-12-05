@@ -8,7 +8,7 @@
 [special]
 exclusive_check = [2, "Unit"]
 
-# `<kind>_<from>_<to>` between integer types of at most 64 bits; the result is `to`.
+# `<kind>_<from>_<to>` between integer types; the result is `to`.
 [conversions]
 kinds = ["wrap_as", "sat_as", "checked_as"]
 
@@ -20,7 +20,7 @@ functions = [
 ]
 
 [int]
-types = ["i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "Addr"]
+types = ["i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "Addr"]
 [int.ops]
 add_checked = [2, "self"]
 sub_checked = [2, "self"]

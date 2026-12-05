@@ -475,7 +475,8 @@ impl<'a> Marks<'a> {
             Trivia::Literal(s) => Some(s),
             _ => None,
         })?;
-        if int_value(text).is_some_and(|v| v.to_string() == canon) {
+        let value = |(neg, v): (bool, u128)| format!("{}{v}", if neg && v != 0 { "-" } else { "" });
+        if y::int_parts(text).is_some_and(|p| value(p) == canon) {
             self.seen.borrow_mut().insert(p.clone());
             Some(text.clone())
         } else {
@@ -670,18 +671,6 @@ pub fn unconsumed(trivia: &TriviaTable, raised: &Raised) -> Vec<Unused> {
             })
         })
         .collect()
-}
-
-/// The value of an integer literal written in decimal, hex, octal or binary, with underscores.
-fn int_value(s: &str) -> Option<i128> {
-    let s = s.replace('_', "");
-    let (radix, digits) = match s.get(..2) {
-        Some("0x" | "0X") => (16, &s[2..]),
-        Some("0o" | "0O") => (8, &s[2..]),
-        Some("0b" | "0B") => (2, &s[2..]),
-        _ => (10, &s[..]),
-    };
-    i128::from_str_radix(digits, radix).ok()
 }
 
 fn e(kind: ExprKind) -> Expr {

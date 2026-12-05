@@ -31,10 +31,12 @@ pub(super) fn wide_literal(a: &y::Atom, want: &Shape) -> R<Option<Vec<Operand>>>
     let (y::Atom::Lit(y::Literal::Int(s), _), Shape::Rec(name, _)) = (a, want) else {
         return Ok(None);
     };
-    if !matches!(name.as_str(), "i128" | "u128") {
-        return Ok(None);
-    }
-    let n = parse_int(s)?;
+    // The two's-complement pattern; a `uint128` reads its whole range (#2923).
+    let n = match name.as_str() {
+        "i128" => parse_int(s)? as u128,
+        "u128" => y::uint128_value(s).ok_or_else(|| format!("integer literal `{s}`"))?,
+        _ => return Ok(None),
+    };
     Ok(Some(vec![
         Operand::Int(i128::from((n >> 64) as i64)),
         Operand::Int(i128::from(n as u64)),

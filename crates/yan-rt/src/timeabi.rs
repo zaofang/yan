@@ -34,6 +34,11 @@ pub fn join(hi: i64, lo: i64) -> i128 {
     (i128::from(hi) << 64) | i128::from(lo as u64)
 }
 
+/// The `u128` whose upper and lower 64 bits are the words `hi` and `lo` (#2923).
+pub fn join_u128(hi: i64, lo: i64) -> u128 {
+    (u128::from(hi as u64) << 64) | u128::from(lo as u64)
+}
+
 fn int(n: i128) -> Option<i128> {
     i64::try_from(n).ok().map(i128::from)
 }
@@ -126,7 +131,7 @@ pub unsafe extern "C" fn yan_rt_time_f64(op: i64, ahi: i64, alo: i64, bhi: i64, 
     time_f64(op, join(ahi, alo), join(bhi, blo)).unwrap_or_else(|k| panic(k))
 }
 
-/// The text of a `Duration` (`kind` 0), an `Instant` (1) or an `i128` (2).
+/// The text of a `Duration` (`kind` 0), an `Instant` (1), an `i128` (2) or a `u128` (4).
 ///
 /// # Safety
 /// None beyond the C ABI.
@@ -138,6 +143,9 @@ pub unsafe extern "C" fn yan_rt_time_show(kind: i64, hi: i64, lo: i64) -> *mut S
 pub fn time_show(kind: i64, hi: i64, lo: i64) -> String {
     if kind == 3 {
         return crate::envhandler::zone_id(hi);
+    }
+    if kind == 4 {
+        return join_u128(hi, lo).to_string();
     }
     let n = join(hi, lo);
     match kind {
