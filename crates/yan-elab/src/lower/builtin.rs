@@ -97,6 +97,9 @@ impl Lower<'_, '_, '_> {
                     }
                     ("round", Ty::Float) => ("std.prelude.round", vec![], Ty::Int),
                     ("abs", Ty::Int | Ty::Float) => ("std.prelude.abs", vec![t.targ()], t.clone()),
+                    ("abs", Ty::Fixed(f)) if f.starts_with('i') => {
+                        return self.abs_fixed(a, &t, at);
+                    }
                     ("str", _) => {
                         // Written as a call, not as the f-string that lowers to the same `show`.
                         if !matches!(t, Ty::Str) {

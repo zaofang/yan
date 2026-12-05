@@ -22,8 +22,9 @@ impl<'a> Fold<'a> {
             self.marks.refuse(m);
         }
         if let Some(m) = self.marks.call_mark(c, &Mark::Negated) {
-            if let ("sub_checked_i64", [y::Atom::Lit(y::Literal::Int(z), _), x]) =
-                (p.as_str(), vals.as_slice())
+            if let (Some(ty), [y::Atom::Lit(y::Literal::Int(z), _), x]) =
+                (p.strip_prefix("sub_checked_"), vals.as_slice())
+                && ty.starts_with('i')
                 && z == "0"
             {
                 self.marks.accept(m);
