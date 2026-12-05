@@ -1948,11 +1948,13 @@ fn run_exit(
 }
 
 /// The module the interpreter runs for `module`: its instances made and its drops elaborated.
+/// It runs monomorphized where erased types would change a result: impls of generic types,
+/// and a generic float sum (#2925).
 pub(crate) fn interp_module(
     name: &str,
     module: &yan_core::ast::Module,
 ) -> Result<yan_core::ast::Module, yan_opt::Error> {
-    if yan_opt::has_instance_impls(module) {
+    if yan_opt::has_instance_impls(module) || yan_opt::has_float_generic_sums(module) {
         yan_opt::monomorphize(name, module).and_then(|m| yan_opt::elaborate_drops(&m))
     } else {
         yan_opt::elaborate_drops(module)

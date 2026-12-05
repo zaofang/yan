@@ -477,10 +477,11 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         }
         return Ok(None);
     }
-    // An impl for an instance of a generic type dispatches on type arguments, so stage 0 runs
-    // it monomorphized, as every backend does.
+    // An impl for an instance of a generic type dispatches on type arguments, and a generic
+    // float sum needs its type argument (#2925), so stage 0 runs them monomorphized, as every
+    // backend does.
     let written = core.clone();
-    if yan_opt::has_instance_impls(&core) {
+    if yan_opt::has_instance_impls(&core) || yan_opt::has_float_generic_sums(&core) {
         core = match crate::s0mono::monomorphize(cx.file, &core, &fname) {
             Ok(m) => m,
             Err(yan_opt::Error::Diag(d)) => {
