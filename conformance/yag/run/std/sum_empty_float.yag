@@ -1,0 +1,19 @@
+# spec: 9.3, 11.1
+# rows: R1406
+# note: an empty float sum is +0.0 through `sum`, `sum_float`, `iter.sum` and `iter.sum_float`, as `math.sum_exact` gives, also after an adapter that drops every item; a sum of -0.0 alone keeps R382's -0.0, past one 4096-element block too (RFC 0172 D11)
+# stdout:
+# 0.0 0.0 0.0 0.0 0.0
+# 0.0 0.0
+# -0.0 -0.0 -0.0 -0.0
+# -0.0 0.0 0.0
+
+pub def main() uses io:
+    e: list[float] = []
+    io.print(f"{sum(e)} {sum_float(e)} {e.iter().sum()} {e.iter().sum_float()} {math.sum_exact(e)}")
+    xs: list[float] = [1.0, 2.0]
+    io.print(f"{xs.iter().filter(lambda x: x > 5.0).sum()} {xs.iter().take(0).sum()}")
+    z: list[float] = [-0.0]
+    io.print(f"{sum(z)} {sum_float(z)} {z.iter().sum()} {math.sum_exact(z)}")
+    many: list[float] = range(4097).map(lambda i: -0.0)
+    m: list[float] = [-0.0, 0.0]
+    io.print(f"{sum(many)} {sum(m)} {sum([1.0, -1.0])}")
